@@ -103,6 +103,24 @@ final class DownloadsCenter: ObservableObject {
 
   static let simultaneousKey = "downloads.simultaneous"
   private static let queuedKey = "downloads.queued"
+  private static let reservationsKey = "downloads.reservedBytes"
+
+  /// Bytes each started download is expected to take (`HLSDownloadKey` → estimate), so a
+  /// second season asked for while the first is still downloading is measured against
+  /// what will be left, not what is free now. Kept across launches; dropped once the
+  /// download is gone.
+  private var reservations: [String: Reservation] {
+    didSet {
+      if let data = try? JSONEncoder().encode(reservations) {
+        UserDefaults.standard.set(data, forKey: Self.reservationsKey)
+      }
+    }
+  }
+
+  private struct Reservation: Codable {
+    let bytes: Int64
+    let since: Date
+  }
 
   /// Downloads held back by Simultaneous Downloads being off, in the order they wait.
   private var queued: [String] {
@@ -130,6 +148,8 @@ final class DownloadsCenter: ObservableObject {
     self.library = library
     simultaneous = UserDefaults.standard.object(forKey: Self.simultaneousKey) as? Bool ?? true
     queued = UserDefaults.standard.stringArray(forKey: Self.queuedKey) ?? []
+    reservations = UserDefaults.standard.data(forKey: Self.reservationsKey)
+      .flatMap { try? JSONDecoder().decode([String: Reservation].self, from: $0) } ?? [:]
 
     downloadManager.$activeDownloads
       .receive(on: DispatchQueue.main)
@@ -169,14 +189,63 @@ final class DownloadsCenter: ObservableObject {
     return running.map(\.progress).reduce(0, +) / Double(running.count)
   }
 
+  // MARK: - Space
+
+  /// Bytes the downloads already started still have to write.
+  var committedBytes: Int64 {
+    var live: [String: DownloadActivity] = [:]
+    for activity in activities where activity.phase != .interrupted {
+      live[HLSDownloadKey.make(for: activity.meta)] = activity
+    }
+    var total: Int64 = 0
+    for (key, activity) in live {
+      let expected = activity.totalBytes > 0 ? activity.totalBytes : reservations[key]?.bytes ?? 0
+      let written = activity.bytesWritten > 0
+        ? activity.bytesWritten : Int64(Double(expected) * activity.progress)
+      total += max(0, expected - written)
+    }
+    // Started a moment ago, not running yet.
+    for (key, reservation) in reservations where live[key] == nil { total += reservation.bytes }
+    return total
+  }
+
+  /// What new downloads may take: free space, less what running ones will still write
+  /// and the headroom the system keeps.
+  var freeBytesForNewDownloads: Int64 {
+    DownloadSpace.availableBytes() - DownloadSpace.headroom - committedBytes
+  }
+
+  /// True when `meta` is downloaded or already on its way, so it needs no new space.
+  func isDownloadedOrActive(_ meta: DownloadMeta) -> Bool {
+    let key = HLSDownloadKey.make(for: meta)
+    return activities.contains { HLSDownloadKey.make(for: $0.meta) == key }
+      || downloaded.contains { HLSDownloadKey.make(for: $0.meta) == key }
+  }
+
+  /// Reservations whose download is gone — finished, cancelled, failed. One not running
+  /// yet keeps its place for a minute, while its links and playlist load.
+  private func pruneReservations() {
+    let live = Set(activities.map { HLSDownloadKey.make(for: $0.meta) })
+    let stale = reservations.filter { key, reservation in
+      !live.contains(key) && reservation.since.timeIntervalSinceNow < -60
+    }
+    guard !stale.isEmpty else { return }
+    for key in stale.keys { reservations[key] = nil }
+  }
+
   // MARK: - Starting
 
   /// Starts downloading `file` of a playable: offline HLS where the platform has it (all
   /// dubs and subtitles stay switchable), the mp4 otherwise or when HLS refuses. Waits its
   /// turn when Simultaneous Downloads is off and something is already downloading.
   /// Sidecar SRTs are fetched while online and rewritten onto `meta` before the transfer.
-  func start(meta: DownloadMeta, file: FileInfo) {
+  /// `estimatedBytes` (from `DownloadSpace`) is held against free space until the
+  /// download ends; the caller has checked it fits.
+  func start(meta: DownloadMeta, file: FileInfo, estimatedBytes: Int64 = 0) {
     guard FeatureFlags.downloadsEnabled else { return }
+    if estimatedBytes > 0 {
+      reservations[HLSDownloadKey.make(for: meta)] = Reservation(bytes: estimatedBytes, since: Date())
+    }
     let waits = !simultaneous && isAnyActive
     Task { @MainActor in
       let ready = await SubtitleSidecarStore.localize(meta)
@@ -371,6 +440,7 @@ final class DownloadsCenter: ObservableObject {
     let live = Set(rows.map(\.id))
     if queued.contains(where: { !live.contains($0) }) { queued.removeAll { !live.contains($0) } }
     if finishedSomething { reloadDownloaded() }
+    pruneReservations()
     rebalance()
   }
 

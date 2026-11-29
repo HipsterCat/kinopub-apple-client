@@ -58,48 +58,114 @@ final class SeasonDownloadManager: ObservableObject {
     return result.sorted { $0.resolution > $1.resolution }.map { $0.label }
   }
 
+  /// What asking for seasons came to.
+  enum Outcome {
+    /// This many episodes were handed over (0: nothing new, or no links).
+    case queued(Int)
+    /// Not all of them fit; nothing has started. The shortage starts the ones that do.
+    case notEnoughSpace(DownloadSpaceShortage)
+  }
+
+  /// One episode ready to go: its link, its meta and the space it will take.
+  private struct Prepared {
+    let season: Season
+    let episode: Episode
+    let file: FileInfo
+    let meta: DownloadMeta
+    let bytes: Int64
+  }
+
   /// Downloads every episode of `season` at `quality` (or each episode's best file).
-  /// A series page is fetched with `nolinks=1`, so an episode has no links until
-  /// `MediaLinksResolver` fills it — without that this quietly did nothing. Episodes
-  /// already downloaded or downloading are skipped by the engines. Returns how many
-  /// episodes were handed over.
   @discardableResult
   func downloadSeason(mediaId: Int,
                       seriesTitle: String,
                       season: Season,
                       quality: String?,
                       using service: VideoContentService,
-                      title: MediaItem? = nil) async -> Int {
-    guard let center else { return 0 }
-    var keys = Set<String>()
-    for listed in season.episodes {
-      let episode = await MediaLinksResolver.shared.filled(listed, using: service)
-      guard let file = pickFile(from: episode.files, quality: quality), file.hasPlayableURL else {
-        Logger.app.error("[SEASON DL] no links for S\(season.number)E\(episode.number) of \(mediaId)")
-        continue
+                      title: MediaItem? = nil) async -> Outcome {
+    await downloadSeasons(mediaId: mediaId, seriesTitle: seriesTitle, seasons: [season],
+                          quality: quality, using: service, title: title)
+  }
+
+  /// Downloads every episode of `seasons`, in order, as one request: a series page is
+  /// fetched with `nolinks=1`, so each episode's links come from `MediaLinksResolver`
+  /// first — without that this quietly did nothing. Episodes already downloaded or on
+  /// their way are left out. Before anything starts, the episodes are measured against
+  /// free space; when they do not all fit, nothing starts and the outcome says how many
+  /// from the first would.
+  func downloadSeasons(mediaId: Int,
+                       seriesTitle: String,
+                       seasons: [Season],
+                       quality: String?,
+                       using service: VideoContentService,
+                       title: MediaItem? = nil) async -> Outcome {
+    guard let center else { return .queued(0) }
+    var ready: [(season: Season, episode: Episode, file: FileInfo, meta: DownloadMeta)] = []
+    for season in seasons {
+      for listed in season.episodes {
+        let episode = await MediaLinksResolver.shared.filled(listed, using: service)
+        guard let file = pickFile(from: episode.files, quality: quality), file.hasPlayableURL else {
+          Logger.app.error("[SEASON DL] no links for S\(season.number)E\(episode.number) of \(mediaId)")
+          continue
+        }
+        let label = file.honestQualityLabel(cappedTo: StreamQuality.current.maxHeight)
+        let meta = downloadMeta(mediaId: mediaId, seriesTitle: seriesTitle, season: season,
+                                episode: episode, quality: label)
+        guard !center.isDownloadedOrActive(meta) else { continue }
+        ready.append((season, episode, file, meta))
       }
-      let label = file.honestQualityLabel(cappedTo: StreamQuality.current.maxHeight)
-      var meta = downloadMeta(mediaId: mediaId, seriesTitle: seriesTitle, season: season,
-                              episode: episode, quality: label)
+    }
+    guard !ready.isEmpty else { return .queued(0) }
+    let sizes = await DownloadSpace.estimatedBytes(of: ready.map { ($0.file, $0.episode.duration) })
+    let prepared = zip(ready, sizes).map {
+      Prepared(season: $0.season, episode: $0.episode, file: $0.file, meta: $0.meta, bytes: $1)
+    }
+    let free = center.freeBytesForNewDownloads
+    let fitting = DownloadSpace.fittingCount(of: sizes, in: free)
+    Logger.app.info("[SEASON DL] \(prepared.count) episodes need \(sizes.reduce(0, +)) bytes, \(free) free: \(fitting) fit")
+    guard fitting == prepared.count else {
+      let first = Array(prepared.prefix(fitting))
+      let shortage = DownloadSpaceShortage(
+        neededBytes: sizes.reduce(0, +), freeBytes: free, total: prepared.count, fitting: fitting,
+        startFitting: { [weak self] in
+          Task { @MainActor in await self?.start(first, title: title) }
+        })
+      return .notEnoughSpace(shortage)
+    }
+    return .queued(await start(prepared, title: title))
+  }
+
+  /// Hands `prepared` to the center (skip timings fetched first, while online) and
+  /// tracks one group per season.
+  @discardableResult
+  private func start(_ prepared: [Prepared], title: MediaItem?) async -> Int {
+    guard let center, !prepared.isEmpty else { return 0 }
+    var keysBySeason: [Int: (title: String, mediaId: Int, keys: Set<String>)] = [:]
+    for item in prepared {
+      var meta = item.meta
       if let title {
         let (segments, resolved) = await Self.fetchSkipSegments(
-          title: title, season: season, episode: episode)
+          title: title, season: item.season, episode: item.episode)
         meta.skipSegments = segments
         meta.skipSegmentsResolved = resolved
       }
-      center.start(meta: meta, file: file)
-      keys.insert(HLSDownloadKey.make(for: meta))
+      center.start(meta: meta, file: item.file, estimatedBytes: item.bytes)
+      let number = item.season.number
+      var entry = keysBySeason[number] ?? (title: meta.localizedTitle, mediaId: meta.id, keys: Set<String>())
+      entry.keys.insert(HLSDownloadKey.make(for: meta))
+      keysBySeason[number] = entry
     }
-    guard !keys.isEmpty else { return 0 }
-    let id = groupID(mediaId: mediaId, seasonNumber: season.number)
-    groups[id] = Group(id: id,
-                       seriesTitle: seriesTitle,
-                       seasonNumber: season.number,
-                       total: keys.count,
-                       completed: 0,
-                       pendingKeys: keys)
-    Logger.app.info("[SEASON DL] Queued \(keys.count) episodes for \(id)")
-    return keys.count
+    for (number, entry) in keysBySeason {
+      let id = groupID(mediaId: entry.mediaId, seasonNumber: number)
+      groups[id] = Group(id: id,
+                         seriesTitle: entry.title,
+                         seasonNumber: number,
+                         total: entry.keys.count,
+                         completed: 0,
+                         pendingKeys: entry.keys)
+      Logger.app.info("[SEASON DL] Queued \(entry.keys.count) episodes for \(id)")
+    }
+    return prepared.count
   }
 
   /// Advances the season group a finished download belongs to. Returns `true` when it was

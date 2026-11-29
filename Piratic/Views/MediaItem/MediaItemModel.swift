@@ -134,6 +134,8 @@ class MediaItemModel: ObservableObject {
   @Published var showsVoteChoice = false
   /// Confirm a specific thumb (iOS / iPadOS / macOS ratings tile) before casting.
   @Published var showsVoteConfirm = false
+  /// A download asked for that the device has no room for; the page shows it as an alert.
+  @Published var downloadShortage: DownloadSpaceShortage?
   /// Direction waiting on `showsVoteConfirm` (`true` = like).
   @Published var pendingVoteUp = true
   /// Said again after the vote, once the chooser has gone.
@@ -1544,8 +1546,32 @@ class MediaItemModel: ObservableObject {
         item: item, service: service)
       meta.skipSegments = segments
       meta.skipSegmentsResolved = resolved
-      center.start(meta: meta, file: file)
+      guard !center.isDownloadedOrActive(meta) else { return }
+      let duration = Self.durationSeconds(of: item)
+      let bytes = await DownloadSpace.estimatedBytes(of: file, durationSeconds: duration)
+      let free = center.freeBytesForNewDownloads
+      guard bytes <= free else {
+        self.downloadShortage = DownloadSpaceShortage(
+          neededBytes: bytes, freeBytes: free, total: 1, fitting: 0, startFitting: {})
+        return
+      }
+      center.start(meta: meta, file: file, estimatedBytes: bytes)
     }
+  }
+
+  /// Runtime of what `item` downloads: the episode's, else the film's.
+  private static func durationSeconds(of item: DownloadableMediaItem) -> Int {
+    let title = item.mediaItem
+    if let season = item.watchingMetadata.season, let video = item.watchingMetadata.video,
+       let episode = title.seasons?.first(where: { $0.number == season })?
+        .episodes.first(where: { $0.number == video }) {
+      return episode.duration
+    }
+    if let video = item.watchingMetadata.video,
+       let film = title.videos?.first(where: { $0.number == video }) {
+      return film.duration
+    }
+    return Int(title.mediaEntity.runtime ?? 0)
   }
 
   /// SkipDB / TheIntroDB while the download is enqueued — stored on the meta for offline play.
@@ -1575,19 +1601,28 @@ class MediaItemModel: ObservableObject {
 
   /// Downloads every episode of a season (links resolved first). Non-TV only.
   func startSeasonDownload(mediaId: Int, seriesTitle: String, season: Season, quality: String?) {
+    startSeasonsDownload(mediaId: mediaId, seriesTitle: seriesTitle, seasons: [season], quality: quality)
+  }
+
+  /// Several seasons as one request, so they are measured against free space together
+  /// and a shortage is asked about once.
+  func startSeasonsDownload(mediaId: Int, seriesTitle: String, seasons: [Season], quality: String?) {
 #if !os(tvOS)
     guard FeatureFlags.downloadsEnabled else { return }
     let service = itemsService
     let title = mediaItem
     Task { @MainActor in
-      await AppContext.shared.seasonDownloadManager.downloadSeason(
+      let outcome = await AppContext.shared.seasonDownloadManager.downloadSeasons(
         mediaId: mediaId,
         seriesTitle: seriesTitle,
-        season: season,
+        seasons: seasons,
         quality: quality,
         using: service,
         title: title
       )
+      if case .notEnoughSpace(let shortage) = outcome {
+        self.downloadShortage = shortage
+      }
     }
 #endif
   }
@@ -1767,10 +1802,9 @@ class MediaItemModel: ObservableObject {
   }
 
   func downloadAllEpisodes() {
-    guard let seasons = mediaItem.seasons else { return }
-    for season in seasons {
-      downloadSeason(season)
-    }
+    guard let seasons = mediaItem.seasons, !seasons.isEmpty else { return }
+    startSeasonsDownload(mediaId: mediaItemId, seriesTitle: mediaItem.localizedTitle,
+                         seasons: seasons, quality: nil)
   }
 
   /// Marks only still-unwatched episodes in the season (no-op when already complete).
