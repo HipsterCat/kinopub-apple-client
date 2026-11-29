@@ -1004,6 +1004,7 @@ class MediaItemModel: ObservableObject {
         externalMetadataLoaded = true
       }
     }
+    seedWatchSearch()
     guard DetailsEnrichmentPreferences.metadataFetchingEnabled else {
       Logger.metadata.info("metadata skip kinopub=\(self.mediaItemId): Settings › Details off")
       return
@@ -1080,6 +1081,33 @@ class MediaItemModel: ObservableObject {
     Task { [weak self] in await self?.loadWatchOffers(meta, generation: generation) }
   }
 
+  /// Rutube and VK Видео: a search for the title in Russian, last (Sasha, 2026-11-29). Not on
+  /// Apple TV, which has no browser to open a search page in.
+  private func watchSearchOffers(country: String) -> [WatchOffer] {
+    #if os(tvOS)
+    return []
+    #else
+    guard let client = metadataService.whereToWatch,
+          country == WhereToWatchPreferences.defaultCountry || country == WhereToWatchPreferences.allCountries
+    else { return [] }
+    let title = mediaItem.localizedTitle.isEmpty ? mediaItem.title : mediaItem.localizedTitle
+    return client.searchOffers(title: title, year: mediaItem.year > 0 ? mediaItem.year : nil)
+      .excluding(WhereToWatchPreferences.hiddenProviders)
+    #endif
+  }
+
+  /// The search rows need only the title, so «Где смотреть» is there with the page; the worker's
+  /// services join them as they come (Sasha, 2026-11-29: «зачем дожидаемся … все равно останутся
+  /// рутуб и вк»).
+  private func seedWatchSearch() {
+    guard WhereToWatchPreferences.isEnabled, watchOffers == nil else { return }
+    let seed = watchSearchOffers(country: WhereToWatchPreferences.country)
+    if !seed.isEmpty {
+      watchOffers = seed
+      watchCountry = WhereToWatchPreferences.country
+    }
+  }
+
   private func loadWatchOffers(_ meta: TitleMetadata, generation: Int) async {
     guard WhereToWatchPreferences.isEnabled, let client = metadataService.whereToWatch,
           let identity else { return }
@@ -1094,19 +1122,17 @@ class MediaItemModel: ObservableObject {
                            year: identity.year,
                            country: country,
                            near: WhereToWatchPreferences.near)
+    // Another country picked: its search rows at once where it has them; otherwise the old
+    // services stay until the new ones come, rather than a block that blinks out.
+    if watchCountry != country {
+      let seed = watchSearchOffers(country: country)
+      if !seed.isEmpty { watchOffers = seed; watchCountry = country }
+    }
     let found = await client.offers(query)
     guard generation == metadataLoadGeneration, country == WhereToWatchPreferences.country else { return }
     var offers = found ?? []
-    // Rutube and VK Видео: a search for the title in Russian, last (Sasha, 2026-11-29). Not on
-    // Apple TV, which has no browser to open a search page in.
-    #if !os(tvOS)
-    if country == WhereToWatchPreferences.defaultCountry || country == WhereToWatchPreferences.allCountries {
-      let title = mediaItem.localizedTitle.isEmpty ? mediaItem.title : mediaItem.localizedTitle
-      let known = Set(offers.map(\.provider.id))
-      offers += client.searchOffers(title: title, year: mediaItem.year > 0 ? mediaItem.year : nil)
-        .filter { !known.contains($0.provider.id) }
-    }
-    #endif
+    let known = Set(offers.map(\.provider.id))
+    offers += watchSearchOffers(country: country).filter { !known.contains($0.provider.id) }
     watchCountry = country
     guard found != nil || !offers.isEmpty else {
       if watchCountryChanged { watchOffers = [] }
