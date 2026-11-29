@@ -52,11 +52,13 @@ export async function ruCheck(env, { connect: open } = {}) {
   const rows = [];
   for (const proxy of ruProxies(env).map((p) => new URL(p))) {
     const row = { proxy: `${proxy.protocol.replace(":", "")} ${proxy.hostname}:${proxy.port}` };
-    for (const [name, target] of [["neutral", "https://ifconfig.me/ip"], ["tvoe", "https://tvoe.live/"]]) {
+    const looks = [["plain", "http://ifconfig.me/ip", "plain"], ["neutral", "https://ifconfig.me/ip", "sni"],
+                   ["neutralBare", "https://ifconfig.me/ip", "bare"], ["tvoe", "https://tvoe.live/", "sni"]];
+    for (const [name, target, mode] of looks) {
       try {
-        const response = await viaProxy(connect, proxy, new URL(target), "GET", {}, null);
+        const response = await viaProxy(connect, proxy, new URL(target), "GET", {}, null, mode);
         const text = await response.text();
-        row[name] = { status: response.status, body: name === "neutral" ? text.trim().slice(0, 64) : undefined,
+        row[name] = { status: response.status, body: name === "tvoe" ? undefined : text.trim().slice(0, 64),
                       bytes: text.length, server: response.headers.get("server") };
       } catch (error) {
         row[name] = { error: String(error?.message || error) };
@@ -84,9 +86,9 @@ export async function ruFetch(env, target, { method = "GET", headers = {}, body 
   throw new Error(errors.join("; "));
 }
 
-async function viaProxy(connect, proxy, url, method, headers, body) {
+async function viaProxy(connect, proxy, url, method, headers, body, tls = "sni") {
   const stage = { at: "connect" };
-  const work = tunnel(connect, proxy, url, method, headers, body, stage);
+  const work = tunnel(connect, proxy, url, method, headers, body, stage, tls);
   let timer;
   // Which step hung says what is wrong: the proxy unreachable, CONNECT unanswered, TLS, the site.
   const timeout = new Promise((_, reject) => {
@@ -99,17 +101,17 @@ async function viaProxy(connect, proxy, url, method, headers, body) {
   }
 }
 
-async function tunnel(connect, proxy, url, method, headers, body, stage = {}) {
+async function tunnel(connect, proxy, url, method, headers, body, stage = {}, tls = "sni") {
   const socket = connect({ hostname: proxy.hostname, port: Number(proxy.port) },
                          { secureTransport: "starttls", allowHalfOpen: false });
   if (socket.opened) await socket.opened;
-  const port = url.port || "443";
+  const port = url.port || (url.protocol === "http:" ? "80" : "443");
   if (proxy.protocol.startsWith("socks")) {
     await socksHandshake(socket, proxy, url.hostname, Number(port), stage);
   } else {
     await httpConnect(socket, proxy, url.hostname, port, stage);
   }
-  return speak(socket, url, method, headers, body, stage);
+  return speak(socket, url, method, headers, body, stage, tls);
 }
 
 /** HTTP proxy: `CONNECT host:443`, answered 200. */
@@ -182,10 +184,15 @@ function bytesReader(reader) {
 }
 
 /** TLS to the site over the tunnel, one request, the whole answer. */
-async function speak(socket, url, method, headers, body, stage) {
+async function speak(socket, url, method, headers, body, stage, mode = "sni") {
   stage.at = "tls";
-  const tls = socket.startTls({ expectedServerHostname: url.hostname });
-  if (tls.opened) await tls.opened;
+  // "plain": no TLS at all (http:// through the tunnel), to tell a dead tunnel from a TLS fault;
+  // "bare": startTls() without a hostname option.
+  const tls = url.protocol === "http:" || mode === "plain" ? socket
+    : socket.startTls(mode === "bare" ? undefined : { expectedServerHostname: url.hostname });
+  if (tls !== socket && tls.opened) {
+    try { await tls.opened; } catch (error) { throw new Error(`tls not opened: ${error?.message || error}`); }
+  }
   stage.at = "request";
   const lines = [
     `${method} ${url.pathname}${url.search} HTTP/1.1`,

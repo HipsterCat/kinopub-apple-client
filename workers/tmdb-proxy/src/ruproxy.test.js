@@ -112,5 +112,6 @@ test("check: each proxy to a neutral site and to tvoe, host and port only", asyn
   assert.equal(rows[0].neutral.body, "ok");
   assert.equal(rows[0].tvoe.status, 200);
   assert.ok(log.includes("tls ifconfig.me") && log.includes("tls tvoe.live"));
+  assert.ok(log.some((l) => l.startsWith("CONNECT ifconfig.me:80 ")));
   assert.doesNotMatch(JSON.stringify(rows), /secret|pw/);
 });
