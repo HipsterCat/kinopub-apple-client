@@ -4760,6 +4760,24 @@
         }
       }
     },
+    "Featuring %@" : {
+      "comment" : "Stand-up set's cast shelf header with the comedians' names; Russian names in the genitive (docs/product/media-text.md).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Featuring %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "При участии %@"
+          }
+        }
+      }
+    },
     "Fetched for the title page when metadata is on." : {
       "localizations" : {
         "en" : {
@@ -13602,6 +13620,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Недоступно"
+          }
+        }
+      }
+    },
+    "MediaItem_OtherRolesOf %@" : {
+      "comment" : "Film's cast shelf header when the actor's name cannot be declined: the name stays in the nominative after a colon.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More with %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другие роли: %@"
           }
         }
       }
