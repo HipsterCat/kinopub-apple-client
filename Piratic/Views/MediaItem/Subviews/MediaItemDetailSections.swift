@@ -929,8 +929,8 @@ private struct RatingTile: View {
   /// Outline thumbs at rest; pills appear on hover/press; the cast thumb fills a solid pill.
   private func thumbsLine(_ thumbs: (up: Int, down: Int, mine: MediaItemUserVote)) -> some View {
     HStack(spacing: 8) {
-      thumbControl(up: true, count: thumbs.up, chosen: thumbs.mine == .up)
-      thumbControl(up: false, count: thumbs.down, chosen: thumbs.mine == .down)
+      thumbControl(up: true, count: thumbs.up, chosen: thumbs.mine == .up, thumbs: thumbs)
+      thumbControl(up: false, count: thumbs.down, chosen: thumbs.mine == .down, thumbs: thumbs)
     }
     .font(MediaItemRatingsSection.captionFont)
     .onHover { hovering in
@@ -938,7 +938,8 @@ private struct RatingTile: View {
     }
   }
 
-  private func thumbControl(up: Bool, count: Int, chosen: Bool) -> some View {
+  private func thumbControl(up: Bool, count: Int, chosen: Bool,
+                            thumbs: (up: Int, down: Int, mine: MediaItemUserVote)) -> some View {
     let blockHovered = isHovered || hoveredThumb != nil
     let targetHovered = hoveredThumb == up
     return Button {
@@ -958,7 +959,10 @@ private struct RatingTile: View {
       neighborPill: blockHovered,
       emphasized: targetHovered
     ))
-    .disabled(onVote == nil)
+    // kino.pub takes one vote and never changes it: once a thumb is cast the other one
+    // is not a control any more, so it gets no pill on hover/press (Sasha, 2026-11-29).
+    // The cast thumb stays live and opens the "can't change" notice.
+    .disabled(onVote == nil || (thumbs.mine != .none && !chosen))
     .accessibilityLabel(up ? "Like" : "Dislike")
     .onHover { hovering in
       hoveredThumb = hovering ? up : (hoveredThumb == up ? nil : hoveredThumb)
@@ -1037,11 +1041,13 @@ private struct PiraticThumbButtonStyle: ButtonStyle {
   var neighborPill: Bool
   /// Pointer is over this thumb.
   var emphasized: Bool
+  /// A disabled thumb (display-only, or the one not cast) never wears a hover pill.
+  @Environment(\.isEnabled) private var isEnabled
 
   func makeBody(configuration: ButtonStyleConfiguration) -> some View {
     // `Configuration` alone resolves to the app's `Configuration` protocol.
     let pressed = configuration.isPressed
-    let showPill = chosen || pressed || neighborPill || emphasized
+    let showPill = chosen || (isEnabled && (pressed || neighborPill || emphasized))
     let strong = chosen || pressed || emphasized
     configuration.label
       .font(MediaItemRatingsSection.captionFont)

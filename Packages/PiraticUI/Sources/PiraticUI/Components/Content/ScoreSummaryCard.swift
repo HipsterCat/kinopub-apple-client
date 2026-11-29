@@ -416,7 +416,6 @@ public struct ScoreSummaryCardContent: View {
 
   private typealias M = ScoreSummaryMetrics
   private var bodyFont: Font { Font(M.bodyFont) }
-  private var tint: Color { ScoreSummaryTint.color(for: summary.score) }
 
   public var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -556,7 +555,9 @@ public struct ScoreSummaryCardContent: View {
     return GridRow {
       HStack(alignment: .firstTextBaseline, spacing: 0) {
         ScoreValueText(row.value, font: M.bodyFont)
-          .foregroundStyle(hovered ? tint : (row.faint ? Color.secondary : Color.primary))
+          // Hover lifts the number to the text colour like the name, never the gauge's
+          // scale tint (Sasha, 2026-11-29: the yellow-green read as noise).
+          .foregroundStyle(hovered || !row.faint ? Color.primary : Color.secondary)
         if let scale = row.scale {
           Text(verbatim: " \(scale)")
             .foregroundStyle(.tertiary)
