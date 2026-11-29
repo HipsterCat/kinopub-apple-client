@@ -199,3 +199,12 @@ test("route: AniLibria's release of the anime, by the MAL id under our title", a
     ["anilibria", "free", "https://anilibria.top/anime/releases/release/sousou-no-frieren"],
   ]);
 });
+
+test("More TV is Wink: dropped beside Wink, renamed without it", async () => {
+  const { withoutMoreTv, providerList } = await import("./watch.js");
+  assert.deepEqual(withoutMoreTv([{ name: "Wink" }, { name: "More TV" }]).map((p) => p.name), ["Wink"]);
+  assert.deepEqual(withoutMoreTv([{ name: "more.tv" }, { name: "Okko" }]).map((p) => p.name), ["Wink", "Okko"]);
+  const list = providerList([[{ id: "557", name: "More TV", rank: 3 }, { id: "9", name: "Wink", rank: 5 }]], true);
+  assert.equal(list.filter((p) => /wink|more/i.test(p.name)).length, 1);
+  assert.equal(list.find((p) => p.name === "Wink").id, "9");
+});
