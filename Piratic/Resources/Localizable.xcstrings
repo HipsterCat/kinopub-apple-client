@@ -1,720 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Integration_Must_About" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Must is a social watch-list app popular in Russia. The app reads its public site data through our worker: the Must score with the number of rates, and viewers' reviews, many of them in Russian. Must has no TMDB or IMDb ids, so the worker matches our titles by name in advance. Nothing to connect."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Must — соцсеть-вишлист фильмов и сериалов, популярная в России. Приложение читает её открытые данные через наш воркер: оценку Must с числом оценок и отзывы зрителей, часто на русском. У Must нет id TMDB и IMDb, поэтому воркер заранее сопоставляет наши тайтлы по названию. Подключать ничего не нужно."
-          }
-        }
-      }
-    },
-    "Integration_Must_DataToggle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ratings and Reviews"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Оценки и отзывы"
-          }
-        }
-      }
-    },
-    "Integration_Must_DataFooter" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Shows the Must score and viewers' reviews on title pages."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Показывает оценку Must и отзывы зрителей на страницах тайтлов."
-          }
-        }
-      }
-    },
-    "Integration_Must_Help" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Must answers without an account. Titles are matched by name and year; answers are kept on the device for 12 hours."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Must отвечает без аккаунта. Тайтлы сопоставляются по названию и году, ответы хранятся на устройстве 12 часов."
-          }
-        }
-      }
-    },
-    "Integration_Provides_Must" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Must score"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Оценка Must"
-          }
-        }
-      }
-    },
-    "MediaItem_AgeScalesSource" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scales: %@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Шкалы: %@"
-          }
-        }
-      }
-    },
-    "MediaItem_AwardMore" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld more"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ещё %lld"
-          }
-        }
-      }
-    },
-    "MediaItem_AwardNominee" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nominee"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Номинация"
-          }
-        }
-      }
-    },
-    "MediaItem_AwardWinner" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Winner"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Победа"
-          }
-        }
-      }
-    },
-    "MediaItem_AwardsAndFestivals" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Awards & Festivals"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Награды и фестивали"
-          }
-        }
-      }
-    },
-    "MediaItem_GuideFrightening" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Frightening Scenes"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Пугающие сцены"
-          }
-        }
-      }
-    },
-    "MediaItem_GuideLanguage" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Profanity"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Брань"
-          }
-        }
-      }
-    },
-    "MediaItem_GuideMild" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mild"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Слегка"
-          }
-        }
-      }
-    },
-    "MediaItem_GuideModerate" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Moderate"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Умеренно"
-          }
-        }
-      }
-    },
-    "MediaItem_GuideNone" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "None"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Нет"
-          }
-        }
-      }
-    },
-    "MediaItem_GuideSevere" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Severe"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сильно"
-          }
-        }
-      }
-    },
-    "MediaItem_GuideSex" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sex & Nudity"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Секс и нагота"
-          }
-        }
-      }
-    },
-    "MediaItem_GuideSubstances" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alcohol, Drugs & Smoking"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Алкоголь и наркотики"
-          }
-        }
-      }
-    },
-    "MediaItem_GuideViolence" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Violence & Gore"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Насилие"
-          }
-        }
-      }
-    },
-    "MediaItem_SensitiveContent" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sensitive Content"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Чувствительные сцены"
-          }
-        }
-      }
-    },
-    "MediaItem_SensitiveContentNone" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nothing flagged yet"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Пока ничего не отмечено"
-          }
-        }
-      }
-    },
-    "MediaItem_SensitiveOpenDTDD" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open on Does the Dog Die?"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Открыть на Does the Dog Die?"
-          }
-        }
-      }
-    },
-    "MediaItem_SensitiveVotes" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "yes %lld · no %lld"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "да %lld · нет %lld"
-          }
-        }
-      }
-    },
-    "MediaItem_WhereToWatch" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Where to Watch"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Где смотреть"
-          }
-        }
-      }
-    },
-    "WatchKind_Flatrate" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Subscription"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подписка"
-          }
-        }
-      }
-    },
-    "WatchKind_Free" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Free"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Бесплатно"
-          }
-        }
-      }
-    },
-    "WatchKind_Ads" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Free with ads"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "С рекламой"
-          }
-        }
-      }
-    },
-    "WatchKind_Rent" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rent"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Аренда"
-          }
-        }
-      }
-    },
-    "WatchKind_Search" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Search"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Поиск"
-          }
-        }
-      }
-    },
-    "WatchKind_Buy" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buy"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Покупка"
-          }
-        }
-      }
-    },
-    "WatchCountries_One" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "country"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "страна"
-          }
-        }
-      }
-    },
-    "WatchCountries_Few" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "countries"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "страны"
-          }
-        }
-      }
-    },
-    "WatchCountries_Many" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "countries"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "стран"
-          }
-        }
-      }
-    },
-    "Settings_WhereToWatch_Footer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Where the title streams, rents and sells, with links to the services. From TMDB and JustWatch, Kinopoisk for Russia, and our own catalog."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Где фильм или сериал есть по подписке, в аренде и на покупку, со ссылками на сервисы. Данные TMDB и JustWatch, для России ещё Кинопоиска и нашего каталога."
-          }
-        }
-      }
-    },
-    "Settings_WhereToWatch_AllCountries" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All Countries"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Все страны"
-          }
-        }
-      }
-    },
-    "Settings_WhereToWatch_Country" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Country"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Страна"
-          }
-        }
-      }
-    },
-    "Settings_WhereToWatch_CountryFooter" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All Countries lists each service once, with the countries it has the title in."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "«Все страны» показывает каждый сервис один раз, со странами, где он есть."
-          }
-        }
-      }
-    },
-    "Settings_WhereToWatch_Services" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Services"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сервисы"
-          }
-        }
-      }
-    },
-    "Settings_WhereToWatch_ServicesFooter" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unticked services are hidden on title pages. A new service is shown until you untick it."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Снятые сервисы не показываются на странице фильма. Новый сервис показывается, пока его не снимешь."
-          }
-        }
-      }
-    },
-    "Settings_WhereToWatch_SelectAll" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Select All"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Выбрать все"
-          }
-        }
-      }
-    },
-    "Settings_WhereToWatch_DeselectAll" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deselect All"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Снять все"
-          }
-        }
-      }
-    },
-    "Settings_WhereToWatch_Loading" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loading services…"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Загружаю сервисы…"
-          }
-        }
-      }
-    },
     "" : {
       "localizations" : {
         "en" : {
@@ -737,346 +23,6 @@
     " " : {
       "comment" : "A placeholder for the title of a movie.",
       "isCommentAutoGenerated" : true
-    },
-    "Download New Episodes" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Download New Episodes"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Скачивать новые серии"
-          }
-        }
-      }
-    },
-    "AutoDownloads_SettingsFooter" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Series with Download New Episodes on (in the title's Download menu) get each new episode as soon as it is on kino.pub, if there is room for it."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сериалы с включённым «Скачивать новые серии» (меню «Скачать» на странице сериала) получают каждую новую серию, как только она появится на kino.pub, если для неё хватает места."
-          }
-        }
-      }
-    },
-    "Downloads_NoSpace" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This download needs about %1$@, and %2$@ is free. Free up space on the device or delete downloads you have watched."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Для загрузки нужно около %1$@, а свободно %2$@. Освободите место на устройстве или удалите просмотренные загрузки."
-          }
-        }
-      }
-    },
-    "Downloads_NoSpacePartial" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All of it needs about %1$@, and %2$@ is free: only the first %3$lld of %4$lld fit."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Всё вместе займёт около %1$@, а свободно %2$@: поместятся только первые %3$lld из %4$lld."
-          }
-        }
-      }
-    },
-    "Downloads_NoSpaceStartFitting" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Download First %lld"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Скачать первые %lld"
-          }
-        }
-      }
-    },
-    "Downloads_NoSpaceTitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not Enough Storage"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Недостаточно места"
-          }
-        }
-      }
-    },
-    "Integration_Letterboxd_About" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Letterboxd: the average of its members' ratings (out of 5) and how many rated the film. Films only. Our server reads it from the film's Letterboxd page and keeps it for a day."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Letterboxd: средняя оценка его участников (из 5) и сколько человек оценили фильм. Только фильмы. Наш сервер берёт её со страницы фильма на Letterboxd и хранит сутки."
-          }
-        }
-      }
-    },
-    "Integration_LiveRatings_Help" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nothing to connect. Our server finds the title on the site (by its IMDb id through Wikidata, or by name for anime), reads the score and vote count from the site's own page, and keeps them for a day for everyone. When the site does not answer, the last copy is shown."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подключать ничего не нужно. Наш сервер находит тайтл на сайте (по IMDb id через Wikidata, а аниме по названию), берёт оценку и число голосов с его собственной страницы и хранит сутки для всех. Если сайт не ответил, показывается последняя копия."
-          }
-        }
-      }
-    },
-    "Integration_Metacritic_About" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Metacritic: the Metascore, a weighted average of critic reviews, with their count. Our server reads it from the title's Metacritic page and keeps it for a day."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Metacritic: Метаскор, взвешенная оценка рецензий критиков, и их число. Наш сервер берёт его со страницы тайтла на Metacritic и хранит сутки."
-          }
-        }
-      }
-    },
-    "Integration_Provides_RottenTomatoesAudience" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rotten Tomatoes audience"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Зрители Rotten Tomatoes"
-          }
-        }
-      }
-    },
-    "Integration_RottenTomatoes_About" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rotten Tomatoes: the Tomatometer (share of positive critic reviews, with their count and the Certified Fresh mark) and the Popcornmeter (audience). Our server reads them from the title's Rotten Tomatoes page and keeps them for a day, so they are fresher than the copies Trakt and OMDb relay."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rotten Tomatoes: Томатометр (доля положительных рецензий критиков, их число и знак Certified Fresh) и Попкорнметр (зрители). Наш сервер берёт их со страницы тайтла на Rotten Tomatoes и хранит сутки, поэтому они свежее копий, которые пересылают Trakt и OMDb."
-          }
-        }
-      }
-    },
-    "New Episodes and Seasons" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New Episodes and Seasons"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Новые серии и сезоны"
-          }
-        }
-      }
-    },
-    "New Episodes over Wi\u2011Fi Only" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New Episodes over Wi‑Fi Only"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Новые серии только по Wi‑Fi"
-          }
-        }
-      }
-    },
-    "NewEpisodes_SettingsFooter" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A notification when a series you follow gets a new episode on kino.pub. Checked when you open the app and in the background, when the system allows."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Уведомление, когда у сериала из подписок на kino.pub выходит новая серия. Проверяется при открытии приложения и в фоне, когда это разрешает система."
-          }
-        }
-      }
-    },
-    "NewEpisodes_One" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New Episode"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Новая серия"
-          }
-        }
-      }
-    },
-    "NewEpisodes_Many" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New Episodes"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Новые серии"
-          }
-        }
-      }
-    },
-    "NewEpisodes_Season" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New Season"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Новый сезон"
-          }
-        }
-      }
-    },
-    "NewEpisodes_More" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "and %lld more"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "и ещё %lld"
-          }
-        }
-      }
-    },
-    "NewEpisodes_Watch" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Watch"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Смотреть"
-          }
-        }
-      }
-    },
-    "NewEpisodes_Download" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Download"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Скачать"
-          }
-        }
-      }
     },
     "—" : {
       "comment" : "A placeholder text.",
@@ -1963,6 +909,7 @@
       }
     },
     "Add keys for %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -2831,6 +1778,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Автовоспроизведение следующей серии"
+          }
+        }
+      }
+    },
+    "AutoDownloads_SettingsFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Series with Download New Episodes on (in the title's Download menu) get each new episode as soon as it is on kino.pub, if there is room for it."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сериалы с включённым «Скачивать новые серии» (меню «Скачать» на странице сериала) получают каждую новую серию, как только она появится на kino.pub, если для неё хватает места."
           }
         }
       }
@@ -5099,6 +4063,23 @@
         }
       }
     },
+    "Download New Episodes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download New Episodes"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скачивать новые серии"
+          }
+        }
+      }
+    },
     "Download Options" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5218,6 +4199,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Размер загрузок"
+          }
+        }
+      }
+    },
+    "Downloads_NoSpace" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This download needs about %1$@, and %2$@ is free. Free up space on the device or delete downloads you have watched."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для загрузки нужно около %1$@, а свободно %2$@. Освободите место на устройстве или удалите просмотренные загрузки."
+          }
+        }
+      }
+    },
+    "Downloads_NoSpacePartial" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All of it needs about %1$@, and %2$@ is free: only the first %3$lld of %4$lld fit."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всё вместе займёт около %1$@, а свободно %2$@: поместятся только первые %3$lld из %4$lld."
+          }
+        }
+      }
+    },
+    "Downloads_NoSpaceStartFitting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download First %lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скачать первые %lld"
+          }
+        }
+      }
+    },
+    "Downloads_NoSpaceTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Enough Storage"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Недостаточно места"
           }
         }
       }
@@ -5525,6 +4574,7 @@
       }
     },
     "fanart.tv API Key" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -7493,6 +6543,40 @@
         }
       }
     },
+    "Integration_AniLibria_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AniLibria voices anime in Russian and marks where each episode's opening and ending start and stop. The player skips them for anime, when AniLibria's episode runs as long as ours. Its releases also appear in «Where to watch» and its viewers' score on the title page."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AniLibria озвучивает аниме на русском и размечает, где в каждой серии начинаются и кончаются опенинг и эндинг. Плеер пропускает их в аниме, когда серия AniLibria идёт столько же, сколько наша. Её релизы появляются и в «Где смотреть», а оценка её зрителей на странице тайтла."
+          }
+        }
+      }
+    },
+    "Integration_AniLibria_DataFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "During an opening or the ending the player shows a button to skip it. The anime's title is sent to find its release, then the episode number."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Во время опенинга или эндинга плеер показывает кнопку, чтобы их пропустить. Чтобы найти релиз, отправляется название аниме, потом номер серии."
+          }
+        }
+      }
+    },
     "Integration_AniList_About" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7506,6 +6590,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "AniList — сообщество для учёта аниме. Его средняя оценка и число голосов приходят через наш сервер вместе с оценкой MyAnimeList, по тому же аниме, и выключаются вместе с ней. Без входа. Отметки просмотренных серий в вашем списке AniList будут позже."
+          }
+        }
+      }
+    },
+    "Integration_AnimeSkip_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anime Skip splits anime episodes into parts: intro, recap, the episode itself, credits, preview. The player asks it for anime, by the title's AniList id."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anime Skip делит серии аниме на части: заставка, пересказ, сама серия, титры, анонс. Плеер спрашивает его об аниме по id тайтла на AniList."
+          }
+        }
+      }
+    },
+    "Integration_AnimeSkipTimes_DataFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "During an opening, a recap or the ending the player shows a button to skip it. Only the anime's MyAnimeList or AniList id, the episode number and its runtime are sent."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Во время опенинга, пересказа или эндинга плеер показывает кнопку, чтобы их пропустить. Отправляются только id аниме на MyAnimeList или AniList, номер серии и её длительность."
+          }
+        }
+      }
+    },
+    "Integration_AnimeSkipTimes_Help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to connect: read without an account or a key, for anime only."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключать ничего не нужно: читается без аккаунта и ключа, только для аниме."
+          }
+        }
+      }
+    },
+    "Integration_AniSkip_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AniSkip marks openings, endings and recaps of anime episodes. The player asks it for anime, by the title's MyAnimeList id."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AniSkip размечает опенинги, эндинги и пересказы в сериях аниме. Плеер спрашивает его об аниме по id тайтла на MyAnimeList."
           }
         }
       }
@@ -7595,6 +6747,108 @@
         }
       }
     },
+    "Integration_Fanart_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "fanart.tv collects logos, backgrounds and posters made by fans. Our server offers them in Change Images, and for concerts finds the artist's logo and background."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "fanart.tv собирает логотипы, фоны и постеры от фанатов. Наш сервер предлагает их в «Сменить изображения», а для концертов находит логотип и фон исполнителя."
+          }
+        }
+      }
+    },
+    "Integration_Images_Help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to connect. Our server asks the site and keeps what it found; the pictures are shown among the choices in Change Images."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключать ничего не нужно. Наш сервер спрашивает сайт и хранит найденное; картинки видны среди вариантов в «Сменить изображения»."
+          }
+        }
+      }
+    },
+    "Integration_IMDb_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IMDb's score and vote count. The app has no IMDb connection of its own: the numbers come with Kinopoisk's live scores, OMDb and MyShows, and the copy with the most votes is shown."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценка IMDb и число голосов. Своего подключения к IMDb у приложения нет: цифры приходят вместе с живыми оценками Кинопоиска, из OMDb и MyShows, и показывается копия с наибольшим числом голосов."
+          }
+        }
+      }
+    },
+    "Integration_IMDb_Help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to connect. IMDb is read through the sources above."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключать ничего не нужно. IMDb приходит через источники выше."
+          }
+        }
+      }
+    },
+    "Integration_IntroDB_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IntroDB is a community database of intros, recaps and end credits in series and films, published as open data. The player asks it for what SkipDB and TheIntroDB do not know. What IntroDB knows and SkipDB lacks is added to SkipDB."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IntroDB — база заставок, пересказов и титров в сериалах и фильмах, которую собирают зрители и публикуют как открытые данные. Плеер спрашивает её о том, чего не знают SkipDB и TheIntroDB. То, что знает IntroDB, но нет в SkipDB, добавляется в SkipDB."
+          }
+        }
+      }
+    },
+    "Integration_IntroDB_Attribution" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contains data from IntroDB (introdb.app), available under the ODbL."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Содержит данные IntroDB (introdb.app), доступные по лицензии ODbL."
+          }
+        }
+      }
+    },
     "Integration_KeyToggle_Footer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7659,6 +6913,142 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вставьте ключ Kinopoisk Unofficial API. Перед сохранением он будет проверен; хранится в связке ключей устройства."
+          }
+        }
+      }
+    },
+    "Integration_Letterboxd_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letterboxd: the average of its members' ratings (out of 5) and how many rated the film. Films only. Our server reads it from the film's Letterboxd page and keeps it for a day."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letterboxd: средняя оценка его участников (из 5) и сколько человек оценили фильм. Только фильмы. Наш сервер берёт её со страницы фильма на Letterboxd и хранит сутки."
+          }
+        }
+      }
+    },
+    "Integration_LiveRatings_Help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to connect. Our server finds the title on the site (by its IMDb id through Wikidata, or by name for anime), reads the score and vote count from the site's own page, and keeps them for a day for everyone. When the site does not answer, the last copy is shown."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключать ничего не нужно. Наш сервер находит тайтл на сайте (по IMDb id через Wikidata, а аниме по названию), берёт оценку и число голосов с его собственной страницы и хранит сутки для всех. Если сайт не ответил, показывается последняя копия."
+          }
+        }
+      }
+    },
+    "Integration_Metacritic_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metacritic: the Metascore, a weighted average of critic reviews, with their count. Our server reads it from the title's Metacritic page and keeps it for a day."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metacritic: Метаскор, взвешенная оценка рецензий критиков, и их число. Наш сервер берёт его со страницы тайтла на Metacritic и хранит сутки."
+          }
+        }
+      }
+    },
+    "Integration_MusicBrainz_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MusicBrainz is an open music encyclopedia. For a concert with no IMDb id our server finds the artist there by name, so fanart.tv can give the artist's artwork."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MusicBrainz — открытая музыкальная энциклопедия. Для концерта без IMDb id наш сервер находит там исполнителя по имени, чтобы fanart.tv дал его картинки."
+          }
+        }
+      }
+    },
+    "Integration_Must_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Must is a social watch-list app popular in Russia. The app reads its public site data through our worker: the Must score with the number of rates, and viewers' reviews, many of them in Russian. Must has no TMDB or IMDb ids, so the worker matches our titles by name in advance. Nothing to connect."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Must — соцсеть-вишлист фильмов и сериалов, популярная в России. Приложение читает её открытые данные через наш воркер: оценку Must с числом оценок и отзывы зрителей, часто на русском. У Must нет id TMDB и IMDb, поэтому воркер заранее сопоставляет наши тайтлы по названию. Подключать ничего не нужно."
+          }
+        }
+      }
+    },
+    "Integration_Must_DataFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows the Must score and viewers' reviews on title pages."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывает оценку Must и отзывы зрителей на страницах тайтлов."
+          }
+        }
+      }
+    },
+    "Integration_Must_DataToggle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ratings and Reviews"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценки и отзывы"
+          }
+        }
+      }
+    },
+    "Integration_Must_Help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Must answers without an account. Titles are matched by name and year; answers are kept on the device for 12 hours."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Must отвечает без аккаунта. Тайтлы сопоставляются по названию и году, ответы хранятся на устройстве 12 часов."
           }
         }
       }
@@ -7779,108 +7169,6 @@
         }
       }
     },
-    "Integration_TVmaze_About" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "TVmaze is an open TV guide. For series the app reads when each episode airs, to the minute in your time zone, through our worker. Where other sources have no episodes, TVmaze's names, descriptions and stills stand in for them. Its posters and backgrounds are among the pictures you can choose. Nothing to connect."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "TVmaze — открытая телепрограмма. Для сериалов приложение через наш сервер узнаёт, когда выходит каждая серия, с точностью до минуты по вашему времени. Если у других источников нет серий, названия, описания и кадры берутся из TVmaze. Его постеры и фоны есть среди картинок на выбор. Подключать ничего не нужно."
-          }
-        }
-      }
-    },
-    "Integration_TVmaze_DataToggle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Air times"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Время выхода"
-          }
-        }
-      }
-    },
-    "Integration_TVmaze_DataFooter" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Shows when episodes air, to the minute, on series pages."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Показывает на страницах сериалов, когда выходят серии, с точностью до минуты."
-          }
-        }
-      }
-    },
-    "Integration_TVmaze_Help" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "TVmaze answers without an account. Shows are found by their IMDb id; our worker keeps answers for up to six hours."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "TVmaze отвечает без аккаунта. Сериал находится по id IMDb, наш сервер хранит ответы до шести часов."
-          }
-        }
-      }
-    },
-    "Integration_Provides_AirTimes" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Episode air times"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Время выхода серий"
-          }
-        }
-      }
-    },
-    "Integration_Provides_EpisodeRatings" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Episode ratings"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Оценки серий"
-          }
-        }
-      }
-    },
     "Integration_OMDb_About" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7966,6 +7254,23 @@
         }
       }
     },
+    "Integration_PosterDB_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ThePosterDB collects custom posters by its members. Our server finds the title by its TMDB id and offers the posters in Change Images."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ThePosterDB собирает авторские постеры своих участников. Наш сервер находит тайтл по его TMDB id и предлагает постеры в «Сменить изображения»."
+          }
+        }
+      }
+    },
     "Integration_Provides" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7979,6 +7284,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "На странице тайтла"
+          }
+        }
+      }
+    },
+    "Integration_Provides_AirTimes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Episode air times"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Время выхода серий"
+          }
+        }
+      }
+    },
+    "Integration_Provides_AniList" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AniList"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AniList"
           }
         }
       }
@@ -8068,6 +7407,23 @@
         }
       }
     },
+    "Integration_Provides_ConcertArtwork" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The artist for concert artwork"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исполнитель для картинок концертов"
+          }
+        }
+      }
+    },
     "Integration_Provides_ContentRating" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8115,6 +7471,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Оценка Douban"
+          }
+        }
+      }
+    },
+    "Integration_Provides_EpisodeRatings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Episode ratings"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценки серий"
           }
         }
       }
@@ -8238,6 +7611,23 @@
         }
       }
     },
+    "Integration_Provides_Must" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Must score"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценка Must"
+          }
+        }
+      }
+    },
     "Integration_Provides_MyAnimeList" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8251,57 +7641,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "MyAnimeList"
-          }
-        }
-      }
-    },
-    "Integration_Provides_AniList" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AniList"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AniList"
-          }
-        }
-      }
-    },
-    "Integration_Simkl_SignInHelp" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A short code appears here. Enter it at simkl.com/pin on a phone or computer, or scan the code, and sign in to Simkl there. The app gets access to your lists and history, never your password."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Здесь появится короткий код. Введите его на simkl.com/pin с телефона или компьютера (или отсканируйте QR) и войдите в Simkl там. Приложение получит доступ к спискам и истории, но не к паролю."
-          }
-        }
-      }
-    },
-    "Integration_Shikimori_SignInHelp" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A short code and a link appear here. Open the link on a phone or computer (or scan the code) and allow Piratic on Shikimori. Our server finishes the sign-in, so the app never sees your password or Piratic's secret."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Здесь появятся короткий код и ссылка. Откройте ссылку с телефона или компьютера (или отсканируйте QR) и разрешите доступ Piratic на Shikimori. Вход завершает наш сервер, так что приложение не видит ни ваш пароль, ни секрет Piratic."
           }
         }
       }
@@ -8353,6 +7692,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rotten Tomatoes"
+          }
+        }
+      }
+    },
+    "Integration_Provides_RottenTomatoesAudience" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rotten Tomatoes audience"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зрители Rotten Tomatoes"
+          }
+        }
+      }
+    },
+    "Integration_Provides_RussianArtwork" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Russian logos and textless backgrounds"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Русские логотипы и фоны без текста"
           }
         }
       }
@@ -8425,6 +7798,23 @@
         }
       }
     },
+    "Integration_Provides_Trailers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trailers and clips"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Трейлеры и ролики"
+          }
+        }
+      }
+    },
     "Integration_Provides_Trakt" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8442,6 +7832,23 @@
         }
       }
     },
+    "Integration_RottenTomatoes_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rotten Tomatoes: the Tomatometer (share of positive critic reviews, with their count and the Certified Fresh mark) and the Popcornmeter (audience). Our server reads them from the title's Rotten Tomatoes page and keeps them for a day, so they are fresher than the copies Trakt and OMDb relay."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rotten Tomatoes: Томатометр (доля положительных рецензий критиков, их число и знак Certified Fresh) и Попкорнметр (зрители). Наш сервер берёт их со страницы тайтла на Rotten Tomatoes и хранит сутки, поэтому они свежее копий, которые пересылают Trakt и OMDb."
+          }
+        }
+      }
+    },
     "Integration_Shikimori_About" : {
       "localizations" : {
         "en" : {
@@ -8454,6 +7861,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Shikimori — русскоязычный трекер аниме и манги. Оценка его зрителей приходит вместе с оценкой MyAnimeList, без входа. Войдите, чтобы привязать свой список; отметки просмотренных серий в нём появятся следующими."
+          }
+        }
+      }
+    },
+    "Integration_Shikimori_SignInHelp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A short code and a link appear here. Open the link on a phone or computer (or scan the code) and allow Piratic on Shikimori. Our server finishes the sign-in, so the app never sees your password or Piratic's secret."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь появятся короткий код и ссылка. Откройте ссылку с телефона или компьютера (или отсканируйте QR) и разрешите доступ Piratic на Shikimori. Вход завершает наш сервер, так что приложение не видит ни ваш пароль, ни секрет Piratic."
           }
         }
       }
@@ -8488,6 +7912,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Simkl ведёт фильмы, сериалы и аниме в одном списке. Войдите, чтобы привязать аккаунт; синхронизация просмотренного здесь появится следующей."
+          }
+        }
+      }
+    },
+    "Integration_Simkl_SignInHelp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A short code appears here. Enter it at simkl.com/pin on a phone or computer, or scan the code, and sign in to Simkl there. The app gets access to your lists and history, never your password."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь появится короткий код. Введите его на simkl.com/pin с телефона или компьютера (или отсканируйте QR) и войдите в Simkl там. Приложение получит доступ к спискам и истории, но не к паролю."
           }
         }
       }
@@ -8607,142 +8048,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ключ API · дневной лимит исчерпан"
-          }
-        }
-      }
-    },
-    "Integration_IntroDB_About" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "IntroDB is a community database of intros, recaps and end credits in series and films, published as open data. The player asks it for what SkipDB and TheIntroDB do not know. What IntroDB knows and SkipDB lacks is added to SkipDB."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "IntroDB — база заставок, пересказов и титров в сериалах и фильмах, которую собирают зрители и публикуют как открытые данные. Плеер спрашивает её о том, чего не знают SkipDB и TheIntroDB. То, что знает IntroDB, но нет в SkipDB, добавляется в SkipDB."
-          }
-        }
-      }
-    },
-    "Integration_IntroDB_Attribution" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Contains data from IntroDB (introdb.app), available under the ODbL."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Содержит данные IntroDB (introdb.app), доступные по лицензии ODbL."
-          }
-        }
-      }
-    },
-    "Integration_AniLibria_About" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AniLibria voices anime in Russian and marks where each episode's opening and ending start and stop. The player skips them for anime, when AniLibria's episode runs as long as ours. Its releases also appear in «Where to watch» and its viewers' score on the title page."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AniLibria озвучивает аниме на русском и размечает, где в каждой серии начинаются и кончаются опенинг и эндинг. Плеер пропускает их в аниме, когда серия AniLibria идёт столько же, сколько наша. Её релизы появляются и в «Где смотреть», а оценка её зрителей на странице тайтла."
-          }
-        }
-      }
-    },
-    "Integration_AniLibria_DataFooter" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "During an opening or the ending the player shows a button to skip it. The anime's title is sent to find its release, then the episode number."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Во время опенинга или эндинга плеер показывает кнопку, чтобы их пропустить. Чтобы найти релиз, отправляется название аниме, потом номер серии."
-          }
-        }
-      }
-    },
-    "Integration_AniSkip_About" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AniSkip marks openings, endings and recaps of anime episodes. The player asks it for anime, by the title's MyAnimeList id."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AniSkip размечает опенинги, эндинги и пересказы в сериях аниме. Плеер спрашивает его об аниме по id тайтла на MyAnimeList."
-          }
-        }
-      }
-    },
-    "Integration_AnimeSkip_About" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Anime Skip splits anime episodes into parts: intro, recap, the episode itself, credits, preview. The player asks it for anime, by the title's AniList id."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Anime Skip делит серии аниме на части: заставка, пересказ, сама серия, титры, анонс. Плеер спрашивает его об аниме по id тайтла на AniList."
-          }
-        }
-      }
-    },
-    "Integration_AnimeSkipTimes_DataFooter" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "During an opening, a recap or the ending the player shows a button to skip it. Only the anime's MyAnimeList or AniList id, the episode number and its runtime are sent."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Во время опенинга, пересказа или эндинга плеер показывает кнопку, чтобы их пропустить. Отправляются только id аниме на MyAnimeList или AniList, номер серии и её длительность."
-          }
-        }
-      }
-    },
-    "Integration_AnimeSkipTimes_Help" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nothing to connect: read without an account or a key, for anime only."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подключать ничего не нужно: читается без аккаунта и ключа, только для аниме."
           }
         }
       }
@@ -8916,6 +8221,108 @@
         }
       }
     },
+    "Integration_TVDB_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TheTVDB is a community database of series. Our server takes its posters, backgrounds and logos for Change Images, and its ids help match series and episodes."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TheTVDB — общая база сериалов. Наш сервер берёт из неё постеры, фоны и логотипы для «Сменить изображения», а её id помогают сопоставлять сериалы и серии."
+          }
+        }
+      }
+    },
+    "Integration_TVmaze_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TVmaze is an open TV guide. For series the app reads when each episode airs, to the minute in your time zone, through our worker. Where other sources have no episodes, TVmaze's names, descriptions and stills stand in for them. Its posters and backgrounds are among the pictures you can choose. Nothing to connect."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TVmaze — открытая телепрограмма. Для сериалов приложение через наш сервер узнаёт, когда выходит каждая серия, с точностью до минуты по вашему времени. Если у других источников нет серий, названия, описания и кадры берутся из TVmaze. Его постеры и фоны есть среди картинок на выбор. Подключать ничего не нужно."
+          }
+        }
+      }
+    },
+    "Integration_TVmaze_DataFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows when episodes air, to the minute, on series pages."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывает на страницах сериалов, когда выходят серии, с точностью до минуты."
+          }
+        }
+      }
+    },
+    "Integration_TVmaze_DataToggle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Air times"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Время выхода"
+          }
+        }
+      }
+    },
+    "Integration_TVmaze_Help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TVmaze answers without an account. Shows are found by their IMDb id; our worker keeps answers for up to six hours."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TVmaze отвечает без аккаунта. Сериал находится по id IMDb, наш сервер хранит ответы до шести часов."
+          }
+        }
+      }
+    },
+    "Integration_TVOE_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TVOE's catalog gives Russian logos and backgrounds without text. They are the first choice for the title page and Continue Watching when the language is Russian."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Каталог TVOE даёт русские логотипы и фоны без текста. Для русского языка они идут первыми на странице тайтла и в «Продолжить»."
+          }
+        }
+      }
+    },
     "Integration_Wikidata_About" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8980,6 +8387,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Тайтл находится по IMDb id. Ответы хранятся на устройстве неделю."
+          }
+        }
+      }
+    },
+    "Integration_YouTube_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trailers and clips on the title page are YouTube videos listed by TMDB. Videos YouTube has removed are left out."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Трейлеры и ролики на странице тайтла — видео YouTube из списка TMDB. Видео, которые YouTube удалил, не показываются."
+          }
+        }
+      }
+    },
+    "Integration_YouTube_Help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to connect. Each video is checked on YouTube before it is shown."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключать ничего не нужно. Каждое видео проверяется на YouTube перед показом."
           }
         }
       }
@@ -10874,6 +10315,23 @@
         }
       }
     },
+    "MediaItem_AgeScalesSource" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scales: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шкалы: %@"
+          }
+        }
+      }
+    },
     "MediaItem_AirsOn" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10942,6 +10400,23 @@
         }
       }
     },
+    "MediaItem_AwardMore" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld more"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ещё %lld"
+          }
+        }
+      }
+    },
     "MediaItem_AwardNominations" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10955,6 +10430,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "номинаций: %d"
+          }
+        }
+      }
+    },
+    "MediaItem_AwardNominee" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nominee"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Номинация"
+          }
+        }
+      }
+    },
+    "MediaItem_AwardsAndFestivals" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Awards & Festivals"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Награды и фестивали"
+          }
+        }
+      }
+    },
+    "MediaItem_AwardWinner" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Winner"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Победа"
           }
         }
       }
@@ -12613,6 +12139,159 @@
         }
       }
     },
+    "MediaItem_GuideFrightening" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frightening Scenes"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пугающие сцены"
+          }
+        }
+      }
+    },
+    "MediaItem_GuideLanguage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profanity"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Брань"
+          }
+        }
+      }
+    },
+    "MediaItem_GuideMild" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mild"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слегка"
+          }
+        }
+      }
+    },
+    "MediaItem_GuideModerate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moderate"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Умеренно"
+          }
+        }
+      }
+    },
+    "MediaItem_GuideNone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет"
+          }
+        }
+      }
+    },
+    "MediaItem_GuideSevere" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Severe"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сильно"
+          }
+        }
+      }
+    },
+    "MediaItem_GuideSex" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sex & Nudity"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Секс и нагота"
+          }
+        }
+      }
+    },
+    "MediaItem_GuideSubstances" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alcohol, Drugs & Smoking"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Алкоголь и наркотики"
+          }
+        }
+      }
+    },
+    "MediaItem_GuideViolence" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Violence & Gore"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Насилие"
+          }
+        }
+      }
+    },
     "MediaItem_LastUpdate" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13229,6 +12908,40 @@
         }
       }
     },
+    "MediaItem_RatingKinopoiskCritics" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Worldwide"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Критики в мире"
+          }
+        }
+      }
+    },
+    "MediaItem_RatingKinopoiskCriticsRussia" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Russia"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Критики в России"
+          }
+        }
+      }
+    },
     "MediaItem_RatingsAndReviews" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13719,6 +13432,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "сезон"
+          }
+        }
+      }
+    },
+    "MediaItem_SensitiveContent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sensitive Content"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чувствительные сцены"
+          }
+        }
+      }
+    },
+    "MediaItem_SensitiveContentNone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing flagged yet"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пока ничего не отмечено"
+          }
+        }
+      }
+    },
+    "MediaItem_SensitiveOpenDTDD" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open on Does the Dog Die?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть на Does the Dog Die?"
+          }
+        }
+      }
+    },
+    "MediaItem_SensitiveVotes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "yes %lld · no %lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "да %lld · нет %lld"
           }
         }
       }
@@ -15393,6 +15174,23 @@
         }
       }
     },
+    "MediaItem_WhereToWatch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where to Watch"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Где смотреть"
+          }
+        }
+      }
+    },
     "MediaItem_Year" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16054,6 +15852,40 @@
     "New Bookmark" : {
 
     },
+    "New Episodes and Seasons" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Episodes and Seasons"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новые серии и сезоны"
+          }
+        }
+      }
+    },
+    "New Episodes over Wi‑Fi Only" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Episodes over Wi‑Fi Only"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новые серии только по Wi‑Fi"
+          }
+        }
+      }
+    },
     "New Folder" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16084,6 +15916,125 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Бейдж новых серий"
+          }
+        }
+      }
+    },
+    "NewEpisodes_Download" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скачать"
+          }
+        }
+      }
+    },
+    "NewEpisodes_Many" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Episodes"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новые серии"
+          }
+        }
+      }
+    },
+    "NewEpisodes_More" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "and %lld more"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "и ещё %lld"
+          }
+        }
+      }
+    },
+    "NewEpisodes_One" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Episode"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новая серия"
+          }
+        }
+      }
+    },
+    "NewEpisodes_Season" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Season"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новый сезон"
+          }
+        }
+      }
+    },
+    "NewEpisodes_SettingsFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A notification when a series you follow gets a new episode on kino.pub. Checked when you open the app and in the background, when the system allows."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уведомление, когда у сериала из подписок на kino.pub выходит новая серия. Проверяется при открытии приложения и в фоне, когда это разрешает система."
+          }
+        }
+      }
+    },
+    "NewEpisodes_Watch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watch"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Смотреть"
           }
         }
       }
@@ -18558,6 +18509,7 @@
       }
     },
     "Saved in the worker, so every device sees these sources. A personal key is free at fanart.tv and thetvdb.com." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -19954,6 +19906,159 @@
         }
       }
     },
+    "Settings_WhereToWatch_AllCountries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Countries"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все страны"
+          }
+        }
+      }
+    },
+    "Settings_WhereToWatch_Country" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Country"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Страна"
+          }
+        }
+      }
+    },
+    "Settings_WhereToWatch_CountryFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Countries lists each service once, with the countries it has the title in."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Все страны» показывает каждый сервис один раз, со странами, где он есть."
+          }
+        }
+      }
+    },
+    "Settings_WhereToWatch_DeselectAll" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deselect All"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Снять все"
+          }
+        }
+      }
+    },
+    "Settings_WhereToWatch_Footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where the title streams, rents and sells, with links to the services. From TMDB and JustWatch, Kinopoisk for Russia, and our own catalog."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Где фильм или сериал есть по подписке, в аренде и на покупку, со ссылками на сервисы. Данные TMDB и JustWatch, для России ещё Кинопоиска и нашего каталога."
+          }
+        }
+      }
+    },
+    "Settings_WhereToWatch_Loading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading services…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загружаю сервисы…"
+          }
+        }
+      }
+    },
+    "Settings_WhereToWatch_SelectAll" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select All"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрать все"
+          }
+        }
+      }
+    },
+    "Settings_WhereToWatch_Services" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Services"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервисы"
+          }
+        }
+      }
+    },
+    "Settings_WhereToWatch_ServicesFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unticked services are hidden on title pages. A new service is shown until you untick it."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Снятые сервисы не показываются на странице фильма. Новый сервис показывается, пока его не снимешь."
+          }
+        }
+      }
+    },
     "Settings…" : {
       "comment" : "A button that opens a settings window.",
       "isCommentAutoGenerated" : true,
@@ -20748,6 +20853,7 @@
       }
     },
     "Source Keys" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -21394,6 +21500,7 @@
       }
     },
     "TheTVDB API Key" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -23054,6 +23161,57 @@
         }
       }
     },
+    "WatchCountries_Few" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "countries"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "страны"
+          }
+        }
+      }
+    },
+    "WatchCountries_Many" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "countries"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "стран"
+          }
+        }
+      }
+    },
+    "WatchCountries_One" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "country"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "страна"
+          }
+        }
+      }
+    },
     "Watched" : {
       "localizations" : {
         "en" : {
@@ -23083,6 +23241,108 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Стиль «просмотрено» — для вертикальных постеров. У горизонтальных остаётся только прогресс."
+          }
+        }
+      }
+    },
+    "WatchKind_Ads" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Free with ads"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С рекламой"
+          }
+        }
+      }
+    },
+    "WatchKind_Buy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buy"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Покупка"
+          }
+        }
+      }
+    },
+    "WatchKind_Flatrate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subscription"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписка"
+          }
+        }
+      }
+    },
+    "WatchKind_Free" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Free"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бесплатно"
+          }
+        }
+      }
+    },
+    "WatchKind_Rent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rent"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Аренда"
+          }
+        }
+      }
+    },
+    "WatchKind_Search" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поиск"
           }
         }
       }
@@ -23503,389 +23763,6 @@
     },
     "Что не смотрели, не обновлялось и не добавлялось в закладки столько недель, в ряд не попадает. Закладки — по дате добавления, не больше четырёх." : {
 
-    },
-    "Photo Library" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Photo Library"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Медиатека"
-          }
-        }
-      }
-    },
-    "Choose File…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose File…"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Выбрать файл…"
-          }
-        }
-      }
-    },
-    "Upload" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Upload"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Загрузить"
-          }
-        }
-      }
-    },
-    "Upload For" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Upload For"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Загрузить для"
-          }
-        }
-      }
-    },
-    "No source has images of this kind for this title." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No source has images of this kind for this title."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ни в одном источнике нет таких изображений для этого тайтла."
-          }
-        }
-      }
-    },
-    "This file is not a picture." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This file is not a picture."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Этот файл не картинка."
-          }
-        }
-      }
-    },
-    "Uploaded" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Uploaded"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Свои"
-          }
-        }
-      }
-    },
-    "By Link" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "By Link"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "По ссылке"
-          }
-        }
-      }
-    },
-    "Integration_IMDb_About" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "IMDb's score and vote count. The app has no IMDb connection of its own: the numbers come with Kinopoisk's live scores, OMDb and MyShows, and the copy with the most votes is shown."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Оценка IMDb и число голосов. Своего подключения к IMDb у приложения нет: цифры приходят вместе с живыми оценками Кинопоиска, из OMDb и MyShows, и показывается копия с наибольшим числом голосов."
-          }
-        }
-      }
-    },
-    "Integration_IMDb_Help" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nothing to connect. IMDb is read through the sources above."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подключать ничего не нужно. IMDb приходит через источники выше."
-          }
-        }
-      }
-    },
-    "Integration_TVDB_About" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "TheTVDB is a community database of series. Our server takes its posters, backgrounds and logos for Change Images, and its ids help match series and episodes."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "TheTVDB — общая база сериалов. Наш сервер берёт из неё постеры, фоны и логотипы для «Сменить изображения», а её id помогают сопоставлять сериалы и серии."
-          }
-        }
-      }
-    },
-    "Integration_TVOE_About" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "TVOE's catalog gives Russian logos and backgrounds without text. They are the first choice for the title page and Continue Watching when the language is Russian."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Каталог TVOE даёт русские логотипы и фоны без текста. Для русского языка они идут первыми на странице тайтла и в «Продолжить»."
-          }
-        }
-      }
-    },
-    "Integration_Fanart_About" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "fanart.tv collects logos, backgrounds and posters made by fans. Our server offers them in Change Images, and for concerts finds the artist's logo and background."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "fanart.tv собирает логотипы, фоны и постеры от фанатов. Наш сервер предлагает их в «Сменить изображения», а для концертов находит логотип и фон исполнителя."
-          }
-        }
-      }
-    },
-    "Integration_PosterDB_About" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ThePosterDB collects custom posters by its members. Our server finds the title by its TMDB id and offers the posters in Change Images."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ThePosterDB собирает авторские постеры своих участников. Наш сервер находит тайтл по его TMDB id и предлагает постеры в «Сменить изображения»."
-          }
-        }
-      }
-    },
-    "Integration_MusicBrainz_About" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "MusicBrainz is an open music encyclopedia. For a concert with no IMDb id our server finds the artist there by name, so fanart.tv can give the artist's artwork."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "MusicBrainz — открытая музыкальная энциклопедия. Для концерта без IMDb id наш сервер находит там исполнителя по имени, чтобы fanart.tv дал его картинки."
-          }
-        }
-      }
-    },
-    "Integration_YouTube_About" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trailers and clips on the title page are YouTube videos listed by TMDB. Videos YouTube has removed are left out."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Трейлеры и ролики на странице тайтла — видео YouTube из списка TMDB. Видео, которые YouTube удалил, не показываются."
-          }
-        }
-      }
-    },
-    "Integration_Images_Help" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nothing to connect. Our server asks the site and keeps what it found; the pictures are shown among the choices in Change Images."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подключать ничего не нужно. Наш сервер спрашивает сайт и хранит найденное; картинки видны среди вариантов в «Сменить изображения»."
-          }
-        }
-      }
-    },
-    "Integration_YouTube_Help" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nothing to connect. Each video is checked on YouTube before it is shown."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подключать ничего не нужно. Каждое видео проверяется на YouTube перед показом."
-          }
-        }
-      }
-    },
-    "Integration_Provides_RussianArtwork" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Russian logos and textless backgrounds"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Русские логотипы и фоны без текста"
-          }
-        }
-      }
-    },
-    "Integration_Provides_ConcertArtwork" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The artist for concert artwork"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Исполнитель для картинок концертов"
-          }
-        }
-      }
-    },
-    "Integration_Provides_Trailers" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trailers and clips"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Трейлеры и ролики"
-          }
-        }
-      }
-    },
-    "MediaItem_RatingKinopoiskCritics" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Worldwide"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Критики в мире"
-          }
-        }
-      }
-    },
-    "MediaItem_RatingKinopoiskCriticsRussia" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Russia"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Критики в России"
-          }
-        }
-      }
     }
   },
   "version" : "1.1"
