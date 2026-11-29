@@ -184,3 +184,15 @@ test("Wink gets the worker's own logo; others keep theirs", async () => {
   assert.deepEqual([...bytes.slice(1, 4)], [0x50, 0x4e, 0x47]);
   assert.equal(handleWatchLogo(new URL(`${origin}/v1/watch/logo/nope.png`)).status, 404);
 });
+
+test("route: AniLibria's release of the anime, by the MAL id under our title", async () => {
+  const e = env({ "ids:anilibria:52991": { fetchedAt: Date.now(), hit: { id: 9542, alias: "sousou-no-frieren" } } });
+  e.CATALOG = d1();
+  e.CATALOG.sqlite.exec(`CREATE TABLE IF NOT EXISTS title_key (source TEXT, value TEXT, title_id INTEGER);
+    INSERT INTO title_key VALUES ('kinopub', '77', 5), ('mal', '52991', 5)`);
+  globalThis.fetch = async () => new Response("down", { status: 503 });
+  const body = await (await handleWatch(new URL("https://w/v1/watch?imdb=tt22248376&kinopub=77&country=RU"), e, null)).json();
+  assert.deepEqual(body.offers.map((o) => [o.provider.id, o.kinds[0], o.url]), [
+    ["anilibria", "free", "https://anilibria.top/anime/releases/release/sousou-no-frieren"],
+  ]);
+});
