@@ -1488,8 +1488,8 @@ class MediaItemModel: ObservableObject {
   }
 
   private static let genreQueryLimit = 4
-  /// One screen of posters, as a Home rail asks for (12 on iOS and macOS). tvOS keeps the
-  /// 10 a «Похожие» group holds (`MediaItemTVSections.similarLimit`, Sasha 2026-10-11).
+  /// One screen of posters, as a Home rail asks for (12 on iOS and macOS). tvOS takes the
+  /// 8 a «Похожие» group holds (`MediaItemTVSections.similarLimit`), which is Home's 8 too.
   private static var peopleShelfLimit: Int {
 #if os(tvOS)
     MediaItemTVSections.similarLimit

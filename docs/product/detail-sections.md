@@ -151,8 +151,8 @@ title, **in this order**:
    приключения»). kino.pub's *similar* shelf; when there is none, the genre floor stands in
    ([related-sections.md](related-sections.md)).
 
-**Ten covers at most in a group.** A title is shown once, under the first group that has it, and
-each group takes its ten from what the groups before it left — a long shelf never starves the next.
+**Eight covers at most in a group.** A title is shown once, under the first group that has it, and
+each group takes its eight from what the groups before it left — a long shelf never starves the next.
 A group whose shelf came back empty is absent, and so is the row when none is left; one whose query
 is still in flight holds its place as six skeleton covers under its own words, so the row does not
 jump.

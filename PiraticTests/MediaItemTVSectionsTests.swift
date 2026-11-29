@@ -132,9 +132,9 @@ final class MediaItemTVSectionsTests: XCTestCase {
     XCTAssertEqual(Set((0..<similar.items.count).map(similar.itemID(at:))).count, similar.items.count)
   }
 
-  /// Ten covers at most in a group (Sasha, 2026-10-11) — and each group takes its ten from what
-  /// the groups before it left, so a long shelf never starves the next.
-  func testAGroupHoldsTenCoversAtMostAndTakesThemFromWhatIsLeft() throws {
+  /// Eight covers at most in a group (Sasha, 2026-11-30; ten before) — and each group takes its
+  /// eight from what the groups before it left, so a long shelf never starves the next.
+  func testAGroupHoldsEightCoversAtMostAndTakesThemFromWhatIsLeft() throws {
     func shelf(_ id: String, _ range: Range<Int>) -> MediaRow {
       MediaRow(id: id, title: id, cards: range.map {
         MediaCard(DetailFixture.posterItem(id: 7_000 + $0, title: "T\($0)", year: 2020, seed: $0))
@@ -146,10 +146,10 @@ final class MediaItemTVSectionsTests: XCTestCase {
     func ids(_ group: String) -> [Int] {
       similar.groups.first { $0.id == group }!.items.compactMap { $0.card?.id }.map { $0 - 7_000 }
     }
-    XCTAssertEqual(ids("cast"), Array(0..<10))
-    XCTAssertEqual(ids("director"), Array(10..<20), "5…9 are the actors', so the director's ten start at 10")
-    XCTAssertEqual(ids("genres"), Array(20..<30))
-    XCTAssertEqual(MediaItemTVSections.similarLimit, 10)
+    XCTAssertEqual(ids("cast"), Array(0..<8))
+    XCTAssertEqual(ids("director"), Array(8..<16), "5…7 are the actors', so the director's eight start at 8")
+    XCTAssertEqual(ids("genres"), Array(16..<24))
+    XCTAssertEqual(MediaItemTVSections.similarLimit, 8)
   }
 
   /// A group is absent once its shelf has come back empty, and the row with it when none is left.

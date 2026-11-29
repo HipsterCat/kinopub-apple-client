@@ -433,7 +433,7 @@ enum MediaItemTVSections {
 
   /// One heading over up to three groups of posters, the way Cast & Crew is one heading over
   /// its professions: **the same actors**, **this director's** other work, then what is alike
-  /// **by genre** (Sasha, 2026-10-11) — in that order, ten covers at most in each. The three
+  /// **by genre** (Sasha, 2026-10-11) — in that order, eight covers at most in each — one Home rail page. The three
   /// shelves used to be rows of their own, two of them far below the page. Home's poster, with
   /// Home's own caption — none, not even on focus (Sasha, 2026-10-06) — in one strip that scrolls
   /// as one piece.
@@ -491,9 +491,10 @@ enum MediaItemTVSections {
   /// Six across, like every other shelf (HIG 260 at 1920).
   static let similarColumns = 6
 
-  /// How many covers a group holds (Sasha, 2026-10-11): the row is for finding the next watch, not
-  /// for walking a filmography — the three groups have to be within a few presses of each other.
-  static let similarLimit = 10
+  /// How many covers a group holds: the row is for finding the next watch, not for walking a
+  /// filmography — the three groups have to be within a few presses of each other. Eight, as a
+  /// tvOS Home rail asks for (`HomeCatalog.shelfPageSize`; Sasha 2026-11-30, was ten since 2026-10-11).
+  static let similarLimit = 8
 
   /// "Фантастика, боевики, приключения" — the genres the shelf is alike by, in a sentence.
   /// Similar's own are the title's; the genre floor says which of them it asked for.
