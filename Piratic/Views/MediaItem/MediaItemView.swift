@@ -269,7 +269,10 @@ struct MediaItemView: View {
       // margins measured here (`PageMargins`, Sasha 2026-11-16). Ignoring only the
       // vertical safe area kept the words clear but left them flush against the sidebar,
       // 20 pt where the same page has 40 without it.
-      .ignoresSafeArea()
+      // Not the bottom: the scroll still runs under the tab bar, but it ends above it.
+      // Ignoring it too left the scroll no bottom inset, and the footer stayed under the
+      // floating tab bar for good (Sasha, 2026-11-29).
+      .ignoresSafeArea(edges: [.top, .horizontal])
       .providesPageMargins()
 #else
       .ignoresSafeArea()

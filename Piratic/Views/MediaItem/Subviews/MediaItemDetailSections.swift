@@ -4410,16 +4410,12 @@ struct MediaItemInfoColumns: View {
       }
     }
 
+    /// A flow, not an HStack: on a phone the row is wider than the screen, and an HStack
+    /// squeezed every piece until «kino.watch» broke letter by letter (Sasha, 2026-11-29).
+    /// The pieces stay whole and the row wraps between them, like the links under it.
     private var credits: some View {
-      HStack(alignment: .center, spacing: 10) {
-        creditText(label: "MediaItem_Uploaded",
-                   value: MediaItemInfoColumns.date(mediaItem.createdAt))
-        if !mediaItem.uploadedSameDayAsUpdated {
-            creditText(label: "∙", value: "")
-
-          creditText(label: "MediaItem_LastUpdate",
-                     value: MediaItemInfoColumns.date(mediaItem.updatedAt))
-        }
+      AboutFlowLayout(spacing: 10) {
+        dates
 #if !os(tvOS)
 // creditText(label: "MediaItem_Source", value: "Kino.watch")
         sourceButton(title: "kino.watch", url: kinopubURL)
@@ -4439,6 +4435,27 @@ struct MediaItemInfoColumns: View {
         DebugLogView(entries: debugLog, metadataPath: metadataPath)
       }
 #endif
+    }
+
+    /// Uploaded · Last Update on one line where it fits, else one above the other: the
+    /// dot never starts or ends a wrapped line.
+    @ViewBuilder
+    private var dates: some View {
+      let uploaded = creditText(label: "MediaItem_Uploaded",
+                                value: MediaItemInfoColumns.date(mediaItem.createdAt))
+      if mediaItem.uploadedSameDayAsUpdated {
+        uploaded
+      } else {
+        let updated = creditText(label: "MediaItem_LastUpdate",
+                                 value: MediaItemInfoColumns.date(mediaItem.updatedAt))
+        ViewThatFits(in: .horizontal) {
+          Text("\(uploaded) · \(updated)")
+          VStack(alignment: .leading, spacing: 2) {
+            uploaded
+            updated
+          }
+        }
+      }
     }
 
     private var debugButton: some View {
