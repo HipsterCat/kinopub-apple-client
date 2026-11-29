@@ -3107,9 +3107,13 @@ private struct AgeAdvisoryCard: View {
           // As many scales as the rail's height holds, most first; every one is in the popup.
           ViewThatFits(in: .vertical) {
             ForEach(Array(stride(from: min(scales.count, Self.visibleScales), through: 1, by: -1)), id: \.self) { count in
-              VStack(spacing: 4) {
+              VStack(alignment: .leading, spacing: 4) {
                 ForEach(scales.prefix(count)) { scale in
                   AdvisoryScaleRow(scale: scale)
+                }
+                if scales.count > count {
+                  Text(String(format: "MediaItem_AwardMore".localized, scales.count - count))
+                    .foregroundStyle(Color.Piratic.subtitle)
                 }
               }
             }
@@ -3207,10 +3211,14 @@ enum AdvisoryText {
     }
   }
 
+  /// Where the scales come from, said as that: the age above them is Russia's certificate,
+  /// not this source's (Sasha's review, 2026-11-29: «16+ / IMDb» read as IMDb's 16+).
   static func source(commonSense: CommonSenseMedia?, guide: ParentsGuide?) -> String? {
-    if let commonSense, !commonSense.topics.isEmpty { return "Common Sense" }
-    if guide?.categories.contains(where: { $0.severity != nil }) == true { return "IMDb" }
-    return nil
+    let name: String
+    if let commonSense, !commonSense.topics.isEmpty { name = "Common Sense" }
+    else if guide?.categories.contains(where: { $0.severity != nil }) == true { name = "IMDb Parents Guide" }
+    else { return nil }
+    return String(format: "MediaItem_AgeScalesSource".localized, name)
   }
 
   static func label(_ kind: ParentsGuide.Kind) -> String {
@@ -3318,9 +3326,11 @@ private struct SensitiveContentCard: View {
           // As many topics as the rail's height holds, the most voted first; «ещё N» for the rest.
           ViewThatFits(in: .vertical) {
             ForEach(Array(stride(from: min(warnings.present.count, Self.visibleTopics), through: 1, by: -1)), id: \.self) { count in
-              AboutFlowLayout(spacing: 10, lineSpacing: 4) {
-                ForEach(warnings.present.prefix(count)) { topic in
-                  ContentWarningChip(topic: topic)
+              VStack(alignment: .leading, spacing: 4) {
+                AboutFlowLayout(spacing: 10, lineSpacing: 4) {
+                  ForEach(warnings.present.prefix(count)) { topic in
+                    ContentWarningChip(topic: topic)
+                  }
                 }
                 if warnings.present.count > count {
                   Text(String(format: "MediaItem_AwardMore".localized, warnings.present.count - count))

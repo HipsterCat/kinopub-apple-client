@@ -518,14 +518,29 @@ enum MediaItemTVSections {
     TVPageInfoCard.Spec(
       id: "award.\(group.name)", symbol: group.wins > 0 ? "trophy.fill" : "trophy", title: group.name,
       opensInPopup: true,
-      rows: group.entries.enumerated().map { index, award in
-        .init(id: "award.\(group.name).\(index)", text: AwardGroup.line(award),
-              secondary: award.persons.isEmpty ? nil : award.persons.joined(separator: ", "),
-              style: award.won ? .value : .detail)
-      })
+      rows: awardRows(group))
+  }
+
+  /// The latest few lines, one wrapping line each (a person beside the category cut both), and
+  /// «ещё N»: cards of one strip stay near one height (César 1 line, Golden Globe 12 was a panel).
+  static let awardRowLimit = 4
+
+  private static func awardRows(_ group: AwardGroup) -> [TVPageInfoCard.Spec.Row] {
+    var rows: [TVPageInfoCard.Spec.Row] = group.entries.prefix(awardRowLimit).enumerated().map { index, award in
+      .init(id: "award.\(group.name).\(index)", text: AwardGroup.line(award), style: award.won ? .value : .detail)
+    }
+    if group.entries.count > awardRowLimit {
+      rows.append(.init(id: "award.\(group.name).more",
+                        text: String(format: "MediaItem_AwardMore".localized, group.entries.count - awardRowLimit),
+                        style: .more))
+    }
+    return rows
   }
 
   // MARK: - Age and sensitive content
+
+  /// The most voted topics on the card, so it is no taller than the age card beside it.
+  static let dtddRowLimit = 6
 
   /// The age card (age, and Common Sense's or IMDb's scales as dots) and Does the Dog Die?'s
   /// topics, side by side above the table. DTDD's licence wants its words on the card.
@@ -548,9 +563,14 @@ enum MediaItemTVSections {
                                        opensInPopup: true, rows: rows))
     }
     if let warnings = meta.contentWarnings {
-      var rows: [TVPageInfoCard.Spec.Row] = warnings.present.map {
+      var rows: [TVPageInfoCard.Spec.Row] = warnings.present.prefix(dtddRowLimit).map {
         .init(id: "dtdd.\($0.id)", text: $0.displayName(language: Bundle.main.preferredLocalizations.first),
               secondary: "(\($0.yes))", style: .value)
+      }
+      if warnings.present.count > dtddRowLimit {
+        rows.append(.init(id: "dtdd.more",
+                          text: String(format: "MediaItem_AwardMore".localized, warnings.present.count - dtddRowLimit),
+                          style: .more))
       }
       if rows.isEmpty {
         rows.append(.init(id: "dtdd.none", text: "MediaItem_SensitiveContentNone".localized, style: .value))
