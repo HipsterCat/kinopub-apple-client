@@ -13026,6 +13026,40 @@
         }
       }
     },
+    "MediaItem_Soap4mePlay" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play on soap4.me"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Смотреть на soap4.me"
+          }
+        }
+      }
+    },
+    "MediaItem_Soap4mePlayFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "soap4.me did not give this episode."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "soap4.me не отдал эту серию."
+          }
+        }
+      }
+    },
     "MediaItem_Soap4meComments" : {
       "extractionState" : "manual",
       "localizations" : {

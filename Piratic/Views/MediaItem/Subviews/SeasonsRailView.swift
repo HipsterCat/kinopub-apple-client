@@ -231,6 +231,9 @@ struct SeasonsRailView: View {
   var myShowsEpisode: ((_ season: Int, _ episode: Int) async -> MyShowsEpisodeInfo?)? = nil
   /// soap4.me's score for an episode (TMDB / TVmaze numbering), for its Info.
   var soap4meEpisode: ((_ season: Int, _ episode: Int) async -> Soap4meEpisodeInfo?)? = nil
+  /// An episode from soap4.me as a video for our player (TMDB / TVmaze numbering); set only
+  /// when soap4.me carries the series and this device may play it (`canPlayFromSoap4me`).
+  var soap4mePlay: ((_ season: Int, _ episode: Int) async -> ExternalVideo?)? = nil
   /// TMDB's frames of an episode (TMDB / TVmaze numbering), for its Info.
   var episodeStills: ((_ season: Int, _ episode: Int) async -> [URL])? = nil
   /// The series' own Info: the «Сериал» tab of the episode and season popups.
@@ -251,6 +254,9 @@ struct SeasonsRailView: View {
   @Environment(\.mediaNavigation) private var mediaNavigation
 #if os(tvOS)
   @Environment(\.pageBackdropStage) private var backdropStage
+#endif
+#if os(macOS)
+  @Environment(\.openWindow) private var openWindow
 #endif
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
   /// Measured rail width, so cards land on the same `ShelfMetrics` grid as every
@@ -2308,6 +2314,11 @@ struct SeasonsRailView: View {
       let at = entries.firstIndex { $0.id.hasPrefix("debug-") } ?? entries.endIndex
       entries.insert(goTo, at: at)
     }
+    if let soap4me = soap4meEntry(season: row?.seasonNumber ?? KinoPubMediaMapping.seasonNumber(season),
+                                  episode: row?.episodeNumber ?? episode.number),
+       let play = entries.firstIndex(where: { $0.id == "play" }) {
+      entries.insert(soap4me, at: play + 1)
+    }
 #if !os(tvOS)
     // «Открыть в» right under Play: the same episode in another player.
     let players = ExternalPlayer.installed
@@ -2329,6 +2340,28 @@ struct SeasonsRailView: View {
     }
 #endif
     return entries
+  }
+
+  /// «Смотреть на soap4.me»: the same episode from soap4.me in our player, through the
+  /// worker's account (Sasha, 2026-11-29: «как провайдера»). Trailer mode, so kino.pub's
+  /// progress is not touched.
+  private func soap4meEntry(season: Int, episode: Int) -> MediaCardContextEntry? {
+    guard let soap4mePlay else { return nil }
+    return .action(MediaCardContextAction(id: "soap4me-play", title: String(localized: "MediaItem_Soap4mePlay"),
+                                          systemImage: "play.tv") {
+      Task { @MainActor in
+        guard let video = await soap4mePlay(season, episode) else {
+          errorHandler.setMessage(String(localized: "MediaItem_Soap4mePlayFailed"))
+          return
+        }
+#if os(macOS)
+        PlaybackWindowState.shared.show(item: video, mode: .trailer, from: navigationState)
+        openWindow(id: PlaybackWindowState.windowID)
+#else
+        mediaNavigation?(linkProvider.trailerPlayer(for: video))
+#endif
+      }
+    })
   }
 
   /// Context-menu Play — same route as tapping the card (`PlayerLink` / tvOS select).

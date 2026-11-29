@@ -157,6 +157,56 @@ public final class Soap4meSource: MetadataSource, Sendable {
   }
 
   static let commentLimit = 30
+
+  /// One episode's stream through the worker's soap4.me account: the chosen file (`eid`) or the
+  /// best (highest quality, then Russian voice). The worker answers it only to the owner's
+  /// devices, so `adminToken` is the worker's ADMIN_TOKEN. Never cached: the link is per play.
+  public func playback(sid: Int, season: Int, episode: Int, eid: Int? = nil,
+                       adminToken: String) async -> Soap4mePlayback? {
+    guard isConfigured, let base = configuration.proxyBaseURL else { return nil }
+    var components = URLComponents(url: base.appending(path: "v1/soap4me/\(sid)/play/\(season)/\(episode)"),
+                                   resolvingAgainstBaseURL: false)
+    if let eid { components?.queryItems = [URLQueryItem(name: "eid", value: String(eid))] }
+    guard let url = components?.url,
+          let data = try? await client.getData(url: url, headers: ["Authorization": "Bearer \(adminToken)"]),
+          let dto = try? client.decode(Soap4mePlayDTO.self, from: data) else { return nil }
+    return Self.playback(dto)
+  }
+
+  static func playback(_ dto: Soap4mePlayDTO) -> Soap4mePlayback? {
+    guard let eid = dto.eid, let stream = dto.stream.flatMap(URL.init(string:)) else { return nil }
+    return Soap4mePlayback(
+      sid: dto.sid, season: dto.season, episode: dto.episode, eid: eid, streamURL: stream,
+      files: (dto.files ?? []).map {
+        Soap4mePlayback.File(eid: $0.eid, quality: $0.quality, qualityName: $0.qualityName,
+                             translate: $0.translate)
+      },
+      startFrom: dto.startFrom ?? 0, title: dto.title)
+  }
+}
+
+/// A soap4.me episode ready to play: a progressive MP4 that AVPlayer opens as is.
+public struct Soap4mePlayback: Sendable, Equatable {
+  public struct File: Sendable, Equatable, Identifiable {
+    public let eid: Int
+    /// 1 SD · 2 HD · 3 Full HD · 4 4K.
+    public let quality: Int
+    public let qualityName: String?
+    /// 1 original · 2 original with subtitles · 3 voice-over with subtitles · 4 voice-over.
+    public let translate: Int
+    public var id: Int { eid }
+  }
+
+  public let sid: Int
+  public let season: Int
+  public let episode: Int
+  public let eid: Int
+  public let streamURL: URL
+  public let files: [File]
+  /// Where the account stopped watching, seconds.
+  public let startFrom: Int
+  /// The episode's name on soap4.me (Russian when it has one).
+  public let title: String?
 }
 
 /// soap4.me on one episode: its score, 0…10, with voters, and its viewers' comments.
@@ -213,6 +263,24 @@ struct Soap4meEpisodesDTO: Decodable {
     let comments: Int?
   }
   let episodes: [Episode]
+}
+
+/// The worker's `/v1/soap4me/{sid}/play/{s}/{e}` (`soapPlay`).
+struct Soap4mePlayDTO: Decodable {
+  struct File: Decodable {
+    let eid: Int
+    let quality: Int
+    let qualityName: String?
+    let translate: Int
+  }
+  let sid: Int
+  let season: Int
+  let episode: Int
+  let eid: Int?
+  let files: [File]?
+  let stream: String?
+  let startFrom: Int?
+  let title: String?
 }
 
 /// The worker's `/v1/soap4me/{sid}/comments/{s}/{e}` (`compactComments`).

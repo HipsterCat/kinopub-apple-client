@@ -719,6 +719,24 @@ class MediaItemModel: ObservableObject {
     return await metadataService.soap4meEpisode(sid: sid, season: season, episode: episode)
   }
 
+  /// Whether this series can play from soap4.me: soap4.me carries it and this device holds
+  /// the worker's admin token (the stream is the owner's paid account, Sasha 2026-11-29).
+  var canPlayFromSoap4me: Bool {
+    externalMetadata.soap4meID != nil && WorkerImageAdminTokenStore.isConfigured
+  }
+
+  /// One episode from soap4.me, as a video our player opens (trailer mode: it reports
+  /// nothing to kino.pub). Numbered as TMDB / TVmaze number it.
+  func soap4mePlay(season: Int, episode: Int) async -> ExternalVideo? {
+    guard let sid = externalMetadata.soap4meID, let token = WorkerImageAdminTokenStore.token,
+          let playback = await metadataService.soap4mePlayback(sid: sid, season: season, episode: episode,
+                                                               adminToken: token) else { return nil }
+    let number = String(format: "S%02dE%02d", season, episode)
+    let name = playback.title.map { "\(number) \($0)" } ?? number
+    return ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: name,
+                         streamURL: playback.streamURL, userAgent: nil, sourceKey: "soap4me-\(playback.eid)")
+  }
+
   /// TMDB's posters for a season, to look through from the season card's menu.
   func seasonPosters(_ seasonNumber: Int) async -> [URL] {
     guard let identity else { return [] }

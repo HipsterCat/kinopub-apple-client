@@ -535,6 +535,12 @@ public actor MetadataService {
     return await soap.episodeInfo(sid: sid, season: season, episode: episode)
   }
 
+  /// One soap4.me episode's stream through the worker's account (owner only, `adminToken`).
+  public func soap4mePlayback(sid: Int, season: Int, episode: Int, adminToken: String) async -> Soap4mePlayback? {
+    guard let soap = sources.compactMap({ $0 as? Soap4meSource }).first else { return nil }
+    return await soap.playback(sid: sid, season: season, episode: episode, adminToken: adminToken)
+  }
+
   /// TMDB's posters for one season, to look through (the season card's «Change Image»).
   public func seasonPosters(for identity: MediaIdentity, season: Int) async -> [URL] {
     guard let tmdb = sources.compactMap({ $0 as? TMDBSource }).first else { return [] }

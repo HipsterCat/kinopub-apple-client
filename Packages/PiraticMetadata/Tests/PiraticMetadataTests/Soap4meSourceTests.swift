@@ -76,4 +76,20 @@ final class Soap4meSourceTests: XCTestCase {
     XCTAssertEqual(reviews[1].replyCount, 1)
     XCTAssertEqual(reviews[0].source, .soap4me)
   }
+
+  func testPlayAnswerBecomesPlayback() throws {
+    let json = #"""
+    {"sid": 1, "season": 1, "episode": 1, "eid": 150983, "stream": "https://storage.soap4youand.me/x/150983/y/",
+     "files": [{"eid": 150983, "quality": 4, "qualityName": "4K", "translate": 4, "translateKind": "voice"}],
+     "subtitles": [], "startFrom": 0, "title": "Пилот"}
+    """#
+    let dto = try JSONDecoder().decode(Soap4mePlayDTO.self, from: Data(json.utf8))
+    let playback = try XCTUnwrap(Soap4meSource.playback(dto))
+    XCTAssertEqual(playback.eid, 150983)
+    XCTAssertEqual(playback.streamURL.host, "storage.soap4youand.me")
+    XCTAssertEqual(playback.files.first?.qualityName, "4K")
+    XCTAssertEqual(playback.title, "Пилот")
+    let empty = try JSONDecoder().decode(Soap4mePlayDTO.self, from: Data(#"{"sid": 1, "season": 1, "episode": 1, "files": [], "stream": null}"#.utf8))
+    XCTAssertNil(Soap4meSource.playback(empty))
+  }
 }
