@@ -17,52 +17,45 @@ import CoreGraphics
 
 /// Pixel widths for title artwork, derived once from the screen the app runs on.
 ///
+/// Each value is the pixels the picture is **drawn** at (slot points × screen scale).
+/// The worker owns the size tiers: it snaps `w` up to its own ladder and maps that onto
+/// TMDB / tvoe / Kinopoisk sizes, so no TMDB threshold lives here (Sasha 2026-11-29: an
+/// iPad wide card asked `w=1280` for a ~230 pt slot).
+///
 /// Read once and kept: the Home banner and the detail hero must build the **same** URL
 /// for a title so the hero draws the banner's bytes from the artwork cache. A width
 /// that changed between the two would be a second download of the same logo.
 @MainActor
 enum ArtworkPixelWidth {
   /// Full-screen textless backdrop: the screen's native width, capped on MacBook-class
-  /// panels at 2400 once the worker serves via wsrv.nl WebP (KP-68), and capped at
-  /// 1920 on Apple TV 4K to avoid large decodes. Snapped onto ``TitleImageRoute/bucketedWidth``.
-  static var backdrop: Int {
-    TitleImageRoute.bucketedWidth(.backdrop, pixels: rawBackdrop)
-  }
+  /// panels at 2400 and at 1920 on Apple TV 4K to avoid large decodes.
+  static var backdrop: Int { rawBackdrop }
 
-  /// One logo `w` per platform: largest slot × scale, then TMDB 780 / 1280 — never
-  /// `/original`. Slots are `MediaItemHeroView.logoMaxWidth` (680 tvOS / 440 Mac /
-  /// 360 iPhone). A 5K iMac used to send `screen/2` (2560) and get a 2000–4000 px PNG.
-  static var logo: Int {
-    TitleImageRoute.bucketedWidth(.logo, pixels: rawLogo)
-  }
+  /// One logo `w` per platform: the largest slot × scale. Slots are
+  /// `MediaItemHeroView.logoMaxWidth` (680 tvOS / 440 Mac / 360 iPhone); the worker
+  /// caps logos at 1280.
+  static var logo: Int { rawLogo }
 
   /// One poster `w` for every vertical cover (grid, banner, peek, Top Shelf) so a title
-  /// is one URL and one cache entry. A poster is never wider than a fifth of the screen's
-  /// long side (tvOS grid, Mac grid, the iPhone peek), snapped onto the worker buckets:
-  /// 780 on Apple TV 4K and iPhone, 454 on a 1080p TV.
-  /// On a Mac it is the widest grid card any window on this screen gets (the grid adds
-  /// a column as the window grows, so a card stays ~150–205 pt) × the Retina scale:
-  /// 410 px, not the 780 a fifth of a MacBook screen asked (Sasha 2026-11-26).
+  /// is one URL and one cache entry: the widest poster a shelf lays out in any window
+  /// this screen can hold, × scale. A grid adds a column as the window grows, so that
+  /// stays ~150–235 pt on iPhone, iPad and Mac. tvOS: the fixed 260 pt card, focused.
   static var poster: Int {
-#if os(macOS)
-    TitleImageRoute.bucketedWidth(.poster, pixels: macCardPixels { width in
-      ShelfMetrics.posters(width: width, typeSize: .large)
-    })
+#if os(tvOS)
+    tvCardPixels(ShelfMetrics.tvCardWidth)
 #else
-    TitleImageRoute.bucketedWidth(.poster, pixels: screen / 5)
+    widestCardPixels { width in ShelfMetrics.posters(width: width, typeSize: .large) }
 #endif
   }
 
-  /// One `w` for every wide title card (Continue Watching, Library, History): never wider
-  /// than a third of the screen's long side — 1280 on Apple TV 4K, 780 on a 1080p TV.
-  /// On a Mac it is the wide card slot × 2, like ``poster``.
+  /// One `w` for every wide title card (Continue Watching, Library, History), the same
+  /// way as ``poster``. tvOS: the 410 pt "featured" still (4 across), focused — the
+  /// widest a wide title card gets there.
   static var wideCard: Int {
-#if os(macOS)
-    TitleImageRoute.bucketedWidth(.cover, pixels: macCardPixels { width in
-      ShelfMetrics.landscape(width: width, typeSize: .large)
-    })
+#if os(tvOS)
+    tvCardPixels(tvWideCardWidth)
 #else
-    TitleImageRoute.bucketedWidth(.cover, pixels: screen / 3)
+    widestCardPixels { width in ShelfMetrics.landscape(width: width, typeSize: .large) }
 #endif
   }
 
@@ -92,10 +85,7 @@ enum ArtworkPixelWidth {
   /// rotates with it.
   private static let screen: Int = {
 #if canImport(UIKit)
-    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-    let screen = scenes.first(where: { $0.activationState == .foregroundActive })?.screen
-      ?? scenes.first?.screen
-    guard let bounds = screen?.nativeBounds.size else { return 1920 }
+    guard let bounds = uiScreen?.nativeBounds.size else { return 1920 }
     return Int(max(bounds.width, bounds.height))
 #elseif canImport(AppKit)
     guard let screen = NSScreen.main else { return 1920 }
@@ -105,18 +95,52 @@ enum ArtworkPixelWidth {
 #endif
   }()
 
+#if canImport(UIKit)
+  private static var uiScreen: UIScreen? {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    return scenes.first(where: { $0.activationState == .foregroundActive })?.screen
+      ?? scenes.first?.screen
+  }
+
+  /// Pixels per point: 2 on Apple TV 4K (3840 native / 1920 pt), 1 on a 1080p TV.
+  private static var uiScale: CGFloat {
+    guard let screen = uiScreen, screen.bounds.width > 0 else { return 2 }
+    return max(screen.nativeBounds.width, screen.nativeBounds.height)
+      / max(screen.bounds.width, screen.bounds.height)
+  }
+#endif
+
+#if os(tvOS)
+  /// `TVPageSection` "featured" stills: 4 across at 1920 is 410 pt.
+  private static let tvWideCardWidth: CGFloat = 410
+
+  /// A focused tile grows by ``ShelfMetrics/tvFocusGrowth``; draw it sharp at that size.
+  private static func tvCardPixels(_ points: CGFloat) -> Int {
+    Int((points * (1 + ShelfMetrics.tvFocusGrowth) * uiScale).rounded(.up))
+  }
+#else
+  /// Pixels of the widest card a shelf lays out in any window up to this screen's
+  /// long side: iPhone portrait and landscape, iPad split views, any Mac window.
+  private static func widestCardPixels(_ metrics: (CGFloat) -> ShelfMetrics) -> Int {
 #if os(macOS)
-  /// Pixels of the widest card a shelf lays out in any window up to this screen's width.
-  private static func macCardPixels(_ metrics: (CGFloat) -> ShelfMetrics) -> Int {
     let screen = NSScreen.main
-    let widest = max(screen?.frame.width ?? 1920, 520)
+    let longSide = screen.map { max($0.frame.width, $0.frame.height) } ?? 1920
     let scale = screen?.backingScaleFactor ?? 2
-    let points = stride(from: 520 as CGFloat, through: widest, by: 10)
+    let narrowest: CGFloat = 520
+#else
+    let bounds = uiScreen?.bounds.size ?? CGSize(width: 1024, height: 768)
+    let longSide = max(bounds.width, bounds.height)
+    let scale = uiScale
+    let narrowest: CGFloat = 320
+#endif
+    let points = stride(from: narrowest, through: max(longSide, narrowest), by: 10)
       .map { metrics($0).cardWidth(in: $0) }
       .max() ?? MediaCardView.cardWidth
     return Int((points * scale).rounded(.up))
   }
+#endif
 
+#if os(macOS)
   /// Worker `w=` for backdrops on Mac. MacBook panels (~286–360 mm wide) cap at 2400;
   /// iMac / Studio-class (≥ ~400 mm) keep native Retina width so a large desktop is not starved.
   private static let macBookBackdropCap = 2400
