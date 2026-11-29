@@ -1677,7 +1677,8 @@ struct MediaItemHeroView: View {
     .accessibilityElement(children: .combine)
     .accessibilityLabel(mediaItem.displayTitle)
     .modifier(TitleBlockHorizontalBounds(reservePosterColumn: showsCornerPoster && !centersColumn,
-                                         alignment: centersColumn ? .center : .leading))
+                                         alignment: centersColumn ? .center : .leading,
+                                         bandWidth: heroBandSize.width))
   }
 
   /// The logo's box. Phone: the Home banner's phone budget, 70% × 26% of the width.
@@ -3099,12 +3100,26 @@ private struct PlaybackTag: View {
 private struct TitleBlockHorizontalBounds: ViewModifier {
   let reservePosterColumn: Bool
   var alignment: Alignment = .leading
+  /// The hero band's full width, edge to edge.
+  var bandWidth: CGFloat = 0
+
+  /// The title takes at most four fifths of the band.
+  static let bandShare: CGFloat = 4.0 / 5.0
 
   func body(content: Content) -> some View {
     if reservePosterColumn {
       content.frame(maxWidth: .infinity, alignment: alignment)
     } else {
+#if !os(tvOS)
+      // A cap, not a fixed width: the band runs under the iPad's sidebar and the notch,
+      // so four fifths of the container ran past the right page margin and a long title
+      // was cut off at the screen edge instead of wrapping (Sasha, 2026-11-29).
+      // `frame(maxWidth:)` keeps the room between the page margins the hard limit.
+      content.frame(maxWidth: bandWidth > 0 ? (bandWidth * Self.bandShare).rounded() : .infinity,
+                    alignment: alignment)
+#else
       content.containerRelativeFrame(.horizontal, count: 5, span: 4, spacing: 0, alignment: alignment)
+#endif
     }
   }
 }
