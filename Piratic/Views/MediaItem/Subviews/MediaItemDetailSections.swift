@@ -259,7 +259,8 @@ enum RatingSources {
   /// so these never stand as placeholders.
   private static func relayed(_ ratings: [ExternalRating]) -> [Score] {
     let order: [ExternalRating.Kind] = [.trakt, .douban, .metacritic, .rottenTomatoes, .rottenTomatoesAudience,
-                                        .letterboxd, .myAnimeList, .myShows, .kinopoiskCritics, .kinopoiskCriticsRussia]
+                                        .letterboxd, .myAnimeList, .myShows, .kinopoiskCritics, .kinopoiskCriticsRussia,
+                                        .rogerEbert]
     let sorted = ratings.sorted {
       (order.firstIndex(of: $0.kind) ?? order.count) < (order.firstIndex(of: $1.kind) ?? order.count)
     }
@@ -302,6 +303,9 @@ enum RatingSources {
       case .kinopoiskCriticsRussia:
         logo = .kinopoiskCriticsRussia; name = "MediaItem_RatingKinopoiskCriticsRussia".localized
         label = name
+      case .rogerEbert:
+        logo = .rogerEbert; name = "Roger Ebert"
+        label = name
       }
       var tile = score(id: name, logo: logo, value: rating.score10, votes: rating.votes,
                        url: relayedURL(rating), known: false)
@@ -314,7 +318,7 @@ enum RatingSources {
   static func lineExtras(_ metadata: TitleMetadata) -> [MediaScores.Extra] {
     // Kinopoisk's critics stay on the cards: a second and third Kinopoisk mark on the
     // synopsis line would read as Kinopoisk's own score.
-    relayed(metadata.externalRatings.filter { $0.kind != .kinopoiskCritics && $0.kind != .kinopoiskCriticsRussia })
+    relayed(metadata.externalRatings.filter { ![.kinopoiskCritics, .kinopoiskCriticsRussia, .rogerEbert].contains($0.kind) })
       .compactMap { score in
         score.value.map { MediaScores.Extra(source: score.logo, score: $0, votes: score.votes) }
       }
@@ -406,7 +410,7 @@ extension RatingSources {
     switch logo {
     case .rottenTomatoesCertified, .rottenTomatoesFresh, .rottenTomatoesRotten,
          .metacriticFavorable, .metacritic, .metacriticUnfavorable,
-         .kinopoiskCritics, .kinopoiskCriticsRussia:
+         .kinopoiskCritics, .kinopoiskCriticsRussia, .rogerEbert:
       return true
     default:
       return false
@@ -418,6 +422,7 @@ extension RatingSources {
     switch logo {
     case .imdb, .kinopoisk, .myAnimeList, .douban, .kinopoiskCritics: return "/ 10"
     case .letterboxd, .myShows: return "/ 5"
+    case .rogerEbert: return "/ 4"
     case .metacritic, .metacriticFavorable, .metacriticUnfavorable: return "/ 100"
     default: return nil
     }

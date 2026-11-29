@@ -88,6 +88,9 @@ public final class CriticsLiveRatingsSource: MetadataSource, Sendable {
       list.append(ExternalRating(kind: .metacritic, value: mc.score, votes: mc.votes,
                                  url: mc.url.flatMap(URL.init(string:))))
     }
+    if let ebert = dto.rogerEbert, ebert.stars > 0 {
+      list.append(ExternalRating(kind: .rogerEbert, value: ebert.stars, url: ebert.url.flatMap(URL.init(string:))))
+    }
     if let lb = dto.letterboxd, lb.value > 0 {
       list.append(ExternalRating(kind: .letterboxd, value: lb.value, votes: lb.votes,
                                  url: lb.url.flatMap(URL.init(string:))))
@@ -117,12 +120,18 @@ struct CriticsLiveDTO: Decodable, Sendable {
     let value: Double
     let votes: Int?
   }
+  struct RogerEbert: Decodable, Sendable {
+    let url: String?
+    let stars: Double
+  }
   let rottenTomatoes: RottenTomatoes?
   let metacritic: Metacritic?
   let letterboxd: Letterboxd?
+  let rogerEbert: RogerEbert?
 
   enum CodingKeys: String, CodingKey {
     case rottenTomatoes = "rotten_tomatoes"
+    case rogerEbert = "roger_ebert"
     case metacritic, letterboxd
   }
 }

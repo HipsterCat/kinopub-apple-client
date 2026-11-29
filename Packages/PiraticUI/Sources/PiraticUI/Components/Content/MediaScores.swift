@@ -553,7 +553,7 @@ extension MediaScoreLogo.Source {
     switch self {
     case .rottenTomatoesCertified, .rottenTomatoesFresh, .rottenTomatoesRotten,
          .metacritic, .metacriticFavorable, .metacriticUnfavorable,
-         .kinopoiskCritics, .kinopoiskCriticsRussia:
+         .kinopoiskCritics, .kinopoiskCriticsRussia, .rogerEbert:
       return true
     default:
       return false
@@ -577,6 +577,9 @@ extension MediaScoreLogo.Source {
       return String(format: "%.1f", score / 2)
     case .imdb, .kinopoisk, .myAnimeList, .douban, .kinopoiskCritics:
       return String(format: "%.1f", score)
+    case .rogerEbert:
+      // His four stars, halves included.
+      return String(format: "%g", (score / 2.5 * 2).rounded() / 2)
     }
   }
 }

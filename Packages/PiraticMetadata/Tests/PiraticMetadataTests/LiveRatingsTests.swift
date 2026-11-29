@@ -79,7 +79,7 @@ final class LiveRatingsTests: XCTestCase {
   }
 
   func testCriticsLiveMapsSitesToExternalRatings() throws {
-    let json = #"{"imdb":"tt0111161","rotten_tomatoes":{"url":"https://www.rottentomatoes.com/m/shawshank_redemption","critics":{"score":89,"votes":147,"average":8.4,"certified":true},"audience":{"score":98,"votes":250000,"average":4.7,"verified":false}},"metacritic":{"url":"https://www.metacritic.com/movie/the-shawshank-redemption/","score":82,"votes":22},"letterboxd":{"url":"https://letterboxd.com/film/the-shawshank-redemption/","value":4.6,"votes":3280647,"reviews":370726},"sources":["rottentomatoes","metacritic","letterboxd"]}"#
+    let json = #"{"imdb":"tt0111161","rotten_tomatoes":{"url":"https://www.rottentomatoes.com/m/shawshank_redemption","critics":{"score":89,"votes":147,"average":8.4,"certified":true},"audience":{"score":98,"votes":250000,"average":4.7,"verified":false}},"metacritic":{"url":"https://www.metacritic.com/movie/the-shawshank-redemption/","score":82,"votes":22},"letterboxd":{"url":"https://letterboxd.com/film/the-shawshank-redemption/","value":4.6,"votes":3280647,"reviews":370726},"sources":["rottentomatoes","metacritic","letterboxd","mdblist"],"roger_ebert":{"url":null,"stars":3.5}}"#
     let dto = try JSONDecoder().decode(CriticsLiveDTO.self, from: Data(json.utf8))
     let ratings = CriticsLiveRatingsSource.ratings(dto)
     let rt = try XCTUnwrap(ratings.first { $0.kind == .rottenTomatoes })
@@ -89,6 +89,9 @@ final class LiveRatingsTests: XCTestCase {
     XCTAssertEqual(ratings.first { $0.kind == .rottenTomatoesAudience }?.state, "upright")
     XCTAssertEqual(ratings.first { $0.kind == .metacritic }?.value, 82)
     XCTAssertEqual(ratings.first { $0.kind == .letterboxd }?.votes, 3_280_647)
+    let ebert = try XCTUnwrap(ratings.first { $0.kind == .rogerEbert })
+    XCTAssertEqual(ebert.value, 3.5)
+    XCTAssertEqual(ebert.score10, 8.75)
   }
 
   func testLiveCriticsWinOverTraktsRelay() {
