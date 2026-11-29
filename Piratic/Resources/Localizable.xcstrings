@@ -1209,6 +1209,23 @@
         }
       }
     },
+    "Show" : {
+      "comment" : "Accessibility label of the All / Series / Movies segmented control in a list's toolbar.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать"
+          }
+        }
+      }
+    },
     "and %lld more" : {
       "comment" : "Collapsed language count under Audio/Subtitles, e.g. and 2 more.",
       "extractionState" : "manual",

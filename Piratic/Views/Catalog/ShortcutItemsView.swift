@@ -267,9 +267,11 @@ final class FilteredShelfCatalog: ObservableObject {
   }
 }
 
-/// The Library's «Недосмотрено» (Mac / iPad sidebar): kino.pub's unfinished series, then
-/// films, each in the server's order (`HomeCatalog.unfinishedCards`). Not the Home row's
-/// «see all» — that one ranks bookmarks and new episodes in (Sasha, 2026-11-29).
+/// The Library's «Недосмотрено» (Mac / iPad sidebar): kino.pub's unfinished series and
+/// films, each in the server's order (`HomeCatalog.unfinishedCards`), in one grid. Not the
+/// Home row's «see all» — that one ranks bookmarks and new episodes in (Sasha, 2026-11-29).
+/// All / Series / Movies is a segmented control in the toolbar; on the Mac the sidebar's
+/// child rows are the same filter (`kind` comes from the sidebar selection).
 struct UnfinishedListView: View {
   @Environment(NavigationState.self) var navigationState
   @Environment(ErrorHandler.self) var errorHandler
@@ -281,22 +283,40 @@ struct UnfinishedListView: View {
   @State private var isLoading = true
   @State private var loadFailed = false
   @State private var loadError: Error?
+  @State private var localKind: MediaKindFilter = .all
+  private let externalKind: Binding<MediaKindFilter>?
 
-  init(catalog: @autoclosure @escaping () -> HomeCatalog) {
+  init(catalog: @autoclosure @escaping () -> HomeCatalog, kind: Binding<MediaKindFilter>? = nil) {
     _catalog = StateObject(wrappedValue: catalog())
+    externalKind = kind
   }
 
-  private var sections: [MediaCardSection] {
-    var result: [MediaCardSection] = []
-    if !serials.isEmpty { result.append(MediaCardSection(id: "serials", title: "Series".localized, cards: serials)) }
-    if !movies.isEmpty { result.append(MediaCardSection(id: "movies", title: "Movies".localized, cards: movies)) }
-    return result
+  private var kind: Binding<MediaKindFilter> { externalKind ?? $localKind }
+
+  /// Series first, then films, as kino.pub lists them; the filter only hides one half.
+  private var cards: [MediaCard] {
+    switch kind.wrappedValue {
+    case .all: serials + movies
+    case .series: serials
+    case .movies: movies
+    }
   }
 
   var body: some View {
     content
       .platformNavigationTitle("Library_Unfinished".localized)
       .background(Color.Piratic.background)
+      .toolbar {
+        ToolbarItem(placement: .primaryAction) {
+          Picker("Show", selection: kind) {
+            ForEach(MediaKindFilter.allCases) { option in
+              Text(option.title).tag(option)
+            }
+          }
+          .pickerStyle(.segmented)
+          .fixedSize()
+        }
+      }
       .task {
         cardMenu.bind(errorHandler: errorHandler)
         await load()
@@ -307,10 +327,10 @@ struct UnfinishedListView: View {
 
   @ViewBuilder
   private var content: some View {
-    let cards = serials + movies
-    if cards.isEmpty && isLoading {
+    let hasAny = !(serials.isEmpty && movies.isEmpty)
+    if !hasAny && isLoading {
       LoadingIndicatorView()
-    } else if cards.isEmpty && loadFailed {
+    } else if !hasAny && loadFailed {
       UnavailableView(title: "Couldn't Load",
                       systemImage: "wifi.exclamationmark",
                       message: loadError?.userFacingMessage ?? "Check your connection and try again.".localized,
@@ -340,8 +360,7 @@ struct UnfinishedListView: View {
             isContinueWatchingStyle: true,
             includePlay: true
           )
-        },
-        sections: sections
+        }
       )
     }
   }
@@ -361,12 +380,14 @@ struct UnfinishedListView: View {
 
   static func make(context: AppContextProtocol,
                    authState: AuthState,
-                   errorHandler: ErrorHandler) -> UnfinishedListView {
+                   errorHandler: ErrorHandler,
+                   kind: Binding<MediaKindFilter>? = nil) -> UnfinishedListView {
     UnfinishedListView(
       catalog: HomeCatalog(itemsService: context.contentService,
                            authState: authState,
                            errorHandler: errorHandler,
-                           watchesHome: false))
+                           watchesHome: false),
+      kind: kind)
   }
 }
 
