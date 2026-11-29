@@ -179,7 +179,7 @@ test("Wink, TVOE, Иви and Okko get the worker's own logo; others keep theirs"
   assert.equal(withOwnLogo({ name: "Okko", logo: "https://ya/o" }, origin), `${origin}/v1/watch/logo/okko.png`);
   assert.equal(withOwnLogo({ name: "Иви", logo: "https://ya/i" }, origin), `${origin}/v1/watch/logo/ivi.png`);
   assert.equal(withOwnLogo({ name: "Кинопоиск", logo: "https://ya/k" }, origin), `${origin}/v1/watch/logo/kinopoisk.png`);
-  assert.equal(withOwnLogo({ name: "START", logo: "https://ya/s" }, origin), "https://ya/s");
+  assert.equal(withOwnLogo({ name: "Netflix", logo: "https://t/n" }, origin), "https://t/n");
   assert.equal(withOwnLogo({ name: "TVOE", logo: null }, origin), `${origin}/v1/watch/logo/tvoe.png`);
   const res = handleWatchLogo(new URL(`${origin}/v1/watch/logo/wink.png`));
   assert.equal(res.headers.get("content-type"), "image/png");
@@ -207,4 +207,14 @@ test("More TV is Wink: dropped beside Wink, renamed without it", async () => {
   const list = providerList([[{ id: "557", name: "More TV", rank: 3 }, { id: "9", name: "Wink", rank: 5 }]], true);
   assert.equal(list.filter((p) => /wink|more/i.test(p.name)).length, 1);
   assert.equal(list.find((p) => p.name === "Wink").id, "9");
+});
+
+test("Sasha's marks for every Russian service, by any spelling of its name", async () => {
+  const { withOwnLogo } = await import("./watch.js");
+  const o = "https://w.example";
+  for (const [name, key] of [["Амедиатека", "amediateka"], ["AniLibria", "anilibria"], ["KION", "kion"],
+    ["PREMIER", "premier"], ["Rutube", "rutube"], ["Смотрим", "smotrim"], ["START", "start"],
+    ["VK Видео", "vkvideo"], ["VK Video", "vkvideo"], ["Zona", "zona"], ["SakhTV", "sakhtv"]]) {
+    assert.equal(withOwnLogo({ name, logo: "x" }, o), `${o}/v1/watch/logo/${key}.png`, name);
+  }
 });

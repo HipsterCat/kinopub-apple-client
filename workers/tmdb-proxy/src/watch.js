@@ -198,7 +198,10 @@ export function mergeOffers({ country, regions, jw, poiskkino, own, near, catalo
 }
 
 // More TV is Wink now (Sasha, 2026-11-29).
-const ALIASES = { "moretv": "wink", "иви": "ivi", "iviru": "ivi", "кинопоиск": "kinopoisk", "кинопоискhd": "kinopoisk", "kinopoiskhd": "kinopoisk",
+const ALIASES = { "moretv": "wink", "амедиатека": "amediateka", "amediatekaru": "amediateka",
+                  "vkвидео": "vkvideo", "vkvideoru": "vkvideo", "вквидео": "vkvideo", "рутуб": "rutube",
+                  "смотрим": "smotrim", "smotrimru": "smotrim", "зона": "zona", "сахтв": "sakhtv",
+                  "анилибрия": "anilibria", "aniliberty": "anilibria", "иви": "ivi", "iviru": "ivi", "кинопоиск": "kinopoisk", "кинопоискhd": "kinopoisk", "kinopoiskhd": "kinopoisk",
                   "окко": "okko", "старт": "start", "премьер": "premier", "винк": "wink", "кион": "kion", "твое": "tvoe" };
 /**
  * More TV became Wink (Sasha, 2026-11-29): where Wink is already listed More TV is dropped,
