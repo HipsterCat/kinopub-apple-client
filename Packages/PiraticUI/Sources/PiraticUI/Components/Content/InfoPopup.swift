@@ -509,7 +509,23 @@ public extension View {
     confirmTitle: Text? = nil,
     isPresented: Binding<Bool>,
     onDismiss: (() -> Void)? = nil,
-    refreshKey: AnyHashable? = nil,
+    @ViewBuilder content: @escaping () -> Content
+  ) -> some View {
+    modifier(InfoPopupModifier(title: title, subtitle: subtitle, confirmTitle: confirmTitle,
+                               isPresented: isPresented, onDismiss: onDismiss,
+                               refreshKey: 0,
+                               popupContent: content))
+  }
+
+  /// The same popup, for content that changes while it is up: `refreshKey` is what the
+  /// content is drawn from (`InfoPopupModifier.refreshKey`).
+  func infoPopup<Content: View, Key: Equatable>(
+    _ title: Text,
+    subtitle: Text? = nil,
+    confirmTitle: Text? = nil,
+    isPresented: Binding<Bool>,
+    onDismiss: (() -> Void)? = nil,
+    refreshKey: Key,
     @ViewBuilder content: @escaping () -> Content
   ) -> some View {
     modifier(InfoPopupModifier(title: title, subtitle: subtitle, confirmTitle: confirmTitle,
@@ -539,7 +555,7 @@ public extension View {
   }
 }
 
-private struct InfoPopupModifier<PopupContent: View>: ViewModifier {
+private struct InfoPopupModifier<PopupContent: View, Key: Equatable>: ViewModifier {
   let title: Text
   let subtitle: Text?
   let confirmTitle: Text?
@@ -548,7 +564,7 @@ private struct InfoPopupModifier<PopupContent: View>: ViewModifier {
   /// What the content is drawn from, when it changes while the popup is up (an episode's
   /// MyShows score and frames arrive late). The Mac's page-hosted panel holds a copy of
   /// the view; a new key hands it a fresh one. Sheets and covers read the content live.
-  var refreshKey: AnyHashable? = nil
+  let refreshKey: Key
   @ViewBuilder let popupContent: () -> PopupContent
 
   /// What's New dims the Mac host; detail info stays undimmed but still outside-clickable.
