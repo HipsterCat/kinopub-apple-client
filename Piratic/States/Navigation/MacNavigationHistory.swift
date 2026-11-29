@@ -159,10 +159,6 @@ private struct MacNavigationHistoryToolbar: ViewModifier {
         ToolbarItem(placement: .navigation) {
           MacNavigationHistoryButtons()
         }
-        // The toolbar lays items out in the order the modifiers give them, outermost
-        // first, `.navigation` or not: the space pushes the page's own items (the gear,
-        // a title page's bell and ⋯) to the trailing end, Back / Forward stay leading.
-        ToolbarSpacer(.flexible)
       }
     }
   }
@@ -175,7 +171,9 @@ struct MacNavigationHistoryButtons: View {
 
   var body: some View {
     let history = navigationState.macHistory
-    ControlGroup {
+    // A plain row, as the Settings window's Back / Forward (which sit at the leading
+    // end): a `ControlGroup` here landed at the trailing end beside the gear.
+    HStack(spacing: 6) {
       Menu {
         // Nearest first, as Finder lists them.
         ForEach(Array(history.back.reversed().enumerated()), id: \.offset) { offset, location in
