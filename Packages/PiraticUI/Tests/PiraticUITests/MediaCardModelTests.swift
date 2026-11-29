@@ -112,6 +112,21 @@ final class MediaCardModelTests: XCTestCase {
                    "1986 Рок", "no slash, so the genre stays")
   }
 
+  /// A cartoon or anime caption words the genre as the title page's kind: «Мультфильм» /
+  /// «Мультсериал», «Аниме» / «Аниме-сериал», never «Анимация» (Sasha, 2026-11-29).
+  func testCartoonCaptionSaysTheKind() {
+    let film = MediaCard(ref: .title(1), entity: MediaEntity(kind: .movie, title: "Остров",
+      genres: [GenreVocabulary.genre(id: "animation")!], release: .year(2026)), state: .unknown)
+    XCTAssertEqual(film.kindKey(forGenreID: "animation"), "Kind_cartoons_One")
+    XCTAssertFalse(film.captionSaysSeriesKind())
+    let show = MediaCard(ref: .title(2), entity: MediaEntity(kind: .show, title: "Гравити Фолз",
+      genres: [GenreVocabulary.genre(id: "animation")!], release: .year(2012)), state: .unknown)
+    XCTAssertEqual(show.kindKey(forGenreID: "animation"), "Kind_animatedSeries_One")
+    XCTAssertEqual(show.kindKey(forGenreID: "anime"), "Kind_animeSeries_One")
+    XCTAssertNil(show.kindKey(forGenreID: "comedy"))
+    XCTAssertTrue(show.captionSaysSeriesKind())
+  }
+
   /// Inside Documentaries, Anime or Cartoons the caption names the next genre.
   /// Outside that section the leading word stays — it is what the cover is.
   func testASectionSkipsItsOwnGenre() {

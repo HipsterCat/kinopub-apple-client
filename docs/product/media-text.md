@@ -82,5 +82,7 @@ instead. It sits on the same dark pill as the «Просмотрено» badge �
 ## Genres on a card
 
 **One**, the primary — as the player says (D7, 2026-10-04). Which one is primary:
-[media-presentation.md](media-presentation.md).
+[media-presentation.md](media-presentation.md). **Animation and anime are said as the
+kind**, the same word the title page leads with: «Мультфильм» / «Мультсериал», «Аниме» /
+«Аниме-сериал», never «Анимация» (`MediaCard.genreWord`, 2026-11-29).
 

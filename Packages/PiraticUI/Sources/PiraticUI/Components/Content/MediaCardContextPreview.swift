@@ -161,7 +161,10 @@ public extension MediaCard {
   /// Poster / search / library style: `year · genre`, else duration, else one of them.
   private func catalogPeekSubtitle(language: MediaLanguage, includesDuration: Bool = true) -> String? {
     let year = yearLabel
-    let genre = usefulGenre(language: language) ?? primaryGenre(language: language)
+    // Only cartoon / anime genres: name the primary as the kind («Мультфильм»), as the poster does.
+    let primary = primaryGenre(language: language)
+    let useful = usefulGenre(language: language)
+    let genre = useful == primary ? genres.first.map { genreWord($0, language: language) } : useful
     let duration = includesDuration
       ? durationSeconds.flatMap { $0 >= 60 ? RuntimeText(seconds: $0).formatted(.short, language: language) : nil }
       : nil
