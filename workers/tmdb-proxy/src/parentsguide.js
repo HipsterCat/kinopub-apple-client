@@ -48,11 +48,13 @@ export async function handleParentsGuide(url, env, ctx) {
     return json(stored.body, 200);
   }
   let body = null;
+  let graphQLError = null;
   try {
     const title = await graphQLTitle(imdb);
     if (title) body = fromTitle(imdb, title);
-  } catch {
-    // The page below.
+    else graphQLError = "no title";
+  } catch (error) {
+    graphQLError = String(error?.message || error);
   }
   if (body) {
     await keep(env, ctx, key, { fetchedAt: Date.now(), body });
@@ -74,7 +76,7 @@ export async function handleParentsGuide(url, env, ctx) {
   body = fromPage(imdb, html);
   if (!body && stored?.body) return json({ ...stored.body, stale: true }, 200);
   // A page without the JSON (a bot wall) is not a miss: do not keep it.
-  if (!body) return json({ error: "upstream", message: "no page data" }, 502);
+  if (!body) return json({ error: "upstream", message: "no page data", graphql: graphQLError }, 502);
   await keep(env, ctx, key, { fetchedAt: Date.now(), body });
   return json(body, 200);
 }
@@ -103,7 +105,7 @@ export async function graphQLTitle(imdb) {
     body: JSON.stringify({ query: QUERY, variables: { id: imdb } }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (!response.ok) throw new Error(`HTTP ${response.status}: ${(await response.text()).slice(0, 200)}`);
   const data = await response.json();
   if (!data?.data && data?.errors?.length) throw new Error(data.errors[0]?.message || "graphql error");
   return data?.data?.title ?? null;
