@@ -17,6 +17,8 @@
  *         needs its slug: c2_card.tvoe_alias (from api.tvoe.live/movies).
  *   SakhTV (sakh.tv, subscription): its page by kp / imdb from D1 sakhtv_title (src/sakhtv.js).
  *   soap4.me (subscription, series): its page by imdb / kp from D1 soap4me_title (src/soap4me.js).
+ *   Иви (ivi.ru): free with ads / subscription / rent / buy and its page, from its own API by
+ *         kp id (src/ivi.js, 1 day). poiskkino's Иви joins it by name.
  *   AniLibria (free Russian dub of anime): the release /v1/ratings/anime matched by MAL id
  *         (KV ids:anilibria:{mal}), the MAL id from our title's keys (title_key).
  *
@@ -30,6 +32,7 @@
  */
 import { ownLogo } from "./watchlogos.js";
 import { handlePoiskkino } from "./poiskkino.js";
+import { iviOffers, iviTitle } from "./ivi.js";
 import { sakhtvOffer, sakhtvPage } from "./sakhtv.js";
 import { soap4meOffer } from "./soap4me.js";
 import { keysOfKinopub, linkTitles } from "./titles.js";
@@ -102,6 +105,15 @@ export async function handleWatch(url, env, ctx) {
     own = await ownOffers(env, { kinopub, kp, imdb, titles: [title, ru], year,
                                  series: tmdb ? tmdb.startsWith("tv/") : null }).catch(() => []);
     if (own.length) sources.push("catalog");
+    if (kp || ru) {
+      const ivi = await iviTitle(store, { kp, titles: [ru, title], year,
+                                          series: tmdb ? tmdb.startsWith("tv/") : null }).catch(() => null);
+      const offers = iviOffers(ivi);
+      if (offers.length) {
+        own = [...own, ...offers];
+        sources.push("ivi");
+      }
+    }
   }
 
   const catalog = (poiskkino?.length || own.length)

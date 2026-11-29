@@ -1,0 +1,56 @@
+# Yandex reviews (film card in Yandex search)
+
+The «Отзывы · N» block on the film/series card in Yandex search. Yandex's own UGC: authors
+carry Yandex levels («Кинокритик 30 уровня»), not Kinopoisk accounts, so this is **not** a copy
+of Kinopoisk reviews. Volume is large: Дюна (2021) on 2026-11-29 had 13 270 reviews and
+225 125 star ratings (avg 4.1 / 5); Elsbeth 46 reviews, 2 850 ratings.
+
+Measured in Sasha's browser on 2026-11-29. Worker route: `GET /v1/ratings/yandex`
+(`workers/tmdb-proxy/src/yandex.js`).
+
+## Endpoint
+
+```
+GET https://yandex.ru/ugcpub/digest
+    ?objectId=ruw7709371          Yandex object id (ontoid), see below
+    &otype=Film/Film              required; any Film/… works, missing = empty answer
+    &appId=serp-desktop-ontodb
+    &offset=0&limit=10            pager.realCount caps paging at 1000
+    &ranking=                     "" = Yandex order, by_time = newest first
+    &add_rating_stats=1&use_export_rating_stats=0
+    &notEscapeUserDisplayName=1
+```
+
+No cookie, key, csrf or `sk` needed (fetched with `credentials: "omit"`). The search page
+itself also calls `/search/ugc2/desktop-digest` (HTML, needs `sk`) — not used.
+
+Answer (fields seen):
+
+- `view.views[]`: `{type:"/ugc/rating"}`, then `/ugc/review` items, then a `/ugc/button`.
+  Review: `id`, `time` (ms), `author {name, pic, signPrivacy, pkPath, professionLevel,
+  professionLevelNum, publicId, reviewsCount, verified}`, `text`, `rating {val, max:5}`,
+  `rating10 {val, max:10}`, `object {id, type}`, `meta {moderated, blocked, publicRating}`,
+  `reactions {likesCount, dislikesCount, trustedLikesCount, myReaction, myTrustedLike}`,
+  `textLanguage`, `textLanguageName`, `textTranslations[] {textLanguage, text, textLanguageName}`.
+  Avatar: `https://avatars.mds.yandex.net/get-yapic/{pic}/islands-68`.
+- `ratingStats {one, two, three, four, five, total, avgRating}` — the star rating.
+- `pager {rating, totalCount, realCount, rating10, reviewCount, feedbackCount}`.
+- `reviewsSummary`, `csrfToken`, `zeroSuggestForSearch` (unused).
+
+## Object ids
+
+For a title with a Wikipedia article the ontoid is the article's **page id** with the wiki
+prefix: `ruw7709371` = ru.wikipedia pageid 7709371 (Дюна, 2021, Q60834962); `enw75366143` =
+en.wikipedia pageid (Elsbeth, no ru article). Guesses like `kp5364708`, `Q…` return empty.
+Titles without any article use Yandex-only ids we cannot derive from kp/imdb.
+
+Path in the worker: Wikidata item (hint, `haswbstatement:P2603=kp`, `P345=imdb`) →
+`ruwiki` / `enwiki` sitelinks → `action=query&titles=` page ids → try `ruw…`, then `enw…`.
+
+## Reachability
+
+- Sasha's browser (Mac, Dubai): 200.
+- Cloud container and the Mac `device_bash` VM: blocked (no connection).
+- Cloudflare worker: see the route's first live answer (recorded in the thread).
+- GitHub search (2026-11-29): no public code scrapes the film digest; `ugcpub` hits are all
+  Yandex Maps business reviews (`/maps/api/business/fetchReviews`), a different API.

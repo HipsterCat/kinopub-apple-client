@@ -24,6 +24,7 @@ import { serveUpload } from "./uploads.js";
 import { handleImage, handleTitle, handleTitleV2 } from "./title.js";
 import { handleTVmaze } from "./tvmaze.js";
 import { handleMust } from "./must.js";
+import { handleIvi } from "./ivi.js";
 import { handleSoap4me, refreshCatalogIfStale } from "./soap4me.js";
 import { handleSoap4mePlay } from "./soap4me.js";
 import { handleAwards } from "./awards.js";
@@ -168,6 +169,11 @@ export default {
       return handleSoap4me(url, env, ctx);
     }
 
+    // Иви (src/ivi.js): its viewers' score and paid types, found by kp id.
+    if (url.pathname === "/v1/ivi") {
+      return handleIvi(url, env, ctx);
+    }
+
     if (url.pathname === "/v1/must" || url.pathname.startsWith("/v1/must/")) {
       return handleMust(url, env, ctx);
     }
@@ -212,7 +218,7 @@ export default {
 
     return json({
       error: "not_found",
-      hint: "/v2/title/by/kinopub/{id} · /v2/title?imdb=&kinopoisk=&runtime=&year=&name_ru=&name_original= · /v1/title/by/kinopub/{id} · /v1/title/by/kinopub/{id}/seasons/2-4 · /img/{logo|backdrop|cover|poster|thumbnail}/by/kinopub/{id}?w=&s=&e= · /v1/title?tmdb=movie/603,tv/1399&imdb=&kinopub=&any=mal:11 · /v1/douban/by/imdb/{tt} · /v1/must?tmdb=&imdb=&title=&title_ru=&year= · /v1/must/{id} · /v1/soap4me?imdb=&kp=&tvdb= · /v1/soap4me/{sid}/episodes · /v1/ratings/kinopoisk/{id} · /v1/ratings/anime?mal=&title=&title_ru=&year= · /3/… · /t/p/… · /p/exports/…",
+      hint: "/v2/title/by/kinopub/{id} · /v2/title?imdb=&kinopoisk=&runtime=&year=&name_ru=&name_original= · /v1/title/by/kinopub/{id} · /v1/title/by/kinopub/{id}/seasons/2-4 · /img/{logo|backdrop|cover|poster|thumbnail}/by/kinopub/{id}?w=&s=&e= · /v1/title?tmdb=movie/603,tv/1399&imdb=&kinopub=&any=mal:11 · /v1/douban/by/imdb/{tt} · /v1/must?tmdb=&imdb=&title=&title_ru=&year= · /v1/must/{id} · /v1/ivi?kp=&ru=&year= · /v1/soap4me?imdb=&kp=&tvdb= · /v1/soap4me/{sid}/episodes · /v1/ratings/kinopoisk/{id} · /v1/ratings/anime?mal=&title=&title_ru=&year= · /3/… · /t/p/… · /p/exports/…",
     }, 404);
   },
 };
