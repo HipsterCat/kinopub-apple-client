@@ -29,6 +29,8 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   case myShows
   /// Must (mustapp.com) through our worker: score, rates, viewers' reviews (Sasha, 2026-11-29).
   case must
+  /// Yandex search's film card through our worker: star rating, viewers' reviews (Sasha, 2026-11-29).
+  case yandex
   /// soap4.me, the series service, through our worker: its score, reviews, episode scores;
   /// «Где смотреть». Sign-in and playback come later (Sasha, 2026-11-29).
   case soap4me
@@ -68,7 +70,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   /// links are settled; their pages say they are coming.
   var isSupported: Bool {
     switch self {
-    case .kinopoisk, .tmdb, .trakt, .plex, .omdb, .douban, .myShows, .must, .soap4me, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria, .myAnimeList, .anilist, .simkl, .shikimori,
+    case .kinopoisk, .tmdb, .trakt, .plex, .omdb, .douban, .myShows, .must, .yandex, .soap4me, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria, .myAnimeList, .anilist, .simkl, .shikimori,
          .rottenTomatoes, .metacritic, .letterboxd,
          .imdb, .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz, .youTube: true
     }
@@ -79,7 +81,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   /// scores come through our worker, nothing to configure (Sasha, 2026-11-29).
   var worksByDefault: Bool {
     switch self {
-    case .kinopoisk, .tmdb, .douban, .myShows, .must, .soap4me, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria,
+    case .kinopoisk, .tmdb, .douban, .myShows, .must, .yandex, .soap4me, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria,
          .myAnimeList, .anilist, .rottenTomatoes, .metacritic, .letterboxd,
          .imdb, .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz, .youTube: true
     case .trakt: TraktAccount.clientID != nil
@@ -99,6 +101,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .wikidata: WikidataMetadataAccess.enabledDefaultsKey
     case .myShows: MyShowsMetadataAccess.enabledDefaultsKey
     case .must: MustMetadataAccess.enabledDefaultsKey
+    case .yandex: YandexMetadataAccess.enabledDefaultsKey
     case .soap4me: Soap4meMetadataAccess.enabledDefaultsKey
     case .tvmaze: TVmazeMetadataAccess.enabledDefaultsKey
     case .myAnimeList: MyAnimeListMetadataAccess.enabledDefaultsKey
@@ -118,6 +121,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .wikidata: "Integration_Wikidata_DataToggle"
     case .myShows: "Integration_MyShows_DataToggle"
     case .must: "Integration_Must_DataToggle"
+    case .yandex: "Integration_Must_DataToggle"
     case .soap4me: "Integration_Soap4me_DataToggle"
     case .tvmaze: "Integration_TVmaze_DataToggle"
     case .myAnimeList: "Integration_MyAnimeList_DataToggle"
@@ -132,6 +136,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .wikidata: "Integration_Wikidata_DataFooter"
     case .myShows: "Integration_MyShows_DataFooter"
     case .must: "Integration_Must_DataFooter"
+    case .yandex: "Integration_Yandex_DataFooter"
     case .soap4me: "Integration_Soap4me_DataFooter"
     case .tvmaze: "Integration_TVmaze_DataFooter"
     case .myAnimeList: "Integration_MyAnimeList_DataFooter"
@@ -182,7 +187,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     // AniList's score rides with MyAnimeList's through the worker; its sign-in comes later.
     case .trakt, .plex, .simkl, .shikimori: .account
     // Ratings use the Client ID alone today; account OAuth (`piratic://myanimelist`) is prepared.
-    case .myAnimeList, .anilist, .douban, .myShows, .must, .soap4me, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria,
+    case .myAnimeList, .anilist, .douban, .myShows, .must, .yandex, .soap4me, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria,
          .rottenTomatoes, .metacritic, .letterboxd, .imdb, .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz, .youTube: .builtIn
     }
   }
@@ -197,6 +202,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .douban: "Douban"
     case .myShows: "MyShows"
     case .must: "Must"
+    case .yandex: "Integration_Yandex_Name".localized
     case .soap4me: "soap4.me"
     case .tvmaze: "TVmaze"
     case .wikidata: "Wikidata"
@@ -234,6 +240,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .douban: "Integration_Douban_About".localized
     case .myShows: "Integration_MyShows_About".localized
     case .must: "Integration_Must_About".localized
+    case .yandex: "Integration_Yandex_About".localized
     case .soap4me: "Integration_Soap4me_About".localized
     case .tvmaze: "Integration_TVmaze_About".localized
     case .wikidata: "Integration_Wikidata_About".localized
@@ -271,6 +278,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .douban: "Integration_Douban_Help".localized
     case .myShows: "Integration_MyShows_Help".localized
     case .must: "Integration_Must_Help".localized
+    case .yandex: "Integration_Yandex_Help".localized
     case .soap4me: "Integration_Soap4me_Help".localized
     case .tvmaze: "Integration_TVmaze_Help".localized
     case .wikidata: "Integration_Wikidata_Help".localized
@@ -296,6 +304,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .douban: URL(string: "https://movie.douban.com")!
     case .myShows: URL(string: "https://myshows.me")!
     case .must: URL(string: "https://mustapp.com")!
+    case .yandex: URL(string: "https://yandex.ru")!
     case .soap4me: URL(string: "https://soap4.me")!
     case .tvmaze: URL(string: "https://www.tvmaze.com")!
     case .wikidata: URL(string: "https://www.wikidata.org")!
@@ -376,6 +385,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .douban: "douban"
     case .myShows: "myshows_tv"
     case .must: "must"
+    case .yandex: "yandex"
     case .soap4me: "soap4me"
     case .wikidata: "wikidata"
     case .simkl: "simkl"
@@ -466,6 +476,8 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
               Provided(titleKey: "Integration_Provides_Distribution", symbol: "chart.bar.fill", color: .green), audience]
     case .must:
       return [Provided(titleKey: "Integration_Provides_Must", mark: "must"), audience, reviews]
+    case .yandex:
+      return [Provided(titleKey: "Integration_Provides_Yandex", mark: "yandex"), audience, reviews]
     case .soap4me:
       return [Provided(titleKey: "Integration_Provides_Soap4me", mark: "soap4me"), audience,
               Provided(titleKey: "Integration_Provides_EpisodeRatings", symbol: "star.bubble.fill", color: .red), reviews]
@@ -527,6 +539,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .douban: Color(red: 0.0, green: 0.71, blue: 0.11)
     case .myShows: Color(red: 0.90, green: 0.14, blue: 0.23)
     case .must: Color(red: 0.0, green: 0.45, blue: 1.0)
+    case .yandex: Color(red: 0.99, green: 0.25, blue: 0.11)
     case .soap4me: Color(red: 0.90, green: 0.0, blue: 0.0)
     case .tvmaze: Color(red: 0.24, green: 0.58, blue: 0.55)
     case .wikidata: Color(red: 0.2, green: 0.4, blue: 0.6)

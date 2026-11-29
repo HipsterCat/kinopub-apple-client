@@ -98,6 +98,18 @@ struct MustMetadataAccess: MustAccessProviding {
   var isMustEnabled: Bool { Self.isEnabled }
 }
 
+/// Yandex search's star rating and viewers' reviews (`YandexReviewsSource`), while the viewer
+/// keeps it on in Settings › Integrations › Yandex. On by default; through our worker.
+struct YandexMetadataAccess: YandexAccessProviding {
+  static let enabledDefaultsKey = "yandexMetadataEnabled"
+
+  static var isEnabled: Bool {
+    UserDefaults.standard.object(forKey: enabledDefaultsKey) as? Bool ?? true
+  }
+
+  var isYandexEnabled: Bool { Self.isEnabled }
+}
+
 /// soap4.me's score, reviews and episode scores (`Soap4meSource`), while the viewer keeps it on
 /// in Settings › Integrations › soap4.me. On by default; through our worker, nothing to connect.
 struct Soap4meMetadataAccess: Soap4meAccessProviding {

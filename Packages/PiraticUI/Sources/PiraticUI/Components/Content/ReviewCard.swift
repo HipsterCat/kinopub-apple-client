@@ -108,6 +108,9 @@ public struct ReviewPresentation: Hashable, Sendable {
     case .must:
       source = .must
       sourceName = "Must"
+    case .yandex:
+      source = .yandex
+      sourceName = String(localized: "MediaItem_ReviewSourceYandex", locale: locale)
     case .soap4me:
       source = .soap4me
       sourceName = "soap4.me"

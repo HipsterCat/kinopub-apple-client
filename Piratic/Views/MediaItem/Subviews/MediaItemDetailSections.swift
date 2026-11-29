@@ -197,7 +197,7 @@ enum RatingSources {
     var drawsFaint: Bool {
       if value == nil { return true }
       switch logo {
-      case .tmdb, .kinopub, .trakt, .letterboxd, .myAnimeList, .douban, .myShows, .must, .soap4me, .aniList, .shikimori:
+      case .tmdb, .kinopub, .trakt, .letterboxd, .myAnimeList, .douban, .myShows, .must, .yandex, .soap4me, .aniList, .shikimori:
         return (votes ?? 0) <= MediaScoreItem.faintVoteCeiling
       default:
         return false
@@ -273,7 +273,7 @@ enum RatingSources {
     let hasTomatometer = all.contains { $0.kind == .rottenTomatoes }
     let ratings = hasTomatometer ? all.filter { $0.kind != .kinopoiskCritics } : all
     let order: [ExternalRating.Kind] = [.trakt, .douban, .metacritic, .rottenTomatoes, .rottenTomatoesAudience,
-                                        .letterboxd, .myAnimeList, .aniList, .shikimori, .myShows, .must, .soap4me, .kinopoiskCritics, .kinopoiskCriticsRussia,
+                                        .letterboxd, .myAnimeList, .aniList, .shikimori, .myShows, .must, .yandex, .soap4me, .kinopoiskCritics, .kinopoiskCriticsRussia,
                                         .rogerEbert]
     let sorted = ratings.sorted {
       (order.firstIndex(of: $0.kind) ?? order.count) < (order.firstIndex(of: $1.kind) ?? order.count)
@@ -317,6 +317,8 @@ enum RatingSources {
         logo = .myShows; name = "MyShows"
       case .must:
         logo = .must; name = "Must"
+      case .yandex:
+        logo = .yandex; name = "MediaItem_ReviewSourceYandex".localized
       case .soap4me:
         logo = .soap4me; name = "soap4.me"
       case .kinopoiskCritics:
@@ -443,7 +445,7 @@ extension RatingSources {
   static func scale(of logo: MediaScoreLogo.Source) -> String? {
     switch logo {
     case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .kinopoiskCritics, .shikimori: return "/ 10"
-    case .letterboxd, .myShows: return "/ 5"
+    case .letterboxd, .myShows, .yandex: return "/ 5"
     case .rogerEbert: return "/ 4"
     case .metacritic, .metacriticFavorable, .metacriticUnfavorable: return "/ 100"
     default: return nil
