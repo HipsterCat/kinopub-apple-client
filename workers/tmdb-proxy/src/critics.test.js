@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { aggregateRating, bandedCount, claimValue, fromLetterboxdPage, fromMDBList, fromRTPage, handleCritics } from "./critics.js";
+import { aggregateRating, bandedCount, metacriticTones, claimValue, fromLetterboxdPage, fromMDBList, fromRTPage, handleCritics } from "./critics.js";
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
@@ -36,11 +36,22 @@ function kvEnv(documents = {}, extra = {}) {
 test("RT scorecard: critics with count and certified, audience with banded count", () => {
   assert.deepEqual(fromRTPage(rtHTML, "https://www.rottentomatoes.com/m/shawshank_redemption"), {
     url: "https://www.rottentomatoes.com/m/shawshank_redemption",
-    critics: { score: 89, votes: 147, average: 8.4, certified: true },
+    critics: { score: 89, votes: 147, average: 8.4, certified: true, positive: 131, negative: 16 },
     audience: { score: 98, votes: 250000, average: 4.7, verified: false },
   });
   assert.equal(fromRTPage("<html></html>", "x"), null);
   assert.equal(bandedCount("5,000+ Ratings"), 5000);
+});
+
+test("Metacritic tones: this title's summary from the Nuxt payload, not another title's", () => {
+  const nuxt = JSON.stringify([
+    { url: 1, positiveCount: 2, neutralCount: 3, negativeCount: 3 }, "/movie/other/critic-reviews/", 8, 0,
+    { url: 5, positiveCount: 6, neutralCount: 7, negativeCount: 3 }, "/movie/schindlers-list/critic-reviews/", 29, 1,
+  ]);
+  const html = `<script type="application/json" id="__NUXT_DATA__" data-ssr="true">${nuxt}</script>`;
+  assert.deepEqual(metacriticTones(html, "https://www.metacritic.com/movie/schindlers-list/"),
+                   { positive: 29, mixed: 1, negative: 0 });
+  assert.deepEqual(metacriticTones("<p></p>", "https://www.metacritic.com/movie/x/"), {});
 });
 
 test("Letterboxd JSON-LD inside CDATA comments", () => {

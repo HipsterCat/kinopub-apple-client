@@ -191,6 +191,9 @@ export function fromRTPage(html, page) {
       votes: positive(critics.ratingCount ?? critics.reviewCount),
       average: positive(critics.averageRating),
       certified: critics.certified === true,
+      // Fresh and rotten reviews, for the critics' card tones (Sasha, 2026-11-29).
+      positive: count(critics.likedCount),
+      negative: count(critics.notLikedCount),
     },
     audience: audienceScore == null ? null : {
       score: audienceScore,
@@ -221,7 +224,31 @@ async function metacritic(slug) {
   const rating = aggregateRating(html);
   const score = positive(rating?.ratingValue);
   if (!score) return null;
-  return { url: page, score, votes: positive(rating.reviewCount ?? rating.ratingCount) };
+  return { url: page, score, votes: positive(rating.reviewCount ?? rating.ratingCount),
+           ...metacriticTones(html, page) };
+}
+
+/**
+ * Positive, mixed and negative critic reviews from the page's Nuxt payload
+ * (`__NUXT_DATA__`, devalue: an array whose objects hold indices into it). The page also lists
+ * other titles' summaries, so the one whose `url` is this title's critic-reviews page.
+ */
+export function metacriticTones(html, page) {
+  const match = html.match(/<script[^>]*id="__NUXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+  if (!match) return {};
+  let data;
+  try { data = JSON.parse(match[1]); } catch { return {}; }
+  if (!Array.isArray(data)) return {};
+  const path = new URL(page, MC).pathname.replace(/\/$/, "");
+  for (const item of data) {
+    if (!item || typeof item !== "object" || Array.isArray(item) || !("positiveCount" in item)) continue;
+    const at = (key) => data[item[key]];
+    if (String(at("url") || "").replace(/\/critic-reviews\/?$/, "") !== path) continue;
+    const tones = { positive: count(at("positiveCount")), mixed: count(at("neutralCount")),
+                    negative: count(at("negativeCount")) };
+    return tones.positive == null && tones.mixed == null && tones.negative == null ? {} : tones;
+  }
+  return {};
 }
 
 // MARK: - Letterboxd
@@ -322,6 +349,13 @@ async function getJSON(url, userAgent) {
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.json();
+}
+
+/** A count that may be zero; null when absent. */
+function count(value) {
+  if (value == null || value === "") return null;
+  const number = Number(value);
+  return Number.isInteger(number) && number >= 0 ? number : null;
 }
 
 function positive(value) {

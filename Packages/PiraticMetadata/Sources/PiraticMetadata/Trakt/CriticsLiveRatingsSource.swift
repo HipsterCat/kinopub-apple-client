@@ -78,7 +78,8 @@ public final class CriticsLiveRatingsSource: MetadataSource, Sendable {
     if let critics = dto.rottenTomatoes?.critics, critics.score >= 0 {
       let state = critics.certified == true ? "certified" : (critics.score >= 60 ? "fresh" : "rotten")
       list.append(ExternalRating(kind: .rottenTomatoes, value: critics.score, votes: critics.votes,
-                                 state: state, url: rtPage))
+                                 state: state, url: rtPage,
+                                 tones: tones(positive: critics.positive, mixed: nil, negative: critics.negative)))
     }
     if let audience = dto.rottenTomatoes?.audience, audience.score >= 0 {
       list.append(ExternalRating(kind: .rottenTomatoesAudience, value: audience.score, votes: audience.votes,
@@ -86,7 +87,8 @@ public final class CriticsLiveRatingsSource: MetadataSource, Sendable {
     }
     if let mc = dto.metacritic, mc.score > 0 {
       list.append(ExternalRating(kind: .metacritic, value: mc.score, votes: mc.votes,
-                                 url: mc.url.flatMap(URL.init(string:))))
+                                 url: mc.url.flatMap(URL.init(string:)),
+                                 tones: tones(positive: mc.positive, mixed: mc.mixed, negative: mc.negative)))
     }
     if let ebert = dto.rogerEbert, ebert.stars > 0 {
       list.append(ExternalRating(kind: .rogerEbert, value: ebert.stars, url: ebert.url.flatMap(URL.init(string:))))
@@ -97,6 +99,12 @@ public final class CriticsLiveRatingsSource: MetadataSource, Sendable {
     }
     return list
   }
+
+  /// Nil unless the site counted at least one review.
+  private static func tones(positive: Int?, mixed: Int?, negative: Int?) -> ExternalRating.Tones? {
+    let tones = ExternalRating.Tones(positive: positive ?? 0, mixed: mixed ?? 0, negative: negative ?? 0)
+    return tones.total > 0 ? tones : nil
+  }
 }
 
 struct CriticsLiveDTO: Decodable, Sendable {
@@ -105,6 +113,9 @@ struct CriticsLiveDTO: Decodable, Sendable {
       let score: Double
       let votes: Int?
       let certified: Bool?
+      /// Critics only: fresh and rotten reviews.
+      let positive: Int?
+      let negative: Int?
     }
     let url: String?
     let critics: Side?
@@ -114,6 +125,9 @@ struct CriticsLiveDTO: Decodable, Sendable {
     let url: String?
     let score: Double
     let votes: Int?
+    let positive: Int?
+    let mixed: Int?
+    let negative: Int?
   }
   struct Letterboxd: Decodable, Sendable {
     let url: String?
