@@ -122,6 +122,9 @@ public final class WhereToWatchClient: Sendable {
   /// The worker keeps a day; an hour here is enough not to ask twice on one evening.
   private static let ttl: TimeInterval = 60 * 60
   private static let providersTTL: TimeInterval = 60 * 60 * 24
+  /// Bumped when the worker's answer changes shape or order, so neither this cache, URLCache
+  /// nor the worker's edge cache serves the old one (2: Russian services first, own logos).
+  private static let version = URLQueryItem(name: "v", value: "2")
 
   public init(configuration: MetadataConfiguration,
               client: MetadataHTTPClient = MetadataHTTPClient(),
@@ -135,8 +138,8 @@ public final class WhereToWatchClient: Sendable {
 
   /// Nil when the worker could not be asked; empty when nobody has the title there.
   public func offers(_ query: WatchQuery) async -> [WatchOffer]? {
-    guard query.isAskable, let url = url("v1/watch", query.items()) else { return nil }
-    let key = "watch/" + query.items().map { "\($0.name)=\($0.value ?? "")" }.joined(separator: "&")
+    guard query.isAskable, let url = url("v1/watch", query.items() + [Self.version]) else { return nil }
+    let key = "watch/\(Self.version.value ?? "")/" + query.items().map { "\($0.name)=\($0.value ?? "")" }.joined(separator: "&")
     let entry = await cache.deduped(key: key, ttl: Self.ttl) { [client] in
       (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
     }
@@ -149,8 +152,8 @@ public final class WhereToWatchClient: Sendable {
   public func providers(country: String, near: String?) async -> [WatchProvider] {
     var items = [URLQueryItem(name: "country", value: country)]
     if let near { items.append(URLQueryItem(name: "near", value: near)) }
-    guard let url = url("v1/watch/providers", items) else { return [] }
-    let entry = await cache.deduped(key: "watch-providers/\(country)/\(near ?? "")", ttl: Self.providersTTL) { [client] in
+    guard let url = url("v1/watch/providers", items + [Self.version]) else { return [] }
+    let entry = await cache.deduped(key: "watch-providers/\(Self.version.value ?? "")/\(country)/\(near ?? "")", ttl: Self.providersTTL) { [client] in
       (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
     }
     guard let entry, let body = try? client.decode(ProvidersDTO.self, from: entry.payload) else { return [] }
