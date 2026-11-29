@@ -12914,13 +12914,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Worldwide"
+            "value" : "Worldwide critics"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Критики в мире"
+            "value" : "Мировые критики"
           }
         }
       }
@@ -12931,13 +12931,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Russia"
+            "value" : "Russian critics"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Критики в России"
+            "value" : "Российские критики"
           }
         }
       }
