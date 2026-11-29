@@ -396,7 +396,7 @@ public actor MetadataService {
 
   /// Who wins a kind: SkipDB fits its times to the runtime and its data is open, TheIntroDB
   /// fits them too, IntroDB does not; the anime sources know only anime.
-  public static let skipTimesOrder: [MetadataSourceID] = [.skipDB, .introdb, .introDBApp, .aniSkip, .animeSkip]
+  public static let skipTimesOrder: [MetadataSourceID] = [.skipDB, .introdb, .introDBApp, .aniSkip, .animeSkip, .aniLibria]
 
   /// Each skip-times source's own answer, for callers that must know who said what
   /// (handing IntroDB's open data on to SkipDB).

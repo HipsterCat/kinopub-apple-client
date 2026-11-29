@@ -207,7 +207,7 @@ enum DetailsEnrichmentSource {
     Integration.available.filter { integration in
       switch integration {
       case .kinopoisk, .tmdb, .omdb, .trakt, .douban, .myShows, .must, .tvmaze, .wikidata,
-           .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .myAnimeList, .anilist,
+           .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria, .myAnimeList, .anilist,
            .rottenTomatoes, .metacritic, .letterboxd, .imdb, .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz, .youTube:
         return true
       case .plex, .simkl, .shikimori:

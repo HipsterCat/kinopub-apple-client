@@ -208,7 +208,8 @@ struct AppContext: AppContextProtocol {
       TheIntroDBSource(access: SkipTimesMetadataAccess()),
       IntroDBAppSource(access: SkipTimesMetadataAccess()),
       AniSkipSource(access: SkipTimesMetadataAccess(), seasons: animeSeasons),
-      AnimeSkipSource(access: SkipTimesMetadataAccess(), seasons: animeSeasons)
+      AnimeSkipSource(access: SkipTimesMetadataAccess(), seasons: animeSeasons),
+      AniLibriaSkipSource(access: SkipTimesMetadataAccess(), seasons: animeSeasons)
     ], images: TitleImageRoute(baseURL: metadataConfig.proxyBaseURL),
       titleCard: TitleCardSource(configuration: metadataConfig),
       whereToWatch: metadataConfig.isConfigured ? WhereToWatchClient(configuration: metadataConfig) : nil,

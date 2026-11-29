@@ -8135,6 +8135,40 @@
         }
       }
     },
+    "Integration_AniLibria_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AniLibria voices anime in Russian and marks where each episode's opening and ending start and stop. The player skips them for anime, when AniLibria's episode runs as long as ours. Its releases also appear in «Where to watch» and its viewers' score on the title page."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AniLibria озвучивает аниме на русском и размечает, где в каждой серии начинаются и кончаются опенинг и эндинг. Плеер пропускает их в аниме, когда серия AniLibria идёт столько же, сколько наша. Её релизы появляются и в «Где смотреть», а оценка её зрителей на странице тайтла."
+          }
+        }
+      }
+    },
+    "Integration_AniLibria_DataFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "During an opening or the ending the player shows a button to skip it. The anime's title is sent to find its release, then the episode number."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Во время опенинга или эндинга плеер показывает кнопку, чтобы их пропустить. Чтобы найти релиз, отправляется название аниме, потом номер серии."
+          }
+        }
+      }
+    },
     "Integration_AniSkip_About" : {
       "extractionState" : "manual",
       "localizations" : {

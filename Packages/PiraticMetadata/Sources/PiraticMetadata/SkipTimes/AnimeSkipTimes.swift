@@ -262,6 +262,90 @@ public final class AnimeSkipSource: MetadataSource, Sendable {
   }
 }
 
+/// AniLibria (anilibria.top, no key): its releases mark where the opening and the ending
+/// of each episode start and stop (often only the opening). Its cut is its own: the times
+/// are taken only when its episode runs as long as ours, give or take `lengthTolerance`.
+///
+/// `GET /api/v1/app/search/releases?query=` answers a bare array whose hits carry
+/// `mal.id`; the one equal to the season's MAL id is the release. `GET
+/// /api/v1/anime/releases/{id}` lists `episodes[]` with `ordinal`, `duration` and
+/// `opening` / `ending` `{start, stop}`, all in seconds.
+public final class AniLibriaSkipSource: MetadataSource, Sendable {
+  public let id: MetadataSourceID = .aniLibria
+  public var isConfigured: Bool { access.isEnabled(.aniLibria) }
+
+  public static let baseURL = URL(string: "https://anilibria.top/api/v1")!
+  static let lengthTolerance: Double = 20
+
+  private let access: SkipTimesAccessProviding
+  private let seasons: AnimeSeasonIDs
+  private let session: URLSession
+  private let cache: MetadataCache
+
+  public init(access: SkipTimesAccessProviding, seasons: AnimeSeasonIDs, session: URLSession = .shared,
+              cache: MetadataCache = MetadataCache()) {
+    self.access = access
+    self.seasons = seasons
+    self.session = session
+    self.cache = cache
+  }
+
+  public func segments(for identity: MediaIdentity, season: Int?, episode: Int?,
+                       durationMs: Int?) async throws -> SkipSegments? {
+    guard isConfigured else { throw MetadataError.notConfigured }
+    guard let mal = identity.mal, mal > 0,
+          let ids = await seasons.ids(mal: mal, season: season),
+          let release = await releaseID(mal: ids.mal, queries: [identity.originalTitle, identity.title]) else { return nil }
+    let url = Self.baseURL.appending(path: "anime/releases/\(release)")
+    let entry = await cache.deduped(key: "anilibria/release/\(release)", ttl: SkipTimes.ttl) { [session] in
+      await SkipTimes.get(url, session: session)
+    }
+    guard let entry, !entry.isNegative,
+          let dto = try? JSONDecoder().decode(AniLibriaEpisodesDTO.self, from: entry.payload) else { return nil }
+    let result = Self.segments(episodes: dto.episodes ?? [], episode: episode ?? 1, durationMs: durationMs)
+    return result.isEmpty ? nil : result
+  }
+
+  /// The release whose MAL id is this season's, searched by each title in turn.
+  private func releaseID(mal: Int, queries: [String]) async -> Int? {
+    var seen = Set<String>()
+    for raw in queries {
+      let query = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard query.count >= 2, seen.insert(query.lowercased()).inserted else { continue }
+      var components = URLComponents(url: Self.baseURL.appending(path: "app/search/releases"),
+                                     resolvingAgainstBaseURL: false)!
+      components.queryItems = [URLQueryItem(name: "query", value: String(query.prefix(80)))]
+      guard let url = components.url else { continue }
+      let entry = await cache.deduped(key: "anilibria/search/\(query.lowercased())", ttl: SkipTimes.ttl) { [session] in
+        await SkipTimes.get(url, session: session)
+      }
+      guard let entry, !entry.isNegative,
+            let hits = try? JSONDecoder().decode([AniLibriaSearchHitDTO].self, from: entry.payload) else { continue }
+      if let hit = hits.first(where: { $0.mal?.id == mal }) { return hit.id }
+    }
+    return nil
+  }
+
+  static func segments(episodes: [AniLibriaEpisodesDTO.Episode], episode: Int, durationMs: Int?) -> SkipSegments {
+    let ours = durationMs.map { Double($0) / 1000 }
+    guard let match = episodes.first(where: { $0.ordinal == Double(episode) }) else { return SkipSegments() }
+    // Another cut (a recap trimmed, a longer ending) would put the marks in the wrong place.
+    if let ours, ours > 0, let theirs = match.duration, theirs > 0, abs(theirs - ours) > lengthTolerance {
+      return SkipSegments()
+    }
+    func segment(_ mark: AniLibriaEpisodesDTO.Mark?, closesTitle: Bool = false) -> SkipSegments.Segment? {
+      guard let start = mark?.start, let stop = mark?.stop, stop > start else { return nil }
+      var end: Int? = Int((stop * 1000).rounded())
+      if closesTitle, let durationMs, let value = end, durationMs - value <= 10_000 { end = nil }
+      return SkipSegments.Segment(startMs: max(Int((start * 1000).rounded()), 0), endMs: end, source: .aniLibria)
+    }
+    var result = SkipSegments()
+    result[.intro] = segment(match.opening)
+    result[.credits] = segment(match.ending, closesTitle: true)
+    return result
+  }
+}
+
 // MARK: - DTOs
 
 struct AniListMediaDTO: Decodable {
@@ -334,4 +418,33 @@ struct AnimeSkipEpisodesDTO: Decodable {
   }
   struct DataField: Decodable { let findEpisodesByShowId: [Episode]? }
   let data: DataField?
+}
+
+struct AniLibriaSearchHitDTO: Decodable {
+  struct External: Decodable {
+    let id: Int?
+    init(from decoder: Decoder) throws {
+      let container = try decoder.container(keyedBy: CodingKeys.self)
+      // Sent as a number, at times as a string.
+      if let value = try? container.decode(Int.self, forKey: .id) { id = value }
+      else { id = (try? container.decode(String.self, forKey: .id)).flatMap(Int.init) }
+    }
+    enum CodingKeys: String, CodingKey { case id }
+  }
+  let id: Int
+  let mal: External?
+}
+
+struct AniLibriaEpisodesDTO: Decodable {
+  struct Mark: Decodable {
+    let start: Double?
+    let stop: Double?
+  }
+  struct Episode: Decodable {
+    let ordinal: Double?
+    let duration: Double?
+    let opening: Mark?
+    let ending: Mark?
+  }
+  let episodes: [Episode]?
 }

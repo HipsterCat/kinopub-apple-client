@@ -40,6 +40,8 @@ public enum MetadataSourceID: String, Sendable, Hashable, Codable {
   case aniSkip
   /// Anime Skip (anime-skip.com): anime sections by AniList id, GraphQL.
   case animeSkip
+  /// AniLibria (anilibria.top): anime opening and ending times of its own releases.
+  case aniLibria
 }
 
 public enum MetadataError: Error, Sendable, Equatable {

@@ -162,6 +162,30 @@ final class MoreSkipTimesSourcesTests: XCTestCase {
     XCTAssertEqual(dto.data?.media?.sequel, 25777)
   }
 
+  func testAniLibriaTakesItsEpisodeWhenTheCutMatches() throws {
+    let body = """
+    {"episodes":[
+      {"ordinal":1,"duration":1420,"opening":{"start":95,"stop":185},"ending":{"start":1330,"stop":1415}},
+      {"ordinal":2,"duration":1420,"opening":{"start":null,"stop":null},"ending":{"start":1300,"stop":1390}}]}
+    """
+    let dto = try JSONDecoder().decode(AniLibriaEpisodesDTO.self, from: Data(body.utf8))
+    let first = AniLibriaSkipSource.segments(episodes: dto.episodes ?? [], episode: 1, durationMs: 1_425_000)
+    XCTAssertEqual(first.intro, .init(startMs: 95_000, endMs: 185_000, source: .aniLibria))
+    // Ends within 10 s of our stream: runs to the end.
+    XCTAssertEqual(first.credits, .init(startMs: 1_330_000, endMs: nil, source: .aniLibria))
+    let second = AniLibriaSkipSource.segments(episodes: dto.episodes ?? [], episode: 2, durationMs: 1_425_000)
+    XCTAssertNil(second.intro)
+    XCTAssertEqual(second.credits, .init(startMs: 1_300_000, endMs: 1_390_000, source: .aniLibria))
+    // Another cut, a minute longer: its marks would land wrong.
+    XCTAssertTrue(AniLibriaSkipSource.segments(episodes: dto.episodes ?? [], episode: 1, durationMs: 1_480_000).isEmpty)
+  }
+
+  func testAniLibriaSearchHitReadsMALIdAsNumberOrString() throws {
+    let body = #"[{"id":9000,"mal":{"id":"5114"}},{"id":9001,"mal":{"id":38000}},{"id":9002,"mal":null}]"#
+    let hits = try JSONDecoder().decode([AniLibriaSearchHitDTO].self, from: Data(body.utf8))
+    XCTAssertEqual(hits.map { $0.mal?.id }, [5114, 38000, nil])
+  }
+
   func testMergeOrderPutsIntroDBAfterTheRuntimeMatchedOnes() {
     var introDB = SkipSegments()
     introDB[.intro] = .init(startMs: 1_000, endMs: 60_000, source: .introDBApp)

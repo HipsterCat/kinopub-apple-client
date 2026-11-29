@@ -305,7 +305,7 @@ struct SkipSegmentsPreview: Equatable {
 
   static func sources(_ segments: SkipSegments?) -> String {
     let all = [(MetadataSourceID.skipDB, "SkipDB"), (.introdb, "TheIntroDB"), (.introDBApp, "IntroDB"),
-               (.aniSkip, "AniSkip"), (.animeSkip, "Anime Skip")]
+               (.aniSkip, "AniSkip"), (.animeSkip, "Anime Skip"), (.aniLibria, "AniLibria")]
     guard let segments else { return all.map(\.1).joined(separator: " & ") }
     let used = Set(SkipSegments.Kind.allCases.compactMap { segments[$0]?.source })
     return all.filter { used.contains($0.0) }.map(\.1).joined(separator: " & ")

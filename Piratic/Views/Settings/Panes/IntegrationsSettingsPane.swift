@@ -39,11 +39,12 @@ struct IntegrationsSettingsPane: View {
   @AppStorage(SkipTimesMetadataAccess.introDBAppDefaultsKey) private var introDBData = true
   @AppStorage(SkipTimesMetadataAccess.aniSkipDefaultsKey) private var aniSkipData = true
   @AppStorage(SkipTimesMetadataAccess.animeSkipDefaultsKey) private var animeSkipData = true
+  @AppStorage(SkipTimesMetadataAccess.aniLibriaDefaultsKey) private var aniLibriaData = true
 
   var body: some View {
     let _ = (kinopoiskValidated, kinopoiskEnabled, tmdbValidated, tmdbEnabled, omdbValidated, omdbEnabled,
              traktUsername, plexUsername, simklUsername, shikimoriUsername, traktData, doubanData, wikidataData, myShowsData, mustData, tvmazeData, myAnimeListData,
-         skipDBData, theIntroDBData, introDBData, aniSkipData, animeSkipData)
+         skipDBData, theIntroDBData, introDBData, aniSkipData, animeSkipData, aniLibriaData)
     Form {
       Section {
         ForEach(Integration.available) { integration in
@@ -125,6 +126,7 @@ struct IntegrationDetailView: View {
   @AppStorage(SkipTimesMetadataAccess.introDBAppDefaultsKey) private var introDBData = true
   @AppStorage(SkipTimesMetadataAccess.aniSkipDefaultsKey) private var aniSkipData = true
   @AppStorage(SkipTimesMetadataAccess.animeSkipDefaultsKey) private var animeSkipData = true
+  @AppStorage(SkipTimesMetadataAccess.aniLibriaDefaultsKey) private var aniLibriaData = true
   @ScaledMetric(relativeTo: .title) private var iconSize: CGFloat = 64
 
   init(integration: Integration) {
@@ -150,7 +152,7 @@ struct IntegrationDetailView: View {
 
   private var status: Integration.Status {
     _ = (keyValidated, keyEnabled, traktUsername, plexUsername, simklUsername, shikimoriUsername, traktData, doubanData, wikidataData, myShowsData, mustData,
-         tvmazeData, myAnimeListData, skipDBData, theIntroDBData, introDBData, aniSkipData, animeSkipData)
+         tvmazeData, myAnimeListData, skipDBData, theIntroDBData, introDBData, aniSkipData, animeSkipData, aniLibriaData)
     return integration.status
   }
 
@@ -269,6 +271,7 @@ struct IntegrationDetailView: View {
     case .introDB: $introDBData
     case .aniSkip: $aniSkipData
     case .animeSkip: $animeSkipData
+    case .aniLibria: $aniLibriaData
     default: $traktData
     }
   }

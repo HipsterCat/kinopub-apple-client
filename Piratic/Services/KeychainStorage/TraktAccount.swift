@@ -120,9 +120,10 @@ struct SkipTimesMetadataAccess: AnimeSkipAccessProviding {
   static let introDBAppDefaultsKey = "introDBAppMetadataEnabled"
   static let aniSkipDefaultsKey = "aniSkipMetadataEnabled"
   static let animeSkipDefaultsKey = "animeSkipMetadataEnabled"
+  static let aniLibriaDefaultsKey = "aniLibriaMetadataEnabled"
   /// Every source's switch, for "is any of them on".
   static let allDefaultsKeys = [skipDBDefaultsKey, theIntroDBDefaultsKey, introDBAppDefaultsKey,
-                                aniSkipDefaultsKey, animeSkipDefaultsKey]
+                                aniSkipDefaultsKey, animeSkipDefaultsKey, aniLibriaDefaultsKey]
 
   static func isEnabled(_ key: String) -> Bool {
     UserDefaults.standard.object(forKey: key) as? Bool ?? true
@@ -137,6 +138,7 @@ struct SkipTimesMetadataAccess: AnimeSkipAccessProviding {
     case .introDBApp: Self.isEnabled(Self.introDBAppDefaultsKey)
     case .aniSkip: Self.isEnabled(Self.aniSkipDefaultsKey)
     case .animeSkip: Self.isEnabled(Self.animeSkipDefaultsKey)
+    case .aniLibria: Self.isEnabled(Self.aniLibriaDefaultsKey)
     default: false
     }
   }
