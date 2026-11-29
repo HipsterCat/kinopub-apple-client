@@ -42,6 +42,8 @@ function routedFetch(routes) {
     for (const [prefix, answer] of routes) {
       if (url.startsWith(prefix)) return typeof answer === "function" ? answer(url, init) : jsonResponse(answer);
     }
+    // Our own rows are checked with HEAD: answer as a picture unless a route said otherwise.
+    if (init?.method === "HEAD") return new Response(null, { status: 200, headers: { "Content-Type": "image/jpeg" } });
     return new Response("missing", { status: 404 });
   };
   impl.calls = calls;
@@ -305,4 +307,20 @@ test("TVmaze posters carry the show's language, backgrounds none, main first", a
   assert.deepEqual(backdrops.files.filter((f) => f.source === "tvmaze").map((f) => [f.width, f.lang]), [[1920, null]]);
   const movie = await extraImageFiles(env, 7, movieDoc, "poster", { fetch: routedFetch([]), keys: {} });
   assert.equal(movie.files.some((f) => f.source === "tvmaze"), false);
+});
+
+test("a Kinopoisk «no poster» or a dead tvoe file is not offered", async () => {
+  const placeholder = new Response(null, { status: 200, headers: { "Content-Type": "image/gif" } });
+  Object.defineProperty(placeholder, "url", { value: "https://st.kp.yandex.net/images/no-poster.gif" });
+  const fetchImpl = routedFetch([
+    ["https://kinopoiskapiunofficial.tech/images/posters/kp/1.jpg", () => placeholder],
+    ["https://static.cdn.tvoe.live/gone.jpg", () => new Response(null, { status: 404 })],
+  ]);
+  const doc = { kind: "movie", ids: {}, artwork: { poster: [
+    { source: "kinopoisk", url: "https://kinopoiskapiunofficial.tech/images/posters/kp/1.jpg", lang: "ru" },
+    { source: "tvoe", url: "https://static.cdn.tvoe.live/gone.jpg", lang: "ru" },
+    { source: "tvoe", url: "https://static.cdn.tvoe.live/ok.jpg", lang: "ru" },
+  ] } };
+  const { files } = await extraImageFiles(memoryEnv(), 1, doc, "poster", { fetch: fetchImpl, keys: {} });
+  assert.deepEqual(files.map((f) => f.url), ["https://static.cdn.tvoe.live/ok.jpg"]);
 });
