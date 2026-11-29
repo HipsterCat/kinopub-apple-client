@@ -34,6 +34,7 @@ CREATE TABLE c2_card (
   kinopoisk_id TEXT,
   kinopoisk_hd_id TEXT,
   tvoe_id TEXT,
+  tvoe_alias TEXT,        -- TVOE page slug: https://tvoe.live/p/{alias} (api.tvoe.live/movies)
   wikidata_id TEXT,
   myshows_id TEXT,
   poster_ru TEXT,

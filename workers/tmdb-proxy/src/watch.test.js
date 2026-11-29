@@ -137,13 +137,11 @@ test("all countries with near: services there come first within a kind", () => {
   assert.deepEqual(offers.map((o) => o.provider.name), ["OSN+", "Netflix"]);
 });
 
-test("route: our catalog adds Кинопоиск HD and TVOE (with its page) for Russia", async () => {
+test("route: our catalog adds Кинопоиск HD and TVOE (page by its slug) for Russia", async () => {
   const e = env();
   e.CATALOG = d1();
-  e.CATALOG.sqlite.exec(`INSERT INTO c2_card (kinopub_id, kinopoisk_id, kinopoisk_hd_id, tvoe_id)
-    VALUES (9, '5405057', '46c5df1e2d51b8e7a3c0b7a95e7f0e3d', 'abc')`);
-  e.CATALOG.sqlite.exec("CREATE TABLE tvoe_page (id TEXT PRIMARY KEY, url TEXT)");
-  e.CATALOG.sqlite.exec("INSERT INTO tvoe_page VALUES ('abc', 'https://tvoe.live/p/anora')");
+  e.CATALOG.sqlite.exec(`INSERT INTO c2_card (kinopub_id, kinopoisk_id, kinopoisk_hd_id, tvoe_id, tvoe_alias)
+    VALUES (9, '5405057', '46c5df1e2d51b8e7a3c0b7a95e7f0e3d', 'abc', 'anora')`);
   globalThis.fetch = async () => new Response("down", { status: 503 });
   const body = await (await handleWatch(new URL("https://w/v1/watch?imdb=tt28607951&kinopub=9&country=RU"), e, null)).json();
   assert.deepEqual(body.sources, ["catalog"]);
