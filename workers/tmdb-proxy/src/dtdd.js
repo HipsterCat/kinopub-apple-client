@@ -18,6 +18,8 @@
  * The app does that on the card; the answer carries `attribution` to make it hard to forget.
  */
 
+import { DTDD_RU } from "./dtddru.js";
+
 const API = "https://www.doesthedogdie.com/api/v3";
 const TTL = 60 * 60 * 24 * 30;
 const MISS_TTL = 60 * 60 * 24 * 7;
@@ -78,6 +80,7 @@ export function fromItem(imdb, item, topics = {}) {
     list.push({
       id: stat.topicId,
       name: stat.topicName,
+      name_ru: DTDD_RU[stat.topicId] ?? null,
       yes,
       no,
       // DTDD's own answer: a topic is "yes" when more people say so than not.
