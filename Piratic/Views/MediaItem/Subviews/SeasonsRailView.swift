@@ -2172,10 +2172,11 @@ struct SeasonsRailView: View {
     }
 #if !os(tvOS)
     // «Открыть в» right under Play: the same episode in another player.
-    if let play = entries.firstIndex(where: { $0.id == "play" }) {
+    let players = ExternalPlayer.installed
+    if !players.isEmpty, let play = entries.firstIndex(where: { $0.id == "play" }) {
       let stamped = filled(episode, in: season)
       entries.insert(.submenu(id: "open-in", title: "Open In".localized, systemImage: "arrow.up.forward.app",
-                              children: ExternalPlayer.allCases.map { player in
+                              children: players.map { player in
                                 MediaCardContextAction(id: "open-in-\(player.id)", title: player.name,
                                                        systemImage: "play.rectangle") {
                                   Task { @MainActor in
