@@ -888,8 +888,8 @@ final class MediaItemTVSectionsTests: XCTestCase {
 
   // MARK: - Viewers and critics
 
-  /// Ratings and Reviews leads with the viewers' card, which holds the reviews' tones (they
-  /// are viewers' words, Sasha 2026-11-29), then the critics' card when Rotten Tomatoes or
+  /// Ratings and Reviews leads with the viewers' card, which counts the viewers' reviews
+  /// («отзывы», no tones: Sasha 2026-11-29), then the critics' card when Rotten Tomatoes or
   /// Metacritic answered, kino.pub's own score (the vote), then the reviews themselves.
   func testRatingsAndReviewsLeadWithViewersAndCritics() throws {
     let sections = MediaItemTVSections.make(input { $0.ratingsSummaryCards = true })
@@ -901,7 +901,8 @@ final class MediaItemTVSectionsTests: XCTestCase {
     XCTAssertEqual(viewers.kind, .viewers)
     XCTAssertLessThanOrEqual(viewers.rows.count, ScoreSummary.rowLimit)
     XCTAssertNotNil(viewers.score)
-    XCTAssertEqual(viewers.tones.map(\.mood), [.positive, .neutral, .negative], "11 reviews: 7, 3, 1")
+    XCTAssertTrue(viewers.tones.isEmpty, "positive, neutral, negative are the critics' (Sasha, 2026-11-29)")
+    XCTAssertTrue(viewers.subtitle?.hasSuffix(localizedViewerReviewsUnit(11)) == true, "viewers write «отзывы»")
     // No Rotten Tomatoes or Metacritic on this title: no critics' card.
     guard case .info(.rating(let vote)) = items[1] else { return XCTFail("kino.pub's score second") }
     XCTAssertEqual(vote.id, MediaItemTVSections.ID.kinoPubScore)
@@ -921,6 +922,7 @@ final class MediaItemTVSectionsTests: XCTestCase {
     XCTAssertEqual(critics.score, 86)
     XCTAssertTrue(critics.tones.isEmpty)
     XCTAssertEqual(critics.subtitle, "169 \(localizedReviewsUnit(169))")
+    XCTAssertEqual(Set(critics.rows.compactMap(\.share)), [1, 22.0 / 147], "bars by reviews, like the viewers'")
   }
 
   /// The summary does not depend on the combined rating's switch: the arc always has a score.

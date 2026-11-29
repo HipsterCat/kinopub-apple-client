@@ -81,7 +81,7 @@ struct MediaItemRatingsAndReviewsPage: View {
   }
 
   /// The card's head without its rows: here the sources are rows of their own, named and
-  /// linked (`MediaItemRatingSourceRows`). The viewers keep the reviews' tones.
+  /// linked (`MediaItemRatingSourceRows`).
   private func header(_ summary: ScoreSummary) -> some View {
     BlockCard {
       ScoreSummaryCardContent(summary: ScoreSummary(kind: summary.kind, title: summary.title,

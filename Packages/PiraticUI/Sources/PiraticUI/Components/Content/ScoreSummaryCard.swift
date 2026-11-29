@@ -89,7 +89,7 @@ public struct ScoreSummary: Hashable, Sendable {
   public let kind: Kind
   /// «Зрители», «Критики».
   public let title: String
-  /// «2 224 оценки», «98 рецензий и отзывов».
+  /// «2 224 оценки», «271 138 оценок · 28 отзывов», «55 рецензий».
   public let subtitle: String?
   /// 0…100. Nil when nothing can be averaged yet — the arc stays empty and says «—».
   public let score: Int?
@@ -458,8 +458,14 @@ public struct ScoreSummaryCardContent: View {
           .font(Self.titleFont)
           .foregroundStyle(Color.primary)
         if let subtitle = summary.subtitle {
-          Text(verbatim: subtitle)
-            .foregroundStyle(Color.secondary)
+          // One line when it fits; otherwise each part on a line of its own rather than
+          // «271 138 оценок · 28 от…» (Sasha, 2026-11-29). The arc is tall enough for both.
+          ViewThatFits(in: .horizontal) {
+            Text(verbatim: subtitle)
+            Text(verbatim: subtitle.replacingOccurrences(of: " · ", with: "\n"))
+              .lineLimit(2)
+          }
+          .foregroundStyle(Color.secondary)
         }
       }
       Spacer(minLength: 0)
