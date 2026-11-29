@@ -206,7 +206,8 @@ class MediaItemModel: ObservableObject {
   /// on the first frame. Built at once and kept (`latchedHeroURL`), so it never swaps
   /// under the slot. The TMDB overlay's logo only when no worker is configured.
   var heroLogoURL: URL? {
-    if usesTitleCard { return externalMetadata.titleLogoURL }
+    // A title kino.pub does not have has no route by kino.pub id: TMDB's own pictures.
+    if usesTitleCard || external != nil { return externalMetadata.titleLogoURL }
     let images = metadataService.images
     guard images.isConfigured else { return externalMetadata.titleLogoURL }
     return latchedHeroURL("logo") {
@@ -217,7 +218,7 @@ class MediaItemModel: ObservableObject {
 
   /// Same route and rule as ``heroLogoURL``, for the textless backdrop.
   var heroBackdropURL: URL? {
-    if usesTitleCard { return externalMetadata.backdropURL }
+    if usesTitleCard || external != nil { return externalMetadata.backdropURL }
     let images = metadataService.images
     guard images.isConfigured else { return externalMetadata.backdropURL }
     return latchedHeroURL("backdrop") {
@@ -229,13 +230,13 @@ class MediaItemModel: ObservableObject {
   /// The logo lookup is over: the route answers by itself (its 404 is the miss), or
   /// the TMDB overlay has finished. The title card's logo is the card's own URL.
   var heroLogoResolved: Bool {
-    if usesTitleCard { return externalMetadataLoaded }
+    if usesTitleCard || external != nil { return externalMetadataLoaded }
     return metadataService.images.isConfigured ? true : externalMetadataLoaded
   }
 
   /// Fallback caption rules from the `?lang=` query when the served stamp is not known yet.
   var heroLogoRequestKind: TitleLogoRequestKind {
-    if usesTitleCard {
+    if usesTitleCard || external != nil {
       return TitleLogoRequestKind(routeLanguage: externalMetadata.titleLogoLanguage)
     }
     if metadataService.images.isConfigured {
@@ -256,7 +257,8 @@ class MediaItemModel: ObservableObject {
   /// Flips this page between the existing metadata calls and `/v2/title`, for the
   /// Debug sheet's comparison. Not saved: the setting is the flag in Diagnostics.
   func setUsesTitleCard(_ enabled: Bool) {
-    guard usesTitleCard != enabled else { return }
+    // `/v2/title` is asked by kino.pub id: a title kino.pub lacks has none.
+    guard usesTitleCard != enabled, external == nil else { return }
     usesTitleCard = enabled
     seasonSchedules = [:]
     officialEpisodes = []
@@ -500,7 +502,9 @@ class MediaItemModel: ObservableObject {
     // only for episodic items is `nolinks=1` worth it (a film's link block is small, and
     // its `Video` is a struct we would have to write back through the item).
     self.excludeLinksOnFetch = FeatureFlags.seriesDetailsWithoutLinks && (knownItem?.isEpisodicType ?? false)
-    self.usesTitleCard = FeatureFlags.titleCardMetadata
+    let external = ExternalTitle(itemID: mediaItemId)
+    self.external = external
+    self.usesTitleCard = FeatureFlags.titleCardMetadata && external == nil
     switch libraryState.userVote(itemId: mediaItemId) {
     case true: myVote = .up
     case false: myVote = .down
@@ -508,7 +512,7 @@ class MediaItemModel: ObservableObject {
     }
     if let knownItem {
       self.mediaItem = knownItem
-      AppContext.shared.localProgressStore.cacheItem(knownItem)
+      if external == nil { AppContext.shared.localProgressStore.cacheItem(knownItem) }
       // Follow is a series' alone; a film has bookmarks (user's call, 2026-10-03).
       let reported = ViewerState(reportedBy: knownItem)
       if let serverFollowing = reported.isFollowing {
@@ -544,6 +548,12 @@ class MediaItemModel: ObservableObject {
   /// per episode, through `MediaLinksResolver`.
   private let excludeLinksOnFetch: Bool
 
+  /// Set when this page is a title kino.pub does not have, opened by its TMDB id: no
+  /// kino.pub call, no library, no player; Play is «Где смотреть».
+  let external: ExternalTitle?
+
+  var isExternal: Bool { external != nil }
+
   /// Try Again: the failure stays where it is, with a spinner under the button, until
   /// the details answer — not swapped for a loader and back.
   func retry() {
@@ -568,6 +578,10 @@ class MediaItemModel: ObservableObject {
     moreInGenreGenreIDs = []
     similarLoaded = false
     collectionsLoaded = false
+    if let external {
+      loadExternalTitle(external)
+      return
+    }
     // Draw the library controls from what is already on disk, then correct them from
     // the payload below. The old version raced the details call from its own Task and
     // read `mediaItem.bookmarks` before it had arrived.
@@ -651,6 +665,24 @@ class MediaItemModel: ObservableObject {
       // them has to have answered before "nothing to recommend" is true.
       await ensureSomethingRelated()
     }
+  }
+
+  /// A title kino.pub does not have: the stand-in item is the page until TMDB answers, then
+  /// carries TMDB's overview and IMDb id. kino.pub's shelves have nothing to ask by.
+  private func loadExternalTitle(_ external: ExternalTitle) {
+    itemLoaded = true
+    loadFailed = false
+    loadError = nil
+    isRetrying = false
+    moreFromDirectorLoaded = true
+    moreWithActorLoaded = true
+    collectionsLoaded = true
+    similarLoaded = true
+    identity = MediaIdentity(kinopubId: mediaItemId, imdb: nil, kinopoisk: nil,
+                             title: mediaItem.localizedTitle, originalTitle: mediaItem.originalTitle,
+                             year: mediaItem.year, isSeries: external.isSeries,
+                             linkedTMDB: external.tmdbKey)
+    Task { await loadExternalMetadata() }
   }
 
   /// MyShows' score and comments for one episode, numbered as TMDB / TVmaze number it.
@@ -902,29 +934,34 @@ class MediaItemModel: ObservableObject {
       Logger.metadata.info("title card fetch kinopub=\(self.mediaItemId)")
       meta = await metadataService.titleCardMetadata(for: identity)
     } else {
-      // From kino.pub's own ids each time, so a relink in Title IDs is read again.
-      var asking = MediaIdentity(mediaItem: mediaItem)
-      if asking.imdb == nil, let linked = await metadataService.linkedIdentity(for: asking) {
-        asking = linked
+      if let external {
+        meta = await fetchExternalTitleMetadata(for: identity, external: external)
+        guard generation == metadataLoadGeneration else { return }
+      } else {
+        // From kino.pub's own ids each time, so a relink in Title IDs is read again.
+        var asking = MediaIdentity(mediaItem: mediaItem)
+        if asking.imdb == nil, let linked = await metadataService.linkedIdentity(for: asking) {
+          asking = linked
+        }
+        guard asking.imdb != nil || asking.linkedTMDB != nil else {
+          Logger.metadata.info("TMDB skip kinopub=\(self.mediaItemId): no imdb id, nothing linked")
+          return
+        }
+        Logger.metadata.info(
+          "TMDB metadata fetch kinopub=\(self.mediaItemId) imdb=\(asking.imdb ?? "nil") linked=\(asking.linkedTMDB ?? "nil") series=\(asking.isSeries) title=\(asking.title)"
+        )
+        var found = await metadataService.metadata(for: asking)
+        // TMDB does not know this IMDb id; the worker may hold the TMDB id itself.
+        if found.tmdbId == nil, asking.linkedTMDB == nil,
+           let linked = await metadataService.linkedIdentity(for: asking), linked.linkedTMDB != nil {
+          asking = linked
+          found = await metadataService.metadata(for: linked)
+        }
+        guard generation == metadataLoadGeneration else { return }
+        self.identity = asking
+        if (mediaItem.imdb ?? 0) <= 0 { found.linkedIMDb = asking.imdb }
+        meta = found
       }
-      guard asking.imdb != nil || asking.linkedTMDB != nil else {
-        Logger.metadata.info("TMDB skip kinopub=\(self.mediaItemId): no imdb id, nothing linked")
-        return
-      }
-      Logger.metadata.info(
-        "TMDB metadata fetch kinopub=\(self.mediaItemId) imdb=\(asking.imdb ?? "nil") linked=\(asking.linkedTMDB ?? "nil") series=\(asking.isSeries) title=\(asking.title)"
-      )
-      var found = await metadataService.metadata(for: asking)
-      // TMDB does not know this IMDb id; the worker may hold the TMDB id itself.
-      if found.tmdbId == nil, asking.linkedTMDB == nil,
-         let linked = await metadataService.linkedIdentity(for: asking), linked.linkedTMDB != nil {
-        asking = linked
-        found = await metadataService.metadata(for: linked)
-      }
-      guard generation == metadataLoadGeneration else { return }
-      self.identity = asking
-      if (mediaItem.imdb ?? 0) <= 0 { found.linkedIMDb = asking.imdb }
-      meta = found
     }
     guard generation == metadataLoadGeneration else { return }
     externalMetadata = meta
@@ -945,20 +982,42 @@ class MediaItemModel: ObservableObject {
       await ensureSeasonSchedule(prefer)
     }
     // After the grid: the skip times ask in the official numbering, from the same cached calls.
+    // Nothing plays on a title kino.pub does not have.
+    guard external == nil else { return }
     let item = mediaItem
     let preview = await SkipSegmentsPreview.load(for: item, service: metadataService)
     guard generation == metadataLoadGeneration else { return }
     skipPreview = preview
   }
 
+  /// TMDB by the id the page was opened with, then everyone again with the IMDb id TMDB
+  /// lists: Kinopoisk, OMDb, Trakt and the others find a title by it. The stand-in item takes
+  /// TMDB's overview and that id, so the page's text and ratings read as a kino.pub title's.
+  private func fetchExternalTitleMetadata(for identity: MediaIdentity, external: ExternalTitle) async -> TitleMetadata {
+    var asking = identity
+    var found = await metadataService.metadata(for: asking)
+    if asking.imdb == nil, let imdb = found.tmdbIMDb {
+      asking = asking.withLinked(imdb: imdb, tmdb: nil)
+      found = await metadataService.metadata(for: asking)
+    }
+    self.identity = asking
+    found.linkedIMDb = found.linkedIMDb ?? asking.imdb
+    mediaItem = external.item(title: mediaItem.localizedTitle, originalTitle: mediaItem.originalTitle,
+                              year: mediaItem.year > 0 ? mediaItem.year : nil,
+                              posterURL: mediaItem.posters.big.isEmpty ? nil : mediaItem.posters.big,
+                              plot: found.overview ?? mediaItem.plot, imdb: asking.imdb)
+    return found
+  }
+
   private func loadWatchOffers(_ meta: TitleMetadata, generation: Int) async {
-    guard WhereToWatchPreferences.isEnabled, let client = metadataService.whereToWatch,
+    // A title kino.pub does not have asks whatever Settings say: its Play is this list.
+    guard WhereToWatchPreferences.isEnabled || external != nil, let client = metadataService.whereToWatch,
           let identity else { return }
     let tmdb = meta.tmdbId.map { "\(identity.isSeries ? "tv" : "movie")/\($0)" } ?? identity.linkedTMDB
     let query = WatchQuery(tmdb: tmdb,
                            imdb: identity.imdb ?? meta.linkedIMDb,
                            kinopoisk: identity.kinopoisk,
-                           kinopub: mediaItemId,
+                           kinopub: external == nil ? mediaItemId : nil,
                            title: identity.originalTitle.isEmpty ? identity.title : identity.originalTitle,
                            year: identity.year,
                            country: WhereToWatchPreferences.country,
@@ -1265,6 +1324,7 @@ class MediaItemModel: ObservableObject {
   private static let collectionShelfLimit = 3
 
   func toggleWatched() {
+    guard external == nil else { return }  // nothing of kino.pub's on that page
     if let (season, episode) = mediaItem.primaryEpisode {
       toggleWatched(episode: episode, season: season)
       return
@@ -1385,6 +1445,7 @@ class MediaItemModel: ObservableObject {
 
   /// Drops the title from history so it stops cluttering Continue Watching.
   func clearFromContinueWatching() {
+    guard external == nil else { return }  // nothing of kino.pub's on that page
     presentHud(systemImage: "trash", title: "Removed")
     // Paint Home immediately: drop the cached card, then clear local so overlay
     // cannot re-insert it. The store notify on `clear` is what Home assembles on.
@@ -1430,6 +1491,7 @@ class MediaItemModel: ObservableObject {
   /// needs both folders it affects to refetch next time Library is shown, not sit
   /// stale for up to 10 minutes.
   func toggleFolder(_ folder: Bookmark) {
+    guard external == nil else { return }  // nothing of kino.pub's on that page
     let outcome = BookmarkFolderToggle.toggle(
       itemID: mediaItemId, folderID: folder.id, current: folderIDsContainingItem,
       service: itemsService, contentStore: contentStore
@@ -1447,6 +1509,7 @@ class MediaItemModel: ObservableObject {
   @Published public var isInWatchlist: Bool = false
 
   func toggleWatchlist() {
+    guard external == nil else { return }  // nothing of kino.pub's on that page
     let previous = isInWatchlist
     isInWatchlist.toggle()
     libraryState.setWatchlist(itemId: mediaItemId, value: isInWatchlist)
@@ -1523,6 +1586,7 @@ class MediaItemModel: ObservableObject {
   /// Opens the chooser, or — once a thumb is already cast — the reminder that
   /// kino.pub will not take it back.
   func askToVote() {
+    guard external == nil else { return }  // nothing of kino.pub's on that page
     if myVote == .none {
       showsVoteChoice = true
     } else {
@@ -1549,6 +1613,7 @@ class MediaItemModel: ObservableObject {
 
   /// Cast a like (`up: true` → `like=1`) or dislike. One-shot — can't switch or re-cast.
   func vote(up: Bool) {
+    guard external == nil else { return }  // nothing of kino.pub's on that page
     let target: MediaItemUserVote = up ? .up : .down
     if myVote == target { return }
     if myVote != .none { return }
@@ -1752,6 +1817,7 @@ class MediaItemModel: ObservableObject {
 
   /// Start the current title / episode at the best available file.
   func startCurrentDownload() {
+    guard external == nil else { return }  // nothing of kino.pub's on that page
 #if os(tvOS)
     return
 #else
@@ -1887,5 +1953,59 @@ extension MediaIdentity {
         : nil,
       isAnime: mediaItem.presentation.isAnime
     )
+  }
+}
+
+// MARK: - A title kino.pub does not have
+
+/// A title opened from its TMDB id alone: «Недоступно» in an actor's filmography (Sasha,
+/// 2026-11-29: «можем открывать полностью тайтлы которые недоступны на кинопабе»). The page
+/// is the usual one, drawn from TMDB and the sources after it; Play is «Где смотреть».
+///
+/// It travels as an ordinary `Route.details` with a stand-in `MediaItem` whose id says
+/// which TMDB title it is, so the stacks, the model cache and the backdrop key need nothing
+/// of their own. Those ids sit far below kino.pub's (positive) and the filmography's.
+struct ExternalTitle: Hashable, Sendable {
+  let tmdbID: Int
+  let isSeries: Bool
+
+  static let idBase = 1_000_000_000
+
+  init(tmdbID: Int, isSeries: Bool) {
+    self.tmdbID = tmdbID
+    self.isSeries = isSeries
+  }
+
+  /// The title a stand-in item's id names; nil for every kino.pub id.
+  init?(itemID: Int) {
+    guard itemID <= -Self.idBase else { return nil }
+    let packed = -itemID - Self.idBase
+    guard packed / 2 > 0 else { return nil }
+    tmdbID = packed / 2
+    isSeries = packed % 2 == 1
+  }
+
+  /// `movie/603`, `tv/1399`: how the worker and `MediaIdentity.linkedTMDB` name it.
+  var tmdbKey: String { "\(isSeries ? "tv" : "movie")/\(tmdbID)" }
+
+  var itemID: Int { -(Self.idBase + tmdbID * 2 + (isSeries ? 1 : 0)) }
+
+  /// The stand-in the page draws until TMDB answers, and with TMDB's text after.
+  func item(title: String, originalTitle: String?, year: Int?, posterURL: String?,
+            plot: String = "", imdb: String? = nil) -> MediaItem {
+    let original = originalTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let full = original.isEmpty || original == title ? title : "\(title) / \(original)"
+    let poster = posterURL ?? ""
+    return MediaItem(
+      id: itemID, type: isSeries ? "serial" : "movie", subtype: "", title: full, year: year ?? 0,
+      cast: "", director: "", genres: [], countries: [], voice: nil,
+      duration: Duration(average: 0, total: 0), langs: 0, quality: 0, plot: plot,
+      imdb: imdb.flatMap { Int($0.dropFirst(2)) }, imdbRating: nil, imdbVotes: nil,
+      kinopoisk: nil, kinopoiskRating: nil, kinopoiskVotes: nil,
+      rating: 0, ratingVotes: 0, ratingPercentage: 0, views: 0, comments: 0,
+      posters: Posters(small: poster, medium: poster, big: poster),
+      trailer: nil, finished: false, advert: false, poorQuality: false,
+      createdAt: 0, updatedAt: 0, inWatchlist: nil, subscribed: nil, ac3: nil,
+      bookmarks: nil, seasons: nil, videos: nil)
   }
 }

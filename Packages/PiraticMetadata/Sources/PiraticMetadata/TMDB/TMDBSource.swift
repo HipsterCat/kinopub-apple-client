@@ -621,6 +621,7 @@ public final class TMDBSource: MetadataSource, Sendable {
     // not in English, so whatever text there is is in this language.
     meta.language = configuration.language
     meta.tmdbId = tmdbId
+    meta.tmdbIMDb = details.externalIds?.imdbId.flatMap { $0.hasPrefix("tt") ? $0 : nil }
     meta.status = details.status
     meta.inProduction = details.inProduction
     meta.seriesType = details.type

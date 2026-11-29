@@ -233,8 +233,14 @@ struct PersonItemsView: View {
           .onAppear { loadMoreNearEnd(card) }
       }
       .modifier(TimelineCardButtonStyle(listRow: listRow))
+    } else if let external = PersonFilmography.externalItem(forCardID: card.id, credits: personMetadata.credits) {
+      // Not on kino.pub: its page from TMDB, Play is «Где смотреть».
+      NavigationLink(value: Route.details(external)) {
+        timelineLabel(card, listRow: listRow)
+          .onAppear { loadMoreNearEnd(card) }
+      }
+      .modifier(TimelineCardButtonStyle(listRow: listRow))
     } else {
-      // TMDB-only — no Kinopub detail to open.
       timelineLabel(card, listRow: listRow)
         .onAppear { loadMoreNearEnd(card) }
     }
@@ -271,6 +277,10 @@ struct PersonItemsView: View {
         } else if card.id > 0, card.unavailableNotice == nil {
           // On kino.pub by its TMDB id, not on a loaded listing page.
           navigationState.push(.detailsById(card.itemID))
+        } else if let external = PersonFilmography.externalItem(forCardID: card.id,
+                                                                credits: personMetadata.credits) {
+          // Not on kino.pub: its page from TMDB, Play is «Где смотреть».
+          navigationState.push(.details(external))
         }
       },
       onChipOption: { chip, option in

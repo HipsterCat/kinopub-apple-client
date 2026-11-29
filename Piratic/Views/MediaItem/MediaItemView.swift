@@ -311,6 +311,8 @@ struct MediaItemView: View {
         // Back where the split view puts a primary action.
         ToolbarSpacer(.flexible)
 #endif
+        // A title kino.pub does not have has no library to follow it in or mark it with.
+        if !itemModel.isExternal {
         ToolbarItemGroup(placement: .primaryAction) {
 #if os(macOS)
           // One glass group, the way Notes pairs Share with its «…»: the bell and More,
@@ -326,6 +328,7 @@ struct MediaItemView: View {
           }
 #endif
           overflowMenu
+        }
         }
       }
 #endif
@@ -746,7 +749,9 @@ struct MediaItemView: View {
                             ensureBookmarkFoldersLoaded: {
                               await itemModel.ensureBookmarkFoldersLoaded()
                             },
-                            imageAdmin: imageAdminActions)
+                            imageAdmin: itemModel.isExternal ? nil : imageAdminActions,
+                            isExternalTitle: itemModel.isExternal,
+                            watchOffers: itemModel.watchOffers)
             .id(Self.heroAnchor)
 #if os(tvOS)
             // Screen height minus a peek strip: the slice of the first section showing

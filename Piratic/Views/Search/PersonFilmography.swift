@@ -20,9 +20,6 @@ import PiraticMetadata
 import PiraticUI
 
 enum PersonFilmography {
-  /// Synthetic card ids stay outside kino.pub's positive item ids.
-  private static let externalIDBase = -9_100_000
-
   /// How far the Kinopub listing has been read — shared timeline with TMDB credits.
   struct MatchWindow: Equatable, Sendable {
     /// Years present on already-loaded Kinopub pages (year sort). Nil when empty or
@@ -72,6 +69,7 @@ enum PersonFilmography {
                             catalog: [String: CatalogTitle] = [:],
                             images: TitleImageRoute = TitleImageRoute(baseURL: nil)) -> [MediaCard] {
     var listed = Set(kinopubItems.map(\.id))
+    var drawnExternal = Set<Int>()
     let known = Set(kinopubItems.flatMap { item -> [String] in
       [item.title, item.localizedTitle, item.originalTitle]
         .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -80,7 +78,7 @@ enum PersonFilmography {
 
     let acting = role == .actor
     var out: [MediaCard] = []
-    for (offset, credit) in credits.enumerated() {
+    for credit in credits {
       if acting, credit.character == nil, credit.job != nil { continue }
       if !acting, credit.job == nil, credit.character != nil { continue }
       if let hit = catalog[tmdbKey(credit)], let first = hit.kinopubIDs.first {
@@ -94,8 +92,12 @@ enum PersonFilmography {
       if titles.contains(where: { known.contains($0) }) { continue }
       // Still may land on a later Kinopub page — stay out of the unavailable set.
       guard window.allowsUnavailable(year: credit.year) else { continue }
+      // Its id names the TMDB title, so Select opens that title's page (`ExternalTitle`).
+      // Two credits on one title (actor and producer) are one card.
+      let externalID = external(credit).itemID
+      guard drawnExternal.insert(externalID).inserted else { continue }
       var card = MediaCard(
-        id: externalIDBase - offset,
+        id: externalID,
         posterURL: credit.posterURL?.absoluteString ?? "",
         title: credit.title,
         scores: MediaScores(tmdb: credit.voteAverage),
@@ -112,6 +114,18 @@ enum PersonFilmography {
       out.append(card)
     }
     return out
+  }
+
+  static func external(_ credit: PersonCredit) -> ExternalTitle {
+    ExternalTitle(tmdbID: credit.tmdbId, isSeries: credit.mediaType == "tv")
+  }
+
+  /// The page a TMDB-only card opens: its credit as a title kino.pub does not have.
+  static func externalItem(forCardID id: Int, credits: [PersonCredit]) -> MediaItem? {
+    guard let title = ExternalTitle(itemID: id),
+          let credit = credits.first(where: { external($0) == title }) else { return nil }
+    return title.item(title: credit.title, originalTitle: credit.originalTitle, year: credit.year,
+                      posterURL: credit.posterURL?.absoluteString)
   }
 
   /// The worker's key for a credit: `movie/603`, `tv/1399`.

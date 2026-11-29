@@ -169,6 +169,41 @@ final class PersonFilmographyTests: XCTestCase {
     XCTAssertEqual(cards[0].scores.imdb, 8.1)
   }
 
+  /// A TMDB-only card's id names its TMDB title, and opens it as a title kino.pub does not
+  /// have; two credits on one title are one card.
+  func testUnavailableCardOpensItsTMDBTitle() throws {
+    let credits = [
+      PersonCredit(tmdbId: 603, mediaType: "movie", title: "Матрица", originalTitle: "The Matrix",
+                   character: "Neo", releaseDate: date(1999)),
+      PersonCredit(tmdbId: 603, mediaType: "movie", title: "Матрица", originalTitle: "The Matrix",
+                   character: "Neo (voice)", releaseDate: date(1999)),
+      PersonCredit(tmdbId: 603, mediaType: "tv", title: "Same number, a show",
+                   character: "Lead", releaseDate: date(2001))
+    ]
+    let window = PersonFilmography.MatchWindow.completeOnly(true)
+    let cards = PersonFilmography.externalCards(credits: credits, kinopubItems: [], role: .actor, window: window)
+    XCTAssertEqual(cards.count, 2)
+    let film = try XCTUnwrap(cards.first)
+    XCTAssertEqual(ExternalTitle(itemID: film.id), ExternalTitle(tmdbID: 603, isSeries: false))
+    XCTAssertEqual(ExternalTitle(itemID: cards[1].id), ExternalTitle(tmdbID: 603, isSeries: true))
+    XCTAssertNotNil(film.unavailableNotice)
+    let item = try XCTUnwrap(PersonFilmography.externalItem(forCardID: film.id, credits: credits))
+    XCTAssertEqual(item.id, film.id)
+    XCTAssertEqual(item.title, "Матрица / The Matrix")
+    XCTAssertEqual(item.year, 1999)
+    XCTAssertEqual(ExternalTitle(itemID: item.id)?.tmdbKey, "movie/603")
+  }
+
+  /// kino.pub ids, the filmography's old synthetic ids and zero are never external titles.
+  func testExternalTitleIDsStayApart() {
+    XCTAssertNil(ExternalTitle(itemID: 113))
+    XCTAssertNil(ExternalTitle(itemID: 0))
+    XCTAssertNil(ExternalTitle(itemID: -9_100_000))
+    let show = ExternalTitle(tmdbID: 1399, isSeries: true)
+    XCTAssertEqual(ExternalTitle(itemID: show.itemID), show)
+    XCTAssertEqual(show.tmdbKey, "tv/1399")
+  }
+
   private func date(_ year: Int) -> Date {
     var c = DateComponents()
     c.year = year
