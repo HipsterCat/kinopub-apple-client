@@ -65,6 +65,10 @@ test("MDBList ratings by source name", () => {
   assert.equal(mapped.rotten_tomatoes.audience.votes, 5000);
   assert.equal(mapped.metacritic.score, 85);
   assert.equal(mapped.letterboxd.value, 4.1);
+  assert.equal(mapped.roger_ebert, undefined);
+  assert.deepEqual(fromMDBList({ ratings: [{ source: "rogerebert", value: 3.5, score: 88 }] }).roger_ebert,
+    { url: null, stars: 3.5 });
+  assert.equal(fromMDBList({ ratings: [{ source: "rogerebert", value: null, score: 100 }] }).roger_ebert.stars, 4);
 });
 
 test("route: Wikidata ids, then RT + Metacritic + Letterboxd pages, cached", async () => {

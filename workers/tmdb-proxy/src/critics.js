@@ -72,6 +72,7 @@ export function titleEntry(url, type, ids, body) {
       rotten_tomatoes_audience: rt?.audience ? { value: rt.audience.score, votes: rt.audience.votes } : null,
       metacritic: body.metacritic ? { value: body.metacritic.score, votes: body.metacritic.votes } : null,
       letterboxd: body.letterboxd ? { value: body.letterboxd.value, votes: body.letterboxd.votes } : null,
+      roger_ebert: body.roger_ebert ? { value: body.roger_ebert.stars, votes: null } : null,
     },
   };
 }
@@ -95,8 +96,11 @@ export async function criticsRatings({ imdb, type, ids, env, previous }) {
   if (mc) body.sources.push("metacritic");
   if (lb) body.sources.push("letterboxd");
 
-  const missing = !body.rotten_tomatoes?.critics || !body.metacritic || (type !== "tv" && !body.letterboxd);
-  if (missing && env.MDBLIST_API_KEY) {
+  // MDBList fills what the sites did not answer, and is our only source of Roger Ebert's
+  // stars (rogerebert.com refuses plain requests; Sasha, 2026-11-29), so it is asked
+  // whenever its key is set.
+  body.roger_ebert = previous?.roger_ebert ?? null;
+  if (env.MDBLIST_API_KEY) {
     try {
       const extra = await mdblist(imdb, type, env.MDBLIST_API_KEY);
       if (extra) {
@@ -107,6 +111,7 @@ export async function criticsRatings({ imdb, type, ids, env, previous }) {
         }
         if (!body.metacritic && extra.metacritic) body.metacritic = extra.metacritic;
         if (!body.letterboxd && extra.letterboxd && type !== "tv") body.letterboxd = extra.letterboxd;
+        body.roger_ebert = extra.roger_ebert ?? null;
         body.sources.push("mdblist");
       }
     } catch {
@@ -288,6 +293,11 @@ export function fromMDBList(body) {
   }
   if (value(by.letterboxd) != null) {
     result.letterboxd = { url: null, value: value(by.letterboxd), votes: positive(by.letterboxd.votes), reviews: null };
+  }
+  // Roger Ebert's stars, 0…4 (MDBList's `value`; `score` is the same on 0…100).
+  const ebert = value(by.rogerebert) ?? (positive(by.rogerebert?.score) != null ? by.rogerebert.score / 25 : null);
+  if (ebert != null && ebert <= 4) {
+    result.roger_ebert = { url: /^https?:\/\//.test(by.rogerebert?.url || "") ? by.rogerebert.url : null, stars: ebert };
   }
   return result;
 }
