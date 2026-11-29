@@ -17,6 +17,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
   func application(_ application: UIApplication,
                    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
     MenuTypeSelectSuppression.install()
+    // Must be registered before launch ends, or the system drops the task.
+    NewEpisodesBackgroundRefresh.register()
     return true
   }
 
@@ -65,6 +67,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     // library tab group — that merge used to swallow the player into the library
     // window (back button + title bar of the wrong scene; ⌘W closed everything).
     NSWindow.allowsAutomaticWindowTabbing = true
+    NewEpisodesBackgroundRefresh.register()
   }
 
   /// Recently played titles above the Dock menu's window list, as IINA has them.

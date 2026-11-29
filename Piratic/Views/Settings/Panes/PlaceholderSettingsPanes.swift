@@ -252,9 +252,21 @@ struct NotificationsSettingsPane: View {
   @AppStorage(AppIconBadgePreferences.enabledKey) private var badgeEnabled = false
   @AppStorage(AppIconBadgePreferences.modeKey)
   private var badgeMode = AppIconBadgePreferences.Mode.unwatchedEpisodes.rawValue
+  @AppStorage(NewEpisodesNotifier.enabledKey) private var newEpisodes = true
 
   var body: some View {
     Form {
+#if !os(tvOS)
+      Section {
+        Toggle("New Episodes and Seasons", isOn: $newEpisodes)
+          .onChange(of: newEpisodes) { _, isOn in
+            guard isOn else { return }
+            Task { _ = await NewEpisodesNotifier.requestAuthorizationIfNeeded() }
+          }
+      } footer: {
+        Text("NewEpisodes_SettingsFooter")
+      }
+#endif
       Section {
         Toggle("App Icon Badge", isOn: $badgeEnabled)
           .onChange(of: badgeEnabled) { _, isOn in

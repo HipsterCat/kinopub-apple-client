@@ -117,6 +117,11 @@ struct AppContext: AppContextProtocol {
       controlDatabase: downloadsControlDatabase
     )
     let downloadNotificationManager = DownloadNotificationManager()
+#if !os(tvOS)
+    // After the download notifications' manager, which makes itself the delegate: one
+    // delegate routes every tap (new-episode notifications open their title).
+    MainActor.assumeIsolated { AppNotificationDelegate.install() }
+#endif
     let seasonDownloadManager = SeasonDownloadManager(notifications: downloadNotificationManager)
     let hlsDownloadsStore = HLSDownloadsStore()
     let hlsDownloadManager = HLSAssetDownloadManager(
@@ -255,6 +260,9 @@ struct AppContext: AppContextProtocol {
     let isUnitTestRun = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
     if !isFixtureRun, !isUnitTestRun {
       MainActor.assumeIsolated {
+        WatchingListCache.shared.onFollowedListFetched = { items in
+          NewEpisodesNotifier.shared.observe(items)
+        }
         WatchingListCache.shared.onFollowedSerialsFetched = { [libraryState] ids, requestedAt in
           libraryState.reconcileWatchlist(Dictionary(ids.map { ($0, true) }, uniquingKeysWith: { a, _ in a }),
                                           requestedAt: requestedAt, onlyKnown: true)

@@ -50,6 +50,9 @@ final class WatchingListCache {
   /// request left — the app reconciles its local follow marks with them
   /// (`MediaLibraryStore.reconcileWatchlist`). Unset in unit tests and fixture runs.
   @ObservationIgnored var onFollowedSerialsFetched: (([Int], Date) -> Void)?
+  /// Told every followed-serials list fetched from the network — new-episode
+  /// notifications compare its counts with the last ones (`NewEpisodesNotifier`).
+  @ObservationIgnored var onFollowedListFetched: (([WatchingItem]) -> Void)?
 
   @ObservationIgnored private var entries: [List: Entry] = [:]
   /// Continuations waiting on an in-flight fetch for the same list (no `Task` — keeps
@@ -129,6 +132,7 @@ final class WatchingListCache {
       if list == .serials(subscribed: true) {
         onFollowedSerialsFetched?(items.map(\.id), requestedAt)
         storeFollowed(items)
+        onFollowedListFetched?(items)
       }
       let pending = waiters.removeValue(forKey: list) ?? []
       for waiter in pending { waiter.resume(returning: items) }

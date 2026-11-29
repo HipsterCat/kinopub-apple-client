@@ -158,6 +158,7 @@ struct TabsNavigationView: View {
       // Back from the background: kino.pub may have new episodes, or the list changed on
       // another device. Same two-minute floor as a tab switch.
       .onChange(of: scenePhase) { _, phase in
+        if phase == .background { NewEpisodesBackgroundRefresh.schedule() }
         guard phase == .active, authState.phase == .signedIn else { return }
         Task { await syncSidebarFolders() }
       }

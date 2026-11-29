@@ -230,6 +230,13 @@ struct PiraticApp: App {
       .piraticAppearancePreference()
       .piraticAppLanguage(appLanguage)
       .onAppear { ShellRemount.shared.navigation = navigation }
+      // A tapped new-episode notification: its title, from Watch Now.
+      .onChange(of: NotificationRoute.shared.pendingTitleID, initial: true) { _, id in
+        guard let id else { return }
+        NotificationRoute.shared.pendingTitleID = nil
+        navigation.selectBrowseTab(.home)
+        navigation.mainRoutes = [.detailsById(id)]
+      }
       // Piratic OAuth redirects (`piratic://myanimelist`, `piratic://shikimori`) and
       // Top Shelf (`piratic://…` on tvOS). Account token exchange is not wired yet.
       .onOpenURL { url in
