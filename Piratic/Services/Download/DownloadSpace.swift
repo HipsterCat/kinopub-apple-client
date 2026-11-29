@@ -25,6 +25,11 @@ enum DownloadSpace {
   /// What a download may use now. "Important usage" is Apple's figure for something the
   /// person asked for: it counts space the system can free by purging caches.
   static func availableBytes() -> Int64 {
+#if os(tvOS)
+    // No downloads on tvOS, and no "important usage" figure either.
+    let values = try? URL.documentsDirectory.resourceValues(forKeys: [.volumeAvailableCapacityKey])
+    return Int64(values?.volumeAvailableCapacity ?? 0)
+#else
     let keys: Set<URLResourceKey> = [.volumeAvailableCapacityForImportantUsageKey,
                                      .volumeAvailableCapacityKey]
     let values = try? URL.documentsDirectory.resourceValues(forKeys: keys)
@@ -32,6 +37,7 @@ enum DownloadSpace {
       return important
     }
     return Int64(values?.volumeAvailableCapacity ?? 0)
+#endif
   }
 
   /// How many of `sizes`, taken in order, fit into `free`.
@@ -67,11 +73,12 @@ enum DownloadSpace {
     }
   }
 
-  /// Bitrate by height, as kino.pub encodes: 4K about 18 Mbit/s, 1080p 5, 720p 2.5,
+  /// Bitrate by height, as kino.pub encodes (a 36-minute 2160p HEVC episode
+  /// measured 1.15 GB, about 4.3 Mbit/s): 4K counted as 8 Mbit/s, 1080p 5, 720p 2.5,
   /// lower 1.2. Generous on purpose — running out halfway is worse than a cautious no.
   static func guessedBytes(height: Int, durationSeconds: Int) -> Int64 {
     let bitsPerSecond: Int64 = switch height {
-    case 2000...: 18_000_000
+    case 2000...: 8_000_000
     case 1000...: 5_000_000
     case 700...: 2_500_000
     default: 1_200_000
