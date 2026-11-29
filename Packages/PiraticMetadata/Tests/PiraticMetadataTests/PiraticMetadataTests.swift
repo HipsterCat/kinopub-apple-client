@@ -233,6 +233,55 @@ final class TitleMetadataMergeTests: XCTestCase {
     XCTAssertEqual(merged[0].tmdbPersonId, 6750)
   }
 
+  /// Fuzzy names only between principal actors: a guest (few episodes) matches by exact
+  /// name or sound key, never by a transliteration guess.
+  func testMergeCastFuzzyOnlyForPrincipalActors() {
+    let tmdb = URL(string: "https://image.tmdb.org/t/p/w185/x.jpg")!
+    let base = [
+      CastMember(name: "Селена Ли", episodeCount: 40),
+      CastMember(name: "Ни Дахун", episodeCount: 1),
+      CastMember(name: "Exact Guest", episodeCount: 1),
+    ]
+    let overlay = [
+      CastMember(name: "Selena Li", photo: tmdb, tmdbPersonId: 7, episodeCount: 40),
+      CastMember(name: "Ni Dahong", photo: tmdb, tmdbPersonId: 42, episodeCount: 1),
+      CastMember(name: "Exact Guest", photo: tmdb, tmdbPersonId: 9, episodeCount: 1),
+    ]
+    let merged = TitleMetadata.mergeCast(base: base, overlay: overlay)
+    XCTAssertEqual(merged[0].tmdbPersonId, 7)
+    XCTAssertNil(merged[1].tmdbPersonId)
+    XCTAssertEqual(merged[2].tmdbPersonId, 9)
+  }
+
+  /// Crew: directors still match across spellings; anyone else is left as the base gave it.
+  func testMergeCrewMatchesDirectorsOnly() {
+    let tmdb = URL(string: "https://image.tmdb.org/t/p/w185/d.jpg")!
+    let base = [
+      CastMember(name: "Роберт Кинг", character: "Director", department: "Directing"),
+      CastMember(name: "Jane Doe", character: "Editor", department: "Editing"),
+    ]
+    let overlay = [
+      CastMember(name: "Robert King", character: "Director", photo: tmdb,
+                 department: "Directing", tmdbPersonId: 1),
+      CastMember(name: "Jane Doe", character: "Editor", photo: tmdb,
+                 department: "Editing", tmdbPersonId: 2),
+    ]
+    let merged = TitleMetadata.mergeCast(base: base, overlay: overlay, crew: true)
+    XCTAssertEqual(merged[0].tmdbPersonId, 1)
+    XCTAssertNil(merged[1].tmdbPersonId)
+    XCTAssertNil(merged[1].photo)
+  }
+
+  func testEnrichDirectingIgnoresOtherCrew() {
+    var meta = TitleMetadata()
+    meta.crew = [
+      CastMember(name: "Robert King", character: "Producer", department: "Production", tmdbPersonId: 3),
+      CastMember(name: "Robert King", character: "Director", department: "Directing", tmdbPersonId: 1),
+    ]
+    let enriched = TitleMetadata.enrich(names: ["Роберт Кинг"], roleDepartment: "Directing", from: meta)
+    XCTAssertEqual(enriched[0].tmdbPersonId, 1)
+  }
+
   func testEnrichUpgradesTinyPhotoFromPoolTwin() {
     let tinyKP = URL(string: "https://st.kp.yandex.net/images/actor_iphone/iphone120_5.jpg")!
     let tmdb = URL(string: "https://image.tmdb.org/t/p/w185/selena.jpg")!
