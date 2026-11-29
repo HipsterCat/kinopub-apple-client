@@ -74,7 +74,6 @@ public actor MetadataService {
       let yandexMeta = await yandexPart
       let soap4meMeta = await soap4mePart
       let iviMeta = await iviPart
-    let okkoMeta = await okkoPart
       let okkoMeta = await okkoPart
       let merged = mergeTitleCard(card, proxy: proxyMeta, trakt: trakt, omdb: omdb, douban: douban,
                                   myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
