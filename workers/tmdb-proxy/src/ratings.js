@@ -27,6 +27,7 @@
  */
 
 import { handleCritics } from "./critics.js";
+import { kinopubKey, remember } from "./remember.js";
 
 const KP_GRAPHQL = "https://graphql.kinopoisk.ru/graphql/";
 const KP_UNOFFICIAL = "https://kinopoiskapiunofficial.tech/api/v2.2/films";
@@ -144,6 +145,12 @@ async function kinopoiskRoute(id, url, env, ctx) {
   }
   const found = body.kinopoisk || body.imdb ? body : null;
   await keep(env, ctx, key, { fetchedAt: Date.now(), body: found });
+  if (found) {
+    await remember(env, ctx, {
+      keys: [...kinopubKey(url), { source: "kinopoisk", value: String(id), method: "kinopoisk" }],
+      scores: { kinopoisk: found.kinopoisk, imdb: found.imdb },
+    });
+  }
   return found ? json(found, 200) : json({ error: "not_found" }, 404);
 }
 
@@ -243,6 +250,7 @@ async function animeRoute(url, env, ctx) {
   const title = (params.get("title") || "").trim();
   const titleRu = (params.get("title_ru") || "").trim();
   let mal = Number(params.get("mal")) || null;
+  const malMethod = mal ? "given" : "anilist";
   if (!mal) {
     if (title.length < 2 && titleRu.length < 2) return json({ error: "bad_request", hint: HINT }, 400);
     mal = await resolvedMAL(env, ctx, { title, titleRu, year });
@@ -262,6 +270,10 @@ async function animeRoute(url, env, ctx) {
   // An answer without a vote count (Shikimori) is kept 1 h, so MAL's own numbers get another try soon.
   const fetchedAt = body.num_scoring_users ? Date.now() : Date.now() - (ANIME_TTL - 60 * 60) * 1000;
   await keep(env, ctx, key, { fetchedAt, body });
+  await remember(env, ctx, {
+    keys: [...kinopubKey(url), { source: "mal", value: String(mal), method: malMethod }],
+    scores: { mal: { value: body.mean, votes: body.num_scoring_users } },
+  });
   return json(body, 200);
 }
 

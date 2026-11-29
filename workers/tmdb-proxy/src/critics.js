@@ -21,6 +21,8 @@
  * Kept in KV 24 h; a failing site serves the last copy.
  */
 
+import { kinopubKey, remember } from "./remember.js";
+
 const WIKIDATA_API = "https://www.wikidata.org/w/api.php";
 const WIKIDATA_ENTITY = "https://www.wikidata.org/wiki/Special:EntityData";
 const RT = "https://www.rottentomatoes.com";
@@ -50,7 +52,28 @@ export async function handleCritics(url, env, ctx) {
   const ids = await resolvedIds(env, ctx, imdb, wikidataHint);
   const body = await criticsRatings({ imdb, type, ids, env, previous: stored?.body });
   await keep(env, ctx, key, { fetchedAt: Date.now(), body });
+  await remember(env, ctx, titleEntry(url, type, ids, body));
   return json(body, 200);
+}
+
+/** The ids and scores this answer resolved, for linkTitles. */
+export function titleEntry(url, type, ids, body) {
+  const keys = [...kinopubKey(url), { source: "imdb", value: body.imdb, method: "imdb" }];
+  if (ids.wikidata) keys.push({ source: "wikidata", value: ids.wikidata, method: "wikidata" });
+  if (ids.rottenTomatoes) keys.push({ source: "rottentomatoes", value: ids.rottenTomatoes, method: "wikidata" });
+  if (ids.metacritic) keys.push({ source: "metacritic", value: ids.metacritic, method: "wikidata" });
+  if (ids.letterboxd) keys.push({ source: "letterboxd", value: ids.letterboxd, method: "wikidata" });
+  const rt = body.rotten_tomatoes;
+  return {
+    kind: type === "tv" ? "show" : type === "movie" ? "movie" : null,
+    keys,
+    scores: {
+      rotten_tomatoes: rt?.critics ? { value: rt.critics.score, votes: rt.critics.votes } : null,
+      rotten_tomatoes_audience: rt?.audience ? { value: rt.audience.score, votes: rt.audience.votes } : null,
+      metacritic: body.metacritic ? { value: body.metacritic.score, votes: body.metacritic.votes } : null,
+      letterboxd: body.letterboxd ? { value: body.letterboxd.value, votes: body.letterboxd.votes } : null,
+    },
+  };
 }
 
 export async function criticsRatings({ imdb, type, ids, env, previous }) {
