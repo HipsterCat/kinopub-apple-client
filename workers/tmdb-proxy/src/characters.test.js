@@ -102,3 +102,20 @@ test("handleCharacters: nothing to look up is a 400", async () => {
   const response = await handleCharacters(new URL("https://w/v1/characters?series=1"), {}, null);
   assert.equal(response.status, 400);
 });
+
+test("characters: Jikan down, Shikimori alone with each character's seyu", async () => {
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes("jikan")) throw new Error("timeout");
+    if (u.endsWith("/api/animes/5114/roles")) return Response.json(ROLES);
+    if (u.endsWith("/api/characters/11")) return Response.json({ id: 11, seyu: [{ id: 2, name: "Romi Park", russian: "Роми Пак", image: { original: "/system/people/original/2.jpg" } }] });
+    if (u.endsWith("/api/characters/7")) return Response.json({ id: 7, seyu: [] });
+    throw new Error("unexpected " + u);
+  };
+  const answer = await characters({ env: {} }, { mal: "5114" });
+  assert.equal(answer.source, "shikimori");
+  assert.deepEqual(answer.characters.map((c) => c.name_ru), ["Эдвард Элрик", "Рой Мустанг"]);
+  assert.deepEqual(answer.characters[0].voices[0], { name: "Romi Park", name_ru: "Роми Пак",
+    image: "https://shikimori.io/system/people/original/2.jpg", lang: "ja", mal: 2 });
+  assert.deepEqual(answer.characters[1].voices, []);
+});

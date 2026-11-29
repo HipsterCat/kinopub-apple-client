@@ -8,9 +8,14 @@ App: `CharactersClient` / `TitleCharacter` (PiraticMetadata `Characters/`), load
 `MediaItemModel.loadCharacters` after the page's metadata. Settings › Details › Characters
 switches it off.
 
-**Not measured live yet**: the cloud thread that wrote this could not reach Jikan, Shikimori or
-TheTVDB (egress allowlist). Shapes below are from the providers' documentation; check the
-first live answer and correct this sheet.
+**Measured 2026-11-29** (deployed worker, asked from Sasha's Mac): TheTVDB answers The Simpsons
+(`imdb=tt0096697&series=1`, 1.6 s) and Toy Story (`tt0114709`, 0.7 s) with character art and
+voices. TVDB's character art and actor photos share path shapes (`banners/person/<actor id>/…`,
+`banners/v4/actor/<actor id>/photo/…`): the field (`image` vs `personImgURL`) says which.
+Jikan gave the worker nothing within 8 s for Fullmetal Alchemist (MAL 5114) and does not answer
+from Sasha's Mac at all; Shikimori's roles answer with Russian names. So when Jikan fails the
+worker builds the list from Shikimori alone and asks each character's page for its `seyu`
+(first 16, main ones first), `source: "shikimori"`.
 
 ## Where TheTVDB's characters come from
 
@@ -26,7 +31,7 @@ its editors made it.
 | Source | Covers | Gives | Lacks |
 | --- | --- | --- | --- |
 | MyAnimeList via Jikan `GET /v4/anime/{mal}/characters` | anime | character art, Main / Supporting, favourites, voice actors **per language** with photos | Russian names; names are "Family, Given" |
-| Shikimori `GET /api/animes/{mal}/roles` | anime (MAL ids) | Russian character and person names (`russian`), character art | which seiyuu voices which character: characters and people are separate rows |
+| Shikimori `GET /api/animes/{mal}/roles`, `GET /api/characters/{id}` | anime (MAL ids) | Russian character and person names (`russian`), character art; a character page lists its `seyu` | the roles list does not pair characters with seiyuu (one page per character does); some characters have no art (`missing_original.jpg`) |
 | TheTVDB v4 `GET /series/{id}/extended`, `/movies/{id}/extended` → `characters[]` | any animation the editors filled | `name`, `image` (character art), `personName`, `personImgURL`, `peopleId`, `type` (3 actor, 4 guest star, 1/2/5–11 crew), `isFeatured`, `sort` | Russian names; a voice flag |
 | TMDB credits (already in the card) | everything | voice cast with photos, `character` like «Woody (voice)» | character art |
 | Kinopoisk staff `VOICE_DIRECTOR` («Актёры дубляжа») | Russian dubs | Russian dub actors | not checked whether each names its character — next step for «кто озвучивал по-русски» |
