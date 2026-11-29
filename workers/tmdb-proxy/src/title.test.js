@@ -206,7 +206,7 @@ test("query backdrop snaps a non-bucket width up and caps an omitted width at 38
   const snapped = await handleImage(imageRequest("backdrop", { query: "w=1000" }), env, ctxSpy());
   assert.equal(
     snapped.headers.get("location"),
-    "https://example.test/img/backdrop/by/kinopub/82852/und/backdrop.jpg?w=1000",
+    "https://example.test/img/backdrop/by/kinopub/82852/und/backdrop.jpg?w=1080",
   );
   const maxed = await handleImage(imageRequest("backdrop"), env, ctxSpy());
   assert.equal(
@@ -459,9 +459,9 @@ test("kino.pub poster mirrors are checked before resizing the available source",
     const { url } = fetched.at(-1);
     assert.equal(url.hostname, "wsrv.nl");
     assert.equal(url.searchParams.get("url"), checked.at(-1).href);
-    assert.equal(url.searchParams.get("w"), "584");
+    assert.equal(url.searchParams.get("w"), "600");
     assert.equal(url.searchParams.get("output"), "webp");
-    assert.equal(url.searchParams.get("q"), "80");
+    assert.equal(url.searchParams.get("q"), "90");
   } finally {
     globalThis.fetch = restore;
   }
@@ -587,7 +587,7 @@ test("poster with no other file ends on kino.pub's own, derived from the id", as
   const ctx = ctxSpy();
   const response = await handleImage(imageRequest("poster", { query: "w=100" }), kvEnv(), ctx);
   assert.equal(response.status, 302);
-  assert.equal(response.headers.get("location"), "https://example.test/img/poster/by/kinopub/82852/ru/poster.jpg?w=100");
+  assert.equal(response.headers.get("location"), "https://example.test/img/poster/by/kinopub/82852/ru/poster.jpg?w=154");
   assert.equal(ctx.pending.length, 0);
 });
 
@@ -611,7 +611,7 @@ test("poster w under 360 uses the small Kinopoisk file", async () => {
   );
   assert.equal(
     response.headers.get("location"),
-    "https://example.test/img/poster/by/kinopub/82852/ru/poster.jpg?w=300&kinopoisk=326",
+    "https://example.test/img/poster/by/kinopub/82852/ru/poster.jpg?w=320&kinopoisk=326",
   );
 });
 
@@ -653,7 +653,7 @@ test("season poster lang map prefers ru then falls through to en", async () => {
   assert.equal(hit.headers.get("content-language"), "en");
 });
 
-test("stamped logo goes through wsrv.nl with w, q=80, output=webp", async () => {
+test("stamped logo goes through wsrv.nl with w, q=90, output=webp", async () => {
   const env = kvEnv({
     "title:kinopub:82852": {
       artwork: { logo: [{ source: "tmdb", url: TMDB_LOGO_EN, lang: "en", width: 2000, height: 400 }] },
@@ -669,10 +669,11 @@ test("stamped logo goes through wsrv.nl with w, q=80, output=webp", async () => 
     });
   };
   try {
-    for (const w of ["780", "1280", "1920", "2400"]) {
+    // A logo tops out at 1280: a wider ask is the same render.
+    for (const [asked, w] of [["700", "700"], ["780", "780"], ["1100", "1280"], ["1920", "1280"], ["2400", "1280"]]) {
       fetched.length = 0;
       const response = await handleImage(
-        new Request(`https://example.test/img/logo/by/kinopub/82852/en/logo.png?w=${w}`),
+        new Request(`https://example.test/img/logo/by/kinopub/82852/en/logo.png?w=${asked}`),
         env,
         ctxSpy(),
       );
@@ -682,7 +683,7 @@ test("stamped logo goes through wsrv.nl with w, q=80, output=webp", async () => 
       const upstream = new URL(fetched[0]);
       assert.equal(upstream.hostname, "wsrv.nl", `w=${w}`);
       assert.equal(upstream.searchParams.get("w"), w);
-      assert.equal(upstream.searchParams.get("q"), "80");
+      assert.equal(upstream.searchParams.get("q"), "90");
       assert.equal(upstream.searchParams.get("output"), "webp");
       assert.equal(
         upstream.searchParams.get("url"),
@@ -783,10 +784,8 @@ test("stamped thumbnail wraps the TMDB face / ladder URL through wsrv.nl as WebP
   };
   try {
     const cases = [
-      ["300", "https://image.tmdb.org/t/p/w300/still.jpg"],
       ["320", "https://image.tmdb.org/t/p/w320_and_h180_face/still.jpg"],
-      ["360", "https://image.tmdb.org/t/p/w454_and_h254_face/still.jpg"],
-      ["410", "https://image.tmdb.org/t/p/w454_and_h254_face/still.jpg"],
+      ["400", "https://image.tmdb.org/t/p/w454_and_h254_face/still.jpg"],
       ["454", "https://image.tmdb.org/t/p/w454_and_h254_face/still.jpg"],
       ["780", "https://image.tmdb.org/t/p/w780/still.jpg"],
       ["1280", "https://image.tmdb.org/t/p/w1280/still.jpg"],
@@ -806,7 +805,7 @@ test("stamped thumbnail wraps the TMDB face / ladder URL through wsrv.nl as WebP
       assert.equal(upstream.hostname, "wsrv.nl", `w=${w}`);
       assert.equal(upstream.searchParams.get("url"), ladder, `w=${w}`);
       assert.equal(upstream.searchParams.get("w"), w);
-      assert.equal(upstream.searchParams.get("q"), "80");
+      assert.equal(upstream.searchParams.get("q"), "90");
       assert.equal(upstream.searchParams.get("output"), "webp");
     }
   } finally {
@@ -830,13 +829,13 @@ test("thumbnail is the episode still, needs both s and e, and accepts a kino.pub
   assert.equal(hit.status, 302);
   assert.equal(
     hit.headers.get("location"),
-    "https://example.test/img/thumbnail/by/kinopub/82852/und/thumbnail.jpg?w=1000&s=1&e=5",
+    "https://example.test/img/thumbnail/by/kinopub/82852/und/thumbnail.jpg?w=1080&s=1&e=5",
   );
   const kinopubThumb = await handleImage(imageRequest("thumbnail", { query: "s=1&e=6&w=584" }), env, ctxSpy());
   assert.equal(kinopubThumb.status, 302);
   assert.equal(
     kinopubThumb.headers.get("location"),
-    "https://example.test/img/thumbnail/by/kinopub/82852/und/thumbnail.jpg?w=584&s=1&e=6",
+    "https://example.test/img/thumbnail/by/kinopub/82852/und/thumbnail.jpg?w=600&s=1&e=6",
   );
   const ctx = ctxSpy();
   const missing = await handleImage(imageRequest("thumbnail", { query: "s=1" }), kvEnv(), ctx);
@@ -899,7 +898,7 @@ test("thumbnail miss is not edge-cached; src= seeds a staticpop thumb through we
     const upstream = new URL(fetched[1]);
     assert.equal(upstream.hostname, "wsrv.nl");
     assert.equal(upstream.searchParams.get("url"), src);
-    assert.equal(upstream.searchParams.get("w"), "584");
+    assert.equal(upstream.searchParams.get("w"), "600");
     assert.equal(upstream.searchParams.get("output"), "webp");
   } finally {
     globalThis.fetch = original;
@@ -915,7 +914,7 @@ test("thumbnail skips a processing PNG and a stale WebP, then resizes the third 
     const origin = new URL(url.searchParams.get("url"));
     const output = url.searchParams.get("output");
     assert.equal(url.hostname, "wsrv.nl");
-    assert.equal(url.searchParams.get("w"), "584");
+    assert.equal(url.searchParams.get("w"), "600");
     assert.equal(origin.pathname, path);
     fetched.push(`${origin.hostname} ${output}`);
     if (output === "json") {

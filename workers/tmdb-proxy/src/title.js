@@ -282,6 +282,8 @@ const QUERY_HINT = "/img/{logo|backdrop|cover|poster|thumbnail}/by/kinopub/{id}?
 // Largest file we will send. TMDB "original" backdrops run well past this;
 // tvoe's resizer tops out here. 1920×2.
 const MAX_WIDTH = 3840;
+// wsrv.nl / tvoe re-encode quality (Sasha 2026-11-29: 80 → 90).
+const IMAGE_QUALITY = 90;
 
 // tvoe.live/_next/image rejects any width not in this list (400) and rejects
 // any URL that is not its own static.cdn.tvoe.live file.
@@ -360,7 +362,7 @@ async function handleImageQuery(request, url, env, ctx, route) {
   const imageRequest = {
     kind: route.kind,
     id,
-    w: readWidth(url),
+    w: readWidth(url, route.kind),
     // Backdrop is a wide textless frame. The header cannot turn it into a
     // titled banner, a wide poster, or a portrait. Cover keeps the language:
     // it is the titled / lang-tagged TMDB backdrop.
@@ -1264,6 +1266,8 @@ async function proxyStamped(request, url, env, ctx, stamp) {
   const cacheURL = new URL(url);
   // Old thumbnail responses could contain a processing frame already encoded as WebP.
   if (stamp.kind === "thumbnail") cacheURL.searchParams.set("thumb-v", "2");
+  // Renders made at another quality are not this answer.
+  cacheURL.searchParams.set("q", String(IMAGE_QUALITY));
   const cacheKey = cache ? new Request(cacheURL, { method: "GET" }) : null;
   if (cache && cacheKey) {
     const hit = await cache.match(cacheKey);
@@ -1276,7 +1280,7 @@ async function proxyStamped(request, url, env, ctx, stamp) {
   const imageRequest = {
     kind: stamp.kind,
     id,
-    w: readWidth(url),
+    w: readWidth(url, stamp.kind),
     lang: stamp.kind === "backdrop" ? null : (lang || "ru"),
     s: season,
     e: readIndex(url, "e"),
@@ -1306,7 +1310,7 @@ async function proxyStamped(request, url, env, ctx, stamp) {
   let fetched = null;
   let via = "legacy";
 
-  // Prefer wsrv.nl for every kind: q=80 + WebP (or `format=`). Logo / backdrop /
+  // Prefer wsrv.nl for every kind: q=IMAGE_QUALITY + WebP (or `format=`). Logo / backdrop /
   // cover / poster feed the durable original so weserv can hit exact `w=`
   // (incl. 2400). Thumbnails feed the TMDB ladder URL — face crops live in the
   // size token (`w454_and_h254_face`, …); weserv only re-encodes that file, it
@@ -1361,14 +1365,14 @@ async function proxyTitleArtwork(url, env, ctx, stamp, id, chainSrc) {
     ? posterChain(document, readHints(url), lang, chainSrc)
     : coverChain(document, lang, chainSrc);
   const cache = edgeCache();
-  const width = readWidth(url);
+  const width = readWidth(url, kind);
   const format = readOutputFormat(url, kind);
   for (const asset of chain) {
     const origin = await titleArtworkOrigin(asset, url.origin, cache, ctx);
     if (!origin) continue;
     const language = langTag(asset.source === "kinopub" ? null : asset.lang);
     const key = artworkCacheKey(url.origin, `render/${kind}/${id}/${language}`, {
-      origin, width, format, revision: url.searchParams.get("v"),
+      origin, width, format, q: IMAGE_QUALITY, revision: url.searchParams.get("v"),
     });
     const hit = await cache?.match(key);
     if (hit) return hit;
@@ -1747,7 +1751,7 @@ function weservURL(source, w, output = "webp") {
   const params = new URLSearchParams();
   params.set("url", source);
   params.set("output", output);
-  params.set("q", "80");
+  params.set("q", String(IMAGE_QUALITY));
   if (w != null && w > 0) {
     params.set("w", String(Math.min(w, MAX_WIDTH)));
   }
@@ -1844,12 +1848,31 @@ function numericId(raw) {
   return /^\d+$/.test(raw || "") ? raw : null;
 }
 
-function readWidth(url) {
+// The client sends the pixels it draws (slot width × screen scale); the worker owns
+// the size tiers (Sasha 2026-11-29: «это регулироваться должно на бекенде»). `w` snaps
+// up to the next tier so nearby slots share one edge-cache entry and one wsrv.nl
+// render, and each source then maps the tier onto its own sizes (TMDB ladder, tvoe
+// widths, kp / kp_small). Steps stay within ~25 % so a slot never gets twice its pixels.
+// 320 / 454 / 1920 are TMDB's episode-still face crops (`w320_and_h180_face`, …).
+export const WIDTH_TIERS = [
+  92, 154, 185, 240, 320, 400, 454, 520, 600, 700, 780, 960, 1080, 1280, 1600, 1920, 2400, 3840,
+];
+// A wordmark slot is hundreds of points: past 1280 a logo is only a bigger PNG.
+const LOGO_MAX_WIDTH = 1280;
+
+export function tierWidth(kind, pixels) {
+  if (pixels == null) return null;
+  const cap = kind === "logo" ? LOGO_MAX_WIDTH : MAX_WIDTH;
+  const target = Math.min(pixels, cap);
+  return WIDTH_TIERS.find((tier) => tier >= target) ?? cap;
+}
+
+function readWidth(url, kind) {
   const raw = url.searchParams.get("w");
   if (raw == null || raw.trim() === "") return null;
   const n = Number(raw);
   if (!Number.isFinite(n) || n <= 0) return null;
-  return Math.min(Math.ceil(n), MAX_WIDTH);
+  return tierWidth(kind, Math.ceil(n));
 }
 
 function readIndex(url, name) {
@@ -2270,7 +2293,7 @@ function resizeAsset(asset, kind, w) {
   const cdn = tvoeCdn(asset.url);
   if (cdn) {
     const bucket = snapCeil(TVOE_WIDTHS, w);
-    return `https://tvoe.live/_next/image?url=${encodeURIComponent(cdn)}&w=${bucket}&q=80`;
+    return `https://tvoe.live/_next/image?url=${encodeURIComponent(cdn)}&w=${bucket}&q=${IMAGE_QUALITY}`;
   }
   if (asset.source === "tmdb" || asset.url.includes("image.tmdb.org")) {
     const sized = tmdbSized(asset.url, kind, w, asset.width);

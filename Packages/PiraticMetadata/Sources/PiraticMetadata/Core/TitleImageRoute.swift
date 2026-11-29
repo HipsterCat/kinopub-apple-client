@@ -16,10 +16,10 @@ import Foundation
 /// TMDB backdrop (`images.backdrops` with `iso_639_1`); ``Kind/backdrop`` stays
 /// textless.
 ///
-/// `w` is the pixel width the picture will be drawn at, snapped onto TMDB/worker
-/// buckets (`bucketedWidth`) so the worker never falls through to `/original` (a 5K Mac
-/// logo used to ask `w=2560` and get a 2000–4000 px PNG). Logos use 780 / 1280;
-/// backdrops top out at 1920 (tvOS) / 2400 (MacBook, KP-68).
+/// `w` is the pixel width the picture will be drawn at (slot points × scale), as is.
+/// The worker owns the size tiers: it snaps `w` up to its own ladder (logos cap at
+/// 1280) and maps that onto TMDB / tvoe / Kinopoisk sizes, so no TMDB threshold lives
+/// in the client (Sasha 2026-11-29).
 ///
 /// **One title, one URL.** The Home banner and the detail hero build it from the same
 /// inputs (kino.pub id + IMDb id + the same width), so the hero gets the banner's bytes
@@ -91,21 +91,8 @@ public struct TitleImageRoute: Sendable, Hashable {
     TitleLogoRequestKind(routeLanguage: language)
   }
 
-  /// TMDB/worker size tokens the client asks for to avoid `/original`.
-  /// Logos skip `w1920` — a wordmark slot is hundreds of points, not a 4K plate.
-  public static let logoWidthBuckets = [780, 1280]
-  public static let imageWidthBuckets = [45, 92, 154, 185, 227, 300, 320, 342, 410, 454, 500, 780, 1280, 1920, 2400]
-
-  /// Smallest ladder step that covers `pixels`. Caps logos at 1280 and other
-  /// kinds at 2400 (MacBook cap) so the worker does not serve `/original`.
-  public static func bucketedWidth(_ kind: Kind, pixels: Int) -> Int {
-    let ladder = kind == .logo ? logoWidthBuckets : imageWidthBuckets
-    let target = max(pixels, 1)
-    return ladder.first { $0 >= target } ?? ladder[ladder.count - 1]
-  }
-
   /// - Parameters:
-  ///   - width: pixels the picture is drawn at; snapped onto ``bucketedWidth``.
+  ///   - width: pixels the picture is drawn at; the worker snaps it onto its tiers.
   ///     `nil` omits `w` (the worker's original) — callers that know a slot must pass one.
   ///   - imdb: kino.pub's numeric IMDb id. It lets the worker resolve a title it has
   ///     never seen; without it a cold title only gets kino.pub's own art.
@@ -129,8 +116,7 @@ public struct TitleImageRoute: Sendable, Hashable {
     )
     var query: [URLQueryItem] = []
     if let width, width > 0 {
-      let resolvedWidth = kind == .thumbnail ? min(width, 1280) : Self.bucketedWidth(kind, pixels: width)
-      query.append(URLQueryItem(name: "w", value: String(resolvedWidth)))
+      query.append(URLQueryItem(name: "w", value: String(width)))
     }
     if let season {
       query.append(URLQueryItem(name: "s", value: String(season)))
