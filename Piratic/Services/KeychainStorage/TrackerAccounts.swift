@@ -17,11 +17,14 @@
 //  and a link, takes Shikimori's redirect, and the app polls it for the tokens. Access
 //  tokens last a day; the worker renews them. Every Shikimori call says `User-Agent: Piratic`.
 //
-//  Marking what is watched builds on `validAccessToken()`; it is not here yet.
+//  `TrackerSync` (below) marks a finished film or episode on both, the moment the player
+//  reports it finished to kino.pub.
 //
 
 import Foundation
 import Observation
+import OSLog
+import PiraticLogging
 import PiraticMetadata
 
 private struct TrackerToken: Codable, Sendable {
@@ -265,6 +268,7 @@ final class ShikimoriAccount: AccountSigningIn {
     cancelSignIn()
     Self.storage.setObject(nil as TrackerToken?, for: .trackerToken)
     UserDefaults.standard.removeObject(forKey: Self.usernameDefaultsKey)
+    UserDefaults.standard.removeObject(forKey: Self.userIDDefaultsKey)
     username = nil
   }
 
@@ -353,15 +357,23 @@ final class ShikimoriAccount: AccountSigningIn {
     }
   }
 
+  nonisolated static let userIDDefaultsKey = "shikimoriUserID"
+  /// The viewer's Shikimori user id: `user_rates` are filed under it.
+  nonisolated static var storedUserID: Int? {
+    let id = UserDefaults.standard.integer(forKey: userIDDefaultsKey)
+    return id > 0 ? id : nil
+  }
+
   private func loadUsername(token: String) async {
-    struct WhoAmI: Decodable { let nickname: String? }
+    struct WhoAmI: Decodable { let id: Int?; let nickname: String? }
     var name = "Shikimori"
     var request = URLRequest(url: ShikimoriOAuth.apiBaseURL.appending(path: "users/whoami"))
     for (key, value) in ShikimoriOAuth.headers(accessToken: token) { request.setValue(value, forHTTPHeaderField: key) }
     if let (data, response) = try? await URLSession.shared.data(for: request),
        (response as? HTTPURLResponse)?.statusCode == 200,
-       let found = (try? JSONDecoder().decode(WhoAmI.self, from: data))?.nickname, !found.isEmpty {
-      name = found
+       let me = try? JSONDecoder().decode(WhoAmI.self, from: data) {
+      if let found = me.nickname, !found.isEmpty { name = found }
+      if let id = me.id { UserDefaults.standard.set(id, forKey: Self.userIDDefaultsKey) }
     }
     UserDefaults.standard.set(name, forKey: Self.usernameDefaultsKey)
     username = name
@@ -383,5 +395,124 @@ final class ShikimoriAccount: AccountSigningIn {
     }
     let (data, response) = try await URLSession.shared.data(for: request)
     return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+  }
+}
+
+// MARK: - Watched marks
+
+/// A film or episode the player has just reported finished to kino.pub, marked on Simkl
+/// and Shikimori too when the viewer is signed in there (Sasha, 2026-11-29). Ids come from
+/// our worker's title (`/v1/title?any=kinopub:{id}`: imdb, tmdb, mal…), so Shikimori marks
+/// only what the anime route has matched to a MyAnimeList id. Best effort: a failure is
+/// logged and dropped, kino.pub's own mark is never held up.
+@MainActor
+enum TrackerSync {
+  private static let seasons = AnimeSeasonIDs()
+
+  static func markWatched(kinopubID: Int, season: Int?, episode: Int?, isSeries: Bool) async {
+    let simkl = await SimklAccount.shared.validAccessToken()
+    let shikimori = await ShikimoriAccount.shared.validAccessToken()
+    guard simkl != nil || shikimori != nil, let ids = await titleIDs(kinopubID: kinopubID) else { return }
+    if let simkl, let clientID = SimklAccount.clientID {
+      await markOnSimkl(token: simkl, clientID: clientID, ids: ids, season: season, episode: episode, isSeries: isSeries)
+    }
+    if let shikimori, let userID = ShikimoriAccount.storedUserID, let mal = ids["mal"].flatMap(Int.init) {
+      await markOnShikimori(token: shikimori, userID: userID, mal: mal, season: season,
+                            episode: isSeries ? episode : 1)
+    }
+  }
+
+  // MARK: Our ids
+
+  private static func titleIDs(kinopubID: Int) async -> [String: String]? {
+    struct Answer: Decodable {
+      struct Result: Decodable { let ids: [String: String]? }
+      let results: [Result]?
+    }
+    guard let base = ShikimoriAccount.workerURL,
+          var components = URLComponents(url: base.appending(path: "v1/title"), resolvingAgainstBaseURL: false)
+    else { return nil }
+    components.queryItems = [URLQueryItem(name: "any", value: "kinopub:\(kinopubID)")]
+    guard let url = components.url,
+          let (data, response) = try? await URLSession.shared.data(from: url),
+          (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+    return (try? JSONDecoder().decode(Answer.self, from: data))?.results?.first?.ids
+  }
+
+  // MARK: Simkl
+
+  /// `POST /sync/history`: a film by its ids, an episode by its show's ids, season and number.
+  static func simklHistory(ids: [String: String], season: Int?, episode: Int?, isSeries: Bool,
+                           watchedAt: Date = Date()) -> [String: Any]? {
+    var known: [String: Any] = [:]
+    if let imdb = ids["imdb"], imdb.hasPrefix("tt") { known["imdb"] = imdb }
+    // Our tmdb keys read movie/603 or tv/1399.
+    if let tmdb = ids["tmdb"], let number = tmdb.split(separator: "/").last.flatMap({ Int($0) }) { known["tmdb"] = number }
+    if let mal = ids["mal"].flatMap(Int.init) { known["mal"] = mal }
+    if let kp = ids["kinopoisk"].flatMap(Int.init) { known["kinopoisk"] = kp }
+    guard !known.isEmpty else { return nil }
+    let when = ISO8601DateFormatter().string(from: watchedAt)
+    guard isSeries else { return ["movies": [["ids": known, "watched_at": when]]] }
+    guard let episode else { return nil }
+    return ["shows": [["ids": known,
+                       "seasons": [["number": season ?? 1,
+                                    "episodes": [["number": episode, "watched_at": when]]]]]]]
+  }
+
+  private static func markOnSimkl(token: String, clientID: String, ids: [String: String],
+                                  season: Int?, episode: Int?, isSeries: Bool) async {
+    guard let body = simklHistory(ids: ids, season: season, episode: episode, isSeries: isSeries),
+          var components = URLComponents(string: "https://api.simkl.com/sync/history") else { return }
+    components.queryItems = SimklAccount.appParameters(clientID: clientID)
+    var request = URLRequest(url: components.url!)
+    request.httpMethod = "POST"
+    SimklAccount.headers(clientID: clientID).forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
+    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+    let status = (try? await URLSession.shared.data(for: request)).flatMap { ($0.1 as? HTTPURLResponse)?.statusCode }
+    if status.map({ !(200..<300).contains($0) }) ?? true {
+      Logger.app.error("Simkl history: HTTP \(status ?? -1)")
+    }
+  }
+
+  // MARK: Shikimori
+
+  /// The viewer's rate for the anime (season N is its own MAL entry, found along AniList's
+  /// sequels): created as «watching», its episode count raised to this one, never lowered.
+  private static func markOnShikimori(token: String, userID: Int, mal: Int, season: Int?, episode: Int?) async {
+    guard let episode, episode > 0 else { return }
+    var target: Int? = mal
+    if (season ?? 1) > 1 { target = await seasons.ids(mal: mal, season: season)?.mal }
+    guard let target else { return }
+    struct Rate: Decodable { let id: Int; let episodes: Int?; let status: String? }
+    let api = ShikimoriOAuth.apiBaseURL.appending(path: "v2/user_rates")
+    var list = URLComponents(url: api, resolvingAgainstBaseURL: false)!
+    list.queryItems = [URLQueryItem(name: "user_id", value: String(userID)),
+                       URLQueryItem(name: "target_id", value: String(target)),
+                       URLQueryItem(name: "target_type", value: "Anime")]
+    guard let (data, _) = try? await shikimori(list.url!, method: "GET", token: token, body: nil) else { return }
+    let existing = (try? JSONDecoder().decode([Rate].self, from: data))?.first
+    if let existing {
+      guard (existing.episodes ?? 0) < episode else { return }
+      var fields: [String: Any] = ["episodes": episode]
+      if existing.status == "planned" { fields["status"] = "watching" }
+      _ = try? await shikimori(api.appending(path: String(existing.id)), method: "PATCH", token: token,
+                               body: ["user_rate": fields])
+    } else {
+      _ = try? await shikimori(api, method: "POST", token: token, body: ["user_rate": [
+        "user_id": userID, "target_id": target, "target_type": "Anime", "episodes": episode, "status": "watching",
+      ]])
+    }
+  }
+
+  private static func shikimori(_ url: URL, method: String, token: String, body: [String: Any]?) async throws -> (Data, Int) {
+    var request = URLRequest(url: url)
+    request.httpMethod = method
+    ShikimoriOAuth.headers(accessToken: token).forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
+    if let body { request.httpBody = try JSONSerialization.data(withJSONObject: body) }
+    let (data, response) = try await URLSession.shared.data(for: request)
+    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+    if !(200..<300).contains(status) { Logger.app.error("Shikimori user_rates \(method): HTTP \(status)") }
+    return (data, status)
   }
 }

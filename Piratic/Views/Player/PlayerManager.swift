@@ -1210,6 +1210,9 @@ class PlayerManager: ObservableObject {
     let id = playItem.metadata.id
     let video = playItem.metadata.video
     let season = playItem.metadata.season
+    // Simkl and Shikimori, when the viewer is signed in there (best effort).
+    let isSeries = season != nil
+    Task { await TrackerSync.markWatched(kinopubID: id, season: season, episode: video, isSeries: isSeries) }
     Task.detached(priority: .utility) {
       do {
         try await service.markWatch(id: id,

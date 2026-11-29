@@ -28,6 +28,7 @@
 		A71F66BE58C51810283ADA36 /* PersonFilmography.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6425B3D8E34E95128B7BD1C0 /* PersonFilmography.swift */; };
 		A73D59F69E7712FC30EF3287 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = B727B57B7835A5DFC5EFC475 /* AppDelegate.swift */; };
 		A7F3E91C2C1D4B8E9A0F12D3 /* PersonFilmographyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8E4F02D3D2E5C9F0B1A23E4 /* PersonFilmographyTests.swift */; };
+		06E9A7F0D03CCC356C680253 /* TrackerSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13A4057C1BFF42A5AC1BBBA7 /* TrackerSyncTests.swift */; };
 		A8179161E56B039802ACF0DC /* AccessTokenService.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFCAD59B300FA1F75637E224 /* AccessTokenService.swift */; };
 		A9837FA9A31E3A4DF74D22FC /* MediaItemCastAndCrewPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD36FD52879D4D6F7A5F9DA3 /* MediaItemCastAndCrewPage.swift */; };
 		A9ECE8C38B05E591C7635A86 /* TVChannelCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEC787A99389BE6E987C7835 /* TVChannelCatalog.swift */; };
@@ -380,6 +381,7 @@
 		B8032EFFB2A6AF8B3EBB9FD2 /* TVUIKitComponentGalleryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVUIKitComponentGalleryView.swift; sourceTree = "<group>"; };
 		B873CB019BF4013103069436 /* RecentPlaybacks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentPlaybacks.swift; sourceTree = "<group>"; };
 		B8E4F02D3D2E5C9F0B1A23E4 /* PersonFilmographyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonFilmographyTests.swift; sourceTree = "<group>"; };
+		13A4057C1BFF42A5AC1BBBA7 /* TrackerSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackerSyncTests.swift; sourceTree = "<group>"; };
 		BA493012F09E07CE901D4026 /* SeasonModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeasonModel.swift; sourceTree = "<group>"; };
 		BAC06FC892920FF13FE4D2DA /* EPGService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EPGService.swift; sourceTree = "<group>"; };
 		BC176FBE7DCC8A10A5A4F706 /* PlexAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlexAccount.swift; sourceTree = "<group>"; };
@@ -1039,6 +1041,7 @@
 				C6A8F6F8825DF3AAF09678E9 /* MissingEpisodeAirStateTests.swift */,
 				E13F5E0A7F705D16844C6E1F /* SeasonTabStripTests.swift */,
 				B8E4F02D3D2E5C9F0B1A23E4 /* PersonFilmographyTests.swift */,
+				13A4057C1BFF42A5AC1BBBA7 /* TrackerSyncTests.swift */,
 				D1E2F3A4B5C6D7E8091A2B3C /* SeasonRailPagingTests.swift */,
 				C8BB7B738C58793842B52174 /* EpisodeRailContextMenuTests.swift */,
 				17FCCB323F2576391511C447 /* MediaCardContextMenuWatchedTests.swift */,
@@ -1713,6 +1716,7 @@
 				C247D3500DADBAE8C2EB3CF2 /* MissingEpisodeAirStateTests.swift in Sources */,
 				CABAE75DF7E53EB2DA615864 /* SeasonTabStripTests.swift in Sources */,
 				A7F3E91C2C1D4B8E9A0F12D3 /* PersonFilmographyTests.swift in Sources */,
+				06E9A7F0D03CCC356C680253 /* TrackerSyncTests.swift in Sources */,
 				C8F0A1B2C3D4E5F607182930 /* SeasonRailPagingTests.swift in Sources */,
 				C416E118678579177ABF4640 /* EpisodeRailContextMenuTests.swift in Sources */,
 				905E28AC0B6BDE5A052A40C3 /* MediaCardContextMenuWatchedTests.swift in Sources */,
