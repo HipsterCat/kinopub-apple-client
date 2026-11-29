@@ -5568,6 +5568,7 @@ private struct WatchOfferCard: View {
   let offer: WatchOffer
   let country: String
   @Environment(\.openURL) private var openURL
+  @State private var isHovered = false
 
   static let width: CGFloat = 280
   static let logoSize: CGFloat = 48
@@ -5603,8 +5604,20 @@ private struct WatchOfferCard: View {
           }
         }
         Spacer(minLength: 0)
+        if offer.url != nil {
+          // Opens the service's site: the footer links' arrow, where «Зрители» shows its
+          // chevron and, like it, only under the pointer (Sasha, 2026-11-29).
+          Image(systemName: "arrow.up.right")
+            .font(TypeScale.rowChevron)
+            .foregroundStyle(.secondary)
+            .opacity(isHovered ? 0.7 : 0)
+            .frame(maxHeight: .infinity, alignment: .top)
+        }
       }
       .frame(maxHeight: .infinity)
+    }
+    .onHover { inside in
+      withAnimation(.easeOut(duration: 0.15)) { isHovered = inside }
     }
     .accessibilityElement(children: .combine)
   }

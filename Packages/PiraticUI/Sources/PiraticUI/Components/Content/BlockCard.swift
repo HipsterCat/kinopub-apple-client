@@ -95,7 +95,9 @@ public struct BlockCard<Content: View>: View {
       .buttonStyle(.card)
 #else
       .buttonStyle(BlockCardPressStyle())
-      .onHover { isHovered = $0 }
+      .onHover { inside in
+        withAnimation(.easeOut(duration: 0.15)) { isHovered = inside }
+      }
 //      .pointingHandCursorOnHover()
 #endif
   }
@@ -118,7 +120,13 @@ public struct BlockCard<Content: View>: View {
           // A tinted card keeps its material and deepens only its wash: the material's own
           // hover swap under green or red read as a muddy, barely visible change (Sasha,
           // 2026-11-09).
-          BlockMetrics.shape.fill(tint == nil ? fill : .regularMaterial)
+          BlockMetrics.shape.fill(.regularMaterial)
+          if tint == nil {
+            // The «Зрители» card's hover (`ScoreSummaryCard`): a primary wash over the
+            // material. The thin → thick material swap alone was too faint to read
+            // (Sasha, 2026-11-29).
+            BlockMetrics.shape.fill(Color.primary.opacity(isHovered ? 0.06 : 0))
+          }
           if let tint {
             BlockMetrics.shape.fill(tint.opacity(isHovered ? 0.20 : 0.15))
           }
@@ -126,16 +134,10 @@ public struct BlockCard<Content: View>: View {
       }
       .contentShape(BlockMetrics.shape)
   }
-
-  /// Hover deepens the material instead of tinting it — the one move that reads as
-  /// "raised" without introducing a colour the page did not already have.
-  private var fill: Material {
-    isHovered ? .thickMaterial : .regularMaterial
-  }
 }
 
 #if !os(tvOS)
-/// Press feedback only. No hover scale, no shadow — hover is the material swap on the
+/// Press feedback only. No hover scale, no shadow — hover is the wash on the
 /// card itself, and focus chrome is the system's business.
 private struct BlockCardPressStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
