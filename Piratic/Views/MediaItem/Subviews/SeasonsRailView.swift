@@ -229,6 +229,8 @@ struct SeasonsRailView: View {
   var seasonPosters: ((_ seasonNumber: Int) async -> [URL])? = nil
   /// MyShows' score and comments for an episode (TMDB / TVmaze numbering), for its Info.
   var myShowsEpisode: ((_ season: Int, _ episode: Int) async -> MyShowsEpisodeInfo?)? = nil
+  /// soap4.me's score for an episode (TMDB / TVmaze numbering), for its Info.
+  var soap4meEpisode: ((_ season: Int, _ episode: Int) async -> Soap4meEpisodeInfo?)? = nil
   /// TMDB's frames of an episode (TMDB / TVmaze numbering), for its Info.
   var episodeStills: ((_ season: Int, _ episode: Int) async -> [URL])? = nil
   /// The series' own Info: the «Сериал» tab of the episode and season popups.
@@ -1210,6 +1212,13 @@ struct SeasonsRailView: View {
         guard let info = await myShowsEpisode(tmdbSeason, tmdbEpisode),
               showsEpisodeInfo, episodeInfoContent?.episodeID == shownID else { return }
         episodeInfoContent?.myShows = info
+      }
+    }
+    if let soap4meEpisode {
+      Task { @MainActor in
+        guard let info = await soap4meEpisode(tmdbSeason, tmdbEpisode),
+              showsEpisodeInfo, episodeInfoContent?.episodeID == shownID else { return }
+        episodeInfoContent?.soap4me = info
       }
     }
     if let episodeStills {
@@ -2827,6 +2836,8 @@ struct EpisodeInfoContent: Equatable {
   var qualityLines: [String]
   /// MyShows' own score and comments for the episode, once they arrive.
   var myShows: MyShowsEpisodeInfo? = nil
+  /// soap4.me's score for the episode, once it arrives.
+  var soap4me: Soap4meEpisodeInfo? = nil
 
   mutating func addStills(_ frames: [URL]) {
     // The worker's still is TMDB's frame under the worker's URL (`/img/thumbnail/…`):
@@ -2837,11 +2848,14 @@ struct EpisodeInfoContent: Equatable {
     }
   }
 
-  /// TMDB's and MyShows' scores in the title line's marks.
+  /// TMDB's, MyShows' and soap4.me's scores in the title line's marks.
   var scores: MediaScores {
     var extras: [MediaScores.Extra] = []
     if let rating = myShows?.rating, rating > 0 {
       extras.append(.init(source: .myShows, score: rating * 2, votes: myShows?.votes))
+    }
+    if let soap4me {
+      extras.append(.init(source: .soap4me, score: soap4me.rating, votes: soap4me.votes))
     }
     return MediaScores(tmdb: tmdbScore, tmdbVotes: tmdbVotes, extras: extras)
   }

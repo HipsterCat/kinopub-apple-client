@@ -1048,6 +1048,9 @@ struct MediaItemView: View {
                         myShowsEpisode: { [itemModel] season, episode in
                           await itemModel.myShowsEpisode(season: season, episode: episode)
                         },
+                        soap4meEpisode: { [itemModel] season, episode in
+                          await itemModel.soap4meEpisode(season: season, episode: episode)
+                        },
                         episodeStills: { [itemModel] season, episode in
                           await itemModel.episodeStills(season: season, episode: episode)
                         },

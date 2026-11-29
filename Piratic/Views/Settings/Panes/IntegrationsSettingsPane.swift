@@ -32,6 +32,7 @@ struct IntegrationsSettingsPane: View {
   @AppStorage(WikidataMetadataAccess.enabledDefaultsKey) private var wikidataData = true
   @AppStorage(MyShowsMetadataAccess.enabledDefaultsKey) private var myShowsData = true
   @AppStorage(MustMetadataAccess.enabledDefaultsKey) private var mustData = true
+  @AppStorage(Soap4meMetadataAccess.enabledDefaultsKey) private var soap4meData = true
   @AppStorage(TVmazeMetadataAccess.enabledDefaultsKey) private var tvmazeData = true
   @AppStorage(MyAnimeListMetadataAccess.enabledDefaultsKey) private var myAnimeListData = true
   @AppStorage(SkipTimesMetadataAccess.skipDBDefaultsKey) private var skipDBData = true
@@ -43,7 +44,7 @@ struct IntegrationsSettingsPane: View {
 
   var body: some View {
     let _ = (kinopoiskValidated, kinopoiskEnabled, tmdbValidated, tmdbEnabled, omdbValidated, omdbEnabled,
-             traktUsername, plexUsername, simklUsername, shikimoriUsername, traktData, doubanData, wikidataData, myShowsData, mustData, tvmazeData, myAnimeListData,
+             traktUsername, plexUsername, simklUsername, shikimoriUsername, traktData, doubanData, wikidataData, myShowsData, mustData, soap4meData, tvmazeData, myAnimeListData,
          skipDBData, theIntroDBData, introDBData, aniSkipData, animeSkipData, aniLibriaData)
     Form {
       Section {
@@ -119,6 +120,7 @@ struct IntegrationDetailView: View {
   @AppStorage(WikidataMetadataAccess.enabledDefaultsKey) private var wikidataData = true
   @AppStorage(MyShowsMetadataAccess.enabledDefaultsKey) private var myShowsData = true
   @AppStorage(MustMetadataAccess.enabledDefaultsKey) private var mustData = true
+  @AppStorage(Soap4meMetadataAccess.enabledDefaultsKey) private var soap4meData = true
   @AppStorage(TVmazeMetadataAccess.enabledDefaultsKey) private var tvmazeData = true
   @AppStorage(MyAnimeListMetadataAccess.enabledDefaultsKey) private var myAnimeListData = true
   @AppStorage(SkipTimesMetadataAccess.skipDBDefaultsKey) private var skipDBData = true
@@ -151,7 +153,7 @@ struct IntegrationDetailView: View {
   }
 
   private var status: Integration.Status {
-    _ = (keyValidated, keyEnabled, traktUsername, plexUsername, simklUsername, shikimoriUsername, traktData, doubanData, wikidataData, myShowsData, mustData,
+    _ = (keyValidated, keyEnabled, traktUsername, plexUsername, simklUsername, shikimoriUsername, traktData, doubanData, wikidataData, myShowsData, mustData, soap4meData,
          tvmazeData, myAnimeListData, skipDBData, theIntroDBData, introDBData, aniSkipData, animeSkipData, aniLibriaData)
     return integration.status
   }
@@ -264,6 +266,7 @@ struct IntegrationDetailView: View {
     case .wikidata: $wikidataData
     case .myShows: $myShowsData
     case .must: $mustData
+    case .soap4me: $soap4meData
     case .tvmaze: $tvmazeData
     case .myAnimeList: $myAnimeListData
     case .skipDB: $skipDBData

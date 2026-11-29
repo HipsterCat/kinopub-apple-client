@@ -713,6 +713,12 @@ class MediaItemModel: ObservableObject {
     return await metadataService.myShowsEpisode(showID: showID, season: season, episode: episode)
   }
 
+  /// soap4.me's score for one episode, numbered as TMDB / TVmaze number it.
+  func soap4meEpisode(season: Int, episode: Int) async -> Soap4meEpisodeInfo? {
+    guard let sid = externalMetadata.soap4meID else { return nil }
+    return await metadataService.soap4meEpisode(sid: sid, season: season, episode: episode)
+  }
+
   /// TMDB's posters for a season, to look through from the season card's menu.
   func seasonPosters(_ seasonNumber: Int) async -> [URL] {
     guard let identity else { return [] }

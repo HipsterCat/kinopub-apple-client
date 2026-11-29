@@ -361,6 +361,8 @@ private struct MediaReviewSheet: ViewModifier {
     }
     // Must's reviews have no page of their own; Kinopoisk's link is not theirs.
     if review.source == .must { return nil }
+    // soap4.me's reviews sit on the series page, which opens for subscribers only.
+    if review.source == .soap4me { return nil }
     // Kinopoisk's permalink uses a user id the proxy does not provide.
     guard let id = item.kinopoisk, id > 0 else { return nil }
     let kind = item.isSeries ? "series" : "film"

@@ -468,6 +468,8 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
     case myShows
     /// Must's users, 0…10, with the number of rates, through our worker.
     case must
+    /// soap4.me's viewers, 0…10, with votes, through our worker. Series only.
+    case soap4me
     /// Kinopoisk's world critics: their average, 0…10, with the review count as votes.
     case kinopoiskCritics
     /// Kinopoisk's Russian critics: the favourable share, 0…100 %, with the review count.
@@ -524,7 +526,7 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
     case .rottenTomatoes, .rottenTomatoesAudience, .metacritic, .kinopoiskCriticsRussia, .aniList: value / 10
     case .letterboxd, .myShows: value * 2
     case .rogerEbert: value * 2.5
-    case .trakt, .myAnimeList, .douban, .must, .kinopoiskCritics, .shikimori: value
+    case .trakt, .myAnimeList, .douban, .must, .soap4me, .kinopoiskCritics, .shikimori: value
     }
   }
 
@@ -997,6 +999,8 @@ public struct TitleMetadata: Sendable {
   /// for a film): episode scores and comments, film comments are asked by it.
   public var myShowsID: Int?
   public var myShowsIsMovie: Bool = false
+  /// soap4.me's series id (`sid`): its episode scores are asked by it.
+  public var soap4meID: Int?
   /// TVmaze's show with every episode's air time (`TVmazeSource`), laid over the schedule
   /// by `MetadataService`.
   public var tvmaze: TVmazeShow?
@@ -1122,6 +1126,7 @@ public struct TitleMetadata: Sendable {
       myShowsID = id
       myShowsIsMovie = other.myShowsIsMovie
     }
+    if soap4meID == nil { soap4meID = other.soap4meID }
     if tvmaze == nil { tvmaze = other.tvmaze }
     if malID == nil { malID = other.malID }
     if myAnimeListStats == nil { myAnimeListStats = other.myAnimeListStats }
@@ -1193,7 +1198,7 @@ public struct TitleMetadata: Sendable {
   }
 
   /// Comment sources that follow the reviews instead of filling them, in this order.
-  static let appendedReviewSources: [MetadataSourceID] = [.trakt, .myShows, .must]
+  static let appendedReviewSources: [MetadataSourceID] = [.trakt, .myShows, .must, .soap4me]
 
   private static func summary(of reviews: [Review]) -> ReviewsSummary {
     let tones = reviews.map { $0.sentiment?.uppercased() }

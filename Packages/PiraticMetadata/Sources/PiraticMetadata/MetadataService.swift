@@ -56,6 +56,7 @@ public actor MetadataService {
     async let malPart = fetchMyAnimeList(identity: identity)
     async let tvmazePart = fetchTVmaze(identity: identity)
     async let mustPart = fetchMust(identity: identity)
+    async let soap4mePart = fetchSoap4me(identity: identity)
     if let kinopoisk = identity.kinopoisk, kinopoisk > 0 {
       async let advisoryPart = fetchAdvisory(identity: identity)
       async let cardPart = fetchTitleCard(titleCard, identity: identity)
@@ -67,9 +68,11 @@ public actor MetadataService {
                livePart, criticsPart)
       let officialMAL = await resolvedMyAnimeList(identity: identity, direct: mal, trakt: trakt, wikidata: wikidata)
       let mustMeta = await mustPart
+      let soap4meMeta = await soap4mePart
       let merged = mergeTitleCard(card, proxy: proxyMeta, trakt: trakt, omdb: omdb, douban: douban,
                                   myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
-                                  kinopoiskLive: live, criticsLive: critics, must: mustMeta)
+                                  kinopoiskLive: live, criticsLive: critics, must: mustMeta,
+                                  soap4me: soap4meMeta)
       var advisory = await advisoryPart
       // The card can link the IMDb id kino.pub lacks: Parents Guide and DTDD go by it.
       if identity.imdb == nil, let imdb = card?.linkedIMDb {
@@ -93,9 +96,11 @@ public actor MetadataService {
       await (traktPart, omdbPart, doubanPart, myShowsPart, plexPart, wikidataPart, malPart, livePart, criticsPart)
     let officialMAL = await resolvedMyAnimeList(identity: identity, direct: mal, trakt: trakt, wikidata: wikidata)
     let mustMeta = await mustPart
+    let soap4meMeta = await soap4mePart
     let merged = mergeTitleCard(cardPart, proxy: proxyPart, trakt: trakt, omdb: omdb, douban: douban,
                                 myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
-                                kinopoiskLive: live, criticsLive: critics, must: mustMeta)
+                                kinopoiskLive: live, criticsLive: critics, must: mustMeta,
+                                soap4me: soap4meMeta)
     return withTVmaze(withAdvisory(merged, await advisoryPart), await tvmazePart)
   }
 
@@ -227,6 +232,17 @@ public actor MetadataService {
     }
   }
 
+  /// soap4.me's score, viewers' reviews and series id, through the worker. Series only.
+  private func fetchSoap4me(identity: MediaIdentity) async -> TitleMetadata? {
+    guard let soap = sources.compactMap({ $0 as? Soap4meSource }).first, soap.isConfigured else { return nil }
+    do {
+      return try await soap.titleMetadata(for: identity)
+    } catch {
+      Logger.metadata.error("soap4.me failed: \(error.localizedDescription)")
+      return nil
+    }
+  }
+
   /// Must's score and viewers' reviews, through the worker.
   private func fetchMust(identity: MediaIdentity) async -> TitleMetadata? {
     guard let must = sources.compactMap({ $0 as? MustSource }).first, must.isConfigured else { return nil }
@@ -306,7 +322,8 @@ public actor MetadataService {
                               myAnimeList: TitleMetadata? = nil,
                               kinopoiskLive: TitleMetadata? = nil,
                               criticsLive: TitleMetadata? = nil,
-                              must: TitleMetadata? = nil) -> TitleMetadata {
+                              must: TitleMetadata? = nil,
+                              soap4me: TitleMetadata? = nil) -> TitleMetadata {
     var result = TitleMetadata()
     if let card {
       result.merge(card)
@@ -351,6 +368,11 @@ public actor MetadataService {
     if let must {
       result.merge(must)
       result.parts[.must] = must
+    }
+    // After Must: soap4.me's viewers' reviews follow the other comment sources.
+    if let soap4me {
+      result.merge(soap4me)
+      result.parts[.soap4me] = soap4me
     }
     if let plex {
       result.merge(plex)
@@ -504,6 +526,13 @@ public actor MetadataService {
   public func myShowsEpisode(showID: Int, season: Int, episode: Int) async -> MyShowsEpisodeInfo? {
     guard let myShows = sources.compactMap({ $0 as? MyShowsSource }).first else { return nil }
     return await myShows.episodeInfo(showID: showID, season: season, episode: episode)
+  }
+
+  /// soap4.me's score for one episode of the series `sid` (`TitleMetadata.soap4meID`).
+  /// Nil when soap4.me is off or has no score for it.
+  public func soap4meEpisode(sid: Int, season: Int, episode: Int) async -> Soap4meEpisodeInfo? {
+    guard let soap = sources.compactMap({ $0 as? Soap4meSource }).first else { return nil }
+    return await soap.episodeInfo(sid: sid, season: season, episode: episode)
   }
 
   /// TMDB's posters for one season, to look through (the season card's «Change Image»).

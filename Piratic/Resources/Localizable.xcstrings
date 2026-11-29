@@ -7207,6 +7207,74 @@
         }
       }
     },
+    "Integration_Soap4me_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "soap4.me is a subscription service for TV series with Russian dubs and subtitles. The app reads its public data through our worker: the soap4.me score with votes, viewers' reviews and every episode's score. Its catalogue carries IMDb and Kinopoisk ids, so series are matched by id. Series soap4.me carries show it under «Where to Watch». Signing in and playback come later."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "soap4.me — сервис сериалов по подписке с русской озвучкой и субтитрами. Приложение читает его открытые данные через наш воркер: оценку soap4.me с числом голосов, рецензии зрителей и оценку каждой серии. В его каталоге есть id IMDb и Кинопоиска, поэтому сериалы сопоставляются по id. Сериалы, которые есть на soap4.me, показывают его в «Где смотреть». Вход в аккаунт и просмотр будут позже."
+          }
+        }
+      }
+    },
+    "Integration_Soap4me_DataFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows the soap4.me score, viewers' reviews and episode scores on series pages."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывает оценку soap4.me, рецензии зрителей и оценки серий на страницах сериалов."
+          }
+        }
+      }
+    },
+    "Integration_Soap4me_DataToggle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ratings and Reviews"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценки и отзывы"
+          }
+        }
+      }
+    },
+    "Integration_Soap4me_Help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "soap4.me answers without an account. Series are matched by IMDb and Kinopoisk id; answers are kept for 12 hours."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "soap4.me отвечает без аккаунта. Сериалы сопоставляются по id IMDb и Кинопоиска, ответы хранятся 12 часов."
+          }
+        }
+      }
+    },
     "Integration_MyAnimeList_About" : {
       "localizations" : {
         "en" : {
@@ -7778,6 +7846,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Оценка Must"
+          }
+        }
+      }
+    },
+    "Integration_Provides_Soap4me" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "soap4.me score"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценка soap4.me"
           }
         }
       }

@@ -98,6 +98,18 @@ struct MustMetadataAccess: MustAccessProviding {
   var isMustEnabled: Bool { Self.isEnabled }
 }
 
+/// soap4.me's score, reviews and episode scores (`Soap4meSource`), while the viewer keeps it on
+/// in Settings › Integrations › soap4.me. On by default; through our worker, nothing to connect.
+struct Soap4meMetadataAccess: Soap4meAccessProviding {
+  static let enabledDefaultsKey = "soap4meMetadataEnabled"
+
+  static var isEnabled: Bool {
+    UserDefaults.standard.object(forKey: enabledDefaultsKey) as? Bool ?? true
+  }
+
+  var isSoap4meEnabled: Bool { Self.isEnabled }
+}
+
 /// TVmaze's episode air times and names (`TVmazeSource`), while the viewer keeps it on in
 /// Settings › Integrations › TVmaze. On by default; keyless, through our worker.
 struct TVmazeMetadataAccess: TVmazeAccessProviding {

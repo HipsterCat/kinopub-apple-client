@@ -13,6 +13,8 @@ public enum MetadataSourceID: String, Sendable, Hashable, Codable {
   case myShows
   /// Must (mustapp.com) through our worker: its score, rates and viewers' reviews.
   case must
+  /// soap4.me through our worker: its viewers' score, reviews and episode scores.
+  case soap4me
   /// TVmaze through our worker: episode air times to the minute, episode names.
   case tvmaze
   /// Official MyAnimeList API v2 (`X-MAL-CLIENT-ID`). Anime ratings.

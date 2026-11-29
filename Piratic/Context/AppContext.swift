@@ -202,6 +202,8 @@ struct AppContext: AppContextProtocol {
       MyShowsSource(access: MyShowsMetadataAccess()),
       // Must's score, rates and viewers' reviews (worker: the cron's match, else a name search).
       MustSource(configuration: metadataConfig, access: MustMetadataAccess()),
+      // soap4.me's score, reviews and episode scores (worker, by IMDb / Kinopoisk id). Series only.
+      Soap4meSource(configuration: metadataConfig, access: Soap4meMetadataAccess()),
       // Episode air times to the minute (worker, keyless). After TMDB and Kinopoisk: in the
       // schedule it only answers a season nobody else has; otherwise it is laid over them.
       TVmazeSource(configuration: metadataConfig, access: TVmazeMetadataAccess()),
