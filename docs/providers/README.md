@@ -37,6 +37,7 @@ time, in app code, at runtime.
 | IMDb (public datasets) | — | no | Only free source of **per-episode** IMDb ratings. Batch dump, not an API |
 | TheTVDB | — | no | Episode-level authority where TMDB is thin; Subler has a working client |
 | OMDb | **[omdb.md](omdb.md)** | 🔎 probed, fetcher live | 150 real responses captured. **RT + Metacritic, and only for movies** — 136/138 movies had RT, 1/11 series did. Geography turned out irrelevant (France, Japan, Hong Kong, Jordan all covered). IMDb id only, so it never resolves identity. **1 000/day** = 53 days for one pass, so it is lazy by construction with no sweep mode. Errors arrive as HTTP 200 with `Response:"False"` |
+| Skip times (SkipDB, TheIntroDB, IntroDB, AniSkip, Anime Skip) | **[skip-times.md](skip-times.md)** | yes (client; SkipDB contribution via worker) | Licences differ: TheIntroDB may not be passed on |
 | Trakt | — | no | Watched state, progress, recommendations. Needs user OAuth |
 | Simkl / MDBList | — | no | List and rating aggregation; both appear in every comparable project |
 | MyAnimeList | **[myanimelist.md](myanimelist.md)** | **yes — public ratings** | Official v2 `X-MAL-CLIENT-ID`; mean + `num_scoring_users` (18h cache). OAuth redirect `piratic://myanimelist` prepared |

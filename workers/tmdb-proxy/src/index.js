@@ -8,6 +8,7 @@
 import { handleAdmin } from "./admin.js";
 import { handleDouban } from "./douban.js";
 import { handleSeasons } from "./seasons.js";
+import { handleSkipDBContribute } from "./skipdb.js";
 import { serveUpload } from "./uploads.js";
 import { handleImage, handleTitle, handleTitleV2 } from "./title.js";
 
@@ -24,6 +25,11 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/admin/")) {
       return handleAdmin(request, env, ctx);
+    }
+
+    // IntroDB's open skip times handed on to SkipDB (POST, ids only).
+    if (url.pathname === "/v1/skipdb/contribute") {
+      return handleSkipDBContribute(request, env, ctx);
     }
 
     if (request.method !== "GET" && request.method !== "HEAD") {

@@ -142,4 +142,27 @@ final class PlaybackSkipTests: XCTestCase {
     XCTAssertEqual(PlaybackSkip.countdownSecondsLeft(countdownLeft: 0.5, delay: 4), 2)
     XCTAssertEqual(PlaybackSkip.countdownSecondsLeft(countdownLeft: 0.01, delay: 4), 1)
   }
+
+  func testIntroDBIsOfferedToSkipDBOnlyForWhatSkipDBLacks() {
+    var introDB = SkipSegments()
+    introDB[.intro] = .init(startMs: 60_000, endMs: 120_000, source: .introDBApp)
+    var skipDB = SkipSegments()
+    skipDB[.intro] = .init(startMs: 61_000, endMs: 121_000, source: .skipDB)
+    XCTAssertFalse(SkipDBContribution.isWorthOffering([.introDBApp: introDB, .skipDB: skipDB], skipDBEnabled: true))
+    XCTAssertTrue(SkipDBContribution.isWorthOffering([.introDBApp: introDB], skipDBEnabled: true))
+    // SkipDB switched off: its silence says nothing.
+    XCTAssertFalse(SkipDBContribution.isWorthOffering([.introDBApp: introDB], skipDBEnabled: false))
+    // TheIntroDB's times are never passed on.
+    var theIntroDB = SkipSegments()
+    theIntroDB[.recap] = .init(startMs: 0, endMs: 30_000, source: .introdb)
+    XCTAssertFalse(SkipDBContribution.isWorthOffering([.introdb: theIntroDB], skipDBEnabled: true))
+  }
+
+  func testContributionURLCarriesIdsOnly() {
+    let base = URL(string: "https://proxy.example")!
+    XCTAssertEqual(SkipDBContribution.url(base: base, imdb: "tt0903747", season: 1, episode: 2)?.absoluteString,
+                   "https://proxy.example/v1/skipdb/contribute?imdb=tt0903747&s=1&e=2")
+    XCTAssertEqual(SkipDBContribution.url(base: base, imdb: "tt0133093", season: nil, episode: nil)?.absoluteString,
+                   "https://proxy.example/v1/skipdb/contribute?imdb=tt0133093")
+  }
 }

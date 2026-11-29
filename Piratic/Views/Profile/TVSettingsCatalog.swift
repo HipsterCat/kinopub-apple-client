@@ -2071,6 +2071,24 @@ final class TVSettingsCatalog {
                      UserDefaults.standard.set(isOn, forKey: SkipTimesMetadataAccess.theIntroDBDefaultsKey)
                      self.host.reloadPages()
                    })
+    store.bindBool("introDBData",
+                   get: { SkipTimesMetadataAccess.isEnabled(SkipTimesMetadataAccess.introDBAppDefaultsKey) },
+                   set: { [unowned self] isOn in
+                     UserDefaults.standard.set(isOn, forKey: SkipTimesMetadataAccess.introDBAppDefaultsKey)
+                     self.host.reloadPages()
+                   })
+    store.bindBool("aniSkipData",
+                   get: { SkipTimesMetadataAccess.isEnabled(SkipTimesMetadataAccess.aniSkipDefaultsKey) },
+                   set: { [unowned self] isOn in
+                     UserDefaults.standard.set(isOn, forKey: SkipTimesMetadataAccess.aniSkipDefaultsKey)
+                     self.host.reloadPages()
+                   })
+    store.bindBool("animeSkipData",
+                   get: { SkipTimesMetadataAccess.isEnabled(SkipTimesMetadataAccess.animeSkipDefaultsKey) },
+                   set: { [unowned self] isOn in
+                     UserDefaults.standard.set(isOn, forKey: SkipTimesMetadataAccess.animeSkipDefaultsKey)
+                     self.host.reloadPages()
+                   })
     store.bindBool("myShowsData",
                    get: { MyShowsMetadataAccess.isEnabled },
                    set: { [unowned self] isOn in

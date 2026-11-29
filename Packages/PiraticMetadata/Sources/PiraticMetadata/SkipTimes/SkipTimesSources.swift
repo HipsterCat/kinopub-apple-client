@@ -144,6 +144,79 @@ public final class TheIntroDBSource: MetadataSource, Sendable {
   }
 }
 
+/// IntroDB (introdb.app): intro, recap and end credits of episodes, end credits of films,
+/// by IMDb id. Reading needs no key; the live data is also exported daily under ODbL 1.0
+/// (introdb.app/docs/terms, 2026-11-29). It has no runtime matching, so it comes after
+/// SkipDB, which fits its times to the stream.
+///
+/// `GET https://api.introdb.app/segments?imdb_id=tt…&season=&episode=` (films:
+/// `&is_movie=true`) answers `{intro, recap, outro, post_credits}`, each null or
+/// `{start_ms, end_ms, confidence, submission_count, …}`, plus `no_intro` / `no_recap` /
+/// `no_outro` when the community confirmed there is none (api.introdb.app/openapi.json,
+/// measured on Breaking Bad S1E2, 2026-11-29). A post-credits scene is something to
+/// watch, not to skip: it is not read.
+public final class IntroDBAppSource: MetadataSource, Sendable {
+  public let id: MetadataSourceID = .introDBApp
+  public var isConfigured: Bool { access.isEnabled(.introDBApp) }
+
+  public static let baseURL = URL(string: "https://api.introdb.app/segments")!
+
+  private let access: SkipTimesAccessProviding
+  private let session: URLSession
+  private let cache: MetadataCache
+
+  public init(access: SkipTimesAccessProviding, session: URLSession = .shared,
+              cache: MetadataCache = MetadataCache()) {
+    self.access = access
+    self.session = session
+    self.cache = cache
+  }
+
+  public func segments(for identity: MediaIdentity, season: Int?, episode: Int?,
+                       durationMs: Int?) async throws -> SkipSegments? {
+    guard isConfigured else { throw MetadataError.notConfigured }
+    guard let url = Self.url(identity: identity, season: season, episode: episode) else { return nil }
+    let entry = await cache.deduped(key: "introdbapp/\(url.query ?? "")", ttl: SkipTimes.ttl) { [session] in
+      await SkipTimes.get(url, session: session)
+    }
+    guard let entry, !entry.isNegative,
+          let dto = try? SkipTimes.decoder.decode(IntroDBAppResponseDTO.self, from: entry.payload) else { return nil }
+    let result = Self.segments(from: dto, durationMs: durationMs)
+    return result.isEmpty ? nil : result
+  }
+
+  static func url(identity: MediaIdentity, season: Int?, episode: Int?) -> URL? {
+    guard let imdb = identity.imdb, imdb.hasPrefix("tt") else { return nil }
+    var items = [URLQueryItem(name: "imdb_id", value: imdb)]
+    if let season, let episode {
+      items.append(URLQueryItem(name: "season", value: String(season)))
+      items.append(URLQueryItem(name: "episode", value: String(episode)))
+    } else {
+      items.append(URLQueryItem(name: "is_movie", value: "true"))
+    }
+    var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)
+    components?.queryItems = items
+    return components?.url
+  }
+
+  /// Credits whose end lands within 10 s of the stream's end run to the end (SkipDB snaps
+  /// the same way), so the player can treat them as closing credits.
+  static func segments(from dto: IntroDBAppResponseDTO, durationMs: Int?) -> SkipSegments {
+    func segment(_ raw: IntroDBAppResponseDTO.Segment?, snapsToEnd: Bool = false) -> SkipSegments.Segment? {
+      guard let raw, let start = raw.startMs else { return nil }
+      var end = raw.endMs
+      if snapsToEnd, let durationMs, let value = end, abs(durationMs - value) <= 10_000 { end = nil }
+      if let durationMs, durationMs > 0, start >= durationMs { return nil }
+      return SkipSegments.Segment(startMs: start, endMs: end, source: .introDBApp)
+    }
+    var result = SkipSegments()
+    result[.intro] = segment(dto.intro)
+    result[.recap] = segment(dto.recap)
+    result[.credits] = segment(dto.outro, snapsToEnd: true)
+    return result
+  }
+}
+
 enum SkipTimes {
   /// Times change rarely once approved; a day keeps one episode to one call a day.
   static let ttl: TimeInterval = 60 * 60 * 24
@@ -157,7 +230,12 @@ enum SkipTimes {
   /// The body on 200; a negative entry on 404 (nothing known), nil on anything else so a
   /// failed call is asked again next time.
   static func get(_ url: URL, session: URLSession) async -> MetadataCache.Entry? {
-    var request = URLRequest(url: url, timeoutInterval: 8)
+    await send(URLRequest(url: url, timeoutInterval: 8), session: session)
+  }
+
+  /// Any request (GraphQL POSTs too), answered the same way as `get`.
+  static func send(_ request: URLRequest, session: URLSession) async -> MetadataCache.Entry? {
+    var request = request
     request.setValue("application/json", forHTTPHeaderField: "Accept")
     request.setValue("Piratic/1.0 (https://github.com/HipsterCat/kinopub-apple-client)",
                      forHTTPHeaderField: "User-Agent")
@@ -186,6 +264,18 @@ struct SkipDBResponseDTO: Decodable {
     let preview: Segment?
   }
   let segments: Segments?
+}
+
+struct IntroDBAppResponseDTO: Decodable {
+  struct Segment: Decodable {
+    let startMs: Int?
+    let endMs: Int?
+    let confidence: Double?
+    let submissionCount: Int?
+  }
+  let intro: Segment?
+  let recap: Segment?
+  let outro: Segment?
 }
 
 struct TheIntroDBMediaDTO: Decodable {

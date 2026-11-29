@@ -283,31 +283,50 @@ public actor MetadataService {
   }
 
   /// What to skip in one episode (or a film: season and episode nil), every skip-times
-  /// source asked at once. The first source in `sources` that knows a kind wins it (SkipDB
-  /// before TheIntroDB), the next ones fill the kinds it lacks. Nil when nobody knows any.
+  /// source asked at once. The first source in `skipTimesOrder` that knows a kind wins it,
+  /// the next ones fill the kinds it lacks.
+  /// Nil when nobody knows any.
   public func skipSegments(for identity: MediaIdentity, season: Int?, episode: Int?,
                            durationMs: Int?) async -> SkipSegments? {
+    let answers = await skipSegmentsBySource(for: identity, season: season, episode: episode,
+                                             durationMs: durationMs)
+    return Self.merged(answers, order: Self.skipTimesOrder)
+  }
+
+  /// Who wins a kind: SkipDB fits its times to the runtime and its data is open, TheIntroDB
+  /// fits them too, IntroDB does not; the anime sources know only anime.
+  public static let skipTimesOrder: [MetadataSourceID] = [.skipDB, .introdb, .introDBApp, .aniSkip, .animeSkip]
+
+  /// Each skip-times source's own answer, for callers that must know who said what
+  /// (handing IntroDB's open data on to SkipDB).
+  public func skipSegmentsBySource(for identity: MediaIdentity, season: Int?, episode: Int?,
+                                   durationMs: Int?) async -> [MetadataSourceID: SkipSegments] {
     let configured = sources.filter(\.isConfigured)
-    let answers = await withTaskGroup(of: (Int, SkipSegments?).self) { group in
-      for (index, source) in configured.enumerated() {
+    return await withTaskGroup(of: (MetadataSourceID, SkipSegments?).self) { group in
+      for source in configured {
         group.addTask {
           do {
-            return (index, try await source.segments(for: identity, season: season,
-                                                     episode: episode, durationMs: durationMs))
+            return (source.id, try await source.segments(for: identity, season: season,
+                                                         episode: episode, durationMs: durationMs))
           } catch {
-            return (index, nil)
+            return (source.id, nil)
           }
         }
       }
-      var found: [Int: SkipSegments] = [:]
-      for await (index, segments) in group {
-        if let segments { found[index] = segments }
+      var found: [MetadataSourceID: SkipSegments] = [:]
+      for await (id, segments) in group {
+        if let segments, !segments.isEmpty { found[id] = segments }
       }
       return found
     }
+  }
+
+  /// The answers folded in `order`: the first that knows a kind keeps it.
+  public static func merged(_ answers: [MetadataSourceID: SkipSegments],
+                            order: [MetadataSourceID]) -> SkipSegments? {
     var result = SkipSegments()
-    for index in answers.keys.sorted() {
-      result = result.filling(from: answers[index])
+    for id in order {
+      result = result.filling(from: answers[id])
     }
     return result.isEmpty ? nil : result
   }
