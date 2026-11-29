@@ -8,6 +8,7 @@
 import { handleAdmin } from "./admin.js";
 import { handleDouban } from "./douban.js";
 import { ensureSchema, scheduledRun } from "./kinopoisk.js";
+import { pollKinopub } from "./kinopub.js";
 import { handleRatings } from "./ratings.js";
 import { handlePoiskkino } from "./poiskkino.js";
 import { handleWatch, handleWatchProviders } from "./watch.js";
@@ -32,6 +33,12 @@ export default {
       console.log(JSON.stringify({ kinopoisk_run: report }));
     }).catch((error) => {
       console.log(JSON.stringify({ kinopoisk_run: "failed", message: error?.message || String(error) }));
+    }));
+    // kino.pub catalogue into D1 (src/kinopub.js): a page or two, most runs.
+    ctx.waitUntil(pollKinopub(env, event.scheduledTime).then((report) => {
+      console.log(JSON.stringify({ kinopub_poll: report }));
+    }).catch((error) => {
+      console.log(JSON.stringify({ kinopub_poll: "failed", message: error?.message || String(error) }));
     }));
   },
 

@@ -28,6 +28,7 @@ head_sampling_rate = 1
 # Optional override: vars.TMDB_API_BASE = "https://api.themoviedb.org"
 
 # Kinopoisk details into D1 (src/kinopoisk.js): 8 titles a run, until both keys are spent.
+# Same cron: kino.pub catalogue poll (src/kinopub.js), a page or two most runs.
 [triggers]
 crons = ["*/15 * * * *"]
 

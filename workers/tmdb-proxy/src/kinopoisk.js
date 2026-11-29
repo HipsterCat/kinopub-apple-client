@@ -20,7 +20,8 @@
  *     no kp_fetch row: fetched behind the response;
  *   - the scheduled run (wrangler.toml [triggers]): a few titles every 15 minutes,
  *     newest kino.pub ids first, until the keys are spent for the day; then errors
- *     whose retry time has come; once an hour c2_card is linked into titles (backfill).
+ *     whose retry time has come, and ids the kino.pub poll queued (src/kinopub.js, state
+ *     `queued`); once an hour c2_card is linked into titles (backfill).
  *
  * Writes never replace a value someone chose: keys with method "manual" are kept, card
  * columns are only filled when empty.
@@ -379,7 +380,8 @@ export async function collectIfMissing(env, kinopubId, kinopoiskId) {
   const known = await db.prepare(
     "SELECT state, attempts, next_at FROM kp_fetch WHERE kinopoisk_id = ?",
   ).bind(kp).first();
-  if (known && (known.state !== "error" || (known.next_at && known.next_at > nowISO()))) return null;
+  const waiting = known?.state === "error" || known?.state === "queued";
+  if (known && (!waiting || (known.state === "error" && known.next_at && known.next_at > nowISO()))) return null;
   if (await spent(env)) return null;
   return collectTitle(env, kinopubId, kp, { attempts: known?.attempts || 0 });
 }
@@ -436,7 +438,7 @@ async function nextTitles(env, limit) {
   if (items.length < limit) {
     const { results } = await db.prepare(
       `SELECT kinopub_id, kinopoisk_id, attempts FROM kp_fetch
-        WHERE state = 'error' AND next_at <= ? ORDER BY next_at LIMIT ?`,
+        WHERE state IN ('queued', 'error') AND next_at <= ? ORDER BY next_at LIMIT ?`,
     ).bind(nowISO(), limit - items.length).all();
     items.push(...(results || []).filter((row) => row.kinopub_id != null));
   }
