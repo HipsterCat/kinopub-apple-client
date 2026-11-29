@@ -127,6 +127,7 @@ test("dtdd: present when yes > no, severity by most votes, categories joined", (
   assert.deepEqual(body.topics[0].severity, { level: 2, of: 3, label: "Depicted", verified: false });
   assert.equal(body.topics[0].category, "Animal Injury or Death");
   assert.equal(body.topics[0].group, "Disturbing");
+  assert.equal(body.topics[0].name_ru, "Гибель собаки");
   assert.equal(body.attribution.text, "Powered by DoesTheDogDie.com");
 });
 

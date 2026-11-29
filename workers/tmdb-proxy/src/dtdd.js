@@ -18,6 +18,8 @@
  * The app does that on the card; the answer carries `attribution` to make it hard to forget.
  */
 
+import { DTDD_RU } from "./dtddru.js";
+
 const API = "https://www.doesthedogdie.com/api/v3";
 const TTL = 60 * 60 * 24 * 30;
 const MISS_TTL = 60 * 60 * 24 * 7;
@@ -36,7 +38,7 @@ export async function handleDTDD(url, env, ctx) {
   const match = url.pathname.match(/^\/v1\/dtdd\/by\/imdb\/(tt\d{5,10})$/);
   if (!match) return json({ error: "bad_request", hint: "/v1/dtdd/by/imdb/tt…" }, 400);
   const imdb = match[1];
-  const key = `dtdd:imdb:${imdb}`;
+  const key = `dtdd:v2:imdb:${imdb}`; // v2: with name_ru
   const stored = await env.DOCUMENTS.get(key, { type: "json" });
   const fresh = url.searchParams.get("fresh") === "1";
   if (!fresh && stored && Date.now() - stored.fetchedAt < (stored.body ? TTL : MISS_TTL) * 1000) {
@@ -78,6 +80,7 @@ export function fromItem(imdb, item, topics = {}) {
     list.push({
       id: stat.topicId,
       name: stat.topicName,
+      name_ru: DTDD_RU[stat.topicId] ?? null,
       yes,
       no,
       // DTDD's own answer: a topic is "yes" when more people say so than not.
