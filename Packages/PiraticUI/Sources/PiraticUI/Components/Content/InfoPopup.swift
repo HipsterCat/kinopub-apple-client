@@ -509,10 +509,12 @@ public extension View {
     confirmTitle: Text? = nil,
     isPresented: Binding<Bool>,
     onDismiss: (() -> Void)? = nil,
+    refreshKey: AnyHashable? = nil,
     @ViewBuilder content: @escaping () -> Content
   ) -> some View {
     modifier(InfoPopupModifier(title: title, subtitle: subtitle, confirmTitle: confirmTitle,
                                isPresented: isPresented, onDismiss: onDismiss,
+                               refreshKey: refreshKey,
                                popupContent: content))
   }
 
@@ -543,6 +545,10 @@ private struct InfoPopupModifier<PopupContent: View>: ViewModifier {
   let confirmTitle: Text?
   @Binding var isPresented: Bool
   let onDismiss: (() -> Void)?
+  /// What the content is drawn from, when it changes while the popup is up (an episode's
+  /// MyShows score and frames arrive late). The Mac's page-hosted panel holds a copy of
+  /// the view; a new key hands it a fresh one. Sheets and covers read the content live.
+  var refreshKey: AnyHashable? = nil
   @ViewBuilder let popupContent: () -> PopupContent
 
   /// What's New dims the Mac host; detail info stays undimmed but still outside-clickable.
@@ -572,6 +578,9 @@ private struct InfoPopupModifier<PopupContent: View>: ViewModifier {
             host.dismiss()
             onDismiss?()
           }
+        }
+        .onChange(of: refreshKey) { _, _ in
+          if isPresented { host.update(AnyView(hostedPanel)) }
         }
     } else {
       content
@@ -780,6 +789,12 @@ public final class InfoPopupHost {
   ) {
     self.onClose = onClose
     self.dimsBackground = dimsBackground
+    panel = view
+  }
+
+  /// The shown panel, redrawn from newer content; its close and dimming stay as they are.
+  fileprivate func update(_ view: AnyView) {
+    guard panel != nil else { return }
     panel = view
   }
 

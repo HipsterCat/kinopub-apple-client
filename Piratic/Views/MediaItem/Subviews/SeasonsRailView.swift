@@ -739,7 +739,8 @@ struct SeasonsRailView: View {
       }
       .infoPopup(Text(episodeInfoTitle),
                  subtitle: episodeInfoSubtitleText,
-                 isPresented: $showsEpisodeInfo) {
+                 isPresented: $showsEpisodeInfo,
+                 refreshKey: episodeInfoContent) {
         episodeInfoPopupBody
       }
 #if DEBUG
@@ -2755,7 +2756,10 @@ private struct EpisodeFramesRow: View {
             .foregroundStyle(.secondary)
         }
       )
-#if os(macOS)
+#if os(iOS)
+      .presentationDetents([.large])
+      .presentationSizing(.page)
+#elseif os(macOS)
       .frame(minWidth: InfoPopupMetrics.maxWidth, minHeight: InfoPopupMetrics.maxWidth * 9 / 16)
       .overlay(alignment: .topLeading) {
         Button("Close") { opened = nil }
