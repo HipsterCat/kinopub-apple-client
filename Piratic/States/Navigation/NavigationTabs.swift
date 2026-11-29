@@ -31,6 +31,13 @@ enum NavigationTabs: Hashable {
   /// A bookmark folder pinned as its own sidebar tab (macOS).
   case bookmark(Int)
   case settings
+
+  /// The page whose stack this place shows: a narrowed row is its page's stack. Without
+  /// it «Недосмотрено › Фильмы» drew nothing on the Mac (`navigationStackActive`).
+  var stackTab: NavigationTabs {
+    if case .continueWatchingKind = self { return .continueWatching }
+    return self
+  }
 }
 
 /// All / Series / Movies — one filter for any list that mixes both. The page shows it as

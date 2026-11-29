@@ -339,7 +339,7 @@ final class NavigationState {
     if let keyPath = Self.routes(for: tab), !self[keyPath: keyPath].isEmpty {
       popToRoot(for: tab)
     } else {
-      scrollToTopRequests[tab, default: 0] += 1
+      scrollToTopRequests[tab.stackTab, default: 0] += 1
     }
   }
 
@@ -386,7 +386,7 @@ extension View {
   @ViewBuilder
   func navigationStackActive(for tab: NavigationTabs, selected: NavigationTabs) -> some View {
 #if os(macOS)
-    if selected == tab {
+    if selected.stackTab == tab.stackTab {
       self
     }
 #else
