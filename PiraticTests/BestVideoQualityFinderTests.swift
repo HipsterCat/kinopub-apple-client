@@ -104,4 +104,44 @@ final class BestVideoQualityFinderTests: XCTestCase {
     FileInfo(codec: "h264", w: h * 16 / 9, h: h, quality: quality, qualityID: h,
              url: URLInfo(http: http, hls: hls, hls4: hls4, hls2: hls2))
   }
+
+  // MARK: MP4 dub titles (ProgressiveAudioNaming)
+
+  func testMP4TitlesFollowTheAPIRowsByIndex() {
+    let rows = [
+      audio(lang: "rus", type: "Многоголосый", author: "LE-Production", index: 2),
+      audio(lang: "rus", type: "Многоголосый", author: "Greb&Creative", index: 1),
+      audio(lang: "eng", type: nil, author: nil, index: 3),
+    ]
+    let titles = ProgressiveAudioNaming.titles(trackLanguages: ["rus", "rus", "eng"], tracks: rows)
+    XCTAssertEqual(titles?.count, 3)
+    XCTAssertEqual(titles?[0], AudioTracks.kindAndStudioLabel(rows[1]))
+    XCTAssertEqual(titles?[1], AudioTracks.kindAndStudioLabel(rows[0]))
+    XCTAssertTrue(titles?[0]?.contains("Greb&Creative") == true)
+    XCTAssertNil(titles?[2] ?? nil)
+  }
+
+  func testMP4TitlesLeaveTheAC3TwinToTheSystem() {
+    let rows = [
+      audio(lang: "rus", type: "Многоголосый", author: "Greb&Creative", index: 1),
+      audio(lang: "rus", type: "Многоголосый", author: "Greb&Creative", index: 2, codec: "ac3"),
+      audio(lang: "rus", type: "Многоголосый", author: "Greb&Creative", index: 3),
+    ]
+    let titles = ProgressiveAudioNaming.titles(trackLanguages: ["ru", "ru", "ru"], tracks: rows)
+    let base = AudioTracks.kindAndStudioLabel(rows[0])!
+    XCTAssertEqual(titles, [base, base, "\(base) ∙ 2"])
+  }
+
+  func testMP4TitlesRefuseAPairingThatDoesNotLineUp() {
+    let rows = [audio(lang: "rus", type: "Дубляж", author: "X", index: 1),
+                audio(lang: "eng", type: nil, author: nil, index: 2)]
+    XCTAssertNil(ProgressiveAudioNaming.titles(trackLanguages: ["rus"], tracks: rows))
+    XCTAssertNil(ProgressiveAudioNaming.titles(trackLanguages: ["eng", "rus"], tracks: rows))
+    XCTAssertNotNil(ProgressiveAudioNaming.titles(trackLanguages: ["und", ""], tracks: rows))
+  }
+
+  private func audio(lang: String, type: String?, author: String?, index: Int,
+                     codec: String = "aac") -> AudioTrackInfo {
+    AudioTrackInfo(lang: lang, typeTitle: type, authorTitle: author, codec: codec, index: index)
+  }
 }

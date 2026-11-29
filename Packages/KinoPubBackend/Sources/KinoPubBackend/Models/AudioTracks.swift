@@ -372,6 +372,14 @@ public enum AudioTracks {
   /// studio after a comma.
   public static func baseLabel(_ track: AudioTrackInfo) -> String {
     let language = LanguageNames.name(for: track.lang)
+    guard let rest = kindAndStudioLabel(track) else { return language }
+    return "\(language) ∙ \(rest)"
+  }
+
+  /// `baseLabel` without its language: "Multi-voice, LostFilm", or nil when the row
+  /// has neither a kind nor a studio. For a track whose name the system finishes with
+  /// the language itself — an MP4 track title (`ProgressiveAudioNaming`).
+  public static func kindAndStudioLabel(_ track: AudioTrackInfo) -> String? {
     let kind = localizedKindLabel(typeId: track.typeId,
                                   typeTitle: track.typeTitle,
                                   typeShortTitle: track.typeShortTitle)
@@ -379,13 +387,13 @@ public enum AudioTracks {
 
     switch (kind, author) {
     case let (kind?, author?):
-      return "\(language) ∙ \(kind), \(author)"
+      return "\(kind), \(author)"
     case let (kind?, nil):
-      return "\(language) ∙ \(kind)"
+      return kind
     case let (nil, author?):
-      return "\(language) ∙ \(author)"
+      return author
     case (nil, nil):
-      return language
+      return nil
     }
   }
 

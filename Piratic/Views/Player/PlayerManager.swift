@@ -165,7 +165,15 @@ class PlayerManager: ObservableObject {
   /// its header in ~1 MB range requests and the CDN answers each with a fresh 302. Measured
   /// on Sasha's Mac, 2026-11-29: 11–13 s to `readyToPlay` for 480p–1080p, every dub inside.
   /// With 8 s it never won and the viewer landed on `hls`, which has one dub.
-  private static let progressiveStartTimeout: TimeInterval = 20
+  /// Since the MP4 is opened as a reference movie that names its dubs
+  /// (`ProgressiveAudioNaming`), the header read happens while building it: 9–24 s.
+  private static let progressiveStartTimeout: TimeInterval = 30
+  /// The named reference movie of the MP4 link, kept so a reload of the same link does
+  /// not read the header again.
+  private var progressiveMovie: (url: URL, asset: AVAsset)?
+  /// Bumped by every prepare and teardown: a prepare that awaited the MP4 movie and finds
+  /// it changed is stale — the watchdog moved on, or the viewer left — and stops there.
+  private var prepareGeneration = 0
   /// Every link this item can be played from, in order (`BestVideoQualityFinder.deliveryChain`):
   /// built once per item on prepare and kept across reloads, so a reload replays the link
   /// that was playing. `nil` until the first prepare, and again after `retarget` / Try Again.
@@ -404,6 +412,8 @@ class PlayerManager: ObservableObject {
   func preparePlayback() async {
     guard !didPreparePlayback else { return }
     didPreparePlayback = true
+    prepareGeneration &+= 1
+    let generation = prepareGeneration
 
     // Armed before the links are asked for: a hung `media-links` call is a spinner too.
     // Re-armed for the link itself once it is known.
@@ -435,7 +445,9 @@ class PlayerManager: ObservableObject {
     )
     armPrepareWatchdog(hasBackup: sourceIndex + 1 < chainCount,
                        progressive: source.pathExtension.lowercased() == "mp4")
-    let item = AVPlayerItem(asset: playbackAsset(for: source))
+    let asset = await playbackAsset(for: source)
+    guard generation == prepareGeneration else { return }
+    let item = AVPlayerItem(asset: asset)
     // Cap adaptive HLS to the user's chosen quality. Harmless for local/trailer playback.
     if watchMode == .media, let maxResolution = StreamQuality.current.maxResolution {
       item.preferredMaximumResolution = maxResolution
@@ -508,7 +520,20 @@ class PlayerManager: ObservableObject {
   /// With `FeatureFlags.rewritesStreamTrackMenus` on, media masters route through
   /// `HLSMasterResourceLoader` so the Audio picker gets our dub names. Off — and always
   /// for trailers and downloaded files — the player gets the URL as it is.
-  private func playbackAsset(for source: URL) -> AVURLAsset {
+  private func playbackAsset(for source: URL) async -> AVAsset {
+    let scheme = source.scheme?.lowercased()
+    let isRemote = scheme == "http" || scheme == "https"
+    if watchMode == .media, isRemote, source.pathExtension.lowercased() == "mp4" {
+      if let progressiveMovie, progressiveMovie.url == source { return progressiveMovie.asset }
+      let started = Date()
+      guard let movie = await ProgressiveAudioNaming.namedMovie(for: source,
+                                                                tracks: playItem.audioTracks) else {
+        return AVURLAsset(url: source)
+      }
+      Logger.app.info("tracks · mp4 movie built in \(Int(Date().timeIntervalSince(started) * 1000))ms")
+      progressiveMovie = (source, movie)
+      return movie
+    }
     guard FeatureFlags.rewritesStreamTrackMenus,
           !bypassesMasterRewrite,
           watchMode == .media,
@@ -726,6 +751,7 @@ class PlayerManager: ObservableObject {
     bypassesMasterRewrite = false
     sourceChain = nil
     sourceIndex = 0
+    progressiveMovie = nil
     lastSilentRecovery = nil
     recoveryResumeTime = nil
     didPreparePlayback = false
@@ -742,6 +768,7 @@ class PlayerManager: ObservableObject {
   /// Saves the watch mark and tears observers down. Pass `clearItem: true` when leaving
   /// the player for good; `false` when the next item will replace the current one in place.
   private func finalizeCurrentPlayback(clearItem: Bool) {
+    prepareGeneration &+= 1
     let stoppedAt = player.currentTime().seconds
     if stoppedAt.isFinite, stoppedAt > 0 {
       lastServerMarkPosition = 0

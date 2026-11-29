@@ -412,3 +412,109 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
     return Data(HLSAudioLabeler.rewrite(text, baseURL: remote, tracks: tracks).utf8)
   }
 }
+
+// MARK: - Progressive MP4
+
+/// Names the dubs of kino.pub's progressive MP4 (`files[].url.http`, the delivery fallback
+/// when the manifest host is blocked) in the system Audio menu. The MP4 carries every dub,
+/// but its tracks have only a language and an ISO `udta/name` AVFoundation ignores, so the
+/// menu read "Русский, Русский, Русский".
+///
+/// How, measured on macOS 27.3 against a real 1080p file (2026-11-29):
+/// - `AVMutableMovie(url:)` never loads an http URL, and an `AVMutableComposition` has no
+///   `.audible` group at all. What works is an empty `AVMutableMovie` filled with
+///   `insertTimeRange(copySampleData: false)` from the remote `AVURLAsset`: a reference
+///   movie whose samples still stream from the CDN. Building it reads the MP4's header —
+///   9–24 s, about what the plain asset takes to `readyToPlay` — and the item made from it
+///   is ready in under half a second.
+/// - The name goes in as `quickTimeUserDataTrackName` (udta `tnam`); a common title alone
+///   is dropped. Its locale must be the interface language, or the system ignores it.
+/// - The system always finishes the name with the language («… — русский», plus
+///   "Dolby Digital" for AC-3), so the title is `AudioTracks.kindAndStudioLabel`, not
+///   `baseLabel`.
+enum ProgressiveAudioNaming {
+
+  /// One title per MP4 audio track, in track order, nil for a track left as it is. The
+  /// tracks are the API's `audios[]` rows in `index` order — kino.pub muxes them that way;
+  /// a count or a language that does not line up means the pairing is not trusted at all.
+  static func titles(trackLanguages: [String], tracks: [AudioTrackInfo]) -> [String?]? {
+    let rows = tracks.sorted { $0.index < $1.index }
+    guard !rows.isEmpty, rows.count == trackLanguages.count else { return nil }
+    for (language, row) in zip(trackLanguages, rows) where !sameLanguage(language, row.lang) {
+      return nil
+    }
+    // Two rows of one studio differ only by codec, and the system already adds
+    // "Dolby Digital" to the AC-3 one; any other repeat gets a number.
+    let keys = rows.map { row in
+      AudioTracks.kindAndStudioLabel(row).map { "\($0)|\(isAC3(row.codec))" }
+    }
+    var totals: [String: Int] = [:]
+    for key in keys.compactMap({ $0 }) { totals[key, default: 0] += 1 }
+    var seen: [String: Int] = [:]
+    return zip(rows, keys).map { row, key in
+      guard let key, let title = AudioTracks.kindAndStudioLabel(row) else { return nil }
+      guard totals[key, default: 0] > 1 else { return title }
+      let n = seen[key, default: 0] + 1
+      seen[key] = n
+      return n == 1 ? title : "\(title) ∙ \(n)"
+    }
+  }
+
+  /// "rus" and "ru" are one language; an untagged side matches anything.
+  static func sameLanguage(_ a: String, _ b: String) -> Bool {
+    func code(_ tag: String) -> String? {
+      let tag = tag.trimmingCharacters(in: .whitespaces).lowercased()
+      guard !tag.isEmpty, tag != "und" else { return nil }
+      return Locale.Language(identifier: tag).languageCode?.identifier(.alpha2) ?? tag
+    }
+    guard let left = code(a), let right = code(b) else { return true }
+    return left == right
+  }
+
+  private static func isAC3(_ codec: String) -> Bool {
+    let codec = codec.lowercased()
+    return codec.contains("ac3") || codec.contains("ac-3")
+  }
+
+  /// The reference movie for `url` with its audio tracks titled from `tracks`, or nil when
+  /// it could not be built — the caller plays the plain asset then. Runs off the main
+  /// actor: the insert blocks while the header is read.
+  static func namedMovie(for url: URL, tracks: [AudioTrackInfo],
+                         locale: Locale = .current) async -> AVAsset? {
+    let built = await Task.detached(priority: .userInitiated) { () -> UncheckedAsset? in
+      do {
+        let source = AVURLAsset(url: url)
+        let duration = try await source.load(.duration)
+        let movie = try AVMutableMovie(settingsFrom: nil, options: nil)
+        try movie.insertTimeRange(CMTimeRange(start: .zero, duration: duration),
+                                  of: source, at: .zero, copySampleData: false)
+        let audio = movie.tracks(withMediaType: .audio).sorted { $0.trackID < $1.trackID }
+        let titles = Self.titles(trackLanguages: audio.map { $0.languageCode ?? "" },
+                                 tracks: tracks)
+        if let titles {
+          for (track, title) in zip(audio, titles) {
+            guard let title else { continue }
+            let item = AVMutableMetadataItem()
+            item.identifier = .quickTimeUserDataTrackName
+            item.value = title as NSString
+            item.locale = locale
+            track.metadata = [item]
+          }
+        }
+        Logger.app.info(
+          "tracks · mp4 reference movie: \(audio.count) audio, named=\(titles != nil, privacy: .public)"
+        )
+        return UncheckedAsset(asset: movie)
+      } catch {
+        Logger.app.error("tracks · mp4 reference movie failed: \(error.localizedDescription, privacy: .public)")
+        return nil
+      }
+    }.value
+    return built?.asset
+  }
+
+  /// An asset built on one task and handed to the main actor, never touched by both.
+  private struct UncheckedAsset: @unchecked Sendable {
+    let asset: AVAsset
+  }
+}
