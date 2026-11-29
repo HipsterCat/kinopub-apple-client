@@ -53,6 +53,9 @@ const SCHEMA = [
     checked_at TEXT,
     seen_at TEXT
   )`,
+  // c2_card has no index on tvoe_id: every join from TVOE scanned 54k rows and D1 reset
+  // ("exceeded its CPU time limit", first cron run 2026-11-29).
+  "CREATE INDEX IF NOT EXISTS c2_card_tvoe ON c2_card(tvoe_id)",
 ];
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

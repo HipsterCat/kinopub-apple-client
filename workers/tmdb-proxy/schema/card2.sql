@@ -217,3 +217,5 @@ CREATE TABLE IF NOT EXISTS tvoe_slug (
   checked_at TEXT,
   seen_at TEXT
 );
+
+CREATE INDEX IF NOT EXISTS c2_card_tvoe ON c2_card(tvoe_id);
