@@ -47,27 +47,36 @@ struct MediaItemRatingsAndReviewsPage: View {
 
   private var tabbedBody: some View {
     let summaries = summaries
+    // A side with nothing to show has no tab; with one side left there is nothing to switch
+    // between, so no switch (Sasha, 2026-11-29).
+    let hasCritics = summaries.critics != nil || scores.contains { RatingSources.isCritic($0.logo) }
+    let hasViewers = summaries.viewers != nil || !reviews.isEmpty
+      || scores.contains { !RatingSources.isCritic($0.logo) }
+    let both = hasCritics && hasViewers
+    let shown: RatingsTab = both ? tab : (hasCritics ? .critics : .viewers)
     return ScrollView {
       VStack(alignment: .leading, spacing: BlockMetrics.spacing) {
-        Picker(selection: $tab.animation(.snappy)) {
-          ForEach(RatingsTab.allCases) { tab in
-            Text(verbatim: tab.title).tag(tab)
+        if both {
+          Picker(selection: $tab.animation(.snappy)) {
+            ForEach(RatingsTab.allCases) { tab in
+              Text(verbatim: tab.title).tag(tab)
+            }
+          } label: {
+            EmptyView()
           }
-        } label: {
-          EmptyView()
+          .pickerStyle(.segmented)
+          .labelsHidden()
+          .frame(maxWidth: 420)
+          .frame(maxWidth: .infinity)
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .frame(maxWidth: 420)
-        .frame(maxWidth: .infinity)
 
         // One block per side; a tab shows its own, All shows both. Switch cases come and go
         // with the tab, crossfading and sliding a little, so the change reads as a filter.
-        if tab != .critics {
+        if shown != .critics {
           viewersBlock(summaries.viewers)
             .transition(.opacity.combined(with: .move(edge: .leading)))
         }
-        if tab != .viewers {
+        if shown != .viewers {
           criticsBlock(summaries.critics)
             .transition(.opacity.combined(with: .move(edge: .trailing)))
         }
