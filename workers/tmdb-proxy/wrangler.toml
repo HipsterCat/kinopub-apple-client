@@ -29,8 +29,9 @@ head_sampling_rate = 1
 
 # Kinopoisk details into D1 (src/kinopoisk.js): 8 titles a run, until both keys are spent.
 # Same cron: kino.pub catalogue poll (src/kinopub.js), a page or two most runs.
+# Must ids and scores for our cards (src/mustcatalog.js MUST_CRON): every 5 minutes off the quarters.
 [triggers]
-crons = ["*/15 * * * *"]
+crons = ["*/15 * * * *", "2-57/5 * * * *"]
 
 [vars]
 # TMDB /3/ forwarder only (see src/index.js proxyAPI). /v1/title and /img

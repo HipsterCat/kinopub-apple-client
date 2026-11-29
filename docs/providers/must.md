@@ -38,6 +38,16 @@ No TMDB / IMDb / Kinopoisk ids anywhere in the answers. The worker matches by se
 given names, then type, year (±1), exact name (en or ru) and film runtime (±5 min). Must keeps
 a film and a series of the same show apart («Слово пацана» exists as both).
 
+## In D1 (cron)
+
+`src/mustcatalog.js`, own trigger `2-57/5 * * * *` (Workers Free: 50 subrequests a run, the
+quarter-hour cron already uses its own). Each run ≤ 44 Must calls, ~8 cards: search on the Russian
+name (then the original), batch, pick with a name match required, then the title and its rate count.
+Tables `must_fetch` (queue: kinopub_id → must_id, found / missing / error, next_at) and `must_title`
+(score, rates, IMDb/RT relayed, counters); `title_key` / `title_score` source `must`. Found titles
+are read again after 30 days, misses after 60. A 403/429 pauses the crawl for an hour.
+`/v1/must?kinopub=` or `imdb=` answers from D1 before any live search.
+
 ## Worth it for us
 
 - Must score with the number of rates, IMDb, RT (relayed). `rate.mustapp` is null on many titles that have rates (Anora: 10 498 rates, no score).

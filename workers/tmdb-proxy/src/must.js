@@ -14,7 +14,7 @@
  * runtime.
  *
  * GET /v1/must?tmdb=movie/27205&imdb=tt1375666&title=Inception&title_ru=Начало&year=2010[&runtime=148][&fresh=1]
- * GET /v1/must/{id}
+ * GET /v1/must/{id}   (`kinopub=` or `imdb=` first look up the cron's match in D1, src/mustcatalog.js)
  *   `{ id, url, type, title, titleOriginal, year, rating: { must, votes, imdb, rottenTomatoes },
  *      watchCount, wantCount, reviewsCount, reviews: [{ rate, body, date, season, likes,   (Russian first)
  *      user: { uri, name } }], streamings: [{ name, type, subscription, price, url }] }`
@@ -34,13 +34,15 @@
  * Russian titles and overviews).
  */
 
+import { storedMustId } from "./mustcatalog.js";
+
 export const MUST_API = "https://mustapp.com/api";
 const CLIENT_VERSION = "frontend_site/2.24.3-395.395";
 const TIMEOUT_MS = 8000;
 const MATCH_TTL = 60 * 60 * 24 * 30;
 const MISS_TTL = 60 * 60 * 24 * 3;
 const TITLE_TTL = 60 * 60 * 24;
-const SEARCH_HITS = 6;
+export const SEARCH_HITS = 6;
 const REVIEWS = 20;
 const HINT = "/v1/must?tmdb=movie/27205&imdb=tt…&title=…&title_ru=…&year=…&runtime=… | /v1/must/{id}";
 
@@ -55,21 +57,28 @@ export async function handleMust(url, env, ctx) {
   } else if (url.pathname === "/v1/must" || url.pathname === "/v1/must/") {
     const tmdb = /^(movie|tv)\/\d+$/.test(params.get("tmdb") || "") ? params.get("tmdb") : null;
     const imdb = /^tt\d{5,10}$/.test(params.get("imdb") || "") ? params.get("imdb") : null;
+    const kinopub = /^\d{1,9}$/.test(params.get("kinopub") || "") ? params.get("kinopub") : null;
     const wanted = {
       type: tmdb ? (tmdb.startsWith("tv/") ? "show" : "movie") : (params.get("type") === "show" ? "show" : params.get("type") === "movie" ? "movie" : null),
       titles: [params.get("title"), params.get("title_ru"), params.get("title_original")].map((t) => (t || "").trim().slice(0, 120)).filter(Boolean),
       year: Number(params.get("year")) || null,
       runtime: Number(params.get("runtime")) || null,
     };
-    if (!wanted.titles.length) return json({ error: "bad_request", hint: HINT }, 400);
-    const key = `must:match:${imdb || tmdb || `${wanted.type || "any"}:${normalize(wanted.titles[0])}:${wanted.year || ""}`}`;
-    try {
-      const match = await cached(store, key, (body) => (body?.id ? MATCH_TTL : MISS_TTL), () => findProduct(env, wanted));
-      id = match?.id || null;
-    } catch (error) {
-      return json({ error: "upstream_failed", message: error?.message || String(error) }, 502);
+    // The cron's match first (src/mustcatalog.js): no search when the card was crawled.
+    const stored = fresh ? null : await storedMustId(env?.CATALOG, { kinopub, imdb });
+    if (stored?.missing) return json({ error: "not_found", stored: true }, 404);
+    id = stored?.id || null;
+    if (!id) {
+      if (!wanted.titles.length) return json({ error: "bad_request", hint: HINT }, 400);
+      const key = `must:match:${imdb || tmdb || `${wanted.type || "any"}:${normalize(wanted.titles[0])}:${wanted.year || ""}`}`;
+      try {
+        const match = await cached(store, key, (body) => (body?.id ? MATCH_TTL : MISS_TTL), () => findProduct(env, wanted));
+        id = match?.id || null;
+      } catch (error) {
+        return json({ error: "upstream_failed", message: error?.message || String(error) }, 502);
+      }
+      if (!id) return json({ error: "not_found" }, 404);
     }
-    if (!id) return json({ error: "not_found" }, 404);
   } else {
     return json({ error: "bad_request", hint: HINT }, 400);
   }
@@ -107,12 +116,13 @@ export function pickProduct(products, wanted, order = []) {
     const year = Number(String(product.release_date || "").slice(0, 4)) || null;
     if (wanted.year && year && Math.abs(year - wanted.year) > 1) continue;
     let score = 0;
-    if (names.has(normalize(product.title)) || names.has(normalize(product.title_ru))) score += 3;
+    const named = names.has(normalize(product.title)) || names.has(normalize(product.title_ru));
+    if (named) score += 3;
     if (wanted.year && year === wanted.year) score += 2;
     else if (wanted.year && year) score += 1;
     if (wanted.runtime && product.type === "movie" && product.runtime
         && Math.abs(product.runtime / 60 - wanted.runtime) <= 5) score += 1;
-    if (score < 3) continue;
+    if (score < 3 || (wanted.requireName && !named)) continue;
     const rank = order.indexOf(product.id);
     if (!best || score > best.score || (score === best.score && rank < best.rank)) best = { id: product.id, score, rank };
   }
@@ -194,7 +204,7 @@ export function normalize(text) {
   return String(text || "").toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
-async function must(env, path, { method = "GET", body = null, language = "en" } = {}) {
+export async function must(env, path, { method = "GET", body = null, language = "en" } = {}) {
   const headers = {
     Accept: "*/*",
     "Accept-Language": language,

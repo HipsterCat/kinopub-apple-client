@@ -21,6 +21,7 @@ import { serveUpload } from "./uploads.js";
 import { handleImage, handleTitle, handleTitleV2 } from "./title.js";
 import { handleTVmaze } from "./tvmaze.js";
 import { handleMust } from "./must.js";
+import { MUST_CRON, runMustCatalog } from "./mustcatalog.js";
 import { handleTitles } from "./titles.js";
 
 const TMDB_API = "https://api.themoviedb.org";
@@ -30,6 +31,15 @@ const TMDB_FILES = "https://files.tmdb.org";
 export default {
   // wrangler.toml [triggers]: Kinopoisk details into D1, a few titles a run.
   async scheduled(event, env, ctx) {
+    // Must ids and scores (src/mustcatalog.js) on a trigger of its own: its own 50 subrequests.
+    if (event.cron === MUST_CRON) {
+      ctx.waitUntil(runMustCatalog(env, event.scheduledTime).then((report) => {
+        console.log(JSON.stringify({ must_catalog: report }));
+      }).catch((error) => {
+        console.log(JSON.stringify({ must_catalog: "failed", message: error?.message || String(error) }));
+      }));
+      return;
+    }
     ctx.waitUntil(scheduledRun(env, event.scheduledTime).then((report) => {
       console.log(JSON.stringify({ kinopoisk_run: report }));
     }).catch((error) => {
