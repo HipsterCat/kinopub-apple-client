@@ -24,6 +24,7 @@
  * reaches any of them). Answer: `{ country, offers: [{ provider: {id, name, logo}, kinds,
  * countries, price, url, tvos }], sources }`, best first: subscription, free, ads, rent, buy.
  */
+import { ownLogo } from "./watchlogos.js";
 import { handlePoiskkino } from "./poiskkino.js";
 
 const JW = "https://apis.justwatch.com/graphql";
@@ -95,6 +96,7 @@ export async function handleWatch(url, env, ctx) {
   const catalog = (poiskkino?.length || own.length)
     ? await providerCatalog(store, "RU").catch(() => null) : null;
   const offers = mergeOffers({ country, regions, jw, poiskkino, own, near, catalog });
+  for (const o of offers) o.provider.logo = withOwnLogo(o.provider, url.origin);
   return json({ country, offers, sources }, 200);
 }
 
@@ -226,7 +228,14 @@ export async function handleWatchProviders(url, env, ctx) {
   const store = { env, ctx, fresh: url.searchParams.get("fresh") === "1" };
   const codes = country === "ALL" ? [...new Set([near, ...ALL_COUNTRIES].filter(Boolean))] : [country];
   const lists = await Promise.all(codes.map((code) => providerCatalog(store, code).catch(() => null)));
-  return json({ country, providers: providerList(lists, country === "ALL" || country === "RU") }, 200);
+  const providers = providerList(lists, country === "ALL" || country === "RU")
+    .map((p) => ({ ...p, logo: withOwnLogo(p, url.origin) }));
+  return json({ country, providers }, 200);
+}
+
+/** The worker's own logo where it has one (Wink), else the service's known logo. */
+export function withOwnLogo(provider, origin) {
+  return ownLogo(serviceKey(provider.name), origin) || provider.logo || null;
 }
 
 /** Lists in their countries' order, each service once at its best place; Russia's added. Exported for tests. */
