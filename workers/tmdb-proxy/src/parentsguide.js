@@ -15,6 +15,10 @@
  *   …title.certificates.edges[].node = { rating "16", country { id "RU" } }
  *   …title.certificate = { rating "R", ratingReason "Rated R for…" }
  *
+ * Asked first through IMDb's GraphQL (`caching.graphql.imdb.com`, the API the page itself
+ * is rendered from): Cloudflare's addresses get IMDb's bot wall on the HTML page (502
+ * "no page data" from the live worker, 2026-11-29). The page stays as the fallback.
+ *
  * Kept 30 days; misses 7 days; a failing page serves the last copy.
  */
 
@@ -43,6 +47,17 @@ export async function handleParentsGuide(url, env, ctx) {
   if (!fresh && stored && Date.now() - stored.fetchedAt < (stored.body?.categories?.length ? TTL : MISS_TTL) * 1000) {
     return json(stored.body, 200);
   }
+  let body = null;
+  try {
+    const title = await graphQLTitle(imdb);
+    if (title) body = fromTitle(imdb, title);
+  } catch {
+    // The page below.
+  }
+  if (body) {
+    await keep(env, ctx, key, { fetchedAt: Date.now(), body });
+    return json(body, 200);
+  }
   let html;
   try {
     const response = await fetch(`https://www.imdb.com/title/${imdb}/parentalguide/`, {
@@ -56,12 +71,42 @@ export async function handleParentsGuide(url, env, ctx) {
     if (stored?.body) return json({ ...stored.body, stale: true }, 200);
     return json({ error: "upstream", message: String(error?.message || error) }, 502);
   }
-  const body = fromPage(imdb, html);
+  body = fromPage(imdb, html);
   if (!body && stored?.body) return json({ ...stored.body, stale: true }, 200);
   // A page without the JSON (a bot wall) is not a miss: do not keep it.
   if (!body) return json({ error: "upstream", message: "no page data" }, 502);
   await keep(env, ctx, key, { fetchedAt: Date.now(), body });
   return json(body, 200);
+}
+
+const GRAPHQL = "https://caching.graphql.imdb.com/";
+const QUERY = `query ParentsGuide($id: ID!) {
+  title(id: $id) {
+    certificate { rating ratingReason ratingsBody { id } }
+    certificates(first: 250) { edges { node { rating country { id } } } }
+    parentsGuide { categories { category { id } severity { id votedFor } severityBreakdown { voteType votedFor } } }
+  }
+}`;
+
+/** The title through IMDb's GraphQL; null when IMDb does not know it. */
+export async function graphQLTitle(imdb) {
+  const response = await fetch(GRAPHQL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "User-Agent": UA,
+      "x-imdb-client-name": "imdb-web-next-localized",
+      "x-imdb-user-country": "US",
+      "x-imdb-user-language": "en-US",
+    },
+    body: JSON.stringify({ query: QUERY, variables: { id: imdb } }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const data = await response.json();
+  if (!data?.data && data?.errors?.length) throw new Error(data.errors[0]?.message || "graphql error");
+  return data?.data?.title ?? null;
 }
 
 /** The page's HTML → our answer; null when the page carries no data at all. */
