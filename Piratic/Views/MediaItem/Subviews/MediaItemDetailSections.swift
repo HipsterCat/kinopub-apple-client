@@ -5972,9 +5972,8 @@ struct WatchProviderLogo: View {
     CachedRemoteImage(url: provider.logo, size: CGSize(width: size, height: size), contentMode: .fit,
                       placeholder: { initial }, failure: { initial })
       .frame(width: size, height: size)
-      // Some services' logos are white on a clear ground (Иви from Kinopoisk); on a light card
-      // they vanish. Service logos are app-icon marks, so a dark tile suits every one of them.
-      .background(Color(white: 0.12))
+      // No tile behind the logo: every service has its own app-icon mark now (Sasha, 2026-11-29:
+      // «фон убери под иконками»), and a dark plate showed round their edges.
       .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
       .accessibilityHidden(true)
   }
