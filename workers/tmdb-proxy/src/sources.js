@@ -7,6 +7,8 @@
  *   upload, admin    Pictures an admin uploaded (`/img/upload/…`) or pinned by link.
  *   fanart           fanart.tv v3. Needs a personal API key.
  *   tvdb             TheTVDB v4. Needs a project API key.
+ *   tvmaze           TVmaze's show images (poster, background, typography) in their
+ *                    original_untouched files, by IMDb or TVDB id. Series only, no key.
  *   wikidata         The logo statement (P154) of the title's Wikidata item. No key.
  *   tpdb             ThePosterDB posters. No API and no key: the search page lists
  *                    title pages (/posters/{mediaId}), a title page names its TMDB id
@@ -31,6 +33,7 @@ const TVDB_API = "https://api4.thetvdb.com/v4";
 const WIKIDATA_ENTITY = "https://www.wikidata.org/wiki/Special:EntityData";
 const COMMONS_FILE = "https://commons.wikimedia.org/wiki/Special:FilePath";
 const TPDB = "https://theposterdb.com";
+const TVMAZE_API = "https://api.tvmaze.com";
 const MUSICBRAINZ = "https://musicbrainz.org/ws/2";
 // A concert with no fanart.tv artist is asked again after a week, not on every open.
 export const MUSIC_RECHECK_MS = 7 * 24 * 3600 * 1000;
@@ -40,7 +43,7 @@ const TPDB_PAGES = 3;
 const USER_AGENT = "PiraticImageWorker/1.0 (+https://github.com/HipsterCat/kinopub-apple-client)";
 
 /** Display order of the source chips after TMDB. */
-export const SOURCE_ORDER = ["tmdb", "fanart", "tvdb", "tpdb", "tvoe", "kinopoisk", "wikidata", "upload", "admin"];
+export const SOURCE_ORDER = ["tmdb", "fanart", "tvdb", "tvmaze", "tpdb", "tvoe", "kinopoisk", "wikidata", "upload", "admin"];
 
 export async function sourceKeys(env) {
   let saved = {};
@@ -94,6 +97,7 @@ export async function extraImageFiles(env, id, stored, kind, options = {}) {
     stored: () => storedFiles(env, id, stored, kind),
     fanart: () => fanartFiles(context),
     tvdb: () => tvdbFiles(context),
+    tvmaze: () => tvmazeFiles(context),
     wikidata: () => wikidataFiles(context),
     tpdb: () => tpdbFiles(context),
   };
@@ -386,6 +390,48 @@ async function tvdbFiles({ env, keys, fetch: fetchImpl, isShow, tvdb, imdb, kind
     files.push(file({
       url: art.image, preview: art.thumbnail || art.image, lang, source: "tvdb",
       width: art.width, height: art.height, votes: Number(art.score) || 0,
+    }));
+  }
+  return { status: "ok", files: sortByVotes(files) };
+}
+
+/** TVmaze image type per picker kind. Banners (758×140) fit none of them. */
+const TVMAZE_TYPES = { poster: ["poster"], backdrop: ["background"], logo: ["typography"] };
+const TVMAZE_LANGUAGES = {
+  English: "en", Russian: "ru", Japanese: "ja", Korean: "ko", French: "fr", German: "de",
+  Spanish: "es", Italian: "it", Chinese: "zh", Swedish: "sv", Danish: "da", Norwegian: "no",
+};
+
+async function tvmazeFiles({ fetch: fetchImpl, isShow, tvdb, imdb, kind }) {
+  if (!isShow) return { status: "ok", files: [] };
+  const types = new Set(TVMAZE_TYPES[kind] || []);
+  if (!types.size) return { status: "ok", files: [] };
+  const lookup = imdb ? `imdb=${encodeURIComponent(imdb)}` : (tvdb ? `thetvdb=${encodeURIComponent(tvdb)}` : null);
+  if (!lookup) return { status: "no_id" };
+  const headers = { headers: { Accept: "application/json", "User-Agent": USER_AGENT } };
+  const found = await fetchImpl(`${TVMAZE_API}/lookup/shows?${lookup}`, headers);
+  if (found.status === 404) return { status: "ok", files: [] };
+  if (!found.ok) return { status: "failed" };
+  const show = await found.json();
+  if (!show?.id) return { status: "ok", files: [] };
+  const response = await fetchImpl(`${TVMAZE_API}/shows/${show.id}/images`, headers);
+  if (!response.ok) return { status: "failed" };
+  const images = await response.json();
+  // Posters and typography carry the title in the show's own language; backgrounds none.
+  const showLang = TVMAZE_LANGUAGES[show.language] || null;
+  const files = [];
+  for (const image of Array.isArray(images) ? images : []) {
+    if (!types.has(image?.type)) continue;
+    const original = image.resolutions?.original;
+    if (!original?.url) continue;
+    files.push(file({
+      url: original.url,
+      preview: image.resolutions?.medium?.url || original.url,
+      lang: image.type === "background" ? null : showLang,
+      source: "tvmaze",
+      width: original.width, height: original.height,
+      // TVmaze marks one image per type as the show's main one; nothing else ranks them.
+      votes: image.main ? 1 : 0,
     }));
   }
   return { status: "ok", files: sortByVotes(files) };

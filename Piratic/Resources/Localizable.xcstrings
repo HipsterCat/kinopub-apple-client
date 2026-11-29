@@ -6599,13 +6599,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MyShows.me is a series tracker popular in Russia. For series, the app reads its public API: the MyShows score, how many people are watching, and fresh IMDb numbers. MyShows has no films. Nothing to connect."
+            "value" : "MyShows.me is a series tracker popular in Russia. For series, the app reads its public API: the MyShows score, how many people are watching, and fresh IMDb numbers; for films the score and comments, for episodes their own score and comments. Nothing to connect."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MyShows.me — трекер сериалов, популярный в России. Для сериалов приложение читает его открытый API: оценку MyShows, сколько людей смотрят и свежие цифры IMDb. Фильмов в MyShows нет. Подключать ничего не нужно."
+            "value" : "MyShows.me — трекер сериалов, популярный в России. Для сериалов приложение читает его открытый API: оценку MyShows, сколько людей смотрят и свежие цифры IMDb; для фильмов оценку и комментарии, для серий их собственную оценку и комментарии. Подключать ничего не нужно."
           }
         }
       }
@@ -6616,13 +6616,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shows the MyShows score and audience on series pages."
+            "value" : "Shows the MyShows score and audience on title pages, and episode scores and comments in episode info."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Показывает оценку MyShows и число зрителей на страницах сериалов."
+            "value" : "Показывает оценку MyShows и число зрителей на страницах тайтлов, а оценки и комментарии серий в информации о серии."
           }
         }
       }
@@ -6657,6 +6657,108 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "MyShows отвечает без аккаунта. Сериал находится по id Кинопоиска или IMDb, ответы хранятся на устройстве сутки."
+          }
+        }
+      }
+    },
+    "Integration_TVmaze_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TVmaze is an open TV guide. For series the app reads when each episode airs, to the minute in your time zone, through our worker. Where other sources have no episodes, TVmaze's names, descriptions and stills stand in for them. Its posters and backgrounds are among the pictures you can choose. Nothing to connect."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TVmaze — открытая телепрограмма. Для сериалов приложение через наш сервер узнаёт, когда выходит каждая серия, с точностью до минуты по вашему времени. Если у других источников нет серий, названия, описания и кадры берутся из TVmaze. Его постеры и фоны есть среди картинок на выбор. Подключать ничего не нужно."
+          }
+        }
+      }
+    },
+    "Integration_TVmaze_DataToggle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Air times"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Время выхода"
+          }
+        }
+      }
+    },
+    "Integration_TVmaze_DataFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows when episodes air, to the minute, on series pages."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывает на страницах сериалов, когда выходят серии, с точностью до минуты."
+          }
+        }
+      }
+    },
+    "Integration_TVmaze_Help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TVmaze answers without an account. Shows are found by their IMDb id; our worker keeps answers for up to six hours."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TVmaze отвечает без аккаунта. Сериал находится по id IMDb, наш сервер хранит ответы до шести часов."
+          }
+        }
+      }
+    },
+    "Integration_Provides_AirTimes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Episode air times"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Время выхода серий"
+          }
+        }
+      }
+    },
+    "Integration_Provides_EpisodeRatings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Episode ratings"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценки серий"
           }
         }
       }
@@ -11611,6 +11713,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ещё в жанре «%@»"
+          }
+        }
+      }
+    },
+    "MediaItem_MyShowsComments" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MyShows comments"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Комментарии MyShows"
           }
         }
       }

@@ -4,7 +4,7 @@
 //
 //  "Change Images": which logo, poster, cover and backdrop the worker serves for a
 //  title. Cover is a wide picture with lettering; backdrop stays textless. Files come
-//  from TMDB, fanart.tv, TheTVDB, ThePosterDB, tvoe, Kinopoisk, Wikidata and the admin's own
+//  from TMDB, fanart.tv, TheTVDB, TVmaze, ThePosterDB, tvoe, Kinopoisk, Wikidata and the admin's own
 //  uploads (workers/tmdb-proxy/src/sources.js); chips filter the grid by source, the
 //  way Silo's Edit Metadata › Images does.
 //  The sheet, grid and toolbar policy are AniShelf's poster picker
@@ -1174,6 +1174,7 @@ enum TitleImageSource {
     switch source {
     case "tmdb": "TMDB"
     case "fanart": "fanart.tv"
+    case "tvmaze": "TVmaze"
     case "tvdb": "TheTVDB"
     case "tvoe": "TVOE"
     case "kinopoisk": String(localized: "Kinopoisk")

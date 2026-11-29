@@ -86,6 +86,18 @@ struct MyShowsMetadataAccess: MyShowsAccessProviding {
   var isMyShowsEnabled: Bool { Self.isEnabled }
 }
 
+/// TVmaze's episode air times and names (`TVmazeSource`), while the viewer keeps it on in
+/// Settings › Integrations › TVmaze. On by default; keyless, through our worker.
+struct TVmazeMetadataAccess: TVmazeAccessProviding {
+  static let enabledDefaultsKey = "tvmazeMetadataEnabled"
+
+  static var isEnabled: Bool {
+    UserDefaults.standard.object(forKey: enabledDefaultsKey) as? Bool ?? true
+  }
+
+  var isTVmazeEnabled: Bool { Self.isEnabled }
+}
+
 /// Skip times in the player from SkipDB, TheIntroDB, IntroDB, AniSkip and Anime Skip, each
 /// while the viewer keeps it on in Settings › Integrations. On by default; all read without
 /// a key. Anime Skip's client id is public (sent from the device), kept in Info.plist like

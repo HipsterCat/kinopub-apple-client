@@ -5,25 +5,36 @@ public protocol MyShowsAccessProviding: Sendable {
   var isMyShowsEnabled: Bool { get }
 }
 
-/// MyShows.me, the Russian series tracker, through its public JSON-RPC API: its own
-/// score (0…5) with votes, how many people are watching the show, and fresher IMDb
-/// numbers. Series only, because MyShows has no films. No account needed.
+/// MyShows.me, the Russian series and film tracker, through its public JSON-RPC API: its
+/// own score (0…5) with votes, how many people are watching the show, fresher IMDb
+/// numbers, and per episode its own score and comments. No account needed.
 ///
-/// `shows.GetByExternalId` matches by Kinopoisk id, or by the IMDb id as a bare
-/// number (`903747`, not `tt0903747`). The full card comes back in one call and is
+/// Series: `shows.GetByExternalId` (v2) matches by Kinopoisk id, or by the IMDb id as a
+/// bare number (`903747`, not `tt0903747`). The full card comes back in one call and is
 /// kept for a day (Sasha, 2026-11-09).
+///
+/// Films live only in the v3 API the site itself uses (`movies.GetById`,
+/// `movies.Comments`), and it cannot look a film up by an outside id. So the film is
+/// searched by title (`movies.GetCatalog`), and a hit counts only when its own card
+/// names the same Kinopoisk or IMDb id (Sasha, 2026-11-29).
 public final class MyShowsSource: MetadataSource, Sendable {
   public let id: MetadataSourceID = .myShows
 
   public var isConfigured: Bool { access.isMyShowsEnabled }
 
   public static let rpcURL = URL(string: "https://api.myshows.me/v2/rpc/")!
+  /// The site's own API: films, and fuller episode cards.
+  public static let rpcV3URL = URL(string: "https://api.myshows.me/v3/rpc/")!
 
   private let access: MyShowsAccessProviding
   private let session: URLSession
   private let cache: MetadataCache
 
   private static let ttl: TimeInterval = 60 * 60 * 24
+  /// Episode scores and comments move faster than a show's card.
+  private static let episodeTTL: TimeInterval = 60 * 60 * 6
+  /// Comments shown with an episode or a film: the most liked first.
+  static let commentLimit = 10
 
   public init(access: MyShowsAccessProviding,
               session: URLSession = .shared,
@@ -37,7 +48,7 @@ public final class MyShowsSource: MetadataSource, Sendable {
     guard isConfigured else { throw MetadataError.notConfigured }
     var meta = TitleMetadata()
     meta.attribution.insert(.myShows)
-    guard identity.isSeries else { return meta }
+    guard identity.isSeries else { return await movieMetadata(for: identity, into: meta) }
 
     var lookups: [(source: String, id: Int)] = []
     if let kinopoisk = identity.kinopoisk, kinopoisk > 0 { lookups.append(("kinopoisk", kinopoisk)) }
@@ -80,6 +91,162 @@ public final class MyShowsSource: MetadataSource, Sendable {
     }
     if let page { meta.externalLinks = [ExternalLink(site: .myShows, url: page)] }
     if meta.kinopoiskID == nil, let id = show.kinopoiskId, id > 0 { meta.kinopoiskID = id }
+    meta.myShowsID = show.id
+    meta.myShowsIsMovie = false
+  }
+
+  // MARK: - Films
+
+  private func movieMetadata(for identity: MediaIdentity, into base: TitleMetadata) async -> TitleMetadata {
+    var meta = base
+    let kinopoisk = identity.kinopoisk.flatMap { $0 > 0 ? $0 : nil }
+    let imdb = identity.imdb?.lowercased()
+    guard kinopoisk != nil || imdb != nil else {
+      meta.debugLog.append(Self.movieDebug("(no ids)", false, "Skipped — the film has no Kinopoisk or IMDb id."))
+      return meta
+    }
+    var queries: [String] = []
+    for raw in [identity.originalTitle, identity.title] {
+      let query = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+      if !query.isEmpty, !queries.contains(query) { queries.append(query) }
+    }
+    var tried = Set<Int>()
+    for query in queries {
+      let key = "myshows/movies/search/\(query.lowercased())"
+      let entry = await cache.deduped(key: key, ttl: Self.ttl) { [session] in
+        await Self.call(session: session, url: Self.rpcV3URL, method: "movies.GetCatalog",
+                        params: ["search": ["query": query], "page": 0, "pageSize": 10])
+      }
+      guard let entry, !entry.isNegative,
+            let hits = try? JSONDecoder().decode([MyShowsCatalogHitDTO].self, from: entry.payload) else { continue }
+      // Only films of about the same year are opened: each one is a call.
+      let candidates = hits.map(\.movie)
+        .filter { identity.year <= 0 || abs(($0.year ?? 0) - identity.year) <= 1 }
+        .prefix(3)
+      for candidate in candidates where tried.insert(candidate.id).inserted {
+        guard let movie = await movie(id: candidate.id) else { continue }
+        let sameKinopoisk = kinopoisk != nil && movie.kinopoiskId == kinopoisk
+        let sameIMDb = imdb != nil && movie.imdbId?.lowercased() == imdb
+        guard sameKinopoisk || sameIMDb else { continue }
+        meta.debugLog.append(Self.movieDebug("movies.GetById \(movie.id)", true, "Matched «\(query)»."))
+        Self.apply(movie, to: &meta)
+        meta.reviews = await movieComments(id: movie.id)
+        return meta
+      }
+    }
+    meta.debugLog.append(Self.movieDebug("movies.GetCatalog", false, "No MyShows film names this Kinopoisk / IMDb id."))
+    return meta
+  }
+
+  private func movie(id: Int) async -> MyShowsMovieDTO? {
+    let entry = await cache.deduped(key: "myshows/movie/\(id)", ttl: Self.ttl) { [session] in
+      await Self.call(session: session, url: Self.rpcV3URL, method: "movies.GetById", params: ["movieId": id])
+    }
+    guard let entry, !entry.isNegative else { return nil }
+    return try? JSONDecoder().decode(MyShowsMovieDTO.self, from: entry.payload)
+  }
+
+  private func movieComments(id: Int) async -> [Review] {
+    let entry = await cache.deduped(key: "myshows/movie/\(id)/comments", ttl: Self.episodeTTL) { [session] in
+      await Self.call(session: session, url: Self.rpcV3URL, method: "movies.Comments", params: ["movieId": id])
+    }
+    guard let entry, !entry.isNegative,
+          let list = try? JSONDecoder().decode(MyShowsCommentsDTO.self, from: entry.payload) else { return [] }
+    return Self.reviews(list.comments)
+  }
+
+  static func apply(_ movie: MyShowsMovieDTO, to meta: inout TitleMetadata) {
+    let page = URL(string: "https://myshows.me/movie/\(movie.id)/")
+    if let rating = movie.rating, rating > 0, let votes = movie.voted, votes > 0 {
+      meta.externalRatings = [ExternalRating(kind: .myShows, value: rating, votes: votes, url: page)]
+    }
+    if let rating = movie.imdbRating, rating > 0, let votes = movie.imdbVoted, votes > 0 {
+      meta.relayedIMDbRating = rating
+      meta.relayedIMDbVotes = votes
+    }
+    if let page { meta.externalLinks = [ExternalLink(site: .myShows, url: page)] }
+    if meta.kinopoiskID == nil, let id = movie.kinopoiskId, id > 0 { meta.kinopoiskID = id }
+    meta.myShowsID = movie.id
+    meta.myShowsIsMovie = true
+  }
+
+  // MARK: - Episodes
+
+  /// MyShows' own score, its spread over 1…5, and the most liked comments for one
+  /// episode of the show `showID` (`TitleMetadata.myShowsID`). Season and episode are
+  /// numbered as on TVmaze, which MyShows follows (its episodes link there).
+  public func episodeInfo(showID: Int, season: Int, episode: Int) async -> MyShowsEpisodeInfo? {
+    guard isConfigured else { return nil }
+    let list = await cache.deduped(key: "myshows/show/\(showID)/episodes", ttl: Self.ttl) { [session] in
+      await Self.call(session: session, method: "shows.GetById", params: ["showId": showID, "withEpisodes": true])
+    }
+    guard let list, !list.isNegative,
+          let show = try? JSONDecoder().decode(MyShowsEpisodeListDTO.self, from: list.payload),
+          let id = show.episodes?.first(where: {
+            $0.seasonNumber == season && $0.episodeNumber == episode && $0.isSpecial != true
+          })?.id else { return nil }
+    async let cardEntry = cache.deduped(key: "myshows/episode/\(id)", ttl: Self.episodeTTL) { [session] in
+      await Self.call(session: session, method: "shows.Episode", params: ["id": id])
+    }
+    async let commentsEntry = cache.deduped(key: "myshows/episode/\(id)/comments", ttl: Self.episodeTTL) { [session] in
+      await Self.call(session: session, method: "shows.EpisodeComments", params: ["episodeId": id])
+    }
+    let (card, comments) = await (cardEntry, commentsEntry)
+    let dto = card.flatMap { $0.isNegative ? nil : try? JSONDecoder().decode(MyShowsEpisodeDTO.self, from: $0.payload) }
+    let thread = comments.flatMap {
+      $0.isNegative ? nil : try? JSONDecoder().decode(MyShowsCommentsDTO.self, from: $0.payload)
+    }
+    let info = MyShowsEpisodeInfo(
+      id: id,
+      rating: dto?.rating?.rating.flatMap { $0 > 0 ? $0 : nil },
+      votes: dto?.rating?.votes.flatMap { $0 > 0 ? $0 : nil },
+      distribution: dto?.rating.map { [$0.r1, $0.r2, $0.r3, $0.r4, $0.r5].map { $0 ?? 0 } } ?? [],
+      commentsCount: thread?.count ?? dto?.commentsCount ?? 0,
+      comments: Self.reviews(thread?.comments ?? [])
+    )
+    return info.isEmpty ? nil : info
+  }
+
+  /// Top-level comments, the most liked first, as reviews from MyShows.
+  static func reviews(_ comments: [MyShowsCommentDTO]) -> [Review] {
+    comments
+      .filter { $0.parentId == nil && $0.isDeleted != true && $0.isBad != true && !($0.comment ?? "").isEmpty }
+      .sorted { ($0.rating ?? 0) > ($1.rating ?? 0) }
+      .prefix(commentLimit)
+      .map { comment in
+        let replies = comments.filter { $0.parentId == comment.id }.count
+        return Review(
+          author: comment.user?.login ?? "",
+          title: "",
+          body: decodeEntities(comment.comment ?? ""),
+          date: comment.createdAt,
+          postedAt: comment.createdAt.flatMap(commentDate),
+          helpfulVotes: max(comment.rating ?? 0, 0),
+          sourceId: comment.id,
+          source: .myShows,
+          language: comment.language,
+          replyCount: replies
+        )
+      }
+  }
+
+  /// `2014-11-04T16:15:48+0300`.
+  static func commentDate(_ raw: String) -> Date? {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ssZ"
+    return formatter.date(from: raw)
+  }
+
+  /// MyShows sends comments with HTML entities (`&quot;`) and `<br>`.
+  static func decodeEntities(_ raw: String) -> String {
+    var text = raw.replacingOccurrences(of: #"<br\s*/?>"#, with: "\n", options: [.regularExpression, .caseInsensitive])
+    text = text.replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+    for (entity, value) in [("&quot;", "\""), ("&#039;", "'"), ("&#39;", "'"), ("&apos;", "'"), ("&lt;", "<"),
+                            ("&gt;", ">"), ("&nbsp;", " "), ("&amp;", "&")] {
+      text = text.replacingOccurrences(of: entity, with: value)
+    }
+    return text.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
   /// `tt0903747` → 903747.
@@ -91,10 +258,13 @@ public final class MyShowsSource: MetadataSource, Sendable {
   // MARK: - JSON-RPC
 
   /// The call's `result`, or a negative entry when MyShows answers "not found".
-  static func call(session: URLSession, method: String, params: [String: Any]) async -> MetadataCache.Entry? {
-    var request = URLRequest(url: rpcURL, timeoutInterval: 12)
+  static func call(session: URLSession, url: URL = rpcURL, method: String,
+                   params: [String: Any]) async -> MetadataCache.Entry? {
+    var request = URLRequest(url: url, timeoutInterval: 12)
     request.httpMethod = "POST"
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    // Russian titles and descriptions where MyShows has them.
+    request.setValue("ru", forHTTPHeaderField: "Accept-Language")
     request.setValue("Piratic/1.0 (https://github.com/HipsterCat/kinopub-apple-client)",
                      forHTTPHeaderField: "User-Agent")
     let body: [String: Any] = ["jsonrpc": "2.0", "method": method, "params": params, "id": 1]
@@ -108,6 +278,11 @@ public final class MyShowsSource: MetadataSource, Sendable {
       return MetadataCache.Entry(payload: Data(), isNegative: true)
     }
     return MetadataCache.Entry(payload: payload)
+  }
+
+  private static func movieDebug(_ what: String, _ ok: Bool, _ body: String) -> SourceDebugEntry {
+    SourceDebugEntry(source: .myShows, endpoint: "movies", url: "\(rpcV3URL.absoluteString) \(what)",
+                     proxied: false, succeeded: ok, responseBody: body)
   }
 
   private static func debug(_ lookup: (source: String, id: Int), _ ok: Bool, _ body: String) -> SourceDebugEntry {
@@ -127,4 +302,95 @@ struct MyShowsShowDTO: Decodable {
   let kinopoiskId: Int?
   let watching: Int?
   let watchingTotal: Int?
+}
+
+/// One film in `movies.GetCatalog`'s answer.
+struct MyShowsCatalogHitDTO: Decodable {
+  struct Movie: Decodable {
+    let id: Int
+    let year: Int?
+  }
+  let movie: Movie
+}
+
+/// `movies.GetById` (v3): the fields the app reads.
+struct MyShowsMovieDTO: Decodable {
+  let id: Int
+  let rating: Double?
+  let voted: Int?
+  let imdbId: String?
+  let imdbRating: Double?
+  let imdbVoted: Int?
+  let kinopoiskId: Int?
+}
+
+/// `shows.GetById` with `withEpisodes`: which episode id is which number.
+struct MyShowsEpisodeListDTO: Decodable {
+  struct Episode: Decodable {
+    let id: Int
+    let seasonNumber: Int
+    let episodeNumber: Int
+    let isSpecial: Bool?
+  }
+  let episodes: [Episode]?
+}
+
+/// `shows.Episode`: the episode's own score.
+struct MyShowsEpisodeDTO: Decodable {
+  struct Rating: Decodable {
+    let r1: Int?
+    let r2: Int?
+    let r3: Int?
+    let r4: Int?
+    let r5: Int?
+    let votes: Int?
+    let rating: Double?
+  }
+  let id: Int
+  let rating: Rating?
+  let commentsCount: Int?
+}
+
+/// `shows.EpisodeComments` / `movies.Comments`.
+struct MyShowsCommentsDTO: Decodable {
+  let count: Int?
+  let comments: [MyShowsCommentDTO]
+}
+
+struct MyShowsCommentDTO: Decodable {
+  struct User: Decodable {
+    let login: String?
+  }
+  let id: Int
+  let user: User?
+  let comment: String?
+  let parentId: Int?
+  let createdAt: String?
+  let rating: Int?
+  let isBad: Bool?
+  let isDeleted: Bool?
+  let language: String?
+}
+
+/// What MyShows says about one episode: its score over 1…5 and the most liked comments.
+public struct MyShowsEpisodeInfo: Sendable, Equatable {
+  public let id: Int
+  public let rating: Double?
+  public let votes: Int?
+  /// Votes for 1★…5★.
+  public let distribution: [Int]
+  public let commentsCount: Int
+  public let comments: [Review]
+
+  public init(id: Int, rating: Double?, votes: Int?, distribution: [Int], commentsCount: Int, comments: [Review]) {
+    self.id = id
+    self.rating = rating
+    self.votes = votes
+    self.distribution = distribution
+    self.commentsCount = commentsCount
+    self.comments = comments
+  }
+
+  public var isEmpty: Bool { rating == nil && comments.isEmpty }
+  public var page: URL? { URL(string: "https://myshows.me/view/episode/\(id)/") }
 }

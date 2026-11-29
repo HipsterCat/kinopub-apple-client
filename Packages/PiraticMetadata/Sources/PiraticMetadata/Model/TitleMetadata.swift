@@ -75,6 +75,9 @@ public struct EpisodeSchedule: Sendable, Hashable, Identifiable {
   public var voteCount: Int?
   /// TMDB `episode_type == finale` (and the worker's `season_finale`).
   public var isSeasonFinale: Bool
+  /// `airDate` is the minute it airs (TVmaze's airstamp), not just the day TMDB gives
+  /// at midnight. Only then may the app say the time.
+  public var hasAirTime: Bool = false
 
   public init(
     episodeNumber: Int,
@@ -112,12 +115,16 @@ public struct EpisodeRef: Sendable, Hashable {
   public let episodeNumber: Int
   public var name: String?
   public var airDate: Date?
+  /// See `EpisodeSchedule.hasAirTime`.
+  public var hasAirTime: Bool
 
-  public init(seasonNumber: Int, episodeNumber: Int, name: String? = nil, airDate: Date? = nil) {
+  public init(seasonNumber: Int, episodeNumber: Int, name: String? = nil, airDate: Date? = nil,
+              hasAirTime: Bool = false) {
     self.seasonNumber = seasonNumber
     self.episodeNumber = episodeNumber
     self.name = name
     self.airDate = airDate
+    self.hasAirTime = hasAirTime
   }
 }
 
@@ -833,6 +840,13 @@ public struct TitleMetadata: Sendable {
   public var boxOfficeWorldwideUSD: Int?
   public var awardCounts: AwardCounts?
   public var myShowsStats: MyShowsStats?
+  /// MyShows' own id for the title (`myshows.me/view/{id}` for a series, `/movie/{id}`
+  /// for a film): episode scores and comments, film comments are asked by it.
+  public var myShowsID: Int?
+  public var myShowsIsMovie: Bool = false
+  /// TVmaze's show with every episode's air time (`TVmazeSource`), laid over the schedule
+  /// by `MetadataService`.
+  public var tvmaze: TVmazeShow?
   /// Official MyAnimeList anime id and list-status / rank side-channel.
   public var malID: Int?
   public var myAnimeListStats: MyAnimeListStats?
@@ -944,6 +958,11 @@ public struct TitleMetadata: Sendable {
     if boxOfficeWorldwideUSD == nil { boxOfficeWorldwideUSD = other.boxOfficeWorldwideUSD }
     if awardCounts == nil { awardCounts = other.awardCounts }
     if myShowsStats == nil { myShowsStats = other.myShowsStats }
+    if myShowsID == nil, let id = other.myShowsID {
+      myShowsID = id
+      myShowsIsMovie = other.myShowsIsMovie
+    }
+    if tvmaze == nil { tvmaze = other.tvmaze }
     if malID == nil { malID = other.malID }
     if myAnimeListStats == nil { myAnimeListStats = other.myAnimeListStats }
     if plexID == nil { plexID = other.plexID }
@@ -982,30 +1001,37 @@ public struct TitleMetadata: Sendable {
   }
 
   /// Kinopoisk's reviews gap-fill each other (keyed API and proxy carry the same ones);
-  /// Trakt's are other people's words, so they follow Kinopoisk's instead of being
-  /// dropped, and the counts take them in.
+  /// Trakt's and MyShows' are other people's words, so they follow Kinopoisk's instead
+  /// of being dropped, each source once, and the counts take them in.
   private mutating func mergeReviews(_ other: TitleMetadata) {
-    let incomingTrakt = other.reviews.filter(\.isFromTrakt)
-    let incomingOther = other.reviews.filter { !$0.isFromTrakt }
-    let hadTrakt = reviews.contains(where: \.isFromTrakt)
-    let traktSummary = Self.summary(of: reviews.filter(\.isFromTrakt))
-    if !reviews.contains(where: { !$0.isFromTrakt }), !incomingOther.isEmpty {
+    let isOwn: (Review) -> Bool = { review in
+      guard let source = review.source else { return true }
+      return !Self.appendedReviewSources.contains(source)
+    }
+    let incomingOther = other.reviews.filter(isOwn)
+    let held = reviews.filter { !isOwn($0) }
+    if !reviews.contains(where: isOwn), !incomingOther.isEmpty {
       reviews.insert(contentsOf: incomingOther, at: 0)
-      // The summary so far was Trakt's alone; Kinopoisk's own counts replace it, and
-      // the Trakt reviews already held are added back below.
+      // The summary so far was the appended sources' alone; Kinopoisk's own counts
+      // replace it, and the comments already held are added back.
       if let summary = other.reviewsSummary {
-        reviewsSummary = hadTrakt ? summary.adding(traktSummary) : summary
+        reviewsSummary = held.isEmpty ? summary : summary.adding(Self.summary(of: held))
       }
-    } else if reviewsSummary == nil, !hadTrakt {
+    } else if reviewsSummary == nil, held.isEmpty {
       reviewsSummary = other.reviewsSummary
     }
-    if !hadTrakt, !incomingTrakt.isEmpty {
-      reviews.append(contentsOf: incomingTrakt)
+    for source in Self.appendedReviewSources {
+      let incoming = other.reviews.filter { $0.source == source }
+      guard !incoming.isEmpty, !reviews.contains(where: { $0.source == source }) else { continue }
+      reviews.append(contentsOf: incoming)
       if let summary = reviewsSummary {
-        reviewsSummary = summary.adding(Self.summary(of: incomingTrakt))
+        reviewsSummary = summary.adding(Self.summary(of: incoming))
       }
     }
   }
+
+  /// Comment sources that follow the reviews instead of filling them, in this order.
+  static let appendedReviewSources: [MetadataSourceID] = [.trakt, .myShows]
 
   private static func summary(of reviews: [Review]) -> ReviewsSummary {
     let tones = reviews.map { $0.sentiment?.uppercased() }

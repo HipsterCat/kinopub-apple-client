@@ -9,8 +9,10 @@ public enum MetadataSourceID: String, Sendable, Hashable, Codable {
   case douban
   /// Wikidata's public API: ids on other sites, box office, Wikipedia.
   case wikidata
-  /// MyShows.me's public JSON-RPC API. Series only.
+  /// MyShows.me's public JSON-RPC API: series (v2) and films (v3).
   case myShows
+  /// TVmaze through our worker: episode air times to the minute, episode names.
+  case tvmaze
   /// Official MyAnimeList API v2 (`X-MAL-CLIENT-ID`). Anime ratings.
   case myAnimeList
   /// Shikimori (OAuth + GraphQL). Prepared for `user_rates`; not a live source yet.
