@@ -38,6 +38,45 @@ public extension MediaItem {
       .joined(separator: " ")
   }
 
+  /// Whether `other` is this film's other card — its 3D copy, or the flat one of a 3D film.
+  /// The rule, with the cases it refuses (series, remakes, two flat cards, clashing ids):
+  /// docs/engineering/film-copies.md.
+  func isOtherCopy(of other: MediaItem) -> Bool {
+    guard id != other.id, is3D != other.is3D,
+          !isEpisodicType, !other.isEpisodicType, !isSeries, !other.isSeries else { return false }
+    let kp = Self.known(kinopoisk), otherKP = Self.known(other.kinopoisk)
+    let imdbID = Self.known(imdb), otherIMDb = Self.known(other.imdb)
+    if let kp, let otherKP, kp != otherKP { return false }
+    if let imdbID, let otherIMDb, imdbID != otherIMDb { return false }
+    if (kp != nil && kp == otherKP) || (imdbID != nil && imdbID == otherIMDb) { return true }
+    // Ids on one side only say nothing about the other; the title decides only when
+    // neither card carries any.
+    guard kp == nil, otherKP == nil, imdbID == nil, otherIMDb == nil else { return false }
+    return year == other.year && Self.identityTitle(title) == Self.identityTitle(other.title)
+  }
+
+  private static func known(_ id: Int?) -> Int? {
+    guard let id, id > 0 else { return nil }
+    return id
+  }
+
+  /// This film with its other cards' videos attached as versions (`otherCopies`). Cards
+  /// that are not copies by `isOtherCopy`, or carry no video, are left out.
+  func attachingCopies(_ cards: [MediaItem]) -> MediaItem {
+    var item = self
+    item.otherCopies = cards
+      .filter { isOtherCopy(of: $0) && !($0.videos ?? []).isEmpty }
+      .sorted { $0.id < $1.id }
+      .flatMap { card -> [PlaybackVariant] in
+        let videos = (card.videos ?? []).sorted { $0.number < $1.number }
+        return videos.map {
+          PlaybackVariant(video: $0, mediaId: card.id, movieTitle: playerShowTitle,
+                          edition: card.copyLabel(for: $0, among: videos.count))
+        }
+      }
+    return item
+  }
+
   /// Which of two copies of the same film should represent it. 3D-ness first — the
   /// caller says which side it wants, so a 3D page's shelves stay 3D — then the copy
   /// that is simply the better file, and finally the one people actually watch.
@@ -77,6 +116,27 @@ public extension Array where Element == MediaItem {
     return kept
   }
 
+  /// Search and catalogue: one card per film where kino.pub has its 3D copy as a second
+  /// card (`isOtherCopy`). Everything else stays — two flat cards with one id, series,
+  /// remakes. The flat card represents the film unless the list is filtered to 3D; the
+  /// hidden card is remembered in `FilmCopies` so the title page can still offer it.
+  func collapsing3DCopies(preferring3D: Bool = false) -> [MediaItem] {
+    var kept: [MediaItem] = []
+    kept.reserveCapacity(count)
+    var indexByFilm: [String: [Int]] = [:]
+    for item in self {
+      let identity = item.filmIdentity
+      if let index = indexByFilm[identity]?.first(where: { kept[$0].isOtherCopy(of: item) }) {
+        FilmCopies.shared.remember(kept[index].id, item.id)
+        if item.is3D == preferring3D { kept[index] = item }
+        continue
+      }
+      indexByFilm[identity, default: []].append(kept.count)
+      kept.append(item)
+    }
+    return kept
+  }
+
   /// Newest first, which is how a filmography reads. Ties — a director with three
   /// releases in one year — fall back to views.
   ///
@@ -89,5 +149,26 @@ public extension Array where Element == MediaItem {
       if $0.year != $1.year { return $0.year > $1.year }
       return $0.views > $1.views
     }
+  }
+}
+
+
+/// Pairs of copies a list folded into one card this session — 3D id ↔ flat id. The title
+/// page asks it next to the worker, so a card newer than the worker's catalogue is still
+/// offered as a version rather than lost behind the one the list kept.
+public final class FilmCopies: @unchecked Sendable {
+  public static let shared = FilmCopies()
+  private let lock = NSLock()
+  private var pairs: [Int: Set<Int>] = [:]
+
+  func remember(_ first: Int, _ second: Int) {
+    lock.lock(); defer { lock.unlock() }
+    pairs[first, default: []].insert(second)
+    pairs[second, default: []].insert(first)
+  }
+
+  public func copies(of id: Int) -> Set<Int> {
+    lock.lock(); defer { lock.unlock() }
+    return pairs[id] ?? []
   }
 }

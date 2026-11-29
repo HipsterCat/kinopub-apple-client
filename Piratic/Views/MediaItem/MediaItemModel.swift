@@ -543,7 +543,14 @@ class MediaItemModel: ObservableObject {
       .dropFirst()
       .filter { $0 }
       .sink { [weak self] _ in
-        MainActor.assumeIsolated { self?.repaintFromLocalProgress() }
+        MainActor.assumeIsolated {
+          guard let self else { return }
+          self.repaintFromLocalProgress()
+          // The copy's progress lives on its own card; ask it again after a play.
+          if !self.mediaItem.otherCopies.isEmpty {
+            Task { await self.loadOtherCopies() }
+          }
+        }
       }
       .store(in: &libraryCancellables)
   }
@@ -587,6 +594,9 @@ class MediaItemModel: ObservableObject {
         var details = try await itemsService.fetchDetails(for: "\(mediaItemId)",
                                                           excludeLinks: excludeLinksOnFetch).item
         details.stampSeasons()
+        // The other card's copy stays on screen until its own refresh below answers —
+        // dropping it here blinked the version picker away on every return from the player.
+        details.otherCopies = mediaItem.id == details.id ? mediaItem.otherCopies : []
         mediaItem = details
         payloadRequestedAt = requestedAt
         AppContext.shared.localProgressStore.cacheItem(mediaItem)
@@ -634,6 +644,7 @@ class MediaItemModel: ObservableObject {
           await ensureSomethingRelated()
         }
         Task { await loadPeopleShelves() }
+        Task { await loadOtherCopies() }
         await loadExternalMetadata()
         // The "what's next" data lives on the latest season, not the first one —
         // and a long-running show should not fan out schedule fetches for every
@@ -659,6 +670,36 @@ class MediaItemModel: ObservableObject {
       // them has to have answered before "nothing to recommend" is true.
       await ensureSomethingRelated()
     }
+  }
+
+  /// The film's other kino.pub card — its 3D copy, or the flat one of a 3D film — attached
+  /// as versions (docs/engineering/film-copies.md). Which cards: the worker's title
+  /// (`/v1/title?any=kinopub:`) plus any pair a list folded this session; each is fetched
+  /// from kino.pub for its own videos and watch state, and kept only if it really is a copy.
+  private func loadOtherCopies() async {
+    let own = mediaItem
+    guard !own.isEpisodicType, !own.isSeries else { return }
+    var ids = FilmCopies.shared.copies(of: own.id)
+    if let lookup = metadataService.catalogTitles, let title = await lookup.byKinopub(own.id) {
+      ids.formUnion(title.kinopubIDs)
+    }
+    ids.remove(own.id)
+    guard !ids.isEmpty else { return }
+    let cards = await withTaskGroup(of: MediaItem?.self) { group in
+      for id in ids.sorted().prefix(3) {
+        group.addTask { [itemsService] in
+          try? await itemsService.fetchDetails(for: "\(id)", excludeLinks: false).item
+        }
+      }
+      var found: [MediaItem] = []
+      for await card in group { if let card { found.append(card) } }
+      return found
+    }
+    guard mediaItem.id == own.id else { return }
+    let copies = mediaItem.attachingCopies(cards).otherCopies
+    guard copies != mediaItem.otherCopies else { return }
+    Logger.app.info("details id=\(own.id) copies=\(copies.map(\.mediaId))")
+    mediaItem.otherCopies = copies
   }
 
   /// MyShows' score and comments for one episode, numbered as TMDB / TVmaze number it.

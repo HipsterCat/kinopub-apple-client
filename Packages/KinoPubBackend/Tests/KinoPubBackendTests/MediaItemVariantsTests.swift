@@ -21,7 +21,8 @@ final class MediaItemVariantsTests: XCTestCase {
                     ratingPercentage: Double = 0,
                     quality: Int = 1080,
                     langs: Int = 1,
-                    views: Int = 0) throws -> MediaItem {
+                    views: Int = 0,
+                    videos: [(id: Int, title: String, watchedSeconds: Int)]? = nil) throws -> MediaItem {
     var json: [String: Any] = [
       "id": id,
       "type": type,
@@ -39,6 +40,14 @@ final class MediaItemVariantsTests: XCTestCase {
     if let imdb { json["imdb"] = imdb }
     if let kinopoiskRating { json["kinopoisk_rating"] = kinopoiskRating }
     if let imdbRating { json["imdb_rating"] = imdbRating }
+    if let videos {
+      json["videos"] = videos.enumerated().map { index, video -> [String: Any] in
+        ["id": video.id, "title": video.title, "thumbnail": "", "duration": 6000, "tracks": 1,
+         "number": index + 1, "ac3": 0, "audios": [], "watched": 0,
+         "watching": ["status": video.watchedSeconds > 0 ? 0 : -1, "time": video.watchedSeconds],
+         "subtitles": [], "files": []]
+      }
+    }
     let data = try JSONSerialization.data(withJSONObject: json)
     return try JSONDecoder().decode(MediaItem.self, from: data)
   }
@@ -134,5 +143,85 @@ final class MediaItemVariantsTests: XCTestCase {
   func testThreeDFromTypeAndSubtype() throws {
     XCTAssertTrue(try lego3D().is3D)
     XCTAssertFalse(try legoFlat().is3D)
+  }
+
+  // MARK: - 3D copy as a second card (docs/engineering/film-copies.md)
+
+  /// Зеленый Фонарь: #3348 flat, #11146 3D, kinopoisk 406294 / imdb tt1133985.
+  private func lantern(_ watched3D: Int = 0) throws -> (flat: MediaItem, threeD: MediaItem) {
+    (try item(id: 3348, title: "Зеленый Фонарь / Green Lantern", year: 2011,
+              kinopoisk: 406294, imdb: 1133985, videos: [(50_001, "", 0)]),
+     try item(id: 11146, type: "3d", title: "Зеленый Фонарь 3D / Green Lantern", year: 2011,
+              kinopoisk: 406294, imdb: 1133985, videos: [(50_002, "Зеленый Фонарь 3D", watched3D)]))
+  }
+
+  func testThreeDCardIsACopyOfTheFlatOne() throws {
+    let (flat, threeD) = try lantern()
+    XCTAssertTrue(flat.isOtherCopy(of: threeD))
+    XCTAssertTrue(threeD.isOtherCopy(of: flat))
+  }
+
+  /// Total Recall 1990 / 2012: one name, other ids — never one film.
+  func testRemakeIsNotACopy() throws {
+    let old = try item(id: 1, title: "Вспомнить всё / Total Recall", year: 1990, kinopoisk: 2984, imdb: 100802)
+    let new = try item(id: 2, type: "3d", title: "Вспомнить всё 3D / Total Recall", year: 2012,
+                       kinopoisk: 470514, imdb: 1386703)
+    XCTAssertFalse(old.isOtherCopy(of: new))
+  }
+
+  /// Same kinopoisk id, different imdb: a data error, two cards stay.
+  func testClashingIdsAreNotACopy() throws {
+    let first = try item(id: 1, title: "Тест / Test", year: 2020, kinopoisk: 7, imdb: 100)
+    let second = try item(id: 2, type: "3d", title: "Тест 3D / Test", year: 2020, kinopoisk: 7, imdb: 200)
+    XCTAssertFalse(first.isOtherCopy(of: second))
+  }
+
+  /// Two flat cards with one id are not grouped: there is no honest label for the second.
+  func testTwoFlatCardsAreNotCopies() throws {
+    let first = try item(id: 1, title: "Тест / Test", year: 2020, kinopoisk: 7)
+    let second = try item(id: 2, title: "Тест (режиссёрская версия) / Test", year: 2020, kinopoisk: 7)
+    XCTAssertFalse(first.isOtherCopy(of: second))
+    XCTAssertEqual([first, second].collapsing3DCopies().count, 2)
+  }
+
+  func testSeriesAreNeverCopies() throws {
+    let show = try item(id: 1, type: "serial", title: "Тест / Test", year: 2020, kinopoisk: 7)
+    let threeD = try item(id: 2, type: "3d", title: "Тест 3D / Test", year: 2020, kinopoisk: 7)
+    XCTAssertFalse(show.isOtherCopy(of: threeD))
+  }
+
+  /// A search for «фонари»: the 3D card folds into the flat one, which keeps its place.
+  func testSearchKeepsOneCardPerFilm() throws {
+    let (flat, threeD) = try lantern()
+    let other = try item(id: 77, title: "Фонари / Lanterns", year: 2026, kinopoisk: 5)
+    XCTAssertEqual([other, threeD, flat].collapsing3DCopies().map(\.id), [77, 3348])
+    XCTAssertEqual([threeD, other, flat].collapsing3DCopies(preferring3D: true).map(\.id), [11146, 77])
+    XCTAssertTrue(FilmCopies.shared.copies(of: 3348).contains(11146))
+  }
+
+  /// The title page: Play offers «2D» and «3D», and the 3D video reports to the 3D card.
+  func testAttachedCopyBecomesAVersion() throws {
+    let (flat, threeD) = try lantern()
+    XCTAssertTrue(flat.playbackVariants.isEmpty)
+    let page = flat.attachingCopies([threeD, flat])
+    XCTAssertTrue(page.isMultiVersion)
+    XCTAssertEqual(page.playbackVariants.map(\.title), ["2D", "3D"])
+    XCTAssertEqual(page.playbackVariants.map(\.mediaId), [3348, 11146])
+    XCTAssertEqual(page.playbackVariants.last?.metadata.id, 11146)
+    XCTAssertEqual(page.primaryVariant?.mediaId, 3348)
+  }
+
+  /// A 3D copy left half-watched is what Play resumes.
+  func testHalfWatchedCopyIsPrimary() throws {
+    let (flat, threeD) = try lantern(1200)
+    XCTAssertEqual(flat.attachingCopies([threeD]).primaryVariant?.mediaId, 11146)
+  }
+
+  /// Something that is not a copy is never attached, whatever the worker said.
+  func testNonCopyIsNotAttached() throws {
+    let (flat, _) = try lantern()
+    let stranger = try item(id: 5, type: "3d", title: "Другое 3D / Other", year: 2011, kinopoisk: 1,
+                            videos: [(9, "", 0)])
+    XCTAssertTrue(flat.attachingCopies([stranger]).otherCopies.isEmpty)
   }
 }

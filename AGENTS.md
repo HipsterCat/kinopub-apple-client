@@ -51,6 +51,7 @@ semantic component is fine; two components for one idea on one platform is a def
 | Symptom → cause, from this repo's own bugs | [docs/engineering/troubleshooting.md](docs/engineering/troubleshooting.md) |
 | Accepted adapters around Apple / package limits | [docs/engineering/adapters.md](docs/engineering/adapters.md) |
 | Detail page internals | [docs/engineering/detail-page.md](docs/engineering/detail-page.md) |
+| A film's 3D copy as a second kino.pub card: matching rule, versions, list folding | [docs/engineering/film-copies.md](docs/engineering/film-copies.md) |
 | Data, caches, diagnostics — the long form | [docs/engineering/data.md](docs/engineering/data.md) |
 | Approaches removed on purpose | [docs/engineering/removed.md](docs/engineering/removed.md) |
 | YouTube videos in our player (approaches, Russia) | [docs/engineering/youtube-playback.md](docs/engineering/youtube-playback.md) |

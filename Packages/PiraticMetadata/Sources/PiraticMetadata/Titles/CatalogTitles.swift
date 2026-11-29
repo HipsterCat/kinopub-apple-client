@@ -103,14 +103,22 @@ public final class CatalogTitlesClient: Sendable {
     return answered ? out : nil
   }
 
-  private func fetch(_ keys: [String]) async -> [CatalogTitle]? {
+  /// The title one kino.pub card belongs to — with every kino.pub card of it in
+  /// `kinopubIDs` (a film's 3D copy is a second card). Nil when the worker holds nothing
+  /// for it or could not be asked.
+  public func byKinopub(_ id: Int) async -> CatalogTitle? {
+    guard id > 0 else { return nil }
+    return await fetch(["kinopub:\(id)"], parameter: "any")?.first
+  }
+
+  private func fetch(_ keys: [String], parameter: String = "tmdb") async -> [CatalogTitle]? {
     guard let base = configuration.proxyBaseURL,
           var components = URLComponents(url: base.appending(path: "v1/title"), resolvingAgainstBaseURL: false)
     else { return nil }
     let joined = keys.joined(separator: ",")
-    components.queryItems = [URLQueryItem(name: "tmdb", value: joined)]
+    components.queryItems = [URLQueryItem(name: parameter, value: joined)]
     guard let url = components.url else { return nil }
-    let entry = await cache.deduped(key: "v1/title/tmdb/\(joined)", ttl: Self.ttl) { [client] in
+    let entry = await cache.deduped(key: "v1/title/\(parameter)/\(joined)", ttl: Self.ttl) { [client] in
       (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
     }
     guard let entry else { return nil }
