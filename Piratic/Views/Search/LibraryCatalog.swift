@@ -403,11 +403,12 @@ class LibraryCatalog: ObservableObject {
     countries = CountryPopularity.sorted(await countriesTask ?? [])
   }
 
-  /// A person's credits are the one listing where the same film arrives twice — the 3D
-  /// encoding is its own entry under the same name — so they get one card per film.
-  /// The library grid and search do not: there a type filter of "3D" is a request for
-  /// exactly those entries. Collapsing runs over everything loaded so far, since the
-  /// second copy of a film can land a page later.
+  /// The 3D encoding of a film is its own kino.pub entry, so a listing can carry the same
+  /// film twice. A person's credits get one card per film (any copies); search and the
+  /// library grid fold only a 3D copy into its flat card (`collapsing3DCopies`), keeping the
+  /// 3D one in a list filtered to 3D — the title page offers the other as a version
+  /// (docs/engineering/film-copies.md). Collapsing runs over everything loaded so far,
+  /// since the second copy of a film can land a page later.
   private func handle(_ data: PaginatedData<MediaItem>, isFirstPage: Bool, silent: Bool = false) {
     // Pages overlap: the server's order is not stable between requests, and a title on
     // page 1 came back on page 2 (a diffable snapshot aborts on a repeated id — seen
@@ -421,15 +422,26 @@ class LibraryCatalog: ObservableObject {
     var seen = isFirstPage ? Set<Int>() : Set(items.map(\.id))
     let fresh = data.items.filter { seen.insert($0.id).inserted }
     let loaded = isFirstPage ? fresh : items + fresh
-    items = filter.person != nil && !isSearching ? loaded.collapsingFilmVariants() : loaded
+    items = collapsingCopies(loaded)
+    foldedCopies = loaded.count - items.count
     pagination = data.pagination
     lastLoadedAt = Date()
+  }
+
+  /// Cards folded into another copy of their film so far — the server's total counts them,
+  /// «Найдено 11» over ten cards does not.
+  private var foldedCopies = 0
+
+  private func collapsingCopies(_ list: [MediaItem]) -> [MediaItem] {
+    if filter.person != nil && !isSearching { return list.collapsingFilmVariants() }
+    let wants3D = filter.contentType == .threeD || filter.contentTypes == [.threeD]
+    return list.collapsing3DCopies(preferring3D: wants3D)
   }
 
   /// Keep extra pages when page 1 is still the same prefix; splice updated facts in
   /// place; only replace the listing when membership or order changed.
   private func applySilent(_ fresh: [MediaItem], pagination newPagination: Pagination) {
-    let incoming = filter.person != nil && !isSearching ? fresh.collapsingFilmVariants() : fresh
+    let incoming = collapsingCopies(fresh)
     let prefix = Array(items.prefix(incoming.count))
     if incoming.isEmpty {
       if !items.isEmpty {
@@ -442,6 +454,7 @@ class LibraryCatalog: ObservableObject {
       }
     } else {
       items = incoming
+      foldedCopies = fresh.count - incoming.count
       pagination = newPagination
     }
     lastLoadedAt = Date()
@@ -523,7 +536,8 @@ class LibraryCatalog: ObservableObject {
     guard let pagination else {
       return items.isEmpty ? nil : items.count
     }
-    return pagination.resultCount(loadedItemCount: items.count)
+    let total = pagination.resultCount(loadedItemCount: items.count)
+    return pagination.totalItems == nil ? total : max(items.count, total - foldedCopies)
   }
 
   // MARK: - Subscriptions

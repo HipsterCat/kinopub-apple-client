@@ -64,6 +64,10 @@ public struct MediaItem: Codable, Hashable, Sendable {
   public var videos: [Video]?
   /// A concert's setlist (`TracklistEntry`). Nil for every other type, and in listings.
   public let tracklist: [TracklistEntry]?
+  /// The videos of this film's *other card* — the 3D copy of a flat film, or the flat copy
+  /// of a 3D one — each reporting to its own card. Never decoded: the title page attaches
+  /// them (`attachingCopies`, docs/engineering/film-copies.md). Empty everywhere else.
+  public var otherCopies: [PlaybackVariant] = []
 
   public init(
     id: Int,
@@ -289,17 +293,38 @@ public extension MediaItem {
   /// whether the versions rail appears — two `videos` are — but it is what the detail
   /// page suppresses in the tag strip, since the rail says the same thing better.
   var isMultiVersion: Bool {
-    subtype.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "multi"
+    !otherCopies.isEmpty
+      || subtype.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "multi"
   }
 
   /// The same film encoded differently — 24 / 48 fps, colour / black-and-white,
   /// director's cut. **Empty unless there is more than one**, because a film with a
   /// single video has no version to choose between and a one-tile rail is noise.
+  ///
+  /// With another card's copy attached (`otherCopies`) the page's own videos come first,
+  /// labelled by format, then the copy's — two cards, one list.
   var playbackVariants: [PlaybackVariant] {
-    guard !isSeries, let videos, videos.count > 1 else { return [] }
-    return videos
-      .sorted { $0.number < $1.number }
-      .map { PlaybackVariant(video: $0, mediaId: id, movieTitle: playerShowTitle) }
+    guard !isSeries, let videos else { return [] }
+    if !otherCopies.isEmpty, !videos.isEmpty {
+      return ownVariants(labelled: true) + otherCopies
+    }
+    guard videos.count > 1 else { return [] }
+    return ownVariants(labelled: false)
+  }
+
+  private func ownVariants(labelled: Bool) -> [PlaybackVariant] {
+    let sorted = (videos ?? []).sorted { $0.number < $1.number }
+    return sorted.map {
+      PlaybackVariant(video: $0, mediaId: id, movieTitle: playerShowTitle,
+                      edition: labelled ? copyLabel(for: $0, among: sorted.count) : nil)
+    }
+  }
+
+  /// «3D» / «2D», with the video's own name when the card holds several («3D · 48 fps»).
+  func copyLabel(for video: Video, among count: Int) -> String {
+    let format = is3D ? "3D" : "2D"
+    let name = video.title.trimmingCharacters(in: .whitespacesAndNewlines)
+    return count > 1 && !name.isEmpty ? "\(format) · \(name)" : format
   }
 
   /// The versions the hero offers as play buttons. Three shapes:
@@ -366,8 +391,15 @@ public extension MediaItem {
   /// The variant Play should open, when there is a choice. Nil for a single-video film —
   /// the caller plays the `MediaItem` itself, as it always did.
   var primaryVariant: PlaybackVariant? {
-    guard !playbackVariants.isEmpty, let video = primaryVideo else { return nil }
-    return PlaybackVariant(video: video, mediaId: id, movieTitle: playerShowTitle)
+    let variants = playbackVariants
+    guard !variants.isEmpty, let video = primaryVideo else { return nil }
+    // Another card's copy left half-watched is what Play resumes, as one of our own would be.
+    if !otherCopies.isEmpty,
+       let inProgress = variants.first(where: { $0.watchProgress.hasStarted && !$0.video.isWatchedToEnd }) {
+      return inProgress
+    }
+    return variants.first { $0.id == video.id && $0.mediaId == id }
+      ?? PlaybackVariant(video: video, mediaId: id, movieTitle: playerShowTitle)
   }
 }
 

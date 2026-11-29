@@ -21,16 +21,23 @@
 
 import Foundation
 
-public struct PlaybackVariant: Identifiable, Hashable {
+public struct PlaybackVariant: Identifiable, Hashable, Sendable {
   public let video: Video
-  /// The film this is a version of — what `watching` is reported against.
+  /// The card this video belongs to — what `watching` is reported against. Usually the
+  /// page's own item; for the 3D copy of a film it is the 3D card
+  /// (`MediaItem.otherCopies`, docs/engineering/film-copies.md).
   public let mediaId: Int
   public let movieTitle: String
+  /// The whole label when kino.pub's own name cannot say it: «3D», «2D», «3D · 48 fps» for
+  /// a film whose other copy is a separate card. Wins over the video's title (a single
+  /// video's title is often just the film's name again). Nil for ordinary versions.
+  public let edition: String?
 
-  public init(video: Video, mediaId: Int, movieTitle: String) {
+  public init(video: Video, mediaId: Int, movieTitle: String, edition: String? = nil) {
     self.video = video
     self.mediaId = mediaId
     self.movieTitle = movieTitle
+    self.edition = edition
   }
 
   public var id: Int { video.id }
@@ -51,6 +58,7 @@ public struct PlaybackVariant: Identifiable, Hashable {
   /// page's play buttons fall back to their own wording («Смотреть» / «Вторая версия»)
   /// rather than to the numbered placeholder above.
   public var name: String? {
+    if let edition { return edition }
     let trimmed = video.title.trimmingCharacters(in: .whitespacesAndNewlines)
     return trimmed.isEmpty ? nil : trimmed
   }

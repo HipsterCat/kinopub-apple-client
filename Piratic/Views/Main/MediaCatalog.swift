@@ -145,11 +145,10 @@ class MediaCatalog: ObservableObject {
   }
 
   private func handleData(_ data: PaginatedData<MediaItem>, isFirstPage: Bool) {
-    if isFirstPage {
-      items = data.items
-    } else {
-      items.append(contentsOf: data.items)
-    }
+    // A film's 3D copy is its own kino.pub card: one card per film, the 3D one only on a
+    // 3D shelf (docs/engineering/film-copies.md).
+    let loaded = isFirstPage ? data.items : items + data.items
+    items = loaded.collapsing3DCopies(preferring3D: contentType == .threeD)
     pagination = data.pagination
   }
 
