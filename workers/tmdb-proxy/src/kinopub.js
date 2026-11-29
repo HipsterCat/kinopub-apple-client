@@ -21,7 +21,8 @@
  *
  * Polling, per type (movie, serial, …), `GET /v1/items?type=…&sort=-updated&perpage=50&page=N`
  * from page 1 down, a few pages a run, until a page reaches an item not newer than the
- * previous pass's newest `updated_at`. The first pass therefore walks the whole type, slowly.
+ * previous pass's newest `updated_at`. The first pass goes back to KINOPUB_SINCE (default
+ * 2026-10-20: older titles are already in D1 from the Mac's snapshot), a few pages per type.
  * Items moving to the front mid-pass only push others back (re-read, never skipped).
  *
  * Discreet: a realistic client (form/query shape of the app, its user agent), 2 pages a
@@ -54,6 +55,9 @@ const SKIP_CHANCE = 0.25;
 const UTC_OFFSET_HOURS = 4;
 const QUIET_FROM = 1;
 const QUIET_TO = 8;
+// The full catalogue is already in D1 (c2_card, from the Mac's snapshot of 2026-10-23):
+// the first pass only goes back to here. KINOPUB_SINCE = ISO date, or "all" for a full walk.
+const SINCE = "2026-10-20";
 const REFRESH_AHEAD_MS = 6 * 3600 * 1000;
 const RATE_LIMIT_FLOOR = 15;
 const TIMEOUT_MS = 15000;
@@ -370,6 +374,13 @@ export async function storeItems(db, items) {
 
 // ── the run ───────────────────────────────────────────────────────────────────
 
+/** First pass's watermark, unix seconds. */
+export function since(env) {
+  if (env?.KINOPUB_SINCE === "all") return 0;
+  const at = Date.parse(env?.KINOPUB_SINCE || SINCE);
+  return Number.isFinite(at) ? Math.floor(at / 1000) : Math.floor(Date.parse(SINCE) / 1000);
+}
+
 export function quietHour(time) {
   const hour = (new Date(time).getUTCHours() + UTC_OFFSET_HOURS + 24) % 24;
   return hour >= QUIET_FROM && hour < QUIET_TO;
@@ -397,7 +408,7 @@ export async function pollKinopub(env, scheduledTime = Date.now(), { force = fal
 
   const cursor = Number(await readState(db, TYPE_CURSOR_KEY)) || 0;
   const type = TYPES[cursor % TYPES.length];
-  const pass = (await readJSON(db, progressKey(type))) || { watermark: 0, page: 1, top: 0 };
+  const pass = (await readJSON(db, progressKey(type))) || { watermark: since(env), page: 1, top: 0 };
   const out = { ...report, type, pages: [] };
   let asked = 0;
   let passDone = false;

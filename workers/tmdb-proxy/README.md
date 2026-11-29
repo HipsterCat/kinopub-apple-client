@@ -80,8 +80,9 @@ curl -s -X POST -H "Authorization: Bearer $ADMIN" $W/admin/kinopub/session/forge
   ≤ 2 pages a run with 2–7 s between them, ≤ 150 requests a UTC day
   (`KINOPUB_DAILY_REQUESTS`), a quarter of runs skipped at random, none 01:00–08:00
   Dubai time; low `X-Rate-Limit-Remaining` or a 429 ends the run. A pass per type goes
-  down until it meets an item not newer than the last pass's newest `updated_at`, so the
-  first pass walks the whole catalogue (about a week) and later ones a page or two.
+  down until it meets an item not newer than the last pass's newest `updated_at`. The
+  first pass only goes back to `KINOPUB_SINCE` (default 2026-10-20: older titles are in D1
+  already from the Mac's snapshot; `"all"` walks everything), later ones a page or two.
   `KINOPUB_POLL = "off"` pauses it.
 - **Writes**: `kinopub_item` (listing fields + raw JSON, only new or changed rows),
   kino.pub / IMDb / Kinopoisk keys and kino.pub's own score into `title_*`, and a
