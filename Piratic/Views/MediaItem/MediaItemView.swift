@@ -307,6 +307,7 @@ struct MediaItemView: View {
       // No title over the hero — it spells the name out itself; once the hero has gone
       // under the toolbar, the toolbar takes the name (and the original one under it).
       .modifier(MacTitlePageToolbar(phase: itemModel.heroPhase,
+                                    itemID: itemModel.mediaItem.id,
                                     title: itemModel.mediaItem.displayTitle,
                                     subtitle: macToolbarSubtitle))
 #endif
@@ -1469,16 +1470,18 @@ extension MediaItemView {
 /// this modifier — not the page — re-runs when the hero crosses.
 private struct MacTitlePageToolbar: ViewModifier {
   let phase: MediaItemHeroPhase
+  let itemID: Int
   let title: String
   let subtitle: String
-  @Environment(\.colorScheme) private var colorScheme
+  @Environment(NavigationState.self) private var navigationState
 
   func body(content: Content) -> some View {
     let past = phase.isHeroPastToolbar
     content
-      // `nil` off the picture: a scheme by value backs the toolbar across the whole
-      // window, over the sidebar too.
-      .toolbarColorScheme(phase.showsPicture && !past ? .dark : nil, for: .windowToolbar)
+      // No scheme of our own over the picture: the toolbar's glass picks light or dark
+      // glyphs from what is under it, as Finder's and Yattee's do. A forced dark scheme
+      // drew white glyphs on light glass over a light picture, unreadable (Sasha,
+      // 2026-11-29), and its flip rebuilt the toolbar's items (~25 ms).
       .navigationTitle(past ? title : "")
       .navigationSubtitle(past ? subtitle : "")
       // The system's soft edge under the toolbar arrives with the title and leaves with
@@ -1488,6 +1491,10 @@ private struct MacTitlePageToolbar: ViewModifier {
       // A hidden toolbar background took the scroll edge with it: hidden over the
       // picture only, the system's own once the rows are under the toolbar.
       .toolbarBackgroundVisibility(past ? .automatic : .hidden, for: .windowToolbar)
+      // The name for the window's Back / Forward menus.
+      .onChange(of: title, initial: true) {
+        navigationState.macHistory.remember(title: title, for: itemID)
+      }
   }
 }
 #endif

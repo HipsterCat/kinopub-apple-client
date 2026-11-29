@@ -479,6 +479,13 @@ struct TabsNavigationView: View {
         // has a crowded trailing cluster; sidebar account / ⌘, still open Settings —
         // Sasha, 2026-11-26 / KP-112).
         .toolbar {
+          // Finder's Back / Forward, for the whole window (`MacNavigationHistory`); not
+          // there until there is somewhere to go.
+          if navigationState.macHistory.hasSteps {
+            ToolbarItem(placement: .navigation) {
+              MacNavigationHistoryButtons(placeLabel: macPlaceLabel)
+            }
+          }
           if navigationState.selectedTab != .search {
             ToolbarSpacer(.flexible)
             ToolbarItem(placement: .primaryAction) {
@@ -549,6 +556,8 @@ struct TabsNavigationView: View {
         // cards and rails there took the mouse, and the window would not move (Sasha,
         // 2026-11-05). Under the toolbar's own items, which keep their clicks.
         .overlay(alignment: .top) { MacToolbarDragStrip() }
+        .background { MacNavigationHistoryRecorder() }
+        .focusedSceneValue(\.macNavigation, navigationState)
         .environment(\.heroStepRequest, heroStep)
         .environment(\.pageScrollRequest, pageScroll)
         .environment(\.macLargePageTitles, MacLargePageTitleSwitch.isOn)
@@ -572,6 +581,31 @@ struct TabsNavigationView: View {
 #if os(macOS)
   /// The TV app's sidebar column, fixed.
   static let macSidebarWidth: CGFloat = 220
+#endif
+
+#if os(macOS)
+  /// A sidebar place's name and glyph as the sidebar shows them, for the Back / Forward
+  /// menus.
+  private func macPlaceLabel(_ tab: NavigationTabs) -> (title: String, systemImage: String) {
+    if let spec = sectionStore.visibleBrowseTabs.first(where: { $0.tab == tab }) {
+      return (spec.localizedTitle, Self.outlineSymbol(spec.systemImage))
+    }
+    switch tab {
+    case .search:
+      let query = navigationState.macSearchFieldText.trimmingCharacters(in: .whitespacesAndNewlines)
+      return (query.isEmpty ? "Search".localized : query, "magnifyingglass")
+    case .genres: return ("SidebarGenres".localized, "square.stack.3d.down.right")
+    case .watchlist: return ("Library_Subscriptions".localized, "bell")
+    case .continueWatching: return ("Library_Unfinished".localized, "play.circle")
+    case .continueWatchingKind(let kind):
+      return ("Library_Unfinished".localized + " › " + kind.title, kind.systemImage)
+    case .recentlyWatched: return ("History".localized, "clock.arrow.circlepath")
+    case .downloads: return ("Downloaded".localized, "arrow.down.circle")
+    case .bookmark(let id):
+      return (sidebarFolders.first(where: { $0.id == id })?.title ?? "Bookmarks".localized, "bookmark")
+    default: return ("Home".localized, "house")
+    }
+  }
 #endif
 
   /// The outline form of a tab glyph: «house.fill» → «house».

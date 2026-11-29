@@ -50,8 +50,12 @@ public extension View {
   /// and `.inlineLarge` draws the inline one), so this is the one piece we draw.
   /// Off outside the main window's pages (the Settings window keeps its plain title),
   /// and blank over the Home hero.
-  func macPageTitle(_ title: Text, isBlank: Bool = false) -> some View {
-    modifier(MacLargePageTitle(title: title, isBlank: isBlank))
+  ///
+  /// `overPicture`: a picture runs up under the toolbar (the Home hero) — no title, no
+  /// toolbar backing and no scroll edge there, as the Apple TV app's Home; the title
+  /// comes in once the picture has gone under the toolbar.
+  func macPageTitle(_ title: Text, isBlank: Bool = false, overPicture: Bool = false) -> some View {
+    modifier(MacLargePageTitle(title: title, isBlank: isBlank, overPicture: overPicture))
   }
 
   /// Keeps the window toolbar the same height on every sidebar destination by
@@ -117,6 +121,7 @@ private final class MacLargeTitleTravel {
 private struct MacLargePageTitle: ViewModifier {
   let title: Text
   let isBlank: Bool
+  let overPicture: Bool
   @Environment(\.macLargePageTitles) private var enabled
   @Environment(\.macLargePageTitleInToolbar) private var showsInToolbar
   @State private var travel = MacLargeTitleTravel()
@@ -152,13 +157,15 @@ private struct MacLargePageTitle: ViewModifier {
       // The page runs up under the toolbar, as the TV app's: no toolbar backing of its
       // own (it showed as a strip over the page, and came and went under the pointer);
       // the system's scroll-edge effect still backs the toolbar once rows go under it.
-      .toolbarBackgroundVisibility(enabled ? .hidden : .automatic, for: .windowToolbar)
-      // Switched off, the toolbar names every page — Home and a person's page too.
-      .navigationTitle(enabled && (isBlank || (isActive && (!isScrolledAway || !showsInToolbar)))
+      .toolbarBackgroundVisibility(enabled || overPicture ? .hidden : .automatic, for: .windowToolbar)
+      // Switched off, the toolbar names every page — a person's page too — except over
+      // the Home picture.
+      .navigationTitle(overPicture
+                       || (enabled && (isBlank || (isActive && (!isScrolledAway || !showsInToolbar))))
                        ? Text(verbatim: "") : title)
       // On, the soft edge comes in with the toolbar's title and goes with it.
       .scrollEdgeEffectStyle(.soft, for: .top)
-      .scrollEdgeEffectHidden(enabled && isActive && !isScrolledAway, for: .top)
+      .scrollEdgeEffectHidden(overPicture || (enabled && isActive && !isScrolledAway), for: .top)
   }
 }
 
