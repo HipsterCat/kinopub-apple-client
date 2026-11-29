@@ -646,12 +646,19 @@ struct MediaItemHeroView: View {
   /// Opens a kino.pub episode's Info in the season rail: the synopsis, when it speaks of
   /// the episode Play opens, leads there instead of to the title's own popup.
   var onEpisodeInfo: ((Int) -> Void)? = nil
+  /// A title kino.pub does not have (`ExternalTitle`): Play is «Где смотреть», and it lists
+  /// `watchOffers` — nil while they are asked.
+  var isExternalTitle: Bool = false
+  var watchOffers: [WatchOffer]? = nil
 
   /// tvOS only: the Up gesture lifts the muted inline preview into a real full-screen
   /// player. Kept here so the same view that owns the preview owns its promotion.
   @State private var isTrailerFullScreen = false
   /// Multi-version film: one Play opens «Choose a Version» instead of several pills.
   @State private var showsVersionPicker = false
+  /// «Где смотреть» on a title kino.pub does not have.
+  @State private var showsWhereToWatch = false
+  @Environment(\.openURL) private var openURL
 #if !os(tvOS)
   /// The band's size, for the corner poster and the column the title leaves it.
   @State private var heroBandSize: CGSize = .zero
@@ -2753,7 +2760,8 @@ struct MediaItemHeroView: View {
       versions: versionPills,
       choosesVersion: presentsVersionPicker,
       loading: loadingActions,
-      seasonCount: mediaItem.seasons?.count
+      seasonCount: mediaItem.seasons?.count,
+      whereToWatchTitle: isExternalTitle ? "MediaItem_WhereToWatch".localized : nil
     )
   }
 
@@ -2966,7 +2974,9 @@ struct MediaItemHeroView: View {
   /// film's single Play opens «Choose a Version» instead of jumping straight in.
   @ViewBuilder
   private func playControl(_ appearance: MediaActionAppearance) -> some View {
-    if presentsVersionPicker, appearance.id == .play {
+    if isExternalTitle, appearance.id == .play {
+      whereToWatchControl(appearance)
+    } else if presentsVersionPicker, appearance.id == .play {
       Button {
         showsVersionPicker = true
       } label: {
@@ -2999,6 +3009,52 @@ struct MediaItemHeroView: View {
         await PlaybackPreflight.shared.warm(target)
       }
     }
+  }
+
+  /// Play on a title kino.pub does not have: the services that have it, as the system's own
+  /// action list — each opens its app (Apple TV) or page; Cancel stays where it was.
+  private func whereToWatchControl(_ appearance: MediaActionAppearance) -> some View {
+    let country = WhereToWatchPreferences.country
+    let offers = watchOffers ?? []
+    let openable = offers.compactMap { offer in Self.link(for: offer).map { (offer, $0) } }
+    return Button {
+      showsWhereToWatch = true
+    } label: {
+      MediaActionLabel(appearance)
+        .frame(minWidth: playMinWidth(appearance))
+    }
+    .mediaActionStyle(appearance)
+    .focused($focus, equals: .play)
+    .accessibilityLabel(Text(appearance.accessibilityLabel))
+    .confirmationDialog(Text("MediaItem_WhereToWatch"), isPresented: $showsWhereToWatch,
+                        titleVisibility: .visible) {
+      ForEach(openable, id: \.0.id) { offer, url in
+        Button(offer.provider.name) { openURL(url) }
+      }
+      Button("Cancel", role: .cancel) {}
+    } message: {
+      Text(verbatim: Self.whereToWatchMessage(offers: watchOffers, openable: openable.map(\.0), country: country))
+    }
+  }
+
+  /// Apple TV has no browser: a service opens only through its own app there.
+  static func link(for offer: WatchOffer) -> URL? {
+#if os(tvOS)
+    offer.tvos
+#else
+    offer.url ?? offer.tvos
+#endif
+  }
+
+  static func whereToWatchMessage(offers: [WatchOffer]?, openable: [WatchOffer], country: String) -> String {
+    let place = WhereToWatchPreferences.countryName(country)
+    guard let offers else { return "MediaItem_WhereToWatchLooking".localized }
+    guard !offers.isEmpty else { return String(format: "MediaItem_WhereToWatchNone".localized, place) }
+    let ids = Set(openable.map(\.id))
+    let appless = offers.filter { !ids.contains($0.id) }.map(\.provider.name)
+    guard !appless.isEmpty else { return place }
+    return place + "\n" + String(format: "MediaItem_WhereToWatchNoApp".localized,
+                                  appless.joined(separator: ", "))
   }
 
   /// The phone's Play is never the smaller button beside Trailer: «Play» alone read

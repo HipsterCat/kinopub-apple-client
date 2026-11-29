@@ -429,4 +429,21 @@ final class MediaActionCatalogTests: XCTestCase {
     ))
     XCTAssertTrue(mark.isLoading)
   }
+
+  /// A title kino.pub does not have: «Где смотреть» in Play's place, the trailer beside it,
+  /// nothing of the library, and the phone keeps the word.
+  func testWhereToWatchReplacesTheRow() {
+    let row = MediaActionCatalog.row(for: MediaActionContext(
+      playback: .play(season: nil, episode: nil),
+      isSeries: false,
+      showsMarkWatched: true,
+      showsTrailer: true,
+      showsMore: true,
+      whereToWatchTitle: "Где смотреть"
+    ))
+    XCTAssertEqual(row.map(\.id), [.play, .trailer])
+    XCTAssertEqual(row[0].chrome, .playPill)
+    XCTAssertEqual(row[0].title, "Где смотреть")
+    XCTAssertEqual(MediaActionCatalog.compactPlay(row[0]).title, "Где смотреть")
+  }
 }

@@ -1005,6 +1005,9 @@ public struct TitleMetadata: Sendable {
   public var tmdbId: Int?
   /// The IMDb id (`tt…`) linked in the worker, where the kino.pub item has none.
   public var linkedIMDb: String?
+  /// The IMDb id TMDB lists for the title (`external_ids`). What a title kino.pub does not
+  /// have is asked by afterwards, for the sources keyed by IMDb (`ExternalTitle`).
+  public var tmdbIMDb: String?
   /// Kinopoisk film id the title card carried, when the page still needs the proxy
   /// and the kino.pub item did not have one.
   public var kinopoiskID: Int?
@@ -1141,6 +1144,7 @@ public struct TitleMetadata: Sendable {
     if productionCompanies.isEmpty { productionCompanies = other.productionCompanies }
     if tmdbId == nil { tmdbId = other.tmdbId }
     if linkedIMDb == nil { linkedIMDb = other.linkedIMDb }
+    if tmdbIMDb == nil { tmdbIMDb = other.tmdbIMDb }
     if kinopoiskID == nil { kinopoiskID = other.kinopoiskID }
     if tmdbRating == nil { tmdbRating = other.tmdbRating }
     if tmdbVotes == nil { tmdbVotes = other.tmdbVotes }
