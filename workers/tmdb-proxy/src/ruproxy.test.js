@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseResponse, ruFetch } from "./ruproxy.js";
+import { parseResponse, ruFetch, ruProxies } from "./ruproxy.js";
 
 const enc = (s) => new TextEncoder().encode(s);
 
@@ -91,8 +91,15 @@ test("SOCKS5: user/password auth, the site by name, then TLS; a dead first proxy
   const response = await ruFetch(env, "https://tvoe.live/p/fonari", { connect: socksConnect });
   assert.equal(await response.text(), "ok");
   assert.equal(log[0], "connect 1.2.3.4:1080");
-  assert.equal(log[1], "5,1,2");
+  assert.equal(log[1], "5,2,0,2");
   assert.equal(log[2], "1,2,97,98,2,99,100");
   assert.ok(log[3].startsWith("5,1,0,3,9,"));
   assert.equal(log[4], "tls");
+});
+
+test("RU_PROXY as the proxy shop writes it: host:port:user:pass and the kind after it", () => {
+  assert.deepEqual(ruProxies({ RU_PROXY: "1.2.3.4:62690:us:pw http 1.2.3.4:62691:us:pw socks" }),
+                   ["http://us:pw@1.2.3.4:62690", "socks5://us:pw@1.2.3.4:62691"]);
+  assert.deepEqual(ruProxies({ RU_PROXY: "socks5://a:b@h:1,http://a:b@h:2" }), ["socks5://a:b@h:1", "http://a:b@h:2"]);
+  assert.deepEqual(ruProxies({ RU_PROXY: "1.2.3.4:80:u:p" }), ["http://u:p@1.2.3.4:80"]);
 });

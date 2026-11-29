@@ -18,9 +18,25 @@ const decoder = new TextDecoder();
 /** Hosts the tunnel goes to. Not an open proxy. */
 export const RU_HOSTS = new Set(["tvoe.live", "api.tvoe.live", "static.cdn.tvoe.live"]);
 
+/**
+ * Every proxy in RU_PROXY, as URLs. Takes `scheme://user:pass@host:port` and the way proxy
+ * shops write them, `host:port:user:pass [http|socks]`, separated by commas, spaces or lines.
+ * Exported for tests.
+ */
 export function ruProxies(env) {
-  return String(env?.RU_PROXY || "").split(",").map((p) => p.trim())
-    .filter((p) => /^(https?|socks5h?):\/\/.+:\d+/.test(p));
+  const out = [];
+  const raw = String(env?.RU_PROXY || "").trim();
+  for (const match of raw.matchAll(/(?:^|[\s,;]+)(\S+?)(?:\s+(https?|socks5?h?))?(?=$|[\s,;]+)/gi)) {
+    const item = match[1];
+    const kind = (match[2] || "").toLowerCase();
+    if (/^(https?|socks5h?):\/\/.+:\d+/i.test(item)) { out.push(item); continue; }
+    const parts = item.split(":");
+    if (parts.length === 4 && /^\d+$/.test(parts[1])) {
+      const scheme = kind.startsWith("socks") ? "socks5" : "http";
+      out.push(`${scheme}://${encodeURIComponent(parts[2])}:${encodeURIComponent(parts[3])}@${parts[0]}:${parts[1]}`);
+    }
+  }
+  return out;
 }
 
 export function hasRuProxy(env) {
@@ -101,9 +117,11 @@ async function socksHandshake(socket, proxy, host, port, stage) {
   const user = encoder.encode(decodeURIComponent(proxy.username || ""));
   const pass = encoder.encode(decodeURIComponent(proxy.password || ""));
   stage.at = "socks-hello";
-  await writer.write(new Uint8Array(user.length ? [5, 1, 2] : [5, 1, 0]));
+  // Both ways in; the proxy picks. 0xFF back means it wants something else.
+  await writer.write(new Uint8Array(user.length ? [5, 2, 0, 2] : [5, 1, 0]));
   const [version, method] = await exact(2);
-  if (version !== 5 || method === 0xff) throw new Error("socks: no acceptable auth");
+  if (version !== 5) throw new Error(`socks: not a SOCKS5 proxy (${version})`);
+  if (method === 0xff) throw new Error(`socks: no acceptable auth (login ${user.length ? "sent" : "missing"})`);
   if (method === 2) {
     stage.at = "socks-auth";
     await writer.write(new Uint8Array([1, user.length, ...user, pass.length, ...pass]));
