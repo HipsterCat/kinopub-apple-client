@@ -379,7 +379,9 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     switch self {
     case .omdb: "star.fill"
     case .tvmaze: "calendar.badge.clock"
-    case .tvoe, .fanart, .posterDB: "photo.on.rectangle.angled"
+    case .tvoe: "textformat"
+    case .fanart: "paintpalette.fill"
+    case .posterDB: "rectangle.portrait.fill"
     case .musicBrainz: "music.mic"
     case .youTube: "play.rectangle.fill"
     // Sasha's picks, 2026-11-09.

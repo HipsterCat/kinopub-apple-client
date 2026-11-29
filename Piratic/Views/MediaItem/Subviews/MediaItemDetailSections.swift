@@ -430,7 +430,9 @@ extension RatingSources {
     let critic = criticsSummary(critics, tally: tally, rowLimit: rowLimit)
     // No viewers card → those votes are not a section count (KinoPub lives on its own tile).
     let votes = viewers == nil ? 0 : audience.reduce(0) { $0 + ($1.votes ?? 0) }
-    return Summaries(viewers: viewers, critics: critic, total: votes + tally.total)
+    // The critics' count is the card's: our reviews plus Rotten Tomatoes' and Metacritic's critics.
+    let reviews = critic == nil ? 0 : tally.total + critics.reduce(0) { $0 + ($1.votes ?? 0) }
+    return Summaries(viewers: viewers, critics: critic, total: votes + reviews)
   }
 
   /// How heavily a source counts towards its card's score: the order of magnitude of its
