@@ -50,6 +50,7 @@ time, in app code, at runtime.
 | **Kitsu** | — | no | Anime, alongside AniList/MAL. `KitsuArtworkProvider.swift` |
 | **OpenSubtitles** | — | no | Subtitles. `Lume/Services/Network/OpenSubtitlesClient.swift` |
 | Overseerr / Jellyseerr | — | no | Request management, not a metadata source. `Plozz/Sources/SeerService/` |
+| Must | [must.md](must.md) | worker `/v1/must` | Must score + rates, IMDb/RT relayed, viewers' reviews (often Russian), streamings for the caller's country. Unofficial site API, matched by name |
 
 "no" means candidate, not commitment. Order is set by stage 5+ of the plan.
 
