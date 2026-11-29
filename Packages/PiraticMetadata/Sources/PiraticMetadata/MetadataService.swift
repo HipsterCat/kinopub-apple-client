@@ -376,26 +376,17 @@ public actor MetadataService {
     await withTaskGroup(of: (Int, TitleMetadata?).self) { group in
       for (index, source) in configured.enumerated() {
         group.addTask {
-          do {
-            if let batch = try await source.titleMetadata(for: identity) {
-              return (index, batch)
-            }
-            // Fall back to piecemeal contributions.
-            var part = TitleMetadata()
-            part.attribution.insert(source.id)
-            if let art = try await source.artwork(for: identity) {
-              part.artwork = art
-            }
-            let cast = try await source.cast(for: identity)
-            if !cast.isEmpty { part.cast = cast }
-            if let next = try await source.nextEpisode(for: identity) {
-              part.nextEpisode = next
-            }
-            return (index, part)
-          } catch {
-            Logger.metadata.error("Metadata source \(source.id.rawValue) failed: \(error.localizedDescription)")
-            return (index, nil)
+          let began = ContinuousClock.now
+          let part = await withDeadline(seconds: Self.sourceDeadline) {
+            await Self.contribution(of: source, for: identity)
+          } ?? nil
+          let ms = MetadataTiming.milliseconds(since: began)
+          if part == nil, ms >= Int(Self.sourceDeadline * 1000) {
+            Logger.metadata.error("Metadata source \(source.id.rawValue) timed out after \(ms) ms: page drawn without it")
+          } else if ms >= 5000 {
+            Logger.metadata.info("Metadata source \(source.id.rawValue) slow: \(ms) ms")
           }
+          return (index, part)
         }
       }
       for await (index, part) in group {
@@ -409,6 +400,35 @@ public actor MetadataService {
     }
     if let show = result.tvmaze { TVmazeOverlay.apply(show, to: &result) }
     return result
+  }
+
+  /// How long one source may take before the page goes on without it. One source with
+  /// no answer held the whole page (Elsbeth, 2026-11-29: no dates, no Info text after 90 s).
+  static let sourceDeadline: Double = 15
+
+  /// One source's part of `metadata(for:)`; nil when it failed.
+  private static func contribution(of source: any MetadataSource,
+                                   for identity: MediaIdentity) async -> TitleMetadata? {
+    do {
+      if let batch = try await source.titleMetadata(for: identity) {
+        return batch
+      }
+      // Fall back to piecemeal contributions.
+      var part = TitleMetadata()
+      part.attribution.insert(source.id)
+      if let art = try await source.artwork(for: identity) {
+        part.artwork = art
+      }
+      let cast = try await source.cast(for: identity)
+      if !cast.isEmpty { part.cast = cast }
+      if let next = try await source.nextEpisode(for: identity) {
+        part.nextEpisode = next
+      }
+      return part
+    } catch {
+      Logger.metadata.error("Metadata source \(source.id.rawValue) failed: \(error.localizedDescription)")
+      return nil
+    }
   }
 
   /// What to skip in one episode (or a film: season and episode nil), every skip-times
@@ -489,22 +509,27 @@ public actor MetadataService {
     var episodes: [EpisodeSchedule] = []
     var answeredBy: MetadataSourceID?
     for source in sources where source.isConfigured {
-      do {
-        let part: [EpisodeSchedule]
-        if let language, let tmdb = source as? TMDBSource {
-          part = try await tmdb.schedule(for: identity, season: season, language: language)
-        } else if language != nil {
-          continue
-        } else {
-          part = try await source.schedule(for: identity, season: season)
+      if language != nil, !(source is TMDBSource) { continue }
+      let part = await withDeadline(seconds: Self.sourceDeadline) { () async -> [EpisodeSchedule]? in
+        // Empty on failure, so nil means the deadline passed.
+        do {
+          if let language, let tmdb = source as? TMDBSource {
+            return try await tmdb.schedule(for: identity, season: season, language: language)
+          }
+          return try await source.schedule(for: identity, season: season)
+        } catch {
+          Logger.metadata.error("Schedule \(source.id.rawValue) s\(season) failed: \(error.localizedDescription)")
+          return []
         }
-        if !part.isEmpty {
-          episodes = part
-          answeredBy = source.id
-          break
-        }
-      } catch {
-        Logger.metadata.error("Schedule \(source.id.rawValue) s\(season) failed: \(error.localizedDescription)")
+      }
+      guard let part else {
+        Logger.metadata.error("Schedule \(source.id.rawValue) s\(season): no answer in \(Int(Self.sourceDeadline)) s, next source")
+        continue
+      }
+      if !part.isEmpty {
+        episodes = part
+        answeredBy = source.id
+        break
       }
     }
     // TVmaze's times over another source's dates, in the viewer's own language only
