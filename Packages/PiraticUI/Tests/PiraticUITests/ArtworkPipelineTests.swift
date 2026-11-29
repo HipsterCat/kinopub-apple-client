@@ -210,7 +210,7 @@ final class WorkerArtworkDailyTests: XCTestCase {
     let now = Date(timeIntervalSince1970: 86_400 * 20_000 + 5)
     let discovery = try XCTUnwrap(URL(string: "https://w.test/img/poster/by/kinopub/1?w=780&lang=ru"))
     XCTAssertEqual(WorkerArtwork.daily(discovery, now: now).absoluteString,
-                   "https://w.test/img/poster/by/kinopub/1?w=780&lang=ru&d=20000")
+                   "https://w.test/img/poster/by/kinopub/1?w=780&lang=ru&art=2&d=20000")
     let stamped = try XCTUnwrap(URL(string: "https://w.test/img/poster/by/kinopub/1/ru/poster.jpg?w=780"))
     XCTAssertEqual(WorkerArtwork.daily(stamped, now: now), stamped)
     let other = try XCTUnwrap(URL(string: "https://m.staticpop.net/poster/item/big/1.jpg"))
