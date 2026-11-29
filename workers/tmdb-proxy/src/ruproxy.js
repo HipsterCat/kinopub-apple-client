@@ -102,8 +102,11 @@ async function viaProxy(connect, proxy, url, method, headers, body, tls = "sni")
 }
 
 async function tunnel(connect, proxy, url, method, headers, body, stage = {}, tls = "sni") {
+  // highWaterMark 0: the plain readable must not read ahead after the CONNECT/SOCKS reply, or
+  // it can swallow the site's first TLS bytes before startTls takes the connection over. Plain
+  // HTTP through the tunnel worked while every TLS ended with 0 bytes (probe?check=1, 2026-11-29).
   const socket = connect({ hostname: proxy.hostname, port: Number(proxy.port) },
-                         { secureTransport: "starttls", allowHalfOpen: false });
+                         { secureTransport: "starttls", allowHalfOpen: false, highWaterMark: 0 });
   if (socket.opened) await socket.opened;
   const port = url.port || (url.protocol === "http:" ? "80" : "443");
   if (proxy.protocol.startsWith("socks")) {
