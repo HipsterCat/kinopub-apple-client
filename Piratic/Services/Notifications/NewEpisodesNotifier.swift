@@ -94,6 +94,7 @@ final class NewEpisodesNotifier {
     }
     totals = next
     hasBaseline = true
+    Logger.app.info("[NEW EPISODES] followed list: \(items.count) series, \(grown.count) grew")
     let auto = AutoDownloads.shared
     grown = grown.filter { Self.isEnabled || auto.isOn($0.item.id) }
     guard !grown.isEmpty else { return }
@@ -199,6 +200,7 @@ final class NewEpisodesNotifier {
   static func requestAuthorizationIfNeeded() async -> Bool {
     let center = UNUserNotificationCenter.current()
     let settings = await center.notificationSettings()
+    Logger.app.info("[NEW EPISODES] notification permission: \(settings.authorizationStatus.rawValue) (0 not asked, 1 denied, 2 allowed)")
     switch settings.authorizationStatus {
     case .authorized, .provisional, .ephemeral: return true
     case .notDetermined:
