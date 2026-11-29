@@ -180,6 +180,15 @@ struct SeasonsRailView: View {
   /// Pressing an episode there is nothing to play for — the page turns the message and
   /// its glyph (a clock for "not out yet", a lock for "not on kino.pub") into a toast.
   var onUnavailableSelected: ((_ message: String, _ systemImage: String) -> Void)? = nil
+  /// The series is followed (kino.pub's «Подписки»): an episode not out yet wears the
+  /// filled bell, and pressing it says when it airs.
+  var isFollowing: Bool = false
+  /// Follow or stop following the series. The bell on an episode not out yet offers it
+  /// on hover / focus, and its menu toggles it (Sasha, 2026-11-29). Nil: no bell.
+  var onToggleFollow: (() -> Void)? = nil
+  /// Lead to «Где смотреть»: the magnifying glass on an aired episode kino.pub does not
+  /// have. Nil while nothing is found elsewhere — that card keeps its lock and its toast.
+  var onFindElsewhere: (() -> Void)? = nil
   var onHide: ((Episode, Season) -> Void)?
   var onToggleWatched: ((Episode, Season) -> Void)?
   /// Full TMDB season schedules keyed by kino.pub season number. Previews still pass
@@ -986,13 +995,52 @@ struct SeasonsRailView: View {
   /// Dense episode Info: still + synopsis + air date + rating + audio/subs/quality.
   /// Title+«2 серия» alone was rejected (Sasha, 2026-11-14).
   private func presentEpisodeInfo(entryID: Int) {
-    guard case .playable(let season, let episode, let schedule)? = entries.first(where: { $0.id == entryID }) else {
+    switch entries.first(where: { $0.id == entryID }) {
+    case .playable(let season, let episode, let schedule):
+      presentEpisodeInfo(episode: episode, season: season, schedule: schedule)
+    case .unavailable(let season, let schedule):
+      presentEpisodeInfo(missing: schedule, season: season, entryID: entryID)
+    default:
 #if os(tvOS)
       select(entryID: entryID)
 #endif
       return
     }
-    presentEpisodeInfo(episode: episode, season: season, schedule: schedule)
+  }
+
+  /// The same sheet for an episode kino.pub does not have: TMDB's name, date, runtime,
+  /// synopsis and frames, with no sound or picture to list (Sasha, 2026-11-29: there was
+  /// no menu at all on these).
+  private func presentEpisodeInfo(missing schedule: EpisodeSchedule, season: Season, entryID: Int) {
+    let schedule = Self.enrichedSchedule(schedule, from: officialEpisodes) ?? schedule
+    let seasonNumber = tabs.first { $0.id == season.id }?.first ?? schedule.seasonNumber
+    episodeInfoTitle = EpisodeText(season: seasonNumber, number: schedule.episodeNumber).formatted(.long)
+    episodeInfoSubtitle = nil
+    var date = MissingEpisodeAirState(airDate: schedule.airDate).captionDate
+    if schedule.isSeasonFinale {
+      date = [date, "MediaItem_SeasonFinale".localized].compactMap { $0 }.joined(separator: " · ")
+    }
+    let runtime = schedule.runtime.flatMap { $0 > 0 ? $0 * 60 : nil }
+    let still = schedule.still ?? seriesBackdropURL
+    let tmdbScore = schedule.voteAverage.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }
+    episodeInfoContent = EpisodeInfoContent(
+      episodeID: entryID,
+      name: EpisodeTitle.meaningful(schedule.name),
+      dateLabel: date,
+      timeChip: LandscapeTimeBadge(durationSeconds: runtime, progress: nil, isWatched: false)?.kind,
+      stills: still.map { [$0] } ?? [],
+      stillNames: Set([still, schedule.still].compactMap { $0?.lastPathComponent }),
+      synopsis: schedule.overview?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty,
+      tmdbScore: tmdbScore,
+      tmdbVotes: tmdbScore == nil ? nil : schedule.voteCount,
+      playback: EpisodePlaybackBadges(),
+      audioLines: [],
+      subtitleNames: [],
+      qualityLines: []
+    )
+    episodeInfoBody = ""
+    showsEpisodeInfo = true
+    loadEpisodeInfoExtras(season: schedule.seasonNumber, episode: schedule.episodeNumber, shownID: entryID)
   }
 
   /// The sheet's bar: «1 сезон, 3 серия» over the rail card's own date and its time chip
@@ -1041,10 +1089,13 @@ struct SeasonsRailView: View {
     )
     episodeInfoBody = ""
     showsEpisodeInfo = true
-    // MyShows and TMDB's frames answer after the sheet is up; each joins it when it does.
-    let tmdbSeason = schedule?.seasonNumber ?? KinoPubMediaMapping.seasonNumber(season)
-    let tmdbEpisode = schedule?.episodeNumber ?? episode.number
-    let shownID = episode.id
+    loadEpisodeInfoExtras(season: schedule?.seasonNumber ?? KinoPubMediaMapping.seasonNumber(season),
+                          episode: schedule?.episodeNumber ?? episode.number,
+                          shownID: episode.id)
+  }
+
+  /// MyShows and TMDB's frames answer after the sheet is up; each joins it when it does.
+  private func loadEpisodeInfoExtras(season tmdbSeason: Int, episode tmdbEpisode: Int, shownID: Int) {
     if let myShowsEpisode {
       Task { @MainActor in
         guard let info = await myShowsEpisode(tmdbSeason, tmdbEpisode),
@@ -1183,9 +1234,11 @@ struct SeasonsRailView: View {
       },
       contextMenuProvider: { id in
         if let season = cardSeason(id) { return seasonContextEntries(season, entries: entries) }
-        guard case .playable(let season, let episode, _)? = entries.first(where: { $0.id == id })
-        else { return [] }
-        return contextEntries(for: episode, season: season)
+        guard let entry = entries.first(where: { $0.id == id }) else { return [] }
+        if case .playable(let season, let episode, let schedule) = entry, !Self.clocksOut(episode, schedule) {
+          return contextEntries(for: episode, season: season)
+        }
+        return waitingContextEntries(for: entry)
       }
     )
     .onAppear {
@@ -1459,7 +1512,7 @@ struct SeasonsRailView: View {
                               status: status,
                               timeLabel: base.timeLabel,
                               badgeText: base.badgeText ?? finaleBadge,
-                              focusGlyph: playable ? .play : nil,
+                              focusGlyph: playable ? .play : waitingGlyph(for: entry),
                               backdropImageURL: seriesBackdropURL,
                               fallbackImageURL: kinopub)
 
@@ -1476,7 +1529,8 @@ struct SeasonsRailView: View {
                               caption: EpisodeText(season: nil, number: schedule.episodeNumber,
                                                    name: schedule.name)
                                 .text(for: .episodeTile),
-                              status: status)
+                              status: status,
+                              focusGlyph: waitingGlyph(for: entry))
 
     case .missingSeasons(let from, let to, let episodes, _, _):
       // Same strings `MissingSeasonsCard` prints on the other platforms — the tile
@@ -1521,10 +1575,10 @@ struct SeasonsRailView: View {
       // through carries the identical route.
       mediaNavigation?(linkProvider.player(for: filled(episode, in: season)))
     case .playable(_, _, let schedule):
-      onUnavailableSelected?(Self.unavailableMessage(date: schedule?.airDate), "clock")
+      pressWaiting(entry, message: Self.unavailableMessage(date: schedule?.airDate), systemImage: "clock")
     case .unavailable(_, let schedule):
       let message = MissingEpisodeAirState(airDate: schedule.airDate).message
-      onUnavailableSelected?(message.text, message.systemImage)
+      pressWaiting(entry, message: message.text, systemImage: message.systemImage)
     case .upcomingSeason(_, let date, _):
       onUnavailableSelected?(Self.unavailableMessage(date: date), "clock")
     case .placeholder(let season, _):
@@ -1689,16 +1743,80 @@ struct SeasonsRailView: View {
   /// on it says so, and a half-transparent card read as broken (Sasha, 2026-10-30). Uses
   /// the stock card style so the focus treatment is the platform's, not ours.
   private func unavailableCard<Content: View>(
+    entry: RailEntry,
     message: String,
     systemImage: String = "clock",
+    previewCard: MediaCard,
     @ViewBuilder content: () -> Content
   ) -> some View {
     Button {
-      onUnavailableSelected?(message, systemImage)
+      pressWaiting(entry, message: message, systemImage: systemImage)
     } label: {
       content()
     }
     .buttonStyle(DetailTileStyle.buttonStyle)
+    .modifier(MediaCardContextMenuModifier(
+      isEnabled: true,
+      entriesProvider: { waitingContextEntries(for: entry) },
+      previewCard: previewCard,
+      previewSurface: .episodeRail
+    ))
+  }
+
+  /// What hovering / focusing an episode with nothing to play offers, in Play's glass
+  /// circle (Sasha, 2026-11-29): the bell while it is ahead — following the series is
+  /// how you hear it is out — and the magnifying glass once it has aired and kino.pub
+  /// still lacks it, leading to «Где смотреть». Nil: no glyph, the press is the toast.
+  private func waitingGlyph(for entry: RailEntry) -> LandscapePlayGlyph? {
+    let follow: LandscapePlayGlyph? = onToggleFollow == nil ? nil : (isFollowing ? .following : .follow)
+    switch entry {
+    case .playable(_, let episode, let schedule) where Self.clocksOut(episode, schedule):
+      return follow
+    case .unavailable(_, let schedule):
+      guard MissingEpisodeAirState(airDate: schedule.airDate).isAired else { return follow }
+      return onFindElsewhere == nil ? nil : .findElsewhere
+    default:
+      return nil
+    }
+  }
+
+  /// Pressing an episode with nothing to play does what its glyph shows. The filled bell
+  /// (already followed) and no glyph keep the toast with the date or the lock.
+  private func pressWaiting(_ entry: RailEntry, message: String, systemImage: String) {
+    switch waitingGlyph(for: entry) {
+    case .follow: onToggleFollow?()
+    case .findElsewhere: onFindElsewhere?()
+    default: onUnavailableSelected?(message, systemImage)
+    }
+  }
+
+  /// The menu of an episode with nothing to play: its Info, following the series, and
+  /// «Где смотреть» once it has aired (Sasha, 2026-11-29: these had no menu at all).
+  private func waitingContextEntries(for entry: RailEntry) -> [MediaCardContextEntry] {
+    switch entry {
+    case .playable, .unavailable: break
+    default: return []
+    }
+    let id = entry.id
+    var items: [MediaCardContextEntry] = [
+      .action(MediaCardContextAction(id: "info", title: "Info".localized, systemImage: "info",
+                                     handler: { presentEpisodeInfo(entryID: id) }))
+    ]
+    if case .unavailable(_, let schedule) = entry,
+       MissingEpisodeAirState(airDate: schedule.airDate).isAired, let onFindElsewhere {
+      items.append(.action(MediaCardContextAction(id: "where-to-watch",
+                                                  title: "MediaItem_WhereToWatch".localized,
+                                                  systemImage: "magnifyingglass",
+                                                  handler: onFindElsewhere)))
+    }
+    if let onToggleFollow {
+      items.append(.divider(id: "divider-follow"))
+      items.append(.action(MediaCardContextAction(id: "toggle-watchlist",
+                                                  title: MediaActionCopy.followMenuTitle(isFollowing: isFollowing),
+                                                  systemImage: isFollowing ? "bell.slash" : "bell",
+                                                  handler: onToggleFollow)))
+    }
+    return items
   }
 
   private static func unavailableMessage(date: Date?) -> String {
@@ -1726,33 +1844,35 @@ struct SeasonsRailView: View {
     case .playable(let season, let episode, let schedule):
       // Announced but not out yet. Still a real control: on tvOS a
       // non-focusable card is a wall — the remote cannot travel past it, so the whole
-      // tail of the rail becomes unreachable. Pressing it says when it airs.
+      // tail of the rail becomes unreachable. The bell on it follows the series; once
+      // followed, pressing it says when it airs.
+      let card = card(for: episode, in: season, schedule: schedule,
+                      fallbackStill: seriesBackdropURL, primaryAction: .openDetail)
       unavailableCard(
-        message: Self.unavailableMessage(date: schedule?.airDate)
+        entry: entry,
+        message: Self.unavailableMessage(date: schedule?.airDate),
+        previewCard: card
       ) {
-        MediaCardView(card: card(for: episode,
-                                      in: season,
-                                      schedule: schedule,
-                                      fallbackStill: seriesBackdropURL,
-                                      primaryAction: .openDetail),
-                      caption: .always)
+        MediaCardView(card: card, caption: .always, playGlyph: waitingGlyph(for: entry) ?? .play)
       }
 
     case .unavailable(_, let schedule):
       let state = MissingEpisodeAirState(airDate: schedule.airDate)
+      let card = MediaCard(unavailableEpisodeID: entry.id,
+                           number: schedule.episodeNumber,
+                           title: schedule.name,
+                           episodeLabel: Self.episodeLabel(number: schedule.episodeNumber),
+                           dateLabel: state.captionDate,
+                           stillURL: (schedule.still ?? seriesBackdropURL)?.absoluteString,
+                           unavailableNotice: state.isAired
+                             ? "MediaItem_NotOnKinoPubChip".localized : nil)
       unavailableCard(
+        entry: entry,
         message: state.message.text,
-        systemImage: state.message.systemImage
+        systemImage: state.message.systemImage,
+        previewCard: card
       ) {
-        MediaCardView(card: MediaCard(unavailableEpisodeID: entry.id,
-                                      number: schedule.episodeNumber,
-                                      title: schedule.name,
-                                      episodeLabel: Self.episodeLabel(number: schedule.episodeNumber),
-                                      dateLabel: state.captionDate,
-                                      stillURL: (schedule.still ?? seriesBackdropURL)?.absoluteString,
-                                      unavailableNotice: state.isAired
-                                        ? "MediaItem_NotOnKinoPubChip".localized : nil),
-                      caption: .always)
+        MediaCardView(card: card, caption: .always, playGlyph: waitingGlyph(for: entry) ?? .play)
       }
 
     case .missingSeasons(let from, let to, let episodes, let firstAir, let lastAir):
@@ -2494,6 +2614,9 @@ struct EpisodePlaybackBadges: Equatable {
   var captions = false
 
   var isEmpty: Bool { quality.isEmpty && languages.isEmpty && voicing == nil && !captions }
+
+  /// None: an episode kino.pub does not have.
+  init() {}
 
   @MainActor
   init(episode: Episode) {

@@ -687,11 +687,14 @@ struct MediaItemRatingsSection: View {
     bundle.totalVotes
   }
 
+  /// Without Roger Ebert: one critic's stars read oddly among the sites' scores; he stays on
+  /// the critics' card (Sasha, 2026-11-29).
   private var scores: [RatingSources.Score] {
     RatingSources.scores(for: mediaItem,
                          metadata: externalMetadata,
                          likeCount: likeCount,
                          dislikeCount: dislikeCount)
+      .filter { $0.logo != .rogerEbert }
   }
 
   private var hasContent: Bool {

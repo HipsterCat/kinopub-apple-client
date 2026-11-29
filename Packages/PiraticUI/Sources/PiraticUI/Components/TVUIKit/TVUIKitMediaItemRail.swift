@@ -1569,6 +1569,8 @@ final class TVUIKitMediaItemOverlayView: UIView {
     return view
   }()
   private let centerGlassGlyph = UIImageView(image: UIImage(systemName: "play.fill"))
+  /// What `centerGlassGlyph` draws now: Play, the bell or the magnifying glass.
+  private var centerGlassGlyphKind: LandscapePlayGlyph? = .play
   private let centerYouTube = UIImageView(image: UIImage(named: "youtube-play", in: .module, with: nil))
   /// In the glass circle instead of the Play while the tile's stream is resolved (`.loading`).
   private let centerSpinner = UIActivityIndicatorView(style: .medium)
@@ -1750,7 +1752,8 @@ final class TVUIKitMediaItemOverlayView: UIView {
     centerGlass.layer.cornerRadius = diameter / 2
     let glyph = diameter * 0.42
     // The triangle's optical centre sits right of its box's.
-    centerGlassGlyph.frame = CGRect(x: (diameter - glyph) / 2 + diameter * 0.04, y: (diameter - glyph) / 2,
+    let nudge = centerGlassGlyphKind == .play ? diameter * 0.04 : 0
+    centerGlassGlyph.frame = CGRect(x: (diameter - glyph) / 2 + nudge, y: (diameter - glyph) / 2,
                                     width: glyph, height: glyph)
     centerSpinner.center = CGPoint(x: diameter / 2, y: diameter / 2)
     let youTubeWidth = diameter * 1.4
@@ -1762,13 +1765,20 @@ final class TVUIKitMediaItemOverlayView: UIView {
   func applyFocusGlyph(_ glyph: LandscapePlayGlyph?, focused: Bool) {
     // The spinner answers a press, so it stays when focus moves on.
     let loading = glyph == .loading
-    let glass: CGFloat = (focused && glyph == .play) || loading ? 1 : 0
+    let symbol = glyph?.systemImage
+    let glass: CGFloat = (focused && symbol != nil) || loading ? 1 : 0
+    if let symbol, glyph != centerGlassGlyphKind {
+      centerGlassGlyph.image = UIImage(systemName: symbol)
+      centerGlassGlyphKind = glyph
+      setNeedsLayout()
+    }
     let youTube: CGFloat = focused && glyph == .youtube ? 1 : 0
     centerGlassGlyph.isHidden = loading
     if loading { centerSpinner.startAnimating() } else { centerSpinner.stopAnimating() }
     // UITest hook: focused playable tiles expose the centre Play (Sasha checklist).
     centerGlass.isAccessibilityElement = glass > 0
-    centerGlass.accessibilityIdentifier = glass > 0 ? "piratic.rail.playGlyph" : nil
+    centerGlass.accessibilityIdentifier = glass == 0 ? nil
+      : glyph == .play ? "piratic.rail.playGlyph" : "piratic.rail.actionGlyph"
     centerYouTube.isAccessibilityElement = youTube > 0
     centerYouTube.accessibilityIdentifier = youTube > 0 ? "piratic.rail.youtubeGlyph" : nil
     guard centerGlass.alpha != glass || centerYouTube.alpha != youTube else { return }

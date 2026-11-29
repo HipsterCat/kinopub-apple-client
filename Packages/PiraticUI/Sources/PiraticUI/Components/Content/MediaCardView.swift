@@ -995,7 +995,7 @@ public struct MediaCardView: View {
   }
 
   private var showsPlayChrome: Bool {
-    guard playsOnSelect else { return false }
+    guard playsOnSelect || playGlyph.actsWithoutPlaying else { return false }
     if forcePlayChrome || playGlyph == .loading { return true }
 #if os(tvOS)
     return cardFocused
@@ -1903,6 +1903,34 @@ public enum LandscapePlayGlyph: Sendable {
   /// stream is being resolved (a YouTube video played in our player). Shown at rest too,
   /// not only on hover / focus — it answers the press.
   case loading
+  /// An episode that has not aired: the bell in the same glass circle — pressing it
+  /// follows the series (kino.pub's «Подписки», Sasha 2026-11-29).
+  case follow
+  /// The same episode once the series is followed: the filled bell.
+  case following
+  /// Aired, and kino.pub does not have it: the magnifying glass — pressing it leads to
+  /// «Где смотреть».
+  case findElsewhere
+
+  /// The SF Symbol in the glass circle; nil for YouTube's own button and the spinner.
+  public var systemImage: String? {
+    switch self {
+    case .play: "play.fill"
+    case .follow: "bell"
+    case .following: "bell.fill"
+    case .findElsewhere: "magnifyingglass"
+    case .youtube, .loading: nil
+    }
+  }
+
+  /// A glyph whose card does something other than play: drawn on hover / focus even
+  /// though the card's own action is not `.play`.
+  public var actsWithoutPlaying: Bool {
+    switch self {
+    case .follow, .following, .findElsewhere: true
+    case .play, .youtube, .loading: false
+    }
+  }
 }
 
 /// Decorative play glyph in the middle of a landscape still. Not a Button — the
@@ -1933,7 +1961,7 @@ public struct LandscapePlayChromeView: View {
 
   public var body: some View {
     switch glyph {
-    case .play: glassPlay
+    case .play, .follow, .following, .findElsewhere: glassSymbol
     case .youtube:
       // YouTube's button stands on its own — no glass under it. As wide as the glass
       // circle is tall, at the asset's own 10:7.
@@ -1952,11 +1980,12 @@ public struct LandscapePlayChromeView: View {
     }
   }
 
-  private var glassPlay: some View {
-    Image(systemName: "play.fill")
+  private var glassSymbol: some View {
+    Image(systemName: glyph.systemImage ?? "play.fill")
       .font(.system(size: iconSize, weight: .semibold))
       .foregroundStyle(.primary)
-      .padding(.leading, 2)
+      // The triangle's optical centre sits right of its box's.
+      .padding(.leading, glyph == .play ? 2 : 0)
       .frame(width: diameter, height: diameter)
       .modifier(LandscapePlayChromeBackground(style: style))
   }
