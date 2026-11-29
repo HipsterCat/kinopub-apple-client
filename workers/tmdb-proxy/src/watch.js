@@ -14,7 +14,7 @@
  *         /v1/poiskkino, kept 7 days there. A service JustWatch already lists is merged by name.
  *   Our own catalog (D1 c2_card, by `kinopub` / `kp` / `imdb`): the Кинопоиск HD film id and
  *         the TVOE id (Sasha, 2026-11-29: «у нас и самих есть где смотреть»). TVOE's page
- *         needs its slug, read from `tvoe_page` when that table is there.
+ *         needs its slug: c2_card.tvoe_alias (from api.tvoe.live/movies).
  *
  * GET /v1/watch/providers?country=RU|ALL: the services a viewer can tick in Settings (TMDB's
  * list for the country, 7 days, plus Russia's own: START, Wink, Иви, TVOE…). Ids are the ones
@@ -292,20 +292,21 @@ async function ownOffers(env, { kinopub, kp, imdb }) {
   const db = env.CATALOG;
   if (!db || !(kinopub || kp || imdb)) return [];
   const where = [["kinopub_id", kinopub], ["kinopoisk_id", kp], ["imdb_id", imdb]].filter(([, v]) => v);
-  const row = await db.prepare(
-    `SELECT kinopoisk_hd_id, tvoe_id FROM c2_card WHERE ${where.map(([c]) => `${c} = ?`).join(" OR ")} LIMIT 1`,
-  ).bind(...where.map(([, v]) => v)).first();
+  const match = where.map(([c]) => `${c} = ?`).join(" OR ");
+  const values = where.map(([, v]) => v);
+  // tvoe_alias is TVOE's page slug (api.tvoe.live/movies: _id → alias); pages exist only by
+  // slug, never by id. Before the column is there, the same row without it.
+  const row = await db.prepare(`SELECT kinopoisk_hd_id, tvoe_alias FROM c2_card WHERE ${match} LIMIT 1`)
+    .bind(...values).first()
+    .catch(() => db.prepare(`SELECT kinopoisk_hd_id FROM c2_card WHERE ${match} LIMIT 1`).bind(...values).first());
   if (!row) return [];
   const offers = [];
   if (/^[0-9a-z]{6,40}$/i.test(row.kinopoisk_hd_id || "")) {
     offers.push({ id: KINOPOISK_HD, name: "Кинопоиск", kind: "flatrate",
                   url: `https://hd.kinopoisk.ru/film/${row.kinopoisk_hd_id}` });
   }
-  if (row.tvoe_id) {
-    const page = await db.prepare("SELECT url FROM tvoe_page WHERE id = ?").bind(row.tvoe_id).first().catch(() => null);
-    if (/^https:\/\/tvoe\.live\//.test(page?.url || "")) {
-      offers.push({ id: "tvoe", name: "TVOE", kind: "free", url: page.url });
-    }
+  if (/^[0-9a-z][0-9a-z-]{0,120}$/i.test(row.tvoe_alias || "")) {
+    offers.push({ id: "tvoe", name: "TVOE", kind: "free", url: `https://tvoe.live/p/${row.tvoe_alias}` });
   }
   return offers;
 }
