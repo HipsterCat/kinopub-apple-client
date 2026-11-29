@@ -16,19 +16,23 @@ public actor MetadataService {
   public nonisolated let whereToWatch: WhereToWatchClient?
   /// Which TMDB ids are on kino.pub, many at once (`/v1/title`). Nil without the worker.
   public nonisolated let catalogTitles: CatalogTitlesClient?
+  /// An animated title's characters and their voices (`/v1/characters`). Nil without the worker.
+  public nonisolated let characters: CharactersClient?
 
   public init(sources: [any MetadataSource],
               cache: MetadataCache = MetadataCache(),
               images: TitleImageRoute = TitleImageRoute(baseURL: nil),
               titleCard: TitleCardSource? = nil,
               whereToWatch: WhereToWatchClient? = nil,
-              catalogTitles: CatalogTitlesClient? = nil) {
+              catalogTitles: CatalogTitlesClient? = nil,
+              characters: CharactersClient? = nil) {
     self.sources = sources
     self.cache = cache
     self.images = images
     self.titleCard = titleCard
     self.whereToWatch = whereToWatch
     self.catalogTitles = catalogTitles
+    self.characters = characters
   }
 
   /// The detail page's other path: one title card, plus the Kinopoisk proxy
@@ -59,6 +63,7 @@ public actor MetadataService {
     async let yandexPart = fetchYandex(identity: identity)
     async let soap4mePart = fetchSoap4me(identity: identity)
     async let iviPart = fetchIvi(identity: identity)
+    async let okkoPart = fetchOkko(identity: identity)
     if let kinopoisk = identity.kinopoisk, kinopoisk > 0 {
       async let advisoryPart = fetchAdvisory(identity: identity)
       async let cardPart = fetchTitleCard(titleCard, identity: identity)
@@ -73,10 +78,11 @@ public actor MetadataService {
       let yandexMeta = await yandexPart
       let soap4meMeta = await soap4mePart
       let iviMeta = await iviPart
+      let okkoMeta = await okkoPart
       let merged = mergeTitleCard(card, proxy: proxyMeta, trakt: trakt, omdb: omdb, douban: douban,
                                   myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
                                   kinopoiskLive: live, criticsLive: critics, must: mustMeta, yandex: yandexMeta,
-                                  soap4me: soap4meMeta, ivi: iviMeta)
+                                  soap4me: soap4meMeta, ivi: iviMeta, okko: okkoMeta)
       var advisory = await advisoryPart
       // The card can link the IMDb id kino.pub lacks: Parents Guide and DTDD go by it.
       if identity.imdb == nil, let imdb = card?.linkedIMDb {
@@ -103,10 +109,11 @@ public actor MetadataService {
     let yandexMeta = await yandexPart
     let soap4meMeta = await soap4mePart
     let iviMeta = await iviPart
+    let okkoMeta = await okkoPart
     let merged = mergeTitleCard(cardPart, proxy: proxyPart, trakt: trakt, omdb: omdb, douban: douban,
                                 myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
                                 kinopoiskLive: live, criticsLive: critics, must: mustMeta, yandex: yandexMeta,
-                                soap4me: soap4meMeta, ivi: iviMeta)
+                                soap4me: soap4meMeta, ivi: iviMeta, okko: okkoMeta)
     return withTVmaze(withAdvisory(merged, await advisoryPart), await tvmazePart)
   }
 
@@ -260,6 +267,17 @@ public actor MetadataService {
     }
   }
 
+  /// Okko's viewers' average and reviews, through the worker's Russian proxy, by Kinopoisk id.
+  private func fetchOkko(identity: MediaIdentity) async -> TitleMetadata? {
+    guard let okko = sources.compactMap({ $0 as? OkkoSource }).first, okko.isConfigured else { return nil }
+    do {
+      return try await okko.titleMetadata(for: identity)
+    } catch {
+      Logger.metadata.error("Okko failed: \(error.localizedDescription)")
+      return nil
+    }
+  }
+
   /// Иви's viewers' score, through the worker, by Kinopoisk id.
   private func fetchIvi(identity: MediaIdentity) async -> TitleMetadata? {
     guard let ivi = sources.compactMap({ $0 as? IviSource }).first, ivi.isConfigured else { return nil }
@@ -353,7 +371,8 @@ public actor MetadataService {
                               must: TitleMetadata? = nil,
                               yandex: TitleMetadata? = nil,
                               soap4me: TitleMetadata? = nil,
-                              ivi: TitleMetadata? = nil) -> TitleMetadata {
+                              ivi: TitleMetadata? = nil,
+                              okko: TitleMetadata? = nil) -> TitleMetadata {
     var result = TitleMetadata()
     if let card {
       result.merge(card)
@@ -412,6 +431,11 @@ public actor MetadataService {
     if let ivi {
       result.merge(ivi)
       result.parts[.ivi] = ivi
+    }
+    // After soap4.me: Okko's reviews follow the other comment sources.
+    if let okko {
+      result.merge(okko)
+      result.parts[.okko] = okko
     }
     if let plex {
       result.merge(plex)

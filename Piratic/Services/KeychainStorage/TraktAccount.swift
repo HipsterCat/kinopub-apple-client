@@ -122,6 +122,18 @@ struct Soap4meMetadataAccess: Soap4meAccessProviding {
   var isSoap4meEnabled: Bool { Self.isEnabled }
 }
 
+/// Okko's viewers' average and reviews (`OkkoSource`), while the viewer keeps it on in Settings ›
+/// Integrations › Okko. On by default; through our worker, nothing to connect.
+struct OkkoMetadataAccess: OkkoAccessProviding {
+  static let enabledDefaultsKey = "okkoMetadataEnabled"
+
+  static var isEnabled: Bool {
+    UserDefaults.standard.object(forKey: enabledDefaultsKey) as? Bool ?? true
+  }
+
+  var isOkkoEnabled: Bool { Self.isEnabled }
+}
+
 /// Иви's viewers' score (`IviSource`), while the viewer keeps it on in Settings › Integrations ›
 /// Иви. On by default; through our worker, nothing to connect.
 struct IviMetadataAccess: IviAccessProviding {

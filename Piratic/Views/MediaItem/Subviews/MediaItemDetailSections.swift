@@ -273,7 +273,7 @@ enum RatingSources {
     let hasTomatometer = all.contains { $0.kind == .rottenTomatoes }
     let ratings = hasTomatometer ? all.filter { $0.kind != .kinopoiskCritics } : all
     let order: [ExternalRating.Kind] = [.trakt, .douban, .metacritic, .rottenTomatoes, .rottenTomatoesAudience,
-                                        .letterboxd, .myAnimeList, .aniList, .shikimori, .myShows, .must, .yandex, .soap4me, .ivi, .kinopoiskCritics, .kinopoiskCriticsRussia,
+                                        .letterboxd, .myAnimeList, .aniList, .shikimori, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kinopoiskCritics, .kinopoiskCriticsRussia,
                                         .rogerEbert]
     let sorted = ratings.sorted {
       (order.firstIndex(of: $0.kind) ?? order.count) < (order.firstIndex(of: $1.kind) ?? order.count)
@@ -323,6 +323,8 @@ enum RatingSources {
         logo = .soap4me; name = "soap4.me"
       case .ivi:
         logo = .ivi; name = "Иви"
+      case .okko:
+        logo = .okko; name = "Okko"
       case .kinopoiskCritics:
         logo = .kinopoiskCritics; name = "MediaItem_RatingKinopoiskCritics".localized
         label = name
@@ -446,7 +448,7 @@ extension RatingSources {
   /// What the number is out of, when it is not a percentage.
   static func scale(of logo: MediaScoreLogo.Source) -> String? {
     switch logo {
-    case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .ivi, .kinopoiskCritics, .shikimori: return "/ 10"
+    case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kinopoiskCritics, .shikimori: return "/ 10"
     case .letterboxd, .myShows, .yandex: return "/ 5"
     case .rogerEbert: return "/ 4"
     case .metacritic, .metacriticFavorable, .metacriticUnfavorable: return "/ 100"
@@ -1283,6 +1285,68 @@ struct MediaItemCastSection: View {
   static let focusPadding: CGFloat = 4
 #endif
 }
+
+/// Names on a character card: Russian where the app reads Russian and a source has one.
+extension TitleCharacter {
+  var displayName: String {
+    AppLanguage.resolvedStoredCode() == "ru" ? (localizedName ?? name) : name
+  }
+}
+
+extension VoiceCredit {
+  var displayName: String {
+    AppLanguage.resolvedStoredCode() == "ru" ? (localizedName ?? name) : name
+  }
+
+  /// The voice actor's person page, asked by both spellings.
+  func person(sourceItemID: Int?) -> MediaPerson {
+    MediaPerson(name: displayName, role: .actor, photoURL: photo, tmdbPersonId: tmdbPersonId,
+                catalogNames: [localizedName, name].compactMap { $0 }, sourceItemID: sourceItemID)
+  }
+}
+
+#if !os(tvOS)
+/// An animated title's characters on the cast rail's portrait: the character's art, its name,
+/// and who voices it under the name (Sasha, 2026-11-29, after TheTVDB's anime pages). Each one
+/// opens its voice's page. tvOS draws the same row in `MediaItemTVSections.characters`.
+struct MediaItemCharactersSection: View {
+  let characters: [TitleCharacter]
+  let mediaItemID: Int
+  let linkProvider: NavigationLinkProvider
+
+  var body: some View {
+    if !characters.isEmpty {
+      VStack(alignment: .leading, spacing: 12) {
+        MediaItemSectionHeader("MediaItem_CharactersSection")
+        ScrollView(.horizontal, showsIndicators: false) {
+          LazyHStack(alignment: .top, spacing: MediaItemCastSection.spacing) {
+            ForEach(characters) { character in
+              portrait(character)
+            }
+          }
+          .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
+          .padding(.vertical, MediaItemCastSection.focusPadding)
+        }
+      }
+    }
+  }
+
+  @ViewBuilder
+  private func portrait(_ character: TitleCharacter) -> some View {
+    let name = character.displayName
+    // The portrait's own types: the character as the person on the card, its voice as the line under it.
+    let shown = MediaPerson(name: name, role: .actor, photoURL: character.image ?? character.voice?.photo)
+    let line = CastMember(name: name, character: character.voice?.displayName)
+    let card = CastPortraitView(person: shown, member: line)
+    if let voice = character.voice {
+      NavigationLink(value: linkProvider.person(for: voice.person(sourceItemID: mediaItemID))) { card }
+        .buttonStyle(PortraitButtonStyle())
+    } else {
+      card
+    }
+  }
+}
+#endif
 
 /// «2 серии» / «1 episode» — the declined unit, not «2 эп.» / «episodes».
 func localizedEpisodeCount(_ count: Int) -> String {
@@ -5769,7 +5833,8 @@ struct MediaItemWhereToWatchSection: View {
             .foregroundStyle(.secondary)
             .padding(.leading, MediaItemLayout.horizontalInset)
         } else {
-          BlockRail(height: WatchOfferCard.height(allCountries: country == WhereToWatchPreferences.allCountries),
+          BlockRail(height: WatchOfferCard.height(threeLines: country == WhereToWatchPreferences.allCountries
+                                                    || offers.contains { WatchOfferCard.playsInApp($0) }),
                     inset: MediaItemLayout.horizontalInset) {
             ForEach(offers) { offer in
               WatchOfferCard(offer: offer, country: country)
@@ -5810,7 +5875,6 @@ private struct WhereToWatchHeader: View {
         EmptyView()
       }
       .pickerStyle(.inline)
-      .onAppear { lookUpIP() }
       if let status = ipStatus {
         // Grey, not a choice: what the lookup is doing.
         Text(status)
@@ -5820,7 +5884,7 @@ private struct WhereToWatchHeader: View {
       Button {
         openSettings()
       } label: {
-        Label("WhereToWatch_Customize", systemImage: "gearshape")
+        Text("WhereToWatch_Customize")
       }
     } label: {
       HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -5838,10 +5902,13 @@ private struct WhereToWatchHeader: View {
     .padding(.leading, pageMargins?.leading ?? MediaItemLayout.horizontalInset)
     .accessibilityLabel(Text(verbatim: WhereToWatchPreferences.headerTitle(country)))
     .onChange(of: stored) { _, _ in countryChanged() }
+    // Not from inside the menu: a state change there held the Mac's menu shut until the
+    // lookup came back (Sasha, 2026-11-29). The pointer on the header (Mac) or the header on
+    // screen (iOS) starts it instead, once an app run, so the country is there when it opens.
 #if os(macOS)
-    // The pointer on the header is the menu about to open: the lookup starts then, so the
-    // country is there by the time the menu is.
     .onHover { inside in if inside { lookUpIP() } }
+#else
+    .onAppear { lookUpIP() }
 #endif
 #if os(iOS)
     .sheet(isPresented: $showsSettings) {
@@ -5857,20 +5924,9 @@ private struct WhereToWatchHeader: View {
 #endif
   }
 
-  /// «США — регион устройства», «ОАЭ — по часовому поясу», else the country's name.
+  /// The flag and the country's name; why it is offered goes without saying (Sasha, 2026-11-29).
   private func label(_ code: String) -> String {
-    let name = WhereToWatchPreferences.countryName(code)
-    guard code != WhereToWatchPreferences.defaultCountry, code != WhereToWatchPreferences.allCountries else { return name }
-    if code == ip.country {
-      return String(format: "WhereToWatch_IPCountry".localized, name)
-    }
-    if code == WhereToWatchPreferences.deviceCountry {
-      return String(format: "WhereToWatch_DeviceRegion".localized, name)
-    }
-    if code == WhereToWatchPreferences.timeZoneCountry {
-      return String(format: "WhereToWatch_TimeZone".localized, name)
-    }
-    return name
+    "\(WhereToWatchPreferences.flag(code)) \(WhereToWatchPreferences.countryName(code))"
   }
 
   private var ipStatus: String? {
@@ -5906,18 +5962,40 @@ private struct WatchOfferCard: View {
   let country: String
   @Environment(\.openURL) private var openURL
   @State private var isHovered = false
+#if os(macOS)
+  @Environment(\.openWindow) private var openWindow
+#else
+  @State private var showsIntegration = false
+#endif
 
   static let width: CGFloat = 280
   static let logoSize: CGFloat = 48
 
   /// The logo, or the name and two lines under it, whichever is taller.
-  static func height(allCountries: Bool) -> CGFloat {
-    BlockMetrics.padding * 2 + max(logoSize, allCountries ? 62 : 44)
+  static func height(threeLines: Bool) -> CGFloat {
+    BlockMetrics.padding * 2 + max(logoSize, threeLines ? 62 : 44)
   }
 
+  /// Services our own player plays (soap4.me, through the worker): the card leads to signing
+  /// in to them here, not to their site (Sasha, 2026-11-29).
+  static func playsInApp(_ offer: WatchOffer) -> Bool { offer.provider.id == "soap4me" }
+
+  private var inApp: Bool { Self.playsInApp(offer) }
+
   private var kind: BlockCardKind {
+    if inApp { return .interactive(action: openIntegration) }
     guard let url = offer.url else { return .flat }
     return .interactive(action: { openURL(url) })
+  }
+
+  /// Settings › Integrations › soap4.me, where the account goes in.
+  private func openIntegration() {
+#if os(macOS)
+    SettingsDeepLink.open(SettingsLocation(category: .integrations, path: [.integration(.soap4me)]))
+    openWindow(id: SettingsWindow.id)
+#else
+    showsIntegration = true
+#endif
   }
 
   var body: some View {
@@ -5933,7 +6011,12 @@ private struct WatchOfferCard: View {
             .font(.subheadline)
             .foregroundStyle(.secondary)
             .lineLimit(1)
-          if let countries = WatchOfferText.countries(offer, country: country) {
+          if inApp {
+            Text("WatchOffer_InApp")
+              .font(.caption)
+              .foregroundStyle(.secondary)
+              .lineLimit(1)
+          } else if let countries = WatchOfferText.countries(offer, country: country) {
             Text(verbatim: countries)
               .font(.caption)
               .foregroundStyle(.secondary)
@@ -5941,10 +6024,10 @@ private struct WatchOfferCard: View {
           }
         }
         Spacer(minLength: 0)
-        if offer.url != nil {
+        if offer.url != nil || inApp {
           // Opens the service's site: the footer links' arrow, where «Зрители» shows its
-          // chevron and, like it, only under the pointer (Sasha, 2026-11-29).
-          Image(systemName: "arrow.up.right")
+          // chevron and, like it, only under the pointer (Sasha, 2026-11-29). In our app: «›».
+          Image(systemName: inApp ? "chevron.forward" : "arrow.up.right")
             .font(TypeScale.rowChevron)
             .foregroundStyle(.secondary)
             .opacity(isHovered ? 0.7 : 0)
@@ -5957,6 +6040,18 @@ private struct WatchOfferCard: View {
       withAnimation(.easeOut(duration: 0.15)) { isHovered = inside }
     }
     .accessibilityElement(children: .combine)
+#if os(iOS)
+    .sheet(isPresented: $showsIntegration) {
+      NavigationStack {
+        IntegrationDetailView(integration: .soap4me)
+          .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+              Button("Done") { showsIntegration = false }
+            }
+          }
+      }
+    }
+#endif
   }
 }
 
@@ -5970,9 +6065,8 @@ struct WatchProviderLogo: View {
     CachedRemoteImage(url: provider.logo, size: CGSize(width: size, height: size), contentMode: .fit,
                       placeholder: { initial }, failure: { initial })
       .frame(width: size, height: size)
-      // Some services' logos are white on a clear ground (Иви from Kinopoisk); on a light card
-      // they vanish. Service logos are app-icon marks, so a dark tile suits every one of them.
-      .background(Color(white: 0.12))
+      // No tile behind the logo: every service has its own app-icon mark now (Sasha, 2026-11-29:
+      // «фон убери под иконками»), and a dark plate showed round their edges.
       .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
       .accessibilityHidden(true)
   }

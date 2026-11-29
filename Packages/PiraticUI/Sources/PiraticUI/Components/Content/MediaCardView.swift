@@ -238,7 +238,37 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     let genre = omittingGenreIDs.isEmpty
       ? genres.first
       : genres.first { !omittingGenreIDs.contains($0.id) }
-    return genre?.name.value(languageCode: language.rawValue)
+    return genre.map { genreWord($0, language: language) }
+  }
+
+  /// A genre as a caption says it. Animation and anime are what the title *is*, so a card
+  /// words them the way the title page's kind does (`MediaPresentation.kindTitleKey`):
+  /// «Мультфильм» / «Мультсериал», «Аниме» / «Аниме-сериал», never the bare genre
+  /// «Анимация» (Sasha, 2026-11-29: the card and the page it opens must say the same).
+  public func genreWord(_ genre: Genre, language: MediaLanguage = .current) -> String {
+    if let key = kindKey(forGenreID: genre.id) {
+      return NSLocalizedString(key, comment: "What the title is, in a card's caption")
+    }
+    return genre.name.value(languageCode: language.rawValue)
+  }
+
+  /// The title page's kind key for a genre that names the kind; nil for any other genre.
+  func kindKey(forGenreID id: String) -> String? {
+    switch id {
+    case "animation": return isSeries ? "Kind_animatedSeries_One" : "Kind_cartoons_One"
+    case "anime": return isSeries ? "Kind_animeSeries_One" : "Kind_anime_One"
+    default: return nil
+    }
+  }
+
+  /// Whether `catalogCaption` already says the title is a series («Мультсериал»,
+  /// «Аниме-сериал»), so a line that would add «Сериал» in front of it does not.
+  public func captionSaysSeriesKind(omittingGenreIDs: Set<String> = []) -> Bool {
+    guard isSeries, concertContinuation == nil else { return false }
+    let genre = omittingGenreIDs.isEmpty
+      ? genres.first
+      : genres.first { !omittingGenreIDs.contains($0.id) }
+    return genre.map { kindKey(forGenreID: $0.id) != nil } ?? false
   }
 
   /// "Artist / The Eras Tour" — the card's title is the artist, `subtitle` the tour.

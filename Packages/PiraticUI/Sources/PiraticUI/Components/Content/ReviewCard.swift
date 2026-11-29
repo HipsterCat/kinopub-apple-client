@@ -114,6 +114,9 @@ public struct ReviewPresentation: Hashable, Sendable {
     case .soap4me:
       source = .soap4me
       sourceName = "soap4.me"
+    case .okko:
+      source = .okko
+      sourceName = "Okko"
     default:
       source = .kinopoisk
       sourceName = String(localized: "MediaItem_ReviewSourceKinopoisk", locale: locale)

@@ -21,6 +21,11 @@ enum DetailsEnrichmentPreferences {
     UserDefaults.standard.object(forKey: metadataFetchingKey) as? Bool ?? true
   }
 
+  /// Settings › Details › Characters: an animated title's characters rail (on by default).
+  static var isCharactersEnabled: Bool {
+    UserDefaults.standard.object(forKey: DetailsEnrichmentItem.characters.enabledKey) as? Bool ?? true
+  }
+
   static var hideDescriptions: Bool {
     UserDefaults.standard.object(forKey: hideDescriptionsKey) as? Bool ?? false
   }
@@ -161,7 +166,9 @@ enum DetailsEnrichmentItem: String, CaseIterable, Identifiable, Hashable {
     case .posters, .thumbnails, .covers, .backdrops, .logos, .photos, .videos,
          .episodes, .seasons, .specials, .airDate, .releaseDate, .studios, .lists:
       return .tmdb
-    case .ratings, .reviews, .castAndTeam, .characters, .trivia, .boxOffice, .awards, .counters:
+    case .characters:
+      return .tvdb
+    case .ratings, .reviews, .castAndTeam, .trivia, .boxOffice, .awards, .counters:
       return .kinopoisk
     case .skipTimings:
       return .skipDB
@@ -206,7 +213,7 @@ enum DetailsEnrichmentSource {
   static var rows: [Integration] {
     Integration.available.filter { integration in
       switch integration {
-      case .kinopoisk, .tmdb, .omdb, .trakt, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .tvmaze, .wikidata,
+      case .kinopoisk, .tmdb, .omdb, .trakt, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .tvmaze, .wikidata,
            .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria, .myAnimeList, .anilist,
            .rottenTomatoes, .metacritic, .letterboxd, .imdb, .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz, .youTube:
         return true
@@ -258,10 +265,28 @@ enum WhereToWatchPreferences {
   }
 
   static func countryName(_ code: String) -> String {
-    code == allCountries
-      ? "Settings_WhereToWatch_AllCountries".localized
-      : Locale.current.localizedString(forRegionCode: code) ?? code
+    if code == allCountries { return "Settings_WhereToWatch_AllCountries".localized }
+    let russian = Bundle.main.preferredLocalizations.first?.hasPrefix("ru") == true
+    if let short = (russian ? russianShort : englishShort)[code] { return short }
+    return Locale.current.localizedString(forRegionCode: code) ?? code
   }
+
+  /// 🇷🇺 from RU (regional indicator letters); 🌍 for the whole world.
+  static func flag(_ code: String) -> String {
+    guard code != allCountries, code.count == 2 else { return "🌍" }
+    return String(String.UnicodeScalarView(code.uppercased().unicodeScalars.compactMap {
+      UnicodeScalar(127397 + $0.value)
+    }))
+  }
+
+  /// The names people say, as kino.pub's country line has them: «США», not «Соединенные Штаты
+  /// Америки» (Sasha, 2026-11-29).
+  private static let russianShort: [String: String] = [
+    "US": "США", "GB": "Великобритания", "AE": "ОАЭ", "KR": "Южная Корея", "KP": "Северная Корея",
+    "CZ": "Чехия", "MK": "Северная Македония", "BA": "Босния и Герцеговина", "VA": "Ватикан",
+    "HK": "Гонконг", "MO": "Макао", "TW": "Тайвань", "MD": "Молдова",
+  ]
+  private static let englishShort: [String: String] = ["US": "USA", "GB": "UK", "AE": "UAE"]
 
   // MARK: Header and its menu (Sasha, 2026-11-29: «Где смотреть в России ⌄ … Россия… США…
   // Весь мир… Настроить…»)

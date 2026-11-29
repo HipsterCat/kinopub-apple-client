@@ -575,7 +575,7 @@ extension MediaScoreLogo.Source {
     case .letterboxd, .myShows, .yandex:
       // Letterboxd's and MyShows' five stars.
       return String(format: "%.1f", score / 2)
-    case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .ivi, .kinopoiskCritics, .shikimori:
+    case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kinopoiskCritics, .shikimori:
       return String(format: "%.1f", score)
     case .rogerEbert:
       // His four stars, halves included.

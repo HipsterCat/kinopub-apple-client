@@ -4760,6 +4760,24 @@
         }
       }
     },
+    "Featuring %@" : {
+      "comment" : "Stand-up set's cast shelf header with the comedians' names; Russian names in the genitive (docs/product/media-text.md).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Featuring %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "При участии %@"
+          }
+        }
+      }
+    },
     "Fetched for the title page when metadata is on." : {
       "localizations" : {
         "en" : {
@@ -7411,6 +7429,74 @@
         }
       }
     },
+    "Integration_Okko_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Okko (okko.tv) is a Russian streaming service. Okko answers Russian addresses only, so the app reads its title cards through our worker's Russian proxy: the Okko viewers' average score and their reviews. Okko shows no vote count. Titles are matched through Kinopoisk's own link to Okko."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Okko (okko.tv) — российский онлайн-кинотеатр. Okko отвечает только российским адресам, поэтому приложение читает его карточки через русский прокси нашего воркера: среднюю оценку зрителей Okko и их рецензии. Число голосов Okko не показывает. Тайтлы сопоставляются по ссылке на Okko из Кинопоиска."
+          }
+        }
+      }
+    },
+    "Integration_Okko_DataFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows the Okko score and viewers' reviews on title pages."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывает оценку Okko и рецензии зрителей на страницах фильмов и сериалов."
+          }
+        }
+      }
+    },
+    "Integration_Okko_DataToggle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ratings and Reviews"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценки и отзывы"
+          }
+        }
+      }
+    },
+    "Integration_Okko_Help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Okko answers without an account, through the worker's Russian proxy; answers are kept for a day. Titles Kinopoisk does not link to Okko are not found."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Okko отвечает без аккаунта, через русский прокси воркера; ответы хранятся сутки. Тайтлы, для которых Кинопоиск не даёт ссылку на Okko, не находятся."
+          }
+        }
+      }
+    },
     "Integration_Ivi_About" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8050,6 +8136,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Оценка Must"
+          }
+        }
+      }
+    },
+    "Integration_Provides_Okko" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Okko score"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценка Okko"
           }
         }
       }
@@ -11150,6 +11253,23 @@
         }
       }
     },
+    "MediaItem_CharactersSection" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Characters"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Персонажи"
+          }
+        }
+      }
+    },
     "MediaItem_CastSection" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13500,6 +13620,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Недоступно"
+          }
+        }
+      }
+    },
+    "MediaItem_OtherRolesOf %@" : {
+      "comment" : "Film's cast shelf header when the actor's name cannot be declined: the name stays in the nominative after a colon.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More with %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другие роли: %@"
           }
         }
       }
@@ -23516,7 +23654,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Подписка"
+            "value" : "По подписке"
           }
         }
       }
@@ -23911,6 +24049,23 @@
         }
       }
     },
+    "WatchOffer_InApp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⚡ Inside Piratic"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⚡ Внутри Пиратика"
+          }
+        }
+      }
+    },
     "Watched" : {
       "localizations" : {
         "en" : {
@@ -23984,7 +24139,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Subscription"
+            "value" : "With Subscription"
           }
         },
         "ru" : {
@@ -24165,23 +24320,6 @@
         }
       }
     },
-    "WhereToWatch_DeviceRegion" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ — Device Region"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ — регион устройства"
-          }
-        }
-      }
-    },
     "WhereToWatch_HeaderIn" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -24233,23 +24371,6 @@
         }
       }
     },
-    "WhereToWatch_IPCountry" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ — by IP Address"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ — по IP"
-          }
-        }
-      }
-    },
     "WhereToWatch_IPFailed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -24297,23 +24418,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Пока ни в одном сервисе"
-          }
-        }
-      }
-    },
-    "WhereToWatch_TimeZone" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ — Time Zone"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ — по часовому поясу"
           }
         }
       }

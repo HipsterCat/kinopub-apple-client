@@ -194,6 +194,10 @@ class MediaItemModel: ObservableObject {
   /// «Где смотреть» in the country Settings names, without the services the viewer unticked.
   /// Nil while asked, when it is off, or when the worker could not be reached.
   @Published var watchOffers: [WatchOffer]?
+  /// An animated title's characters with their art and voices (`/v1/characters`, else TMDB's
+  /// voice cast). Empty for everything not animated, while asked, and when Settings turns
+  /// Characters off.
+  @Published var characters: [TitleCharacter] = []
   /// The country `watchOffers` was asked for (`WhereToWatchPreferences.country` then).
   @Published var watchCountry: String = WhereToWatchPreferences.country
   /// The country was switched on this page: the block stays, empty or not, so the switch back
@@ -366,7 +370,24 @@ class MediaItemModel: ObservableObject {
   /// How the author shelf is labelled: director or creator, one or several. With two
   /// names there is no single one to print, so the header names the role instead.
   public var authorShelfTitle: String {
-    mediaItem.presentation.authorShelfTitleKey(count: shelfAuthors.count).localized
+    let authors = shelfAuthors
+    if let names = Self.russianNames(of: authors, in: .genitive) {
+      return String(format: "More from %@".localized, names)
+    }
+    return mediaItem.presentation.authorShelfTitleKey(count: authors.count).localized
+  }
+
+  /// The shelf's people by name in a Russian case — «Кевина Брайта и Гари Хэлворсона» — or nil
+  /// when the interface is not Russian or any one name cannot be declined safely, and the header
+  /// keeps a wording that needs no case (docs/product/media-text.md, «Person shelves»).
+  static func russianNames(of people: [MediaPerson], in grammaticalCase: RussianCase) -> String? {
+    guard !people.isEmpty, MediaLanguage.current == .ru else { return nil }
+    var names: [String] = []
+    for person in people {
+      guard let name = RussianPersonName.inflect(person.name, to: grammaticalCase) else { return nil }
+      names.append(name)
+    }
+    return names.formatted(.list(type: .and).locale(Locale(identifier: "ru_RU")))
   }
 
   /// Who the cast shelf asks for — again one request per name. A film asks about its
@@ -383,11 +404,26 @@ class MediaItemModel: ObservableObject {
 
   /// Role-worded for the stage kinds ("More from These Comedians"), and the actor's own
   /// name everywhere else, which reads better when there is exactly one of them.
+  ///
+  /// In Russian the names are declined: «Ещё с Александром Незлобиным» under a film, «При участии
+  /// Майкла Че» under a stand-up set. A name that cannot be declined safely is printed as it is
+  /// after a colon («Другие роли: Мишель Уильямс»), and a stand-up set falls back to its role.
+  /// A concert keeps its role: its billing is as often a band as a person.
   public var castShelfTitle: String {
     let cast = shelfCast
     guard let first = cast.first else { return "" }
-    if let key = mediaItem.presentation.castShelfTitleKey(count: cast.count) {
+    let profile = mediaItem.presentation
+    if let key = profile.castShelfTitleKey(count: cast.count) {
+      if profile.kind == .standup, let names = Self.russianNames(of: cast, in: .genitive) {
+        return String(format: "Featuring %@".localized, names)
+      }
       return key.localized
+    }
+    if MediaLanguage.current == .ru {
+      if let name = Self.russianNames(of: [first], in: .instrumental) {
+        return String(format: "More with %@".localized, name)
+      }
+      return String(format: "MediaItem_OtherRolesOf %@".localized, first.name)
     }
     return String(format: "More with %@".localized, first.name)
   }
@@ -1004,6 +1040,7 @@ class MediaItemModel: ObservableObject {
         externalMetadataLoaded = true
       }
     }
+    seedWatchSearch()
     guard DetailsEnrichmentPreferences.metadataFetchingEnabled else {
       Logger.metadata.info("metadata skip kinopub=\(self.mediaItemId): Settings › Details off")
       return
@@ -1045,6 +1082,7 @@ class MediaItemModel: ObservableObject {
     externalMetadata = meta
     Task { [weak self] in await self?.checkTitlePageVideos(meta, generation: generation) }
     Task { [weak self] in await self?.loadWatchOffers(meta, generation: generation) }
+    Task { [weak self] in await self?.loadCharacters(meta, generation: generation) }
     externalMetadataLoaded = true
     var times = metadataPathMilliseconds
     times[usesTitleCard] = MetadataTiming.milliseconds(since: started)
@@ -1080,6 +1118,51 @@ class MediaItemModel: ObservableObject {
     Task { [weak self] in await self?.loadWatchOffers(meta, generation: generation) }
   }
 
+  /// Rutube and VK Видео: a search for the title in Russian, last (Sasha, 2026-11-29). Not on
+  /// Apple TV, which has no browser to open a search page in.
+  private func watchSearchOffers(country: String) -> [WatchOffer] {
+    #if os(tvOS)
+    return []
+    #else
+    guard let client = metadataService.whereToWatch,
+          country == WhereToWatchPreferences.defaultCountry || country == WhereToWatchPreferences.allCountries
+    else { return [] }
+    let title = mediaItem.localizedTitle.isEmpty ? mediaItem.title : mediaItem.localizedTitle
+    return client.searchOffers(title: title, year: mediaItem.year > 0 ? mediaItem.year : nil)
+      .excluding(WhereToWatchPreferences.hiddenProviders)
+    #endif
+  }
+
+  /// The search rows need only the title, so «Где смотреть» is there with the page; the worker's
+  /// services join them as they come (Sasha, 2026-11-29: «зачем дожидаемся … все равно останутся
+  /// рутуб и вк»).
+  private func seedWatchSearch() {
+    guard WhereToWatchPreferences.isEnabled, watchOffers == nil else { return }
+    let seed = watchSearchOffers(country: WhereToWatchPreferences.country)
+    if !seed.isEmpty {
+      watchOffers = seed
+      watchCountry = WhereToWatchPreferences.country
+    }
+  }
+
+  /// Characters for an animated title only (`MediaPresentationProfile.showsCharacters`): the
+  /// worker's (MAL + Shikimori for anime, TheTVDB otherwise), each voice matched to the
+  /// cast; without them, TMDB's voice cast.
+  private func loadCharacters(_ meta: TitleMetadata, generation: Int) async {
+    guard mediaItem.presentation.showsCharacters, DetailsEnrichmentPreferences.isCharactersEnabled else { return }
+    var found: [TitleCharacter] = []
+    if let client = metadataService.characters {
+      let query = CharactersQuery(kinopub: mediaItemId,
+                                  imdb: identity?.imdb ?? meta.linkedIMDb,
+                                  mal: meta.malID ?? identity?.mal,
+                                  isSeries: mediaItem.isSeries)
+      found = await client.characters(query) ?? []
+    }
+    guard generation == metadataLoadGeneration else { return }
+    let list = found.isEmpty ? TitleCharacter.fromVoiceCast(meta.cast) : TitleCharacter.matched(found, cast: meta.cast)
+    if list != characters { characters = list }
+  }
+
   private func loadWatchOffers(_ meta: TitleMetadata, generation: Int) async {
     guard WhereToWatchPreferences.isEnabled, let client = metadataService.whereToWatch,
           let identity else { return }
@@ -1094,19 +1177,17 @@ class MediaItemModel: ObservableObject {
                            year: identity.year,
                            country: country,
                            near: WhereToWatchPreferences.near)
+    // Another country picked: its search rows at once where it has them; otherwise the old
+    // services stay until the new ones come, rather than a block that blinks out.
+    if watchCountry != country {
+      let seed = watchSearchOffers(country: country)
+      if !seed.isEmpty { watchOffers = seed; watchCountry = country }
+    }
     let found = await client.offers(query)
     guard generation == metadataLoadGeneration, country == WhereToWatchPreferences.country else { return }
     var offers = found ?? []
-    // Rutube and VK Видео: a search for the title in Russian, last (Sasha, 2026-11-29). Not on
-    // Apple TV, which has no browser to open a search page in.
-    #if !os(tvOS)
-    if country == WhereToWatchPreferences.defaultCountry || country == WhereToWatchPreferences.allCountries {
-      let title = mediaItem.localizedTitle.isEmpty ? mediaItem.title : mediaItem.localizedTitle
-      let known = Set(offers.map(\.provider.id))
-      offers += client.searchOffers(title: title, year: mediaItem.year > 0 ? mediaItem.year : nil)
-        .filter { !known.contains($0.provider.id) }
-    }
-    #endif
+    let known = Set(offers.map(\.provider.id))
+    offers += watchSearchOffers(country: country).filter { !known.contains($0.provider.id) }
     watchCountry = country
     guard found != nil || !offers.isEmpty else {
       if watchCountryChanged { watchOffers = [] }

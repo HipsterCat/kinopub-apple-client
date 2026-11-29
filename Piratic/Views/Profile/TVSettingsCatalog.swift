@@ -2193,6 +2193,12 @@ final class TVSettingsCatalog {
                      UserDefaults.standard.set(isOn, forKey: Soap4meMetadataAccess.enabledDefaultsKey)
                      self.host.reloadPages()
                    })
+    store.bindBool("okkoData",
+                   get: { OkkoMetadataAccess.isEnabled },
+                   set: { [unowned self] isOn in
+                     UserDefaults.standard.set(isOn, forKey: OkkoMetadataAccess.enabledDefaultsKey)
+                     self.host.reloadPages()
+                   })
     store.bindBool("iviData",
                    get: { IviMetadataAccess.isEnabled },
                    set: { [unowned self] isOn in

@@ -77,7 +77,7 @@ public struct CatalogMediaRow: View {
   /// "Series · 2024 Drama" — same facts the poster caption already carries.
   private var metaLine: String? {
     var parts: [String] = []
-    if card.isSeries {
+    if card.isSeries, !card.captionSaysSeriesKind() {
       parts.append(String(localized: String.LocalizationValue("Kind_series_One")))
     }
     if let caption = card.catalogCaption() {
