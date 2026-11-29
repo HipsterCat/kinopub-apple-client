@@ -4976,12 +4976,26 @@ struct MediaItemPlotView: View {
   /// The lead in semibold, then the plot — one run of text, so the lead flows into the
   /// plot on the same line and the clamp counts both.
   private var paragraphText: AttributedString {
-    var body = AttributedString(plot)
+    var body = AttributedString(Self.heroParagraph(plot))
     guard let lead, !lead.isEmpty else { return body }
     var bold = AttributedString(lead + " ")
     bold.inlinePresentationIntent = .stronglyEmphasized
     body = bold + body
     return body
+  }
+
+  /// What the hero shows of a synopsis: its first paragraph as one block (Sasha,
+  /// 2026-11-29). Everything after a blank line is left to «ЕЩЁ», and a single line
+  /// break inside the paragraph reads as a space. The popup keeps the text as written.
+  static func heroParagraph(_ plot: String) -> String {
+    let text = plot.replacingOccurrences(of: "\r\n", with: "\n")
+      .replacingOccurrences(of: "\r", with: "\n")
+    let paragraphs = text.components(separatedBy: "\n")
+      .split(whereSeparator: { $0.trimmingCharacters(in: .whitespaces).isEmpty })
+    guard let first = paragraphs.first else { return plot.trimmingCharacters(in: .whitespacesAndNewlines) }
+    return first
+      .map { $0.trimmingCharacters(in: .whitespaces) }
+      .joined(separator: " ")
   }
 
   /// The popup's text: the same words, plain.
