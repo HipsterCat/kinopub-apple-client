@@ -4873,6 +4873,9 @@ struct MediaItemPlotView: View {
   /// The title the popup summarises — genres, the facts line with its badges, and the
   /// information table under the full synopsis. Nil shows the synopsis alone.
   var summary: MediaItemSynopsisSummary? = nil
+  /// Opens something else in place of this view's own popup: the episode's Info with its
+  /// «Сериал | Сезон | Серия» tabs when the synopsis is that episode's (Sasha, 2026-11-29).
+  var onOpen: (() -> Void)? = nil
 
   /// Clamped and unconstrained heights of the synopsis *including* the trailing «ЕЩЁ»
   /// token, updated directly via `onGeometryChange` (as in ryanashcraft/Expandable).
@@ -4920,7 +4923,7 @@ struct MediaItemPlotView: View {
     Group {
       if allowsFocus {
         Button {
-          isPresented = true
+          if let onOpen { onOpen() } else { isPresented = true }
         } label: {
           PlotParagraphLabel(text: paragraphText, isTruncated: isTruncated, lineLimit: lineLimit)
         }
@@ -4929,13 +4932,8 @@ struct MediaItemPlotView: View {
         .padding(.horizontal, -Self.focusInsetH)
         .padding(.vertical, -Self.focusInsetV)
         .accessibilityIdentifier("hero.plot")
-        .infoPopup(Text(title), subtitle: popupSubtitle.map { Text(verbatim: $0) },
-                   isPresented: $isPresented) {
-          if let summary {
-            MediaItemSynopsisPopupContent(plot: popupPlot, summary: summary)
-          } else {
-            expandedPlot
-          }
+        .infoPopup(popupTitle, subtitle: popupBarSubtitle, isPresented: $isPresented) {
+          popupContent
         }
         .onChange(of: isPresented) { _, presented in
           if !presented { focus = .plot }
@@ -4952,18 +4950,43 @@ struct MediaItemPlotView: View {
 #else
     // The tvOS popup's content (facts line, synopsis, audio, subtitles, information) in
     // the system sheet (Sasha, 2026-10-30).
-    PlotParagraph(text: paragraphText, isTruncated: isTruncated, lineLimit: lineLimit)
-      .modifier(PlotHoverPlate())
-      .expandsIntoInfoPopup(title: Text(title),
-                            subtitle: popupSubtitle.map { Text(verbatim: $0) },
-                            chrome: .text) {
-        if let summary {
-          MediaItemSynopsisPopupContent(plot: popupPlot, summary: summary)
-        } else {
-          expandedPlot
-        }
+    if let onOpen {
+      Button(action: onOpen) {
+        PlotParagraph(text: paragraphText, isTruncated: isTruncated, lineLimit: lineLimit)
+          .modifier(PlotHoverPlate())
       }
+      .buttonStyle(InfoPopupTriggerStyle.textButtonStyle)
+    } else {
+      PlotParagraph(text: paragraphText, isTruncated: isTruncated, lineLimit: lineLimit)
+        .modifier(PlotHoverPlate())
+        .expandsIntoInfoPopup(title: popupTitle, subtitle: popupBarSubtitle, chrome: .text) {
+          popupContent
+        }
+    }
 #endif
+  }
+
+  /// «Информация» in the bar and the title's name large in the body (Sasha, 2026-11-29);
+  /// the name in the bar when there is only the plot to show.
+  private var popupTitle: Text {
+    summary == nil ? Text(title) : Text("Information")
+  }
+
+  private var popupBarSubtitle: Text? {
+    summary == nil ? popupSubtitle.map { Text(verbatim: $0) } : nil
+  }
+
+  @ViewBuilder
+  private var popupContent: some View {
+    if let summary {
+      // With a lead the plot is an episode's, not kino.pub's.
+      SeriesInfoPopupContent(model: .init(title: title, originalTitle: popupSubtitle,
+                                          plot: popupPlot,
+                                          source: lead == nil && plot == summary.mediaItem.plot ? "kino.pub" : nil,
+                                          summary: summary))
+    } else {
+      expandedPlot
+    }
   }
 
   private var expandedPlot: some View {
@@ -4976,12 +4999,26 @@ struct MediaItemPlotView: View {
   /// The lead in semibold, then the plot — one run of text, so the lead flows into the
   /// plot on the same line and the clamp counts both.
   private var paragraphText: AttributedString {
-    var body = AttributedString(plot)
+    var body = AttributedString(Self.heroParagraph(plot))
     guard let lead, !lead.isEmpty else { return body }
     var bold = AttributedString(lead + " ")
     bold.inlinePresentationIntent = .stronglyEmphasized
     body = bold + body
     return body
+  }
+
+  /// What the hero shows of a synopsis: its first paragraph as one block (Sasha,
+  /// 2026-11-29). Everything after a blank line is left to «ЕЩЁ», and a single line
+  /// break inside the paragraph reads as a space. The popup keeps the text as written.
+  static func heroParagraph(_ plot: String) -> String {
+    let text = plot.replacingOccurrences(of: "\r\n", with: "\n")
+      .replacingOccurrences(of: "\r", with: "\n")
+    let paragraphs = text.components(separatedBy: "\n")
+      .split(whereSeparator: { $0.trimmingCharacters(in: .whitespaces).isEmpty })
+    guard let first = paragraphs.first else { return plot.trimmingCharacters(in: .whitespacesAndNewlines) }
+    return first
+      .map { $0.trimmingCharacters(in: .whitespaces) }
+      .joined(separator: " ")
   }
 
   /// The popup's text: the same words, plain.
@@ -5309,6 +5346,98 @@ private struct PlotHoverPlate: ViewModifier {
 }
 #endif
 
+/// A popup's subject, large at the top of its body, with a line under it: the series'
+/// name over its original, an episode's over «1 сезон, 6 серия · Pilot» (Sasha,
+/// 2026-11-29: the bar holds the tabs or «Информация»).
+struct InfoPopupHeading: View {
+  let title: String
+  var subtitle: String? = nil
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(verbatim: title)
+        .font(InfoPopupMetrics.titleFont)
+        .foregroundStyle(Color.Piratic.text)
+        .fixedSize(horizontal: false, vertical: true)
+      if let subtitle {
+        Text(verbatim: subtitle)
+          .font(InfoPopupMetrics.subtitleFont)
+          .foregroundStyle(Color.Piratic.subtitle)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+/// A description and, under it, who wrote it: «Источник: TMDB» (Sasha, 2026-11-29).
+struct InfoPopupDescription: View {
+  let text: String
+  var source: String? = nil
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(verbatim: text)
+        .font(InfoPopupMetrics.bodyFont)
+        .foregroundStyle(Color.Piratic.text)
+        .fixedSize(horizontal: false, vertical: true)
+      if let source {
+        Text(verbatim: String(format: "MediaItem_DescriptionSource".localized, source))
+          .font(InfoPopupMetrics.captionFont)
+          .foregroundStyle(Color.Piratic.subtitle)
+      }
+    }
+  }
+}
+
+/// The title's own Info: its name large, the original under it, then the synopsis popup's
+/// plot, facts, sound and picture. The hero's «Информация» and the «Сериал» tab of the
+/// episode and season popups.
+struct SeriesInfoPopupContent: View {
+  struct Model {
+    var title: String
+    var originalTitle: String?
+    var plot: String
+    /// Who wrote `plot`; nil when not known.
+    var source: String?
+    var summary: MediaItemSynopsisSummary
+
+    /// kino.pub's plot, else the metadata's own description.
+    init(title: String, originalTitle: String?, summary: MediaItemSynopsisSummary) {
+      self.title = title
+      self.originalTitle = originalTitle
+      self.summary = summary
+      let plot = summary.mediaItem.plot.trimmingCharacters(in: .whitespacesAndNewlines)
+      if !plot.isEmpty {
+        self.plot = plot
+        self.source = "kino.pub"
+      } else {
+        self.plot = summary.metadata.overview ?? ""
+        self.source = nil
+      }
+    }
+
+    init(title: String, originalTitle: String?, plot: String, source: String?,
+         summary: MediaItemSynopsisSummary) {
+      self.title = title
+      self.originalTitle = originalTitle
+      self.plot = plot
+      self.source = source
+      self.summary = summary
+    }
+  }
+
+  let model: Model
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
+      InfoPopupHeading(title: model.title, subtitle: model.originalTitle)
+      MediaItemSynopsisPopupContent(plot: model.plot, summary: model.summary, source: model.source)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
 /// What the synopsis popup summarises besides the text itself.
 struct MediaItemSynopsisSummary {
   var mediaItem: MediaItem
@@ -5322,16 +5451,15 @@ struct MediaItemSynopsisSummary {
 struct MediaItemSynopsisPopupContent: View {
   let plot: String
   let summary: MediaItemSynopsisSummary
+  /// Who wrote the plot, named under it: «kino.pub».
+  var source: String? = nil
 
   private var item: MediaItem { summary.mediaItem }
   private var metadata: TitleMetadata { summary.metadata }
 
   var body: some View {
     VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
-      Text(plot)
-        .font(InfoPopupMetrics.bodyFont)
-        .foregroundStyle(Color.Piratic.text)
-        .fixedSize(horizontal: false, vertical: true)
+      InfoPopupDescription(text: plot, source: source)
 
       stripLine
 

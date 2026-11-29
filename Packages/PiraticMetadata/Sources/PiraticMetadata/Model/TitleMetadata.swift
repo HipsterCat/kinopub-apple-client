@@ -78,6 +78,9 @@ public struct EpisodeSchedule: Sendable, Hashable, Identifiable {
   /// `airDate` is the minute it airs (TVmaze's airstamp), not just the day TMDB gives
   /// at midnight. Only then may the app say the time.
   public var hasAirTime: Bool = false
+  /// Who wrote `overview` when it is not TMDB («TVmaze» fills TMDB's gaps): the episode
+  /// Info names the source under the synopsis.
+  public var overviewSource: String? = nil
 
   public init(
     episodeNumber: Int,

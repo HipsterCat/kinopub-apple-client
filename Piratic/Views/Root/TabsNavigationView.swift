@@ -80,8 +80,11 @@ struct TabsNavigationView: View {
   }
 #if os(macOS)
   @State private var sidebarReselectGuard = SidebarReselectGuard()
-  /// «Недосмотрено»'s Series / Films rows, open by default like Mail's All Inboxes.
-  @State private var unfinishedExpanded = true
+  /// «Недосмотрено»'s Series / Films rows: closed until opened (Sasha, 2026-11-29), then
+  /// remembered. Read once into `@State` and written on change, not `@AppStorage`: any
+  /// defaults write would otherwise rebuild this whole view (the Mac toolbar hitch).
+  @State private var unfinishedExpanded = UserDefaults.standard.bool(forKey: Self.unfinishedExpandedKey)
+  private static let unfinishedExpandedKey = "sidebarUnfinishedExpanded"
 #endif
 #if os(iOS)
   @State private var sizeClassSwap = SizeClassSwap()
@@ -409,7 +412,7 @@ struct TabsNavigationView: View {
                            systemImage: "play.circle",
                            tag: .continueWatching,
                            kindTag: { .continueWatchingKind($0) },
-                           isExpanded: $unfinishedExpanded,
+                           isExpanded: unfinishedExpandedBinding,
                            reselect: sidebarReselect)
           Label("History", systemImage: "clock.arrow.circlepath")
             .tag(NavigationTabs.recentlyWatched)
@@ -498,6 +501,10 @@ struct TabsNavigationView: View {
             ToolbarSpacer(.fixed)
           }
         }
+        // Finder's Back / Forward for the whole window (`MacNavigationHistory`); not there
+        // until there is somewhere to go. Outside the gear's toolbar: the outermost
+        // modifier's items come first, at the leading end.
+        .macNavigationHistoryToolbar()
         // `.edit`: focusable whatever the system's keyboard-navigation setting; the
         // default (`.activate`) takes focus only with Full Keyboard Access on, so the
         // page never held the keyboard and the arrows did not reach it.
@@ -549,6 +556,9 @@ struct TabsNavigationView: View {
         // cards and rails there took the mouse, and the window would not move (Sasha,
         // 2026-11-05). Under the toolbar's own items, which keep their clicks.
         .overlay(alignment: .top) { MacToolbarDragStrip() }
+        .background { MacNavigationHistoryRecorder() }
+        .onAppear { navigationState.macHistory.placeLabel = macPlaceLabel }
+        .focusedSceneValue(\.macNavigation, navigationState)
         .environment(\.heroStepRequest, heroStep)
         .environment(\.pageScrollRequest, pageScroll)
         .environment(\.macLargePageTitles, MacLargePageTitleSwitch.isOn)
@@ -574,9 +584,49 @@ struct TabsNavigationView: View {
   static let macSidebarWidth: CGFloat = 220
 #endif
 
+#if os(macOS)
+  /// A sidebar place's name and glyph as the sidebar shows them, for the Back / Forward
+  /// menus.
+  private func macPlaceLabel(_ tab: NavigationTabs) -> (title: String, systemImage: String) {
+    if let spec = sectionStore.visibleBrowseTabs.first(where: { $0.tab == tab }) {
+      return (spec.localizedTitle, Self.outlineSymbol(spec.systemImage))
+    }
+    switch tab {
+    case .search:
+      let query = navigationState.macSearchFieldText.trimmingCharacters(in: .whitespacesAndNewlines)
+      return (query.isEmpty ? "Search".localized : query, "magnifyingglass")
+    case .genres: return ("SidebarGenres".localized, "square.stack.3d.down.right")
+    case .watchlist: return ("Library_Subscriptions".localized, "bell")
+    case .continueWatching: return ("Library_Unfinished".localized, "play.circle")
+    case .continueWatchingKind(let kind):
+      return ("Library_Unfinished".localized + " › " + kind.title, kind.systemImage)
+    case .recentlyWatched: return ("History".localized, "clock.arrow.circlepath")
+    case .downloads: return ("Downloaded".localized, "arrow.down.circle")
+    case .bookmark(let id):
+      return (sidebarFolders.first(where: { $0.id == id })?.title ?? "Bookmarks".localized, "bookmark")
+    default: return ("Home".localized, "house")
+    }
+  }
+#endif
+
   /// The outline form of a tab glyph: «house.fill» → «house».
   static func outlineSymbol(_ name: String) -> String {
     name.hasSuffix(".fill") ? String(name.dropLast(".fill".count)) : name
+  }
+
+  /// Open when a child row is the selection (restored at launch), so it is never hidden.
+  private var unfinishedExpandedBinding: Binding<Bool> {
+    Binding(
+      get: {
+        if case .continueWatchingKind = navigationState.selectedTab { return true }
+        return unfinishedExpanded
+      },
+      set: { open in
+        guard open != unfinishedExpanded else { return }
+        unfinishedExpanded = open
+        UserDefaults.standard.set(open, forKey: Self.unfinishedExpandedKey)
+      }
+    )
   }
 
   /// «Недосмотрено»'s filter is the sidebar row: the toolbar control selects the row.

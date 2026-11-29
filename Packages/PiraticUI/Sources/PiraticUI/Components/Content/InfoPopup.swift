@@ -130,6 +130,10 @@ public struct InfoPopupView<Content: View>: View {
   let subtitle: Text?
   let confirmTitle: Text?
   let onDismiss: (() -> Void)?
+  /// Drawn in the title's place — a segmented switch between what the popup can show
+  /// (an episode's Info: «Сериал | Сезон | Серия», Sasha 2026-11-29). `title` still names
+  /// the popup for VoiceOver.
+  let header: AnyView?
   let content: () -> Content
 #if os(iOS)
   private let showsToolbarTitle: Bool
@@ -153,12 +157,14 @@ public struct InfoPopupView<Content: View>: View {
     confirmTitle: Text? = nil,
     onDismiss: (() -> Void)? = nil,
     showsToolbarTitle: Bool = false,
+    header: AnyView? = nil,
     @ViewBuilder content: @escaping () -> Content
   ) {
     self.title = title
     self.subtitle = subtitle
     self.confirmTitle = confirmTitle
     self.onDismiss = onDismiss
+    self.header = header
     self.content = content
 #if os(iOS)
     self.showsToolbarTitle = showsToolbarTitle
@@ -173,6 +179,14 @@ public struct InfoPopupView<Content: View>: View {
       Color.black.opacity(InfoPopupMetrics.scrimOpacity)
         .ignoresSafeArea()
       VStack(spacing: 0) {
+        if let header {
+          // Above the text, not in it: its own focus stop that stays put while the text
+          // pages under it.
+          header
+            .frame(maxWidth: .infinity)
+            .padding(.top, InfoPopupMetrics.padding)
+            .focusSection()
+        }
         scrollingText
         if let confirmTitle {
           Button(action: close) { confirmTitle }
@@ -192,6 +206,9 @@ public struct InfoPopupView<Content: View>: View {
           .strokeBorder(Color.primary.opacity(0.35), lineWidth: 1.5)
       }
       .padding(60)
+      // With tabs the panel hangs from the top: re-centred at each tab's height, the
+      // segments jumped under the focused one.
+      .frame(maxHeight: .infinity, alignment: header == nil ? .center : .top)
       .defaultFocus($confirmFocused, confirmTitle != nil, priority: .userInitiated)
       // One focus stop — the button, or the text when there is none — so Up and Down
       // have nowhere to move focus and page the text instead. With the text as a second
@@ -225,7 +242,9 @@ public struct InfoPopupView<Content: View>: View {
       .modifier(OptionalNavigationSubtitle(subtitle: subtitle))
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
-        if showsToolbarTitle {
+        if let header {
+          ToolbarItem(placement: .principal) { header }
+        } else if showsToolbarTitle {
           ToolbarItem(placement: .principal) {
             title.font(.headline).lineLimit(1)
           }
@@ -278,12 +297,16 @@ public struct InfoPopupView<Content: View>: View {
   private var macHeader: some View {
     ZStack(alignment: .topLeading) {
       VStack(spacing: 2) {
-        title
-          .font(.headline)
-        if let subtitle {
-          subtitle
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
+        if let header {
+          header
+        } else {
+          title
+            .font(.headline)
+          if let subtitle {
+            subtitle
+              .font(.subheadline)
+              .foregroundStyle(.secondary)
+          }
         }
       }
       .multilineTextAlignment(.center)
@@ -377,6 +400,7 @@ public struct InfoPopupView<Content: View>: View {
   private var text: some View {
     VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
 #if os(tvOS)
+      if header == nil {
       VStack(alignment: .leading, spacing: 8) {
         title
           .font(InfoPopupMetrics.titleFont)
@@ -386,6 +410,7 @@ public struct InfoPopupView<Content: View>: View {
             .font(InfoPopupMetrics.subtitleFont)
             .foregroundStyle(Color.Piratic.subtitle)
         }
+      }
       }
 #endif
       content()
@@ -509,11 +534,12 @@ public extension View {
     confirmTitle: Text? = nil,
     isPresented: Binding<Bool>,
     onDismiss: (() -> Void)? = nil,
+    header: AnyView? = nil,
     @ViewBuilder content: @escaping () -> Content
   ) -> some View {
     modifier(InfoPopupModifier(title: title, subtitle: subtitle, confirmTitle: confirmTitle,
                                isPresented: isPresented, onDismiss: onDismiss,
-                               refreshKey: 0,
+                               header: header, refreshKey: 0,
                                popupContent: content))
   }
 
@@ -525,12 +551,13 @@ public extension View {
     confirmTitle: Text? = nil,
     isPresented: Binding<Bool>,
     onDismiss: (() -> Void)? = nil,
+    header: AnyView? = nil,
     refreshKey: Key,
     @ViewBuilder content: @escaping () -> Content
   ) -> some View {
     modifier(InfoPopupModifier(title: title, subtitle: subtitle, confirmTitle: confirmTitle,
                                isPresented: isPresented, onDismiss: onDismiss,
-                               refreshKey: refreshKey,
+                               header: header, refreshKey: refreshKey,
                                popupContent: content))
   }
 
@@ -561,6 +588,8 @@ private struct InfoPopupModifier<PopupContent: View, Key: Equatable>: ViewModifi
   let confirmTitle: Text?
   @Binding var isPresented: Bool
   let onDismiss: (() -> Void)?
+  /// Drawn in the title's place (`InfoPopupView.header`).
+  let header: AnyView?
   /// What the content is drawn from, when it changes while the popup is up (an episode's
   /// MyShows score and frames arrive late). The Mac's page-hosted panel holds a copy of
   /// the view; a new key hands it a fresh one. Sheets and covers read the content live.
@@ -623,6 +652,7 @@ private struct InfoPopupModifier<PopupContent: View, Key: Equatable>: ViewModifi
   private var hostedPanel: some View {
     InfoPopupView(title: title, subtitle: subtitle, confirmTitle: confirmTitle,
                   onDismiss: { isPresented = false },
+                  header: header,
                   content: popupContent)
       .pageColorScheme()
   }
@@ -631,6 +661,7 @@ private struct InfoPopupModifier<PopupContent: View, Key: Equatable>: ViewModifi
   /// In the window's appearance, not the presenter's: the hero forces itself dark.
   private var panel: some View {
     InfoPopupView(title: title, subtitle: subtitle, confirmTitle: confirmTitle,
+                  header: header,
                   content: popupContent)
       .pageColorScheme()
   }
