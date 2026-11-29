@@ -259,7 +259,7 @@ enum RatingSources {
   /// so these never stand as placeholders.
   private static func relayed(_ ratings: [ExternalRating]) -> [Score] {
     let order: [ExternalRating.Kind] = [.trakt, .douban, .metacritic, .rottenTomatoes, .rottenTomatoesAudience,
-                                        .letterboxd, .myAnimeList, .myShows]
+                                        .letterboxd, .myAnimeList, .myShows, .kinopoiskCritics, .kinopoiskCriticsRussia]
     let sorted = ratings.sorted {
       (order.firstIndex(of: $0.kind) ?? order.count) < (order.firstIndex(of: $1.kind) ?? order.count)
     }
@@ -296,6 +296,12 @@ enum RatingSources {
         logo = .douban; name = "Douban"
       case .myShows:
         logo = .myShows; name = "MyShows"
+      case .kinopoiskCritics:
+        logo = .kinopoiskCritics; name = "MediaItem_RatingKinopoiskCritics".localized
+        label = name
+      case .kinopoiskCriticsRussia:
+        logo = .kinopoiskCriticsRussia; name = "MediaItem_RatingKinopoiskCriticsRussia".localized
+        label = name
       }
       var tile = score(id: name, logo: logo, value: rating.score10, votes: rating.votes,
                        url: relayedURL(rating), known: false)
@@ -306,9 +312,12 @@ enum RatingSources {
 
   /// The same relayed scores for the synopsis line: mark (with its state) and number.
   static func lineExtras(_ metadata: TitleMetadata) -> [MediaScores.Extra] {
-    relayed(metadata.externalRatings).compactMap { score in
-      score.value.map { MediaScores.Extra(source: score.logo, score: $0, votes: score.votes) }
-    }
+    // Kinopoisk's critics stay on the cards: a second and third Kinopoisk mark on the
+    // synopsis line would read as Kinopoisk's own score.
+    relayed(metadata.externalRatings.filter { $0.kind != .kinopoiskCritics && $0.kind != .kinopoiskCriticsRussia })
+      .compactMap { score in
+        score.value.map { MediaScores.Extra(source: score.logo, score: $0, votes: score.votes) }
+      }
   }
 
 #if os(tvOS)
@@ -391,12 +400,13 @@ extension RatingSources {
     var total: Int
   }
 
-  /// Rotten Tomatoes' critics and Metacritic: the critics' card. Every other source is an
-  /// audience, Rotten Tomatoes' own audience included.
+  /// Rotten Tomatoes' critics, Metacritic and Kinopoisk's world and Russian critics: the
+  /// critics' card. Every other source is an audience, Rotten Tomatoes' own audience included.
   static func isCritic(_ logo: MediaScoreLogo.Source) -> Bool {
     switch logo {
     case .rottenTomatoesCertified, .rottenTomatoesFresh, .rottenTomatoesRotten,
-         .metacriticFavorable, .metacritic, .metacriticUnfavorable:
+         .metacriticFavorable, .metacritic, .metacriticUnfavorable,
+         .kinopoiskCritics, .kinopoiskCriticsRussia:
       return true
     default:
       return false
@@ -406,7 +416,7 @@ extension RatingSources {
   /// What the number is out of, when it is not a percentage.
   static func scale(of logo: MediaScoreLogo.Source) -> String? {
     switch logo {
-    case .imdb, .kinopoisk, .myAnimeList, .douban: return "/ 10"
+    case .imdb, .kinopoisk, .myAnimeList, .douban, .kinopoiskCritics: return "/ 10"
     case .letterboxd, .myShows: return "/ 5"
     case .metacritic, .metacriticFavorable, .metacriticUnfavorable: return "/ 100"
     default: return nil

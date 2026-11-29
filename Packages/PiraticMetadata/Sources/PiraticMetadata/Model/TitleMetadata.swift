@@ -350,6 +350,10 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
     case douban
     /// 0…5, with votes. Series only.
     case myShows
+    /// Kinopoisk's world critics: their average, 0…10, with the review count as votes.
+    case kinopoiskCritics
+    /// Kinopoisk's Russian critics: the favourable share, 0…100 %, with the review count.
+    case kinopoiskCriticsRussia
   }
 
   public var id: Kind { kind }
@@ -373,9 +377,9 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
   /// The same number on 0…10.
   public var score10: Double {
     switch kind {
-    case .rottenTomatoes, .rottenTomatoesAudience, .metacritic: value / 10
+    case .rottenTomatoes, .rottenTomatoesAudience, .metacritic, .kinopoiskCriticsRussia: value / 10
     case .letterboxd, .myShows: value * 2
-    case .trakt, .myAnimeList, .douban: value
+    case .trakt, .myAnimeList, .douban, .kinopoiskCritics: value
     }
   }
 

@@ -22521,6 +22521,40 @@
           }
         }
       }
+    },
+    "MediaItem_RatingKinopoiskCritics" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Critics worldwide"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кинокритики в мире"
+          }
+        }
+      }
+    },
+    "MediaItem_RatingKinopoiskCriticsRussia" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Critics in Russia"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Российские кинокритики"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"
