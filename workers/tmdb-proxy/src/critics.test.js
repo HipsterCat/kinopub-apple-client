@@ -107,10 +107,30 @@ test("route: Wikidata ids, then RT + Metacritic + Letterboxd pages, cached", asy
   assert.equal(body.metacritic.votes, 22);
   assert.equal(body.letterboxd.value, 4.6);
   assert.deepEqual(body.sources, ["rottentomatoes", "metacritic", "letterboxd"]);
-  assert.equal(documents["ids:critics:tt0111161"].ids.rottenTomatoes, "m/shawshank_redemption");
+  assert.equal(documents["ids:critics2:tt0111161"].ids.rottenTomatoes, "m/shawshank_redemption");
 
   // A site failing next time keeps its last copy.
   globalThis.fetch = async () => { throw new Error("offline"); };
   const again = await handleCritics(new URL("https://w/v1/ratings/critics?imdb=tt0111161&fresh=1"), kvEnv(documents), null);
   assert.equal((await again.json()).rotten_tomatoes.critics.score, 89);
+});
+
+test("MDBList only for titles RT or Metacritic know; Ebert's page from Wikidata P6932", async () => {
+  const { criticsRatings } = await import("./critics.js");
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    asked.push(u);
+    if (u.includes("mdblist")) return Response.json({ ratings: [{ source: "rogerebert", value: 4 }] });
+    return new Response("", { status: 404 });
+  };
+  const env = { MDBLIST_API_KEY: "k" };
+  const none = await criticsRatings({ imdb: "tt1", type: "movie", ids: {}, env, previous: null });
+  assert.ok(!asked.some((u) => u.includes("mdblist")), "no RT/MC: MDBList not asked");
+  assert.equal(none.roger_ebert, null);
+  asked.length = 0;
+  const known = await criticsRatings({ imdb: "tt2", type: "movie", env, previous: null,
+    ids: { rottenTomatoes: "m/x", rogerEbert: "schindlers-list-1993" } });
+  assert.ok(asked.some((u) => u.includes("mdblist")));
+  assert.equal(known.roger_ebert.url, "https://www.rogerebert.com/reviews/schindlers-list-1993");
 });

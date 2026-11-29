@@ -29,6 +29,7 @@ const WIKIDATA_API = "https://www.wikidata.org/w/api.php";
 const WIKIDATA_ENTITY = "https://www.wikidata.org/wiki/Special:EntityData";
 const RT = "https://www.rottentomatoes.com";
 const MC = "https://www.metacritic.com";
+const EBERT = "https://www.rogerebert.com";
 const LB = "https://letterboxd.com";
 const MDBLIST = "https://api.mdblist.com";
 const BROWSER_UA =
@@ -80,6 +81,7 @@ export function titleEntry(url, type, ids, body) {
   if (ids.rottenTomatoes) keys.push({ source: "rottentomatoes", value: ids.rottenTomatoes, method: "wikidata" });
   if (ids.metacritic) keys.push({ source: "metacritic", value: ids.metacritic, method: "wikidata" });
   if (ids.letterboxd) keys.push({ source: "letterboxd", value: ids.letterboxd, method: "wikidata" });
+  if (ids.rogerEbert) keys.push({ source: "rogerebert", value: ids.rogerEbert, method: "wikidata" });
   const rt = body.rotten_tomatoes;
   return {
     kind: type === "tv" ? "show" : type === "movie" ? "movie" : null,
@@ -116,10 +118,12 @@ export async function criticsRatings({ imdb, type, ids, env, previous }) {
   if (lb) body.sources.push("letterboxd");
 
   // MDBList fills what the sites did not answer, and is our only source of Roger Ebert's
-  // stars (rogerebert.com refuses plain requests; Sasha, 2026-11-29), so it is asked
-  // whenever its key is set.
+  // stars (rogerebert.com refuses plain requests; Sasha, 2026-11-29). Its quota is small, so
+  // it is asked only for a title Rotten Tomatoes or Metacritic know: concerts and lesser anime
+  // have neither, and Ebert never reviewed them (Sasha, 2026-11-29).
   body.roger_ebert = previous?.roger_ebert ?? null;
-  if (env.MDBLIST_API_KEY) {
+  const criticked = Boolean(ids.rottenTomatoes || ids.metacritic || body.rotten_tomatoes || body.metacritic);
+  if (env.MDBLIST_API_KEY && criticked) {
     try {
       const extra = await mdblist(imdb, type, env.MDBLIST_API_KEY);
       if (extra) {
@@ -137,13 +141,18 @@ export async function criticsRatings({ imdb, type, ids, env, previous }) {
       // MDBList is the spare; nothing to add.
     }
   }
+  // Ebert's page: Wikidata's RogerEbert.com film id (P6932) when MDBList gave no link.
+  if (body.roger_ebert && !body.roger_ebert.url && ids.rogerEbert) {
+    body.roger_ebert = { ...body.roger_ebert, url: `${EBERT}/reviews/${encodeURI(ids.rogerEbert)}` };
+  }
+  body.slugs.rogerEbert = ids.rogerEbert ?? null;
   return body;
 }
 
 // MARK: - Ids
 
 async function resolvedIds(env, ctx, imdb, wikidataHint) {
-  const key = `ids:critics:${imdb}`;
+  const key = `ids:critics2:${imdb}`; // 2: with RogerEbert.com's id (P6932)
   const stored = await env.DOCUMENTS.get(key, { type: "json" });
   if (stored && Date.now() - stored.fetchedAt < ID_TTL * 1000) return stored.ids;
   let ids = {};
@@ -173,6 +182,7 @@ async function wikidataIds(qid) {
     rottenTomatoes: claimValue(claims.P1258),
     metacritic: claimValue(claims.P1712),
     letterboxd: claimValue(claims.P6127),
+    rogerEbert: claimValue(claims.P6932),
   };
 }
 
