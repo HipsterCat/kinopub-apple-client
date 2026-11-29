@@ -23,6 +23,7 @@
 
 import { kinopubKey, remember } from "./remember.js";
 import { manualKeysOfKinopub } from "./titles.js";
+import { rememberTraktIds } from "./traktids.js";
 
 const WIKIDATA_API = "https://www.wikidata.org/w/api.php";
 const WIKIDATA_ENTITY = "https://www.wikidata.org/wiki/Special:EntityData";
@@ -43,6 +44,12 @@ export async function handleCritics(url, env, ctx) {
   if (!/^tt\d{5,10}$/.test(imdb || "")) return json({ error: "bad_request", hint: HINT }, 400);
   const wikidataHint = /^Q\d+$/.test(url.searchParams.get("wikidata") || "") ? url.searchParams.get("wikidata") : null;
   const type = url.searchParams.get("type") === "tv" ? "tv" : url.searchParams.get("type") === "movie" ? "movie" : null;
+
+  // Trakt's ids (Plex guid / slug, TheTVDB, Trakt) into our title, after the answer.
+  const traktRun = rememberTraktIds(env, { kinopub: url.searchParams.get("kinopub"), imdb,
+                                            kind: type === "tv" ? "show" : "movie" })
+    .catch((error) => console.warn("trakt ids:", error?.message || error));
+  if (ctx?.waitUntil) ctx.waitUntil(traktRun);
 
   // Slugs set by hand in Title IDs (title_key, method manual) win over Wikidata's, and a
   // copy read with other slugs is not served.

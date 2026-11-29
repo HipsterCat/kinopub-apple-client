@@ -37,6 +37,8 @@ crons = ["*/15 * * * *", "2-57/5 * * * *"]
 # TMDB /3/ forwarder only (see src/index.js proxyAPI). /v1/title and /img
 # do not use this; freshness-based TTLs are planned in docs/research/worker.md.
 CACHE_TTL_SECONDS = "21600"
+# Trakt's Client ID is public by design (the app ships it in Info.plist): src/traktids.js.
+TRAKT_CLIENT_ID = "NcFQSj5-a_WcWoNmNDGyIfgQrIH4TRRWE-cG4ay21bE"
 
 # Documents keyed by kino.pub id (`title:kinopub:{id}`). Existing namespace.
 [[kv_namespaces]]

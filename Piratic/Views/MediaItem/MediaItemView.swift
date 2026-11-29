@@ -466,6 +466,7 @@ struct MediaItemView: View {
     if let mal = metadata.malID { ids["mal"] = String(mal) }
     if let wikidata = metadata.wikidataID, !wikidata.isEmpty { ids["wikidata"] = wikidata }
     if let tvmaze = metadata.tvmaze?.id { ids["tvmaze"] = String(tvmaze) }
+    if let plex = metadata.plexID, !plex.isEmpty { ids["plex"] = plex }
     return ids
   }
 
