@@ -148,7 +148,8 @@ async function kinopoiskRoute(id, url, env, ctx) {
   if (found) {
     await remember(env, ctx, {
       keys: [...kinopubKey(url), { source: "kinopoisk", value: String(id), method: "kinopoisk" }],
-      scores: { kinopoisk: found.kinopoisk, imdb: found.imdb },
+      scores: { kinopoisk: found.kinopoisk, imdb: found.imdb,
+                kinopoisk_critics: found.critics?.world, kinopoisk_critics_ru: found.critics?.russia },
     });
   }
   return found ? json(found, 200) : json({ error: "not_found" }, 404);
@@ -159,11 +160,13 @@ export async function kinopoiskRatings(id, env) {
   const errors = [];
   let kinopoisk = null;
   let imdb = null;
+  let critics = { world: null, russia: null };
   const sources = [];
   try {
     const live = await kinopoiskGraphQL(id);
     kinopoisk = live.kinopoisk;
     imdb = live.imdb;
+    critics = live.critics;
     if (kinopoisk || imdb) sources.push("graphql");
   } catch (error) {
     errors.push(`graphql: ${error?.message || error}`);
@@ -188,7 +191,7 @@ export async function kinopoiskRatings(id, env) {
     }
   }
   if (!kinopoisk && !imdb && errors.length) return { error: "upstream", detail: errors.join("; ") };
-  return { kinopoisk_id: id, kinopoisk, imdb, source: sources.join("+") || null };
+  return { kinopoisk_id: id, kinopoisk, imdb, critics, source: sources.join("+") || null };
 }
 
 async function kinopoiskGraphQL(id) {
@@ -199,6 +202,11 @@ async function kinopoiskGraphQL(id) {
   return {
     kinopoisk: ratingValue(base?.data?.movie?.rating?.kinopoisk),
     imdb: ratingValue(extended?.data?.movie?.rating?.imdb),
+    // Kinopoisk's own critics' ratings, as its page shows them (Sasha, 2026-11-29).
+    critics: {
+      world: ratingValue(extended?.data?.movie?.rating?.worldwideCritics),
+      russia: ratingValue(extended?.data?.movie?.rating?.russianCritics),
+    },
   };
 }
 

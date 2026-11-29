@@ -103,8 +103,7 @@ export async function kpGet(env, path) {
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if ([401, 402, 403, 429].includes(response.status)) continue;
-    // 400 is how this API answers an id it does not have (seen live: kp 15109482); not worth retrying.
-    if (response.status === 404 || response.status === 400) return { status: 404, body: null };
+    if (response.status === 404) return { status: 404, body: null };
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return { status: response.status, body: await response.text() };
   }
