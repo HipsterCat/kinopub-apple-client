@@ -58,6 +58,10 @@ episode names fill gaps in `c2_episode`.
   is never replaced. Backfilled from the c2_card id columns, 500 cards an hour.
 - **`title_ratings`** `(kinopub_id, source, value, votes)`, one row per score.
 - `kp_fetch` is the per-id state (done / miss / error), `worker_state` the run state.
+- **`GET /v1/ids?tmdb=movie/603,tv/1399&imdb=tt…&kinopoisk=…`** (any `title_ids` source as
+  a parameter, up to 100 ids): the kino.pub entity for each, with every id and score we
+  hold, in two D1 batches. For matching an actor's filmography against kino.pub.
+  `title_ids` wins over the card columns; among versions of one film the lowest kino.pub id.
 
 Do not put `account_id` or tokens in `wrangler.toml`. The file already has `name`,
 `main`, `compatibility_date`, `workers_dev`, `CACHE_TTL_SECONDS`, and the `DOCUMENTS`

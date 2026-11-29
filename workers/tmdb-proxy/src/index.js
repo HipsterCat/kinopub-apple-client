@@ -7,6 +7,7 @@
 
 import { handleAdmin } from "./admin.js";
 import { handleDouban } from "./douban.js";
+import { handleIds } from "./ids.js";
 import { scheduledRun } from "./kinopoisk.js";
 import { handleRatings } from "./ratings.js";
 import { handleSeasons } from "./seasons.js";
@@ -65,6 +66,10 @@ export default {
       return handleTitle(url, env, ctx);
     }
 
+    if (url.pathname === "/v1/ids") {
+      return handleIds(url, env);
+    }
+
     if (url.pathname.startsWith("/v1/ratings/")) {
       return handleRatings(url, env, ctx);
     }
@@ -97,7 +102,7 @@ export default {
 
     return json({
       error: "not_found",
-      hint: "/v2/title/by/kinopub/{id} · /v2/title?imdb=&kinopoisk=&runtime=&year=&name_ru=&name_original= · /v1/title/by/kinopub/{id} · /v1/title/by/kinopub/{id}/seasons/2-4 · /img/{logo|backdrop|cover|poster|thumbnail}/by/kinopub/{id}?w=&s=&e= · /v1/douban/by/imdb/{tt} · /v1/ratings/kinopoisk/{id} · /v1/ratings/anime?mal=&title=&title_ru=&year= · /3/… · /t/p/… · /p/exports/…",
+      hint: "/v2/title/by/kinopub/{id} · /v2/title?imdb=&kinopoisk=&runtime=&year=&name_ru=&name_original= · /v1/title/by/kinopub/{id} · /v1/title/by/kinopub/{id}/seasons/2-4 · /img/{logo|backdrop|cover|poster|thumbnail}/by/kinopub/{id}?w=&s=&e= · /v1/ids?tmdb=movie/603,tv/1399&imdb=&kinopoisk= · /v1/douban/by/imdb/{tt} · /v1/ratings/kinopoisk/{id} · /v1/ratings/anime?mal=&title=&title_ru=&year= · /3/… · /t/p/… · /p/exports/…",
     }, 404);
   },
 };
