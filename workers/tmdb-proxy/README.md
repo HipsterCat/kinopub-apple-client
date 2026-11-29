@@ -175,8 +175,13 @@ account) is called by the app directly. Whatever answers, it lands in the app as
    `iso_639_1`); **`backdrop`** stays textless. A logo falls through to the
    other language (an English logo is sent when Russian was asked and only
    English exists). We store links, not files. **Stamped bytes** go through
-   **[wsrv.nl](https://wsrv.nl/)** first (`w=`, `q=80`, `output=webp` by
-   default; optional `format=jpeg|png|webp` on the route). For title posters and
+   **[wsrv.nl](https://wsrv.nl/)** first (`w=`, `q=90`, `output=webp` by
+   default; optional `format=jpeg|png|webp` on the route). **`w` is the pixels
+   the client draws** (slot × scale); the worker snaps it up to its own tier
+   (`WIDTH_TIERS` in `src/title.js`: 92 … 454, 520, 600, 700, 780, 960, 1080,
+   1280, 1600, 1920, 2400, 3840; logos cap at 1280) before the redirect, so
+   nearby slots share one render, then maps the tier onto each source (TMDB
+   ladder, tvoe widths, `kp`/`kp_small`). Clients never carry TMDB thresholds. For title posters and
    wide cards, the worker checks the selected origin independently of `w`,
    then gives wsrv.nl the original artwork URL and output width. All sizes
    share the same source and carry its actual `Content-Language` (`ru`, `en`,

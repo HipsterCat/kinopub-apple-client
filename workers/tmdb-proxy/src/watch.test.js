@@ -177,6 +177,7 @@ test("Wink gets the worker's own logo; others keep theirs", async () => {
   const origin = "https://w.example";
   assert.equal(withOwnLogo({ name: "Wink", logo: "https://ya/w" }, origin), `${origin}/v1/watch/logo/wink.png`);
   assert.equal(withOwnLogo({ name: "Okko", logo: "https://ya/o" }, origin), "https://ya/o");
+  assert.equal(withOwnLogo({ name: "TVOE", logo: null }, origin), `${origin}/v1/watch/logo/tvoe.png`);
   const res = handleWatchLogo(new URL(`${origin}/v1/watch/logo/wink.png`));
   assert.equal(res.headers.get("content-type"), "image/png");
   const bytes = new Uint8Array(await res.arrayBuffer());

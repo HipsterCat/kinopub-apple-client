@@ -196,7 +196,7 @@ export function mergeOffers({ country, regions, jw, poiskkino, own, near, catalo
 }
 
 const ALIASES = { "иви": "ivi", "кинопоиск": "kinopoisk", "кинопоискhd": "kinopoisk", "kinopoiskhd": "kinopoisk",
-                  "окко": "okko", "старт": "start", "премьер": "premier", "винк": "wink", "кион": "kion" };
+                  "окко": "okko", "старт": "start", "премьер": "premier", "винк": "wink", "кион": "kion", "твое": "tvoe" };
 /** "PREMIER", "Premier" → "premier"; "Kinopoisk HD", "Кинопоиск" → "kinopoisk". Exported for tests. */
 export function serviceKey(name) {
   const key = String(name || "").toLowerCase().replace(/ё/g, "е").replace(/[^a-zа-я0-9+]/g, "");

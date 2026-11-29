@@ -301,7 +301,7 @@ final class TitleImageRouteTests: XCTestCase {
     let route = TitleImageRoute(baseURL: worker, language: nil)
     XCTAssertEqual(
       route.logo(kinopubID: 128209, imdb: 903_747, width: 960)?.absoluteString,
-      "https://kinopub-tmdb-proxy.example.workers.dev/img/logo/by/kinopub/128209?w=1280&imdb=tt0903747"
+      "https://kinopub-tmdb-proxy.example.workers.dev/img/logo/by/kinopub/128209?w=960&imdb=tt0903747"
     )
   }
 
@@ -309,7 +309,7 @@ final class TitleImageRouteTests: XCTestCase {
     let route = TitleImageRoute(baseURL: worker, language: "en")
     XCTAssertEqual(
       route.backdrop(kinopubID: 7, imdb: nil, width: 3840)?.absoluteString,
-      "https://kinopub-tmdb-proxy.example.workers.dev/img/backdrop/by/kinopub/7?w=2400&lang=en"
+      "https://kinopub-tmdb-proxy.example.workers.dev/img/backdrop/by/kinopub/7?w=3840&lang=en"
     )
   }
 
@@ -319,20 +319,17 @@ final class TitleImageRouteTests: XCTestCase {
       route.cover(kinopubID: 7, imdb: 903_747, width: 1920)?.absoluteString,
       "https://kinopub-tmdb-proxy.example.workers.dev/img/cover/by/kinopub/7?w=1920&imdb=tt0903747&lang=en"
     )
-    XCTAssertEqual(TitleImageRoute.bucketedWidth(.cover, pixels: 2400), 2400)
   }
 
-  func testBucketedWidthNeverOriginal() {
-    XCTAssertEqual(TitleImageRoute.bucketedWidth(.logo, pixels: 680), 780)
-    XCTAssertEqual(TitleImageRoute.bucketedWidth(.logo, pixels: 1080), 1280)
-    XCTAssertEqual(TitleImageRoute.bucketedWidth(.logo, pixels: 1360), 1280)
-    XCTAssertEqual(TitleImageRoute.bucketedWidth(.logo, pixels: 2560), 1280)
-    XCTAssertEqual(TitleImageRoute.bucketedWidth(.backdrop, pixels: 1920), 1920)
-    XCTAssertEqual(TitleImageRoute.bucketedWidth(.backdrop, pixels: 2400), 2400)
-    XCTAssertEqual(TitleImageRoute.bucketedWidth(.backdrop, pixels: 3840), 2400)
-    XCTAssertEqual(TitleImageRoute.bucketedWidth(.backdrop, pixels: 5120), 2400)
-    XCTAssertEqual(TitleImageRoute.bucketedWidth(.poster, pixels: 400), 410)
-    XCTAssertEqual(TitleImageRoute.bucketedWidth(.poster, pixels: 411), 454)
+  /// The client sends the pixels it draws; tiers are the worker's (`WIDTH_TIERS`).
+  func testWidthIsTheDrawnPixelsAsIs() {
+    let route = TitleImageRoute(baseURL: worker, language: nil)
+    for width in [468, 598, 943, 1360] {
+      let url = route.url(.cover, kinopubID: 7, imdb: nil, width: width)
+      let w = URLComponents(url: url!, resolvingAgainstBaseURL: false)?
+        .queryItems?.first { $0.name == "w" }?.value
+      XCTAssertEqual(w, String(width))
+    }
   }
 
   func testNoWidthAsksForOriginal() {
