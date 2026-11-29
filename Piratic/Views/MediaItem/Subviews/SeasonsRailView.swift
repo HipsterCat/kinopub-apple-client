@@ -1016,7 +1016,7 @@ struct SeasonsRailView: View {
     let seasonNumber = tabs.first { $0.id == season.id }?.first ?? schedule.seasonNumber
     episodeInfoTitle = EpisodeText(season: seasonNumber, number: schedule.episodeNumber).formatted(.long)
     episodeInfoSubtitle = nil
-    var date = MissingEpisodeAirState(airDate: schedule.airDate).captionDate
+    var date = MissingEpisodeAirState(airDate: schedule.airDate).caption(withTime: schedule.hasAirTime)
     if schedule.isSeasonFinale {
       date = [date, "MediaItem_SeasonFinale".localized].compactMap { $0 }.joined(separator: " · ")
     }
@@ -1575,9 +1575,11 @@ struct SeasonsRailView: View {
       // through carries the identical route.
       mediaNavigation?(linkProvider.player(for: filled(episode, in: season)))
     case .playable(_, _, let schedule):
-      pressWaiting(entry, message: Self.unavailableMessage(date: schedule?.airDate), systemImage: "clock")
+      pressWaiting(entry, message: Self.unavailableMessage(date: schedule?.airDate,
+                                                            withTime: schedule?.hasAirTime == true),
+                   systemImage: "clock")
     case .unavailable(_, let schedule):
-      let message = MissingEpisodeAirState(airDate: schedule.airDate).message
+      let message = MissingEpisodeAirState(airDate: schedule.airDate).message(withTime: schedule.hasAirTime)
       pressWaiting(entry, message: message.text, systemImage: message.systemImage)
     case .upcomingSeason(_, let date, _):
       onUnavailableSelected?(Self.unavailableMessage(date: date), "clock")
@@ -1746,6 +1748,7 @@ struct SeasonsRailView: View {
     entry: RailEntry,
     message: String,
     systemImage: String = "clock",
+    help: String? = nil,
     previewCard: MediaCard,
     @ViewBuilder content: () -> Content
   ) -> some View {
@@ -1755,12 +1758,51 @@ struct SeasonsRailView: View {
       content()
     }
     .buttonStyle(DetailTileStyle.buttonStyle)
+#if !os(tvOS)
+    .help(help ?? "")
+#endif
     .modifier(MediaCardContextMenuModifier(
       isEnabled: true,
       entriesProvider: { waitingContextEntries(for: entry) },
       previewCard: previewCard,
       previewSurface: .episodeRail
     ))
+  }
+
+  /// Where the date under an episode comes from, on hover (Sasha, 2026-11-29): TVmaze's
+  /// minute, with the time in the network's own zone when that differs from the viewer's;
+  /// else TMDB's day.
+  private func airDateHelp(_ schedule: EpisodeSchedule?) -> String? {
+    guard let schedule, let date = schedule.airDate else { return nil }
+    guard schedule.hasAirTime else { return String(format: "MediaItem_AirDateSource".localized, "TMDB") }
+    var lines = [String(format: "MediaItem_AirTimeSource".localized, "TVmaze")]
+    if let id = externalMetadata.tvmaze?.timezone, let zone = TimeZone(identifier: id),
+       zone.secondsFromGMT(for: date) != TimeZone.current.secondsFromGMT(for: date) {
+      var calendar = Calendar.current
+      calendar.timeZone = zone
+      let there = Self.absoluteAirDate(date, calendar: calendar, withTime: true)
+      let name = date.formatted(Date.FormatStyle(timeZone: zone).timeZone(.specificName(.short)))
+      lines.append(String(format: "MediaItem_AirTimeOriginal".localized, "\(there) \(name) · \(id)"))
+    }
+    return lines.joined(separator: "\n")
+  }
+
+  /// «Открыть в»: the episode's own page where the site has one (TMDB, TVmaze, Trakt),
+  /// else the season's or the series' (Sasha, 2026-11-29). TMDB's numbering.
+  private func episodeOpenInEntry(season: Int, episode: Int) -> MediaCardContextEntry? {
+#if os(tvOS)
+    return nil
+#else
+    let links = EpisodeLinks.links(season: season, episode: episode,
+                                   metadata: externalMetadata, imdbID: imdbID)
+    guard !links.isEmpty else { return nil }
+    return .submenu(id: "open-in", title: "Open In".localized, systemImage: "arrow.up.forward.app",
+                    children: links.map { link in
+                      MediaCardContextAction(id: "open-in-\(link.id)", title: link.name,
+                                             systemImage: "arrow.up.forward") { openURL(link.url) }
+                    },
+                    footer: [])
+#endif
   }
 
   /// What hovering / focusing an episode with nothing to play offers, in Play's glass
@@ -1809,6 +1851,18 @@ struct SeasonsRailView: View {
                                                   systemImage: "magnifyingglass",
                                                   handler: onFindElsewhere)))
     }
+    let numbers: (season: Int, episode: Int)? = {
+      switch entry {
+      case .unavailable(_, let schedule): return (schedule.seasonNumber, schedule.episodeNumber)
+      case .playable(let season, let episode, let schedule):
+        let row = railSchedule(schedule, for: episode, in: season)
+        return (row?.seasonNumber ?? KinoPubMediaMapping.seasonNumber(season), row?.episodeNumber ?? episode.number)
+      default: return nil
+      }
+    }()
+    if let numbers, let openIn = episodeOpenInEntry(season: numbers.season, episode: numbers.episode) {
+      items.append(openIn)
+    }
     if let onToggleFollow {
       items.append(.divider(id: "divider-follow"))
       items.append(.action(MediaCardContextAction(id: "toggle-watchlist",
@@ -1819,9 +1873,9 @@ struct SeasonsRailView: View {
     return items
   }
 
-  private static func unavailableMessage(date: Date?) -> String {
+  private static func unavailableMessage(date: Date?, withTime: Bool = false) -> String {
     guard let date else { return "MediaItem_NotAvailableYet".localized }
-    return String(format: "MediaItem_AirsOn".localized, airDateLabel(date))
+    return String(format: "MediaItem_AirsOn".localized, airDateLabel(date, withTime: withTime))
   }
 
   @ViewBuilder
@@ -1848,9 +1902,11 @@ struct SeasonsRailView: View {
       // followed, pressing it says when it airs.
       let card = card(for: episode, in: season, schedule: schedule,
                       fallbackStill: seriesBackdropURL, primaryAction: .openDetail)
+      let timed = railSchedule(schedule, for: episode, in: season)
       unavailableCard(
         entry: entry,
-        message: Self.unavailableMessage(date: schedule?.airDate),
+        message: Self.unavailableMessage(date: timed?.airDate, withTime: timed?.hasAirTime == true),
+        help: airDateHelp(timed),
         previewCard: card
       ) {
         MediaCardView(card: card, caption: .always, playGlyph: waitingGlyph(for: entry) ?? .play)
@@ -1862,14 +1918,16 @@ struct SeasonsRailView: View {
                            number: schedule.episodeNumber,
                            title: schedule.name,
                            episodeLabel: Self.episodeLabel(number: schedule.episodeNumber),
-                           dateLabel: state.captionDate,
+                           dateLabel: state.caption(withTime: schedule.hasAirTime),
                            stillURL: (schedule.still ?? seriesBackdropURL)?.absoluteString,
                            unavailableNotice: state.isAired
                              ? "MediaItem_NotOnKinoPubChip".localized : nil)
+      let message = state.message(withTime: schedule.hasAirTime)
       unavailableCard(
         entry: entry,
-        message: state.message.text,
-        systemImage: state.message.systemImage,
+        message: message.text,
+        systemImage: message.systemImage,
+        help: airDateHelp(schedule),
         previewCard: card
       ) {
         MediaCardView(card: card, caption: .always, playGlyph: waitingGlyph(for: entry) ?? .play)
@@ -2096,7 +2154,7 @@ struct SeasonsRailView: View {
     let card = card(for: episode, in: season, schedule: nil)
     // Episode rail: Play / watched / Info only. Bookmarks, Follow and Hide belong on
     // the series (and on Continue Watching), not on a single episode tile.
-    return MediaCardContextMenus.entries(
+    var entries = MediaCardContextMenus.entries(
       for: card,
       surface: .episodeRail,
       onPlay: { playEpisodeFromMenu(id: episode.id) },
@@ -2104,6 +2162,14 @@ struct SeasonsRailView: View {
       onToggleWatched: { onToggleWatched?(episode, season) },
       onOpenImageURL: { openURL($0) }
     )
+    let row = railSchedule(nil, for: episode, in: season)
+    if let openIn = episodeOpenInEntry(season: row?.seasonNumber ?? KinoPubMediaMapping.seasonNumber(season),
+                                       episode: row?.episodeNumber ?? episode.number) {
+      // After Info, before the DEBUG picture rows.
+      let at = entries.firstIndex { $0.id.hasPrefix("debug-") } ?? entries.endIndex
+      entries.insert(openIn, at: at)
+    }
+    return entries
   }
 
   /// Context-menu Play — same route as tapping the card (`PlayerLink` / tvOS select).
@@ -2143,7 +2209,12 @@ struct SeasonsRailView: View {
   private static func dateLabel(episode: Episode, schedule: EpisodeSchedule?,
                                 isSeasonFinale: Bool = false) -> String? {
     var parts: [String] = []
-    if let badge = premiereText(episode: episode, schedule: schedule) {
+    if clocksOut(episode, schedule),
+       let ahead = MissingEpisodeAirState(airDate: schedule?.airDate)
+         .caption(withTime: schedule?.hasAirTime == true) {
+      // Not out yet and nothing to play: when it airs, to the minute where it is known.
+      parts.append(ahead)
+    } else if let badge = premiereText(episode: episode, schedule: schedule) {
       parts.append(badge)
     } else if let date = schedule?.airDate,
               Calendar.current.startOfDay(for: date) <= Calendar.current.startOfDay(for: Date()) {
@@ -2273,12 +2344,23 @@ struct SeasonsRailView: View {
   static func airDateLabel(_ date: Date,
                            now: Date = Date(),
                            context: Formatter.Context = .middleOfSentence,
-                           locale: Locale = .current) -> String {
+                           locale: Locale = .current,
+                           withTime: Bool = false) -> String {
     let days = calendarDays(from: now, to: date)
-    guard abs(days) > 7 else {
-      return relativeDays(days, context: context, locale: locale)
-    }
-    return absoluteAirDate(date, now: now, locale: locale)
+    let day = abs(days) > 7
+      ? absoluteAirDate(date, now: now, locale: locale)
+      : relativeDays(days, context: context, locale: locale)
+    guard withTime else { return day }
+    // «Завтра в 16:00 (MSK)»: the zone says whose clock it is (Sasha, 2026-11-29).
+    return String(format: "MediaItem_DayAtTime".localized, day, airClock(date, locale: locale))
+  }
+
+  /// «16:00 (MSK)»: the minute in the viewer's time zone, and which zone that is.
+  static func airClock(_ date: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+    let style = Date.FormatStyle(locale: locale, timeZone: timeZone)
+    let time = date.formattedForDisplay(style.hour().minute())
+    let zone = date.formatted(style.timeZone(.specificName(.short)))
+    return "\(time) (\(zone))"
   }
 
   /// "today", "yesterday", "the day before yesterday" (ru «позавчера»), "in 3 days" —
@@ -2417,6 +2499,24 @@ enum MissingEpisodeAirState: Equatable {
     case .undated:
       return "MediaItem_Later".localized
     }
+  }
+
+  /// The caption with the minute it airs, when the source knows it (TVmaze):
+  /// «Завтра в 16:00 (MSK)». Otherwise `captionDate`.
+  @MainActor func caption(withTime: Bool) -> String? {
+    if withTime, case .upcoming(let date) = self {
+      return SeasonsRailView.airDateLabel(date, context: .beginningOfSentence, withTime: true)
+    }
+    return captionDate
+  }
+
+  /// `message` with the minute it airs, when the source knows it.
+  @MainActor func message(withTime: Bool) -> (text: String, systemImage: String) {
+    if withTime, case .upcoming(let date) = self {
+      return (String(format: "MediaItem_AirsOn".localized,
+                     SeasonsRailView.airDateLabel(date, withTime: true)), "clock")
+    }
+    return message
   }
 
   /// What pressing the card says, and the toast's glyph.
@@ -3082,6 +3182,34 @@ enum SeasonLinks {
     }
     for link in metadata.externalLinks {
       add(link.site.name, link.url.absoluteString)
+    }
+    return links
+  }
+}
+
+/// An episode's pages elsewhere, for «Открыть в»: the episode itself where the site has a
+/// page for one (TMDB, TVmaze, Trakt), else the season's, else the series'. TMDB numbering.
+enum EpisodeLinks {
+  static func links(season: Int, episode: Int, metadata: TitleMetadata, imdbID: Int?) -> [SeasonLinks.Link] {
+    var links: [SeasonLinks.Link] = []
+    func add(_ name: String, _ url: URL?) {
+      guard let url, !links.contains(where: { $0.name == name }) else { return }
+      links.append(SeasonLinks.Link(name: name, url: url))
+    }
+    if let tmdb = metadata.tmdbId {
+      add("TMDB", URL(string: "https://www.themoviedb.org/tv/\(tmdb)/season/\(season)/episode/\(episode)"))
+    }
+    if let show = metadata.tvmaze {
+      let own = show.episodes.first { $0.season == season && $0.number == episode }
+      add("TVmaze", own.flatMap { URL(string: "https://www.tvmaze.com/episodes/\($0.id)") }
+        ?? show.url.flatMap(URL.init(string:)))
+    }
+    if let trakt = metadata.traktURL {
+      add(ExternalLink.Site.trakt.name, trakt.appendingPathComponent("seasons/\(season)/episodes/\(episode)"))
+    }
+    // Everything else has no page per episode: the season's or the series'.
+    for link in SeasonLinks.links(season: season, metadata: metadata, imdbID: imdbID) {
+      add(link.name, link.url)
     }
     return links
   }
