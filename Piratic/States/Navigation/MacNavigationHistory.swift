@@ -186,6 +186,7 @@ struct MacNavigationHistoryButtons: View {
       }
       .disabled(!history.canGoBack)
       .help(Text("Back"))
+      .accessibilityLabel(Text("Back"))
 
       Menu {
         ForEach(Array(history.forward.reversed().enumerated()), id: \.offset) { offset, location in
@@ -198,6 +199,7 @@ struct MacNavigationHistoryButtons: View {
       }
       .disabled(!history.canGoForward)
       .help(Text("Forward"))
+      .accessibilityLabel(Text("Forward"))
     }
     .menuIndicator(.hidden)
     .labelStyle(.iconOnly)
