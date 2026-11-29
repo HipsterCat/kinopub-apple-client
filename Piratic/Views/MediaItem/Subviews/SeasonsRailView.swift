@@ -856,7 +856,7 @@ struct SeasonsRailView: View {
           Button(link.name) { openURL(link.url) }
         }
       } label: {
-        Label("Open In", systemImage: "arrow.up.forward.app")
+        Label("Go To", systemImage: "arrow.up.forward.app")
       }
     }
   }
@@ -1787,18 +1787,19 @@ struct SeasonsRailView: View {
     return lines.joined(separator: "\n")
   }
 
-  /// «Открыть в»: the episode's own page where the site has one (TMDB, TVmaze, Trakt),
-  /// else the season's or the series' (Sasha, 2026-11-29). TMDB's numbering.
-  private func episodeOpenInEntry(season: Int, episode: Int) -> MediaCardContextEntry? {
+  /// «Перейти в»: the episode's own page where the site has one (TMDB, TVmaze, Trakt),
+  /// else the season's or the series' (Sasha, 2026-11-29; «Открыть в» is for players).
+  /// TMDB numbering.
+  private func episodeGoToEntry(season: Int, episode: Int) -> MediaCardContextEntry? {
 #if os(tvOS)
     return nil
 #else
     let links = EpisodeLinks.links(season: season, episode: episode,
                                    metadata: externalMetadata, imdbID: imdbID)
     guard !links.isEmpty else { return nil }
-    return .submenu(id: "open-in", title: "Open In".localized, systemImage: "arrow.up.forward.app",
+    return .submenu(id: "go-to", title: "Go To".localized, systemImage: "arrow.up.forward.app",
                     children: links.map { link in
-                      MediaCardContextAction(id: "open-in-\(link.id)", title: link.name,
+                      MediaCardContextAction(id: "go-to-\(link.id)", title: link.name,
                                              systemImage: "arrow.up.forward") { openURL(link.url) }
                     },
                     footer: [])
@@ -1860,8 +1861,8 @@ struct SeasonsRailView: View {
       default: return nil
       }
     }()
-    if let numbers, let openIn = episodeOpenInEntry(season: numbers.season, episode: numbers.episode) {
-      items.append(openIn)
+    if let numbers, let goTo = episodeGoToEntry(season: numbers.season, episode: numbers.episode) {
+      items.append(goTo)
     }
     if let onToggleFollow {
       items.append(.divider(id: "divider-follow"))
@@ -2163,12 +2164,31 @@ struct SeasonsRailView: View {
       onOpenImageURL: { openURL($0) }
     )
     let row = railSchedule(nil, for: episode, in: season)
-    if let openIn = episodeOpenInEntry(season: row?.seasonNumber ?? KinoPubMediaMapping.seasonNumber(season),
-                                       episode: row?.episodeNumber ?? episode.number) {
+    if let goTo = episodeGoToEntry(season: row?.seasonNumber ?? KinoPubMediaMapping.seasonNumber(season),
+                                   episode: row?.episodeNumber ?? episode.number) {
       // After Info, before the DEBUG picture rows.
       let at = entries.firstIndex { $0.id.hasPrefix("debug-") } ?? entries.endIndex
-      entries.insert(openIn, at: at)
+      entries.insert(goTo, at: at)
     }
+#if !os(tvOS)
+    // «Открыть в» right under Play: the same episode in another player.
+    if let play = entries.firstIndex(where: { $0.id == "play" }) {
+      let stamped = filled(episode, in: season)
+      entries.insert(.submenu(id: "open-in", title: "Open In".localized, systemImage: "arrow.up.forward.app",
+                              children: ExternalPlayer.allCases.map { player in
+                                MediaCardContextAction(id: "open-in-\(player.id)", title: player.name,
+                                                       systemImage: "play.rectangle") {
+                                  Task { @MainActor in
+                                    let ready = await MediaLinksResolver.shared.filled(
+                                      stamped, using: AppContext.shared.contentService)
+                                    player.open(ready.files)
+                                  }
+                                }
+                              },
+                              footer: []),
+                     at: play + 1)
+    }
+#endif
     return entries
   }
 
