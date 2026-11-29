@@ -54,7 +54,8 @@ struct MediaItemTVPage: View {
           castGroup: model.castGroup,
           revealedFacts: revealedFacts,
           skipPreview: model.skipPreview,
-          watchOffers: model.watchOffers)
+          watchOffers: model.watchOffers,
+          collectionAwards: model.collectionAwards)
   }
 
   var body: some View {

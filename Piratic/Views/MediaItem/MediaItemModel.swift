@@ -93,6 +93,14 @@ class MediaItemModel: ObservableObject {
   /// The collections this title sits in, each with its own items — one shelf per
   /// collection, and the page's only editorial recommendation.
   @Published public var collectionShelves: [CollectionShelf] = []
+  /// The Oscar and festival collections kino.pub files this title in, as awards: the
+  /// fallback where Kinopoisk lists none (Sasha, 2026-11-29).
+  @Published public var collectionAwards: [Award] = []
+
+  /// Kinopoisk's list where it has one, else kino.pub's award collections.
+  var awards: [Award] {
+    externalMetadata.awards.isEmpty ? collectionAwards : externalMetadata.awards
+  }
 
   /// The floor under the related area: more of the same type and genre, asked for only
   /// when everything above came back empty, so a concert or a TV show is never a page
@@ -1141,10 +1149,9 @@ class MediaItemModel: ObservableObject {
   private func loadCollectionShelves() async {
     defer { collectionsLoaded = true }
     do {
-      let collections = Array(
-        try await collectionsService.fetchCollections(forItem: mediaItemId)
-          .prefix(Self.collectionShelfLimit)
-      )
+      let all = try await collectionsService.fetchCollections(forItem: mediaItemId)
+      collectionAwards = KinopubAwardCollections.awards(collectionIDs: all.map(\.id))
+      let collections = Array(all.prefix(Self.collectionShelfLimit))
       Logger.app.info("item collections id=\(self.mediaItemId) count=\(collections.count)")
       guard !collections.isEmpty else { return }
       var shelves: [CollectionShelf] = []

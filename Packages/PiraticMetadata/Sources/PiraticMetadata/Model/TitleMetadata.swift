@@ -157,13 +157,116 @@ public struct Award: Sendable, Hashable {
   public let nominationName: String?
   public let year: Int?
   public let won: Bool
+  /// The award's own mark as Kinopoisk keeps it (Оскар, Канны, Венеция…); nil where
+  /// Kinopoisk has only its placeholder, and the app draws a laurel instead.
+  public let logo: URL?
+  /// Who was nominated, when the nomination names people (best actor, director…).
+  public let persons: [String]
 
-  public init(name: String, nominationName: String? = nil, year: Int? = nil, won: Bool = false) {
+  public init(name: String, nominationName: String? = nil, year: Int? = nil, won: Bool = false,
+              logo: URL? = nil, persons: [String] = []) {
     self.name = name
     self.nominationName = nominationName
     self.year = year
     self.won = won
+    self.logo = logo
+    self.persons = persons
   }
+}
+
+/// IMDb's Parents Guide: how much of each kind of content its voters found in the title,
+/// and the title's age certificate in each country (worker `/v1/parents/by/imdb/{tt}`).
+public struct ParentsGuide: Sendable, Hashable {
+  public enum Kind: String, Sendable, Hashable, CaseIterable {
+    case sex, violence, language, substances, frightening
+  }
+
+  public struct Category: Sendable, Hashable, Identifiable {
+    public var id: Kind { kind }
+    public let kind: Kind
+    /// 0 none, 1 mild, 2 moderate, 3 severe: the level most voters chose. Nil: no votes.
+    public let severity: Int?
+    public let votes: Int
+
+    public init(kind: Kind, severity: Int?, votes: Int) {
+      self.kind = kind
+      self.severity = severity
+      self.votes = votes
+    }
+  }
+
+  public static let maxSeverity = 3
+
+  public let categories: [Category]
+  /// ISO country code → certificate as that country writes it ("16+", "R", "K-12").
+  public let certificates: [String: String]
+
+  public init(categories: [Category], certificates: [String: String]) {
+    self.categories = categories
+    self.certificates = certificates
+  }
+
+  public var isEmpty: Bool { categories.allSatisfy { $0.severity == nil } && certificates.isEmpty }
+}
+
+/// What Does the Dog Die?'s community says happens in the title (worker
+/// `/v1/dtdd/by/imdb/{tt}`). Its licence wants «Powered by DoesTheDogDie.com» on every
+/// screen that shows this, linked.
+public struct ContentWarnings: Sendable, Hashable {
+  public struct Topic: Sendable, Hashable, Identifiable {
+    public let id: Int
+    /// English, as DTDD writes it ("a dog dies").
+    public let name: String
+    /// Ours, from the worker's table («Гибель собаки»); nil for a topic it does not have yet.
+    public let nameRu: String?
+    public let yes: Int
+    public let no: Int
+    public let comments: Int
+    /// 1-based level among `severityLevels` ("Implied", "Depicted", "Excessive").
+    public let severity: Int?
+    public let severityLevels: Int?
+    public let severityLabel: String?
+    /// DTDD's group of the topic's category: "Animals", "Violence", "Mental Health"…
+    public let group: String?
+    public let category: String?
+
+    public init(id: Int, name: String, nameRu: String? = nil, yes: Int, no: Int, comments: Int = 0,
+                severity: Int? = nil, severityLevels: Int? = nil, severityLabel: String? = nil,
+                group: String? = nil, category: String? = nil) {
+      self.id = id
+      self.name = name
+      self.nameRu = nameRu
+      self.yes = yes
+      self.no = no
+      self.comments = comments
+      self.severity = severity
+      self.severityLevels = severityLevels
+      self.severityLabel = severityLabel
+      self.group = group
+      self.category = category
+    }
+
+    /// In the app's language: Russian where we have it, else DTDD's English, capitalised.
+    public func displayName(language: String?) -> String {
+      if language?.hasPrefix("ru") == true, let nameRu { return nameRu }
+      return name.prefix(1).uppercased() + name.dropFirst()
+    }
+
+    /// DTDD's own reading: more people say it is there than say it is not.
+    public var isPresent: Bool { yes > no }
+  }
+
+  public let topics: [Topic]
+  public let url: URL?
+
+  public init(topics: [Topic], url: URL?) {
+    self.topics = topics
+    self.url = url
+  }
+
+  public var present: [Topic] { topics.filter(\.isPresent) }
+  public static let attribution = "Powered by DoesTheDogDie.com"
+  public static let attributionURL = URL(string: "https://www.doesthedogdie.com")!
 }
 
 /// Where the parts of an episode (or a film) that people skip lie: the opening titles,
@@ -890,6 +993,10 @@ public struct TitleMetadata: Sendable {
   /// Plex's id for the title (24 hex characters) and Common Sense Media through Plex.
   public var plexID: String?
   public var commonSense: CommonSenseMedia?
+  /// IMDb's Parents Guide and age certificates, through our worker.
+  public var parentsGuide: ParentsGuide?
+  /// Does the Dog Die?'s topics, through our worker.
+  public var contentWarnings: ContentWarnings?
   /// IMDb's score and vote count as Trakt last read them. Fresher than kino.pub's own
   /// copy when it has more votes (Sasha, 2026-11-09).
   public var relayedIMDbRating: Double?
@@ -939,7 +1046,9 @@ public struct TitleMetadata: Sendable {
     for (season, episodes) in other.schedule {
       if schedule[season] == nil { schedule[season] = episodes }
     }
-    if awards.isEmpty { awards = other.awards }
+    // The longer list: the worker's copy (with marks) and the viewer's own Kinopoisk key
+    // read the same Kinopoisk list.
+    if other.awards.count > awards.count { awards = other.awards }
     if stills.isEmpty { stills = other.stills }
     if facts.isEmpty { facts = other.facts }
     mergeReviews(other)
@@ -1005,6 +1114,8 @@ public struct TitleMetadata: Sendable {
     if myAnimeListStats == nil { myAnimeListStats = other.myAnimeListStats }
     if plexID == nil { plexID = other.plexID }
     if let incoming = other.commonSense { commonSense = incoming.richer(than: commonSense) }
+    if parentsGuide == nil { parentsGuide = other.parentsGuide }
+    if contentWarnings == nil { contentWarnings = other.contentWarnings }
     // Trakt and OMDb both relay IMDb; the copy with more votes is the fresher one.
     if let votes = other.relayedIMDbVotes, other.relayedIMDbRating != nil, votes > (relayedIMDbVotes ?? 0) {
       relayedIMDbRating = other.relayedIMDbRating

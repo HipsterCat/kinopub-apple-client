@@ -1830,51 +1830,196 @@ private struct SetlistRow: View {
 
 // MARK: - Awards
 
-/// From Kinopoisk Unofficial, when the user has their own key configured — hidden
-/// entirely otherwise, same gate pattern as `MediaItemRatingsSection`.
+/// One festival or prize and everything the title won or was nominated for there.
+struct AwardGroup: Identifiable, Hashable {
+  var id: String { name }
+  let name: String
+  let logo: URL?
+  /// Newest first, wins before nominations within a year.
+  let entries: [Award]
+
+  var wins: Int { entries.filter(\.won).count }
+
+  /// Grouped by the award's name, in the order the busiest groups come first (most wins,
+  /// then most nominations), as the reference designs order them (Sasha, 2026-11-29).
+  static func groups(_ awards: [Award]) -> [AwardGroup] {
+    var order: [String] = []
+    var byName: [String: [Award]] = [:]
+    for award in awards {
+      if byName[award.name] == nil { order.append(award.name) }
+      byName[award.name, default: []].append(award)
+    }
+    return order.map { name in
+      let entries = (byName[name] ?? []).sorted {
+        ($0.year ?? 0, $0.won ? 1 : 0) > ($1.year ?? 0, $1.won ? 1 : 0)
+      }
+      return AwardGroup(name: name, logo: entries.lazy.compactMap(\.logo).first, entries: entries)
+    }
+    .sorted { ($0.wins, $0.entries.count) > ($1.wins, $1.entries.count) }
+  }
+
+  /// "2024 · Победа: Лучший фильм" — the year, the outcome, the category.
+  static func line(_ award: Award) -> String {
+    let outcome = (award.won ? "MediaItem_AwardWinner" : "MediaItem_AwardNominee").localized
+    let what = award.nominationName.map { "\(outcome): \($0)" } ?? outcome
+    return [award.year.map(String.init), what].compactMap { $0 }.joined(separator: " · ")
+  }
+}
+
+/// kino.pub's own award collections (categories «Премия «Оскар»» and «Кино-фестивали» in
+/// `collection-categories.json`, snapshot 2026-09-27), read as awards under Kinopoisk's
+/// names so they group with its list. By id: the collection titles are prose
+/// («Оскар 2017. Номинация «Лучший фильм»»), and eighteen fixed ids are plainer than a parser.
+enum KinopubAwardCollections {
+  private static let oscar = "Оскар"
+  private static let cannes = "Каннский кинофестиваль"
+
+  /// id → (award, category, ceremony year, won).
+  static let table: [Int: (String, String?, Int?, Bool)] = [
+    10: (oscar, "Лучший фильм", nil, true),
+    119: (oscar, "Лучший фильм", 2016, false),
+    123: (oscar, "Лучший документальный фильм", 2016, false),
+    133: (oscar, "Лучший анимационный фильм", 2016, false),
+    136: (oscar, "Лучший анимационный фильм", nil, true),
+    190: (oscar, "Лучшая мужская роль", nil, true),
+    191: (oscar, "Лучшая женская роль", nil, true),
+    317: (oscar, "Лучший фильм на иностранном языке", 2017, false),
+    318: (oscar, "Лучший фильм", 2017, false),
+    319: (oscar, "Лучший анимационный фильм", 2017, false),
+    509: (oscar, "Лучший фильм", 2018, false),
+    510: (oscar, "Лучший анимационный фильм", 2018, false),
+    11: (cannes, "Золотая пальмовая ветвь", nil, true),
+    20: (cannes, "Большой приз жюри", nil, true),
+    88: ("Венецианский кинофестиваль", nil, nil, true),
+    89: ("Сандэнс", nil, nil, true),
+    90: ("Сезар", nil, nil, true),
+    91: ("Берлинский кинофестиваль", "Золотой медведь", nil, true),
+  ]
+
+  static func awards(collectionIDs: [Int]) -> [Award] {
+    collectionIDs.compactMap { id in
+      table[id].map { Award(name: $0.0, nominationName: $0.1, year: $0.2, won: $0.3) }
+    }
+  }
+}
+
+/// «Награды и фестивали»: one card per festival or prize — its mark, its name, the latest
+/// lines — and everything it gave the title in the card's popup. Kinopoisk's list through
+/// the worker (everyone), or the viewer's own Kinopoisk key.
 struct MediaItemAwardsSection: View {
   let awards: [Award]
 
+  private var groups: [AwardGroup] { AwardGroup.groups(awards) }
+
   var body: some View {
     if !awards.isEmpty {
-      VStack(alignment: .leading, spacing:6) {
-        MediaItemSectionHeader("Awards")
-        VStack(alignment: .leading, spacing: 8) {
-          ForEach(Array(awards.enumerated()), id: \.offset) { _, award in
-            AwardRow(award: award)
+      VStack(alignment: .leading, spacing: 6) {
+        MediaItemSectionHeader("MediaItem_AwardsAndFestivals", count: String(awards.count))
+        BlockRail(height: BlockMetrics.textCardHeight, inset: MediaItemLayout.horizontalInset) {
+          ForEach(groups) { group in
+            AwardGroupCard(group: group)
           }
         }
-        .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
       }
     }
   }
 }
 
-private struct AwardRow: View {
-  let award: Award
+private struct AwardGroupCard: View {
+  let group: AwardGroup
 
   var body: some View {
-    HStack(alignment: .top, spacing: 12) {
-      Image(systemName: award.won ? "trophy.fill" : "trophy")
-        .foregroundStyle(award.won ? Color.yellow : Color.Piratic.subtitle)
-        .frame(width: 20)
-
-      VStack(alignment: .leading, spacing: 2) {
-        Text(award.nominationName.map { "\(award.name) — \($0)" } ?? award.name)
-          .foregroundStyle(Color.Piratic.text)
-        if let year = award.year {
-          Text(String(year))
-            .font(.caption)
-            .foregroundStyle(Color.Piratic.subtitle)
+    BlockCard(width: BlockMetrics.textCardWidth, fillsHeight: true) {
+      VStack(alignment: .leading, spacing: 8) {
+        HStack(spacing: 10) {
+          AwardMark(logo: group.logo, won: group.wins > 0)
+          Text(verbatim: group.name)
+            .font(TypeScale.detailBody.weight(.semibold))
+            .foregroundStyle(Color.Piratic.text)
+            .lineLimit(2)
+        }
+        // As many lines as the rail's height holds; the rest is «ещё N» and the popup.
+        ViewThatFits(in: .vertical) {
+          ForEach(Array(stride(from: min(group.entries.count, 4), through: 1, by: -1)), id: \.self) { count in
+            lines(count)
+          }
+        }
+        .font(TypeScale.detailBody)
+        Spacer(minLength: 0)
+      }
+    }
+    .expandsIntoInfoPopup(title: Text(verbatim: group.name)) {
+      VStack(alignment: .leading, spacing: 12) {
+        AwardMark(logo: group.logo, won: group.wins > 0, height: 56)
+        ForEach(Array(group.entries.enumerated()), id: \.offset) { _, award in
+          VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: AwardGroup.line(award))
+              .font(InfoPopupMetrics.bodyFont.weight(award.won ? .semibold : .regular))
+              .foregroundStyle(award.won ? Color.Piratic.text : Color.Piratic.subtitle)
+            if !award.persons.isEmpty {
+              Text(verbatim: award.persons.joined(separator: ", "))
+                .font(InfoPopupMetrics.bodyFont)
+                .foregroundStyle(.secondary)
+            }
+          }
+          .fixedSize(horizontal: false, vertical: true)
+          .accessibilityElement(children: .combine)
         }
       }
-
-      Spacer(minLength: 0)
     }
-    .padding(.vertical, 6)
-#if os(tvOS)
-    .focusable(true)
-#endif
+  }
+}
+
+extension AwardGroupCard {
+  fileprivate func lines(_ count: Int) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      ForEach(Array(group.entries.prefix(count).enumerated()), id: \.offset) { _, award in
+        Text(verbatim: AwardGroup.line(award))
+          .foregroundStyle(award.won ? Color.Piratic.text : Color.Piratic.subtitle)
+          .lineLimit(2)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      if group.entries.count > count {
+        Text(String(format: "MediaItem_AwardMore".localized, group.entries.count - count))
+          .foregroundStyle(Color.Piratic.subtitle)
+      }
+    }
+  }
+}
+
+/// The award's own mark where Kinopoisk keeps one, else the system laurels around a trophy:
+/// filled for a win, outlined for nominations only.
+struct AwardMark: View {
+  let logo: URL?
+  let won: Bool
+  var height: CGFloat = 36
+
+  var body: some View {
+    Group {
+      if let logo {
+        // Kinopoisk's marks are square pictures on their own dark ground (the gold Oscar on
+        // #232323), so they are a tile, like the services' logos in «Где смотреть».
+        CachedRemoteImage(url: logo, size: CGSize(width: height, height: height), contentMode: .fill,
+                          placeholder: { laurels }, failure: { laurels })
+          .frame(width: height, height: height)
+          .clipShape(RoundedRectangle(cornerRadius: height * 0.22, style: .continuous))
+      } else {
+        laurels
+      }
+    }
+    .accessibilityHidden(true)
+  }
+
+  private var laurels: some View {
+    HStack(spacing: 2) {
+      Image(systemName: "laurel.leading")
+      Image(systemName: won ? "trophy.fill" : "trophy")
+        .font(.system(size: height * 0.42))
+      Image(systemName: "laurel.trailing")
+    }
+    .font(.system(size: height * 0.75, weight: .regular))
+    .foregroundStyle(Color.Piratic.subtitle)
+    .frame(height: height)
   }
 }
 
@@ -2704,21 +2849,30 @@ struct MediaItemBadgeCardsSection: View {
   /// What the player will offer to skip; nil while it is being asked.
   var skipPreview: SkipSegmentsPreview? = nil
 
+  private var showsAgeCard: Bool {
+    ageRating != nil || !advisories.isEmpty || externalMetadata.commonSense != nil
+      || externalMetadata.parentsGuide != nil
+  }
+
   /// The skip times card, while a skip-times source is on and the title has an IMDb id.
   private var showsSkipSegments: Bool { SkipSegmentsPreview.isAvailable(for: mediaItem) }
 
   var body: some View {
-    if ageRating != nil || !advisories.isEmpty || !audioGroups.isEmpty
-      || !subtitleGroups.isEmpty || !videoBadges.isEmpty || externalMetadata.commonSense != nil
-      || showsSkipSegments {
+    if showsAgeCard || externalMetadata.contentWarnings != nil || !audioGroups.isEmpty
+      || !subtitleGroups.isEmpty || !videoBadges.isEmpty || showsSkipSegments {
       BlockRail(height: BlockMetrics.textCardHeight,
                 inset: MediaItemLayout.horizontalInset) {
-        if ageRating != nil || !advisories.isEmpty {
-          ParentalAdvisoryCard(ageRating: ageRating,
-                               advisories: advisories)
+        if showsAgeCard {
+          AgeAdvisoryCard(ageRating: ageRating,
+                          advisories: advisories,
+                          commonSense: externalMetadata.commonSense,
+                          parentsGuide: externalMetadata.parentsGuide)
         }
-        if let commonSense = externalMetadata.commonSense {
-          CommonSenseCard(review: commonSense)
+        if let warnings = externalMetadata.contentWarnings {
+          SensitiveContentCard(warnings: warnings)
+        }
+        if showsSkipSegments {
+          SkipSegmentsCard(preview: skipPreview)
         }
         if !audioGroups.isEmpty || !subtitleGroups.isEmpty {
           LanguagesCard(audioGroups: audioGroups,
@@ -2728,9 +2882,6 @@ struct MediaItemBadgeCardsSection: View {
         if !videoBadges.isEmpty {
           VideoCard(badges: videoBadges,
                    qualityLines: mediaItem.videoTechLines)
-        }
-        if showsSkipSegments {
-          SkipSegmentsCard(preview: skipPreview)
         }
       }
     }
@@ -2909,135 +3060,414 @@ private struct VideoCard: View {
 /// content sentence, so a title with an age rating but no advisories reads "16+ —
 /// Age classification for this title." and stops there rather than manufacturing a
 /// reason for the number.
-private struct ParentalAdvisoryCard: View {
+/// One scale on the age card: a label and how much of it there is, as dots.
+struct AdvisoryScale: Identifiable, Hashable {
+  let id: String
+  let label: String
+  /// Filled dots, of `outOf`.
+  let level: Int
+  let outOf: Int
+  /// Common Sense's positive topics (role models, messages): more is better, drawn green.
+  var isPositive = false
+}
+
+/// The age card: the title's age, and how much sex, violence, swearing, drink and fright
+/// there is in it — Common Sense's 0…5 when Plex has it (signed in), else IMDb's Parents
+/// Guide 0…3, which needs nothing (Sasha, 2026-11-29: «возрастные шкалы есть и в плексе»).
+/// kino.pub's own advisories and Common Sense's text are in the popup.
+private struct AgeAdvisoryCard: View {
   let ageRating: String?
   let advisories: [String]
+  let commonSense: CommonSenseMedia?
+  let parentsGuide: ParentsGuide?
 
-  private var canExpand: Bool { ageRating != nil || !advisories.isEmpty }
+  /// Rows the card has room for; every one is in the popup.
+  private static let visibleScales = 5
+
+  var age: String? { AdvisoryText.age(ageRating: ageRating, guide: parentsGuide, commonSense: commonSense) }
+  var scales: [AdvisoryScale] { AdvisoryText.scales(commonSense: commonSense, guide: parentsGuide) }
+  var source: String? { AdvisoryText.source(commonSense: commonSense, guide: parentsGuide) }
 
   var body: some View {
     BlockCard(width: BlockMetrics.textCardWidth, fillsHeight: true) {
       VStack(alignment: .leading, spacing: 10) {
-        Text("MediaItem_AgeRating")
-          .font(TypeScale.detailBody.weight(.semibold))
-          .foregroundStyle(Color.Piratic.subtitle)
-
-        if let ageRating {
-          HStack(spacing: 8) {
-            CapabilityGlyph(.ageRatingCheckmark, height: 22)
-//              .foregroundStyle(.green)
-            Text(ageRating)
-              .font(.system(.title2, design: .rounded, weight: .medium))
+        header(glyph: 26, font: .system(.title2, design: .rounded, weight: .semibold))
+        if scales.isEmpty {
+          if age != nil {
+            Text("MediaItem_LegendAgeRating")
+              .font(TypeScale.detailBody)
               .foregroundStyle(Color.Piratic.subtitle)
           }
-          Text("MediaItem_LegendAgeRating")
-            .font(TypeScale.detailBody)
-            .foregroundStyle(Color.Piratic.text)
-        }
-
-        if !advisories.isEmpty {
-          FillingText(advisories.joined(separator: " · "), font: TypeScale.detailBody)
-            .foregroundStyle(Color.Piratic.text)
+          if !advisories.isEmpty {
+            FillingText(advisories.joined(separator: " · "), font: TypeScale.detailBody)
+              .foregroundStyle(Color.Piratic.text)
+          }
+        } else {
+          Spacer(minLength: 0)
+          // As many scales as the rail's height holds, most first; every one is in the popup.
+          ViewThatFits(in: .vertical) {
+            ForEach(Array(stride(from: min(scales.count, Self.visibleScales), through: 1, by: -1)), id: \.self) { count in
+              VStack(alignment: .leading, spacing: 4) {
+                ForEach(scales.prefix(count)) { scale in
+                  AdvisoryScaleRow(scale: scale)
+                }
+                if scales.count > count {
+                  Text(String(format: "MediaItem_AwardMore".localized, scales.count - count))
+                    .foregroundStyle(Color.Piratic.subtitle)
+                }
+              }
+            }
+          }
+          .font(TypeScale.detailBody)
         }
       }
     }
-    .expandsIntoInfoPopup(title: Text("MediaItem_AgeRating"), isEnabled: canExpand) {
+    .expandsIntoInfoPopup(title: Text("MediaItem_AgeRating")) {
       VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
-        if let ageRating {
-          HStack(spacing: 10) {
-            CapabilityGlyph(.ageRatingCheckmark, height: 28)
-//              .foregroundStyle(.green)
-            Text(ageRating)
-              .font(.system(.largeTitle, design: .rounded, weight: .semibold))
-              .foregroundStyle(Color.Piratic.subtitle)
-          }
+        header(glyph: 32, font: .system(.largeTitle, design: .rounded, weight: .semibold))
+        if age != nil {
           Text("MediaItem_LegendAgeRating")
             .font(InfoPopupMetrics.bodyFont)
             .foregroundStyle(.secondary)
         }
-        if !advisories.isEmpty {
+        ForEach(advisories, id: \.self) { advisory in
+          Text(advisory)
+            .font(InfoPopupMetrics.bodyFont)
+            .foregroundStyle(Color.Piratic.subtitle)
+        }
+        if let guide = parentsGuide, guide.categories.contains(where: { $0.severity != nil }) {
           VStack(alignment: .leading, spacing: 6) {
-            ForEach(advisories, id: \.self) { advisory in
-              Text(advisory)
-                .font(InfoPopupMetrics.bodyFont)
-                .foregroundStyle(Color.Piratic.subtitle)
+            Text(verbatim: "IMDb Parents Guide")
+              .font(.caption)
+              .foregroundStyle(.secondary)
+            ForEach(guide.categories.filter { $0.severity != nil }) { category in
+              AdvisoryScaleRow(scale: AdvisoryScale(id: category.kind.rawValue, label: AdvisoryText.label(category.kind),
+                                                    level: category.severity ?? 0, outOf: ParentsGuide.maxSeverity),
+                               caption: AdvisoryText.severityName(category.severity))
             }
           }
+          .font(InfoPopupMetrics.bodyFont)
         }
+        if let commonSense, !commonSense.isEmpty {
+          CommonSenseDetails(review: commonSense)
+        }
+      }
+    }
+  }
+
+  private func header(glyph: CGFloat, font: Font) -> some View {
+    HStack(spacing: 10) {
+      if let age {
+        CapabilityGlyph(.ageRatingCheckmark, height: glyph)
+        VStack(alignment: .leading, spacing: 0) {
+          Text(verbatim: age)
+            .font(font)
+            .foregroundStyle(Color.Piratic.text)
+          if let source {
+            Text(verbatim: source)
+              .font(TypeScale.detailBody)
+              .foregroundStyle(Color.Piratic.subtitle)
+          }
+        }
+      } else {
+        VStack(alignment: .leading, spacing: 0) {
+          Text("MediaItem_AgeRating")
+            .font(TypeScale.detailBody.weight(.semibold))
+            .foregroundStyle(Color.Piratic.text)
+          if let source {
+            Text(verbatim: source)
+              .font(TypeScale.detailBody)
+              .foregroundStyle(Color.Piratic.subtitle)
+          }
+        }
+      }
+    }
+    .accessibilityElement(children: .combine)
+  }
+
+}
+
+/// The age card's words and scales, shared by the pointer card and the tvOS spec card.
+enum AdvisoryText {
+  /// Russia's certificate as IMDb lists it (the hero's «16+»), then the metadata's own
+  /// rating (TMDB's, often the US «R»), then Common Sense's age.
+  static func age(ageRating: String?, guide: ParentsGuide?, commonSense: CommonSenseMedia?) -> String? {
+    guide?.certificates["RU"].map { $0.hasSuffix("+") ? $0 : $0 + "+" }
+      ?? ageRating
+      ?? commonSense?.age.map { String(format: "MediaItem_CommonSenseAge".localized, $0) }
+  }
+
+  /// Common Sense's 0…5 when Plex has it, else IMDb's 0…3.
+  static func scales(commonSense: CommonSenseMedia?, guide: ParentsGuide?) -> [AdvisoryScale] {
+    if let commonSense, !commonSense.topics.isEmpty {
+      return commonSense.topics.map {
+        AdvisoryScale(id: $0.label, label: $0.label, level: Int($0.rating.rounded()), outOf: 5, isPositive: $0.isPositive)
+      }
+    }
+    return (guide?.categories ?? []).compactMap { category in
+      guard let severity = category.severity else { return nil }
+      return AdvisoryScale(id: category.kind.rawValue, label: label(category.kind),
+                           level: severity, outOf: ParentsGuide.maxSeverity)
+    }
+  }
+
+  /// Where the scales come from, said as that: the age above them is Russia's certificate,
+  /// not this source's (Sasha's review, 2026-11-29: «16+ / IMDb» read as IMDb's 16+).
+  static func source(commonSense: CommonSenseMedia?, guide: ParentsGuide?) -> String? {
+    let name: String
+    if let commonSense, !commonSense.topics.isEmpty { name = "Common Sense" }
+    else if guide?.categories.contains(where: { $0.severity != nil }) == true { name = "IMDb Parents Guide" }
+    else { return nil }
+    return String(format: "MediaItem_AgeScalesSource".localized, name)
+  }
+
+  static func label(_ kind: ParentsGuide.Kind) -> String {
+    switch kind {
+    case .sex: "MediaItem_GuideSex".localized
+    case .violence: "MediaItem_GuideViolence".localized
+    case .language: "MediaItem_GuideLanguage".localized
+    case .substances: "MediaItem_GuideSubstances".localized
+    case .frightening: "MediaItem_GuideFrightening".localized
+    }
+  }
+
+  static func severityName(_ severity: Int?) -> String? {
+    switch severity {
+    case 0: "MediaItem_GuideNone".localized
+    case 1: "MediaItem_GuideMild".localized
+    case 2: "MediaItem_GuideModerate".localized
+    case 3: "MediaItem_GuideSevere".localized
+    default: nil
+    }
+  }
+
+  /// "●●○" for text-only surfaces (the tvOS spec card).
+  static func dots(_ scale: AdvisoryScale) -> String {
+    String(repeating: "●", count: max(0, min(scale.level, scale.outOf)))
+      + String(repeating: "○", count: max(0, scale.outOf - max(0, scale.level)))
+  }
+}
+
+/// "Насилие ●●○" — the label on the left, the dots on the right.
+struct AdvisoryScaleRow: View {
+  let scale: AdvisoryScale
+  /// Spelled-out level, in the popup ("Умеренно").
+  var caption: String? = nil
+
+  var body: some View {
+    HStack(spacing: 6) {
+      Text(verbatim: scale.label)
+        .foregroundStyle(Color.Piratic.subtitle)
+        .lineLimit(1)
+      if scale.isPositive {
+        Image(systemName: "face.smiling")
+          .foregroundStyle(.green)
+          .imageScale(.small)
+      }
+      Spacer(minLength: 8)
+      if let caption {
+        Text(verbatim: caption)
+          .foregroundStyle(.secondary)
+      }
+      AdvisoryDots(level: scale.level, outOf: scale.outOf, isPositive: scale.isPositive)
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(Text(verbatim: "\(scale.label): \(caption ?? "\(scale.level) / \(scale.outOf)")"))
+  }
+}
+
+/// Filled dots to `level`, the rest dimmed. Text-sized, so they scale with the type.
+struct AdvisoryDots: View {
+  let level: Int
+  let outOf: Int
+  var isPositive = false
+
+  @ScaledMetric(relativeTo: .body) private var dot: CGFloat = 9
+
+  var body: some View {
+    HStack(spacing: dot * 0.35) {
+      ForEach(0..<outOf, id: \.self) { index in
+        Circle()
+          .fill(index < level ? (isPositive ? Color.green : Color.Piratic.text) : Color.primary.opacity(0.18))
+          .frame(width: dot, height: dot)
       }
     }
   }
 }
 
-// MARK: Common Sense card
+// MARK: Sensitive content (Does the Dog Die?)
 
-/// Common Sense Media's review for parents, through Plex: the age it recommends and its
-/// one-line verdict on the card; what parents need to know, each topic's 0…5 and the
-/// talking points in the popup. Common Sense writes in English and the text stays as
-/// written (Sasha, 2026-11-09).
-private struct CommonSenseCard: View {
-  let review: CommonSenseMedia
+/// «Чувствительные сцены»: what Does the Dog Die?'s community says is in the title, each
+/// topic as a coloured dot (its DTDD group) and how many said yes; the whole list, with
+/// how many said no and how graphic, in the popup. Its licence wants «Powered by
+/// DoesTheDogDie.com», linked, wherever its data shows — on the card and in the popup.
+/// Topic names stay as DTDD writes them (English) until they are translated.
+private struct SensitiveContentCard: View {
+  let warnings: ContentWarnings
+
+  private static let visibleTopics = 12
 
   var body: some View {
     BlockCard(width: BlockMetrics.textCardWidth, fillsHeight: true) {
       VStack(alignment: .leading, spacing: 10) {
-        Text(verbatim: "Common Sense Media")
-          .font(TypeScale.detailBody.weight(.semibold))
-          .foregroundStyle(Color.Piratic.subtitle)
-        if let age = review.age {
-          Text(String(format: "MediaItem_CommonSenseAge".localized, age))
-            .font(.system(.title2, design: .rounded, weight: .medium))
-            .foregroundStyle(Color.Piratic.subtitle)
-        }
-        if let line = review.oneLiner {
-          FillingText(line, font: TypeScale.detailBody)
+        VStack(alignment: .leading, spacing: 0) {
+          Text("MediaItem_SensitiveContent")
+            .font(TypeScale.detailBody.weight(.semibold))
             .foregroundStyle(Color.Piratic.text)
-        }
-      }
-    }
-    .expandsIntoInfoPopup(title: Text(verbatim: "Common Sense Media")) {
-      VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
-        if let age = review.age {
-          Text(String(format: "MediaItem_CommonSenseAge".localized, age))
-            .font(.system(.largeTitle, design: .rounded, weight: .semibold))
+          Text(verbatim: "Does the Dog Die?")
+            .font(TypeScale.detailBody)
             .foregroundStyle(Color.Piratic.subtitle)
         }
-        ages
-        if let line = review.oneLiner {
-          Text(verbatim: line)
-            .font(InfoPopupMetrics.bodyFont.weight(.semibold))
+        if warnings.present.isEmpty {
+          Text("MediaItem_SensitiveContentNone")
+            .font(TypeScale.detailBody)
             .foregroundStyle(Color.Piratic.subtitle)
-        }
-        if let text = review.parentsNeedToKnow {
-          section("MediaItem_CommonSenseParents", text)
-        }
-        if !review.topics.isEmpty {
-          VStack(alignment: .leading, spacing: 12) {
-            ForEach(review.topics, id: \.label) { topic in
+        } else {
+          // As many topics as the rail's height holds, the most voted first; «ещё N» for the rest.
+          ViewThatFits(in: .vertical) {
+            ForEach(Array(stride(from: min(warnings.present.count, Self.visibleTopics), through: 1, by: -1)), id: \.self) { count in
               VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                  Text(verbatim: topic.label)
-                    .font(InfoPopupMetrics.bodyFont.weight(.semibold))
-                  Spacer(minLength: 8)
-                  level(topic)
+                AboutFlowLayout(spacing: 10, lineSpacing: 4) {
+                  ForEach(warnings.present.prefix(count)) { topic in
+                    ContentWarningChip(topic: topic)
+                  }
                 }
-                if let text = topic.text {
-                  Text(verbatim: text)
-                    .font(InfoPopupMetrics.bodyFont)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if warnings.present.count > count {
+                  Text(String(format: "MediaItem_AwardMore".localized, warnings.present.count - count))
+                    .foregroundStyle(Color.Piratic.subtitle)
                 }
               }
-              .accessibilityElement(children: .combine)
             }
           }
+          .font(TypeScale.detailBody)
         }
-        if let text = review.anyGood {
-          section("MediaItem_CommonSenseAnyGood", text)
+        Spacer(minLength: 0)
+        DTDDAttribution()
+      }
+    }
+    .expandsIntoInfoPopup(title: Text("MediaItem_SensitiveContent"), subtitle: Text(verbatim: "Does the Dog Die?")) {
+      VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
+        ForEach(warnings.present) { topic in
+          HStack(alignment: .firstTextBaseline) {
+            ContentWarningChip(topic: topic, showsCount: false)
+            Spacer(minLength: 8)
+            Text(String(format: "MediaItem_SensitiveVotes".localized, topic.yes, topic.no))
+              .foregroundStyle(.secondary)
+              .monospacedDigit()
+          }
+          .font(InfoPopupMetrics.bodyFont)
+          .accessibilityElement(children: .combine)
         }
-        if !review.talkingPoints.isEmpty {
-          section("MediaItem_CommonSenseTalk", review.talkingPoints.map { "• " + $0 }.joined(separator: "\n"))
+        if let url = warnings.url {
+          Link(destination: url) {
+            Text("MediaItem_SensitiveOpenDTDD")
+          }
+          .font(InfoPopupMetrics.bodyFont)
         }
+        DTDDAttribution()
+      }
+    }
+  }
+}
+
+/// "● a dog dies (14)".
+private struct ContentWarningChip: View {
+  let topic: ContentWarnings.Topic
+  var showsCount = true
+
+  var body: some View {
+    HStack(spacing: 5) {
+      Circle()
+        .fill(Self.color(topic.group ?? topic.category))
+        .frame(width: 9, height: 9)
+      Text(verbatim: topic.displayName(language: Bundle.main.preferredLocalizations.first))
+        .foregroundStyle(Color.Piratic.text)
+      if showsCount {
+        Text(verbatim: "(\(topic.yes))")
+          .foregroundStyle(Color.Piratic.subtitle)
+          .monospacedDigit()
+      }
+    }
+    .lineLimit(1)
+  }
+
+  /// One system colour per DTDD group, so the same kind of thing reads the same on every title.
+  static func color(_ group: String?) -> Color {
+    let name = (group ?? "").lowercased()
+    if name.contains("animal") { return .yellow }
+    if name.contains("violence") || name.contains("bodily") || name.contains("gore") { return .red }
+    if name.contains("sex") { return .pink }
+    if name.contains("death") || name.contains("grief") { return .orange }
+    if name.contains("phobia") || name.contains("sensory") { return .cyan }
+    if name.contains("mental") { return .purple }
+    if name.contains("child") || name.contains("bab") { return .mint }
+    if name.contains("medical") || name.contains("health") { return .teal }
+    if name.contains("discrimination") { return .brown }
+    return .gray
+  }
+}
+
+/// The licence's exact words, linked (DTDD API Terms §6).
+private struct DTDDAttribution: View {
+  var body: some View {
+    Link(destination: ContentWarnings.attributionURL) {
+      Text(verbatim: ContentWarnings.attribution)
+    }
+    .font(.caption)
+    .foregroundStyle(Color.Piratic.subtitle)
+  }
+}
+
+// MARK: Common Sense
+
+/// Common Sense Media's review for parents, through Plex, as the age card's popup shows
+/// it: what parents need to know, each topic's 0…5 and the talking points. Common Sense
+/// writes in English and the text stays as written (Sasha, 2026-11-09).
+struct CommonSenseDetails: View {
+  let review: CommonSenseMedia
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
+      if let age = review.age {
+        Text(String(format: "MediaItem_CommonSenseAge".localized, age))
+          .font(.system(.largeTitle, design: .rounded, weight: .semibold))
+          .foregroundStyle(Color.Piratic.subtitle)
+      }
+      ages
+      if let line = review.oneLiner {
+        Text(verbatim: line)
+          .font(InfoPopupMetrics.bodyFont.weight(.semibold))
+          .foregroundStyle(Color.Piratic.subtitle)
+      }
+      if let text = review.parentsNeedToKnow {
+        section("MediaItem_CommonSenseParents", text)
+      }
+      if !review.topics.isEmpty {
+        VStack(alignment: .leading, spacing: 12) {
+          ForEach(review.topics, id: \.label) { topic in
+            VStack(alignment: .leading, spacing: 4) {
+              HStack {
+                Text(verbatim: topic.label)
+                  .font(InfoPopupMetrics.bodyFont.weight(.semibold))
+                Spacer(minLength: 8)
+                level(topic)
+              }
+              if let text = topic.text {
+                Text(verbatim: text)
+                  .font(InfoPopupMetrics.bodyFont)
+                  .foregroundStyle(.secondary)
+                  .fixedSize(horizontal: false, vertical: true)
+              }
+            }
+            .accessibilityElement(children: .combine)
+          }
+        }
+      }
+      if let text = review.anyGood {
+        section("MediaItem_CommonSenseAnyGood", text)
+      }
+      if !review.talkingPoints.isEmpty {
+        section("MediaItem_CommonSenseTalk", review.talkingPoints.map { "• " + $0 }.joined(separator: "\n"))
       }
     }
   }

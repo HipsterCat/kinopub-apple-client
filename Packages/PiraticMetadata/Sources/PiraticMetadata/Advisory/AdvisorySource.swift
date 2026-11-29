@@ -1,0 +1,158 @@
+import Foundation
+
+/// What the title page's «Награды и фестивали» row and «Подробности» cards read, through
+/// our worker (Sasha, 2026-11-29):
+///   - `GET /v1/awards/by/kinopoisk/{id}` — Kinopoisk's awards, with the worker's keys;
+///   - `GET /v1/parents/by/imdb/{tt}` — IMDb's Parents Guide and age certificates;
+///   - `GET /v1/dtdd/by/imdb/{tt}` — Does the Dog Die?'s topics (503 until the worker has
+///     its key: then simply nothing).
+/// Each kept a day here; the worker keeps them 30 days.
+public final class AdvisorySource: MetadataSource, Sendable {
+  public let id: MetadataSourceID = .advisory
+
+  public var isConfigured: Bool { configuration.proxyBaseURL != nil }
+
+  private let configuration: MetadataConfiguration
+  private let client: MetadataHTTPClient
+  private let cache: MetadataCache
+
+  private static let ttl: TimeInterval = 60 * 60 * 24
+
+  public init(configuration: MetadataConfiguration,
+              client: MetadataHTTPClient = MetadataHTTPClient(),
+              cache: MetadataCache = MetadataCache()) {
+    self.configuration = configuration
+    self.client = client
+    self.cache = cache
+  }
+
+  public func titleMetadata(for identity: MediaIdentity) async throws -> TitleMetadata? {
+    guard let base = configuration.proxyBaseURL else { throw MetadataError.notConfigured }
+    let imdb = identity.imdb.flatMap { $0.hasPrefix("tt") ? $0 : nil }
+    let kinopoisk = identity.kinopoisk.flatMap { $0 > 0 ? $0 : nil }
+    async let awards = load(base, kinopoisk.map { "v1/awards/by/kinopoisk/\($0)" }, endpoint: "awards")
+    async let guide = load(base, imdb.map { "v1/parents/by/imdb/\($0)" }, endpoint: "parents")
+    async let dtdd = load(base, imdb.map { "v1/dtdd/by/imdb/\($0)" }, endpoint: "dtdd")
+    let (a, g, d) = await (awards, guide, dtdd)
+    let answers = [a, g, d]
+
+    var meta = TitleMetadata()
+    meta.attribution.insert(.advisory)
+    meta.debugLog = answers.compactMap { $0?.debug }
+    if let data = answers[0]?.data, let dto = try? client.decode(AwardsDTO.self, from: data) {
+      meta.awards = Self.awards(dto)
+    }
+    if let data = answers[1]?.data, let dto = try? client.decode(ParentsGuideDTO.self, from: data) {
+      let guide = Self.parentsGuide(dto)
+      meta.parentsGuide = guide.isEmpty ? nil : guide
+    }
+    if let data = answers[2]?.data, let dto = try? client.decode(DTDDDTO.self, from: data) {
+      let warnings = Self.contentWarnings(dto)
+      meta.contentWarnings = warnings.topics.isEmpty ? nil : warnings
+    }
+    return meta
+  }
+
+  private struct Answer: Sendable {
+    let data: Data?
+    let debug: SourceDebugEntry
+  }
+
+  private func load(_ base: URL, _ path: String?, endpoint: String) async -> Answer? {
+    guard let path else { return nil }
+    let url = base.appending(path: path)
+    let start = ContinuousClock().now
+    let entry = await cache.deduped(key: "advisory2/\(path)", ttl: Self.ttl) { [client] in
+      do {
+        return MetadataCache.Entry(payload: try await client.getData(url: url))
+      } catch MetadataError.httpStatus(404) {
+        return MetadataCache.Entry(payload: Data(), isNegative: true)
+      } catch {
+        // 503 (no key yet), 429, 502: not kept, asked again next time.
+        return nil
+      }
+    }
+    let ok = entry.map { !$0.isNegative } ?? false
+    let debug = SourceDebugEntry(
+      source: .advisory, endpoint: endpoint, url: url.absoluteString, proxied: true, succeeded: ok,
+      responseBody: ok ? String(data: entry!.payload, encoding: .utf8) ?? "" :
+        (entry == nil ? "No answer (network, quota or no key on the worker)." : "Nothing for this title."),
+      elapsedMilliseconds: MetadataTiming.milliseconds(since: start))
+    return Answer(data: ok ? entry?.payload : nil, debug: debug)
+  }
+
+  // MARK: - Mapping
+
+  static func awards(_ dto: AwardsDTO) -> [Award] {
+    dto.items.map {
+      Award(name: $0.name, nominationName: $0.category, year: $0.year, won: $0.won,
+            logo: $0.logo.flatMap(URL.init(string:)), persons: $0.persons ?? [])
+    }
+  }
+
+  static func parentsGuide(_ dto: ParentsGuideDTO) -> ParentsGuide {
+    let categories = dto.categories.compactMap { entry -> ParentsGuide.Category? in
+      guard let kind = ParentsGuide.Kind(rawValue: entry.id) else { return nil }
+      let severity = entry.severity.map { min(max($0, 0), ParentsGuide.maxSeverity) }
+      return ParentsGuide.Category(kind: kind, severity: entry.votes > 0 ? severity : nil, votes: entry.votes)
+    }
+    return ParentsGuide(categories: categories, certificates: dto.certificates ?? [:])
+  }
+
+  static func contentWarnings(_ dto: DTDDDTO) -> ContentWarnings {
+    let topics = dto.topics.map {
+      ContentWarnings.Topic(id: $0.id, name: $0.name, nameRu: $0.nameRu, yes: $0.yes, no: $0.no, comments: $0.comments ?? 0,
+                            severity: $0.severity?.level, severityLevels: $0.severity?.of,
+                            severityLabel: $0.severity?.label, group: $0.group, category: $0.category)
+    }
+    return ContentWarnings(topics: topics, url: dto.url.flatMap(URL.init(string:)))
+  }
+}
+
+struct AwardsDTO: Decodable, Sendable {
+  struct Item: Decodable, Sendable {
+    let name: String
+    let logo: String?
+    let won: Bool
+    let category: String?
+    let year: Int?
+    let persons: [String]?
+  }
+  let items: [Item]
+}
+
+struct ParentsGuideDTO: Decodable, Sendable {
+  struct Category: Decodable, Sendable {
+    let id: String
+    let severity: Int?
+    let votes: Int
+  }
+  let categories: [Category]
+  let certificates: [String: String]?
+}
+
+struct DTDDDTO: Decodable, Sendable {
+  struct Topic: Decodable, Sendable {
+    struct Severity: Decodable, Sendable {
+      let level: Int
+      let of: Int
+      let label: String?
+    }
+    let id: Int
+    let name: String
+    let nameRu: String?
+    let yes: Int
+    let no: Int
+    let comments: Int?
+    let severity: Severity?
+    let category: String?
+    let group: String?
+
+    enum CodingKeys: String, CodingKey {
+      case id, name, yes, no, comments, severity, category, group
+      case nameRu = "name_ru"
+    }
+  }
+  let topics: [Topic]
+  let url: String?
+}
