@@ -22,7 +22,13 @@ const PAUSE_MS = 1200;
 export async function handleTvoeProbe(url, env, ctx) {
   if (!hasRuProxy(env)) return json({ error: "not_configured", hint: "secret RU_PROXY" }, 503);
   // `?check=1`: every proxy on its own, to ifconfig.me and to tvoe.live's front page.
-  if (url.searchParams.get("check") === "1") return json({ proxies: await ruCheck(env) }, 200);
+  if (url.searchParams.get("check") === "1") {
+    // The catalog API straight from Cloudflare, no proxy: is it geo-blocked like the site?
+    const direct = await fetch(`${API}/movies?limit=1`, { headers: { accept: "application/json" } })
+      .then(async (r) => ({ status: r.status, body: (await r.text()).slice(0, 300) }))
+      .catch((error) => ({ error: String(error?.message || error) }));
+    return json({ direct, proxies: await ruCheck(env) }, 200);
+  }
   const fresh = url.searchParams.get("fresh") === "1";
   const stored = await env.DOCUMENTS.get(KEY, { type: "json" });
   if (!fresh && stored && Date.now() - stored.at < 3600 * 1000) return json(stored.body, 200);
