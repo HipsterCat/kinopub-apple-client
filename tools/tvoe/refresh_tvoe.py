@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """
-TVOE cards into D1 (kinopub-catalog): the details the worker's daily sitemap pass does not fetch.
+TVOE cards into D1 (kinopub-catalog) by hand: the same card pass the worker's cron runs.
 
 The worker (src/tvoecatalog.js) keeps `tvoe_title` (id, alias, category, name, orig_name, year,
-found_at, seen_at, detail_at) and `tvoe_slug` from tvoe.live/sitemap.xml and writes
-c2_card.tvoe_alias. This script takes the titles whose card is missing or older than --max-age
+found_at, seen_at, detail_at) and `tvoe_slug` from tvoe.live/sitemap.xml, writes
+c2_card.tvoe_alias and fetches up to 20 cards per cron run. This script, for a backlog or a check
+from a Mac, takes the titles whose card is missing or older than --max-age
 days, reads each card from Next data — `tvoe.live/_next/data/{buildId}/p/{alias}.json`, there is
 no card-by-id API — and stores it:
 
   tvoe_title   name, orig_name, year, category, detail_at
-  tvoe_detail  id, data (the card without reviews; videos trimmed), fetched_at   (this script's table)
+  tvoe_detail  id, data (the card without reviews; videos trimmed), fetched_at
 
 `--seed` first loads every {_id, alias, category} from api.tvoe.live/movies (48 pages of 100), so
 the worker does not have to resolve 4 700 slugs one at a time.
@@ -19,8 +20,7 @@ between them, stop at the first 403/429/captcha. Proxies come from TVOE_PROXY
 (`http://user:pass@host:port`, several comma-separated, tried in order) or --proxy-file
 (proxies.local lines `host:port:user:pass`). Logins are never printed.
 
-Runs anywhere with Python 3.10+ and no packages: GitHub Actions (.github/workflows/tvoe-refresh.yml)
-or a Mac:
+Python 3.10+, no packages:
 
   CLOUDFLARE_API_TOKEN=… CLOUDFLARE_ACCOUNT_ID=… \
     python3 tools/tvoe/refresh_tvoe.py --proxy-file tools/tvoe/proxies.local --limit 50
