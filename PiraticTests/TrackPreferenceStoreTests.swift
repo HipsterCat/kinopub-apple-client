@@ -105,7 +105,7 @@ final class TrackPreferenceStoreTests: XCTestCase {
     let store = TrackPreferenceStore(defaults: .suite(suiteName))
     let scoped = store.ledgers(for: chain(isAnime: true))
 
-    XCTAssertEqual(scoped.count, 4)
+    XCTAssertEqual(scoped.count, 3, "season, title, anime")
     XCTAssertEqual(scoped.map(\.scope), chain(isAnime: true))
     XCTAssertTrue(scoped.allSatisfy(\.ledger.isEmpty))
   }
