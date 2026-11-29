@@ -2854,8 +2854,8 @@ struct EpisodeInfoContent: Equatable {
     if let rating = myShows?.rating, rating > 0 {
       extras.append(.init(source: .myShows, score: rating * 2, votes: myShows?.votes))
     }
-    if let soap4me {
-      extras.append(.init(source: .soap4me, score: soap4me.rating, votes: soap4me.votes))
+    if let rating = soap4me?.rating {
+      extras.append(.init(source: .soap4me, score: rating, votes: soap4me?.votes))
     }
     return MediaScores(tmdb: tmdbScore, tmdbVotes: tmdbVotes, extras: extras)
   }
@@ -2989,6 +2989,10 @@ private struct EpisodeInfoPopupContent: View {
 
       if let myShows = content.myShows, !myShows.comments.isEmpty {
         EpisodeMyShowsComments(info: myShows)
+      }
+
+      if let soap4me = content.soap4me, !soap4me.comments.isEmpty {
+        EpisodeSoap4meComments(info: soap4me)
       }
 
       if !content.audioLines.isEmpty {
@@ -3319,6 +3323,26 @@ private struct EpisodeMyShowsComments: View {
 
   private var commentsTitle: String {
     let title = String(localized: "MediaItem_MyShowsComments")
+    return info.commentsCount > 0 ? "\(title) · \(info.commentsCount.formatted())" : title
+  }
+}
+
+/// soap4.me's viewers on the episode, the best rated first (Sasha, 2026-11-29). Their page
+/// opens for subscribers only, so no link.
+private struct EpisodeSoap4meComments: View {
+  let info: Soap4meEpisodeInfo
+  var body: some View {
+    InfoPopupSection(Text(verbatim: commentsTitle)) {
+      VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing * 0.75) {
+        ForEach(info.comments) { comment in
+          EpisodeCommentRow(comment: comment, page: nil)
+        }
+      }
+    }
+  }
+
+  private var commentsTitle: String {
+    let title = String(localized: "MediaItem_Soap4meComments")
     return info.commentsCount > 0 ? "\(title) · \(info.commentsCount.formatted())" : title
   }
 }

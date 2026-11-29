@@ -7275,6 +7275,40 @@
         }
       }
     },
+    "Soap4me_SignIn_Empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter your soap4.me login and password."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введите логин и пароль soap4.me."
+          }
+        }
+      }
+    },
+    "Soap4me_SignIn_Wrong" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wrong login or password."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неверный логин или пароль."
+          }
+        }
+      }
+    },
     "Integration_MyAnimeList_About" : {
       "localizations" : {
         "en" : {
@@ -12988,6 +13022,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Комментарии MyShows"
+          }
+        }
+      }
+    },
+    "MediaItem_Soap4meComments" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "soap4.me comments"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Комментарии soap4.me"
           }
         }
       }

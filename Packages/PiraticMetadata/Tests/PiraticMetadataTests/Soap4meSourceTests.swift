@@ -60,4 +60,20 @@ final class Soap4meSourceTests: XCTestCase {
     XCTAssertEqual(list.episodes[0].rating, 9.44)
     XCTAssertNil(list.episodes[1].rating)
   }
+
+  func testCommentsBecomeReviewsBestFirstRepliesCounted() throws {
+    let json = #"""
+    {"sid": 1, "season": 1, "episode": 1, "comments": [
+      {"id": 1349, "parent": null, "date": "2017-07-16T16:06:45.000Z", "text": "Пишет что файл не найден", "rating": -2, "user": "el_brujo"},
+      {"id": 1350, "parent": 1349, "date": null, "text": "Уже есть", "rating": 0, "user": "x"},
+      {"id": 1400, "parent": null, "date": null, "text": "Отличная серия", "rating": 5, "user": "y"}
+    ]}
+    """#
+    let dto = try JSONDecoder().decode(Soap4meCommentsDTO.self, from: Data(json.utf8))
+    let reviews = Soap4meSource.reviews(dto.comments)
+    XCTAssertEqual(reviews.map(\.body), ["Отличная серия", "Пишет что файл не найден"])
+    XCTAssertEqual(reviews[1].unhelpfulVotes, 2)
+    XCTAssertEqual(reviews[1].replyCount, 1)
+    XCTAssertEqual(reviews[0].source, .soap4me)
+  }
 }

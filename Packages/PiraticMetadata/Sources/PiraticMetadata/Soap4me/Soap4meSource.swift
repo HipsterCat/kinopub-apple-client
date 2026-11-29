@@ -111,28 +111,76 @@ public final class Soap4meSource: MetadataSource, Sendable {
     }
     guard let entry, !entry.isNegative,
           let list = try? client.decode(Soap4meEpisodesDTO.self, from: entry.payload),
-          let row = list.episodes.first(where: { $0.season == season && $0.episode == episode }),
-          let rating = row.rating, rating > 0 else { return nil }
-    return Soap4meEpisodeInfo(sid: sid, season: season, episode: episode, rating: rating,
-                              votes: row.votes.flatMap { $0 > 0 ? $0 : nil })
+          let row = list.episodes.first(where: { $0.season == season && $0.episode == episode }) else { return nil }
+    let count = row.comments ?? 0
+    // Comments only when the episode has some (the list counts them when the worker is signed in).
+    let comments = count > 0 ? await comments(sid: sid, season: season, episode: episode, base: base) : []
+    let info = Soap4meEpisodeInfo(sid: sid, season: season, episode: episode,
+                                  rating: row.rating.flatMap { $0 > 0 ? $0 : nil },
+                                  votes: row.votes.flatMap { $0 > 0 ? $0 : nil },
+                                  commentsCount: max(count, comments.count), comments: comments)
+    return info.isEmpty ? nil : info
   }
+
+  /// One episode's comments, read with the worker's own soap4.me account; the best rated
+  /// first, replies left out, as reviews from soap4.me.
+  private func comments(sid: Int, season: Int, episode: Int, base: URL) async -> [Review] {
+    let url = base.appending(path: "v1/soap4me/\(sid)/comments/\(season)/\(episode)")
+    let entry = await cache.deduped(key: "soap4me/\(sid)/comments/\(season)/\(episode)", ttl: Self.ttl) { [client] in
+      (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
+    }
+    guard let entry, let dto = try? client.decode(Soap4meCommentsDTO.self, from: entry.payload) else { return [] }
+    return Self.reviews(dto.comments)
+  }
+
+  static func reviews(_ comments: [Soap4meCommentsDTO.Comment]) -> [Review] {
+    let parser = ISO8601DateFormatter()
+    parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return comments
+      .filter { $0.parent == nil && !$0.text.isEmpty }
+      .sorted { $0.rating > $1.rating }
+      .prefix(commentLimit)
+      .map { comment in
+        Review(
+          author: comment.user ?? "soap4.me",
+          title: "",
+          body: comment.text,
+          date: comment.date,
+          postedAt: comment.date.flatMap { parser.date(from: $0) },
+          helpfulVotes: max(comment.rating, 0),
+          unhelpfulVotes: max(-comment.rating, 0),
+          sourceId: comment.id,
+          source: .soap4me,
+          language: comment.text.range(of: "[а-яёА-ЯЁ]", options: .regularExpression) != nil ? "ru" : nil,
+          replyCount: comments.filter { $0.parent == comment.id }.count)
+      }
+  }
+
+  static let commentLimit = 30
 }
 
-/// soap4.me's score for one episode, 0…10, with its voters.
+/// soap4.me on one episode: its score, 0…10, with voters, and its viewers' comments.
 public struct Soap4meEpisodeInfo: Sendable, Equatable {
   public let sid: Int
   public let season: Int
   public let episode: Int
-  public let rating: Double
+  public let rating: Double?
   public let votes: Int?
+  public let commentsCount: Int
+  public let comments: [Review]
 
-  public init(sid: Int, season: Int, episode: Int, rating: Double, votes: Int?) {
+  public init(sid: Int, season: Int, episode: Int, rating: Double?, votes: Int?,
+              commentsCount: Int = 0, comments: [Review] = []) {
     self.sid = sid
     self.season = season
     self.episode = episode
     self.rating = rating
     self.votes = votes
+    self.commentsCount = commentsCount
+    self.comments = comments
   }
+
+  public var isEmpty: Bool { rating == nil && comments.isEmpty }
 }
 
 /// The worker's answer (`workers/tmdb-proxy/src/soap4me.js`, `compactTitle`).
@@ -162,6 +210,20 @@ struct Soap4meEpisodesDTO: Decodable {
     let episode: Int
     let rating: Double?
     let votes: Int?
+    let comments: Int?
   }
   let episodes: [Episode]
+}
+
+/// The worker's `/v1/soap4me/{sid}/comments/{s}/{e}` (`compactComments`).
+struct Soap4meCommentsDTO: Decodable {
+  struct Comment: Decodable {
+    let id: Int?
+    let parent: Int?
+    let date: String?
+    let text: String
+    let rating: Int
+    let user: String?
+  }
+  let comments: [Comment]
 }
