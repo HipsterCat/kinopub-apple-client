@@ -52,11 +52,13 @@ struct AppChangelog: Equatable, Sendable {
   var entries: [Entry]
 
   static let lastSeenVersionKey = "whatsNew.lastSeenVersion"
-  /// Short digests of the bullets shown (`bulletDigest`), not their text: the text list
-  /// grew with every release (398 bullets, 110 KB of UserDefaults by 2026-11-29).
-  static let seenBulletsKey = "whatsNew.seenBulletDigests"
-  /// The old full-text list. Read once, converted to digests, removed.
+  /// 8-byte digests of the bullets shown (`bulletDigest`), packed into one `Data`: about
+  /// 3 KB for 400 bullets. tvOS keeps app data in UserDefaults only, so this stays small
+  /// (the text list was 110 KB by 2026-11-29).
+  static let seenBulletsKey = "whatsNew.seenBulletHashes"
+  /// Earlier forms, read once and removed: the full-text list, then hex digests.
   static let legacySeenBulletsKey = "whatsNew.seenBullets"
+  static let legacySeenDigestsKey = "whatsNew.seenBulletDigests"
   /// Legacy archive still shipped for historical bullets.
   static let legacyResourceName = "whats-new"
   /// Folder-reference subdirectory inside the app bundle (blue folder in Xcode).
@@ -91,13 +93,12 @@ struct AppChangelog: Equatable, Sendable {
     let version = currentVersion.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !version.isEmpty else { return nil }
 
-    let seen: Set<String>
-    if let stored = defaults.stringArray(forKey: Self.seenBulletsKey) {
-      seen = Set(stored)
-    } else if let legacy = defaults.stringArray(forKey: Self.legacySeenBulletsKey) {
-      seen = Set(legacy.map(Self.bulletDigest))
-      defaults.set(Array(seen).sorted(), forKey: Self.seenBulletsKey)
-      defaults.removeObject(forKey: Self.legacySeenBulletsKey)
+    let seen: Set<UInt64>
+    if let stored = defaults.data(forKey: Self.seenBulletsKey) {
+      seen = Self.unpack(stored)
+    } else if let legacy = Self.legacySeen(defaults) {
+      seen = legacy
+      Self.storeSeen(seen, defaults: defaults)
     } else if defaults.string(forKey: Self.lastSeenVersionKey) != nil {
       seen = []
     } else {
@@ -116,19 +117,41 @@ struct AppChangelog: Equatable, Sendable {
   /// Every bullet in both languages, so switching the app's language does not bring
   /// the same notes back.
   func markSeen(currentVersion: String, defaults: UserDefaults = .standard) {
-    let digests = Set(entries.flatMap { $0.ru + $0.en }.map(Self.bulletDigest))
-    defaults.set(Array(digests).sorted(), forKey: Self.seenBulletsKey)
-    defaults.removeObject(forKey: Self.legacySeenBulletsKey)
+    Self.storeSeen(Set(entries.flatMap { $0.ru + $0.en }.map(Self.bulletDigest)), defaults: defaults)
     let version = currentVersion.trimmingCharacters(in: .whitespacesAndNewlines)
     if !version.isEmpty {
       defaults.set(version, forKey: Self.lastSeenVersionKey)
     }
   }
 
-  /// 16 hex characters of SHA-256 over the bullet's text. Stable across launches (unlike
+  /// The first 8 bytes of SHA-256 over the bullet's text. Stable across launches (unlike
   /// `hashValue`), and any rewording still reads as a new bullet.
-  static func bulletDigest(_ bullet: String) -> String {
-    SHA256.hash(data: Data(bullet.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+  static func bulletDigest(_ bullet: String) -> UInt64 {
+    SHA256.hash(data: Data(bullet.utf8)).prefix(8).reduce(0) { $0 << 8 | UInt64($1) }
+  }
+
+  static func storeSeen(_ seen: Set<UInt64>, defaults: UserDefaults) {
+    var data = Data(capacity: seen.count * 8)
+    for digest in seen.sorted() {
+      withUnsafeBytes(of: digest.bigEndian) { data.append(contentsOf: $0) }
+    }
+    defaults.set(data, forKey: seenBulletsKey)
+    defaults.removeObject(forKey: legacySeenBulletsKey)
+    defaults.removeObject(forKey: legacySeenDigestsKey)
+  }
+
+  static func unpack(_ data: Data) -> Set<UInt64> {
+    let bytes = [UInt8](data)
+    return Set(stride(from: 0, to: bytes.count - bytes.count % 8, by: 8).map { start in
+      bytes[start..<start + 8].reduce(0) { $0 << 8 | UInt64($1) }
+    })
+  }
+
+  private static func legacySeen(_ defaults: UserDefaults) -> Set<UInt64>? {
+    if let hex = defaults.stringArray(forKey: legacySeenDigestsKey) {
+      return Set(hex.compactMap { UInt64($0, radix: 16) })
+    }
+    return defaults.stringArray(forKey: legacySeenBulletsKey).map { Set($0.map(bulletDigest)) }
   }
 
   static func load(from bundle: Bundle = .main) -> AppChangelog {
