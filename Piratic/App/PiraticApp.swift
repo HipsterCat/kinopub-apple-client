@@ -130,6 +130,8 @@ struct PiraticApp: App {
       CommandGroup(replacing: .sidebar) { }
       // Into the system View menu — `CommandMenu("View")` would add a second View.
       ListArrangementCommands()
+      // Back / Forward for the front window, Finder's Go menu.
+      MacNavigationCommands()
     }
 #endif
 

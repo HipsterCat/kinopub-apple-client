@@ -68,6 +68,9 @@ final class NavigationState {
   /// UUID on every redirect makes a repeat request for the same item still fire the
   /// observer.
   private(set) var playerWindowRequestID: UUID?
+  /// The window's one Back / Forward history, across places and Search
+  /// (`MacNavigationHistory`).
+  let macHistory = MacNavigationHistory()
 #endif
 
 #if DEBUG

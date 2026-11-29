@@ -57,7 +57,7 @@ private struct RouteDestinationRegistry: View {
   var body: some View {
     Color.clear
       .accessibilityHidden(true)
-      .appRouteDestinations(zoom: zoom, zoomsRoot: false)
+      .appRouteDestinations(zoom: zoom, zoomsRoot: false, inSharedStack: true)
   }
 }
 
@@ -70,7 +70,11 @@ extension View {
   ///
   /// `zoomsRoot`: tvOS's zoom on the view this sits on, the stack's root — off where the
   /// registry is not the root (`RouteStack`, which zooms its root itself).
-  func appRouteDestinations(zoom namespace: Namespace.ID? = nil, zoomsRoot: Bool = true) -> some View {
+  ///
+  /// `inSharedStack`: a tab's shared path (`RouteStack`), which the Mac window's history
+  /// walks; a local path keeps the stack's own back button.
+  func appRouteDestinations(zoom namespace: Namespace.ID? = nil, zoomsRoot: Bool = true,
+                            inSharedStack: Bool = false) -> some View {
     navigationDestination(for: Route.self) { route in
       RouteDestination(route: route,
                        linkProvider: AppRoutesLinkProvider(),
@@ -81,6 +85,13 @@ extension View {
         // Nor with its section's side margins: a page that bleeds measures its own
         // (`PageMargins`).
         .environment(\.pageMargins, nil)
+#if os(macOS)
+        // The Mac sidebar window's Back / Forward walk one history for the whole window
+        // (`MacNavigationHistory`); the stack's own back button would be a second Back
+        // that knows only this place's stack.
+        .navigationBarBackButtonHidden(inSharedStack && FeatureFlags.macSidebarEnabled)
+        .modifier(MacSharedStackHistory(isOn: inSharedStack && FeatureFlags.macSidebarEnabled))
+#endif
 #if os(tvOS)
         // On every page too: a stack opened straight onto a title never shows its root.
         .tvNavigationZoom()
@@ -92,6 +103,17 @@ extension View {
 #endif
   }
 }
+
+#if os(macOS)
+/// The window's Back / Forward on a pushed page of a shared stack.
+private struct MacSharedStackHistory: ViewModifier {
+  let isOn: Bool
+
+  func body(content: Content) -> some View {
+    if isOn { content.macNavigationHistoryToolbar() } else { content }
+  }
+}
+#endif
 
 #if os(tvOS)
 private struct TVRootZoom: ViewModifier {
