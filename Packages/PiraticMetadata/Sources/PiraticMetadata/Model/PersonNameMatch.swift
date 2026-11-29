@@ -30,7 +30,8 @@ public enum PersonNameMatch: Sendable {
     in candidates: [String],
     excluding: Set<Int> = []
   ) -> Ranked? {
-    pickBest(scores: candidates.map { score(query, $0) }, excluding: excluding)
+    let prepared = Prepared(query)
+    return pickBest(scores: candidates.map { score(prepared, Prepared($0)) }, excluding: excluding)
   }
 
   /// Pick the best unused index from precomputed per-candidate scores.
@@ -54,31 +55,58 @@ public enum PersonNameMatch: Sendable {
     return hit
   }
 
+  /// One name taken apart once: tokens, their sound keys, bigrams. A cast of 550 against
+  /// 550 asks a million pairs (Elsbeth, 2026-11-29: 65 s of re-tokenizing and folding
+  /// the same names); prepare each name once and score the prepared forms.
+  public struct Prepared: Sendable {
+    let tokens: [String]
+    let tokenScalars: [[Unicode.Scalar]]
+    let sounds: [String]
+    let joinedSpaced: [Unicode.Scalar]
+    let tokenSet: Set<String>
+    let grams: Set<String>
+    let given: ArraySlice<Int>
+    /// Single-letter given tokens (С., C.), for `initialAdjustment`.
+    let initials: [String]
+
+    public init(_ name: String) {
+      tokens = PersonNameMatch.tokens(name)
+      tokenScalars = tokens.map { Array($0.unicodeScalars) }
+      sounds = tokens.map { TitleMetadata.soundKey($0) }
+      joinedSpaced = Array(tokens.joined(separator: " ").unicodeScalars)
+      tokenSet = Set(tokens)
+      grams = PersonNameMatch.bigrams(tokens.joined())
+      given = Array(tokens.indices).dropLast()
+      initials = tokens.dropLast().filter { $0.count == 1 }
+    }
+  }
+
   /// Combined score 0…100. Suitable for small closed pools only.
   public static func score(_ a: String, _ b: String) -> Double {
-    let qa = tokens(a)
-    let qb = tokens(b)
-    guard !qa.isEmpty, !qb.isEmpty else { return 0 }
+    score(Prepared(a), Prepared(b))
+  }
 
-    let full = tokenSetRatio(qa.joined(separator: " "), qb.joined(separator: " "))
-    let surname = tokenScore(qa[qa.count - 1], qb[qb.count - 1])
+  /// `score` on names prepared once.
+  public static func score(_ a: Prepared, _ b: Prepared) -> Double {
+    guard !a.tokens.isEmpty, !b.tokens.isEmpty else { return 0 }
 
-    let givenA = Array(qa.dropLast())
-    let givenB = Array(qb.dropLast())
+    let full = tokenSetRatio(a, b)
+    let surname = tokenScore(a, a.tokens.count - 1, b, b.tokens.count - 1)
+
     let given: Double
-    if givenA.isEmpty && givenB.isEmpty {
+    if a.given.isEmpty && b.given.isEmpty {
       given = 100
-    } else if givenA.isEmpty || givenB.isEmpty {
+    } else if a.given.isEmpty || b.given.isEmpty {
       // One side missing a given name — soft penalty, surname still carries.
       given = 70
     } else {
       var used = Set<Int>()
       var parts: [Double] = []
-      for token in givenA {
+      for token in a.given {
         var best: (Double, Int) = (-1, -1)
-        for (index, other) in givenB.enumerated() where !used.contains(index) {
-          let value = tokenScore(token, other)
-          if value > best.0 { best = (value, index) }
+        for other in b.given where !used.contains(other) {
+          let value = tokenScore(a, token, b, other)
+          if value > best.0 { best = (value, other) }
         }
         if best.1 >= 0 {
           used.insert(best.1)
@@ -90,11 +118,11 @@ public enum PersonNameMatch: Sendable {
       given = parts.reduce(0, +) / Double(parts.count)
     }
 
-    let grams = bigramJaccard(qa.joined(), qb.joined())
+    let grams = bigramJaccard(a.grams, b.grams)
     var total = 0.35 * full + 0.35 * surname + 0.20 * given + 0.10 * grams
     // Matching credit initials (С.↔C.) are a strong closed-pool signal; a clash
     // (С. vs K.) should not win the other Hall.
-    total += initialAdjustment(givenA, givenB)
+    total += initialAdjustment(a.initials, b.initials)
     return min(100, max(0, total))
   }
 
@@ -228,20 +256,21 @@ public enum PersonNameMatch: Sendable {
 
   // MARK: - Distances
 
-  static func tokenScore(_ a: String, _ b: String) -> Double {
-    if a == b { return 100 }
+  /// Token `i` of `a` against token `j` of `b`.
+  static func tokenScore(_ a: Prepared, _ i: Int, _ b: Prepared, _ j: Int) -> Double {
+    let ta = a.tokens[i], tb = b.tokens[j]
+    if ta == tb { return 100 }
     // Diminutives / truncations: Ray ↔ Raymond
-    if a.hasPrefix(b) || b.hasPrefix(a) {
-      let shorter = a.count <= b.count ? a : b
-      let longer = a.count <= b.count ? b : a
-      if shorter.count >= 2 {
-        return 85 + 15 * (Double(shorter.count) / Double(longer.count))
+    let ca = a.tokenScalars[i].count, cb = b.tokenScalars[j].count
+    if ta.hasPrefix(tb) || tb.hasPrefix(ta) {
+      let shorter = min(ca, cb), longer = max(ca, cb)
+      if shorter >= 2 {
+        return 85 + 15 * (Double(shorter) / Double(longer))
       }
     }
-    var ratio = levenshteinRatio(a, b)
+    var ratio = levenshteinRatio(a.tokenScalars[i], b.tokenScalars[j])
     // RU phonetic fold (existing cast key) — equal keys boost.
-    if TitleMetadata.soundKey(a) == TitleMetadata.soundKey(b),
-       !TitleMetadata.soundKey(a).isEmpty {
+    if !a.sounds[i].isEmpty, a.sounds[i] == b.sounds[j] {
       ratio = max(ratio, 90)
     }
     return ratio
@@ -249,9 +278,12 @@ public enum PersonNameMatch: Sendable {
 
   /// 100 * (1 - dist / maxLen)
   static func levenshteinRatio(_ a: String, _ b: String) -> Double {
-    if a == b { return 100 }
-    if a.isEmpty || b.isEmpty { return 0 }
-    let aa = Array(a), bb = Array(b)
+    levenshteinRatio(Array(a.unicodeScalars), Array(b.unicodeScalars))
+  }
+
+  static func levenshteinRatio(_ aa: [Unicode.Scalar], _ bb: [Unicode.Scalar]) -> Double {
+    if aa == bb { return 100 }
+    if aa.isEmpty || bb.isEmpty { return 0 }
     let n = aa.count, m = bb.count
     var prev = Array(0...m)
     var cur = Array(repeating: 0, count: m + 1)
@@ -261,36 +293,41 @@ public enum PersonNameMatch: Sendable {
         let cost = aa[i - 1] == bb[j - 1] ? 0 : 1
         cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost)
       }
-      prev = cur
+      swap(&prev, &cur)
     }
     let dist = prev[m]
     return 100 * (1 - Double(dist) / Double(max(n, m)))
   }
 
-  /// RapidFuzz-style token set ratio on already-tokenized latin strings joined by space.
-  static func tokenSetRatio(_ a: String, _ b: String) -> Double {
-    let sa = Set(a.split(separator: " ").map(String.init))
-    let sb = Set(b.split(separator: " ").map(String.init))
+  /// RapidFuzz-style token set ratio on the latin tokens.
+  static func tokenSetRatio(_ a: Prepared, _ b: Prepared) -> Double {
+    let sa = a.tokenSet, sb = b.tokenSet
     if sa.isEmpty || sb.isEmpty { return 0 }
-    let inter = sa.intersection(sb).sorted().joined(separator: " ")
+    let r2 = levenshteinRatio(a.joinedSpaced, b.joinedSpaced)
+    let shared = sa.intersection(sb)
+    guard !shared.isEmpty else { return r2 }
+    let inter = shared.sorted().joined(separator: " ")
     let aRest = sa.subtracting(sb).sorted().joined(separator: " ")
     let bRest = sb.subtracting(sa).sorted().joined(separator: " ")
     let combinedA = [inter, aRest].filter { !$0.isEmpty }.joined(separator: " ")
     let combinedB = [inter, bRest].filter { !$0.isEmpty }.joined(separator: " ")
-    let r1 = levenshteinRatio(inter.isEmpty ? a : combinedA, inter.isEmpty ? b : combinedB)
-    let r2 = levenshteinRatio(a, b)
+    let r1 = levenshteinRatio(combinedA, combinedB)
     return max(r1, r2)
   }
 
   static func bigramJaccard(_ a: String, _ b: String) -> Double {
-    let ga = bigrams(a), gb = bigrams(b)
+    bigramJaccard(bigrams(a), bigrams(b))
+  }
+
+  static func bigramJaccard(_ ga: Set<String>, _ gb: Set<String>) -> Double {
     guard !ga.isEmpty, !gb.isEmpty else { return 0 }
-    let inter = ga.intersection(gb).count
-    let union = ga.union(gb).count
+    let (small, large) = ga.count <= gb.count ? (ga, gb) : (gb, ga)
+    let inter = small.reduce(0) { large.contains($1) ? $0 + 1 : $0 }
+    let union = ga.count + gb.count - inter
     return 100 * Double(inter) / Double(union)
   }
 
-  private static func bigrams(_ s: String) -> Set<String> {
+  static func bigrams(_ s: String) -> Set<String> {
     let chars = Array(s)
     guard chars.count >= 2 else { return chars.isEmpty ? [] : [String(chars)] }
     var out = Set<String>()

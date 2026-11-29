@@ -1200,13 +1200,13 @@ public struct TitleMetadata: Sendable {
     guard !overlay.isEmpty else { return base }
     var byName: [String: Int] = [:]
     var bySound: [String: Int] = [:]
-    var spellingsByIndex: [[String]] = Array(repeating: [], count: overlay.count)
+    var spellingsByIndex: [[PersonNameMatch.Prepared]] = Array(repeating: [], count: overlay.count)
     for (index, member) in overlay.enumerated() {
       for spelling in [member.name, member.localizedName].compactMap({ $0 }) {
         if byName[normalize(spelling)] == nil { byName[normalize(spelling)] = index }
         let sound = soundKey(spelling)
         if !sound.isEmpty, bySound[sound] == nil { bySound[sound] = index }
-        spellingsByIndex[index].append(spelling)
+        spellingsByIndex[index].append(PersonNameMatch.Prepared(spelling))
       }
     }
     var taken = Set<Int>()
@@ -1219,8 +1219,9 @@ public struct TitleMetadata: Sendable {
           return overlay[index]
         }
       }
+      let prepared = queries.map(PersonNameMatch.Prepared.init)
       let scores = spellingsByIndex.map { spellings in
-        queries.flatMap { query in spellings.map { PersonNameMatch.score(query, $0) } }.max() ?? 0
+        prepared.flatMap { query in spellings.map { PersonNameMatch.score(query, $0) } }.max() ?? 0
       }
       guard let hit = PersonNameMatch.pickBest(scores: scores, excluding: taken) else { return nil }
       taken.insert(hit.index)
@@ -1255,13 +1256,13 @@ public struct TitleMetadata: Sendable {
     let pool = metadata.cast + metadata.crew
     var byName: [String: Int] = [:]
     var bySound: [String: Int] = [:]
-    var spellingsByIndex: [[String]] = Array(repeating: [], count: pool.count)
+    var spellingsByIndex: [[PersonNameMatch.Prepared]] = Array(repeating: [], count: pool.count)
     for (index, member) in pool.enumerated() {
       for spelling in [member.name, member.localizedName].compactMap({ $0 }) {
         if byName[normalize(spelling)] == nil { byName[normalize(spelling)] = index }
         let sound = soundKey(spelling)
         if !sound.isEmpty, bySound[sound] == nil { bySound[sound] = index }
-        spellingsByIndex[index].append(spelling)
+        spellingsByIndex[index].append(PersonNameMatch.Prepared(spelling))
       }
     }
     var taken = Set<Int>()
@@ -1272,8 +1273,9 @@ public struct TitleMetadata: Sendable {
         return pool[index]
       }
       // Closed-pool fuzzy: unused winner, margin vs the whole pool (incl. taken).
+      let query = PersonNameMatch.Prepared(name)
       let scores = spellingsByIndex.map { spellings in
-        spellings.map { PersonNameMatch.score(name, $0) }.max() ?? 0
+        spellings.map { PersonNameMatch.score(query, $0) }.max() ?? 0
       }
       guard let hit = PersonNameMatch.pickBest(scores: scores, excluding: taken) else { return nil }
       taken.insert(hit.index)
@@ -1285,7 +1287,7 @@ public struct TitleMetadata: Sendable {
           name: name,
           localizedName: hit.localizedName,
           character: hit.character,
-          photo: bestPhoto(for: hit, in: pool),
+          photo: bestPhoto(for: hit, in: pool, spellings: spellingsByIndex),
           department: roleDepartment ?? hit.department,
           tmdbPersonId: hit.tmdbPersonId,
           episodeCount: hit.episodeCount,
@@ -1299,7 +1301,8 @@ public struct TitleMetadata: Sendable {
   /// Face for a matched credit: the hit's own URL, upgraded from another pool row
   /// with the same TMDB id or a closed-pool name match when the hit is missing or
   /// a tiny Kinopoisk file.
-  private static func bestPhoto(for hit: CastMember, in pool: [CastMember]) -> URL? {
+  private static func bestPhoto(for hit: CastMember, in pool: [CastMember],
+                                spellings: [[PersonNameMatch.Prepared]]) -> URL? {
     var best = hit.photo
     guard PersonPhoto.needsUpgrade(best) else { return best }
     if let id = hit.tmdbPersonId {
@@ -1308,11 +1311,11 @@ public struct TitleMetadata: Sendable {
         if !PersonPhoto.needsUpgrade(best) { return best }
       }
     }
-    let hitSpellings = [hit.name, hit.localizedName].compactMap { $0 }
+    let hitSpellings = [hit.name, hit.localizedName].compactMap { $0 }.map(PersonNameMatch.Prepared.init)
     var ranked: [(score: Double, photo: URL)] = []
-    for member in pool {
+    for (index, member) in pool.enumerated() {
       guard let photo = member.photo, !PersonPhoto.needsUpgrade(photo) else { continue }
-      let other = [member.name, member.localizedName].compactMap { $0 }
+      let other = spellings[index]
       let score = hitSpellings.flatMap { query in other.map { PersonNameMatch.score(query, $0) } }
         .max() ?? 0
       if score >= PersonNameMatch.acceptScore {
