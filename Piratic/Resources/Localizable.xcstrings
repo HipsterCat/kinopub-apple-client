@@ -22528,13 +22528,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Critics worldwide"
+            "value" : "Worldwide"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Кинокритики в мире"
+            "value" : "Критики в мире"
           }
         }
       }
@@ -22545,13 +22545,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Critics in Russia"
+            "value" : "Russia"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Российские кинокритики"
+            "value" : "Критики в России"
           }
         }
       }
