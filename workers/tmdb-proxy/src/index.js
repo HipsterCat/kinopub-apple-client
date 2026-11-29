@@ -7,13 +7,13 @@
 
 import { handleAdmin } from "./admin.js";
 import { handleDouban } from "./douban.js";
-import { handleIds } from "./ids.js";
-import { scheduledRun } from "./kinopoisk.js";
+import { ensureSchema, scheduledRun } from "./kinopoisk.js";
 import { handleRatings } from "./ratings.js";
 import { handleSeasons } from "./seasons.js";
 import { handleSkipDBContribute } from "./skipdb.js";
 import { serveUpload } from "./uploads.js";
 import { handleImage, handleTitle, handleTitleV2 } from "./title.js";
+import { handleTitles } from "./titles.js";
 
 const TMDB_API = "https://api.themoviedb.org";
 const TMDB_IMAGE = "https://image.tmdb.org";
@@ -66,8 +66,9 @@ export default {
       return handleTitle(url, env, ctx);
     }
 
-    if (url.pathname === "/v1/ids") {
-      return handleIds(url, env);
+    // Our own title by any id (src/titles.js). Exact path: /v1/title/by/kinopub/… is below.
+    if (url.pathname === "/v1/title" || url.pathname === "/v1/title/") {
+      return handleTitles(url, env, ensureSchema);
     }
 
     if (url.pathname.startsWith("/v1/ratings/")) {
@@ -102,7 +103,7 @@ export default {
 
     return json({
       error: "not_found",
-      hint: "/v2/title/by/kinopub/{id} · /v2/title?imdb=&kinopoisk=&runtime=&year=&name_ru=&name_original= · /v1/title/by/kinopub/{id} · /v1/title/by/kinopub/{id}/seasons/2-4 · /img/{logo|backdrop|cover|poster|thumbnail}/by/kinopub/{id}?w=&s=&e= · /v1/ids?tmdb=movie/603,tv/1399&imdb=&kinopoisk= · /v1/douban/by/imdb/{tt} · /v1/ratings/kinopoisk/{id} · /v1/ratings/anime?mal=&title=&title_ru=&year= · /3/… · /t/p/… · /p/exports/…",
+      hint: "/v2/title/by/kinopub/{id} · /v2/title?imdb=&kinopoisk=&runtime=&year=&name_ru=&name_original= · /v1/title/by/kinopub/{id} · /v1/title/by/kinopub/{id}/seasons/2-4 · /img/{logo|backdrop|cover|poster|thumbnail}/by/kinopub/{id}?w=&s=&e= · /v1/title?tmdb=movie/603,tv/1399&imdb=&kinopub=&any=mal:11 · /v1/douban/by/imdb/{tt} · /v1/ratings/kinopoisk/{id} · /v1/ratings/anime?mal=&title=&title_ru=&year= · /3/… · /t/p/… · /p/exports/…",
     }, 404);
   },
 };
