@@ -16,19 +16,23 @@ public actor MetadataService {
   public nonisolated let whereToWatch: WhereToWatchClient?
   /// Which TMDB ids are on kino.pub, many at once (`/v1/title`). Nil without the worker.
   public nonisolated let catalogTitles: CatalogTitlesClient?
+  /// An animated title's characters and their voices (`/v1/characters`). Nil without the worker.
+  public nonisolated let characters: CharactersClient?
 
   public init(sources: [any MetadataSource],
               cache: MetadataCache = MetadataCache(),
               images: TitleImageRoute = TitleImageRoute(baseURL: nil),
               titleCard: TitleCardSource? = nil,
               whereToWatch: WhereToWatchClient? = nil,
-              catalogTitles: CatalogTitlesClient? = nil) {
+              catalogTitles: CatalogTitlesClient? = nil,
+              characters: CharactersClient? = nil) {
     self.sources = sources
     self.cache = cache
     self.images = images
     self.titleCard = titleCard
     self.whereToWatch = whereToWatch
     self.catalogTitles = catalogTitles
+    self.characters = characters
   }
 
   /// The detail page's other path: one title card, plus the Kinopoisk proxy
@@ -74,7 +78,6 @@ public actor MetadataService {
       let yandexMeta = await yandexPart
       let soap4meMeta = await soap4mePart
       let iviMeta = await iviPart
-    let okkoMeta = await okkoPart
       let okkoMeta = await okkoPart
       let merged = mergeTitleCard(card, proxy: proxyMeta, trakt: trakt, omdb: omdb, douban: douban,
                                   myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,

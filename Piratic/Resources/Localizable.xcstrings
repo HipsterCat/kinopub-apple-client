@@ -11253,6 +11253,23 @@
         }
       }
     },
+    "MediaItem_CharactersSection" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Characters"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Персонажи"
+          }
+        }
+      }
+    },
     "MediaItem_CastSection" : {
       "extractionState" : "manual",
       "localizations" : {

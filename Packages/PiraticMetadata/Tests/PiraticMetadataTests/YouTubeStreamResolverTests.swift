@@ -58,7 +58,7 @@ final class YouTubeStreamResolverTests: XCTestCase {
     guard case .failure(.unplayable(let reason)) = YouTubeStreamResolver.parse(json, videoID: "a", client: .iOS) else {
       return XCTFail("expected unplayable")
     }
-    XCTAssertEqual(reason, "Sign in")
+    XCTAssertEqual(reason, "LOGIN_REQUIRED: Sign in")
   }
 
   func testOKWithoutHLSIsNoStream() {

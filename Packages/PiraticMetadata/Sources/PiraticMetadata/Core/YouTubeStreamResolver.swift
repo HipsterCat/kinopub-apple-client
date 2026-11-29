@@ -126,6 +126,7 @@ public actor YouTubeStreamResolver {
           (response as? HTTPURLResponse)?.statusCode == 200,
           let html = String(data: data, encoding: .utf8) else { return }
     visitorData = Self.visitorData(in: html)
+    Logger.app.info("YouTube session seeded: visitorData \(self.visitorData == nil ? "missing" : "ok", privacy: .public)")
   }
 
   static func visitorData(in html: String) -> String? {
@@ -151,13 +152,20 @@ public actor YouTubeStreamResolver {
     }
     var context = client.context
     if client.needsSession, let visitorData { context["visitorData"] = visitorData }
-    let body: [String: Any] = [
+    var playback: [String: Any] = ["html5Preference": "HTML5_PREF_WANTS"]
+    var body: [String: Any] = [
       "context": ["client": context],
       "videoId": videoID,
       "racyCheckOk": true,
-      "contentCheckOk": true,
-      "playbackContext": ["contentPlaybackContext": ["html5Preference": "HTML5_PREF_WANTS"]]
+      "contentCheckOk": true
     ]
+    if client.isEmbedded {
+      // WEB_EMBEDDED_PLAYER answers "no longer supported" without a third-party embedder,
+      // and UNPLAYABLE when that embedder is youtube.com itself (yt-dlp, SmartTubeIOS).
+      body["context"] = ["client": context, "thirdParty": ["embedUrl": "https://www.reddit.com/"]]
+      playback["referer"] = "https://www.youtube.com/watch?v=\(videoID)"
+    }
+    body["playbackContext"] = ["contentPlaybackContext": playback]
     request.httpBody = try JSONSerialization.data(withJSONObject: body)
     let (data, response) = try await session.data(for: request)
     guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
@@ -174,7 +182,7 @@ public actor YouTubeStreamResolver {
     let playability = json["playabilityStatus"] as? [String: Any]
     let status = playability?["status"] as? String ?? "UNKNOWN"
     guard status == "OK" else {
-      return .failure(.unplayable(playability?["reason"] as? String ?? status))
+      return .failure(.unplayable("\(status): \(playability?["reason"] as? String ?? "-")"))
     }
     guard let streaming = json["streamingData"] as? [String: Any],
           let master = (streaming["hlsManifestUrl"] as? String).flatMap(URL.init(string:)) else {
@@ -195,6 +203,7 @@ public actor YouTubeStreamResolver {
     let userAgent: String
     let endpoint: String
     let needsSession: Bool
+    var isEmbedded = false
     let context: [String: any Sendable]
 
     static let webSafariUserAgent =
@@ -222,7 +231,44 @@ public actor YouTubeStreamResolver {
                               "hl": "ru", "gl": "US"])
     }()
 
-    static let order: [Client] = [.visionOS, .iOS]
+    /// yt-dlp `web_safari`: the WEB client with a Safari UA gets `hlsManifestUrl` where
+    /// the Chrome UA gets SABR only; HLS from manifest.googlevideo.com needs no `pot=`.
+    /// Answers for uploads the visionOS client calls «Видео недоступно» (PhgY8cOJiQA,
+    /// Sasha 2026-11-29).
+    static let webSafari: Client = {
+      let version = "2.20260708.00.00"
+      return Client(name: "WEB_SAFARI", nameID: "1", version: version, userAgent: webSafariUserAgent,
+                    endpoint: "https://www.youtube.com/youtubei/v1/player",
+                    needsSession: true,
+                    context: ["clientName": "WEB", "clientVersion": version,
+                              "userAgent": webSafariUserAgent, "hl": "ru", "gl": "US"])
+    }()
+
+    /// The iframe player's client; HLS for most embeddable videos without a token.
+    static let webEmbedded: Client = {
+      let version = "2.20260708.00.00"
+      var client = Client(name: "WEB_EMBEDDED_PLAYER", nameID: "56", version: version,
+                          userAgent: webSafariUserAgent,
+                          endpoint: "https://www.youtube.com/youtubei/v1/player",
+                          needsSession: true,
+                          context: ["clientName": "WEB_EMBEDDED_PLAYER", "clientVersion": version,
+                                    "clientScreen": "EMBED", "hl": "ru", "gl": "US"])
+      client.isEmbedded = true
+      return client
+    }()
+
+    /// m.youtube.com on an iPad; per yt-dlp no PO token for HLS.
+    static let mobileWeb: Client = {
+      let ua = "Mozilla/5.0 (iPad; CPU OS 16_7_10 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1,gzip(gfe)"
+      let version = "2.20260708.05.00"
+      return Client(name: "MWEB", nameID: "2", version: version, userAgent: ua,
+                    endpoint: "https://www.youtube.com/youtubei/v1/player",
+                    needsSession: true,
+                    context: ["clientName": "MWEB", "clientVersion": version,
+                              "userAgent": ua, "hl": "ru", "gl": "US"])
+    }()
+
+    static let order: [Client] = [.visionOS, .webSafari, .webEmbedded, .mobileWeb, .iOS]
   }
 }
 

@@ -3905,10 +3905,12 @@ struct TrailersRailView: View {
     case .kinopub:
       return "Trailer".localized
     case .external(let video):
+      // Played here, it no longer leaves the app: no arrow (Sasha, 2026-11-30).
+      let prefix = playsInApp ? "" : Self.leavesAppPrefix
       if let name = video.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
-        return Self.leavesAppPrefix + name
+        return prefix + name
       }
-      return Self.leavesAppPrefix + video.type
+      return prefix + video.type
     }
   }
 
@@ -3920,7 +3922,13 @@ struct TrailersRailView: View {
   private func source(of entry: Entry) -> String {
     switch entry {
     case .kinopub: return "MediaItem_VideoSourceKinopub".localized
-    case .external: return "YouTube"
+    case .external(let video):
+      // Played here, the card reads like the kino.pub one: when it came out, not where
+      // (Sasha, 2026-11-30). TMDB gives every video a date; «YouTube» only if not.
+      if playsInApp, let date = video.publishedAt {
+        return SeasonsRailView.airDateLabel(date, context: .beginningOfSentence)
+      }
+      return "YouTube"
     }
   }
 
@@ -3982,8 +3990,13 @@ struct TrailersRailView: View {
 #endif
   }
 
+  /// YouTube videos open in our player (`youTubeInAppPlayer`): the card then wears the
+  /// kino.pub trailer's glass Play, not YouTube's button (Sasha, 2026-11-30).
+  private var playsInApp: Bool { FeatureFlags.youTubeInAppPlayerEnabled }
+
   private func glyph(for video: TrailerRef) -> LandscapePlayGlyph {
-    resolvingKey == video.key ? .loading : .youtube
+    if resolvingKey == video.key { return .loading }
+    return playsInApp ? .play : .youtube
   }
 
   private func open(_ video: TrailerRef) {
