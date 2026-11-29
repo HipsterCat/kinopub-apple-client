@@ -536,9 +536,24 @@ public actor MetadataService {
   }
 
   /// One soap4.me episode's stream through the worker's account (owner only, `adminToken`).
-  public func soap4mePlayback(sid: Int, season: Int, episode: Int, adminToken: String) async -> Soap4mePlayback? {
+  public func soap4mePlayback(sid: Int, season: Int, episode: Int, eid: Int? = nil,
+                              adminToken: String) async -> Soap4mePlayback? {
     guard let soap = sources.compactMap({ $0 as? Soap4meSource }).first else { return nil }
-    return await soap.playback(sid: sid, season: season, episode: episode, adminToken: adminToken)
+    return await soap.playback(sid: sid, season: season, episode: episode, eid: eid, adminToken: adminToken)
+  }
+
+  /// Every soap4.me episode's files of the series `sid`, keyed `Soap4meSource.episodeKey`.
+  public func soap4meFiles(sid: Int) async -> [String: [Soap4mePlayback.File]] {
+    guard let soap = sources.compactMap({ $0 as? Soap4meSource }).first else { return [:] }
+    return await soap.files(sid: sid)
+  }
+
+  /// An external video's progress to the provider that keeps it (`ExternalVideo.progressKey`).
+  public func saveExternalProgress(key: String, time: TimeInterval, watched: Bool, adminToken: String) async {
+    guard let ref = Soap4meSource.parseProgressKey(key),
+          let soap = sources.compactMap({ $0 as? Soap4meSource }).first else { return }
+    await soap.saveProgress(sid: ref.sid, season: ref.season, episode: ref.episode, eid: ref.eid,
+                            time: time, watched: watched, adminToken: adminToken)
   }
 
   /// TMDB's posters for one season, to look through (the season card's «Change Image»).

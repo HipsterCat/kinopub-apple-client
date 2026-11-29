@@ -1051,9 +1051,10 @@ struct MediaItemView: View {
                         soap4meEpisode: { [itemModel] season, episode in
                           await itemModel.soap4meEpisode(season: season, episode: episode)
                         },
-                        soap4mePlay: itemModel.canPlayFromSoap4me ? { [itemModel] season, episode in
-                          await itemModel.soap4mePlay(season: season, episode: episode)
+                        soap4mePlay: itemModel.canPlayFromSoap4me ? { [itemModel] season, episode, eid in
+                          await itemModel.soap4mePlay(season: season, episode: episode, eid: eid)
                         } : nil,
+                        soap4meFiles: itemModel.soap4meFiles,
                         episodeStills: { [itemModel] season, episode in
                           await itemModel.episodeStills(season: season, episode: episode)
                         },

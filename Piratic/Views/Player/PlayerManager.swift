@@ -125,6 +125,8 @@ class PlayerManager: ObservableObject {
   /// the closing mark from `finalizeCurrentPlayback` would put the episode back to ~80 %
   /// locally and on kino.pub, which derives watched from the last marktime.
   private var reportedFinished = false
+  /// An external video's provider (soap4.me) was told the episode is seen; once is enough.
+  private var reportedExternalWatched = false
   /// Server marktime cadence — local resume stays on the observer's 10s period.
   private static let serverMarkInterval: TimeInterval = 30
   /// Held strongly: `AVAssetResourceLoader` only keeps a weak reference to its delegate.
@@ -455,6 +457,10 @@ class PlayerManager: ObservableObject {
       // sent the next episode straight to its own end (Sasha, 2026-11-10).
       pendingResumeTime = entry.finished ? nil : entry.position
     }
+    // The provider's own resume point (soap4.me's `start_from`), for a video it keeps.
+    if let video = playItem as? ExternalVideo, let resume = video.resumeAt, resume > 5 {
+      pendingResumeTime = resume
+    }
     if startsFromBeginning {
       pendingResumeTime = nil
     }
@@ -541,7 +547,8 @@ class PlayerManager: ObservableObject {
   private func externalVideoAsset(_ video: ExternalVideo, source: URL) -> AVURLAsset {
     var options: [String: Any] = [:]
     if let userAgent = video.userAgent { options[AVURLAssetHTTPUserAgentKey] = userAgent }
-    guard !bypassesMasterRewrite, let masked = HLSMasterResourceLoader.maskedURL(for: source) else {
+    // A progressive file (soap4.me's MP4) has no master to filter.
+    guard video.isHLS, !bypassesMasterRewrite, let masked = HLSMasterResourceLoader.maskedURL(for: source) else {
       return AVURLAsset(url: source, options: options)
     }
     let loader = HLSMasterResourceLoader(remote: source, tracks: [], userAgent: video.userAgent) { text, base in
@@ -898,6 +905,9 @@ class PlayerManager: ObservableObject {
   /// episode. Movies always dismiss; a series follows Settings.
   private func handleEndOfPlayback() {
     if watchMode == .trailer {
+      if let video = playItem as? ExternalVideo, video.progressKey != nil {
+        reportExternalProgress(video, time: player.currentItem?.duration.seconds ?? 0, finished: true)
+      }
       onPlaybackEnded?(.dismiss)
       return
     }
@@ -1185,6 +1195,10 @@ class PlayerManager: ObservableObject {
 
   /// Local resume on every observer tick (~10s); server `marktime` every ~30s of progress.
   func saveWatchMark(time: TimeInterval) {
+    if let video = playItem as? ExternalVideo, video.progressKey != nil {
+      reportExternalProgress(video, time: time, finished: false)
+      return
+    }
     guard watchMode == .media, canReportWatching, !reportedFinished else { return }
 
     let duration = player.currentItem?.duration.seconds ?? 0
@@ -1217,6 +1231,30 @@ class PlayerManager: ObservableObject {
       } catch {
         Logger.app.error("Failed to save watch mark: \(error)")
       }
+    }
+  }
+
+  /// An external video's progress to its provider (soap4.me, `ExternalVideo.progressKey`), on
+  /// the same ~30 s cadence as kino.pub's marktime, on close and at the end. Past 90 % — or
+  /// at the end — the episode is reported seen, once. Values are read out before the task,
+  /// as for marktime: the last report is sent while this manager is going away.
+  private func reportExternalProgress(_ video: ExternalVideo, time: TimeInterval, finished: Bool) {
+    guard let key = video.progressKey, time.isFinite, time > 0 else { return }
+    if !finished {
+      let due = lastServerMarkPosition == 0
+        ? time >= Self.serverMarkInterval
+        : abs(time - lastServerMarkPosition) >= Self.serverMarkInterval
+      guard due else { return }
+      lastServerMarkPosition = time
+    }
+    let duration = player.currentItem?.duration.seconds ?? 0
+    let nearEnd = duration.isFinite && duration > 0 && time / duration >= 0.9
+    let watched = (finished || nearEnd) && !reportedExternalWatched
+    if watched { reportedExternalWatched = true }
+    guard let token = WorkerImageAdminTokenStore.token else { return }
+    let service = metadataService
+    Task.detached(priority: .utility) {
+      await service.saveExternalProgress(key: key, time: time, watched: watched, adminToken: token)
     }
   }
 

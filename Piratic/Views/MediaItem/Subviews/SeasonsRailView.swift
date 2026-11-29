@@ -233,7 +233,10 @@ struct SeasonsRailView: View {
   var soap4meEpisode: ((_ season: Int, _ episode: Int) async -> Soap4meEpisodeInfo?)? = nil
   /// An episode from soap4.me as a video for our player (TMDB / TVmaze numbering); set only
   /// when soap4.me carries the series and this device may play it (`canPlayFromSoap4me`).
-  var soap4mePlay: ((_ season: Int, _ episode: Int) async -> ExternalVideo?)? = nil
+  var soap4mePlay: ((_ season: Int, _ episode: Int, _ eid: Int?) async -> ExternalVideo?)? = nil
+  /// soap4.me's files of each episode (`Soap4meSource.episodeKey`): with more than one, the
+  /// menu entry becomes a voice / quality submenu.
+  var soap4meFiles: [String: [Soap4mePlayback.File]] = [:]
   /// TMDB's frames of an episode (TMDB / TVmaze numbering), for its Info.
   var episodeStills: ((_ season: Int, _ episode: Int) async -> [URL])? = nil
   /// The series' own Info: the «Сериал» tab of the episode and season popups.
@@ -2346,22 +2349,51 @@ struct SeasonsRailView: View {
   /// worker's account (Sasha, 2026-11-29: «как провайдера»). Trailer mode, so kino.pub's
   /// progress is not touched.
   private func soap4meEntry(season: Int, episode: Int) -> MediaCardContextEntry? {
-    guard let soap4mePlay else { return nil }
-    return .action(MediaCardContextAction(id: "soap4me-play", title: String(localized: "MediaItem_Soap4mePlay"),
-                                          systemImage: "play.tv") {
-      Task { @MainActor in
-        guard let video = await soap4mePlay(season, episode) else {
-          errorHandler.setMessage(String(localized: "MediaItem_Soap4mePlayFailed"))
-          return
-        }
-#if os(macOS)
-        PlaybackWindowState.shared.show(item: video, mode: .trailer, from: navigationState)
-        openWindow(id: PlaybackWindowState.windowID)
-#else
-        mediaNavigation?(linkProvider.trailerPlayer(for: video))
-#endif
+    guard soap4mePlay != nil else { return nil }
+    let title = String(localized: "MediaItem_Soap4mePlay")
+    let files = soap4meFiles[Soap4meSource.episodeKey(season: season, episode: episode)] ?? []
+    guard files.count > 1 else {
+      return .action(MediaCardContextAction(id: "soap4me-play", title: title, systemImage: "play.tv") {
+        playFromSoap4me(season: season, episode: episode, eid: nil)
+      })
+    }
+    // Voice-over first, then by quality, best first: «Озвучка · 4K».
+    let sorted = files.sorted { ($0.translate, $0.quality) > ($1.translate, $1.quality) }
+    return .submenu(id: "soap4me-play", title: title, systemImage: "play.tv",
+                    children: sorted.map { file in
+                      MediaCardContextAction(id: "soap4me-play-\(file.eid)", title: Self.soap4meLabel(file),
+                                             systemImage: file.translate >= 3 ? "person.wave.2" : "captions.bubble") {
+                        playFromSoap4me(season: season, episode: episode, eid: file.eid)
+                      }
+                    },
+                    footer: [])
+  }
+
+  /// «Озвучка · 4K», «Оригинал с субтитрами · Full HD».
+  private static func soap4meLabel(_ file: Soap4mePlayback.File) -> String {
+    let kind: String = switch file.translate {
+    case 1: String(localized: "Soap4me_Translate_Original")
+    case 2: String(localized: "Soap4me_Translate_OriginalSubs")
+    case 3: String(localized: "Soap4me_Translate_VoiceSubs")
+    default: String(localized: "Soap4me_Translate_Voice")
+    }
+    return [kind, file.qualityName].compactMap { $0 }.joined(separator: " · ")
+  }
+
+  private func playFromSoap4me(season: Int, episode: Int, eid: Int?) {
+    guard let soap4mePlay else { return }
+    Task { @MainActor in
+      guard let video = await soap4mePlay(season, episode, eid) else {
+        errorHandler.setMessage(String(localized: "MediaItem_Soap4mePlayFailed"))
+        return
       }
-    })
+#if os(macOS)
+      PlaybackWindowState.shared.show(item: video, mode: .trailer, from: navigationState)
+      openWindow(id: PlaybackWindowState.windowID)
+#else
+      mediaNavigation?(linkProvider.trailerPlayer(for: video))
+#endif
+    }
   }
 
   /// Context-menu Play — same route as tapping the card (`PlayerLink` / tvOS select).

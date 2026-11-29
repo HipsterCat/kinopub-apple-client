@@ -22,15 +22,27 @@ public struct ExternalVideo: PlayableItem, Sendable {
   public let userAgent: String?
   /// Where the video comes from, e.g. its YouTube id — what makes two of them the same.
   public let sourceKey: String
+  /// False for a progressive file (soap4.me's MP4): the player opens it as is, with no
+  /// HLS master to filter.
+  public let isHLS: Bool
+  /// Where the provider says the viewer stopped, seconds; the stream opens there.
+  public let resumeAt: TimeInterval?
+  /// Set when the provider keeps the viewer's progress (soap4.me: `soap4me/{sid}/{s}/{e}/{eid}`):
+  /// the player reports its position under it every ~30 s, on close and at the end.
+  public let progressKey: String?
 
   public init(titleID: Int, titleName: String, name: String?, streamURL: URL,
-              userAgent: String?, sourceKey: String) {
+              userAgent: String?, sourceKey: String, isHLS: Bool = true,
+              resumeAt: TimeInterval? = nil, progressKey: String? = nil) {
     self.titleID = titleID
     self.titleName = titleName
     self.name = name
     self.streamURL = streamURL
     self.userAgent = userAgent
     self.sourceKey = sourceKey
+    self.isHLS = isHLS
+    self.resumeAt = resumeAt
+    self.progressKey = progressKey
   }
 
   public var id: Int { titleID }
