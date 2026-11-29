@@ -106,7 +106,16 @@ struct PiraticApp: App {
     .windowToolbarStyle(.unified(showsTitle: true))
     // Icon + title by default (Filters, Sort, …), as Finder; View › can switch to
     // icon-only. Listing Labels always carry a title so this style has something to show.
-    .windowToolbarLabelStyle($toolbarLabelStyle)
+    // Written only on a real change. SwiftUI writes the toolbar's label style back into
+    // this binding each time a page restyles the window toolbar (the title page does as
+    // its hero goes under it). Through `@AppStorage` even the same value posts
+    // `UserDefaults.didChangeNotification`, and every `@AppStorage` view in the window —
+    // RootView, the whole title page — ran its body again in that frame: a ~95 ms stall
+    // on every crossing, measured with Instruments (Sasha, 2026-11-29).
+    .windowToolbarLabelStyle(Binding(
+      get: { toolbarLabelStyle },
+      set: { if $0 != toolbarLabelStyle { toolbarLabelStyle = $0 } }
+    ))
     // New Window / new tab are system-owned again (each window has its own
     // NavigationState). Open Recent stays under File, as IINA lists its files.
     .commands {
