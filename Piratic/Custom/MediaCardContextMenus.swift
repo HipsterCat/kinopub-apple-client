@@ -458,3 +458,102 @@ enum MediaCardContextMenus {
 #endif
   }
 }
+
+// MARK: - Open In (external players)
+
+/// «Открыть в» under Play: the stream in another player (Sasha, 2026-11-29). URL schemes
+/// from Sasha's own earlier kino.pub client (`Share.PlayerApplication`); nPlayer left out
+/// at his ask. iOS / macOS only: tvOS has no app-to-app opening for these.
+enum ExternalPlayer: String, CaseIterable, Identifiable {
+#if os(macOS)
+  case iina, vlc, quickTime, infuse
+#else
+  case vlc, infuse, documents
+#endif
+
+  var id: String { rawValue }
+
+  var name: String {
+    switch self {
+#if os(macOS)
+    case .iina: "IINA"
+    case .quickTime: "QuickTime Player"
+#else
+    case .documents: "Documents"
+#endif
+    case .vlc: "VLC"
+    case .infuse: "Infuse"
+    }
+  }
+
+  /// The best rung's stream: HLS (every listed player takes it, and it keeps every sound
+  /// track), the progressive file for Documents, which downloads it.
+  static func streamURL(in files: [FileInfo], progressive: Bool = false) -> URL? {
+    let best = files.filter(\.hasPlayableURL).max { $0.downloadRank < $1.downloadRank }
+    guard let url = best?.url else { return nil }
+    let ladder = progressive ? [url.http, url.hls4, url.hls2, url.hls]
+                             : [url.hls4, url.hls2, url.hls, url.http]
+    return ladder.first { !$0.isEmpty }.flatMap(URL.init(string:))
+  }
+
+  private static func encoded(_ url: URL) -> String {
+    var allowed = CharacterSet.urlQueryAllowed
+    allowed.remove(charactersIn: "&=?+")
+    return url.absoluteString.addingPercentEncoding(withAllowedCharacters: allowed) ?? url.absoluteString
+  }
+
+  /// Where to get the player when it is not installed.
+  private var getURL: URL? {
+    switch self {
+#if os(macOS)
+    case .iina: URL(string: "https://iina.io")
+    case .vlc: URL(string: "https://www.videolan.org/vlc/")
+    case .quickTime: nil
+    case .infuse: URL(string: "macappstore://apps.apple.com/app/id1136220934")
+#else
+    case .vlc: URL(string: "itms-apps://itunes.apple.com/app/id650377962")
+    case .infuse: URL(string: "itms-apps://itunes.apple.com/app/id1136220934")
+    case .documents: URL(string: "itms-apps://itunes.apple.com/app/id364901807")
+#endif
+    }
+  }
+
+  /// Plays `files`' stream here; the store (or the site) when the player is missing.
+  @MainActor
+  func open(_ files: [FileInfo]) {
+#if os(macOS)
+    guard let stream = Self.streamURL(in: files) else { return }
+    let workspace = NSWorkspace.shared
+    switch self {
+    case .iina, .infuse:
+      let link = self == .iina
+        ? URL(string: "iina://weblink?url=\(Self.encoded(stream))")
+        : URL(string: "infuse://x-callback-url/play?url=\(Self.encoded(stream))")
+      if let link, workspace.urlForApplication(toOpen: link) != nil {
+        workspace.open(link)
+      } else if let getURL {
+        workspace.open(getURL)
+      }
+    case .vlc, .quickTime:
+      let bundle = self == .vlc ? "org.videolan.vlc" : "com.apple.QuickTimePlayerX"
+      if let app = workspace.urlForApplication(withBundleIdentifier: bundle) {
+        workspace.open([stream], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+      } else if let getURL {
+        workspace.open(getURL)
+      }
+    }
+#else
+    guard let stream = Self.streamURL(in: files, progressive: self == .documents) else { return }
+    let link: URL? = switch self {
+    case .vlc: URL(string: "vlc-x-callback://x-callback-url/stream?url=\(Self.encoded(stream))")
+    case .infuse: URL(string: "infuse://x-callback-url/play?url=\(Self.encoded(stream))")
+    case .documents: URL(string: stream.absoluteString.replacingOccurrences(of: "https://", with: "rhttp://"))
+    }
+    guard let link else { return }
+    let fallback = getURL
+    UIApplication.shared.open(link) { opened in
+      if !opened, let fallback { UIApplication.shared.open(fallback) }
+    }
+#endif
+  }
+}

@@ -5827,6 +5827,23 @@
         }
       }
     },
+    "Go To" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go To"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перейти в"
+          }
+        }
+      }
+    },
     "Go to Movie" : {
       "extractionState" : "manual",
       "localizations" : {
