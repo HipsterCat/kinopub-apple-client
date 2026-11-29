@@ -947,8 +947,13 @@ struct SeasonsRailView: View {
   private func debugOpenEpisodeInfo() async {
     let number = UserDefaults.standard.integer(forKey: "PIRATICOpenEpisodeInfo")
     guard number > 0, !debugOpenedEpisodeInfo else { return }
-    // TMDB's schedule lands after the rail's first entries; the sheet reads it once.
-    try? await Task.sleep(for: .seconds(4))
+    // TMDB's schedule and the title's metadata land after the rail's first entries, and
+    // the sheet reads them once: wait for the schedule (20 s at most), then a moment more.
+    for _ in 0..<20 where officialEpisodes.isEmpty {
+      try? await Task.sleep(for: .seconds(1))
+      if Task.isCancelled { return }
+    }
+    try? await Task.sleep(for: .seconds(3))
     guard !Task.isCancelled, !debugOpenedEpisodeInfo else { return }
     let tab = selectedTabID ?? Self.preferredOpeningTabID(seasons: seasons)
     let match = entries.first { entry in
