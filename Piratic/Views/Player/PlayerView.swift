@@ -1188,7 +1188,11 @@ final class PlaybackWindowState: ObservableObject {
       sourceNavigation = ShellRemount.shared.navigation
     }
     RecentPlaybacks.shared.record(item, mode: mode)
-    if manager != nil, let request, request.item.id == item.id, request.mode == mode { return }
+    if let manager, let request, request.item.id == item.id, request.mode == mode {
+      // A setlist song of what the window already plays: the same stream, at the song.
+      PlaybackSession.shared.applyPendingStart(itemID: item.id, to: manager, jump: true)
+      return
+    }
     let context = AppContext.shared
     let claimed = PlaybackSession.shared.play(
       item: item,

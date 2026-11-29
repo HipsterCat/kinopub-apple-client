@@ -149,6 +149,9 @@ class PlayerManager: ObservableObject {
   /// «Начать сначала» from Play's long press: no resume point, local or the server's, for
   /// the first run (`PlaybackSession.startFromBeginning`).
   var startsFromBeginning = false
+  /// A setlist song's start (`PlaybackSession.start(itemID:at:)`): the stream opens here, and
+  /// no resume point, local or the server's, moves it.
+  private var startsAt: TimeInterval?
   /// Arms when a stream starts preparing. AVFoundation reports a stalled master or
   /// variant fetch as *nothing* — no failure, no log line — so without a timeout a hung
   /// load is an infinite spinner with no way out and no answer for the viewer.
@@ -455,6 +458,9 @@ class PlayerManager: ObservableObject {
     if startsFromBeginning {
       pendingResumeTime = nil
     }
+    if let startsAt {
+      pendingResumeTime = startsAt
+    }
     if watchMode != .live, let recovery = recoveryResumeTime {
       pendingResumeTime = recovery
     }
@@ -744,6 +750,7 @@ class PlayerManager: ObservableObject {
     self.trackProfile = trackProfile
     self.plan = plan
     startsFromBeginning = false
+    startsAt = nil
     reportedFinished = false
     bypassesMasterRewrite = false
     sourceChain = nil
@@ -1284,6 +1291,10 @@ class PlayerManager: ObservableObject {
       startsFromBeginning = false
       return
     }
+    guard startsAt == nil else {
+      startsAt = nil
+      return
+    }
 
     var remoteContinueTime: TimeInterval = 0
     do {
@@ -1320,6 +1331,19 @@ class PlayerManager: ObservableObject {
     let current = player.currentTime().seconds
     if best > 0, abs(best - current) > 5 {
       seek(to: best)
+    }
+  }
+
+  /// Open at `seconds` — a setlist song (`PlaybackSession.start(itemID:at:)`): where
+  /// `preparePlayback` opens the stream. `jump` is for this item's stream already running:
+  /// it moves there now, and the server's resume point, if still to come, does not move it
+  /// back. (Not on a retarget: until the new stream is prepared the old one is current.)
+  func start(at seconds: TimeInterval, jump: Bool) {
+    if jump {
+      if !didFetchWatchMark { startsAt = seconds }
+      seek(to: seconds)
+    } else {
+      startsAt = seconds
     }
   }
 

@@ -63,6 +63,9 @@ final class PlaybackSession: ObservableObject {
   private var stoppedManager: PlayerManager?
   /// Routes that asked to start from the beginning (`startFromBeginning`), by token.
   private var fromBeginningTokens: Set<UUID> = []
+  /// Where the next play of an item opens instead of its resume point — a setlist song's
+  /// start (`start(itemID:at:)`), by item id.
+  private var pendingStarts: [Int: TimeInterval] = [:]
 
   private init() {}
 
@@ -102,6 +105,7 @@ final class PlaybackSession: ObservableObject {
   ) -> PlayerManager {
     let next = Request(itemID: item.id, mode: mode, token: token)
     if let activeManager, let activeRequest, activeRequest.matches(next) {
+      applyPendingStart(itemID: item.id, to: activeManager, jump: true)
       return activeManager
     }
     if tombstonedRequests.contains(next), let stoppedManager {
@@ -122,6 +126,7 @@ final class PlaybackSession: ObservableObject {
         AppContext.shared.localProgressStore.cacheItem(media)
       }
       activeManager.retarget(playItem: item, watchMode: mode, trackProfile: profile, plan: plan)
+      applyPendingStart(itemID: item.id, to: activeManager, jump: false)
       setActive(manager: activeManager, request: next)
       return activeManager
     }
@@ -149,6 +154,7 @@ final class PlaybackSession: ObservableObject {
     if let token, fromBeginningTokens.remove(token) != nil {
       created.startsFromBeginning = true
     }
+    applyPendingStart(itemID: item.id, to: created, jump: false)
     setActive(manager: created, request: next)
     return created
   }
@@ -157,6 +163,22 @@ final class PlaybackSession: ObservableObject {
   /// Play's «Начать сначала». Called just before the push that mints the token.
   func startFromBeginning(token: UUID) {
     fromBeginningTokens.insert(token)
+  }
+
+  /// The next play of `itemID` opens at `seconds`, not at the resume point — a setlist
+  /// song's start, as YouTube's chapters (Sasha, 2026-11-29). Called just before the play;
+  /// when that item is already playing, the play that follows moves it there.
+  func start(itemID: Int, at seconds: TimeInterval) {
+    pendingStarts = [itemID: seconds]
+  }
+
+  /// Hands a waiting `start(itemID:at:)` to the manager that plays `itemID`: it opens there,
+  /// or, `jump`, moves there when that stream is already running. Any other waiting start
+  /// is stale and goes.
+  func applyPendingStart(itemID: Int, to manager: PlayerManager, jump: Bool) {
+    let start = pendingStarts[itemID]
+    pendingStarts.removeAll()
+    if let start { manager.start(at: start, jump: jump) }
   }
 
   /// Anime-ness and the original language, for track selection.

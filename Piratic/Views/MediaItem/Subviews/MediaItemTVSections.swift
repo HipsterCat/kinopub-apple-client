@@ -79,6 +79,8 @@ enum MediaItemTVSections {
     static let kinoPubScore = "KinoPub"
     /// A service on «Где смотреть»: this, then its provider id.
     static let watchPrefix = "watch."
+    /// A song of the setlist: this, then its place in the order (`SetlistTrack.id`).
+    static let songPrefix = "song."
   }
 
   static func make(_ input: Input) -> [TVPageSection] {
@@ -98,11 +100,12 @@ enum MediaItemTVSections {
 
   /// A concert's songs, right under its videos: a card each, four across, in order along the
   /// rows — four stacked columns, so Down walks from a song to the one four later. Empty for
-  /// everything without a setlist, which is everything but a concert. Select does nothing yet;
-  /// the cards are where the album art and a link to the song go once there is a source.
+  /// everything without a setlist, which is everything but a concert. Select on a song with a
+  /// time plays it from there (`MediaItemTVPage`); the cards are also where the album art and
+  /// a link to the song go once there is a source.
   static func setlist(_ input: Input) -> [TVPageSection] {
     let tracks = SetlistTrack.tracks(of: input.mediaItem).map {
-      TVPageInfoCard.Track(id: "\($0.id)", number: $0.number, title: $0.title, subtitle: $0.subtitle)
+      TVPageInfoCard.Track(id: ID.songPrefix + "\($0.id)", number: $0.number, title: $0.title, subtitle: $0.subtitle)
     }
     guard !tracks.isEmpty else { return [] }
     let columns = setlistColumns

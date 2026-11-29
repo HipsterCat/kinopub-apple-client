@@ -1675,10 +1675,16 @@ struct SetlistTrack: Identifiable, Hashable {
   let subtitle: String?
   /// Where the song starts, from a timecode the uploader typed before its name.
   let startTime: TimeInterval?
+  /// Which of the concert's videos (1-based) `startTime` is in. Nil where the times do not
+  /// come out one run per video (`timedRuns`): then a time says nothing certain.
+  var video: Int? = nil
+
+  /// Select plays it: a song with a time and a video it belongs to.
+  var isPlayable: Bool { startTime != nil && video != nil }
 
   static func tracks(of mediaItem: MediaItem) -> [SetlistTrack] {
     guard mediaItem.presentation.showsSetlist else { return [] }
-    return mediaItem.mediaEntity.setlist.enumerated().map { index, song in
+    var tracks = mediaItem.mediaEntity.setlist.enumerated().map { index, song in
       let lines = song.lines
       return SetlistTrack(id: index,
                           number: "\(index + 1).",
@@ -1686,29 +1692,59 @@ struct SetlistTrack: Identifiable, Hashable {
                           subtitle: lines?.subtitle,
                           startTime: song.startTime)
     }
+    let runs = timedRuns(tracks)
+    let videos = max(mediaItem.videos?.count ?? 1, 1)
+    if runs.count == videos || runs.count == 1 {
+      for (number, run) in runs.enumerated() {
+        for track in run { tracks[track.id].video = number + 1 }
+      }
+    }
+    return tracks
   }
 
-  /// The songs that are chapters of one of the concert's videos (`number`, 1-based).
   /// kino.pub writes one setlist for the whole title, and a concert of several videos
   /// starts its times again at zero for each («(00:00) Overture - Version One», then
   /// «(00:00) … - Version Two»), so the timed songs are cut where the time goes back and
   /// the n-th run is the n-th video's. Runs that do not come out one per video are a slip
-  /// in hand-typed times, and then there are no chapters at all.
-  static func chapters(of mediaItem: MediaItem, video number: Int) -> [SetlistTrack] {
-    let timed = tracks(of: mediaItem).filter { $0.startTime != nil }
+  /// in hand-typed times, and then no song is tied to a video. One run is the first video's.
+  private static func timedRuns(_ tracks: [SetlistTrack]) -> [[SetlistTrack]] {
     var runs: [[SetlistTrack]] = []
-    for track in timed {
-      if let last = runs.last?.last, track.startTime! > last.startTime! {
+    for track in tracks {
+      guard let start = track.startTime else { continue }
+      if let last = runs.last?.last?.startTime, start > last {
         runs[runs.count - 1].append(track)
       } else {
         runs.append([track])
       }
     }
-    let videos = max(mediaItem.videos?.count ?? 1, 1)
-    guard runs.count == videos || (runs.count == 1 && number == 1),
-          runs.indices.contains(number - 1) else { return [] }
-    let run = runs[number - 1]
+    return runs
+  }
+
+  /// The songs that are chapters of one of the concert's videos (`number`, 1-based).
+  static func chapters(of mediaItem: MediaItem, video number: Int) -> [SetlistTrack] {
+    let run = tracks(of: mediaItem).filter { $0.video == number }
     return run.count >= 2 ? run : []
+  }
+
+  /// What Select on the song plays, and from where — YouTube's chapters (Sasha, 2026-11-29):
+  /// the song's own video (the page's item when it has one, the numbered version when it has
+  /// several), from the song's start. Nil for a song with no time.
+  func playback(in mediaItem: MediaItem) -> (item: any PlayableItem, start: TimeInterval)? {
+    guard let startTime, let video else { return nil }
+    if (mediaItem.videos?.count ?? 0) <= 1 { return (mediaItem, startTime) }
+    guard let variant = mediaItem.playbackVariants.first(where: {
+      $0.mediaId == mediaItem.id && $0.number == video
+    }) else { return nil }
+    return (variant, startTime)
+  }
+
+  /// Opens the player at the song (`playback(in:)`) through `open`, the page's own way to the
+  /// player: a pushed route on iOS and tvOS, the player window on the Mac.
+  @MainActor
+  func play(in mediaItem: MediaItem, open: (any PlayableItem) -> Void) {
+    guard let playback = playback(in: mediaItem) else { return }
+    PlaybackSession.shared.start(itemID: playback.item.id, at: playback.start)
+    open(playback.item)
   }
 }
 
@@ -1735,10 +1771,12 @@ enum KinoPubFrame {
 /// `rowsPerColumn` rows, numbered down each column, paging sideways. A column is two of the
 /// page's poster columns wide (`ShelfMetrics.posters`), so the shelf sits on the same grid as
 /// the poster shelves below it; on a phone's three poster columns it is the whole width but a
-/// peek of the next. Rows are text only — Select does nothing on tvOS either, until there is
-/// a source for album art and a link to the song.
+/// peek of the next. Rows are text only; a song with a time plays from it (`onPlay`), as
+/// YouTube's chapters (Sasha, 2026-11-29).
 struct MediaItemSetlistSection: View {
   let tracks: [SetlistTrack]
+  /// Select on a song with a time (`SetlistTrack.isPlayable`).
+  var onPlay: (SetlistTrack) -> Void = { _ in }
 
   @Environment(\.dynamicTypeSize) private var typeSize
   @State private var containerWidth: CGFloat = 0
@@ -1777,7 +1815,8 @@ struct MediaItemSetlistSection: View {
                   SetlistRow(track: track,
                              widestNumber: widestNumber,
                              reservesSubtitle: reservesSubtitle,
-                             showsDivider: track.id != column.last?.id)
+                             showsDivider: track.id != column.last?.id,
+                             onPlay: onPlay)
                 }
               }
               .containerRelativeFrame(.horizontal,
@@ -1809,8 +1848,20 @@ private struct SetlistRow: View {
   let widestNumber: String
   let reservesSubtitle: Bool
   let showsDivider: Bool
+  let onPlay: (SetlistTrack) -> Void
 
   var body: some View {
+    if track.isPlayable {
+      // A plain button, as Music's song rows: the row as it was, the whole of it the target.
+      Button { onPlay(track) } label: { row }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.startsMediaSession)
+    } else {
+      row
+    }
+  }
+
+  private var row: some View {
     HStack(alignment: .firstTextBaseline, spacing: 12) {
       Text(widestNumber)
         .hidden()
@@ -1835,6 +1886,7 @@ private struct SetlistRow: View {
         Divider().opacity(showsDivider ? 1 : 0)
       }
     }
+    .contentShape(Rectangle())
     .accessibilityElement(children: .ignore)
     .accessibilityLabel([track.number, track.title, track.subtitle].compactMap { $0 }.joined(separator: " "))
   }
