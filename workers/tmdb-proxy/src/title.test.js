@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { RECHECK_MISSING_MS, RECHECK_NEW_MS, RECHECK_STALE_MS, artworkRecheckDue, ensureKinopoiskId, handleImage, resolveAndStore } from "./title.js";
+import { RECHECK_MISSING_MS, RECHECK_NEW_MS, RECHECK_STALE_MS, artworkRecheckDue, ensureKinopoiskId, handleImage, imageSizeFromHeader, resolveAndStore } from "./title.js";
+import { d1 } from "./d1.testing.js";
 
 const originalWaitUntil = [];
 
@@ -1602,6 +1603,59 @@ test("the poster a request was served is kept in D1, once, replacing that source
     await handleImage(new Request("https://example.test/img/poster/by/kinopub/8/ru/poster.jpg?w=454"), env, again);
     await Promise.all(again.pending);
     assert.equal(statements.filter((st, i) => i >= before && !/^SELECT/.test(st.sql)).length, 0);
+  } finally {
+    globalThis.fetch = restore;
+  }
+});
+
+function jpegHeader(width, height) {
+  // SOI, APP0 (16 bytes), SOF0 with height/width.
+  return new Uint8Array([
+    0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00,
+    0xff, 0xc0, 0x00, 0x11, 0x08, height >> 8, height & 0xff, width >> 8, width & 0xff, 0x03, 0x01, 0x22, 0x00,
+  ]);
+}
+
+test("image size comes from a JPEG, PNG or WebP header", () => {
+  assert.deepEqual(imageSizeFromHeader(jpegHeader(2160, 2160)), { width: 2160, height: 2160 });
+  const png = new Uint8Array(24);
+  png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0x07, 0x80, 0, 0, 0x04, 0x38]);
+  assert.deepEqual(imageSizeFromHeader(png), { width: 1920, height: 1080 });
+  const webp = new Uint8Array(30);
+  webp.set([...Buffer.from("RIFF"), 0, 0, 0, 0, ...Buffer.from("WEBPVP8X"), 0, 0, 0, 0, 0, 0, 0, 0, 0x7f, 0x07, 0x00, 0x37, 0x04, 0x00]);
+  assert.deepEqual(imageSizeFromHeader(webp), { width: 1920, height: 1080 });
+  assert.equal(imageSizeFromHeader(new Uint8Array([1, 2, 3])), null);
+});
+
+test("a square catalog cover is not a wide card: the English cover wins (Dexter: Resurrection)", async () => {
+  const restore = globalThis.fetch;
+  const fetched = [];
+  globalThis.fetch = async (target, init) => {
+    const url = String(target);
+    fetched.push(url);
+    if (url.startsWith("https://avatars.example/square.jpg")) {
+      return new Response(jpegHeader(2160, 2160), { status: init?.headers?.Range ? 206 : 200, headers: { "content-type": "image/jpeg" } });
+    }
+    return new Response(init?.method === "HEAD" ? null : "img", { status: 200, headers: { "content-type": "image/webp" } });
+  };
+  try {
+    const db = d1();
+    db.sqlite.prepare("INSERT INTO c2_image (kinopub_id, kind, lang, url, source) VALUES (?, ?, ?, ?, ?)")
+      .run(113263, "cover", "ru", "https://avatars.example/square.jpg", "kinopoisk");
+    const env = {
+      ...kvEnv({ "title:kinopub:113263": { artwork: { backdrop: [
+        { source: "tmdb", url: "https://image.tmdb.org/t/p/w1280/cover-en.jpg", lang: "en", width: 1920, height: 1080 },
+      ] } } }),
+      CATALOG: db,
+    };
+    const response = await handleImage(
+      new Request("https://example.test/img/cover/by/kinopub/113263/ru/cover.jpg?w=700&wide=1"), env, ctxSpy(),
+    );
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("x-kinopub-image-source"), "tmdb");
+    assert.ok(fetched.some((u) => u.includes("cover-en.jpg")), fetched.join("\n"));
+    const row = db.sqlite.prepare("SELECT width, height FROM c2_image WHERE kinopub_id = 113263").get();
+    assert.deepEqual({ ...row }, { width: 2160, height: 2160 });
   } finally {
     globalThis.fetch = restore;
   }

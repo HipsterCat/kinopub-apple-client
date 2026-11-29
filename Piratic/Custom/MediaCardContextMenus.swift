@@ -4,6 +4,11 @@
 //
 
 import Foundation
+#if os(macOS)
+import AppKit
+#elseif canImport(UIKit)
+import UIKit
+#endif
 import KinoPubBackend
 import PiraticMedia
 import PiraticUI
@@ -258,21 +263,15 @@ enum MediaCardContextMenus {
 
     // MARK: Debug
 #if DEBUG
-    var debugURLs = debugImageURLs
-    if debugURLs.isEmpty,
-       let raw = artworkURL(for: card, surface: surface),
-       let url = URL(string: raw) {
-      debugURLs = [url]
-    }
-    if let onOpenImageURL, !debugURLs.isEmpty {
-      appendDivider()
-      for (index, url) in debugURLs.enumerated() {
-        entries.append(.action(MediaCardContextAction(
-          id: "debug-image-url-\(index)",
-          title: url.absoluteString,
-          systemImage: "photo",
-          handler: { onOpenImageURL(url) }
-        )))
+    if let onOpenImageURL {
+      let rows = debugImageURLs.isEmpty
+        ? artworkURLRows(for: card, surface: surface)
+        : debugImageURLs.map { (role: String?.none, url: $0) }
+      if !rows.isEmpty {
+        appendDivider()
+        for (index, row) in rows.enumerated() {
+          entries.append(imageURLEntry(index: index, role: row.role, url: row.url, open: onOpenImageURL))
+        }
       }
     }
 #else
@@ -284,9 +283,81 @@ enum MediaCardContextMenus {
     return entries
   }
 
-  /// First artwork request the preview makes, with the same worker route as the card.
-  static func artworkURL(for card: MediaCard, surface: MediaCardContextSurface) -> String? {
-    card.sneakPeekArtworkURL(surface: surface, images: AppContext.shared.metadataService.images)?.absoluteString
+  /// Every picture the card can draw: the cover at rest first, then the hover / peek
+  /// picture, then the cover's fallbacks (Sasha 2026-11-29: the row showed only the
+  /// episode thumb when he wanted the cover's URL).
+  static func artworkURLRows(for card: MediaCard,
+                             surface: MediaCardContextSurface) -> [(role: String?, url: URL)] {
+    let ladder = card.artworkLadder
+    let preview = card.sneakPeekArtworkURL(surface: surface, images: AppContext.shared.metadataService.images)
+    var rows: [(role: String?, url: URL)] = []
+    func add(_ role: String, _ url: URL?) {
+      guard let url, !rows.contains(where: { $0.url == url }) else { return }
+      rows.append((role, url))
+    }
+    add(String(localized: "Image URL: Cover"), ladder.first)
+    add(String(localized: "Image URL: Preview"), preview)
+    for url in ladder.dropFirst() { add(String(localized: "Image URL: Fallback"), url) }
+    return rows
+  }
+
+  /// One DEBUG picture row: a short URL that opens Open / Copy / Copy Source.
+  static func imageURLEntry(index: Int, role: String?, url: URL,
+                            open: @escaping (URL) -> Void) -> MediaCardContextEntry {
+    var children = [
+      MediaCardContextAction(id: "debug-image-url-\(index)-open",
+                             title: String(localized: "Image URL: Open"),
+                             systemImage: "safari",
+                             handler: { open(url) })
+    ]
+#if !os(tvOS)
+    children.append(MediaCardContextAction(id: "debug-image-url-\(index)-copy",
+                                           title: String(localized: "Image URL: Copy"),
+                                           systemImage: "document.on.document",
+                                           handler: { copyToPasteboard(url.absoluteString) }))
+    // Worker routes carry the original picture as `src=` (kino.pub thumb / wide).
+    if let source = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+      .queryItems?.first(where: { $0.name == "src" })?.value, !source.isEmpty {
+      children.append(MediaCardContextAction(id: "debug-image-url-\(index)-copy-source",
+                                             title: String(localized: "Image URL: Copy Source"),
+                                             systemImage: "link",
+                                             handler: { copyToPasteboard(source) }))
+    }
+#endif
+    let short = shortImageURL(url)
+    return .submenu(id: "debug-image-url-\(index)",
+                    title: role.map { "\($0) · \(short)" } ?? short,
+                    systemImage: "photo",
+                    children: children,
+                    footer: [])
+  }
+
+  /// `https://…workers.dev/img/cover/by/kinopub/113263?w=…` → `img/cover/by/k…/113263`:
+  /// our worker's host and query dropped, the rest cut in the middle to `limit` characters.
+  static func shortImageURL(_ url: URL, limit: Int = 30) -> String {
+    let workerHost = AppContext.shared.metadataService.images.baseURL?.host
+    var text: String
+    if let host = url.host, host == workerHost {
+      text = String(url.path.drop(while: { $0 == "/" }))
+    } else {
+      text = url.absoluteString
+      for prefix in ["https://", "http://", "www."] where text.hasPrefix(prefix) {
+        text.removeFirst(prefix.count)
+      }
+    }
+    guard text.count > limit, limit > 2 else { return text }
+    let head = (limit - 1) / 2
+    let tail = limit - 1 - head
+    return "\(text.prefix(head))…\(text.suffix(tail))"
+  }
+
+  private static func copyToPasteboard(_ string: String) {
+#if os(macOS)
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(string, forType: .string)
+#elseif canImport(UIKit) && !os(tvOS)
+    UIPasteboard.general.string = string
+#endif
   }
 
   /// Builds entries for a card using the shared coordinator + navigation hooks.
@@ -378,14 +449,8 @@ enum MediaCardContextMenus {
   static func debugImageEntries(urls: [URL],
                                 openURL: @escaping (URL) -> Void) -> [MediaCardContextEntry] {
 #if DEBUG
-    guard !urls.isEmpty else { return [] }
     return urls.enumerated().map { index, url in
-      .action(MediaCardContextAction(
-        id: "debug-image-url-\(index)",
-        title: url.absoluteString,
-        systemImage: "photo",
-        handler: { openURL(url) }
-      ))
+      imageURLEntry(index: index, role: nil, url: url, open: openURL)
     }
 #else
     _ = (urls, openURL)

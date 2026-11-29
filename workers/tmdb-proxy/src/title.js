@@ -1586,8 +1586,12 @@ async function withCatalogCovers(env, id, document, lang) {
       `SELECT lang, url, width, height FROM c2_image
         WHERE kinopub_id = ? AND kind = 'cover' AND person_id IS NULL AND season IS NULL`,
     ).bind(Number(id)).all();
-    const extra = (rows?.results || [])
-      .filter((row) => row.url && safeHttpURL(row.url))
+    const found = (rows?.results || []).filter((row) => row.url && safeHttpURL(row.url));
+    // Offline rows carry no pixel size, and a Kinopoisk "backdrop" can be square key
+    // art (Dexter: Resurrection, 2160×2160): a wide card cropped to the middle of it.
+    // Read the size once from the file header and keep it on the row.
+    await Promise.all(found.map((row) => fillCatalogCoverSize(env.CATALOG, id, row)));
+    const extra = found
       .map((row) => {
         const source = inferSource(row.url);
         return {
@@ -1604,6 +1608,96 @@ async function withCatalogCovers(env, id, document, lang) {
   } catch {
     return document;
   }
+}
+
+const probedCoverSizes = new Set();
+
+/** Size of a catalog cover with none stored, written back to its c2_image row. */
+async function fillCatalogCoverSize(db, id, row) {
+  if (row.width && row.height) return;
+  if (probedCoverSizes.has(row.url)) return;
+  probedCoverSizes.add(row.url);
+  if (probedCoverSizes.size > 5000) probedCoverSizes.clear();
+  const size = await probeImageSize(row.url);
+  if (!size) return;
+  row.width = size.width;
+  row.height = size.height;
+  try {
+    await db.prepare(
+      "UPDATE c2_image SET width = ?, height = ? WHERE kinopub_id = ? AND kind = 'cover' AND url = ?",
+    ).bind(size.width, size.height, Number(id), row.url).run();
+  } catch {
+    // The size still applies to this request.
+  }
+}
+
+const IMAGE_HEADER_BYTES = 131072;
+
+/** Pixel size from the first bytes of a JPEG, PNG or WebP file; null when unknown. */
+export async function probeImageSize(url) {
+  try {
+    const response = await fetch(url, {
+      ...timeoutSignal(CDN_MIRROR_TIMEOUT_MS),
+      headers: { "User-Agent": ARTWORK_USER_AGENT, Range: `bytes=0-${IMAGE_HEADER_BYTES - 1}` },
+    });
+    if (!response.ok || !response.body) {
+      await response.body?.cancel();
+      return null;
+    }
+    const reader = response.body.getReader();
+    const chunks = [];
+    let length = 0;
+    while (length < IMAGE_HEADER_BYTES) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      length += value.length;
+    }
+    await reader.cancel().catch(() => {});
+    const bytes = new Uint8Array(length);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.length;
+    }
+    return imageSizeFromHeader(bytes);
+  } catch {
+    return null;
+  }
+}
+
+export function imageSizeFromHeader(b) {
+  const u16 = (i) => (b[i] << 8) | b[i + 1];
+  const u32 = (i) => ((b[i] << 24) >>> 0) + (b[i + 1] << 16) + (b[i + 2] << 8) + b[i + 3];
+  const le16 = (i) => b[i] | (b[i + 1] << 8);
+  const le24 = (i) => b[i] | (b[i + 1] << 8) | (b[i + 2] << 16);
+  if (b.length >= 24 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) {
+    return { width: u32(16), height: u32(20) };
+  }
+  if (b.length >= 30 && String.fromCharCode(...b.slice(0, 4)) === "RIFF"
+      && String.fromCharCode(...b.slice(8, 12)) === "WEBP") {
+    const chunk = String.fromCharCode(...b.slice(12, 16));
+    if (chunk === "VP8X") return { width: le24(24) + 1, height: le24(27) + 1 };
+    if (chunk === "VP8 ") return { width: le16(26) & 0x3fff, height: le16(28) & 0x3fff };
+    if (chunk === "VP8L") {
+      const bits = b[21] | (b[22] << 8) | (b[23] << 16) | (b[24] << 24);
+      return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
+    }
+    return null;
+  }
+  if (b.length >= 4 && b[0] === 0xff && b[1] === 0xd8) {
+    let i = 2;
+    while (i + 9 < b.length) {
+      if (b[i] !== 0xff) { i += 1; continue; }
+      const marker = b[i + 1];
+      if (marker === 0xff) { i += 1; continue; }
+      if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) { i += 2; continue; }
+      const isFrame = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
+      if (isFrame) return { width: u16(i + 7), height: u16(i + 5) };
+      i += 2 + u16(i + 2);
+    }
+  }
+  return null;
 }
 
 /**
