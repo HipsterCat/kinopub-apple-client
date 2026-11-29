@@ -14273,6 +14273,40 @@
         }
       }
     },
+    "MediaItem_SensitiveWatched" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One of your topics"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Одна из ваших тем"
+          }
+        }
+      }
+    },
+    "MediaItem_SensitiveWatchedCount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "your topics: %lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ваших тем: %lld"
+          }
+        }
+      }
+    },
     "MediaItem_SensitiveContent" : {
       "extractionState" : "manual",
       "localizations" : {

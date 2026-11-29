@@ -1970,7 +1970,7 @@ struct AwardGroup: Identifiable, Hashable {
   var id: String { name }
   let name: String
   let logo: URL?
-  /// Newest first, wins before nominations within a year.
+  /// Wins first, each part newest first.
   let entries: [Award]
 
   var wins: Int { entries.filter(\.won).count }
@@ -1985,8 +1985,9 @@ struct AwardGroup: Identifiable, Hashable {
       byName[award.name, default: []].append(award)
     }
     return order.map { name in
+      // Wins first, then the newest (Sasha, 2026-11-30: «в начале победы показывать»).
       let entries = (byName[name] ?? []).sorted {
-        ($0.year ?? 0, $0.won ? 1 : 0) > ($1.year ?? 0, $1.won ? 1 : 0)
+        ($0.won ? 1 : 0, $0.year ?? 0) > ($1.won ? 1 : 0, $1.year ?? 0)
       }
       return AwardGroup(name: name, logo: entries.lazy.compactMap(\.logo).first, entries: entries)
     }
@@ -2038,28 +2039,176 @@ enum KinopubAwardCollections {
   }
 }
 
-/// «Награды и фестивали»: one card per festival or prize — its mark, its name, the latest
-/// lines — and everything it gave the title in the card's popup. Kinopoisk's list through
-/// the worker (everyone), or the viewer's own Kinopoisk key.
+/// One card of the awards row: a single award, or a prize that gave the title many
+/// (Sasha, 2026-11-30: «объединять только по тем где много всего»).
+enum AwardRowItem: Identifiable, Hashable {
+  case single(Award)
+  case group(AwardGroup)
+
+  /// A prize with this many entries or more is one card; fewer stay one card each.
+  static let groupThreshold = 3
+
+  var id: String {
+    switch self {
+    case .single(let award): "\(award.name)|\(award.year ?? 0)|\(award.nominationName ?? "")|\(award.won)|\(award.persons.joined(separator: ","))"
+    case .group(let group): "group|\(group.name)"
+    }
+  }
+
+  private var won: Bool {
+    switch self {
+    case .single(let award): award.won
+    case .group(let group): group.wins > 0
+    }
+  }
+
+  private var year: Int {
+    switch self {
+    case .single(let award): award.year ?? 0
+    case .group(let group): group.entries.compactMap(\.year).max() ?? 0
+    }
+  }
+
+  /// Wins first, then the newest; a busier prize before a single award of the same year
+  /// (Sasha, 2026-11-30: «по времени… и в начале победы показывать»).
+  static func items(_ awards: [Award]) -> [AwardRowItem] {
+    let groups = AwardGroup.groups(awards)
+    var items: [AwardRowItem] = []
+    for group in groups {
+      if group.entries.count >= groupThreshold {
+        items.append(.group(group))
+      } else {
+        items += group.entries.map(AwardRowItem.single)
+      }
+    }
+    return items.enumerated().sorted { a, b in
+      if a.element.won != b.element.won { return a.element.won }
+      if a.element.year != b.element.year { return a.element.year > b.element.year }
+      return a.offset < b.offset
+    }
+    .map(\.element)
+  }
+}
+
+/// «Награды и фестивали»: a card for each award, wins first and newest first, a prize with
+/// many entries as one card; the header opens every award grouped by prize. Kinopoisk's
+/// list through the worker (everyone), or the viewer's own Kinopoisk key.
 struct MediaItemAwardsSection: View {
   let awards: [Award]
+  /// The awards page (`Route.awards`). Nil: a plain header.
+  var destination: (any Hashable)? = nil
 
-  private var groups: [AwardGroup] { AwardGroup.groups(awards) }
+  private var items: [AwardRowItem] { AwardRowItem.items(awards) }
+
+  /// As tall as a summary card with four rows when a prize card needs them; two when every
+  /// card is a single award, so a few awards do not sit in tall empty cards.
+  private var railHeight: CGFloat {
+    let grouped = items.contains { if case .group = $0 { true } else { false } }
+    return SummaryStyleCard<EmptyView, EmptyView>.railHeight(markedRows: grouped ? 4 : 2)
+  }
 
   var body: some View {
     if !awards.isEmpty {
       VStack(alignment: .leading, spacing: 6) {
-        MediaItemSectionHeader("MediaItem_AwardsAndFestivals", count: String(awards.count))
-        BlockRail(height: SummaryStyleCard<EmptyView, EmptyView>.railHeight(markedRows: 4),
-                  inset: MediaItemLayout.horizontalInset) {
-          ForEach(groups) { group in
-            AwardGroupCard(group: group)
+        MediaItemSectionHeader("MediaItem_AwardsAndFestivals", count: String(awards.count),
+                               destination: destination)
+        BlockRail(height: railHeight, inset: MediaItemLayout.horizontalInset) {
+          ForEach(items) { item in
+            switch item {
+            case .single(let award): AwardCard(award: award)
+            case .group(let group): AwardGroupCard(group: group)
+            }
           }
         }
       }
     }
   }
 }
+
+/// One award: the prize's mark, its name, the year; what was won or nominated, and who.
+private struct AwardCard: View {
+  let award: Award
+
+  var body: some View {
+    SummaryStyleCard(Text(verbatim: award.name), subtitle: award.year.map(String.init),
+                     mark: AwardMark(logo: award.logo, won: award.won,
+                                     height: ScoreSummaryMetrics.gauge * 0.8)) {
+      VStack(alignment: .leading, spacing: ScoreSummaryMetrics.rowSpacing) {
+        Text(verbatim: AwardGroupCard.what(award))
+          .foregroundStyle(award.won ? Color.primary : Color.secondary)
+          .lineLimit(2)
+          .fixedSize(horizontal: false, vertical: true)
+        if !award.persons.isEmpty {
+          Text(verbatim: award.persons.joined(separator: ", "))
+            .foregroundStyle(Color.secondary)
+            .lineLimit(1)
+        }
+      }
+    }
+    .accessibilityElement(children: .combine)
+  }
+}
+
+#if !os(tvOS)
+/// Every award, grouped by prize — the busiest prizes first, each newest first with wins
+/// before nominations; who was nominated under each line. What the row's header opens.
+struct MediaItemAwardsPage: View {
+  let payload: TitleAwards
+
+  private var groups: [AwardGroup] { AwardGroup.groups(payload.awards) }
+
+  private var rowInsets: EdgeInsets {
+    EdgeInsets(top: 6, leading: MediaItemLayout.horizontalInset,
+               bottom: 6, trailing: MediaItemLayout.horizontalInset)
+  }
+
+  var body: some View {
+    List {
+      ForEach(groups) { group in
+        Section {
+          ForEach(Array(group.entries.enumerated()), id: \.offset) { _, award in
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+              Text(verbatim: award.year.map(String.init) ?? "—")
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+              VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: AwardGroupCard.what(award))
+                  .fontWeight(award.won ? .semibold : .regular)
+                  .foregroundStyle(award.won ? Color.primary : Color.secondary)
+                if !award.persons.isEmpty {
+                  Text(verbatim: award.persons.joined(separator: ", "))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                }
+              }
+            }
+            .listRowInsets(rowInsets)
+            .accessibilityElement(children: .combine)
+          }
+        } header: {
+          HStack(spacing: 12) {
+            AwardMark(logo: group.logo, won: group.wins > 0, height: 40)
+            VStack(alignment: .leading, spacing: 2) {
+              Text(verbatim: group.name)
+                .font(.headline)
+                .foregroundStyle(.primary)
+              Text(verbatim: AwardGroupCard.counts(group))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            }
+          }
+          .textCase(nil)
+          .padding(.vertical, 4)
+        }
+      }
+    }
+    .navigationTitle(Text("MediaItem_AwardsAndFestivals"))
+#if os(iOS)
+    .navigationBarTitleDisplayMode(.inline)
+#endif
+  }
+}
+#endif
 
 // MARK: - Cards dressed as «Зрители» / «Критики»
 
@@ -2168,14 +2317,16 @@ struct SummaryStyleMore: View {
   }
 }
 
-private struct AwardGroupCard: View {
+struct AwardGroupCard: View {
   let group: AwardGroup
 
-  private var nominations: Int { group.entries.count - group.wins }
+  private var subtitle: String { Self.counts(group) }
 
-  private var subtitle: String {
-    [group.wins > 0 ? String(format: "MediaItem_AwardWins".localized, group.wins) : nil,
-     nominations > 0 ? String(format: "MediaItem_AwardNominations".localized, nominations) : nil]
+  /// «наград: 7 · номинаций: 6».
+  static func counts(_ group: AwardGroup) -> String {
+    let nominations = group.entries.count - group.wins
+    return [group.wins > 0 ? String(format: "MediaItem_AwardWins".localized, group.wins) : nil,
+            nominations > 0 ? String(format: "MediaItem_AwardNominations".localized, nominations) : nil]
       .compactMap { $0 }
       .joined(separator: " · ")
   }
@@ -2240,7 +2391,7 @@ extension AwardGroupCard {
   }
 
   /// "Победа: Лучший фильм" — the line without its year, which has a column of its own.
-  fileprivate static func what(_ award: Award) -> String {
+  static func what(_ award: Award) -> String {
     let outcome = (award.won ? "MediaItem_AwardWinner" : "MediaItem_AwardNominee").localized
     return award.nominationName.map { "\(outcome): \($0)" } ?? outcome
   }
@@ -3117,7 +3268,7 @@ struct MediaItemBadgeCardsSection: View {
   private var showsSkipSegments: Bool { SkipSegmentsPreview.isAvailable(for: mediaItem) }
 
   var body: some View {
-    if showsAgeCard || externalMetadata.contentWarnings != nil || !audioGroups.isEmpty
+    if showsAgeCard || (externalMetadata.contentWarnings != nil && SensitiveTopicsPreferences.isEnabled) || !audioGroups.isEmpty
       || !subtitleGroups.isEmpty || !videoBadges.isEmpty || showsSkipSegments {
       // As tall as an awards card: a marked header and four rows (Sasha, 2026-11-30).
       BlockRail(height: SummaryStyleCard<EmptyView, EmptyView>.railHeight(markedRows: 4),
@@ -3128,7 +3279,7 @@ struct MediaItemBadgeCardsSection: View {
                           commonSense: externalMetadata.commonSense,
                           parentsGuide: externalMetadata.parentsGuide)
         }
-        if let warnings = externalMetadata.contentWarnings {
+        if let warnings = externalMetadata.contentWarnings, SensitiveTopicsPreferences.isEnabled {
           SensitiveContentCard(warnings: warnings)
         }
         if showsSkipSegments {
@@ -3335,13 +3486,14 @@ private struct AgeAdvisoryCard: View {
   var age: String? { AdvisoryText.age(ageRating: ageRating, guide: parentsGuide, commonSense: commonSense) }
   var scales: [AdvisoryScale] { AdvisoryText.scales(commonSense: commonSense, guide: parentsGuide) }
   var source: String? { AdvisoryText.source(commonSense: commonSense, guide: parentsGuide) }
+  var scaleSource: AdvisoryText.ScaleSource? { AdvisoryText.scaleSource(commonSense: commonSense, guide: parentsGuide) }
 
   var body: some View {
     Group {
       if let age {
         // The age where the viewers' card has its score: the number is the card's point.
         SummaryStyleCard(Text("MediaItem_AgeRating"), subtitle: source,
-                         mark: AgeMark(age: age)) { rows }
+                         mark: AgeMark(age: age, source: scaleSource)) { rows }
       } else {
         SummaryStyleCard(Text("MediaItem_AgeRating"), subtitle: source) { rows }
       }
@@ -3414,7 +3566,7 @@ private struct AgeAdvisoryCard: View {
   private func header(glyph: CGFloat, font: Font) -> some View {
     HStack(spacing: 10) {
       if let age {
-        CapabilityGlyph(.ageRatingCheckmark, height: glyph)
+        AdvisorySourceLogo(source: scaleSource, height: glyph)
         VStack(alignment: .leading, spacing: 0) {
           Text(verbatim: age)
             .font(font)
@@ -3447,6 +3599,8 @@ private struct AgeAdvisoryCard: View {
 /// the age-rating checkmark, so the age card's header reads like the viewers' card's.
 private struct AgeMark: View {
   let age: String
+  /// Whose scales the card shows: its logo under the age. None: the age alone.
+  var source: AdvisoryText.ScaleSource? = nil
 
   var body: some View {
     VStack(spacing: 4) {
@@ -3455,10 +3609,27 @@ private struct AgeMark: View {
         .foregroundStyle(Color.primary)
         .minimumScaleFactor(0.5)
         .lineLimit(1)
-      CapabilityGlyph(.ageRatingCheckmark, height: ScoreSummaryMetrics.line)
-        .foregroundStyle(Color.secondary)
+      AdvisorySourceLogo(source: source, height: ScoreSummaryMetrics.line)
     }
     .accessibilityElement(children: .combine)
+  }
+}
+
+/// The logo of whoever gave the age card's scales, in its own colours: Common Sense's
+/// checkmark, IMDb's wordmark (Sasha, 2026-11-30: «галочка — логотип конкретного сервиса»).
+struct AdvisorySourceLogo: View {
+  let source: AdvisoryText.ScaleSource?
+  let height: CGFloat
+
+  var body: some View {
+    switch source {
+    case .commonSense:
+      CapabilityGlyph(.ageRatingCheckmark, height: height, original: true)
+    case .imdb:
+      MediaScoreLogo(.imdb, height: height * 0.8, style: .color)
+    case nil:
+      EmptyView()
+    }
   }
 }
 
@@ -3466,34 +3637,81 @@ private struct AgeMark: View {
 enum AdvisoryText {
   /// Russia's certificate as IMDb lists it (the hero's «16+»), then the metadata's own
   /// rating (TMDB's, often the US «R»), then Common Sense's age.
+  ///
+  /// When Common Sense gives the scales, its own age leads: the card is then Common Sense's
+  /// review, under its logo (Sasha's mockup, 2026-11-30: «16+ · Common Sense»).
   static func age(ageRating: String?, guide: ParentsGuide?, commonSense: CommonSenseMedia?) -> String? {
-    guide?.certificates["RU"].map { $0.hasSuffix("+") ? $0 : $0 + "+" }
+    if scaleSource(commonSense: commonSense, guide: guide) == .commonSense, let age = commonSense?.age {
+      return String(format: "MediaItem_CommonSenseAge".localized, age)
+    }
+    return guide?.certificates["RU"].map { $0.hasSuffix("+") ? $0 : $0 + "+" }
       ?? ageRating
       ?? commonSense?.age.map { String(format: "MediaItem_CommonSenseAge".localized, $0) }
   }
 
-  /// Common Sense's 0…5 when Plex has it, else IMDb's 0…3.
+  /// Whose scales the card shows, and so whose logo it wears.
+  enum ScaleSource { case commonSense, imdb }
+
+  static func scaleSource(commonSense: CommonSenseMedia?, guide: ParentsGuide?) -> ScaleSource? {
+    if let commonSense, !commonSense.topics.isEmpty { return .commonSense }
+    if guide?.categories.contains(where: { $0.severity != nil }) == true { return .imdb }
+    return nil
+  }
+
+  /// Common Sense's 0…5 (its site through the worker, or Plex), else IMDb's 0…3 — the most
+  /// dots first (Sasha, 2026-11-30: «точки сортировать по кол-ву»), Common Sense's positive
+  /// topics after the rest. «Products & Purchases» stays in the popup.
   static func scales(commonSense: CommonSenseMedia?, guide: ParentsGuide?) -> [AdvisoryScale] {
+    let byLevel: (AdvisoryScale, AdvisoryScale) -> Bool = { $0.level > $1.level }
     if let commonSense, !commonSense.topics.isEmpty {
-      return commonSense.topics.map {
-        AdvisoryScale(id: $0.label, label: $0.label, level: Int($0.rating.rounded()), outOf: 5, isPositive: $0.isPositive)
-      }
+      let scales = commonSense.topics
+        .filter { !$0.label.lowercased().contains("product") }
+        .map {
+          AdvisoryScale(id: $0.label, label: commonSenseLabel($0.label), level: Int($0.rating.rounded()),
+                        outOf: 5, isPositive: $0.isPositive)
+        }
+      return stableSorted(scales.filter { !$0.isPositive }, by: byLevel)
+        + stableSorted(scales.filter(\.isPositive), by: byLevel)
     }
-    return (guide?.categories ?? []).compactMap { category in
+    let scales = (guide?.categories ?? []).compactMap { category -> AdvisoryScale? in
       guard let severity = category.severity else { return nil }
       return AdvisoryScale(id: category.kind.rawValue, label: label(category.kind),
                            level: severity, outOf: ParentsGuide.maxSeverity)
     }
+    return stableSorted(scales, by: byLevel)
   }
 
-  /// Where the scales come from, said as that: the age above them is Russia's certificate,
-  /// not this source's (Sasha's review, 2026-11-29: «16+ / IMDb» read as IMDb's 16+).
+  private static func stableSorted(_ scales: [AdvisoryScale], by order: (AdvisoryScale, AdvisoryScale) -> Bool) -> [AdvisoryScale] {
+    scales.enumerated()
+      .sorted { order($0.element, $1.element) || (!order($1.element, $0.element) && $0.offset < $1.offset) }
+      .map(\.element)
+  }
+
+  /// Common Sense names its topics in English; Russian ones where the app speaks Russian.
+  static func commonSenseLabel(_ label: String) -> String {
+    guard Bundle.main.preferredLocalizations.first?.hasPrefix("ru") == true else { return label }
+    let key = label.lowercased()
+    if key.contains("violence") { return "Насилие и страшные сцены" }
+    if key.contains("sex") { return "Секс, романтика, нагота" }
+    if key.contains("language") { return "Брань" }
+    if key.contains("drink") || key.contains("drug") { return "Алкоголь, наркотики, курение" }
+    if key.contains("product") { return "Реклама и покупки" }
+    if key.contains("message") { return "Позитивные идеи" }
+    if key.contains("role model") { return "Пример для подражания" }
+    if key.contains("divers") { return "Разнообразие персонажей" }
+    if key.contains("educat") { return "Познавательность" }
+    return label
+  }
+
+  /// Where the scales come from. Common Sense: its name, the age is its own too. IMDb: said
+  /// as «Шкалы: …», since the age above them is Russia's certificate, not IMDb's (Sasha's
+  /// review, 2026-11-29: «16+ / IMDb» read as IMDb's 16+).
   static func source(commonSense: CommonSenseMedia?, guide: ParentsGuide?) -> String? {
-    let name: String
-    if let commonSense, !commonSense.topics.isEmpty { name = "Common Sense" }
-    else if guide?.categories.contains(where: { $0.severity != nil }) == true { name = "IMDb Parents Guide" }
-    else { return nil }
-    return String(format: "MediaItem_AgeScalesSource".localized, name)
+    switch scaleSource(commonSense: commonSense, guide: guide) {
+    case .commonSense: "Common Sense"
+    case .imdb: String(format: "MediaItem_AgeScalesSource".localized, "IMDb Parents Guide")
+    case nil: nil
+    }
   }
 
   static func label(_ kind: ParentsGuide.Kind) -> String {
@@ -3582,21 +3800,38 @@ private struct SensitiveContentCard: View {
 
   private static let visibleTopics = 12
 
+  /// The viewer's topics (Settings › Чувствительные сцены) the title has.
+  private var watched: Set<Int> { SensitiveTopicsPreferences.watched }
+
+  /// Every topic DTDD says is there — none hidden (Sasha, 2026-11-30: «не скрывать
+  /// триггеры, которые присутствуют») — the viewer's own topics first, then by how many
+  /// said yes.
+  private var present: [ContentWarnings.Topic] {
+    SensitiveContentOrder.sorted(warnings.present, watched: watched)
+  }
+
+  private var subtitle: String {
+    let mine = present.filter { watched.contains($0.id) }.count
+    return mine > 0
+      ? "Does the Dog Die? · " + String(format: "MediaItem_SensitiveWatchedCount".localized, mine)
+      : "Does the Dog Die?"
+  }
+
   var body: some View {
-    SummaryStyleCard(Text("MediaItem_SensitiveContent"), subtitle: "Does the Dog Die?") {
+    SummaryStyleCard(Text("MediaItem_SensitiveContent"), subtitle: subtitle) {
       VStack(alignment: .leading, spacing: 0) {
-        if warnings.present.isEmpty {
+        if present.isEmpty {
           Text("MediaItem_SensitiveContentNone")
             .foregroundStyle(Color.secondary)
         } else {
           // One topic a row, the most voted first, as many as the rail holds; «ещё N» for
           // the rest — the summary card's rows, its votes in the last column.
           ViewThatFits(in: .vertical) {
-            ForEach(Array(stride(from: min(warnings.present.count, Self.visibleTopics), through: 1, by: -1)), id: \.self) { count in
+            ForEach(Array(stride(from: min(present.count, Self.visibleTopics), through: 1, by: -1)), id: \.self) { count in
               VStack(alignment: .leading, spacing: ScoreSummaryMetrics.rowSpacing) {
-                ForEach(warnings.present.prefix(count)) { topic in
+                ForEach(present.prefix(count)) { topic in
                   HStack(spacing: 8) {
-                    ContentWarningChip(topic: topic, showsCount: false)
+                    ContentWarningChip(topic: topic, showsCount: false, isWatched: watched.contains(topic.id))
                     Spacer(minLength: 8)
                     Text(topic.yes.formatted(.number.grouping(.automatic)))
                       .monospacedDigit()
@@ -3604,8 +3839,8 @@ private struct SensitiveContentCard: View {
                   }
                   .accessibilityElement(children: .combine)
                 }
-                if warnings.present.count > count {
-                  SummaryStyleMore(count: warnings.present.count - count)
+                if present.count > count {
+                  SummaryStyleMore(count: present.count - count)
                 }
               }
             }
@@ -3617,9 +3852,9 @@ private struct SensitiveContentCard: View {
     }
     .expandsIntoInfoPopup(title: Text("MediaItem_SensitiveContent"), subtitle: Text(verbatim: "Does the Dog Die?")) {
       VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
-        ForEach(warnings.present) { topic in
+        ForEach(present) { topic in
           HStack(alignment: .firstTextBaseline) {
-            ContentWarningChip(topic: topic, showsCount: false)
+            ContentWarningChip(topic: topic, showsCount: false, isWatched: watched.contains(topic.id))
             Spacer(minLength: 8)
             Text(String(format: "MediaItem_SensitiveVotes".localized, topic.yes, topic.no))
               .foregroundStyle(.secondary)
@@ -3640,18 +3875,41 @@ private struct SensitiveContentCard: View {
   }
 }
 
-/// "● a dog dies (14)".
+/// The sensitive-scenes order, shared by the card and the tvOS strip: the viewer's topics
+/// first, then the most voted; ties keep DTDD's order.
+enum SensitiveContentOrder {
+  static func sorted(_ topics: [ContentWarnings.Topic], watched: Set<Int>) -> [ContentWarnings.Topic] {
+    topics.enumerated().sorted { a, b in
+      let aw = watched.contains(a.element.id), bw = watched.contains(b.element.id)
+      if aw != bw { return aw }
+      if a.element.yes != b.element.yes { return a.element.yes > b.element.yes }
+      return a.offset < b.offset
+    }
+    .map(\.element)
+  }
+}
+
+/// "● a dog dies (14)". A topic the viewer asked to be warned about is drawn red, its name
+/// in bold, with a warning mark.
 private struct ContentWarningChip: View {
   let topic: ContentWarnings.Topic
   var showsCount = true
+  var isWatched = false
 
   var body: some View {
     HStack(spacing: 5) {
       Circle()
-        .fill(Self.color(topic.group ?? topic.category))
+        .fill(isWatched ? Color.red : Self.color(topic.group ?? topic.category))
         .frame(width: 9, height: 9)
       Text(verbatim: topic.displayName(language: Bundle.main.preferredLocalizations.first))
+        .fontWeight(isWatched ? .semibold : nil)
         .foregroundStyle(Color.Piratic.text)
+      if isWatched {
+        Image(systemName: "exclamationmark.triangle.fill")
+          .imageScale(.small)
+          .foregroundStyle(.red)
+          .accessibilityLabel(Text("MediaItem_SensitiveWatched"))
+      }
       if showsCount {
         Text(verbatim: "(\(topic.yes))")
           .foregroundStyle(Color.Piratic.subtitle)

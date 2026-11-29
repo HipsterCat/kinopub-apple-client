@@ -31,8 +31,10 @@ public struct CapabilityGlyph: View {
     case stereoscopic3D = "3D"
     case closedCaptions = "CC"
     case audioDescription = "AD"
-    /// The age-rating checkmark — a shape, not a specific rating board's mark, so it
-    /// pairs honestly with any age string a source sends ("16+", "TV-14", …).
+    /// Common Sense Media's logo, the green-ringed checkmark (Sasha's asset, 2026-11-30). A
+    /// brand mark, not a generic age glyph: shown only beside Common Sense's own data, in
+    /// its own colours (`original: true`) — never tinted (Sasha: «галочка — логотип
+    /// конкретного сервиса»).
     case ageRatingCheckmark = "checkmark_csm"
     /// Illustration-only — see the type doc comment.
     case dolbyVision = "dolby-vision"
@@ -41,15 +43,19 @@ public struct CapabilityGlyph: View {
 
   private let source: Source
   private let height: CGFloat
+  private let original: Bool
 
-  public init(_ source: Source, height: CGFloat) {
+  /// `original` draws the asset in its own colours (a brand logo) instead of the caller's
+  /// foreground.
+  public init(_ source: Source, height: CGFloat, original: Bool = false) {
     self.source = source
     self.height = height
+    self.original = original
   }
 
   public var body: some View {
     Image(source.rawValue, bundle: .module)
-      .renderingMode(.template)
+      .renderingMode(original ? .original : .template)
       .resizable()
       .aspectRatio(contentMode: .fit)
       .frame(height: height)

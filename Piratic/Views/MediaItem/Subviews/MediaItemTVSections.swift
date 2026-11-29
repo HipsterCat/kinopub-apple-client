@@ -543,13 +543,19 @@ enum MediaItemTVSections {
       ))
     }
 
-    // Awards follow the facts: a card per festival or prize, its latest lines, all of them
-    // when Select reads the card (Sasha, 2026-11-29: «Награды и фестивали»).
-    let awards = AwardGroup.groups(input.awards)
+    // Awards follow the facts: a card per award, wins first and newest first; a prize with
+    // many entries is one card with its latest lines, all of them when Select reads it
+    // (Sasha, 2026-11-29 «Награды и фестивали»; 2026-11-30 «объединять только где много»).
+    let awards = AwardRowItem.items(input.awards)
     if !awards.isEmpty {
       groups.append(TVPageGroup(
         id: "awards", title: "MediaItem_AwardsAndFestivals".localized, columns: 4,
-        items: awards.map { .info(.spec(awardSpec($0))) }
+        items: awards.map { item in
+          switch item {
+          case .group(let group): .info(.spec(awardSpec(group)))
+          case .single(let award): .info(.spec(awardSpec(award)))
+          }
+        }
       ))
     }
     return groups.isEmpty ? [] : [.strip(id: "stills-facts", groups: groups)]
@@ -562,6 +568,15 @@ enum MediaItemTVSections {
       id: "award.\(group.name)", symbol: group.wins > 0 ? "trophy.fill" : "trophy", title: group.name,
       opensInPopup: true,
       rows: awardRows(group))
+  }
+
+  static func awardSpec(_ award: Award) -> TVPageInfoCard.Spec {
+    TVPageInfoCard.Spec(
+      id: "award.\(award.name).\(award.year ?? 0).\(award.nominationName ?? "").\(award.won).\(award.persons.joined(separator: ","))",
+      symbol: award.won ? "trophy.fill" : "trophy", title: award.name,
+      opensInPopup: true,
+      rows: [.init(id: "award.\(award.name).\(award.nominationName ?? "").line", text: AwardGroup.line(award),
+                   style: award.won ? .value : .detail)])
   }
 
   /// The latest few lines, one wrapping line each (a person beside the category cut both), and
@@ -602,17 +617,21 @@ enum MediaItemTVSections {
         rows.append(.init(id: "age.legend", text: "MediaItem_LegendAgeRating".localized, style: .detail))
       }
       let title = age.map { "\("MediaItem_AgeRating".localized) \($0)" } ?? "MediaItem_AgeRating".localized
-      specs.append(TVPageInfoCard.Spec(id: "age", symbol: "checkmark.shield", title: title,
+      specs.append(TVPageInfoCard.Spec(id: "age", symbol: "shield", title: title,
                                        opensInPopup: true, rows: rows))
     }
-    if let warnings = meta.contentWarnings {
-      var rows: [TVPageInfoCard.Spec.Row] = warnings.present.prefix(dtddRowLimit).map {
-        .init(id: "dtdd.\($0.id)", text: $0.displayName(language: Bundle.main.preferredLocalizations.first),
-              secondary: "(\($0.yes))", style: .value)
+    if let warnings = meta.contentWarnings, SensitiveTopicsPreferences.isEnabled {
+      // The viewer's own topics first, marked; then the most voted (as the pointer card).
+      let watched = SensitiveTopicsPreferences.watched
+      let present = SensitiveContentOrder.sorted(warnings.present, watched: watched)
+      var rows: [TVPageInfoCard.Spec.Row] = present.prefix(dtddRowLimit).map {
+        let name = $0.displayName(language: Bundle.main.preferredLocalizations.first)
+        return .init(id: "dtdd.\($0.id)", text: watched.contains($0.id) ? "⚠︎ " + name : name,
+                     secondary: "(\($0.yes))", style: .value)
       }
-      if warnings.present.count > dtddRowLimit {
+      if present.count > dtddRowLimit {
         rows.append(.init(id: "dtdd.more",
-                          text: String(format: "MediaItem_AwardMore".localized, warnings.present.count - dtddRowLimit),
+                          text: String(format: "MediaItem_AwardMore".localized, present.count - dtddRowLimit),
                           style: .more))
       }
       if rows.isEmpty {

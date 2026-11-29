@@ -109,6 +109,13 @@ struct RouteDestination: View {
 #else
       MediaItemCastAndCrewPage(payload: payload, linkProvider: linkProvider)
 #endif
+    case .awards(let payload):
+#if os(tvOS)
+      // tvOS headers do not navigate; its awards are the strip's cards and their popups.
+      EmptyView()
+#else
+      MediaItemAwardsPage(payload: payload)
+#endif
     case .player(let item, let token):
 #if os(macOS)
       MacPlayerRouteGuard(item: item, mode: .media)

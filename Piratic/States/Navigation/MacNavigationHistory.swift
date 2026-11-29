@@ -236,6 +236,8 @@ struct MacNavigationHistoryButtons: View {
       return (payload.item.displayTitle, "star")
     case .castAndCrew(let payload):
       return (payload.item.displayTitle, "person.2")
+    case .awards(let payload):
+      return (payload.item.displayTitle, "trophy")
     case .history:
       return ("History".localized, "clock.arrow.circlepath")
     case .continueWatching:
