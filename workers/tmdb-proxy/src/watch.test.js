@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { handleWatch, justWatchNode, mergeOffers, serviceKey } from "./watch.js";
+import { handleWatch, justWatchNode, mergeOffers, providerList, serviceKey } from "./watch.js";
 import { d1 } from "./d1.testing.js";
 
 const originalFetch = globalThis.fetch;
@@ -151,4 +151,22 @@ test("route: our catalog adds Кинопоиск HD and TVOE (with its page) for
     ["Кинопоиск", "flatrate", "https://hd.kinopoisk.ru/film/46c5df1e2d51b8e7a3c0b7a95e7f0e3d"],
     ["TVOE", "free", "https://tvoe.live/p/anora"],
   ]);
+});
+
+test("a Russian service not on this title in TMDB still takes TMDB's id from the country list", () => {
+  const catalog = [{ id: "1234", name: "Start", logo: "https://tmdb/start.png" }];
+  const offers = mergeOffers({ country: "RU", regions: {}, jw: {}, catalog,
+                               poiskkino: [{ name: "START", url: "https://start.ru/x" }, { name: "Wink", url: "https://wink.ru/x" }] });
+  assert.deepEqual(offers.map((o) => [o.provider.id, o.provider.name]), [["1234", "Start"], ["kp:Wink", "Wink"]]);
+});
+
+test("providers: each once at its best place, Russia's added under their /v1/watch ids", () => {
+  const list = providerList([
+    [{ id: "8", name: "Netflix", logo: null, rank: 3 }, { id: "117", name: "Kinopoisk", logo: null, rank: 1 }],
+    [{ id: "8", name: "Netflix", logo: null, rank: 2 }],
+  ], true);
+  assert.deepEqual(list.slice(0, 2).map((p) => p.id), ["117", "8"]);
+  assert.ok(list.some((p) => p.id === "kp:START"));
+  assert.ok(list.some((p) => p.id === "tvoe"));
+  assert.ok(!list.some((p) => p.name === "Кинопоиск"), "Kinopoisk already listed by TMDB");
 });
