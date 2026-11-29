@@ -12931,13 +12931,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Russian critics"
+            "value" : "Russian"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Российские критики"
+            "value" : "Российские"
           }
         }
       }
