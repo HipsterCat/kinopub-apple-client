@@ -741,7 +741,8 @@ private struct PageTitle: ViewModifier {
     // The TV app's large page title; none over the hero.
     // No toolbar title or backing while the hero's picture is under the toolbar, as the
     // Apple TV app's Home; «Главная» comes in once it has scrolled away (Sasha, 2026-11-29).
-    content.macPageTitle(Text(title), isBlank: isBlank, overPicture: isBlank && heroPhase.isUnderBar)
+    content.macPageTitle(Text(title), isBlank: isBlank, overPicture: isBlank && heroPhase.isUnderBar,
+                         hardEdge: isBlank)
 #else
     content.navigationTitle(isBlank ? Text(verbatim: "") : Text(title))
 #endif

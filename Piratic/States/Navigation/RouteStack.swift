@@ -90,6 +90,7 @@ extension View {
         // (`MacNavigationHistory`); the stack's own back button would be a second Back
         // that knows only this place's stack.
         .navigationBarBackButtonHidden(inSharedStack && FeatureFlags.macSidebarEnabled)
+        .modifier(MacSharedStackHistory(isOn: inSharedStack && FeatureFlags.macSidebarEnabled))
 #endif
 #if os(tvOS)
         // On every page too: a stack opened straight onto a title never shows its root.
@@ -102,6 +103,17 @@ extension View {
 #endif
   }
 }
+
+#if os(macOS)
+/// The window's Back / Forward on a pushed page of a shared stack.
+private struct MacSharedStackHistory: ViewModifier {
+  let isOn: Bool
+
+  func body(content: Content) -> some View {
+    if isOn { content.macNavigationHistoryToolbar() } else { content }
+  }
+}
+#endif
 
 #if os(tvOS)
 private struct TVRootZoom: ViewModifier {

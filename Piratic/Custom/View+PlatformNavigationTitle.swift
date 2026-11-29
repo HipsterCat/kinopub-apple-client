@@ -54,8 +54,12 @@ public extension View {
   /// `overPicture`: a picture runs up under the toolbar (the Home hero) — no title, no
   /// toolbar backing and no scroll edge there, as the Apple TV app's Home; the title
   /// comes in once the picture has gone under the toolbar.
-  func macPageTitle(_ title: Text, isBlank: Bool = false, overPicture: Bool = false) -> some View {
-    modifier(MacLargePageTitle(title: title, isBlank: isBlank, overPicture: overPicture))
+  /// `hardEdge`: the system's hard scroll edge under the toolbar instead of the soft one —
+  /// on Home the soft one let a row's big header show through under the title.
+  func macPageTitle(_ title: Text, isBlank: Bool = false, overPicture: Bool = false,
+                    hardEdge: Bool = false) -> some View {
+    modifier(MacLargePageTitle(title: title, isBlank: isBlank, overPicture: overPicture,
+                               hardEdge: hardEdge))
   }
 
   /// Keeps the window toolbar the same height on every sidebar destination by
@@ -122,6 +126,7 @@ private struct MacLargePageTitle: ViewModifier {
   let title: Text
   let isBlank: Bool
   let overPicture: Bool
+  let hardEdge: Bool
   @Environment(\.macLargePageTitles) private var enabled
   @Environment(\.macLargePageTitleInToolbar) private var showsInToolbar
   @State private var travel = MacLargeTitleTravel()
@@ -164,7 +169,7 @@ private struct MacLargePageTitle: ViewModifier {
                        || (enabled && (isBlank || (isActive && (!isScrolledAway || !showsInToolbar))))
                        ? Text(verbatim: "") : title)
       // On, the soft edge comes in with the toolbar's title and goes with it.
-      .scrollEdgeEffectStyle(.soft, for: .top)
+      .scrollEdgeEffectStyle(hardEdge ? .hard : .soft, for: .top)
       .scrollEdgeEffectHidden(overPicture || (enabled && isActive && !isScrolledAway), for: .top)
   }
 }

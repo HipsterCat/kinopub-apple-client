@@ -34,6 +34,11 @@ final class MacNavigationHistory {
   @ObservationIgnored private var expected: NavigationLocation?
   /// Title page names seen this session, for the history menus (a route holds an id).
   @ObservationIgnored private var titles: [Int: String] = [:]
+  /// A sidebar place's name and glyph, as the sidebar shows them — set by the window's
+  /// shell, which knows the places (bookmark folders among them).
+  @ObservationIgnored var placeLabel: (NavigationTabs) -> (title: String, systemImage: String) = { _ in
+    ("Home".localized, "house")
+  }
   /// Enough for a long evening; the oldest steps go first.
   static let limit = 60
 
@@ -136,11 +141,32 @@ struct MacNavigationHistoryRecorder: View {
   }
 }
 
+extension View {
+  /// Back / Forward at the toolbar's leading end while the window has steps. On every
+  /// pushed page as well as on the places' roots: a pushed page's toolbar does not carry
+  /// the shell's items (the title page showed no Back at all).
+  func macNavigationHistoryToolbar() -> some View {
+    modifier(MacNavigationHistoryToolbar())
+  }
+}
+
+private struct MacNavigationHistoryToolbar: ViewModifier {
+  @Environment(NavigationState.self) private var navigationState
+
+  func body(content: Content) -> some View {
+    content.toolbar {
+      if navigationState.macHistory.hasSteps {
+        ToolbarItem(placement: .navigation) {
+          MacNavigationHistoryButtons()
+        }
+      }
+    }
+  }
+}
+
 /// Back and Forward in one capsule at the toolbar's leading end, as Finder's. Each is a
 /// pull-down: a click steps once, a press and hold lists where it goes.
 struct MacNavigationHistoryButtons: View {
-  /// The place names the sidebar shows, for the menus.
-  let placeLabel: (NavigationTabs) -> (title: String, systemImage: String)
   @Environment(NavigationState.self) private var navigationState
 
   var body: some View {
@@ -184,7 +210,7 @@ struct MacNavigationHistoryButtons: View {
 
   /// The page's name: the top of the path, or the place itself at its root.
   private func label(for location: NavigationLocation) -> (title: String, systemImage: String) {
-    let place = placeLabel(location.tab)
+    let place = navigationState.macHistory.placeLabel(location.tab)
     guard let top = location.path.last else { return place }
     let history = navigationState.macHistory
     switch top {

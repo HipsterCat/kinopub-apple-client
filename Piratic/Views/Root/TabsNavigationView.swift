@@ -471,6 +471,9 @@ struct TabsNavigationView: View {
         // From the page too: a sidebar collapsed in an earlier session is hidden, and its
         // own probe may never come back into a window to open it again.
         .background(MacFixedSidebar(width: Self.macSidebarWidth))
+        // Finder's Back / Forward for the whole window (`MacNavigationHistory`), first so
+        // they lead the toolbar; not there until there is somewhere to go.
+        .macNavigationHistoryToolbar()
         // Every page under the same window toolbar, as the TV app's: with nothing in it a
         // page had none, and switching between pages moved everything up and down by the
         // bar's height (Sasha, 2026-10-31). The picture of Home runs on up under it.
@@ -479,13 +482,6 @@ struct TabsNavigationView: View {
         // has a crowded trailing cluster; sidebar account / ⌘, still open Settings —
         // Sasha, 2026-11-26 / KP-112).
         .toolbar {
-          // Finder's Back / Forward, for the whole window (`MacNavigationHistory`); not
-          // there until there is somewhere to go.
-          if navigationState.macHistory.hasSteps {
-            ToolbarItem(placement: .navigation) {
-              MacNavigationHistoryButtons(placeLabel: macPlaceLabel)
-            }
-          }
           if navigationState.selectedTab != .search {
             ToolbarSpacer(.flexible)
             ToolbarItem(placement: .primaryAction) {
@@ -557,6 +553,7 @@ struct TabsNavigationView: View {
         // 2026-11-05). Under the toolbar's own items, which keep their clicks.
         .overlay(alignment: .top) { MacToolbarDragStrip() }
         .background { MacNavigationHistoryRecorder() }
+        .onAppear { navigationState.macHistory.placeLabel = macPlaceLabel }
         .focusedSceneValue(\.macNavigation, navigationState)
         .environment(\.heroStepRequest, heroStep)
         .environment(\.pageScrollRequest, pageScroll)
