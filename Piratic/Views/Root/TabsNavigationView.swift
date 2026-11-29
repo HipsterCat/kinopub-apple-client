@@ -388,21 +388,24 @@ struct TabsNavigationView: View {
           Label(spec.title, systemImage: Self.outlineSymbol(spec.systemImage)).tag(spec.tab)
             .sidebarReselect(spec.tab, using: sidebarReselect)
         }
+        // Genres sit under the Catalog, not in the Library: they browse the catalogue,
+        // not anything of the viewer's (Sasha, 2026-11-29).
+        Label("SidebarGenres".localized, systemImage: "square.stack.3d.down.right")
+          .tag(NavigationTabs.genres)
+          .sidebarReselect(.genres, using: sidebarReselect)
 
         Section("Library") {
-          Label("NewEpisodesTitle".localized, systemImage: "bell")
+          Label("Library_Subscriptions".localized, systemImage: "bell")
             .badge(unwatchedEpisodesCount)
             .tag(NavigationTabs.watchlist)
             .sidebarReselect(.watchlist, using: sidebarReselect)
-          Label("Continue Watching", systemImage: "play.circle")
+          // kino.pub's unfinished lists as they are, not the Home row's ranking (2026-11-29).
+          Label("Library_Unfinished".localized, systemImage: "play.circle")
             .tag(NavigationTabs.continueWatching)
             .sidebarReselect(.continueWatching, using: sidebarReselect)
           Label("History", systemImage: "clock.arrow.circlepath")
             .tag(NavigationTabs.recentlyWatched)
             .sidebarReselect(.recentlyWatched, using: sidebarReselect)
-          Label("SidebarGenres".localized, systemImage: "square.stack.3d.down.right")
-            .tag(NavigationTabs.genres)
-            .sidebarReselect(.genres, using: sidebarReselect)
           // The TV app's «Downloaded» is a Library place too (it was missing here and on
           // iPad, while the TV's «Моё» had one — Sasha, 2026-11-16).
           if FeatureFlags.downloadsEnabled {
@@ -599,7 +602,7 @@ struct TabsNavigationView: View {
       WatchlistView()
     case .continueWatching:
       RouteStack(tab: .continueWatching) {
-        ContinueWatchingListView.make(context: appContext, authState: authState, errorHandler: errorHandler)
+        UnfinishedListView.make(context: appContext, authState: authState, errorHandler: errorHandler)
       }
     case .recentlyWatched:
       RouteStack(tab: .recentlyWatched) {
@@ -685,22 +688,25 @@ struct TabsNavigationView: View {
           content(for: spec.tab)
         }
       }
+      // Under the Catalog (the last browse tab), not in the Library (Sasha, 2026-11-29).
+      Tab("SidebarGenres".localized, systemImage: "square.stack.3d.down.right", value: NavigationTabs.genres) {
+        MacGenresView()
+      }
+      // A sidebar place, as it was inside the Library section: not a new top tab.
+      .defaultVisibility(.hidden, for: .tabBar)
 
       TabSection("Library") {
-        Tab("NewEpisodesTitle".localized, systemImage: "bell", value: NavigationTabs.watchlist) {
+        Tab("Library_Subscriptions".localized, systemImage: "bell", value: NavigationTabs.watchlist) {
           WatchlistView()
         }
         .badge(unwatchedEpisodesCount)
-        Tab("Continue Watching", systemImage: "play.circle", value: NavigationTabs.continueWatching) {
+        Tab("Library_Unfinished".localized, systemImage: "play.circle", value: NavigationTabs.continueWatching) {
           RouteStack(tab: .continueWatching) {
-            ContinueWatchingListView.make(context: appContext, authState: authState, errorHandler: errorHandler)
+            UnfinishedListView.make(context: appContext, authState: authState, errorHandler: errorHandler)
           }
         }
         Tab("History", systemImage: "clock.arrow.circlepath", value: NavigationTabs.recentlyWatched) {
           RouteStack(tab: .recentlyWatched) { HistoryView() }
-        }
-        Tab("SidebarGenres".localized, systemImage: "square.stack.3d.down.right", value: NavigationTabs.genres) {
-          MacGenresView()
         }
         // Missing from the iPad sidebar while the TV's «Моё» had it (Sasha, 2026-11-16).
         if FeatureFlags.downloadsEnabled {

@@ -1196,6 +1196,59 @@ class HomeCatalog: ObservableObject {
   /// Past the sideways row, still short of a years-long abandoned list.
   private static let expandedContinueWatchingCap = 48
 
+  /// The Library's «Недосмотрено» (Sasha, 2026-11-29): kino.pub's own unfinished lists,
+  /// `/v1/watching/serials?subscribed=0` and `/v1/watching/movies`, each in the order the
+  /// server sends — no ranking, no bookmarks, no local plays mixed in. That is the
+  /// difference from the Home row's «see all» (`expandedContinueWatching`), which this tab
+  /// showed before: there a series with no dated reason ranked `unfinished`, behind every
+  /// bookmark and new episode, so one watched last week sat at the very end.
+  /// Same card as the row (offered episode, progress), so a payload per title.
+  func unfinishedCards() async throws -> (serials: [MediaCard], movies: [MediaCard]) {
+    let watching = WatchingListCache.shared
+    async let moviesTask = try? watching.movies(using: itemsService)
+    async let serialsTask = try? watching.serials(subscribedOnly: false, using: itemsService)
+    async let followedTask = try? watching.serials(subscribedOnly: true, using: itemsService)
+    let moviesResult = await moviesTask
+    let serialsResult = await serialsTask
+    let followedIDs = Set((await followedTask ?? []).map(\.id))
+    if moviesResult == nil, serialsResult == nil {
+      throw ContinueWatchingFetchError.allSourcesFailed
+    }
+    var seen = Set<Int>()
+    let serials = (serialsResult ?? []).filter { seen.insert($0.id).inserted }
+    let movies = (moviesResult ?? []).filter { seen.insert($0.id).inserted }
+    let listed = Set((serials + movies).map(\.id))
+    let localByID = Dictionary(localProgressStore.allEntries().map { ($0.id, $0) },
+                               uniquingKeysWith: { first, _ in first })
+    let plays = localProgressStore.lastPlayedByItemID()
+    func version(_ item: WatchingItem) -> String {
+      [item.watched, item.total, item.new,
+       plays[item.id].map { Int($0.updatedAt.timeIntervalSince1970) }]
+        .map { $0.map(String.init) ?? "-" }.joined(separator: "/")
+    }
+    // `titleDetails` asks for at most `detailLimit` at once; the lists run to ~50 each.
+    var details: [Int: MediaItem] = [:]
+    let all = serials + movies
+    for start in stride(from: 0, to: all.count, by: Self.detailLimit) {
+      let chunk = Array(all[start..<min(all.count, start + Self.detailLimit)])
+      let versions = Dictionary(uniqueKeysWithValues: chunk.map { ($0.id, version($0)) })
+      details.merge(await titleDetails(for: chunk, serverListed: listed, versions: versions)) { _, new in new }
+    }
+    func cards(_ items: [WatchingItem]) -> [MediaCard] {
+      items.compactMap { item in
+        Self.card(for: item,
+                  detail: details[item.id],
+                  history: nil,
+                  finishedEpisodes: [:],
+                  local: localByID[item.id],
+                  isInHistory: localByID[item.id] != nil,
+                  isInWatchlist: followedIDs.contains(item.id),
+                  cached: nil)
+      }
+    }
+    return (cards(serials), cards(movies))
+  }
+
   private func fetchContinueWatchingCards(limit: Int? = nil) async throws -> [MediaCard] {
     let rules = ContinueWatchingPreferences.rules
     let cap = limit ?? rules.maxItems

@@ -61,7 +61,7 @@ enum LibrarySection: Hashable, Codable {
   var fixedTitle: String? {
     switch self {
     case .watchlist: return "Library_Subscriptions".localized
-    case .unwatched: return "Continue".localized
+    case .unwatched: return "Library_Unfinished".localized
     case .allBookmarks: return "Library_AllBookmarks".localized
     case .history: return "History".localized
     case .downloads: return "Downloaded".localized

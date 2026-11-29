@@ -267,6 +267,109 @@ final class FilteredShelfCatalog: ObservableObject {
   }
 }
 
+/// The Library's «Недосмотрено» (Mac / iPad sidebar): kino.pub's unfinished series, then
+/// films, each in the server's order (`HomeCatalog.unfinishedCards`). Not the Home row's
+/// «see all» — that one ranks bookmarks and new episodes in (Sasha, 2026-11-29).
+struct UnfinishedListView: View {
+  @Environment(NavigationState.self) var navigationState
+  @Environment(ErrorHandler.self) var errorHandler
+  @Environment(\.openURL) private var openURL
+  @StateObject private var catalog: HomeCatalog
+  @StateObject private var cardMenu = MediaCardMenuCoordinator()
+  @State private var serials: [MediaCard] = []
+  @State private var movies: [MediaCard] = []
+  @State private var isLoading = true
+  @State private var loadFailed = false
+  @State private var loadError: Error?
+
+  init(catalog: @autoclosure @escaping () -> HomeCatalog) {
+    _catalog = StateObject(wrappedValue: catalog())
+  }
+
+  private var sections: [MediaCardSection] {
+    var result: [MediaCardSection] = []
+    if !serials.isEmpty { result.append(MediaCardSection(id: "serials", title: "Series".localized, cards: serials)) }
+    if !movies.isEmpty { result.append(MediaCardSection(id: "movies", title: "Movies".localized, cards: movies)) }
+    return result
+  }
+
+  var body: some View {
+    content
+      .platformNavigationTitle("Library_Unfinished".localized)
+      .background(Color.Piratic.background)
+      .task {
+        cardMenu.bind(errorHandler: errorHandler)
+        await load()
+      }
+      .task { await cardMenu.refreshFolders() }
+      .mediaCardNewFolderAlert(cardMenu)
+  }
+
+  @ViewBuilder
+  private var content: some View {
+    let cards = serials + movies
+    if cards.isEmpty && isLoading {
+      LoadingIndicatorView()
+    } else if cards.isEmpty && loadFailed {
+      UnavailableView(title: "Couldn't Load",
+                      systemImage: "wifi.exclamationmark",
+                      message: loadError?.userFacingMessage ?? "Check your connection and try again.".localized,
+                      retryTitle: "Try Again",
+                      onRetry: { Task { await load() } })
+    } else if cards.isEmpty {
+      UnavailableView(title: "Library_EmptyContinue",
+                      systemImage: "play.circle",
+                      message: "Library_EmptyContinueMessage".localized)
+    } else {
+      MediaCardsListView(
+        cards: cards,
+        onLoadMoreContent: { _ in },
+        navigationLinkProvider: { card in
+          Route.detailsById(card.itemID)
+        },
+        onPlay: { card in
+          cardMenu.play(card) { navigationState.push($0) }
+        },
+        contextMenuProvider: { card in
+          MediaCardContextMenus.entries(
+            for: card,
+            surface: .shelf,
+            menu: cardMenu,
+            pushRoute: { navigationState.push($0) },
+            openURL: { openURL($0) },
+            isContinueWatchingStyle: true,
+            includePlay: true
+          )
+        },
+        sections: sections
+      )
+    }
+  }
+
+  private func load() async {
+    isLoading = serials.isEmpty && movies.isEmpty
+    do {
+      (serials, movies) = try await catalog.unfinishedCards()
+      loadFailed = false
+      loadError = nil
+    } catch {
+      loadError = error
+      loadFailed = serials.isEmpty && movies.isEmpty
+    }
+    isLoading = false
+  }
+
+  static func make(context: AppContextProtocol,
+                   authState: AuthState,
+                   errorHandler: ErrorHandler) -> UnfinishedListView {
+    UnfinishedListView(
+      catalog: HomeCatalog(itemsService: context.contentService,
+                           authState: authState,
+                           errorHandler: errorHandler,
+                           watchesHome: false))
+  }
+}
+
 /// Continue Watching past the sideways cap: the same ranking, on its own page.
 struct ContinueWatchingListView: View {
   @Environment(NavigationState.self) var navigationState

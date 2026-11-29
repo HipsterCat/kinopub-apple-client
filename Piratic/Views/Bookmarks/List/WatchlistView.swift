@@ -40,9 +40,9 @@ struct WatchlistView: View {
   private var page: some View {
     @Bindable var errorHandler = errorHandler
     return content
-        // «Новые серии» and how many — the same number as the tab's badge, so it is
+        // «Подписки» (was «Новые серии», renamed 2026-11-29) and how many — the same number as the tab's badge, so it is
         // clear where that comes from (Sasha, 2026-10-30).
-        .platformNavigationTitle("NewEpisodesTitle".localized)
+        .platformNavigationTitle("Library_Subscriptions".localized)
 #if !os(tvOS)
         .navigationSubtitle(newEpisodesSubtitle)
 #endif
