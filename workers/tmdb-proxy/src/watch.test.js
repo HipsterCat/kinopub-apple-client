@@ -233,3 +233,20 @@ test("route: SakhTV by the card's kp id, serial page by its slug; hidden titles 
   const hidden = await (await handleWatch(new URL("https://w/v1/watch?imdb=tt0094074&kp=1926&country=RU"), e, null)).json();
   assert.equal(hidden.offers.length, 0);
 });
+
+test("route: a title newer than our cards finds its TVOE page by name and year", async () => {
+  const e = env();
+  e.CATALOG = d1();
+  e.CATALOG.sqlite.exec(`INSERT INTO tvoe_title (id, alias, category, name, orig_name, year) VALUES
+    ('6a0c350f1910d721c17d77dd', 'fonari', 'serialy', 'Фонари', 'Lanterns', 2026),
+    ('b1', 'fonari-film', 'filmy', 'Фонари', 'Lanterns', 2026),
+    ('b2', 'dom', 'filmy', 'Дом', 'Home', 2026)`);
+  globalThis.fetch = async () => new Response("down", { status: 503 });
+  const ask = async (q) => (await (await handleWatch(new URL(`https://w/v1/watch?${q}&country=RU`), e, null)).json())
+    .offers.filter((o) => o.provider.id === "tvoe").map((o) => o.url);
+  assert.deepEqual(await ask("tmdb=tv/124364&kinopub=1&title=Lanterns&year=2026"), ["https://tvoe.live/p/fonari"]);
+  assert.deepEqual(await ask("tmdb=tv/124364&kinopub=1&title=Other&ru=%D0%A4%D0%BE%D0%BD%D0%B0%D1%80%D0%B8&year=2025"),
+                   ["https://tvoe.live/p/fonari"], "the Russian name, a year either side");
+  assert.deepEqual(await ask("tmdb=tv/124364&kinopub=1&title=Lanterns"), [], "no year, no guess");
+  assert.deepEqual(await ask("tmdb=movie/5&kinopub=1&title=Home&year=2020"), [], "another year");
+});
