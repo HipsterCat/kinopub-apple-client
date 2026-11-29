@@ -37,6 +37,7 @@ npx wrangler secret put KINOPOISK_UNOFFICIAL_API_KEY  # optional second key, use
 npx wrangler secret put MAL_CLIENT_ID       # MyAnimeList API v2 Client ID: official numbers before Jikan
 npx wrangler secret put MDBLIST_API_KEY     # mdblist.com key: spare for RT / Metacritic / Letterboxd (1000/day free)
 npx wrangler secret put POISKKINO_API_KEY   # poiskkino.dev token (@poiskkinodev_bot): where to watch, KP critics, ids (200/day free)
+# /v1/watch (where to watch) needs no secret of its own: TMDB watch/providers, JustWatch GraphQL (keyless), poiskkino for Russia
 ```
 
 ## Kinopoisk into D1 (`src/kinopoisk.js`)
