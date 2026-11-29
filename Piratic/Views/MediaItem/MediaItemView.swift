@@ -1133,7 +1133,9 @@ struct MediaItemView: View {
                                         destination: ratingsAndReviewsDestination,
                                         tabDestination: { ratingsAndReviewsDestination(tab: $0) })
       // Where else it streams, rents and sells, in the country Settings names.
-      MediaItemWhereToWatchSection(offers: itemModel.watchOffers, country: WhereToWatchPreferences.country)
+      MediaItemWhereToWatchSection(offers: itemModel.watchOffers, country: itemModel.watchCountry,
+                                   keepsEmpty: itemModel.watchCountryChanged,
+                                   countryChanged: { itemModel.reloadWatchOffers() })
         .id(Self.whereToWatchAnchor)
 #else
       // tvOS fallback SwiftUI stack: thumbs live on the TVUIKit card when that flag is on.

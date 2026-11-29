@@ -105,6 +105,12 @@ struct SettingsRootView: View {
         history.replace(with: SettingsLocation(category: first))
       }
     }
+    .task {
+      if let location = SettingsDeepLink.take() { history.visit(location) }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: SettingsDeepLink.notification)) { _ in
+      if let location = SettingsDeepLink.take() { history.visit(location) }
+    }
     .settingsAlerts(
       showLogoutAlert: $showLogoutAlert,
       logout: { model.logout() }

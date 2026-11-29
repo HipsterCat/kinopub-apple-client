@@ -188,6 +188,11 @@ class MediaItemModel: ObservableObject {
   /// «Где смотреть» in the country Settings names, without the services the viewer unticked.
   /// Nil while asked, when it is off, or when the worker could not be reached.
   @Published var watchOffers: [WatchOffer]?
+  /// The country `watchOffers` was asked for (`WhereToWatchPreferences.country` then).
+  @Published var watchCountry: String = WhereToWatchPreferences.country
+  /// The country was switched on this page: the block stays, empty or not, so the switch back
+  /// is still there (otherwise a block with nothing in it is absent).
+  @Published var watchCountryChanged = false
 
   /// Season number → episode schedules from TMDB. Loaded on demand per season.
   @Published public var seasonSchedules: [Int: [EpisodeSchedule]] = [:]
@@ -1000,33 +1005,47 @@ class MediaItemModel: ObservableObject {
     skipPreview = preview
   }
 
+  /// «Где смотреть» again after its country changed (the header's menu, Settings).
+  func reloadWatchOffers() {
+    guard watchCountry != WhereToWatchPreferences.country, externalMetadataLoaded else { return }
+    watchCountryChanged = true
+    let meta = externalMetadata
+    let generation = metadataLoadGeneration
+    Task { [weak self] in await self?.loadWatchOffers(meta, generation: generation) }
+  }
+
   private func loadWatchOffers(_ meta: TitleMetadata, generation: Int) async {
     guard WhereToWatchPreferences.isEnabled, let client = metadataService.whereToWatch,
           let identity else { return }
+    let country = WhereToWatchPreferences.country
     let tmdb = meta.tmdbId.map { "\(identity.isSeries ? "tv" : "movie")/\($0)" } ?? identity.linkedTMDB
     let query = WatchQuery(tmdb: tmdb,
                            imdb: identity.imdb ?? meta.linkedIMDb,
                            kinopoisk: identity.kinopoisk,
                            kinopub: mediaItemId,
                            title: identity.originalTitle.isEmpty ? identity.title : identity.originalTitle,
+                           ru: mediaItem.localizedTitle.isEmpty ? nil : mediaItem.localizedTitle,
                            year: identity.year,
-                           country: WhereToWatchPreferences.country,
+                           country: country,
                            near: WhereToWatchPreferences.near)
     let found = await client.offers(query)
-    guard generation == metadataLoadGeneration else { return }
+    guard generation == metadataLoadGeneration, country == WhereToWatchPreferences.country else { return }
     var offers = found ?? []
     // Rutube and VK Видео: a search for the title in Russian, last (Sasha, 2026-11-29). Not on
     // Apple TV, which has no browser to open a search page in.
     #if !os(tvOS)
-    if WhereToWatchPreferences.country == WhereToWatchPreferences.defaultCountry
-        || WhereToWatchPreferences.country == WhereToWatchPreferences.allCountries {
+    if country == WhereToWatchPreferences.defaultCountry || country == WhereToWatchPreferences.allCountries {
       let title = mediaItem.localizedTitle.isEmpty ? mediaItem.title : mediaItem.localizedTitle
       let known = Set(offers.map(\.provider.id))
       offers += client.searchOffers(title: title, year: mediaItem.year > 0 ? mediaItem.year : nil)
         .filter { !known.contains($0.provider.id) }
     }
     #endif
-    guard found != nil || !offers.isEmpty else { return }
+    watchCountry = country
+    guard found != nil || !offers.isEmpty else {
+      if watchCountryChanged { watchOffers = [] }
+      return
+    }
     watchOffers = offers.excluding(WhereToWatchPreferences.hiddenProviders)
   }
 

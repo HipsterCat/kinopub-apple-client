@@ -262,4 +262,97 @@ enum WhereToWatchPreferences {
       ? "Settings_WhereToWatch_AllCountries".localized
       : Locale.current.localizedString(forRegionCode: code) ?? code
   }
+
+  // MARK: Header and its menu (Sasha, 2026-11-29: «Где смотреть в России ⌄ … Россия… США…
+  // Весь мир… Настроить…»)
+
+  /// «Где смотреть в России», «Где смотреть по всему миру»; a country without a form here,
+  /// «Где смотреть: Чили».
+  static func headerTitle(_ code: String) -> String {
+    if code == allCountries { return "WhereToWatch_HeaderWorld".localized }
+    if let place = inCountry(code) { return String(format: "WhereToWatch_HeaderIn".localized, place) }
+    return String(format: "WhereToWatch_HeaderNamed".localized, countryName(code))
+  }
+
+  /// «в России» / «in Russia». Russian needs the prepositional case, which no system API gives,
+  /// so the countries a viewer is likely to pick are listed; nil for the rest.
+  static func inCountry(_ code: String) -> String? {
+    if Bundle.main.preferredLocalizations.first?.hasPrefix("ru") == true { return russianIn[code] }
+    let name = countryName(code)
+    return (englishThe.contains(code) ? "in the " : "in ") + name
+  }
+
+  private static let englishThe: Set<String> = ["US", "GB", "AE", "NL", "PH", "DO", "BS", "CF", "KM", "MV", "MH", "SC", "SB"]
+
+  private static let russianIn: [String: String] = [
+    "RU": "в России", "US": "в США", "GB": "в Великобритании", "DE": "в Германии", "FR": "во Франции",
+    "AE": "в ОАЭ", "KZ": "в Казахстане", "BY": "в Беларуси", "UA": "в Украине", "GE": "в Грузии",
+    "AM": "в Армении", "AZ": "в Азербайджане", "UZ": "в Узбекистане", "KG": "в Киргизии", "TJ": "в Таджикистане",
+    "TR": "в Турции", "IL": "в Израиле", "ES": "в Испании", "IT": "в Италии", "NL": "в Нидерландах",
+    "PL": "в Польше", "CA": "в Канаде", "AU": "в Австралии", "JP": "в Японии", "KR": "в Южной Корее",
+    "CN": "в Китае", "TH": "в Таиланде", "RS": "в Сербии", "CY": "на Кипре", "PT": "в Португалии",
+    "FI": "в Финляндии", "SE": "в Швеции", "NO": "в Норвегии", "CZ": "в Чехии", "EE": "в Эстонии",
+    "LV": "в Латвии", "LT": "в Литве", "MD": "в Молдове", "IN": "в Индии", "BR": "в Бразилии",
+    "MX": "в Мексике", "AT": "в Австрии", "CH": "в Швейцарии", "BE": "в Бельгии", "IE": "в Ирландии",
+    "DK": "в Дании", "GR": "в Греции", "ME": "в Черногории", "ID": "в Индонезии", "VN": "во Вьетнаме",
+    "SG": "в Сингапуре", "EG": "в Египте", "SA": "в Саудовской Аравии", "QA": "в Катаре", "AR": "в Аргентине",
+    "HU": "в Венгрии", "RO": "в Румынии", "BG": "в Болгарии", "HR": "в Хорватии", "MN": "в Монголии",
+  ]
+
+  /// The country the device is set to (Settings › General › Language & Region).
+  static var deviceCountry: String? {
+    guard let code = Locale.current.region?.identifier, code.count == 2, code.allSatisfy(\.isLetter) else { return nil }
+    return code.uppercased()
+  }
+
+  /// The country of the device's time zone: where the viewer really is, whatever the VPN and
+  /// the region setting say. Offline, from the system's own zone table.
+  static var timeZoneCountry: String? {
+    let zone = TimeZone.current.identifier
+    if let code = zoneTable[zone] { return code }
+    return knownZones[zone]
+  }
+
+  /// `/usr/share/zoneinfo/zone.tab`: «AE\t+2518+05518\tAsia/Dubai». Read once.
+  private static let zoneTable: [String: String] = {
+    guard let text = try? String(contentsOfFile: "/usr/share/zoneinfo/zone.tab", encoding: .utf8) else { return [:] }
+    var table: [String: String] = [:]
+    for line in text.split(separator: "\n") where !line.hasPrefix("#") {
+      let fields = line.split(separator: "\t")
+      if fields.count >= 3, fields[0].count == 2 { table[String(fields[2])] = String(fields[0]) }
+    }
+    return table
+  }()
+
+  /// Where the zone table cannot be read.
+  private static let knownZones: [String: String] = [
+    "Europe/Moscow": "RU", "Europe/Kaliningrad": "RU", "Europe/Samara": "RU", "Asia/Yekaterinburg": "RU",
+    "Asia/Novosibirsk": "RU", "Asia/Vladivostok": "RU", "Asia/Dubai": "AE", "Asia/Almaty": "KZ",
+    "Europe/Minsk": "BY", "Asia/Tbilisi": "GE", "Asia/Yerevan": "AM", "Europe/Istanbul": "TR",
+    "Asia/Tashkent": "UZ", "Europe/Belgrade": "RS", "Asia/Nicosia": "CY", "Europe/London": "GB",
+    "Europe/Berlin": "DE", "America/New_York": "US", "America/Los_Angeles": "US", "America/Chicago": "US",
+    "Asia/Bangkok": "TH", "Asia/Jerusalem": "IL",
+  ]
+
+  /// The countries the header's menu offers: Russia, the device's, the time zone's, the one
+  /// chosen in Settings, the whole world. Each once.
+  static func menuCountries(current: String) -> [String] {
+    var seen = Set<String>()
+    return [defaultCountry, deviceCountry, timeZoneCountry, current, allCountries]
+      .compactMap { $0 }
+      .filter { seen.insert($0).inserted }
+  }
+
+  /// The country of the viewer's IP address, which is what a service sees (through a VPN, the
+  /// VPN's). Only when the viewer asks: one request to a free lookup that needs no key.
+  static func ipCountry() async -> String? {
+    guard let url = URL(string: "https://api.country.is/") else { return nil }
+    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+    request.setValue("application/json", forHTTPHeaderField: "Accept")
+    struct Answer: Decodable { let country: String? }
+    guard let (data, _) = try? await URLSession.shared.data(for: request),
+          let code = (try? JSONDecoder().decode(Answer.self, from: data))?.country?.uppercased(),
+          code.count == 2, code.allSatisfy(\.isLetter) else { return nil }
+    return code
+  }
 }

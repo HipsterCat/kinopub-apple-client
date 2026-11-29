@@ -250,3 +250,18 @@ test("route: a title newer than our cards finds its TVOE page by name and year",
   assert.deepEqual(await ask("tmdb=tv/124364&kinopub=1&title=Lanterns"), [], "no year, no guess");
   assert.deepEqual(await ask("tmdb=movie/5&kinopub=1&title=Home&year=2020"), [], "another year");
 });
+
+test("a TVOE title not described yet is found by its slug, the Russian name in Latin letters", async () => {
+  const { tvoeSlugOf } = await import("./watch.js");
+  assert.equal(tvoeSlugOf("Слово пацана. Кровь на асфальте"), "slovo-patsana-krov-na-asfalte");
+  const e = env();
+  e.CATALOG = d1();
+  e.CATALOG.sqlite.exec(`INSERT INTO tvoe_slug (alias, status) VALUES ('fonari', NULL), ('dom', 200), ('dom-2026', 200)`);
+  e.CATALOG.sqlite.exec(`INSERT INTO tvoe_title (id, alias, category, name, orig_name, year) VALUES ('d1', 'dom', 'filmy', NULL, NULL, 2001)`);
+  globalThis.fetch = async () => new Response("down", { status: 503 });
+  const ask = async (q) => (await (await handleWatch(new URL(`https://w/v1/watch?${q}&country=RU`), e, null)).json())
+    .offers.filter((o) => o.provider.id === "tvoe").map((o) => o.url);
+  assert.deepEqual(await ask("tmdb=tv/95350&title=Lanterns&ru=%D0%A4%D0%BE%D0%BD%D0%B0%D1%80%D0%B8&year=2026"), ["https://tvoe.live/p/fonari"]);
+  assert.deepEqual(await ask("tmdb=movie/9&title=Home&ru=%D0%94%D0%BE%D0%BC&year=2026"), ["https://tvoe.live/p/dom-2026"], "the year's slug, not the 2001 film");
+  assert.deepEqual(await ask("tmdb=tv/95350&title=Lanterns&year=2026"), [], "no Russian name, no slug");
+});

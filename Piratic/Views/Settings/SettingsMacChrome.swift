@@ -11,6 +11,25 @@
 import SwiftUI
 
 #if os(macOS)
+/// A section of Settings asked for from elsewhere in the app (the «Где смотреть» header's
+/// «Настроить…»). Kept until the window takes it: open, it hears the notification; opening,
+/// it takes it in its first task.
+@MainActor
+enum SettingsDeepLink {
+  static let notification = Notification.Name("PiraticSettingsDeepLink")
+  private(set) static var pending: SettingsLocation?
+
+  static func open(_ location: SettingsLocation) {
+    pending = location
+    NotificationCenter.default.post(name: notification, object: nil)
+  }
+
+  static func take() -> SettingsLocation? {
+    defer { pending = nil }
+    return pending
+  }
+}
+
 /// Where the Settings window is: a sidebar pane and what was pushed inside it.
 struct SettingsLocation: Hashable {
   var category: SettingsCategory
