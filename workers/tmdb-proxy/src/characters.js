@@ -29,6 +29,7 @@ const SHIKIMORI = "https://shikimori.io";
 const TVDB_API = "https://api4.thetvdb.com/v4";
 const USER_AGENT = "Piratic/1.0 (+https://github.com/HipsterCat/kinopub-apple-client)";
 const TIMEOUT_MS = 8000;
+const JIKAN_TIMEOUT_MS = 3000;
 const HIT_TTL = 14 * 86400 * 1000;
 const MISS_TTL = 3 * 86400 * 1000;
 const LIMIT = 40;
@@ -122,10 +123,10 @@ async function cached({ env, ctx, fresh }, key, load) {
   return value;
 }
 
-async function getJSON(url, headers = {}) {
+async function getJSON(url, headers = {}, timeout = TIMEOUT_MS) {
   const response = await fetch(url, {
     headers: { Accept: "application/json", "User-Agent": USER_AGENT, ...headers },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeout),
   });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -136,7 +137,8 @@ async function getJSON(url, headers = {}) {
 
 async function malCharacters(mal) {
   const [jikan, roles] = await Promise.all([
-    getJSON(`${JIKAN}/anime/${mal}/characters`).catch(() => null),
+    // Jikan often does not answer Cloudflare at all (2026-11-29): a short wait, then Shikimori.
+    getJSON(`${JIKAN}/anime/${mal}/characters`, {}, JIKAN_TIMEOUT_MS).catch(() => null),
     getJSON(`${SHIKIMORI}/api/animes/${mal}/roles`).catch(() => null),
   ]);
   const fromMAL = fromJikan(jikan?.data, roles);
@@ -175,7 +177,7 @@ export function fromShikimori(roles, details = []) {
         name: nonEmpty(person.name),
         name_ru: nonEmpty(person.russian) || undefined,
         image: shikimoriImage(person.image),
-        lang: "ja",
+        // `seyu` mixes every dub and names no language; its first is the original voice.
         mal: Number(person.id) || undefined,
       }));
     return clean({
