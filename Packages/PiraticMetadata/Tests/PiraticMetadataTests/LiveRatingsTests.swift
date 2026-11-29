@@ -62,4 +62,26 @@ final class LiveRatingsTests: XCTestCase {
     XCTAssertEqual(rating.votes, 712_345)
     XCTAssertEqual(meta.myAnimeListStats?.numListUsers, 1_300_000)
   }
+
+  func testCriticsLiveMapsSitesToExternalRatings() throws {
+    let json = #"{"imdb":"tt0111161","rotten_tomatoes":{"url":"https://www.rottentomatoes.com/m/shawshank_redemption","critics":{"score":89,"votes":147,"average":8.4,"certified":true},"audience":{"score":98,"votes":250000,"average":4.7,"verified":false}},"metacritic":{"url":"https://www.metacritic.com/movie/the-shawshank-redemption/","score":82,"votes":22},"letterboxd":{"url":"https://letterboxd.com/film/the-shawshank-redemption/","value":4.6,"votes":3280647,"reviews":370726},"sources":["rottentomatoes","metacritic","letterboxd"]}"#
+    let dto = try JSONDecoder().decode(CriticsLiveDTO.self, from: Data(json.utf8))
+    let ratings = CriticsLiveRatingsSource.ratings(dto)
+    let rt = try XCTUnwrap(ratings.first { $0.kind == .rottenTomatoes })
+    XCTAssertEqual(rt.value, 89)
+    XCTAssertEqual(rt.votes, 147)
+    XCTAssertEqual(rt.state, "certified")
+    XCTAssertEqual(ratings.first { $0.kind == .rottenTomatoesAudience }?.state, "upright")
+    XCTAssertEqual(ratings.first { $0.kind == .metacritic }?.value, 82)
+    XCTAssertEqual(ratings.first { $0.kind == .letterboxd }?.votes, 3_280_647)
+  }
+
+  func testLiveCriticsWinOverTraktsRelay() {
+    var live = TitleMetadata()
+    live.externalRatings = [ExternalRating(kind: .rottenTomatoes, value: 95, votes: 242)]
+    var trakt = TitleMetadata()
+    trakt.externalRatings = [ExternalRating(kind: .rottenTomatoes, value: 90)]
+    live.merge(trakt)
+    XCTAssertEqual(live.externalRatings.first { $0.kind == .rottenTomatoes }?.value, 95)
+  }
 }

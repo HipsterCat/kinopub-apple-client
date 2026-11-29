@@ -7,6 +7,7 @@
 
 import { handleAdmin } from "./admin.js";
 import { handleDouban } from "./douban.js";
+import { scheduledRun } from "./kinopoisk.js";
 import { handleRatings } from "./ratings.js";
 import { handleSeasons } from "./seasons.js";
 import { handleSkipDBContribute } from "./skipdb.js";
@@ -19,6 +20,15 @@ const TMDB_IMAGE = "https://image.tmdb.org";
 const TMDB_FILES = "https://files.tmdb.org";
 
 export default {
+  // wrangler.toml [triggers]: Kinopoisk details into D1, a few titles a run.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(scheduledRun(env, event.scheduledTime).then((report) => {
+      console.log(JSON.stringify({ kinopoisk_run: report }));
+    }).catch((error) => {
+      console.log(JSON.stringify({ kinopoisk_run: "failed", message: error?.message || String(error) }));
+    }));
+  },
+
   async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders() });
