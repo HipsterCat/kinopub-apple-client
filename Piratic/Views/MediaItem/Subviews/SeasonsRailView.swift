@@ -9,7 +9,7 @@ import PiraticUI
 import KinoPubBackend
 import PiraticMetadata
 import PiraticMedia
-#if os(tvOS)
+#if canImport(UIKit)
 import UIKit
 #endif
 
@@ -1025,6 +1025,17 @@ struct SeasonsRailView: View {
       name: name.nilIfEmpty,
       dateLabel: Self.dateLabel(episode: episode, schedule: schedule,
                                 isSeasonFinale: schedule?.isSeasonFinale == true),
+      fullDate: schedule?.airDate.map { date in
+        let full = Self.absoluteAirDate(date, fullMonth: true, withTime: schedule?.hasAirTime == true)
+        return schedule?.isSeasonFinale == true ? "\(full) · \("MediaItem_SeasonFinale".localized)" : full
+      },
+      fullRuntime: durationSeconds.flatMap { seconds in
+        let runtime = RuntimeText(seconds: seconds)
+        guard !episode.isWatched, let fraction = episode.watchProgress.resumeFraction else {
+          return runtime.formatted(.medium)
+        }
+        return RemainingText(progress: fraction, durationSeconds: seconds).formatted(.medium)
+      },
       timeChip: LandscapeTimeBadge(durationSeconds: durationSeconds,
                                    progress: episode.isWatched ? nil : episode.watchProgress.resumeFraction,
                                    isWatched: episode.isWatched)?.kind
@@ -2181,11 +2192,14 @@ struct SeasonsRailView: View {
                               now: Date = Date(),
                               locale: Locale = .current,
                               calendar: Calendar = .current,
+                              fullMonth: Bool = false,
                               withTime: Bool = false) -> String {
     let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
+    // `fullMonth`: the date written out, year included — where a line has the room for it
+    // (the episode Info bar on iPad, Mac and TV, Sasha 2026-11-29).
     var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
-      .day().month(.abbreviated)
-    if !sameYear { style = style.year() }
+      .day().month(fullMonth ? .wide : .abbreviated)
+    if fullMonth || !sameYear { style = style.year() }
     if withTime { style = style.hour().minute() }
     return date.formattedForDisplay(style)
   }
@@ -2425,6 +2439,10 @@ struct EpisodeInfoContent: Equatable {
   var name: String?
   /// The rail card's own caption: «4 окт.», «вчера», «4 окт. · Финал сезона».
   var dateLabel: String?
+  /// The same date written out, with the time when there is one: «16 ноября 2026 г., 19:30».
+  var fullDate: String?
+  /// The runtime in words, or the time left while under way: «7 мин», «Ещё 12 мин».
+  var fullRuntime: String?
   /// The rail card's time chip: the runtime, ✓ and the runtime once watched, the time
   /// left while under way.
   var timeChip: LandscapeTimeBadge.Kind?
@@ -2463,25 +2481,48 @@ struct EpisodeInfoContent: Equatable {
     return MediaScores(tmdb: tmdbScore, tmdbVotes: tmdbVotes, extras: extras)
   }
 
-  /// «4 окт. · ✓ 24м» — the rail card's caption and its time chip, in that order.
+  /// The runtime first, then the date (Sasha, 2026-11-29): on iPhone the rail card's own
+  /// time chip and caption, «✓ 24м · 4 окт.»; on iPad, Mac and TV, with the room, both
+  /// written out, «✓ 24 мин · 4 октября 2026 г., 19:30».
   @MainActor var subtitle: Text? {
-    let chip: Text? = timeChip.map { kind in
-      switch kind {
-      case .watched(let total):
-        let mark = Image(systemName: "checkmark")
-        return total.isEmpty ? Text(mark) : Text("\(mark) \(total)")
-      case .inProgress(let remaining):
-        return Text(verbatim: remaining)
-      case .unwatched(let total):
-        return Text(verbatim: total)
+    let isWatched: Bool
+    if case .watched = timeChip { isWatched = true } else { isWatched = false }
+    let runtime: String?
+    let date: String?
+    if Self.writesSubtitleOut {
+      runtime = fullRuntime
+      date = fullDate ?? dateLabel
+    } else {
+      switch timeChip {
+      case .watched(let total)?: runtime = total.isEmpty ? nil : total
+      case .inProgress(let remaining)?: runtime = remaining
+      case .unwatched(let total)?: runtime = total
+      case nil: runtime = nil
       }
+      date = dateLabel
     }
-    switch (dateLabel, chip) {
-    case let (date?, chip?): return Text("\(date) · \(chip)")
-    case let (date?, nil): return Text(verbatim: date)
-    case let (nil, chip?): return chip
+    let mark = Image(systemName: "checkmark")
+    let time: Text? = switch (isWatched, runtime) {
+    case (true, let runtime?): Text("\(mark) \(runtime)")
+    case (true, nil): Text(mark)
+    case (false, let runtime?): Text(verbatim: runtime)
+    case (false, nil): nil
+    }
+    switch (time, date) {
+    case let (time?, date?): return Text("\(time) · \(date)")
+    case let (time?, nil): return time
+    case let (nil, date?): return Text(verbatim: date)
     default: return nil
     }
+  }
+
+  /// iPad, Mac and TV have the bar's width for the words; an iPhone has the chip's.
+  @MainActor static var writesSubtitleOut: Bool {
+#if os(iOS)
+    UIDevice.current.userInterfaceIdiom != .phone
+#else
+    true
+#endif
   }
 }
 
@@ -2694,16 +2735,50 @@ private struct EpisodeFramesRow: View {
     ScrollView(.horizontal, showsIndicators: false) {
       HStack(spacing: Self.spacing) {
         ForEach(stills, id: \.self) { url in
-          frame(url)
+          Button { opened = OpenedFrame(url: url) } label: { frame(url) }
+            .buttonStyle(.plain)
             .containerRelativeFrame(.horizontal, count: Self.visibleFrames, span: Self.frameSpan,
                                     spacing: Self.spacing)
         }
       }
     }
     .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-    .accessibilityHidden(true)
+    // The title page's Photos open a still the same way (`MediaItemPhotosSection`).
+    .sheet(item: $opened) { frame in
+      CachedRemoteImage(
+        url: frame.fullSize,
+        contentMode: .fit,
+        placeholder: { ProgressView() },
+        failure: {
+          Image(systemName: "photo.badge.exclamationmark")
+            .font(.largeTitle)
+            .foregroundStyle(.secondary)
+        }
+      )
+#if os(macOS)
+      .frame(minWidth: InfoPopupMetrics.maxWidth, minHeight: InfoPopupMetrics.maxWidth * 9 / 16)
+      .overlay(alignment: .topLeading) {
+        Button("Close") { opened = nil }
+          .keyboardShortcut(.cancelAction)
+          .hidden()
+      }
+#endif
+    }
 #endif
   }
+
+#if !os(tvOS)
+  @State private var opened: OpenedFrame?
+
+  private struct OpenedFrame: Identifiable {
+    let url: URL
+    var id: URL { url }
+    /// TMDB's frame at its own size: the row asks for w780.
+    var fullSize: URL {
+      URL(string: url.absoluteString.replacingOccurrences(of: "/w780/", with: "/original/")) ?? url
+    }
+  }
+#endif
 
   private func frame(_ url: URL) -> some View {
     Color.Piratic.placeholder
