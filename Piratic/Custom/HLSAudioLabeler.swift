@@ -342,10 +342,16 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
   private let remote: URL
   private let tracks: [AudioTrackInfo]
   private let session: URLSession
+  private let userAgent: String?
+  /// Replaces the audio relabel for a master that is not kino.pub's (YouTube's codec filter).
+  private let transform: (@Sendable (String, URL) -> String)?
 
-  init(remote: URL, tracks: [AudioTrackInfo]) {
+  init(remote: URL, tracks: [AudioTrackInfo], userAgent: String? = nil,
+       transform: (@Sendable (String, URL) -> String)? = nil) {
     self.remote = remote
     self.tracks = tracks
+    self.userAgent = userAgent
+    self.transform = transform
     let configuration = URLSessionConfiguration.ephemeral
     configuration.timeoutIntervalForRequest = 15
     // An overall cap too: a CDN that answers and then trickles never trips the
@@ -374,7 +380,9 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
     // in the diagnostics log — the prepare watchdog fires with no trace of where it stopped.
     Logger.app.debug("HLS master fetch started: \(self.remote.lastPathComponent)")
     do {
-      let (data, response) = try await session.data(from: remote)
+      var fetch = URLRequest(url: remote)
+      if let userAgent { fetch.setValue(userAgent, forHTTPHeaderField: "User-Agent") }
+      let (data, response) = try await session.data(for: fetch)
       if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
         throw URLError(.badServerResponse)
       }
@@ -409,6 +417,7 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
     // what keeps the system Audio picker from listing every track three times.
     guard let text = String(data: data, encoding: .utf8),
           text.contains("#EXTM3U") else { return data }
+    if let transform { return Data(transform(text, remote).utf8) }
     return Data(HLSAudioLabeler.rewrite(text, baseURL: remote, tracks: tracks).utf8)
   }
 }

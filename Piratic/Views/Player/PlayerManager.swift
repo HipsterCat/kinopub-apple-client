@@ -509,6 +509,9 @@ class PlayerManager: ObservableObject {
   /// `HLSMasterResourceLoader` so the Audio picker gets our dub names. Off — and always
   /// for trailers and downloaded files — the player gets the URL as it is.
   private func playbackAsset(for source: URL) -> AVURLAsset {
+    if let video = playItem as? ExternalVideo {
+      return externalVideoAsset(video, source: source)
+    }
     guard FeatureFlags.rewritesStreamTrackMenus,
           !bypassesMasterRewrite,
           watchMode == .media,
@@ -522,6 +525,25 @@ class PlayerManager: ObservableObject {
     let loader = HLSMasterResourceLoader(remote: source, tracks: playItem.audioTracks)
     masterLoader = loader
     let asset = AVURLAsset(url: masked)
+    asset.resourceLoader.setDelegate(loader, queue: Self.loaderQueue)
+    return asset
+  }
+
+  /// A YouTube master goes through the loader for its codec filter (H.264 up to 1080p,
+  /// audio renditions kept — `YouTubeHLSMaster`), with the User-Agent of the client it was
+  /// issued to on every request. After a failure through the loader, the plain URL.
+  private func externalVideoAsset(_ video: ExternalVideo, source: URL) -> AVURLAsset {
+    var options: [String: Any] = [:]
+    if let userAgent = video.userAgent { options[AVURLAssetHTTPUserAgentKey] = userAgent }
+    guard !bypassesMasterRewrite, let masked = HLSMasterResourceLoader.maskedURL(for: source) else {
+      return AVURLAsset(url: source, options: options)
+    }
+    let loader = HLSMasterResourceLoader(remote: source, tracks: [], userAgent: video.userAgent) { text, base in
+      let filtered = YouTubeHLSMaster.filtered(text, baseURL: base)
+      return YouTubeHLSMaster.hasVariants(filtered) ? filtered : text
+    }
+    masterLoader = loader
+    let asset = AVURLAsset(url: masked, options: options)
     asset.resourceLoader.setDelegate(loader, queue: Self.loaderQueue)
     return asset
   }
@@ -1333,6 +1355,9 @@ class PlayerManager: ObservableObject {
   /// protocol doesn't carry a display name, so we recover it from the concrete type —
   /// the only place the name actually lives.
   var displayTitle: String? {
+    if let video = playItem as? ExternalVideo {
+      return video.displayTitle.isEmpty ? nil : video.displayTitle
+    }
     if let variant = playItem as? PlaybackVariant {
       // Concert / multi-video parts: show line + part title (KP-35). Empty here was the
       // blank macOS window title when Play handed the player a `PlaybackVariant`.

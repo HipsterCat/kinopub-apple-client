@@ -3108,8 +3108,19 @@ struct TrailersRailView: View {
   @Environment(\.openURL) private var openURL
 #if os(tvOS)
   @Environment(\.mediaNavigation) private var mediaNavigation
+#else
+  @Environment(NavigationState.self) private var navigationState
+#endif
+#if os(macOS)
+  @Environment(\.openWindow) private var openWindow
 #endif
   @State private var railWidth: CGFloat = SeasonsRailView.referenceWidth
+  /// The YouTube video whose stream is being resolved: its card shows the spinner in a
+  /// glass Play (`FeatureFlags.youTubeInAppPlayerEnabled`).
+  @State private var resolvingKey: String?
+  @State private var resolveTask: Task<Void, Never>?
+  /// How long a press waits for the stream before it hands the video to YouTube instead.
+  private static let resolveDeadline: Duration = .seconds(10)
   /// A YouTube video the system had nothing to open with (no YouTube app on the Apple TV):
   /// a system alert, not a toast — a toast was unreadable, gone too fast and offered
   /// nothing to press (Sasha, 2026-11-05).
@@ -3209,6 +3220,55 @@ struct TrailersRailView: View {
   /// Not `openURL(_:completion:)`: on a Mac LaunchServices calls that completion on its own
   /// queue, and the closure, formed on the main actor, trapped there
   /// (`_dispatch_assert_queue_fail`, Sasha 2026-11-04). UIKit's completion runs on main.
+  /// A YouTube card's press. With `youTubeInAppPlayer` on: resolve the stream on the
+  /// device and open it in our player; the card spins meanwhile. A failure, or no answer
+  /// within `resolveDeadline`, opens YouTube as before. A second press on the spinning
+  /// card does nothing; a press on another card takes over.
+  private func press(_ video: TrailerRef) {
+    guard FeatureFlags.youTubeInAppPlayerEnabled, video.isYouTube else { return open(video) }
+    guard resolvingKey != video.key else { return }
+    resolveTask?.cancel()
+    resolvingKey = video.key
+    resolveTask = Task { @MainActor in
+      defer { if resolvingKey == video.key { resolvingKey = nil } }
+      let stream = await Self.resolve(video.key, within: Self.resolveDeadline)
+      guard !Task.isCancelled else { return }
+      guard let stream else { return open(video) }
+      play(ExternalVideo(titleID: item.id, titleName: item.localizedTitle,
+                         name: video.name, streamURL: stream.masterURL,
+                         userAgent: stream.userAgent, sourceKey: video.key))
+    }
+  }
+
+  /// The stream, or nil when it failed or took longer than `deadline`.
+  nonisolated private static func resolve(_ key: String, within deadline: Duration) async -> YouTubeStream? {
+    await withTaskGroup(of: YouTubeStream?.self) { group in
+      group.addTask { try? await YouTubeStreamResolver.shared.stream(for: key) }
+      group.addTask {
+        try? await Task.sleep(for: deadline)
+        return nil
+      }
+      let first = await group.next() ?? nil
+      group.cancelAll()
+      return first
+    }
+  }
+
+  private func play(_ video: ExternalVideo) {
+#if os(tvOS)
+    mediaNavigation?(linkProvider.trailerPlayer(for: video))
+#elseif os(macOS)
+    PlaybackWindowState.shared.show(item: video, mode: .trailer, from: navigationState)
+    openWindow(id: PlaybackWindowState.windowID)
+#else
+    navigationState.push(Route.trailerPlayer(video, token: UUID()))
+#endif
+  }
+
+  private func glyph(for video: TrailerRef) -> LandscapePlayGlyph {
+    resolvingKey == video.key ? .loading : .youtube
+  }
+
   private func open(_ video: TrailerRef) {
 #if os(tvOS)
     guard let url = video.appURL else { return }
@@ -3231,10 +3291,10 @@ struct TrailersRailView: View {
           // Same centre Play-on-focus as Continue Watching / versions (not YouTube).
           TVUIKitMediaItem(id: index, imageURL: imageURL(for: entry), caption: caption(for: entry),
                            status: .ready, focusGlyph: .play)
-        case .external:
+        case .external(let video):
           // No second line: the rail is one caption line tall, as every still rail.
           TVUIKitMediaItem(id: index, imageURL: imageURL(for: entry),
-                           caption: caption(for: entry), status: .ready, focusGlyph: .youtube)
+                           caption: caption(for: entry), status: .ready, focusGlyph: glyph(for: video))
         }
       },
       contentInset: metrics.inset,
@@ -3243,7 +3303,7 @@ struct TrailersRailView: View {
         guard entries.indices.contains(index) else { return }
         switch entries[index] {
         case .kinopub: mediaNavigation?(linkProvider.trailerPlayer(for: item))
-        case .external(let video): open(video)
+        case .external(let video): press(video)
         }
       }
     )
@@ -3269,8 +3329,8 @@ struct TrailersRailView: View {
               }
             case .external(let video):
               // No `.help` with the link: a URL tooltip over the still read as debris.
-              Button { open(video) } label: {
-                MediaCardView(card: card, caption: .always, playGlyph: .youtube)
+              Button { press(video) } label: {
+                MediaCardView(card: card, caption: .always, playGlyph: glyph(for: video))
               }
             }
           }

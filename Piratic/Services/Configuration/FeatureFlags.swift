@@ -126,6 +126,13 @@ enum FeatureFlags {
   /// button still plays the real thing through the system player.
   static var heroAmbientTrailerEnabled: Bool { FeatureFlag.heroAmbientTrailer.isEnabled }
 
+  /// A YouTube card on the title page plays in our own player: the stream is resolved on
+  /// the device (`YouTubeStreamResolver`, InnerTube visionOS client → HLS) while the card
+  /// shows a spinner in a glass Play. Off — or when the resolve fails (YouTube blocked,
+  /// client retired) — the card opens YouTube as before. No network to YouTube while off.
+  /// docs/engineering/youtube-playback.md.
+  static var youTubeInAppPlayerEnabled: Bool { FeatureFlag.youTubeInAppPlayer.isEnabled }
+
   /// The artwork behind a detail page: the blurred-poster wash on iOS / macOS, and on
   /// tvOS the full-bleed hero still with its fold material.
   ///
@@ -247,6 +254,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
   case heroStatusInFactsLine
   case macSidebar
   case macLegacySearchChrome
+  case youTubeInAppPlayer
 #if DEBUG
   case fakeSeasonsOnMovies
 #endif
@@ -279,6 +287,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .heroStatusInFactsLine: false
     case .macSidebar: true
     case .macLegacySearchChrome: false
+    case .youTubeInAppPlayer: false
 #if DEBUG
     case .fakeSeasonsOnMovies: false
 #endif
@@ -311,6 +320,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .heroStatusInFactsLine: "Status badge inside the facts line"
     case .macSidebar: "Sidebar navigation (Mac)"
     case .macLegacySearchChrome: "Toolbar search field and icon filters (Mac)"
+    case .youTubeInAppPlayer: "YouTube trailers in our player"
 #if DEBUG
     case .fakeSeasonsOnMovies: "Fake seasons on movies"
 #endif
@@ -343,6 +353,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .heroStatusInFactsLine: "Title page: «Новый сезон», «Новинка» first in the year / genres line. Off: on its own line above it."
     case .macSidebar: "The Apple TV app's sidebar: Search, Home, the catalog, the Library and every bookmark folder. Off is the tab bar."
     case .macLegacySearchChrome: "The search field in the toolbar on the Search page, and sort / type / genre / country / years as a row of icon menus. Off: the field at the top of the sidebar, one Filters menu and Sort on its own."
+    case .youTubeInAppPlayer: "A YouTube card resolves the video's HLS on the device and opens it in the system player, a spinner in a glass Play meanwhile. Off, or when that fails: the YouTube app or site."
 #if DEBUG
     case .fakeSeasonsOnMovies: "A fake, unplayable season rail on movies. Layout probe."
 #endif
