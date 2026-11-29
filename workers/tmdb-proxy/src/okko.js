@@ -27,7 +27,8 @@ export async function handleOkkoProbe(url, env) {
                   headers: Object.fromEntries([...response.headers].filter(([k]) => !/cookie/i.test(k))) };
     if (grep) {
       const re = new RegExp(grep, "g");
-      out.hits = [...text.matchAll(re)].slice(0, 40).map((m) => text.slice(Math.max(0, m.index - 160), m.index + 240));
+      const ctx = Math.min(Number(url.searchParams.get("ctx")) || 200, 3000);
+      out.hits = [...text.matchAll(re)].slice(0, 40).map((m) => text.slice(Math.max(0, m.index - ctx), m.index + ctx));
     } else {
       out.body = text.slice(from, from + 6000);
       out.scripts = [...text.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => m[1]).slice(0, 40);
