@@ -373,7 +373,8 @@ public actor MetadataService {
     // Parts are merged in the configured source order, never in arrival order: the
     // overlay gap-fills, so "whoever answered first" would otherwise decide its fields.
     var parts: [Int: TitleMetadata] = [:]
-    await withTaskGroup(of: (Int, TitleMetadata?).self) { group in
+    var sourceMilliseconds: [Int: Int] = [:]
+    await withTaskGroup(of: (Int, TitleMetadata?, Int).self) { group in
       for (index, source) in configured.enumerated() {
         group.addTask {
           let began = ContinuousClock.now
@@ -386,19 +387,26 @@ public actor MetadataService {
           } else if ms >= 5000 {
             Logger.metadata.info("Metadata source \(source.id.rawValue) slow: \(ms) ms")
           }
-          return (index, part)
+          return (index, part, ms)
         }
       }
-      for await (index, part) in group {
+      for await (index, part, ms) in group {
         if let part { parts[index] = part }
+        sourceMilliseconds[index] = ms
       }
     }
+    let mergeStarted = ContinuousClock.now
     for index in parts.keys.sorted() {
       guard let part = parts[index] else { continue }
       result.merge(part)
       result.parts[configured[index].id] = part
     }
     if let show = result.tvmaze { TVmazeOverlay.apply(show, to: &result) }
+    // Where a slow page's time went: each source's own wait, then the merge (CPU).
+    let bySource = sourceMilliseconds.keys.sorted()
+      .map { "\(configured[$0].id.rawValue)=\(sourceMilliseconds[$0] ?? -1)" }
+      .joined(separator: " ")
+    Logger.metadata.info("metadata timing \(bySource) merge=\(MetadataTiming.milliseconds(since: mergeStarted))")
     return result
   }
 
