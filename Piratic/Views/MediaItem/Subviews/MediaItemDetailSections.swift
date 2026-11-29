@@ -187,7 +187,7 @@ enum RatingSources {
     var drawsFaint: Bool {
       if value == nil { return true }
       switch logo {
-      case .tmdb, .kinopub, .trakt, .letterboxd, .myAnimeList, .douban, .myShows, .aniList:
+      case .tmdb, .kinopub, .trakt, .letterboxd, .myAnimeList, .douban, .myShows, .aniList, .shikimori:
         return (votes ?? 0) <= MediaScoreItem.faintVoteCeiling
       default:
         return false
@@ -259,7 +259,7 @@ enum RatingSources {
   /// so these never stand as placeholders.
   private static func relayed(_ ratings: [ExternalRating]) -> [Score] {
     let order: [ExternalRating.Kind] = [.trakt, .douban, .metacritic, .rottenTomatoes, .rottenTomatoesAudience,
-                                        .letterboxd, .myAnimeList, .aniList, .myShows, .kinopoiskCritics, .kinopoiskCriticsRussia,
+                                        .letterboxd, .myAnimeList, .aniList, .shikimori, .myShows, .kinopoiskCritics, .kinopoiskCriticsRussia,
                                         .rogerEbert]
     let sorted = ratings.sorted {
       (order.firstIndex(of: $0.kind) ?? order.count) < (order.firstIndex(of: $1.kind) ?? order.count)
@@ -295,6 +295,8 @@ enum RatingSources {
         logo = .myAnimeList; name = "MyAnimeList"
       case .aniList:
         logo = .aniList; name = "AniList"
+      case .shikimori:
+        logo = .shikimori; name = "Shikimori"
       case .douban:
         logo = .douban; name = "Douban"
       case .myShows:
@@ -422,7 +424,7 @@ extension RatingSources {
   /// What the number is out of, when it is not a percentage.
   static func scale(of logo: MediaScoreLogo.Source) -> String? {
     switch logo {
-    case .imdb, .kinopoisk, .myAnimeList, .douban, .kinopoiskCritics: return "/ 10"
+    case .imdb, .kinopoisk, .myAnimeList, .douban, .kinopoiskCritics, .shikimori: return "/ 10"
     case .letterboxd, .myShows: return "/ 5"
     case .rogerEbert: return "/ 4"
     case .metacritic, .metacriticFavorable, .metacriticUnfavorable: return "/ 100"

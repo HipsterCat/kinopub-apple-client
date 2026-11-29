@@ -358,6 +358,8 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
     case rogerEbert
     /// AniList's average score, 0…100 %, with its voters. Anime only, through our worker.
     case aniList
+    /// Shikimori's users' own score, 0…10, with votes. Anime only, through our worker.
+    case shikimori
   }
 
   public var id: Kind { kind }
@@ -384,7 +386,7 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
     case .rottenTomatoes, .rottenTomatoesAudience, .metacritic, .kinopoiskCriticsRussia, .aniList: value / 10
     case .letterboxd, .myShows: value * 2
     case .rogerEbert: value * 2.5
-    case .trakt, .myAnimeList, .douban, .kinopoiskCritics: value
+    case .trakt, .myAnimeList, .douban, .kinopoiskCritics, .shikimori: value
     }
   }
 
@@ -501,7 +503,7 @@ public struct CommonSenseMedia: Sendable, Hashable {
 public struct ExternalLink: Sendable, Hashable, Identifiable {
   public enum Site: String, Sendable, Hashable, CaseIterable {
     case wikipedia, kinopoisk, douban, letterboxd, metacritic, rottenTomatoes, trakt, tvdb
-    case myAnimeList, aniDB, aniList, kitsu, myShows, plex, wikidata
+    case myAnimeList, aniDB, aniList, kitsu, myShows, plex, wikidata, shikimori, aniLibria
 
     /// As the site writes its own name.
     public var name: String {
@@ -521,6 +523,8 @@ public struct ExternalLink: Sendable, Hashable, Identifiable {
       case .myShows: "MyShows"
       case .plex: "Plex"
       case .wikidata: "Wikidata"
+      case .shikimori: "Shikimori"
+      case .aniLibria: "AniLibria"
       }
     }
   }
@@ -849,6 +853,8 @@ public struct TitleMetadata: Sendable {
   public var boxOfficeWorldwideUSD: Int?
   public var awardCounts: AwardCounts?
   public var myShowsStats: MyShowsStats?
+  /// The anime's release on AniLibria (Russian dub, free), when the worker found it by MAL id.
+  public var aniLibriaRelease: AniLibriaRelease?
   /// MyShows' own id for the title (`myshows.me/view/{id}` for a series, `/movie/{id}`
   /// for a film): episode scores and comments, film comments are asked by it.
   public var myShowsID: Int?
@@ -967,6 +973,7 @@ public struct TitleMetadata: Sendable {
     if boxOfficeWorldwideUSD == nil { boxOfficeWorldwideUSD = other.boxOfficeWorldwideUSD }
     if awardCounts == nil { awardCounts = other.awardCounts }
     if myShowsStats == nil { myShowsStats = other.myShowsStats }
+    if aniLibriaRelease == nil { aniLibriaRelease = other.aniLibriaRelease }
     if myShowsID == nil, let id = other.myShowsID {
       myShowsID = id
       myShowsIsMovie = other.myShowsIsMovie
@@ -1206,5 +1213,22 @@ public struct TitleMetadata: Sendable {
     name.folding(options: .diacriticInsensitive, locale: .current)
       .lowercased()
       .trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+}
+
+/// AniLibria's release of an anime: its page, and how far the dub has got.
+public struct AniLibriaRelease: Sendable, Hashable {
+  public let id: Int
+  public let alias: String
+  public let url: URL
+  public let episodes: Int?
+  public let isOngoing: Bool
+
+  public init(id: Int, alias: String, url: URL, episodes: Int?, isOngoing: Bool) {
+    self.id = id
+    self.alias = alias
+    self.url = url
+    self.episodes = episodes
+    self.isOngoing = isOngoing
   }
 }

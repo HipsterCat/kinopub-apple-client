@@ -132,15 +132,21 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
   /// titles and the year. Nil for a title that is neither anime nor has a MAL id.
   static func workerURL(base: URL, identity: MediaIdentity) -> URL? {
     var items: [URLQueryItem] = []
-    if let mal = identity.mal, mal > 0 {
-      items.append(URLQueryItem(name: "mal", value: String(mal)))
-    } else if identity.isAnime {
-      let original = identity.originalTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-      let russian = identity.title.trimmingCharacters(in: .whitespacesAndNewlines)
-      guard original.count >= 2 || russian.count >= 2 else { return nil }
+    let original = identity.originalTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+    let russian = identity.title.trimmingCharacters(in: .whitespacesAndNewlines)
+    // The titles go along with a known id too: AniLibria is searched by name and matched
+    // on the MAL id.
+    func titles() {
       if !original.isEmpty { items.append(URLQueryItem(name: "title", value: original)) }
       if !russian.isEmpty, russian != original { items.append(URLQueryItem(name: "title_ru", value: russian)) }
       if identity.year > 0 { items.append(URLQueryItem(name: "year", value: String(identity.year))) }
+    }
+    if let mal = identity.mal, mal > 0 {
+      items.append(URLQueryItem(name: "mal", value: String(mal)))
+      titles()
+    } else if identity.isAnime {
+      guard original.count >= 2 || russian.count >= 2 else { return nil }
+      titles()
     } else {
       return nil
     }
@@ -281,6 +287,21 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
         ExternalRating(kind: .myAnimeList, value: mean, votes: votes, url: page)
       ]
     }
+    // Shikimori's own users (the worker reads them off AniLibria's release), and the release.
+    if let shikimori = dto.shikimori, shikimori.id > 0 {
+      let shikimoriPage = shikimori.url.flatMap(URL.init(string:))
+        ?? URL(string: "https://shikimori.io/animes/\(shikimori.id)")
+      if let shikimoriPage { meta.externalLinks.append(ExternalLink(site: .shikimori, url: shikimoriPage)) }
+      if let score = shikimori.score, score > 0 {
+        meta.externalRatings.append(ExternalRating(
+          kind: .shikimori, value: score, votes: shikimori.votes.flatMap { $0 > 0 ? $0 : nil }, url: shikimoriPage))
+      }
+    }
+    if let release = dto.anilibria, let page = release.url.flatMap(URL.init(string:)) {
+      meta.externalLinks.append(ExternalLink(site: .aniLibria, url: page))
+      meta.aniLibriaRelease = AniLibriaRelease(id: release.id, alias: release.alias, url: page,
+                                               episodes: release.episodes, isOngoing: release.ongoing ?? false)
+    }
     // AniList's own score, which the worker reads by the MAL id (no key).
     if let aniList = dto.anilist, aniList.id > 0 {
       let aniListPage = aniList.url.flatMap(URL.init(string:))
@@ -378,9 +399,12 @@ struct MALAnimeDetailsDTO: Decodable {
   let mediaType: String?
   /// Added by our worker: AniList's numbers for the same anime.
   let anilist: AniListScoreDTO?
+  /// Added by our worker from AniLibria's release: Shikimori's own users.
+  let shikimori: ShikimoriScoreDTO?
+  let anilibria: AniLibriaReleaseDTO?
 
   enum CodingKeys: String, CodingKey {
-    case id, title, mean, rank, popularity, statistics, anilist
+    case id, title, mean, rank, popularity, statistics, anilist, shikimori, anilibria
     case numScoringUsers = "num_scoring_users"
     case alternativeTitles = "alternative_titles"
     case startDate = "start_date"
@@ -399,6 +423,23 @@ struct AniListScoreDTO: Decodable {
   let votes: Int?
   let popularity: Int?
   let favourites: Int?
+}
+
+/// `shikimori` in the worker's answer: Shikimori's users' score, 0…10.
+struct ShikimoriScoreDTO: Decodable {
+  let id: Int
+  let url: String?
+  let score: Double?
+  let votes: Int?
+}
+
+/// `anilibria` in the worker's answer.
+struct AniLibriaReleaseDTO: Decodable {
+  let id: Int
+  let alias: String
+  let url: String?
+  let episodes: Int?
+  let ongoing: Bool?
 }
 
 struct MALStatisticsDTO: Decodable {
