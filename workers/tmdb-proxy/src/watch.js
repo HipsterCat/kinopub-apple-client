@@ -305,7 +305,7 @@ async function ownOffers(env, { kinopub, kp, imdb }) {
     offers.push({ id: KINOPOISK_HD, name: "Кинопоиск", kind: "flatrate",
                   url: `https://hd.kinopoisk.ru/film/${row.kinopoisk_hd_id}` });
   }
-  if (/^[0-9a-z][0-9a-z-]{0,120}$/i.test(row.tvoe_alias || "")) {
+  if (/^[0-9a-z][0-9a-z._-]{0,120}$/i.test(row.tvoe_alias || "")) {
     offers.push({ id: "tvoe", name: "TVOE", kind: "free", url: `https://tvoe.live/p/${row.tvoe_alias}` });
   }
   return offers;
