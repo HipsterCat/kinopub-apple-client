@@ -3475,7 +3475,7 @@ struct MediaItemInfoColumns: View {
       ? String(format: "MediaItem_SeasonPremiere".localized, next.seasonNumber)
       : "MediaItem_NextEpisode".localized
 
-    var values = [InfoValue(id: "next", title: Self.longDate(date))]
+    var values = [InfoValue(id: "next", title: Self.longDate(date, withTime: next.hasAirTime))]
     let countdown = Self.relativeCountdown(to: date)
     if !countdown.isEmpty {
       values.append(InfoValue(id: "next-in", title: countdown, style: .note))
@@ -3522,8 +3522,11 @@ struct MediaItemInfoColumns: View {
     return "\(numbers.count) \(Self.unit(numbers.count, .season))" + episodesText
   }
 
-  private static func longDate(_ date: Date) -> String {
-    date.formattedForDisplay(.dateTime.day().month(.wide).year().locale(AppLanguage.lookupLocale))
+  /// With the time when the source knows the minute it airs (TVmaze), in the viewer's
+  /// time zone: «7 декабря 2026 г., 05:00».
+  private static func longDate(_ date: Date, withTime: Bool = false) -> String {
+    let style = Date.FormatStyle.dateTime.day().month(.wide).year().locale(AppLanguage.lookupLocale)
+    return date.formattedForDisplay(withTime ? style.hour().minute() : style)
   }
 
   /// "через 12 дней" / "in 12 days" — localized by the system, plural rules included.

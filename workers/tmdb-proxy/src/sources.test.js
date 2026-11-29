@@ -275,3 +275,34 @@ test("a concert gets its artist's fanart.tv logo and background by name", async 
   assert.equal(await withMusicArtwork(memoryEnv(), missed, "Nobody", { fetch: unknown, keys: { fanart: "k" }, now: 20 }), null);
   assert.equal(searches, 2);
 });
+
+test("TVmaze posters carry the show's language, backgrounds none, main first", async () => {
+  const env = memoryEnv();
+  const doc = {
+    kind: "show",
+    ids: { tmdb: { value: "tv/1399" }, imdb: { value: "tt0944947" }, tvdb: { value: "121361" } },
+    artwork: { logo: [], poster: [], backdrop: [], cover: [] },
+  };
+  const image = (id, type, main, w, h) => ({
+    id, type, main,
+    resolutions: {
+      original: { url: `https://static.tvmaze.com/uploads/images/original_untouched/0/${id}.jpg`, width: w, height: h },
+      medium: { url: `https://static.tvmaze.com/uploads/images/medium_portrait/0/${id}.jpg` },
+    },
+  });
+  const fetchImpl = routedFetch([
+    ["https://api.tvmaze.com/lookup/shows?imdb=tt0944947", { id: 82, language: "English" }],
+    ["https://api.tvmaze.com/shows/82/images", [
+      image(1, "poster", false, 680, 1000), image(2, "poster", true, 680, 1000),
+      image(3, "background", true, 1920, 1080), image(4, "banner", true, 758, 140),
+    ]],
+  ]);
+  const posters = await extraImageFiles(env, 9, doc, "poster", { fetch: fetchImpl, keys: {} });
+  assert.deepEqual(posters.files.filter((f) => f.source === "tvmaze").map((f) => [f.url.split("/").pop(), f.lang]),
+    [["2.jpg", "en"], ["1.jpg", "en"]]);
+  assert.equal(posters.sources.tvmaze.count, 2);
+  const backdrops = await extraImageFiles(env, 9, doc, "backdrop", { fetch: fetchImpl, keys: {} });
+  assert.deepEqual(backdrops.files.filter((f) => f.source === "tvmaze").map((f) => [f.width, f.lang]), [[1920, null]]);
+  const movie = await extraImageFiles(env, 7, movieDoc, "poster", { fetch: routedFetch([]), keys: {} });
+  assert.equal(movie.files.some((f) => f.source === "tvmaze"), false);
+});

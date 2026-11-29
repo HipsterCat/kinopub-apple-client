@@ -90,9 +90,19 @@ public struct ReviewPresentation: Hashable, Sendable {
     toneTitle = tone?.title(locale: locale)
     score = review.authorRating.flatMap { (1...10).contains($0) ? Double($0) / 2 : nil }
     scoreText = score.map { $0.formatted(.number.locale(locale)) }
-    source = review.isFromTrakt ? .trakt : .kinopoisk
-    sourceName = review.isFromTrakt ? "Trakt" : String(localized: "MediaItem_ReviewSourceKinopoisk", locale: locale)
-    let counts: [(Counter.Kind, Int)] = review.isFromTrakt
+    switch review.source {
+    case .trakt:
+      source = .trakt
+      sourceName = "Trakt"
+    case .myShows:
+      source = .myShows
+      sourceName = "MyShows"
+    default:
+      source = .kinopoisk
+      sourceName = String(localized: "MediaItem_ReviewSourceKinopoisk", locale: locale)
+    }
+    // Trakt's and MyShows' comments count replies and likes, Kinopoisk's reviews votes.
+    let counts: [(Counter.Kind, Int)] = review.source == .trakt || review.source == .myShows
       ? [(.replies, review.replyCount), (.likes, review.helpfulVotes)]
       : [(.unhelpful, review.unhelpfulVotes), (.helpful, review.helpfulVotes)]
     counters = counts.compactMap { kind, count in

@@ -13,6 +13,7 @@ import { handleSeasons } from "./seasons.js";
 import { handleSkipDBContribute } from "./skipdb.js";
 import { serveUpload } from "./uploads.js";
 import { handleImage, handleTitle, handleTitleV2 } from "./title.js";
+import { handleTVmaze } from "./tvmaze.js";
 import { handleTitles } from "./titles.js";
 
 const TMDB_API = "https://api.themoviedb.org";
@@ -73,6 +74,10 @@ export default {
 
     if (url.pathname.startsWith("/v1/ratings/")) {
       return handleRatings(url, env, ctx);
+    }
+
+    if (url.pathname.startsWith("/v1/tvmaze/")) {
+      return handleTVmaze(url, env, ctx);
     }
 
     if (url.pathname.startsWith("/v1/douban/")) {

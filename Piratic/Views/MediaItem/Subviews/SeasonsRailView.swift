@@ -122,7 +122,7 @@ enum KinoEpisodeGrid {
   }
 
   static func official(_ schedule: EpisodeSchedule) -> EpisodeGridMatch.OfficialEpisode {
-    EpisodeGridMatch.OfficialEpisode(
+    var official = EpisodeGridMatch.OfficialEpisode(
       source: .tmdb,
       season: schedule.seasonNumber,
       number: schedule.episodeNumber,
@@ -134,6 +134,8 @@ enum KinoEpisodeGrid {
       voteAverage: schedule.voteAverage,
       voteCount: schedule.voteCount,
       isSeasonFinale: schedule.isSeasonFinale)
+    official.hasAirTime = schedule.hasAirTime
+    return official
   }
 
   static func preferredName(_ titles: some Sequence<String>) -> String? {
@@ -142,7 +144,7 @@ enum KinoEpisodeGrid {
   }
 
   static func schedule(_ episode: EpisodeGridMatch.OfficialEpisode) -> EpisodeSchedule {
-    EpisodeSchedule(episodeNumber: episode.number,
+    var schedule = EpisodeSchedule(episodeNumber: episode.number,
                     seasonNumber: episode.season,
                     name: preferredName(episode.titles),
                     overview: episode.overview,
@@ -152,6 +154,8 @@ enum KinoEpisodeGrid {
                     voteAverage: episode.voteAverage,
                     voteCount: episode.voteCount,
                     isSeasonFinale: episode.isSeasonFinale)
+    schedule.hasAirTime = episode.hasAirTime
+    return schedule
   }
 }
 
@@ -208,6 +212,8 @@ struct SeasonsRailView: View {
   var onDownloadSeason: ((Season) -> Void)? = nil
   /// Every TMDB poster of a season (its number on TMDB), for «Изменить изображение».
   var seasonPosters: ((_ seasonNumber: Int) async -> [URL])? = nil
+  /// MyShows' score and comments for an episode (TMDB / TVmaze numbering), for its Info.
+  var myShowsEpisode: ((_ season: Int, _ episode: Int) async -> MyShowsEpisodeInfo?)? = nil
   /// The series' IMDb number, for the season's page there in «Открыть в».
   var imdbID: Int? = nil
   /// Ask the model to fetch schedule for a season number (kino.pub season.number).
@@ -958,7 +964,7 @@ struct SeasonsRailView: View {
     if schedule?.isSeasonFinale == true {
       episodeLine += " · \("MediaItem_SeasonFinale".localized)"
     }
-    let air = schedule?.airDate.map { Self.absoluteAirDate($0, now: Date()) }
+    let air = schedule?.airDate.map { Self.absoluteAirDate($0, now: Date(), withTime: schedule?.hasAirTime == true) }
     let runtime: String? = {
       if let minutes = schedule?.runtime, minutes > 0 { return "\(minutes)м" }
       if episode.duration >= 60 { return RuntimeText(seconds: episode.duration).text(for: .timeBadge) }
@@ -990,6 +996,17 @@ struct SeasonsRailView: View {
     )
     episodeInfoBody = ""
     showsEpisodeInfo = true
+    // MyShows answers after the sheet is up; its block joins it when it does.
+    if let myShowsEpisode {
+      let seasonNumber = schedule?.seasonNumber ?? KinoPubMediaMapping.seasonNumber(season)
+      let episodeNumber = schedule?.episodeNumber ?? episode.number
+      let shown = episodeInfoContent
+      Task { @MainActor in
+        guard let info = await myShowsEpisode(seasonNumber, episodeNumber),
+              showsEpisodeInfo, episodeInfoContent == shown else { return }
+        episodeInfoContent?.myShows = info
+      }
+    }
   }
 
   /// Prefer the full TMDB row (overview / votes) when the rail schedule lost them.
@@ -1017,6 +1034,10 @@ struct SeasonsRailView: View {
     if merged.overview == nil || merged.overview?.isEmpty == true { merged.overview = full.overview }
     if merged.still == nil { merged.still = full.still }
     if merged.airDate == nil { merged.airDate = full.airDate }
+    if full.hasAirTime, !merged.hasAirTime, let air = full.airDate {
+      merged.airDate = air
+      merged.hasAirTime = true
+    }
     if merged.voteAverage == nil { merged.voteAverage = full.voteAverage }
     if merged.voteCount == nil { merged.voteCount = full.voteCount }
     if merged.runtime == nil { merged.runtime = full.runtime }
@@ -2116,14 +2137,19 @@ struct SeasonsRailView: View {
   }
 
   /// "12 Mar" this year, "12 Mar 2023" any other — see `airDateLabel`.
+  /// `withTime` adds the hour and minute where the source knows them (TVmaze), in the
+  /// viewer's time zone: "7 Dec, 05:00".
   static func absoluteAirDate(_ date: Date,
                               now: Date = Date(),
                               locale: Locale = .current,
-                              calendar: Calendar = .current) -> String {
+                              calendar: Calendar = .current,
+                              withTime: Bool = false) -> String {
     let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
-    let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+    var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
       .day().month(.abbreviated)
-    return date.formattedForDisplay(sameYear ? style : style.year())
+    if !sameYear { style = style.year() }
+    if withTime { style = style.hour().minute() }
+    return date.formattedForDisplay(style)
   }
 
   /// Whole local calendar days from `now` to `date`; negative in the past.
@@ -2363,6 +2389,8 @@ struct EpisodeInfoContent: Equatable {
   var audioLines: [String]
   var subtitleNames: [String]
   var qualityLines: [String]
+  /// MyShows' own score and comments for the episode, once they arrive.
+  var myShows: MyShowsEpisodeInfo? = nil
 }
 
 /// TMDB-density episode Info: still, synopsis, facts, then audio / subs / quality.
@@ -2397,6 +2425,10 @@ private struct EpisodeInfoPopupContent: View {
           .fixedSize(horizontal: false, vertical: true)
       }
 
+      if let myShows = content.myShows {
+        EpisodeMyShowsSection(info: myShows)
+      }
+
       if !content.audioLines.isEmpty {
         InfoPopupSection(Text("Audio")) {
           Text(verbatim: content.audioLines.joined(separator: "\n"))
@@ -2425,6 +2457,56 @@ private struct EpisodeInfoPopupContent: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+/// MyShows on an episode's Info (Sasha, 2026-11-29): its score over five with the votes,
+/// worded as the title page's MyShows card words them, then the most liked comments.
+private struct EpisodeMyShowsSection: View {
+  let info: MyShowsEpisodeInfo
+  /// Comments shown in the sheet; MyShows' page has the rest.
+  private static let shownComments = 3
+
+  var body: some View {
+    if let rating = info.rating {
+      InfoPopupSection(Text("MediaItem_MyShowsRatingTitle")) {
+        Text(verbatim: scoreLine(rating))
+          .font(InfoPopupMetrics.bodyFont)
+          .foregroundStyle(Color.Piratic.text)
+      }
+    }
+    if !info.comments.isEmpty {
+      InfoPopupSection(Text(verbatim: commentsTitle)) {
+        VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing * 0.75) {
+          ForEach(info.comments.prefix(Self.shownComments)) { comment in
+            VStack(alignment: .leading, spacing: 2) {
+              Text(verbatim: comment.author)
+                .font(InfoPopupMetrics.captionFont)
+                .foregroundStyle(Color.Piratic.subtitle)
+              Text(verbatim: comment.body)
+                .font(InfoPopupMetrics.bodyFont)
+                .foregroundStyle(Color.Piratic.text)
+                .lineLimit(6)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /// «4.2 / 5 · 4 721 оценка» — the score as `RatingDistributionCard` prints it.
+  private func scoreLine(_ rating: Double) -> String {
+    var parts = ["\(String(format: "%.1f", rating)) / 5"]
+    if let votes = info.votes {
+      parts.append("\(votes.formatted(.number.grouping(.automatic))) \(TraktDistributionCard.unit(votes))")
+    }
+    return parts.joined(separator: " · ")
+  }
+
+  private var commentsTitle: String {
+    let title = String(localized: "MediaItem_MyShowsComments")
+    return info.commentsCount > 0 ? "\(title) · \(info.commentsCount.formatted())" : title
   }
 }
 

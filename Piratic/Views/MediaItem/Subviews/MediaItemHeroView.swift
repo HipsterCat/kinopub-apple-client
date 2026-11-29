@@ -1659,7 +1659,16 @@ struct MediaItemHeroView: View {
     .accessibilityLabel(mediaItem.displayTitle)
     .modifier(TitleBlockHorizontalBounds(reservePosterColumn: showsCornerPoster && !centersColumn,
                                          alignment: centersColumn ? .center : .leading,
-                                         bandWidth: heroBandSize.width))
+                                         bandWidth: titleBandWidth))
+  }
+
+  /// The band's width for the title's cap; tvOS measures by its container instead.
+  private var titleBandWidth: CGFloat {
+#if os(tvOS)
+    0
+#else
+    heroBandSize.width
+#endif
   }
 
   /// The logo's box. Phone: the Home banner's phone budget, 70% × 26% of the width.
