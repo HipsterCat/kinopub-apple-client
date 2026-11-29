@@ -247,12 +247,21 @@ public enum TVPageInfoCard: Hashable {
     public let number: String
     public let title: String
     public let subtitle: String?
+    /// A square picture in the number's place — a streaming service's logo on «Где смотреть».
+    /// `artworkInitial` is drawn on a plain tile where there is no picture, or until it loads.
+    public let artwork: URL?
+    public let artworkInitial: String?
 
-    public init(id: String, number: String, title: String, subtitle: String? = nil) {
+    public var hasArtwork: Bool { artwork != nil || artworkInitial != nil }
+
+    public init(id: String, number: String, title: String, subtitle: String? = nil,
+                artwork: URL? = nil, artworkInitial: String? = nil) {
       self.id = id
       self.number = number
       self.title = title
       self.subtitle = subtitle
+      self.artwork = artwork
+      self.artworkInitial = artworkInitial
     }
   }
 

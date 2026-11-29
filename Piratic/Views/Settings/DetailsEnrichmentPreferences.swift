@@ -64,6 +64,7 @@ enum DetailsEnrichmentItem: String, CaseIterable, Identifiable, Hashable {
   case skipTimings
   case ratings
   case reviews
+  case whereToWatch
   case castAndTeam
   case characters
   case airDate
@@ -106,6 +107,7 @@ enum DetailsEnrichmentItem: String, CaseIterable, Identifiable, Hashable {
     case .skipTimings: return "Skip timings"
     case .ratings: return "Ratings"
     case .reviews: return "Reviews"
+    case .whereToWatch: return "MediaItem_WhereToWatch"
     case .castAndTeam: return "Cast & Team"
     case .characters: return "Characters"
     case .airDate: return "Air Date"
@@ -134,6 +136,7 @@ enum DetailsEnrichmentItem: String, CaseIterable, Identifiable, Hashable {
     case .skipTimings: return "forward.fill"
     case .ratings: return "star.fill"
     case .reviews: return "text.bubble.fill"
+    case .whereToWatch: return "play.tv.fill"
     case .castAndTeam: return "person.3.fill"
     case .characters: return "theatermasks.fill"
     case .airDate: return "calendar"
@@ -162,6 +165,8 @@ enum DetailsEnrichmentItem: String, CaseIterable, Identifiable, Hashable {
       return .kinopoisk
     case .skipTimings:
       return .skipDB
+    case .whereToWatch:
+      return nil
     }
   }
 
@@ -173,6 +178,8 @@ enum DetailsEnrichmentItem: String, CaseIterable, Identifiable, Hashable {
       return "Collections and categories from metadata sources."
     case .skipTimings:
       return "Intro, recap and credits markers used by Skip."
+    case .whereToWatch:
+      return "Settings_WhereToWatch_Footer"
     default:
       return "Fetched for the title page when metadata is on."
     }
@@ -186,7 +193,7 @@ enum DetailsEnrichmentItem: String, CaseIterable, Identifiable, Hashable {
   static var infoItems: [DetailsEnrichmentItem] {
     [
       .episodes, .seasons, .specials,
-      .ratings, .reviews, .castAndTeam, .characters,
+      .ratings, .reviews, .whereToWatch, .castAndTeam, .characters,
       .photos, .trivia, .lists, .videos,
       .studios, .awards, .boxOffice, .counters,
       .airDate, .releaseDate, .skipTimings,
@@ -207,5 +214,52 @@ enum DetailsEnrichmentSource {
         return false
       }
     }
+  }
+}
+
+/// «Где смотреть»: which country's services, and which of them (Sasha, 2026-11-29: «по
+/// умолчанию Россия, в настройках можно выбрать»; «сервисы с галочками … по умолчанию все
+/// выбраны»). He watches through a VPN, so any country — or all of them — is a real choice.
+enum WhereToWatchPreferences {
+  static let countryKey = "settings.whereToWatch.country"
+  /// The services the viewer unticked. Unticked, not ticked: a service that appears later is on.
+  static let hiddenProvidersKey = "settings.whereToWatch.hiddenProviders"
+  static let allCountries = "ALL"
+  static let defaultCountry = "RU"
+
+  static var isEnabled: Bool { DetailsEnrichmentPreferences.isItemEnabled(.whereToWatch) }
+
+  static var country: String {
+    get { UserDefaults.standard.string(forKey: countryKey) ?? defaultCountry }
+    set { UserDefaults.standard.set(newValue, forKey: countryKey) }
+  }
+
+  /// With «Все страны»: the country the device is set to, whose services lead.
+  static var near: String? {
+    guard country == allCountries, let code = Locale.current.region?.identifier,
+          code.count == 2 else { return nil }
+    return code.uppercased()
+  }
+
+  static var hiddenProviders: Set<String> {
+    get { Set(UserDefaults.standard.stringArray(forKey: hiddenProvidersKey) ?? []) }
+    set { UserDefaults.standard.set(newValue.sorted(), forKey: hiddenProvidersKey) }
+  }
+
+  /// «Все страны» first, Russia next, then every country by its name in the viewer's language.
+  static var countryOptions: [(code: String, name: String)] {
+    let locale = Locale.current
+    let named = Locale.Region.isoRegions
+      .map(\.identifier)
+      .filter { $0.count == 2 && $0.allSatisfy(\.isLetter) && $0 != defaultCountry }
+      .compactMap { code in locale.localizedString(forRegionCode: code).map { (code: code, name: $0) } }
+      .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    return [(allCountries, countryName(allCountries)), (defaultCountry, countryName(defaultCountry))] + named
+  }
+
+  static func countryName(_ code: String) -> String {
+    code == allCountries
+      ? "Settings_WhereToWatch_AllCountries".localized
+      : Locale.current.localizedString(forRegionCode: code) ?? code
   }
 }

@@ -177,6 +177,9 @@ class MediaItemModel: ObservableObject {
   /// What the player will offer to skip on this title (`SkipSegmentsPreview`); nil while
   /// it is being asked or when no skip-times source is on.
   @Published var skipPreview: SkipSegmentsPreview?
+  /// «Где смотреть» in the country Settings names, without the services the viewer unticked.
+  /// Nil while asked, when it is off, or when the worker could not be reached.
+  @Published var watchOffers: [WatchOffer]?
 
   /// Season number → episode schedules from TMDB. Loaded on demand per season.
   @Published public var seasonSchedules: [Int: [EpisodeSchedule]] = [:]
@@ -920,6 +923,7 @@ class MediaItemModel: ObservableObject {
     guard generation == metadataLoadGeneration else { return }
     externalMetadata = meta
     Task { [weak self] in await self?.checkTitlePageVideos(meta, generation: generation) }
+    Task { [weak self] in await self?.loadWatchOffers(meta, generation: generation) }
     externalMetadataLoaded = true
     var times = metadataPathMilliseconds
     times[usesTitleCard] = MetadataTiming.milliseconds(since: started)
@@ -939,6 +943,23 @@ class MediaItemModel: ObservableObject {
     let preview = await SkipSegmentsPreview.load(for: item, service: metadataService)
     guard generation == metadataLoadGeneration else { return }
     skipPreview = preview
+  }
+
+  private func loadWatchOffers(_ meta: TitleMetadata, generation: Int) async {
+    guard WhereToWatchPreferences.isEnabled, let client = metadataService.whereToWatch,
+          let identity else { return }
+    let tmdb = meta.tmdbId.map { "\(identity.isSeries ? "tv" : "movie")/\($0)" } ?? identity.linkedTMDB
+    let query = WatchQuery(tmdb: tmdb,
+                           imdb: identity.imdb ?? meta.linkedIMDb,
+                           kinopoisk: identity.kinopoisk,
+                           kinopub: mediaItemId,
+                           title: identity.originalTitle.isEmpty ? identity.title : identity.originalTitle,
+                           year: identity.year,
+                           country: WhereToWatchPreferences.country,
+                           near: WhereToWatchPreferences.near)
+    guard let offers = await client.offers(query) else { return }
+    guard generation == metadataLoadGeneration else { return }
+    watchOffers = offers.excluding(WhereToWatchPreferences.hiddenProviders)
   }
 
   private func checkTitlePageVideos(_ meta: TitleMetadata, generation: Int) async {

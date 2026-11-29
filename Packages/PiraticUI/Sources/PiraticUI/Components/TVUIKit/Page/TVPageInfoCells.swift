@@ -926,6 +926,13 @@ final class TVPageTrackContent: TVPageCardContent {
   private let numberLabel = UILabel()
   private let titleLabel = UILabel()
   private let subtitleLabel = UILabel()
+  /// The logo in the number's place (`Track.artwork`), its initial on a tile beneath it.
+  private let artTile = UIView()
+  private let artInitial = UILabel()
+  private let artView = UIImageView()
+  private var artURL: URL?
+  private var artTask: Task<Void, Never>?
+  private var hasArtwork = false
 
   static let titleFont = TVPageFonts.font(.body, weight: .regular)
   static let subtitleFont = TVPageFonts.font(.caption1, weight: .regular)
@@ -953,6 +960,21 @@ final class TVPageTrackContent: TVPageCardContent {
       label.lineBreakMode = .byTruncatingTail
       addSubview(label)
     }
+    artTile.layer.cornerCurve = .continuous
+    artTile.clipsToBounds = true
+    // `secondarySystemFill` is iOS-only; tvOS has no semantic fill token, so a light
+    // plate that follows the appearance (as on `TVPageMastheadCell`).
+    artTile.backgroundColor = UIColor { traits in
+      traits.userInterfaceStyle == .dark
+        ? UIColor.white.withAlphaComponent(0.14) : UIColor.black.withAlphaComponent(0.08)
+    }
+    artInitial.textAlignment = .center
+    artInitial.font = TVPageFonts.font(.title3, weight: .semibold)
+    artView.contentMode = .scaleAspectFit
+    artTile.addSubview(artInitial)
+    artTile.addSubview(artView)
+    artTile.isHidden = true
+    addSubview(artTile)
     applyFocusLook(false)
   }
 
@@ -963,10 +985,38 @@ final class TVPageTrackContent: TVPageCardContent {
     titleLabel.setUnhyphenated(track.title)
     subtitleLabel.text = track.subtitle
     subtitleLabel.isHidden = track.subtitle == nil
+    hasArtwork = track.hasArtwork
+    numberLabel.isHidden = hasArtwork
+    artTile.isHidden = !hasArtwork
+    artInitial.text = track.artworkInitial
+    loadArtwork(track.artwork)
     setNeedsLayout()
   }
 
+  private func loadArtwork(_ url: URL?) {
+    guard url != artURL || artView.image == nil else { return }
+    artTask?.cancel()
+    artTask = nil
+    artURL = url
+    artView.image = nil
+    guard let url else { return }
+    let size = CGSize(width: Self.artSide, height: Self.artSide)
+    if let hit = TVUIKitRemoteImage.cached(url: url, size: size) {
+      artView.image = hit
+      return
+    }
+    artTask = Task { [weak self] in
+      let image = await TVUIKitRemoteImage.load(url: url, size: size)
+      guard let self, !Task.isCancelled, self.artURL == url, let image else { return }
+      self.artView.image = image
+    }
+  }
+
+  /// The logo is as tall as the card's text: two lines of name and the line under it.
+  static var artSide: CGFloat { height - padding * 2 }
+
   override func applyFocusLook(_ focused: Bool) {
+    artInitial.textColor = Self.secondaryInk(focused: focused)
     numberLabel.textColor = Self.secondaryInk(focused: focused)
     titleLabel.textColor = Self.ink(focused: focused)
     subtitleLabel.textColor = Self.secondaryInk(focused: focused)
@@ -976,9 +1026,19 @@ final class TVPageTrackContent: TVPageCardContent {
     super.layoutSubviews()
     let pad = Self.padding
     let pitch = Self.titleFont.linePitch
-    let numberWidth = ceil(numberLabel.sizeThatFits(CGSize(width: bounds.width, height: pitch)).width)
-    numberLabel.frame = CGRect(x: pad, y: pad, width: numberWidth, height: pitch)
-    let textX = pad + numberWidth + Self.numberGap
+    let textX: CGFloat
+    if hasArtwork {
+      let side = Self.artSide
+      artTile.frame = CGRect(x: pad, y: pad, width: side, height: side)
+      artTile.layer.cornerRadius = side * 0.22
+      artInitial.frame = artTile.bounds
+      artView.frame = artTile.bounds
+      textX = pad + side + Self.numberGap * 2
+    } else {
+      let numberWidth = ceil(numberLabel.sizeThatFits(CGSize(width: bounds.width, height: pitch)).width)
+      numberLabel.frame = CGRect(x: pad, y: pad, width: numberWidth, height: pitch)
+      textX = pad + numberWidth + Self.numberGap
+    }
     let textWidth = max(bounds.width - pad - textX, 1)
     let titleHeight = min(ceil(titleLabel.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height),
                           pitch * CGFloat(Self.titleLines))
