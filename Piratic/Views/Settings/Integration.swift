@@ -57,12 +57,12 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
 
   /// Works without anything from the viewer. Trakt's ratings and reviews are public
   /// data: the app's Client ID is enough, no sign-in (Sasha, 2026-11-09). MyAnimeList
-  /// scores likewise need only `X-MAL-CLIENT-ID`.
+  /// scores come through our worker, nothing to configure (Sasha, 2026-11-29).
   var worksByDefault: Bool {
     switch self {
-    case .kinopoisk, .tmdb, .douban, .myShows, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip: true
+    case .kinopoisk, .tmdb, .douban, .myShows, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip,
+         .myAnimeList: true
     case .trakt: TraktAccount.clientID != nil
-    case .myAnimeList: MyAnimeListCredentials.clientID() != nil
     default: false
     }
   }
@@ -444,8 +444,6 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
       return PlexAccount.storedUsername.map(Status.account) ?? .notConnected
     }
     if connection == .builtIn {
-      // MyAnimeList also needs a Client ID in the build before the switch does anything.
-      if self == .myAnimeList, !worksByDefault { return .notConnected }
       return isDataSwitchOn ? .byDefault : .notConnected
     }
     // OMDb has no default path: without the viewer's key it is not connected.

@@ -155,6 +155,16 @@ public struct MediaScores: Hashable, Codable, Sendable {
                        kinopubDislikes: kinopubDislikes, extras: extras)
   }
 
+  /// Kinopoisk's score as Kinopoisk shows it now (worker `/v1/ratings/kinopoisk`) over
+  /// kino.pub's copy, unless kino.pub's has more votes (Sasha, 2026-11-29).
+  public func preferringKinopoisk(_ rating: Double?, votes: Int?) -> MediaScores {
+    guard let rating, rating > 0,
+          kinopoiskScore == nil || (votes ?? 0) >= (kinopoiskVotes ?? 0) else { return self }
+    return MediaScores(imdb: imdb, imdbVotes: imdbVotes, kinopoisk: rating, kinopoiskVotes: votes,
+                       tmdb: tmdb, tmdbVotes: tmdbVotes, kinopubLikes: kinopubLikes,
+                       kinopubDislikes: kinopubDislikes, extras: extras)
+  }
+
   /// The same scores with the relayed ones after them.
   public func adding(extras: [Extra]) -> MediaScores {
     MediaScores(imdb: imdb, imdbVotes: imdbVotes, kinopoisk: kinopoisk, kinopoiskVotes: kinopoiskVotes,

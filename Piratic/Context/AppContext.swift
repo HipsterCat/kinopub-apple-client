@@ -181,8 +181,10 @@ struct AppContext: AppContextProtocol {
       // Ratings it relays (Rotten Tomatoes, Metacritic, Letterboxd…) and its reviews.
       // MAL votes here are a fallback — MyAnimeListSource refreshes them from the official API.
       TraktSource(access: traktAccess, language: Bundle.main.preferredLocalizations.first ?? "ru"),
-      // Official MAL mean + num_scoring_users (`X-MAL-CLIENT-ID`), 18h cache.
-      MyAnimeListSource(access: MyAnimeListMetadataAccess()),
+      // MAL mean + num_scoring_users through the worker (MAL API / Jikan / Shikimori, 12 h there).
+      MyAnimeListSource(access: MyAnimeListMetadataAccess(), worker: metadataConfig),
+      // Kinopoisk's and IMDb's scores as Kinopoisk shows them now (worker, Kinopoisk GraphQL).
+      KinopoiskLiveRatingsSource(configuration: metadataConfig),
       // The viewer's own OMDb key: box office, awards, and the scores Trakt did not have.
       // After Trakt, which outranks it where both answer.
       OMDbSource(keys: IntegrationKeyProvider.omdb),

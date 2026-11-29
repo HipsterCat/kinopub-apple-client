@@ -20,6 +20,8 @@ public enum MetadataSourceID: String, Sendable, Hashable, Codable {
   case kinopoisk
   /// Keyless kpapp.link proxy (same unofficial Kinopoisk payload the community fork uses).
   case kinopoiskProxy
+  /// Kinopoisk's and IMDb's live scores through our worker (Kinopoisk GraphQL).
+  case kinopoiskLive
   /// One `/v2/title` card from our worker, by kino.pub id.
   case titleCard
   /// TheIntroDB (theintrodb.org): skip times, read without a key.

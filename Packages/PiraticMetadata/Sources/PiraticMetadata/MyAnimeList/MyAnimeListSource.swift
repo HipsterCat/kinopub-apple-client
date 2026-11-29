@@ -4,6 +4,12 @@ import Foundation
 /// Nil while the viewer has MAL ratings switched off, or no Client ID is configured.
 public protocol MyAnimeListAccessProviding: Sendable {
   func malClientID() -> String?
+  /// The viewer's «Оценки» switch. Without a Client ID the worker still answers.
+  var isMyAnimeListEnabled: Bool { get }
+}
+
+public extension MyAnimeListAccessProviding {
+  var isMyAnimeListEnabled: Bool { malClientID() != nil }
 }
 
 /// Official MyAnimeList API v2 as a metadata source: mean score, rank, popularity,
@@ -18,7 +24,14 @@ public protocol MyAnimeListAccessProviding: Sendable {
 public final class MyAnimeListSource: MetadataSource, Sendable {
   public let id: MetadataSourceID = .myAnimeList
 
-  public var isConfigured: Bool { access.malClientID() != nil }
+  /// Through our worker (`/v1/ratings/anime`) whenever it is configured: it resolves the
+  /// id (AniList, Shikimori), reads MAL (its own Client ID secret, else Jikan, else
+  /// Shikimori) and keeps the answer 12 h for everyone. The app never shipped a Client ID,
+  /// so the direct path below was silent and only Trakt's stale relay showed
+  /// (Sasha, 2026-11-29). The direct path stays for a build with `MAL_CLIENT_ID` and no worker.
+  public var isConfigured: Bool {
+    access.isMyAnimeListEnabled && (worker?.isConfigured == true || access.malClientID() != nil)
+  }
 
   public static let apiBaseURL = URL(string: "https://api.myanimelist.net/v2")!
   public static let webBaseURL = URL(string: "https://myanimelist.net")!
@@ -27,6 +40,7 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
     "mean,rank,popularity,num_scoring_users,statistics,alternative_titles,start_date,start_season,media_type"
 
   private let access: MyAnimeListAccessProviding
+  private let worker: MetadataConfiguration?
   private let client: MetadataHTTPClient
   private let cache: MetadataCache
 
@@ -35,14 +49,20 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
   private static let searchTTL: TimeInterval = 60 * 60 * 24 * 7
 
   public init(access: MyAnimeListAccessProviding,
+              worker: MetadataConfiguration? = nil,
               client: MetadataHTTPClient = MetadataHTTPClient(),
               cache: MetadataCache = MetadataCache()) {
     self.access = access
+    self.worker = worker
     self.client = client
     self.cache = cache
   }
 
   public func titleMetadata(for identity: MediaIdentity) async throws -> TitleMetadata? {
+    guard access.isMyAnimeListEnabled else { throw MetadataError.notConfigured }
+    if let worker, worker.isConfigured, let base = worker.proxyBaseURL {
+      return await workerMetadata(for: identity, base: base)
+    }
     guard let clientID = access.malClientID() else { throw MetadataError.notConfigured }
     var meta = TitleMetadata()
     meta.attribution.insert(.myAnimeList)
@@ -64,6 +84,69 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
     guard let animeID else { return meta }
     await fetchDetails(animeID: animeID, headers: headers, into: &meta)
     return meta
+  }
+
+  // MARK: - Worker
+
+  private func workerMetadata(for identity: MediaIdentity, base: URL) async -> TitleMetadata {
+    var meta = TitleMetadata()
+    meta.attribution.insert(.myAnimeList)
+    guard let url = Self.workerURL(base: base, identity: identity) else {
+      meta.debugLog.append(SourceDebugEntry(
+        source: .myAnimeList, endpoint: "worker", url: "(not anime)",
+        proxied: true, succeeded: false,
+        responseBody: "Skipped — not marked anime and no MAL id on this title."))
+      return meta
+    }
+    let start = ContinuousClock().now
+    let entry = await cache.deduped(key: "mal/worker/\(url.query ?? "")", ttl: 60 * 60) { [client] in
+      do {
+        return MetadataCache.Entry(payload: try await client.getData(url: url))
+      } catch MetadataError.httpStatus(404) {
+        return MetadataCache.Entry(payload: Data(), isNegative: true)
+      } catch {
+        return nil
+      }
+    }
+    let elapsed = MetadataTiming.milliseconds(since: start)
+    guard let entry, !entry.isNegative,
+          let dto = try? client.decode(MALAnimeDetailsDTO.self, from: entry.payload) else {
+      meta.debugLog.append(SourceDebugEntry(
+        source: .myAnimeList, endpoint: "worker", url: url.absoluteString,
+        proxied: true, succeeded: false,
+        responseBody: entry == nil ? "No response — network error or no anime source answered the worker."
+          : "No MyAnimeList entry for this title.",
+        elapsedMilliseconds: elapsed))
+      return meta
+    }
+    meta.debugLog.append(SourceDebugEntry(
+      source: .myAnimeList, endpoint: "worker", url: url.absoluteString,
+      proxied: true, succeeded: true,
+      responseBody: String(data: entry.payload.prefix(8 * 1024), encoding: .utf8) ?? "",
+      elapsedMilliseconds: elapsed))
+    Self.apply(dto, to: &meta)
+    return meta
+  }
+
+  /// `/v1/ratings/anime?mal=` when the id is known, else by the original and Russian
+  /// titles and the year. Nil for a title that is neither anime nor has a MAL id.
+  static func workerURL(base: URL, identity: MediaIdentity) -> URL? {
+    var items: [URLQueryItem] = []
+    if let mal = identity.mal, mal > 0 {
+      items.append(URLQueryItem(name: "mal", value: String(mal)))
+    } else if identity.isAnime {
+      let original = identity.originalTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+      let russian = identity.title.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard original.count >= 2 || russian.count >= 2 else { return nil }
+      if !original.isEmpty { items.append(URLQueryItem(name: "title", value: original)) }
+      if !russian.isEmpty, russian != original { items.append(URLQueryItem(name: "title_ru", value: russian)) }
+      if identity.year > 0 { items.append(URLQueryItem(name: "year", value: String(identity.year))) }
+    } else {
+      return nil
+    }
+    var components = URLComponents(url: base.appending(path: "v1/ratings/anime"), resolvingAgainstBaseURL: false)
+    components?.queryItems = items
+    return components?.url
   }
 
   // MARK: - Resolve

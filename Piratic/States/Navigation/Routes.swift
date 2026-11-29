@@ -214,6 +214,8 @@ struct RatingsAndReviews: Hashable {
   let myShowsStats: MyShowsStats?
   let relayedIMDbRating: Double?
   let relayedIMDbVotes: Int?
+  let relayedKinopoiskRating: Double?
+  let relayedKinopoiskVotes: Int?
   let hasAfterCreditsScene: Bool?
   let hasDuringCreditsScene: Bool?
   let likeCount: Int
@@ -243,6 +245,8 @@ struct RatingsAndReviews: Hashable {
     self.myShowsStats = metadata.myShowsStats
     self.relayedIMDbRating = metadata.relayedIMDbRating
     self.relayedIMDbVotes = metadata.relayedIMDbVotes
+    self.relayedKinopoiskRating = metadata.relayedKinopoiskRating
+    self.relayedKinopoiskVotes = metadata.relayedKinopoiskVotes
     self.hasAfterCreditsScene = metadata.hasAfterCreditsScene
     self.hasDuringCreditsScene = metadata.hasDuringCreditsScene
     self.likeCount = likeCount
@@ -272,6 +276,8 @@ struct RatingsAndReviews: Hashable {
     meta.myShowsStats = myShowsStats
     meta.relayedIMDbRating = relayedIMDbRating
     meta.relayedIMDbVotes = relayedIMDbVotes
+    meta.relayedKinopoiskRating = relayedKinopoiskRating
+    meta.relayedKinopoiskVotes = relayedKinopoiskVotes
     meta.hasAfterCreditsScene = hasAfterCreditsScene
     meta.hasDuringCreditsScene = hasDuringCreditsScene
     return meta

@@ -123,6 +123,7 @@ extension MediaScores {
                      dislikeCount: Int) -> MediaScores {
     MediaScores(item)
       .preferringIMDb(metadata.relayedIMDbRating, votes: metadata.relayedIMDbVotes)
+      .preferringKinopoisk(metadata.relayedKinopoiskRating, votes: metadata.relayedKinopoiskVotes)
       .adding(tmdb: metadata.tmdbRating,
               tmdbVotes: metadata.tmdbVotes,
               kinopubLikes: likeCount,

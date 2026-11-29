@@ -843,6 +843,10 @@ public struct TitleMetadata: Sendable {
   /// copy when it has more votes (Sasha, 2026-11-09).
   public var relayedIMDbRating: Double?
   public var relayedIMDbVotes: Int?
+  /// Kinopoisk's own score and vote count as Kinopoisk shows them now (worker
+  /// `/v1/ratings/kinopoisk`). Beats kino.pub's copy when it has more votes (Sasha, 2026-11-29).
+  public var relayedKinopoiskRating: Double?
+  public var relayedKinopoiskVotes: Int?
   /// A scene after (or during) the credits, as Trakt's users mark it.
   public var hasAfterCreditsScene: Bool?
   public var hasDuringCreditsScene: Bool?
@@ -948,6 +952,11 @@ public struct TitleMetadata: Sendable {
     if let votes = other.relayedIMDbVotes, other.relayedIMDbRating != nil, votes > (relayedIMDbVotes ?? 0) {
       relayedIMDbRating = other.relayedIMDbRating
       relayedIMDbVotes = votes
+    }
+    if let rating = other.relayedKinopoiskRating,
+       (other.relayedKinopoiskVotes ?? 0) >= (relayedKinopoiskVotes ?? 0) || relayedKinopoiskRating == nil {
+      relayedKinopoiskRating = rating
+      relayedKinopoiskVotes = other.relayedKinopoiskVotes
     }
     if hasAfterCreditsScene == nil { hasAfterCreditsScene = other.hasAfterCreditsScene }
     if hasDuringCreditsScene == nil { hasDuringCreditsScene = other.hasDuringCreditsScene }
