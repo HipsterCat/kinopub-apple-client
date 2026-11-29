@@ -227,7 +227,8 @@ struct AppContext: AppContextProtocol {
     ], images: TitleImageRoute(baseURL: metadataConfig.proxyBaseURL),
       titleCard: TitleCardSource(configuration: metadataConfig),
       whereToWatch: metadataConfig.isConfigured ? WhereToWatchClient(configuration: metadataConfig) : nil,
-      catalogTitles: metadataConfig.isConfigured ? CatalogTitlesClient(configuration: metadataConfig) : nil)
+      catalogTitles: metadataConfig.isConfigured ? CatalogTitlesClient(configuration: metadataConfig) : nil,
+      characters: metadataConfig.isConfigured ? CharactersClient(configuration: metadataConfig) : nil)
 
 #if DEBUG && os(tvOS)
     // A fixture swaps the API for stand-ins but keeps the real stores, and the real player

@@ -21,6 +21,11 @@ enum DetailsEnrichmentPreferences {
     UserDefaults.standard.object(forKey: metadataFetchingKey) as? Bool ?? true
   }
 
+  /// Settings › Details › Characters: an animated title's characters rail (on by default).
+  static var isCharactersEnabled: Bool {
+    UserDefaults.standard.object(forKey: DetailsEnrichmentItem.characters.enabledKey) as? Bool ?? true
+  }
+
   static var hideDescriptions: Bool {
     UserDefaults.standard.object(forKey: hideDescriptionsKey) as? Bool ?? false
   }
@@ -161,7 +166,9 @@ enum DetailsEnrichmentItem: String, CaseIterable, Identifiable, Hashable {
     case .posters, .thumbnails, .covers, .backdrops, .logos, .photos, .videos,
          .episodes, .seasons, .specials, .airDate, .releaseDate, .studios, .lists:
       return .tmdb
-    case .ratings, .reviews, .castAndTeam, .characters, .trivia, .boxOffice, .awards, .counters:
+    case .characters:
+      return .tvdb
+    case .ratings, .reviews, .castAndTeam, .trivia, .boxOffice, .awards, .counters:
       return .kinopoisk
     case .skipTimings:
       return .skipDB
