@@ -171,6 +171,17 @@ public enum ScoreSummaryMetrics {
 #endif
   }
 
+  /// The card's title («Зрители»), and the title of every card on the page dressed like it.
+  public static var titleFont: Font {
+#if os(tvOS)
+    .callout.weight(.semibold)
+#elseif os(macOS)
+    .title2.weight(.bold)
+#else
+    .title3.weight(.bold)
+#endif
+  }
+
   /// One row's height: the running text's line.
   public static var line: CGFloat {
 #if canImport(UIKit)
@@ -490,15 +501,7 @@ public struct ScoreSummaryCardContent: View {
 #endif
   }
 
-  private static var titleFont: Font {
-#if os(tvOS)
-    .callout.weight(.semibold)
-#elseif os(macOS)
-    .title2.weight(.bold)
-#else
-    .title3.weight(.bold)
-#endif
-  }
+  private static var titleFont: Font { ScoreSummaryMetrics.titleFont }
 
   // MARK: Rows
 

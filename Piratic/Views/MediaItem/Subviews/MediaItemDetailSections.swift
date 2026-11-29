@@ -2050,7 +2050,8 @@ struct MediaItemAwardsSection: View {
     if !awards.isEmpty {
       VStack(alignment: .leading, spacing: 6) {
         MediaItemSectionHeader("MediaItem_AwardsAndFestivals", count: String(awards.count))
-        BlockRail(height: BlockMetrics.textCardHeight, inset: MediaItemLayout.horizontalInset) {
+        BlockRail(height: SummaryStyleCard<EmptyView, EmptyView>.railHeight(markedRows: 4),
+                  inset: MediaItemLayout.horizontalInset) {
           ForEach(groups) { group in
             AwardGroupCard(group: group)
           }
@@ -2060,27 +2061,134 @@ struct MediaItemAwardsSection: View {
   }
 }
 
+// MARK: - Cards dressed as «Зрители» / «Критики»
+
+/// The page's glance cards in the dress of the viewers' and critics' cards
+/// (`ScoreSummaryCard`): its platter, padding and width; its header — a large mark where the
+/// gauge stands, the title in its title font, the subtitle in secondary running text; and
+/// its rows in the same running text, the value in the text colour, the label secondary
+/// (Sasha, 2026-11-30: the reviews block is the pattern for every card on the page).
+struct SummaryStyleCard<Mark: View, Content: View>: View {
+  let title: Text
+  var subtitle: String? = nil
+  /// The gauge's place. `nil` leaves the header to the title and subtitle.
+  var mark: Mark?
+  @ViewBuilder var content: () -> Content
+
+  @State private var hovered = false
+
+  private typealias M = ScoreSummaryMetrics
+  private var shape: RoundedRectangle {
+    RoundedRectangle(cornerRadius: M.cornerRadius, style: .continuous)
+  }
+
+  init(_ title: Text, subtitle: String? = nil, mark: Mark, @ViewBuilder content: @escaping () -> Content) {
+    self.title = title
+    self.subtitle = subtitle
+    self.mark = mark
+    self.content = content
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      header
+        .padding(.bottom, mark == nil ? M.rowSpacing : M.headerGap)
+      content()
+      Spacer(minLength: 0)
+    }
+    .font(Font(M.bodyFont))
+    .padding(M.padding)
+    .frame(width: M.cardWidth, alignment: .leading)
+    .frame(maxHeight: .infinity, alignment: .top)
+    .background {
+      ZStack {
+        shape.fill(.regularMaterial)
+        shape.fill(Color.primary.opacity(hovered ? 0.06 : 0))
+      }
+    }
+    .contentShape(shape)
+#if !os(tvOS)
+    .onHover { inside in
+      withAnimation(.easeOut(duration: 0.15)) { hovered = inside }
+    }
+#endif
+  }
+
+  private var header: some View {
+    HStack(alignment: .center, spacing: M.columnSpacing * 1.4) {
+      if let mark {
+        mark
+          .frame(width: M.gauge, height: M.gauge)
+      }
+      VStack(alignment: .leading, spacing: 2) {
+        title
+          .font(M.titleFont)
+          .foregroundStyle(Color.primary)
+          .lineLimit(2)
+        if let subtitle {
+          // One line when it fits, else each « · » part on a line of its own — the viewers'
+          // card's subtitle rule (Sasha, 2026-11-29).
+          ViewThatFits(in: .horizontal) {
+            Text(verbatim: subtitle)
+            Text(verbatim: subtitle.replacingOccurrences(of: " · ", with: "\n"))
+              .lineLimit(2)
+          }
+          .foregroundStyle(Color.secondary)
+        }
+      }
+      Spacer(minLength: 0)
+    }
+    .frame(height: mark == nil ? nil : M.gauge)
+    .accessibilityElement(children: .combine)
+  }
+
+  /// A rail of these as tall as a summary card with `rows` rows under a marked header —
+  /// the viewers' card's own height formula, so the two blocks share a rhythm.
+  static func railHeight(markedRows rows: Int) -> CGFloat {
+    ceil(M.contentHeight(rows: rows, tones: 0) + M.padding * 2)
+  }
+}
+
+extension SummaryStyleCard where Mark == EmptyView {
+  init(_ title: Text, subtitle: String? = nil, @ViewBuilder content: @escaping () -> Content) {
+    self.title = title
+    self.subtitle = subtitle
+    self.mark = nil
+    self.content = content
+  }
+}
+
+/// «ещё N», the summary card's way of saying the rest is behind a tap.
+struct SummaryStyleMore: View {
+  let count: Int
+
+  var body: some View {
+    Text(String(format: "MediaItem_AwardMore".localized, count))
+      .foregroundStyle(Color.secondary)
+  }
+}
+
 private struct AwardGroupCard: View {
   let group: AwardGroup
 
+  private var nominations: Int { group.entries.count - group.wins }
+
+  private var subtitle: String {
+    [group.wins > 0 ? String(format: "MediaItem_AwardWins".localized, group.wins) : nil,
+     nominations > 0 ? String(format: "MediaItem_AwardNominations".localized, nominations) : nil]
+      .compactMap { $0 }
+      .joined(separator: " · ")
+  }
+
   var body: some View {
-    BlockCard(width: BlockMetrics.textCardWidth, fillsHeight: true) {
-      VStack(alignment: .leading, spacing: 8) {
-        HStack(spacing: 10) {
-          AwardMark(logo: group.logo, won: group.wins > 0)
-          Text(verbatim: group.name)
-            .font(TypeScale.detailBody.weight(.semibold))
-            .foregroundStyle(Color.Piratic.text)
-            .lineLimit(2)
+    SummaryStyleCard(Text(verbatim: group.name), subtitle: subtitle,
+                     mark: AwardMark(logo: group.logo, won: group.wins > 0,
+                                     height: ScoreSummaryMetrics.gauge * 0.8)) {
+      // As many lines as the rail's height holds; the rest is «ещё N» and the popup.
+      ViewThatFits(in: .vertical) {
+        ForEach(Array(stride(from: min(group.entries.count, 4), through: 1, by: -1)), id: \.self) { count in
+          lines(count)
         }
-        // As many lines as the rail's height holds; the rest is «ещё N» and the popup.
-        ViewThatFits(in: .vertical) {
-          ForEach(Array(stride(from: min(group.entries.count, 4), through: 1, by: -1)), id: \.self) { count in
-            lines(count)
-          }
-        }
-        .font(TypeScale.detailBody)
-        Spacer(minLength: 0)
       }
     }
     .expandsIntoInfoPopup(title: Text(verbatim: group.name)) {
@@ -2106,19 +2214,35 @@ private struct AwardGroupCard: View {
 }
 
 extension AwardGroupCard {
+  /// The year in the value column, what was won or nominated beside it — wins in the text
+  /// colour, nominations secondary, as the summary card's faint rows.
   fileprivate func lines(_ count: Int) -> some View {
-    VStack(alignment: .leading, spacing: 4) {
-      ForEach(Array(group.entries.prefix(count).enumerated()), id: \.offset) { _, award in
-        Text(verbatim: AwardGroup.line(award))
-          .foregroundStyle(award.won ? Color.Piratic.text : Color.Piratic.subtitle)
-          .lineLimit(2)
-          .fixedSize(horizontal: false, vertical: true)
+    VStack(alignment: .leading, spacing: ScoreSummaryMetrics.rowSpacing) {
+      Grid(alignment: .leadingFirstTextBaseline,
+           horizontalSpacing: ScoreSummaryMetrics.columnSpacing,
+           verticalSpacing: ScoreSummaryMetrics.rowSpacing) {
+        ForEach(Array(group.entries.prefix(count).enumerated()), id: \.offset) { _, award in
+          GridRow {
+            Text(verbatim: award.year.map(String.init) ?? "—")
+              .monospacedDigit()
+              .foregroundStyle(award.won ? Color.primary : Color.secondary)
+            Text(verbatim: Self.what(award))
+              .foregroundStyle(award.won ? Color.primary : Color.secondary)
+              .lineLimit(2)
+              .fixedSize(horizontal: false, vertical: true)
+          }
+        }
       }
       if group.entries.count > count {
-        Text(String(format: "MediaItem_AwardMore".localized, group.entries.count - count))
-          .foregroundStyle(Color.Piratic.subtitle)
+        SummaryStyleMore(count: group.entries.count - count)
       }
     }
+  }
+
+  /// "Победа: Лучший фильм" — the line without its year, which has a column of its own.
+  fileprivate static func what(_ award: Award) -> String {
+    let outcome = (award.won ? "MediaItem_AwardWinner" : "MediaItem_AwardNominee").localized
+    return award.nominationName.map { "\(outcome): \($0)" } ?? outcome
   }
 }
 
@@ -2995,7 +3119,8 @@ struct MediaItemBadgeCardsSection: View {
   var body: some View {
     if showsAgeCard || externalMetadata.contentWarnings != nil || !audioGroups.isEmpty
       || !subtitleGroups.isEmpty || !videoBadges.isEmpty || showsSkipSegments {
-      BlockRail(height: BlockMetrics.textCardHeight,
+      // As tall as an awards card: a marked header and four rows (Sasha, 2026-11-30).
+      BlockRail(height: SummaryStyleCard<EmptyView, EmptyView>.railHeight(markedRows: 4),
                 inset: MediaItemLayout.horizontalInset) {
         if showsAgeCard {
           AgeAdvisoryCard(ageRating: ageRating,
@@ -3029,42 +3154,33 @@ private struct SkipSegmentsCard: View {
   let preview: SkipSegmentsPreview?
 
   var body: some View {
-    BlockCard(width: BlockMetrics.textCardWidth, fillsHeight: true) {
-      VStack(alignment: .leading, spacing: 10) {
-        VStack(alignment: .leading, spacing: 2) {
-          Text("MediaItem_SkipSegments")
-            .font(TypeScale.detailBody.weight(.semibold))
-            .foregroundStyle(Color.Piratic.text)
-          Text(verbatim: preview?.subtitle ?? SkipSegmentsPreview.sources(nil))
-            .font(TypeScale.detailBody)
-            .foregroundStyle(Color.Piratic.subtitle)
-            .lineLimit(1)
-        }
-        if let preview {
-          if preview.rows.isEmpty {
-            Text("MediaItem_SkipSegmentsNone")
-              .font(TypeScale.detailBody)
-              .foregroundStyle(Color.Piratic.subtitle)
-          } else {
-            VStack(alignment: .leading, spacing: 6) {
-              ForEach(preview.rows, id: \.kind) { row in
-                HStack {
-                  Text(verbatim: SkipSegmentsPreview.title(for: row.kind))
-                    .foregroundStyle(Color.Piratic.subtitle)
-                  Spacer(minLength: 8)
-                  Text(verbatim: row.length)
-                    .monospacedDigit()
-                    .foregroundStyle(Color.Piratic.text)
-                }
-                .font(TypeScale.detailBody)
-                .accessibilityElement(children: .combine)
+    SummaryStyleCard(Text("MediaItem_SkipSegments"),
+                     subtitle: preview?.subtitle ?? SkipSegmentsPreview.sources(nil)) {
+      if let preview {
+        if preview.rows.isEmpty {
+          Text("MediaItem_SkipSegmentsNone")
+            .foregroundStyle(Color.secondary)
+            .lineLimit(4)
+        } else {
+          // The summary card's rows: the length in the value column, what it is beside it.
+          Grid(alignment: .leadingFirstTextBaseline,
+               horizontalSpacing: ScoreSummaryMetrics.columnSpacing,
+               verticalSpacing: ScoreSummaryMetrics.rowSpacing) {
+            ForEach(preview.rows, id: \.kind) { row in
+              GridRow {
+                Text(verbatim: row.length)
+                  .monospacedDigit()
+                  .foregroundStyle(Color.primary)
+                Text(verbatim: SkipSegmentsPreview.title(for: row.kind))
+                  .foregroundStyle(Color.secondary)
               }
+              .accessibilityElement(children: .combine)
             }
           }
-        } else {
-          ProgressView()
-            .controlSize(.small)
         }
+      } else {
+        ProgressView()
+          .controlSize(.small)
       }
     }
   }
@@ -3092,20 +3208,17 @@ private struct VideoCard: View {
   var qualityLines: [String] = []
 
   var body: some View {
-    BlockCard(width: BlockMetrics.textCardWidth, fillsHeight: true) {
-      VStack(alignment: .leading, spacing: 12) {
-        Text("MediaItem_VideoCard")
-          .font(TypeScale.detailBody.weight(.regular))
-          .foregroundStyle(Color.Piratic.subtitle)
-
-        VStack(alignment: .leading, spacing: 10) {
-          ForEach(badges) { badge in
-            HStack(spacing: 10) {
-              icon(for: badge)
-              Text(badge.label)
-                .font(TypeScale.detailBody)
-                .foregroundStyle(Color.Piratic.subtitle)
-            }
+    SummaryStyleCard(Text("MediaItem_VideoCard"), subtitle: qualityLines.first) {
+      // The summary card's rows: the mark in the value column, the signal beside it.
+      Grid(alignment: .leading,
+           horizontalSpacing: ScoreSummaryMetrics.columnSpacing,
+           verticalSpacing: ScoreSummaryMetrics.rowSpacing) {
+        ForEach(badges) { badge in
+          GridRow {
+            icon(for: badge, height: ScoreSummaryMetrics.markHeight)
+            Text(badge.label)
+              .foregroundStyle(Color.primary)
+              .lineLimit(1)
           }
         }
       }
@@ -3224,37 +3337,13 @@ private struct AgeAdvisoryCard: View {
   var source: String? { AdvisoryText.source(commonSense: commonSense, guide: parentsGuide) }
 
   var body: some View {
-    BlockCard(width: BlockMetrics.textCardWidth, fillsHeight: true) {
-      VStack(alignment: .leading, spacing: 10) {
-        header(glyph: 26, font: .system(.title2, design: .rounded, weight: .semibold))
-        if scales.isEmpty {
-          if age != nil {
-            Text("MediaItem_LegendAgeRating")
-              .font(TypeScale.detailBody)
-              .foregroundStyle(Color.Piratic.subtitle)
-          }
-          if !advisories.isEmpty {
-            FillingText(advisories.joined(separator: " · "), font: TypeScale.detailBody)
-              .foregroundStyle(Color.Piratic.text)
-          }
-        } else {
-          Spacer(minLength: 0)
-          // As many scales as the rail's height holds, most first; every one is in the popup.
-          ViewThatFits(in: .vertical) {
-            ForEach(Array(stride(from: min(scales.count, Self.visibleScales), through: 1, by: -1)), id: \.self) { count in
-              VStack(alignment: .leading, spacing: 4) {
-                ForEach(scales.prefix(count)) { scale in
-                  AdvisoryScaleRow(scale: scale)
-                }
-                if scales.count > count {
-                  Text(String(format: "MediaItem_AwardMore".localized, scales.count - count))
-                    .foregroundStyle(Color.Piratic.subtitle)
-                }
-              }
-            }
-          }
-          .font(TypeScale.detailBody)
-        }
+    Group {
+      if let age {
+        // The age where the viewers' card has its score: the number is the card's point.
+        SummaryStyleCard(Text("MediaItem_AgeRating"), subtitle: source,
+                         mark: AgeMark(age: age)) { rows }
+      } else {
+        SummaryStyleCard(Text("MediaItem_AgeRating"), subtitle: source) { rows }
       }
     }
     .expandsIntoInfoPopup(title: Text("MediaItem_AgeRating")) {
@@ -3290,6 +3379,38 @@ private struct AgeAdvisoryCard: View {
     }
   }
 
+  /// The scales, as many as the rail holds, most first; else the sentence that says what an
+  /// age rating is and whatever advisory kino.pub sent.
+  @ViewBuilder
+  private var rows: some View {
+    if scales.isEmpty {
+      VStack(alignment: .leading, spacing: ScoreSummaryMetrics.rowSpacing) {
+        if age != nil {
+          Text("MediaItem_LegendAgeRating")
+            .foregroundStyle(Color.secondary)
+        }
+        if !advisories.isEmpty {
+          Text(verbatim: advisories.joined(separator: " · "))
+            .foregroundStyle(Color.primary)
+            .lineLimit(4)
+        }
+      }
+    } else {
+      ViewThatFits(in: .vertical) {
+        ForEach(Array(stride(from: min(scales.count, Self.visibleScales), through: 1, by: -1)), id: \.self) { count in
+          VStack(alignment: .leading, spacing: ScoreSummaryMetrics.rowSpacing) {
+            ForEach(scales.prefix(count)) { scale in
+              AdvisoryScaleRow(scale: scale)
+            }
+            if scales.count > count {
+              SummaryStyleMore(count: scales.count - count)
+            }
+          }
+        }
+      }
+    }
+  }
+
   private func header(glyph: CGFloat, font: Font) -> some View {
     HStack(spacing: 10) {
       if let age {
@@ -3320,6 +3441,25 @@ private struct AgeAdvisoryCard: View {
     .accessibilityElement(children: .combine)
   }
 
+}
+
+/// «16+» in the gauge's place: the gauge's own figure (large title, rounded, semibold) over
+/// the age-rating checkmark, so the age card's header reads like the viewers' card's.
+private struct AgeMark: View {
+  let age: String
+
+  var body: some View {
+    VStack(spacing: 4) {
+      Text(verbatim: age)
+        .font(.system(.largeTitle, design: .rounded, weight: .semibold))
+        .foregroundStyle(Color.primary)
+        .minimumScaleFactor(0.5)
+        .lineLimit(1)
+      CapabilityGlyph(.ageRatingCheckmark, height: ScoreSummaryMetrics.line)
+        .foregroundStyle(Color.secondary)
+    }
+    .accessibilityElement(children: .combine)
+  }
 }
 
 /// The age card's words and scales, shared by the pointer card and the tvOS spec card.
@@ -3443,40 +3583,35 @@ private struct SensitiveContentCard: View {
   private static let visibleTopics = 12
 
   var body: some View {
-    BlockCard(width: BlockMetrics.textCardWidth, fillsHeight: true) {
-      VStack(alignment: .leading, spacing: 10) {
-        VStack(alignment: .leading, spacing: 0) {
-          Text("MediaItem_SensitiveContent")
-            .font(TypeScale.detailBody.weight(.semibold))
-            .foregroundStyle(Color.Piratic.text)
-          Text(verbatim: "Does the Dog Die?")
-            .font(TypeScale.detailBody)
-            .foregroundStyle(Color.Piratic.subtitle)
-        }
+    SummaryStyleCard(Text("MediaItem_SensitiveContent"), subtitle: "Does the Dog Die?") {
+      VStack(alignment: .leading, spacing: 0) {
         if warnings.present.isEmpty {
           Text("MediaItem_SensitiveContentNone")
-            .font(TypeScale.detailBody)
-            .foregroundStyle(Color.Piratic.subtitle)
+            .foregroundStyle(Color.secondary)
         } else {
-          // As many topics as the rail's height holds, the most voted first; «ещё N» for the rest.
+          // One topic a row, the most voted first, as many as the rail holds; «ещё N» for
+          // the rest — the summary card's rows, its votes in the last column.
           ViewThatFits(in: .vertical) {
             ForEach(Array(stride(from: min(warnings.present.count, Self.visibleTopics), through: 1, by: -1)), id: \.self) { count in
-              VStack(alignment: .leading, spacing: 4) {
-                AboutFlowLayout(spacing: 10, lineSpacing: 4) {
-                  ForEach(warnings.present.prefix(count)) { topic in
-                    ContentWarningChip(topic: topic)
+              VStack(alignment: .leading, spacing: ScoreSummaryMetrics.rowSpacing) {
+                ForEach(warnings.present.prefix(count)) { topic in
+                  HStack(spacing: 8) {
+                    ContentWarningChip(topic: topic, showsCount: false)
+                    Spacer(minLength: 8)
+                    Text(topic.yes.formatted(.number.grouping(.automatic)))
+                      .monospacedDigit()
+                      .foregroundStyle(Color.secondary)
                   }
+                  .accessibilityElement(children: .combine)
                 }
                 if warnings.present.count > count {
-                  Text(String(format: "MediaItem_AwardMore".localized, warnings.present.count - count))
-                    .foregroundStyle(Color.Piratic.subtitle)
+                  SummaryStyleMore(count: warnings.present.count - count)
                 }
               }
             }
           }
-          .font(TypeScale.detailBody)
         }
-        Spacer(minLength: 0)
+        Spacer(minLength: ScoreSummaryMetrics.rowSpacing)
         DTDDAttribution()
       }
     }
@@ -3683,22 +3818,19 @@ private struct LanguagesCard: View {
   }
 
   var body: some View {
-    BlockCard(width: BlockMetrics.textCardWidth, fillsHeight: true) {
-      VStack(alignment: .leading, spacing: 10) {
-        Text("Languages")
-          .font(TypeScale.detailBody.weight(.semibold))
-          .foregroundStyle(Color.Piratic.text)
-
-        VStack(alignment: .leading, spacing: 8) {
-          ForEach(shown.visible) { group in
-            row(group, showsSubtitleBadge: subtitleKeys.contains(group.key))
+    SummaryStyleCard(Text("Languages"), subtitle: subtitle) {
+      // One language a row, as many as the rail holds; «ещё N» for the rest.
+      ViewThatFits(in: .vertical) {
+        ForEach(Array(stride(from: shown.visible.count, through: 1, by: -1)), id: \.self) { count in
+          VStack(alignment: .leading, spacing: ScoreSummaryMetrics.rowSpacing) {
+            ForEach(shown.visible.prefix(count)) { group in
+              row(group, showsSubtitleBadge: subtitleKeys.contains(group.key))
+            }
+            let more = moreCount + shown.visible.count - count
+            if more > 0 {
+              SummaryStyleMore(count: more)
+            }
           }
-        }
-
-        if moreCount > 0 {
-          Text("+ \(moreCount) \(localizedLanguagesUnit(moreCount))")
-            .font(TypeScale.detailBody)
-            .foregroundStyle(.secondary)
         }
       }
     }
@@ -3732,25 +3864,32 @@ private struct LanguagesCard: View {
     }
   }
 
+  /// "3 языка озвучки" — how many the title speaks, the subtitle under «Языки».
+  private var subtitle: String {
+    let count = audioGroups.isEmpty ? subtitleGroups.count : audioGroups.count
+    return "\(count) \(localizedLanguagesUnit(count))"
+  }
+
+  /// The flag and the language in the text colour, its best voice-over secondary after it,
+  /// the CC mark last — one line, the summary card's row.
   private func row(_ group: MediaLanguageGroup, showsSubtitleBadge: Bool) -> some View {
-    HStack(alignment: .top, spacing: 10) {
-      FlagGlyph(code: group.key, diameter: Self.flagDiameter)
-      VStack(alignment: .leading, spacing: 2) {
-        Text(group.name)
-          .font(TypeScale.detailBody)
-          .foregroundStyle(Color.Piratic.text)
-        if let best = group.detailLines.first {
-          Text(best)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-        }
+    HStack(spacing: 8) {
+      FlagGlyph(code: group.key, diameter: ScoreSummaryMetrics.markHeight)
+      Text(group.name)
+        .foregroundStyle(Color.primary)
+        .layoutPriority(1)
+      if let best = group.detailLines.first {
+        Text(best)
+          .foregroundStyle(Color.secondary)
       }
-      Spacer(minLength: 8)
+      Spacer(minLength: 0)
       if showsSubtitleBadge {
-        CapabilityGlyph(.closedCaptions, height: 14)
-          .foregroundStyle(.secondary)
+        CapabilityGlyph(.closedCaptions, height: ScoreSummaryMetrics.markHeight * 0.8)
+          .foregroundStyle(Color.secondary)
       }
     }
+    .lineLimit(1)
+    .accessibilityElement(children: .combine)
   }
 
   private func expandedRow(_ group: MediaLanguageGroup, showsSubtitleBadge: Bool) -> some View {
