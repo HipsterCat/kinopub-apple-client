@@ -18,6 +18,10 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   case kinopoisk
   case tmdb
   case omdb
+  /// Scores read from the sites' own pages by our worker (Sasha, 2026-11-29).
+  case rottenTomatoes
+  case metacritic
+  case letterboxd
   case trakt
   case plex
   case douban
@@ -50,7 +54,8 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   /// links are settled; their pages say they are coming.
   var isSupported: Bool {
     switch self {
-    case .kinopoisk, .tmdb, .trakt, .plex, .omdb, .douban, .myShows, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .myAnimeList: true
+    case .kinopoisk, .tmdb, .trakt, .plex, .omdb, .douban, .myShows, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .myAnimeList,
+         .rottenTomatoes, .metacritic, .letterboxd: true
     case .simkl, .anilist, .shikimori: false
     }
   }
@@ -61,7 +66,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   var worksByDefault: Bool {
     switch self {
     case .kinopoisk, .tmdb, .douban, .myShows, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip,
-         .myAnimeList: true
+         .myAnimeList, .rottenTomatoes, .metacritic, .letterboxd: true
     case .trakt: TraktAccount.clientID != nil
     default: false
     }
@@ -148,7 +153,8 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .kinopoisk, .tmdb, .omdb: .apiKey
     case .trakt, .plex, .simkl, .anilist, .shikimori: .account
     // Ratings use the Client ID alone today; account OAuth (`piratic://myanimelist`) is prepared.
-    case .myAnimeList, .douban, .myShows, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip: .builtIn
+    case .myAnimeList, .douban, .myShows, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip,
+         .rottenTomatoes, .metacritic, .letterboxd: .builtIn
     }
   }
 
@@ -171,6 +177,9 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .anilist: "AniList"
     case .myAnimeList: "MyAnimeList"
     case .shikimori: "Shikimori"
+    case .rottenTomatoes: "Rotten Tomatoes"
+    case .metacritic: "Metacritic"
+    case .letterboxd: "Letterboxd"
     }
   }
 
@@ -194,6 +203,9 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .anilist: "Integration_AniList_About".localized
     case .myAnimeList: "Integration_MyAnimeList_About".localized
     case .shikimori: "Integration_Shikimori_About".localized
+    case .rottenTomatoes: "Integration_RottenTomatoes_About".localized
+    case .metacritic: "Integration_Metacritic_About".localized
+    case .letterboxd: "Integration_Letterboxd_About".localized
     }
   }
 
@@ -210,7 +222,8 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .wikidata: "Integration_Wikidata_Help".localized
     case .skipDB, .theIntroDB, .introDB: "Integration_SkipTimes_Help".localized
     case .aniSkip, .animeSkip: "Integration_AnimeSkipTimes_Help".localized
-    case .simkl, .anilist, .myAnimeList, .shikimori: "Integration_Account_Help".localized
+    case .simkl, .anilist, .shikimori: "Integration_Account_Help".localized
+    case .myAnimeList, .rottenTomatoes, .metacritic, .letterboxd: "Integration_LiveRatings_Help".localized
     }
   }
 
@@ -233,7 +246,10 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .simkl: URL(string: "https://simkl.com")!
     case .anilist: URL(string: "https://anilist.co")!
     case .myAnimeList: URL(string: "https://myanimelist.net")!
-    case .shikimori: URL(string: "https://shikimori.one")!
+    case .shikimori: URL(string: "https://shikimori.io")!
+    case .rottenTomatoes: URL(string: "https://www.rottentomatoes.com")!
+    case .metacritic: URL(string: "https://www.metacritic.com")!
+    case .letterboxd: URL(string: "https://letterboxd.com")!
     }
   }
 
@@ -294,6 +310,9 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .simkl: "simkl"
     case .anilist: "anilist"
     case .myAnimeList: "myanimelist"
+    case .rottenTomatoes: "rotten_tomatoes_critics_big_color"
+    case .metacritic: "metascore"
+    case .letterboxd: "letterboxd"
     case .omdb, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .shikimori: nil
     }
   }
@@ -374,6 +393,13 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .myAnimeList:
       return [Provided(titleKey: "Integration_Provides_MyAnimeList", mark: "myanimelist"),
               Provided(titleKey: "Integration_Provides_Audience", symbol: "person.2.fill", color: .teal)]
+    case .rottenTomatoes:
+      return [tomatoes, Provided(titleKey: "Integration_Provides_RottenTomatoesAudience",
+                                 mark: "rotten_tomatoes_audience_positive_big_color")]
+    case .metacritic:
+      return [metacritic]
+    case .letterboxd:
+      return [Provided(titleKey: "Integration_Provides_Letterboxd", mark: "letterboxd"), audience]
     case .simkl, .anilist, .shikimori:
       return []
     }
@@ -398,6 +424,9 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .anilist: Color(red: 0.01, green: 0.66, blue: 1.00)
     case .myAnimeList: Color(red: 0.18, green: 0.32, blue: 0.64)
     case .shikimori: Color(red: 0.20, green: 0.55, blue: 0.35)
+    case .rottenTomatoes: Color(red: 0.98, green: 0.20, blue: 0.04)
+    case .metacritic: Color(red: 0.10, green: 0.10, blue: 0.10)
+    case .letterboxd: Color(red: 0.08, green: 0.10, blue: 0.12)
     }
   }
 
@@ -444,7 +473,8 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
       return PlexAccount.storedUsername.map(Status.account) ?? .notConnected
     }
     if connection == .builtIn {
-      return isDataSwitchOn ? .byDefault : .notConnected
+      // No switch of its own (the worker's score pages): always on.
+      return dataSwitchDefaultsKey == nil || isDataSwitchOn ? .byDefault : .notConnected
     }
     // OMDb has no default path: without the viewer's key it is not connected.
     guard let keyProvider, keyProvider.isConnected, keyProvider.isEnabled else {
