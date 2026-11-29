@@ -96,7 +96,8 @@ export async function runTvoeCatalog(env, now = Date.now(), { fetcher = ruFetch,
   const retryBefore = new Date(now - RETRY_AFTER_MS).toISOString();
   const queue = (await db.prepare(
     `SELECT alias FROM tvoe_slug
-      WHERE status IS NULL OR (status NOT IN (200, 404) AND checked_at < ?)
+      WHERE (status IS NULL OR (status NOT IN (200, 404) AND checked_at < ?))
+        AND alias NOT IN (SELECT alias FROM tvoe_title)
       ORDER BY seen_at DESC LIMIT ?`,
   ).bind(retryBefore, RESOLVE_PER_RUN).all()).results.map((row) => row.alias);
 
