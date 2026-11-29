@@ -19,9 +19,10 @@
  *   Id: `mal` when the app knows it; else AniList search by the original title (its
  *   `idMal`), then Shikimori search by the Russian one (Shikimori ids are MAL ids).
  *   A match needs the same year or the exact title. Ids kept 30 days, misses 7.
- *   Score: MAL API v2 when the `MAL_CLIENT_ID` secret is set, else Jikan (MAL's numbers,
- *   cached by Jikan up to a day), else Shikimori (MAL's score, no vote count).
- *   Kept in KV 12 h.
+ *   Score: MAL API v2 when the `MAL_CLIENT_ID` secret is set, else MAL's own page
+ *   (schema.org ratingValue / ratingCount), else Jikan (often times out from Cloudflare),
+ *   else Shikimori (MAL's score, no vote count; rate-limits shared IPs with 429).
+ *   Kept in KV 12 h; an answer without votes 1 h.
  */
 
 const KP_GRAPHQL = "https://graphql.kinopoisk.ru/graphql/";
@@ -30,6 +31,9 @@ const ANILIST = "https://graphql.anilist.co";
 const SHIKIMORI = "https://shikimori.io/api";
 const JIKAN = "https://api.jikan.moe/v4";
 const MAL_API = "https://api.myanimelist.net/v2";
+const MAL_WEB = "https://myanimelist.net";
+const BROWSER_UA =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
 const USER_AGENT = "Piratic/1.0 (+https://github.com/HipsterCat/kinopub-apple-client)";
 const TIMEOUT_MS = 8000;
 
@@ -243,7 +247,9 @@ async function animeRoute(url, env, ctx) {
     if (stored?.body) return json({ ...stored.body, stale: true }, 200);
     return json(body, 502);
   }
-  await keep(env, ctx, key, { fetchedAt: Date.now(), body });
+  // An answer without a vote count (Shikimori) is kept 1 h, so MAL's own numbers get another try soon.
+  const fetchedAt = body.num_scoring_users ? Date.now() : Date.now() - (ANIME_TTL - 60 * 60) * 1000;
+  await keep(env, ctx, key, { fetchedAt, body });
   return json(body, 200);
 }
 
@@ -259,6 +265,10 @@ export async function animeRatings(mal, env) {
     } catch (error) { errors.push(`mal: ${error?.message || error}`); }
   }
   try {
+    const page = await malPage(mal);
+    if (page?.mean) return page;
+  } catch (error) { errors.push(`mal page: ${error?.message || error}`); }
+  try {
     const jikan = await getJSON(`${JIKAN}/anime/${mal}`);
     if (jikan?.data) return fromJikan(jikan.data);
   } catch (error) { errors.push(`jikan: ${error?.message || error}`); }
@@ -267,6 +277,39 @@ export async function animeRatings(mal, env) {
     if (shiki) return fromShikimori(shiki, mal);
   } catch (error) { errors.push(`shikimori: ${error?.message || error}`); }
   return { error: "upstream", detail: errors.join("; ") || "no source answered" };
+}
+
+/** MAL's own anime page: schema.org microdata carries the score and its vote count. */
+async function malPage(mal) {
+  const response = await fetch(`${MAL_WEB}/anime/${mal}`, {
+    headers: { Accept: "text/html", "User-Agent": BROWSER_UA, "Accept-Language": "en" },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return fromMALPage(await response.text(), mal);
+}
+
+export function fromMALPage(html, mal) {
+  const number = (re) => {
+    const match = html.match(re);
+    return match ? positive(match[1].replace(/[,\s]/g, "")) : null;
+  };
+  const mean = number(/itemprop="ratingValue"[^>]*>\s*([\d.]+)/);
+  if (!mean) return null;
+  const title = html.match(/<meta property="og:title" content="([^"]*)"/)?.[1] || null;
+  const members = number(/class="numbers members">[^<]*<strong>([\d,]+)</);
+  return {
+    id: mal,
+    title,
+    mean,
+    num_scoring_users: number(/itemprop="ratingCount"[^>]*>\s*([\d,]+)/),
+    rank: number(/class="numbers ranked"[^>]*>[^<]*<strong>#([\d,]+)</),
+    popularity: number(/class="numbers popularity">[^<]*<strong>#([\d,]+)</),
+    statistics: members ? { num_list_users: members } : null,
+    start_date: null,
+    source: "mal-page",
+  };
 }
 
 export function fromJikan(data) {

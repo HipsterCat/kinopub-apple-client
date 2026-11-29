@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import {
-  KP_RATING_BASE, fromJikan, handleRatings, kinopoiskRatings, pickAnime, ratingValue,
+  KP_RATING_BASE, fromJikan, fromMALPage, handleRatings, kinopoiskRatings, pickAnime, ratingValue,
 } from "./ratings.js";
 
 const originalFetch = globalThis.fetch;
@@ -98,6 +98,7 @@ test("anime route: resolves by AniList, rates by Jikan, caches both", async () =
         { idMal: 52991, seasonYear: 2023, title: { romaji: "Sousou no Frieren", english: "Frieren" }, synonyms: [] },
       ] } } });
     }
+    if (String(url).includes("myanimelist.net")) return reply({}, 403);
     if (String(url).includes("jikan")) return reply({ data: { mal_id: 52991, score: 9.3, scored_by: 700000 } });
     throw new Error(`unexpected ${url}`);
   };
@@ -114,7 +115,7 @@ test("anime route: resolves by AniList, rates by Jikan, caches both", async () =
 
 test("anime route: Jikan down, Shikimori's score without votes", async () => {
   globalThis.fetch = async (url) => {
-    if (String(url).includes("jikan")) return reply({}, 504);
+    if (String(url).includes("jikan") || String(url).includes("myanimelist.net")) return reply({}, 504);
     return reply({ id: 5114, myanimelist_id: 5114, name: "FMA:B", score: "9.09", aired_on: "2009-04-05" });
   };
   const response = await handleRatings(new URL("https://w/v1/ratings/anime?mal=5114"), kvEnv(), null);
@@ -122,4 +123,31 @@ test("anime route: Jikan down, Shikimori's score without votes", async () => {
   assert.equal(body.source, "shikimori");
   assert.equal(body.mean, 9.09);
   assert.equal(body.num_scoring_users, null);
+});
+
+test("MAL page microdata: score, votes, rank, popularity, members", () => {
+  const html = `<meta property="og:title" content="Sousou no Frieren">
+    <div class="score-label score-9" itemprop="ratingValue">9.28</div>
+    <span itemprop="ratingCount" style="display: none">712,345</span>
+    <span class="numbers ranked" title="based on the top anime page.">Ranked <strong>#1</strong></span>
+    <span class="numbers popularity">Popularity <strong>#150</strong></span>
+    <span class="numbers members">Members <strong>1,300,000</strong></span>`;
+  assert.deepEqual(fromMALPage(html, 52991), {
+    id: 52991, title: "Sousou no Frieren", mean: 9.28, num_scoring_users: 712345, rank: 1, popularity: 150,
+    statistics: { num_list_users: 1300000 }, start_date: null, source: "mal-page",
+  });
+  assert.equal(fromMALPage("<html>captcha</html>", 1), null);
+});
+
+test("anime route: MAL page first, with votes", async () => {
+  globalThis.fetch = async (url) => {
+    if (String(url).includes("myanimelist.net/anime/5114")) {
+      return new Response(`<span itemprop="ratingValue">9.10</span><span itemprop="ratingCount">2,250,000</span>`);
+    }
+    throw new Error(`unexpected ${url}`);
+  };
+  const response = await handleRatings(new URL("https://w/v1/ratings/anime?mal=5114"), kvEnv(), null);
+  const body = await response.json();
+  assert.equal(body.source, "mal-page");
+  assert.equal(body.num_scoring_users, 2250000);
 });
