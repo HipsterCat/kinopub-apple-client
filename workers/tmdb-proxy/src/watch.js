@@ -29,7 +29,8 @@
  */
 import { ownLogo } from "./watchlogos.js";
 import { handlePoiskkino } from "./poiskkino.js";
-import { sakhtvOffer } from "./sakhtv.js";
+import { sakhtvOffer, sakhtvPage } from "./sakhtv.js";
+import { linkTitles, manualKeysOfKinopub } from "./titles.js";
 
 const JW = "https://apis.justwatch.com/graphql";
 const JW_IMAGES = "https://images.justwatch.com";
@@ -331,16 +332,32 @@ async function ownOffers(env, { kinopub, kp, imdb }) {
   const offers = [];
   const libria = await aniLibriaOffer(env, kinopub).catch(() => null);
   if (libria) offers.push(libria);
-  // SakhTV by kp / imdb, the card's ids when the app sent only the kino.pub one.
-  const sakhtv = await sakhtvOffer(db, { kp: kp || row?.kinopoisk_id, imdb: imdb || row?.imdb_id });
-  if (sakhtv) offers.push(sakhtv);
-  if (!row) return offers;
-  if (/^[0-9a-z]{6,40}$/i.test(row.kinopoisk_hd_id || "")) {
-    offers.push({ id: KINOPOISK_HD, name: "Кинопоиск", kind: "flatrate",
-                  url: `https://hd.kinopoisk.ru/film/${row.kinopoisk_hd_id}` });
+  // Pages set by hand in Title IDs (title_key, method manual) win over the matches below.
+  const manual = kinopub ? await manualKeysOfKinopub(db, kinopub) : {};
+  // SakhTV by kp / imdb, the card's ids when the app sent only the kino.pub one. A match is
+  // kept as the title's `sakhtv` key (show/{slug} · movie/{slug}), so Title IDs shows it.
+  let sakhtv = sakhtvPage(manual.sakhtv);
+  if (!sakhtv) {
+    sakhtv = await sakhtvOffer(db, { kp: kp || row?.kinopoisk_id, imdb: imdb || row?.imdb_id });
+    if (sakhtv && kinopub) {
+      await linkTitles(db, [{ kind: null, keys: [
+        { source: "kinopub", value: String(kinopub), method: "kinopub" },
+        { source: "sakhtv", value: sakhtv.key, method: kp ? "kp" : "imdb" },
+      ] }]).catch(() => null);
+    }
   }
-  if (/^[0-9a-z][0-9a-z._-]{0,120}$/i.test(row.tvoe_alias || "")) {
-    offers.push({ id: "tvoe", name: "TVOE", kind: "free", url: `https://tvoe.live/p/${row.tvoe_alias}` });
+  if (sakhtv) {
+    const { key: _key, ...offer } = sakhtv;
+    offers.push(offer);
+  }
+  const hd = manual.kinopoisk_hd || row?.kinopoisk_hd_id;
+  if (/^[0-9a-z]{6,40}$/i.test(hd || "")) {
+    offers.push({ id: KINOPOISK_HD, name: "Кинопоиск", kind: "flatrate", url: `https://hd.kinopoisk.ru/film/${hd}` });
+  }
+  // TVOE pages exist only by slug: a manual `tvoe_alias` key, else the card's.
+  const alias = manual.tvoe_alias || row?.tvoe_alias;
+  if (/^[0-9a-z][0-9a-z._-]{0,120}$/i.test(alias || "")) {
+    offers.push({ id: "tvoe", name: "TVOE", kind: "free", url: `https://tvoe.live/p/${alias}` });
   }
   return offers;
 }

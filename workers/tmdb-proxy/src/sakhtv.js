@@ -46,5 +46,12 @@ export async function sakhtvOffer(db, { kp, imdb }) {
     .bind(...where.map(([, v]) => v)).first().catch(() => null);
   if (!row || !SLUG.test(row.slug || "")) return null;
   const path = row.type === "serial" ? "show" : "movie";
-  return { id: "sakhtv", name: "SakhTV", kind: "flatrate", url: `https://sakh.tv/${path}/${row.slug}/` };
+  return sakhtvPage(`${path}/${row.slug}`);
+}
+
+/** The offer for a page key `show/{tvshow}` or `movie/{id_alpha}` (title_key source `sakhtv`). */
+export function sakhtvPage(key) {
+  const match = String(key || "").match(/^(show|movie)\/(.+)$/);
+  if (!match || !SLUG.test(match[2])) return null;
+  return { id: "sakhtv", name: "SakhTV", kind: "flatrate", url: `https://sakh.tv/${match[1]}/${match[2]}/`, key: `${match[1]}/${match[2]}` };
 }

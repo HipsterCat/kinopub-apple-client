@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { d1 } from "./d1.testing.js";
 import { ensureSchema, readState, resetSchemaForTests, scheduledRun, writeState } from "./kinopoisk.js";
-import { backfillTitles, cardEntry, handleTitles, linkTitles, parseQuery } from "./titles.js";
+import { backfillTitles, cardEntry, handleTitles, keysOfKinopub, linkTitles, manualKeysOfKinopub, parseQuery } from "./titles.js";
+import { sakhtvPage } from "./sakhtv.js";
 
 beforeEach(() => resetSchemaForTests());
 
@@ -122,4 +123,30 @@ test("GET /v1/title: no ids is a 400, more than 100 too", async () => {
   assert.equal((await handleTitles(new URL("https://x/v1/title"), { CATALOG: db }, ensureSchema)).status, 400);
   const many = Array.from({ length: 101 }, (_, i) => `movie/${i}`).join(",");
   assert.equal((await handleTitles(new URL(`https://x/v1/title?tmdb=${many}`), { CATALOG: db }, ensureSchema)).status, 400);
+});
+
+test("keysOfKinopub: every id of the title, a manual key over a found one", async () => {
+  const db = d1();
+  await ensureSchema(db);
+  await linkTitles(db, [{ kind: "show", keys: [
+    { source: "kinopub", value: "129352", method: "kinopub" },
+    { source: "must", value: "111", method: "search" },
+    { source: "rottentomatoes", value: "tv/the_dig", method: "wikidata" },
+  ] }]);
+  await linkTitles(db, [{ kind: "show", keys: [
+    { source: "kinopub", value: "129352", method: "kinopub" },
+    { source: "must", value: "222", method: "manual" },
+  ] }]);
+  const keys = await keysOfKinopub(db, "129352");
+  assert.deepEqual(keys.must, { value: "222", method: "manual" });
+  assert.equal(keys.rottentomatoes.value, "tv/the_dig");
+  assert.deepEqual(await manualKeysOfKinopub(db, "129352"), { must: "222" });
+  assert.deepEqual(await keysOfKinopub(db, "1"), {});
+});
+
+test("sakhtvPage reads a show/movie key", () => {
+  assert.equal(sakhtvPage("show/the-dig").url, "https://sakh.tv/show/the-dig/");
+  assert.equal(sakhtvPage("movie/abc123").url, "https://sakh.tv/movie/abc123/");
+  assert.equal(sakhtvPage("serial/x"), null);
+  assert.equal(sakhtvPage(undefined), null);
 });

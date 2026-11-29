@@ -18,7 +18,7 @@
  * REFRESH_DAYS, misses retried after MISS_DAYS (Must adds titles).
  */
 import { ensureSchema, readState, writeState } from "./kinopoisk.js";
-import { linkTitles } from "./titles.js";
+import { linkTitles, manualKeysOfKinopub } from "./titles.js";
 import { must, normalize, pickProduct, SEARCH_HITS } from "./must.js";
 
 export const MUST_CRON = "2-57/5 * * * *";
@@ -293,6 +293,9 @@ export async function storedMustId(db, { kinopub, imdb }) {
   if (!db) return null;
   try {
     if (kinopub) {
+      // A Must id set by hand in Title IDs wins over the name match.
+      const manual = await manualKeysOfKinopub(db, kinopub);
+      if (/^\d+$/.test(manual.must || "")) return { id: Number(manual.must) };
       const row = await db.prepare("SELECT must_id, state FROM must_fetch WHERE kinopub_id = ?").bind(Number(kinopub)).first();
       if (row?.state === "found" && row.must_id) return { id: Number(row.must_id) };
       if (row?.state === "missing") return { missing: true };

@@ -227,6 +227,38 @@ function cardScores(card) {
   return scores;
 }
 
+/**
+ * Every id our title holds, for the title of one kino.pub id: `{ source: { value, method } }`.
+ * A `manual` key (set by hand in Title IDs) wins over a found one of the same source.
+ * Empty when the table is missing or the kino.pub id is not linked.
+ */
+export async function keysOfKinopub(db, kinopub) {
+  const out = {};
+  if (!db || !/^\d{1,9}$/.test(String(kinopub || ""))) return out;
+  try {
+    const { results } = await db.prepare(
+      `SELECT source, value, method FROM title_key
+        WHERE title_id = (SELECT title_id FROM title_key WHERE source = 'kinopub' AND value = ?)`,
+    ).bind(String(kinopub)).all();
+    for (const row of results || []) {
+      if (row.source === "kinopub") continue;
+      if (!out[row.source] || (row.method === "manual" && out[row.source].method !== "manual")) {
+        out[row.source] = { value: row.value, method: row.method };
+      }
+    }
+  } catch {
+    // No title table yet.
+  }
+  return out;
+}
+
+/** Only the ids set by hand: `{ source: value }`. */
+export async function manualKeysOfKinopub(db, kinopub) {
+  const keys = await keysOfKinopub(db, kinopub);
+  return Object.fromEntries(Object.entries(keys)
+    .filter(([, key]) => key.method === "manual").map(([source, key]) => [source, key.value]));
+}
+
 export function parseQuery(url) {
   const queries = [];
   const add = (source, value) => {

@@ -35,22 +35,49 @@ struct TitleIDsSheet: View {
 
   private enum Phase: Equatable { case loading, loaded, failed(String) }
 
-  /// The ids the form always offers, in its order. The worker takes any source name, and
-  /// every other id it holds (`tvoe`, `kinopoisk_hd`, `douban`…) gets a row after these.
-  private static let namespaces: [Namespace] = [
-    .init(key: "imdb", title: "IMDb", prompt: "tt1234567"),
-    .init(key: "tmdb", title: "TMDB", prompt: "tv/1234 · movie/1234"),
-    .init(key: "kinopoisk", title: String(localized: "Kinopoisk"), prompt: "1234567"),
-    .init(key: "tvdb", title: "TheTVDB", prompt: "123456"),
-    .init(key: "tvmaze", title: "TVmaze", prompt: "12345"),
-    .init(key: "myshows", title: "MyShows", prompt: "12345"),
-    .init(key: "trakt", title: "Trakt", prompt: "12345"),
-    .init(key: "mal", title: "MyAnimeList", prompt: "12345"),
-    .init(key: "shikimori", title: "Shikimori", prompt: "12345"),
-    .init(key: "anilist", title: "AniList", prompt: "12345"),
-    .init(key: "simkl", title: "Simkl", prompt: "12345"),
-    .init(key: "wikidata", title: "Wikidata", prompt: "Q12345"),
+  /// The ids the form always offers, in groups, in order. One worker table (D1 title_key)
+  /// holds them all, so every source can be matched with every other; the worker takes any
+  /// source name, and any other id it holds gets a row in the last group.
+  private static let groups: [Group] = [
+    .init(id: "base", title: nil, rows: [
+      .init(key: "imdb", title: "IMDb", prompt: "tt1234567"),
+      .init(key: "tmdb", title: "TMDB", prompt: "tv/1234 · movie/1234"),
+      .init(key: "kinopoisk", title: String(localized: "Kinopoisk"), prompt: ""),
+      .init(key: "tvdb", title: "TheTVDB", prompt: ""),
+      .init(key: "tvmaze", title: "TVmaze", prompt: ""),
+      .init(key: "wikidata", title: "Wikidata", prompt: "Q12345"),
+      .init(key: "plex", title: "Plex", prompt: "guid"),
+      .init(key: "plex_slug", title: "Plex slug", prompt: "slug"),
+    ]),
+    .init(id: "ratings", title: String(localized: "Ratings"), rows: [
+      .init(key: "rottentomatoes", title: "Rotten Tomatoes", prompt: "m/slug · tv/slug"),
+      .init(key: "metacritic", title: "Metacritic", prompt: "movie/slug · tv/slug"),
+      .init(key: "letterboxd", title: "Letterboxd", prompt: "slug"),
+      .init(key: "trakt", title: "Trakt", prompt: ""),
+      .init(key: "trakt_slug", title: "Trakt slug", prompt: "slug"),
+      .init(key: "myshows", title: "MyShows", prompt: ""),
+      .init(key: "must", title: "Must", prompt: ""),
+      .init(key: "simkl", title: "Simkl", prompt: ""),
+      .init(key: "douban", title: "Douban", prompt: ""),
+    ]),
+    .init(id: "anime", title: String(localized: "Anime"), rows: [
+      .init(key: "mal", title: "MyAnimeList", prompt: ""),
+      .init(key: "shikimori", title: "Shikimori", prompt: ""),
+      .init(key: "anilist", title: "AniList", prompt: ""),
+      .init(key: "anilibria", title: "AniLibria", prompt: ""),
+    ]),
+    .init(id: "watch", title: String(localized: "MediaItem_WhereToWatch"), rows: [
+      .init(key: "kinopoisk_hd", title: String(localized: "Kinopoisk") + " HD", prompt: ""),
+      .init(key: "sakhtv", title: "SakhTV", prompt: "show/slug · movie/slug"),
+      .init(key: "tvoe_alias", title: "TVOE", prompt: "slug"),
+    ]),
   ]
+
+  private struct Group: Hashable {
+    let id: String
+    let title: String?
+    let rows: [Namespace]
+  }
 
   private struct Namespace: Hashable {
     let key: String
@@ -58,11 +85,13 @@ struct TitleIDsSheet: View {
     let prompt: String
   }
 
-  /// The fixed rows, then any other source the worker holds an id for.
-  private var rows: [Namespace] {
-    let fixed = Set(Self.namespaces.map(\.key))
+  /// The fixed groups, then any other source the worker holds an id for.
+  private var sections: [Group] {
+    let fixed = Set(Self.groups.flatMap(\.rows).map(\.key))
     let others = loaded.ids.keys.filter { !fixed.contains($0) && $0 != "kinopub" }.sorted()
-    return Self.namespaces + others.map { Namespace(key: $0, title: $0, prompt: "") }
+    guard !others.isEmpty else { return Self.groups }
+    return Self.groups + [Group(id: "other", title: String(localized: "Other"),
+                                rows: others.map { Namespace(key: $0, title: $0, prompt: "") })]
   }
 
   private var client: WorkerImageAdminClient? {
@@ -71,7 +100,7 @@ struct TitleIDsSheet: View {
 
   private var changes: [String: String] {
     var result: [String: String] = [:]
-    for key in rows.map(\.key) {
+    for key in sections.flatMap(\.rows).map(\.key) {
       let value = (fields[key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
       if !value.isEmpty, value != loaded.ids[key]?.value { result[key] = value }
     }
@@ -93,9 +122,6 @@ struct TitleIDsSheet: View {
           }
         case .loaded:
           Section {
-            ForEach(rows, id: \.key) { namespace in
-              idRow(namespace)
-            }
             Picker("Type", selection: $kind) {
               Text("Series Kind").tag("show")
               Text("Movie Kind").tag("movie")
@@ -104,6 +130,15 @@ struct TitleIDsSheet: View {
             Text(verbatim: "kino.pub \(target.kinopubID)")
           } footer: {
             Text("A changed IMDb or TMDB id downloads the title again; its logo pins are dropped. An empty field keeps the stored id.")
+          }
+          ForEach(sections, id: \.id) { group in
+            Section {
+              ForEach(group.rows, id: \.key) { namespace in
+                idRow(namespace)
+              }
+            } header: {
+              if let title = group.title { Text(verbatim: title) }
+            }
           }
           if let error {
             Section {
