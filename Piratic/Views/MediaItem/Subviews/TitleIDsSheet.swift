@@ -2,9 +2,11 @@
 //  TitleIDsSheet.swift
 //  Piratic
 //
-//  "Title IDs": the external ids the worker stores for a title, as a form. Save pins
-//  the changed ones through `POST /admin/kinopub/{id}/link`; a changed IMDb or TMDB id
-//  then re-resolves the title so its pictures and facts come from the right one.
+//  "Title IDs": the external ids the worker stores for a title, as a form: the KV card's
+//  and our own title table's (D1 title_key: TVmaze, MAL, TheTVDB…). Save pins the changed
+//  ones through `POST /admin/kinopub/{id}/link`, which writes both; a changed IMDb or TMDB
+//  id then re-resolves the title so its pictures and facts come from the right one. The
+//  worker merges the rebuilt episodes into the stored ones, so their names stay.
 //
 
 import SwiftUI
@@ -33,13 +35,35 @@ struct TitleIDsSheet: View {
 
   private enum Phase: Equatable { case loading, loaded, failed(String) }
 
-  /// The namespaces the worker's link route accepts, in the form's order.
-  private static let namespaces: [(key: String, title: LocalizedStringKey, prompt: String)] = [
-    ("imdb", "IMDb", "tt1234567"),
-    ("tmdb", "TMDB", "tv/1234 · movie/1234"),
-    ("kinopoisk", "Kinopoisk", "1234567"),
-    ("myshows", "MyShows", "12345"),
+  /// The ids the form always offers, in its order. The worker takes any source name, and
+  /// every other id it holds (`tvoe`, `kinopoisk_hd`, `douban`…) gets a row after these.
+  private static let namespaces: [Namespace] = [
+    .init(key: "imdb", title: "IMDb", prompt: "tt1234567"),
+    .init(key: "tmdb", title: "TMDB", prompt: "tv/1234 · movie/1234"),
+    .init(key: "kinopoisk", title: String(localized: "Kinopoisk"), prompt: "1234567"),
+    .init(key: "tvdb", title: "TheTVDB", prompt: "123456"),
+    .init(key: "tvmaze", title: "TVmaze", prompt: "12345"),
+    .init(key: "myshows", title: "MyShows", prompt: "12345"),
+    .init(key: "trakt", title: "Trakt", prompt: "12345"),
+    .init(key: "mal", title: "MyAnimeList", prompt: "12345"),
+    .init(key: "shikimori", title: "Shikimori", prompt: "12345"),
+    .init(key: "anilist", title: "AniList", prompt: "12345"),
+    .init(key: "simkl", title: "Simkl", prompt: "12345"),
+    .init(key: "wikidata", title: "Wikidata", prompt: "Q12345"),
   ]
+
+  private struct Namespace: Hashable {
+    let key: String
+    let title: String
+    let prompt: String
+  }
+
+  /// The fixed rows, then any other source the worker holds an id for.
+  private var rows: [Namespace] {
+    let fixed = Set(Self.namespaces.map(\.key))
+    let others = loaded.ids.keys.filter { !fixed.contains($0) && $0 != "kinopub" }.sorted()
+    return Self.namespaces + others.map { Namespace(key: $0, title: $0, prompt: "") }
+  }
 
   private var client: WorkerImageAdminClient? {
     WorkerImageAdminTokenStore.client(proxyBaseURL: images.baseURL)
@@ -47,7 +71,7 @@ struct TitleIDsSheet: View {
 
   private var changes: [String: String] {
     var result: [String: String] = [:]
-    for (key, _, _) in Self.namespaces {
+    for key in rows.map(\.key) {
       let value = (fields[key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
       if !value.isEmpty, value != loaded.ids[key]?.value { result[key] = value }
     }
@@ -69,7 +93,7 @@ struct TitleIDsSheet: View {
           }
         case .loaded:
           Section {
-            ForEach(Self.namespaces, id: \.key) { namespace in
+            ForEach(rows, id: \.key) { namespace in
               idRow(namespace)
             }
             Picker("Type", selection: $kind) {
@@ -100,17 +124,19 @@ struct TitleIDsSheet: View {
 #if os(iOS)
     .presentationDragIndicator(.visible)
 #endif
-    .macSheetFrame(width: 520, height: 460)
+    .macSheetFrame(width: 520, height: 640)
   }
 
   @ViewBuilder
-  private func idRow(_ namespace: (key: String, title: LocalizedStringKey, prompt: String)) -> some View {
+  private func idRow(_ namespace: Namespace) -> some View {
     let stored = loaded.ids[namespace.key]
     LabeledContent {
-      TextField(namespace.title, text: Binding(
+      TextField(text: Binding(
         get: { fields[namespace.key] ?? "" },
         set: { fields[namespace.key] = $0 }
-      ), prompt: Text(verbatim: namespace.prompt))
+      ), prompt: Text(verbatim: namespace.prompt)) {
+        Text(verbatim: namespace.title)
+      }
       .labelsHidden()
       .multilineTextAlignment(.trailing)
       .autocorrectionDisabled()
@@ -120,7 +146,7 @@ struct TitleIDsSheet: View {
       .monospacedDigit()
     } label: {
       VStack(alignment: .leading, spacing: 2) {
-        Text(namespace.title)
+        Text(verbatim: namespace.title)
         if let method = stored?.method {
           Text(verbatim: method == "manual" ? String(localized: "Set by hand") : method)
             .font(.caption)

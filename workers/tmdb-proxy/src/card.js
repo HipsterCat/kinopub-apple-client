@@ -6,6 +6,8 @@
  * upload script only catches up what was already stored.
  */
 
+import { episodeNames } from "./kinopoisk.js";
+
 const HINT = "/v2/title/by/kinopub/{id}";
 
 /** A stored card with this IMDb or Kinopoisk id, if the catalog has one. */
@@ -165,13 +167,35 @@ export async function publishCard(env, id, document) {
   const statements = [upsertCard(db, kinopubId, document)];
   const seasons = document.seasons || [];
   const episodeRows = seasons.flatMap((season) => (season.episodes || []).map((episode) => ({ season, episode })));
-  statements.push(db.prepare("DELETE FROM c2_season WHERE kinopub_id = ?").bind(kinopubId));
+  // Seasons and episodes are merged into the rows already there, never deleted first: the
+  // rows also hold what other writers put in (Kinopoisk's Russian episode names from
+  // kinopoisk.js, the Mac catalogue merge), and a re-resolve after an id change (Title IDs)
+  // used to wipe them for TMDB's rows, so the episodes came back with English names
+  // (Sasha, 2026-11-29). A stored name stays; the other fields take the new value.
   for (const season of seasons) statements.push(insertSeason(db, kinopubId, season));
-  if (episodeRows.length) {
-    statements.push(db.prepare("DELETE FROM c2_episode WHERE kinopub_id = ?").bind(kinopubId));
-    for (const { season, episode } of episodeRows) statements.push(insertEpisode(db, kinopubId, season, episode));
-  }
+  for (const { season, episode } of episodeRows) statements.push(insertEpisode(db, kinopubId, season, episode));
   await runBatch(db, statements.filter(Boolean));
+  await refillKinopoiskNames(db, kinopubId, document.ids?.kinopoisk?.value);
+}
+
+/** Russian names Kinopoisk gave (kp_raw, src/kinopoisk.js) into episodes that have none: a
+ * title whose rows were wiped before the merge above gets them back on its next write,
+ * without asking Kinopoisk again. */
+async function refillKinopoiskNames(db, kinopubId, kinopoiskId) {
+  const kp = Number(kinopoiskId);
+  if (!Number.isInteger(kp) || kp <= 0) return;
+  try {
+    const raw = await db.prepare("SELECT body FROM kp_raw WHERE kinopoisk_id = ? AND endpoint = 'seasons'")
+      .bind(kp).first();
+    if (!raw?.body) return;
+    const rows = episodeNames(JSON.parse(raw.body));
+    await runBatch(db, rows.map((row) => db.prepare(
+      `UPDATE c2_episode SET name_ru = ? WHERE kinopub_id = ? AND season = ? AND number = ?
+         AND (name_ru IS NULL OR name_ru = '')`,
+    ).bind(row.name_ru, kinopubId, row.season, row.number)));
+  } catch {
+    // No kp_raw yet (the Kinopoisk run never stored this title), or a bad body: nothing to refill.
+  }
 }
 
 function score(value, votes) {
@@ -228,7 +252,13 @@ function insertSeason(db, kinopubId, season) {
   const posterUrl = typeof poster === "string" ? poster : poster?.ru || null;
   return db.prepare(
     `INSERT INTO c2_season (kinopub_id, number, name, episodes, air_date, end_date, poster)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(kinopub_id, number) DO UPDATE SET
+       name = COALESCE(c2_season.name, excluded.name),
+       episodes = COALESCE(excluded.episodes, c2_season.episodes),
+       air_date = COALESCE(excluded.air_date, c2_season.air_date),
+       end_date = COALESCE(excluded.end_date, c2_season.end_date),
+       poster = COALESCE(excluded.poster, c2_season.poster)`,
   ).bind(
     kinopubId, season.number, langText(season.name, "ru"),
     season.episode_cnt ?? (season.episodes || []).length,
@@ -245,10 +275,25 @@ function insertEpisode(db, kinopubId, season, episode) {
     `INSERT INTO c2_episode (
        kinopub_id, season, number, name_ru, name_en, runtime_min, air_date, still, imdb_id,
        tmdb_id, season_tmdb_id, episode_type, season_finale, tmdb_value, tmdb_votes, imdb_value, imdb_votes
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(kinopub_id, season, number) DO UPDATE SET
+       name_ru = COALESCE(c2_episode.name_ru, excluded.name_ru),
+       name_en = COALESCE(c2_episode.name_en, excluded.name_en),
+       runtime_min = COALESCE(excluded.runtime_min, c2_episode.runtime_min),
+       air_date = COALESCE(excluded.air_date, c2_episode.air_date),
+       still = COALESCE(excluded.still, c2_episode.still),
+       imdb_id = COALESCE(excluded.imdb_id, c2_episode.imdb_id),
+       tmdb_id = COALESCE(excluded.tmdb_id, c2_episode.tmdb_id),
+       season_tmdb_id = COALESCE(excluded.season_tmdb_id, c2_episode.season_tmdb_id),
+       episode_type = COALESCE(excluded.episode_type, c2_episode.episode_type),
+       season_finale = excluded.season_finale,
+       tmdb_value = COALESCE(excluded.tmdb_value, c2_episode.tmdb_value),
+       tmdb_votes = COALESCE(excluded.tmdb_votes, c2_episode.tmdb_votes),
+       imdb_value = COALESCE(excluded.imdb_value, c2_episode.imdb_value),
+       imdb_votes = COALESCE(excluded.imdb_votes, c2_episode.imdb_votes)`,
   ).bind(
     kinopubId, season.number, episode.number,
-    langText(episode.name, "ru"), langText(episode.name, "en"),
+    episodeName(episode.name, "ru"), episodeName(episode.name, "en"),
     episode.runtime_min ?? null, episode.air_date ?? null,
     episode.thumbnail || episode.still || null,
     imdbId, episode.id ?? null, episode.season_id || season.id || null,
@@ -256,6 +301,26 @@ function insertEpisode(db, kinopubId, season, episode) {
     tmdb.votes ? tmdb.value : null, tmdb.votes || null,
     imdbValue, typeof imdb?.votes === "number" && imdbValue != null ? imdb.votes : null,
   );
+}
+
+// "Эпизод 1", "Episode 3", "Серия №2", "7": TMDB's stand-in for a name it lacks. Stored as
+// none, so a real name another writer has (or will add) is not replaced by it. The words
+// are the app's EpisodeTitle.isPlaceholder list.
+const NUMBERING_WORDS = new Set([
+  "эпизод", "серия", "серія", "выпуск", "часть", "эп", "episode", "ep", "e", "part", "chapter", "no", "serija",
+]);
+
+export function isPlaceholderName(name) {
+  const words = String(name).toLowerCase().normalize("NFD").replace(/\p{M}/gu, "")
+    .replace(/s\d+\s*e\d+/g, " ")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word && !/^\p{N}+$/u.test(word));
+  return words.every((word) => NUMBERING_WORDS.has(word));
+}
+
+function episodeName(value, lang) {
+  const text = langText(value, lang)?.trim();
+  return text && !isPlaceholderName(text) ? text : null;
 }
 
 function langText(value, lang) {

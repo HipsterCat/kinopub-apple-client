@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { handleCard, publishCard } from "./card.js";
+import { handleCard, isPlaceholderName, publishCard } from "./card.js";
+import { d1 } from "./d1.testing.js";
+import { ensureSchema } from "./kinopoisk.js";
 import { handleTitleV2 } from "./title.js";
 
 function catalog(tables) {
@@ -125,7 +127,65 @@ test("a resolved title writes its episodes into D1", async () => {
     }],
   });
   assert.equal(sql.some((item) => item.includes("INSERT INTO c2_episode")), true);
-  assert.equal(sql.some((item) => item.includes("DELETE FROM c2_episode")), true);
+  assert.equal(sql.some((item) => item.includes("DELETE FROM c2_episode")), false);
+});
+
+test("a re-resolve merges episodes: stored names stay, placeholders never land, nothing is dropped", async () => {
+  const db = d1();
+  const put = db.sqlite.prepare(
+    "INSERT INTO c2_episode (kinopub_id, season, number, name_ru, name_en, air_date) VALUES (?, ?, ?, ?, ?, ?)");
+  put.run(9, 1, 1, "Пилот", null, "2026-01-01");
+  put.run(9, 1, 2, null, null, null);
+  put.run(9, 1, 3, "Третья", "Third", "2026-01-15");
+  await publishCard({ CATALOG: db }, "9", {
+    built_at: "2026-11-29T00:00:00Z",
+    title: { ru: "Шоу", original: "Show" },
+    ids: { tmdb: { value: "tv/2" } },
+    seasons: [{
+      number: 1,
+      episodes: [
+        { number: 1, name: { ru: "Эпизод 1", en: "Pilot" }, air_date: "2026-01-02" },
+        { number: 2, name: { ru: "Серия №2", en: "The Second" } },
+      ],
+    }],
+  });
+  const rows = db.sqlite.prepare(
+    "SELECT number, name_ru, name_en, air_date FROM c2_episode WHERE kinopub_id = 9 ORDER BY number").all();
+  assert.deepEqual(rows.map((row) => ({ ...row })), [
+    { number: 1, name_ru: "Пилот", name_en: "Pilot", air_date: "2026-01-02" },
+    { number: 2, name_ru: null, name_en: "The Second", air_date: null },
+    { number: 3, name_ru: "Третья", name_en: "Third", air_date: "2026-01-15" },
+  ]);
+});
+
+test("a write brings back Kinopoisk's Russian names into episodes that lost them", async () => {
+  const db = d1();
+  await ensureSchema(db);
+  db.sqlite.prepare("INSERT INTO kp_raw (kinopoisk_id, endpoint, status, body, fetched_at) VALUES (?, 'seasons', 200, ?, ?)")
+    .run(13796692, JSON.stringify({ items: [{ number: 1, episodes: [
+      { seasonNumber: 1, episodeNumber: 1, nameRu: "Раскопки" },
+      { seasonNumber: 1, episodeNumber: 2, nameRu: "Чужое" },
+    ] }] }), "2026-11-29");
+  db.sqlite.prepare("INSERT INTO c2_episode (kinopub_id, season, number, name_ru) VALUES (5, 1, 2, 'Своё')").run();
+  await publishCard({ CATALOG: db }, "5", {
+    built_at: "2026-11-29T00:00:00Z",
+    ids: { kinopoisk: { value: "13796692" } },
+    seasons: [{ number: 1, episodes: [
+      { number: 1, name: { en: "The Dig" } },
+      { number: 2, name: { en: "Second" } },
+    ] }],
+  });
+  const rows = db.sqlite.prepare("SELECT name_ru, name_en FROM c2_episode WHERE kinopub_id = 5 ORDER BY number").all();
+  assert.deepEqual(rows.map((row) => [row.name_ru, row.name_en]), [["Раскопки", "The Dig"], ["Своё", "Second"]]);
+});
+
+test("placeholder episode names", () => {
+  for (const name of ["Эпизод 1", "Серия №2", "Episode 12", "Ep. 4", "S01E01", "7", "1 серия"]) {
+    assert.equal(isPlaceholderName(name), true, name);
+  }
+  for (const name of ["Pilot", "Эпизод с Ревеккой", "Part of the Plan", "Пилот"]) {
+    assert.equal(isPlaceholderName(name), false, name);
+  }
 });
 
 const TRANSFORMERS = {
