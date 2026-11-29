@@ -97,6 +97,16 @@ public enum DebugLaunch {
 #endif
   }
 
+  /// `-PIRATICFixtureTrailer <url>`: the detail fixture's title carries this trailer —
+  /// a real stream (Apple's bipbop sample), for the muted trailer behind the hero.
+  public static var fixtureTrailer: String? {
+#if DEBUG
+    UserDefaults.standard.string(forKey: "PIRATICFixtureTrailer")
+#else
+    nil
+#endif
+  }
+
   /// `-PIRATICLibraryFixture YES`: the app root is the real Library (sidebar and page) on a
   /// stand-in API that lists a handful of followed series with episodes waiting (see
   /// `LibraryFixture` in the app) — Subscriptions as a signed-in account has them, with
