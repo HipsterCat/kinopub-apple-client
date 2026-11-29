@@ -17,7 +17,7 @@
  *
  * Ids the app does not send are read from our title entity (`title_key`, by kino.pub id).
  *
- * Answer: `{ source: "mal"|"tvdb"|null, characters: [{ name, name_ru?, image?, main,
+ * Answer: `{ source: "mal"|"shikimori"|"tvdb"|null, characters: [{ name, name_ru?, image?, main,
  *   voices: [{ name, name_ru?, image?, lang?, mal?, tvdb? }] }] }`, kept in D1
  * (`character_cache`) for 14 days, a miss for 3.
  */
@@ -136,10 +136,58 @@ async function getJSON(url, headers = {}) {
 
 async function malCharacters(mal) {
   const [jikan, roles] = await Promise.all([
-    getJSON(`${JIKAN}/anime/${mal}/characters`),
+    getJSON(`${JIKAN}/anime/${mal}/characters`).catch(() => null),
     getJSON(`${SHIKIMORI}/api/animes/${mal}/roles`).catch(() => null),
   ]);
-  return fromJikan(jikan?.data, roles);
+  const fromMAL = fromJikan(jikan?.data, roles);
+  if (fromMAL.characters.length) return fromMAL;
+  // Jikan timed out or is down (2026-11-29: 8 s and nothing from the worker): Shikimori alone,
+  // each character's seiyuu from its own page (`/api/characters/{id}` → `seyu`).
+  if (!Array.isArray(roles)) {
+    if (!jikan) throw new Error("jikan and shikimori failed");
+    return fromMAL;
+  }
+  const picked = shikimoriCharacters(roles).slice(0, SHIKIMORI_DETAILS);
+  const details = await Promise.all(picked.map((role) =>
+    getJSON(`${SHIKIMORI}/api/characters/${role.character.id}`).catch(() => null)));
+  return fromShikimori(roles, details);
+}
+
+/** Shikimori asks one page per character: the first this many, main ones first. */
+const SHIKIMORI_DETAILS = 16;
+
+function shikimoriCharacters(roles) {
+  return roles.filter((role) => role?.character?.id && nonEmpty(role.character.name))
+    .map((role, index) => ({ role, index }))
+    .sort((a, b) => (Number(isMainRole(b.role)) - Number(isMainRole(a.role))) || (a.index - b.index))
+    .map(({ role }) => role);
+}
+
+const isMainRole = (role) => (role?.roles || []).includes("Main");
+
+/** Shikimori roles + character pages (`seyu`, same order as the roles picked) → the answer. */
+export function fromShikimori(roles, details = []) {
+  const list = shikimoriCharacters(Array.isArray(roles) ? roles : []).slice(0, LIMIT).map((role, index) => {
+    const page = details[index];
+    const voices = (Array.isArray(page?.seyu) ? page.seyu : [])
+      .filter((person) => nonEmpty(person?.name))
+      .map((person) => clean({
+        name: nonEmpty(person.name),
+        name_ru: nonEmpty(person.russian) || undefined,
+        image: shikimoriImage(person.image),
+        lang: "ja",
+        mal: Number(person.id) || undefined,
+      }));
+    return clean({
+      name: nonEmpty(role.character.name),
+      name_ru: nonEmpty(role.character.russian) || undefined,
+      image: shikimoriImage(role.character.image),
+      main: isMainRole(role),
+      mal: Number(role.character.id) || undefined,
+      voices,
+    });
+  });
+  return { source: list.length ? "shikimori" : null, characters: list };
 }
 
 /** Jikan's `data` and Shikimori's roles → the answer. Exported for tests. */
