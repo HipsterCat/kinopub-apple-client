@@ -8,6 +8,7 @@
 
 import XCTest
 import KinoPubBackend
+import PiraticMedia
 import PiraticMetadata
 @testable import Piratic
 
@@ -136,7 +137,7 @@ final class PersonFilmographyTests: XCTestCase {
     let credits = [
       PersonCredit(tmdbId: 1, mediaType: "movie", title: "Listed under another name",
                    character: "Lead", releaseDate: date(2024)),
-      PersonCredit(tmdbId: 2, mediaType: "tv", title: "Old Show",
+      PersonCredit(tmdbId: 2, mediaType: "tv", title: "TMDB name",
                    character: "Lead", releaseDate: date(2001), voteAverage: 7.1),
       PersonCredit(tmdbId: 3, mediaType: "movie", title: "Not There",
                    character: "Lead", releaseDate: date(2001))
@@ -161,7 +162,8 @@ final class PersonFilmographyTests: XCTestCase {
     // movie/3 is outside the window and not placed: withheld, as before.
     XCTAssertEqual(cards.map(\.id), [77])
     XCTAssertNil(cards[0].unavailableNotice)
-    XCTAssertEqual(cards[0].title, "Старый сериал")
+    // The worker's names, picked for the interface language like every listed card.
+    XCTAssertEqual(cards[0].title, MediaTitleText.preferred(localized: "Старый сериал", original: "Old Show"))
     XCTAssertEqual(cards[0].year, 2001)
     XCTAssertTrue(cards[0].isSeries)
     XCTAssertEqual(cards[0].scores.imdb, 8.1)
