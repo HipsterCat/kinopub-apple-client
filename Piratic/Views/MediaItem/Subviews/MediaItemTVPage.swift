@@ -55,6 +55,7 @@ struct MediaItemTVPage: View {
           revealedFacts: revealedFacts,
           skipPreview: model.skipPreview,
           watchOffers: model.watchOffers,
+          watchCountry: model.watchCountry,
           collectionAwards: model.collectionAwards)
   }
 

@@ -57,6 +57,8 @@ export async function handleWatch(url, env, ctx) {
   const country = /^[A-Z]{2}$/.test(raw) ? raw : "ALL";
   const near = /^[A-Z]{2}$/.test((params.get("near") || "").toUpperCase()) ? params.get("near").toUpperCase() : null;
   const title = (params.get("title") || "").trim().slice(0, 120);
+  // The title in Russian (kino.pub's own name), for Russia's catalogues that know no ids.
+  const ru = (params.get("ru") || "").trim().slice(0, 120);
   const year = Number(params.get("year")) || null;
   const kp = /^\d{1,9}$/.test(params.get("kp") || "") ? params.get("kp") : null;
   const kinopub = /^\d{1,9}$/.test(params.get("kinopub") || "") ? params.get("kinopub") : null;
@@ -94,7 +96,8 @@ export async function handleWatch(url, env, ctx) {
 
   let own = [];
   if (country === "RU" || country === "ALL") {
-    own = await ownOffers(env, { kinopub, kp, imdb }).catch(() => []);
+    own = await ownOffers(env, { kinopub, kp, imdb, titles: [title, ru], year,
+                                 series: tmdb ? tmdb.startsWith("tv/") : null }).catch(() => []);
     if (own.length) sources.push("catalog");
   }
 
@@ -318,7 +321,7 @@ function providerCatalog(store, country) {
 }
 
 /** Кинопоиск HD and TVOE from our own catalog. */
-async function ownOffers(env, { kinopub, kp, imdb }) {
+async function ownOffers(env, { kinopub, kp, imdb, titles = [], year = null, series = null }) {
   const db = env.CATALOG;
   if (!db || !(kinopub || kp || imdb)) return [];
   const where = [["kinopub_id", kinopub], ["kinopoisk_id", kp], ["imdb_id", imdb]].filter(([, v]) => v);
@@ -354,12 +357,43 @@ async function ownOffers(env, { kinopub, kp, imdb }) {
   if (/^[0-9a-z]{6,40}$/i.test(hd || "")) {
     offers.push({ id: KINOPOISK_HD, name: "Кинопоиск", kind: "flatrate", url: `https://hd.kinopoisk.ru/film/${hd}` });
   }
-  // TVOE pages exist only by slug: a manual `tvoe_alias` key, else the card's.
-  const alias = manual.tvoe_alias || row?.tvoe_alias;
+  // TVOE pages exist only by slug: a manual `tvoe_alias` key, else the card's, else its own
+  // catalogue by name and year (a title newer than our cards, «Фонари» 2026: no tvoe_id there).
+  const alias = manual.tvoe_alias || row?.tvoe_alias
+    || await tvoeAliasByTitle(db, { titles, year, series }).catch(() => null);
   if (/^[0-9a-z][0-9a-z._-]{0,120}$/i.test(alias || "")) {
     offers.push({ id: "tvoe", name: "TVOE", kind: "free", url: `https://tvoe.live/p/${alias}` });
   }
   return offers;
+}
+
+/** Exported for tests. Lower case, «ё» as «е», letters and digits only: «Фонари» = «фонари». */
+export function titleKey(text) {
+  return String(text || "").toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, "");
+}
+
+/**
+ * TVOE's page for a title its catalogue (tvoe_title, src/tvoecatalog.js) has under the same
+ * original or Russian name, released the same year or a year either side. TVOE has no outside
+ * ids, so a name alone never decides: the year must be known, and of several matches the one
+ * of the right kind (film / series), then of the very year, wins; still several, none. Exported for tests.
+ */
+export async function tvoeAliasByTitle(db, { titles, year, series }) {
+  const keys = new Set(titles.map(titleKey).filter((k) => k.length >= 2));
+  if (!db || !keys.size || !(year > 1900)) return null;
+  const { results } = await db.prepare(
+    "SELECT alias, category, name, orig_name, year FROM tvoe_title WHERE year BETWEEN ? AND ?")
+    .bind(year - 1, year + 1).all();
+  let hits = (results || []).filter((r) => keys.has(titleKey(r.orig_name)) || keys.has(titleKey(r.name)));
+  if (hits.length > 1 && series !== null) {
+    const kind = hits.filter((r) => r.category === (series ? "serialy" : "filmy"));
+    if (kind.length) hits = kind;
+  }
+  if (hits.length > 1) {
+    const same = hits.filter((r) => r.year === year);
+    if (same.length) hits = same;
+  }
+  return hits.length === 1 ? hits[0].alias : null;
 }
 
 /** The AniLibria release of our kino.pub title, when the anime route has matched one. */

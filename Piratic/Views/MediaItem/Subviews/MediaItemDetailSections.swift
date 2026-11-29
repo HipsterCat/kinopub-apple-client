@@ -5692,23 +5692,135 @@ enum WatchOfferText {
 #if !os(tvOS)
 /// «Где смотреть»: one card per service in the country Settings names, best way in first
 /// (subscription, free, rent, buy). A card opens the title on the service's site. Absent
-/// while asked and when nobody has it (Sasha, 2026-11-29).
+/// while asked and when nobody has it (Sasha, 2026-11-29) — unless the country was switched
+/// on this page, when the header stays to switch back.
 struct MediaItemWhereToWatchSection: View {
   let offers: [WatchOffer]?
   let country: String
+  var keepsEmpty = false
+  /// The country changed (the header's menu or Settings): ask again.
+  var countryChanged: () -> Void = {}
 
   var body: some View {
-    if let offers, !offers.isEmpty {
+    if let offers, !offers.isEmpty || keepsEmpty {
       VStack(alignment: .leading, spacing: 6) {
-        MediaItemSectionHeader("MediaItem_WhereToWatch", count: WhereToWatchPreferences.countryName(country))
-        BlockRail(height: WatchOfferCard.height(allCountries: country == WhereToWatchPreferences.allCountries),
-                  inset: MediaItemLayout.horizontalInset) {
-          ForEach(offers) { offer in
-            WatchOfferCard(offer: offer, country: country)
+        WhereToWatchHeader(country: country, countryChanged: countryChanged)
+        if offers.isEmpty {
+          Text("WhereToWatch_Nothing")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .padding(.leading, MediaItemLayout.horizontalInset)
+        } else {
+          BlockRail(height: WatchOfferCard.height(allCountries: country == WhereToWatchPreferences.allCountries),
+                    inset: MediaItemLayout.horizontalInset) {
+            ForEach(offers) { offer in
+              WatchOfferCard(offer: offer, country: country)
+            }
           }
         }
       }
     }
+  }
+}
+
+/// «Где смотреть в России ⌄»: the section title is a system menu to switch the country —
+/// Russia, the device's, the time zone's, the one from Settings, the whole world — plus the
+/// country of the IP address (asked only on that click) and Settings' own section.
+private struct WhereToWatchHeader: View {
+  /// What the offers on screen were asked for.
+  let country: String
+  let countryChanged: () -> Void
+
+  @AppStorage(WhereToWatchPreferences.countryKey) private var stored = WhereToWatchPreferences.defaultCountry
+  @State private var isLookingUp = false
+  @Environment(\.pageMargins) private var pageMargins
+#if os(macOS)
+  @Environment(\.openWindow) private var openWindow
+#else
+  @State private var showsSettings = false
+#endif
+
+  var body: some View {
+    Menu {
+      Picker(selection: $stored) {
+        ForEach(WhereToWatchPreferences.menuCountries(current: stored), id: \.self) { code in
+          Text(verbatim: label(code)).tag(code)
+        }
+      } label: {
+        EmptyView()
+      }
+      .pickerStyle(.inline)
+      Divider()
+      Button {
+        Task { await lookUpIP() }
+      } label: {
+        Label("WhereToWatch_ByIP", systemImage: "network")
+      }
+      .disabled(isLookingUp)
+      Button {
+        openSettings()
+      } label: {
+        Label("WhereToWatch_Customize", systemImage: "gearshape")
+      }
+    } label: {
+      HStack(alignment: .firstTextBaseline, spacing: 6) {
+        SectionHeader(title: WhereToWatchPreferences.headerTitle(country))
+        Image(systemName: "chevron.down")
+          .font(TypeScale.rowChevron)
+          .foregroundStyle(.secondary)
+        if isLookingUp {
+          ProgressView().controlSize(.small)
+        }
+      }
+      .contentShape(Rectangle())
+    }
+    .menuStyle(.button)
+    .buttonStyle(.plain)
+    .menuIndicator(.hidden)
+    .fixedSize()
+    .padding(.leading, pageMargins?.leading ?? MediaItemLayout.horizontalInset)
+    .accessibilityLabel(Text(verbatim: WhereToWatchPreferences.headerTitle(country)))
+    .onChange(of: stored) { _, _ in countryChanged() }
+#if os(iOS)
+    .sheet(isPresented: $showsSettings) {
+      NavigationStack {
+        DetailsEnrichmentItemView(item: .whereToWatch)
+          .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+              Button("Done") { showsSettings = false }
+            }
+          }
+      }
+    }
+#endif
+  }
+
+  /// «США — регион устройства», «ОАЭ — по часовому поясу», else the country's name.
+  private func label(_ code: String) -> String {
+    let name = WhereToWatchPreferences.countryName(code)
+    guard code != WhereToWatchPreferences.defaultCountry, code != WhereToWatchPreferences.allCountries else { return name }
+    if code == WhereToWatchPreferences.deviceCountry {
+      return String(format: "WhereToWatch_DeviceRegion".localized, name)
+    }
+    if code == WhereToWatchPreferences.timeZoneCountry {
+      return String(format: "WhereToWatch_TimeZone".localized, name)
+    }
+    return name
+  }
+
+  private func lookUpIP() async {
+    isLookingUp = true
+    defer { isLookingUp = false }
+    if let code = await WhereToWatchPreferences.ipCountry() { stored = code }
+  }
+
+  private func openSettings() {
+#if os(macOS)
+    SettingsDeepLink.open(SettingsLocation(category: .details, path: [.detailsItem(.whereToWatch)]))
+    openWindow(id: SettingsWindow.id)
+#else
+    showsSettings = true
+#endif
   }
 }
 

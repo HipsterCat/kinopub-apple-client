@@ -82,19 +82,22 @@ public struct WatchQuery: Hashable, Sendable {
   public var kinopub: Int?
   /// The original title, which JustWatch's search knows.
   public var title: String
+  /// The title in Russian (kino.pub's own), for Russia's catalogues that know no ids (TVOE).
+  public var ru: String?
   public var year: Int?
   /// ISO code, or `ALL`.
   public var country: String
   /// With `ALL`: the country the viewer is in, whose services lead.
   public var near: String?
 
-  public init(tmdb: String?, imdb: String?, kinopoisk: Int?, kinopub: Int?, title: String, year: Int?,
-              country: String, near: String? = nil) {
+  public init(tmdb: String?, imdb: String?, kinopoisk: Int?, kinopub: Int?, title: String, ru: String? = nil,
+              year: Int?, country: String, near: String? = nil) {
     self.tmdb = tmdb
     self.imdb = imdb
     self.kinopoisk = kinopoisk
     self.kinopub = kinopub
     self.title = title
+    self.ru = ru
     self.year = year
     self.country = country
     self.near = near
@@ -110,6 +113,7 @@ public struct WatchQuery: Hashable, Sendable {
     if let kinopoisk, kinopoisk > 0 { items.append(URLQueryItem(name: "kp", value: String(kinopoisk))) }
     if let kinopub, kinopub > 0 { items.append(URLQueryItem(name: "kinopub", value: String(kinopub))) }
     if !title.isEmpty { items.append(URLQueryItem(name: "title", value: title)) }
+    if let ru, !ru.isEmpty, ru != title { items.append(URLQueryItem(name: "ru", value: ru)) }
     if let year, year > 0 { items.append(URLQueryItem(name: "year", value: String(year))) }
     items.append(URLQueryItem(name: "country", value: country))
     if let near { items.append(URLQueryItem(name: "near", value: near)) }
@@ -127,8 +131,9 @@ public final class WhereToWatchClient: Sendable {
   private static let providersTTL: TimeInterval = 60 * 60 * 24
   /// Bumped when the worker's answer changes shape or order, so neither this cache, URLCache
   /// nor the worker's edge cache serves the old one (2: Russian services first, own logos;
-  /// 3: Sasha's marks for every Russian service, Rutube and VK Видео in the list).
-  private static let version = URLQueryItem(name: "v", value: "3")
+  /// 3: Sasha's marks for every Russian service, Rutube and VK Видео in the list;
+  /// 4: TVOE by name and year for titles newer than our cards).
+  private static let version = URLQueryItem(name: "v", value: "4")
 
   public init(configuration: MetadataConfiguration,
               client: MetadataHTTPClient = MetadataHTTPClient(),

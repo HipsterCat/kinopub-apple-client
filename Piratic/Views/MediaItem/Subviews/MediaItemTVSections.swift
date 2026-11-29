@@ -133,8 +133,8 @@ enum MediaItemTVSections {
         artworkInitial: String(offer.provider.name.prefix(1)).uppercased())))
     }
     return [.strip(id: "where-to-watch",
-                   title: "MediaItem_WhereToWatch".localized,
-                   count: WhereToWatchPreferences.countryName(input.watchCountry),
+                   title: WhereToWatchPreferences.headerTitle(input.watchCountry),
+                   count: nil,
                    groups: [TVPageGroup(id: "where-to-watch", title: nil, columns: setlistColumns, items: items)])]
   }
 
