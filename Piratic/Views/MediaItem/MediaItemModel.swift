@@ -1407,11 +1407,19 @@ class MediaItemModel: ObservableObject {
   }
 
   private static let genreQueryLimit = 4
-  /// One screen of posters, as a Home rail asks for (8 on tvOS, 12 on iOS and macOS).
-  private static var peopleShelfLimit: Int { HomeCatalog.shelfPageSize }
-  /// What a shelf asks `/v1/items` for: the shelf plus room for this title and its 3D
-  /// copy, which are dropped. Without it the server sends its default 50 (~7 KB a person).
-  private static var shelfFetchSize: Int { peopleShelfLimit + 2 }
+  /// One screen of posters, as a Home rail asks for (12 on iOS and macOS). tvOS keeps the
+  /// 10 a «Похожие» group holds (`MediaItemTVSections.similarLimit`, Sasha 2026-10-11).
+  private static var peopleShelfLimit: Int {
+#if os(tvOS)
+    MediaItemTVSections.similarLimit
+#else
+    HomeCatalog.shelfPageSize
+#endif
+  }
+  /// What a shelf asks `/v1/items` for: the shelf plus room for what the page drops (this
+  /// title, its 3D copy, titles the cast group already showed). Without it the server
+  /// sends its default 50 (~7 KB a person).
+  private static var shelfFetchSize: Int { peopleShelfLimit + 4 }
   private static let collectionShelfLimit = 3
 
   func toggleWatched() {
