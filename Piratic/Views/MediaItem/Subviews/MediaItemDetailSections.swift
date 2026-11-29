@@ -4029,7 +4029,7 @@ struct MediaItemInfoColumns: View {
   }
 
   /// With the time when the source knows the minute it airs (TVmaze), in the viewer's
-  /// time zone: «7 декабря 2026 г., 05:00».
+  /// time zone: «7 декабря 2026, 05:00».
   private static func longDate(_ date: Date, withTime: Bool = false) -> String {
     let style = Date.FormatStyle.dateTime.day().month(.wide).year().locale(AppLanguage.lookupLocale)
     return date.formattedForDisplay(withTime ? style.hour().minute() : style)

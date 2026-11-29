@@ -2439,7 +2439,7 @@ struct EpisodeInfoContent: Equatable {
   var name: String?
   /// The rail card's own caption: «4 окт.», «вчера», «4 окт. · Финал сезона».
   var dateLabel: String?
-  /// The same date written out, with the time when there is one: «16 ноября 2026 г., 19:30».
+  /// The same date written out, with the time when there is one: «16 ноября 2026, 19:30».
   var fullDate: String?
   /// The runtime in words, or the time left while under way: «7 мин», «Ещё 12 мин».
   var fullRuntime: String?
@@ -2483,7 +2483,7 @@ struct EpisodeInfoContent: Equatable {
 
   /// The runtime first, then the date (Sasha, 2026-11-29): on iPhone the rail card's own
   /// time chip and caption, «✓ 24м · 4 окт.»; on iPad, Mac and TV, with the room, both
-  /// written out, «✓ 24 мин · 4 октября 2026 г., 19:30».
+  /// written out, «✓ 24 мин · 4 октября 2026, 19:30».
   @MainActor var subtitle: Text? {
     let isWatched: Bool
     if case .watched = timeChip { isWatched = true } else { isWatched = false }

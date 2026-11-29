@@ -329,6 +329,9 @@ declared in the package that uses it. Exception: no telemetry SDKs.
   autoclosure overload (a naive `@StateObject` → `@State` swap rebuilds the model on every
   `init`), and `@Environment(X.self)` crashes where nothing injected it.
 - Services: protocol + `…Impl` + `…Mock`.
+- **Dates go through `Date.formattedForDisplay`** (PiraticMedia `DisplayDate.swift`): it drops
+  Russian «г.» after the year («16 ноября 2026», never «2026 г.», Sasha 2026-11-29). Never call
+  `.formatted(...)` / `DateFormatter` with a year directly in UI text.
 
 ### Community fork
 
