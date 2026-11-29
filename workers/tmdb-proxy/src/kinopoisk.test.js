@@ -186,3 +186,18 @@ test("the scheduled run stops at its daily share, so opened titles and live rati
   assert.equal(report.titles.length, 1);
   assert.equal((await scheduledRun(env, time)).skipped, "daily share used");
 });
+
+test("ids the Mac crawler stored (state local) come after never-fetched ones", async () => {
+  const db = d1();
+  insertCard(db, { kinopub_id: 1, kinopoisk_id: "1" });
+  insertCard(db, { kinopub_id: 2, kinopoisk_id: "2" });
+  const env = { CATALOG: db, KINOPOISK_API_KEY: "k" };
+  const asked = [];
+  globalThis.fetch = async (url) => { asked.push(Number(String(url).split("/").pop())); return reply({ ...FILM, serial: false, type: "FILM" }); };
+  await scheduledRun({ CATALOG: db }, Date.UTC(2026, 10, 29, 6, 30));
+  db.sqlite.prepare("INSERT INTO kp_fetch (kinopoisk_id, kinopub_id, state) VALUES (2, 2, 'local')").run();
+  assert.equal(await collectIfMissing(env, 2, 2), null, "opening a crawled title does not spend quota");
+  await scheduledRun(env, Date.UTC(2026, 10, 29, 6, 30));
+  assert.deepEqual(asked, [1, 2]);
+  assert.equal(db.sqlite.prepare("SELECT state FROM kp_fetch WHERE kinopoisk_id = 2").get().state, "done");
+});
