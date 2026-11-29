@@ -61,6 +61,7 @@
 		C138A05B14A370162BDF91F7 /* PlaybackSettingsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = A301692EA096052573C21B90 /* PlaybackSettingsPane.swift */; };
 		C13CE91FEBAB22074A559D82 /* PlayerTimeObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = C04F8AE919DCACDEB8C35EF8 /* PlayerTimeObserver.swift */; };
 		C13F29BEAB838D8E39D8B300 /* PlexAccount.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC176FBE7DCC8A10A5A4F706 /* PlexAccount.swift */; };
+		518D1A4B19D3360DB6D4EE27 /* TrackerAccounts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C18E7228F606D97C2EA76955 /* TrackerAccounts.swift */; };
 		C1409B442C877FD407883E82 /* CollectionDetailModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C154C88F6D9C4570B9CA9465 /* CollectionDetailModel.swift */; };
 		C1442C2191A0ED70DA9B279F /* Routes.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC1F2EA374138B52433F88DA /* Routes.swift */; };
 		C14ACBFE107C5E98517B3F19 /* SeasonsRailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5A748B93A0D351678FC86FD /* SeasonsRailView.swift */; };
@@ -382,6 +383,7 @@
 		BA493012F09E07CE901D4026 /* SeasonModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeasonModel.swift; sourceTree = "<group>"; };
 		BAC06FC892920FF13FE4D2DA /* EPGService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EPGService.swift; sourceTree = "<group>"; };
 		BC176FBE7DCC8A10A5A4F706 /* PlexAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlexAccount.swift; sourceTree = "<group>"; };
+		C18E7228F606D97C2EA76955 /* TrackerAccounts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackerAccounts.swift; sourceTree = "<group>"; };
 		BC4C6E8425A27BC43D73D3F6 /* MediaCardContextMenus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaCardContextMenus.swift; sourceTree = "<group>"; };
 		BDA27EDEB0822584643A572B /* Providers.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Providers.swift; sourceTree = "<group>"; };
 		BE0824F75DBDE48E117A2DDD /* WhatsNew */ = {isa = PBXFileReference; lastKnownFileType = folder; path = WhatsNew; sourceTree = "<group>"; };
@@ -1149,6 +1151,7 @@
 				C0BB7663DE91B46579420A54 /* KeychainStorageImpl.swift */,
 				CFBBC2D9104D4202D1DBD70C /* KinopoiskKeyStorage.swift */,
 				BC176FBE7DCC8A10A5A4F706 /* PlexAccount.swift */,
+				C18E7228F606D97C2EA76955 /* TrackerAccounts.swift */,
 				CBC411B869F26054480F0AA0 /* TraktAccount.swift */,
 			);
 			path = KeychainStorage;
@@ -1794,6 +1797,7 @@
 				CA75434E771FBB030F7AD136 /* KeychainStorageImpl.swift in Sources */,
 				C60165E764C6EF6EBB0D1351 /* KinopoiskKeyStorage.swift in Sources */,
 				C13F29BEAB838D8E39D8B300 /* PlexAccount.swift in Sources */,
+				518D1A4B19D3360DB6D4EE27 /* TrackerAccounts.swift in Sources */,
 				C30C21AD05F0B45A565956CB /* TraktAccount.swift in Sources */,
 				CEF9037FE1C8C4E4FD4856B8 /* LocalWatchProgressStore.swift in Sources */,
 				C7648F74598055AA27C3A33B /* WatchLibrary.swift in Sources */,

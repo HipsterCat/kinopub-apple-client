@@ -2,7 +2,7 @@ import Foundation
 
 /// Shikimori OAuth + GraphQL preparation for Piratic (`user_rates`).
 ///
-/// Read paths should prefer GraphQL (`https://shikimori.one/api/graphql`) over REST
+/// Read paths should prefer GraphQL (`https://shikimori.io/api/graphql`) over REST
 /// v1/v2 when possible. Writes to `user_rates` still use OAuth + REST/GraphQL mutations
 /// once the Piratic app is registered on Shikimori.
 ///
@@ -13,10 +13,10 @@ public enum ShikimoriOAuth: Sendable {
   /// Required on every Shikimori request, including token exchange.
   public static let userAgent = "Piratic"
 
-  public static let authorizeURL = URL(string: "https://shikimori.one/oauth/authorize")!
-  public static let tokenURL = URL(string: "https://shikimori.one/oauth/token")!
-  public static let graphqlURL = URL(string: "https://shikimori.one/api/graphql")!
-  public static let apiBaseURL = URL(string: "https://shikimori.one/api")!
+  public static let authorizeURL = URL(string: "https://shikimori.io/oauth/authorize")!
+  public static let tokenURL = URL(string: "https://shikimori.io/oauth/token")!
+  public static let graphqlURL = URL(string: "https://shikimori.io/api/graphql")!
+  public static let apiBaseURL = URL(string: "https://shikimori.io/api")!
 
   /// Registered redirect for the Piratic Shikimori OAuth application.
   public static let redirectURI = "piratic://shikimori"

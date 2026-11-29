@@ -53,8 +53,8 @@ struct AccountSignInView: View {
       message: "Account_SignIn_Instructions".localized,
       activateTitle: "Auth_Activate".localized,
       state: state,
-      // Plex PINs are four characters, Trakt codes eight.
-      placeholderTiles: integration == .plex ? 4 : 8,
+      // Plex PINs are four characters, Simkl's five, our Shikimori codes six, Trakt's eight.
+      placeholderTiles: integration == .plex ? 4 : integration == .simkl ? 5 : integration == .shikimori ? 6 : 8,
       shareURL: awaiting?.url ?? URL(string: "https://\(integration.host)")!,
       shareMessage: String(format: "Account_SignIn_ShareMessage %@ %@ %@".localized,
                            integration.name, state.displayURL, state.code),

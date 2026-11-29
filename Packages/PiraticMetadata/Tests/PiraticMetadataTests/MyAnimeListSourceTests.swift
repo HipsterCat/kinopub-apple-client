@@ -137,7 +137,7 @@ final class MyAnimeListSourceTests: XCTestCase {
     XCTAssertEqual(ShikimoriOAuth.clientSecretEnvName, "SHIKIMORI_CLIENT_SECRET")
     XCTAssertNil(ShikimoriOAuth.clientSecret(environment: [:]))
     let url = ShikimoriOAuth.authorizationURL(clientID: "test-id")
-    XCTAssertEqual(url?.host, "shikimori.one")
+    XCTAssertEqual(url?.host, "shikimori.io")
     let query = url?.query ?? ""
     XCTAssertTrue(query.contains("piratic"), query)
     XCTAssertTrue(query.contains("user_rates"), query)

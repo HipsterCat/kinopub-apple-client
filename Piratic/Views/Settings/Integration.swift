@@ -64,10 +64,9 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   /// links are settled; their pages say they are coming.
   var isSupported: Bool {
     switch self {
-    case .kinopoisk, .tmdb, .trakt, .plex, .omdb, .douban, .myShows, .must, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .myAnimeList, .anilist,
+    case .kinopoisk, .tmdb, .trakt, .plex, .omdb, .douban, .myShows, .must, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .myAnimeList, .anilist, .simkl, .shikimori,
          .rottenTomatoes, .metacritic, .letterboxd,
          .imdb, .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz, .youTube: true
-    case .simkl, .shikimori: false
     }
   }
 
@@ -146,6 +145,8 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     switch self {
     case .trakt: return TraktAccount.storedUsername != nil
     case .plex: return PlexAccount.storedUsername != nil
+    case .simkl: return SimklAccount.storedUsername != nil
+    case .shikimori: return ShikimoriAccount.storedUsername != nil
     default: return false
     }
   }
@@ -261,7 +262,8 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .wikidata: "Integration_Wikidata_Help".localized
     case .skipDB, .theIntroDB, .introDB: "Integration_SkipTimes_Help".localized
     case .aniSkip, .animeSkip: "Integration_AnimeSkipTimes_Help".localized
-    case .simkl, .shikimori: "Integration_Account_Help".localized
+    case .simkl: "Integration_Simkl_SignInHelp".localized
+    case .shikimori: "Integration_Shikimori_SignInHelp".localized
     case .myAnimeList, .anilist, .rottenTomatoes, .metacritic, .letterboxd: "Integration_LiveRatings_Help".localized
     case .imdb: "Integration_IMDb_Help".localized
     case .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz: "Integration_Images_Help".localized
@@ -378,6 +380,8 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     switch self {
     case .trakt: TraktAccount.shared
     case .plex: PlexAccount.shared
+    case .simkl: SimklAccount.shared
+    case .shikimori: ShikimoriAccount.shared
     default: nil
     }
   }
@@ -564,6 +568,12 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     }
     if self == .plex {
       return PlexAccount.storedUsername.map(Status.account) ?? .notConnected
+    }
+    if self == .simkl {
+      return SimklAccount.storedUsername.map(Status.account) ?? .notConnected
+    }
+    if self == .shikimori {
+      return ShikimoriAccount.storedUsername.map(Status.account) ?? .notConnected
     }
     if connection == .builtIn {
       // No switch of its own (the worker's score pages): always on.

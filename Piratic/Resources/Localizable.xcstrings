@@ -7762,6 +7762,40 @@
         }
       }
     },
+    "Integration_Simkl_SignInHelp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A short code appears here. Enter it at simkl.com/pin on a phone or computer, or scan the code, and sign in to Simkl there. The app gets access to your lists and history, never your password."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь появится короткий код. Введите его на simkl.com/pin с телефона или компьютера (или отсканируйте QR) и войдите в Simkl там. Приложение получит доступ к спискам и истории, но не к паролю."
+          }
+        }
+      }
+    },
+    "Integration_Shikimori_SignInHelp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A short code and a link appear here. Open the link on a phone or computer (or scan the code) and allow Piratic on Shikimori. Our server finishes the sign-in, so the app never sees your password or Piratic's secret."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь появятся короткий код и ссылка. Откройте ссылку с телефона или компьютера (или отсканируйте QR) и разрешите доступ Piratic на Shikimori. Вход завершает наш сервер, так что приложение не видит ни ваш пароль, ни секрет Piratic."
+          }
+        }
+      }
+    },
     "Integration_Provides_MyShows" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7903,13 +7937,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shikimori is a Russian anime and manga tracker. Sign-in for your rates is prepared for Piratic and will land later."
+            "value" : "Shikimori is a Russian anime and manga tracker. The score of its users comes with MyAnimeList's for anime, no sign-in needed. Sign in to connect your list; marking watched episodes there is coming next."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shikimori — русскоязычный трекер аниме и манги. Вход для ваших оценок подготовлен для Piratic и появится позже."
+            "value" : "Shikimori — русскоязычный трекер аниме и манги. Оценка его зрителей приходит вместе с оценкой MyAnimeList, без входа. Войдите, чтобы привязать свой список; отметки просмотренных серий в нём появятся следующими."
           }
         }
       }
@@ -7937,13 +7971,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Simkl tracks films, series and anime in one list. Once signed in, what you watch here will sync with your Simkl account."
+            "value" : "Simkl tracks films, series and anime in one list. Sign in to connect your account; syncing what you watch here is coming next."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Simkl ведёт фильмы, сериалы и аниме в одном списке. После входа просмотренное здесь будет синхронизироваться с аккаунтом Simkl."
+            "value" : "Simkl ведёт фильмы, сериалы и аниме в одном списке. Войдите, чтобы привязать аккаунт; синхронизация просмотренного здесь появится следующей."
           }
         }
       }

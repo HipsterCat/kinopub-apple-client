@@ -25,6 +25,8 @@ struct IntegrationsSettingsPane: View {
   @AppStorage(IntegrationKeyProvider.omdb.enabledDefaultsKey) private var omdbEnabled = true
   @AppStorage(TraktAccount.usernameDefaultsKey) private var traktUsername: String?
   @AppStorage(PlexAccount.usernameDefaultsKey) private var plexUsername: String?
+  @AppStorage(SimklAccount.usernameDefaultsKey) private var simklUsername: String?
+  @AppStorage(ShikimoriAccount.usernameDefaultsKey) private var shikimoriUsername: String?
   @AppStorage(TraktMetadataAccess.enabledDefaultsKey) private var traktData = true
   @AppStorage(DoubanMetadataAccess.enabledDefaultsKey) private var doubanData = true
   @AppStorage(WikidataMetadataAccess.enabledDefaultsKey) private var wikidataData = true
@@ -40,7 +42,7 @@ struct IntegrationsSettingsPane: View {
 
   var body: some View {
     let _ = (kinopoiskValidated, kinopoiskEnabled, tmdbValidated, tmdbEnabled, omdbValidated, omdbEnabled,
-             traktUsername, plexUsername, traktData, doubanData, wikidataData, myShowsData, mustData, tvmazeData, myAnimeListData,
+             traktUsername, plexUsername, simklUsername, shikimoriUsername, traktData, doubanData, wikidataData, myShowsData, mustData, tvmazeData, myAnimeListData,
          skipDBData, theIntroDBData, introDBData, aniSkipData, animeSkipData)
     Form {
       Section {
@@ -107,6 +109,8 @@ struct IntegrationDetailView: View {
   @State private var isSigningIn = false
   @AppStorage(TraktAccount.usernameDefaultsKey) private var traktUsername: String?
   @AppStorage(PlexAccount.usernameDefaultsKey) private var plexUsername: String?
+  @AppStorage(SimklAccount.usernameDefaultsKey) private var simklUsername: String?
+  @AppStorage(ShikimoriAccount.usernameDefaultsKey) private var shikimoriUsername: String?
   /// Trakt's ratings and reviews on the title page; no sign-in needed.
   @AppStorage(TraktMetadataAccess.enabledDefaultsKey) private var traktData = true
   /// Douban's scores on the title page; nothing to connect.
@@ -136,11 +140,16 @@ struct IntegrationDetailView: View {
   /// A key added, or an account signed in to.
   private var isConnected: Bool {
     guard isAccount else { return hasKey }
-    return integration == .plex ? plexUsername != nil : traktUsername != nil
+    switch integration {
+    case .plex: return plexUsername != nil
+    case .simkl: return simklUsername != nil
+    case .shikimori: return shikimoriUsername != nil
+    default: return traktUsername != nil
+    }
   }
 
   private var status: Integration.Status {
-    _ = (keyValidated, keyEnabled, traktUsername, plexUsername, traktData, doubanData, wikidataData, myShowsData, mustData,
+    _ = (keyValidated, keyEnabled, traktUsername, plexUsername, simklUsername, shikimoriUsername, traktData, doubanData, wikidataData, myShowsData, mustData,
          tvmazeData, myAnimeListData, skipDBData, theIntroDBData, introDBData, aniSkipData, animeSkipData)
     return integration.status
   }
