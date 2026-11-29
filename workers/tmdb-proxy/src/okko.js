@@ -18,7 +18,7 @@
  * proxy; okko hosts only.
  */
 import { handlePoiskkino } from "./poiskkino.js";
-import { RU_HOSTS, hasRuProxy, ruFetch } from "./ruproxy.js";
+import { RU_HOSTS, hasRuProxy, ruFetch, ruProxies } from "./ruproxy.js";
 
 const API = "https://api.okko.tv/screenapi/v5/noauth/moviecard/web/1";
 const TTL = 60 * 60 * 24;
@@ -126,10 +126,14 @@ export async function handleOkkoProbe(url, env) {
   if (!hasRuProxy(env)) return json({ error: "no_ru_proxy" }, 503);
   const grep = url.searchParams.get("grep");
   const from = Number(url.searchParams.get("from")) || 0;
+  // ?via=N: only the N-th proxy of RU_PROXY (0-based), to see which exits a site lets in.
+  const via = url.searchParams.get("via");
+  const proxies = ruProxies(env);
+  const useEnv = via != null && proxies[Number(via)] ? { ...env, RU_PROXY: proxies[Number(via)] } : env;
   try {
-    const response = await ruFetch(env, target.href, { headers: { Accept: "text/html,application/json,*/*" } });
+    const response = await ruFetch(useEnv, target.href, { headers: { Accept: "text/html,application/json,*/*" } });
     const text = await response.text();
-    const out = { status: response.status, bytes: text.length,
+    const out = { proxies: proxies.length, status: response.status, bytes: text.length,
                   headers: Object.fromEntries([...response.headers].filter(([k]) => !/cookie/i.test(k))) };
     if (grep) {
       const re = new RegExp(grep, "g");
