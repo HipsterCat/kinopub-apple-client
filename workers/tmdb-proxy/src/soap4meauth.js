@@ -13,7 +13,7 @@ import { SOAP_API } from "./soap4me.js";
 
 const USER_AGENT = "ATV: soap4atv 1.0";
 const TIMEOUT_MS = 10000;
-const PROBE_KEY = "soap4me:probe";
+const PROBE_KEY = "soap4me:probe:play";
 const PROBE_TTL = 5 * 60 * 1000;
 
 /** One call as the TVML app makes it. `jar` is a Map of cookies, updated from Set-Cookie. */
@@ -79,20 +79,39 @@ export async function soapProbe(env, fetchImpl = fetch) {
              cookies: [...jar.keys()] },
     tries: [],
   };
-  const variants = [
-    ["login-token+cookie", token, jar],
-    ["login-token", token, null],
-    ["anon-token+cookie", anonymous, jar],
-    ["cookie-only", null, jar],
-  ];
-  for (const path of ["auth/check/", "soap/my/", "comments/1/1/1/", "episodes/1/"]) {
-    for (const [name, t, j] of variants) {
-      const r = await soapCall(path, { token: t, jar: j ? new Map(j) : null, fetchImpl }).catch((e) => ({ status: 0, text: e.message }));
-      report.tries.push({ path, variant: name, status: r.status, bytes: r.text.length,
-                          files: /"files"\s*:\s*\[/.test(r.text), head: mask(r.text.slice(0, 160)) });
+  // Known (2026-11-29): only the login token AND the PHPSESSID cookie together reach
+  // comments and episode files. Now one stream: House S01E01, the best file.
+  const episodes = await soapCall("episodes/1/", { token, jar: new Map(jar), fetchImpl });
+  const list = JSON.parse(episodes.text || "{}").episodes || [];
+  const first = list.find((e) => String(e.season) === "1" && String(e.episode) === "1");
+  const files = first?.files || [];
+  report.fileKeys = files[0] ? Object.keys(files[0]).sort() : [];
+  report.files = files.map((f) => ({ ...f, hash: f.hash ? "•••" : null }));
+  report.episodeKeys = first ? Object.keys(first).sort() : [];
+  const best = [...files].sort((a, b) => Number(a.quality) - Number(b.quality) || Number(a.translate) - Number(b.translate)).pop();
+  if (best) {
+    const hash = await md5(`${token}${best.eid}1${best.hash}`);
+    const play = await soapCall(`play/episode/${best.eid}/`, { method: "POST", token, jar: new Map(jar), fetchImpl,
+                                                               form: { eid: String(best.eid), hash } });
+    report.play = { status: play.status, head: mask(play.text.slice(0, 600)) };
+    let stream = null;
+    try { stream = JSON.parse(play.text).stream || null; } catch { /* not JSON */ }
+    if (stream) {
+      // The link itself, unmasked, so the Mac can check whether it plays from another address.
+      report.stream = stream;
+      const head = await fetchImpl(stream, { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) })
+        .catch((e) => ({ status: 0, headers: new Headers(), error: e.message }));
+      report.streamFromWorker = { status: head.status, type: head.headers.get("content-type"),
+                                  length: head.headers.get("content-length"), location: head.headers.get("location") };
     }
   }
   return report;
+}
+
+/** MD5 hex (Cloudflare's crypto.subtle has MD5; standard WebCrypto does not). */
+export async function md5(text) {
+  const digest = await crypto.subtle.digest("MD5", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 function json(body, status = 200) {
