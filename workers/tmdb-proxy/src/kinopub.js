@@ -9,7 +9,11 @@
  *
  *   POST /admin/kinopub/session/activate   → { user_code, verification_uri }; Sasha types the
  *                                            code at kino.pub/device. The next status call or
- *                                            scheduled run picks the token up.
+ *                                            scheduled run picks the token up. With secrets
+ *                                            KINOPUB_LOGIN / KINOPUB_PASSWORD the worker enters
+ *                                            the code on the site itself (src/kinopubweb.js), and
+ *                                            a run with no live session does so too, at most
+ *                                            once in 12 h.
  *   POST /admin/kinopub/session            → state (never the token itself), last run, progress
  *   POST /admin/kinopub/poll               → one run now (ignores quiet hours and the dice)
  *   POST /admin/kinopub/session/forget     → drops the stored session
@@ -37,6 +41,7 @@
 
 import { ensureSchema, readState, writeState } from "./kinopoisk.js";
 import { kindOf, linkTitles } from "./titles.js";
+import { confirmDeviceCode } from "./kinopubweb.js";
 
 const API = "https://api.service-kp.com";
 // Public device-auth client every kino.pub client uses (already in Piratic/Info.plist and
@@ -152,7 +157,7 @@ async function oauthDevice(env, params) {
 }
 
 /** Starts the device-code flow. The code is kept in D1 until it expires. */
-export async function startActivation(env, device = {}) {
+export async function startActivation(env, device = {}, options = {}) {
   const db = env.CATALOG;
   await ready(db);
   const { status, body } = await oauthDevice(env, { grant_type: "device_code" });
@@ -162,7 +167,40 @@ export async function startActivation(env, device = {}) {
     interval: Number(body.interval) || 5, device: { ...DEVICE, ...pickDevice(device) },
   };
   await writeState(db, DEVICE_KEY, JSON.stringify(pending), Number(body.expires_in) || 600);
-  return { ok: true, user_code: body.user_code, verification_uri: body.verification_uri, expires_in: body.expires_in };
+  const out = { ok: true, user_code: body.user_code, verification_uri: body.verification_uri, expires_in: body.expires_in };
+  // With KINOPUB_LOGIN / KINOPUB_PASSWORD the worker types the code on the site itself.
+  if (env.KINOPUB_LOGIN && env.KINOPUB_PASSWORD && options.confirm !== false) {
+    const site = await (options.confirmImpl || confirmDeviceCode)(env, body.user_code);
+    out.site = site;
+    if (site.ok) {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await (options.pause || sleep)(pending.interval * 1000);
+        const result = await finishActivation(env);
+        out.activation = result.state;
+        if (result.state !== "pending") break;
+      }
+    }
+  }
+  return out;
+}
+
+// Automatic sign-in when there is no live session: at most once in AUTO_RETRY_HOURS, so a
+// refused password is not tried over and over (that is what gets an account noticed).
+const AUTO_KEY = "kinopub:auto";
+const AUTO_RETRY_HOURS = 12;
+
+async function autoActivate(env, options = {}) {
+  const db = env.CATALOG;
+  if (!env.KINOPUB_LOGIN || !env.KINOPUB_PASSWORD) return null;
+  if (await readState(db, AUTO_KEY)) return null;
+  if (await readJSON(db, DEVICE_KEY)) return null; // a code is waiting already
+  await writeState(db, AUTO_KEY, nowISO(), AUTO_RETRY_HOURS * 3600);
+  const result = await startActivation(env, {}, options);
+  return {
+    auto: result.activation || (result.ok ? "code issued" : result.error),
+    steps: result.site?.steps?.map((item) => `${item.step}:${item.status}`).join(" → "),
+    ...(result.site?.error ? { site_error: result.site.error } : {}),
+  };
 }
 
 function pickDevice(device) {
@@ -395,7 +433,12 @@ export async function pollKinopub(env, scheduledTime = Date.now(), { force = fal
   if (!db) return { skipped: "no CATALOG" };
   await ready(db);
   const report = await finishPending(env);
-  const token = await readToken(db);
+  let token = await readToken(db);
+  if (!token?.access_token && !(force ? false : quietHour(scheduledTime))) {
+    const auto = await autoActivate(env, { pause }).catch((error) => ({ auto: `error: ${error?.message || error}` }));
+    if (auto) Object.assign(report, auto);
+    token = await readToken(db);
+  }
   if (!token?.access_token) return { ...report, skipped: token?.dead ? `session dead: ${token.reason}` : "no session" };
   if (env.KINOPUB_POLL === "off" && !force) return { ...report, skipped: "off" };
   if (!force && quietHour(scheduledTime)) return { ...report, skipped: "night" };
@@ -484,5 +527,6 @@ export async function forgetSession(env) {
   const db = env.CATALOG;
   await writeState(db, TOKEN_KEY, "", 1);
   await writeState(db, DEVICE_KEY, "", 1);
+  await writeState(db, AUTO_KEY, "", 1);
   return { ok: true };
 }
