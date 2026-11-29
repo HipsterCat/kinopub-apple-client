@@ -3370,7 +3370,7 @@ private struct ContentWarningChip: View {
       Circle()
         .fill(Self.color(topic.group ?? topic.category))
         .frame(width: 9, height: 9)
-      Text(verbatim: topic.name.prefix(1).uppercased() + topic.name.dropFirst())
+      Text(verbatim: topic.displayName(language: Bundle.main.preferredLocalizations.first))
         .foregroundStyle(Color.Piratic.text)
       if showsCount {
         Text(verbatim: "(\(topic.yes))")

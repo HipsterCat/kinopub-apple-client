@@ -46,7 +46,7 @@ final class AdvisorySourceTests: XCTestCase {
     let json = """
     {"imdb": "tt0050798", "dtdd_id": 10752, "url": "https://www.doesthedogdie.com/media/10752",
      "topics": [
-      {"id": 153, "name": "a dog dies", "yes": 57, "no": 3, "present": true, "comments": 7,
+      {"id": 153, "name": "a dog dies", "name_ru": "Гибель собаки", "yes": 57, "no": 3, "present": true, "comments": 7,
        "severity": {"level": 2, "of": 3, "label": "Depicted", "verified": false},
        "category": "Animal Injury or Death", "group": "Disturbing"},
       {"id": 9, "name": "there's a jump scare", "yes": 2, "no": 40, "present": false, "comments": 0,
@@ -56,6 +56,9 @@ final class AdvisorySourceTests: XCTestCase {
     let warnings = AdvisorySource.contentWarnings(try JSONDecoder().decode(DTDDDTO.self, from: Data(json.utf8)))
     XCTAssertEqual(warnings.present.map(\.id), [153])
     XCTAssertEqual(warnings.topics.first?.severityLabel, "Depicted")
+    XCTAssertEqual(warnings.topics.first?.displayName(language: "ru"), "Гибель собаки")
+    XCTAssertEqual(warnings.topics.first?.displayName(language: "en"), "A dog dies")
+    XCTAssertEqual(warnings.topics.last?.displayName(language: "ru"), "There's a jump scare")
     XCTAssertEqual(warnings.url?.absoluteString, "https://www.doesthedogdie.com/media/10752")
   }
 

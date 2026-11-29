@@ -101,7 +101,7 @@ public final class AdvisorySource: MetadataSource, Sendable {
 
   static func contentWarnings(_ dto: DTDDDTO) -> ContentWarnings {
     let topics = dto.topics.map {
-      ContentWarnings.Topic(id: $0.id, name: $0.name, yes: $0.yes, no: $0.no, comments: $0.comments ?? 0,
+      ContentWarnings.Topic(id: $0.id, name: $0.name, nameRu: $0.nameRu, yes: $0.yes, no: $0.no, comments: $0.comments ?? 0,
                             severity: $0.severity?.level, severityLevels: $0.severity?.of,
                             severityLabel: $0.severity?.label, group: $0.group, category: $0.category)
     }
@@ -140,12 +140,18 @@ struct DTDDDTO: Decodable, Sendable {
     }
     let id: Int
     let name: String
+    let nameRu: String?
     let yes: Int
     let no: Int
     let comments: Int?
     let severity: Severity?
     let category: String?
     let group: String?
+
+    enum CodingKeys: String, CodingKey {
+      case id, name, yes, no, comments, severity, category, group
+      case nameRu = "name_ru"
+    }
   }
   let topics: [Topic]
   let url: String?

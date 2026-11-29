@@ -549,7 +549,7 @@ enum MediaItemTVSections {
     }
     if let warnings = meta.contentWarnings {
       var rows: [TVPageInfoCard.Spec.Row] = warnings.present.map {
-        .init(id: "dtdd.\($0.id)", text: $0.name.prefix(1).uppercased() + $0.name.dropFirst(),
+        .init(id: "dtdd.\($0.id)", text: $0.displayName(language: Bundle.main.preferredLocalizations.first),
               secondary: "(\($0.yes))", style: .value)
       }
       if rows.isEmpty {

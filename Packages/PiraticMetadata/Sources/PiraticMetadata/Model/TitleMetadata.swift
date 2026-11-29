@@ -217,6 +217,8 @@ public struct ContentWarnings: Sendable, Hashable {
     public let id: Int
     /// English, as DTDD writes it ("a dog dies").
     public let name: String
+    /// Ours, from the worker's table («Гибель собаки»); nil for a topic it does not have yet.
+    public let nameRu: String?
     public let yes: Int
     public let no: Int
     public let comments: Int
@@ -228,11 +230,12 @@ public struct ContentWarnings: Sendable, Hashable {
     public let group: String?
     public let category: String?
 
-    public init(id: Int, name: String, yes: Int, no: Int, comments: Int = 0,
+    public init(id: Int, name: String, nameRu: String? = nil, yes: Int, no: Int, comments: Int = 0,
                 severity: Int? = nil, severityLevels: Int? = nil, severityLabel: String? = nil,
                 group: String? = nil, category: String? = nil) {
       self.id = id
       self.name = name
+      self.nameRu = nameRu
       self.yes = yes
       self.no = no
       self.comments = comments
@@ -241,6 +244,12 @@ public struct ContentWarnings: Sendable, Hashable {
       self.severityLabel = severityLabel
       self.group = group
       self.category = category
+    }
+
+    /// In the app's language: Russian where we have it, else DTDD's English, capitalised.
+    public func displayName(language: String?) -> String {
+      if language?.hasPrefix("ru") == true, let nameRu { return nameRu }
+      return name.prefix(1).uppercased() + name.dropFirst()
     }
 
     /// DTDD's own reading: more people say it is there than say it is not.
