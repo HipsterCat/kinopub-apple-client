@@ -7,6 +7,7 @@
 #   MAL_CLIENT_ID          optional later — app holds ratings Client ID today via Info.plist / env
 #   SHIKIMORI_CLIENT_ID    optional later — OAuth Client ID (never commit the value)
 #   SHIKIMORI_CLIENT_SECRET optional later — OAuth secret (worker/Keychain only, never Info.plist)
+#   MUSTAPP_BEARER         wrangler secret put — Must site token, header `Bearer` (src/must.js), optional
 #   CLOUDFLARE_API_TOKEN   GitHub Actions secret (deploy)
 #   CLOUDFLARE_ACCOUNT_ID  GitHub Actions secret (deploy) — do not add account_id here
 name = "kinopub-tmdb-proxy"

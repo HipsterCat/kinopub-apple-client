@@ -17,6 +17,7 @@ import { handleSkipDBContribute } from "./skipdb.js";
 import { serveUpload } from "./uploads.js";
 import { handleImage, handleTitle, handleTitleV2 } from "./title.js";
 import { handleTVmaze } from "./tvmaze.js";
+import { handleMust } from "./must.js";
 import { handleTitles } from "./titles.js";
 
 const TMDB_API = "https://api.themoviedb.org";
@@ -99,6 +100,10 @@ export default {
       return handleTVmaze(url, env, ctx);
     }
 
+    if (url.pathname === "/v1/must" || url.pathname.startsWith("/v1/must/")) {
+      return handleMust(url, env, ctx);
+    }
+
     if (url.pathname.startsWith("/v1/douban/")) {
       return handleDouban(url, env, ctx);
     }
@@ -127,7 +132,7 @@ export default {
 
     return json({
       error: "not_found",
-      hint: "/v2/title/by/kinopub/{id} · /v2/title?imdb=&kinopoisk=&runtime=&year=&name_ru=&name_original= · /v1/title/by/kinopub/{id} · /v1/title/by/kinopub/{id}/seasons/2-4 · /img/{logo|backdrop|cover|poster|thumbnail}/by/kinopub/{id}?w=&s=&e= · /v1/title?tmdb=movie/603,tv/1399&imdb=&kinopub=&any=mal:11 · /v1/douban/by/imdb/{tt} · /v1/ratings/kinopoisk/{id} · /v1/ratings/anime?mal=&title=&title_ru=&year= · /3/… · /t/p/… · /p/exports/…",
+      hint: "/v2/title/by/kinopub/{id} · /v2/title?imdb=&kinopoisk=&runtime=&year=&name_ru=&name_original= · /v1/title/by/kinopub/{id} · /v1/title/by/kinopub/{id}/seasons/2-4 · /img/{logo|backdrop|cover|poster|thumbnail}/by/kinopub/{id}?w=&s=&e= · /v1/title?tmdb=movie/603,tv/1399&imdb=&kinopub=&any=mal:11 · /v1/douban/by/imdb/{tt} · /v1/must?tmdb=&imdb=&title=&title_ru=&year= · /v1/must/{id} · /v1/ratings/kinopoisk/{id} · /v1/ratings/anime?mal=&title=&title_ru=&year= · /3/… · /t/p/… · /p/exports/…",
     }, 404);
   },
 };
