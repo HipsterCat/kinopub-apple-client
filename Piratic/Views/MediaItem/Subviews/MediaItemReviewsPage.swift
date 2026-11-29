@@ -81,12 +81,14 @@ struct MediaItemRatingsAndReviewsPage: View {
   }
 
   /// The card's head without its rows: here the sources are rows of their own, named and
-  /// linked (`MediaItemRatingSourceRows`).
+  /// linked (`MediaItemRatingSourceRows`). The viewers' head adds how their reviews were meant:
+  /// off the title page's card, here on the reviews page (Sasha, 2026-11-29).
   private func header(_ summary: ScoreSummary) -> some View {
-    BlockCard {
+    let tones = summary.kind == .viewers ? ReviewTally(metadata: payload.metadata).tones : summary.tones
+    return BlockCard {
       ScoreSummaryCardContent(summary: ScoreSummary(kind: summary.kind, title: summary.title,
                                                     subtitle: summary.subtitle, score: summary.score,
-                                                    rows: [], tones: summary.tones))
+                                                    rows: [], tones: tones))
     }
   }
 
