@@ -33,6 +33,10 @@ struct DetailsEnrichmentItemView: View {
         WhereToWatchSettingsSections(enabled: isEnabled && metadataFetching)
       }
 
+      if item == .sensitiveContent {
+        SensitiveTopicsSettingsSections(enabled: isEnabled && metadataFetching)
+      }
+
       if let integration = item.relatedIntegration {
         Section {
           NavigationLink(value: SettingsDetailRoute.integration(integration)) {
@@ -135,6 +139,102 @@ struct WhereToWatchSettingsSections: View {
   private func setHidden(_ next: Set<String>) {
     hidden = next
     WhereToWatchPreferences.hiddenProviders = next
+  }
+}
+
+/// «Темы, которые меня волнуют»: every Does the Dog Die? topic, the ticked ones first, then
+/// the rest by DTDD's group, with a filter field. Ticked topics lead the sensitive-scenes card.
+struct SensitiveTopicsSettingsSections: View {
+  let enabled: Bool
+  @Environment(\.appContext) private var appContext
+  @State private var watched = SensitiveTopicsPreferences.watched
+  @State private var topics: [ContentTopic]?
+  @State private var filter = ""
+
+  private var language: String? { Bundle.main.preferredLocalizations.first }
+
+  private func name(_ topic: ContentTopic) -> String { topic.displayName(language: language) }
+
+  private var matching: [ContentTopic] {
+    let needle = filter.trimmingCharacters(in: .whitespaces)
+    let all = topics ?? []
+    guard !needle.isEmpty else { return all }
+    return all.filter { name($0).localizedCaseInsensitiveContains(needle) || $0.name.localizedCaseInsensitiveContains(needle) }
+  }
+
+  private struct TopicGroup: Identifiable {
+    let id: String
+    let topics: [ContentTopic]
+  }
+
+  private var groups: [TopicGroup] {
+    let byName: (ContentTopic, ContentTopic) -> Bool = { name($0).localizedStandardCompare(name($1)) == .orderedAscending }
+    return Dictionary(grouping: matching.filter { !watched.contains($0.id) }, by: { $0.group ?? "" })
+      .map { TopicGroup(id: $0.key, topics: $0.value.sorted(by: byName)) }
+      .sorted { $0.id.localizedStandardCompare($1.id) == .orderedAscending }
+  }
+
+  var body: some View {
+    Section {
+      TextField("Settings_SensitiveTopics_Filter", text: $filter)
+        .autocorrectionDisabled()
+      if !watched.isEmpty {
+        Button("Settings_SensitiveTopics_Clear", role: .destructive) { set([]) }
+      }
+    } header: {
+      Text("Settings_SensitiveTopics_Title")
+    } footer: {
+      Text("Settings_SensitiveTopics_Explain")
+    }
+    .disabled(!enabled)
+
+    if let topics {
+      let picked = matching.filter { watched.contains($0.id) }
+      if !picked.isEmpty {
+        Section {
+          ForEach(picked) { row($0) }
+        } header: {
+          Text("Settings_SensitiveTopics_Picked")
+        }
+        .disabled(!enabled)
+      }
+      ForEach(groups) { group in
+        Section {
+          ForEach(group.topics) { row($0) }
+        } header: {
+          Text(verbatim: group.id.isEmpty ? "—" : group.id)
+        }
+        .disabled(!enabled)
+      }
+      if topics.isEmpty {
+        Text("Settings_SensitiveTopics_Unavailable")
+          .foregroundStyle(.secondary)
+      }
+    } else {
+      Text("Settings_WhereToWatch_Loading")
+        .foregroundStyle(.secondary)
+        .task {
+          topics = await appContext.metadataService.contentTopics?.topics() ?? []
+        }
+    }
+  }
+
+  private func row(_ topic: ContentTopic) -> some View {
+    Toggle(isOn: Binding(
+      get: { watched.contains(topic.id) },
+      set: { on in
+        var next = watched
+        if on { next.insert(topic.id) } else { next.remove(topic.id) }
+        set(next)
+      }
+    )) {
+      Text(verbatim: name(topic))
+    }
+  }
+
+  private func set(_ next: Set<Int>) {
+    watched = next
+    SensitiveTopicsPreferences.watched = next
   }
 }
 

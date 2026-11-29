@@ -18,6 +18,8 @@ public actor MetadataService {
   public nonisolated let catalogTitles: CatalogTitlesClient?
   /// An animated title's characters and their voices (`/v1/characters`). Nil without the worker.
   public nonisolated let characters: CharactersClient?
+  /// Does the Dog Die?'s topic list for Settings (`/v1/dtdd/topics`). Nil without the worker.
+  public nonisolated let contentTopics: ContentTopicsClient?
 
   public init(sources: [any MetadataSource],
               cache: MetadataCache = MetadataCache(),
@@ -25,7 +27,8 @@ public actor MetadataService {
               titleCard: TitleCardSource? = nil,
               whereToWatch: WhereToWatchClient? = nil,
               catalogTitles: CatalogTitlesClient? = nil,
-              characters: CharactersClient? = nil) {
+              characters: CharactersClient? = nil,
+              contentTopics: ContentTopicsClient? = nil) {
     self.sources = sources
     self.cache = cache
     self.images = images
@@ -33,6 +36,7 @@ public actor MetadataService {
     self.whereToWatch = whereToWatch
     self.catalogTitles = catalogTitles
     self.characters = characters
+    self.contentTopics = contentTopics
   }
 
   /// The detail page's other path: one title card, plus the Kinopoisk proxy

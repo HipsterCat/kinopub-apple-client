@@ -81,6 +81,7 @@ enum DetailsEnrichmentItem: String, CaseIterable, Identifiable, Hashable {
   case studios
   case lists
   case awards
+  case sensitiveContent
   case counters
   case releaseDate
   case trivia
@@ -124,6 +125,7 @@ enum DetailsEnrichmentItem: String, CaseIterable, Identifiable, Hashable {
     case .studios: return "Studios"
     case .lists: return "Lists"
     case .awards: return "Awards"
+    case .sensitiveContent: return "MediaItem_SensitiveContent"
     case .counters: return "Counters"
     case .releaseDate: return "Release date"
     case .trivia: return "Trivia"
@@ -153,6 +155,7 @@ enum DetailsEnrichmentItem: String, CaseIterable, Identifiable, Hashable {
     case .studios: return "building.2.fill"
     case .lists: return "list.bullet.rectangle.fill"
     case .awards: return "trophy.fill"
+    case .sensitiveContent: return "exclamationmark.bubble.fill"
     case .counters: return "number"
     case .releaseDate: return "calendar.badge.clock"
     case .trivia: return "lightbulb.fill"
@@ -172,7 +175,7 @@ enum DetailsEnrichmentItem: String, CaseIterable, Identifiable, Hashable {
       return .kinopoisk
     case .skipTimings:
       return .skipDB
-    case .whereToWatch:
+    case .whereToWatch, .sensitiveContent:
       return nil
     }
   }
@@ -187,6 +190,8 @@ enum DetailsEnrichmentItem: String, CaseIterable, Identifiable, Hashable {
       return "Intro, recap and credits markers used by Skip."
     case .whereToWatch:
       return "Settings_WhereToWatch_Footer"
+    case .sensitiveContent:
+      return "Settings_SensitiveTopics_Footer"
     default:
       return "Fetched for the title page when metadata is on."
     }
@@ -202,7 +207,7 @@ enum DetailsEnrichmentItem: String, CaseIterable, Identifiable, Hashable {
       .episodes, .seasons, .specials,
       .ratings, .reviews, .whereToWatch, .castAndTeam, .characters,
       .photos, .trivia, .lists, .videos,
-      .studios, .awards, .boxOffice, .counters,
+      .studios, .awards, .sensitiveContent, .boxOffice, .counters,
       .airDate, .releaseDate, .skipTimings,
     ]
   }
@@ -221,6 +226,21 @@ enum DetailsEnrichmentSource {
         return false
       }
     }
+  }
+}
+
+/// «Темы, которые меня волнуют» (Sasha, 2026-11-29: «сделать настройкой выбор какие
+/// интересуют конкретно тебя… помечали бы их в начале и остальные скрывали»): Does the Dog
+/// Die? topic ids. The sensitive-scenes card puts the ones a title has first, marked, and
+/// folds the rest into «ещё N» — never hides that they are there.
+enum SensitiveTopicsPreferences {
+  static let watchedKey = "settings.details.sensitiveTopics.watched"
+
+  static var isEnabled: Bool { DetailsEnrichmentPreferences.isItemEnabled(.sensitiveContent) }
+
+  static var watched: Set<Int> {
+    get { Set((UserDefaults.standard.array(forKey: watchedKey) as? [Int]) ?? []) }
+    set { UserDefaults.standard.set(newValue.sorted(), forKey: watchedKey) }
   }
 }
 
