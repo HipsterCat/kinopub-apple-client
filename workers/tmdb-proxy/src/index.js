@@ -24,6 +24,7 @@ import { handleImage, handleTitle, handleTitleV2 } from "./title.js";
 import { handleTVmaze } from "./tvmaze.js";
 import { handleMust } from "./must.js";
 import { handleSoap4me, refreshCatalogIfStale } from "./soap4me.js";
+import { handleSoap4meProbe } from "./soap4meauth.js";
 import { handleAwards } from "./awards.js";
 import { handleParentsGuide } from "./parentsguide.js";
 import { handleDTDD } from "./dtdd.js";
@@ -151,6 +152,9 @@ export default {
     }
 
     // soap4.me (src/soap4me.js): its catalogue in D1 by id, scores and reviews live on open.
+    if (url.pathname === "/v1/soap4me/probe") {
+      return handleSoap4meProbe(env, ctx);
+    }
     if (url.pathname === "/v1/soap4me" || url.pathname.startsWith("/v1/soap4me/")) {
       return handleSoap4me(url, env, ctx);
     }
