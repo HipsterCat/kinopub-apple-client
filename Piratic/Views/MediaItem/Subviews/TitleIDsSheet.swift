@@ -61,8 +61,9 @@ struct TitleIDsSheet: View {
       .init(key: "douban", title: "Douban", prompt: ""),
     ]),
     .init(id: "anime", title: String(localized: "Anime"), rows: [
-      .init(key: "mal", title: "MyAnimeList", prompt: ""),
-      .init(key: "shikimori", title: "Shikimori", prompt: ""),
+      // Shikimori numbers anime with MAL's ids (shikimori.io/animes/63381 = MAL 63381), so
+      // one row: the worker's `shikimori` key is never shown or edited on its own.
+      .init(key: "mal", title: "MyAnimeList · Shikimori", prompt: ""),
       .init(key: "anilist", title: "AniList", prompt: ""),
       .init(key: "anilibria", title: "AniLibria", prompt: ""),
     ]),
@@ -72,6 +73,9 @@ struct TitleIDsSheet: View {
       .init(key: "tvoe_alias", title: "TVOE", prompt: "slug"),
     ]),
   ]
+
+  /// Kept by the worker, never a row: kino.pub's own id heads the form, Shikimori's is MAL's.
+  private static let hidden: Set<String> = ["kinopub", "shikimori"]
 
   private struct Group: Hashable {
     let id: String
@@ -88,7 +92,7 @@ struct TitleIDsSheet: View {
   /// The fixed groups, then any other source the worker holds an id for.
   private var sections: [Group] {
     let fixed = Set(Self.groups.flatMap(\.rows).map(\.key))
-    let others = loaded.ids.keys.filter { !fixed.contains($0) && $0 != "kinopub" }.sorted()
+    let others = loaded.ids.keys.filter { !fixed.contains($0) && !Self.hidden.contains($0) }.sorted()
     guard !others.isEmpty else { return Self.groups }
     return Self.groups + [Group(id: "other", title: String(localized: "Other"),
                                 rows: others.map { Namespace(key: $0, title: $0, prompt: "") })]
