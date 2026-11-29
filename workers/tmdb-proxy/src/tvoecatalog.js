@@ -11,8 +11,8 @@
  *     name, origName, dateReleased, categoryAlias), a few per run; a removed title is 404.
  * Pages are only by slug (`/p/{slug}`), never by id, so c2_card.tvoe_alias follows tvoe_title.
  *
- * tools/tvoe/refresh_tvoe.py (GitHub Actions) pulls the full card for new titles and sets
- * tvoe_title.detail_at; it reads the same tables and seeds tvoe_title from the API.
+ * The same page data is the full card (persons, videos, descriptions): kept in tvoe_detail, trimmed
+ * (no user reviews, slim episodes), and refreshed after DETAIL_MAX_AGE_DAYS; our cards' titles first.
  */
 import { hasRuProxy, ruFetch } from "./ruproxy.js";
 
@@ -20,6 +20,10 @@ const SITE = "https://tvoe.live";
 const STATE_KEY = "tvoe:catalog";
 const SITEMAP_EVERY_MS = 22 * 3600 * 1000;
 const RESOLVE_PER_RUN = 12;
+// Full cards: ~20 a run is ~1900 a day, the catalogue in under three days, then new and stale ones.
+const DETAIL_PER_RUN = 20;
+const DETAIL_MAX_AGE_DAYS = 30;
+const VIDEO_KEYS = ["_id", "nameForUser", "duration", "thumbnail", "releaseDate", "published", "creditsStartTime", "audio"];
 const PAUSE_MS = 1500;
 const RETRY_AFTER_MS = 24 * 3600 * 1000;
 // D1 binds at most 100 values a statement.
@@ -36,6 +40,11 @@ const SCHEMA = [
     found_at TEXT,
     seen_at TEXT,
     detail_at TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS tvoe_detail (
+    id TEXT PRIMARY KEY,
+    data TEXT NOT NULL,
+    fetched_at TEXT NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS tvoe_slug (
     alias TEXT PRIMARY KEY,
@@ -68,6 +77,22 @@ export function titleRow(alias, body) {
   const category = { films: "filmy", serials: "serialy" }[data.categoryAlias] || data.categoryAlias || null;
   const year = Number(String(data.dateReleased || "").slice(0, 4)) || null;
   return { id: data._id, alias, category, name: data.name || null, orig_name: data.origName || null, year };
+}
+
+/** The page's data without user reviews and with slim videos. Exported for tests. */
+export function trimDetail(data) {
+  const { reviews, ...rest } = data || {};
+  const slim = (v) => Object.fromEntries(VIDEO_KEYS.filter((k) => k in (v || {})).map((k) => [k, v[k]]));
+  const videos = rest.videos || {};
+  return {
+    ...rest,
+    reviewsCount: reviews?.totalSize ?? null,
+    videos: {
+      trailers: (videos.trailers || []).map(slim),
+      seasons: (videos.seasons || []).map((season) => (season || []).map(slim)),
+      ...(videos.movie && typeof videos.movie === "object" ? { movie: slim(videos.movie) } : {}),
+    },
+  };
 }
 
 /**
@@ -106,6 +131,21 @@ export async function runTvoeCatalog(env, now = Date.now(), { fetcher = ruFetch,
     for (const [index, alias] of queue.entries()) {
       if (index > 0) await pause(PAUSE_MS);
       report.resolved.push(await resolveSlug(env, db, state, alias, stamp, fetcher));
+    }
+  }
+  const room = DETAIL_PER_RUN - (report.resolved?.length || 0);
+  if (room > 0) {
+    const stale = new Date(now - DETAIL_MAX_AGE_DAYS * 86400 * 1000).toISOString();
+    const titles = (await db.prepare(
+      `SELECT t.id, t.alias FROM tvoe_title t
+        WHERE t.detail_at IS NULL OR t.detail_at < ?
+        ORDER BY EXISTS (SELECT 1 FROM c2_card c WHERE c.tvoe_id = t.id) DESC, t.detail_at IS NOT NULL, t.detail_at
+        LIMIT ?`,
+    ).bind(stale, room).all()).results;
+    if (titles.length) report.details = [];
+    for (const [index, title] of titles.entries()) {
+      if (index > 0 || report.resolved?.length) await pause(PAUSE_MS);
+      report.details.push(await refreshDetail(env, db, state, title, stamp, fetcher));
     }
   }
   delete state.buildReread;
@@ -154,20 +194,37 @@ async function buildId(env, state, fetcher, fresh = false) {
   throw new Error(`no buildId (${status})`);
 }
 
+/** `/_next/data/{build}/p/{slug}.json`; a rotated build (404 for every page) is re-read once a run. */
+async function pageData(env, state, alias, fetcher) {
+  let build = await buildId(env, state, fetcher);
+  const path = (id) => `${SITE}/_next/data/${id}/p/${encodeURIComponent(alias)}.json`;
+  let response = await fetcher(env, path(build));
+  if (response.status === 404) {
+    const next = await buildId(env, state, fetcher, true);
+    if (next !== build) response = await fetcher(env, path((build = next)));
+  }
+  if (!response.ok) return { status: response.status };
+  const body = await response.json();
+  return { status: response.status, body, data: body?.pageProps?.data || null };
+}
+
+function detailStatements(db, row, data, stamp) {
+  return [
+    db.prepare(
+      `UPDATE tvoe_title SET name = ?, orig_name = ?, year = ?, category = ?, detail_at = ? WHERE id = ?`,
+    ).bind(row.name, row.orig_name, row.year, row.category, stamp, row.id),
+    db.prepare("INSERT OR REPLACE INTO tvoe_detail (id, data, fetched_at) VALUES (?, ?, ?)")
+      .bind(row.id, JSON.stringify(trimDetail(data)), stamp),
+  ];
+}
+
 async function resolveSlug(env, db, state, alias, stamp, fetcher) {
   let status;
   try {
-    let build = await buildId(env, state, fetcher);
-    const path = (id) => `${SITE}/_next/data/${id}/p/${encodeURIComponent(alias)}.json`;
-    let response = await fetcher(env, path(build));
-    // A rotated build answers 404 for every page: read the new id once and ask again.
-    if (response.status === 404) {
-      const next = await buildId(env, state, fetcher, true);
-      if (next !== build) response = await fetcher(env, path((build = next)));
-    }
-    status = response.status;
-    if (response.ok) {
-      const row = titleRow(alias, await response.json());
+    const page = await pageData(env, state, alias, fetcher);
+    status = page.status;
+    if (page.body) {
+      const row = titleRow(alias, page.body);
       if (!row) status = 422;
       else {
         await db.batch([
@@ -180,15 +237,33 @@ async function resolveSlug(env, db, state, alias, stamp, fetcher) {
           ).bind(row.id, alias, row.category, row.name, row.orig_name, row.year, stamp, stamp),
           db.prepare("UPDATE c2_card SET tvoe_alias = ? WHERE tvoe_id = ? AND tvoe_alias IS NOT ?").bind(alias, row.id, alias),
           db.prepare("UPDATE tvoe_slug SET id = ?, status = 200, checked_at = ? WHERE alias = ?").bind(row.id, stamp, alias),
+          ...detailStatements(db, row, page.data, stamp),
         ]);
         return { alias, id: row.id };
       }
     }
   } catch (error) {
-    status = 0;
     await db.prepare("UPDATE tvoe_slug SET status = 0, checked_at = ? WHERE alias = ?").bind(stamp, alias).run();
     return { alias, error: String(error?.message || error).slice(0, 200) };
   }
   await db.prepare("UPDATE tvoe_slug SET status = ?, checked_at = ? WHERE alias = ?").bind(status, stamp, alias).run();
   return { alias, status };
+}
+
+/** The full card of a title we hold: our cards' titles first, then never fetched, then the oldest. */
+async function refreshDetail(env, db, state, title, stamp, fetcher) {
+  try {
+    const page = await pageData(env, state, title.alias, fetcher);
+    if (page.status === 404) {
+      // Gone from TVOE: stamped, so it is not asked again for a month.
+      await db.prepare("UPDATE tvoe_title SET detail_at = ? WHERE id = ?").bind(stamp, title.id).run();
+      return { alias: title.alias, status: 404 };
+    }
+    const row = page.body && titleRow(title.alias, page.body);
+    if (!row || row.id !== title.id) return { alias: title.alias, status: row ? "other id" : page.status };
+    await db.batch(detailStatements(db, row, page.data, stamp));
+    return { alias: title.alias };
+  } catch (error) {
+    return { alias: title.alias, error: String(error?.message || error).slice(0, 200) };
+  }
 }

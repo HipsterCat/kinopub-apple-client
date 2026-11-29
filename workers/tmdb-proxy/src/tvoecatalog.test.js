@@ -36,8 +36,8 @@ test("cron: sitemap stored, known titles skip the request, new ones resolved, ca
   const known = Array.from({ length: 120 }, (_, i) => `known-${i}`);
   db.sqlite.exec(`CREATE TABLE IF NOT EXISTS tvoe_title (id TEXT PRIMARY KEY, alias TEXT NOT NULL UNIQUE, category TEXT,
     name TEXT, orig_name TEXT, year INTEGER, found_at TEXT, seen_at TEXT, detail_at TEXT)`);
-  known.forEach((alias, i) => db.sqlite.prepare("INSERT INTO tvoe_title (id, alias) VALUES (?, ?)")
-    .run(i.toString(16).padStart(24, "0"), alias));
+  known.forEach((alias, i) => db.sqlite.prepare("INSERT INTO tvoe_title (id, alias, detail_at) VALUES (?, ?, ?)")
+    .run(i.toString(16).padStart(24, "0"), alias, "2026-11-28T00:00:00.000Z"));
   db.sqlite.exec(`INSERT INTO c2_card (kinopub_id, tvoe_id) VALUES (1, '${"0".repeat(24)}'), (2, '${ID_A}')`);
   const asked = [];
   const fetcher = async (_env, url) => {
@@ -59,6 +59,9 @@ test("cron: sitemap stored, known titles skip the request, new ones resolved, ca
   assert.deepEqual(cards.map((c) => c.tvoe_alias), ["known-0", "fonari"]);
   const gone = db.sqlite.prepare("SELECT status FROM tvoe_slug WHERE alias = 'mashinist'").get();
   assert.equal(gone.status, 404);
+  // A resolved title keeps its full card at once.
+  const card = JSON.parse(db.sqlite.prepare("SELECT data FROM tvoe_detail WHERE id = ?").get(ID_A).data);
+  assert.equal(card.name, "Фонари");
 
   // Next run within the day: no sitemap, nothing left to resolve.
   asked.length = 0;
@@ -69,4 +72,30 @@ test("cron: sitemap stored, known titles skip the request, new ones resolved, ca
 
 test("cron: nothing without the proxy", async () => {
   assert.deepEqual(await runTvoeCatalog({ CATALOG: d1(), DOCUMENTS: kv() }), { skipped: "no RU_PROXY" });
+});
+
+test("cron: full cards for titles without one, ours first; reviews dropped, episodes slim", async () => {
+  const db = d1();
+  const env = { CATALOG: db, DOCUMENTS: kv(), RU_PROXY: "http://u:p@1.2.3.4:80" };
+  await env.DOCUMENTS.put("tvoe:catalog", JSON.stringify({ sitemapAt: Date.parse("2026-11-29T11:00:00Z"), buildId: "B1" }));
+  db.sqlite.exec(`CREATE TABLE IF NOT EXISTS tvoe_title (id TEXT PRIMARY KEY, alias TEXT NOT NULL UNIQUE, category TEXT,
+    name TEXT, orig_name TEXT, year INTEGER, found_at TEXT, seen_at TEXT, detail_at TEXT)`);
+  db.sqlite.exec(`INSERT INTO tvoe_title (id, alias) VALUES ('${ID_B}', 'anatomiya-skandala'), ('${ID_A}', 'fonari')`);
+  db.sqlite.exec(`INSERT INTO c2_card (kinopub_id, tvoe_id) VALUES (5, '${ID_A}')`);
+  const asked = [];
+  const fetcher = async (_env, url) => {
+    asked.push(url);
+    const id = url.includes("fonari") ? ID_A : ID_B;
+    return Response.json({ pageProps: { data: { _id: id, name: "N", dateReleased: "2022-01-01", categoryAlias: "films",
+      reviews: { totalSize: 7, items: [{ review: "x" }] },
+      videos: { seasons: [[{ _id: "e1", nameForUser: "1 серия", src: "/x.m3u8", qualities: [1] }]] } } } });
+  };
+  const report = await runTvoeCatalog(env, Date.parse("2026-11-29T12:00:00Z"), { fetcher, pause: async () => {} });
+  assert.deepEqual(report.details.map((d) => d.alias), ["fonari", "anatomiya-skandala"]);
+  const card = JSON.parse(db.sqlite.prepare("SELECT data FROM tvoe_detail WHERE id = ?").get(ID_A).data);
+  assert.equal(card.reviews, undefined);
+  assert.equal(card.reviewsCount, 7);
+  assert.deepEqual(card.videos.seasons, [[{ _id: "e1", nameForUser: "1 серия" }]]);
+  const row = db.sqlite.prepare("SELECT year, category, detail_at FROM tvoe_title WHERE id = ?").get(ID_B);
+  assert.deepEqual([row.year, row.category, row.detail_at], [2022, "filmy", "2026-11-29T12:00:00.000Z"]);
 });
