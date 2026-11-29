@@ -13,8 +13,8 @@ still on the page.
 The cast's shelf, the author's shelf, and *Similar* — or, when it fires, the genre floor — are
 **groups of one *Similar* row**, the third, right after Ratings | Reviews and Director | Cast and
 before Stills | Facts, in the order *the same actors*, *this director*, *by genre* (the genre floor
-stands in for *Similar*, which it only exists without). **Ten covers at most in a group**, a title
-that two shelves both hold shown once under the first of them, each group taking its ten from what
+stands in for *Similar*, which it only exists without). **Eight covers at most in a group**, a title
+that two shelves both hold shown once under the first of them, each group taking its eight from what
 the ones before it left. Only the collections stay rows of their own, after Stills | Facts and
 before the table. The shelves and their queries are unchanged. (From 2026-10-06 to 2026-10-11
 *Similar* was a row of its own and the rest sat below the chips.) iOS, iPadOS and macOS keep the
