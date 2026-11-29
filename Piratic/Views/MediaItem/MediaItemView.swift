@@ -1080,6 +1080,8 @@ struct MediaItemView: View {
                                         dislikeCount: itemModel.dislikeCount,
                                         destination: ratingsAndReviewsDestination,
                                         tabDestination: { ratingsAndReviewsDestination(tab: $0) })
+      // Where else it streams, rents and sells, in the country Settings names.
+      MediaItemWhereToWatchSection(offers: itemModel.watchOffers, country: WhereToWatchPreferences.country)
 #else
       // tvOS fallback SwiftUI stack: thumbs live on the TVUIKit card when that flag is on.
       MediaItemCommunityVoteSection(likeCount: itemModel.likeCount,

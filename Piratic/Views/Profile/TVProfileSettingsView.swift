@@ -21,6 +21,7 @@
 import SwiftUI
 import KinoPubBackend
 import PiraticUI
+import PiraticMetadata
 
 struct TVProfileSettingsView: View {
 
@@ -182,6 +183,8 @@ struct TVProfileSettingsView: View {
       NetworkConsoleView()
     case .lab(let lab):
       lab.page
+    case .whereToWatch:
+      TVWhereToWatchPage()
     }
   }
 
@@ -390,6 +393,11 @@ struct TVProfileSettingsView: View {
   private func dataSourcesRows(focus: FocusState<SettingsFocusItem?>.Binding) -> some View {
     SettingsSection("Kinopoisk") {
       navigationRow("API key", route: .kinopoisk, focus: focus, equals: .kinopoisk)
+    }
+    SettingsSection("MediaItem_WhereToWatch") {
+      navigationRow("MediaItem_WhereToWatch",
+                    value: WhereToWatchPreferences.countryName(WhereToWatchPreferences.country),
+                    route: .whereToWatch, focus: focus, equals: .whereToWatch)
     }
     // Each source is a row; what it supplies is the row's tip on the left.
     SettingsSection("Sources") {
@@ -967,6 +975,100 @@ private struct SettingsCategoryPage<Content: View>: View {
   }
 }
 
+// MARK: - Where to watch
+
+/// «Где смотреть»: on or off, the country (Russia by default, any country, «Все страны») and
+/// the services, every one ticked until the viewer unticks it (Sasha, 2026-11-29).
+private struct TVWhereToWatchPage: View {
+  private enum Row: Hashable {
+    case enabled, country(String), all, provider(String)
+  }
+
+  @Environment(\.appContext) private var appContext
+  @AppStorage(DetailsEnrichmentItem.whereToWatch.enabledKey) private var enabled = true
+  @AppStorage(WhereToWatchPreferences.countryKey) private var country = WhereToWatchPreferences.defaultCountry
+  @State private var hidden = WhereToWatchPreferences.hiddenProviders
+  @State private var providers: [WatchProvider]?
+  @State private var choosesCountry = false
+  @FocusState private var focused: Row?
+
+  var body: some View {
+    SettingsSplitLayout(title: "MediaItem_WhereToWatch",
+                        pageSymbol: "play.tv",
+                        tipKey: choosesCountry ? "Settings_WhereToWatch_CountryFooter" : "Settings_WhereToWatch_ServicesFooter") {
+      SettingsSection {
+        Button { enabled.toggle() } label: {
+          SettingsPillLabel(title: "Enabled", value: enabled ? "On".localized : "Off".localized)
+        }
+        .buttonStyle(SettingsPillButtonStyle())
+        .focused($focused, equals: .enabled)
+      }
+      SettingsSection("Settings_WhereToWatch_Country") {
+        if choosesCountry {
+          ForEach(WhereToWatchPreferences.countryOptions, id: \.code) { option in
+            Button {
+              country = option.code
+              choosesCountry = false
+              focused = .country(option.code)
+            } label: {
+              SettingsPillLabel(title: "", verbatimTitle: option.name, showsCheckmark: option.code == country)
+            }
+            .buttonStyle(SettingsPillButtonStyle())
+            .focused($focused, equals: .country(option.code))
+          }
+        } else {
+          Button { choosesCountry = true; focused = .country(country) } label: {
+            SettingsPillLabel(title: "Settings_WhereToWatch_Country",
+                              value: WhereToWatchPreferences.countryName(country), showsChevron: true)
+          }
+          .buttonStyle(SettingsPillButtonStyle())
+          .focused($focused, equals: .country(country))
+        }
+      }
+      if !choosesCountry {
+        SettingsSection("Settings_WhereToWatch_Services") {
+          if let providers {
+            let allTicked = !providers.contains { hidden.contains($0.id) }
+            Button {
+              setHidden(allTicked ? Set(providers.map(\.id)) : [])
+            } label: {
+              SettingsPillLabel(title: allTicked ? "Settings_WhereToWatch_DeselectAll" : "Settings_WhereToWatch_SelectAll")
+            }
+            .buttonStyle(SettingsPillButtonStyle())
+            .focused($focused, equals: .all)
+            ForEach(providers) { provider in
+              Button {
+                var next = hidden
+                if next.contains(provider.id) { next.remove(provider.id) } else { next.insert(provider.id) }
+                setHidden(next)
+              } label: {
+                SettingsPillLabel(title: "", verbatimTitle: provider.name,
+                                  showsCheckmark: !hidden.contains(provider.id))
+              }
+              .buttonStyle(SettingsPillButtonStyle())
+              .focused($focused, equals: .provider(provider.id))
+            }
+          } else {
+            SettingsInfoRow(title: "Settings_WhereToWatch_Loading")
+          }
+        }
+        .disabled(!enabled)
+      }
+    }
+    .background(Color.Piratic.background.ignoresSafeArea())
+    .task(id: country) {
+      providers = nil
+      guard let client = appContext.metadataService.whereToWatch else { providers = []; return }
+      providers = await client.providers(country: country, near: WhereToWatchPreferences.near)
+    }
+  }
+
+  private func setHidden(_ next: Set<String>) {
+    hidden = next
+    WhereToWatchPreferences.hiddenProviders = next
+  }
+}
+
 // MARK: - What's new
 
 /// Full What's New history, one focusable row per bullet — a block of text
@@ -1036,6 +1138,7 @@ private enum SettingsRoute: Hashable {
   case storage
   case networkLog
   case lab(TVSettingsLab)
+  case whereToWatch
 }
 
 /// One case per focusable row on a page — never one value shared by siblings (the
@@ -1067,6 +1170,7 @@ private enum SettingsFocusItem: Hashable {
   case activityOverlay
   case releaseNotes
   case lab(TVSettingsLab)
+  case whereToWatch
 
   /// The row's own tip; `nil` falls back to its category's.
   var tipKey: LocalizedStringKey? {
@@ -1091,6 +1195,7 @@ private enum SettingsFocusItem: Hashable {
     case .streamToPulse: "Settings_Tip_StreamToPulse"
     case .activityOverlay: "Settings_Tip_ActivityOverlay"
     case .lab(.streamSurvey): "Settings_Tip_Diagnostics"
+    case .whereToWatch: "Settings_WhereToWatch_Footer"
     case .streamType, .serverLocation, .info, .retry, .releaseNotes, .lab: nil
     }
   }

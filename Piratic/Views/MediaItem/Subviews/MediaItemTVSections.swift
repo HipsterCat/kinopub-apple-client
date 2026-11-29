@@ -58,6 +58,9 @@ enum MediaItemTVSections {
     var ratingsSummaryCards = FeatureFlags.ratingsSummaryCards
     /// What the player will offer to skip (`SkipSegmentsPreview`); nil while it is asked.
     var skipPreview: SkipSegmentsPreview?
+    /// «Где смотреть» (`MediaItemModel.watchOffers`) and the country it was asked for.
+    var watchOffers: [WatchOffer]?
+    var watchCountry: String = WhereToWatchPreferences.country
   }
 
   /// Ids the page uses to say what a selection was. Strings, because a `TVPageItem` is.
@@ -69,11 +72,14 @@ enum MediaItemTVSections {
     static let castShelfPrefix = "actor-"
     static let gallery = "stills"
     static let kinoPubScore = "KinoPub"
+    /// A service on «Где смотреть»: this, then its provider id.
+    static let watchPrefix = "watch."
   }
 
   static func make(_ input: Input) -> [TVPageSection] {
     setlist(input)
       + ratings(input)
+      + whereToWatch(input)
       + credits(input)
       + similar(input)
       + stillsAndFacts(input)
@@ -102,6 +108,29 @@ enum MediaItemTVSections {
   }
 
   static let setlistColumns = 4
+
+  // MARK: - Where to watch
+
+  /// One card per service, best way in first, its logo where the number of a song would be;
+  /// the country beside the title. Absent while asked and where nobody has the title.
+  static func whereToWatch(_ input: Input) -> [TVPageSection] {
+    guard let offers = input.watchOffers, !offers.isEmpty else { return [] }
+    let items: [TVPageItem] = offers.map { offer in
+      let lines = [WatchOfferText.line(offer), WatchOfferText.countries(offer, country: input.watchCountry)]
+        .compactMap { $0 }.filter { !$0.isEmpty }
+      return .info(.track(TVPageInfoCard.Track(
+        id: ID.watchPrefix + offer.provider.id,
+        number: "",
+        title: offer.provider.name,
+        subtitle: lines.isEmpty ? nil : lines.joined(separator: " · "),
+        artwork: offer.provider.logo,
+        artworkInitial: String(offer.provider.name.prefix(1)).uppercased())))
+    }
+    return [.strip(id: "where-to-watch",
+                   title: "MediaItem_WhereToWatch".localized,
+                   count: WhereToWatchPreferences.countryName(input.watchCountry),
+                   groups: [TVPageGroup(id: "where-to-watch", title: nil, columns: setlistColumns, items: items)])]
+  }
 
   // MARK: - Ratings
 

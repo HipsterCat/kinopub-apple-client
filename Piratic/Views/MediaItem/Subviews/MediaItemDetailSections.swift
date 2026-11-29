@@ -5011,3 +5011,138 @@ struct MetadataPathSwitch {
     select = { [weak model] in model?.setUsesTitleCard($0) }
   }
 }
+
+// MARK: - Where to watch
+
+/// The words under a service on «Где смотреть», one wording for every platform: how it has
+/// the title («Подписка», «Аренда, покупка · 299 ₽») and, with «Все страны», where.
+enum WatchOfferText {
+  static func kind(_ kind: WatchOffer.Kind) -> String {
+    switch kind {
+    case .flatrate: "WatchKind_Flatrate".localized
+    case .free: "WatchKind_Free".localized
+    case .ads: "WatchKind_Ads".localized
+    case .rent: "WatchKind_Rent".localized
+    case .buy: "WatchKind_Buy".localized
+    }
+  }
+
+  static func line(_ offer: WatchOffer) -> String {
+    let words = offer.kinds.enumerated().map { index, value in
+      index == 0 ? kind(value) : kind(value).lowercased(with: .current)
+    }
+    let kinds = words.joined(separator: ", ")
+    guard let price = offer.price, !price.isEmpty else { return kinds }
+    return kinds.isEmpty ? price : "\(kinds) · \(price)"
+  }
+
+  /// Only with «Все страны»: up to three country names, otherwise how many.
+  static func countries(_ offer: WatchOffer, country: String) -> String? {
+    guard country == WhereToWatchPreferences.allCountries, !offer.countries.isEmpty else { return nil }
+    if offer.countries.count <= 3 {
+      return offer.countries.map(WhereToWatchPreferences.countryName).joined(separator: ", ")
+    }
+    let count = offer.countries.count
+    let unit: String
+    switch localizedPluralForm(count) {
+    case 0: unit = "WatchCountries_One".localized
+    case 1: unit = "WatchCountries_Few".localized
+    default: unit = "WatchCountries_Many".localized
+    }
+    return "\(count.formatted(.number.grouping(.automatic))) \(unit)"
+  }
+}
+
+#if !os(tvOS)
+/// «Где смотреть»: one card per service in the country Settings names, best way in first
+/// (subscription, free, rent, buy). A card opens the title on the service's site. Absent
+/// while asked and when nobody has it (Sasha, 2026-11-29).
+struct MediaItemWhereToWatchSection: View {
+  let offers: [WatchOffer]?
+  let country: String
+
+  var body: some View {
+    if let offers, !offers.isEmpty {
+      VStack(alignment: .leading, spacing: 6) {
+        MediaItemSectionHeader("MediaItem_WhereToWatch", count: WhereToWatchPreferences.countryName(country))
+        BlockRail(height: WatchOfferCard.height(allCountries: country == WhereToWatchPreferences.allCountries),
+                  inset: MediaItemLayout.horizontalInset) {
+          ForEach(offers) { offer in
+            WatchOfferCard(offer: offer, country: country)
+          }
+        }
+      }
+    }
+  }
+}
+
+private struct WatchOfferCard: View {
+  let offer: WatchOffer
+  let country: String
+  @Environment(\.openURL) private var openURL
+
+  static let width: CGFloat = 280
+  static let logoSize: CGFloat = 48
+
+  /// The logo, or the name and two lines under it, whichever is taller.
+  static func height(allCountries: Bool) -> CGFloat {
+    BlockMetrics.padding * 2 + max(logoSize, allCountries ? 62 : 44)
+  }
+
+  private var kind: BlockCardKind {
+    guard let url = offer.url else { return .flat }
+    return .interactive(action: { openURL(url) })
+  }
+
+  var body: some View {
+    BlockCard(kind, width: Self.width, fillsHeight: true) {
+      HStack(alignment: .center, spacing: 12) {
+        WatchProviderLogo(provider: offer.provider, size: Self.logoSize)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(verbatim: offer.provider.name)
+            .font(TypeScale.detailBody.weight(.semibold))
+            .foregroundStyle(Color.Piratic.text)
+            .lineLimit(1)
+          Text(verbatim: WatchOfferText.line(offer))
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+          if let countries = WatchOfferText.countries(offer, country: country) {
+            Text(verbatim: countries)
+              .font(.caption)
+              .foregroundStyle(.secondary)
+              .lineLimit(1)
+          }
+        }
+        Spacer(minLength: 0)
+      }
+      .frame(maxHeight: .infinity)
+    }
+    .accessibilityElement(children: .combine)
+  }
+}
+
+/// The service's own logo (TMDB, JustWatch or Kinopoisk's), or its initial on a plain tile
+/// where none came — never a made-up mark.
+struct WatchProviderLogo: View {
+  let provider: WatchProvider
+  let size: CGFloat
+
+  var body: some View {
+    CachedRemoteImage(url: provider.logo, size: CGSize(width: size, height: size), contentMode: .fit,
+                      placeholder: { initial }, failure: { initial })
+      .frame(width: size, height: size)
+      .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+      .accessibilityHidden(true)
+  }
+
+  private var initial: some View {
+    ZStack {
+      Color.Piratic.selectionBackground
+      Text(verbatim: String(provider.name.prefix(1)).uppercased())
+        .font(.system(size: size * 0.45, weight: .semibold, design: .rounded))
+        .foregroundStyle(.secondary)
+    }
+  }
+}
+#endif

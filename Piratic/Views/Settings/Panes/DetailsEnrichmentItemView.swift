@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import PiraticMetadata
 
 #if !os(tvOS)
 struct DetailsEnrichmentItemView: View {
@@ -26,6 +27,10 @@ struct DetailsEnrichmentItemView: View {
           .disabled(!metadataFetching)
       } footer: {
         Text(LocalizedStringKey(item.footerKey))
+      }
+
+      if item == .whereToWatch {
+        WhereToWatchSettingsSections(enabled: isEnabled && metadataFetching)
       }
 
       if let integration = item.relatedIntegration {
@@ -54,6 +59,82 @@ struct DetailsEnrichmentItemView: View {
 #if os(iOS)
     .navigationBarTitleDisplayMode(.inline)
 #endif
+  }
+}
+
+/// «Где смотреть» › country and services (Sasha, 2026-11-29): Russia by default, any country
+/// or «Все страны»; every service ticked until the viewer unticks it.
+struct WhereToWatchSettingsSections: View {
+  let enabled: Bool
+  @Environment(\.appContext) private var appContext
+  @AppStorage(WhereToWatchPreferences.countryKey)
+  private var country = WhereToWatchPreferences.defaultCountry
+  @State private var hidden = WhereToWatchPreferences.hiddenProviders
+  @State private var providers: [WatchProvider]?
+
+  var body: some View {
+    Section {
+      Picker("Settings_WhereToWatch_Country", selection: $country) {
+        ForEach(WhereToWatchPreferences.countryOptions, id: \.code) { option in
+          Text(verbatim: option.name).tag(option.code)
+        }
+      }
+#if os(iOS)
+      .pickerStyle(.navigationLink)
+#endif
+    } footer: {
+      Text("Settings_WhereToWatch_CountryFooter")
+    }
+    .disabled(!enabled)
+
+    Section {
+      if let providers {
+        Button(LocalizedStringKey(allTicked(providers) ? "Settings_WhereToWatch_DeselectAll" : "Settings_WhereToWatch_SelectAll")) {
+          setHidden(allTicked(providers) ? Set(providers.map(\.id)) : [])
+        }
+        ForEach(providers) { provider in
+          Toggle(isOn: ticked(provider)) {
+            HStack(spacing: 10) {
+              WatchProviderLogo(provider: provider, size: 28)
+              Text(verbatim: provider.name)
+            }
+          }
+        }
+      } else {
+        Text("Settings_WhereToWatch_Loading")
+          .foregroundStyle(.secondary)
+      }
+    } header: {
+      Text("Settings_WhereToWatch_Services")
+    } footer: {
+      Text("Settings_WhereToWatch_ServicesFooter")
+    }
+    .disabled(!enabled)
+    .task(id: country) {
+      providers = nil
+      guard let client = appContext.metadataService.whereToWatch else { providers = []; return }
+      providers = await client.providers(country: country, near: WhereToWatchPreferences.near)
+    }
+  }
+
+  private func allTicked(_ providers: [WatchProvider]) -> Bool {
+    !providers.contains { hidden.contains($0.id) }
+  }
+
+  private func ticked(_ provider: WatchProvider) -> Binding<Bool> {
+    Binding(
+      get: { !hidden.contains(provider.id) },
+      set: { on in
+        var next = hidden
+        if on { next.remove(provider.id) } else { next.insert(provider.id) }
+        setHidden(next)
+      }
+    )
+  }
+
+  private func setHidden(_ next: Set<String>) {
+    hidden = next
+    WhereToWatchPreferences.hiddenProviders = next
   }
 }
 

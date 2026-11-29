@@ -12,15 +12,19 @@ public actor MetadataService {
   /// Logo / backdrop / poster by kino.pub id, for screens that only need a picture.
   /// Building a URL is not a lookup, so it is not behind the actor.
   public nonisolated let images: TitleImageRoute
+  /// «Где смотреть» (`/v1/watch`). Nil where the worker URL is not configured.
+  public nonisolated let whereToWatch: WhereToWatchClient?
 
   public init(sources: [any MetadataSource],
               cache: MetadataCache = MetadataCache(),
               images: TitleImageRoute = TitleImageRoute(baseURL: nil),
-              titleCard: TitleCardSource? = nil) {
+              titleCard: TitleCardSource? = nil,
+              whereToWatch: WhereToWatchClient? = nil) {
     self.sources = sources
     self.cache = cache
     self.images = images
     self.titleCard = titleCard
+    self.whereToWatch = whereToWatch
   }
 
   /// The detail page's other path: one title card, plus the Kinopoisk proxy
