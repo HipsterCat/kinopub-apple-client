@@ -86,3 +86,23 @@ instead. It sits on the same dark pill as the «Просмотрено» badge �
 kind**, the same word the title page leads with: «Мультфильм» / «Мультсериал», «Аниме» /
 «Аниме-сериал», never «Анимация» (`MediaCard.genreWord`, 2026-11-29).
 
+
+## Person shelves
+
+Headers of the title page's author and cast shelves name the people **in Russian case** (Sasha,
+2026-11-30): «Ещё от Кевина Брайта и Гари Хэлворсона» (author, genitive), «Ещё с Александром
+Незлобиным» (film cast, instrumental), «При участии Майкла Че» (stand-up, genitive). Two names
+are joined by the system list format («и»). Declension is `RussianPersonName` (PiraticMedia,
+petrovich rules); a name is declined only when its gender is **known** (curated first-name lists,
+petrovich exceptions, a patronymic, a Russian ending) or when both genders read the same
+(«Дженнифер Энистон», «Хаяо Миядзаки»). Otherwise — and for every name in English — the header
+needs no case:
+
+| Shelf | Declined | Not declinable | English |
+| --- | --- | --- | --- |
+| Author | `Ещё от Кевина Брайта` | `Ещё от режиссёра` / `Ещё от этих создателей` | `More by This Director` |
+| Film cast | `Ещё с Томом Холландом` | `Другие роли: Мишель Уильямс` | `More with Tom Holland` |
+| Stand-up | `При участии Майкла Че` | `Ещё от комика` | `More by This Comedian` |
+| Concert | — (often a band) | `Ещё от исполнителя` | `More by This Artist` |
+
+The tvOS *Similar* subheadings stay role-worded («От этого режиссёра»).

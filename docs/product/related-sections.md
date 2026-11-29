@@ -25,7 +25,7 @@ Order, top to bottom — each shelf absent when its query came back empty:
 | # | Shelf | Query |
 | --- | --- | --- |
 | 1 | Similar | `/v1/items/similar` |
-| 2 | Author — "More by This Director" / "…These Creators" | `director=`, **one request per name**, max 2, merged |
+| 2 | Author — "More by This Director" / "…These Creators"; ru by name, declined ([media-text.md](media-text.md#person-shelves)) | `director=`, **one request per name**, max 2, merged |
 | 3 | Cast | `cast=`, same one-per-name rule, per the rules below |
 | 4 | Collections — one shelf per collection, titled by it | which collections hold this item, then each collection's items |
 | 5 | Genre floor | same type + genres, **only when 1–4 all came back empty** |
