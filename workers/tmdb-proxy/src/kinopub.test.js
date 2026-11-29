@@ -203,3 +203,42 @@ test("a 5xx on refresh keeps the session", async () => {
   assert.equal(report.error, undefined);
   assert.equal((await readToken(db)).refresh_token, "R1");
 });
+
+test("with KINOPUB_LOGIN a run with no session activates by itself, once in 12 h", async () => {
+  const db = d1();
+  await ensureSchema(db);
+  const env = { CATALOG: db, KINOPUB_LOGIN: "me", KINOPUB_PASSWORD: "pw" };
+  let confirmed = null;
+  let codes = 0;
+  globalThis.fetch = async (url) => {
+    const u = new URL(url);
+    if (u.pathname === "/oauth2/device" && u.searchParams.get("grant_type") === "device_code") {
+      codes += 1;
+      return reply({ code: "C", user_code: "XYZ", verification_uri: "https://kino.pub/device", expires_in: 600, interval: 1 });
+    }
+    if (u.pathname === "/oauth2/device") {
+      return confirmed ? reply({ access_token: "A9", refresh_token: "R9", expires_in: 86400 }) : reply({ error: "authorization_pending" }, 400);
+    }
+    if (u.pathname === "/v1/device/notify") return reply({ status: 200 });
+    return reply({ items: [], pagination: { total: 1 } });
+  };
+  // The site step is a stand-in here; src/kinopubweb.test.js covers the page flow.
+  const { startActivation: start } = await import("./kinopub.js");
+  const result = await start(env, {}, {
+    pause: async () => {},
+    confirmImpl: async (_env, code) => { confirmed = code; return { ok: true, steps: [] }; },
+  });
+  assert.equal(confirmed, "XYZ");
+  assert.equal(result.activation, "activated");
+  assert.equal((await readToken(db)).access_token, "A9");
+
+  // Session gone → the cron tries once, then waits 12 h.
+  await writeState(db, "kinopub:token", JSON.stringify({ dead: true, reason: "invalid_grant" }));
+  await writeState(db, "kinopub:auto", "", 1);
+  confirmed = null;
+  const first = await pollKinopub(env, NOON, noDice);
+  assert.ok(first.auto, "tried");
+  const before = codes;
+  await pollKinopub(env, NOON, noDice);
+  assert.equal(codes, before, "not again within 12 h");
+});
