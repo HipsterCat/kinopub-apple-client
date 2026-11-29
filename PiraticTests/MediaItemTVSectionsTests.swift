@@ -72,7 +72,7 @@ final class MediaItemTVSectionsTests: XCTestCase {
     let sections = MediaItemTVSections.make(input())
     XCTAssertEqual(sections.map(\.id),
                    ["ratings", "credits", "similar", "stills-facts",
-                    "collection-178", "specs"])
+                    "collection-178", "advisory", "specs"])
   }
 
   func testRowsOfTwoAreOneStripOfTitledGroups() {
