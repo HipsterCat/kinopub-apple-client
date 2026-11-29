@@ -27,6 +27,12 @@ const TIMEOUT_MS = 8000;
 const ATTRIBUTION = { text: "Powered by DoesTheDogDie.com", url: "https://www.doesthedogdie.com" };
 
 export async function handleDTDD(url, env, ctx) {
+  // Every topic's id and English name, from the weekly copy: what the app's Russian names
+  // are written against.
+  if (url.pathname === "/v1/dtdd/topics") {
+    const index = env.DTDD_API_KEY ? await topicIndex(env, ctx) : {};
+    return json(index, 200);
+  }
   const match = url.pathname.match(/^\/v1\/dtdd\/by\/imdb\/(tt\d{5,10})$/);
   if (!match) return json({ error: "bad_request", hint: "/v1/dtdd/by/imdb/tt…" }, 400);
   const imdb = match[1];
@@ -110,14 +116,15 @@ function severityOf(severity) {
 async function topicIndex(env, ctx) {
   const key = "dtdd:topics";
   const stored = await env.DOCUMENTS.get(key, { type: "json" });
-  if (stored && Date.now() - stored.fetchedAt < TOPICS_TTL * 1000) return stored.index;
+  // v2 keeps the names too.
+  if (stored?.version === 2 && Date.now() - stored.fetchedAt < TOPICS_TTL * 1000) return stored.index;
   try {
     if (!(await spend(env, ctx, 3))) return stored?.index ?? {};
     const [topics, categories, groups] = await Promise.all([
       get(env, "/topics"), get(env, "/topiccategories"), get(env, "/topicsupercategories"),
     ]);
     const index = topicIndexFrom(topics, categories, groups);
-    await keep(env, ctx, key, { fetchedAt: Date.now(), index });
+    await keep(env, ctx, key, { version: 2, fetchedAt: Date.now(), index });
     return index;
   } catch {
     return stored?.index ?? {};
@@ -130,7 +137,7 @@ export function topicIndexFrom(topics, categories, groups) {
   const index = {};
   for (const topic of topics || []) {
     const category = categoryById.get(topic.topicCategoryId);
-    index[topic.id] = { category: category?.name ?? null, group: category?.group ?? null };
+    index[topic.id] = { name: topic.name ?? null, category: category?.name ?? null, group: category?.group ?? null };
   }
   return index;
 }
