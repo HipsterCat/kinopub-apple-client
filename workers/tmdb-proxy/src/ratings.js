@@ -9,7 +9,8 @@
  *      backend/graphql/, commit 70c1426a): removing a field gives 400 "the query is
  *      not allowed". Base carries the Kinopoisk rating, Extended the IMDb one.
  *   2. kinopoiskapiunofficial.tech `/api/v2.2/films/{id}` with Sasha's key
- *      (`KINOPOISK_API_KEY` secret) for whatever GraphQL did not answer.
+ *      (`KINOPOISK_API_KEY`, then `KINOPOISK_UNOFFICIAL_API_KEY` when the first is spent)
+ *      for whatever GraphQL did not answer.
  *   Kept in KV 6 h (a miss 1 h). A failing upstream serves the last copy.
  *
  * GET /v1/ratings/anime?mal=&title=&title_ru=&year=
@@ -157,15 +158,23 @@ export async function kinopoiskRatings(id, env) {
   } catch (error) {
     errors.push(`graphql: ${error?.message || error}`);
   }
-  if ((!kinopoisk || !imdb) && env.KINOPOISK_API_KEY) {
-    try {
-      const fallback = await kinopoiskUnofficial(id, env.KINOPOISK_API_KEY);
-      if (fallback) {
-        if (!kinopoisk && fallback.kinopoisk) { kinopoisk = fallback.kinopoisk; sources.push("unofficial"); }
-        if (!imdb && fallback.imdb) { imdb = fallback.imdb; if (!sources.includes("unofficial")) sources.push("unofficial"); }
+  // Sasha has two keys (500 requests a day each): KINOPOISK_API_KEY first, then
+  // KINOPOISK_UNOFFICIAL_API_KEY when the first is out of quota or refused.
+  const keys = [...new Set([env.KINOPOISK_API_KEY, env.KINOPOISK_UNOFFICIAL_API_KEY].filter(Boolean))];
+  if (!kinopoisk || !imdb) {
+    for (const apiKey of keys) {
+      try {
+        const fallback = await kinopoiskUnofficial(id, apiKey);
+        if (fallback) {
+          if (!kinopoisk && fallback.kinopoisk) { kinopoisk = fallback.kinopoisk; sources.push("unofficial"); }
+          if (!imdb && fallback.imdb) { imdb = fallback.imdb; if (!sources.includes("unofficial")) sources.push("unofficial"); }
+        }
+        break;
+      } catch (error) {
+        errors.push(`unofficial: ${error?.message || error}`);
+        // 401/402/429: this key is refused or spent, try the next. Anything else is the service.
+        if (!/HTTP (401|402|403|429)/.test(String(error?.message))) break;
       }
-    } catch (error) {
-      errors.push(`unofficial: ${error?.message || error}`);
     }
   }
   if (!kinopoisk && !imdb && errors.length) return { error: "upstream", detail: errors.join("; ") };
