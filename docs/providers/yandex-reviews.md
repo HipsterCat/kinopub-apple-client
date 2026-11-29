@@ -51,6 +51,6 @@ Path in the worker: Wikidata item (hint, `haswbstatement:P2603=kp`, `P345=imdb`)
 
 - Sasha's browser (Mac, Dubai): 200.
 - Cloud container and the Mac `device_bash` VM: blocked (no connection).
-- Cloudflare worker: see the route's first live answer (recorded in the thread).
+- Cloudflare worker: 200 (2026-11-29: Knives Out kp 1188529 → ruw7940699, 4.4/5, 377 873 votes, 27 418 reviews). Elsbeth by kp only: 404 (Wikidata has no P2603 for it), the app also sends imdb.
 - GitHub search (2026-11-29): no public code scrapes the film digest; `ugcpub` hits are all
   Yandex Maps business reviews (`/maps/api/business/fetchReviews`), a different API.

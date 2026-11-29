@@ -468,8 +468,12 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
     case myShows
     /// Must's users, 0…10, with the number of rates, through our worker.
     case must
+    /// Yandex search's film card, 0…5 stars, with votes, through our worker.
+    case yandex
     /// soap4.me's viewers, 0…10, with votes, through our worker. Series only.
     case soap4me
+    /// Иви's viewers, 0…10, with votes, through our worker.
+    case ivi
     /// Kinopoisk's world critics: their average, 0…10, with the review count as votes.
     case kinopoiskCritics
     /// Kinopoisk's Russian critics: the favourable share, 0…100 %, with the review count.
@@ -524,9 +528,9 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
   public var score10: Double {
     switch kind {
     case .rottenTomatoes, .rottenTomatoesAudience, .metacritic, .kinopoiskCriticsRussia, .aniList: value / 10
-    case .letterboxd, .myShows: value * 2
+    case .letterboxd, .myShows, .yandex: value * 2
     case .rogerEbert: value * 2.5
-    case .trakt, .myAnimeList, .douban, .must, .soap4me, .kinopoiskCritics, .shikimori: value
+    case .trakt, .myAnimeList, .douban, .must, .soap4me, .ivi, .kinopoiskCritics, .shikimori: value
     }
   }
 
@@ -1198,7 +1202,7 @@ public struct TitleMetadata: Sendable {
   }
 
   /// Comment sources that follow the reviews instead of filling them, in this order.
-  static let appendedReviewSources: [MetadataSourceID] = [.trakt, .myShows, .must, .soap4me]
+  static let appendedReviewSources: [MetadataSourceID] = [.trakt, .myShows, .must, .yandex, .soap4me]
 
   private static func summary(of reviews: [Review]) -> ReviewsSummary {
     let tones = reviews.map { $0.sentiment?.uppercased() }

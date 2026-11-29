@@ -56,7 +56,9 @@ public actor MetadataService {
     async let malPart = fetchMyAnimeList(identity: identity)
     async let tvmazePart = fetchTVmaze(identity: identity)
     async let mustPart = fetchMust(identity: identity)
+    async let yandexPart = fetchYandex(identity: identity)
     async let soap4mePart = fetchSoap4me(identity: identity)
+    async let iviPart = fetchIvi(identity: identity)
     if let kinopoisk = identity.kinopoisk, kinopoisk > 0 {
       async let advisoryPart = fetchAdvisory(identity: identity)
       async let cardPart = fetchTitleCard(titleCard, identity: identity)
@@ -68,11 +70,13 @@ public actor MetadataService {
                livePart, criticsPart)
       let officialMAL = await resolvedMyAnimeList(identity: identity, direct: mal, trakt: trakt, wikidata: wikidata)
       let mustMeta = await mustPart
+      let yandexMeta = await yandexPart
       let soap4meMeta = await soap4mePart
+      let iviMeta = await iviPart
       let merged = mergeTitleCard(card, proxy: proxyMeta, trakt: trakt, omdb: omdb, douban: douban,
                                   myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
-                                  kinopoiskLive: live, criticsLive: critics, must: mustMeta,
-                                  soap4me: soap4meMeta)
+                                  kinopoiskLive: live, criticsLive: critics, must: mustMeta, yandex: yandexMeta,
+                                  soap4me: soap4meMeta, ivi: iviMeta)
       var advisory = await advisoryPart
       // The card can link the IMDb id kino.pub lacks: Parents Guide and DTDD go by it.
       if identity.imdb == nil, let imdb = card?.linkedIMDb {
@@ -96,11 +100,13 @@ public actor MetadataService {
       await (traktPart, omdbPart, doubanPart, myShowsPart, plexPart, wikidataPart, malPart, livePart, criticsPart)
     let officialMAL = await resolvedMyAnimeList(identity: identity, direct: mal, trakt: trakt, wikidata: wikidata)
     let mustMeta = await mustPart
+    let yandexMeta = await yandexPart
     let soap4meMeta = await soap4mePart
+    let iviMeta = await iviPart
     let merged = mergeTitleCard(cardPart, proxy: proxyPart, trakt: trakt, omdb: omdb, douban: douban,
                                 myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
-                                kinopoiskLive: live, criticsLive: critics, must: mustMeta,
-                                soap4me: soap4meMeta)
+                                kinopoiskLive: live, criticsLive: critics, must: mustMeta, yandex: yandexMeta,
+                                soap4me: soap4meMeta, ivi: iviMeta)
     return withTVmaze(withAdvisory(merged, await advisoryPart), await tvmazePart)
   }
 
@@ -243,6 +249,28 @@ public actor MetadataService {
     }
   }
 
+  /// Yandex search's star rating and viewers' reviews, through the worker.
+  private func fetchYandex(identity: MediaIdentity) async -> TitleMetadata? {
+    guard let yandex = sources.compactMap({ $0 as? YandexReviewsSource }).first, yandex.isConfigured else { return nil }
+    do {
+      return try await yandex.titleMetadata(for: identity)
+    } catch {
+      Logger.metadata.error("Yandex failed: \(error.localizedDescription)")
+      return nil
+    }
+  }
+
+  /// Иви's viewers' score, through the worker, by Kinopoisk id.
+  private func fetchIvi(identity: MediaIdentity) async -> TitleMetadata? {
+    guard let ivi = sources.compactMap({ $0 as? IviSource }).first, ivi.isConfigured else { return nil }
+    do {
+      return try await ivi.titleMetadata(for: identity)
+    } catch {
+      Logger.metadata.error("Иви failed: \(error.localizedDescription)")
+      return nil
+    }
+  }
+
   /// Must's score and viewers' reviews, through the worker.
   private func fetchMust(identity: MediaIdentity) async -> TitleMetadata? {
     guard let must = sources.compactMap({ $0 as? MustSource }).first, must.isConfigured else { return nil }
@@ -323,7 +351,9 @@ public actor MetadataService {
                               kinopoiskLive: TitleMetadata? = nil,
                               criticsLive: TitleMetadata? = nil,
                               must: TitleMetadata? = nil,
-                              soap4me: TitleMetadata? = nil) -> TitleMetadata {
+                              yandex: TitleMetadata? = nil,
+                              soap4me: TitleMetadata? = nil,
+                              ivi: TitleMetadata? = nil) -> TitleMetadata {
     var result = TitleMetadata()
     if let card {
       result.merge(card)
@@ -369,10 +399,19 @@ public actor MetadataService {
       result.merge(must)
       result.parts[.must] = must
     }
+    // After Must: Yandex's viewers' reviews.
+    if let yandex {
+      result.merge(yandex)
+      result.parts[.yandex] = yandex
+    }
     // After Must: soap4.me's viewers' reviews follow the other comment sources.
     if let soap4me {
       result.merge(soap4me)
       result.parts[.soap4me] = soap4me
+    }
+    if let ivi {
+      result.merge(ivi)
+      result.parts[.ivi] = ivi
     }
     if let plex {
       result.merge(plex)

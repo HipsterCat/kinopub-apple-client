@@ -1,0 +1,118 @@
+import Foundation
+
+/// Whether the viewer has Yandex switched on in Settings › Integrations.
+public protocol YandexAccessProviding: Sendable {
+  var isYandexEnabled: Bool { get }
+}
+
+/// The film card in Yandex search through our worker's `GET /v1/ratings/yandex`: Yandex's
+/// own 1…5 star rating with its vote count and its viewers' reviews (Sasha, 2026-11-29).
+/// Not Kinopoisk's reviews: other authors, many more of them (Дюна: 13 270 reviews, 225 125
+/// ratings). The worker finds Yandex's object by Kinopoisk / IMDb id through Wikipedia
+/// (`docs/providers/yandex-reviews.md`); titles without a Wikipedia article answer 404.
+public final class YandexReviewsSource: MetadataSource, Sendable {
+  public let id: MetadataSourceID = .yandex
+
+  public var isConfigured: Bool { configuration.isConfigured && access.isYandexEnabled }
+
+  private let configuration: MetadataConfiguration
+  private let access: YandexAccessProviding
+  private let client: MetadataHTTPClient
+  private let cache: MetadataCache
+
+  private static let ttl: TimeInterval = 60 * 60 * 12
+
+  public init(configuration: MetadataConfiguration,
+              access: YandexAccessProviding,
+              client: MetadataHTTPClient = MetadataHTTPClient(),
+              cache: MetadataCache = MetadataCache()) {
+    self.configuration = configuration
+    self.access = access
+    self.client = client
+    self.cache = cache
+  }
+
+  public func titleMetadata(for identity: MediaIdentity) async throws -> TitleMetadata? {
+    guard isConfigured, let base = configuration.proxyBaseURL else { throw MetadataError.notConfigured }
+    var meta = TitleMetadata()
+    let kinopoisk = identity.kinopoisk.flatMap { $0 > 0 ? $0 : nil }
+    let imdb = identity.imdb.flatMap { $0.hasPrefix("tt") ? $0 : nil }
+    guard kinopoisk != nil || imdb != nil else { return meta }
+    var components = URLComponents(url: base.appending(path: "v1/ratings/yandex"), resolvingAgainstBaseURL: false)
+    var items = [URLQueryItem(name: "limit", value: "20")]
+    if let kinopoisk { items.append(URLQueryItem(name: "kp", value: String(kinopoisk))) }
+    if let imdb { items.append(URLQueryItem(name: "imdb", value: imdb)) }
+    if identity.kinopubId > 0 { items.append(URLQueryItem(name: "kinopub", value: String(identity.kinopubId))) }
+    components?.queryItems = items
+    guard let url = components?.url else { return meta }
+    let start = ContinuousClock().now
+    let entry = await cache.deduped(key: "yandex/\(kinopoisk ?? 0)/\(imdb ?? "")", ttl: Self.ttl) { [client] in
+      do {
+        return MetadataCache.Entry(payload: try await client.getData(url: url))
+      } catch MetadataError.httpStatus(404) {
+        return MetadataCache.Entry(payload: Data(), isNegative: true)
+      } catch {
+        return nil
+      }
+    }
+    let elapsed = MetadataTiming.milliseconds(since: start)
+    guard let entry, !entry.isNegative, let dto = try? client.decode(YandexReviewsDTO.self, from: entry.payload) else {
+      meta.debugLog = [SourceDebugEntry(
+        source: .yandex, endpoint: "ratings/yandex", url: url.absoluteString, proxied: true, succeeded: false,
+        responseBody: entry == nil ? "No response — network error." : "Yandex has no card for this title.",
+        elapsedMilliseconds: elapsed)]
+      return meta
+    }
+    meta.attribution.insert(.yandex)
+    meta.debugLog = [SourceDebugEntry(
+      source: .yandex, endpoint: "ratings/yandex", url: url.absoluteString, proxied: true, succeeded: true,
+      responseBody: String(data: entry.payload, encoding: .utf8) ?? "", elapsedMilliseconds: elapsed)]
+    Self.apply(dto, title: identity.title, to: &meta)
+    return meta
+  }
+
+  static func apply(_ dto: YandexReviewsDTO, title: String, to meta: inout TitleMetadata) {
+    // Yandex's reviews have no page of their own; the search card they sit on does.
+    var page = URLComponents(string: "https://yandex.ru/search/")
+    page?.queryItems = [URLQueryItem(name: "text", value: "\(title) отзывы")]
+    if let rating = dto.rating, let value = rating.value, value > 0 {
+      meta.externalRatings = [ExternalRating(kind: .yandex, value: value, votes: rating.votes, url: page?.url)]
+    }
+    let parser = ISO8601DateFormatter()
+    parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    meta.reviews = dto.reviews.map { review in
+      Review(
+        author: review.author ?? "Яндекс",
+        title: "",
+        body: review.text,
+        date: review.date,
+        postedAt: review.date.flatMap { parser.date(from: $0) },
+        helpfulVotes: review.likes ?? 0,
+        unhelpfulVotes: review.dislikes ?? 0,
+        source: .yandex,
+        language: review.language?.lowercased(),
+        // The card reads the author's rating on 1…10; Yandex's stars are 1…5.
+        authorRating: review.rating.map { $0 * 2 })
+    }
+  }
+}
+
+/// The worker's answer (`workers/tmdb-proxy/src/yandex.js`, `fromDigest`).
+struct YandexReviewsDTO: Decodable {
+  struct Rating: Decodable {
+    let value: Double?
+    let votes: Int?
+  }
+  struct Review: Decodable {
+    let author: String?
+    let level: String?
+    let text: String
+    let rating: Int?
+    let date: String?
+    let likes: Int?
+    let dislikes: Int?
+    let language: String?
+  }
+  let rating: Rating?
+  let reviews: [Review]
+}
