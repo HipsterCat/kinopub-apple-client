@@ -5501,6 +5501,7 @@ enum WatchOfferText {
     case .ads: "WatchKind_Ads".localized
     case .rent: "WatchKind_Rent".localized
     case .buy: "WatchKind_Buy".localized
+    case .search: "WatchKind_Search".localized
     }
   }
 
