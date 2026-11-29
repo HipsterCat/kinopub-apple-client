@@ -17,6 +17,8 @@ public enum MetadataSourceID: String, Sendable, Hashable, Codable {
   case yandex
   /// soap4.me through our worker: its viewers' score, reviews and episode scores.
   case soap4me
+  /// Иви (ivi.ru) through our worker: its viewers' score, by Kinopoisk id.
+  case ivi
   /// TVmaze through our worker: episode air times to the minute, episode names.
   case tvmaze
   /// Official MyAnimeList API v2 (`X-MAL-CLIENT-ID`). Anime ratings.

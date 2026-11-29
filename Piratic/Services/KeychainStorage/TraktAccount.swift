@@ -122,6 +122,18 @@ struct Soap4meMetadataAccess: Soap4meAccessProviding {
   var isSoap4meEnabled: Bool { Self.isEnabled }
 }
 
+/// Иви's viewers' score (`IviSource`), while the viewer keeps it on in Settings › Integrations ›
+/// Иви. On by default; through our worker, nothing to connect.
+struct IviMetadataAccess: IviAccessProviding {
+  static let enabledDefaultsKey = "iviMetadataEnabled"
+
+  static var isEnabled: Bool {
+    UserDefaults.standard.object(forKey: enabledDefaultsKey) as? Bool ?? true
+  }
+
+  var isIviEnabled: Bool { Self.isEnabled }
+}
+
 /// TVmaze's episode air times and names (`TVmazeSource`), while the viewer keeps it on in
 /// Settings › Integrations › TVmaze. On by default; keyless, through our worker.
 struct TVmazeMetadataAccess: TVmazeAccessProviding {

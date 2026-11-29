@@ -7411,6 +7411,74 @@
         }
       }
     },
+    "Integration_Ivi_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Иви (ivi.ru) is a Russian streaming service: free with ads, by subscription, to rent or buy. The app reads its open catalogue through our worker: the Иви viewers' score with votes, and how the title is offered there under «Where to Watch». Titles are matched by Kinopoisk id. Watching opens Иви itself."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Иви (ivi.ru) — российский онлайн-кинотеатр: бесплатно с рекламой, по подписке, в аренду или навсегда. Приложение читает его открытый каталог через наш воркер: оценку зрителей Иви с числом голосов и то, как тайтл там доступен, в «Где смотреть». Тайтлы сопоставляются по id Кинопоиска. Смотреть — в самом Иви."
+          }
+        }
+      }
+    },
+    "Integration_Ivi_DataFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows the Иви score on title pages."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывает оценку Иви на страницах фильмов и сериалов."
+          }
+        }
+      }
+    },
+    "Integration_Ivi_DataToggle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ratings"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценки"
+          }
+        }
+      }
+    },
+    "Integration_Ivi_Help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Иви answers without an account. Titles are found by their Russian name and kept only when the Kinopoisk id matches; answers are kept for a day."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Иви отвечает без аккаунта. Тайтл ищется по русскому названию и принимается, только если совпадает id Кинопоиска; ответы хранятся сутки."
+          }
+        }
+      }
+    },
     "Integration_MyAnimeList_About" : {
       "localizations" : {
         "en" : {
@@ -7982,6 +8050,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Оценка Must"
+          }
+        }
+      }
+    },
+    "Integration_Provides_Ivi" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Иви score"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценка Иви"
           }
         }
       }
