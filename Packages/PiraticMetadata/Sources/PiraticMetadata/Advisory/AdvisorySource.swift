@@ -62,7 +62,7 @@ public final class AdvisorySource: MetadataSource, Sendable {
     guard let path else { return nil }
     let url = base.appending(path: path)
     let start = ContinuousClock().now
-    let entry = await cache.deduped(key: "advisory/\(path)", ttl: Self.ttl) { [client] in
+    let entry = await cache.deduped(key: "advisory2/\(path)", ttl: Self.ttl) { [client] in
       do {
         return MetadataCache.Entry(payload: try await client.getData(url: url))
       } catch MetadataError.httpStatus(404) {
