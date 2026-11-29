@@ -38,6 +38,27 @@ npx wrangler secret put MAL_CLIENT_ID       # MyAnimeList API v2 Client ID: offi
 npx wrangler secret put MDBLIST_API_KEY     # mdblist.com key: spare for RT / Metacritic / Letterboxd (1000/day free)
 ```
 
+## Kinopoisk into D1 (`src/kinopoisk.js`)
+
+Replaces the Mac's daily `tools/kinopoisk-metadata/bulk_films.py`. Per title,
+kinopoiskapiunofficial.tech `/api/v2.2/films/{id}` (+ `/seasons` for a series) with the
+two keys above. The answer is kept untouched in `kp_raw`; from it the card's empty
+columns are filled (never overwritten), Kinopoisk's own scores refreshed, its poster /
+cover / logo links added to `c2_image` (`source = kinopoisk`, `lang = ru`), and Russian
+episode names fill gaps in `c2_episode`.
+
+- **Opening a title** with a Kinopoisk id that has never been fetched fetches it behind
+  the response. A card without a Kinopoisk id takes the one the app sent.
+- **Scheduled** (`[triggers]` every 15 min): 8 titles a run, at most 350 a UTC day,
+  newest kino.pub id first; then errors when their retry is due (6 h, 1 d, 3 d, 7 d).
+  Both keys refused → nobody asks Kinopoisk for an hour.
+- **`title_ids`** `(kinopub_id, source, value, method, confidence)`, one row per
+  external id, any source (imdb, tmdb, kinopoisk, tvdb, tvmaze, mal, douban, …), indexed
+  by `(source, value)`. The first value stays; `method = manual` replaces any other and
+  is never replaced. Backfilled from the c2_card id columns, 500 cards an hour.
+- **`title_ratings`** `(kinopub_id, source, value, votes)`, one row per score.
+- `kp_fetch` is the per-id state (done / miss / error), `worker_state` the run state.
+
 Do not put `account_id` or tokens in `wrangler.toml`. The file already has `name`,
 `main`, `compatibility_date`, `workers_dev`, `CACHE_TTL_SECONDS`, and the `DOCUMENTS`
 KV binding.
