@@ -38,7 +38,7 @@ export async function handleDTDD(url, env, ctx) {
   const match = url.pathname.match(/^\/v1\/dtdd\/by\/imdb\/(tt\d{5,10})$/);
   if (!match) return json({ error: "bad_request", hint: "/v1/dtdd/by/imdb/tt…" }, 400);
   const imdb = match[1];
-  const key = `dtdd:imdb:${imdb}`;
+  const key = `dtdd:v2:imdb:${imdb}`; // v2: with name_ru
   const stored = await env.DOCUMENTS.get(key, { type: "json" });
   const fresh = url.searchParams.get("fresh") === "1";
   if (!fresh && stored && Date.now() - stored.fetchedAt < (stored.body ? TTL : MISS_TTL) * 1000) {
