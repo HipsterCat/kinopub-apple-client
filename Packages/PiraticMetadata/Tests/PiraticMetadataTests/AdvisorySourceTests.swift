@@ -1,0 +1,70 @@
+//
+//  AdvisorySourceTests.swift
+//
+//  Payloads in the shapes our worker answers (workers/tmdb-proxy/src/awards.js,
+//  parentsguide.js, dtdd.js).
+//
+
+import XCTest
+@testable import PiraticMetadata
+
+final class AdvisorySourceTests: XCTestCase {
+
+  func testAwardsKeepMarksAndPersons() throws {
+    let json = """
+    {"kinopoisk_id": 4664634, "items": [
+      {"name": "Оскар", "logo": "https://avatars.mds.yandex.net/x/orig", "won": true,
+       "category": "Лучшая мужская роль", "year": 2024, "persons": ["Киллиан Мерфи"]},
+      {"name": "Ника", "logo": null, "won": false, "category": null, "year": null, "persons": []}
+    ]}
+    """
+    let awards = AdvisorySource.awards(try JSONDecoder().decode(AwardsDTO.self, from: Data(json.utf8)))
+    XCTAssertEqual(awards.count, 2)
+    XCTAssertEqual(awards[0].logo?.host, "avatars.mds.yandex.net")
+    XCTAssertEqual(awards[0].persons, ["Киллиан Мерфи"])
+    XCTAssertTrue(awards[0].won)
+    XCTAssertNil(awards[1].logo)
+  }
+
+  func testParentsGuideLevelsAndCertificates() throws {
+    let json = """
+    {"imdb": "tt15398776", "categories": [
+      {"id": "sex", "severity": 2, "votes": 5918, "breakdown": [317, 678, 2546, 2377]},
+      {"id": "violence", "severity": 1, "votes": 2116, "breakdown": [223, 1489, 316, 88]},
+      {"id": "frightening", "severity": null, "votes": 0, "breakdown": [0, 0, 0, 0]},
+      {"id": "spoilers", "severity": 1, "votes": 3, "breakdown": [0, 3, 0, 0]}
+    ], "certificates": {"RU": "18+", "US": "R"}, "certificate": null}
+    """
+    let guide = AdvisorySource.parentsGuide(try JSONDecoder().decode(ParentsGuideDTO.self, from: Data(json.utf8)))
+    XCTAssertEqual(guide.categories.map(\.kind), [.sex, .violence, .frightening])
+    XCTAssertEqual(guide.categories.map(\.severity), [2, 1, nil])
+    XCTAssertEqual(guide.certificates["RU"], "18+")
+    XCTAssertFalse(guide.isEmpty)
+  }
+
+  func testContentWarningsPresentByVotes() throws {
+    let json = """
+    {"imdb": "tt0050798", "dtdd_id": 10752, "url": "https://www.doesthedogdie.com/media/10752",
+     "topics": [
+      {"id": 153, "name": "a dog dies", "yes": 57, "no": 3, "present": true, "comments": 7,
+       "severity": {"level": 2, "of": 3, "label": "Depicted", "verified": false},
+       "category": "Animal Injury or Death", "group": "Disturbing"},
+      {"id": 9, "name": "there's a jump scare", "yes": 2, "no": 40, "present": false, "comments": 0,
+       "severity": null, "category": null, "group": null}
+     ], "attribution": {"text": "Powered by DoesTheDogDie.com", "url": "https://www.doesthedogdie.com"}}
+    """
+    let warnings = AdvisorySource.contentWarnings(try JSONDecoder().decode(DTDDDTO.self, from: Data(json.utf8)))
+    XCTAssertEqual(warnings.present.map(\.id), [153])
+    XCTAssertEqual(warnings.topics.first?.severityLabel, "Depicted")
+    XCTAssertEqual(warnings.url?.absoluteString, "https://www.doesthedogdie.com/media/10752")
+  }
+
+  func testWorkerAwardsWinOverTheShorterViewerKeyCopy() {
+    var meta = TitleMetadata()
+    meta.awards = [Award(name: "Оскар")]
+    var worker = TitleMetadata()
+    worker.awards = [Award(name: "Оскар", logo: URL(string: "https://x/y")), Award(name: "Ника")]
+    meta.merge(worker)
+    XCTAssertEqual(meta.awards.count, 2)
+  }
+}

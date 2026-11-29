@@ -57,6 +57,7 @@ public actor MetadataService {
     async let tvmazePart = fetchTVmaze(identity: identity)
     async let mustPart = fetchMust(identity: identity)
     if let kinopoisk = identity.kinopoisk, kinopoisk > 0 {
+      async let advisoryPart = fetchAdvisory(identity: identity)
       async let cardPart = fetchTitleCard(titleCard, identity: identity)
       async let proxyPart = fetchProxy(proxy, identity: identity)
       async let livePart = fetchKinopoiskLive(identity: identity)
@@ -69,7 +70,12 @@ public actor MetadataService {
       let merged = mergeTitleCard(card, proxy: proxyMeta, trakt: trakt, omdb: omdb, douban: douban,
                                   myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
                                   kinopoiskLive: live, criticsLive: critics, must: mustMeta)
-      return withTVmaze(merged, await tvmazePart)
+      var advisory = await advisoryPart
+      // The card can link the IMDb id kino.pub lacks: Parents Guide and DTDD go by it.
+      if identity.imdb == nil, let imdb = card?.linkedIMDb {
+        advisory = await fetchAdvisory(identity: identity.withLinked(imdb: imdb, tmdb: nil))
+      }
+      return withTVmaze(withAdvisory(merged, advisory), await tvmazePart)
     }
     let cardPart = await fetchTitleCard(titleCard, identity: identity)
     let asking: MediaIdentity
@@ -80,6 +86,8 @@ public actor MetadataService {
     }
     async let livePart = fetchKinopoiskLive(identity: asking)
     async let criticsPart = fetchCriticsLive(identity: asking)
+    async let advisoryPart = fetchAdvisory(
+      identity: asking.imdb == nil ? asking.withLinked(imdb: cardPart?.linkedIMDb, tmdb: nil) : asking)
     let proxyPart = await fetchProxy(proxy, identity: asking)
     let (trakt, omdb, douban, myShows, plex, wikidata, mal, live, critics) =
       await (traktPart, omdbPart, doubanPart, myShowsPart, plexPart, wikidataPart, malPart, livePart, criticsPart)
@@ -88,7 +96,27 @@ public actor MetadataService {
     let merged = mergeTitleCard(cardPart, proxy: proxyPart, trakt: trakt, omdb: omdb, douban: douban,
                                 myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
                                 kinopoiskLive: live, criticsLive: critics, must: mustMeta)
-    return withTVmaze(merged, await tvmazePart)
+    return withTVmaze(withAdvisory(merged, await advisoryPart), await tvmazePart)
+  }
+
+  /// Awards, Parents Guide and DTDD gap-filled over the merge: the worker's awards list
+  /// carries the marks the viewer-key Kinopoisk copy lacks.
+  private func withAdvisory(_ merged: TitleMetadata, _ advisory: TitleMetadata?) -> TitleMetadata {
+    guard let advisory else { return merged }
+    var result = merged
+    result.merge(advisory)
+    result.parts[.advisory] = advisory
+    return result
+  }
+
+  private func fetchAdvisory(identity: MediaIdentity) async -> TitleMetadata? {
+    guard let advisory = sources.compactMap({ $0 as? AdvisorySource }).first, advisory.isConfigured else { return nil }
+    do {
+      return try await advisory.titleMetadata(for: identity)
+    } catch {
+      Logger.metadata.error("Advisory failed: \(error.localizedDescription)")
+      return nil
+    }
   }
 
   /// TVmaze's times laid over the merged schedule (`TVmazeOverlay`), not gap-filled:
