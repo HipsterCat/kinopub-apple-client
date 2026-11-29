@@ -1949,9 +1949,12 @@ struct AwardMark: View {
   var body: some View {
     Group {
       if let logo {
-        CachedRemoteImage(url: logo, size: CGSize(width: height * 2, height: height), contentMode: .fit,
+        // Kinopoisk's marks are square pictures on their own dark ground (the gold Oscar on
+        // #232323), so they are a tile, like the services' logos in «Где смотреть».
+        CachedRemoteImage(url: logo, size: CGSize(width: height, height: height), contentMode: .fill,
                           placeholder: { laurels }, failure: { laurels })
-          .frame(height: height)
+          .frame(width: height, height: height)
+          .clipShape(RoundedRectangle(cornerRadius: height * 0.22, style: .continuous))
       } else {
         laurels
       }
