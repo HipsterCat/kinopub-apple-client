@@ -1524,7 +1524,7 @@ class MediaItemModel: ObservableObject {
   }
 
   /// kino.pub exposes aggregate as `rating` + `rating_votes` (+ percentage); derive like/dislike
-  /// for the initial display. A real vote refreshes them from `VoteData`.
+  /// from them and add the viewer's own thumb on top.
   private func seedVoteCounts() {
     switch libraryState.userVote(itemId: mediaItemId) {
     case true: myVote = .up
@@ -1538,12 +1538,12 @@ class MediaItemModel: ObservableObject {
       likeCount = 0
       dislikeCount = 0
     }
-    // The item's `rating`/`rating_votes` aggregate lags behind votes: «Шаги» (129478)
-    // came back 0 / 0 while kino.pub's site already showed Sasha's dislike (2026-11-29).
-    // The viewer's own cast thumb is one vote on that side at the very least.
+    // The item's `rating`/`rating_votes` never include the viewer's own thumb; kino.pub's
+    // site adds it on top, to the count, the total and so the percentage (Sasha,
+    // 2026-11-29: site «5.6 / 9» = API 4 up / 4 down + his like). Do the same.
     switch myVote {
-    case .up: likeCount = max(likeCount, 1)
-    case .down: dislikeCount = max(dislikeCount, 1)
+    case .up: likeCount += 1
+    case .down: dislikeCount += 1
     case .none: break
     }
   }
@@ -1588,16 +1588,11 @@ class MediaItemModel: ObservableObject {
                         title: (up ? "Like" : "Dislike").localized)
     Task {
       do {
-        let result = try await actionsService.vote(id: mediaItemId, like: up ? 1 : 0)
-        if result.voted {
-          if let p = result.positiveCount { likeCount = p }
-          if let n = result.negativeCount { dislikeCount = n }
-        } else {
-          // Already voted on another device — keep highlight, undo optimistic bump.
-          if up { likeCount = max(0, likeCount - 1) } else { dislikeCount = max(0, dislikeCount - 1) }
-        }
-        // Never below the viewer's own thumb, whatever tally came back.
-        if up { likeCount = max(likeCount, 1) } else { dislikeCount = max(dislikeCount, 1) }
+        _ = try await actionsService.vote(id: mediaItemId, like: up ? 1 : 0)
+        // The optimistic +1 is the viewer's own thumb on top of the item tally, the way
+        // `seedVoteCounts` counts it on the next open; the reply's counts are not taken,
+        // so the number does not jump between now and then. `voted == false` means it was
+        // already cast elsewhere: still the viewer's thumb, still counted.
       } catch {
         myVote = .none
         libraryState.clearUserVote(itemId: mediaItemId)
