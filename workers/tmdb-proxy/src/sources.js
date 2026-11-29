@@ -94,7 +94,7 @@ export async function extraImageFiles(env, id, stored, kind, options = {}) {
     musicbrainz: idString(ids.musicbrainz?.value),
   };
   const jobs = {
-    stored: () => storedFiles(env, id, stored, kind),
+    stored: () => storedFiles(env, id, stored, kind, fetchImpl),
     fanart: () => fanartFiles(context),
     tvdb: () => tvdbFiles(context),
     tvmaze: () => tvmazeFiles(context),
@@ -138,7 +138,7 @@ export function urlKey(url) {
 
 const OWN_SOURCES = new Set(["tvoe", "kinopoisk", "upload", "admin", "wikidata", "fanart", "tvdb", "tpdb"]);
 
-async function storedFiles(env, id, stored, kind) {
+async function storedFiles(env, id, stored, kind, fetchImpl = fetch) {
   const files = [];
   const push = (asset, rowKind) => {
     if (!asset?.url) return;
@@ -167,7 +167,11 @@ async function storedFiles(env, id, stored, kind) {
       console.warn("c2_image sources", id, error?.message || error);
     }
   }
-  return { files };
+  // Our rows are old picks: a Kinopoisk poster can be its grey «no poster» GIF and a
+  // tvoe file can be gone. A file that does not answer as a picture is not offered,
+  // so the picker never starts on an empty tile (Sasha 2026-11-29, «Шаги»).
+  const alive = await Promise.all(files.map((f) => f.source === "upload" ? true : loadsAsImage(f.url, fetchImpl)));
+  return { files: files.filter((_, i) => alive[i]) };
 }
 
 /**
@@ -541,6 +545,34 @@ export function tpdbPosters(html) {
 }
 
 // MARK: - Helpers
+
+/**
+ * False when the URL answers but not with a real picture: an error status, a non-image,
+ * a GIF (Kinopoisk's «no poster» placeholder) or a redirect to a no-poster file.
+ * A network error or timeout keeps the file: a slow host is not a missing picture.
+ */
+export async function loadsAsImage(url, fetchImpl = fetch) {
+  let timer;
+  try {
+    const controller = new AbortController();
+    timer = setTimeout(() => controller.abort(), 4000);
+    const response = await fetchImpl(url, {
+      method: "HEAD", redirect: "follow", signal: controller.signal,
+      headers: { "User-Agent": USER_AGENT },
+      cf: { cacheTtl: 60 * 60 * 24, cacheEverything: true },
+    });
+    const type = (response.headers.get("content-type") || "").toLowerCase();
+    const finalURL = String(response.url || url).toLowerCase();
+    if (!response.ok) return false;
+    if (finalURL.includes("/no-poster") || finalURL.includes("no_poster")) return false;
+    if (type && (!type.startsWith("image/") || type.startsWith("image/gif"))) return false;
+    return true;
+  } catch {
+    return true;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function file({ url, preview, lang, source, width, height, vote, votes }) {
   return {

@@ -308,9 +308,23 @@ class MediaItemModel: ObservableObject {
 
   private func latchedHeroURL(_ kind: String, make: () -> URL?) -> URL? {
     if let url = heroURLs[kind] { return url }
-    guard let url = make() else { return nil }
+    guard let url = make().map(withArtworkEdit) else { return nil }
     heroURLs[kind] = url
     return url
+  }
+
+  /// Bumped when the admin changed this title's pictures (Change Images, Title IDs):
+  /// the hero asks for `edit=<n>`, a URL no cache has, and the worker redirects it to
+  /// the file it serves now (Sasha 2026-11-29: the backdrop stayed the old one).
+  private var artworkEdit = 0
+
+  private func withArtworkEdit(_ url: URL) -> URL {
+    guard artworkEdit > 0,
+          var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+    components.queryItems = (components.queryItems ?? []) + [
+      URLQueryItem(name: "edit", value: String(artworkEdit)),
+    ]
+    return components.url ?? url
   }
 
   /// The people behind the author shelf — **one request each**, because `/v1/items`
@@ -790,7 +804,11 @@ class MediaItemModel: ObservableObject {
   /// The hero reads ``localCacheEpoch`` and loads the pictures again.
   @MainActor
   func resetLocalCache() async {
-    Artwork.remove(urls: localImageURLs())
+    // The hero's own URLs too: they were latched when the page opened and can differ
+    // from the ones built from the loaded item (no IMDb id before it painted).
+    Artwork.remove(urls: localImageURLs() + Array(heroURLs.values))
+    heroURLs = [:]
+    artworkEdit += 1
     await MetadataCache.removeTitle(
       imdb: identity?.imdb,
       kinopoisk: mediaItem.kinopoisk,
