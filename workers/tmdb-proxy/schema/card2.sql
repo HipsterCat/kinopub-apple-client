@@ -219,3 +219,12 @@ CREATE TABLE IF NOT EXISTS tvoe_slug (
 );
 
 CREATE INDEX IF NOT EXISTS c2_card_tvoe ON c2_card(tvoe_id);
+
+-- SakhTV's catalogue (src/sakhtv.js SAKHTV_SCHEMA; loaded by tools/sakhtv/load_d1.py).
+CREATE TABLE IF NOT EXISTS sakhtv_title (
+  type TEXT NOT NULL, id INTEGER NOT NULL, slug TEXT NOT NULL, title TEXT, original_title TEXT,
+  year INTEGER, kp_id INTEGER, imdb_id TEXT, seasons INTEGER, hidden INTEGER, has_sources INTEGER,
+  found_at TEXT, updated_at TEXT, PRIMARY KEY (type, id)
+);
+CREATE INDEX IF NOT EXISTS sakhtv_title_kp ON sakhtv_title(kp_id);
+CREATE INDEX IF NOT EXISTS sakhtv_title_imdb ON sakhtv_title(imdb_id);

@@ -15,6 +15,7 @@
  *   Our own catalog (D1 c2_card, by `kinopub` / `kp` / `imdb`): the Кинопоиск HD film id and
  *         the TVOE id (Sasha, 2026-11-29: «у нас и самих есть где смотреть»). TVOE's page
  *         needs its slug: c2_card.tvoe_alias (from api.tvoe.live/movies).
+ *   SakhTV (sakh.tv, subscription): its page by kp / imdb from D1 sakhtv_title (src/sakhtv.js).
  *   AniLibria (free Russian dub of anime): the release /v1/ratings/anime matched by MAL id
  *         (KV ids:anilibria:{mal}), the MAL id from our title's keys (title_key).
  *
@@ -28,6 +29,7 @@
  */
 import { ownLogo } from "./watchlogos.js";
 import { handlePoiskkino } from "./poiskkino.js";
+import { sakhtvOffer } from "./sakhtv.js";
 
 const JW = "https://apis.justwatch.com/graphql";
 const JW_IMAGES = "https://images.justwatch.com";
@@ -238,6 +240,7 @@ const RUSSIAN = [
   { name: "KION" },
   { id: "tvoe", name: "TVOE" },
   { id: "anilibria", name: "AniLibria", logo: ANILIBRIA_LOGO },
+  { id: "sakhtv", name: "SakhTV" },
   // Search buttons the app adds itself (Sasha, 2026-11-29); listed so they can be unticked.
   { id: "rutube", name: "Rutube" },
   { id: "vkvideo", name: "VK Видео" },
@@ -322,12 +325,15 @@ async function ownOffers(env, { kinopub, kp, imdb }) {
   const values = where.map(([, v]) => v);
   // tvoe_alias is TVOE's page slug (api.tvoe.live/movies: _id → alias); pages exist only by
   // slug, never by id. Before the column is there, the same row without it.
-  const row = await db.prepare(`SELECT kinopoisk_hd_id, tvoe_alias FROM c2_card WHERE ${match} LIMIT 1`)
+  const row = await db.prepare(`SELECT kinopoisk_hd_id, tvoe_alias, kinopoisk_id, imdb_id FROM c2_card WHERE ${match} LIMIT 1`)
     .bind(...values).first()
     .catch(() => db.prepare(`SELECT kinopoisk_hd_id FROM c2_card WHERE ${match} LIMIT 1`).bind(...values).first());
   const offers = [];
   const libria = await aniLibriaOffer(env, kinopub).catch(() => null);
   if (libria) offers.push(libria);
+  // SakhTV by kp / imdb, the card's ids when the app sent only the kino.pub one.
+  const sakhtv = await sakhtvOffer(db, { kp: kp || row?.kinopoisk_id, imdb: imdb || row?.imdb_id });
+  if (sakhtv) offers.push(sakhtv);
   if (!row) return offers;
   if (/^[0-9a-z]{6,40}$/i.test(row.kinopoisk_hd_id || "")) {
     offers.push({ id: KINOPOISK_HD, name: "Кинопоиск", kind: "flatrate",
