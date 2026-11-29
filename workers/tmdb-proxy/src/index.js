@@ -16,6 +16,7 @@ import { handleWatch, handleWatchProviders } from "./watch.js";
 import { handleWatchLogo, isWatchLogoPath } from "./watchlogos.js";
 import { handleTvoeProbe } from "./tvoeprobe.js";
 import { runTvoeCatalog } from "./tvoecatalog.js";
+import { runTvoeMatch } from "./tvoematch.js";
 import { handleSeasons } from "./seasons.js";
 import { handleSkipDBContribute } from "./skipdb.js";
 import { serveUpload } from "./uploads.js";
@@ -56,7 +57,11 @@ export default {
       console.log(JSON.stringify({ kinopub_poll: "failed", message: error?.message || String(error) }));
     }));
     // TVOE's catalogue (src/tvoecatalog.js): the sitemap once a day, a few new titles a run.
-    ctx.waitUntil(runTvoeCatalog(env, event.scheduledTime).then((report) => {
+    // Then TVOE ↔ kino.pub for titles nobody has linked (src/tvoematch.js), a batch a run.
+    ctx.waitUntil(runTvoeCatalog(env, event.scheduledTime).then(async (report) => ({
+      ...report,
+      match: await runTvoeMatch(env, event.scheduledTime).catch((error) => error?.message || String(error)),
+    })).then((report) => {
       console.log(JSON.stringify({ tvoe_catalog: report }));
     }).catch((error) => {
       console.log(JSON.stringify({ tvoe_catalog: "failed", message: error?.message || String(error) }));

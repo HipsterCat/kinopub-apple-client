@@ -336,15 +336,18 @@ enum WhereToWatchPreferences {
 
   /// The countries the header's menu offers: Russia, the device's, the time zone's, the one
   /// chosen in Settings, the whole world. Each once.
-  static func menuCountries(current: String) -> [String] {
+  static func menuCountries(current: String, ip: String? = nil) -> [String] {
     var seen = Set<String>()
-    return [defaultCountry, deviceCountry, timeZoneCountry, current, allCountries]
+    return [defaultCountry, ip, deviceCountry, timeZoneCountry, current, allCountries]
       .compactMap { $0 }
       .filter { seen.insert($0).inserted }
   }
 
+  /// The last IP lookup this app run: the menu asks once, not on every opening.
+  @MainActor static var ipLookup = IPLookup()
+
   /// The country of the viewer's IP address, which is what a service sees (through a VPN, the
-  /// VPN's). Only when the viewer asks: one request to a free lookup that needs no key.
+  /// VPN's). Only as the header's menu opens: one request to a free lookup that needs no key.
   static func ipCountry() async -> String? {
     guard let url = URL(string: "https://api.country.is/") else { return nil }
     var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
@@ -355,4 +358,11 @@ enum WhereToWatchPreferences {
           code.count == 2, code.allSatisfy(\.isLetter) else { return nil }
     return code
   }
+}
+
+/// Where the header menu's IP lookup is.
+struct IPLookup: Equatable {
+  enum Phase { case idle, loading, failed, done }
+  var phase: Phase = .idle
+  var country: String?
 }

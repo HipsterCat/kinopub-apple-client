@@ -252,7 +252,7 @@ test("route: a title newer than our cards finds its TVOE page by name and year",
 });
 
 test("a TVOE title not described yet is found by its slug, the Russian name in Latin letters", async () => {
-  const { tvoeSlugOf } = await import("./watch.js");
+  const { tvoeSlugOf } = await import("./tvoematch.js");
   assert.equal(tvoeSlugOf("Слово пацана. Кровь на асфальте"), "slovo-patsana-krov-na-asfalte");
   const e = env();
   e.CATALOG = d1();

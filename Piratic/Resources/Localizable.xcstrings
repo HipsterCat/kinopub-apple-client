@@ -23723,23 +23723,6 @@
         }
       }
     },
-    "WhereToWatch_ByIP" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Detect by IP Address"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Определить по IP"
-          }
-        }
-      }
-    },
     "WhereToWatch_Customize" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -23821,6 +23804,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Где смотреть по всему миру"
+          }
+        }
+      }
+    },
+    "WhereToWatch_IPCountry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — by IP Address"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — по IP"
+          }
+        }
+      }
+    },
+    "WhereToWatch_IPFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not detect by IP"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось определить по IP"
+          }
+        }
+      }
+    },
+    "WhereToWatch_IPLoading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detecting by IP…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Определяю по IP…"
           }
         }
       }

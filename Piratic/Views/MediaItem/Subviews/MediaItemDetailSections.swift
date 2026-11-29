@@ -5732,7 +5732,9 @@ private struct WhereToWatchHeader: View {
   let countryChanged: () -> Void
 
   @AppStorage(WhereToWatchPreferences.countryKey) private var stored = WhereToWatchPreferences.defaultCountry
-  @State private var isLookingUp = false
+  /// The IP address's country, asked as the menu opens (Sasha, 2026-11-29: «при открытии как
+  /// загрузка … сразу определяй»), once an app run.
+  @State private var ip = WhereToWatchPreferences.ipLookup
   @Environment(\.pageMargins) private var pageMargins
 #if os(macOS)
   @Environment(\.openWindow) private var openWindow
@@ -5743,20 +5745,20 @@ private struct WhereToWatchHeader: View {
   var body: some View {
     Menu {
       Picker(selection: $stored) {
-        ForEach(WhereToWatchPreferences.menuCountries(current: stored), id: \.self) { code in
+        ForEach(WhereToWatchPreferences.menuCountries(current: stored, ip: ip.country), id: \.self) { code in
           Text(verbatim: label(code)).tag(code)
         }
       } label: {
         EmptyView()
       }
       .pickerStyle(.inline)
-      Divider()
-      Button {
-        Task { await lookUpIP() }
-      } label: {
-        Label("WhereToWatch_ByIP", systemImage: "network")
+      .onAppear { lookUpIP() }
+      if let status = ipStatus {
+        // Grey, not a choice: what the lookup is doing.
+        Text(status)
+          .foregroundStyle(.secondary)
       }
-      .disabled(isLookingUp)
+      Divider()
       Button {
         openSettings()
       } label: {
@@ -5768,9 +5770,6 @@ private struct WhereToWatchHeader: View {
         Image(systemName: "chevron.down")
           .font(TypeScale.rowChevron)
           .foregroundStyle(.secondary)
-        if isLookingUp {
-          ProgressView().controlSize(.small)
-        }
       }
       .contentShape(Rectangle())
     }
@@ -5781,6 +5780,11 @@ private struct WhereToWatchHeader: View {
     .padding(.leading, pageMargins?.leading ?? MediaItemLayout.horizontalInset)
     .accessibilityLabel(Text(verbatim: WhereToWatchPreferences.headerTitle(country)))
     .onChange(of: stored) { _, _ in countryChanged() }
+#if os(macOS)
+    // The pointer on the header is the menu about to open: the lookup starts then, so the
+    // country is there by the time the menu is.
+    .onHover { inside in if inside { lookUpIP() } }
+#endif
 #if os(iOS)
     .sheet(isPresented: $showsSettings) {
       NavigationStack {
@@ -5799,6 +5803,9 @@ private struct WhereToWatchHeader: View {
   private func label(_ code: String) -> String {
     let name = WhereToWatchPreferences.countryName(code)
     guard code != WhereToWatchPreferences.defaultCountry, code != WhereToWatchPreferences.allCountries else { return name }
+    if code == ip.country {
+      return String(format: "WhereToWatch_IPCountry".localized, name)
+    }
     if code == WhereToWatchPreferences.deviceCountry {
       return String(format: "WhereToWatch_DeviceRegion".localized, name)
     }
@@ -5808,10 +5815,22 @@ private struct WhereToWatchHeader: View {
     return name
   }
 
-  private func lookUpIP() async {
-    isLookingUp = true
-    defer { isLookingUp = false }
-    if let code = await WhereToWatchPreferences.ipCountry() { stored = code }
+  private var ipStatus: String? {
+    switch ip.phase {
+    case .loading: "WhereToWatch_IPLoading".localized
+    case .failed: "WhereToWatch_IPFailed".localized
+    case .idle, .done: nil
+    }
+  }
+
+  private func lookUpIP() {
+    guard ip.phase == .idle else { return }
+    ip.phase = .loading
+    Task {
+      let code = await WhereToWatchPreferences.ipCountry()
+      ip = IPLookup(phase: code == nil ? .failed : .done, country: code)
+      WhereToWatchPreferences.ipLookup = ip
+    }
   }
 
   private func openSettings() {

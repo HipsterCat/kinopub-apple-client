@@ -30,7 +30,8 @@
 import { ownLogo } from "./watchlogos.js";
 import { handlePoiskkino } from "./poiskkino.js";
 import { sakhtvOffer, sakhtvPage } from "./sakhtv.js";
-import { linkTitles, manualKeysOfKinopub } from "./titles.js";
+import { keysOfKinopub, linkTitles } from "./titles.js";
+import { tvoeAliasByTitle } from "./tvoematch.js";
 
 const JW = "https://apis.justwatch.com/graphql";
 const JW_IMAGES = "https://images.justwatch.com";
@@ -335,8 +336,10 @@ async function ownOffers(env, { kinopub, kp, imdb, titles = [], year = null, ser
   const offers = [];
   const libria = await aniLibriaOffer(env, kinopub).catch(() => null);
   if (libria) offers.push(libria);
-  // Pages set by hand in Title IDs (title_key, method manual) win over the matches below.
-  const manual = kinopub ? await manualKeysOfKinopub(db, kinopub) : {};
+  // The title's keys: set by hand in Title IDs (method manual) win over the matches below.
+  const keys = kinopub ? await keysOfKinopub(db, kinopub) : {};
+  const manual = Object.fromEntries(Object.entries(keys)
+    .filter(([, key]) => key.method === "manual").map(([source, key]) => [source, key.value]));
   // SakhTV by kp / imdb, the card's ids when the app sent only the kino.pub one. A match is
   // kept as the title's `sakhtv` key (show/{slug} · movie/{slug}), so Title IDs shows it.
   let sakhtv = sakhtvPage(manual.sakhtv);
@@ -357,77 +360,24 @@ async function ownOffers(env, { kinopub, kp, imdb, titles = [], year = null, ser
   if (/^[0-9a-z]{6,40}$/i.test(hd || "")) {
     offers.push({ id: KINOPOISK_HD, name: "Кинопоиск", kind: "flatrate", url: `https://hd.kinopoisk.ru/film/${hd}` });
   }
-  // TVOE pages exist only by slug: a manual `tvoe_alias` key, else the card's, else its own
-  // catalogue by name and year (a title newer than our cards, «Фонари» 2026: no tvoe_id there).
-  const alias = manual.tvoe_alias || row?.tvoe_alias
-    || await tvoeAliasByTitle(db, { titles, year, series }).catch(() => null);
+  // TVOE pages exist only by slug: a manual `tvoe_alias` key, else the card's, else the one the
+  // cron matched (src/tvoematch.js, title_key). A title neither has yet («Фонари» 2026, newer
+  // than our cards and than the last match run): once by name and year here, kept as its key so
+  // the next ask goes by id.
+  let alias = manual.tvoe_alias || row?.tvoe_alias || keys.tvoe_alias?.value;
+  if (!alias) {
+    alias = await tvoeAliasByTitle(db, { titles, year, series }).catch(() => null);
+    if (alias && kinopub) {
+      await linkTitles(db, [{ kind: null, keys: [
+        { source: "kinopub", value: String(kinopub), method: "kinopub" },
+        { source: "tvoe_alias", value: alias, method: "title" },
+      ] }]).catch(() => null);
+    }
+  }
   if (/^[0-9a-z][0-9a-z._-]{0,120}$/i.test(alias || "")) {
     offers.push({ id: "tvoe", name: "TVOE", kind: "free", url: `https://tvoe.live/p/${alias}` });
   }
   return offers;
-}
-
-/** Exported for tests. Lower case, «ё» as «е», letters and digits only: «Фонари» = «фонари». */
-export function titleKey(text) {
-  return String(text || "").toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, "");
-}
-
-/**
- * TVOE's page for a title its catalogue (tvoe_title, src/tvoecatalog.js) has under the same
- * original or Russian name, released the same year or a year either side. TVOE has no outside
- * ids, so a name alone never decides: the year must be known, and of several matches the one
- * of the right kind (film / series), then of the very year, wins; still several, none. Exported for tests.
- */
-export async function tvoeAliasByTitle(db, { titles, year, series }) {
-  const keys = new Set(titles.map(titleKey).filter((k) => k.length >= 2));
-  if (!db || !keys.size || !(year > 1900)) return null;
-  const { results } = await db.prepare(
-    "SELECT alias, category, name, orig_name, year FROM tvoe_title WHERE year BETWEEN ? AND ?")
-    .bind(year - 1, year + 1).all();
-  let hits = (results || []).filter((r) => keys.has(titleKey(r.orig_name)) || keys.has(titleKey(r.name)));
-  if (hits.length > 1 && series !== null) {
-    const kind = hits.filter((r) => r.category === (series ? "serialy" : "filmy"));
-    if (kind.length) hits = kind;
-  }
-  if (hits.length > 1) {
-    const same = hits.filter((r) => r.year === year);
-    if (same.length) hits = same;
-  }
-  if (hits.length === 1) return hits[0].alias;
-  if (hits.length > 1) return null;
-  return tvoeAliasBySlug(db, { titles, year });
-}
-
-const TRANSLIT = { а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "e", ж: "zh", з: "z", и: "i", й: "y",
-  к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "h", ц: "ts",
-  ч: "ch", ш: "sh", щ: "sch", ъ: "", ы: "y", ь: "", э: "e", ю: "yu", я: "ya" };
-
-/** TVOE's slug of a Russian name: «Фонари» → fonari, «Слово пацана» → slovo-patsana. Exported for tests. */
-export function tvoeSlugOf(text) {
-  return String(text || "").toLowerCase().split("").map((c) => TRANSLIT[c] ?? c).join("")
-    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-}
-
-/**
- * A title TVOE has not described yet (its row has no name or year: the cron fills a few a run)
- * is still in the sitemap by its slug, the Russian name in Latin letters. The slug alone, or
- * with the year, as TVOE tells same-named titles apart; a known year must agree.
- */
-async function tvoeAliasBySlug(db, { titles, year }) {
-  const bases = [...new Set(titles.filter((t) => /[а-яё]/i.test(t || "")).map(tvoeSlugOf).filter((s) => s.length >= 3))];
-  if (!bases.length) return null;
-  const wanted = bases.flatMap((b) => [b, `${b}-${year}`]);
-  const marks = wanted.map(() => "?").join(", ");
-  const { results } = await db.prepare(
-    `SELECT s.alias AS alias, t.year AS year FROM tvoe_slug s LEFT JOIN tvoe_title t ON t.alias = s.alias
-      WHERE s.alias IN (${marks}) AND (s.status IS NULL OR s.status = 200)
-     UNION SELECT alias, year FROM tvoe_title WHERE alias IN (${marks})`)
-    .bind(...wanted, ...wanted).all();
-  const fits = (results || []).filter((r) => !r.year || Math.abs(r.year - year) <= 1);
-  const dated = fits.find((r) => r.alias.endsWith(`-${year}`));
-  if (dated) return dated.alias;
-  const plain = [...new Set(fits.map((r) => r.alias))];
-  return plain.length === 1 ? plain[0] : null;
 }
 
 /** The AniLibria release of our kino.pub title, when the anime route has matched one. */
