@@ -30,6 +30,7 @@ const MISS_DAYS = 60;
 const ERROR_DAYS = 1;
 const CURSOR_KEY = "must:cursor";
 const PAUSE_KEY = "must:paused";
+const LAST_KEY = "must:last";
 const DAY = 86400 * 1000;
 
 const SCHEMA = [
@@ -75,7 +76,43 @@ export function resetMustSchemaForTests() { schemaReady = null; }
 class Budget extends Error {}
 class Refused extends Error {}
 
-export async function runMustCatalog(env, now = Date.now(), { pause = sleep } = {}) {
+export async function runMustCatalog(env, now = Date.now(), options = {}) {
+  let report;
+  try {
+    report = await crawl(env, now, options);
+  } catch (error) {
+    report = { failed: error?.message || String(error) };
+  }
+  // The last run, for GET /v1/must/status (cron logs are not at hand).
+  if (env?.CATALOG) {
+    await writeState(env.CATALOG, LAST_KEY, JSON.stringify({ at: iso(now), ...summary(report) })).catch(() => {});
+  }
+  return report;
+}
+
+function summary(report) {
+  if (!report.titles) return report;
+  const states = {};
+  for (const item of report.titles) states[item.state] = (states[item.state] || 0) + 1;
+  return { ...report, titles: undefined, states, errors: report.titles.filter((t) => t.state === "error").slice(0, 3) };
+}
+
+/** GET /v1/must/status: what the crawl holds, and its last run. */
+export async function mustStatus(env) {
+  const db = env?.CATALOG;
+  if (!db) return { error: "no CATALOG" };
+  const last = await readState(db, LAST_KEY).catch(() => null);
+  let counts = null;
+  try {
+    const { results } = await db.prepare("SELECT state, COUNT(*) AS n FROM must_fetch GROUP BY state").all();
+    counts = Object.fromEntries((results || []).map((row) => [row.state, row.n]));
+  } catch (error) {
+    counts = { error: error?.message || String(error) };
+  }
+  return { counts, last: last ? JSON.parse(last) : null, paused: await readState(db, PAUSE_KEY).catch(() => null) };
+}
+
+async function crawl(env, now, { pause = sleep } = {}) {
   const db = env?.CATALOG;
   if (!db) return { skipped: "no CATALOG" };
   await ensureMustSchema(db);
