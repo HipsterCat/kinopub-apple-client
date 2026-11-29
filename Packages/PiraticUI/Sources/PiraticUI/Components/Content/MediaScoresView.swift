@@ -44,6 +44,8 @@ public struct MediaScoreLogo: View {
     case soap4me
     /// Иви (ivi.ru), through our worker: its viewers' score out of 10.
     case ivi
+    /// Okko, through our worker: its viewers' average out of 10.
+    case okko
     /// Kinopoisk's world critics (average out of 10) and Russian critics (percent).
     case kinopoiskCritics
     case kinopoiskCriticsRussia
@@ -76,6 +78,7 @@ public struct MediaScoreLogo: View {
       case .yandex: return "yandex"
       case .soap4me: return "soap4me"
       case .ivi: return "ivi"
+      case .okko: return "okko"
       case .rogerEbert: return "rogerebert"
       case .aniList: return "anilist"
       case .shikimori: return "shikimori"
