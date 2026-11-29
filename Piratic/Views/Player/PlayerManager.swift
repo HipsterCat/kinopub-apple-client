@@ -161,6 +161,11 @@ class PlayerManager: ObservableObject {
   /// works through its addresses with a long connect timeout each, so its error comes late;
   /// a working CDN is ready well within this.
   private static let backupStartTimeout: TimeInterval = 8
+  /// The progressive MP4 fallback is slower to open than any HLS link: AVFoundation reads
+  /// its header in ~1 MB range requests and the CDN answers each with a fresh 302. Measured
+  /// on Sasha's Mac, 2026-11-29: 11–13 s to `readyToPlay` for 480p–1080p, every dub inside.
+  /// With 8 s it never won and the viewer landed on `hls`, which has one dub.
+  private static let progressiveStartTimeout: TimeInterval = 20
   /// Every link this item can be played from, in order (`BestVideoQualityFinder.deliveryChain`):
   /// built once per item on prepare and kept across reloads, so a reload replays the link
   /// that was playing. `nil` until the first prepare, and again after `retarget` / Try Again.
@@ -428,7 +433,8 @@ class PlayerManager: ObservableObject {
     Logger.app.info(
       "play mode=\(String(describing: self.watchMode)) item=\(self.playItem.id) files=\(self.playItem.files.count) host=\(source.host ?? "local") kind=\(source.pathExtension) link=\(self.sourceIndex + 1)/\(chainCount)"
     )
-    armPrepareWatchdog(hasBackup: sourceIndex + 1 < chainCount)
+    armPrepareWatchdog(hasBackup: sourceIndex + 1 < chainCount,
+                       progressive: source.pathExtension.lowercased() == "mp4")
     let item = AVPlayerItem(asset: playbackAsset(for: source))
     // Cap adaptive HLS to the user's chosen quality. Harmless for local/trailer playback.
     if watchMode == .media, let maxResolution = StreamQuality.current.maxResolution {
@@ -605,14 +611,16 @@ class PlayerManager: ObservableObject {
     playbackState = .failed(message)
   }
 
-  /// Starts the watchdog for the link about to load. With a backup behind it the link gets
-  /// `backupStartTimeout`, the last one the full `prepareTimeout`. AVFoundation reports a
+  /// Starts the watchdog for the link about to load. With a backup behind it an HLS link
+  /// gets `backupStartTimeout` and the MP4 `progressiveStartTimeout`; the last link the
+  /// full `prepareTimeout`. AVFoundation reports a
   /// hung master or variant fetch as nothing at all, so without it a blocked host is an
   /// endless spinner.
   @MainActor
-  private func armPrepareWatchdog(hasBackup: Bool) {
+  private func armPrepareWatchdog(hasBackup: Bool, progressive: Bool = false) {
     prepareWatchdog?.cancel()
-    let timeout = hasBackup ? Self.backupStartTimeout : Self.prepareTimeout
+    let timeout = !hasBackup ? Self.prepareTimeout
+      : progressive ? Self.progressiveStartTimeout : Self.backupStartTimeout
     prepareWatchdog = Task { @MainActor [weak self] in
       try? await Task.sleep(for: .seconds(timeout))
       guard !Task.isCancelled, let self, self.playbackState == .preparing else { return }
