@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { confirmDeviceCode, forms } from "./kinopubweb.js";
+import { d1 } from "./d1.testing.js";
+import { ensureSchema, writeState } from "./kinopoisk.js";
 
 const LOGIN = `<html><head><meta name="csrf-param" content="_csrf"><meta name="csrf-token" content="T0K"></head>
 <body><form id="login-form" action="/user/login" method="post">
@@ -65,4 +67,32 @@ test("a refused sign-in stops before the device page", async () => {
   assert.equal(result.ok, false);
   assert.equal(result.error, "sign-in refused");
   assert.equal(posts.length, 1);
+});
+
+test("a code from e-mail after the password: read from D1, typed, then the device code", async () => {
+  const db = d1();
+  await ensureSchema(db);
+  await writeState(db, "kinopub:mailcode", JSON.stringify({ code: "482913", at: new Date().toISOString() }), 900);
+  const posts = [];
+  const CODE = `<form action="/user/confirm" method="post"><input type="hidden" name="_csrf" value="T3">
+<input type="text" name="ConfirmForm[code]"><button>OK</button></form>`;
+  const impl = async (url, init) => {
+    const u = new URL(url);
+    const body = init.body ? Object.fromEntries(new URLSearchParams(init.body)) : null;
+    if (body) posts.push({ path: u.pathname, body });
+    const page = (html, status = 200, extra = {}) => new Response(html, { status, headers: new Headers({ "Content-Type": "text/html", ...extra }) });
+    if (u.pathname === "/user/login" && init.method === "GET") return page(LOGIN);
+    if (u.pathname === "/user/login") return page("", 302, { Location: "/user/confirm" });
+    if (u.pathname === "/user/confirm" && init.method === "GET") return page(CODE);
+    if (u.pathname === "/user/confirm") return page("", 302, { Location: "/" });
+    if (u.pathname === "/") return page("<h1>Главная</h1>");
+    if (u.pathname === "/device" && init.method === "GET") return page(DEVICE);
+    if (u.pathname === "/device") return page("<p>Готово</p>");
+    throw new Error(`unexpected ${url}`);
+  };
+  const result = await confirmDeviceCode({ CATALOG: db, KINOPUB_LOGIN: "me", KINOPUB_PASSWORD: "pw" }, "ABC123", impl,
+    { mail: { pause: async () => {} } });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.deepEqual(posts.map((p) => p.path), ["/user/login", "/user/confirm", "/device"]);
+  assert.equal(posts[1].body["ConfirmForm[code]"], "482913");
 });

@@ -9,6 +9,7 @@ import { handleAdmin } from "./admin.js";
 import { handleDouban } from "./douban.js";
 import { ensureSchema, scheduledRun } from "./kinopoisk.js";
 import { pollKinopub } from "./kinopub.js";
+import { handleEmail } from "./kinopubmail.js";
 import { handleRatings } from "./ratings.js";
 import { handleShikimoriAuth, isShikimoriAuthPath } from "./shikimoriauth.js";
 import { handlePoiskkino } from "./poiskkino.js";
@@ -74,6 +75,12 @@ export default {
     }).catch((error) => {
       console.log(JSON.stringify({ tvoe_catalog: "failed", message: error?.message || String(error) }));
     }));
+  },
+
+  // Cloudflare Email Routing → worker: kino.pub's sign-in code (src/kinopubmail.js).
+  async email(message, env) {
+    const result = await handleEmail(message, env).catch((error) => ({ failed: error?.message || String(error) }));
+    console.log(JSON.stringify({ kinopub_mail: result }));
   },
 
   async fetch(request, env, ctx) {
