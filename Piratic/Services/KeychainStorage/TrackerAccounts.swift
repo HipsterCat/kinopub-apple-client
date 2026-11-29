@@ -6,10 +6,11 @@
 //  token in the Keychain (Sasha, 2026-11-29). Same screen as Trakt and Plex
 //  (`AccountSignInView`).
 //
-//  Simkl: its PIN flow for TV apps (`GET api.simkl.com/oauth/pin?client_id=`, the viewer
-//  enters the code at simkl.com/pin, polling `/oauth/pin/{code}` returns the token). The
-//  app is registered as "TV, devices & command line": the Client ID alone, public by
-//  design (`SimklClientID` in Info.plist). Simkl tokens do not expire.
+//  Simkl: its OAuth 2.0 device flow (`POST api.simkl.com/oauth2/device`, the viewer enters
+//  the code at simkl.com/pin or scans the QR, `POST /oauth2/token` is polled). The app is
+//  registered as "TV, devices & command line": the Client ID alone, public by design
+//  (`SimklClientID` in Info.plist). Access tokens last 7 days, refresh tokens 180. The
+//  older /oauth/pin refuses this client id (measured on Sasha's Mac, 2026-11-29).
 //
 //  Shikimori: no device code of its own, and its token call needs the app secret, so our
 //  worker plays that part (workers/tmdb-proxy/src/shikimoriauth.js): it hands out a code
@@ -26,7 +27,6 @@ import PiraticMetadata
 private struct TrackerToken: Codable, Sendable {
   var accessToken: String
   var refreshToken: String?
-  /// Nil: never expires (Simkl).
   var expiresAt: Date?
 }
 
@@ -57,13 +57,9 @@ final class SimklAccount: AccountSigningIn {
 
   nonisolated private static let storage = KeychainStorageImpl(service: "com.soda.kinopub.simkl")
 
-  nonisolated static var storedToken: String? {
-    guard storedUsername != nil else { return nil }
-    let token: TrackerToken? = storage.object(for: .trackerToken)
-    return token?.accessToken
-  }
-
   private let baseURL = URL(string: "https://api.simkl.com")!
+  /// Watched marks need `media:write`; without a scope Simkl grants read only.
+  private let scope = "media:read media:write"
   private var signInTask: Task<Void, Never>?
 
   func startSignIn() {
@@ -84,24 +80,61 @@ final class SimklAccount: AccountSigningIn {
     username = nil
   }
 
-  private struct Pin: Decodable {
-    let result: String?
-    let userCode: String?
-    let verificationURL: String?
+  /// A token good for a while yet: access tokens last 7 days, refresh tokens 180 (sliding).
+  func validAccessToken() async -> String? {
+    guard isSignedIn, let clientID = Self.clientID,
+          let token: TrackerToken = Self.storage.object(for: .trackerToken) else { return nil }
+    guard let expiresAt = token.expiresAt, expiresAt.timeIntervalSinceNow < 60 * 60 else { return token.accessToken }
+    guard let refresh = token.refreshToken,
+          let (data, status) = try? await post("oauth2/token", ["grant_type": "refresh_token",
+                                                                "refresh_token": refresh, "client_id": clientID]),
+          status == 200, let renewed = (try? JSONDecoder().decode(TokenAnswer.self, from: data))?.token
+    else { return nil }
+    Self.storage.setObject(renewed, for: .trackerToken)
+    return renewed.accessToken
+  }
+
+  private struct DeviceCode: Decodable {
+    let deviceCode: String
+    let userCode: String
+    let verificationURI: String?
+    let verificationURIComplete: String?
     let expiresIn: Double?
     let interval: Double?
-    let accessToken: String?
 
     enum CodingKeys: String, CodingKey {
-      case result
+      case deviceCode = "device_code"
       case userCode = "user_code"
-      case verificationURL = "verification_url"
+      case verificationURI = "verification_uri"
+      case verificationURIComplete = "verification_uri_complete"
       case expiresIn = "expires_in"
       case interval
-      case accessToken = "access_token"
     }
   }
 
+  private struct TokenAnswer: Decodable {
+    let accessToken: String?
+    let refreshToken: String?
+    let expiresIn: Double?
+    let error: String?
+
+    enum CodingKeys: String, CodingKey {
+      case accessToken = "access_token"
+      case refreshToken = "refresh_token"
+      case expiresIn = "expires_in"
+      case error
+    }
+
+    var token: TrackerToken? {
+      guard let accessToken, !accessToken.isEmpty else { return nil }
+      return TrackerToken(accessToken: accessToken, refreshToken: refreshToken,
+                          expiresAt: Date().addingTimeInterval(expiresIn ?? 7 * 86_400))
+    }
+  }
+
+  /// Simkl's OAuth 2.0 device flow (api.simkl.org, «Device / PIN flow (AUTH V2)»): no
+  /// secret for a "TV, devices" app. A declined code also reads `authorization_pending`,
+  /// so the code's own expiry is the only end.
   private func runSignIn() async {
     guard let clientID = Self.clientID else {
       signIn = .failed(String(format: "Account_Error_Network".localized, "Simkl"))
@@ -109,26 +142,38 @@ final class SimklAccount: AccountSigningIn {
     }
     signIn = .requestingCode
     do {
-      let (data, status) = try await send("oauth/pin", query: ["client_id": clientID])
-      guard status == 200, let pin = try? JSONDecoder().decode(Pin.self, from: data),
-            let code = pin.userCode, !code.isEmpty else {
+      let (data, status) = try await post("oauth2/device", ["client_id": clientID, "scope": scope])
+      guard status == 200, let device = try? JSONDecoder().decode(DeviceCode.self, from: data) else {
         signIn = .failed(String(format: "Account_Error_HTTP".localized, "Simkl", status))
         return
       }
-      let expiresAt = Date().addingTimeInterval(pin.expiresIn ?? 900)
-      let page = pin.verificationURL.flatMap(URL.init(string:)) ?? URL(string: "https://simkl.com/pin")!
-      signIn = .awaitingUser(code: code, url: page, expiresAt: expiresAt)
-      let interval = max(pin.interval ?? 5, 2)
+      let expiresAt = Date().addingTimeInterval(device.expiresIn ?? 900)
+      // The QR carries the code already (`verification_uri_complete`); the code stays on screen.
+      let page = (device.verificationURIComplete ?? device.verificationURI).flatMap(URL.init(string:))
+        ?? URL(string: "https://simkl.com/pin")!
+      signIn = .awaitingUser(code: device.userCode, url: page, expiresAt: expiresAt)
+      var interval = max(device.interval ?? 5, 2)
       while Date() < expiresAt {
         try await Task.sleep(for: .seconds(interval))
-        let (data, status) = try await send("oauth/pin/\(code)", query: ["client_id": clientID])
-        guard status == 200, let answer = try? JSONDecoder().decode(Pin.self, from: data) else { continue }
-        // {"result":"KO","message":"Authorization pending"} until the code is entered.
-        guard answer.result == "OK", let token = answer.accessToken, !token.isEmpty else { continue }
-        Self.storage.setObject(TrackerToken(accessToken: token, refreshToken: nil, expiresAt: nil), for: .trackerToken)
-        await loadUsername(token: token, clientID: clientID)
-        signIn = .idle
-        return
+        let (data, _) = try await post("oauth2/token", [
+          "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+          "device_code": device.deviceCode,
+          "client_id": clientID,
+        ])
+        let answer = try? JSONDecoder().decode(TokenAnswer.self, from: data)
+        if let token = answer?.token {
+          Self.storage.setObject(token, for: .trackerToken)
+          await loadUsername(token: token.accessToken, clientID: clientID)
+          signIn = .idle
+          return
+        }
+        switch answer?.error {
+        case "slow_down": interval += 5
+        case "expired_token":
+          signIn = .failed("Trakt_Error_CodeExpired".localized)
+          return
+        default: continue // authorization_pending
+        }
       }
       signIn = .failed("Trakt_Error_CodeExpired".localized)
     } catch is CancellationError {
@@ -144,24 +189,38 @@ final class SimklAccount: AccountSigningIn {
       let user: User?
     }
     var name = "Simkl"
-    if let (data, status) = try? await send("users/settings", method: "POST", token: token, clientID: clientID),
-       status == 200, let found = (try? JSONDecoder().decode(Settings.self, from: data))?.user?.name, !found.isEmpty {
+    var components = URLComponents(url: baseURL.appending(path: "users/settings"), resolvingAgainstBaseURL: false)!
+    components.queryItems = Self.appParameters(clientID: clientID)
+    var request = URLRequest(url: components.url!)
+    request.httpMethod = "POST"
+    Self.headers(clientID: clientID).forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
+    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    if let result = try? await URLSession.shared.data(for: request),
+       (result.1 as? HTTPURLResponse)?.statusCode == 200,
+       let found = (try? JSONDecoder().decode(Settings.self, from: result.0))?.user?.name, !found.isEmpty {
       name = found
     }
     UserDefaults.standard.set(name, forKey: Self.usernameDefaultsKey)
     username = name
   }
 
-  private func send(_ path: String, method: String = "GET", query: [String: String] = [:],
-                    token: String? = nil, clientID: String? = nil) async throws -> (Data, Int) {
-    var components = URLComponents(url: baseURL.appending(path: path), resolvingAgainstBaseURL: false)!
-    if !query.isEmpty { components.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) } }
-    var request = URLRequest(url: components.url!)
-    request.httpMethod = method
-    request.setValue("application/json", forHTTPHeaderField: "Accept")
-    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    if let clientID { request.setValue(clientID, forHTTPHeaderField: "simkl-api-key") }
-    if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+  /// Simkl asks every call for the app's id, name and version (api.simkl.org conventions).
+  nonisolated static func appParameters(clientID: String) -> [URLQueryItem] {
+    [URLQueryItem(name: "client_id", value: clientID),
+     URLQueryItem(name: "app-name", value: "piratic"),
+     URLQueryItem(name: "app-version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")]
+  }
+
+  nonisolated static func headers(clientID: String) -> [String: String] {
+    ["Accept": "application/json", "Content-Type": "application/json",
+     "simkl-api-key": clientID, "User-Agent": "Piratic"]
+  }
+
+  private func post(_ path: String, _ body: [String: String]) async throws -> (Data, Int) {
+    var request = URLRequest(url: baseURL.appending(path: path))
+    request.httpMethod = "POST"
+    Self.headers(clientID: body["client_id"] ?? "").forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
+    request.httpBody = try JSONSerialization.data(withJSONObject: body)
     let (data, response) = try await URLSession.shared.data(for: request)
     return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
   }
