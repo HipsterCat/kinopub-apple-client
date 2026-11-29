@@ -441,7 +441,7 @@ async function tvmazeFiles({ fetch: fetchImpl, isShow, tvdb, imdb, kind }) {
   return { status: "ok", files: sortByVotes(files) };
 }
 
-async function tvdbToken(env, apikey, fetchImpl) {
+export async function tvdbToken(env, apikey, fetchImpl) {
   try {
     const cached = await env?.DOCUMENTS?.get(TVDB_TOKEN_KEY, { type: "json" });
     if (cached?.token && cached.key === hashKey(apikey)) return cached.token;

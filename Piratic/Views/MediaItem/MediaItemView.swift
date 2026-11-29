@@ -1160,6 +1160,13 @@ struct MediaItemView: View {
                              destination: castAndCrewDestination)
           .detailFocusSection()
       }
+#if !os(tvOS)
+      if itemModel.mediaItem.presentation.showsCharacters {
+        MediaItemCharactersSection(characters: itemModel.characters,
+                                   mediaItemID: itemModel.mediaItem.id,
+                                   linkProvider: itemModel.linkProvider)
+      }
+#endif
       MediaItemAwardsSection(awards: itemModel.awards)
         .detailFocusSection()
       // Where to go next comes before the reading matter: the shelves are the page's

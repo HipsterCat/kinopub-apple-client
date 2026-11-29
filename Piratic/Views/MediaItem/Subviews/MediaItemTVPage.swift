@@ -56,7 +56,8 @@ struct MediaItemTVPage: View {
           skipPreview: model.skipPreview,
           watchOffers: model.watchOffers,
           watchCountry: model.watchCountry,
-          collectionAwards: model.collectionAwards)
+          collectionAwards: model.collectionAwards,
+          characters: model.characters)
   }
 
   var body: some View {
@@ -104,6 +105,12 @@ struct MediaItemTVPage: View {
       mediaNavigation?(destination)
 
     case .person(let card):
+      if card.id.hasPrefix(MediaItemTVSections.ID.characterPrefix) {
+        guard let voice = MediaItemTVSections.voicePerson(for: card, in: model.characters,
+                                                          sourceItemID: model.mediaItem.id) else { return }
+        mediaNavigation?(model.linkProvider.person(for: voice))
+        return
+      }
       guard let person = MediaItemTVSections.person(from: card,
                                                    metadata: model.externalMetadata,
                                                    sourceItemID: model.mediaItem.id) else { return }

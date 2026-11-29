@@ -64,6 +64,8 @@ enum MediaItemTVSections {
     /// kino.pub's Oscar and festival collections as awards (`MediaItemModel.collectionAwards`):
     /// used where Kinopoisk lists none.
     var collectionAwards: [Award] = []
+    /// An animated title's characters and their voices (`MediaItemModel.characters`).
+    var characters: [TitleCharacter] = []
 
     var awards: [Award] { metadata.awards.isEmpty ? collectionAwards : metadata.awards }
   }
@@ -81,6 +83,8 @@ enum MediaItemTVSections {
     static let watchPrefix = "watch."
     /// A song of the setlist: this, then its place in the order (`SetlistTrack.id`).
     static let songPrefix = "song."
+    /// A character card: this, then `TitleCharacter.id`. Select opens its voice's page.
+    static let characterPrefix = "character."
   }
 
   static func make(_ input: Input) -> [TVPageSection] {
@@ -88,6 +92,7 @@ enum MediaItemTVSections {
       + ratings(input)
       + whereToWatch(input)
       + credits(input)
+      + characters(input)
       + similar(input)
       + stillsAndFacts(input)
       + selections(input)
@@ -306,6 +311,38 @@ enum MediaItemTVSections {
     guard !unique.isEmpty else { return [] }
     return [.strip(id: "credits", title: "MediaItem_CastAndCrew".localized,
                    groups: [TVPageGroup(id: "people", title: nil, columns: 3, items: unique.map(TVPageItem.person))])]
+  }
+
+  // MARK: - Characters
+
+  /// An animated title's characters (`MediaPresentationProfile.showsCharacters`) in the cast's
+  /// own row, on the same person card: the character's art, its name, and who voices it as
+  /// the caption — the way TheTVDB shows an anime's characters (Sasha, 2026-11-29). A
+  /// character with no art of its own wears its voice's photo, else the initials.
+  static func characters(_ input: Input) -> [TVPageSection] {
+    guard input.mediaItem.presentation.showsCharacters, !input.characters.isEmpty else { return [] }
+    var seen = Set<String>()
+    let cards = input.characters.prefix(castLimit * 2).compactMap { character -> TVUIKitPerson? in
+      let id = ID.characterPrefix + character.id
+      guard seen.insert(id).inserted else { return nil }
+      let name = character.displayName
+      return TVUIKitPerson(id: id,
+                           name: name,
+                           nameComponents: TVUIKitPerson.nameComponents(from: name),
+                           caption: character.voice?.displayName,
+                           photoURL: character.image ?? character.voice?.photo)
+    }
+    guard !cards.isEmpty else { return [] }
+    return [.strip(id: "characters", title: "MediaItem_CharactersSection".localized,
+                   groups: [TVPageGroup(id: "characters", title: nil, columns: 3, items: cards.map(TVPageItem.person))])]
+  }
+
+  /// The voice actor a character card stands for, for the person page; nil for any other card.
+  static func voicePerson(for card: TVUIKitPerson, in characters: [TitleCharacter],
+                          sourceItemID: Int?) -> MediaPerson? {
+    guard card.id.hasPrefix(ID.characterPrefix) else { return nil }
+    let id = String(card.id.dropFirst(ID.characterPrefix.count))
+    return characters.first(where: { $0.id == id })?.voice?.person(sourceItemID: sourceItemID)
   }
 
   /// Whoever directed or created it, at most three — a face where there is one, the initials
