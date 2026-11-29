@@ -51,13 +51,14 @@ final class CoverArtworkTests: XCTestCase {
     XCTAssertEqual(CoverArtwork.resolve(url: big, kinopoiskID: 322), big)
   }
 
-  func testAnUnsetChoiceFollowsTheAppLanguage() {
-    UserDefaults.standard.set("ru", forKey: "selectedLanguage")
+  /// Unset is Russian whatever the interface language (Sasha 2026-11-29: English only when asked).
+  func testAnUnsetChoiceIsRussian() {
+    for code in ["ru", "en", "de", "ru_US"] {
+      UserDefaults.standard.set(code, forKey: "selectedLanguage")
+      XCTAssertEqual(CoverArtworkPreferences.language, .russian, code)
+    }
+    UserDefaults.standard.removeObject(forKey: "selectedLanguage")
     XCTAssertEqual(CoverArtworkPreferences.language, .russian)
-    UserDefaults.standard.set("en", forKey: "selectedLanguage")
-    XCTAssertEqual(CoverArtworkPreferences.language, .english)
-    UserDefaults.standard.set("de", forKey: "selectedLanguage")
-    XCTAssertEqual(CoverArtworkPreferences.language, .english)
   }
 
   func testAnExplicitChoiceOutlivesTheAppLanguage() {

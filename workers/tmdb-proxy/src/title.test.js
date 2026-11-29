@@ -80,7 +80,29 @@ test("query logo defaults to Russian and prefers tvoe over TMDB", async () => {
   );
 });
 
-test("Accept-Language en picks the English logo", async () => {
+test("Accept-Language en alone keeps Russian art: English only with ?lang=en", async () => {
+  const env = kvEnv({
+    "title:kinopub:82852": {
+      artwork: {
+        logo: [
+          { source: "tvoe", url: TVOE_LOGO, lang: "ru" },
+          { source: "tmdb", url: TMDB_LOGO_EN, lang: "en", width: 800 },
+        ],
+        poster: [
+          { source: "tmdb", url: TMDB_POSTER_RU, lang: "ru" },
+          { source: "tmdb", url: TMDB_POSTER_EN, lang: "en" },
+        ],
+      },
+    },
+  });
+  const header = { lang: "en-US,en;q=0.9" };
+  const logo = await handleImage(imageRequest("logo", header), env, ctxSpy());
+  assert.equal(logo.headers.get("location"), "https://example.test/img/logo/by/kinopub/82852/ru/logo.png");
+  const poster = await handleImage(imageRequest("poster", { ...header, query: "w=500" }), env, ctxSpy());
+  assert.match(poster.headers.get("location"), /\/82852\/ru\/poster\.jpg/);
+});
+
+test("lang=en picks the English logo", async () => {
   const env = kvEnv({
     "title:kinopub:82852": {
       artwork: {
@@ -92,7 +114,7 @@ test("Accept-Language en picks the English logo", async () => {
     },
   });
   const response = await handleImage(
-    imageRequest("logo", { lang: "en-US,en;q=0.9" }),
+    imageRequest("logo", { query: "lang=en" }),
     env,
     ctxSpy(),
   );
@@ -310,7 +332,7 @@ test("cover picks the language-tagged TMDB backdrop, not the textless one", asyn
   assert.equal(ru.status, 302);
   assert.equal(ru.headers.get("location"), "https://example.test/img/cover/by/kinopub/82852/ru/cover.jpg");
   assert.equal(ru.headers.get("content-language"), "ru");
-  const en = await handleImage(imageRequest("cover", { lang: "en" }), env, ctxSpy());
+  const en = await handleImage(imageRequest("cover", { query: "lang=en" }), env, ctxSpy());
   assert.equal(en.headers.get("location"), "https://example.test/img/cover/by/kinopub/82852/en/cover.jpg");
   assert.equal(en.headers.get("content-language"), "en");
 });
@@ -556,7 +578,7 @@ test("English poster uses the TMDB en file and not the Kinopoisk one", async () 
       artwork: { poster: [{ source: "tmdb", url: TMDB_POSTER_EN, lang: "en", width: 500, height: 750 }] },
     },
   });
-  const response = await handleImage(imageRequest("poster", { lang: "en", query: "w=400" }), env, ctxSpy());
+  const response = await handleImage(imageRequest("poster", { query: "w=400&lang=en" }), env, ctxSpy());
   assert.equal(response.status, 302);
   assert.equal(response.headers.get("location"), "https://example.test/img/poster/by/kinopub/82852/en/poster.jpg?w=400");
 });

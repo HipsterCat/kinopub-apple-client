@@ -336,7 +336,7 @@ export async function handleImage(request, env, ctx) {
 }
 
 // /img/{kind}/by/kinopub/{id}?w=&s=&e=
-// Language is Accept-Language, not a query param. Backdrop does not read it.
+// Language is `?lang=` (ru when absent). Backdrop does not read it.
 async function handleImageQuery(request, url, env, ctx, route) {
   const id = numericId(route.id);
   if (!id) return json({ error: "bad_request", hint: QUERY_HINT }, 400);
@@ -351,9 +351,10 @@ async function handleImageQuery(request, url, env, ctx, route) {
     // Backdrop is a wide textless frame. The header cannot turn it into a
     // titled banner, a wide poster, or a portrait. Cover keeps the language:
     // it is the titled / lang-tagged TMDB backdrop.
-    // `?lang=` wins over the header: Top Shelf and other system loaders fetch
-    // the URL without our Accept-Language.
-    lang: route.kind === "backdrop" ? null : (readLangQuery(url) || preferredLang(request)),
+    // Russian unless `?lang=en` says otherwise (Sasha 2026-11-29: kino.pub is
+    // Russian; English only when asked). Accept-Language is not read: an
+    // iPad on an English system sent `en` and got English posters.
+    lang: route.kind === "backdrop" ? null : (readLangQuery(url) || "ru"),
     s: readIndex(url, "s"),
     e: readIndex(url, "e"),
     format: readFormatQuery(url),

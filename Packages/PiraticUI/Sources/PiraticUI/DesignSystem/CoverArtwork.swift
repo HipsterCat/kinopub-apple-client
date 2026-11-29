@@ -2,9 +2,8 @@
 //  CoverArtwork.swift
 //  PiraticUI
 //
-//  Appearance › Covers and images. Unset, the choice follows the app language:
-//  Russian → Russian covers, every other language → English. An explicit choice
-//  stays put when the interface language changes.
+//  Appearance › Covers and images. Unset, covers are Russian; English only when the
+//  viewer picks it. The interface language does not change it.
 //
 //  "In Russian" replaces kino.pub's vertical covers when the title has a Kinopoisk
 //  id. `big` and `medium` (what Apple TV asks for — about 667 pt wide) become
@@ -50,13 +49,10 @@ public enum CoverArtworkPreferences {
     return inferredDefault
   }
 
-  /// Russian interface → Russian covers. English and any other language → English.
-  public static var inferredDefault: CoverArtworkLanguage {
-    let code = UserDefaults.standard.string(forKey: "selectedLanguage")
-      ?? Locale.current.language.languageCode?.identifier
-      ?? "en"
-    return code == "ru" ? .russian : .english
-  }
+  /// Russian unless the viewer picked English in Settings (Sasha 2026-11-29: kino.pub is
+  /// Russian, English only when asked). The interface or device language is not read: an
+  /// iPad on an English system with the app in Russian asked for English covers.
+  public static var inferredDefault: CoverArtworkLanguage { .russian }
 
   public static func set(_ language: CoverArtworkLanguage) {
     guard UserDefaults.standard.string(forKey: languageKey) != language.rawValue else { return }

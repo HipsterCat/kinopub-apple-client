@@ -53,7 +53,7 @@ test("pick pins a logo and the image route serves that file", async () => {
   }), env);
   assert.equal(picked.status, 200);
   const image = await handleImage(
-    new Request("https://example.test/img/logo/by/kinopub/7", {
+    new Request("https://example.test/img/logo/by/kinopub/7?lang=en", {
       headers: { "Accept-Language": "en-US,en;q=0.9" },
     }),
     env,
