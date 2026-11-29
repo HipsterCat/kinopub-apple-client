@@ -38,9 +38,14 @@ test("Kinopoisk: GraphQL answers both, the key is not used", async () => {
       assert.equal(body.query, KP_RATING_BASE);
       return reply({ data: { movie: { rating: { kinopoisk: { isActive: true, count: 685, value: 6.4 } } } } });
     }
-    return reply({ data: { movie: { rating: { imdb: { isActive: true, count: 1200, value: 6.1 } } } } });
+    return reply({ data: { movie: { rating: {
+      imdb: { isActive: true, count: 1200, value: 6.1 },
+      worldwideCritics: { isActive: true, count: 76, value: 91 },
+      russianCritics: { isActive: true, count: 0, value: 0 },
+    } } } });
   };
   const result = await kinopoiskRatings(1234, { KINOPOISK_API_KEY: "k" });
+  assert.deepEqual(result.critics, { world: { value: 91, votes: 76 }, russia: null });
   assert.deepEqual(result.kinopoisk, { value: 6.4, votes: 685 });
   assert.deepEqual(result.imdb, { value: 6.1, votes: 1200 });
   assert.equal(result.source, "graphql");
