@@ -25,11 +25,16 @@ import OSLog
 /// must not cost us the category.
 enum PlaybackAudioSession {
 
+  /// One serial queue for every category / activation change: they used to be separate
+  /// detached tasks, and the hero preview's `.ambient` landing after a film's `.playback`
+  /// would have silenced the film.
+  private static let queue = DispatchQueue(label: "piratic.audio-session", qos: .userInitiated)
+
   /// Off the main thread on purpose: `setActive` blocks on the audio daemon, and UIKit
   /// says so out loud ("This method can lead to UI unresponsiveness if called on the main
   /// thread") — the call used to come straight from `preparePlayback`, which is main-actor.
   static func activate() {
-    Task.detached(priority: .userInitiated) {
+    queue.async {
       let session = AVAudioSession.sharedInstance()
       do {
         try setPlaybackCategory(on: session)
@@ -52,10 +57,30 @@ enum PlaybackAudioSession {
     try session.setCategory(.playback, mode: .moviePlayback)
   }
 
+#if os(iOS)
+  /// The muted trailer behind the title hero: `.ambient` mixes with whatever is already
+  /// playing (music, a podcast) instead of stopping it, which a muted `AVPlayer` under
+  /// `.playback` or the default `.soloAmbient` still does. Not activated here: the
+  /// player does that itself. Only asked for while no film is up (`TrailerPreviewModel`
+  /// holds while `PlaybackSession` has a manager), and the queue keeps a film's
+  /// `.playback` that comes after it from being overtaken.
+  static func prepareAmbientPreview() {
+    queue.async {
+      let session = AVAudioSession.sharedInstance()
+      guard session.category != .ambient else { return }
+      do {
+        try session.setCategory(.ambient, mode: .default)
+      } catch {
+        Logger.app.debug("Ambient category refused: \(error.localizedDescription)")
+      }
+    }
+  }
+#endif
+
   /// Handing the session back is what lets whatever was playing before us resume. Called
   /// when a stream is torn down, never merely when it pauses. Off-main like `activate`.
   static func deactivate() {
-    Task.detached(priority: .utility) {
+    queue.async {
       do {
         try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
       } catch {

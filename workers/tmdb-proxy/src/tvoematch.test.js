@@ -43,4 +43,5 @@ test("cron: an unlinked TVOE title gets its kino.pub card as title keys; linked 
   assert.deepEqual(keys.map((k) => [k.source, k.value, k.method]),
     [["kinopub", "111", "kinopub"], ["tvoe", "a1", "match"], ["tvoe_alias", "fonari", "match"]]);
   assert.deepEqual(await runTvoeMatch(env, Date.parse("2026-11-29T12:15:00Z")), { matched: 0, lap: true });
+  assert.deepEqual(await runTvoeMatch(env, Date.parse("2026-11-29T12:30:00Z")), { skipped: "lap done" }, "a day until the next lap");
 });

@@ -118,8 +118,10 @@ enum FeatureFlags {
   /// series actually play with it on.
   static var seriesDetailsWithoutLinks: Bool { FeatureFlag.seriesDetailsWithoutLinks.isEnabled }
 
-  /// The muted trailer that starts by itself behind the detail hero (macOS today —
-  /// iPhone is off for legibility, tvOS by the no-blur-over-video policy).
+  /// The muted trailer that starts by itself behind the detail hero. **On** on iPhone and
+  /// iPad (Sasha, 2026-11-29; `AmbientVideoPolicy` still holds it for Low Power Mode,
+  /// Auto-Play Video Previews off, Reduce Motion, Low Data Mode and cellular). **Off** on
+  /// the Mac, where it hitched, and never read on tvOS (no-blur-over-video policy).
   ///
   /// Off means no second `AVPlayer` is ever built and no trailer stream is fetched, not
   /// a hidden video layer. Up-to-fullscreen then has nothing to open, and the Trailer
@@ -274,7 +276,12 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .gridKeyboardAlwaysVisible: true
     case .tvDetailSections: true
     case .seriesDetailsWithoutLinks: false
-    case .heroAmbientTrailer: false
+    case .heroAmbientTrailer:
+#if os(iOS)
+      true
+#else
+      false
+#endif
     case .detailAmbientBackdrop: true
     case .tvOSSidecarSubtitles: false
     case .rewritesStreamTrackMenus: false
@@ -340,7 +347,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .gridKeyboardAlwaysVisible: "Search with the grid keyboard: it stays on the left with focus in the results, and the tab bar and field stay put. Off: the keyboard slides away and the bar scrolls off, as in Apple's apps."
     case .tvDetailSections: "The detail page under the hero as one UICollectionView in columns; off is the SwiftUI stack."
     case .seriesDetailsWithoutLinks: "Lighter series payload; each episode's links fetched on play."
-    case .heroAmbientTrailer: "A second, muted AVPlayer behind the detail hero."
+    case .heroAmbientTrailer: "A second, muted AVPlayer behind the detail hero. iPhone / iPad: not in Low Power Mode, with Auto-Play Video Previews off or Reduce Motion on, on Low Data Mode or cellular."
     case .detailAmbientBackdrop: "Blurred poster wash (iOS, macOS) or the hero still (tvOS)."
     case .tvOSSidecarSubtitles: "Our transport-bar Subtitles menu and cue overlay instead of the system's."
     case .rewritesStreamTrackMenus: "Relabel, collapse and re-default the HLS master's audio and subtitles. Off: AVKit names them."
