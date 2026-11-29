@@ -12,19 +12,21 @@
  *   c2_card       empty columns filled (never overwrites); Kinopoisk's own scores fresh
  *   c2_image      Kinopoisk poster / cover / logo links, when that URL is not there yet
  *   c2_episode    Russian episode names where TMDB had none
- *   title_ids     one row per external id (imdb, kinopoisk, tvmaze, mal, douban, …)
- *   title_ratings one row per score source
+ *   title / title_key / title_score   our own title (src/titles.js): kino.pub id,
+ *                 Kinopoisk id, IMDb id as keys, every Kinopoisk score
  *
  * Who asks:
  *   - opening a title (`/v2/title/by/kinopub/{id}`) whose card has a Kinopoisk id and
  *     no kp_fetch row: fetched behind the response;
  *   - the scheduled run (wrangler.toml [triggers]): a few titles every 15 minutes,
  *     newest kino.pub ids first, until the keys are spent for the day; then errors
- *     whose retry time has come; then `title_ids` backfill from c2_card columns.
+ *     whose retry time has come; once an hour c2_card is linked into titles (backfill).
  *
- * Writes never replace a value someone chose: ids with method "manual" are kept, card
+ * Writes never replace a value someone chose: keys with method "manual" are kept, card
  * columns are only filled when empty.
  */
+
+import { backfillTitles, cardEntry, linkTitles, TITLE_SCHEMA } from "./titles.js";
 
 const KP_API = "https://kinopoiskapiunofficial.tech/api/v2.2/films";
 const TIMEOUT_MS = 10000;
@@ -32,33 +34,14 @@ const SERIES_TYPES = new Set(["TV_SERIES", "MINI_SERIES", "TV_SHOW"]);
 const RETRY_HOURS = [6, 24, 72, 24 * 7];
 // Per scheduled run. Each title is 1–2 calls; free Workers allow 50 subrequests.
 export const SCHEDULED_TITLES = 8;
-const BACKFILL_CARDS = 500;
 // Scheduled titles per UTC day (~1.2 calls each): leaves part of the 2×500 calls
 // for titles opened in the app and the live-ratings fallback (src/ratings.js).
 export const SCHEDULED_DAILY_TITLES = 350;
 const SPENT_KEY = "kp:spent";
 const CURSOR_KEY = "kp:cursor";
-const BACKFILL_KEY = "kp:ids-backfill";
 
 export const SCHEMA = [
-  `CREATE TABLE IF NOT EXISTS title_ids (
-     kinopub_id INTEGER NOT NULL,
-     source TEXT NOT NULL,
-     value TEXT NOT NULL,
-     method TEXT,
-     confidence REAL,
-     updated_at TEXT,
-     PRIMARY KEY (kinopub_id, source)
-   )`,
-  "CREATE INDEX IF NOT EXISTS title_ids_lookup ON title_ids(source, value)",
-  `CREATE TABLE IF NOT EXISTS title_ratings (
-     kinopub_id INTEGER NOT NULL,
-     source TEXT NOT NULL,
-     value REAL,
-     votes INTEGER,
-     updated_at TEXT,
-     PRIMARY KEY (kinopub_id, source)
-   )`,
+  ...TITLE_SCHEMA,
   `CREATE TABLE IF NOT EXISTS kp_raw (
      kinopoisk_id INTEGER NOT NULL,
      endpoint TEXT NOT NULL,
@@ -245,26 +228,6 @@ function cardUpdate(db, kinopubId, kinopoiskId, facts) {
   );
 }
 
-/** One external id. The first value stays; only a manual one replaces it, and nothing replaces a manual one. */
-export function idStatement(db, kinopubId, source, value, method, confidence = 1) {
-  return db.prepare(
-    `INSERT INTO title_ids (kinopub_id, source, value, method, confidence, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?)
-     ON CONFLICT(kinopub_id, source) DO UPDATE SET
-       value = excluded.value, method = excluded.method,
-       confidence = excluded.confidence, updated_at = excluded.updated_at
-     WHERE title_ids.method IS NOT 'manual' AND excluded.method = 'manual'`,
-  ).bind(kinopubId, source, String(value), method, confidence, nowISO());
-}
-
-function ratingStatement(db, kinopubId, source, score, at) {
-  return db.prepare(
-    `INSERT INTO title_ratings (kinopub_id, source, value, votes, updated_at) VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT(kinopub_id, source) DO UPDATE SET
-       value = excluded.value, votes = excluded.votes, updated_at = excluded.updated_at`,
-  ).bind(kinopubId, source, score.value, score.votes ?? null, at);
-}
-
 function fetchState(db, kinopoiskId, kinopubId, state, error = null, attempts = 0) {
   const at = nowISO();
   const hours = RETRY_HOURS[Math.min(attempts, RETRY_HOURS.length - 1)];
@@ -335,13 +298,7 @@ export async function collectTitle(env, kinopubId, kinopoiskId, { attempts = 0 }
       `INSERT OR REPLACE INTO kp_raw (kinopoisk_id, endpoint, status, body, fetched_at) VALUES (?, 'details', ?, ?, ?)`,
     ).bind(kp, details.status, details.body, at),
     cardUpdate(db, pub, kp, facts),
-    idStatement(db, pub, "kinopoisk", kp, "kinopoisk"),
   ];
-  if (facts.ids.imdb) statements.push(idStatement(db, pub, "imdb", facts.ids.imdb, "kinopoisk", 0.9));
-  if (facts.ids.kinopoisk_hd) statements.push(idStatement(db, pub, "kinopoisk_hd", facts.ids.kinopoisk_hd, "kinopoisk"));
-  for (const [source, score] of Object.entries(facts.ratings)) {
-    if (score) statements.push(ratingStatement(db, pub, source, score, at));
-  }
   for (const image of facts.images) {
     statements.push(db.prepare(
       `INSERT INTO c2_image (kinopub_id, kind, lang, url, source)
@@ -364,6 +321,21 @@ export async function collectTitle(env, kinopubId, kinopoiskId, { attempts = 0 }
   }
   statements.push(fetchState(db, kp, pub, "done"));
   await runBatch(db, statements);
+  // Our title: the card's keys plus what Kinopoisk adds, and every Kinopoisk score.
+  const card = await db.prepare("SELECT * FROM c2_card WHERE kinopub_id = ?").bind(pub).first();
+  const entry = card ? cardEntry(card) : { kind: facts.series ? "show" : "movie", keys: [
+    { source: "kinopub", value: String(pub), method: "kinopub" },
+  ] };
+  const has = (source, value) => entry.keys.some((key) => key.source === source && key.value === value);
+  if (!has("kinopoisk", String(kp))) entry.keys.push({ source: "kinopoisk", value: String(kp), method: "kinopoisk" });
+  if (facts.ids.imdb && !entry.keys.some((key) => key.source === "imdb")) {
+    entry.keys.push({ source: "imdb", value: facts.ids.imdb, method: "kinopoisk", confidence: 0.9 });
+  }
+  if (facts.ids.kinopoisk_hd && !has("kinopoisk_hd", facts.ids.kinopoisk_hd)) {
+    entry.keys.push({ source: "kinopoisk_hd", value: facts.ids.kinopoisk_hd, method: "kinopoisk" });
+  }
+  entry.scores = Object.fromEntries(Object.entries(facts.ratings).filter(([, score]) => score));
+  await linkTitles(db, [entry]);
   return { state: "done", series: facts.series };
 }
 
@@ -413,7 +385,7 @@ export async function collectIfMissing(env, kinopubId, kinopoiskId) {
 }
 
 /**
- * Scheduled run: `title_ids` backfill step, then up to SCHEDULED_TITLES titles.
+ * Scheduled run: title backfill step, then up to SCHEDULED_TITLES titles.
  * Order: cards never fetched, newest kino.pub id first (a cursor in D1 walks down
  * c2_card so each run reads a few rows, not the table); then errors that are due.
  */
@@ -421,9 +393,9 @@ export async function scheduledRun(env, scheduledTime = Date.now()) {
   const db = env?.CATALOG;
   if (!db) return { skipped: "no CATALOG" };
   await ensureSchema(db);
-  // Backfill once an hour (the first quarter): ~2.5k id rows, well under D1's daily write budget.
+  // Backfill once an hour (the first quarter): ~3k rows written, well under D1's daily budget.
   const backfill = new Date(scheduledTime).getUTCMinutes() < 15;
-  const report = { backfilled: backfill ? await backfillIds(env) : 0, titles: [] };
+  const report = { backfilled: backfill ? await backfillTitles(db, readState, writeState) : 0, titles: [] };
   if (!apiKeys(env).length) return { ...report, skipped: "no kinopoisk key" };
   if (await spent(env)) return { ...report, skipped: "spent" };
 
@@ -469,33 +441,4 @@ async function nextTitles(env, limit) {
     items.push(...(results || []).filter((row) => row.kinopub_id != null));
   }
   return items;
-}
-
-// c2_card id columns → title_ids, a slice per run (D1 counts every row written).
-const CARD_ID_COLUMNS = [
-  ["imdb", "imdb_id"], ["tmdb", "tmdb_id"], ["tvdb", "tvdb_id"], ["kinopoisk", "kinopoisk_id"],
-  ["kinopoisk_hd", "kinopoisk_hd_id"], ["tvoe", "tvoe_id"], ["wikidata", "wikidata_id"], ["myshows", "myshows_id"],
-];
-
-export async function backfillIds(env, size = BACKFILL_CARDS) {
-  const db = env.CATALOG;
-  const stored = await readState(db, BACKFILL_KEY);
-  if (stored === "done") return 0;
-  const from = Number(stored) || 0;
-  const range = await db.prepare(
-    "SELECT MAX(kinopub_id) AS top FROM (SELECT kinopub_id FROM c2_card WHERE kinopub_id > ? ORDER BY kinopub_id LIMIT ?)",
-  ).bind(from, size).first();
-  const top = range?.top;
-  if (top == null) {
-    await writeState(db, BACKFILL_KEY, "done");
-    return 0;
-  }
-  const at = nowISO();
-  await db.batch(CARD_ID_COLUMNS.map(([source, column]) => db.prepare(
-    `INSERT OR IGNORE INTO title_ids (kinopub_id, source, value, method, confidence, updated_at)
-     SELECT kinopub_id, ?, ${column}, 'card', 1, ? FROM c2_card
-      WHERE kinopub_id > ? AND kinopub_id <= ? AND ${column} IS NOT NULL AND ${column} <> ''`,
-  ).bind(source, at, from, top)));
-  await writeState(db, BACKFILL_KEY, top);
-  return top - from;
 }
