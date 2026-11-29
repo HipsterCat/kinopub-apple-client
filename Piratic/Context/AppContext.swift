@@ -195,6 +195,8 @@ struct AppContext: AppContextProtocol {
       DoubanSource(configuration: metadataConfig, access: DoubanMetadataAccess()),
       // Last: ids on other sites, Wikipedia, box office — only what the others left empty.
       MyShowsSource(access: MyShowsMetadataAccess()),
+      // Must's score, rates and viewers' reviews (worker: the cron's match, else a name search).
+      MustSource(configuration: metadataConfig, access: MustMetadataAccess()),
       // Episode air times to the minute (worker, keyless). After TMDB and Kinopoisk: in the
       // schedule it only answers a season nobody else has; otherwise it is laid over them.
       TVmazeSource(configuration: metadataConfig, access: TVmazeMetadataAccess()),

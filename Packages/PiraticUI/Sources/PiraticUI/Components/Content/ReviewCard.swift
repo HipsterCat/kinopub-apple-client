@@ -105,12 +105,15 @@ public struct ReviewPresentation: Hashable, Sendable {
     case .myShows:
       source = .myShows
       sourceName = "MyShows"
+    case .must:
+      source = .must
+      sourceName = "Must"
     default:
       source = .kinopoisk
       sourceName = String(localized: "MediaItem_ReviewSourceKinopoisk", locale: locale)
     }
-    // Trakt's and MyShows' comments count replies and likes, Kinopoisk's reviews votes.
-    let counts: [(Counter.Kind, Int)] = review.source == .trakt || review.source == .myShows
+    // Trakt's, MyShows' and Must's comments count replies and likes, Kinopoisk's reviews votes.
+    let counts: [(Counter.Kind, Int)] = review.source == .trakt || review.source == .myShows || review.source == .must
       ? [(.replies, review.replyCount), (.likes, review.helpfulVotes)]
       : [(.unhelpful, review.unhelpfulVotes), (.helpful, review.helpfulVotes)]
     counters = counts.compactMap { kind, count in

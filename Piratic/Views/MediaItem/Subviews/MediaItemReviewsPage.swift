@@ -348,6 +348,8 @@ private struct MediaReviewSheet: ViewModifier {
     if review.isFromTrakt {
       return review.sourceId.flatMap { URL(string: "https://trakt.tv/comments/\($0)") }
     }
+    // Must's reviews have no page of their own; Kinopoisk's link is not theirs.
+    if review.source == .must { return nil }
     // Kinopoisk's permalink uses a user id the proxy does not provide.
     guard let id = item.kinopoisk, id > 0 else { return nil }
     let kind = item.isSeries ? "series" : "film"

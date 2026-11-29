@@ -36,6 +36,8 @@ public struct MediaScoreLogo: View {
     case douban
     /// MyShows.me, series only.
     case myShows
+    /// Must (mustapp.com), through our worker: its users' 1…10 rates.
+    case must
     /// Kinopoisk's world critics (average out of 10) and Russian critics (percent).
     case kinopoiskCritics
     case kinopoiskCriticsRussia
@@ -60,6 +62,7 @@ public struct MediaScoreLogo: View {
       case .myAnimeList: return "myanimelist"
       case .douban: return "douban"
       case .myShows: return "myshows_tv"
+      case .must: return "must"
       case .rogerEbert: return "rogerebert"
       }
     }

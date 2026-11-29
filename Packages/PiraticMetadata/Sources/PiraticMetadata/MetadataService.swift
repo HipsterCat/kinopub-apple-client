@@ -55,6 +55,7 @@ public actor MetadataService {
     async let plexPart = fetchPlex(identity: identity)
     async let malPart = fetchMyAnimeList(identity: identity)
     async let tvmazePart = fetchTVmaze(identity: identity)
+    async let mustPart = fetchMust(identity: identity)
     if let kinopoisk = identity.kinopoisk, kinopoisk > 0 {
       async let cardPart = fetchTitleCard(titleCard, identity: identity)
       async let proxyPart = fetchProxy(proxy, identity: identity)
@@ -64,9 +65,10 @@ public actor MetadataService {
         await (cardPart, proxyPart, traktPart, omdbPart, doubanPart, myShowsPart, plexPart, wikidataPart, malPart,
                livePart, criticsPart)
       let officialMAL = await resolvedMyAnimeList(identity: identity, direct: mal, trakt: trakt, wikidata: wikidata)
+      let mustMeta = await mustPart
       let merged = mergeTitleCard(card, proxy: proxyMeta, trakt: trakt, omdb: omdb, douban: douban,
                                   myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
-                                  kinopoiskLive: live, criticsLive: critics)
+                                  kinopoiskLive: live, criticsLive: critics, must: mustMeta)
       return withTVmaze(merged, await tvmazePart)
     }
     let cardPart = await fetchTitleCard(titleCard, identity: identity)
@@ -82,9 +84,10 @@ public actor MetadataService {
     let (trakt, omdb, douban, myShows, plex, wikidata, mal, live, critics) =
       await (traktPart, omdbPart, doubanPart, myShowsPart, plexPart, wikidataPart, malPart, livePart, criticsPart)
     let officialMAL = await resolvedMyAnimeList(identity: identity, direct: mal, trakt: trakt, wikidata: wikidata)
+    let mustMeta = await mustPart
     let merged = mergeTitleCard(cardPart, proxy: proxyPart, trakt: trakt, omdb: omdb, douban: douban,
                                 myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
-                                kinopoiskLive: live, criticsLive: critics)
+                                kinopoiskLive: live, criticsLive: critics, must: mustMeta)
     return withTVmaze(merged, await tvmazePart)
   }
 
@@ -196,6 +199,17 @@ public actor MetadataService {
     }
   }
 
+  /// Must's score and viewers' reviews, through the worker.
+  private func fetchMust(identity: MediaIdentity) async -> TitleMetadata? {
+    guard let must = sources.compactMap({ $0 as? MustSource }).first, must.isConfigured else { return nil }
+    do {
+      return try await must.titleMetadata(for: identity)
+    } catch {
+      Logger.metadata.error("Must failed: \(error.localizedDescription)")
+      return nil
+    }
+  }
+
   /// Rotten Tomatoes, Metacritic and Letterboxd as their sites show them now, through the worker.
   private func fetchCriticsLive(identity: MediaIdentity) async -> TitleMetadata? {
     guard let critics = sources.compactMap({ $0 as? CriticsLiveRatingsSource }).first, critics.isConfigured else {
@@ -263,7 +277,8 @@ public actor MetadataService {
                               plex: TitleMetadata? = nil, wikidata: TitleMetadata? = nil,
                               myAnimeList: TitleMetadata? = nil,
                               kinopoiskLive: TitleMetadata? = nil,
-                              criticsLive: TitleMetadata? = nil) -> TitleMetadata {
+                              criticsLive: TitleMetadata? = nil,
+                              must: TitleMetadata? = nil) -> TitleMetadata {
     var result = TitleMetadata()
     if let card {
       result.merge(card)
@@ -303,6 +318,11 @@ public actor MetadataService {
     if let myShows {
       result.merge(myShows)
       result.parts[.myShows] = myShows
+    }
+    // After MyShows: its viewers' reviews follow Trakt's and MyShows' comments.
+    if let must {
+      result.merge(must)
+      result.parts[.must] = must
     }
     if let plex {
       result.merge(plex)
