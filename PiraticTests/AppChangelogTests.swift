@@ -74,6 +74,21 @@ final class AppChangelogTests: XCTestCase {
     XCTAssertNil(after.pendingWhatsNew(currentVersion: "1.1", languageCode: "ru", defaults: defaults))
   }
 
+  /// The old seen list held whole bullet texts. It is read once, kept as digests, and
+  /// dropped, so nothing already shown comes back and the text stops taking space.
+  func testLegacyTextSeenListMigratesToDigests() throws {
+    let defaults = try makeDefaults()
+    defaults.set("1.1", forKey: AppChangelog.lastSeenVersionKey)
+    defaults.set(["Старое", "Old"], forKey: AppChangelog.legacySeenBulletsKey)
+    let catalog = try AppChangelog.decode(Self.sampleJSON)
+    XCTAssertEqual(catalog.pendingWhatsNew(currentVersion: "1.1", languageCode: "ru", defaults: defaults)?.bullets,
+                   ["Новое в 1.1"])
+    XCTAssertNil(defaults.object(forKey: AppChangelog.legacySeenBulletsKey))
+    XCTAssertEqual(Set(defaults.stringArray(forKey: AppChangelog.seenBulletsKey) ?? []),
+                   Set(["Старое", "Old"].map(AppChangelog.bulletDigest)))
+    XCTAssertEqual(AppChangelog.bulletDigest("Старое").count, 16)
+  }
+
   func testNewestFirstOrdersByVersion() throws {
     let catalog = try AppChangelog.decode(Self.sampleJSON)
     XCTAssertEqual(catalog.newestFirst.map(\.version), ["1.1", "1.0"])

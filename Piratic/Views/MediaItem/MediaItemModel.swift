@@ -1262,7 +1262,7 @@ class MediaItemModel: ObservableObject {
         person: person
       )
     do {
-      let items = try await itemsService.fetchItems(filter: filter, page: nil).items
+      let items = try await itemsService.fetchItems(filter: filter, page: nil, perPage: Self.shelfFetchSize).items
         .filter { $0.filmIdentity != mediaItem.filmIdentity }
       Logger.app.info(
         "credit shelf id=\(self.mediaItemId) \(person.role.rawValue)=\(person.name) items=\(items.count)"
@@ -1393,7 +1393,7 @@ class MediaItemModel: ObservableObject {
 
   private func fetchGenreShelf(_ filter: LibraryFilter) async -> [MediaItem] {
     do {
-      let items = try await itemsService.fetchItems(filter: filter, page: nil).items
+      let items = try await itemsService.fetchItems(filter: filter, page: nil, perPage: Self.shelfFetchSize).items
         .filter { $0.filmIdentity != mediaItem.filmIdentity }
         .collapsingFilmVariants(preferring3D: mediaItem.is3D)
       Logger.app.info(
@@ -1408,6 +1408,9 @@ class MediaItemModel: ObservableObject {
 
   private static let genreQueryLimit = 4
   private static let peopleShelfLimit = 15
+  /// What a shelf asks `/v1/items` for: the shelf plus room for this title and its 3D
+  /// copy, which are dropped. Without it the server sends its default 50 (~7 KB a person).
+  private static let shelfFetchSize = peopleShelfLimit + 5
   private static let collectionShelfLimit = 3
 
   func toggleWatched() {

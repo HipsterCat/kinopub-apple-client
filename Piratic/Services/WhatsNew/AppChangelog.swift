@@ -13,6 +13,7 @@
 //  TestFlight "What to Test" reads the same sources (Fastlane).
 //
 
+import CryptoKit
 import Foundation
 
 /// The launch popup's content: the bullets this device has not shown yet.
@@ -51,7 +52,11 @@ struct AppChangelog: Equatable, Sendable {
   var entries: [Entry]
 
   static let lastSeenVersionKey = "whatsNew.lastSeenVersion"
-  static let seenBulletsKey = "whatsNew.seenBullets"
+  /// Short digests of the bullets shown (`bulletDigest`), not their text: the text list
+  /// grew with every release (398 bullets, 110 KB of UserDefaults by 2026-11-29).
+  static let seenBulletsKey = "whatsNew.seenBulletDigests"
+  /// The old full-text list. Read once, converted to digests, removed.
+  static let legacySeenBulletsKey = "whatsNew.seenBullets"
   /// Legacy archive still shipped for historical bullets.
   static let legacyResourceName = "whats-new"
   /// Folder-reference subdirectory inside the app bundle (blue folder in Xcode).
@@ -89,6 +94,10 @@ struct AppChangelog: Equatable, Sendable {
     let seen: Set<String>
     if let stored = defaults.stringArray(forKey: Self.seenBulletsKey) {
       seen = Set(stored)
+    } else if let legacy = defaults.stringArray(forKey: Self.legacySeenBulletsKey) {
+      seen = Set(legacy.map(Self.bulletDigest))
+      defaults.set(Array(seen).sorted(), forKey: Self.seenBulletsKey)
+      defaults.removeObject(forKey: Self.legacySeenBulletsKey)
     } else if defaults.string(forKey: Self.lastSeenVersionKey) != nil {
       seen = []
     } else {
@@ -99,7 +108,7 @@ struct AppChangelog: Equatable, Sendable {
     var listed = Set<String>()
     let bullets = newestFirst
       .flatMap { $0.bullets(languageCode: languageCode) }
-      .filter { !seen.contains($0) && listed.insert($0).inserted }
+      .filter { !seen.contains(Self.bulletDigest($0)) && listed.insert($0).inserted }
     guard !bullets.isEmpty else { return nil }
     return WhatsNew(version: version, bullets: bullets)
   }
@@ -107,11 +116,19 @@ struct AppChangelog: Equatable, Sendable {
   /// Every bullet in both languages, so switching the app's language does not bring
   /// the same notes back.
   func markSeen(currentVersion: String, defaults: UserDefaults = .standard) {
-    defaults.set(entries.flatMap { $0.ru + $0.en }, forKey: Self.seenBulletsKey)
+    let digests = Set(entries.flatMap { $0.ru + $0.en }.map(Self.bulletDigest))
+    defaults.set(Array(digests).sorted(), forKey: Self.seenBulletsKey)
+    defaults.removeObject(forKey: Self.legacySeenBulletsKey)
     let version = currentVersion.trimmingCharacters(in: .whitespacesAndNewlines)
     if !version.isEmpty {
       defaults.set(version, forKey: Self.lastSeenVersionKey)
     }
+  }
+
+  /// 16 hex characters of SHA-256 over the bullet's text. Stable across launches (unlike
+  /// `hashValue`), and any rewording still reads as a new bullet.
+  static func bulletDigest(_ bullet: String) -> String {
+    SHA256.hash(data: Data(bullet.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
   }
 
   static func load(from bundle: Bundle = .main) -> AppChangelog {
