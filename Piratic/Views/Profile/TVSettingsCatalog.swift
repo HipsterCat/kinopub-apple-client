@@ -17,6 +17,7 @@ import UIKit
 import KinoPubBackend
 import PiraticKit
 import PiraticUI
+import PiraticMetadata
 
 @MainActor
 final class TVSettingsCatalog {
@@ -64,6 +65,10 @@ final class TVSettingsCatalog {
   private var bannerCustomScores: MediaScores? = nil
   private weak var activeBannerHostView: TVPageBannerPreviewHost?
   private var cachedBannerPreviewController: UIViewController?
+  /// «Где смотреть» › Services, by country, once asked (`/v1/watch/providers`).
+  private var watchProviders: [String: [WatchProvider]] = [:]
+  private let whereToWatch = BundleConfiguration().tmdbProxyBaseURL.flatMap(URL.init(string:))
+    .map { WhereToWatchClient(configuration: MetadataConfiguration(proxyBaseURL: $0)) }
 
   init(model: ProfileModel,
        kinopoiskKeyProvider: IntegrationKeyProvider,
@@ -633,10 +638,75 @@ final class TVSettingsCatalog {
              previewKey: integration.rawValue,
              trailingValue: integration.status.isShownInList ? integration.status.title : nil)
     }
+    let watch = TSKRow(title: "MediaItem_WhereToWatch".localized,
+                       description: "Settings_WhereToWatch_Footer".localized,
+                       kind: .action(pushes: true) { [unowned self] in self.host.push(self.whereToWatchPage()) },
+                       previewSymbol: "play.tv",
+                       trailingValue: WhereToWatchPreferences.countryName(WhereToWatchPreferences.country))
     return [
+      TSKSection(rows: [watch]),
       TSKSection(title: "Available".localized, rows: Integration.available.map(row)),
       TSKSection(title: "Integrations_Section_Additional".localized, rows: Integration.additional.map(row)),
     ]
+  }
+
+  /// «Где смотреть»: on or off, the country (Russia by default, any, «Все страны»), and the
+  /// services — every one on until the viewer turns it off (Sasha, 2026-11-29).
+  private func whereToWatchPage() -> TSKPage {
+    TSKPage(title: "MediaItem_WhereToWatch".localized, previewSymbol: "play.tv") { [unowned self] in
+      let country = WhereToWatchPreferences.country
+      var sections = [
+        TSKSection(rows: [
+          TSKRow(title: "Enabled".localized, description: "Settings_WhereToWatch_Footer".localized,
+                 kind: .toggle(key: "whereToWatchEnabled")),
+          TSKRow(title: "Settings_WhereToWatch_Country".localized,
+                 description: "Settings_WhereToWatch_CountryFooter".localized,
+                 kind: .choice(key: "whereToWatchCountry",
+                               values: WhereToWatchPreferences.countryOptions.map { $0.code as NSString },
+                               label: { ($0 as? String).map(WhereToWatchPreferences.countryName) })),
+        ]),
+      ]
+      guard let providers = self.watchProviders[country] else {
+        self.loadWatchProviders(country)
+        sections.append(TSKSection(title: "Settings_WhereToWatch_Services".localized, rows: [
+          TSKRow(title: "Settings_WhereToWatch_Loading".localized, kind: .info(value: "")),
+        ]))
+        return sections
+      }
+      let hidden = WhereToWatchPreferences.hiddenProviders
+      let allOn = !providers.contains { hidden.contains($0.id) }
+      var rows = [TSKRow(title: (allOn ? "Settings_WhereToWatch_DeselectAll" : "Settings_WhereToWatch_SelectAll").localized,
+                         description: "Settings_WhereToWatch_ServicesFooter".localized,
+                         kind: .action(pushes: false) { [unowned self] in
+                           WhereToWatchPreferences.hiddenProviders = allOn ? Set(providers.map(\.id)) : []
+                           self.host.store.refreshAll()
+                           self.host.reloadPages()
+                         })]
+      for (index, provider) in providers.enumerated() {
+        let key = "watchProvider\(index)"
+        self.host.store.bindBool(key,
+                                 get: { !WhereToWatchPreferences.hiddenProviders.contains(provider.id) },
+                                 set: { on in
+                                   var next = WhereToWatchPreferences.hiddenProviders
+                                   if on { next.remove(provider.id) } else { next.insert(provider.id) }
+                                   WhereToWatchPreferences.hiddenProviders = next
+                                 })
+        rows.append(TSKRow(title: provider.name, description: "Settings_WhereToWatch_ServicesFooter".localized,
+                           kind: .toggle(key: key)))
+      }
+      sections.append(TSKSection(title: "Settings_WhereToWatch_Services".localized, rows: rows))
+      return sections
+    }
+  }
+
+  private func loadWatchProviders(_ country: String) {
+    guard let client = whereToWatch else { watchProviders[country] = []; return }
+    Task { [weak self] in
+      let list = await client.providers(country: country, near: WhereToWatchPreferences.near)
+      guard let self else { return }
+      self.watchProviders[country] = list
+      self.host.reloadPages()
+    }
   }
 
   private func open(_ integration: Integration) {
@@ -1954,6 +2024,16 @@ final class TVSettingsCatalog {
                  guard let id = value as? String,
                        let host = AppContext.apiHosts.hosts.first(where: { $0.id == id }) else { return }
                  AppContext.apiHosts.select(host)
+               })
+    store.bindBool("whereToWatchEnabled",
+                   get: { WhereToWatchPreferences.isEnabled },
+                   set: { defaults.set($0, forKey: DetailsEnrichmentItem.whereToWatch.enabledKey) })
+    store.bind("whereToWatchCountry",
+               get: { WhereToWatchPreferences.country as NSString },
+               set: { [unowned self] value in
+                 guard let code = value as? String else { return }
+                 WhereToWatchPreferences.country = code
+                 self.host.reloadPages()
                })
     store.bind("coverLanguage",
                get: { CoverArtworkPreferences.language.rawValue as NSString },

@@ -995,7 +995,7 @@ private struct TVWhereToWatchPage: View {
   var body: some View {
     SettingsSplitLayout(title: "MediaItem_WhereToWatch",
                         pageSymbol: "play.tv",
-                        tipKey: choosesCountry ? "Settings_WhereToWatch_CountryFooter" : "Settings_WhereToWatch_ServicesFooter") {
+                        tipKey: tipKey) {
       SettingsSection {
         Button { enabled.toggle() } label: {
           SettingsPillLabel(title: "Enabled", value: enabled ? "On".localized : "Off".localized)
@@ -1066,6 +1066,15 @@ private struct TVWhereToWatchPage: View {
   private func setHidden(_ next: Set<String>) {
     hidden = next
     WhereToWatchPreferences.hiddenProviders = next
+  }
+
+  /// The focused row's own words on the left.
+  private var tipKey: LocalizedStringKey {
+    switch focused {
+    case .enabled, nil: "Settings_WhereToWatch_Footer"
+    case .country: "Settings_WhereToWatch_CountryFooter"
+    case .all, .provider: "Settings_WhereToWatch_ServicesFooter"
+    }
   }
 }
 

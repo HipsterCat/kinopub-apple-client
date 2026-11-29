@@ -103,8 +103,9 @@ export async function handleWatch(url, env, ctx) {
 /** Exported for tests. */
 export function mergeOffers({ country, regions, jw, poiskkino, own, near, catalog }) {
   const byProvider = new Map();
-  const entry = (id, name, logo) => {
+  const entry = (id, rawName, logo) => {
     const key = String(id);
+    const name = OWN_NAMES[key] || rawName;
     if (PHYSICAL.test(name || "")) return null;
     if (!byProvider.has(key)) {
       byProvider.set(key, { provider: { id: key, name, logo }, kinds: new Set(), countries: new Set(),
@@ -200,9 +201,22 @@ export function serviceKey(name) {
   return ALIASES[key] || key;
 }
 
-// Russia's services TMDB may not list; ids as /v1/watch makes them.
-const RUSSIAN = [{ id: "tvoe", name: "TVOE" }, { name: "START" }, { name: "Wink" }, { name: "Иви" },
-                 { name: "KION" }, { name: "Okko" }, { name: "PREMIER" }, { id: KINOPOISK_HD, name: "Кинопоиск" }];
+// Russia's services, in the order a Russian viewer looks for them; ids as /v1/watch makes them.
+// Logos are the ones Kinopoisk itself shows (poiskkino `watchability`), for those TMDB lacks.
+const YA = "https://avatars.mds.yandex.net/get-ott";
+const RUSSIAN = [
+  { id: KINOPOISK_HD, name: "Кинопоиск" },
+  { name: "Okko", logo: `${YA}/1531675/2a0000019a114417ae7542d841d9a7f2d8c4/orig` },
+  { name: "Иви", logo: `${YA}/13051577/2a0000019a11424a34e2675121f09c5eb67e/orig` },
+  { name: "Wink", logo: `${YA}/12808873/2a0000019a11483419003432be1a853544cb/orig` },
+  { name: "START", logo: `${YA}/200035/8470c7cf-55e7-4054-9b22-c37b9bd1d026/orig` },
+  { name: "PREMIER", logo: `${YA}/1648503/2a0000019a1146e27e6ff69c217b579a6350/orig` },
+  { name: "KION" },
+  { name: "More TV" },
+  { id: "tvoe", name: "TVOE" },
+];
+// The name a Russian viewer knows the service by.
+const OWN_NAMES = { [KINOPOISK_HD]: "Кинопоиск" };
 
 export async function handleWatchProviders(url, env, ctx) {
   const raw = (url.searchParams.get("country") || "RU").toUpperCase();
@@ -224,14 +238,18 @@ export function providerList(lists, russian) {
       if (!prev || p.rank < prev.rank) seen.set(p.id, p);
     }
   }
-  const out = [...seen.values()].sort((a, b) => a.rank - b.rank);
+  let out = [...seen.values()].sort((a, b) => a.rank - b.rank);
   if (russian) {
-    for (const extra of RUSSIAN) {
-      if (out.some((p) => p.id === extra.id || serviceKey(p.name) === serviceKey(extra.name))) continue;
-      out.push({ id: extra.id || `kp:${extra.name}`, name: extra.name, logo: null, rank: 999 });
-    }
+    // Russia's own first, in RUSSIAN's order, then everything else as TMDB orders it.
+    const first = RUSSIAN.map((extra) => {
+      const known = out.find((p) => p.id === extra.id || serviceKey(p.name) === serviceKey(extra.name));
+      return known ? { ...known, logo: known.logo || extra.logo || null }
+        : { id: extra.id || `kp:${extra.name}`, name: extra.name, logo: extra.logo || null };
+    });
+    const taken = new Set(first.map((p) => p.id));
+    out = [...first, ...out.filter((p) => !taken.has(p.id))];
   }
-  return out.map(({ rank, ...rest }) => rest);
+  return out.map(({ rank, ...rest }) => ({ ...rest, name: OWN_NAMES[rest.id] || rest.name }));
 }
 
 /** TMDB's services for one country, films and series together, by its display order. */

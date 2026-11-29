@@ -120,7 +120,7 @@ test("Russia: Kinopoisk's names join JustWatch's services; our Кинопоис�
   ];
   const own = [{ id: "117", name: "Кинопоиск", kind: "flatrate", url: "https://hd.kinopoisk.ru/film/abc123" }];
   const offers = mergeOffers({ country: "RU", regions, jw, poiskkino, own });
-  assert.deepEqual(offers.map((o) => o.provider.name).sort(), ["Kinopoisk", "Okko", "Premier", "START"]);
+  assert.deepEqual(offers.map((o) => o.provider.name).sort(), ["Okko", "Premier", "START", "Кинопоиск"]);
   const okko = offers.find((o) => o.provider.id === "115");
   assert.equal(okko.url, "https://okko.tv/movie/anora");
   assert.equal(okko.price, null, "a subscription service shows no rental price");
@@ -165,8 +165,10 @@ test("providers: each once at its best place, Russia's added under their /v1/wat
     [{ id: "8", name: "Netflix", logo: null, rank: 3 }, { id: "117", name: "Kinopoisk", logo: null, rank: 1 }],
     [{ id: "8", name: "Netflix", logo: null, rank: 2 }],
   ], true);
-  assert.deepEqual(list.slice(0, 2).map((p) => p.id), ["117", "8"]);
-  assert.ok(list.some((p) => p.id === "kp:START"));
+  // Russia's own lead, Кинопоиск under TMDB's id and the name Russians know; then TMDB's order.
+  assert.deepEqual(list.slice(0, 2).map((p) => [p.id, p.name]), [["117", "Кинопоиск"], ["kp:Okko", "Okko"]]);
+  assert.ok(list.find((p) => p.id === "kp:START").logo.startsWith("https://avatars.mds.yandex.net/"));
   assert.ok(list.some((p) => p.id === "tvoe"));
-  assert.ok(!list.some((p) => p.name === "Кинопоиск"), "Kinopoisk already listed by TMDB");
+  assert.equal(list.filter((p) => p.id === "117").length, 1);
+  assert.equal(list.at(-1).id, "8");
 });
