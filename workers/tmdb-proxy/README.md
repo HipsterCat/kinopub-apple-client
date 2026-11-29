@@ -27,6 +27,15 @@ cd workers/tmdb-proxy
 npx wrangler secret put TMDB_READ_TOKEN   # paste the TMDB API Read Access Token
 ```
 
+Live ratings (`/v1/ratings/…`, `src/ratings.js`) work without secrets: Kinopoisk's
+GraphQL and Jikan/AniList/Shikimori are keyless. Two optional Worker secrets improve them:
+
+```bash
+cd workers/tmdb-proxy
+npx wrangler secret put KINOPOISK_API_KEY   # kinopoiskapiunofficial.tech key: fallback when Kinopoisk GraphQL refuses
+npx wrangler secret put MAL_CLIENT_ID       # MyAnimeList API v2 Client ID: official numbers before Jikan
+```
+
 Do not put `account_id` or tokens in `wrangler.toml`. The file already has `name`,
 `main`, `compatibility_date`, `workers_dev`, `CACHE_TTL_SECONDS`, and the `DOCUMENTS`
 KV binding.

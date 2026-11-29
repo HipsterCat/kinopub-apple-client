@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+import {
+  KP_RATING_BASE, fromJikan, handleRatings, kinopoiskRatings, pickAnime, ratingValue,
+} from "./ratings.js";
+
+const originalFetch = globalThis.fetch;
+afterEach(() => { globalThis.fetch = originalFetch; });
+
+function kvEnv(documents = {}, extra = {}) {
+  return {
+    ...extra,
+    DOCUMENTS: {
+      async get(key) { return documents[key] ?? null; },
+      async put(key, value) { documents[key] = JSON.parse(value); },
+    },
+  };
+}
+
+function reply(body, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+test("rating values: zero and missing are no rating, value rounded to one place", () => {
+  assert.equal(ratingValue(null), null);
+  assert.equal(ratingValue({ value: 0, count: 10 }), null);
+  assert.deepEqual(ratingValue({ value: 6.42, count: 685, isActive: true }), { value: 6.4, votes: 685 });
+  assert.deepEqual(ratingValue({ value: 7.1, count: 0 }), { value: 7.1, votes: null });
+});
+
+test("Kinopoisk: GraphQL answers both, the key is not used", async () => {
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push(String(url));
+    const body = JSON.parse(init.body);
+    assert.equal(init.headers["service-id"], "25");
+    if (body.operationName === "MovieDetailsMobileRatingBase") {
+      assert.equal(body.query, KP_RATING_BASE);
+      return reply({ data: { movie: { rating: { kinopoisk: { isActive: true, count: 685, value: 6.4 } } } } });
+    }
+    return reply({ data: { movie: { rating: { imdb: { isActive: true, count: 1200, value: 6.1 } } } } });
+  };
+  const result = await kinopoiskRatings(1234, { KINOPOISK_API_KEY: "k" });
+  assert.deepEqual(result.kinopoisk, { value: 6.4, votes: 685 });
+  assert.deepEqual(result.imdb, { value: 6.1, votes: 1200 });
+  assert.equal(result.source, "graphql");
+  assert.ok(calls.every((url) => url.includes("graphql.kinopoisk.ru")));
+});
+
+test("Kinopoisk: a refused GraphQL falls back to the unofficial API with the key", async () => {
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes("graphql")) return reply({ errors: [{ message: "the query is not allowed" }] }, 400);
+    assert.equal(init.headers["X-API-KEY"], "secret");
+    return reply({ ratingKinopoisk: 6.4, ratingKinopoiskVoteCount: 690, ratingImdb: null });
+  };
+  const result = await kinopoiskRatings(1234, { KINOPOISK_API_KEY: "secret" });
+  assert.deepEqual(result.kinopoisk, { value: 6.4, votes: 690 });
+  assert.equal(result.imdb, null);
+  assert.equal(result.source, "unofficial");
+});
+
+test("Kinopoisk route: cached answer is served, an upstream failure keeps the last copy", async () => {
+  const documents = {
+    "ratings:kp:5": { fetchedAt: 0, body: { kinopoisk: { value: 7, votes: 10 }, imdb: null } },
+  };
+  globalThis.fetch = async () => { throw new Error("offline"); };
+  const response = await handleRatings(new URL("https://w/v1/ratings/kinopoisk/5"), kvEnv(documents), null);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.stale, true);
+  assert.equal(body.kinopoisk.value, 7);
+});
+
+test("anime pick: needs the year or the exact title", () => {
+  const rows = [
+    { mal: 1, year: 2023, titles: ["Something Else"] },
+    { mal: 52991, year: 2023, titles: ["Sousou no Frieren", "Frieren: Beyond Journey's End"] },
+  ];
+  assert.equal(pickAnime(rows, { title: "Frieren: Beyond Journey’s End", year: 2023 }), 52991);
+  assert.equal(pickAnime(rows, { title: "Unrelated", year: 2023 }), null);
+  assert.equal(pickAnime(rows, { title: "Sousou no Frieren", year: null }), 52991);
+});
+
+test("Jikan maps onto MAL v2's names", () => {
+  const mapped = fromJikan({ mal_id: 52991, title: "Sousou no Frieren", score: 9.28, scored_by: 712345,
+                             rank: 1, popularity: 150, members: 1300000, aired: { from: "2023-09-29T00:00:00+00:00" } });
+  assert.deepEqual(mapped, {
+    id: 52991, title: "Sousou no Frieren", mean: 9.28, num_scoring_users: 712345, rank: 1, popularity: 150,
+    statistics: { num_list_users: 1300000 }, start_date: "2023-09-29", source: "jikan",
+  });
+});
+
+test("anime route: resolves by AniList, rates by Jikan, caches both", async () => {
+  const documents = {};
+  globalThis.fetch = async (url) => {
+    if (String(url).includes("anilist")) {
+      return reply({ data: { Page: { media: [
+        { idMal: 52991, seasonYear: 2023, title: { romaji: "Sousou no Frieren", english: "Frieren" }, synonyms: [] },
+      ] } } });
+    }
+    if (String(url).includes("jikan")) return reply({ data: { mal_id: 52991, score: 9.3, scored_by: 700000 } });
+    throw new Error(`unexpected ${url}`);
+  };
+  const response = await handleRatings(
+    new URL("https://w/v1/ratings/anime?title=Sousou%20no%20Frieren&year=2023"), kvEnv(documents), null);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.id, 52991);
+  assert.equal(body.mean, 9.3);
+  assert.equal(body.num_scoring_users, 700000);
+  assert.equal(documents["ratings:mal:52991"].body.mean, 9.3);
+  assert.equal(Object.keys(documents).filter((k) => k.startsWith("ids:mal:")).length, 1);
+});
+
+test("anime route: Jikan down, Shikimori's score without votes", async () => {
+  globalThis.fetch = async (url) => {
+    if (String(url).includes("jikan")) return reply({}, 504);
+    return reply({ id: 5114, myanimelist_id: 5114, name: "FMA:B", score: "9.09", aired_on: "2009-04-05" });
+  };
+  const response = await handleRatings(new URL("https://w/v1/ratings/anime?mal=5114"), kvEnv(), null);
+  const body = await response.json();
+  assert.equal(body.source, "shikimori");
+  assert.equal(body.mean, 9.09);
+  assert.equal(body.num_scoring_users, null);
+});

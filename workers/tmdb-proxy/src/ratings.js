@@ -1,0 +1,400 @@
+/**
+ * Live ratings the app cannot get fresh from kino.pub (Sasha, 2026-11-29).
+ *
+ * GET /v1/ratings/kinopoisk/{kinopoiskId}
+ *   Kinopoisk and IMDb, value + vote count, as Kinopoisk shows them right now.
+ *   1. Kinopoisk's own GraphQL (graphql.kinopoisk.ru, header `service-id: 25`, no key).
+ *      It only runs allowlisted operations, so the two query texts below are copied
+ *      verbatim from the Kinopoisk app (via github.com/dav2010ID/reyohoho
+ *      backend/graphql/, commit 70c1426a): removing a field gives 400 "the query is
+ *      not allowed". Base carries the Kinopoisk rating, Extended the IMDb one.
+ *   2. kinopoiskapiunofficial.tech `/api/v2.2/films/{id}` with Sasha's key
+ *      (`KINOPOISK_API_KEY` secret) for whatever GraphQL did not answer.
+ *   Kept in KV 6 h (a miss 1 h). A failing upstream serves the last copy.
+ *
+ * GET /v1/ratings/anime?mal=&title=&title_ru=&year=
+ *   MyAnimeList's score for an anime, in the shape of MAL API v2's anime details
+ *   (`id, title, mean, num_scoring_users, rank, popularity, statistics.num_list_users`)
+ *   so the app reads it with the decoder it already has.
+ *   Id: `mal` when the app knows it; else AniList search by the original title (its
+ *   `idMal`), then Shikimori search by the Russian one (Shikimori ids are MAL ids).
+ *   A match needs the same year or the exact title. Ids kept 30 days, misses 7.
+ *   Score: MAL API v2 when the `MAL_CLIENT_ID` secret is set, else Jikan (MAL's numbers,
+ *   cached by Jikan up to a day), else Shikimori (MAL's score, no vote count).
+ *   Kept in KV 12 h.
+ */
+
+const KP_GRAPHQL = "https://graphql.kinopoisk.ru/graphql/";
+const KP_UNOFFICIAL = "https://kinopoiskapiunofficial.tech/api/v2.2/films";
+const ANILIST = "https://graphql.anilist.co";
+const SHIKIMORI = "https://shikimori.io/api";
+const JIKAN = "https://api.jikan.moe/v4";
+const MAL_API = "https://api.myanimelist.net/v2";
+const USER_AGENT = "Piratic/1.0 (+https://github.com/HipsterCat/kinopub-apple-client)";
+const TIMEOUT_MS = 8000;
+
+const KP_TTL = 60 * 60 * 6;
+const KP_MISS_TTL = 60 * 60;
+const ANIME_TTL = 60 * 60 * 12;
+const ANIME_MISS_TTL = 60 * 60 * 6;
+const ID_TTL = 60 * 60 * 24 * 30;
+const ID_MISS_TTL = 60 * 60 * 24 * 7;
+
+const HINT = "/v1/ratings/kinopoisk/{id} · /v1/ratings/anime?mal=&title=&title_ru=&year=";
+
+// Verbatim allowlisted operations. Do not reformat field order or drop fields.
+export const KP_RATING_BASE = `query MovieDetailsMobileRatingBase(
+  $movieId: Long!
+  $includePlannedToWatch: Boolean!
+) {
+  movie(id: $movieId) {
+    __typename
+    ...movieDetailsMobileRatingBaseFragment
+  }
+}
+
+fragment ratingValueFragment on RatingValue {
+  isActive
+  count
+  value(precision: 1)
+}
+
+fragment movieDetailsMobileRatingBaseFragment on Movie {
+  rating {
+    kinopoisk {
+      __typename
+      ...ratingValueFragment
+    }
+    plannedToWatch @include(if: $includePlannedToWatch) {
+      __typename
+      ...ratingValueFragment
+    }
+  }
+}
+`;
+
+export const KP_RATING_EXTENDED = `query MovieDetailsMobileRatingExtended($movieId: Long!) {
+  movie(id: $movieId) {
+    __typename
+    ...movieDetailsMobileRatingExtendedFragment
+  }
+}
+
+fragment ratingValueFragment on RatingValue {
+  isActive
+  count
+  value(precision: 1)
+}
+
+fragment movieDetailsMobileRatingExtendedFragment on Movie {
+  rating {
+    imdb {
+      __typename
+      ...ratingValueFragment
+    }
+    positiveReviewRate {
+      __typename
+      ...ratingValueFragment
+    }
+    russianCritics {
+      __typename
+      ...ratingValueFragment
+    }
+    worldwideCritics {
+      isActive
+      count
+      value
+    }
+    reviewCount {
+      __typename
+      ...ratingValueFragment
+    }
+  }
+}
+`;
+
+export async function handleRatings(url, env, ctx) {
+  const kp = url.pathname.match(/^\/v1\/ratings\/kinopoisk\/(\d{1,9})$/);
+  if (kp) return kinopoiskRoute(Number(kp[1]), url, env, ctx);
+  if (url.pathname === "/v1/ratings/anime") return animeRoute(url, env, ctx);
+  return json({ error: "bad_request", hint: HINT }, 400);
+}
+
+// MARK: - Kinopoisk
+
+async function kinopoiskRoute(id, url, env, ctx) {
+  const key = `ratings:kp:${id}`;
+  const stored = await env.DOCUMENTS.get(key, { type: "json" });
+  const fresh = url.searchParams.get("fresh") === "1";
+  if (!fresh && stored && Date.now() - stored.fetchedAt < (stored.body ? KP_TTL : KP_MISS_TTL) * 1000) {
+    return stored.body ? json(stored.body, 200) : json({ error: "not_found" }, 404);
+  }
+  const body = await kinopoiskRatings(id, env);
+  if (body.error) {
+    if (stored?.body) return json({ ...stored.body, stale: true }, 200);
+    return json(body, 502);
+  }
+  const found = body.kinopoisk || body.imdb ? body : null;
+  await keep(env, ctx, key, { fetchedAt: Date.now(), body: found });
+  return found ? json(found, 200) : json({ error: "not_found" }, 404);
+}
+
+/** Both sources, GraphQL first. `{ kinopoisk, imdb, source }` or `{ error }`. */
+export async function kinopoiskRatings(id, env) {
+  const errors = [];
+  let kinopoisk = null;
+  let imdb = null;
+  const sources = [];
+  try {
+    const live = await kinopoiskGraphQL(id);
+    kinopoisk = live.kinopoisk;
+    imdb = live.imdb;
+    if (kinopoisk || imdb) sources.push("graphql");
+  } catch (error) {
+    errors.push(`graphql: ${error?.message || error}`);
+  }
+  if ((!kinopoisk || !imdb) && env.KINOPOISK_API_KEY) {
+    try {
+      const fallback = await kinopoiskUnofficial(id, env.KINOPOISK_API_KEY);
+      if (fallback) {
+        if (!kinopoisk && fallback.kinopoisk) { kinopoisk = fallback.kinopoisk; sources.push("unofficial"); }
+        if (!imdb && fallback.imdb) { imdb = fallback.imdb; if (!sources.includes("unofficial")) sources.push("unofficial"); }
+      }
+    } catch (error) {
+      errors.push(`unofficial: ${error?.message || error}`);
+    }
+  }
+  if (!kinopoisk && !imdb && errors.length) return { error: "upstream", detail: errors.join("; ") };
+  return { kinopoisk_id: id, kinopoisk, imdb, source: sources.join("+") || null };
+}
+
+async function kinopoiskGraphQL(id) {
+  const [base, extended] = await Promise.all([
+    kpOperation("MovieDetailsMobileRatingBase", KP_RATING_BASE, { movieId: id, includePlannedToWatch: false }),
+    kpOperation("MovieDetailsMobileRatingExtended", KP_RATING_EXTENDED, { movieId: id }).catch(() => null),
+  ]);
+  return {
+    kinopoisk: ratingValue(base?.data?.movie?.rating?.kinopoisk),
+    imdb: ratingValue(extended?.data?.movie?.rating?.imdb),
+  };
+}
+
+async function kpOperation(operationName, query, variables) {
+  const response = await fetch(`${KP_GRAPHQL}?operationName=${operationName}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "service-id": "25",
+      "User-Agent": USER_AGENT,
+    },
+    body: JSON.stringify({ operationName, variables, query }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const body = await response.json();
+  if (body?.errors?.length && !body?.data?.movie) throw new Error(body.errors[0]?.message || "graphql error");
+  return body;
+}
+
+/** `{ value, count, isActive }` → `{ value, votes }`; a 0 or missing value is no rating. */
+export function ratingValue(node) {
+  const value = Number(node?.value);
+  if (!node || !Number.isFinite(value) || value <= 0) return null;
+  const votes = Number(node.count);
+  return { value: Math.round(value * 10) / 10, votes: Number.isFinite(votes) && votes > 0 ? votes : null };
+}
+
+async function kinopoiskUnofficial(id, apiKey) {
+  const response = await fetch(`${KP_UNOFFICIAL}/${id}`, {
+    headers: { "X-API-KEY": apiKey, Accept: "application/json" },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const film = await response.json();
+  return {
+    kinopoisk: ratingValue({ value: film.ratingKinopoisk, count: film.ratingKinopoiskVoteCount }),
+    imdb: ratingValue({ value: film.ratingImdb, count: film.ratingImdbVoteCount }),
+  };
+}
+
+// MARK: - Anime
+
+async function animeRoute(url, env, ctx) {
+  const params = url.searchParams;
+  const year = Number(params.get("year")) || null;
+  const title = (params.get("title") || "").trim();
+  const titleRu = (params.get("title_ru") || "").trim();
+  let mal = Number(params.get("mal")) || null;
+  if (!mal) {
+    if (title.length < 2 && titleRu.length < 2) return json({ error: "bad_request", hint: HINT }, 400);
+    mal = await resolvedMAL(env, ctx, { title, titleRu, year });
+    if (!mal) return json({ error: "not_found" }, 404);
+  }
+
+  const key = `ratings:mal:${mal}`;
+  const stored = await env.DOCUMENTS.get(key, { type: "json" });
+  if (stored && Date.now() - stored.fetchedAt < (stored.body ? ANIME_TTL : ANIME_MISS_TTL) * 1000) {
+    return stored.body ? json(stored.body, 200) : json({ error: "not_found", id: mal }, 404);
+  }
+  const body = await animeRatings(mal, env);
+  if (body.error) {
+    if (stored?.body) return json({ ...stored.body, stale: true }, 200);
+    return json(body, 502);
+  }
+  await keep(env, ctx, key, { fetchedAt: Date.now(), body });
+  return json(body, 200);
+}
+
+/** MAL v2 shape. Official API, then Jikan, then Shikimori. */
+export async function animeRatings(mal, env) {
+  const errors = [];
+  if (env.MAL_CLIENT_ID) {
+    try {
+      const official = await getJSON(
+        `${MAL_API}/anime/${mal}?fields=mean,rank,popularity,num_scoring_users,statistics,start_date`,
+        { "X-MAL-CLIENT-ID": env.MAL_CLIENT_ID });
+      if (official) return { ...official, source: "mal" };
+    } catch (error) { errors.push(`mal: ${error?.message || error}`); }
+  }
+  try {
+    const jikan = await getJSON(`${JIKAN}/anime/${mal}`);
+    if (jikan?.data) return fromJikan(jikan.data);
+  } catch (error) { errors.push(`jikan: ${error?.message || error}`); }
+  try {
+    const shiki = await getJSON(`${SHIKIMORI}/animes/${mal}`);
+    if (shiki) return fromShikimori(shiki, mal);
+  } catch (error) { errors.push(`shikimori: ${error?.message || error}`); }
+  return { error: "upstream", detail: errors.join("; ") || "no source answered" };
+}
+
+export function fromJikan(data) {
+  return {
+    id: data.mal_id,
+    title: data.title,
+    mean: positive(data.score),
+    num_scoring_users: positive(data.scored_by),
+    rank: positive(data.rank),
+    popularity: positive(data.popularity),
+    statistics: data.members ? { num_list_users: data.members } : null,
+    start_date: data.aired?.from ? String(data.aired.from).slice(0, 10) : null,
+    source: "jikan",
+  };
+}
+
+export function fromShikimori(anime, mal) {
+  return {
+    id: anime.myanimelist_id || anime.id || mal,
+    title: anime.name,
+    // Shikimori's API `score` is MAL's, refreshed by Shikimori; it has no MAL vote count.
+    mean: positive(Number(anime.score)),
+    num_scoring_users: null,
+    rank: null,
+    popularity: null,
+    statistics: null,
+    start_date: anime.aired_on || null,
+    source: "shikimori",
+  };
+}
+
+async function resolvedMAL(env, ctx, { title, titleRu, year }) {
+  const key = `ids:mal:${normalize(title || titleRu)}:${normalize(titleRu)}:${year || ""}`;
+  const stored = await env.DOCUMENTS.get(key, { type: "json" });
+  if (stored && Date.now() - stored.fetchedAt < (stored.mal ? ID_TTL : ID_MISS_TTL) * 1000) return stored.mal;
+  let mal = null;
+  let failed = false;
+  if (title) {
+    try { mal = pickAnime(await aniListSearch(title), { title, year }); } catch { failed = true; }
+  }
+  if (!mal && titleRu) {
+    try { mal = pickAnime(await shikimoriSearch(titleRu), { title: titleRu, year }); } catch { failed = true; }
+  }
+  // A network failure is not a miss: do not remember it for a week.
+  if (mal || !failed) await keep(env, ctx, key, { fetchedAt: Date.now(), mal });
+  return mal;
+}
+
+async function aniListSearch(query) {
+  const response = await fetch(ANILIST, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json", "User-Agent": USER_AGENT },
+    body: JSON.stringify({
+      query: `query($q:String){Page(perPage:10){media(search:$q,type:ANIME){idMal seasonYear startDate{year} title{romaji english native} synonyms}}}`,
+      variables: { q: query.slice(0, 80) },
+    }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const body = await response.json();
+  return (body?.data?.Page?.media || []).map((m) => ({
+    mal: m.idMal,
+    year: m.seasonYear || m.startDate?.year || null,
+    titles: [m.title?.romaji, m.title?.english, m.title?.native, ...(m.synonyms || [])],
+  }));
+}
+
+async function shikimoriSearch(query) {
+  const rows = await getJSON(`${SHIKIMORI}/animes?limit=10&search=${encodeURIComponent(query.slice(0, 80))}`);
+  return (rows || []).map((a) => ({
+    mal: a.id,
+    year: a.aired_on ? Number(String(a.aired_on).slice(0, 4)) : null,
+    titles: [a.name, a.russian],
+  }));
+}
+
+/** The hit with the same year, then the exact title. Nothing that matches neither. */
+export function pickAnime(rows, { title, year }) {
+  const needle = normalize(title);
+  let best = null;
+  for (const row of rows) {
+    if (!row.mal) continue;
+    const names = row.titles.filter(Boolean).map(normalize);
+    let score = 0;
+    if (year && row.year === year) score += 100;
+    if (names.includes(needle)) score += 50;
+    else if (names.some((n) => n && (n.includes(needle) || needle.includes(n)))) score += 10;
+    // A same-year hit must still share some of the title; an exact title alone is enough.
+    if (score < 50 || score === 100) continue;
+    if (!best || score > best.score) best = { score, mal: row.mal };
+  }
+  return best?.mal || null;
+}
+
+function normalize(raw) {
+  return String(raw || "").normalize("NFKD").replace(/[̀-ͯ]/g, "")
+    .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+// MARK: - Plumbing
+
+async function getJSON(url, headers = {}) {
+  const response = await fetch(url, {
+    headers: { Accept: "application/json", "User-Agent": USER_AGENT, ...headers },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}
+
+function positive(value) {
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? number : null;
+}
+
+async function keep(env, ctx, key, value) {
+  const write = env.DOCUMENTS.put(key, JSON.stringify(value));
+  if (ctx?.waitUntil) ctx.waitUntil(write); else await write;
+}
+
+function json(body, status) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "Content-Type": "application/json",
+      "Access-Control-Allow-Origin": "*",
+      "Cache-Control": status === 200 ? "public, max-age=1800" : "no-store",
+    },
+  });
+}
