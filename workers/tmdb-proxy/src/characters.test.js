@@ -116,6 +116,6 @@ test("characters: Jikan down, Shikimori alone with each character's seyu", async
   assert.equal(answer.source, "shikimori");
   assert.deepEqual(answer.characters.map((c) => c.name_ru), ["Эдвард Элрик", "Рой Мустанг"]);
   assert.deepEqual(answer.characters[0].voices[0], { name: "Romi Park", name_ru: "Роми Пак",
-    image: "https://shikimori.io/system/people/original/2.jpg", lang: "ja", mal: 2 });
+    image: "https://shikimori.io/system/people/original/2.jpg", mal: 2 });
   assert.deepEqual(answer.characters[1].voices, []);
 });
