@@ -77,6 +77,16 @@ public final class KinopoiskLiveRatingsSource: MetadataSource, Sendable {
       meta.relayedIMDbRating = imdb.value
       meta.relayedIMDbVotes = votes
     }
+    // Kinopoisk's critics, as its page shows them: the world's average out of 10, Russia's
+    // favourable share in percent (measured on 326 and 301, 2026-11-29).
+    let page = dto.kinopoiskId.flatMap { URL(string: "https://www.kinopoisk.ru/film/\($0)/press/") }
+    if let world = dto.critics?.world, world.value > 0 {
+      meta.externalRatings.append(ExternalRating(kind: .kinopoiskCritics, value: world.value, votes: world.votes, url: page))
+    }
+    if let russia = dto.critics?.russia, russia.value > 0 {
+      meta.externalRatings.append(ExternalRating(kind: .kinopoiskCriticsRussia, value: russia.value, votes: russia.votes,
+                                                 url: page))
+    }
   }
 }
 
@@ -85,7 +95,18 @@ struct KinopoiskLiveRatingsDTO: Decodable, Sendable {
     let value: Double
     let votes: Int?
   }
+  struct Critics: Decodable, Sendable {
+    let world: Value?
+    let russia: Value?
+  }
   let kinopoisk: Value?
   let imdb: Value?
+  let critics: Critics?
   let source: String?
+  let kinopoiskId: Int?
+
+  enum CodingKeys: String, CodingKey {
+    case kinopoisk, imdb, critics, source
+    case kinopoiskId = "kinopoisk_id"
+  }
 }

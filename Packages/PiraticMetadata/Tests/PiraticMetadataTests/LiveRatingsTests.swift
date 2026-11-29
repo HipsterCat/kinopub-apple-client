@@ -15,6 +15,21 @@ final class LiveRatingsTests: XCTestCase {
     XCTAssertEqual(meta.relayedIMDbVotes, 1200)
   }
 
+  /// Kinopoisk's critics as 301 answered (2026-11-29): world 7.9 of 10 from 209, Russia 60 % of 5.
+  func testKinopoiskLiveCritics() throws {
+    let json = #"{"kinopoisk_id":301,"kinopoisk":{"value":8.5,"votes":820370},"imdb":null,"critics":{"world":{"value":7.9,"votes":209},"russia":{"value":60,"votes":5}}}"#
+    let dto = try JSONDecoder().decode(KinopoiskLiveRatingsDTO.self, from: Data(json.utf8))
+    var meta = TitleMetadata()
+    KinopoiskLiveRatingsSource.apply(dto, to: &meta)
+    let world = try XCTUnwrap(meta.externalRatings.first { $0.kind == .kinopoiskCritics })
+    XCTAssertEqual(world.score10, 7.9)
+    XCTAssertEqual(world.votes, 209)
+    XCTAssertEqual(world.url?.absoluteString, "https://www.kinopoisk.ru/film/301/press/")
+    let russia = try XCTUnwrap(meta.externalRatings.first { $0.kind == .kinopoiskCriticsRussia })
+    XCTAssertEqual(russia.score10, 6)
+    XCTAssertEqual(russia.votes, 5)
+  }
+
   func testKinopoiskLiveWithoutIMDb() throws {
     let json = #"{"kinopoisk":{"value":7.2,"votes":null},"imdb":null}"#
     let dto = try JSONDecoder().decode(KinopoiskLiveRatingsDTO.self, from: Data(json.utf8))

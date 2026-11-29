@@ -552,7 +552,8 @@ extension MediaScoreLogo.Source {
   var isCriticsScore: Bool {
     switch self {
     case .rottenTomatoesCertified, .rottenTomatoesFresh, .rottenTomatoesRotten,
-         .metacritic, .metacriticFavorable, .metacriticUnfavorable:
+         .metacritic, .metacriticFavorable, .metacriticUnfavorable,
+         .kinopoiskCritics, .kinopoiskCriticsRussia:
       return true
     default:
       return false
@@ -565,7 +566,8 @@ extension MediaScoreLogo.Source {
     switch self {
     case .tmdb, .kinopub, .trakt,
          .rottenTomatoesCertified, .rottenTomatoesFresh, .rottenTomatoesRotten,
-         .rottenTomatoesAudienceVerified, .rottenTomatoesAudienceUpright, .rottenTomatoesAudienceSpilled:
+         .rottenTomatoesAudienceVerified, .rottenTomatoesAudienceUpright, .rottenTomatoesAudienceSpilled,
+         .kinopoiskCriticsRussia:
       return "\(Int((score * 10).rounded()))%"
     case .metacritic, .metacriticFavorable, .metacriticUnfavorable:
       // Metacritic's own 0…100, no percent sign.
@@ -573,7 +575,7 @@ extension MediaScoreLogo.Source {
     case .letterboxd, .myShows:
       // Letterboxd's and MyShows' five stars.
       return String(format: "%.1f", score / 2)
-    case .imdb, .kinopoisk, .myAnimeList, .douban:
+    case .imdb, .kinopoisk, .myAnimeList, .douban, .kinopoiskCritics:
       return String(format: "%.1f", score)
     }
   }

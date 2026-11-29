@@ -36,11 +36,14 @@ public struct MediaScoreLogo: View {
     case douban
     /// MyShows.me, series only.
     case myShows
+    /// Kinopoisk's world critics (average out of 10) and Russian critics (percent).
+    case kinopoiskCritics
+    case kinopoiskCriticsRussia
 
     /// Sasha's full-colour marks for the sources that have no small set.
     fileprivate var extraAssetName: String? {
       switch self {
-      case .imdb, .kinopoisk, .tmdb, .kinopub: return nil
+      case .imdb, .kinopoisk, .tmdb, .kinopub, .kinopoiskCritics, .kinopoiskCriticsRussia: return nil
       case .trakt: return "trakt"
       case .rottenTomatoesCertified: return "rotten_tomatoes_critics_certified_fresh"
       case .rottenTomatoesAudienceVerified: return "rotten_tomatoes_audience_verified_hot"
@@ -62,7 +65,7 @@ public struct MediaScoreLogo: View {
       if let extraAssetName { return extraAssetName }
       switch self {
       case .imdb: return "imdb_big_color"
-      case .kinopoisk: return "kinopoisk_big_colorful"
+      case .kinopoisk, .kinopoiskCritics, .kinopoiskCriticsRussia: return "kinopoisk_big_colorful"
       case .tmdb: return "tmdb_big_color"
       default: return "kinopub_big_color"
       }
@@ -74,7 +77,7 @@ public struct MediaScoreLogo: View {
     fileprivate var compactAssetName: String {
       switch self {
       case .imdb: return "imdb_small"
-      case .kinopoisk: return "kinopoisk_small"
+      case .kinopoisk, .kinopoiskCritics, .kinopoiskCriticsRussia: return "kinopoisk_small"
       case .tmdb: return "tmdb_small"
       case .kinopub: return "kinopub_small"
       default: return colorAssetName
@@ -89,7 +92,7 @@ public struct MediaScoreLogo: View {
     fileprivate var lineAssetName: String {
       switch self {
       case .imdb: return "imdb_small_color"
-      case .kinopoisk: return "kp_small_colorful"
+      case .kinopoisk, .kinopoiskCritics, .kinopoiskCriticsRussia: return "kp_small_colorful"
       case .tmdb: return "tmdb_small_color"
       case .kinopub: return "kinopub_small"
       case .rottenTomatoesCertified, .rottenTomatoesFresh, .rottenTomatoesRotten:
