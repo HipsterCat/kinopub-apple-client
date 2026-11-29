@@ -1343,7 +1343,7 @@ class MediaItemModel: ObservableObject {
         person: person
       )
     do {
-      let items = try await itemsService.fetchItems(filter: filter, page: nil).items
+      let items = try await itemsService.fetchItems(filter: filter, page: nil, perPage: Self.shelfFetchSize).items
         .filter { $0.filmIdentity != mediaItem.filmIdentity }
       Logger.app.info(
         "credit shelf id=\(self.mediaItemId) \(person.role.rawValue)=\(person.name) items=\(items.count)"
@@ -1474,7 +1474,7 @@ class MediaItemModel: ObservableObject {
 
   private func fetchGenreShelf(_ filter: LibraryFilter) async -> [MediaItem] {
     do {
-      let items = try await itemsService.fetchItems(filter: filter, page: nil).items
+      let items = try await itemsService.fetchItems(filter: filter, page: nil, perPage: Self.shelfFetchSize).items
         .filter { $0.filmIdentity != mediaItem.filmIdentity }
         .collapsingFilmVariants(preferring3D: mediaItem.is3D)
       Logger.app.info(
@@ -1488,7 +1488,13 @@ class MediaItemModel: ObservableObject {
   }
 
   private static let genreQueryLimit = 4
-  private static let peopleShelfLimit = 15
+  /// One screen of posters, as a Home rail asks for (8 on tvOS, 12 on iOS and macOS);
+  /// a tvOS «Похожие» group holds the same (`MediaItemTVSections.similarLimit`).
+  private static var peopleShelfLimit: Int { HomeCatalog.shelfPageSize }
+  /// What a shelf asks `/v1/items` for: the shelf plus room for what the page drops (this
+  /// title, its 3D copy, titles the cast group already showed). Without it the server
+  /// sends its default 50 (~7 KB a person).
+  private static var shelfFetchSize: Int { peopleShelfLimit + 4 }
   private static let collectionShelfLimit = 3
 
   func toggleWatched() {

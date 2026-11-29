@@ -74,6 +74,33 @@ final class AppChangelogTests: XCTestCase {
     XCTAssertNil(after.pendingWhatsNew(currentVersion: "1.1", languageCode: "ru", defaults: defaults))
   }
 
+  /// The old seen list held whole bullet texts. It is read once, kept as digests, and
+  /// dropped, so nothing already shown comes back and the text stops taking space.
+  func testLegacyTextSeenListMigratesToDigests() throws {
+    let defaults = try makeDefaults()
+    defaults.set("1.1", forKey: AppChangelog.lastSeenVersionKey)
+    defaults.set(["Старое", "Old"], forKey: AppChangelog.legacySeenBulletsKey)
+    let catalog = try AppChangelog.decode(Self.sampleJSON)
+    XCTAssertEqual(catalog.pendingWhatsNew(currentVersion: "1.1", languageCode: "ru", defaults: defaults)?.bullets,
+                   ["Новое в 1.1"])
+    XCTAssertNil(defaults.object(forKey: AppChangelog.legacySeenBulletsKey))
+    XCTAssertEqual(AppChangelog.unpack(try XCTUnwrap(defaults.data(forKey: AppChangelog.seenBulletsKey))),
+                   Set(["Старое", "Old"].map(AppChangelog.bulletDigest)))
+    XCTAssertEqual(defaults.data(forKey: AppChangelog.seenBulletsKey)?.count, 16)
+  }
+
+  /// The hex digest list from the first fix (one day on main) converts without loss.
+  func testHexDigestListMigratesToPackedHashes() throws {
+    let defaults = try makeDefaults()
+    defaults.set("1.1", forKey: AppChangelog.lastSeenVersionKey)
+    let hex = ["Старое", "Old"].map { String(AppChangelog.bulletDigest($0), radix: 16) }
+    defaults.set(hex, forKey: AppChangelog.legacySeenDigestsKey)
+    let catalog = try AppChangelog.decode(Self.sampleJSON)
+    XCTAssertEqual(catalog.pendingWhatsNew(currentVersion: "1.1", languageCode: "en", defaults: defaults)?.bullets,
+                   ["New in 1.1"])
+    XCTAssertNil(defaults.object(forKey: AppChangelog.legacySeenDigestsKey))
+  }
+
   func testNewestFirstOrdersByVersion() throws {
     let catalog = try AppChangelog.decode(Self.sampleJSON)
     XCTAssertEqual(catalog.newestFirst.map(\.version), ["1.1", "1.0"])

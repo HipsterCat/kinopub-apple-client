@@ -13,12 +13,18 @@ import KinoPubBackend
 import PiraticUI
 import Synchronization
 
-/// Persists which bookmark folders contain which titles. Thread-safe, UserDefaults-backed.
+/// Which bookmark folders contain which titles, for this launch. Thread-safe.
+///
+/// Membership lives in memory only: every catalogue payload carries it again, so a copy
+/// on disk was a growing per-title cache (192 titles, mostly empty, after one evening)
+/// written to UserDefaults on each title opened. Only `addedAt` is persisted — kino.pub
+/// keeps no such date (Sasha, 2026-11-29).
 final class BookmarkMembershipStore: Sendable {
 
   static let shared = BookmarkMembershipStore()
 
-  private let defaultsKey = "com.soda.kinopub.bookmarkMembership"
+  /// Where membership used to be persisted. Removed on launch.
+  private let legacyMapKey = "com.soda.kinopub.bookmarkMembership"
   private let addedKey = "com.soda.kinopub.bookmarkAddedAt"
 
   private struct State {
@@ -34,7 +40,8 @@ final class BookmarkMembershipStore: Sendable {
 
   init(defaults suite: DefaultsSuite = .standard) {
     self.suite = suite
-    state = Mutex(Self.load(from: suite.defaults, mapKey: defaultsKey, addedKey: addedKey))
+    state = Mutex(Self.load(from: suite.defaults, addedKey: addedKey))
+    suite.defaults.removeObject(forKey: legacyMapKey)
   }
 
   /// Resolved membership: local overlay wins; otherwise the server hint from the card/item.
@@ -55,7 +62,6 @@ final class BookmarkMembershipStore: Sendable {
   func replace(itemID: Int, folderIDs: Set<Int>) {
     state.withLock { state in
       state.map[itemID] = folderIDs
-      persist(state)
     }
   }
 
@@ -65,7 +71,6 @@ final class BookmarkMembershipStore: Sendable {
     state.withLock { state in
       guard state.map[itemID] == nil else { return }
       state.map[itemID] = folderIDs
-      persist(state)
     }
   }
 
@@ -87,7 +92,7 @@ final class BookmarkMembershipStore: Sendable {
         state.addedAt[itemID] = Date()
       }
       state.map[itemID] = set
-      persist(state)
+      persistAddedDates(state)
       return set
     }
   }
@@ -106,7 +111,7 @@ final class BookmarkMembershipStore: Sendable {
       } else if folders.isEmpty {
         state.addedAt[itemID] = nil
       }
-      persist(state)
+      persistAddedDates(state)
     }
   }
 
@@ -114,20 +119,15 @@ final class BookmarkMembershipStore: Sendable {
     state.withLock { state in
       state = State()
       let defaults = suite.defaults
-      defaults.removeObject(forKey: defaultsKey)
+      defaults.removeObject(forKey: legacyMapKey)
       defaults.removeObject(forKey: addedKey)
     }
   }
 
   // MARK: - Persistence
 
-  private static func load(from defaults: UserDefaults, mapKey: String, addedKey: String) -> State {
+  private static func load(from defaults: UserDefaults, addedKey: String) -> State {
     var state = State()
-    guard let raw = defaults.dictionary(forKey: mapKey) as? [String: [Int]] else { return state }
-    for (key, value) in raw {
-      guard let id = Int(key) else { continue }
-      state.map[id] = Set(value)
-    }
     if let rawAdded = defaults.dictionary(forKey: addedKey) as? [String: Double] {
       for (key, value) in rawAdded {
         guard let id = Int(key) else { continue }
@@ -138,16 +138,9 @@ final class BookmarkMembershipStore: Sendable {
   }
 
   /// Holding `state`, so the disk sees writes in the order memory did.
-  private func persist(_ state: State) {
-    let defaults = suite.defaults
-    var raw: [String: [Int]] = [:]
-    raw.reserveCapacity(state.map.count)
-    for (id, folders) in state.map {
-      raw["\(id)"] = folders.sorted()
-    }
-    defaults.set(raw, forKey: defaultsKey)
-    defaults.set(Dictionary(uniqueKeysWithValues: state.addedAt.map { ("\($0.key)", $0.value.timeIntervalSince1970) }),
-                 forKey: addedKey)
+  private func persistAddedDates(_ state: State) {
+    suite.defaults.set(Dictionary(uniqueKeysWithValues: state.addedAt.map { ("\($0.key)", $0.value.timeIntervalSince1970) }),
+                          forKey: addedKey)
   }
 }
 

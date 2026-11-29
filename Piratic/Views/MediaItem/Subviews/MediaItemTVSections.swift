@@ -493,7 +493,8 @@ enum MediaItemTVSections {
 
   /// How many covers a group holds (Sasha, 2026-10-11): the row is for finding the next watch, not
   /// for walking a filmography — the three groups have to be within a few presses of each other.
-  static let similarLimit = 10
+  /// One Home rail's worth, 8 (Sasha, 2026-11-29).
+  static var similarLimit: Int { HomeCatalog.shelfPageSize }
 
   /// "Фантастика, боевики, приключения" — the genres the shelf is alike by, in a sentence.
   /// Similar's own are the title's; the genre floor says which of them it asked for.

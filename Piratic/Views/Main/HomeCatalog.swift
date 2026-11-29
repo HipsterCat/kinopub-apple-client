@@ -24,7 +24,7 @@ class HomeCatalog: ObservableObject {
 
   private let bannerLog = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Piratic", category: "HomeBanner")
 
-  static var shelfPageSize: Int {
+  nonisolated static var shelfPageSize: Int {
 #if os(tvOS)
     8
 #else

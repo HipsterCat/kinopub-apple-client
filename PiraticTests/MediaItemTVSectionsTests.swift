@@ -146,10 +146,10 @@ final class MediaItemTVSectionsTests: XCTestCase {
     func ids(_ group: String) -> [Int] {
       similar.groups.first { $0.id == group }!.items.compactMap { $0.card?.id }.map { $0 - 7_000 }
     }
-    XCTAssertEqual(ids("cast"), Array(0..<10))
-    XCTAssertEqual(ids("director"), Array(10..<20), "5…9 are the actors', so the director's ten start at 10")
-    XCTAssertEqual(ids("genres"), Array(20..<30))
-    XCTAssertEqual(MediaItemTVSections.similarLimit, 10)
+    XCTAssertEqual(ids("cast"), Array(0..<8))
+    XCTAssertEqual(ids("director"), Array(8..<16), "5…7 are the actors', so the director's eight start at 8")
+    XCTAssertEqual(ids("genres"), Array(16..<24))
+    XCTAssertEqual(MediaItemTVSections.similarLimit, 8)
   }
 
   /// A group is absent once its shelf has come back empty, and the row with it when none is left.

@@ -12,6 +12,27 @@ import PiraticMetadata
 import PiraticLogging
 import OSLog
 
+#if os(macOS)
+/// Drops window autosave keys named after a SwiftUI type (`NSWindow Frame
+/// SwiftUI.WindowGroup<…>`, `NSSplitView Subview Frames SwiftUI.WindowGroup<…>`). They
+/// came from the library `WindowGroup` before it had an id: the type name embeds a code
+/// address, so every build left a new pair behind (1,871 keys, 4.5 MB of key names on
+/// Sasha's Mac, past the 4 MB CFPreferences limit). Keys under a scene id are kept.
+/// Runs each launch: after the first it walks a domain of a few dozen keys.
+enum WindowAutosaveHygiene {
+  static let typeNamedPrefixes = ["NSWindow Frame SwiftUI.", "NSSplitView Subview Frames SwiftUI."]
+
+  static func removeTypeNamedKeys(defaults: UserDefaults = .standard,
+                                  domain: String? = Bundle.main.bundleIdentifier) {
+    guard let domain, let stored = defaults.persistentDomain(forName: domain) else { return }
+    let stale = stored.keys.filter { key in typeNamedPrefixes.contains { key.hasPrefix($0) } }
+    guard !stale.isEmpty else { return }
+    stale.forEach(defaults.removeObject(forKey:))
+    Logger.app.info("Removed \(stale.count) type-named window autosave keys")
+  }
+}
+#endif
+
 enum WindowSize {
   static let macos = CGSize(width: 960, height: 580)
 
@@ -22,6 +43,8 @@ enum WindowSize {
 
 @main
 struct PiraticApp: App {
+
+  static let libraryWindowID = "library"
   
   /// Shared on iOS / tvOS (one scene). On macOS each library window owns its own
   /// `NavigationState` via `MacLibraryNavigationHost` so Finder-style tabs stay
@@ -69,6 +92,7 @@ struct PiraticApp: App {
     HLSAudioLabeler.removeLegacyTemporaryFiles()
 #if os(macOS)
     MainActor.assumeIsolated { SidebarCollapseLock.install() }
+    WindowAutosaveHygiene.removeTypeNamedKeys()
 #endif
 #if os(tvOS)
     // Rejected moves only — not the per-move hierarchy sweep.
@@ -81,7 +105,11 @@ struct PiraticApp: App {
   }
 
   var body: some Scene {
-    WindowGroup {
+    // A stable id, not the default: without one AppKit names the window's frame and
+    // split-view autosave keys after the scene's full SwiftUI type, which carries a code
+    // address that changes with every build. Each build added two ~2 KB keys until the
+    // preferences file passed 4 MB (`WindowAutosaveHygiene`, Sasha 2026-11-29).
+    WindowGroup(id: Self.libraryWindowID) {
 #if os(macOS)
       // One NavigationState per library window / tab so Finder-style tabs stay independent.
       MacLibraryNavigationHost { navigation in
