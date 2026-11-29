@@ -301,14 +301,19 @@ struct IntegrationDetailView: View {
         .foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)
       HStack(spacing: 6) {
-        if keyModel.validationState == .checking {
-          ProgressView()
-            .controlSize(.small)
-          Text("Checking…")
-        } else {
-          Text(verbatim: statusLine)
+        // Secondary only on the status text: set on the whole row it also greyed the
+        // «Learn More…» link, which keeps the system link/tint colour.
+        Group {
+          if keyModel.validationState == .checking {
+            ProgressView()
+              .controlSize(.small)
+            Text("Checking…")
+          } else {
+            Text(verbatim: statusLine)
+          }
+          Text(verbatim: "·")
         }
-        Text(verbatim: "·")
+        .foregroundStyle(.secondary)
         Button("Learn More…") { openURL(integration.website) }
 #if os(macOS)
           .buttonStyle(.link)
@@ -318,7 +323,6 @@ struct IntegrationDetailView: View {
           .help(integration.website.absoluteString)
       }
       .font(.callout)
-      .foregroundStyle(.secondary)
     }
     .multilineTextAlignment(.center)
     .frame(maxWidth: .infinity)
