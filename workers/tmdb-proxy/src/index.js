@@ -11,6 +11,7 @@ import { ensureSchema, scheduledRun } from "./kinopoisk.js";
 import { handleRatings } from "./ratings.js";
 import { handlePoiskkino } from "./poiskkino.js";
 import { handleWatch, handleWatchProviders } from "./watch.js";
+import { handleWatchLogo, isWatchLogoPath } from "./watchlogos.js";
 import { handleTvoeProbe } from "./tvoeprobe.js";
 import { handleSeasons } from "./seasons.js";
 import { handleSkipDBContribute } from "./skipdb.js";
@@ -82,6 +83,10 @@ export default {
 
     if (url.pathname === "/v1/tvoe/probe") {
       return handleTvoeProbe(url, env, ctx);
+    }
+
+    if (isWatchLogoPath(url.pathname)) {
+      return handleWatchLogo(url);
     }
 
     if (url.pathname === "/v1/watch/providers") {

@@ -964,10 +964,7 @@ final class TVPageTrackContent: TVPageCardContent {
     artTile.clipsToBounds = true
     // `secondarySystemFill` is iOS-only; tvOS has no semantic fill token, so a light
     // plate that follows the appearance (as on `TVPageMastheadCell`).
-    artTile.backgroundColor = UIColor { traits in
-      traits.userInterfaceStyle == .dark
-        ? UIColor.white.withAlphaComponent(0.14) : UIColor.black.withAlphaComponent(0.08)
-    }
+    artTile.backgroundColor = Self.artPlate
     artInitial.textAlignment = .center
     artInitial.font = TVPageFonts.font(.title3, weight: .semibold)
     artView.contentMode = .scaleAspectFit
@@ -1000,6 +997,7 @@ final class TVPageTrackContent: TVPageCardContent {
     artURL = url
     artView.image = nil
     artInitial.isHidden = false
+    artTile.backgroundColor = Self.artPlate
     guard let url else { return }
     let size = CGSize(width: Self.artSide, height: Self.artSide)
     if let hit = TVUIKitRemoteImage.cached(url: url, size: size) {
@@ -1014,9 +1012,53 @@ final class TVPageTrackContent: TVPageCardContent {
   }
 
   /// A logo with a transparent ground must not show the initial through it (Wink's «W»).
+  /// A white logo on a transparent ground (Wink) vanishes on the light focused card, so it
+  /// gets a dark tile; every other logo keeps the plate that follows the appearance.
   private func showArtwork(_ image: UIImage) {
     artView.image = image
     artInitial.isHidden = true
+    artTile.backgroundColor = Self.isLightOnClear(image) ? Self.darkPlate : Self.artPlate
+  }
+
+  /// `secondarySystemFill` is iOS-only; tvOS has no semantic fill token, so a light
+  /// plate that follows the appearance (as on `TVPageMastheadCell`).
+  private static let artPlate = UIColor { traits in
+    traits.userInterfaceStyle == .dark
+      ? UIColor.white.withAlphaComponent(0.14) : UIColor.black.withAlphaComponent(0.08)
+  }
+  private static let darkPlate = UIColor(white: 0.12, alpha: 1)
+
+  /// True when the image has see-through pixels and its visible pixels are mostly light.
+  static func isLightOnClear(_ image: UIImage) -> Bool {
+    guard let cg = image.cgImage else { return false }
+    let side = 16
+    var pixels = [UInt8](repeating: 0, count: side * side * 4)
+    let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+      guard let context = CGContext(
+        data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8,
+        bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+      ) else { return false }
+      context.draw(cg, in: CGRect(x: 0, y: 0, width: side, height: side))
+      return true
+    }
+    guard drawn else { return false }
+    var clear = 0
+    var weight = 0.0
+    var light = 0.0
+    for i in stride(from: 0, to: pixels.count, by: 4) {
+      let alpha = Double(pixels[i + 3]) / 255
+      if alpha < 0.9 { clear += 1 }
+      guard alpha > 0.1 else { continue }
+      // Premultiplied: divide the alpha back out before weighing the luminance.
+      let r = Double(pixels[i]) / 255 / alpha
+      let g = Double(pixels[i + 1]) / 255 / alpha
+      let b = Double(pixels[i + 2]) / 255 / alpha
+      weight += alpha
+      light += alpha * (0.2126 * r + 0.7152 * g + 0.0722 * b)
+    }
+    guard clear > side * side / 8, weight > 0 else { return false }
+    return light / weight > 0.8
   }
 
   /// The logo is as tall as the card's text: two lines of name and the line under it.
