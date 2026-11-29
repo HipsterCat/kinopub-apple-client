@@ -103,6 +103,11 @@ export default {
       return handleSkipDBContribute(request, env, ctx);
     }
 
+    // Playback with Sasha's paid account: his devices only, GET play / POST progress (Bearer ADMIN_TOKEN), else 404.
+    if (/^\/v1\/soap4me\/\d+\/(play|progress)\//.test(url.pathname)) {
+      return handleSoap4mePlay(request, url, env);
+    }
+
     if (request.method !== "GET" && request.method !== "HEAD") {
       return json({ error: "method_not_allowed" }, 405);
     }
@@ -159,10 +164,6 @@ export default {
     }
 
     // soap4.me (src/soap4me.js): its catalogue in D1 by id, scores and reviews live on open.
-    // Playback with Sasha's paid account: his devices only (Bearer ADMIN_TOKEN), else 404.
-    if (/^\/v1\/soap4me\/\d+\/play\//.test(url.pathname)) {
-      return handleSoap4mePlay(request, url, env);
-    }
     if (url.pathname === "/v1/soap4me" || url.pathname.startsWith("/v1/soap4me/")) {
       return handleSoap4me(url, env, ctx);
     }

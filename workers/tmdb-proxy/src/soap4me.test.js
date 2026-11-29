@@ -176,3 +176,28 @@ test("play: owner only; best file, md5(token+eid+sid+hash), stream and subtitles
   assert.equal(posted.hash, await md5("tok1509831h4"));
   assert.ok(!JSON.stringify(body).includes("h4"));
 });
+
+test("progress: owner only; savets with whole seconds, then watched", async () => {
+  const e = env();
+  e.SOAP4ME_LOGIN = "u"; e.SOAP4ME_PASSWORD = "p"; e.ADMIN_TOKEN = "admin";
+  const posts = [];
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    if (u.endsWith("/auth/check/")) return new Response(JSON.stringify({ token: "anon" }), { headers: { "Set-Cookie": "PHPSESSID=s1" } });
+    if (u.endsWith("/auth/")) return Response.json({ ok: 1, token: "tok" });
+    posts.push([u.replace(/^https:\/\/[^/]+\/v2\//, ""), init.body ? Object.fromEntries(new URLSearchParams(init.body)) : null]);
+    return Response.json({ ok: 1 });
+  };
+  const path = "https://w/v1/soap4me/1/progress/1/2";
+  const post = (headers) => new Request(path, { method: "POST", headers, body: JSON.stringify({ eid: 150983, time: 612.7, watched: true }) });
+  assert.equal((await handleSoap4mePlay(post({}), new URL(path), e)).status, 404);
+  const body = await (await handleSoap4mePlay(post({ Authorization: "Bearer admin" }), new URL(path), e)).json();
+  assert.deepEqual(body, { ok: true, eid: 150983, time: 612, watched: true });
+  assert.deepEqual(posts, [["play/episode/150983/savets/", { eid: "150983", time: "612" }], ["episodes/watch/1/1/2/", null]]);
+});
+
+test("episodes list carries files without hashes when signed in", () => {
+  const out = compactEpisodes({ episodes: [{ season: "1", episode: "1", files: [{ eid: "5", hash: "secret", quality: "2", translate: "4" }] }] });
+  assert.deepEqual(out[0].files, [{ eid: 5, quality: 2, qualityName: "HD", translate: 4, translateKind: "voice" }]);
+  assert.ok(!JSON.stringify(out).includes("secret"));
+});

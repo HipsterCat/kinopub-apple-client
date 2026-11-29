@@ -30,7 +30,7 @@
 
 import { keysOfKinopub, linkTitles } from "./titles.js";
 import { authorized } from "./admin.js";
-import { compactComments, soapAuthed, soapPlay } from "./soap4meauth.js";
+import { compactComments, compactFiles, soapAuthed, soapPlay, soapProgress } from "./soap4meauth.js";
 
 export const SOAP_API = "https://api.soap4uand.me/v2";
 const USER_AGENT = "ATV: soap4atv 1.0";
@@ -94,10 +94,28 @@ export function resetSoapSchemaForTests() { schemaReady = null; }
 
 /**
  * GET /v1/soap4me/{sid}/play/{s}/{e}[?eid=]  the episode's files (quality, audio kind) and the
- * stream of `eid` or the best one. Bearer ADMIN_TOKEN only (404 otherwise); never cached.
+ * stream of `eid` or the best one. POST /v1/soap4me/{sid}/progress/{s}/{e} {eid, time, watched?}
+ * saves where the account stopped (and marks the episode watched). Bearer ADMIN_TOKEN only
+ * (404 otherwise); never cached.
  */
 export async function handleSoap4mePlay(request, url, env) {
   if (!authorized(request, env)) return json({ error: "not_found" }, 404, "no-store");
+  const progress = url.pathname.match(/^\/v1\/soap4me\/(\d{1,7})\/progress\/(\d{1,3})\/(\d{1,4})\/?$/);
+  if (progress) {
+    if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, "no-store");
+    if (!env.SOAP4ME_LOGIN) return json({ error: "no_account" }, 503, "no-store");
+    const [, sid, season, episode] = progress.map(Number);
+    let body = {};
+    try { body = await request.json(); } catch { /* empty */ }
+    const eid = Number(body.eid) || null;
+    const time = Number(body.time);
+    if (!eid || !Number.isFinite(time) || time < 0) return json({ error: "bad_request", hint: "{eid, time, watched?}" }, 400, "no-store");
+    try {
+      return json(await soapProgress(env, { sid, season, episode, eid, time, watched: body.watched === true }), 200, "no-store");
+    } catch (error) {
+      return json({ error: "upstream_failed", message: error?.message || String(error) }, 502, "no-store");
+    }
+  }
   const m = url.pathname.match(/^\/v1\/soap4me\/(\d{1,7})\/play\/(\d{1,3})\/(\d{1,4})\/?$/);
   if (!m) return json({ error: "bad_request" }, 400, "no-store");
   if (!env.SOAP4ME_LOGIN) return json({ error: "no_account" }, 503, "no-store");
@@ -391,6 +409,8 @@ export function compactEpisodes(raw) {
       votes: int(e.votes),
       still: text(e.screenshots?.big) || text(e.screenshots?.small),
       comments: int(e.comments),
+      // Signed in: which audio × quality files it has (no hashes; the play route hashes).
+      ...(Array.isArray(e.files) && e.files.length ? { files: compactFiles(e.files) } : {}),
     });
   }
   return [...seen.values()].sort((a, b) => a.season - b.season || a.episode - b.episode);

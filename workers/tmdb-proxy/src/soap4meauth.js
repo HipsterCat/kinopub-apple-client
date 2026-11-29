@@ -4,8 +4,8 @@
  * (a-ignatov-parc/tvos-soap4.me) takes an anonymous token from /auth/check/, posts the login
  * with it in X-Api-Token, then uses the token the answer carries; its XHR also keeps cookies.
  *
- * Playback (`soapPlay`) is answered only to the owner's devices: GET /v1/soap4me/{sid}/play/{s}/{e}
- * needs `Authorization: Bearer ADMIN_TOKEN`, since the stream is Sasha's paid account.
+ * Playback (`soapPlay`) and progress (`soapProgress`) are answered only to the owner's devices:
+ * `Authorization: Bearer ADMIN_TOKEN`, since it is Sasha's paid account.
  */
 
 import { SOAP_API } from "./soap4me.js";
@@ -149,6 +149,23 @@ export async function soapPlay(env, { sid, season, episode, eid = null }, fetchI
     };
   }
   throw new Error("soap4me play 401");
+}
+
+/**
+ * Where the account stopped in `eid` (POST /play/episode/{eid}/savets/ {eid, time}, whole
+ * seconds), and with `watched` the episode marked seen (POST /episodes/watch/{sid}/{s}/{e}/),
+ * as the TVML app saves them (src/request/soap.js saveElapsedTime, markEpisodeAsWatched).
+ */
+export async function soapProgress(env, { sid, season, episode, eid, time, watched = false }, fetchImpl = fetch) {
+  const saved = await soapAuthed(env, `play/episode/${eid}/savets/`, { method: "POST", fetchImpl,
+                                                                   form: { eid: String(eid), time: String(Math.floor(time)) } });
+  if (saved.status !== 200) throw new Error(`soap4me savets ${saved.status}`);
+  let marked = null;
+  if (watched) {
+    const r = await soapAuthed(env, `episodes/watch/${sid}/${season}/${episode}/`, { method: "POST", fetchImpl });
+    marked = r.status === 200;
+  }
+  return { ok: true, eid, time: Math.floor(time), watched: marked };
 }
 
 /** MD5 hex: Cloudflare's crypto.subtle has MD5; elsewhere (node tests) a plain RFC 1321 one. */
