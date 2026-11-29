@@ -634,6 +634,12 @@ class MediaItemModel: ObservableObject {
     }
   }
 
+  /// MyShows' score and comments for one episode, numbered as TMDB / TVmaze number it.
+  func myShowsEpisode(season: Int, episode: Int) async -> MyShowsEpisodeInfo? {
+    guard let showID = externalMetadata.myShowsID, !externalMetadata.myShowsIsMovie else { return nil }
+    return await metadataService.myShowsEpisode(showID: showID, season: season, episode: episode)
+  }
+
   /// TMDB's posters for a season, to look through from the season card's menu.
   func seasonPosters(_ seasonNumber: Int) async -> [URL] {
     guard let identity else { return [] }

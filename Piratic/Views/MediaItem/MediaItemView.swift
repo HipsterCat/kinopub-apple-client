@@ -987,6 +987,9 @@ struct MediaItemView: View {
                         seasonPosters: { [itemModel] number in
                           await itemModel.seasonPosters(number)
                         },
+                        myShowsEpisode: { [itemModel] season, episode in
+                          await itemModel.myShowsEpisode(season: season, episode: episode)
+                        },
                         imdbID: itemModel.mediaItem.imdb,
                         onSeasonVisible: { seasonNumber in
                           Task { await itemModel.ensureSeasonSchedule(seasonNumber) }

@@ -2095,6 +2095,12 @@ final class TVSettingsCatalog {
                      UserDefaults.standard.set(isOn, forKey: MyShowsMetadataAccess.enabledDefaultsKey)
                      self.host.reloadPages()
                    })
+    store.bindBool("tvmazeData",
+                   get: { TVmazeMetadataAccess.isEnabled },
+                   set: { [unowned self] isOn in
+                     UserDefaults.standard.set(isOn, forKey: TVmazeMetadataAccess.enabledDefaultsKey)
+                     self.host.reloadPages()
+                   })
     store.bindBool("myAnimeListData",
                    get: { MyAnimeListMetadataAccess.isEnabled },
                    set: { [unowned self] isOn in

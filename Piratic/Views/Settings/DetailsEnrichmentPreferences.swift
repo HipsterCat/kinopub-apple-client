@@ -199,8 +199,9 @@ enum DetailsEnrichmentSource {
   static var rows: [Integration] {
     Integration.available.filter { integration in
       switch integration {
-      case .kinopoisk, .tmdb, .omdb, .trakt, .douban, .myShows, .wikidata,
-           .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .myAnimeList:
+      case .kinopoisk, .tmdb, .omdb, .trakt, .douban, .myShows, .tvmaze, .wikidata,
+           .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .myAnimeList,
+           .rottenTomatoes, .metacritic, .letterboxd:
         return true
       case .plex, .simkl, .anilist, .shikimori:
         return false

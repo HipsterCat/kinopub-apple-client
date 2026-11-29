@@ -195,6 +195,9 @@ struct AppContext: AppContextProtocol {
       DoubanSource(configuration: metadataConfig, access: DoubanMetadataAccess()),
       // Last: ids on other sites, Wikipedia, box office — only what the others left empty.
       MyShowsSource(access: MyShowsMetadataAccess()),
+      // Episode air times to the minute (worker, keyless). After TMDB and Kinopoisk: in the
+      // schedule it only answers a season nobody else has; otherwise it is laid over them.
+      TVmazeSource(configuration: metadataConfig, access: TVmazeMetadataAccess()),
       PlexSource(access: PlexMetadataAccess()),
       WikidataSource(access: WikidataMetadataAccess(), language: Bundle.main.preferredLocalizations.first ?? "ru"),
       // Skip times for the player, in the order a kind is won: SkipDB's open data first,

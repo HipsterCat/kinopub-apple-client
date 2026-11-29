@@ -46,6 +46,7 @@ public actor MetadataService {
     async let myShowsPart = fetchMyShows(identity: identity)
     async let plexPart = fetchPlex(identity: identity)
     async let malPart = fetchMyAnimeList(identity: identity)
+    async let tvmazePart = fetchTVmaze(identity: identity)
     if let kinopoisk = identity.kinopoisk, kinopoisk > 0 {
       async let cardPart = fetchTitleCard(titleCard, identity: identity)
       async let proxyPart = fetchProxy(proxy, identity: identity)
@@ -55,9 +56,10 @@ public actor MetadataService {
         await (cardPart, proxyPart, traktPart, omdbPart, doubanPart, myShowsPart, plexPart, wikidataPart, malPart,
                livePart, criticsPart)
       let officialMAL = await resolvedMyAnimeList(identity: identity, direct: mal, trakt: trakt, wikidata: wikidata)
-      return mergeTitleCard(card, proxy: proxyMeta, trakt: trakt, omdb: omdb, douban: douban,
-                            myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
-                            kinopoiskLive: live, criticsLive: critics)
+      let merged = mergeTitleCard(card, proxy: proxyMeta, trakt: trakt, omdb: omdb, douban: douban,
+                                  myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
+                                  kinopoiskLive: live, criticsLive: critics)
+      return withTVmaze(merged, await tvmazePart)
     }
     let cardPart = await fetchTitleCard(titleCard, identity: identity)
     let asking: MediaIdentity
@@ -72,9 +74,36 @@ public actor MetadataService {
     let (trakt, omdb, douban, myShows, plex, wikidata, mal, live, critics) =
       await (traktPart, omdbPart, doubanPart, myShowsPart, plexPart, wikidataPart, malPart, livePart, criticsPart)
     let officialMAL = await resolvedMyAnimeList(identity: identity, direct: mal, trakt: trakt, wikidata: wikidata)
-    return mergeTitleCard(cardPart, proxy: proxyPart, trakt: trakt, omdb: omdb, douban: douban,
-                          myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
-                          kinopoiskLive: live, criticsLive: critics)
+    let merged = mergeTitleCard(cardPart, proxy: proxyPart, trakt: trakt, omdb: omdb, douban: douban,
+                                myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
+                                kinopoiskLive: live, criticsLive: critics)
+    return withTVmaze(merged, await tvmazePart)
+  }
+
+  /// TVmaze's times laid over the merged schedule (`TVmazeOverlay`), not gap-filled:
+  /// a TMDB date at midnight would otherwise win over TVmaze's minute.
+  private func withTVmaze(_ merged: TitleMetadata, _ tvmaze: TitleMetadata?) -> TitleMetadata {
+    guard let tvmaze else { return merged }
+    var result = merged
+    result.parts[.tvmaze] = tvmaze
+    result.attribution.formUnion(tvmaze.attribution)
+    result.debugLog.append(contentsOf: tvmaze.debugLog)
+    if let show = tvmaze.tvmaze {
+      result.tvmaze = show
+      TVmazeOverlay.apply(show, to: &result)
+    }
+    return result
+  }
+
+  private func fetchTVmaze(identity: MediaIdentity) async -> TitleMetadata? {
+    guard identity.isSeries,
+          let tvmaze = sources.compactMap({ $0 as? TVmazeSource }).first, tvmaze.isConfigured else { return nil }
+    do {
+      return try await tvmaze.titleMetadata(for: identity)
+    } catch {
+      Logger.metadata.error("TVmaze failed: \(error.localizedDescription)")
+      return nil
+    }
   }
 
   /// `identity` with the ids linked in the worker, or nil when it holds no TMDB or IMDb
@@ -127,8 +156,7 @@ public actor MetadataService {
   }
 
   private func fetchMyShows(identity: MediaIdentity) async -> TitleMetadata? {
-    guard identity.isSeries,
-          let myShows = sources.compactMap({ $0 as? MyShowsSource }).first, myShows.isConfigured else { return nil }
+    guard let myShows = sources.compactMap({ $0 as? MyShowsSource }).first, myShows.isConfigured else { return nil }
     do {
       return try await myShows.titleMetadata(for: identity)
     } catch {
@@ -323,6 +351,7 @@ public actor MetadataService {
       result.merge(part)
       result.parts[configured[index].id] = part
     }
+    if let show = result.tvmaze { TVmazeOverlay.apply(show, to: &result) }
     return result
   }
 
@@ -375,6 +404,13 @@ public actor MetadataService {
     return result.isEmpty ? nil : result
   }
 
+  /// MyShows' score and comments for one episode of a series MyShows knows
+  /// (`TitleMetadata.myShowsID`). Nil when MyShows is off or has nothing.
+  public func myShowsEpisode(showID: Int, season: Int, episode: Int) async -> MyShowsEpisodeInfo? {
+    guard let myShows = sources.compactMap({ $0 as? MyShowsSource }).first else { return nil }
+    return await myShows.episodeInfo(showID: showID, season: season, episode: episode)
+  }
+
   /// TMDB's posters for one season, to look through (the season card's «Change Image»).
   public func seasonPosters(for identity: MediaIdentity, season: Int) async -> [URL] {
     guard let tmdb = sources.compactMap({ $0 as? TMDBSource }).first else { return [] }
@@ -389,6 +425,7 @@ public actor MetadataService {
   /// that is the English episode list beside the configured one.
   public func schedule(for identity: MediaIdentity, season: Int, language: String?) async -> [EpisodeSchedule] {
     var episodes: [EpisodeSchedule] = []
+    var answeredBy: MetadataSourceID?
     for source in sources where source.isConfigured {
       do {
         let part: [EpisodeSchedule]
@@ -401,11 +438,20 @@ public actor MetadataService {
         }
         if !part.isEmpty {
           episodes = part
+          answeredBy = source.id
           break
         }
       } catch {
         Logger.metadata.error("Schedule \(source.id.rawValue) s\(season) failed: \(error.localizedDescription)")
       }
+    }
+    // TVmaze's times over another source's dates, in the viewer's own language only
+    // (the English list beside it is for matching names, not for showing).
+    if language == nil, answeredBy != .tvmaze, !episodes.isEmpty,
+       let tvmaze = sources.compactMap({ $0 as? TVmazeSource }).first, tvmaze.isConfigured,
+       let show = await tvmaze.show(for: identity).show,
+       TVmazeOverlay.numberingAgrees([season: episodes], with: show) {
+      episodes = TVmazeOverlay.overlay(episodes, with: show)
     }
     return episodes
   }
