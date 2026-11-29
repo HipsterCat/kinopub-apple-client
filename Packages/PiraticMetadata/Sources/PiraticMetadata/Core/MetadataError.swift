@@ -11,6 +11,8 @@ public enum MetadataSourceID: String, Sendable, Hashable, Codable {
   case wikidata
   /// MyShows.me's public JSON-RPC API: series (v2) and films (v3).
   case myShows
+  /// Must (mustapp.com) through our worker: its score, rates and viewers' reviews.
+  case must
   /// TVmaze through our worker: episode air times to the minute, episode names.
   case tvmaze
   /// Official MyAnimeList API v2 (`X-MAL-CLIENT-ID`). Anime ratings.

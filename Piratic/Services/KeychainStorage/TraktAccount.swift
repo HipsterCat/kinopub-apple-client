@@ -86,6 +86,18 @@ struct MyShowsMetadataAccess: MyShowsAccessProviding {
   var isMyShowsEnabled: Bool { Self.isEnabled }
 }
 
+/// Must's score and viewers' reviews (`MustSource`), while the viewer keeps it on in
+/// Settings › Integrations › Must. On by default; through our worker, nothing to connect.
+struct MustMetadataAccess: MustAccessProviding {
+  static let enabledDefaultsKey = "mustMetadataEnabled"
+
+  static var isEnabled: Bool {
+    UserDefaults.standard.object(forKey: enabledDefaultsKey) as? Bool ?? true
+  }
+
+  var isMustEnabled: Bool { Self.isEnabled }
+}
+
 /// TVmaze's episode air times and names (`TVmazeSource`), while the viewer keeps it on in
 /// Settings › Integrations › TVmaze. On by default; keyless, through our worker.
 struct TVmazeMetadataAccess: TVmazeAccessProviding {

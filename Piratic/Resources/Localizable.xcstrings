@@ -1,6 +1,91 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Integration_Must_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Must is a social watch-list app popular in Russia. The app reads its public site data through our worker: the Must score with the number of rates, and viewers' reviews, many of them in Russian. Must has no TMDB or IMDb ids, so the worker matches our titles by name in advance. Nothing to connect."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Must — соцсеть-вишлист фильмов и сериалов, популярная в России. Приложение читает её открытые данные через наш воркер: оценку Must с числом оценок и отзывы зрителей, часто на русском. У Must нет id TMDB и IMDb, поэтому воркер заранее сопоставляет наши тайтлы по названию. Подключать ничего не нужно."
+          }
+        }
+      }
+    },
+    "Integration_Must_DataToggle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ratings and Reviews"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценки и отзывы"
+          }
+        }
+      }
+    },
+    "Integration_Must_DataFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows the Must score and viewers' reviews on title pages."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывает оценку Must и отзывы зрителей на страницах тайтлов."
+          }
+        }
+      }
+    },
+    "Integration_Must_Help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Must answers without an account. Titles are matched by name and year; answers are kept on the device for 12 hours."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Must отвечает без аккаунта. Тайтлы сопоставляются по названию и году, ответы хранятся на устройстве 12 часов."
+          }
+        }
+      }
+    },
+    "Integration_Provides_Must" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Must score"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценка Must"
+          }
+        }
+      }
+    },
     "MediaItem_WhereToWatch" : {
       "extractionState" : "manual",
       "localizations" : {

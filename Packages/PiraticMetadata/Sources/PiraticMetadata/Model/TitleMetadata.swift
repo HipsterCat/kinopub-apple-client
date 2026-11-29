@@ -350,6 +350,8 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
     case douban
     /// 0…5, with votes. Series only.
     case myShows
+    /// Must's users, 0…10, with the number of rates, through our worker.
+    case must
     /// Kinopoisk's world critics: their average, 0…10, with the review count as votes.
     case kinopoiskCritics
     /// Kinopoisk's Russian critics: the favourable share, 0…100 %, with the review count.
@@ -386,7 +388,7 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
     case .rottenTomatoes, .rottenTomatoesAudience, .metacritic, .kinopoiskCriticsRussia, .aniList: value / 10
     case .letterboxd, .myShows: value * 2
     case .rogerEbert: value * 2.5
-    case .trakt, .myAnimeList, .douban, .kinopoiskCritics, .shikimori: value
+    case .trakt, .myAnimeList, .douban, .must, .kinopoiskCritics, .shikimori: value
     }
   }
 
@@ -1017,7 +1019,7 @@ public struct TitleMetadata: Sendable {
   }
 
   /// Kinopoisk's reviews gap-fill each other (keyed API and proxy carry the same ones);
-  /// Trakt's and MyShows' are other people's words, so they follow Kinopoisk's instead
+  /// Trakt's, MyShows' and Must's are other people's words, so they follow Kinopoisk's instead
   /// of being dropped, each source once, and the counts take them in.
   private mutating func mergeReviews(_ other: TitleMetadata) {
     let isOwn: (Review) -> Bool = { review in
@@ -1047,7 +1049,7 @@ public struct TitleMetadata: Sendable {
   }
 
   /// Comment sources that follow the reviews instead of filling them, in this order.
-  static let appendedReviewSources: [MetadataSourceID] = [.trakt, .myShows]
+  static let appendedReviewSources: [MetadataSourceID] = [.trakt, .myShows, .must]
 
   private static func summary(of reviews: [Review]) -> ReviewsSummary {
     let tones = reviews.map { $0.sentiment?.uppercased() }
