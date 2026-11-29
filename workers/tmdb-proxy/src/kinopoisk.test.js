@@ -1,49 +1,14 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, test } from "node:test";
+import { d1 } from "./d1.testing.js";
 import {
-  ageLimit, backfillIds, collectIfMissing, collectTitle, episodeNames, filmFacts, idStatement,
+  ageLimit, collectIfMissing, collectTitle, episodeNames, filmFacts,
   resetSchemaForTests, scheduledRun, writeState, SCHEDULED_DAILY_TITLES,
 } from "./kinopoisk.js";
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
 beforeEach(() => resetSchemaForTests());
-
-/** D1's surface over node:sqlite: prepare/bind/run/first/all and batch. */
-function d1() {
-  const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec(readFileSync(new URL("../schema/card2.sql", import.meta.url), "utf8"));
-  const statement = (sql, params = []) => ({
-    sql, params,
-    bind: (...values) => statement(sql, values),
-    async run() { sqlite.prepare(sql).run(...params); return { success: true }; },
-    async first() { return sqlite.prepare(sql).get(...params) ?? null; },
-    async all() { return { results: sqlite.prepare(sql).all(...params) }; },
-  });
-  return {
-    sqlite,
-    prepare: (sql) => statement(sql),
-    async batch(list) {
-      sqlite.exec("BEGIN");
-      try {
-        const out = [];
-        for (const item of list) {
-          const prepared = sqlite.prepare(item.sql);
-          out.push(/^\s*select/i.test(item.sql)
-            ? { results: prepared.all(...item.params) }
-            : (prepared.run(...item.params), { success: true }));
-        }
-        sqlite.exec("COMMIT");
-        return out;
-      } catch (error) {
-        sqlite.exec("ROLLBACK");
-        throw error;
-      }
-    },
-  };
-}
 
 function reply(body, status = 200) {
   return new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
@@ -126,10 +91,11 @@ test("a title is stored: raw, card gaps filled, chosen values kept, ids, ratings
 
   const raw = db.sqlite.prepare("SELECT endpoint, status FROM kp_raw ORDER BY endpoint").all();
   assert.deepEqual(raw.map((row) => row.endpoint), ["details", "seasons"]);
-  const ids = Object.fromEntries(db.sqlite.prepare("SELECT source, value FROM title_ids").all()
-    .map((row) => [row.source, row.value]));
-  assert.deepEqual(ids, { kinopoisk: "4855987", imdb: "tt1234567", kinopoisk_hd: "abc123" });
-  const ratings = db.sqlite.prepare("SELECT source FROM title_ratings ORDER BY source").all().map((row) => row.source);
+  const keys = db.sqlite.prepare("SELECT source, value, title_id FROM title_key ORDER BY source").all();
+  assert.deepEqual(keys.map((row) => `${row.source}:${row.value}`),
+    ["imdb:tt1234567", "kinopoisk:4855987", "kinopoisk_hd:abc123", "kinopub:129358"]);
+  assert.equal(new Set(keys.map((row) => row.title_id)).size, 1, "one title");
+  const ratings = db.sqlite.prepare("SELECT source FROM title_score ORDER BY source").all().map((row) => row.source);
   assert.deepEqual(ratings, ["imdb", "kinopoisk", "kinopoisk_await"]);
   const images = db.sqlite.prepare("SELECT kind, lang, source FROM c2_image ORDER BY kind").all();
   assert.deepEqual(images.map((row) => `${row.kind}/${row.lang}/${row.source}`),
@@ -156,19 +122,6 @@ test("a card without a Kinopoisk id gets the one the app sent; another card's id
   assert.equal(db.sqlite.prepare("SELECT kinopoisk_id FROM c2_card WHERE kinopub_id = 1").get().kinopoisk_id, "4855987");
   const other = db.sqlite.prepare("SELECT kinopoisk_id, slogan FROM c2_card WHERE kinopub_id = 2").get();
   assert.deepEqual({ ...other }, { kinopoisk_id: "999", slogan: null });
-});
-
-test("a manual id is never replaced, and a manual one replaces any other", async () => {
-  const db = d1();
-  await db.batch([
-    db.prepare("CREATE TABLE title_ids (kinopub_id INTEGER, source TEXT, value TEXT, method TEXT, confidence REAL, updated_at TEXT, PRIMARY KEY (kinopub_id, source))"),
-  ]);
-  await idStatement(db, 1, "imdb", "tt1", "manual").run();
-  await idStatement(db, 1, "imdb", "tt2", "kinopoisk").run();
-  await idStatement(db, 1, "mal", "5", "anilist").run();
-  await idStatement(db, 1, "mal", "6", "manual").run();
-  const ids = Object.fromEntries(db.sqlite.prepare("SELECT source, value FROM title_ids").all().map((r) => [r.source, r.value]));
-  assert.deepEqual(ids, { imdb: "tt1", mal: "6" });
 });
 
 test("404 is a miss; a network error is retried later; spent keys try the second, then stop the run", async () => {
@@ -214,22 +167,6 @@ test("scheduled order: newest kino.pub id first, a cursor walks down, finished t
   asked.length = 0;
   await scheduledRun(env, Date.UTC(2026, 10, 29, 7, 30));
   assert.deepEqual(asked, [], "pass done; nothing is fetched twice");
-});
-
-test("ids backfill from card columns, a slice an hour, keeps what is there", async () => {
-  const db = d1();
-  insertCard(db, { kinopub_id: 1, imdb_id: "tt1", tmdb_id: "movie/5", kinopoisk_id: "7" });
-  insertCard(db, { kinopub_id: 2, imdb_id: "tt2", myshows_id: "" });
-  const env = { CATALOG: db };
-  await scheduledRun(env, Date.UTC(2026, 10, 29, 6, 30));
-  assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS n FROM title_ids").get().n, 0, "not in this quarter");
-  await idStatement(db, 1, "imdb", "tt-manual", "manual").run();
-  await backfillIds(env, 1);
-  await backfillIds(env, 1);
-  await backfillIds(env, 1);
-  const rows = db.sqlite.prepare("SELECT kinopub_id, source, value FROM title_ids ORDER BY kinopub_id, source").all()
-    .map((r) => `${r.kinopub_id}:${r.source}=${r.value}`);
-  assert.deepEqual(rows, ["1:imdb=tt-manual", "1:kinopoisk=7", "1:tmdb=movie/5", "2:imdb=tt2"]);
 });
 
 test("the scheduled run stops at its daily share, so opened titles and live ratings keep some quota", async () => {
