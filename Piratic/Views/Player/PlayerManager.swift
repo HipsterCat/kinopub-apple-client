@@ -521,8 +521,8 @@ class PlayerManager: ObservableObject {
   /// `HLSMasterResourceLoader` so the Audio picker gets our dub names. Off — and always
   /// for trailers and downloaded files — the player gets the URL as it is.
   private func playbackAsset(for source: URL) async -> AVAsset {
-    let scheme = source.scheme?.lowercased()
-    let isRemote = scheme == "http" || scheme == "https"
+#if !os(tvOS)
+    let isRemote = ["http", "https"].contains(source.scheme?.lowercased() ?? "")
     if watchMode == .media, isRemote, source.pathExtension.lowercased() == "mp4" {
       if let progressiveMovie, progressiveMovie.url == source { return progressiveMovie.asset }
       let started = Date()
@@ -534,6 +534,7 @@ class PlayerManager: ObservableObject {
       progressiveMovie = (source, movie)
       return movie
     }
+#endif
     guard FeatureFlags.rewritesStreamTrackMenus,
           !bypassesMasterRewrite,
           watchMode == .media,

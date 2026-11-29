@@ -476,9 +476,12 @@ enum ProgressiveAudioNaming {
     return codec.contains("ac3") || codec.contains("ac-3")
   }
 
+#if !os(tvOS)
   /// The reference movie for `url` with its audio tracks titled from `tracks`, or nil when
   /// it could not be built — the caller plays the plain asset then. Runs off the main
-  /// actor: the insert blocks while the header is read.
+  /// actor: the insert blocks while the header is read. Not on tvOS: the whole `AVMovie`
+  /// family is `API_UNAVAILABLE(tvos)`, so the TV plays the plain MP4 with language-only
+  /// names.
   static func namedMovie(for url: URL, tracks: [AudioTrackInfo],
                          locale: Locale = .current) async -> AVAsset? {
     let built = await Task.detached(priority: .userInitiated) { () -> UncheckedAsset? in
@@ -517,4 +520,5 @@ enum ProgressiveAudioNaming {
   private struct UncheckedAsset: @unchecked Sendable {
     let asset: AVAsset
   }
+#endif
 }
