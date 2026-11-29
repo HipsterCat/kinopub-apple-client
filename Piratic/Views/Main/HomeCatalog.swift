@@ -1196,6 +1196,26 @@ class HomeCatalog: ObservableObject {
   /// Past the sideways row, still short of a years-long abandoned list.
   private static let expandedContinueWatchingCap = 48
 
+  /// The three watching lists for «Недосмотрено», each `nil` on failure (logged).
+  private func unfinishedLists(force: Bool) async -> ([WatchingItem]?, [WatchingItem]?, [WatchingItem]?) {
+    let watching = WatchingListCache.shared
+    let service = itemsService
+    let movies = Task { try await watching.movies(using: service, force: force) }
+    let serials = Task { try await watching.serials(subscribedOnly: false, using: service, force: force) }
+    let followed = Task { try await watching.serials(subscribedOnly: true, using: service, force: force) }
+    func value(_ name: String, _ result: Result<[WatchingItem], Error>) -> [WatchingItem]? {
+      switch result {
+      case .success(let items): return items
+      case .failure(let error):
+        Logger.app.error("Unfinished \(name, privacy: .public) failed (force=\(force)): \(String(describing: error), privacy: .public)")
+        return nil
+      }
+    }
+    return (value("movies", await movies.result),
+            value("serials", await serials.result),
+            value("followed", await followed.result))
+  }
+
   /// The Library's «Недосмотрено» (Sasha, 2026-11-29): kino.pub's own unfinished lists,
   /// `/v1/watching/serials?subscribed=0` (minus followed series, those are «Подписки») and
   /// `/v1/watching/movies`, each in the order the server sends — no ranking, no bookmarks, no local plays mixed in. That is the
@@ -1204,16 +1224,21 @@ class HomeCatalog: ObservableObject {
   /// bookmark and new episode, so one watched last week sat at the very end.
   /// Same card as the row (offered episode, progress), so a payload per title.
   func unfinishedCards() async throws -> (serials: [MediaCard], movies: [MediaCard]) {
-    let watching = WatchingListCache.shared
-    async let moviesTask = try? watching.movies(using: itemsService)
-    async let serialsTask = try? watching.serials(subscribedOnly: false, using: itemsService)
-    async let followedTask = try? watching.serials(subscribedOnly: true, using: itemsService)
-    let moviesResult = await moviesTask
-    let serialsResult = await serialsTask
-    let followedIDs = Set((await followedTask ?? []).map(\.id))
+    // At launch the tab can ask before sign-in settles, and a watch invalidation (Home,
+    // the sidebar sync) cancels requests coalesced in `WatchingListCache` — both lists
+    // failed with nothing logged (2026-11-29). Wait for sign-in, log each failure, and
+    // ask again once with fresh requests before giving up.
+    if authState.userState != .authorized {
+      for await state in authState.$userState.values where state == .authorized { break }
+    }
+    var (moviesResult, serialsResult, followed) = await unfinishedLists(force: false)
+    if moviesResult == nil, serialsResult == nil {
+      (moviesResult, serialsResult, followed) = await unfinishedLists(force: true)
+    }
     if moviesResult == nil, serialsResult == nil {
       throw ContinueWatchingFetchError.allSourcesFailed
     }
+    let followedIDs = Set((followed ?? []).map(\.id))
     var seen = Set<Int>()
     // Followed series live in «Подписки»; here only the rest (Sasha, 2026-11-29).
     let serials = (serialsResult ?? []).filter { !followedIDs.contains($0.id) && seen.insert($0.id).inserted }
