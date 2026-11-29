@@ -1197,8 +1197,8 @@ class HomeCatalog: ObservableObject {
   private static let expandedContinueWatchingCap = 48
 
   /// The Library's «Недосмотрено» (Sasha, 2026-11-29): kino.pub's own unfinished lists,
-  /// `/v1/watching/serials?subscribed=0` and `/v1/watching/movies`, each in the order the
-  /// server sends — no ranking, no bookmarks, no local plays mixed in. That is the
+  /// `/v1/watching/serials?subscribed=0` (minus followed series, those are «Подписки») and
+  /// `/v1/watching/movies`, each in the order the server sends — no ranking, no bookmarks, no local plays mixed in. That is the
   /// difference from the Home row's «see all» (`expandedContinueWatching`), which this tab
   /// showed before: there a series with no dated reason ranked `unfinished`, behind every
   /// bookmark and new episode, so one watched last week sat at the very end.
@@ -1215,7 +1215,8 @@ class HomeCatalog: ObservableObject {
       throw ContinueWatchingFetchError.allSourcesFailed
     }
     var seen = Set<Int>()
-    let serials = (serialsResult ?? []).filter { seen.insert($0.id).inserted }
+    // Followed series live in «Подписки»; here only the rest (Sasha, 2026-11-29).
+    let serials = (serialsResult ?? []).filter { !followedIDs.contains($0.id) && seen.insert($0.id).inserted }
     let movies = (moviesResult ?? []).filter { seen.insert($0.id).inserted }
     let listed = Set((serials + movies).map(\.id))
     let localByID = Dictionary(localProgressStore.allEntries().map { ($0.id, $0) },
