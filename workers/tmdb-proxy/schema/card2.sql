@@ -205,6 +205,11 @@ CREATE TABLE IF NOT EXISTS tvoe_title (
   seen_at TEXT,
   detail_at TEXT
 );
+CREATE TABLE IF NOT EXISTS tvoe_detail (
+  id TEXT PRIMARY KEY,
+  data TEXT NOT NULL,
+  fetched_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS tvoe_slug (
   alias TEXT PRIMARY KEY,
   id TEXT,
