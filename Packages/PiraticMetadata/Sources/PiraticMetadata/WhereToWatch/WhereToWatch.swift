@@ -8,6 +8,9 @@ import Foundation
 public struct WatchOffer: Hashable, Sendable, Identifiable, Decodable {
   public enum Kind: String, Hashable, Sendable, Decodable {
     case flatrate, free, ads, rent, buy
+    /// Not a known offer: a search for the title on the service (Rutube, VK Видео), which
+    /// often has it uploaded (Sasha, 2026-11-29).
+    case search
   }
 
   public let provider: WatchProvider
@@ -123,8 +126,9 @@ public final class WhereToWatchClient: Sendable {
   private static let ttl: TimeInterval = 60 * 60
   private static let providersTTL: TimeInterval = 60 * 60 * 24
   /// Bumped when the worker's answer changes shape or order, so neither this cache, URLCache
-  /// nor the worker's edge cache serves the old one (2: Russian services first, own logos).
-  private static let version = URLQueryItem(name: "v", value: "2")
+  /// nor the worker's edge cache serves the old one (2: Russian services first, own logos;
+  /// 3: Sasha's marks for every Russian service, Rutube and VK Видео in the list).
+  private static let version = URLQueryItem(name: "v", value: "3")
 
   public init(configuration: MetadataConfiguration,
               client: MetadataHTTPClient = MetadataHTTPClient(),
@@ -160,12 +164,33 @@ public final class WhereToWatchClient: Sendable {
     return body.providers
   }
 
+  /// Search buttons for services whose uploads no catalogue lists: Rutube and VK Видео,
+  /// searched by the title as the viewer knows it (Sasha, 2026-11-29). Ids match the
+  /// worker's provider list, so unticking them in Settings hides them.
+  public func searchOffers(title: String, year: Int?) -> [WatchOffer] {
+    let text = title.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty else { return [] }
+    let query = year.map { "\(text) \($0)" } ?? text
+    func link(_ base: String, _ name: String) -> URL? {
+      guard var components = URLComponents(string: base) else { return nil }
+      components.queryItems = [URLQueryItem(name: name, value: query)]
+      return components.url
+    }
+    func logo(_ key: String) -> URL? { url("v1/watch/logo/\(key).png", []) }
+    return [
+      WatchOffer(provider: WatchProvider(id: "rutube", name: "Rutube", logo: logo("rutube")),
+                 kinds: [.search], countries: ["RU"], url: link("https://rutube.ru/search/", "query")),
+      WatchOffer(provider: WatchProvider(id: "vkvideo", name: "VK Видео", logo: logo("vkvideo")),
+                 kinds: [.search], countries: ["RU"], url: link("https://vk.com/video", "q")),
+    ]
+  }
+
   private func url(_ path: String, _ items: [URLQueryItem]) -> URL? {
     guard let base = configuration.proxyBaseURL,
           var components = URLComponents(url: base.appending(path: path), resolvingAgainstBaseURL: false) else {
       return nil
     }
-    components.queryItems = items
+    components.queryItems = items.isEmpty ? nil : items
     return components.url
   }
 

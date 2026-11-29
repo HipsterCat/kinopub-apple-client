@@ -238,6 +238,9 @@ const RUSSIAN = [
   { name: "KION" },
   { id: "tvoe", name: "TVOE" },
   { id: "anilibria", name: "AniLibria", logo: ANILIBRIA_LOGO },
+  // Search buttons the app adds itself (Sasha, 2026-11-29); listed so they can be unticked.
+  { id: "rutube", name: "Rutube" },
+  { id: "vkvideo", name: "VK Видео" },
 ];
 // The name a Russian viewer knows the service by.
 const OWN_NAMES = { [KINOPOISK_HD]: "Кинопоиск" };

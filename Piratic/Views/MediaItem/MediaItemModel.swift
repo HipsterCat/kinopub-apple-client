@@ -971,8 +971,21 @@ class MediaItemModel: ObservableObject {
                            year: identity.year,
                            country: WhereToWatchPreferences.country,
                            near: WhereToWatchPreferences.near)
-    guard let offers = await client.offers(query) else { return }
+    let found = await client.offers(query)
     guard generation == metadataLoadGeneration else { return }
+    var offers = found ?? []
+    // Rutube and VK Видео: a search for the title in Russian, last (Sasha, 2026-11-29). Not on
+    // Apple TV, which has no browser to open a search page in.
+    #if !os(tvOS)
+    if WhereToWatchPreferences.country == WhereToWatchPreferences.defaultCountry
+        || WhereToWatchPreferences.country == WhereToWatchPreferences.allCountries {
+      let title = mediaItem.localizedTitle.isEmpty ? mediaItem.title : mediaItem.localizedTitle
+      let known = Set(offers.map(\.provider.id))
+      offers += client.searchOffers(title: title, year: mediaItem.year > 0 ? mediaItem.year : nil)
+        .filter { !known.contains($0.provider.id) }
+    }
+    #endif
+    guard found != nil || !offers.isEmpty else { return }
     watchOffers = offers.excluding(WhereToWatchPreferences.hiddenProviders)
   }
 
