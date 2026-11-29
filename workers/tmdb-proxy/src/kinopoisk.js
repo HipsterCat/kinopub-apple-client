@@ -440,5 +440,14 @@ async function nextTitles(env, limit) {
     ).bind(nowISO(), limit - items.length).all();
     items.push(...(results || []).filter((row) => row.kinopub_id != null));
   }
+  // Last: ids the Mac crawler already stored (tools/metadata-ingest/merge_d1.py marks them
+  // `local`), fetched again so their raw answer lands in D1 too.
+  if (items.length < limit) {
+    const { results } = await db.prepare(
+      `SELECT kinopub_id, kinopoisk_id, attempts FROM kp_fetch
+        WHERE state = 'local' AND kinopub_id IS NOT NULL ORDER BY kinopub_id DESC LIMIT ?`,
+    ).bind(limit - items.length).all();
+    items.push(...(results || []));
+  }
   return items;
 }
