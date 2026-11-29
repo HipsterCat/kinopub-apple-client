@@ -2744,6 +2744,10 @@ private struct EpisodeFramesRow: View {
       }
     }
     .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+    // Edge to edge like every rail: out to the sheet's sides, the first frame on the
+    // sheet's margin, cut only by the sheet (Sasha, 2026-11-29).
+    .contentMargins(.horizontal, InfoPopupMetrics.padding, for: .scrollContent)
+    .padding(.horizontal, -InfoPopupMetrics.padding)
     // The title page's Photos open a still the same way (`MediaItemPhotosSection`).
     .sheet(item: $opened) { frame in
       CachedRemoteImage(
