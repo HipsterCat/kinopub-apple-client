@@ -268,7 +268,9 @@ final class LibrarySectionCardsTests: XCTestCase {
     XCTAssertEqual(card.primaryAction, .play)
     XCTAssertEqual(card.landscapeImageURL, "https://x/item/wide/1.jpg")
     XCTAssertNotEqual(card.landscapeImageURL, "thumb.jpg")
-    XCTAssertTrue(card.title.contains("Пантеон"))
+    // The half of «Пантеон / Pantheon» shown follows the system language (an English
+    // simulator gets «Pantheon · S2 E6»), as the episode reference does.
+    XCTAssertTrue(card.title.contains("Пантеон") || card.title.contains("Pantheon"), card.title)
     XCTAssertTrue(card.title.contains(EpisodeText(season: 2, number: 6).text(for: .historyRow)))
     XCTAssertEqual(card.subtitle, HistoryEventText(entry.lastSeenDate)?.formatted())
     XCTAssertNil(card.overlayLabel)
