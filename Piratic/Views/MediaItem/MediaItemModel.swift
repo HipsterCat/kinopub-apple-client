@@ -1407,10 +1407,11 @@ class MediaItemModel: ObservableObject {
   }
 
   private static let genreQueryLimit = 4
-  private static let peopleShelfLimit = 15
+  /// One screen of posters, as a Home rail asks for (8 on tvOS, 12 on iOS and macOS).
+  private static var peopleShelfLimit: Int { HomeCatalog.shelfPageSize }
   /// What a shelf asks `/v1/items` for: the shelf plus room for this title and its 3D
   /// copy, which are dropped. Without it the server sends its default 50 (~7 KB a person).
-  private static let shelfFetchSize = peopleShelfLimit + 5
+  private static var shelfFetchSize: Int { peopleShelfLimit + 2 }
   private static let collectionShelfLimit = 3
 
   func toggleWatched() {
