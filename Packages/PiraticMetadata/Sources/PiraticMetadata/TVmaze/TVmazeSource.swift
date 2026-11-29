@@ -171,6 +171,7 @@ public enum TVmazeOverlay {
       still: episode.image.flatMap(URL.init(string:))
     )
     row.hasAirTime = air?.exact ?? false
+    if row.overview != nil { row.overviewSource = "TVmaze" }
     return row
   }
 
@@ -189,7 +190,10 @@ public enum TVmazeOverlay {
         merged.airDate = air.date
       }
       if merged.name == nil { merged.name = nonEmpty(episode.name) }
-      if merged.overview == nil { merged.overview = nonEmpty(episode.summary) }
+      if merged.overview == nil {
+        merged.overview = nonEmpty(episode.summary)
+        if merged.overview != nil { merged.overviewSource = "TVmaze" }
+      }
       if merged.still == nil { merged.still = episode.image.flatMap(URL.init(string:)) }
       if merged.runtime == nil { merged.runtime = episode.runtime }
       return merged

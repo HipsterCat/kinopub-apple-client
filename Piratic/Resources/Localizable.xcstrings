@@ -11422,6 +11422,23 @@
         }
       }
     },
+    "MediaItem_DescriptionSource" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источник: %@"
+          }
+        }
+      }
+    },
     "MediaItem_Details" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12817,6 +12834,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ещё в жанре «%@»"
+          }
+        }
+      }
+    },
+    "MediaItem_InfoTabSeries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сериал"
           }
         }
       }

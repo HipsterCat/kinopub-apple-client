@@ -385,6 +385,9 @@ struct MediaItemHeroView: View {
   /// TMDB proxy `/admin` panel — circle before ⋯ when a token is configured.
   /// Change Images and the worker's maintenance actions, in More; `nil` for a viewer.
   var imageAdmin: TitleImageAdminActions? = nil
+  /// Opens a kino.pub episode's Info in the season rail: the synopsis, when it speaks of
+  /// the episode Play opens, leads there instead of to the title's own popup.
+  var onEpisodeInfo: ((Int) -> Void)? = nil
 
   /// tvOS only: the Up gesture lifts the muted inline preview into a real full-screen
   /// player. Kept here so the same view that owns the preview owns its promotion.
@@ -1017,7 +1020,8 @@ struct MediaItemHeroView: View {
               centered: true,
               focus: $focus,
               popupSubtitle: popupOriginalTitle,
-              summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata)
+              summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata),
+              onOpen: episodeInfoAction
             )
           }
         }
@@ -1586,7 +1590,8 @@ struct MediaItemHeroView: View {
           focus: $focus,
           allowsFocus: actionEntryClaimed,
           popupSubtitle: popupOriginalTitle,
-          summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata)
+          summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata),
+          onOpen: episodeInfoAction
         )
         .padding(.vertical, Self.contentSpacing / 2)
 #else
@@ -1599,7 +1604,8 @@ struct MediaItemHeroView: View {
           maxLines: tabletHeroLineLimit,
           focus: $focus,
           popupSubtitle: popupOriginalTitle,
-          summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata)
+          summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata),
+          onOpen: episodeInfoAction
         )
         .padding(.vertical, Self.contentSpacing / 2)
 #endif
@@ -2050,6 +2056,14 @@ struct MediaItemHeroView: View {
     if let last = lead.last, !".!?…".contains(last) { lead += "." }
     let overview = primaryEpisodeSchedule?.overview?.trimmingCharacters(in: .whitespacesAndNewlines)
     return (lead, overview.flatMap { $0.isEmpty ? nil : $0 } ?? mediaItem.plot)
+  }
+
+  /// The synopsis is the episode's: pressing it opens that episode's Info with the
+  /// «Сериал | Сезон | Серия» tabs, on «Серия» (Sasha, 2026-11-29).
+  private var episodeInfoAction: (() -> Void)? {
+    guard let onEpisodeInfo, synopsis.lead != nil,
+          let episodeID = mediaItem.primaryEpisode?.episode.id else { return nil }
+    return { onEpisodeInfo(episodeID) }
   }
 
   private var hasSynopsis: Bool {

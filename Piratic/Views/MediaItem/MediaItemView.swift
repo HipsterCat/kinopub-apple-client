@@ -762,7 +762,10 @@ struct MediaItemView: View {
                             ensureBookmarkFoldersLoaded: {
                               await itemModel.ensureBookmarkFoldersLoaded()
                             },
-                            imageAdmin: imageAdminActions)
+                            imageAdmin: imageAdminActions,
+                            onEpisodeInfo: itemModel.mediaItem.seasons?.isEmpty == false
+                              ? { [itemModel] id in itemModel.seasonsRail.episodeInfoRequest = id }
+                              : nil)
             .id(Self.heroAnchor)
 #if os(tvOS)
             // Screen height minus a peek strip: the slice of the first section showing
@@ -1045,6 +1048,12 @@ struct MediaItemView: View {
                         episodeStills: { [itemModel] season, episode in
                           await itemModel.episodeStills(season: season, episode: episode)
                         },
+                        seriesInfo: SeriesInfoPopupContent.Model(
+                          title: itemModel.mediaItem.displayTitle,
+                          originalTitle: itemModel.mediaItem.originalTitle != itemModel.mediaItem.displayTitle
+                            ? itemModel.mediaItem.originalTitle : nil,
+                          summary: MediaItemSynopsisSummary(mediaItem: itemModel.mediaItem,
+                                                            metadata: itemModel.externalMetadata)),
                         imdbID: itemModel.mediaItem.imdb,
                         onSeasonVisible: { seasonNumber in
                           Task { await itemModel.ensureSeasonSchedule(seasonNumber) }
