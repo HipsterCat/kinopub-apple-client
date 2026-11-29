@@ -320,6 +320,11 @@ struct IntegrationDetailView: View {
 #else
           .buttonStyle(.borderless)
 #endif
+#if os(iOS)
+          // The app tint is monochrome on iOS (.tint(.primary), 2026-10-30); a link
+          // still reads as a link, so this one takes the system link colour.
+          .tint(Color(uiColor: .link))
+#endif
           .help(integration.website.absoluteString)
       }
       .font(.callout)
