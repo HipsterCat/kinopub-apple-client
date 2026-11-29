@@ -896,6 +896,11 @@ private struct InfoPopupHostOverlay: ViewModifier {
     monitor = NSEvent.addLocalMonitorForEvents(
       matching: [.leftMouseDown, .rightMouseDown, .keyDown, .scrollWheel]
     ) { event in
+      // A sheet over the window (an episode frame opened from the panel) owns its clicks
+      // and Escape: closing the panel under it closed both (Sasha, 2026-11-29).
+      if let window = event.window, window.sheetParent != nil || window.attachedSheet != nil {
+        return event
+      }
       let height = event.window?.contentView?.bounds.height ?? 0
       let point = CGPoint(x: event.locationInWindow.x, y: height - event.locationInWindow.y)
       if event.type == .scrollWheel {

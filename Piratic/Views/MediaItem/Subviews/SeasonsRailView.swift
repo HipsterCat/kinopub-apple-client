@@ -12,6 +12,9 @@ import PiraticMedia
 #if canImport(UIKit)
 import UIKit
 #endif
+#if os(macOS)
+import AppKit
+#endif
 
 /// Season tabs over one continuous horizontal rail of every episode in the series —
 /// S1E1 through the finale — the way the Apple TV app presents a show. Tabs scroll the
@@ -2736,7 +2739,7 @@ private struct EpisodeFramesRow: View {
     ScrollView(.horizontal, showsIndicators: false) {
       HStack(spacing: Self.spacing) {
         ForEach(stills, id: \.self) { url in
-          Button { opened = OpenedFrame(url: url) } label: { frame(url) }
+          Button { opened = OpenedFrame(index: stills.firstIndex(of: url) ?? 0) } label: { frame(url) }
             .buttonStyle(.plain)
             .containerRelativeFrame(.horizontal, count: Self.visibleFrames, span: Self.frameSpan,
                                     spacing: Self.spacing)
@@ -2748,30 +2751,18 @@ private struct EpisodeFramesRow: View {
     // sheet's margin, cut only by the sheet (Sasha, 2026-11-29).
     .contentMargins(.horizontal, InfoPopupMetrics.padding, for: .scrollContent)
     .padding(.horizontal, -InfoPopupMetrics.padding)
-    // The title page's Photos open a still the same way (`MediaItemPhotosSection`).
-    .sheet(item: $opened) { frame in
-      CachedRemoteImage(
-        url: frame.fullSize,
-        contentMode: .fit,
-        placeholder: { ProgressView() },
-        failure: {
-          Image(systemName: "photo.badge.exclamationmark")
-            .font(.largeTitle)
-            .foregroundStyle(.secondary)
-        }
-      )
+    // Over everything, dark, a frame at a time (Sasha, 2026-11-29): a cover on iPhone and
+    // iPad; a sheet on the Mac, which the page-hosted Info panel leaves open.
 #if os(iOS)
-      .presentationDetents([.large])
-      .presentationSizing(.page)
-#elseif os(macOS)
-      .frame(minWidth: InfoPopupMetrics.maxWidth, minHeight: InfoPopupMetrics.maxWidth * 9 / 16)
-      .overlay(alignment: .topLeading) {
-        Button("Close") { opened = nil }
-          .keyboardShortcut(.cancelAction)
-          .hidden()
-      }
-#endif
+    .fullScreenCover(item: $opened) { opened in
+      EpisodeFrameViewer(stills: stills, index: opened.index)
     }
+#else
+    .sheet(item: $opened) { opened in
+      EpisodeFrameViewer(stills: stills, index: opened.index)
+        .frame(idealWidth: EpisodeFrameViewer.macSize.width, idealHeight: EpisodeFrameViewer.macSize.height)
+    }
+#endif
 #endif
   }
 
@@ -2779,12 +2770,8 @@ private struct EpisodeFramesRow: View {
   @State private var opened: OpenedFrame?
 
   private struct OpenedFrame: Identifiable {
-    let url: URL
-    var id: URL { url }
-    /// TMDB's frame at its own size: the row asks for w780.
-    var fullSize: URL {
-      URL(string: url.absoluteString.replacingOccurrences(of: "/w780/", with: "/original/")) ?? url
-    }
+    let index: Int
+    var id: Int { index }
   }
 #endif
 
@@ -2801,6 +2788,105 @@ private struct EpisodeFramesRow: View {
       .clipShape(RoundedRectangle(cornerRadius: InfoPopupMetrics.frameCornerRadius, style: .continuous))
   }
 }
+
+#if !os(tvOS)
+/// An episode's frames one at a time, at TMDB's own size (they are 1280–1920 wide; the row
+/// asks for w780): black behind, no corners, round and round with the arrows, the arrow
+/// keys or a swipe (Sasha, 2026-11-29).
+private struct EpisodeFrameViewer: View {
+  let stills: [URL]
+  @State var index: Int
+  @Environment(\.dismiss) private var dismiss
+
+#if os(macOS)
+  /// Most of the screen: the frames are bigger than any Mac window shows them.
+  static var macSize: CGSize {
+    let screen = NSScreen.main?.visibleFrame.size ?? CGSize(width: 1440, height: 900)
+    return CGSize(width: screen.width * 0.85, height: screen.height * 0.85)
+  }
+#endif
+
+  var body: some View {
+    ZStack {
+      Color.black.ignoresSafeArea()
+      if stills.indices.contains(index) {
+        CachedRemoteImage(url: Self.fullSize(stills[index]), contentMode: .fit,
+                          placeholder: { ProgressView() },
+                          failure: {
+                            Image(systemName: "photo.badge.exclamationmark")
+                              .font(.largeTitle)
+                              .foregroundStyle(.secondary)
+                          })
+          .id(index)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .ignoresSafeArea()
+          .transition(.opacity)
+      }
+      controls
+    }
+    .animation(.easeOut(duration: 0.2), value: index)
+    .contentShape(Rectangle())
+    .gesture(DragGesture(minimumDistance: 30).onEnded { drag in
+      guard abs(drag.translation.width) > abs(drag.translation.height) else { return }
+      step(drag.translation.width < 0 ? 1 : -1)
+    })
+    .environment(\.colorScheme, .dark)
+  }
+
+  private var controls: some View {
+    VStack {
+      HStack {
+        Spacer()
+        Button(role: .close) { dismiss() } label: {
+          Label("Close", systemImage: "xmark")
+            .labelStyle(.iconOnly)
+            .font(.title3.weight(.medium))
+            .padding(10)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: Circle())
+        .keyboardShortcut(.cancelAction)
+      }
+      Spacer()
+      if stills.count > 1 {
+        HStack(spacing: 16) {
+          arrow("chevron.backward", by: -1, key: .leftArrow)
+          Text(verbatim: "\(index + 1) / \(stills.count)")
+            .font(.callout.monospacedDigit())
+            .foregroundStyle(.secondary)
+          arrow("chevron.forward", by: 1, key: .rightArrow)
+        }
+      }
+    }
+    .padding()
+    .foregroundStyle(.white)
+  }
+
+  private func arrow(_ symbol: String, by offset: Int, key: KeyEquivalent) -> some View {
+    Button { step(offset) } label: {
+      Image(systemName: symbol)
+        .font(.title3.weight(.semibold))
+        .padding(12)
+        .contentShape(Circle())
+    }
+    .buttonStyle(.plain)
+    .glassEffect(.regular.interactive(), in: Circle())
+    .keyboardShortcut(key, modifiers: [])
+  }
+
+  /// Past the last frame is the first again.
+  private func step(_ offset: Int) {
+    guard !stills.isEmpty else { return }
+    index = ((index + offset) % stills.count + stills.count) % stills.count
+  }
+
+  /// TMDB's frame at its own size.
+  static func fullSize(_ url: URL) -> URL {
+    URL(string: url.absoluteString.replacingOccurrences(of: "/w780/", with: "/original/")) ?? url
+  }
+}
+#endif
 
 /// MyShows' most liked comments on the episode (Sasha, 2026-11-29). Each opens whole —
 /// pushed in the sheet on iPhone and iPad, a popover on the Mac; tvOS has no second
