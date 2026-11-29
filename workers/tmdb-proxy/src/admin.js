@@ -102,7 +102,7 @@ async function ruFetchRoute(request, env) {
   }
 }
 
-function authorized(request, env) {
+export function authorized(request, env) {
   const expected = typeof env?.ADMIN_TOKEN === "string" ? env.ADMIN_TOKEN : "";
   if (!expected) return false;
   const header = request.headers.get("Authorization") || "";

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { d1 } from "./d1.testing.js";
 import { catalogRow, compactEpisodes, compactTitle, handleSoap4me, imdbId, pageURL, resetSoapSchemaForTests,
-         runSoapCatalog, soap4meOffer } from "./soap4me.js";
+         runSoapCatalog, soap4meOffer, handleSoap4mePlay } from "./soap4me.js";
+import { md5 } from "./soap4meauth.js";
 import { handleWatch } from "./watch.js";
 
 const originalFetch = globalThis.fetch;
@@ -141,4 +142,37 @@ test("comments: worker signs in (anonymous token, login with it, token + cookie)
   seen.length = 0;
   await handleSoap4me(new URL("https://w/v1/soap4me/1/comments/1/2"), e, null);
   assert.equal(seen.filter((s) => s[0] === "auth/").length, 0);
+});
+
+test("play: owner only; best file, md5(token+eid+sid+hash), stream and subtitles", async () => {
+  const e = env();
+  e.SOAP4ME_LOGIN = "u"; e.SOAP4ME_PASSWORD = "p"; e.ADMIN_TOKEN = "admin";
+  let posted = null;
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    if (u.endsWith("/auth/check/")) return new Response(JSON.stringify({ token: "anon" }), { headers: { "Set-Cookie": "PHPSESSID=s1" } });
+    if (u.endsWith("/auth/")) return Response.json({ ok: 1, token: "tok" });
+    if (u.endsWith("/episodes/1/")) {
+      return Response.json({ episodes: [{ season: "1", episode: "1", title_ru: "Пилот", files: [
+        { eid: "150723", hash: "h3", quality: "3", translate: "3" },
+        { eid: "150983", hash: "h4", quality: "4", translate: "4" },
+      ] }] });
+    }
+    if (u.endsWith("/play/episode/150983/")) {
+      posted = Object.fromEntries(new URLSearchParams(init.body));
+      return Response.json({ ok: 1, stream: "https://storage.soap4youand.me/x/150983/y/", start_from: "0",
+                             subs: { available: 1, en: "https://s/en.srt", ru: 0 } });
+    }
+    return new Response("no", { status: 404 });
+  };
+  const denied = await handleSoap4mePlay(new Request("https://w/v1/soap4me/1/play/1/1"), new URL("https://w/v1/soap4me/1/play/1/1"), e);
+  assert.equal(denied.status, 404);
+  const request = new Request("https://w/v1/soap4me/1/play/1/1", { headers: { Authorization: "Bearer admin" } });
+  const body = await (await handleSoap4mePlay(request, new URL(request.url), e)).json();
+  assert.equal(body.eid, 150983);
+  assert.equal(body.stream, "https://storage.soap4youand.me/x/150983/y/");
+  assert.deepEqual(body.files.map((f) => [f.eid, f.qualityName, f.translateKind]), [[150983, "4K", "voice"], [150723, "Full HD", "voice+subtitles"]]);
+  assert.deepEqual(body.subtitles, [{ language: "en", url: "https://s/en.srt" }]);
+  assert.equal(posted.hash, await md5("tok1509831h4"));
+  assert.ok(!JSON.stringify(body).includes("h4"));
 });

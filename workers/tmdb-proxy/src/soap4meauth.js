@@ -4,17 +4,14 @@
  * (a-ignatov-parc/tvos-soap4.me) takes an anonymous token from /auth/check/, posts the login
  * with it in X-Api-Token, then uses the token the answer carries; its XHR also keeps cookies.
  *
- * GET /v1/soap4me/probe  which of token / cookie combinations the API accepts: status, size and
- *   the first characters of each answer, tokens and session ids masked. No account data beyond
- *   what a page of comments shows. Kept 5 minutes so it cannot be used to hammer the login.
+ * Playback (`soapPlay`) is answered only to the owner's devices: GET /v1/soap4me/{sid}/play/{s}/{e}
+ * needs `Authorization: Bearer ADMIN_TOKEN`, since the stream is Sasha's paid account.
  */
 
 import { SOAP_API } from "./soap4me.js";
 
 const USER_AGENT = "ATV: soap4atv 1.0";
 const TIMEOUT_MS = 10000;
-const PROBE_KEY = "soap4me:probe:play";
-const PROBE_TTL = 5 * 60 * 1000;
 
 /** One call as the TVML app makes it. `jar` is a Map of cookies, updated from Set-Cookie. */
 export async function soapCall(path, { method = "GET", form = null, token = null, jar = null, fetchImpl = fetch } = {}) {
@@ -97,67 +94,102 @@ export function compactComments(raw) {
   })).filter((c) => c.text);
 }
 
-export async function handleSoap4meProbe(env, ctx) {
-  const stored = await env.DOCUMENTS?.get(PROBE_KEY, { type: "json" }).catch(() => null);
-  if (stored && Date.now() - stored.at < PROBE_TTL) return json(stored.report);
-  let report;
-  try {
-    report = await soapProbe(env);
-  } catch (error) {
-    report = { error: error?.message || String(error) };
-  }
-  const write = env.DOCUMENTS?.put(PROBE_KEY, JSON.stringify({ at: Date.now(), report }));
-  if (write) { if (ctx?.waitUntil) ctx.waitUntil(write); else await write; }
-  return json(report);
+const QUALITY = { 1: "SD", 2: "HD", 3: "Full HD", 4: "4K" };
+const TRANSLATE = { 1: "original", 2: "subtitles", 3: "voice+subtitles", 4: "voice" };
+
+/** One episode's files as the signed-in list carries them: no hashes, labels for the picker. */
+export function compactFiles(files) {
+  return (Array.isArray(files) ? files : []).map((f) => ({
+    eid: Number(f.eid) || null,
+    quality: Number(f.quality) || 0,
+    qualityName: QUALITY[Number(f.quality)] || null,
+    translate: Number(f.translate) || 0,
+    translateKind: TRANSLATE[Number(f.translate)] || null,
+  })).filter((f) => f.eid)
+    .sort((a, b) => b.quality - a.quality || b.translate - a.translate);
 }
 
-export async function soapProbe(env, fetchImpl = fetch) {
-  const { token, anonymous, jar, answer } = await soapSignIn(env, fetchImpl);
-  const secrets = [token, anonymous, answer.sid, ...jar.values(), env.SOAP4ME_PASSWORD].filter((s) => s && s.length > 3);
-  const mask = (text) => secrets.reduce((t, s) => t.split(s).join("•••"), String(text || ""))
-    .replace(/[0-9a-f]{24,}/gi, "•••");
-  const report = {
-    login: { keys: Object.keys(answer).sort(), till: answer.till ?? null, tokenIsAnonymous: token === anonymous,
-             cookies: [...jar.keys()] },
-    tries: [],
-  };
-  // Known (2026-11-29): only the login token AND the PHPSESSID cookie together reach
-  // comments and episode files. Now one stream: House S01E01, the best file.
-  const episodes = await soapCall("episodes/1/", { token, jar: new Map(jar), fetchImpl });
-  const list = JSON.parse(episodes.text || "{}").episodes || [];
-  const first = list.find((e) => String(e.season) === "1" && String(e.episode) === "1");
-  const files = first?.files || [];
-  report.fileKeys = files[0] ? Object.keys(files[0]).sort() : [];
-  report.files = files.map((f) => ({ ...f, hash: f.hash ? "•••" : null }));
-  report.episodeKeys = first ? Object.keys(first).sort() : [];
-  const best = [...files].sort((a, b) => Number(a.quality) - Number(b.quality) || Number(a.translate) - Number(b.translate)).pop();
-  if (best) {
-    const hash = await md5(`${token}${best.eid}1${best.hash}`);
-    const play = await soapCall(`play/episode/${best.eid}/`, { method: "POST", token, jar: new Map(jar), fetchImpl,
-                                                               form: { eid: String(best.eid), hash } });
-    report.play = { status: play.status, head: mask(play.text.slice(0, 600)) };
-    let stream = null;
-    try { stream = JSON.parse(play.text).stream || null; } catch { /* not JSON */ }
-    if (stream) {
-      // The link itself, unmasked, so the Mac can check whether it plays from another address.
-      report.stream = stream;
-      const head = await fetchImpl(stream, { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) })
-        .catch((e) => ({ status: 0, headers: new Headers(), error: e.message }));
-      report.streamFromWorker = { status: head.status, type: head.headers.get("content-type"),
-                                  length: head.headers.get("content-length"), location: head.headers.get("location") };
-    }
+/**
+ * The stream of one episode (`eid`, else the best: highest quality, then Russian voice),
+ * POST /play/episode/{eid}/ with hash = md5(token + eid + sid + file hash) as the TVML app
+ * computes it (a-ignatov-parc/tvos-soap4.me, src/request/soap.js). The link is a progressive
+ * MP4 (storage → 302 → cdn), not bound to the worker's address (checked from the Mac, 2026-11-29).
+ */
+export async function soapPlay(env, { sid, season, episode, eid = null }, fetchImpl = fetch) {
+  for (const renew of [false, true]) {
+    const session = await soapSession(env, { renew, fetchImpl });
+    const jar = () => new Map(Object.entries(session.cookies || {}));
+    const list = await soapCall(`episodes/${sid}/`, { token: session.token, jar: jar(), fetchImpl });
+    if (list.status === 401) continue;
+    if (list.status === 404) return null;
+    if (list.status !== 200) throw new Error(`soap4me episodes ${list.status}`);
+    const raw = JSON.parse(list.text || "{}");
+    const row = (raw.episodes || []).find((e) => Number(e.season) === season && Number(e.episode) === episode);
+    if (!row) return null;
+    const files = Array.isArray(row.files) ? row.files : [];
+    const listed = compactFiles(files);
+    const chosen = eid ? listed.find((f) => f.eid === eid) : listed[0];
+    if (!chosen) return { sid, season, episode, files: listed, stream: null };
+    const file = files.find((f) => Number(f.eid) === chosen.eid);
+    const hash = await md5(`${session.token}${chosen.eid}${sid}${file.hash}`);
+    const play = await soapCall(`play/episode/${chosen.eid}/`, { method: "POST", token: session.token, jar: jar(), fetchImpl,
+                                                                 form: { eid: String(chosen.eid), hash } });
+    if (play.status === 401) continue;
+    let answer = {};
+    try { answer = JSON.parse(play.text); } catch { /* not JSON */ }
+    if (!answer.stream) throw new Error(`soap4me play ${play.status}: ${answer.msg || play.text.slice(0, 80)}`);
+    const subs = answer.subs && typeof answer.subs === "object" ? answer.subs : {};
+    return {
+      sid, season, episode, eid: chosen.eid, files: listed,
+      stream: String(answer.stream),
+      subtitles: Object.entries(subs).filter(([k, v]) => k !== "available" && typeof v === "string" && v.startsWith("http"))
+        .map(([language, url]) => ({ language, url })),
+      startFrom: Number(answer.start_from) || 0,
+      title: row.title_ru || row.title_en || null,
+    };
   }
-  return report;
+  throw new Error("soap4me play 401");
 }
 
-/** MD5 hex (Cloudflare's crypto.subtle has MD5; standard WebCrypto does not). */
+/** MD5 hex: Cloudflare's crypto.subtle has MD5; elsewhere (node tests) a plain RFC 1321 one. */
 export async function md5(text) {
-  const digest = await crypto.subtle.digest("MD5", new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const bytes = new TextEncoder().encode(text);
+  try {
+    const digest = await crypto.subtle.digest("MD5", bytes);
+    return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return md5js(bytes);
+  }
 }
 
-function json(body, status = 200) {
-  return new Response(JSON.stringify(body, null, 1), {
-    status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
-  });
+const S = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+const K = Array.from({ length: 64 }, (_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 2 ** 32) >>> 0);
+
+function md5js(bytes) {
+  const length = ((bytes.length + 8) >>> 6) + 1 << 6;
+  const data = new Uint8Array(length);
+  data.set(bytes);
+  data[bytes.length] = 0x80;
+  const view = new DataView(data.buffer);
+  view.setUint32(length - 8, (bytes.length * 8) >>> 0, true);
+  view.setUint32(length - 4, Math.floor(bytes.length / 0x20000000), true);
+  let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+  for (let off = 0; off < length; off += 64) {
+    let a = a0, b = b0, c = c0, d = d0;
+    for (let i = 0; i < 64; i++) {
+      let f, g;
+      if (i < 16) { f = (b & c) | (~b & d); g = i; }
+      else if (i < 32) { f = (d & b) | (~d & c); g = (5 * i + 1) % 16; }
+      else if (i < 48) { f = b ^ c ^ d; g = (3 * i + 5) % 16; }
+      else { f = c ^ (b | ~d); g = (7 * i) % 16; }
+      const s = S[(i >> 4) * 4 + (i % 4)];
+      const sum = (a + f + K[i] + view.getUint32(off + g * 4, true)) >>> 0;
+      a = d; d = c; c = b;
+      b = (b + ((sum << s) | (sum >>> (32 - s)))) >>> 0;
+    }
+    a0 = (a0 + a) >>> 0; b0 = (b0 + b) >>> 0; c0 = (c0 + c) >>> 0; d0 = (d0 + d) >>> 0;
+  }
+  const out = new DataView(new ArrayBuffer(16));
+  [a0, b0, c0, d0].forEach((v, i) => out.setUint32(i * 4, v, true));
+  return [...new Uint8Array(out.buffer)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
