@@ -5,7 +5,8 @@
  * sakh.tv has no lookup by id, and the kp/imdb/tmdb ids in its lists and search are decoys:
  * the real ones are only on each title's page (v1/serials/get, v2/movie/{id}). So the catalogue
  * is crawled title by title (7 624 serials + 12 999 movies on 2026-11-29) and kept here,
- * matched by kp / imdb. The first pass ran on Sasha's Mac (cloud cannot reach sakh.tv) and is
+ * matched by kp / imdb. Ratings and numbers (kp/imdb rating, views, likes…) are kept too, refreshed
+ * live later (Sasha, 2026-11-29). The first pass ran on Sasha's Mac (cloud cannot reach sakh.tv) and is
  * loaded with tools/sakhtv/load_d1.py; the table holds no account data and no stream URLs
  * (those are signed per requesting IP, so the device asks for them itself).
  *
@@ -25,6 +26,20 @@ export const SAKHTV_SCHEMA = [
     seasons INTEGER,
     hidden INTEGER,
     has_sources INTEGER,
+    kp_rating REAL,
+    imdb_rating REAL,
+    views INTEGER,
+    favorites INTEGER,
+    popularity REAL,
+    likes INTEGER,
+    dislikes INTEGER,
+    like_score INTEGER,
+    agelimits INTEGER,
+    runtime INTEGER,
+    year_end INTEGER,
+    status TEXT,
+    release_date TEXT,
+    scores_at TEXT,             -- when the numbers above were read (crawl or live refresh)
     found_at TEXT,
     updated_at TEXT,
     PRIMARY KEY (type, id)
