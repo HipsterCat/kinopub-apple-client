@@ -471,9 +471,6 @@ struct TabsNavigationView: View {
         // From the page too: a sidebar collapsed in an earlier session is hidden, and its
         // own probe may never come back into a window to open it again.
         .background(MacFixedSidebar(width: Self.macSidebarWidth))
-        // Finder's Back / Forward for the whole window (`MacNavigationHistory`), first so
-        // they lead the toolbar; not there until there is somewhere to go.
-        .macNavigationHistoryToolbar()
         // Every page under the same window toolbar, as the TV app's: with nothing in it a
         // page had none, and switching between pages moved everything up and down by the
         // bar's height (Sasha, 2026-10-31). The picture of Home runs on up under it.
@@ -501,6 +498,10 @@ struct TabsNavigationView: View {
             ToolbarSpacer(.fixed)
           }
         }
+        // Finder's Back / Forward for the whole window (`MacNavigationHistory`); not there
+        // until there is somewhere to go. Outside the gear's toolbar: the outermost
+        // modifier's items come first, at the leading end.
+        .macNavigationHistoryToolbar()
         // `.edit`: focusable whatever the system's keyboard-navigation setting; the
         // default (`.activate`) takes focus only with Full Keyboard Access on, so the
         // page never held the keyboard and the arrows did not reach it.

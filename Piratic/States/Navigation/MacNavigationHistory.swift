@@ -159,6 +159,10 @@ private struct MacNavigationHistoryToolbar: ViewModifier {
         ToolbarItem(placement: .navigation) {
           MacNavigationHistoryButtons()
         }
+        // The toolbar lays items out in the order the modifiers give them, outermost
+        // first, `.navigation` or not: the space pushes the page's own items (the gear,
+        // a title page's bell and ⋯) to the trailing end, Back / Forward stay leading.
+        ToolbarSpacer(.flexible)
       }
     }
   }
