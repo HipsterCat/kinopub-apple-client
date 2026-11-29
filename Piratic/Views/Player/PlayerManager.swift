@@ -120,6 +120,11 @@ class PlayerManager: ObservableObject {
   private var didPreparePlayback = false
   /// Playback position of the last successful `/v1/watching/marktime` tick.
   private var lastServerMarkPosition: TimeInterval = 0
+  /// This stream has been reported finished (`markFinished`). No position after that may
+  /// overwrite it: a Skip that finishes the title leaves the playhead at the credits, and
+  /// the closing mark from `finalizeCurrentPlayback` would put the episode back to ~80 %
+  /// locally and on kino.pub, which derives watched from the last marktime.
+  private var reportedFinished = false
   /// Server marktime cadence — local resume stays on the observer's 10s period.
   private static let serverMarkInterval: TimeInterval = 30
   /// Held strongly: `AVAssetResourceLoader` only keeps a weak reference to its delegate.
@@ -615,6 +620,7 @@ class PlayerManager: ObservableObject {
     self.trackProfile = trackProfile
     self.plan = plan
     startsFromBeginning = false
+    reportedFinished = false
     bypassesMasterRewrite = false
     lastSilentRecovery = nil
     recoveryResumeTime = nil
@@ -764,6 +770,8 @@ class PlayerManager: ObservableObject {
   /// Last-piece Skip: report watched at the full duration and leave, without seeking
   /// the playhead to the end first (`performSkip` in `PlaybackSkip.swift`).
   func finishTitleFromSkip() {
+    // The credits stop here: nothing plays on while the screen leaves.
+    player.pause()
     handleEndOfPlayback()
   }
 
@@ -1035,7 +1043,7 @@ class PlayerManager: ObservableObject {
 
   /// Local resume on every observer tick (~10s); server `marktime` every ~30s of progress.
   func saveWatchMark(time: TimeInterval) {
-    guard watchMode == .media, canReportWatching else { return }
+    guard watchMode == .media, canReportWatching, !reportedFinished else { return }
 
     let duration = player.currentItem?.duration.seconds ?? 0
     AppContext.shared.localProgressStore.recordProgress(
@@ -1078,6 +1086,7 @@ class PlayerManager: ObservableObject {
     guard watchMode == .media, canReportWatching else { return }
     let duration = player.currentItem?.duration.seconds ?? 0
     guard duration.isFinite, duration > 0 else { return }
+    reportedFinished = true
     AppContext.shared.localProgressStore.recordFinished(
       mediaId: playItem.metadata.id,
       duration: duration,
