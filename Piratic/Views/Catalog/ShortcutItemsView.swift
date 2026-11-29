@@ -270,8 +270,8 @@ final class FilteredShelfCatalog: ObservableObject {
 /// The Library's «Недосмотрено» (Mac / iPad sidebar): kino.pub's unfinished series and
 /// films, each in the server's order (`HomeCatalog.unfinishedCards`), in one grid. Not the
 /// Home row's «see all» — that one ranks bookmarks and new episodes in (Sasha, 2026-11-29).
-/// All / Series / Movies is a segmented control in the toolbar; on the Mac the sidebar's
-/// child rows are the same filter (`kind` comes from the sidebar selection).
+/// On the Mac the sidebar's Series / Films rows are the filter (`kind` comes from the
+/// sidebar selection); without such rows (iPad) it is a segmented control in the toolbar.
 struct UnfinishedListView: View {
   @Environment(NavigationState.self) var navigationState
   @Environment(ErrorHandler.self) var errorHandler
@@ -307,14 +307,18 @@ struct UnfinishedListView: View {
       .platformNavigationTitle("Library_Unfinished".localized)
       .background(Color.Piratic.background)
       .toolbar {
-        ToolbarItem(placement: .primaryAction) {
-          Picker("Show", selection: kind) {
-            ForEach(MediaKindFilter.allCases) { option in
-              Text(option.title).tag(option)
+        // Only where the sidebar has no Series / Films rows (iPad, iPhone): on the Mac the
+        // rows are the filter, and a second control for it is noise (Sasha, 2026-11-29).
+        if externalKind == nil {
+          ToolbarItem(placement: .primaryAction) {
+            Picker("Show", selection: kind) {
+              ForEach(MediaKindFilter.allCases) { option in
+                Text(option.title).tag(option)
+              }
             }
+            .pickerStyle(.segmented)
+            .fixedSize()
           }
-          .pickerStyle(.segmented)
-          .fixedSize()
         }
       }
       .task {
