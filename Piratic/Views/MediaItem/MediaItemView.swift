@@ -400,13 +400,15 @@ struct MediaItemView: View {
         await relatedRowsMenu.refreshFolders()
       }
       .mediaCardNewFolderAlert(relatedRowsMenu)
-      // Ambient muted trailer behind the hero:
-      // - iPhone: off (short band, chrome on top — legibility / battery).
+      // Ambient muted trailer behind the hero, behind `FeatureFlags.heroAmbientTrailerEnabled`
+      // (the guard below is what keeps an off flag from building the player at all):
+      // - iPhone / iPad: on by default (Sasha, 2026-11-29); `AmbientVideoPolicy` holds it
+      //   for Low Power Mode, Auto-Play Video Previews off, Reduce Motion and Low Data /
+      //   cellular.
+      // - macOS: off by default — it hitched there.
       // - tvOS: off for now (1C) — video without scrims looked broken; Trailer button
       //   still opens the real player. Revisit when the hero pass lands.
-      // - macOS: on, unless `FeatureFlags.heroAmbientTrailerEnabled` says otherwise —
-      //   the guard below is what keeps an off flag from building the player at all.
-#if os(macOS)
+#if !os(tvOS)
       .task(id: itemModel.itemLoaded ? itemModel.mediaItem.trailerURL : nil) {
         guard FeatureFlags.heroAmbientTrailerEnabled,
               itemModel.itemLoaded,
