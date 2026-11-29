@@ -41,6 +41,10 @@ public final class CriticsLiveRatingsSource: MetadataSource, Sendable {
       URLQueryItem(name: "imdb", value: imdb),
       URLQueryItem(name: "type", value: identity.isSeries ? "tv" : "movie"),
     ]
+    // The worker files these ids and scores under our kino.pub title (title_key / title_score).
+    if identity.kinopubId > 0 {
+      components?.queryItems?.append(URLQueryItem(name: "kinopub", value: String(identity.kinopubId)))
+    }
     guard let url = components?.url else { return meta }
     let start = ContinuousClock().now
     let entry = await cache.deduped(key: "criticsLive/\(imdb)", ttl: Self.ttl) { [client] in

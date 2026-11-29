@@ -430,7 +430,9 @@ extension RatingSources {
     let critic = criticsSummary(critics, tally: tally, rowLimit: rowLimit)
     // No viewers card → those votes are not a section count (KinoPub lives on its own tile).
     let votes = viewers == nil ? 0 : audience.reduce(0) { $0 + ($1.votes ?? 0) }
-    return Summaries(viewers: viewers, critics: critic, total: votes + tally.total)
+    // The critics' count is the card's: our reviews plus Rotten Tomatoes' and Metacritic's critics.
+    let reviews = critic == nil ? 0 : tally.total + critics.reduce(0) { $0 + ($1.votes ?? 0) }
+    return Summaries(viewers: viewers, critics: critic, total: votes + reviews)
   }
 
   /// How heavily a source counts towards its card's score: the order of magnitude of its
@@ -472,10 +474,13 @@ extension RatingSources {
     var parts = critics.compactMap { $0.value.map { $0 * 10 } }
     if let share = tally.favourableShare { parts.append(share * 100) }
     let score = parts.isEmpty ? nil : Int((parts.reduce(0, +) / Double(parts.count)).rounded())
+    // The count covers every voice the score averages: the reviews we hold plus the
+    // critics behind Rotten Tomatoes and Metacritic, now that their pages give them.
+    let reviews = tally.total + critics.reduce(0) { $0 + ($1.votes ?? 0) }
     return ScoreSummary(kind: .critics,
                         title: "MediaItem_SummaryCritics".localized,
-                        subtitle: tally.total > 0
-                          ? "\(tally.total.formatted(.number.grouping(.automatic))) \(localizedReviewsUnit(tally.total))"
+                        subtitle: reviews > 0
+                          ? "\(reviews.formatted(.number.grouping(.automatic))) \(localizedReviewsUnit(reviews))"
                           : nil,
                         score: score,
                         rows: rows(critics, peak: 0, rowLimit: rowLimit),

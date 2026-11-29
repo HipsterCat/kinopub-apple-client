@@ -36,7 +36,11 @@ public final class KinopoiskLiveRatingsSource: MetadataSource, Sendable {
                                         responseBody: "Skipped — no Kinopoisk id on this title.")]
       return meta
     }
-    let url = base.appending(path: "v1/ratings/kinopoisk/\(kinopoisk)")
+    var components = URLComponents(url: base.appending(path: "v1/ratings/kinopoisk/\(kinopoisk)"),
+                                   resolvingAgainstBaseURL: false)
+    // The worker files the scores under our kino.pub title (title_key / title_score).
+    if identity.kinopubId > 0 { components?.queryItems = [URLQueryItem(name: "kinopub", value: String(identity.kinopubId))] }
+    guard let url = components?.url else { return meta }
     let start = ContinuousClock().now
     let entry = await cache.deduped(key: "kinopoiskLive/\(kinopoisk)", ttl: Self.ttl) { [client] in
       do {

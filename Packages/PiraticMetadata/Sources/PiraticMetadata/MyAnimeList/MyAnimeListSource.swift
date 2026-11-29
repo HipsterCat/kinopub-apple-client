@@ -144,6 +144,8 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
     } else {
       return nil
     }
+    // The worker files the MAL id and score under our kino.pub title (title_key / title_score).
+    if identity.kinopubId > 0 { items.append(URLQueryItem(name: "kinopub", value: String(identity.kinopubId))) }
     var components = URLComponents(url: base.appending(path: "v1/ratings/anime"), resolvingAgainstBaseURL: false)
     components?.queryItems = items
     return components?.url
