@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { compactTitle, handleMust, normalize, pickProduct } from "./must.js";
+import { compactTitle, handleMust, normalize, pickProduct, plainText } from "./must.js";
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
@@ -30,6 +30,10 @@ test("the right type, year and name win", () => {
   assert.equal(pickProduct([inception], { ...wanted, type: "show" }), null);
   assert.equal(pickProduct([inception], { ...wanted, year: 2014 }), null);
   assert.equal(pickProduct([{ ...inception, title: "x", title_ru: "Начало" }], { ...wanted, titles: ["Начало"] }).id, 16615);
+});
+
+test("review text loses HTML and Windows-1251 mojibake", () => {
+  assert.equal(plainText("said вЂњincepвЂќ and itвЂ™s<b> </b>it"), "said “incep” and it’s it");
 });
 
 test("a title keeps reviews with text and the services with links", () => {

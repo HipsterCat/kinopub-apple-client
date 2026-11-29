@@ -181,10 +181,13 @@ export function compactTitle(ru, en, reviews, rates, streamings) {
 }
 
 const CYRILLIC = /[а-яё]/i;
+const MOJIBAKE = { "њ": "“", "ќ": "”", "™": "’", "˜": "‘", "”": "—", "“": "–", "¦": "…" };
 
 /** Review text as plain text: Must lets a little HTML through (`<b> </b>`), and \r\n. */
 export function plainText(text) {
-  return String(text || "").replace(/<[^>]*>/g, "").replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").trim() || null;
+  return String(text || "")
+    // UTF-8 punctuation Must once stored read as Windows-1251 («вЂњinception»).
+    .replace(/вЂ([њќ™˜”“¦])/g, (_, c) => MOJIBAKE[c]).replace(/<[^>]*>/g, "").replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").trim() || null;
 }
 
 export function normalize(text) {
