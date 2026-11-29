@@ -5822,7 +5822,7 @@ private struct WhereToWatchHeader: View {
       Button {
         openSettings()
       } label: {
-        Label("WhereToWatch_Customize", systemImage: "gearshape")
+        Text("WhereToWatch_Customize")
       }
     } label: {
       HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -5862,9 +5862,9 @@ private struct WhereToWatchHeader: View {
 #endif
   }
 
-  /// Just the country's name: why it is offered goes without saying (Sasha, 2026-11-29).
+  /// The flag and the country's name; why it is offered goes without saying (Sasha, 2026-11-29).
   private func label(_ code: String) -> String {
-    WhereToWatchPreferences.countryName(code)
+    "\(WhereToWatchPreferences.flag(code)) \(WhereToWatchPreferences.countryName(code))"
   }
 
   private var ipStatus: String? {

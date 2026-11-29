@@ -264,6 +264,14 @@ enum WhereToWatchPreferences {
     return Locale.current.localizedString(forRegionCode: code) ?? code
   }
 
+  /// 🇷🇺 from RU (regional indicator letters); 🌍 for the whole world.
+  static func flag(_ code: String) -> String {
+    guard code != allCountries, code.count == 2 else { return "🌍" }
+    return String(String.UnicodeScalarView(code.uppercased().unicodeScalars.compactMap {
+      UnicodeScalar(127397 + $0.value)
+    }))
+  }
+
   /// The names people say, as kino.pub's country line has them: «США», not «Соединенные Штаты
   /// Америки» (Sasha, 2026-11-29).
   private static let russianShort: [String: String] = [
