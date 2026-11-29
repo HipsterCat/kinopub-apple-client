@@ -28,9 +28,13 @@ export async function ruFetch(env, target, { method = "GET", headers = {}, body 
   if (url.protocol !== "https:" || !RU_HOSTS.has(url.hostname)) throw new Error(`host not allowed: ${url.hostname}`);
   const proxy = new URL(env.RU_PROXY);
   const connect = open || (await import("cloudflare:sockets")).connect;
-  const work = tunnel(connect, proxy, url, method, headers, body);
+  const stage = { at: "connect" };
+  const work = tunnel(connect, proxy, url, method, headers, body, stage);
   let timer;
-  const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("ru proxy timeout")), TIMEOUT_MS); });
+  // Which step hung says what is wrong: the proxy unreachable, CONNECT unanswered, TLS, the site.
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`ru proxy timeout at ${stage.at}`)), TIMEOUT_MS);
+  });
   try {
     return await Promise.race([work, timeout]);
   } finally {
@@ -38,9 +42,11 @@ export async function ruFetch(env, target, { method = "GET", headers = {}, body 
   }
 }
 
-async function tunnel(connect, proxy, url, method, headers, body) {
+async function tunnel(connect, proxy, url, method, headers, body, stage = {}) {
   const socket = connect({ hostname: proxy.hostname, port: Number(proxy.port) },
                          { secureTransport: "starttls", allowHalfOpen: false });
+  if (socket.opened) await socket.opened;
+  stage.at = "connect-request";
   const port = url.port || "443";
   const auth = proxy.username
     ? `Proxy-Authorization: Basic ${btoa(`${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`)}\r\n`
@@ -48,6 +54,7 @@ async function tunnel(connect, proxy, url, method, headers, body) {
   let writer = socket.writable.getWriter();
   await writer.write(encoder.encode(`CONNECT ${url.hostname}:${port} HTTP/1.1\r\nHost: ${url.hostname}:${port}\r\n${auth}\r\n`));
   writer.releaseLock();
+  stage.at = "connect-reply";
   let reader = socket.readable.getReader();
   const head = await readHead(reader);
   reader.releaseLock();
@@ -57,7 +64,10 @@ async function tunnel(connect, proxy, url, method, headers, body) {
     throw new Error(`proxy CONNECT ${status || "failed"}`);
   }
 
+  stage.at = "tls";
   const tls = socket.startTls({ expectedServerHostname: url.hostname });
+  if (tls.opened) await tls.opened;
+  stage.at = "request";
   const lines = [
     `${method} ${url.pathname}${url.search} HTTP/1.1`,
     `Host: ${url.host}`,
@@ -74,6 +84,7 @@ async function tunnel(connect, proxy, url, method, headers, body) {
   if (payload) await writer.write(payload);
   writer.releaseLock();
 
+  stage.at = "response";
   reader = tls.readable.getReader();
   const raw = await readAll(reader);
   await tls.close().catch(() => {});
@@ -92,20 +103,37 @@ async function readHead(reader) {
   return text;
 }
 
+/** Until the server closes, or the body it announced is in (a server may keep the line open). */
 async function readAll(reader) {
   const chunks = [];
   let size = 0;
+  let head = "";
+  let headEnd = -1;
   for (;;) {
     const { value, done } = await reader.read();
     if (done) break;
     chunks.push(value);
     size += value.byteLength;
     if (size > MAX_BYTES) break;
+    if (headEnd < 0) {
+      head += decoder.decode(value, { stream: true });
+      headEnd = head.indexOf("\r\n\r\n");
+    }
+    if (headEnd >= 0) {
+      const length = Number(head.slice(0, headEnd).match(/\r\ncontent-length:\s*(\d+)/i)?.[1]);
+      if (Number.isFinite(length) && size >= headEnd + 4 + length) break;
+      if (/\r\ntransfer-encoding:\s*chunked/i.test(head.slice(0, headEnd)) && endsWithLastChunk(value)) break;
+    }
   }
   const out = new Uint8Array(size);
   let offset = 0;
   for (const chunk of chunks) { out.set(chunk.subarray(0, Math.min(chunk.byteLength, size - offset)), offset); offset += chunk.byteLength; }
   return out;
+}
+
+function endsWithLastChunk(bytes) {
+  const tail = decoder.decode(bytes.subarray(Math.max(0, bytes.length - 7)));
+  return tail.endsWith("0\r\n\r\n");
 }
 
 /** Raw HTTP/1.1 bytes → Response. Exported for tests. */
