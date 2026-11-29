@@ -20,6 +20,8 @@ const MAX_BYTES = 8 * 1024 * 1024;
 export const RU_HOSTS = new Set(["tvoe.live", "api.tvoe.live", "static.cdn.tvoe.live",
   // IMDb's GraphQL answers Cloudflare's shared addresses 429 (src/parentsguide.js, 2026-11-29).
   "api.graphql.imdb.com", "caching.graphql.imdb.com",
+  // Common Sense Media's review pages, if Cloudflare's addresses get a wall (src/commonsense.js).
+  "www.commonsensemedia.org",
   // ivi answers abroad; the tunnel is only its fallback (src/ivi.js).
   "api.ivi.ru",
   // Okko answers only Russian addresses (src/okko.js).

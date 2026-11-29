@@ -5,7 +5,10 @@ import Foundation
 ///   - `GET /v1/awards/by/kinopoisk/{id}` — Kinopoisk's awards, with the worker's keys;
 ///   - `GET /v1/parents/by/imdb/{tt}` — IMDb's Parents Guide and age certificates;
 ///   - `GET /v1/dtdd/by/imdb/{tt}` — Does the Dog Die?'s topics (503 until the worker has
-///     its key: then simply nothing).
+///     its key: then simply nothing);
+///   - `GET /v1/commonsense/by/imdb/{tt}` — Common Sense Media's age and 0…5 scales from
+///     its own site, so the age card has them without a Plex sign-in (Plex's copy, when
+///     there is one, merges in as the richer of the two).
 /// Each kept a day here; the worker keeps them 30 days.
 public final class AdvisorySource: MetadataSource, Sendable {
   public let id: MetadataSourceID = .advisory
@@ -33,8 +36,9 @@ public final class AdvisorySource: MetadataSource, Sendable {
     async let awards = load(base, kinopoisk.map { "v1/awards/by/kinopoisk/\($0)" }, endpoint: "awards")
     async let guide = load(base, imdb.map { "v1/parents/by/imdb/\($0)" }, endpoint: "parents")
     async let dtdd = load(base, imdb.map { "v1/dtdd/by/imdb/\($0)" }, endpoint: "dtdd")
-    let (a, g, d) = await (awards, guide, dtdd)
-    let answers = [a, g, d]
+    async let csm = load(base, imdb.map { "v1/commonsense/by/imdb/\($0)" }, endpoint: "commonsense")
+    let (a, g, d, c) = await (awards, guide, dtdd, csm)
+    let answers = [a, g, d, c]
 
     var meta = TitleMetadata()
     meta.attribution.insert(.advisory)
@@ -49,6 +53,9 @@ public final class AdvisorySource: MetadataSource, Sendable {
     if let data = answers[2]?.data, let dto = try? client.decode(DTDDDTO.self, from: data) {
       let warnings = Self.contentWarnings(dto)
       meta.contentWarnings = warnings.topics.isEmpty ? nil : warnings
+    }
+    if let data = answers[3]?.data, let dto = try? client.decode(CommonSenseDTO.self, from: data) {
+      meta.commonSense = Self.commonSense(dto)
     }
     return meta
   }
@@ -107,6 +114,33 @@ public final class AdvisorySource: MetadataSource, Sendable {
     }
     return ContentWarnings(topics: topics, url: dto.url.flatMap(URL.init(string:)))
   }
+
+  static func commonSense(_ dto: CommonSenseDTO) -> CommonSenseMedia? {
+    let topics = (dto.topics ?? []).map {
+      CommonSenseMedia.Topic(label: $0.label, rating: Double(min(max($0.rating, 0), 5)),
+                             isPositive: $0.positive ?? false, text: $0.text)
+    }
+    let review = CommonSenseMedia(age: dto.age, stars: dto.stars.map(Double.init), parentsAge: nil, kidsAge: nil,
+                                  oneLiner: dto.oneLiner, parentsNeedToKnow: dto.parentsNeedToKnow, anyGood: nil,
+                                  topics: topics, talkingPoints: dto.talkingPoints ?? [])
+    return review.isEmpty ? nil : review
+  }
+}
+
+struct CommonSenseDTO: Decodable, Sendable {
+  struct Topic: Decodable, Sendable {
+    let id: String
+    let label: String
+    let rating: Int
+    let positive: Bool?
+    let text: String?
+  }
+  let age: Int?
+  let stars: Int?
+  let oneLiner: String?
+  let parentsNeedToKnow: String?
+  let topics: [Topic]?
+  let talkingPoints: [String]?
 }
 
 struct AwardsDTO: Decodable, Sendable {

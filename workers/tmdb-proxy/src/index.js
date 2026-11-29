@@ -32,6 +32,7 @@ import { handleSoap4mePlay } from "./soap4me.js";
 import { handleAwards } from "./awards.js";
 import { handleParentsGuide } from "./parentsguide.js";
 import { handleDTDD } from "./dtdd.js";
+import { handleCommonSense } from "./commonsense.js";
 import { MUST_CRON, runMustCatalog } from "./mustcatalog.js";
 import { handleTitles } from "./titles.js";
 import { handleArtworkEdits } from "./artworkedits.js";
@@ -209,6 +210,10 @@ export default {
 
     if (url.pathname.startsWith("/v1/dtdd/")) {
       return handleDTDD(url, env, ctx);
+    }
+
+    if (url.pathname.startsWith("/v1/commonsense/")) {
+      return handleCommonSense(url, env, ctx);
     }
 
     if (url.pathname.startsWith("/v1/douban/")) {

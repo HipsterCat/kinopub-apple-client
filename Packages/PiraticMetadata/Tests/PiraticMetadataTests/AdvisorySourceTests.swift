@@ -10,6 +10,29 @@ import XCTest
 
 final class AdvisorySourceTests: XCTestCase {
 
+  func testCommonSenseFromItsSite() throws {
+    let json = """
+    {"imdb": "tt0816692", "url": "https://www.commonsensemedia.org/movie-reviews/interstellar",
+     "age": 11, "stars": 4, "oneLiner": "Ambitious intergalactic drama.", "parentsNeedToKnow": "Parents need to know…",
+     "topics": [
+       {"id": "violence", "label": "Violence & Scariness", "rating": 4, "positive": false, "text": "Peril."},
+       {"id": "drugs", "label": "Drinking, Drugs & Smoking", "rating": 0, "positive": false, "text": null},
+       {"id": "role_model", "label": "Positive Role Models", "rating": 7, "positive": true, "text": null}
+     ], "talkingPoints": ["Families can talk about Gravity."]}
+    """
+    let review = try XCTUnwrap(AdvisorySource.commonSense(try JSONDecoder().decode(CommonSenseDTO.self, from: Data(json.utf8))))
+    XCTAssertEqual(review.age, 11)
+    XCTAssertEqual(review.stars, 4)
+    XCTAssertEqual(review.topics.map(\.rating), [4, 0, 5])
+    XCTAssertEqual(review.topics.map(\.isPositive), [false, false, true])
+    XCTAssertEqual(review.talkingPoints.count, 1)
+  }
+
+  func testCommonSenseMissIsNil() throws {
+    let review = AdvisorySource.commonSense(try JSONDecoder().decode(CommonSenseDTO.self, from: Data(#"{"imdb": "tt1", "age": null}"#.utf8)))
+    XCTAssertNil(review)
+  }
+
   func testAwardsKeepMarksAndPersons() throws {
     let json = """
     {"kinopoisk_id": 4664634, "items": [
