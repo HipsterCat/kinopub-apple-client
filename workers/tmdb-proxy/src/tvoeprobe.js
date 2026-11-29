@@ -4,6 +4,9 @@
  * разобраться как это делают они»). No caller-chosen URL: it is not a proxy. One request at a
  * time with a pause (Qrator bans bursts); the answer is kept an hour.
  *
+ * `?only=1`: just the first page, to see whether the tunnel works at all. The probes stop at
+ * the first tunnel error (every later one would wait out the same timeout).
+ *
  * Test title «Фонари»: _id 6a0c350f1910d721c17d77dd, page /p/fonari.
  */
 import { hasRuProxy, ruFetch } from "./ruproxy.js";
@@ -22,7 +25,9 @@ export async function handleTvoeProbe(url, env, ctx) {
   if (!fresh && stored && Date.now() - stored.at < 3600 * 1000) return json(stored.body, 200);
 
   const out = { at: new Date().toISOString(), probes: [] };
+  let broken = false;
   const look = async (target, extract) => {
+    if (broken) return "";
     try {
       const response = await ruFetch(env, target);
       const text = await response.text();
@@ -34,6 +39,7 @@ export async function handleTvoeProbe(url, env, ctx) {
       return text;
     } catch (error) {
       out.probes.push({ url: target, error: String(error?.message || error) });
+      broken = true;
       return "";
     }
   };
@@ -46,6 +52,7 @@ export async function handleTvoeProbe(url, env, ctx) {
     scripts: [...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => m[1]).slice(0, 40),
   }));
   const buildId = page.match(/"buildId":"([^"]+)"/)?.[1];
+  if (url.searchParams.get("only") === "1") return json(out, 200);
 
   for (const path of [`/p/${ID}`, `/movie/${ID}`, `/film/${ID}`, `/watch/${ID}`, `/video/${ID}`, `/m/${ID}`]) {
     await look(`${SITE}${path}`);
@@ -66,6 +73,7 @@ export async function handleTvoeProbe(url, env, ctx) {
     await look(`${API}${path}`, (text) => ({ body: text.slice(0, 600) }));
   }
 
+  if (broken) return json(out, 502);
   const write = env.DOCUMENTS.put(KEY, JSON.stringify({ at: Date.now(), body: out }));
   if (ctx?.waitUntil) ctx.waitUntil(write); else await write;
   return json(out, 200);
