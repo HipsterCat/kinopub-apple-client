@@ -275,20 +275,23 @@ async function animeRoute(url, env, ctx) {
     if (!mal) return json({ error: "not_found" }, 404);
   }
 
-  // v2: answers carry `anilist`, `anilibria` and `shikimori` (2026-11-29).
-  const key = `ratings:anime:v2:${mal}`;
+  // v3 (v2 + AniList fixes): answers carry `anilist`, `anilibria` and `shikimori` (2026-11-29).
+  const key = `ratings:anime:v3:${mal}`;
   const stored = await env.DOCUMENTS.get(key, { type: "json" });
   if (stored && Date.now() - stored.fetchedAt < (stored.body ? ANIME_TTL : ANIME_MISS_TTL) * 1000) {
     return stored.body ? json(stored.body, 200) : json({ error: "not_found", id: mal }, 404);
   }
+  let aniListError = null;
   const [malBody, anilist, libria] = await Promise.all([
     animeRatings(mal, env),
-    aniListByMAL(mal).catch(() => null),
+    aniListByMAL(mal).catch((error) => { aniListError = String(error?.message || error); return null; }),
     aniLibriaByMAL(env, ctx, mal, [title, titleRu]).catch(() => null),
   ]);
   let body = malBody;
   const extras = {
     ...(anilist ? { anilist } : {}),
+    // Why AniList is missing, so a Cloudflare-side refusal shows in the answer.
+    ...(aniListError ? { anilist_error: aniListError.slice(0, 200) } : {}),
     ...(libria ? { anilibria: libria.release, ...(libria.shikimori ? { shikimori: libria.shikimori } : {}) } : {}),
   };
   if (body.error) {
@@ -304,7 +307,8 @@ async function animeRoute(url, env, ctx) {
   }
   body = { ...body, ...extras };
   // An answer without a vote count (Shikimori) is kept 1 h, so MAL's own numbers get another try soon.
-  const fetchedAt = body.num_scoring_users ? Date.now() : Date.now() - (ANIME_TTL - 60 * 60) * 1000;
+  // An answer without a vote count (Shikimori), or with AniList failing, is kept 1 h.
+  const fetchedAt = body.num_scoring_users && !aniListError ? Date.now() : Date.now() - (ANIME_TTL - 60 * 60) * 1000;
   await keep(env, ctx, key, { fetchedAt, body });
   const keys = [...kinopubKey(url), { source: "mal", value: String(mal), method: malMethod }];
   const scores = {};
@@ -443,7 +447,7 @@ async function aniListByMAL(mal) {
   });
   // AniList answers an unknown id with 404 and `Media: null`.
   if (response.status === 404) return null;
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (!response.ok) throw new Error(`HTTP ${response.status}: ${(await response.text()).slice(0, 120)}`);
   return fromAniList((await response.json())?.data?.Media);
 }
 

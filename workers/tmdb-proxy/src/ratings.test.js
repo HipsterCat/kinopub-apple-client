@@ -114,7 +114,7 @@ test("anime route: resolves by AniList, rates by Jikan, caches both", async () =
   assert.equal(body.id, 52991);
   assert.equal(body.mean, 9.3);
   assert.equal(body.num_scoring_users, 700000);
-  assert.equal(documents["ratings:anime:v2:52991"].body.mean, 9.3);
+  assert.equal(documents["ratings:anime:v3:52991"].body.mean, 9.3);
   assert.equal(Object.keys(documents).filter((k) => k.startsWith("ids:mal:")).length, 1);
 });
 
