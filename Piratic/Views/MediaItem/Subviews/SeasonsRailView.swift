@@ -680,7 +680,7 @@ struct SeasonsRailView: View {
       }
       .mediaCardNewFolderAlert(cardMenu)
 #if DEBUG
-      .task(id: entries.count) { debugOpenEpisodeInfo() }
+      .task(id: entries.count) { await debugOpenEpisodeInfo() }
 #endif
 #else
     ScrollViewReader { proxy in
@@ -743,7 +743,7 @@ struct SeasonsRailView: View {
         episodeInfoPopupBody
       }
 #if DEBUG
-      .task(id: entries.count) { debugOpenEpisodeInfo() }
+      .task(id: entries.count) { await debugOpenEpisodeInfo() }
 #endif
       .sheet(item: $browsingSeason) { info in
         SeasonImageBrowserSheet(title: info.title) {
@@ -944,9 +944,12 @@ struct SeasonsRailView: View {
 #if DEBUG
   /// `-PIRATICOpenEpisodeInfo 3` (with `-PIRATICOpenItem <id>`): the third episode of the
   /// opening season shows its Info once the rail has it, for screenshots.
-  private func debugOpenEpisodeInfo() {
+  private func debugOpenEpisodeInfo() async {
     let number = UserDefaults.standard.integer(forKey: "PIRATICOpenEpisodeInfo")
     guard number > 0, !debugOpenedEpisodeInfo else { return }
+    // TMDB's schedule lands after the rail's first entries; the sheet reads it once.
+    try? await Task.sleep(for: .seconds(4))
+    guard !Task.isCancelled, !debugOpenedEpisodeInfo else { return }
     let tab = selectedTabID ?? Self.preferredOpeningTabID(seasons: seasons)
     let match = entries.first { entry in
       guard case .playable(let season, let episode, _) = entry else { return false }
@@ -2438,6 +2441,9 @@ struct EpisodeInfoContent: Equatable {
   var myShows: MyShowsEpisodeInfo? = nil
 
   mutating func addStills(_ frames: [URL]) {
+    // The worker's still is TMDB's frame under the worker's URL (`/img/thumbnail/…`):
+    // once TMDB's own frames are here it would be the same picture twice.
+    stills.removeAll { $0.path.contains("/img/thumbnail/") }
     for frame in frames where stillNames.insert(frame.lastPathComponent).inserted {
       stills.append(frame)
     }
@@ -2713,15 +2719,23 @@ private struct EpisodeFramesRow: View {
 /// layer in its popup, so there they are whole already.
 private struct EpisodeMyShowsComments: View {
   let info: MyShowsEpisodeInfo
-  /// Comments shown in the sheet; MyShows' page has the rest.
-  private static let shownComments = 3
-
   var body: some View {
     InfoPopupSection(Text(verbatim: commentsTitle)) {
       VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing * 0.75) {
-        ForEach(info.comments.prefix(Self.shownComments)) { comment in
+        // Every comment fetched (the most liked, `MyShowsSource.commentLimit`); the
+        // rest are on MyShows' page.
+        ForEach(info.comments) { comment in
           EpisodeCommentRow(comment: comment, page: info.page)
         }
+#if !os(tvOS)
+        if let page = info.page, info.commentsCount > info.comments.count {
+          Link(destination: page) {
+            Label("MediaItem_MyShowsAllComments", systemImage: "arrow.up.forward")
+              .labelStyle(.titleAndIcon)
+          }
+          .font(InfoPopupMetrics.bodyFont)
+        }
+#endif
       }
     }
   }
@@ -2792,11 +2806,16 @@ private struct EpisodeCommentRow: View {
 #endif
 
   private func preview(lineLimit: Int?) -> some View {
-    VStack(alignment: .leading, spacing: 2) {
-      Text(verbatim: comment.author)
-        .font(InfoPopupMetrics.captionFont)
-        .foregroundStyle(Color.Piratic.subtitle)
-      Text(verbatim: comment.body)
+    let presentation = ReviewPresentation(comment, locale: locale)
+    return VStack(alignment: .leading, spacing: 2) {
+      if !comment.author.isEmpty {
+        Text(verbatim: comment.author)
+          .font(InfoPopupMetrics.captionFont)
+          .foregroundStyle(Color.Piratic.subtitle)
+      }
+      // One paragraph, Markdown read: a comment that opens with blank lines left an
+      // empty row, and «~~…~~» showed raw (Sasha, 2026-11-29).
+      Text(lineLimit == nil ? presentation.body : presentation.previewText)
         .font(InfoPopupMetrics.bodyFont)
         .foregroundStyle(Color.Piratic.text)
         .lineLimit(lineLimit)
