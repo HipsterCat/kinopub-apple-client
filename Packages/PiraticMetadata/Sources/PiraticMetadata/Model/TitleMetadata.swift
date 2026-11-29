@@ -262,8 +262,18 @@ public struct ContentWarnings: Sendable, Hashable {
   public let topics: [Topic]
   public let url: URL?
 
+  /// One entry per topic id: DTDD can list a topic twice (ID 245, kino.pub 129358,
+  /// 2026-11-29), which SwiftUI's ForEach cannot tell apart. The most voted copy stays,
+  /// in its place.
   public init(topics: [Topic], url: URL?) {
-    self.topics = topics
+    var best: [Int: Topic] = [:]
+    for topic in topics where (best[topic.id].map { $0.yes + $0.no } ?? -1) < topic.yes + topic.no {
+      best[topic.id] = topic
+    }
+    var seen = Set<Int>()
+    self.topics = topics.compactMap { topic in
+      seen.insert(topic.id).inserted ? best[topic.id] : nil
+    }
     self.url = url
   }
 

@@ -70,4 +70,14 @@ final class AdvisorySourceTests: XCTestCase {
     meta.merge(worker)
     XCTAssertEqual(meta.awards.count, 2)
   }
+
+  func testContentWarningsKeepOneCopyOfATopic() {
+    let warnings = ContentWarnings(topics: [
+      .init(id: 245, name: "a", yes: 3, no: 1),
+      .init(id: 7, name: "b", yes: 5, no: 0),
+      .init(id: 245, name: "a", yes: 9, no: 2)
+    ], url: nil)
+    XCTAssertEqual(warnings.topics.map(\.id), [245, 7])
+    XCTAssertEqual(warnings.topics.first?.yes, 9)
+  }
 }
