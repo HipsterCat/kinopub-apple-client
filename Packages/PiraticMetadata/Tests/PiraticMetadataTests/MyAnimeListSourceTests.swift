@@ -73,6 +73,13 @@ final class MyAnimeListSourceTests: XCTestCase {
     XCTAssertEqual(meta.externalLinks.map(\.site), [.myAnimeList, .shikimori, .aniLibria])
   }
 
+  func testAniListOwnAnswerMapsToTheWorkerShape() throws {
+    let json = #"{"data":{"Media":{"id":154587,"siteUrl":"https://anilist.co/anime/154587","averageScore":90,"stats":{"scoreDistribution":[{"score":100,"amount":5},{"score":90,"amount":2}]}}}}"#
+    let media = try XCTUnwrap(JSONDecoder().decode(AniListScoreResponseDTO.self, from: Data(json.utf8)).data?.media)
+    XCTAssertEqual(media.score.score, 90)
+    XCTAssertEqual(media.score.votes, 7)
+  }
+
   func testWorkerAnswerWithAniListAlone() throws {
     let json = #"{"id":52991,"mean":null,"anilist":{"id":154587,"score":91,"votes":7}}"#
     let dto = try JSONDecoder().decode(MALAnimeDetailsDTO.self, from: Data(json.utf8))

@@ -125,7 +125,37 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
       responseBody: String(data: entry.payload.prefix(8 * 1024), encoding: .utf8) ?? "",
       elapsedMilliseconds: elapsed))
     Self.apply(dto, to: &meta)
+    // AniList refuses our worker (403 «manually blocked», 2026-11-29); it answers the
+    // device, no key. Asked here only when the worker came without it.
+    if dto.anilist == nil, let mal = dto.id, mal > 0, let aniList = await aniListScore(mal: mal) {
+      Self.apply(AniListOnly(anilist: aniList), to: &meta)
+    }
     return meta
+  }
+
+  static let aniListEndpoint = URL(string: "https://graphql.anilist.co")!
+
+  /// AniList's average score and voters (its score distribution summed) for a MAL id.
+  private func aniListScore(mal: Int) async -> AniListScoreDTO? {
+    let query = "query($mal:Int){Media(idMal:$mal,type:ANIME){id siteUrl averageScore meanScore popularity favourites stats{scoreDistribution{score amount}}}}"
+    guard let body = try? JSONSerialization.data(withJSONObject: ["query": query, "variables": ["mal": mal]])
+    else { return nil }
+    let entry = await cache.deduped(key: "anilist/score/\(mal)", ttl: Self.ttl) {
+      var request = URLRequest(url: Self.aniListEndpoint, timeoutInterval: 8)
+      request.httpMethod = "POST"
+      request.httpBody = body
+      request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+      request.setValue("application/json", forHTTPHeaderField: "Accept")
+      guard let result = try? await URLSession.shared.data(for: request),
+            let http = result.1 as? HTTPURLResponse else { return nil }
+      if http.statusCode == 404 { return MetadataCache.Entry(payload: Data(), isNegative: true) }
+      guard (200..<300).contains(http.statusCode) else { return nil }
+      return MetadataCache.Entry(payload: result.0)
+    }
+    guard let entry, !entry.isNegative,
+          let media = (try? JSONDecoder().decode(AniListScoreResponseDTO.self, from: entry.payload))?.data?.media
+    else { return nil }
+    return media.score
   }
 
   /// `/v1/ratings/anime?mal=` when the id is known, else by the original and Russian
@@ -272,6 +302,21 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
       responseBody: String(data: entry.payload.prefix(16 * 1024), encoding: .utf8) ?? "",
       elapsedMilliseconds: elapsed))
     Self.apply(dto, to: &meta)
+  }
+
+  /// AniList's part alone, added to what MAL's answer already gave.
+  private struct AniListOnly { let anilist: AniListScoreDTO }
+
+  private static func apply(_ part: AniListOnly, to meta: inout TitleMetadata) {
+    let aniList = part.anilist
+    let page = aniList.url.flatMap(URL.init(string:)) ?? URL(string: "https://anilist.co/anime/\(aniList.id)")
+    if let page, !meta.externalLinks.contains(where: { $0.site == .aniList }) {
+      meta.externalLinks.append(ExternalLink(site: .aniList, url: page))
+    }
+    if let score = aniList.score, score > 0, !meta.externalRatings.contains(where: { $0.kind == .aniList }) {
+      meta.externalRatings.append(ExternalRating(
+        kind: .aniList, value: score, votes: aniList.votes.flatMap { $0 > 0 ? $0 : nil }, url: page))
+    }
   }
 
   static func apply(_ dto: MALAnimeDetailsDTO, to meta: inout TitleMetadata) {
@@ -423,6 +468,35 @@ struct AniListScoreDTO: Decodable {
   let votes: Int?
   let popularity: Int?
   let favourites: Int?
+}
+
+/// AniList's own answer to `Media(idMal:)`, read on the device.
+struct AniListScoreResponseDTO: Decodable {
+  struct Payload: Decodable {
+    let media: Media?
+    enum CodingKeys: String, CodingKey { case media = "Media" }
+  }
+  struct Media: Decodable {
+    struct Stats: Decodable {
+      struct Row: Decodable { let score: Int?; let amount: Int? }
+      let scoreDistribution: [Row]?
+    }
+    let id: Int
+    let siteUrl: String?
+    let averageScore: Double?
+    let meanScore: Double?
+    let popularity: Int?
+    let favourites: Int?
+    let stats: Stats?
+
+    /// The worker's shape: AniList's site shows `averageScore`; voters = the distribution summed.
+    var score: AniListScoreDTO {
+      let votes = (stats?.scoreDistribution ?? []).compactMap(\.amount).reduce(0, +)
+      return AniListScoreDTO(id: id, url: siteUrl, score: averageScore ?? meanScore,
+                             votes: votes > 0 ? votes : nil, popularity: popularity, favourites: favourites)
+    }
+  }
+  let data: Payload?
 }
 
 /// `shikimori` in the worker's answer: Shikimori's users' score, 0…10.
