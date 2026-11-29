@@ -16,6 +16,10 @@
  *         the TVOE id (Sasha, 2026-11-29: «у нас и самих есть где смотреть»). TVOE's page
  *         needs its slug, read from `tvoe_page` when that table is there.
  *
+ * GET /v1/watch/providers?country=RU|ALL: the services a viewer can tick in Settings (TMDB's
+ * list for the country, 7 days, plus Russia's own: START, Wink, Иви, TVOE…). Ids are the ones
+ * /v1/watch answers with, so a Russian service has one id on every title.
+ *
  * `country=ALL` lists each service once with the countries it has the title in (a VPN
  * reaches any of them). Answer: `{ country, offers: [{ provider: {id, name, logo}, kinds,
  * countries, price, url, tvos }], sources }`, best first: subscription, free, ads, rent, buy.
@@ -88,14 +92,16 @@ export async function handleWatch(url, env, ctx) {
     if (own.length) sources.push("catalog");
   }
 
-  const offers = mergeOffers({ country, regions, jw, poiskkino, own, near });
+  const catalog = (poiskkino?.length || own.length)
+    ? await providerCatalog(store, "RU").catch(() => null) : null;
+  const offers = mergeOffers({ country, regions, jw, poiskkino, own, near, catalog });
   return json({ country, offers, sources }, 200);
 }
 
 // MARK: - Merge
 
 /** Exported for tests. */
-export function mergeOffers({ country, regions, jw, poiskkino, own, near }) {
+export function mergeOffers({ country, regions, jw, poiskkino, own, near, catalog }) {
   const byProvider = new Map();
   const entry = (id, name, logo) => {
     const key = String(id);
@@ -150,7 +156,10 @@ export function mergeOffers({ country, regions, jw, poiskkino, own, near }) {
   const byName = new Map([...byProvider.values()].map((item) => [serviceKey(item.provider.name), item]));
   const russian = (id, name, logo, kind, url, preferUrl) => {
     const known = (id && byProvider.get(String(id))) || byName.get(serviceKey(name));
-    const item = known || entry(id || `kp:${name}`, name, logo);
+    // Not on this title in TMDB's list, but a service TMDB knows: its id and logo, so the
+    // viewer's ticks in Settings hold on every title.
+    const listed = known ? null : (catalog || []).find((p) => serviceKey(p.name) === serviceKey(name));
+    const item = known || entry(id || listed?.id || `kp:${name}`, listed?.name || name, listed?.logo || logo);
     if (!item) return;
     if (!known) byName.set(serviceKey(name), item);
     if (!item.provider.logo && logo) item.provider.logo = logo;
@@ -189,6 +198,66 @@ const ALIASES = { "иви": "ivi", "кинопоиск": "kinopoisk", "кино�
 export function serviceKey(name) {
   const key = String(name || "").toLowerCase().replace(/ё/g, "е").replace(/[^a-zа-я0-9+]/g, "");
   return ALIASES[key] || key;
+}
+
+// Russia's services TMDB may not list; ids as /v1/watch makes them.
+const RUSSIAN = [{ id: "tvoe", name: "TVOE" }, { name: "START" }, { name: "Wink" }, { name: "Иви" },
+                 { name: "KION" }, { name: "Okko" }, { name: "PREMIER" }, { id: KINOPOISK_HD, name: "Кинопоиск" }];
+
+export async function handleWatchProviders(url, env, ctx) {
+  const raw = (url.searchParams.get("country") || "RU").toUpperCase();
+  const country = /^[A-Z]{2}$/.test(raw) ? raw : "ALL";
+  const near = /^[A-Z]{2}$/.test((url.searchParams.get("near") || "").toUpperCase())
+    ? url.searchParams.get("near").toUpperCase() : null;
+  const store = { env, ctx, fresh: url.searchParams.get("fresh") === "1" };
+  const codes = country === "ALL" ? [...new Set([near, ...ALL_COUNTRIES].filter(Boolean))] : [country];
+  const lists = await Promise.all(codes.map((code) => providerCatalog(store, code).catch(() => null)));
+  return json({ country, providers: providerList(lists, country === "ALL" || country === "RU") }, 200);
+}
+
+/** Lists in their countries' order, each service once at its best place; Russia's added. Exported for tests. */
+export function providerList(lists, russian) {
+  const seen = new Map();
+  for (const list of lists) {
+    for (const p of list || []) {
+      const prev = seen.get(p.id);
+      if (!prev || p.rank < prev.rank) seen.set(p.id, p);
+    }
+  }
+  const out = [...seen.values()].sort((a, b) => a.rank - b.rank);
+  if (russian) {
+    for (const extra of RUSSIAN) {
+      if (out.some((p) => p.id === extra.id || serviceKey(p.name) === serviceKey(extra.name))) continue;
+      out.push({ id: extra.id || `kp:${extra.name}`, name: extra.name, logo: null, rank: 999 });
+    }
+  }
+  return out.map(({ rank, ...rest }) => rest);
+}
+
+/** TMDB's services for one country, films and series together, by its display order. */
+function providerCatalog(store, country) {
+  return cached(store, `watch:providers:${country}`, TTL * 7, async () => {
+    const env = store.env;
+    if (!env.TMDB_READ_TOKEN) throw new Error("no TMDB token");
+    const lists = await Promise.all(["movie", "tv"].map(async (kind) => {
+      const response = await fetch(`https://api.themoviedb.org/3/watch/providers/${kind}?watch_region=${country}`, {
+        headers: { Accept: "application/json", Authorization: `Bearer ${env.TMDB_READ_TOKEN}` },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (!response.ok) throw new Error(`TMDB ${response.status}`);
+      return (await response.json())?.results || [];
+    }));
+    const byId = new Map();
+    for (const p of lists.flat()) {
+      if (PHYSICAL.test(p.provider_name || "")) continue;
+      const id = String(p.provider_id);
+      const rank = p.display_priorities?.[country] ?? p.display_priority ?? 999;
+      if (!byId.has(id) || rank < byId.get(id).rank) {
+        byId.set(id, { id, name: p.provider_name, logo: p.logo_path ? `${TMDB_LOGO}${p.logo_path}` : null, rank });
+      }
+    }
+    return [...byId.values()].sort((a, b) => a.rank - b.rank);
+  });
 }
 
 /** Кинопоиск HD and TVOE from our own catalog. */
