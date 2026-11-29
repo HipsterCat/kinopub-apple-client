@@ -587,7 +587,7 @@ private struct SystemVideoPlayer: UIViewControllerRepresentable {
           guard let self else { return }
           switch action {
           case .dismiss:
-            self.finish()
+            self.leaveAtEnd()
           case .playNext(let episode):
             self.advance(to: episode)
           }
@@ -622,6 +622,20 @@ private struct SystemVideoPlayer: UIViewControllerRepresentable {
       guard let controller else { return }
       skip.install(on: controller, manager: manager)
       skip.bringToFront()
+    }
+
+    /// End of the title (the stream ran out, or Skip finished it): take AVKit's full-screen
+    /// presentation down first, the way Done does. The stage getting the screen back then
+    /// calls `finish()` (`onPlayerDismissed`). Calling `finish()` straight away stopped the
+    /// stream and popped the route under a player that was still presented, which left
+    /// an empty AVKit screen — no title, no time — over the app.
+    private func leaveAtEnd() {
+      if let host, host.playerController.presentingViewController != nil {
+        host.playerController.dismiss(animated: true)
+      } else {
+        // In Picture in Picture, or already off screen: nothing of ours to take down.
+        finish()
+      }
     }
 
     /// Leaving happens once, however many times the host reports it.
