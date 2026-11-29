@@ -218,3 +218,18 @@ test("Sasha's marks for every Russian service, by any spelling of its name", asy
     assert.equal(withOwnLogo({ name, logo: "x" }, o), `${o}/v1/watch/logo/${key}.png`, name);
   }
 });
+
+test("route: SakhTV by the card's kp id, serial page by its slug; hidden titles left out", async () => {
+  const e = env();
+  e.CATALOG = d1();
+  e.CATALOG.sqlite.exec(`INSERT INTO c2_card (kinopub_id, kinopoisk_id, imdb_id) VALUES (12, '277537', 'tt0773262')`);
+  e.CATALOG.sqlite.exec(`INSERT INTO sakhtv_title (type, id, slug, kp_id, imdb_id, hidden, has_sources)
+    VALUES ('serial', 1, 'dexter', 277537, 'tt0773262', 0, 1), ('movie', 2, 'gone-2020', 1926, 'tt0094074', 1, 1)`);
+  globalThis.fetch = async () => new Response("down", { status: 503 });
+  const body = await (await handleWatch(new URL("https://w/v1/watch?imdb=tt0773262&kinopub=12&country=RU"), e, null)).json();
+  assert.deepEqual(body.offers.map((o) => [o.provider.id, o.kinds[0], o.url]), [
+    ["sakhtv", "flatrate", "https://sakh.tv/show/dexter/"],
+  ]);
+  const hidden = await (await handleWatch(new URL("https://w/v1/watch?imdb=tt0094074&kp=1926&country=RU"), e, null)).json();
+  assert.equal(hidden.offers.length, 0);
+});
