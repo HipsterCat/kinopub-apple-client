@@ -446,13 +446,29 @@ class HomeCatalog: ObservableObject {
     }
   }
 
-  /// One page is enough: the hero shows six, and the filter above keeps most of a page
-  /// of fresh 4K releases.
-  private static let heroPageSize = 50
+  /// The hero shows six and draws them once per launch from the head of each list
+  /// (`refreshBannerCards`: newest first, a film and a series in turns), so titles past
+  /// the first few per source are never shown. It used to ask for 50 per source
+  /// (~100 KB each, more than all the shelves together) and kept 78 of them for six
+  /// slots (Sasha, 2026-11-29). Now a small page, and another one only when the filter
+  /// left fewer than six — an old-titles-only page, or a tab with a single source.
+  private static let heroPageSize = 12
+  private static let heroWanted = 6
+  private static let heroMaxPages = 3
 
   private func fetchHeroItems(_ source: HeroSource) async throws -> [RowItem] {
-    let data = try await itemsService.fetchItems(filter: source.filter, page: nil, perPage: Self.heroPageSize)
-    return data.items.filter { Self.isHeroWorthy($0, source: source) }.map(Self.item(for:))
+    var worthy: [MediaItem] = []
+    var page = 1
+    while true {
+      let data = try await itemsService.fetchItems(filter: source.filter, page: page == 1 ? nil : page,
+                                                   perPage: Self.heroPageSize)
+      worthy += data.items.filter { Self.isHeroWorthy($0, source: source) }
+      let total = data.pagination.total
+      guard worthy.count < Self.heroWanted, page < min(total, Self.heroMaxPages), !data.items.isEmpty
+      else { break }
+      page += 1
+    }
+    return worthy.map(Self.item(for:))
   }
   static let collectionsRowID = "collections"
   static let liveTVRowID = "live-tv"
