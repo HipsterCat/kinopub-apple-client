@@ -178,6 +178,7 @@ test("Wink, TVOE, Иви and Okko get the worker's own logo; others keep theirs"
   assert.equal(withOwnLogo({ name: "Wink", logo: "https://ya/w" }, origin), `${origin}/v1/watch/logo/wink.png`);
   assert.equal(withOwnLogo({ name: "Okko", logo: "https://ya/o" }, origin), `${origin}/v1/watch/logo/okko.png`);
   assert.equal(withOwnLogo({ name: "Иви", logo: "https://ya/i" }, origin), `${origin}/v1/watch/logo/ivi.png`);
+  assert.equal(withOwnLogo({ name: "Кинопоиск", logo: "https://ya/k" }, origin), `${origin}/v1/watch/logo/kinopoisk.png`);
   assert.equal(withOwnLogo({ name: "START", logo: "https://ya/s" }, origin), "https://ya/s");
   assert.equal(withOwnLogo({ name: "TVOE", logo: null }, origin), `${origin}/v1/watch/logo/tvoe.png`);
   const res = handleWatchLogo(new URL(`${origin}/v1/watch/logo/wink.png`));
