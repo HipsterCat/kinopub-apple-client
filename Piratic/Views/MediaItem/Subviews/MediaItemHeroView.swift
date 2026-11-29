@@ -1791,6 +1791,7 @@ struct MediaItemHeroView: View {
   private var lineScores: MediaScores {
     MediaScores(mediaItem)
       .preferringIMDb(externalMetadata.relayedIMDbRating, votes: externalMetadata.relayedIMDbVotes)
+      .preferringKinopoisk(externalMetadata.relayedKinopoiskRating, votes: externalMetadata.relayedKinopoiskVotes)
       .adding(tmdb: externalMetadata.tmdbRating,
               tmdbVotes: externalMetadata.tmdbVotes)
       .adding(extras: RatingSources.lineExtras(externalMetadata))

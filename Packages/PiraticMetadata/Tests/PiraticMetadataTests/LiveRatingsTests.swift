@@ -1,0 +1,65 @@
+import XCTest
+@testable import PiraticMetadata
+
+/// Worker routes `/v1/ratings/kinopoisk/{id}` and `/v1/ratings/anime` (2026-11-29).
+final class LiveRatingsTests: XCTestCase {
+
+  func testKinopoiskLiveFillsRelayedScores() throws {
+    let json = #"{"kinopoisk_id":1,"kinopoisk":{"value":6.4,"votes":685},"imdb":{"value":6.1,"votes":1200},"source":"graphql"}"#
+    let dto = try JSONDecoder().decode(KinopoiskLiveRatingsDTO.self, from: Data(json.utf8))
+    var meta = TitleMetadata()
+    KinopoiskLiveRatingsSource.apply(dto, to: &meta)
+    XCTAssertEqual(meta.relayedKinopoiskRating, 6.4)
+    XCTAssertEqual(meta.relayedKinopoiskVotes, 685)
+    XCTAssertEqual(meta.relayedIMDbRating, 6.1)
+    XCTAssertEqual(meta.relayedIMDbVotes, 1200)
+  }
+
+  func testKinopoiskLiveWithoutIMDb() throws {
+    let json = #"{"kinopoisk":{"value":7.2,"votes":null},"imdb":null}"#
+    let dto = try JSONDecoder().decode(KinopoiskLiveRatingsDTO.self, from: Data(json.utf8))
+    var meta = TitleMetadata()
+    KinopoiskLiveRatingsSource.apply(dto, to: &meta)
+    XCTAssertEqual(meta.relayedKinopoiskRating, 7.2)
+    XCTAssertNil(meta.relayedIMDbRating)
+  }
+
+  func testMergeKeepsTheKinopoiskCopyWithMoreVotes() {
+    var base = TitleMetadata()
+    base.relayedKinopoiskRating = 6.4
+    base.relayedKinopoiskVotes = 685
+    var older = TitleMetadata()
+    older.relayedKinopoiskRating = 6.0
+    older.relayedKinopoiskVotes = 10
+    base.merge(older)
+    XCTAssertEqual(base.relayedKinopoiskRating, 6.4)
+  }
+
+  func testAnimeWorkerURL() throws {
+    let base = URL(string: "https://w.example")!
+    let known = MediaIdentity(kinopubId: 1, imdb: nil, kinopoisk: nil, title: "Фрирен", originalTitle: "Sousou no Frieren",
+                              year: 2023, isSeries: true, mal: 52991, isAnime: true)
+    XCTAssertEqual(MyAnimeListSource.workerURL(base: base, identity: known)?.absoluteString,
+                   "https://w.example/v1/ratings/anime?mal=52991")
+    let search = MediaIdentity(kinopubId: 1, imdb: nil, kinopoisk: nil, title: "Фрирен", originalTitle: "Sousou no Frieren",
+                               year: 2023, isSeries: true, isAnime: true)
+    let url = try XCTUnwrap(MyAnimeListSource.workerURL(base: base, identity: search))
+    let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+    XCTAssertEqual(items.first { $0.name == "title" }?.value, "Sousou no Frieren")
+    XCTAssertEqual(items.first { $0.name == "title_ru" }?.value, "Фрирен")
+    XCTAssertEqual(items.first { $0.name == "year" }?.value, "2023")
+    let film = MediaIdentity(kinopubId: 1, imdb: nil, kinopoisk: nil, title: "Фильм", originalTitle: "Film",
+                             year: 2020, isSeries: false)
+    XCTAssertNil(MyAnimeListSource.workerURL(base: base, identity: film))
+  }
+
+  func testJikanShapeDecodesAsMALDetails() throws {
+    let json = #"{"id":52991,"title":"Sousou no Frieren","mean":9.28,"num_scoring_users":712345,"rank":1,"popularity":150,"statistics":{"num_list_users":1300000},"start_date":"2023-09-29","source":"jikan"}"#
+    let dto = try JSONDecoder().decode(MALAnimeDetailsDTO.self, from: Data(json.utf8))
+    var meta = TitleMetadata()
+    MyAnimeListSource.apply(dto, to: &meta)
+    let rating = try XCTUnwrap(meta.externalRatings.first { $0.kind == .myAnimeList })
+    XCTAssertEqual(rating.votes, 712_345)
+    XCTAssertEqual(meta.myAnimeListStats?.numListUsers, 1_300_000)
+  }
+}

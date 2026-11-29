@@ -1,6 +1,13 @@
 # MyAnimeList (official API v2)
 
-**Status: integrated for public anime ratings.** Account OAuth (list sync) is prepared via
+**Status: integrated for public anime ratings, through our worker** (`GET /v1/ratings/anime`,
+`workers/tmdb-proxy/src/ratings.js`, 2026-11-29). The app never shipped `MAL_CLIENT_ID`, so the
+direct path below stayed silent and only Trakt's stale relay showed. The worker resolves the id
+(AniList `idMal`, then Shikimori search by the Russian title), reads MAL API v2 when the worker
+secret `MAL_CLIENT_ID` is set, else Jikan (MAL's numbers), else Shikimori (MAL's score, no votes),
+and keeps the answer 12 h in KV. The direct path is kept for a build with a Client ID and no worker.
+
+ Account OAuth (list sync) is prepared via
 `piratic://myanimelist` but not wired for sign-in yet.
 
 **Auth (public reads):** `X-MAL-CLIENT-ID: <Client ID>` on every request. No user token.

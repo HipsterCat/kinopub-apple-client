@@ -46,6 +46,8 @@ struct MyAnimeListMetadataAccess: MyAnimeListAccessProviding {
   func malClientID() -> String? {
     Self.isEnabled ? MyAnimeListCredentials.clientID() : nil
   }
+
+  var isMyAnimeListEnabled: Bool { Self.isEnabled }
 }
 
 /// Douban's scores through our worker (`DoubanSource`), while the viewer keeps «Оценки»
