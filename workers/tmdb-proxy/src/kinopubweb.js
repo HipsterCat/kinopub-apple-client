@@ -14,6 +14,8 @@
  * still works. Site base: KINOPUB_SITE (default https://kino.pub).
  */
 
+import { waitForMailCode } from "./kinopubmail.js";
+
 const SITE = "https://kino.pub";
 const BROWSER_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15";
 const TIMEOUT_MS = 15000;
@@ -110,6 +112,7 @@ function filled(form, fill) {
   return { ...body, ...fill(form) };
 }
 
+const CODE_FIELD = /code|otp|pin|token|verif|confirm|2fa|totp/i;
 const textInputs = (form) => form.inputs.filter((i) => ["text", "email", "tel", ""].includes(i.type));
 
 function step(name, page, extra = {}) {
@@ -124,8 +127,9 @@ const captcha = (html) => /g-recaptcha|hcaptcha|cf-turnstile|smart-captcha|captc
  * Signs in on the site and confirms `userCode`. `{ ok, steps }`. `ok` means the device page
  * accepted the code as far as the page shows; the token poll (src/kinopub.js) is the proof.
  */
-export async function confirmDeviceCode(env, userCode, fetchImpl = fetch) {
+export async function confirmDeviceCode(env, userCode, fetchImpl = fetch, options = {}) {
   const steps = [];
+  const startedAt = new Date(Date.now() - 5000).toISOString();
   if (!env.KINOPUB_LOGIN || !env.KINOPUB_PASSWORD) return { ok: false, steps, error: "no KINOPUB_LOGIN / KINOPUB_PASSWORD" };
   const { go } = browser(fetchImpl);
   try {
@@ -137,13 +141,29 @@ export async function confirmDeviceCode(env, userCode, fetchImpl = fetch) {
       const password = loginForm.inputs.find((i) => i.type === "password");
       const user = textInputs(loginForm).find((i) => /user|login|email|name/i.test(i.name)) || textInputs(loginForm)[0];
       if (!user) return { ok: false, steps, error: "login form has no login field" };
-      const after = await go(loginForm.action, {
+      let after = await go(loginForm.action, {
         method: "POST", referer: loginPage.url,
         form: filled(loginForm, () => ({ [user.name]: env.KINOPUB_LOGIN, [password.name]: env.KINOPUB_PASSWORD })),
       });
-      const stillLogin = forms(after.html, after.url).some((form) => form.inputs.some((i) => i.type === "password"));
+      steps.push(step("login", after));
+      // The site may then ask for a code sent to the account's e-mail (src/kinopubmail.js).
+      const onDevice = /\/device/.test(new URL(after.url).pathname);
+      const codeForm = onDevice ? null : forms(after.html, after.url).find((form) => !form.inputs.some((i) => i.type === "password")
+        && textInputs(form).some((i) => CODE_FIELD.test(i.name)));
+      if (codeForm) {
+        const code = env.CATALOG ? await waitForMailCode(env.CATALOG, startedAt, options.mail) : null;
+        steps.push({ step: "e-mail code", status: code ? "received" : "none" });
+        if (!code) return { ok: false, steps, error: "no e-mail code (see KINOPUB_MAIL_FORWARD / Email Routing)" };
+        const field = textInputs(codeForm).find((i) => CODE_FIELD.test(i.name));
+        after = await go(codeForm.action, {
+          method: codeForm.method === "get" ? "GET" : "POST", referer: after.url,
+          form: filled(codeForm, () => ({ [field.name]: code })),
+        });
+      }
+      const stillLogin = !/\/device/.test(new URL(after.url).pathname) && forms(after.html, after.url).some((form) => form.inputs.some((i) => i.type === "password")
+        || textInputs(form).some((i) => CODE_FIELD.test(i.name) && !/device/i.test(i.name)));
       signedIn = after.status < 400 && !stillLogin;
-      steps.push(step("login", after, { signed_in: signedIn, captcha: captcha(after.html) }));
+      steps.push(step("signed in", after, { signed_in: signedIn, captcha: captcha(after.html) }));
     }
     if (!signedIn) return { ok: false, steps, error: "sign-in refused" };
 

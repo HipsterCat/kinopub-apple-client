@@ -77,6 +77,11 @@ curl -s -X POST -H "Authorization: Bearer $ADMIN" $W/admin/kinopub/session/forge
   enters the device code on the site (`src/kinopubweb.js`: login page → form with cookies
   and CSRF → `/device`), on `activate` and on a run with no live session (at most once in
   12 h, so a refused password is not retried). `activate` answers each step in `site.steps`.
+- **E-mail code**: when the site asks for a code sent to the account's e-mail, the worker
+  reads it from its own mailbox: the account's e-mail is an address on a domain in Cloudflare
+  Email Routing with the rule "Send to a Worker → kinopub-tmdb-proxy" (`email` handler,
+  `src/kinopubmail.js`). Every message there is forwarded to secret `KINOPUB_MAIL_FORWARD`
+  (a verified destination address); from kino.pub's mail only the code is kept, 15 min.
 - **Refresh**: 6 h before expiry or on a 401, under a D1 lock; the rotated pair is
   written first. A refused refresh marks the session dead (polling stops, `session`
   says so); a 5xx keeps it.
