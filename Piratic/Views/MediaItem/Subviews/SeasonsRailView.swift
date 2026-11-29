@@ -998,7 +998,8 @@ struct SeasonsRailView: View {
   private var infoTabs: [InfoTab] {
     var tabs: [InfoTab] = []
     if seriesInfo != nil { tabs.append(.series) }
-    if infoSeason != nil { tabs.append(.season) }
+    // A season TMDB has no words for would be its name alone on an empty sheet.
+    if infoSeason?.overview != nil { tabs.append(.season) }
     if episodeInfoContent != nil { tabs.append(.episode) }
     return tabs
   }

@@ -206,6 +206,9 @@ public struct InfoPopupView<Content: View>: View {
           .strokeBorder(Color.primary.opacity(0.35), lineWidth: 1.5)
       }
       .padding(60)
+      // With tabs the panel hangs from the top: re-centred at each tab's height, the
+      // segments jumped under the focused one.
+      .frame(maxHeight: .infinity, alignment: header == nil ? .center : .top)
       .defaultFocus($confirmFocused, confirmTitle != nil, priority: .userInitiated)
       // One focus stop — the button, or the text when there is none — so Up and Down
       // have nowhere to move focus and page the text instead. With the text as a second
