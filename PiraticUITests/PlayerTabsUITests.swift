@@ -180,7 +180,7 @@ final class PlayerTabsUITests: XCTestCase {
     Thread.sleep(forTimeInterval: 2)
   }
 
-  /// `tools/slow-hls-server.py` 302s any path except `/slow.m3u8` (that one sleeps).
+  /// `tools/slow-hls-server.py` answers `/ok` itself; it 302s other paths, `/slow.m3u8` after a sleep.
   /// A refused connection means the script is not running; do not hit `/slow.m3u8`.
   private func slowHLSIsListening() -> Bool {
     var request = URLRequest(url: URL(string: "http://127.0.0.1:8765/ok")!)
