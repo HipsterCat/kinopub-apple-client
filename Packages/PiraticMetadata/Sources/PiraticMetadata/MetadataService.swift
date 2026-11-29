@@ -56,16 +56,10 @@ public actor MetadataService {
         await (cardPart, proxyPart, traktPart, omdbPart, doubanPart, myShowsPart, plexPart, wikidataPart, malPart,
                livePart, criticsPart)
       let officialMAL = await resolvedMyAnimeList(identity: identity, direct: mal, trakt: trakt, wikidata: wikidata)
-<<<<<<< HEAD
       let merged = mergeTitleCard(card, proxy: proxyMeta, trakt: trakt, omdb: omdb, douban: douban,
                                   myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
-                                  kinopoiskLive: live)
+                                  kinopoiskLive: live, criticsLive: critics)
       return withTVmaze(merged, await tvmazePart)
-=======
-      return mergeTitleCard(card, proxy: proxyMeta, trakt: trakt, omdb: omdb, douban: douban,
-                            myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
-                            kinopoiskLive: live, criticsLive: critics)
->>>>>>> origin/main
     }
     let cardPart = await fetchTitleCard(titleCard, identity: identity)
     let asking: MediaIdentity
@@ -80,10 +74,9 @@ public actor MetadataService {
     let (trakt, omdb, douban, myShows, plex, wikidata, mal, live, critics) =
       await (traktPart, omdbPart, doubanPart, myShowsPart, plexPart, wikidataPart, malPart, livePart, criticsPart)
     let officialMAL = await resolvedMyAnimeList(identity: identity, direct: mal, trakt: trakt, wikidata: wikidata)
-<<<<<<< HEAD
     let merged = mergeTitleCard(cardPart, proxy: proxyPart, trakt: trakt, omdb: omdb, douban: douban,
                                 myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
-                                kinopoiskLive: live)
+                                kinopoiskLive: live, criticsLive: critics)
     return withTVmaze(merged, await tvmazePart)
   }
 
@@ -111,11 +104,6 @@ public actor MetadataService {
       Logger.metadata.error("TVmaze failed: \(error.localizedDescription)")
       return nil
     }
-=======
-    return mergeTitleCard(cardPart, proxy: proxyPart, trakt: trakt, omdb: omdb, douban: douban,
-                          myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
-                          kinopoiskLive: live, criticsLive: critics)
->>>>>>> origin/main
   }
 
   /// `identity` with the ids linked in the worker, or nil when it holds no TMDB or IMDb
