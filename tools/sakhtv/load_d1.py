@@ -22,13 +22,16 @@ WORKER = pathlib.Path(__file__).resolve().parents[2] / "workers" / "tmdb-proxy"
 SCHEMA = """CREATE TABLE IF NOT EXISTS sakhtv_title (
   type TEXT NOT NULL, id INTEGER NOT NULL, slug TEXT NOT NULL, title TEXT, original_title TEXT,
   year INTEGER, kp_id INTEGER, imdb_id TEXT, seasons INTEGER, hidden INTEGER, has_sources INTEGER,
+  kp_rating REAL, imdb_rating REAL, views INTEGER, favorites INTEGER, popularity REAL, likes INTEGER, dislikes INTEGER, like_score INTEGER, agelimits INTEGER, runtime INTEGER, year_end INTEGER, status TEXT, release_date TEXT, scores_at TEXT,
   found_at TEXT, updated_at TEXT, PRIMARY KEY (type, id)
 );
 CREATE INDEX IF NOT EXISTS sakhtv_title_kp ON sakhtv_title(kp_id);
 CREATE INDEX IF NOT EXISTS sakhtv_title_imdb ON sakhtv_title(imdb_id);
 """
 COLUMNS = ["type", "id", "slug", "title", "original_title", "year", "kp_id", "imdb_id",
-           "seasons", "hidden", "has_sources", "found_at", "updated_at"]
+           "seasons", "hidden", "has_sources", "kp_rating", "imdb_rating", "views", "favorites",
+           "popularity", "likes", "dislikes", "like_score", "agelimits", "runtime", "year_end", "status",
+           "release_date", "scores_at", "found_at", "updated_at"]
 ROWS_PER_INSERT = 50
 SLUG = re.compile(r"^[0-9a-z][0-9a-z_.-]{0,160}$", re.I)
 
@@ -60,11 +63,43 @@ def flag(value):
     return None if value is None else int(bool(value))
 
 
+def as_float(value):
+    try:
+        number = float(str(value).strip())
+        return number if number > 0 else None
+    except (TypeError, ValueError):
+        return None
+
+
+def as_count(value):
+    try:
+        return int(float(str(value).strip()))
+    except (TypeError, ValueError):
+        return None
+
+
+def scores(r, now):
+    """The "scores" object the crawler keeps (detail response's numbers; nested likes accepted)."""
+    s = r.get("scores") or {}
+    likes = s.get("likes")
+    nested = likes if isinstance(likes, dict) else {}
+    values = [as_float(s.get("kp_rating")), as_float(s.get("imdb_rating")), as_count(s.get("views")),
+              as_count(s.get("favorites", s.get("fav_amount"))), as_float(s.get("popularity")),
+              as_count(nested.get("likes") if nested else likes),
+              as_count(nested.get("dislikes") if nested else s.get("dislikes")),
+              as_count(nested.get("score") if nested else s.get("like_score")),
+              as_count(s.get("agelimits")), as_int(s.get("runtime")), as_int(s.get("year_end")),
+              s.get("status") or None, s.get("release_date") or None]
+    return values + [now if s else None]
+
+
 def sql(value):
     if value is None:
         return "NULL"
     if isinstance(value, int):
         return str(value)
+    if isinstance(value, float):
+        return repr(value)
     return "'" + str(value).replace("'", "''") + "'"
 
 
@@ -84,7 +119,8 @@ def rows(path, now):
         yield [kind, ident, str(slug), pick(r, "title", "name", "ru_title"),
                pick(r, "original_title", "ename", "origin_title"), as_int(r.get("year")),
                as_int(pick(r, "kp_id", "kp")), imdb(pick(r, "imdb_id", "imdb_url", "imdb")),
-               as_int(r.get("seasons")), flag(r.get("hidden")), flag(r.get("has_sources")), now, now]
+               as_int(r.get("seasons")), flag(r.get("hidden")), flag(r.get("has_sources")),
+               *scores(r, now), now, now]
 
 
 def main():
