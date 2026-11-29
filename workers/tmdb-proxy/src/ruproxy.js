@@ -19,7 +19,9 @@ const MAX_BYTES = 8 * 1024 * 1024;
 /** Hosts the tunnel goes to. Not an open proxy. */
 export const RU_HOSTS = new Set(["tvoe.live", "api.tvoe.live", "static.cdn.tvoe.live",
   // IMDb's GraphQL answers Cloudflare's shared addresses 429 (src/parentsguide.js, 2026-11-29).
-  "api.graphql.imdb.com", "caching.graphql.imdb.com"]);
+  "api.graphql.imdb.com", "caching.graphql.imdb.com",
+  // ivi answers abroad; the tunnel is only its fallback (src/ivi.js).
+  "api.ivi.ru"]);
 
 /**
  * Every proxy in RU_PROXY, as URLs. Takes `scheme://user:pass@host:port` and the way proxy
