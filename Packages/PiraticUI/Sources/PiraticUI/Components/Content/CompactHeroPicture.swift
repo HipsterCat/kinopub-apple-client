@@ -58,7 +58,7 @@ public struct CompactHeroPicture: View {
   /// One picture from the top edge down to the end of the still, fading out over its
   /// lower part into the same picture carried on below as blurred glass.
   private var fromTopBody: some View {
-    let picture = topBleed + (stillHeight ?? Self.stillHeight(width: width))
+    let picture = Self.fromTopPictureHeight(width: width, topBleed: topBleed, stillHeight: stillHeight)
     let below = max(height - picture, 0)
     return ZStack(alignment: .top) {
       FallbackRemoteImage(urls: urls, contentMode: .fill,
@@ -75,15 +75,24 @@ public struct CompactHeroPicture: View {
                           onLoaded: onLoaded, onFailed: onFailed)
         .frame(width: pictureWidth, height: picture, alignment: .top)
         .clipped()
-        .mask {
-          LinearGradient(stops: [
-            .init(color: .black, location: 0),
-            .init(color: .black, location: 0.6),
-            .init(color: .clear, location: 1)
-          ], startPoint: .top, endPoint: .bottom)
-        }
+        .mask { Self.fromTopFade }
     }
     .frame(width: pictureWidth, height: height, alignment: .top)
+  }
+
+  /// How the sharp `fromTop` picture fades into its blurred copy below. Public for what
+  /// plays over the sharp part — the title page's trailer fades out the same way.
+  public static var fromTopFade: LinearGradient {
+    LinearGradient(stops: [
+      .init(color: .black, location: 0),
+      .init(color: .black, location: 0.6),
+      .init(color: .clear, location: 1)
+    ], startPoint: .top, endPoint: .bottom)
+  }
+
+  /// The sharp `fromTop` picture's height: the bars it runs under plus the still.
+  public static func fromTopPictureHeight(width: CGFloat, topBleed: CGFloat, stillHeight: CGFloat?) -> CGFloat {
+    topBleed + (stillHeight ?? Self.stillHeight(width: width))
   }
 
   private var bannerBody: some View {

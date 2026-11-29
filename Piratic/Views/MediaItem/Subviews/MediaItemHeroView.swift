@@ -7,6 +7,9 @@ import SwiftUI
 import AVKit
 import AVFoundation
 import Combine
+#if os(iOS)
+import Network
+#endif
 import PiraticUI
 import KinoPubBackend
 import PiraticMedia
@@ -30,34 +33,66 @@ final class TrailerPreviewModel: ObservableObject {
   /// True while the page is off screen (another section, a page pushed over it). The
   /// player is kept, paused, so coming back resumes it rather than starting over.
   private var isSuspended = false
-  private var canPlay: Bool { isActive && !isSuspended }
+  private var canPlay: Bool {
+#if os(iOS)
+    isActive && !isSuspended && !isBackgrounded
+#else
+    isActive && !isSuspended
+#endif
+  }
 
-#if os(macOS)
-  /// macOS: the film plays in its own window and this page stays on screen under it, so
-  /// the page never disappears and never suspends the preview. While anything plays
-  /// (`PlaybackSession`, the player window or its Picture in Picture), the hero is the
-  /// still artwork: the trailer is dropped, and comes back from the top once the film is
-  /// closed (Sasha, 2026-11-21).
+#if !os(tvOS)
+  /// While anything plays (`PlaybackSession`: the Mac player window, the iPhone's
+  /// full-screen player, either one's Picture in Picture), the hero is the still
+  /// artwork: the trailer is dropped, and comes back from the top once the film is
+  /// closed (Sasha, 2026-11-21). The Mac page stays on screen under its player window and
+  /// never suspends; on iOS the player is presented over the page, which does not
+  /// disappear for it either.
   private var isPlayerActive = false
-  /// The trailer asked for (or dropped) while the player was up.
+  /// iOS: Low Power Mode, Reduce Motion, Auto-Play Video Previews off, Low Data Mode or
+  /// cellular — `AmbientVideoPolicy`. Held exactly like a playing film.
+  private var isPolicyHeld = false
+  private var isHeld: Bool { isPlayerActive || isPolicyHeld }
+  /// The trailer asked for (or dropped) while held.
   private var deferredURL: URL?
-  private var playerObservation: AnyCancellable?
+  private var observations: Set<AnyCancellable> = []
 
   init() {
-    playerObservation = PlaybackSession.shared.$manager
+    PlaybackSession.shared.$manager
       .map { $0 != nil }
       .removeDuplicates()
       .sink { [weak self] active in
-        MainActor.assumeIsolated { self?.setPlayerActive(active) }
+        MainActor.assumeIsolated {
+          self?.isPlayerActive = active
+          self?.updateHold()
+        }
       }
+      .store(in: &observations)
+#if os(iOS)
+    AmbientVideoPolicy.shared.$allowsAutoplay
+      .removeDuplicates()
+      .sink { [weak self] allows in
+        MainActor.assumeIsolated {
+          self?.isPolicyHeld = !allows
+          self?.updateHold()
+        }
+      }
+      .store(in: &observations)
+    // iOS pauses a video layer's player when the app goes to the background and never
+    // resumes it; this is what brings the trailer back with the app.
+    NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)
+      .sink { [weak self] _ in MainActor.assumeIsolated { self?.setBackgrounded(true) } }
+      .store(in: &observations)
+    NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
+      .sink { [weak self] _ in MainActor.assumeIsolated { self?.setBackgrounded(false) } }
+      .store(in: &observations)
+#endif
   }
 
-  private func setPlayerActive(_ active: Bool) {
-    guard isPlayerActive != active else { return }
-    isPlayerActive = active
-    if active {
+  private func updateHold() {
+    if isHeld {
       if let startedURL { deferredURL = startedURL }
-      stop()
+      if player != nil { stop() }
     } else if let url = deferredURL {
       deferredURL = nil
       start(url: url)
@@ -65,11 +100,26 @@ final class TrailerPreviewModel: ObservableObject {
   }
 #endif
 
+#if os(iOS)
+  private var isBackgrounded = false
+
+  private func setBackgrounded(_ backgrounded: Bool) {
+    guard isBackgrounded != backgrounded else { return }
+    isBackgrounded = backgrounded
+    guard let player else { return }
+    if backgrounded {
+      player.pause()
+    } else if isReady, canPlay {
+      player.play()
+    }
+  }
+#endif
+
   /// Plays the trailer muted behind the artwork. A repeat call for the URL already
   /// running is ignored, so a re-rendered hero doesn't restart it from the top.
   func start(url: URL) {
-#if os(macOS)
-    if isPlayerActive {
+#if !os(tvOS)
+    if isHeld {
       deferredURL = url
       return
     }
@@ -78,6 +128,12 @@ final class TrailerPreviewModel: ObservableObject {
     teardown()
     startedURL = url
 
+#if os(iOS)
+    // `.ambient` before the first frame: a muted player under `.playback` (what the app
+    // is left in after a film) or the default `.soloAmbient` still stops the music
+    // someone has playing.
+    PlaybackAudioSession.prepareAmbientPreview()
+#endif
     let item = AVPlayerItem(url: url)
     let player = AVPlayer(playerItem: item)
     player.isMuted = true
@@ -185,6 +241,68 @@ final class TrailerPreviewModel: ObservableObject {
     statusObservation?.invalidate()
   }
 }
+
+#if os(iOS)
+/// Whether a video may start by itself behind the hero on this iPhone / iPad now — one
+/// instance for every page, so a stack of cached title pages shares one path monitor.
+///
+/// Off while any of these holds, and back on (the trailer restarts from the top) once
+/// none does:
+/// - Settings › Accessibility › Motion › **Auto-Play Video Previews** is off
+///   (`UIAccessibility.isVideoAutoplayEnabled`, the switch Apple's own apps obey), or
+///   Reduce Motion is on;
+/// - **Low Power Mode**, or the device is thermally serious or worse;
+/// - **Low Data Mode** (`NWPath.isConstrained`) or a cellular / hotspot path
+///   (`isExpensive`): a trailer is tens of megabytes nobody asked for.
+@MainActor
+final class AmbientVideoPolicy: ObservableObject {
+
+  static let shared = AmbientVideoPolicy()
+
+  @Published private(set) var allowsAutoplay = true
+
+  private var isCheapNetwork = true
+  private let monitor = NWPathMonitor()
+  private var observations: Set<AnyCancellable> = []
+
+  private init() {
+    let center = NotificationCenter.default
+    let names: [Notification.Name] = [
+      UIAccessibility.videoAutoplayStatusDidChangeNotification,
+      UIAccessibility.reduceMotionStatusDidChangeNotification,
+      .NSProcessInfoPowerStateDidChange,
+      ProcessInfo.thermalStateDidChangeNotification
+    ]
+    for name in names {
+      // Power and thermal notifications arrive on an arbitrary thread.
+      center.publisher(for: name)
+        .receive(on: DispatchQueue.main)
+        .sink { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
+        .store(in: &observations)
+    }
+    monitor.pathUpdateHandler = { [weak self] path in
+      let cheap = path.status == .satisfied && !path.isConstrained && !path.isExpensive
+      Task { @MainActor in
+        guard let self, self.isCheapNetwork != cheap else { return }
+        self.isCheapNetwork = cheap
+        self.refresh()
+      }
+    }
+    monitor.start(queue: DispatchQueue(label: "piratic.ambient-video.path", qos: .utility))
+    refresh()
+  }
+
+  private func refresh() {
+    let process = ProcessInfo.processInfo
+    let allows = UIAccessibility.isVideoAutoplayEnabled
+      && !UIAccessibility.isReduceMotionEnabled
+      && !process.isLowPowerModeEnabled
+      && process.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
+      && isCheapNetwork
+    if allowsAutoplay != allows { allowsAutoplay = allows }
+  }
+}
+#endif
 
 /// The trailer as a bare `AVPlayerLayer`. `VideoPlayer` brings the transport UI and
 /// its own focus behaviour along, and fits the video inside the frame — behind a
@@ -1071,6 +1189,18 @@ struct MediaItemHeroView: View {
                            onFailed: { noteBackdrop(loaded: false) })
           .id(localCacheEpoch)
       }
+      // Over the sharp part of the picture only, fading into the same blurred still
+      // below: nothing blurs live video (the material-over-video cost), and the glass
+      // under the words keeps sampling a still.
+      if let player = trailer.player, trailer.isReady, size.width > 0 {
+        TrailerVideoLayer(player: player)
+          .frame(width: size.width,
+                 height: CompactHeroPicture.fromTopPictureHeight(width: size.width,
+                                                                 topBleed: phase.topChromeInset,
+                                                                 stillHeight: still))
+          .mask { CompactHeroPicture.fromTopFade }
+          .transition(.opacity)
+      }
       if showsCornerPoster, let url = heroPosterURL, still > 0 {
         let posterHeight = (still * Self.phonePosterShare).rounded()
         CachedRemoteImage(url: url, contentMode: .fit)
@@ -1091,6 +1221,7 @@ struct MediaItemHeroView: View {
     .frame(width: size.width, height: size.height, alignment: .top)
     .clipped()
     .allowsHitTesting(false)
+    .animation(.easeInOut(duration: 0.6), value: trailer.isReady)
   }
 
   /// Half of what stands between the status capsule and the logo: the stack's

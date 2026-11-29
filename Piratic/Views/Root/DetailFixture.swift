@@ -129,6 +129,9 @@ enum DetailFixture: String, CaseIterable, Identifiable {
       "in_watchlist": false,
       "subscribed": false
     ]
+    if let trailer = DebugLaunch.fixtureTrailer {
+      json["trailer"] = ["id": 1, "file": "", "url": trailer]
+    }
     switch self {
     case .awaiting:
       json["seasons"] = [
