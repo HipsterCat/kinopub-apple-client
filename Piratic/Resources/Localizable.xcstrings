@@ -23601,7 +23601,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Подписка"
+            "value" : "По подписке"
           }
         }
       }
@@ -23996,6 +23996,23 @@
         }
       }
     },
+    "WatchOffer_InApp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⚡ Inside Piratic"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⚡ Внутри Пиратика"
+          }
+        }
+      }
+    },
     "Watched" : {
       "localizations" : {
         "en" : {
@@ -24069,7 +24086,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Subscription"
+            "value" : "With Subscription"
           }
         },
         "ru" : {
@@ -24250,23 +24267,6 @@
         }
       }
     },
-    "WhereToWatch_DeviceRegion" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ — Device Region"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ — регион устройства"
-          }
-        }
-      }
-    },
     "WhereToWatch_HeaderIn" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -24318,23 +24318,6 @@
         }
       }
     },
-    "WhereToWatch_IPCountry" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ — by IP Address"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ — по IP"
-          }
-        }
-      }
-    },
     "WhereToWatch_IPFailed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -24382,23 +24365,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Пока ни в одном сервисе"
-          }
-        }
-      }
-    },
-    "WhereToWatch_TimeZone" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ — Time Zone"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ — по часовому поясу"
           }
         }
       }

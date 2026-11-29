@@ -258,10 +258,20 @@ enum WhereToWatchPreferences {
   }
 
   static func countryName(_ code: String) -> String {
-    code == allCountries
-      ? "Settings_WhereToWatch_AllCountries".localized
-      : Locale.current.localizedString(forRegionCode: code) ?? code
+    if code == allCountries { return "Settings_WhereToWatch_AllCountries".localized }
+    let russian = Bundle.main.preferredLocalizations.first?.hasPrefix("ru") == true
+    if let short = (russian ? russianShort : englishShort)[code] { return short }
+    return Locale.current.localizedString(forRegionCode: code) ?? code
   }
+
+  /// The names people say, as kino.pub's country line has them: «США», not «Соединенные Штаты
+  /// Америки» (Sasha, 2026-11-29).
+  private static let russianShort: [String: String] = [
+    "US": "США", "GB": "Великобритания", "AE": "ОАЭ", "KR": "Южная Корея", "KP": "Северная Корея",
+    "CZ": "Чехия", "MK": "Северная Македония", "BA": "Босния и Герцеговина", "VA": "Ватикан",
+    "HK": "Гонконг", "MO": "Макао", "TW": "Тайвань", "MD": "Молдова",
+  ]
+  private static let englishShort: [String: String] = ["US": "USA", "GB": "UK", "AE": "UAE"]
 
   // MARK: Header and its menu (Sasha, 2026-11-29: «Где смотреть в России ⌄ … Россия… США…
   // Весь мир… Настроить…»)
