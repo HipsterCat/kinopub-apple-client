@@ -702,6 +702,9 @@ struct MediaItemRatingsSection: View {
 #endif
         }
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        // `showsIndicators: false` is `.hidden`, which macOS ignores with a mouse or
+        // "Always show scroll bars": a grey scroller then ran across the thumbs.
+        .scrollIndicators(.never, axes: .horizontal)
 #if os(tvOS)
         .scrollClipDisabled()
         .focusSection()
@@ -851,7 +854,10 @@ private struct RatingTile: View {
       .animation(.easeOut(duration: 0.15), value: isHovered)
 
       if let thumbs {
+        // The pills' own vertical padding sat on top of the stack spacing; pull the
+        // resting thumbs up to the caption line of the neighbouring tiles (Sasha, 2026-11-29).
         thumbsLine(thumbs)
+          .padding(.top, -5)
       } else if let caption {
         Text(caption)
           .font(MediaItemRatingsSection.captionFont)
