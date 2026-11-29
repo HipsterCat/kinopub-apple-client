@@ -57,6 +57,7 @@ import { ruFetch } from "./ruproxy.js";
 import { forgetSession, pollKinopub, sessionStatus, startActivation } from "./kinopub.js";
 import { ensureSchema } from "./kinopoisk.js";
 import { linkTitles } from "./titles.js";
+import { recordArtworkEdit } from "./artworkedits.js";
 
 const KINDS = new Set(["logo", "backdrop", "cover", "poster"]);
 
@@ -121,6 +122,7 @@ async function forget(env, id, kind) {
   const next = { ...stored, artwork, art_rev: (stored.art_rev || 0) + 1, pending: true };
   await writeDocument(env, id, next);
   await forgetImageRows(env, id, kind);
+  await recordArtworkEdit(env, id);
   return json({ ok: true, id, kind, art_rev: next.art_rev });
 }
 
@@ -247,6 +249,7 @@ async function adoptTmdbFiles(env, id, stored, kind, files) {
   if (sameURLs(current, next)) return current;
   const artwork = { ...(stored.artwork || {}), [kind]: next };
   await writeDocument(env, id, { ...stored, artwork, art_rev: (stored.art_rev || 0) + 1 });
+  await recordArtworkEdit(env, id);
   return next;
 }
 
@@ -433,6 +436,7 @@ async function pin(env, id, body, uploaded = null) {
   }
   await writeDocument(env, id, next);
   for (const [kind, pin] of pins) await storeImageRow(env, id, kind, pin);
+  await recordArtworkEdit(env, id);
   return { ok: true, id, art_rev: next.art_rev, picked };
 }
 

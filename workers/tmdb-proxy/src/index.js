@@ -34,6 +34,7 @@ import { handleParentsGuide } from "./parentsguide.js";
 import { handleDTDD } from "./dtdd.js";
 import { MUST_CRON, runMustCatalog } from "./mustcatalog.js";
 import { handleTitles } from "./titles.js";
+import { handleArtworkEdits } from "./artworkedits.js";
 
 const TMDB_API = "https://api.themoviedb.org";
 const TMDB_IMAGE = "https://image.tmdb.org";
@@ -127,6 +128,11 @@ export default {
         || url.pathname.startsWith("/v2/title/by/kinopub/")
         || url.pathname.startsWith("/v1/card/by/kinopub/")) {
       return handleTitleV2(url, env, ctx);
+    }
+
+    // Titles whose pictures an admin changed: devices drop their cached files (src/artworkedits.js).
+    if (url.pathname === "/v1/artwork/edits") {
+      return handleArtworkEdits(url, env);
     }
 
     if (url.pathname.startsWith("/v1/title/by/kinopub/")) {

@@ -21,6 +21,11 @@
 import Foundation
 import Synchronization
 import PiraticMetadata
+#if os(macOS)
+import AppKit
+#elseif canImport(UIKit)
+import UIKit
+#endif
 
 public enum CoverArtworkLanguage: String, CaseIterable, Identifiable, Sendable {
   case english
@@ -79,6 +84,63 @@ public enum CoverArtwork {
     NotificationCenter.default.post(name: didRefreshTitle, object: id)
   }
 
+  /// The title's current edit token, or nil when its pictures were never changed.
+  static func revision(forTitle id: Int) -> String? {
+    revisions.withLock { $0[String(id)] }
+  }
+
+  // MARK: - Picks made anywhere
+
+  private static let editsSinceKey = "artwork.workerEditsSince"
+  private static let syncing = Mutex(false)
+
+  /// Reads the worker's list of titles whose pictures an admin changed since the last
+  /// read, and gives each one the worker's token (`w{ms}`, the same on every device), so
+  /// a pick made on the Mac reaches the iPhone's hero, banner and cards on its next launch
+  /// or return to the foreground. The pick itself always lived on the worker; what stayed
+  /// behind was each device's cached file (Sasha 2026-11-29).
+  public static func syncWorkerEdits() async {
+    guard let base = worker.withLock({ $0?.route.baseURL }) else { return }
+    guard syncing.withLock({ busy in
+      if busy { return false }
+      busy = true
+      return true
+    }) else { return }
+    defer { syncing.withLock { $0 = false } }
+
+    let since = UserDefaults.standard.object(forKey: editsSinceKey) as? Int64 ?? 0
+    var components = URLComponents(url: base.appendingPathComponent("v1/artwork/edits"),
+                                   resolvingAgainstBaseURL: false)
+    components?.queryItems = [URLQueryItem(name: "since", value: String(since))]
+    guard let url = components?.url else { return }
+    var request = URLRequest(url: url)
+    request.timeoutInterval = 15
+    struct Body: Decodable { let edits: [[Int64]] }
+    guard let (data, response) = try? await URLSession.shared.data(for: request),
+          (response as? HTTPURLResponse)?.statusCode == 200,
+          let body = try? JSONDecoder().decode(Body.self, from: data) else { return }
+    let edits = body.edits.compactMap { pair -> (Int, Int64)? in
+      pair.count == 2 ? (Int(pair[0]), pair[1]) : nil
+    }
+    guard !edits.isEmpty else { return }
+    let changed: [Int] = revisions.withLock { table in
+      var changed: [Int] = []
+      for (id, at) in edits {
+        let token = "w\(at)"
+        guard table[String(id)] != token else { continue }
+        table[String(id)] = token
+        changed.append(id)
+      }
+      if !changed.isEmpty { UserDefaults.standard.set(table, forKey: revisionsKey) }
+      return changed
+    }
+    UserDefaults.standard.set(edits.map(\.1).max() ?? since, forKey: editsSinceKey)
+    guard !changed.isEmpty else { return }
+    await MainActor.run {
+      for id in changed { NotificationCenter.default.post(name: didRefreshTitle, object: id) }
+    }
+  }
+
   private static func refreshedURL(_ url: URL?, id: Int) -> String? {
     guard let url else { return nil }
     guard let revision = revisions.withLock({ $0[String(id)] }),
@@ -112,6 +174,39 @@ public enum CoverArtwork {
                  widePixelWidth: widePixelWidth > 0 ? widePixelWidth : pixelWidth)
         : nil
     }
+    guard route.isConfigured else { return }
+    startSyncingWorkerEdits()
+  }
+
+  private static let foregroundObserver = Mutex<NSObjectProtocol?>(nil)
+  private static let lastSync = Mutex<Date?>(nil)
+  /// Activation on the Mac fires on every window focus; once a minute is plenty.
+  private static let syncInterval: TimeInterval = 60
+
+  /// Asks for edits now and each time the app comes back to the foreground.
+  private static func startSyncingWorkerEdits() {
+    foregroundObserver.withLock { observer in
+      guard observer == nil else { return }
+#if os(macOS)
+      let name = NSApplication.didBecomeActiveNotification
+#elseif canImport(UIKit)
+      let name = UIApplication.willEnterForegroundNotification
+#endif
+      observer = NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in
+        Task { await syncWorkerEditsIfDue() }
+      }
+    }
+    Task { await syncWorkerEditsIfDue() }
+  }
+
+  private static func syncWorkerEditsIfDue() async {
+    let due = lastSync.withLock { last in
+      let now = Date()
+      if let last, now.timeIntervalSince(last) < syncInterval { return false }
+      last = now
+      return true
+    }
+    if due { await syncWorkerEdits() }
   }
 
   /// The worker's URL for a wide card that shows the title's kino.pub wide cover: cover in

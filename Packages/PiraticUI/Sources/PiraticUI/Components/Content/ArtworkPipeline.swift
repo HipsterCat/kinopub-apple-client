@@ -972,6 +972,11 @@ extension Image {
 /// 2026-11-26). A discovery URL (`/img/{kind}/by/kinopub/{id}`) carries the day, so each
 /// title is asked again once a day; the worker ignores `d`, and its stamped files stay
 /// edge-cached, so a re-ask with no change is one redirect and a cached file.
+///
+/// A title whose pictures an admin changed also carries `edit=` (``CoverArtwork``'s
+/// revision, from the worker's `/v1/artwork/edits`): a key no cache has, on every device,
+/// the moment the device learns of the pick — not a day later (Sasha 2026-11-29: the hero
+/// kept the old logo while the picture sheet showed the pinned one).
 enum WorkerArtwork {
   static let refreshInterval: TimeInterval = 24 * 60 * 60
 
@@ -987,6 +992,10 @@ enum WorkerArtwork {
       query.append(URLQueryItem(name: "art", value: "2"))
     }
     query.append(URLQueryItem(name: "d", value: String(day)))
+    if !query.contains(where: { $0.name == "edit" }), let id = Int(parts[4]),
+       let revision = CoverArtwork.revision(forTitle: id) {
+      query.append(URLQueryItem(name: "edit", value: revision))
+    }
     components.queryItems = query
     return components.url ?? url
   }

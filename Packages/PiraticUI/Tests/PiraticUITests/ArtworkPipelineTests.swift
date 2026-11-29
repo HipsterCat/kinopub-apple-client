@@ -216,4 +216,22 @@ final class WorkerArtworkDailyTests: XCTestCase {
     let other = try XCTUnwrap(URL(string: "https://m.staticpop.net/poster/item/big/1.jpg"))
     XCTAssertEqual(WorkerArtwork.daily(other, now: now), other)
   }
+
+  /// A title whose pictures were changed asks with its edit token on every worker route,
+  /// so the hero logo and backdrop drop the cached file too, not only the cards.
+  @MainActor
+  func testAnEditedTitleCarriesItsEditTokenOnTheLogoRoute() throws {
+    let id = Int.random(in: 10_000_000...99_999_999)
+    let now = Date(timeIntervalSince1970: 86_400 * 20_000 + 5)
+    let logo = try XCTUnwrap(URL(string: "https://w.test/img/logo/by/kinopub/\(id)?w=1200&lang=ru"))
+    XCTAssertNil(URLComponents(url: WorkerArtwork.daily(logo, now: now), resolvingAgainstBaseURL: false)?
+      .queryItems?.first(where: { $0.name == "edit" }))
+    CoverArtwork.refreshTitle(id)
+    let token = try XCTUnwrap(CoverArtwork.revision(forTitle: id))
+    XCTAssertEqual(WorkerArtwork.daily(logo, now: now).absoluteString,
+                   "https://w.test/img/logo/by/kinopub/\(id)?w=1200&lang=ru&d=20000&edit=\(token)")
+    let pinned = try XCTUnwrap(URL(string: "https://w.test/img/logo/by/kinopub/\(id)?w=1200&edit=7"))
+    XCTAssertEqual(WorkerArtwork.daily(pinned, now: now).absoluteString,
+                   "https://w.test/img/logo/by/kinopub/\(id)?w=1200&edit=7&d=20000")
+  }
 }

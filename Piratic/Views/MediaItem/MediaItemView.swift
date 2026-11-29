@@ -426,6 +426,12 @@ struct MediaItemView: View {
       .onDisappear {
         trailer.setSuspended(true)
       }
+      // A pick made on another device (or before the cached file): the hero asks again
+      // with the title's new edit token (`CoverArtwork.syncWorkerEdits`).
+      .onReceive(NotificationCenter.default.publisher(for: CoverArtwork.didRefreshTitle)) { notice in
+        guard notice.object as? Int == itemModel.mediaItemId else { return }
+        itemModel.localCacheEpoch += 1
+      }
       .handleError(state: $errorHandler.state)
       .hudToast($itemModel.hudToast)
       .modifier(VoteChoicePresentation(isPresented: $itemModel.showsVoteChoice,
