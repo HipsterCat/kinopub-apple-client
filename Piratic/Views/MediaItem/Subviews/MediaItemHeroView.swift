@@ -818,12 +818,6 @@ struct MediaItemHeroView: View {
       // Backdrop stays in the ambient scheme so the bottom seam still blends into the
       // page colour; only the overlay chrome is forced dark.
       let slop = Self.onScreenSlop
-      let phoneHeroGrows = phoneHeroGrows
-#if os(iOS)
-      let phoneWordsTop = phoneWordsTop
-#else
-      let phoneWordsTop: CGFloat = 0
-#endif
       let topChromeInset = phase.topChromeInset
       heroCanvas
         .frame(maxWidth: .infinity)
@@ -842,8 +836,6 @@ struct MediaItemHeroView: View {
         .onGeometryChange(for: Bool.self) { proxy in
           Self.barTakesOver(
             heroFrame: proxy.frame(in: .named(MediaItemLayout.scrollSpace)),
-            phoneHeroGrows: phoneHeroGrows,
-            phoneWordsTop: phoneWordsTop,
             topChromeInset: topChromeInset
           )
         } action: { past in
@@ -1057,11 +1049,6 @@ struct MediaItemHeroView: View {
     max(0, (phoneStillHeight * Self.phonePlayAt).rounded() - Self.actionsGap)
   }
 
-  /// Where the bar takes over (`barTakesOver`): the words above Play are mostly under it.
-  private var phoneWordsTop: CGFloat {
-    (phoneAbovePlayHeight * 0.5).rounded()
-  }
-
   @ViewBuilder
   private var phoneBackdrop: some View {
     let size = heroBandSize
@@ -1210,21 +1197,15 @@ struct MediaItemHeroView: View {
   /// Whether the hero's bottom edge has gone up under the window toolbar (Mac) or the
   /// navigation bar (iPhone, iPad). One write per crossing, read by the title page's bar
   /// alone.
-  /// Mac: once the whole hero is under the toolbar. iPhone: once its words reach the
-  /// bar — the hero is a screen tall there, and a bare bar let the synopsis run under the
-  /// clock while the picture was still partly under it.
+  /// Everywhere once the whole hero is under the bar, nothing of it left in view: on
+  /// iPhone it took over once the words above Play reached the bar, and the bar's backing
+  /// and title came in over half a screen of picture (Sasha, 2026-11-29: «совсем когда
+  /// все вне зоны видимости, все херо»).
   nonisolated private static func barTakesOver(
     heroFrame frame: CGRect,
-    phoneHeroGrows: Bool,
-    phoneWordsTop: CGFloat,
     topChromeInset: CGFloat
   ) -> Bool {
-#if os(iOS)
-    if phoneHeroGrows {
-      return frame.minY <= -phoneWordsTop
-    }
-#endif
-    return frame.maxY <= topChromeInset
+    frame.maxY <= topChromeInset
   }
 
 #endif
