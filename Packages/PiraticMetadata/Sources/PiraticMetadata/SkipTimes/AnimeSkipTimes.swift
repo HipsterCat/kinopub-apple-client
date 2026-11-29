@@ -68,7 +68,7 @@ public final class AnimeSeasonIDs: Sendable {
 /// id, read without a key.
 ///
 /// `GET https://api.aniskip.com/v2/skip-times/{mal}/{episode}?types=op&types=ed&types=recap
-/// &types=mixed-op&types=mixed-ed&episodeLength=<s>` answers `{found, results: [{interval:
+/// &types=mixed-op&types=mixed-ed&episodeLength=0` answers `{found, results: [{interval:
 /// {startTime, endTime}, skipType, episodeLength}]}`, times in seconds; `episodeLength=0`
 /// takes any cut.
 public final class AniSkipSource: MetadataSource, Sendable {
@@ -97,7 +97,7 @@ public final class AniSkipSource: MetadataSource, Sendable {
     guard isConfigured else { throw MetadataError.notConfigured }
     guard let mal = identity.mal, mal > 0,
           let ids = await seasons.ids(mal: mal, season: season) else { return nil }
-    let url = Self.url(mal: ids.mal, episode: episode ?? 1, durationMs: durationMs)
+    let url = Self.url(mal: ids.mal, episode: episode ?? 1)
     let entry = await cache.deduped(key: "aniskip/\(url.path())?\(url.query ?? "")", ttl: SkipTimes.ttl) { [session] in
       await SkipTimes.get(url, session: session)
     }
@@ -107,10 +107,12 @@ public final class AniSkipSource: MetadataSource, Sendable {
     return result.isEmpty ? nil : result
   }
 
-  static func url(mal: Int, episode: Int, durationMs: Int?) -> URL {
+  static func url(mal: Int, episode: Int) -> URL {
     var components = URLComponents(url: baseURL.appending(path: "\(mal)/\(episode)"), resolvingAgainstBaseURL: false)!
     var items = ["op", "ed", "recap", "mixed-op", "mixed-ed"].map { URLQueryItem(name: "types", value: $0) }
-    items.append(URLQueryItem(name: "episodeLength", value: String((durationMs ?? 0) / 1000)))
+    // Always 0 (any cut): AniSkip answers 404 for a length a few dozen seconds off its own
+    // (MAL 5114 ep. 1 at 1500 s, measured 2026-11-29); the closest cut is picked here.
+    items.append(URLQueryItem(name: "episodeLength", value: "0"))
     components.queryItems = items
     return components.url!
   }

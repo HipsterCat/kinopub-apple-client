@@ -129,8 +129,8 @@ final class MoreSkipTimesSourcesTests: XCTestCase {
   }
 
   func testAniSkipURL() {
-    XCTAssertEqual(AniSkipSource.url(mal: 5114, episode: 1, durationMs: 1_500_100).absoluteString,
-                   "https://api.aniskip.com/v2/skip-times/5114/1?types=op&types=ed&types=recap&types=mixed-op&types=mixed-ed&episodeLength=1500")
+    XCTAssertEqual(AniSkipSource.url(mal: 5114, episode: 1).absoluteString,
+                   "https://api.aniskip.com/v2/skip-times/5114/1?types=op&types=ed&types=recap&types=mixed-op&types=mixed-ed&episodeLength=0")
   }
 
   func testAnimeSkipSectionsRunToTheNextMark() throws {
