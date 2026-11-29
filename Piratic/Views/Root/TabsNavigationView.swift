@@ -80,6 +80,8 @@ struct TabsNavigationView: View {
   }
 #if os(macOS)
   @State private var sidebarReselectGuard = SidebarReselectGuard()
+  /// «Недосмотрено»'s Series / Films rows, open by default like Mail's All Inboxes.
+  @State private var unfinishedExpanded = true
 #endif
 #if os(iOS)
   @State private var sizeClassSwap = SizeClassSwap()
@@ -197,6 +199,7 @@ struct TabsNavigationView: View {
     case .downloads: "downloads"
     case .bookmarks: "bookmarks"
     case .continueWatching: "continue"
+    case .continueWatchingKind(let kind): "continue:\(kind.rawValue)"
     case .genres: "genres"
     }
   }
@@ -205,6 +208,7 @@ struct TabsNavigationView: View {
     if key.hasPrefix("bookmark:"), let id = Int(key.dropFirst("bookmark:".count)) { return .bookmark(id) }
     let all: [NavigationTabs] = [.home, .catalog, .movies, .series, .collections, .library, .watchlist,
                                  .recentlyWatched, .continueWatching, .genres]
+      + MediaKindFilter.kinds.map { .continueWatchingKind($0) }
     return all.first { storageKey(for: $0) == key }
   }
 #endif
@@ -400,9 +404,13 @@ struct TabsNavigationView: View {
             .tag(NavigationTabs.watchlist)
             .sidebarReselect(.watchlist, using: sidebarReselect)
           // kino.pub's unfinished lists as they are, not the Home row's ranking (2026-11-29).
-          Label("Library_Unfinished".localized, systemImage: "play.circle")
-            .tag(NavigationTabs.continueWatching)
-            .sidebarReselect(.continueWatching, using: sidebarReselect)
+          // Series / Films under it, as Mail lists its accounts under All Inboxes.
+          SidebarKindGroup(title: "Library_Unfinished".localized,
+                           systemImage: "play.circle",
+                           tag: .continueWatching,
+                           kindTag: { .continueWatchingKind($0) },
+                           isExpanded: $unfinishedExpanded,
+                           reselect: sidebarReselect)
           Label("History", systemImage: "clock.arrow.circlepath")
             .tag(NavigationTabs.recentlyWatched)
             .sidebarReselect(.recentlyWatched, using: sidebarReselect)
@@ -571,6 +579,19 @@ struct TabsNavigationView: View {
     name.hasSuffix(".fill") ? String(name.dropLast(".fill".count)) : name
   }
 
+  /// «Недосмотрено»'s filter is the sidebar row: the toolbar control selects the row.
+  private var unfinishedKindFromSidebar: Binding<MediaKindFilter> {
+    Binding(
+      get: {
+        if case .continueWatchingKind(let kind) = navigationState.selectedTab { return kind }
+        return .all
+      },
+      set: { kind in
+        navigationState.selectedTab = kind == .all ? .continueWatching : .continueWatchingKind(kind)
+      }
+    )
+  }
+
   private var sidebarSelection: Binding<NavigationTabs?> {
     Binding(
       get: { navigationState.selectedTab },
@@ -600,9 +621,12 @@ struct TabsNavigationView: View {
       searchContent
     case .watchlist:
       WatchlistView()
-    case .continueWatching:
+    // One branch for the page and its narrowed rows: the page (and its loaded cards)
+    // stays while the sidebar moves between them; only the filter changes.
+    case .continueWatching, .continueWatchingKind:
       RouteStack(tab: .continueWatching) {
-        UnfinishedListView.make(context: appContext, authState: authState, errorHandler: errorHandler)
+        UnfinishedListView.make(context: appContext, authState: authState, errorHandler: errorHandler,
+                                kind: unfinishedKindFromSidebar)
       }
     case .recentlyWatched:
       RouteStack(tab: .recentlyWatched) {
@@ -1452,6 +1476,33 @@ final class SidebarReselectGuard {
 private extension View {
   func sidebarReselect(_ tab: NavigationTabs, using action: @escaping (NavigationTabs) -> Void) -> some View {
     simultaneousGesture(TapGesture().onEnded { action(tab) })
+  }
+}
+
+/// A sidebar row that is a place of its own and opens onto narrowed rows under it —
+/// Mail's All Inboxes › iCloud / Google (Sasha, 2026-11-29). The parent stays selectable;
+/// the disclosure triangle only shows or hides the children. Each child is the same page
+/// with a `MediaKindFilter`, so any mixed list (Catalog next) can take the same group.
+struct SidebarKindGroup: View {
+  let title: String
+  let systemImage: String
+  let tag: NavigationTabs
+  let kindTag: (MediaKindFilter) -> NavigationTabs
+  @Binding var isExpanded: Bool
+  let reselect: (NavigationTabs) -> Void
+
+  var body: some View {
+    DisclosureGroup(isExpanded: $isExpanded) {
+      ForEach(MediaKindFilter.kinds) { kind in
+        Label(kind.title, systemImage: kind.systemImage)
+          .tag(kindTag(kind))
+          .sidebarReselect(kindTag(kind), using: reselect)
+      }
+    } label: {
+      Label(title, systemImage: systemImage)
+        .tag(tag)
+        .sidebarReselect(tag, using: reselect)
+    }
   }
 }
 #endif

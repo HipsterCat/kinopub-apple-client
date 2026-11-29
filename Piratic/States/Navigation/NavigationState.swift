@@ -254,7 +254,7 @@ final class NavigationState {
     case .recentlyWatched: \.recentlyWatchedRoutes
     case .bookmarks, .bookmark: \.bookmarksRoutes
     case .downloads: \.downloadsRoutes
-    case .continueWatching: \.continueWatchingRoutes
+    case .continueWatching, .continueWatchingKind: \.continueWatchingRoutes
     case .genres: \.genresRoutes
     case .settings: nil
     }

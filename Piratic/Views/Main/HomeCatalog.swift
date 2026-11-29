@@ -1269,7 +1269,8 @@ class HomeCatalog: ObservableObject {
                   local: localByID[item.id],
                   isInHistory: localByID[item.id] != nil,
                   isInWatchlist: followedIDs.contains(item.id),
-                  cached: nil)
+                  cached: nil,
+                  versionInTitle: true)
       }
     }
     return (cards(serials), cards(movies))
@@ -1584,7 +1585,8 @@ class HomeCatalog: ObservableObject {
                            isInHistory: Bool,
                            isInWatchlist: Bool,
                            cached: MediaCard?,
-                           reason: ContinueWatchingOrder.Reason? = nil) -> MediaCard? {
+                           reason: ContinueWatchingOrder.Reason? = nil,
+                           versionInTitle: Bool = false) -> MediaCard? {
     let isSeries = item.isEpisodicType
     let video: Int?
     let season: Int?
@@ -1720,13 +1722,19 @@ class HomeCatalog: ObservableObject {
     } else {
       cardReason = reason
     }
-    let overlay = Self.continueWatchingSubtitle(
+    var overlay = Self.continueWatchingSubtitle(
       isSeries: isSeries,
       episodeLabel: episodeOverlay,
       offeredVersionName: offeredVersion?.name,
       concertShow: concertShow,
       reason: cardReason
     )
+    // «Недосмотрено»: a film's version on the title line, «Амадей · Театральная версия»,
+    // so every film card there is one line (Sasha, 2026-11-29).
+    if versionInTitle, !isSeries, let version = overlay {
+      title = [title, version].joined(separator: " · ")
+      overlay = nil
+    }
     // kino.pub's frame of what the card offers. Under the pointer `MediaCardView` asks the
     // worker for the title page's own picture of it and keeps this as the fallback.
     let hoverStill = [offered?.thumbnail, offeredVersion?.thumbnail, localEpisode?.thumbnail,
