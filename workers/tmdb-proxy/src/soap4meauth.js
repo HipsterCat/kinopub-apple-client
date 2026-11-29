@@ -55,6 +55,48 @@ export async function soapSignIn(env, fetchImpl = fetch) {
   return { token: answer.token || anonymous, anonymous, jar, answer };
 }
 
+const SESSION_KEY = "soap4me:session";
+const SESSION_TTL = 7 * 86400 * 1000;
+
+/**
+ * The worker's signed-in session `{ token, cookies }`, kept in KV a week (never answered to
+ * anyone); signs in again when missing, old, or `renew`.
+ */
+export async function soapSession(env, { renew = false, fetchImpl = fetch } = {}) {
+  if (!renew) {
+    const stored = await env.DOCUMENTS?.get(SESSION_KEY, { type: "json" }).catch(() => null);
+    if (stored?.token && Date.now() - stored.at < SESSION_TTL) return stored;
+  }
+  const { token, jar } = await soapSignIn(env, fetchImpl);
+  const session = { token, cookies: Object.fromEntries(jar), at: Date.now() };
+  await env.DOCUMENTS?.put(SESSION_KEY, JSON.stringify(session)).catch(() => null);
+  return session;
+}
+
+/** A call with the session (login token AND PHPSESSID, both needed); one re-sign-in on 401. */
+export async function soapAuthed(env, path, { method = "GET", form = null, fetchImpl = fetch } = {}) {
+  for (const renew of [false, true]) {
+    const session = await soapSession(env, { renew, fetchImpl });
+    const jar = new Map(Object.entries(session.cookies || {}));
+    const r = await soapCall(path, { method, form, token: session.token, jar, fetchImpl });
+    if (r.status !== 401) return { ...r, token: session.token };
+  }
+  return { status: 401, text: "" };
+}
+
+/** `/comments/{sid}/{s}/{e}/` → top-level-first comments; ids, dates and ratings as numbers. */
+export function compactComments(raw) {
+  const list = Array.isArray(raw) ? raw : [];
+  return list.map((c) => ({
+    id: Number(c.cid) || null,
+    parent: Number(c.parent) || null,
+    date: Number(c.date) ? new Date(Number(c.date) * 1000).toISOString() : null,
+    text: String(c.text || "").trim(),
+    rating: Number(c.rating) || 0,
+    user: c.login ? String(c.login) : null,
+  })).filter((c) => c.text);
+}
+
 export async function handleSoap4meProbe(env, ctx) {
   const stored = await env.DOCUMENTS?.get(PROBE_KEY, { type: "json" }).catch(() => null);
   if (stored && Date.now() - stored.at < PROBE_TTL) return json(stored.report);

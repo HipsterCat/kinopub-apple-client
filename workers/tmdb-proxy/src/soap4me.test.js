@@ -115,3 +115,30 @@ test("«Где смотреть» lists soap4.me for a series it carries", async
   const body = await (await handleWatch(new URL("https://w/v1/watch?imdb=tt32252772&country=RU"), e, null)).json();
   assert.deepEqual(body.offers.map((o) => [o.provider.id, o.url]), [["soap4me", "https://soap4.me/soap/Dexter_Original_Sin/"]]);
 });
+
+test("comments: worker signs in (anonymous token, login with it, token + cookie), then reads them", async () => {
+  const e = env();
+  e.SOAP4ME_LOGIN = "u"; e.SOAP4ME_PASSWORD = "p";
+  const seen = [];
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    seen.push([u.replace(/^https:\/\/[^/]+\/v2\//, ""), init.headers?.["X-Api-Token"] || null, init.headers?.Cookie || null]);
+    if (u.endsWith("/auth/check/")) {
+      return new Response(JSON.stringify({ logged: 0, token: "anon" }), { headers: { "Set-Cookie": "PHPSESSID=s1; path=/" } });
+    }
+    if (u.endsWith("/auth/")) return Response.json({ ok: 1, token: "tok", till: "1858195447" });
+    if (u.endsWith("/comments/1/1/1/")) {
+      if (init.headers?.["X-Api-Token"] !== "tok" || init.headers?.Cookie !== "PHPSESSID=s1") return new Response("{}", { status: 401 });
+      return Response.json([{ cid: "1349", parent: "0", date: "1500221205", text: "Пишет что файл не найден", rating: "-2", login: "el_brujo", my: "0", voted: "0" },
+                            { cid: "1350", parent: "1349", date: "1500221300", text: "", rating: "0", login: "x" }]);
+    }
+    return new Response("no", { status: 404 });
+  };
+  const body = await (await handleSoap4me(new URL("https://w/v1/soap4me/1/comments/1/1"), e, null)).json();
+  assert.deepEqual(body.comments, [{ id: 1349, parent: null, date: "2017-07-16T16:06:45.000Z", text: "Пишет что файл не найден", rating: -2, user: "el_brujo" }]);
+  assert.deepEqual(seen.slice(0, 2).map((s) => [s[0], s[1]]), [["auth/check/", null], ["auth/", "anon"]]);
+  // The session is kept: a second episode does not sign in again.
+  seen.length = 0;
+  await handleSoap4me(new URL("https://w/v1/soap4me/1/comments/1/2"), e, null);
+  assert.equal(seen.filter((s) => s[0] === "auth/").length, 0);
+});

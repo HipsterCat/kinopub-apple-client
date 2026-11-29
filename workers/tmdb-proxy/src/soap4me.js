@@ -19,6 +19,9 @@
  * GET /v1/soap4me/{sid}/episodes
  *   `{ sid, episodes: [{ season, episode, title, titleRu, spoiler, airDate, rating, votes, still }] }`
  *   Read when asked, kept 12 h (no crawl).
+ * GET /v1/soap4me/{sid}/comments/{season}/{episode}
+ *   `{ sid, season, episode, comments: [{ id, parent, date, text, rating, user }] }`, read with the
+ *   worker's own account (secrets SOAP4ME_LOGIN / SOAP4ME_PASSWORD, src/soap4meauth.js), 12 h.
  * GET /v1/soap4me/status  the table's counts and the last catalogue run.
  *
  * Links: the page is `link` from the description (soap4youand.me/soap/{url_name}/), else
@@ -26,6 +29,7 @@
  */
 
 import { keysOfKinopub, linkTitles } from "./titles.js";
+import { compactComments, soapAuthed } from "./soap4meauth.js";
 
 export const SOAP_API = "https://api.soap4uand.me/v2";
 const USER_AGENT = "ATV: soap4atv 1.0";
@@ -101,10 +105,28 @@ export async function handleSoap4me(url, env, ctx) {
     try {
       const body = await cached({ env, ctx, fresh }, `soap4me:episodes:${sid}`,
         (value) => (value ? LIVE_TTL : MISS_TTL), async () => {
-          const raw = await soapGet(`/episodes/${sid}/`);
+          // Signed in (worker secrets) the list also counts each episode's comments.
+          const raw = await signedOrAnonymous(env, `/episodes/${sid}/`);
           return raw ? { sid, episodes: compactEpisodes(raw) } : null;
         });
       return body ? json(body, 200) : json({ error: "not_found" }, 404);
+    } catch (error) {
+      return json({ error: "upstream_failed", message: error?.message || String(error) }, 502);
+    }
+  }
+
+  const comments = url.pathname.match(/^\/v1\/soap4me\/(\d{1,7})\/comments\/(\d{1,3})\/(\d{1,4})\/?$/);
+  if (comments) {
+    const [, sid, season, episode] = comments.map(Number);
+    if (!env.SOAP4ME_LOGIN) return json({ error: "no_account" }, 503);
+    try {
+      const body = await cached({ env, ctx, fresh }, `soap4me:comments:${sid}:${season}:${episode}`, () => LIVE_TTL, async () => {
+        const r = await soapAuthed(env, `comments/${sid}/${season}/${episode}/`);
+        if (r.status === 404) return { sid, season, episode, comments: [] };
+        if (r.status !== 200) throw new Error(`soap4me comments ${r.status}`);
+        return { sid, season, episode, comments: compactComments(JSON.parse(r.text || "[]")) };
+      });
+      return json(body, 200);
     } catch (error) {
       return json({ error: "upstream_failed", message: error?.message || String(error) }, 502);
     }
@@ -348,12 +370,27 @@ export function compactEpisodes(raw) {
       rating: rating && rating > 0 ? rating : null,
       votes: int(e.votes),
       still: text(e.screenshots?.big) || text(e.screenshots?.small),
+      comments: int(e.comments),
     });
   }
   return [...seen.values()].sort((a, b) => a.season - b.season || a.episode - b.episode);
 }
 
 // MARK: - Plumbing
+
+/** With the worker's account when it has one (more fields), else anonymous. */
+async function signedOrAnonymous(env, path) {
+  if (env.SOAP4ME_LOGIN && env.SOAP4ME_PASSWORD) {
+    try {
+      const r = await soapAuthed(env, path.replace(/^\//, ""));
+      if (r.status === 404) return null;
+      if (r.status === 200) return JSON.parse(r.text);
+    } catch {
+      // Fall back to the anonymous answer.
+    }
+  }
+  return soapGet(path);
+}
 
 export async function soapGet(path, fetchImpl = fetch) {
   const response = await fetchImpl(`${SOAP_API}${path}`, {
