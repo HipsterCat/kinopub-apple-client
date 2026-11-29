@@ -267,7 +267,11 @@ enum RatingSources {
   /// What Trakt relays — its own score, Rotten Tomatoes, Metacritic, Letterboxd,
   /// MyAnimeList. Only published scores: Trakt drops the empty ones before they get here,
   /// so these never stand as placeholders.
-  private static func relayed(_ ratings: [ExternalRating]) -> [Score] {
+  private static func relayed(_ all: [ExternalRating]) -> [Score] {
+    // Kinopoisk's world critics are Rotten Tomatoes' critics copied, sometimes behind (Sasha,
+    // 2026-11-29): with Rotten Tomatoes' own score they are not a second source.
+    let hasTomatometer = all.contains { $0.kind == .rottenTomatoes }
+    let ratings = hasTomatometer ? all.filter { $0.kind != .kinopoiskCritics } : all
     let order: [ExternalRating.Kind] = [.trakt, .douban, .metacritic, .rottenTomatoes, .rottenTomatoesAudience,
                                         .letterboxd, .myAnimeList, .aniList, .shikimori, .myShows, .must, .kinopoiskCritics, .kinopoiskCriticsRussia,
                                         .rogerEbert]

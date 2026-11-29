@@ -933,6 +933,22 @@ final class MediaItemTVSectionsTests: XCTestCase {
     XCTAssertEqual(Set(critics.rows.compactMap(\.share)), [1, 22.0 / 147], "bars by reviews, like the viewers'")
   }
 
+  /// Kinopoisk's world critics copy Rotten Tomatoes' (Sasha, 2026-11-29): beside the Tomatometer
+  /// they are left out, counted neither in the score nor in the reviews; alone they stay.
+  func testKinopoiskWorldCriticsGiveWayToRottenTomatoes() throws {
+    var metadata = TitleMetadata()
+    metadata.externalRatings = [
+      ExternalRating(kind: .rottenTomatoes, value: 94, votes: 165),
+      ExternalRating(kind: .kinopoiskCritics, value: 7.8, votes: 165),
+    ]
+    let critics = try XCTUnwrap(RatingSources.summaries(for: input().mediaItem, metadata: metadata).critics)
+    XCTAssertEqual(critics.rows.count, 1)
+    XCTAssertEqual(critics.subtitle, "165 \(localizedReviewsUnit(165))")
+    metadata.externalRatings.removeFirst()
+    let alone = try XCTUnwrap(RatingSources.summaries(for: input().mediaItem, metadata: metadata).critics)
+    XCTAssertEqual(alone.rows.count, 1)
+  }
+
   /// The critics' card says how their reviews were meant: Rotten Tomatoes' fresh and rotten and
   /// Metacritic's positive, mixed and negative, added up (Sasha, 2026-11-29).
   func testCriticsCardCountsTheCriticsTones() throws {
