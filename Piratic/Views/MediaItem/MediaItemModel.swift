@@ -366,7 +366,24 @@ class MediaItemModel: ObservableObject {
   /// How the author shelf is labelled: director or creator, one or several. With two
   /// names there is no single one to print, so the header names the role instead.
   public var authorShelfTitle: String {
-    mediaItem.presentation.authorShelfTitleKey(count: shelfAuthors.count).localized
+    let authors = shelfAuthors
+    if let names = Self.russianNames(of: authors, in: .genitive) {
+      return String(format: "More from %@".localized, names)
+    }
+    return mediaItem.presentation.authorShelfTitleKey(count: authors.count).localized
+  }
+
+  /// The shelf's people by name in a Russian case — «Кевина Брайта и Гари Хэлворсона» — or nil
+  /// when the interface is not Russian or any one name cannot be declined safely, and the header
+  /// keeps a wording that needs no case (docs/product/media-text.md, «Person shelves»).
+  static func russianNames(of people: [MediaPerson], in grammaticalCase: RussianCase) -> String? {
+    guard !people.isEmpty, MediaLanguage.current == .ru else { return nil }
+    var names: [String] = []
+    for person in people {
+      guard let name = RussianPersonName.inflect(person.name, to: grammaticalCase) else { return nil }
+      names.append(name)
+    }
+    return names.formatted(.list(type: .and).locale(Locale(identifier: "ru_RU")))
   }
 
   /// Who the cast shelf asks for — again one request per name. A film asks about its
@@ -383,11 +400,26 @@ class MediaItemModel: ObservableObject {
 
   /// Role-worded for the stage kinds ("More from These Comedians"), and the actor's own
   /// name everywhere else, which reads better when there is exactly one of them.
+  ///
+  /// In Russian the names are declined: «Ещё с Александром Незлобиным» under a film, «При участии
+  /// Майкла Че» under a stand-up set. A name that cannot be declined safely is printed as it is
+  /// after a colon («Другие роли: Мишель Уильямс»), and a stand-up set falls back to its role.
+  /// A concert keeps its role: its billing is as often a band as a person.
   public var castShelfTitle: String {
     let cast = shelfCast
     guard let first = cast.first else { return "" }
-    if let key = mediaItem.presentation.castShelfTitleKey(count: cast.count) {
+    let profile = mediaItem.presentation
+    if let key = profile.castShelfTitleKey(count: cast.count) {
+      if profile.kind == .standup, let names = Self.russianNames(of: cast, in: .genitive) {
+        return String(format: "Featuring %@".localized, names)
+      }
       return key.localized
+    }
+    if MediaLanguage.current == .ru {
+      if let name = Self.russianNames(of: [first], in: .instrumental) {
+        return String(format: "More with %@".localized, name)
+      }
+      return String(format: "MediaItem_OtherRolesOf %@".localized, first.name)
     }
     return String(format: "More with %@".localized, first.name)
   }
