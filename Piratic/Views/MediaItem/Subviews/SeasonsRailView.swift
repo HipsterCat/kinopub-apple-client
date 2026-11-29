@@ -214,6 +214,8 @@ struct SeasonsRailView: View {
   var seasonPosters: ((_ seasonNumber: Int) async -> [URL])? = nil
   /// MyShows' score and comments for an episode (TMDB / TVmaze numbering), for its Info.
   var myShowsEpisode: ((_ season: Int, _ episode: Int) async -> MyShowsEpisodeInfo?)? = nil
+  /// TMDB's frames of an episode (TMDB / TVmaze numbering), for its Info.
+  var episodeStills: ((_ season: Int, _ episode: Int) async -> [URL])? = nil
   /// The series' IMDb number, for the season's page there in «Открыть в».
   var imdbID: Int? = nil
   /// Ask the model to fetch schedule for a season number (kino.pub season.number).
@@ -268,6 +270,9 @@ struct SeasonsRailView: View {
   /// (season-details reuse of the same popup).
   @State private var episodeInfoContent: EpisodeInfoContent? = nil
   @State private var episodeInfoBody = ""
+#if DEBUG
+  @State private var debugOpenedEpisodeInfo = false
+#endif
 #if os(tvOS)
   @State private var railFocus = RivuletSeasonRailFocus()
   @State private var inspectedEpisodeID: Int?
@@ -661,7 +666,7 @@ struct SeasonsRailView: View {
       }
     }
     .infoPopup(Text(episodeInfoTitle),
-               subtitle: episodeInfoSubtitle.map { Text(verbatim: $0) },
+               subtitle: episodeInfoSubtitleText,
                isPresented: $showsEpisodeInfo, onDismiss: {
       if let inspectedEpisodeID {
         railFocus.restoreDescription(inspectedEpisodeID)
@@ -674,6 +679,9 @@ struct SeasonsRailView: View {
         await cardMenu.refreshFolders()
       }
       .mediaCardNewFolderAlert(cardMenu)
+#if DEBUG
+      .task(id: entries.count) { debugOpenEpisodeInfo() }
+#endif
 #else
     ScrollViewReader { proxy in
       VStack(alignment: .leading, spacing: showsChrome ? Self.stripToRailSpacing : 0) {
@@ -730,10 +738,13 @@ struct SeasonsRailView: View {
           .frame(maxWidth: .infinity, alignment: .leading)
       }
       .infoPopup(Text(episodeInfoTitle),
-                 subtitle: episodeInfoSubtitle.map { Text(verbatim: $0) },
+                 subtitle: episodeInfoSubtitleText,
                  isPresented: $showsEpisodeInfo) {
         episodeInfoPopupBody
       }
+#if DEBUG
+      .task(id: entries.count) { debugOpenEpisodeInfo() }
+#endif
       .sheet(item: $browsingSeason) { info in
         SeasonImageBrowserSheet(title: info.title) {
           await seasonPosters?(info.number) ?? []
@@ -930,6 +941,29 @@ struct SeasonsRailView: View {
 
   // MARK: - Episode Info sheet
 
+#if DEBUG
+  /// `-PIRATICOpenEpisodeInfo 3` (with `-PIRATICOpenItem <id>`): the third episode of the
+  /// opening season shows its Info once the rail has it, for screenshots.
+  private func debugOpenEpisodeInfo() {
+    let number = UserDefaults.standard.integer(forKey: "PIRATICOpenEpisodeInfo")
+    guard number > 0, !debugOpenedEpisodeInfo else { return }
+    let tab = selectedTabID ?? Self.preferredOpeningTabID(seasons: seasons)
+    let match = entries.first { entry in
+      guard case .playable(let season, let episode, _) = entry else { return false }
+      return episode.number == number && (tab == nil || season.id == tab)
+    }
+    guard let match else { return }
+    debugOpenedEpisodeInfo = true
+    presentEpisodeInfo(entryID: match.id)
+  }
+
+#endif
+  /// The episode's own line under «1 сезон, 3 серия», else the season details' line.
+  private var episodeInfoSubtitleText: Text? {
+    if let content = episodeInfoContent { return content.subtitle }
+    return episodeInfoSubtitle.map { Text(verbatim: $0) }
+  }
+
   @ViewBuilder
   private var episodeInfoPopupBody: some View {
     if let content = episodeInfoContent {
@@ -953,30 +987,23 @@ struct SeasonsRailView: View {
     presentEpisodeInfo(episode: episode, season: season, schedule: schedule)
   }
 
+  /// The sheet's bar: «1 сезон, 3 серия» over the rail card's own date and its time chip
+  /// («4 окт. · ✓ 24м»); the name in full under it, then the synopsis, the scores and
+  /// badges, the frames, MyShows' comments, sound and picture (Sasha, 2026-11-29: the
+  /// name did not fit the bar).
   private func presentEpisodeInfo(episode: Episode, season: Season, schedule: EpisodeSchedule?) {
-    // Tabs already name the season — Info subtitle is «1 серия · 24 сен 2007», not
-    // «1 сезон, 1 серия» (Sasha, 2026-11-14). Hero lead carries the season when needed.
     let schedule = Self.enrichedSchedule(schedule, from: officialEpisodes,
                                          fallbackSeason: KinoPubMediaMapping.seasonNumber(season),
                                          fallbackEpisode: episode.number)
     let name = Self.displayTitle(episode: episode, schedule: schedule)
-    var episodeLine = EpisodeText(season: nil, number: episode.number).formatted(.long)
-    if schedule?.isSeasonFinale == true {
-      episodeLine += " · \("MediaItem_SeasonFinale".localized)"
-    }
-    let air = schedule?.airDate.map { Self.absoluteAirDate($0, now: Date(), withTime: schedule?.hasAirTime == true) }
-    let runtime: String? = {
-      if let minutes = schedule?.runtime, minutes > 0 { return "\(minutes)м" }
-      if episode.duration >= 60 { return RuntimeText(seconds: episode.duration).text(for: .timeBadge) }
+    let seasonNumber = tabs.first { $0.id == season.id }?.first ?? KinoPubMediaMapping.seasonNumber(season)
+    episodeInfoTitle = EpisodeText(season: seasonNumber, number: episode.number).formatted(.long)
+    episodeInfoSubtitle = nil
+    let durationSeconds: Int? = {
+      if episode.duration >= 60 { return episode.duration }
+      if let minutes = schedule?.runtime, minutes > 0 { return minutes * 60 }
       return nil
     }()
-    let rating = Self.ratingText(schedule)
-    episodeInfoTitle = name.isEmpty ? episodeLine : name
-    // Title sheet subtitle: episode · date · runtime (TMDB density floor).
-    episodeInfoSubtitle = ([name.isEmpty ? nil : episodeLine, air, runtime] as [String?])
-      .compactMap { $0 }
-      .joined(separator: " · ")
-      .nilIfEmpty
     let still = schedule?.still
       ?? stillURL(episode: episode, schedule: schedule, seasonNumber: season.number)
       ?? (episode.thumbnail.isEmpty ? nil : URL(string: episode.thumbnail))
@@ -984,27 +1011,44 @@ struct SeasonsRailView: View {
     let synopsis = schedule?.overview?
       .trimmingCharacters(in: .whitespacesAndNewlines)
       .nilIfEmpty
+    let tmdbScore = schedule?.voteAverage.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }
     episodeInfoContent = EpisodeInfoContent(
-      stillURL: still,
+      episodeID: episode.id,
+      name: name.nilIfEmpty,
+      dateLabel: Self.dateLabel(episode: episode, schedule: schedule,
+                                isSeasonFinale: schedule?.isSeasonFinale == true),
+      timeChip: LandscapeTimeBadge(durationSeconds: durationSeconds,
+                                   progress: episode.isWatched ? nil : episode.watchProgress.resumeFraction,
+                                   isWatched: episode.isWatched)?.kind
+        ?? (episode.isWatched ? .watched(total: "") : nil),
+      stills: still.map { [$0] } ?? [],
+      stillNames: Set([still, schedule?.still].compactMap { $0?.lastPathComponent }),
       synopsis: synopsis,
-      airDate: air,
-      rating: rating,
-      runtime: runtime,
+      tmdbScore: tmdbScore,
+      tmdbVotes: tmdbScore == nil ? nil : schedule?.voteCount,
+      playback: EpisodePlaybackBadges(episode: episode),
       audioLines: Self.audioLines(for: episode),
       subtitleNames: Self.subtitleNames(for: episode),
       qualityLines: Self.qualityLines(for: episode)
     )
     episodeInfoBody = ""
     showsEpisodeInfo = true
-    // MyShows answers after the sheet is up; its block joins it when it does.
+    // MyShows and TMDB's frames answer after the sheet is up; each joins it when it does.
+    let tmdbSeason = schedule?.seasonNumber ?? KinoPubMediaMapping.seasonNumber(season)
+    let tmdbEpisode = schedule?.episodeNumber ?? episode.number
+    let shownID = episode.id
     if let myShowsEpisode {
-      let seasonNumber = schedule?.seasonNumber ?? KinoPubMediaMapping.seasonNumber(season)
-      let episodeNumber = schedule?.episodeNumber ?? episode.number
-      let shown = episodeInfoContent
       Task { @MainActor in
-        guard let info = await myShowsEpisode(seasonNumber, episodeNumber),
-              showsEpisodeInfo, episodeInfoContent == shown else { return }
+        guard let info = await myShowsEpisode(tmdbSeason, tmdbEpisode),
+              showsEpisodeInfo, episodeInfoContent?.episodeID == shownID else { return }
         episodeInfoContent?.myShows = info
+      }
+    }
+    if let episodeStills {
+      Task { @MainActor in
+        let frames = await episodeStills(tmdbSeason, tmdbEpisode)
+        guard !frames.isEmpty, showsEpisodeInfo, episodeInfoContent?.episodeID == shownID else { return }
+        episodeInfoContent?.addStills(frames)
       }
     }
   }
@@ -1045,20 +1089,6 @@ struct SeasonsRailView: View {
     merged.name = EpisodeTitle.meaningful(schedule?.name)
       ?? KinoEpisodeGrid.preferredName(matching.compactMap(\.name))
     return merged
-  }
-
-  /// TMDB-style percentage when we have a 0…10 average; else star score.
-  private static func ratingText(_ schedule: EpisodeSchedule?) -> String? {
-    guard let average = schedule?.voteAverage, average > 0 else { return nil }
-    if average <= 10 {
-      let percent = Int((average * 10).rounded())
-      return "\(percent)%"
-    }
-    let score = String(format: average == floor(average) ? "%.0f" : "%.1f", average)
-    if let count = schedule?.voteCount, count > 0 {
-      return "★ \(score) (\(count))"
-    }
-    return "★ \(score)"
   }
 
   private static func audioLines(for episode: Episode) -> [String] {
@@ -2379,54 +2409,165 @@ private struct UpcomingSeasonCard: View {
   }
 }
 
-/// What the episode Info sheet shows beyond title + number (Sasha, 2026-11-14).
+/// What the episode Info sheet shows (Sasha, 2026-11-14; laid out again 2026-11-29).
 struct EpisodeInfoContent: Equatable {
-  var stillURL: URL?
+  /// The kino.pub episode the sheet is about: a late answer for another one is dropped.
+  var episodeID: Int
+  /// kino.pub's or TMDB's name, in full under the bar — it did not fit the bar's title.
+  var name: String?
+  /// The rail card's own caption: «4 окт.», «вчера», «4 окт. · Финал сезона».
+  var dateLabel: String?
+  /// The rail card's time chip: the runtime, ✓ and the runtime once watched, the time
+  /// left while under way.
+  var timeChip: LandscapeTimeBadge.Kind?
+  /// Frames: the rail's still, then TMDB's when they come.
+  var stills: [URL]
+  /// File names already in `stills` — the worker's still is usually TMDB's first frame
+  /// under another URL.
+  var stillNames: Set<String> = []
   var synopsis: String?
-  var airDate: String?
-  var rating: String?
-  var runtime: String? = nil
+  /// TMDB's 0…10 average and its voters.
+  var tmdbScore: Double?
+  var tmdbVotes: Int?
+  /// The title page's playback badges, for this episode's files and tracks.
+  var playback: EpisodePlaybackBadges
   var audioLines: [String]
   var subtitleNames: [String]
   var qualityLines: [String]
   /// MyShows' own score and comments for the episode, once they arrive.
   var myShows: MyShowsEpisodeInfo? = nil
+
+  mutating func addStills(_ frames: [URL]) {
+    for frame in frames where stillNames.insert(frame.lastPathComponent).inserted {
+      stills.append(frame)
+    }
+  }
+
+  /// TMDB's and MyShows' scores in the title line's marks.
+  var scores: MediaScores {
+    var extras: [MediaScores.Extra] = []
+    if let rating = myShows?.rating, rating > 0 {
+      extras.append(.init(source: .myShows, score: rating * 2, votes: myShows?.votes))
+    }
+    return MediaScores(tmdb: tmdbScore, tmdbVotes: tmdbVotes, extras: extras)
+  }
+
+  /// «4 окт. · ✓ 24м» — the rail card's caption and its time chip, in that order.
+  @MainActor var subtitle: Text? {
+    let chip: Text? = timeChip.map { kind in
+      switch kind {
+      case .watched(let total):
+        let mark = Image(systemName: "checkmark")
+        return total.isEmpty ? Text(mark) : Text("\(mark) \(total)")
+      case .inProgress(let remaining):
+        return Text(verbatim: remaining)
+      case .unwatched(let total):
+        return Text(verbatim: total)
+      }
+    }
+    switch (dateLabel, chip) {
+    case let (date?, chip?): return Text("\(date) · \(chip)")
+    case let (date?, nil): return Text(verbatim: date)
+    case let (nil, chip?): return chip
+    default: return nil
+    }
+  }
 }
 
-/// TMDB-density episode Info: still, synopsis, facts, then audio / subs / quality.
+/// The title page's playback badges for one episode: quality, the viewer's sound
+/// languages, the voicing, CC (`MediaItemHeroView.playbackLine`, one format everywhere).
+struct EpisodePlaybackBadges: Equatable {
+  var quality: [String] = []
+  var languages: [String] = []
+  var voicing: String?
+  var captions = false
+
+  var isEmpty: Bool { quality.isEmpty && languages.isEmpty && voicing == nil && !captions }
+
+  @MainActor
+  init(episode: Episode) {
+    let tracks = episode.audioTracks
+    if MediaItemDisplayPreferences.showQualityBadges {
+      let height = episode.files.map(\.h).max() ?? 0
+      if height >= 2160 { quality.append("4K") } else if height >= 720 { quality.append("HD") } else if height > 0 { quality.append("SD") }
+      if tracks.contains(where: \.isAudioDescription) { quality.append("AD") }
+    }
+    var seen = Set<String>()
+    let viewer = mediaItemPreferredLanguages().map(SubtitleTracks.languageKey).filter { seen.insert($0).inserted }
+    let sound = tracks.filter { !$0.isAudioDescription }
+    let unnamedIsOriginal = AudioTracks.unnamedIsOriginal(sound)
+    let originals = sound
+      .filter { track in
+        track.typeId.flatMap(VoiceType.init(rawValue:)) == .original
+          || (unnamedIsOriginal && AudioTracks.isUnnamedLanguage(SubtitleTracks.languageKey(track.lang)))
+      }
+      .map { SubtitleTracks.languageKey($0.lang) }
+    var shown = Set<String>()
+    var keys = (viewer + originals).filter { key in
+      !key.isEmpty && sound.contains { SubtitleTracks.languageKey($0.lang) == key } && shown.insert(key).inserted
+    }
+    if keys.isEmpty, let first = sound.first.map({ SubtitleTracks.languageKey($0.lang) }), !first.isEmpty {
+      keys = [first]
+    }
+    languages = keys.prefix(MediaItemHeroView.phoneLanguageLimit).compactMap { key in
+      if AudioTracks.isUnnamedLanguage(key) {
+        return unnamedIsOriginal ? AudioTracks.originalLanguageShortName : nil
+      }
+      guard let own = Locale(identifier: key).localizedString(forLanguageCode: key), !own.isEmpty else { return nil }
+      let short = own.prefix(3)
+      return short.prefix(1).uppercased() + short.dropFirst()
+    }
+    if MediaItemDisplayPreferences.showVoicingBadges {
+      func rank(_ track: AudioTrackInfo) -> Int {
+        track.typeId.flatMap(VoiceType.init(rawValue:))?.preferenceRank ?? AudioTracks.kindRankUnknown
+      }
+      for key in viewer {
+        guard let best = sound.filter({ SubtitleTracks.languageKey($0.lang) == key }).min(by: { rank($0) < rank($1) }),
+              let voice = best.typeId.flatMap(VoiceType.init(rawValue:)) else { continue }
+        if voice == .original || voice == .undetermined { continue }
+        voicing = voice.shortTitle
+        break
+      }
+    }
+    if MediaItemDisplayPreferences.showCaptionsBadge {
+      let subtitleKeys = Set(SubtitleTracks.catalog(episode.subtitles).map { SubtitleTracks.languageKey($0.lang) })
+      captions = viewer.contains(where: subtitleKeys.contains)
+    }
+  }
+}
+
+/// Full name, synopsis, scores and badges, frames, MyShows' comments, then sound,
+/// subtitles and picture (Sasha, 2026-11-29).
 private struct EpisodeInfoPopupContent: View {
   let content: EpisodeInfoContent
 
   var body: some View {
     VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
-      if let url = content.stillURL {
-        CachedRemoteImage(url: url, contentMode: .fill) {
-          Color.Piratic.placeholder
-        } failure: {
-          Color.Piratic.placeholder
+      if content.name != nil || content.synopsis != nil {
+        VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing * 0.5) {
+          if let name = content.name {
+            Text(verbatim: name)
+              .font(InfoPopupMetrics.titleFont)
+              .foregroundStyle(Color.Piratic.text)
+              .fixedSize(horizontal: false, vertical: true)
+          }
+          if let synopsis = content.synopsis {
+            Text(verbatim: synopsis)
+              .font(InfoPopupMetrics.bodyFont)
+              .foregroundStyle(Color.Piratic.text)
+              .fixedSize(horizontal: false, vertical: true)
+          }
         }
-        .aspectRatio(CardAspect.landscape.ratio, contentMode: .fit)
-        .frame(maxWidth: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .accessibilityHidden(true)
       }
 
-      let facts = [content.airDate, content.runtime, content.rating].compactMap { $0 }
-      if !facts.isEmpty {
-        Text(facts.joined(separator: " · "))
-          .font(InfoPopupMetrics.captionFont)
-          .foregroundStyle(Color.Piratic.subtitle)
+      scoresAndBadges
+
+      if !content.stills.isEmpty {
+        EpisodeFramesRow(stills: content.stills)
       }
 
-      if let synopsis = content.synopsis, !synopsis.isEmpty {
-        Text(synopsis)
-          .font(InfoPopupMetrics.bodyFont)
-          .foregroundStyle(Color.Piratic.text)
-          .fixedSize(horizontal: false, vertical: true)
-      }
-
-      if let myShows = content.myShows {
-        EpisodeMyShowsSection(info: myShows)
+      if let myShows = content.myShows, !myShows.comments.isEmpty {
+        EpisodeMyShowsComments(info: myShows)
       }
 
       if !content.audioLines.isEmpty {
@@ -2458,55 +2599,211 @@ private struct EpisodeInfoPopupContent: View {
     }
     .frame(maxWidth: .infinity, alignment: .leading)
   }
+
+  /// The title page's two lines, the episode's own: scores with their marks, then the
+  /// playback badges.
+  @ViewBuilder
+  private var scoresAndBadges: some View {
+    let scores = content.scores
+    let badges = content.playback
+    if scores.hasDisplayableScore || !badges.isEmpty {
+      VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing * 0.4) {
+        if scores.hasDisplayableScore {
+          MediaScoresView(scores, showsVotes: true, phoneLine: true)
+        }
+        if !badges.isEmpty {
+          ViewThatFits(in: .horizontal) {
+            playbackRow(badges.languages)
+            playbackRow(Array(badges.languages.prefix(1)))
+          }
+        }
+      }
+      .font(InfoPopupMetrics.subtitleFont)
+      .foregroundStyle(Color.Piratic.subtitle)
+    }
+  }
+
+  private func playbackRow(_ languages: [String]) -> some View {
+    let badges = content.playback
+    return HStack(spacing: MediaItemHeroView.metaSpacing) {
+      if !badges.quality.isEmpty {
+        MediaBadgeImages(badges.quality)
+      }
+      if !languages.isEmpty {
+        HStack(spacing: MediaItemHeroView.glyphSpacing) {
+          Image(systemName: MediaItemHeroView.voicingSymbol)
+          Text(verbatim: languages.joined(separator: ", "))
+        }
+      }
+      if let voicing = badges.voicing {
+        if let asset = MediaItemHeroView.voicingBadgeAssets[voicing] {
+          MediaBadgeImages([asset])
+        } else {
+          PlaybackTag(voicing)
+        }
+      }
+      if badges.captions {
+        MediaBadgeImages(["CC"])
+      }
+    }
+    .lineLimit(1)
+    .fixedSize()
+  }
 }
 
-/// MyShows on an episode's Info (Sasha, 2026-11-29): its score over five with the votes,
-/// worded as the title page's MyShows card words them, then the most liked comments.
-private struct EpisodeMyShowsSection: View {
+/// A short row of the episode's frames — not one still across the sheet: TMDB's frames
+/// are small, and stretched they showed it (Sasha, 2026-11-29). iPhone, iPad and Mac
+/// scroll it; tvOS has room for three side by side.
+private struct EpisodeFramesRow: View {
+  let stills: [URL]
+
+#if os(tvOS)
+  private static let columns = 3
+  private static let spacing: CGFloat = 24
+#else
+  /// Two and a half frames across the sheet: the half says there is more.
+  private static let visibleFrames = 5
+  private static let frameSpan = 2
+  private static let spacing: CGFloat = 8
+#endif
+
+  var body: some View {
+#if os(tvOS)
+    HStack(spacing: Self.spacing) {
+      ForEach(0..<Self.columns, id: \.self) { index in
+        if index < stills.count {
+          frame(stills[index])
+        } else {
+          Color.clear.aspectRatio(CardAspect.landscape.ratio, contentMode: .fit)
+        }
+      }
+    }
+    .accessibilityHidden(true)
+#else
+    ScrollView(.horizontal, showsIndicators: false) {
+      HStack(spacing: Self.spacing) {
+        ForEach(stills, id: \.self) { url in
+          frame(url)
+            .containerRelativeFrame(.horizontal, count: Self.visibleFrames, span: Self.frameSpan,
+                                    spacing: Self.spacing)
+        }
+      }
+    }
+    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+    .accessibilityHidden(true)
+#endif
+  }
+
+  private func frame(_ url: URL) -> some View {
+    Color.Piratic.placeholder
+      .aspectRatio(CardAspect.landscape.ratio, contentMode: .fit)
+      .overlay {
+        CachedRemoteImage(url: url, contentMode: .fill) {
+          Color.Piratic.placeholder
+        } failure: {
+          Color.Piratic.placeholder
+        }
+      }
+      .clipShape(RoundedRectangle(cornerRadius: InfoPopupMetrics.frameCornerRadius, style: .continuous))
+  }
+}
+
+/// MyShows' most liked comments on the episode (Sasha, 2026-11-29). Each opens whole —
+/// pushed in the sheet on iPhone and iPad, a popover on the Mac; tvOS has no second
+/// layer in its popup, so there they are whole already.
+private struct EpisodeMyShowsComments: View {
   let info: MyShowsEpisodeInfo
   /// Comments shown in the sheet; MyShows' page has the rest.
   private static let shownComments = 3
 
   var body: some View {
-    if let rating = info.rating {
-      InfoPopupSection(Text("MediaItem_MyShowsRatingTitle")) {
-        Text(verbatim: scoreLine(rating))
-          .font(InfoPopupMetrics.bodyFont)
-          .foregroundStyle(Color.Piratic.text)
-      }
-    }
-    if !info.comments.isEmpty {
-      InfoPopupSection(Text(verbatim: commentsTitle)) {
-        VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing * 0.75) {
-          ForEach(info.comments.prefix(Self.shownComments)) { comment in
-            VStack(alignment: .leading, spacing: 2) {
-              Text(verbatim: comment.author)
-                .font(InfoPopupMetrics.captionFont)
-                .foregroundStyle(Color.Piratic.subtitle)
-              Text(verbatim: comment.body)
-                .font(InfoPopupMetrics.bodyFont)
-                .foregroundStyle(Color.Piratic.text)
-                .lineLimit(6)
-                .fixedSize(horizontal: false, vertical: true)
-            }
-          }
+    InfoPopupSection(Text(verbatim: commentsTitle)) {
+      VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing * 0.75) {
+        ForEach(info.comments.prefix(Self.shownComments)) { comment in
+          EpisodeCommentRow(comment: comment, page: info.page)
         }
       }
     }
   }
 
-  /// «4.2 / 5 · 4 721 оценка» — the score as `RatingDistributionCard` prints it.
-  private func scoreLine(_ rating: Double) -> String {
-    var parts = ["\(String(format: "%.1f", rating)) / 5"]
-    if let votes = info.votes {
-      parts.append("\(votes.formatted(.number.grouping(.automatic))) \(TraktDistributionCard.unit(votes))")
-    }
-    return parts.joined(separator: " · ")
-  }
-
   private var commentsTitle: String {
     let title = String(localized: "MediaItem_MyShowsComments")
     return info.commentsCount > 0 ? "\(title) · \(info.commentsCount.formatted())" : title
+  }
+}
+
+private struct EpisodeCommentRow: View {
+  let comment: Review
+  let page: URL?
+
+  @Environment(\.locale) private var locale
+#if os(macOS)
+  @State private var showsWhole = false
+#endif
+
+  /// Lines of a comment before it is cut and opened whole.
+  private static let previewLines = 4
+
+  var body: some View {
+#if os(tvOS)
+    preview(lineLimit: nil)
+#elseif os(iOS)
+    NavigationLink {
+      ScrollView(.vertical) {
+        whole
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(InfoPopupMetrics.padding)
+      }
+      .navigationTitle(Text(verbatim: comment.author))
+      .navigationBarTitleDisplayMode(.inline)
+    } label: {
+      row
+    }
+    .buttonStyle(.plain)
+#else
+    Button { showsWhole = true } label: { row }
+      .buttonStyle(.plain)
+      .popover(isPresented: $showsWhole, arrowEdge: .trailing) {
+        ScrollView(.vertical) {
+          whole
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(InfoPopupMetrics.padding)
+        }
+        .frame(width: InfoPopupMetrics.maxWidth * 0.7)
+        .frame(maxHeight: InfoPopupMetrics.maxWidth)
+      }
+#endif
+  }
+
+#if !os(tvOS)
+  private var row: some View {
+    HStack(alignment: .center, spacing: 8) {
+      preview(lineLimit: Self.previewLines)
+      Image(systemName: "chevron.forward")
+        .font(InfoPopupMetrics.captionFont.weight(.semibold))
+        .foregroundStyle(.tertiary)
+    }
+    .contentShape(Rectangle())
+  }
+
+  private var whole: some View {
+    ReviewReadingContent(review: ReviewPresentation(comment, locale: locale), sourceURL: page)
+  }
+#endif
+
+  private func preview(lineLimit: Int?) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(verbatim: comment.author)
+        .font(InfoPopupMetrics.captionFont)
+        .foregroundStyle(Color.Piratic.subtitle)
+      Text(verbatim: comment.body)
+        .font(InfoPopupMetrics.bodyFont)
+        .foregroundStyle(Color.Piratic.text)
+        .lineLimit(lineLimit)
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
 

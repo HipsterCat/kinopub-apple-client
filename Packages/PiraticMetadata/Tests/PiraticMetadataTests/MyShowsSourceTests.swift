@@ -47,4 +47,11 @@ final class MyShowsSourceTests: XCTestCase {
     XCTAssertNil(MyShowsSource.imdbNumber("903747"))
     XCTAssertNil(MyShowsSource.imdbNumber("tt"))
   }
+
+  func testCommentEntitiesDecodeNumericAndTwiceEscaped() {
+    XCTAssertEqual(MyShowsSource.decodeEntities("Напомнило &#34;Члены совета&#34;, да"),
+                   "Напомнило \"Члены совета\", да")
+    XCTAssertEqual(MyShowsSource.decodeEntities("&amp;#34;Ой&amp;#34; &#x27;x&#x27;"), "\"Ой\" 'x'")
+    XCTAssertEqual(MyShowsSource.decodeEntities("a<br/>b &laquo;c&raquo; &unknown; R&D"), "a\nb «c» &unknown; R&D")
+  }
 }

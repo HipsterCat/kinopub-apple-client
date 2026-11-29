@@ -46,6 +46,8 @@ public enum InfoPopupMetrics {
   public static let sectionFont: Font = .headline
   public static let contentSpacing: CGFloat = 28
   public static let scrimOpacity: Double = 0.5
+  /// A frame in a row of an episode's stills.
+  public static let frameCornerRadius: CGFloat = 16
 #elseif os(macOS)
   public static let maxWidth: CGFloat = 620
   public static let padding: CGFloat = 28
@@ -57,6 +59,7 @@ public enum InfoPopupMetrics {
   public static let sectionFont: Font = .title2.weight(.semibold)
   public static let contentSpacing: CGFloat = 12
   public static let scrimOpacity: Double = 0.5
+  public static let frameCornerRadius: CGFloat = 8
 #else
   public static let maxWidth: CGFloat = 640
   public static let padding: CGFloat = 24
@@ -68,6 +71,7 @@ public enum InfoPopupMetrics {
      public static let sectionFont: Font = .title2.weight(.semibold)
   public static let contentSpacing: CGFloat = 18
   public static let scrimOpacity: Double = 0.5
+  public static let frameCornerRadius: CGFloat = 10
 #endif
 }
 

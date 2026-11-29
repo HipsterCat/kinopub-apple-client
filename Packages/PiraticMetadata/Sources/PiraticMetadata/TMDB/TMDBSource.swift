@@ -324,6 +324,34 @@ public final class TMDBSource: MetadataSource, Sendable {
       .compactMap { imageURL(path: $0.filePath, size: .posterW780) }
   }
 
+  /// Every frame TMDB has for one episode (`/3/tv/{id}/season/{n}/episode/{e}/images`),
+  /// the most-voted first: the episode Info sheet's row of frames. Stills carry no
+  /// language, so none is asked for.
+  public func episodeStills(for identity: MediaIdentity, season: Int, episode: Int) async -> [URL] {
+    guard isConfigured else { return [] }
+    let (resolved, _) = await resolveID(for: identity)
+    guard let resolved, resolved.type == .tv else { return [] }
+    let tmdbId = resolved.tmdbId
+    let key = "tmdb/episode-images/\(tmdbId)/\(season)/\(episode)"
+    let entry = await cache.deduped(key: key, ttl: Self.seasonTTL) { [self] in
+      do {
+        let url = try makeURL(path: "/3/tv/\(tmdbId)/season/\(season)/episode/\(episode)/images", query: [])
+        let data = try await fetch(url)
+        _ = try client.decode(TMDBImages.self, from: data)
+        return MetadataCache.Entry(payload: data)
+      } catch {
+        return nil
+      }
+    }
+    guard let entry, let images = try? client.decode(TMDBImages.self, from: entry.payload) else { return [] }
+    return images.stills
+      .filter { !($0.filePath ?? "").isEmpty }
+      .sorted { ($0.voteAverage ?? 0) > ($1.voteAverage ?? 0) }
+      // TMDB resizes any image to any of its widths; w780 is sharp in a short row and
+      // far lighter than the original.
+      .compactMap { imageURL(path: $0.filePath, size: .posterW780) }
+  }
+
   // MARK: - Episode groups
 
   /// Production groups when TMDB is flat — fills `usesEpisodeGroupSeasons` / schedule.

@@ -264,9 +264,11 @@ struct TMDBImages: Codable, Sendable {
   let logos: [TMDBImageEntry]
   let posters: [TMDBImageEntry]
   let backdrops: [TMDBImageEntry]
+  /// An episode's frames (`/3/tv/{id}/season/{n}/episode/{e}/images`).
+  let stills: [TMDBImageEntry]
 
   enum CodingKeys: String, CodingKey {
-    case logos, posters, backdrops
+    case logos, posters, backdrops, stills
   }
 
   init(from decoder: Decoder) throws {
@@ -274,12 +276,15 @@ struct TMDBImages: Codable, Sendable {
     logos = (try? c.decode([TMDBImageEntry].self, forKey: .logos)) ?? []
     posters = (try? c.decode([TMDBImageEntry].self, forKey: .posters)) ?? []
     backdrops = (try? c.decode([TMDBImageEntry].self, forKey: .backdrops)) ?? []
+    stills = (try? c.decode([TMDBImageEntry].self, forKey: .stills)) ?? []
   }
 
-  init(logos: [TMDBImageEntry] = [], posters: [TMDBImageEntry] = [], backdrops: [TMDBImageEntry] = []) {
+  init(logos: [TMDBImageEntry] = [], posters: [TMDBImageEntry] = [], backdrops: [TMDBImageEntry] = [],
+       stills: [TMDBImageEntry] = []) {
     self.logos = logos
     self.posters = posters
     self.backdrops = backdrops
+    self.stills = stills
   }
 
   /// ru → en → nil → any; within a tier, highest vote_average.

@@ -3069,7 +3069,7 @@ struct MediaItemHeroView: View {
 
 /// Title width: ~80% of the hero, or the full column left of the portrait poster.
 /// A short word framed like the drawn badges beside it: «DUB», «MVO», «6+».
-private struct PlaybackTag: View {
+struct PlaybackTag: View {
   let text: String
 
   init(_ text: String) {

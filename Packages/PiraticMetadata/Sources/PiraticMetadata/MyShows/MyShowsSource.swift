@@ -242,11 +242,46 @@ public final class MyShowsSource: MetadataSource, Sendable {
   static func decodeEntities(_ raw: String) -> String {
     var text = raw.replacingOccurrences(of: #"<br\s*/?>"#, with: "\n", options: [.regularExpression, .caseInsensitive])
     text = text.replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
-    for (entity, value) in [("&quot;", "\""), ("&#039;", "'"), ("&#39;", "'"), ("&apos;", "'"), ("&lt;", "<"),
-                            ("&gt;", ">"), ("&nbsp;", " "), ("&amp;", "&")] {
-      text = text.replacingOccurrences(of: entity, with: value)
+    // MyShows escapes some comments twice («&amp;#34;»): a second pass reads what the
+    // first one uncovered (Sasha, 2026-11-29: «&#34;Члены школьного совета&#34;»).
+    for _ in 0..<2 {
+      let decoded = decodeEntityPass(text)
+      if decoded == text { break }
+      text = decoded
     }
     return text.trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
+  private static let namedEntities: [String: String] = [
+    "quot": "\"", "apos": "'", "lt": "<", "gt": ">", "nbsp": " ", "amp": "&",
+    "laquo": "«", "raquo": "»", "mdash": "—", "ndash": "–", "hellip": "…",
+    "ldquo": "“", "rdquo": "”", "lsquo": "‘", "rsquo": "’", "bdquo": "„",
+  ]
+
+  /// One pass over `&name;`, `&#34;` and `&#x22;`; anything else stays as written.
+  private static func decodeEntityPass(_ text: String) -> String {
+    guard text.contains("&") else { return text }
+    let pattern = #"&(#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z]{2,8});"#
+    guard let regex = try? NSRegularExpression(pattern: pattern) else { return text }
+    let source = text as NSString
+    var result = ""
+    var cursor = 0
+    for match in regex.matches(in: text, range: NSRange(location: 0, length: source.length)) {
+      result += source.substring(with: NSRange(location: cursor, length: match.range.location - cursor))
+      let name = source.substring(with: match.range(at: 1))
+      var replacement: String?
+      if name.hasPrefix("#x") || name.hasPrefix("#X") {
+        replacement = UInt32(name.dropFirst(2), radix: 16).flatMap(Unicode.Scalar.init).map { String(Character($0)) }
+      } else if name.hasPrefix("#") {
+        replacement = UInt32(name.dropFirst()).flatMap(Unicode.Scalar.init).map { String(Character($0)) }
+      } else {
+        replacement = namedEntities[name.lowercased()]
+      }
+      result += replacement ?? source.substring(with: match.range)
+      cursor = match.range.location + match.range.length
+    }
+    result += source.substring(from: cursor)
+    return result
   }
 
   /// `tt0903747` → 903747.
