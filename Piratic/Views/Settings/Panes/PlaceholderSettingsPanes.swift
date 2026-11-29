@@ -15,6 +15,7 @@ import PiraticUI
 /// the HLS download asks for that rung (`HLSAssetDownloadManager`).
 struct DownloadsSettingsPane: View {
   @ObservedObject private var center = AppContext.shared.downloadsCenter
+  @AppStorage(AutoDownloads.wifiOnlyKey) private var autoWifiOnly = true
 
   var body: some View {
     Form {
@@ -22,6 +23,11 @@ struct DownloadsSettingsPane: View {
         Toggle("Simultaneous Downloads", isOn: $center.simultaneous)
       } footer: {
         Text("Off: one download at a time, the rest wait their turn.")
+      }
+      Section {
+        Toggle("New Episodes over Wi‑Fi Only", isOn: $autoWifiOnly)
+      } footer: {
+        Text("AutoDownloads_SettingsFooter")
       }
     }
     .formStyle(.grouped)

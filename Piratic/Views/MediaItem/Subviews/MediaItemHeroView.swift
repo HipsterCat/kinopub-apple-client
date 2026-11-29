@@ -2610,6 +2610,12 @@ struct MediaItemHeroView: View {
         } label: {
           Label("All Episodes", systemImage: "arrow.down.to.line")
         }
+#if !os(tvOS)
+        Divider()
+        Toggle(isOn: AutoDownloads.shared.binding(for: mediaItem.id)) {
+          Label("Download New Episodes", systemImage: "arrow.down.circle.dotted")
+        }
+#endif
       }
     }
   }

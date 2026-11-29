@@ -21,6 +21,8 @@ import PiraticMedia
 import OSLog
 import PiraticLogging
 import Observation
+import Network
+import SwiftUI
 #if canImport(UserNotifications)
 import UserNotifications
 #endif
@@ -92,13 +94,16 @@ final class NewEpisodesNotifier {
     }
     totals = next
     hasBaseline = true
-    guard Self.isEnabled, !grown.isEmpty else { return }
+    let auto = AutoDownloads.shared
+    grown = grown.filter { Self.isEnabled || auto.isOn($0.item.id) }
+    guard !grown.isEmpty else { return }
     let previous = announcing
     announcing = Task { @MainActor in
       await previous?.value
-      guard await Self.requestAuthorizationIfNeeded() else { return }
+      let notify = Self.isEnabled ? await Self.requestAuthorizationIfNeeded() : false
       for entry in grown {
-        await announce(entry.item, before: entry.before)
+        await announce(entry.item, before: entry.before,
+                       notify: notify, download: auto.isOn(entry.item.id))
       }
     }
 #endif
@@ -119,10 +124,11 @@ final class NewEpisodesNotifier {
 
   // MARK: - Posting
 
-  /// The episodes beyond the first `before` (kino.pub's order) are the new ones.
-  private func announce(_ item: WatchingItem, before: Int) async {
+  /// The episodes beyond the first `before` (kino.pub's order) are the new ones: told
+  /// about when `notify`, downloaded when `download`.
+  private func announce(_ item: WatchingItem, before: Int, notify: Bool, download: Bool) async {
 #if canImport(UserNotifications) && !os(tvOS)
-    let details: MediaItem
+    var details: MediaItem
     do {
       details = try await AppContext.shared.contentService
         .fetchDetails(for: "\(item.id)", excludeLinks: true).item
@@ -136,6 +142,8 @@ final class NewEpisodesNotifier {
     let fresh = all.dropFirst(before).filter { !$0.episode.files.isEmpty || $0.episode.duration >= 60 }
     guard let first = fresh.first else { return }
     let seasonBefore = all.prefix(before).map(\.season).max() ?? 0
+    if download { await autoDownload(fresh.map { (season: $0.season, episode: $0.episode) }, of: &details) }
+    guard notify else { return }
     let opensSeason = first.season > seasonBefore && seasonBefore > 0
 
     let content = UNMutableNotificationContent()
@@ -235,6 +243,36 @@ final class NewEpisodesNotifier {
       mediaId: mediaId, seriesTitle: item.localizedTitle, seasons: [single],
       quality: nil, using: service, title: item)
     if case .notEnoughSpace(let shortage) = outcome {
+      Self.postShortage(shortage, title: item.localizedTitle)
+    }
+#endif
+  }
+
+  /// Hands the new episodes to the season downloader, grouped by season.
+  private func autoDownload(_ episodes: [(season: Int, episode: Episode)], of item: inout MediaItem) async {
+#if !os(tvOS)
+    guard FeatureFlags.downloadsEnabled, !episodes.isEmpty else { return }
+    guard await AutoDownloads.networkAllows() else {
+      Logger.app.info("[NEW EPISODES] auto-download of \(item.id) waits: network not allowed")
+      return
+    }
+    item.stampSeasons()
+    let seasons: [Season] = (item.seasons ?? []).compactMap { season in
+      let wanted = Set(episodes.filter { $0.season == season.number }.map(\.episode.number))
+      guard !wanted.isEmpty else { return nil }
+      var picked = Season(id: season.id, title: season.title, number: season.number,
+                          watching: season.watching,
+                          episodes: season.episodes.filter { wanted.contains($0.number) })
+      picked.mediaId = season.mediaId
+      return picked
+    }
+    let outcome = await AppContext.shared.seasonDownloadManager.downloadSeasons(
+      mediaId: item.id, seriesTitle: item.localizedTitle, seasons: seasons,
+      quality: nil, using: AppContext.shared.contentService, title: item)
+    switch outcome {
+    case .queued(let count):
+      Logger.app.info("[NEW EPISODES] auto-download of \(item.id): \(count) queued")
+    case .notEnoughSpace(let shortage):
       Self.postShortage(shortage, title: item.localizedTitle)
     }
 #endif
@@ -380,4 +418,55 @@ enum NewEpisodesBackgroundRefresh {
     task.expirationHandler = { work.cancel() }
   }
 #endif
+}
+
+// MARK: - Auto-download
+
+/// «Скачивать новые серии» on a series' Download menu (Sasha, 2026-11-29): a new episode
+/// of that series is downloaded as soon as the followed list shows it — the same check
+/// that posts the notification — through the free-space check. Wi‑Fi only by default.
+@MainActor
+@Observable
+final class AutoDownloads {
+  static let shared = AutoDownloads()
+
+  private static let seriesKey = "downloads.autoNewEpisodes"
+  static let wifiOnlyKey = "downloads.autoNewEpisodes.wifiOnly"
+
+  static var wifiOnly: Bool {
+    UserDefaults.standard.object(forKey: wifiOnlyKey) as? Bool ?? true
+  }
+
+  private(set) var series: Set<Int> {
+    didSet { UserDefaults.standard.set(Array(series), forKey: Self.seriesKey) }
+  }
+
+  private init() {
+    series = Set(UserDefaults.standard.array(forKey: Self.seriesKey) as? [Int] ?? [])
+  }
+
+  func isOn(_ id: Int) -> Bool { series.contains(id) }
+
+  func set(_ id: Int, _ on: Bool) {
+    if on { series.insert(id) } else { series.remove(id) }
+  }
+
+  func binding(for id: Int) -> Binding<Bool> {
+    Binding(get: { self.isOn(id) }, set: { self.set(id, $0) })
+  }
+
+  /// True when the network may carry an automatic download now: not cellular or a
+  /// personal hotspot when Wi‑Fi only is on, and not Low Data Mode ever.
+  static func networkAllows() async -> Bool {
+    let path = await withCheckedContinuation { (done: CheckedContinuation<NWPath, Never>) in
+      let monitor = NWPathMonitor()
+      monitor.pathUpdateHandler = { path in
+        monitor.cancel()
+        done.resume(returning: path)
+      }
+      monitor.start(queue: DispatchQueue(label: "piratic.autodownload.path"))
+    }
+    guard path.status == .satisfied, !path.isConstrained else { return false }
+    return !(wifiOnly && path.isExpensive)
+  }
 }
