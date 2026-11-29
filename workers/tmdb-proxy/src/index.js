@@ -22,6 +22,9 @@ import { serveUpload } from "./uploads.js";
 import { handleImage, handleTitle, handleTitleV2 } from "./title.js";
 import { handleTVmaze } from "./tvmaze.js";
 import { handleMust } from "./must.js";
+import { handleAwards } from "./awards.js";
+import { handleParentsGuide } from "./parentsguide.js";
+import { handleDTDD } from "./dtdd.js";
 import { MUST_CRON, runMustCatalog } from "./mustcatalog.js";
 import { handleTitles } from "./titles.js";
 
@@ -137,6 +140,18 @@ export default {
 
     if (url.pathname === "/v1/must" || url.pathname.startsWith("/v1/must/")) {
       return handleMust(url, env, ctx);
+    }
+
+    if (url.pathname.startsWith("/v1/awards/")) {
+      return handleAwards(url, env, ctx);
+    }
+
+    if (url.pathname.startsWith("/v1/parents/")) {
+      return handleParentsGuide(url, env, ctx);
+    }
+
+    if (url.pathname.startsWith("/v1/dtdd/")) {
+      return handleDTDD(url, env, ctx);
     }
 
     if (url.pathname.startsWith("/v1/douban/")) {
