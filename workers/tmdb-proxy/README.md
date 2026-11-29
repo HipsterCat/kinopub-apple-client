@@ -32,7 +32,8 @@ GraphQL and Jikan/AniList/Shikimori are keyless. Two optional Worker secrets imp
 
 ```bash
 cd workers/tmdb-proxy
-npx wrangler secret put KINOPOISK_API_KEY   # kinopoiskapiunofficial.tech key: fallback when Kinopoisk GraphQL refuses
+npx wrangler secret put KINOPOISK_API_KEY             # kinopoiskapiunofficial.tech key: fallback when Kinopoisk GraphQL refuses
+npx wrangler secret put KINOPOISK_UNOFFICIAL_API_KEY  # optional second key, used when the first is spent (500/day each)
 npx wrangler secret put MAL_CLIENT_ID       # MyAnimeList API v2 Client ID: official numbers before Jikan
 ```
 

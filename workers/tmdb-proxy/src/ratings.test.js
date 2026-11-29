@@ -151,3 +151,26 @@ test("anime route: MAL page first, with votes", async () => {
   assert.equal(body.source, "mal-page");
   assert.equal(body.num_scoring_users, 2250000);
 });
+
+test("Kinopoisk: the key also works under KINOPOISK_UNOFFICIAL_API_KEY", async () => {
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes("graphql")) return reply({}, 503);
+    assert.equal(init.headers["X-API-KEY"], "other");
+    return reply({ ratingKinopoisk: 7.0, ratingKinopoiskVoteCount: 5 });
+  };
+  const result = await kinopoiskRatings(9, { KINOPOISK_UNOFFICIAL_API_KEY: "other" });
+  assert.deepEqual(result.kinopoisk, { value: 7, votes: 5 });
+});
+
+test("Kinopoisk: a spent first key hands over to the second", async () => {
+  const used = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes("graphql")) return reply({}, 503);
+    used.push(init.headers["X-API-KEY"]);
+    if (init.headers["X-API-KEY"] === "first") return reply({ message: "quota" }, 402);
+    return reply({ ratingKinopoisk: 6.4, ratingKinopoiskVoteCount: 687 });
+  };
+  const result = await kinopoiskRatings(4855987, { KINOPOISK_API_KEY: "first", KINOPOISK_UNOFFICIAL_API_KEY: "second" });
+  assert.deepEqual(used, ["first", "second"]);
+  assert.deepEqual(result.kinopoisk, { value: 6.4, votes: 687 });
+});
