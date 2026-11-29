@@ -1,5 +1,6 @@
 /**
- * HTTPS through the Russian proxy (secret RU_PROXY = http://user:pass@host:port), for sites
+ * HTTPS through the Russian proxy (secret RU_PROXY = http://user:pass@host:port, or
+ * socks5://user:pass@host:port, or several of them comma-separated, tried in order), for sites
  * that answer only Russian addresses: tvoe.live first (Sasha, 2026-11-29: «нам нужен русский
  * прокси … на кфе»).
  *
@@ -17,8 +18,13 @@ const decoder = new TextDecoder();
 /** Hosts the tunnel goes to. Not an open proxy. */
 export const RU_HOSTS = new Set(["tvoe.live", "api.tvoe.live", "static.cdn.tvoe.live"]);
 
+export function ruProxies(env) {
+  return String(env?.RU_PROXY || "").split(",").map((p) => p.trim())
+    .filter((p) => /^(https?|socks5h?):\/\/.+:\d+/.test(p));
+}
+
 export function hasRuProxy(env) {
-  return typeof env?.RU_PROXY === "string" && /^https?:\/\/.+:\d+/.test(env.RU_PROXY);
+  return ruProxies(env).length > 0;
 }
 
 /** A fetch()-like call through the proxy. Throws on a failed tunnel or a timeout. */
@@ -26,8 +32,19 @@ export async function ruFetch(env, target, { method = "GET", headers = {}, body 
   if (!hasRuProxy(env)) throw new Error("RU_PROXY is not set");
   const url = new URL(target);
   if (url.protocol !== "https:" || !RU_HOSTS.has(url.hostname)) throw new Error(`host not allowed: ${url.hostname}`);
-  const proxy = new URL(env.RU_PROXY);
   const connect = open || (await import("cloudflare:sockets")).connect;
+  const errors = [];
+  for (const proxy of ruProxies(env).map((p) => new URL(p))) {
+    try {
+      return await viaProxy(connect, proxy, url, method, headers, body);
+    } catch (error) {
+      errors.push(`${proxy.protocol.replace(":", "")}: ${error?.message || error}`);
+    }
+  }
+  throw new Error(errors.join("; "));
+}
+
+async function viaProxy(connect, proxy, url, method, headers, body) {
   const stage = { at: "connect" };
   const work = tunnel(connect, proxy, url, method, headers, body, stage);
   let timer;
@@ -46,8 +63,19 @@ async function tunnel(connect, proxy, url, method, headers, body, stage = {}) {
   const socket = connect({ hostname: proxy.hostname, port: Number(proxy.port) },
                          { secureTransport: "starttls", allowHalfOpen: false });
   if (socket.opened) await socket.opened;
-  stage.at = "connect-request";
   const port = url.port || "443";
+  if (proxy.protocol.startsWith("socks")) {
+    await socksHandshake(socket, proxy, url.hostname, Number(port), stage);
+  } else {
+    await httpConnect(socket, proxy, url.hostname, port, stage);
+  }
+  return speak(socket, url, method, headers, body, stage);
+}
+
+/** HTTP proxy: `CONNECT host:443`, answered 200. */
+async function httpConnect(socket, proxy, host, port, stage) {
+  stage.at = "connect-request";
+  const url = { hostname: host };
   const auth = proxy.username
     ? `Proxy-Authorization: Basic ${btoa(`${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`)}\r\n`
     : "";
@@ -63,7 +91,56 @@ async function tunnel(connect, proxy, url, method, headers, body, stage = {}) {
     await socket.close().catch(() => {});
     throw new Error(`proxy CONNECT ${status || "failed"}`);
   }
+}
 
+/** SOCKS5 (RFC 1928), username/password (RFC 1929), the site by name. */
+async function socksHandshake(socket, proxy, host, port, stage) {
+  const writer = socket.writable.getWriter();
+  const reader = socket.readable.getReader();
+  const exact = bytesReader(reader);
+  const user = encoder.encode(decodeURIComponent(proxy.username || ""));
+  const pass = encoder.encode(decodeURIComponent(proxy.password || ""));
+  stage.at = "socks-hello";
+  await writer.write(new Uint8Array(user.length ? [5, 1, 2] : [5, 1, 0]));
+  const [version, method] = await exact(2);
+  if (version !== 5 || method === 0xff) throw new Error("socks: no acceptable auth");
+  if (method === 2) {
+    stage.at = "socks-auth";
+    await writer.write(new Uint8Array([1, user.length, ...user, pass.length, ...pass]));
+    const [, ok] = await exact(2);
+    if (ok !== 0) throw new Error("socks: auth refused");
+  }
+  stage.at = "socks-connect";
+  const name = encoder.encode(host);
+  await writer.write(new Uint8Array([5, 1, 0, 3, name.length, ...name, port >> 8, port & 0xff]));
+  const reply = await exact(4);
+  if (reply[1] !== 0) throw new Error(`socks: connect refused (${reply[1]})`);
+  const rest = reply[3] === 1 ? 4 : reply[3] === 4 ? 16 : (await exact(1))[0];
+  await exact(rest + 2);
+  writer.releaseLock();
+  reader.releaseLock();
+}
+
+/** Reads exactly n bytes at a time from a stream reader, keeping what is left over. */
+function bytesReader(reader) {
+  let buffer = new Uint8Array(0);
+  return async (n) => {
+    while (buffer.length < n) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error("socks: closed");
+      const next = new Uint8Array(buffer.length + value.length);
+      next.set(buffer);
+      next.set(value, buffer.length);
+      buffer = next;
+    }
+    const out = buffer.slice(0, n);
+    buffer = buffer.slice(n);
+    return out;
+  };
+}
+
+/** TLS to the site over the tunnel, one request, the whole answer. */
+async function speak(socket, url, method, headers, body, stage) {
   stage.at = "tls";
   const tls = socket.startTls({ expectedServerHostname: url.hostname });
   if (tls.opened) await tls.opened;
@@ -79,13 +156,13 @@ async function tunnel(connect, proxy, url, method, headers, body, stage = {}) {
   for (const [name, value] of Object.entries(headers)) lines.push(`${name}: ${value}`);
   const payload = body == null ? null : (typeof body === "string" ? encoder.encode(body) : body);
   if (payload) lines.push(`Content-Length: ${payload.byteLength}`);
-  writer = tls.writable.getWriter();
+  const writer = tls.writable.getWriter();
   await writer.write(encoder.encode(`${lines.join("\r\n")}\r\n\r\n`));
   if (payload) await writer.write(payload);
   writer.releaseLock();
 
   stage.at = "response";
-  reader = tls.readable.getReader();
+  const reader = tls.readable.getReader();
   const raw = await readAll(reader);
   await tls.close().catch(() => {});
   return parseResponse(raw);
