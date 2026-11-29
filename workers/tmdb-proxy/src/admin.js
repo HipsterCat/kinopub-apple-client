@@ -24,6 +24,10 @@
  *   POST /admin/ru-fetch { "url": "https://tvoe.live/…" }
  *        One GET through the Russian proxy (src/ruproxy.js, RU_HOSTS only), for looking at
  *        sites that answer only Russian addresses: { status, headers, body } (text, ≤ 512 KB).
+ *   POST /admin/kinopub/session[/activate|/forget], /admin/kinopub/poll
+ *        The worker's own kino.pub device and its catalogue poll (src/kinopub.js).
+ *        activate { "title", "hardware", "software" } (optional) → user_code to enter at
+ *        kino.pub/device; session → state, progress, last run (never the token).
  *   POST /admin/kinopub/{id}/link
  *        { "imdb": "tt…", "kinopoisk": "123", "tmdb": "tv/123", "myshows": "123", "kind": "show" }
  *        Pins ids kino.pub never sent. A bare tmdb number needs kind show or movie.
@@ -47,6 +51,7 @@ import {
 import { SOURCE_ORDER, extraImageFiles, saveSourceKeys, urlKey } from "./sources.js";
 import { isUploadURL, storeUpload } from "./uploads.js";
 import { ruFetch } from "./ruproxy.js";
+import { forgetSession, pollKinopub, sessionStatus, startActivation } from "./kinopub.js";
 
 const KINDS = new Set(["logo", "backdrop", "cover", "poster"]);
 
@@ -58,6 +63,13 @@ export async function handleAdmin(request, env) {
   if (url.pathname === "/admin/stats") return json({ ok: true, ...(await imageStats(env)) });
   if (url.pathname === "/admin/keys") return keys(request, env);
   if (url.pathname === "/admin/ru-fetch") return ruFetchRoute(request, env);
+  // The worker's own kino.pub device (src/kinopub.js).
+  if (url.pathname === "/admin/kinopub/session") return json(await sessionStatus(env));
+  if (url.pathname === "/admin/kinopub/session/activate") {
+    return json(await startActivation(env, await request.json().catch(() => ({}))));
+  }
+  if (url.pathname === "/admin/kinopub/session/forget") return json(await forgetSession(env));
+  if (url.pathname === "/admin/kinopub/poll") return json(await pollKinopub(env, Date.now(), { force: true }));
   const match = url.pathname.match(/^\/admin\/kinopub\/(\d+)\/(forget|refresh|pick|images|link|upload)$/);
   if (!match) return json({ error: "not_found" }, 404);
   const id = match[1];

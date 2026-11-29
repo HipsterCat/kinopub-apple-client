@@ -56,6 +56,37 @@ episode names fill gaps in `c2_episode`.
   Both keys refused → nobody asks Kinopoisk for an hour.
 - `kp_fetch` is the per-id state (done / miss / error), `worker_state` the run state.
 
+## kino.pub catalogue into D1 (`src/kinopub.js`)
+
+The worker is its **own device** on the kino.pub account, activated with the same
+device-code flow as the Apple TV. It never uses the app's token: kino.pub rotates the
+refresh token on each refresh, so two holders of one session sign each other out.
+The session lives in D1 `worker_state` (`kinopub:token`), never in the repo or KV.
+
+```
+ADMIN=…   # ADMIN_TOKEN
+W=https://kinopub-tmdb-proxy.<account>.workers.dev
+curl -s -X POST -H "Authorization: Bearer $ADMIN" $W/admin/kinopub/session/activate \
+     -d '{"title":"Mac mini"}'          # → user_code: enter it at kino.pub/device
+curl -s -X POST -H "Authorization: Bearer $ADMIN" $W/admin/kinopub/session   # state, progress
+curl -s -X POST -H "Authorization: Bearer $ADMIN" $W/admin/kinopub/poll      # one run now
+curl -s -X POST -H "Authorization: Bearer $ADMIN" $W/admin/kinopub/session/forget
+```
+
+- **Refresh**: 6 h before expiry or on a 401, under a D1 lock; the rotated pair is
+  written first. A refused refresh marks the session dead (polling stops, `session`
+  says so); a 5xx keeps it.
+- **Poll** (same cron): one type a run in turn, `/v1/items?type=…&sort=-updated&perpage=50`,
+  ≤ 2 pages a run with 2–7 s between them, ≤ 150 requests a UTC day
+  (`KINOPUB_DAILY_REQUESTS`), a quarter of runs skipped at random, none 01:00–08:00
+  Dubai time; low `X-Rate-Limit-Remaining` or a 429 ends the run. A pass per type goes
+  down until it meets an item not newer than the last pass's newest `updated_at`, so the
+  first pass walks the whole catalogue (about a week) and later ones a page or two.
+  `KINOPUB_POLL = "off"` pauses it.
+- **Writes**: `kinopub_item` (listing fields + raw JSON, only new or changed rows),
+  kino.pub / IMDb / Kinopoisk keys and kino.pub's own score into `title_*`, and a
+  Kinopoisk id not fetched yet goes into `kp_fetch` as `queued` for the Kinopoisk run.
+
 ## Our own title (`src/titles.js`)
 
 kino.pub is one place to watch, not the spine (Sasha 2026-11-29: Plex-style, many providers).
