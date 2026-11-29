@@ -154,7 +154,24 @@ class PlayerManager: ObservableObject {
   /// load is an infinite spinner with no way out and no answer for the viewer.
   private var prepareWatchdog: Task<Void, Never>?
   /// Longer than the master loader's own request timeout, so a real failure lands first.
+  /// The last link in `sourceChain` gets this long.
   private static let prepareTimeout: TimeInterval = 25
+  /// How long a link with a backup behind it may take to become ready before the next one
+  /// is tried — filmax's `START_TIMEOUT_MS`. A blocked host answers nothing, and the system
+  /// works through its addresses with a long connect timeout each, so its error comes late;
+  /// a working CDN is ready well within this.
+  private static let backupStartTimeout: TimeInterval = 8
+  /// The progressive MP4 fallback is slower to open than any HLS link: AVFoundation reads
+  /// its header in ~1 MB range requests and the CDN answers each with a fresh 302. Measured
+  /// on Sasha's Mac, 2026-11-29: 11–13 s to `readyToPlay` for 480p–1080p, every dub inside.
+  /// With 8 s it never won and the viewer landed on `hls`, which has one dub.
+  private static let progressiveStartTimeout: TimeInterval = 20
+  /// Every link this item can be played from, in order (`BestVideoQualityFinder.deliveryChain`):
+  /// built once per item on prepare and kept across reloads, so a reload replays the link
+  /// that was playing. `nil` until the first prepare, and again after `retarget` / Try Again.
+  private var sourceChain: [URL]?
+  /// Which link of `sourceChain` is playing or being prepared.
+  private var sourceIndex = 0
   /// Resume point waiting for the item to become `readyToPlay` (fetch often races prepare).
   private var pendingResumeTime: TimeInterval?
   /// What this title is, for track selection: anime, and its original language. Derived
@@ -253,10 +270,12 @@ class PlayerManager: ObservableObject {
   /// After the stream reaches the end: dismiss, or play the next episode in place.
   var onPlaybackEnded: ((PlaybackEndAction) -> Void)?
 
-  /// Optional on purpose: both of these used to force-unwrap, and `URL(string: "")`
-  /// is nil — an item without a trailer link crashed the app on open.
+  /// Every link this item can play from right now, best first: one for a download, a
+  /// trailer or a channel, the delivery fallbacks for a stream (`deliveryChain`). Empty
+  /// when there is none — `URL(string: "")` is nil, and an item without a trailer link
+  /// used to crash the app on open.
   @MainActor
-  private var fileURL: URL? {
+  private var playbackSources: [URL] {
     switch watchMode {
     case .media:
       // DownloadMeta.id is the series/content id; Episode.id is the episode id while
@@ -269,7 +288,7 @@ class PlayerManager: ObservableObject {
           video: playItem.metadata.video,
           season: playItem.metadata.season
         ) {
-          return hls.localFileURL
+          return [hls.localFileURL]
         }
       }
       // A film opened offline: its page is painted from the listing (the details call
@@ -280,7 +299,7 @@ class PlayerManager: ObservableObject {
         for contentId in contentIds {
           if let hls = AppContext.shared.hlsDownloadsStore.filmAsset(forId: contentId,
                                                                      video: playItem.metadata.video) {
-            return hls.localFileURL
+            return [hls.localFileURL]
           }
         }
       }
@@ -290,16 +309,37 @@ class PlayerManager: ObservableObject {
       let chosen = sameItem.first(where: { playURLs.contains($0.originalURL.absoluteString) })
         ?? sameItem.first
       if let chosen, FileManager.default.fileExists(atPath: chosen.localFileURL.path) {
-        return chosen.localFileURL
+        return [chosen.localFileURL]
       }
-      let urlString = BestVideoQualityFinder.findBestURL(for: playItem.files)
-      guard !urlString.isEmpty else { return nil }
-      return URL(string: urlString)
+      let chain = BestVideoQualityFinder.demoting(
+        BestVideoQualityFinder.deliveryChain(for: playItem.files),
+        hosts: StreamHostHealth.recentlyFailed())
+#if DEBUG
+      // `-PIRATICBlackholeStreamHost <host>` sends that host's links to an address that
+      // never answers — an SNI-blocked host as the player sees it — so the switch to the
+      // next link can be watched without a blocking ISP.
+      if let blocked = UserDefaults.standard.string(forKey: "PIRATICBlackholeStreamHost") {
+        return chain.map { url in
+          guard url.host?.hasSuffix(blocked) == true,
+                var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+          parts.host = "10.255.255.1"
+          return parts.url ?? url
+        }
+      }
+#endif
+      return chain
     case .trailer:
-      return playItem.trailerURL
+      return playItem.trailerURL.map { [$0] } ?? []
     case .live:
-      return playItem.files.first.flatMap { URL(string: $0.url.hls) }
+      return playItem.files.first.flatMap { URL(string: $0.url.hls) }.map { [$0] } ?? []
     }
+  }
+
+  /// The link being played or prepared, from the chain built on the first prepare.
+  @MainActor
+  private var fileURL: URL? {
+    guard let sourceChain, sourceChain.indices.contains(sourceIndex) else { return nil }
+    return sourceChain[sourceIndex]
   }
 
   /// The scopes this playback teaches and reads. A trailer teaches nothing; the rest is
@@ -365,14 +405,9 @@ class PlayerManager: ObservableObject {
     guard !didPreparePlayback else { return }
     didPreparePlayback = true
 
-    prepareWatchdog?.cancel()
-    prepareWatchdog = Task { @MainActor [weak self] in
-      try? await Task.sleep(for: .seconds(Self.prepareTimeout))
-      guard !Task.isCancelled, let self, self.playbackState == .preparing else { return }
-      Logger.app.error("Prepare watchdog fired: item \(self.playItem.id) never became ready")
-      if self.fallBackWithoutMasterRewrite(reason: "prepare timed out") { return }
-      self.playbackState = .failed("The stream took too long to respond".localized)
-    }
+    // Armed before the links are asked for: a hung `media-links` call is a spinner too.
+    // Re-armed for the link itself once it is known.
+    armPrepareWatchdog(hasBackup: false)
 
 #if os(iOS) || os(tvOS)
     // Before the first frame: without this the iPhone plays a film through the ringer
@@ -381,6 +416,10 @@ class PlayerManager: ObservableObject {
 #endif
 
     await resolveStreamLinksIfNeeded()
+    if sourceChain == nil {
+      sourceChain = playbackSources
+      sourceIndex = 0
+    }
 
     guard let source = fileURL else {
       Logger.app.error("No playable URL for item \(self.playItem.id) in \(String(describing: self.watchMode)) mode")
@@ -390,9 +429,12 @@ class PlayerManager: ObservableObject {
 
     // The stream we are about to open, by host and kind — a TLS / reset failure from the
     // CDN and "we picked the wrong link" look identical on screen otherwise.
+    let chainCount = sourceChain?.count ?? 1
     Logger.app.info(
-      "play mode=\(String(describing: self.watchMode)) item=\(self.playItem.id) files=\(self.playItem.files.count) host=\(source.host ?? "local") kind=\(source.pathExtension)"
+      "play mode=\(String(describing: self.watchMode)) item=\(self.playItem.id) files=\(self.playItem.files.count) host=\(source.host ?? "local") kind=\(source.pathExtension) link=\(self.sourceIndex + 1)/\(chainCount)"
     )
+    armPrepareWatchdog(hasBackup: sourceIndex + 1 < chainCount,
+                       progressive: source.pathExtension.lowercased() == "mp4")
     let item = AVPlayerItem(asset: playbackAsset(for: source))
     // Cap adaptive HLS to the user's chosen quality. Harmless for local/trailer playback.
     if watchMode == .media, let maxResolution = StreamQuality.current.maxResolution {
@@ -451,10 +493,11 @@ class PlayerManager: ObservableObject {
   /// init, when the episode still had none — are rebuilt from what arrived.
   @MainActor
   private func resolveStreamLinksIfNeeded() async {
-    // `fileURL == nil` rather than "files are empty": a downloaded episode plays from
-    // disk without any links, and must not spend a request to learn that.
+    // "Nothing to play from" rather than "files are empty": a downloaded episode plays
+    // from disk without any links, and must not spend a request to learn that.
     guard watchMode == .media,
-          fileURL == nil,
+          sourceChain == nil,
+          playbackSources.isEmpty,
           let episode = playItem as? Episode else { return }
     let filled = await MediaLinksResolver.shared.filled(episode, using: contentService)
     // Retargeted while the links were on their way: these are not what it plays now.
@@ -471,6 +514,8 @@ class PlayerManager: ObservableObject {
           watchMode == .media,
           let scheme = source.scheme?.lowercased(),
           scheme == "http" || scheme == "https",
+          // The progressive `http` fallback is an MP4, not a master to rewrite.
+          source.pathExtension.lowercased() != "mp4",
           let masked = HLSMasterResourceLoader.maskedURL(for: source) else {
       return AVURLAsset(url: source)
     }
@@ -493,6 +538,7 @@ class PlayerManager: ObservableObject {
         switch item.status {
         case .readyToPlay:
           self.prepareWatchdog?.cancel()
+          StreamHostHealth.noteSuccess(self.fileURL)
           self.playbackState = .ready
           // The resume seek is issued before the play call so the stream opens at the
           // remembered position — AVFoundation applies a queued seek before the first
@@ -554,8 +600,64 @@ class PlayerManager: ObservableObject {
     // A stream that played for a while did not die of the rewrite: reload it as it was
     // first, and keep the dub names. The rewrite fallback is for what never got going.
     if recoverAfterMidStreamFailure() { return }
+    // A link that could not be reached is the host's doing, not the rewrite's: the next
+    // link straight away, rather than the same unreachable master once more without it.
+    let unreachable = masterLoader?.lastFailure != nil
+      || Self.isNetworkFailure(ns)
+      || event?.errorDomain == NSURLErrorDomain
+    if unreachable, tryNextSource(reason: cause) { return }
     if fallBackWithoutMasterRewrite(reason: ns?.localizedDescription ?? "item failed") { return }
+    if tryNextSource(reason: cause) { return }
     playbackState = .failed(message)
+  }
+
+  /// Starts the watchdog for the link about to load. With a backup behind it an HLS link
+  /// gets `backupStartTimeout` and the MP4 `progressiveStartTimeout`; the last link the
+  /// full `prepareTimeout`. AVFoundation reports a
+  /// hung master or variant fetch as nothing at all, so without it a blocked host is an
+  /// endless spinner.
+  @MainActor
+  private func armPrepareWatchdog(hasBackup: Bool, progressive: Bool = false) {
+    prepareWatchdog?.cancel()
+    let timeout = !hasBackup ? Self.prepareTimeout
+      : progressive ? Self.progressiveStartTimeout : Self.backupStartTimeout
+    prepareWatchdog = Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .seconds(timeout))
+      guard !Task.isCancelled, let self, self.playbackState == .preparing else { return }
+      Logger.app.error("Prepare watchdog fired: item \(self.playItem.id) not ready in \(Int(timeout))s")
+      if self.tryNextSource(reason: "not ready in \(Int(timeout))s") { return }
+      if self.fallBackWithoutMasterRewrite(reason: "prepare timed out") { return }
+      self.playbackState = .failed("The stream took too long to respond".localized)
+    }
+  }
+
+  /// A link that never got going hands over to the next one in `sourceChain` — another
+  /// kind from another host (`deliveryChain`, scout finding #57). Only before the first
+  /// frame: a stream that played and died is `recoverAfterMidStreamFailure`'s, on the link
+  /// it was playing. The resume point is applied again by the new prepare, so the viewer
+  /// lands where they would have on the first link. Returns whether a switch was started.
+  @MainActor
+  private func tryNextSource(reason: String) -> Bool {
+    guard playbackState == .preparing,
+          let sourceChain, sourceIndex + 1 < sourceChain.count else { return false }
+    let failed = sourceChain[sourceIndex]
+    StreamHostHealth.noteFailure(failed)
+    sourceIndex += 1
+    let next = sourceChain[sourceIndex]
+    Logger.app.error(
+      "stream link \(self.sourceIndex)/\(sourceChain.count) failed (\(reason, privacy: .public)) host=\(failed.host ?? "-", privacy: .public); trying \(next.host ?? "-", privacy: .public) kind=\(next.pathExtension, privacy: .public)"
+    )
+    reload()
+    return true
+  }
+
+  /// Error, or the one under it, from the URL loading system: the host could not be
+  /// reached or answered with a transport error, so another host may well work.
+  private static func isNetworkFailure(_ error: NSError?) -> Bool {
+    guard let error else { return false }
+    if error.domain == NSURLErrorDomain { return true }
+    let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError
+    return underlying?.domain == NSURLErrorDomain
   }
 
   /// A stream that already played and then died gets reloaded once at the same position,
@@ -572,7 +674,7 @@ class PlayerManager: ObservableObject {
     let position = player.currentTime().seconds
     Logger.app.info("stream failed mid-play; reloading at \(position.isFinite ? Int(position) : -1)s")
     if position.isFinite, position > 0 { recoveryResumeTime = position }
-    retryAfterFailure()
+    reload()
     return true
   }
 
@@ -622,6 +724,8 @@ class PlayerManager: ObservableObject {
     startsFromBeginning = false
     reportedFinished = false
     bypassesMasterRewrite = false
+    sourceChain = nil
+    sourceIndex = 0
     lastSilentRecovery = nil
     recoveryResumeTime = nil
     didPreparePlayback = false
@@ -720,15 +824,24 @@ class PlayerManager: ObservableObject {
     let cause = loader.lastFailure ?? reason
     Logger.app.error("tracks · master rewrite failed (\(cause, privacy: .public)); retrying on the plain URL")
     bypassesMasterRewrite = true
-    retryAfterFailure()
+    reload()
     return true
   }
 
-  /// The failure alert's "Try Again": tear the stalled attempt down and prepare once
-  /// more. The two `did…` flags re-arm so the new run does the full dance, resume
-  /// point included; playback starts itself when the stream is ready.
+  /// The failure alert's "Try Again": every link has failed by now, so the chain is
+  /// built afresh and walked from the best link again — the network may be back.
   @MainActor
   func retryAfterFailure() {
+    sourceChain = nil
+    sourceIndex = 0
+    reload()
+  }
+
+  /// Tear the stalled attempt down and prepare once more, on the same link of
+  /// `sourceChain`. The two `did…` flags re-arm so the new run does the full dance,
+  /// resume point included; playback starts itself when the stream is ready.
+  @MainActor
+  private func reload() {
     tearDownForReplacement()
     didPreparePlayback = false
     didFetchWatchMark = false

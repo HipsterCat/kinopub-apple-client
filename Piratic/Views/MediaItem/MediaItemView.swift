@@ -434,6 +434,21 @@ struct MediaItemView: View {
       } message: {
         Text("MediaItem_VoteCastBody".localized)
       }
+      .alert("Downloads_NoSpaceTitle".localized,
+             isPresented: Binding(get: { itemModel.downloadShortage != nil },
+                                  set: { if !$0 { itemModel.downloadShortage = nil } }),
+             presenting: itemModel.downloadShortage) { shortage in
+        if shortage.fitting > 0 {
+          Button(String(format: "Downloads_NoSpaceStartFitting".localized, shortage.fitting)) {
+            shortage.startFitting()
+          }
+          Button("Cancel".localized, role: .cancel) {}
+        } else {
+          Button("OK".localized, role: .cancel) {}
+        }
+      } message: { shortage in
+        Text(shortage.message)
+      }
   }
 
   /// The ids this page already has, for the Title IDs form: kino.pub's IMDb and
