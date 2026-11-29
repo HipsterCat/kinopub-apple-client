@@ -17,6 +17,7 @@ import PiraticMetadata
 enum Integration: String, CaseIterable, Identifiable, Hashable {
   case kinopoisk
   case tmdb
+  case imdb
   case omdb
   /// Scores read from the sites' own pages by our worker (Sasha, 2026-11-29).
   case rottenTomatoes
@@ -27,7 +28,13 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   case douban
   case myShows
   case tvmaze
+  case tvdb
+  case tvoe
+  case fanart
+  case posterDB
+  case musicBrainz
   case wikidata
+  case youTube
   case skipDB
   case theIntroDB
   case introDB
@@ -56,7 +63,8 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   var isSupported: Bool {
     switch self {
     case .kinopoisk, .tmdb, .trakt, .plex, .omdb, .douban, .myShows, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .myAnimeList,
-         .rottenTomatoes, .metacritic, .letterboxd: true
+         .rottenTomatoes, .metacritic, .letterboxd,
+         .imdb, .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz, .youTube: true
     case .simkl, .anilist, .shikimori: false
     }
   }
@@ -67,7 +75,8 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   var worksByDefault: Bool {
     switch self {
     case .kinopoisk, .tmdb, .douban, .myShows, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip,
-         .myAnimeList, .rottenTomatoes, .metacritic, .letterboxd: true
+         .myAnimeList, .rottenTomatoes, .metacritic, .letterboxd,
+         .imdb, .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz, .youTube: true
     case .trakt: TraktAccount.clientID != nil
     default: false
     }
@@ -158,7 +167,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .trakt, .plex, .simkl, .anilist, .shikimori: .account
     // Ratings use the Client ID alone today; account OAuth (`piratic://myanimelist`) is prepared.
     case .myAnimeList, .douban, .myShows, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip,
-         .rottenTomatoes, .metacritic, .letterboxd: .builtIn
+         .rottenTomatoes, .metacritic, .letterboxd, .imdb, .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz, .youTube: .builtIn
     }
   }
 
@@ -185,6 +194,13 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .rottenTomatoes: "Rotten Tomatoes"
     case .metacritic: "Metacritic"
     case .letterboxd: "Letterboxd"
+    case .imdb: "IMDb"
+    case .tvdb: "TheTVDB"
+    case .tvoe: "TVOE"
+    case .fanart: "fanart.tv"
+    case .posterDB: "ThePosterDB"
+    case .musicBrainz: "MusicBrainz"
+    case .youTube: "YouTube"
     }
   }
 
@@ -212,6 +228,13 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .rottenTomatoes: "Integration_RottenTomatoes_About".localized
     case .metacritic: "Integration_Metacritic_About".localized
     case .letterboxd: "Integration_Letterboxd_About".localized
+    case .imdb: "Integration_IMDb_About".localized
+    case .tvdb: "Integration_TVDB_About".localized
+    case .tvoe: "Integration_TVOE_About".localized
+    case .fanart: "Integration_Fanart_About".localized
+    case .posterDB: "Integration_PosterDB_About".localized
+    case .musicBrainz: "Integration_MusicBrainz_About".localized
+    case .youTube: "Integration_YouTube_About".localized
     }
   }
 
@@ -231,6 +254,9 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .aniSkip, .animeSkip: "Integration_AnimeSkipTimes_Help".localized
     case .simkl, .anilist, .shikimori: "Integration_Account_Help".localized
     case .myAnimeList, .rottenTomatoes, .metacritic, .letterboxd: "Integration_LiveRatings_Help".localized
+    case .imdb: "Integration_IMDb_Help".localized
+    case .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz: "Integration_Images_Help".localized
+    case .youTube: "Integration_YouTube_Help".localized
     }
   }
 
@@ -258,6 +284,13 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .rottenTomatoes: URL(string: "https://www.rottentomatoes.com")!
     case .metacritic: URL(string: "https://www.metacritic.com")!
     case .letterboxd: URL(string: "https://letterboxd.com")!
+    case .imdb: URL(string: "https://www.imdb.com")!
+    case .tvdb: URL(string: "https://thetvdb.com")!
+    case .tvoe: URL(string: "https://tvoe.live")!
+    case .fanart: URL(string: "https://fanart.tv")!
+    case .posterDB: URL(string: "https://theposterdb.com")!
+    case .musicBrainz: URL(string: "https://musicbrainz.org")!
+    case .youTube: URL(string: "https://www.youtube.com")!
     }
   }
 
@@ -321,7 +354,10 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .rottenTomatoes: "rotten_tomatoes_critics_big_color"
     case .metacritic: "metascore"
     case .letterboxd: "letterboxd"
-    case .omdb, .tvmaze, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .shikimori: nil
+    case .imdb: "imdb_big_color"
+    case .tvdb: "tvdb"
+    case .omdb, .tvmaze, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .shikimori,
+         .tvoe, .fanart, .posterDB, .musicBrainz, .youTube: nil
     }
   }
 
@@ -343,6 +379,9 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     switch self {
     case .omdb: "star.fill"
     case .tvmaze: "calendar.badge.clock"
+    case .tvoe, .fanart, .posterDB: "photo.on.rectangle.angled"
+    case .musicBrainz: "music.mic"
+    case .youTube: "play.rectangle.fill"
     // Sasha's picks, 2026-11-09.
     case .skipDB: "chevron.forward.dotted.chevron.forward"
     case .theIntroDB: "text.line.first.and.arrowtriangle.forward"
@@ -414,6 +453,19 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
       return [metacritic]
     case .letterboxd:
       return [Provided(titleKey: "Integration_Provides_Letterboxd", mark: "letterboxd"), audience]
+    case .imdb:
+      return [imdb]
+    case .tvdb:
+      return [Provided(titleKey: "Integration_Provides_Images", symbol: "photo.fill", color: .indigo),
+              Provided(titleKey: "Integration_Provides_Episodes", symbol: "list.bullet", color: .purple)]
+    case .tvoe:
+      return [Provided(titleKey: "Integration_Provides_RussianArtwork", symbol: "photo.fill", color: .indigo)]
+    case .fanart, .posterDB:
+      return [Provided(titleKey: "Integration_Provides_Images", symbol: "photo.fill", color: .indigo)]
+    case .musicBrainz:
+      return [Provided(titleKey: "Integration_Provides_ConcertArtwork", symbol: "music.mic", color: .pink)]
+    case .youTube:
+      return [Provided(titleKey: "Integration_Provides_Trailers", symbol: "play.rectangle.fill", color: .red)]
     case .simkl, .anilist, .shikimori:
       return []
     }
@@ -442,6 +494,13 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .rottenTomatoes: Color(red: 0.98, green: 0.20, blue: 0.04)
     case .metacritic: Color(red: 0.10, green: 0.10, blue: 0.10)
     case .letterboxd: Color(red: 0.08, green: 0.10, blue: 0.12)
+    case .imdb: Color(red: 0.96, green: 0.77, blue: 0.09)
+    case .tvdb: Color(red: 0.42, green: 0.80, blue: 0.47)
+    case .tvoe: Color(red: 0.36, green: 0.22, blue: 0.85)
+    case .fanart: Color(red: 0.20, green: 0.20, blue: 0.22)
+    case .posterDB: Color(red: 0.13, green: 0.16, blue: 0.22)
+    case .musicBrainz: Color(red: 0.73, green: 0.28, blue: 0.53)
+    case .youTube: Color(red: 1.00, green: 0.00, blue: 0.00)
     }
   }
 

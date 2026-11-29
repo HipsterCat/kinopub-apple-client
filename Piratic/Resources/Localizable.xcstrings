@@ -4317,7 +4317,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Длительность особенно полезна в «Продолжить просмотр» и на горизонтальных карточках."
+            "value" : "Длительность особенно полезна в «Продолжить» и на горизонтальных карточках."
           }
         }
       }
@@ -22297,6 +22297,227 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "По ссылке"
+          }
+        }
+      }
+    },
+    "Integration_IMDb_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IMDb's score and vote count. The app has no IMDb connection of its own: the numbers come with Kinopoisk's live scores, OMDb and MyShows, and the copy with the most votes is shown."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценка IMDb и число голосов. Своего подключения к IMDb у приложения нет: цифры приходят вместе с живыми оценками Кинопоиска, из OMDb и MyShows, и показывается копия с наибольшим числом голосов."
+          }
+        }
+      }
+    },
+    "Integration_IMDb_Help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to connect. IMDb is read through the sources above."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключать ничего не нужно. IMDb приходит через источники выше."
+          }
+        }
+      }
+    },
+    "Integration_TVDB_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TheTVDB is a community database of series. Our server takes its posters, backgrounds and logos for Change Images, and its ids help match series and episodes."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TheTVDB — общая база сериалов. Наш сервер берёт из неё постеры, фоны и логотипы для «Сменить изображения», а её id помогают сопоставлять сериалы и серии."
+          }
+        }
+      }
+    },
+    "Integration_TVOE_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TVOE's catalog gives Russian logos and backgrounds without text. They are the first choice for the title page and Continue Watching when the language is Russian."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Каталог TVOE даёт русские логотипы и фоны без текста. Для русского языка они идут первыми на странице тайтла и в «Продолжить»."
+          }
+        }
+      }
+    },
+    "Integration_Fanart_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "fanart.tv collects logos, backgrounds and posters made by fans. Our server offers them in Change Images, and for concerts finds the artist's logo and background."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "fanart.tv собирает логотипы, фоны и постеры от фанатов. Наш сервер предлагает их в «Сменить изображения», а для концертов находит логотип и фон исполнителя."
+          }
+        }
+      }
+    },
+    "Integration_PosterDB_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ThePosterDB collects custom posters by its members. Our server finds the title by its TMDB id and offers the posters in Change Images."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ThePosterDB собирает авторские постеры своих участников. Наш сервер находит тайтл по его TMDB id и предлагает постеры в «Сменить изображения»."
+          }
+        }
+      }
+    },
+    "Integration_MusicBrainz_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MusicBrainz is an open music encyclopedia. For a concert with no IMDb id our server finds the artist there by name, so fanart.tv can give the artist's artwork."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MusicBrainz — открытая музыкальная энциклопедия. Для концерта без IMDb id наш сервер находит там исполнителя по имени, чтобы fanart.tv дал его картинки."
+          }
+        }
+      }
+    },
+    "Integration_YouTube_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trailers and clips on the title page are YouTube videos listed by TMDB. Videos YouTube has removed are left out."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Трейлеры и ролики на странице тайтла — видео YouTube из списка TMDB. Видео, которые YouTube удалил, не показываются."
+          }
+        }
+      }
+    },
+    "Integration_Images_Help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to connect. Our server asks the site and keeps what it found; the pictures are shown among the choices in Change Images."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключать ничего не нужно. Наш сервер спрашивает сайт и хранит найденное; картинки видны среди вариантов в «Сменить изображения»."
+          }
+        }
+      }
+    },
+    "Integration_YouTube_Help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to connect. Each video is checked on YouTube before it is shown."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключать ничего не нужно. Каждое видео проверяется на YouTube перед показом."
+          }
+        }
+      }
+    },
+    "Integration_Provides_RussianArtwork" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Russian logos and textless backgrounds"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Русские логотипы и фоны без текста"
+          }
+        }
+      }
+    },
+    "Integration_Provides_ConcertArtwork" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The artist for concert artwork"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исполнитель для картинок концертов"
+          }
+        }
+      }
+    },
+    "Integration_Provides_Trailers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trailers and clips"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Трейлеры и ролики"
           }
         }
       }
