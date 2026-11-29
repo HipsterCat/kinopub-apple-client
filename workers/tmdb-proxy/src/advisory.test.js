@@ -85,13 +85,28 @@ test("parents guide: five categories in fixed order, levels 0…3, one certifica
   assert.equal(fromPage("tt1", "<html>challenge</html>"), null);
 });
 
+test("parents guide route: GraphQL first", async () => {
+  let asked = null;
+  globalThis.fetch = async (url, init) => {
+    asked = { url: String(url), body: JSON.parse(init.body) };
+    return new Response(JSON.stringify({ data: { title: TITLE } }));
+  };
+  const e = env();
+  const response = await handleParentsGuide(new URL("https://w/v1/parents/by/imdb/tt15398776"), e, null);
+  assert.equal(asked.url, "https://api.graphql.imdb.com/");
+  assert.equal(asked.body.variables.id, "tt15398776");
+  assert.deepEqual((await response.json()).certificates, { RU: "18+", US: "R" });
+});
+
 test("parents guide route: a bot wall is not cached as a miss", async () => {
-  globalThis.fetch = async () => new Response("<html>challenge</html>");
+  globalThis.fetch = async (url) => String(url).includes("graphql")
+    ? new Response("{}", { status: 403 }) : new Response("<html>challenge</html>");
   const e = env();
   const response = await handleParentsGuide(new URL("https://w/v1/parents/by/imdb/tt15398776"), e, null);
   assert.equal(response.status, 502);
   assert.equal(e.DOCUMENTS.documents["parents:imdb:tt15398776"], undefined);
-  globalThis.fetch = async () => new Response(PAGE);
+  globalThis.fetch = async (url) => String(url).includes("graphql")
+    ? new Response("{}", { status: 403 }) : new Response(PAGE);
   const ok = await handleParentsGuide(new URL("https://w/v1/parents/by/imdb/tt15398776"), e, null);
   assert.equal((await ok.json()).categories.length, 2);
 });

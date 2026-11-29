@@ -171,12 +171,15 @@ test("providers: each once at its best place, Russia's added under their /v1/wat
   assert.equal(list.at(-1).id, "8");
 });
 
-test("Wink gets the worker's own logo; others keep theirs", async () => {
+test("Wink, TVOE, Иви and Okko get the worker's own logo; others keep theirs", async () => {
   const { withOwnLogo } = await import("./watch.js");
   const { handleWatchLogo } = await import("./watchlogos.js");
   const origin = "https://w.example";
   assert.equal(withOwnLogo({ name: "Wink", logo: "https://ya/w" }, origin), `${origin}/v1/watch/logo/wink.png`);
-  assert.equal(withOwnLogo({ name: "Okko", logo: "https://ya/o" }, origin), "https://ya/o");
+  assert.equal(withOwnLogo({ name: "Okko", logo: "https://ya/o" }, origin), `${origin}/v1/watch/logo/okko.png`);
+  assert.equal(withOwnLogo({ name: "Иви", logo: "https://ya/i" }, origin), `${origin}/v1/watch/logo/ivi.png`);
+  assert.equal(withOwnLogo({ name: "Кинопоиск", logo: "https://ya/k" }, origin), `${origin}/v1/watch/logo/kinopoisk.png`);
+  assert.equal(withOwnLogo({ name: "START", logo: "https://ya/s" }, origin), "https://ya/s");
   assert.equal(withOwnLogo({ name: "TVOE", logo: null }, origin), `${origin}/v1/watch/logo/tvoe.png`);
   const res = handleWatchLogo(new URL(`${origin}/v1/watch/logo/wink.png`));
   assert.equal(res.headers.get("content-type"), "image/png");
@@ -195,4 +198,13 @@ test("route: AniLibria's release of the anime, by the MAL id under our title", a
   assert.deepEqual(body.offers.map((o) => [o.provider.id, o.kinds[0], o.url]), [
     ["anilibria", "free", "https://anilibria.top/anime/releases/release/sousou-no-frieren"],
   ]);
+});
+
+test("More TV is Wink: dropped beside Wink, renamed without it", async () => {
+  const { withoutMoreTv, providerList } = await import("./watch.js");
+  assert.deepEqual(withoutMoreTv([{ name: "Wink" }, { name: "More TV" }]).map((p) => p.name), ["Wink"]);
+  assert.deepEqual(withoutMoreTv([{ name: "more.tv" }, { name: "Okko" }]).map((p) => p.name), ["Wink", "Okko"]);
+  const list = providerList([[{ id: "557", name: "More TV", rank: 3 }, { id: "9", name: "Wink", rank: 5 }]], true);
+  assert.equal(list.filter((p) => /wink|more/i.test(p.name)).length, 1);
+  assert.equal(list.find((p) => p.name === "Wink").id, "9");
 });

@@ -1112,9 +1112,14 @@ struct MediaItemHeroView: View {
 #endif
   }
 
+  /// The wide hero's synopsis and subtitle cap on iOS: iPad, and an iPhone turned on its
+  /// side once it gets the wide layout (regular width, Pro Max / Plus) — there the
+  /// synopsis ran five or six lines into a band only a phone's height tall (Sasha,
+  /// 2026-11-29). The phone's own centred hero keeps its two-line slot.
   private var tabletHeroLineLimit: Int? {
 #if os(iOS)
-    UIDevice.current.userInterfaceIdiom == .pad ? 3 : nil
+    if UIDevice.current.userInterfaceIdiom == .pad { return 3 }
+    return phoneHeroGrows ? nil : 3
 #else
     nil
 #endif

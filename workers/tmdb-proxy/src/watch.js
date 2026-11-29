@@ -178,7 +178,7 @@ export function mergeOffers({ country, regions, jw, poiskkino, own, near, catalo
   for (const w of own || []) russian(w.id, w.name, w.logo || null, w.kind || "flatrate", w.url, true);
   for (const w of poiskkino || []) russian(null, w.name, w.logo || null, "flatrate", w.url, false);
   const nearFirst = country === "ALL" && near;
-  return [...byProvider.values()]
+  return withoutMoreTv([...byProvider.values()], (item) => item.provider)
     .filter((item) => item.kinds.size)
     .map((item) => ({
       provider: item.provider,
@@ -197,8 +197,24 @@ export function mergeOffers({ country, regions, jw, poiskkino, own, near, catalo
     .map(({ rank, near: _near, ...rest }) => rest);
 }
 
-const ALIASES = { "иви": "ivi", "кинопоиск": "kinopoisk", "кинопоискhd": "kinopoisk", "kinopoiskhd": "kinopoisk",
+// More TV is Wink now (Sasha, 2026-11-29).
+const ALIASES = { "moretv": "wink", "иви": "ivi", "iviru": "ivi", "кинопоиск": "kinopoisk", "кинопоискhd": "kinopoisk", "kinopoiskhd": "kinopoisk",
                   "окко": "okko", "старт": "start", "премьер": "premier", "винк": "wink", "кион": "kion", "твое": "tvoe" };
+/**
+ * More TV became Wink (Sasha, 2026-11-29): where Wink is already listed More TV is dropped,
+ * otherwise it is listed as Wink. `provider` reads an item's provider. Exported for tests.
+ */
+export function withoutMoreTv(items, provider = (item) => item) {
+  const isMore = (item) => /^more\s*\.?\s*tv$/i.test(String(provider(item).name || "").trim());
+  const hasWink = items.some((item) => !isMore(item) && serviceKey(provider(item).name) === "wink");
+  return items.flatMap((item) => {
+    if (!isMore(item)) return [item];
+    if (hasWink) return [];
+    provider(item).name = "Wink";
+    return [item];
+  });
+}
+
 /** "PREMIER", "Premier" → "premier"; "Kinopoisk HD", "Кинопоиск" → "kinopoisk". Exported for tests. */
 export function serviceKey(name) {
   const key = String(name || "").toLowerCase().replace(/ё/g, "е").replace(/[^a-zа-я0-9+]/g, "");
@@ -217,7 +233,6 @@ const RUSSIAN = [
   { name: "START", logo: `${YA}/200035/8470c7cf-55e7-4054-9b22-c37b9bd1d026/orig` },
   { name: "PREMIER", logo: `${YA}/1648503/2a0000019a1146e27e6ff69c217b579a6350/orig` },
   { name: "KION" },
-  { name: "More TV" },
   { id: "tvoe", name: "TVOE" },
   { id: "anilibria", name: "AniLibria", logo: ANILIBRIA_LOGO },
 ];
@@ -255,14 +270,15 @@ export function providerList(lists, russian) {
   if (russian) {
     // Russia's own first, in RUSSIAN's order, then everything else as TMDB orders it.
     const first = RUSSIAN.map((extra) => {
-      const known = out.find((p) => p.id === extra.id || serviceKey(p.name) === serviceKey(extra.name));
+      const known = out.find((p) => p.id === extra.id || p.name === extra.name)
+        || out.find((p) => serviceKey(p.name) === serviceKey(extra.name));
       return known ? { ...known, logo: known.logo || extra.logo || null }
         : { id: extra.id || `kp:${extra.name}`, name: extra.name, logo: extra.logo || null };
     });
     const taken = new Set(first.map((p) => p.id));
     out = [...first, ...out.filter((p) => !taken.has(p.id))];
   }
-  return out.map(({ rank, ...rest }) => ({ ...rest, name: OWN_NAMES[rest.id] || rest.name }));
+  return withoutMoreTv(out).map(({ rank, ...rest }) => ({ ...rest, name: OWN_NAMES[rest.id] || rest.name }));
 }
 
 /** TMDB's services for one country, films and series together, by its display order. */
