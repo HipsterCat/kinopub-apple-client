@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "smotrim.svg",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}
