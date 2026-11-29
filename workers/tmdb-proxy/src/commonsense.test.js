@@ -14,6 +14,7 @@ const PAGE = `
 <div class="content-grid-content" data-text="&lt;p&gt;Strong language is infrequent: &quot;f---ing.&quot;&lt;/p&gt; "> <button id="content-grid-item-language" data-start-at="2" class="rating rating--sm rating--interactive"> <span class="rating__label">Language</span> <span class="rating__score" role="img"> <i class="active"></i> <i class="icon-circle-solid active"></i> <i class="icon-circle-solid active"></i> <i class="icon-circle-solid"></i> <i class="icon-circle-solid"></i> <i class="icon-circle-solid"></i> </span> </button> </div>
 <div class="content-grid-content" data-text=""> <button id="content-grid-item-drugs" data-start-at="4" class="rating rating--sm rating--interactive rating--disabled"> <span class="rating__label">Drinking, Drugs &amp; Smoking</span> <span class="rating__score" role="img"> Not present </span> </button> </div>
 <div class="content-grid-content" data-text="&lt;p&gt;Cooper is an attentive father.&lt;/p&gt;"> <button id="content-grid-item-role_model" data-start-at="6" class="rating rating--sm rating--interactive"> <span class="rating__label">Positive Role Models</span> <span class="rating__score" role="img"> <i class="active"></i> <i class="icon-circle-solid active"></i> <i class="icon-circle-solid active"></i> <i class="icon-circle-solid active"></i> <i class="icon-circle-solid"></i> <i class="icon-circle-solid"></i> </span> </button> </div>
+<li class="slider__slide"> <h3>Parents Need to Know</h3> <div class="paragraph-inline paragraph-formatted"> <p>Parents need to know that <em>Interstellar</em> is a sci-fi thriller/family drama.</p> </div> </li>
 <h2>Is It Any Good?</h2> <div class="ratings"> <span class="rating rating--inline"> <span class="rating__score" role="img"> <i class="active"></i> <i class="icon-star-solid active"></i> <i class="icon-star-solid active"></i> <i class="icon-star-solid active"></i> <i class="icon-star-solid active"></i> <i class="icon-star-solid"></i> </span></span></div>
 <h2>Talk to Your Kids About ...</h2> <div class="reveal__content collapse"> <ul> <li><p>Families can talk about <em>Gravity</em>.</p> </li> <li><p>How would you describe the parents?</p> </li> </ul> </div>
 `;
@@ -23,7 +24,7 @@ test("review page: age, scales (Not present = 0), positives, texts, stars, talki
   assert.equal(review.age, 11);
   assert.equal(review.stars, 4);
   assert.equal(review.oneLiner, "Ambitious intergalactic drama focuses on a father's promise.");
-  assert.equal(review.parentsNeedToKnow, "Parents need to know that Interstellar is a sci-fi thriller.");
+  assert.equal(review.parentsNeedToKnow, "Parents need to know that Interstellar is a sci-fi thriller/family drama.");
   assert.deepEqual(review.topics.map((t) => [t.id, t.label, t.rating, t.positive]), [
     ["violence", "Violence & Scariness", 4, false],
     ["language", "Language", 2, false],
@@ -70,7 +71,7 @@ test("route: TMDB name → guessed page → kept answer", async () => {
   const body = await response.json();
   assert.equal(body.age, 11);
   assert.equal(body.url, "https://www.commonsensemedia.org/movie-reviews/interstellar");
-  assert.ok(kv.has("commonsense:imdb:tt0816692"));
+  assert.ok(kv.has("commonsense:v2:imdb:tt0816692"));
   const again = await handleCommonSense(new URL("https://w/v1/commonsense/by/imdb/tt0816692"), env, null, { fetcher });
   assert.equal((await again.json()).age, 11);
   assert.equal(calls.length, 2);
@@ -88,5 +89,5 @@ test("route: no page for the title is a kept 404", async () => {
       : new Response("", { status: 404 });
   const response = await handleCommonSense(new URL("https://w/v1/commonsense/by/imdb/tt29276489"), env, null, { fetcher });
   assert.equal(response.status, 404);
-  assert.ok(kv.has("commonsense:imdb:tt29276489"));
+  assert.ok(kv.has("commonsense:v2:imdb:tt29276489"));
 });

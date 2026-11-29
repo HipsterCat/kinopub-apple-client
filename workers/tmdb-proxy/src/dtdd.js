@@ -29,11 +29,11 @@ const TIMEOUT_MS = 8000;
 const ATTRIBUTION = { text: "Powered by DoesTheDogDie.com", url: "https://www.doesthedogdie.com" };
 
 export async function handleDTDD(url, env, ctx) {
-  // Every topic's id and English name, from the weekly copy: what the app's Russian names
-  // are written against.
+  // Every topic's id, English and Russian name and group, from the weekly copy: what the app's
+  // Russian names are written against, and Settings' «темы, которые меня волнуют» list.
   if (url.pathname === "/v1/dtdd/topics") {
     const index = env.DTDD_API_KEY ? await topicIndex(env, ctx) : {};
-    return json(index, 200);
+    return json(withRussian(index), 200);
   }
   const match = url.pathname.match(/^\/v1\/dtdd\/by\/imdb\/(tt\d{5,10})$/);
   if (!match) return json({ error: "bad_request", hint: "/v1/dtdd/by/imdb/tt…" }, 400);
@@ -132,6 +132,12 @@ async function topicIndex(env, ctx) {
   } catch {
     return stored?.index ?? {};
   }
+}
+
+export function withRussian(index) {
+  const out = {};
+  for (const [id, topic] of Object.entries(index || {})) out[id] = { ...topic, name_ru: DTDD_RU[id] ?? null };
+  return out;
 }
 
 export function topicIndexFrom(topics, categories, groups) {

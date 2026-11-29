@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { fromAwards, handleAwards } from "./awards.js";
-import { fromItem, handleDTDD, topicIndexFrom } from "./dtdd.js";
+import { fromItem, handleDTDD, topicIndexFrom, withRussian } from "./dtdd.js";
 import { fromPage, handleParentsGuide } from "./parentsguide.js";
 
 const originalFetch = globalThis.fetch;
@@ -129,6 +129,8 @@ test("dtdd: present when yes > no, severity by most votes, categories joined", (
   assert.equal(body.topics[0].group, "Disturbing");
   assert.equal(body.topics[0].name_ru, "Гибель собаки");
   assert.equal(body.attribution.text, "Powered by DoesTheDogDie.com");
+  assert.equal(withRussian(topics)[153].name_ru, "Гибель собаки");
+  assert.equal(withRussian(topics)[153].group, "Disturbing");
 });
 
 test("dtdd route: no key → 503; with key: search by imdb, then the item", async () => {

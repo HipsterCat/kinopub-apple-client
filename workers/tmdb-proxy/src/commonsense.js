@@ -46,7 +46,7 @@ export async function handleCommonSense(url, env, ctx, { fetcher = fetch, proxie
   const match = url.pathname.match(/^\/v1\/commonsense\/by\/imdb\/(tt\d{5,10})$/);
   if (!match) return json({ error: "bad_request", hint: "/v1/commonsense/by/imdb/tt…" }, 400);
   const imdb = match[1];
-  const key = `commonsense:imdb:${imdb}`;
+  const key = `commonsense:v2:imdb:${imdb}`;
   const stored = await env.DOCUMENTS.get(key, { type: "json" });
   const fresh = url.searchParams.get("fresh") === "1";
   if (!fresh && stored && Date.now() - stored.fetchedAt < (stored.body?.age != null ? TTL : MISS_TTL) * 1000) {
@@ -187,6 +187,13 @@ export function fromPage(html, { imdb, year: expectedYear } = {}) {
     }
   }
 
+  // The full paragraph is in the modal's slider; the grid button carries only a teaser.
+  const slide = html.match(/<h3>Parents Need to Know<\/h3>\s*<div class="paragraph-inline paragraph-formatted">([\s\S]*?)<\/div>/);
+  if (slide) parentsNeedToKnow = plain(slide[1]) || parentsNeedToKnow;
+  if (!parentsNeedToKnow) {
+    const teaser = html.match(/id="content-grid-item-parents-need-know"[\s\S]*?class="rating__teaser[^"]*"[^>]*>([\s\S]*?)<\/span>/);
+    parentsNeedToKnow = teaser ? plain(teaser[1]) || null : null;
+  }
   const oneLiner = plain(decode((html.match(/class="review-view-summary-oneliner">([\s\S]*?)<\/p>/) || [])[1] || "")) || null;
   const good = html.split(/Is It Any Good\?/)[1] || "";
   const starsBlock = (good.match(/class="rating__score"[^>]*>([\s\S]*?)<\/span>/) || [])[1] || "";
