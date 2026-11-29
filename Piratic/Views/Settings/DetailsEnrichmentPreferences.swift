@@ -200,7 +200,7 @@ enum DetailsEnrichmentSource {
     Integration.available.filter { integration in
       switch integration {
       case .kinopoisk, .tmdb, .omdb, .trakt, .douban, .myShows, .wikidata,
-           .skipDB, .theIntroDB, .myAnimeList:
+           .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .myAnimeList:
         return true
       case .plex, .simkl, .anilist, .shikimori:
         return false

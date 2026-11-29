@@ -84,22 +84,39 @@ struct MyShowsMetadataAccess: MyShowsAccessProviding {
   var isMyShowsEnabled: Bool { Self.isEnabled }
 }
 
-/// SkipDB's and TheIntroDB's skip times in the player, each while the viewer keeps it on
-/// in Settings › Integrations. On by default; both read without a key.
-struct SkipTimesMetadataAccess: SkipTimesAccessProviding {
+/// Skip times in the player from SkipDB, TheIntroDB, IntroDB, AniSkip and Anime Skip, each
+/// while the viewer keeps it on in Settings › Integrations. On by default; all read without
+/// a key. Anime Skip's client id is public (sent from the device), kept in Info.plist like
+/// Trakt's.
+struct SkipTimesMetadataAccess: AnimeSkipAccessProviding {
   static let skipDBDefaultsKey = "skipDBMetadataEnabled"
   static let theIntroDBDefaultsKey = "theIntroDBMetadataEnabled"
+  static let introDBAppDefaultsKey = "introDBAppMetadataEnabled"
+  static let aniSkipDefaultsKey = "aniSkipMetadataEnabled"
+  static let animeSkipDefaultsKey = "animeSkipMetadataEnabled"
+  /// Every source's switch, for "is any of them on".
+  static let allDefaultsKeys = [skipDBDefaultsKey, theIntroDBDefaultsKey, introDBAppDefaultsKey,
+                                aniSkipDefaultsKey, animeSkipDefaultsKey]
 
   static func isEnabled(_ key: String) -> Bool {
     UserDefaults.standard.object(forKey: key) as? Bool ?? true
   }
 
+  static var isAnyEnabled: Bool { allDefaultsKeys.contains(where: isEnabled) }
+
   func isEnabled(_ source: MetadataSourceID) -> Bool {
     switch source {
     case .skipDB: Self.isEnabled(Self.skipDBDefaultsKey)
     case .introdb: Self.isEnabled(Self.theIntroDBDefaultsKey)
+    case .introDBApp: Self.isEnabled(Self.introDBAppDefaultsKey)
+    case .aniSkip: Self.isEnabled(Self.aniSkipDefaultsKey)
+    case .animeSkip: Self.isEnabled(Self.animeSkipDefaultsKey)
     default: false
     }
+  }
+
+  func animeSkipClientID() -> String? {
+    MyAnimeListCredentials.sanitize(Bundle.main.object(forInfoDictionaryKey: "AnimeSkipClientID") as? String)
   }
 }
 

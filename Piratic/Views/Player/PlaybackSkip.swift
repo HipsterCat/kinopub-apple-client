@@ -256,16 +256,14 @@ struct SkipSegmentsPreview: Equatable {
   /// «С1 Э3» for a series, nil for a film.
   var episodeLabel: String?
   var rows: [Row]
-  /// Who marked it up, «SkipDB & TheIntroDB»; both names before anything answered.
+  /// Who marked it up, «SkipDB & TheIntroDB»; every name before anything answered.
   var sources: String
 
   /// Which episode, then who marked it up.
   var subtitle: String { [episodeLabel, sources].compactMap { $0 }.joined(separator: " · ") }
 
   static func isAvailable(for item: MediaItem) -> Bool {
-    (item.imdb ?? 0) > 0
-      && (SkipTimesMetadataAccess.isEnabled(SkipTimesMetadataAccess.skipDBDefaultsKey)
-          || SkipTimesMetadataAccess.isEnabled(SkipTimesMetadataAccess.theIntroDBDefaultsKey))
+    (item.imdb ?? 0) > 0 && SkipTimesMetadataAccess.isAnyEnabled
   }
 
   static func load(for item: MediaItem, service: MetadataService) async -> SkipSegmentsPreview? {
@@ -306,7 +304,8 @@ struct SkipSegmentsPreview: Equatable {
   }
 
   static func sources(_ segments: SkipSegments?) -> String {
-    let all = [(MetadataSourceID.skipDB, "SkipDB"), (.introdb, "TheIntroDB")]
+    let all = [(MetadataSourceID.skipDB, "SkipDB"), (.introdb, "TheIntroDB"), (.introDBApp, "IntroDB"),
+               (.aniSkip, "AniSkip"), (.animeSkip, "Anime Skip")]
     guard let segments else { return all.map(\.1).joined(separator: " & ") }
     let used = Set(SkipSegments.Kind.allCases.compactMap { segments[$0]?.source })
     return all.filter { used.contains($0.0) }.map(\.1).joined(separator: " & ")
@@ -329,14 +328,19 @@ extension PlaybackMediaContext {
   /// `enrich` matches them; the calls behind the match are the cached ones `enrich` made.
   static func skipSegments(for enrichment: Enrichment, durationSeconds: Double,
                            service: MetadataService) async -> SkipSegments? {
-    let identity = MediaIdentity(mediaItem: enrichment.title)
+    var identity = MediaIdentity(mediaItem: enrichment.title)
     let durationMs = durationSeconds > 0 ? Int(durationSeconds * 1000) : nil
     guard let episode = enrichment.episode else {
       // A film itself; a trailer never gets here (`PlayerManager.loadSkipSegments`).
       guard !enrichment.titleIsParent else { return nil }
-      return await service.skipSegments(for: identity, season: nil, episode: nil, durationMs: durationMs)
+      if identity.isAnime {
+        // AniSkip and Anime Skip find a title by its MyAnimeList id.
+        identity = identity.withMAL(await service.metadata(for: identity).malID)
+      }
+      return await ask(service, identity: identity, season: nil, episode: nil, durationMs: durationMs)
     }
     let meta = await service.metadata(for: identity)
+    if identity.isAnime { identity = identity.withMAL(meta.malID) }
     let tmdbSeasons = Set(meta.seasonSummaries.map(\.seasonNumber))
     let tmdbSeason = TMDBSeasonMatch.tmdbSeason(kinoNumber: episode.kinoSeason,
                                                 titleNumber: episode.titleSeason,
@@ -357,7 +361,20 @@ extension PlaybackMediaContext {
         number = hit.official.number
       }
     }
-    return await service.skipSegments(for: identity, season: season, episode: number, durationMs: durationMs)
+    return await ask(service, identity: identity, season: season, episode: number, durationMs: durationMs)
+  }
+
+  /// Every source's answer merged in the service's order. What IntroDB knows and SkipDB
+  /// lacks is handed on to SkipDB (`SkipDBContribution`): IntroDB's data is open (ODbL),
+  /// TheIntroDB's may not be passed on (its terms, 4.3), so it never is.
+  private static func ask(_ service: MetadataService, identity: MediaIdentity, season: Int?, episode: Int?,
+                          durationMs: Int?) async -> SkipSegments? {
+    let answers = await service.skipSegmentsBySource(for: identity, season: season, episode: episode,
+                                                     durationMs: durationMs)
+    if let imdb = identity.imdb {
+      SkipDBContribution.shared.offer(answers, imdb: imdb, season: season, episode: episode)
+    }
+    return MetadataService.merged(answers, order: MetadataService.skipTimesOrder)
   }
 }
 
@@ -713,3 +730,47 @@ enum SkipCountdownGlyph {
   private static var cache: [String: UIImage] = [:]
 }
 #endif
+
+/// Tells our worker that IntroDB knows a part of this episode SkipDB has not got, so the
+/// worker hands IntroDB's open (ODbL) times on to SkipDB with Sasha's key (2026-11-29).
+/// Only ids leave the device: the worker reads both databases itself. Once per episode a
+/// launch; the worker looks at an episode once a week at most.
+final class SkipDBContribution: @unchecked Sendable {
+  static let shared = SkipDBContribution()
+
+  private let lock = NSLock()
+  private var offered: Set<String> = []
+
+  /// Worth a call: IntroDB answered with a kind SkipDB (asked and switched on) lacks.
+  static func isWorthOffering(_ answers: [MetadataSourceID: SkipSegments], skipDBEnabled: Bool) -> Bool {
+    guard skipDBEnabled, let introDB = answers[.introDBApp] else { return false }
+    let skipDB = answers[.skipDB]
+    return [SkipSegments.Kind.intro, .recap, .credits].contains { introDB[$0] != nil && skipDB?[$0] == nil }
+  }
+
+  static func url(base: URL, imdb: String, season: Int?, episode: Int?) -> URL? {
+    var components = URLComponents(url: base.appending(path: "v1/skipdb/contribute"), resolvingAgainstBaseURL: false)
+    var items = [URLQueryItem(name: "imdb", value: imdb)]
+    if let season, let episode {
+      items += [URLQueryItem(name: "s", value: String(season)), URLQueryItem(name: "e", value: String(episode))]
+    }
+    components?.queryItems = items
+    return components?.url
+  }
+
+  func offer(_ answers: [MetadataSourceID: SkipSegments], imdb: String, season: Int?, episode: Int?) {
+    let skipDBEnabled = SkipTimesMetadataAccess.isEnabled(SkipTimesMetadataAccess.skipDBDefaultsKey)
+    guard Self.isWorthOffering(answers, skipDBEnabled: skipDBEnabled),
+          let base = BundleConfiguration().tmdbProxyBaseURL.flatMap(URL.init(string:)),
+          let url = Self.url(base: base, imdb: imdb, season: season, episode: episode) else { return }
+    let key = url.query ?? url.absoluteString
+    let isNew = lock.withLock { offered.insert(key).inserted }
+    guard isNew else { return }
+    var request = URLRequest(url: url, timeoutInterval: 20)
+    request.httpMethod = "POST"
+    Task.detached(priority: .background) {
+      let status = (try? await URLSession.shared.data(for: request)).flatMap { ($0.1 as? HTTPURLResponse)?.statusCode }
+      Logger.app.info("Skip times: offered IntroDB to SkipDB → \(status.map(String.init) ?? "failed", privacy: .public)")
+    }
+  }
+}

@@ -32,11 +32,14 @@ struct IntegrationsSettingsPane: View {
   @AppStorage(MyAnimeListMetadataAccess.enabledDefaultsKey) private var myAnimeListData = true
   @AppStorage(SkipTimesMetadataAccess.skipDBDefaultsKey) private var skipDBData = true
   @AppStorage(SkipTimesMetadataAccess.theIntroDBDefaultsKey) private var theIntroDBData = true
+  @AppStorage(SkipTimesMetadataAccess.introDBAppDefaultsKey) private var introDBData = true
+  @AppStorage(SkipTimesMetadataAccess.aniSkipDefaultsKey) private var aniSkipData = true
+  @AppStorage(SkipTimesMetadataAccess.animeSkipDefaultsKey) private var animeSkipData = true
 
   var body: some View {
     let _ = (kinopoiskValidated, kinopoiskEnabled, tmdbValidated, tmdbEnabled, omdbValidated, omdbEnabled,
              traktUsername, plexUsername, traktData, doubanData, wikidataData, myShowsData, myAnimeListData,
-         skipDBData, theIntroDBData)
+         skipDBData, theIntroDBData, introDBData, aniSkipData, animeSkipData)
     Form {
       Section {
         ForEach(Integration.available) { integration in
@@ -111,6 +114,9 @@ struct IntegrationDetailView: View {
   @AppStorage(MyAnimeListMetadataAccess.enabledDefaultsKey) private var myAnimeListData = true
   @AppStorage(SkipTimesMetadataAccess.skipDBDefaultsKey) private var skipDBData = true
   @AppStorage(SkipTimesMetadataAccess.theIntroDBDefaultsKey) private var theIntroDBData = true
+  @AppStorage(SkipTimesMetadataAccess.introDBAppDefaultsKey) private var introDBData = true
+  @AppStorage(SkipTimesMetadataAccess.aniSkipDefaultsKey) private var aniSkipData = true
+  @AppStorage(SkipTimesMetadataAccess.animeSkipDefaultsKey) private var animeSkipData = true
   @ScaledMetric(relativeTo: .title) private var iconSize: CGFloat = 64
 
   init(integration: Integration) {
@@ -131,7 +137,7 @@ struct IntegrationDetailView: View {
 
   private var status: Integration.Status {
     _ = (keyValidated, keyEnabled, traktUsername, plexUsername, traktData, doubanData, wikidataData, myShowsData,
-         myAnimeListData, skipDBData, theIntroDBData)
+         myAnimeListData, skipDBData, theIntroDBData, introDBData, aniSkipData, animeSkipData)
     return integration.status
   }
 
@@ -245,6 +251,9 @@ struct IntegrationDetailView: View {
     case .myAnimeList: $myAnimeListData
     case .skipDB: $skipDBData
     case .theIntroDB: $theIntroDBData
+    case .introDB: $introDBData
+    case .aniSkip: $aniSkipData
+    case .animeSkip: $animeSkipData
     default: $traktData
     }
   }

@@ -77,3 +77,100 @@ final class SkipTimesSourcesTests: XCTestCase {
     XCTAssertTrue(segments.isEmpty)
   }
 }
+
+/// IntroDB, AniSkip and Anime Skip, in the shapes measured from Sasha's Mac on 2026-11-29.
+final class MoreSkipTimesSourcesTests: XCTestCase {
+
+  private let breakingBad = MediaIdentity(kinopubId: 1, imdb: "tt0903747", kinopoisk: nil,
+                                          title: "Во все тяжкие", originalTitle: "Breaking Bad",
+                                          year: 2008, isSeries: true)
+
+  func testIntroDBEpisodeAndFilmURLs() {
+    XCTAssertEqual(IntroDBAppSource.url(identity: breakingBad, season: 1, episode: 2)?.absoluteString,
+                   "https://api.introdb.app/segments?imdb_id=tt0903747&season=1&episode=2")
+    let film = MediaIdentity(kinopubId: 2, imdb: "tt0133093", kinopoisk: nil, title: "Матрица",
+                             originalTitle: "The Matrix", year: 1999, isSeries: false)
+    XCTAssertEqual(IntroDBAppSource.url(identity: film, season: nil, episode: nil)?.absoluteString,
+                   "https://api.introdb.app/segments?imdb_id=tt0133093&is_movie=true")
+  }
+
+  func testIntroDBOutroIsCreditsAndSnapsToTheEnd() throws {
+    let body = """
+    {"imdb_id":"tt0903747","media_type":"tv","is_movie":false,"season":1,"episode":2,
+     "intro":{"start_sec":314.5,"end_sec":331,"start_ms":314500,"end_ms":331000,"confidence":1,"submission_count":5,
+              "updated_at":"2026-08-23T05:11:33.337Z"},
+     "recap":null,
+     "outro":{"start_sec":2843,"end_sec":2901,"start_ms":2843000,"end_ms":2901000,"confidence":1,"submission_count":1,
+              "updated_at":"2026-04-14T12:21:31.428Z"},
+     "post_credits":null,"no_intro":false,"no_recap":false,"no_outro":false}
+    """
+    let dto = try SkipTimes.decoder.decode(IntroDBAppResponseDTO.self, from: Data(body.utf8))
+    let segments = IntroDBAppSource.segments(from: dto, durationMs: 2_905_000)
+    XCTAssertEqual(segments.intro, .init(startMs: 314_500, endMs: 331_000, source: .introDBApp))
+    XCTAssertEqual(segments.credits, .init(startMs: 2_843_000, endMs: nil, source: .introDBApp))
+    XCTAssertNil(segments.recap)
+  }
+
+  func testAniSkipKeepsTheCutClosestToOurs() throws {
+    let body = """
+    {"found":true,"results":[
+     {"interval":{"startTime":28.783,"endTime":118.783},"skipType":"op","skipId":"a","episodeLength":1500.04},
+     {"interval":{"startTime":1387.996,"endTime":1500},"skipType":"ed","skipId":"b","episodeLength":1500.146},
+     {"interval":{"startTime":132.773,"endTime":201.296},"skipType":"recap","skipId":"c","episodeLength":1444},
+     {"interval":{"startTime":186.231,"endTime":276.231},"skipType":"mixed-op","skipId":"d","episodeLength":1439.98}],
+     "message":"Successfully found skip times","statusCode":200}
+    """
+    let dto = try JSONDecoder().decode(AniSkipResponseDTO.self, from: Data(body.utf8))
+    let segments = AniSkipSource.segments(from: dto, durationMs: 1_500_100)
+    XCTAssertEqual(segments.intro, .init(startMs: 28_783, endMs: 118_783, source: .aniSkip))
+    XCTAssertEqual(segments.credits, .init(startMs: 1_387_996, endMs: nil, source: .aniSkip))
+    // 56 s shorter cut: another release, left out.
+    XCTAssertNil(segments.recap)
+  }
+
+  func testAniSkipURL() {
+    XCTAssertEqual(AniSkipSource.url(mal: 5114, episode: 1, durationMs: 1_500_100).absoluteString,
+                   "https://api.aniskip.com/v2/skip-times/5114/1?types=op&types=ed&types=recap&types=mixed-op&types=mixed-ed&episodeLength=1500")
+  }
+
+  func testAnimeSkipSectionsRunToTheNextMark() throws {
+    let body = """
+    {"data":{"findEpisodesByShowId":[
+     {"number":null,"absoluteNumber":"1","season":"1","baseDuration":1478.727,"timestamps":[
+       {"at":3.947,"type":{"name":"Canon"}},{"at":62.80,"type":{"name":"New Intro"}},
+       {"at":152.78,"type":{"name":"Canon"}},{"at":249.95,"type":{"name":"Title Card"}},
+       {"at":1351.56,"type":{"name":"Credits"}},{"at":1441.61,"type":{"name":"Preview"}}]},
+     {"number":null,"absoluteNumber":"14","season":"1","baseDuration":1478.727,"timestamps":[
+       {"at":0,"type":{"name":"Intro"}},{"at":89.52,"type":{"name":"Unknown"}}]}]}}
+    """
+    let dto = try JSONDecoder().decode(AnimeSkipEpisodesDTO.self, from: Data(body.utf8))
+    let segments = AnimeSkipSource.segments(episodes: dto.data?.findEpisodesByShowId ?? [], episode: 1,
+                                            durationMs: 1_478_000)
+    XCTAssertEqual(segments.intro, .init(startMs: 62_800, endMs: 152_780, source: .animeSkip))
+    XCTAssertEqual(segments.credits, .init(startMs: 1_351_560, endMs: 1_441_610, source: .animeSkip))
+    XCTAssertEqual(segments.preview, .init(startMs: 1_441_610, endMs: nil, source: .animeSkip))
+  }
+
+  func testAniListSequelSkipsFilmsAndSpecials() throws {
+    let body = """
+    {"data":{"Media":{"id":16498,"idMal":16498,"format":"TV","relations":{"edges":[
+      {"relationType":"SIDE_STORY","node":{"id":1,"idMal":18397,"format":"OVA","type":"ANIME"}},
+      {"relationType":"SEQUEL","node":{"id":2,"idMal":23775,"format":"MOVIE","type":"ANIME"}},
+      {"relationType":"SEQUEL","node":{"id":20958,"idMal":25777,"format":"TV","type":"ANIME"}}]}}}}
+    """
+    let dto = try JSONDecoder().decode(AniListMediaDTO.self, from: Data(body.utf8))
+    XCTAssertEqual(dto.data?.media?.sequel, 25777)
+  }
+
+  func testMergeOrderPutsIntroDBAfterTheRuntimeMatchedOnes() {
+    var introDB = SkipSegments()
+    introDB[.intro] = .init(startMs: 1_000, endMs: 60_000, source: .introDBApp)
+    introDB[.recap] = .init(startMs: 0, endMs: 30_000, source: .introDBApp)
+    var theIntroDB = SkipSegments()
+    theIntroDB[.intro] = .init(startMs: 2_000, endMs: 61_000, source: .introdb)
+    let merged = MetadataService.merged([.introDBApp: introDB, .introdb: theIntroDB],
+                                        order: MetadataService.skipTimesOrder)
+    XCTAssertEqual(merged?.intro?.source, .introdb)
+    XCTAssertEqual(merged?.recap?.source, .introDBApp)
+  }
+}

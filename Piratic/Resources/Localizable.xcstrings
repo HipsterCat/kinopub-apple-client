@@ -7295,13 +7295,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nothing to connect: both read without an account or a key, by the title's IMDb id."
+            "value" : "Nothing to connect: each reads without an account or a key, by the title's IMDb id."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Подключать ничего не нужно: оба читаются без аккаунта и ключа, по IMDb id тайтла."
+            "value" : "Подключать ничего не нужно: каждый читается без аккаунта и ключа, по IMDb id тайтла."
           }
         }
       }
@@ -7336,6 +7336,108 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ключ API · дневной лимит исчерпан"
+          }
+        }
+      }
+    },
+    "Integration_IntroDB_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IntroDB is a community database of intros, recaps and end credits in series and films, published as open data. The player asks it for what SkipDB and TheIntroDB do not know. What IntroDB knows and SkipDB lacks is added to SkipDB."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IntroDB — база заставок, пересказов и титров в сериалах и фильмах, которую собирают зрители и публикуют как открытые данные. Плеер спрашивает её о том, чего не знают SkipDB и TheIntroDB. То, что знает IntroDB, но нет в SkipDB, добавляется в SkipDB."
+          }
+        }
+      }
+    },
+    "Integration_IntroDB_Attribution" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contains data from IntroDB (introdb.app), available under the ODbL."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Содержит данные IntroDB (introdb.app), доступные по лицензии ODbL."
+          }
+        }
+      }
+    },
+    "Integration_AniSkip_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AniSkip marks openings, endings and recaps of anime episodes. The player asks it for anime, by the title's MyAnimeList id."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AniSkip размечает опенинги, эндинги и пересказы в сериях аниме. Плеер спрашивает его об аниме по id тайтла на MyAnimeList."
+          }
+        }
+      }
+    },
+    "Integration_AnimeSkip_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anime Skip splits anime episodes into parts: intro, recap, the episode itself, credits, preview. The player asks it for anime, by the title's AniList id."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anime Skip делит серии аниме на части: заставка, пересказ, сама серия, титры, анонс. Плеер спрашивает его об аниме по id тайтла на AniList."
+          }
+        }
+      }
+    },
+    "Integration_AnimeSkipTimes_DataFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "During an opening, a recap or the ending the player shows a button to skip it. Only the anime's MyAnimeList or AniList id, the episode number and its runtime are sent."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Во время опенинга, пересказа или эндинга плеер показывает кнопку, чтобы их пропустить. Отправляются только id аниме на MyAnimeList или AniList, номер серии и её длительность."
+          }
+        }
+      }
+    },
+    "Integration_AnimeSkipTimes_Help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to connect: read without an account or a key, for anime only."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключать ничего не нужно: читается без аккаунта и ключа, только для аниме."
           }
         }
       }

@@ -171,6 +171,8 @@ struct AppContext: AppContextProtocol {
                                  widePixelWidth: ArtworkPixelWidth.wideCard)
     let kinopoiskKeyProvider = IntegrationKeyProvider.kinopoisk
     let traktAccess = TraktMetadataAccess()
+    // One season walk (AniList sequels) shared by both anime skip sources.
+    let animeSeasons = AnimeSeasonIDs()
     let metadataService = MetadataService(sources: [
       TMDBSource(configuration: metadataConfig, directAccess: IntegrationKeyProvider.tmdb),
       KinopoiskSource(keyProvider: kinopoiskKeyProvider),
@@ -190,9 +192,13 @@ struct AppContext: AppContextProtocol {
       MyShowsSource(access: MyShowsMetadataAccess()),
       PlexSource(access: PlexMetadataAccess()),
       WikidataSource(access: WikidataMetadataAccess(), language: Bundle.main.preferredLocalizations.first ?? "ru"),
-      // Skip times for the player: SkipDB's open data first, TheIntroDB fills the rest.
+      // Skip times for the player, in the order a kind is won: SkipDB's open data first,
+      // TheIntroDB (fitted to the runtime) next, then IntroDB, then the anime-only two.
       SkipDBSource(access: SkipTimesMetadataAccess()),
-      TheIntroDBSource(access: SkipTimesMetadataAccess())
+      TheIntroDBSource(access: SkipTimesMetadataAccess()),
+      IntroDBAppSource(access: SkipTimesMetadataAccess()),
+      AniSkipSource(access: SkipTimesMetadataAccess(), seasons: animeSeasons),
+      AnimeSkipSource(access: SkipTimesMetadataAccess(), seasons: animeSeasons)
     ], images: TitleImageRoute(baseURL: metadataConfig.proxyBaseURL),
       titleCard: TitleCardSource(configuration: metadataConfig))
 

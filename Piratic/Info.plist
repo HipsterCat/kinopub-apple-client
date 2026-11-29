@@ -29,6 +29,8 @@
 	</array>
 	<key>TraktClientID</key>
 	<string>NcFQSj5-a_WcWoNmNDGyIfgQrIH4TRRWE-cG4ay21bE</string>
+	<key>AnimeSkipClientID</key>
+	<string>ab5F8AxjRAd14yEIgmxRtTfxmbDWMYkO</string>
 	<key>MALClientID</key>
 	<string>$(MAL_CLIENT_ID)</string>
 	<key>ShikimoriClientID</key>

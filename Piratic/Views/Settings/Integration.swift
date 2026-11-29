@@ -25,6 +25,9 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   case wikidata
   case skipDB
   case theIntroDB
+  case introDB
+  case aniSkip
+  case animeSkip
   case simkl
   case anilist
   case myAnimeList
@@ -47,7 +50,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   /// links are settled; their pages say they are coming.
   var isSupported: Bool {
     switch self {
-    case .kinopoisk, .tmdb, .trakt, .plex, .omdb, .douban, .myShows, .wikidata, .skipDB, .theIntroDB, .myAnimeList: true
+    case .kinopoisk, .tmdb, .trakt, .plex, .omdb, .douban, .myShows, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .myAnimeList: true
     case .simkl, .anilist, .shikimori: false
     }
   }
@@ -57,7 +60,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   /// scores likewise need only `X-MAL-CLIENT-ID`.
   var worksByDefault: Bool {
     switch self {
-    case .kinopoisk, .tmdb, .douban, .myShows, .wikidata, .skipDB, .theIntroDB: true
+    case .kinopoisk, .tmdb, .douban, .myShows, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip: true
     case .trakt: TraktAccount.clientID != nil
     case .myAnimeList: MyAnimeListCredentials.clientID() != nil
     default: false
@@ -78,6 +81,9 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .myAnimeList: MyAnimeListMetadataAccess.enabledDefaultsKey
     case .skipDB: SkipTimesMetadataAccess.skipDBDefaultsKey
     case .theIntroDB: SkipTimesMetadataAccess.theIntroDBDefaultsKey
+    case .introDB: SkipTimesMetadataAccess.introDBAppDefaultsKey
+    case .aniSkip: SkipTimesMetadataAccess.aniSkipDefaultsKey
+    case .animeSkip: SkipTimesMetadataAccess.animeSkipDefaultsKey
     default: nil
     }
   }
@@ -88,7 +94,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .wikidata: "Integration_Wikidata_DataToggle"
     case .myShows: "Integration_MyShows_DataToggle"
     case .myAnimeList: "Integration_MyAnimeList_DataToggle"
-    case .skipDB, .theIntroDB: "Integration_SkipTimes_DataToggle"
+    case .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip: "Integration_SkipTimes_DataToggle"
     default: "Integration_Trakt_DataToggle"
     }
   }
@@ -99,7 +105,8 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .wikidata: "Integration_Wikidata_DataFooter"
     case .myShows: "Integration_MyShows_DataFooter"
     case .myAnimeList: "Integration_MyAnimeList_DataFooter"
-    case .skipDB, .theIntroDB: "Integration_SkipTimes_DataFooter"
+    case .skipDB, .theIntroDB, .introDB: "Integration_SkipTimes_DataFooter"
+    case .aniSkip, .animeSkip: "Integration_AnimeSkipTimes_DataFooter"
     default: "Integration_Trakt_DataFooter"
     }
   }
@@ -141,7 +148,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .kinopoisk, .tmdb, .omdb: .apiKey
     case .trakt, .plex, .simkl, .anilist, .shikimori: .account
     // Ratings use the Client ID alone today; account OAuth (`piratic://myanimelist`) is prepared.
-    case .myAnimeList, .douban, .myShows, .wikidata, .skipDB, .theIntroDB: .builtIn
+    case .myAnimeList, .douban, .myShows, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip: .builtIn
     }
   }
 
@@ -157,6 +164,9 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .wikidata: "Wikidata"
     case .skipDB: "SkipDB"
     case .theIntroDB: "TheIntroDB"
+    case .introDB: "IntroDB"
+    case .aniSkip: "AniSkip"
+    case .animeSkip: "Anime Skip"
     case .simkl: "Simkl"
     case .anilist: "AniList"
     case .myAnimeList: "MyAnimeList"
@@ -177,6 +187,9 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .wikidata: "Integration_Wikidata_About".localized
     case .skipDB: "Integration_SkipDB_About".localized
     case .theIntroDB: "Integration_TheIntroDB_About".localized
+    case .introDB: "Integration_IntroDB_About".localized
+    case .aniSkip: "Integration_AniSkip_About".localized
+    case .animeSkip: "Integration_AnimeSkip_About".localized
     case .simkl: "Integration_Simkl_About".localized
     case .anilist: "Integration_AniList_About".localized
     case .myAnimeList: "Integration_MyAnimeList_About".localized
@@ -195,7 +208,8 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .douban: "Integration_Douban_Help".localized
     case .myShows: "Integration_MyShows_Help".localized
     case .wikidata: "Integration_Wikidata_Help".localized
-    case .skipDB, .theIntroDB: "Integration_SkipTimes_Help".localized
+    case .skipDB, .theIntroDB, .introDB: "Integration_SkipTimes_Help".localized
+    case .aniSkip, .animeSkip: "Integration_AnimeSkipTimes_Help".localized
     case .simkl, .anilist, .myAnimeList, .shikimori: "Integration_Account_Help".localized
     }
   }
@@ -213,6 +227,9 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .wikidata: URL(string: "https://www.wikidata.org")!
     case .skipDB: URL(string: "https://skipdb.tv")!
     case .theIntroDB: URL(string: "https://theintrodb.org")!
+    case .introDB: URL(string: "https://introdb.app")!
+    case .aniSkip: URL(string: "https://aniskip.com")!
+    case .animeSkip: URL(string: "https://anime-skip.com")!
     case .simkl: URL(string: "https://simkl.com")!
     case .anilist: URL(string: "https://anilist.co")!
     case .myAnimeList: URL(string: "https://myanimelist.net")!
@@ -253,6 +270,9 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .skipDB:
       // ODbL 1.0 asks for attribution wherever the data is used.
       [Note(title: "Attribution".localized, text: "Integration_SkipDB_Attribution".localized)]
+    case .introDB:
+      // Asked by IntroDB's terms for its open data; shown for the API too.
+      [Note(title: "Attribution".localized, text: "Integration_IntroDB_Attribution".localized)]
     default:
       []
     }
@@ -274,7 +294,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .simkl: "simkl"
     case .anilist: "anilist"
     case .myAnimeList: "myanimelist"
-    case .omdb, .skipDB, .theIntroDB, .shikimori: nil
+    case .omdb, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .shikimori: nil
     }
   }
 
@@ -298,6 +318,9 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     // Sasha's picks, 2026-11-09.
     case .skipDB: "chevron.forward.dotted.chevron.forward"
     case .theIntroDB: "text.line.first.and.arrowtriangle.forward"
+    case .introDB: "forward.end.fill"
+    case .aniSkip: "forward.frame.fill"
+    case .animeSkip: "rectangle.split.3x1.fill"
     default: "puzzlepiece.extension.fill"
     }
   }
@@ -344,7 +367,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .wikidata:
       return [Provided(titleKey: "Integration_Provides_Links", symbol: "link", color: .blue), boxOffice,
               Provided(titleKey: "Integration_Provides_Budget", symbol: "banknote.fill", color: .green), awards]
-    case .skipDB, .theIntroDB:
+    case .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip:
       return [Provided(titleKey: "Integration_Provides_SkipIntro", symbol: "forward.end.fill", color: .indigo),
               Provided(titleKey: "Integration_Provides_SkipRecap", symbol: "arrow.counterclockwise", color: .gray),
               Provided(titleKey: "Integration_Provides_SkipCredits", symbol: "text.line.last.and.arrowtriangle.forward", color: .purple)]
@@ -368,6 +391,9 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .wikidata: Color(red: 0.2, green: 0.4, blue: 0.6)
     case .skipDB: Color(red: 0.36, green: 0.30, blue: 0.85)
     case .theIntroDB: Color(red: 0.12, green: 0.55, blue: 0.75)
+    case .introDB: Color(red: 0.93, green: 0.36, blue: 0.20)
+    case .aniSkip: Color(red: 0.85, green: 0.20, blue: 0.45)
+    case .animeSkip: Color(red: 0.25, green: 0.65, blue: 0.40)
     case .simkl: Color(red: 0.10, green: 0.10, blue: 0.12)
     case .anilist: Color(red: 0.01, green: 0.66, blue: 1.00)
     case .myAnimeList: Color(red: 0.18, green: 0.32, blue: 0.64)

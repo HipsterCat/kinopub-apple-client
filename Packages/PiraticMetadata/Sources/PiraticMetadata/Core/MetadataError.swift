@@ -26,6 +26,12 @@ public enum MetadataSourceID: String, Sendable, Hashable, Codable {
   case introdb
   /// SkipDB (skipdb.tv): open skip times (ODbL), read without a key.
   case skipDB
+  /// IntroDB (introdb.app): skip times by IMDb id, open data (ODbL), read without a key.
+  case introDBApp
+  /// AniSkip (aniskip.com): anime openings, endings and recaps by MyAnimeList id.
+  case aniSkip
+  /// Anime Skip (anime-skip.com): anime sections by AniList id, GraphQL.
+  case animeSkip
 }
 
 public enum MetadataError: Error, Sendable, Equatable {
