@@ -178,6 +178,9 @@ struct AppContext: AppContextProtocol {
       KinopoiskSource(keyProvider: kinopoiskKeyProvider),
       // Staff stays on this path. The v2 comparison calls the same source with it off.
       KinopoiskProxySource(includeStaff: true),
+      // Rotten Tomatoes, Metacritic, Letterboxd from their own pages (worker). Before Trakt
+      // and OMDb, whose relayed copies only fill what these did not answer.
+      CriticsLiveRatingsSource(configuration: metadataConfig),
       // Ratings it relays (Rotten Tomatoes, Metacritic, Letterboxd…) and its reviews.
       // MAL votes here are a fallback — MyAnimeListSource refreshes them from the official API.
       TraktSource(access: traktAccess, language: Bundle.main.preferredLocalizations.first ?? "ru"),

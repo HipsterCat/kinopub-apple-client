@@ -26,6 +26,8 @@
  *   Kept in KV 12 h; an answer without votes 1 h.
  */
 
+import { handleCritics } from "./critics.js";
+
 const KP_GRAPHQL = "https://graphql.kinopoisk.ru/graphql/";
 const KP_UNOFFICIAL = "https://kinopoiskapiunofficial.tech/api/v2.2/films";
 const ANILIST = "https://graphql.anilist.co";
@@ -45,7 +47,7 @@ const ANIME_MISS_TTL = 60 * 60 * 6;
 const ID_TTL = 60 * 60 * 24 * 30;
 const ID_MISS_TTL = 60 * 60 * 24 * 7;
 
-const HINT = "/v1/ratings/kinopoisk/{id} · /v1/ratings/anime?mal=&title=&title_ru=&year=";
+const HINT = "/v1/ratings/kinopoisk/{id} · /v1/ratings/anime?mal=&title=&title_ru=&year= · /v1/ratings/critics?imdb=&wikidata=&type=";
 
 // Verbatim allowlisted operations. Do not reformat field order or drop fields.
 export const KP_RATING_BASE = `query MovieDetailsMobileRatingBase(
@@ -122,6 +124,7 @@ export async function handleRatings(url, env, ctx) {
   const kp = url.pathname.match(/^\/v1\/ratings\/kinopoisk\/(\d{1,9})$/);
   if (kp) return kinopoiskRoute(Number(kp[1]), url, env, ctx);
   if (url.pathname === "/v1/ratings/anime") return animeRoute(url, env, ctx);
+  if (url.pathname === "/v1/ratings/critics") return handleCritics(url, env, ctx);
   return json({ error: "bad_request", hint: HINT }, 400);
 }
 

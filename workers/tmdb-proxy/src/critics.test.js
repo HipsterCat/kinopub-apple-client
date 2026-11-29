@@ -1,0 +1,101 @@
+import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+import { aggregateRating, bandedCount, claimValue, fromLetterboxdPage, fromMDBList, fromRTPage, handleCritics } from "./critics.js";
+
+const originalFetch = globalThis.fetch;
+afterEach(() => { globalThis.fetch = originalFetch; });
+
+// Shawshank's scorecard as rottentomatoes.com served it to Sasha's Mac (2026-11-29).
+const scorecard = {
+  audienceScore: { averageRating: "4.7", bandedRatingCount: "250,000+ Ratings", certified: false, scorePercent: "98%" },
+  criticsScore: { averageRating: "8.40", certified: true, likedCount: 131, notLikedCount: 16, ratingCount: 147,
+                  reviewCount: 147, scorePercent: "89%" },
+  hideAudienceScore: false,
+};
+const rtHTML = `<media-scorecard-manager>
+        <script
+            id="media-scorecard-json"
+            data-json="mediaScorecard"
+            type="application/json">${JSON.stringify(scorecard)}</script>`;
+const lbHTML = `<script type="application/ld+json">
+/* <![CDATA[ */
+{"@type":"Movie","aggregateRating":{"bestRating":5,"reviewCount":370726,"@type":"AggregateRating","ratingValue":4.6,"ratingCount":3280647}}
+/* ]]> */
+</script>`;
+
+function kvEnv(documents = {}, extra = {}) {
+  return {
+    ...extra,
+    DOCUMENTS: {
+      async get(key) { return documents[key] ?? null; },
+      async put(key, value) { documents[key] = JSON.parse(value); },
+    },
+  };
+}
+
+test("RT scorecard: critics with count and certified, audience with banded count", () => {
+  assert.deepEqual(fromRTPage(rtHTML, "https://www.rottentomatoes.com/m/shawshank_redemption"), {
+    url: "https://www.rottentomatoes.com/m/shawshank_redemption",
+    critics: { score: 89, votes: 147, average: 8.4, certified: true },
+    audience: { score: 98, votes: 250000, average: 4.7, verified: false },
+  });
+  assert.equal(fromRTPage("<html></html>", "x"), null);
+  assert.equal(bandedCount("5,000+ Ratings"), 5000);
+});
+
+test("Letterboxd JSON-LD inside CDATA comments", () => {
+  assert.deepEqual(fromLetterboxdPage(lbHTML, "https://letterboxd.com/film/the-shawshank-redemption/"), {
+    url: "https://letterboxd.com/film/the-shawshank-redemption/", value: 4.6, votes: 3280647, reviews: 370726,
+  });
+  assert.equal(aggregateRating("<p>nothing</p>"), null);
+});
+
+test("Wikidata claim: preferred over normal, deprecated skipped", () => {
+  const value = (v, rank = "normal") => ({ rank, mainsnak: { datavalue: { value: v } } });
+  assert.equal(claimValue([value("old", "deprecated"), value("a"), value("b", "preferred")]), "b");
+  assert.equal(claimValue(undefined), null);
+});
+
+test("MDBList ratings by source name", () => {
+  const mapped = fromMDBList({ ratings: [
+    { source: "tomatoes", value: 95, votes: 242 }, { source: "popcorn", value: 80, votes: 5000 },
+    { source: "metacritic", value: 85, votes: 40 }, { source: "letterboxd", value: 4.1, votes: 1000 },
+  ] });
+  assert.equal(mapped.rotten_tomatoes.critics.score, 95);
+  assert.equal(mapped.rotten_tomatoes.audience.votes, 5000);
+  assert.equal(mapped.metacritic.score, 85);
+  assert.equal(mapped.letterboxd.value, 4.1);
+});
+
+test("route: Wikidata ids, then RT + Metacritic + Letterboxd pages, cached", async () => {
+  const documents = {};
+  const mcHTML = `<script type="application/ld+json">{"@type":"Movie","aggregateRating":{"ratingValue":82,"reviewCount":22}}</script>`;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes("list=search")) return Response.json({ query: { search: [{ title: "Q172241" }] } });
+    if (u.includes("EntityData/Q172241")) {
+      return Response.json({ entities: { Q172241: { claims: {
+        P1258: [{ rank: "normal", mainsnak: { datavalue: { value: "m/shawshank_redemption" } } }],
+        P1712: [{ rank: "normal", mainsnak: { datavalue: { value: "movie/the-shawshank-redemption" } } }],
+        P6127: [{ rank: "normal", mainsnak: { datavalue: { value: "the-shawshank-redemption" } } }],
+      } } } });
+    }
+    if (u.startsWith("https://www.rottentomatoes.com/m/shawshank_redemption")) return new Response(rtHTML);
+    if (u.startsWith("https://www.metacritic.com/movie/the-shawshank-redemption/")) return new Response(mcHTML);
+    if (u.startsWith("https://letterboxd.com/film/the-shawshank-redemption/")) return new Response(lbHTML);
+    throw new Error(`unexpected ${u}`);
+  };
+  const response = await handleCritics(new URL("https://w/v1/ratings/critics?imdb=tt0111161&type=movie"), kvEnv(documents), null);
+  const body = await response.json();
+  assert.equal(body.rotten_tomatoes.critics.score, 89);
+  assert.equal(body.metacritic.score, 82);
+  assert.equal(body.metacritic.votes, 22);
+  assert.equal(body.letterboxd.value, 4.6);
+  assert.deepEqual(body.sources, ["rottentomatoes", "metacritic", "letterboxd"]);
+  assert.equal(documents["ids:critics:tt0111161"].ids.rottenTomatoes, "m/shawshank_redemption");
+
+  // A site failing next time keeps its last copy.
+  globalThis.fetch = async () => { throw new Error("offline"); };
+  const again = await handleCritics(new URL("https://w/v1/ratings/critics?imdb=tt0111161&fresh=1"), kvEnv(documents), null);
+  assert.equal((await again.json()).rotten_tomatoes.critics.score, 89);
+});

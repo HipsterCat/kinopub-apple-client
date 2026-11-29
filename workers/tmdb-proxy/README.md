@@ -35,6 +35,7 @@ cd workers/tmdb-proxy
 npx wrangler secret put KINOPOISK_API_KEY             # kinopoiskapiunofficial.tech key: fallback when Kinopoisk GraphQL refuses
 npx wrangler secret put KINOPOISK_UNOFFICIAL_API_KEY  # optional second key, used when the first is spent (500/day each)
 npx wrangler secret put MAL_CLIENT_ID       # MyAnimeList API v2 Client ID: official numbers before Jikan
+npx wrangler secret put MDBLIST_API_KEY     # mdblist.com key: spare for RT / Metacritic / Letterboxd (1000/day free)
 ```
 
 Do not put `account_id` or tokens in `wrangler.toml`. The file already has `name`,
