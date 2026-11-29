@@ -192,3 +192,23 @@ CREATE TABLE c2_episode (
   imdb_votes INTEGER,
   PRIMARY KEY (kinopub_id, season, number)
 );
+
+-- TVOE's catalogue (src/tvoecatalog.js creates these too; kept here for reference).
+CREATE TABLE IF NOT EXISTS tvoe_title (
+  id TEXT PRIMARY KEY,
+  alias TEXT NOT NULL UNIQUE,
+  category TEXT,
+  name TEXT,
+  orig_name TEXT,
+  year INTEGER,
+  found_at TEXT,
+  seen_at TEXT,
+  detail_at TEXT
+);
+CREATE TABLE IF NOT EXISTS tvoe_slug (
+  alias TEXT PRIMARY KEY,
+  id TEXT,
+  status INTEGER,
+  checked_at TEXT,
+  seen_at TEXT
+);
