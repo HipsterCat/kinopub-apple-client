@@ -996,7 +996,7 @@ public struct MediaCardView: View {
 
   private var showsPlayChrome: Bool {
     guard playsOnSelect else { return false }
-    if forcePlayChrome { return true }
+    if forcePlayChrome || playGlyph == .loading { return true }
 #if os(tvOS)
     return cardFocused
 #elseif os(macOS)
@@ -1492,7 +1492,7 @@ public struct MediaCardView: View {
     ZStack {
       // fill.tertiary — same quiet family as «Сезон», not bright white (Sasha, 2026-11-14).
       Rectangle().fill(.fill.tertiary)
-      if playGlyph == .youtube {
+      if playGlyph == .youtube || playGlyph == .loading {
         Image("youtube-play", bundle: .module)
           .resizable()
           .aspectRatio(contentMode: .fit)
@@ -1899,6 +1899,10 @@ public enum LandscapePlayGlyph: Sendable {
   case play
   /// YouTube's own red play button (`youtube-play`), for a card that opens YouTube.
   case youtube
+  /// The glass Play circle with the system spinner in it: the card was pressed and its
+  /// stream is being resolved (a YouTube video played in our player). Shown at rest too,
+  /// not only on hover / focus — it answers the press.
+  case loading
 }
 
 /// Decorative play glyph in the middle of a landscape still. Not a Button — the
@@ -1939,6 +1943,12 @@ public struct LandscapePlayChromeView: View {
         .frame(width: diameter * 1.4)
         .shadow(color: .black.opacity(0.3), radius: 6, y: 2)
         .accessibilityHidden(true)
+    case .loading:
+      ProgressView()
+        .controlSize(.small)
+        .frame(width: diameter, height: diameter)
+        .modifier(LandscapePlayChromeBackground(style: style))
+        .accessibilityLabel(Text("Loading"))
     }
   }
 

@@ -1393,7 +1393,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   private func fallbackImage(for item: TVUIKitMediaItem) -> UIImage {
     // YouTube trailers with no still: brand mark, not a generic play SF Symbol
     // (Sasha, 2026-11-14).
-    if item.focusGlyph == .youtube {
+    if item.focusGlyph == .youtube || item.focusGlyph == .loading {
       return TVUIKitTileArtwork.youTubeStill(traits: traitCollection)
     }
     // Empty episode stills: quiet tertiary plate + muted SF Symbol — not bright
@@ -1570,6 +1570,8 @@ final class TVUIKitMediaItemOverlayView: UIView {
   }()
   private let centerGlassGlyph = UIImageView(image: UIImage(systemName: "play.fill"))
   private let centerYouTube = UIImageView(image: UIImage(named: "youtube-play", in: .module, with: nil))
+  /// In the glass circle instead of the Play while the tile's stream is resolved (`.loading`).
+  private let centerSpinner = UIActivityIndicatorView(style: .medium)
   /// Glass circle diameter as a share of the still's height — the Mac card's 38 pt on a
   /// ~170 pt still.
   private static let centerGlassFraction: CGFloat = 0.35
@@ -1606,6 +1608,9 @@ final class TVUIKitMediaItemOverlayView: UIView {
     centerGlassGlyph.tintColor = .label
     centerGlassGlyph.contentMode = .scaleAspectFit
     centerGlass.contentView.addSubview(centerGlassGlyph)
+    centerSpinner.hidesWhenStopped = true
+    centerSpinner.color = .label
+    centerGlass.contentView.addSubview(centerSpinner)
     addSubview(centerGlass)
     centerYouTube.alpha = 0
     centerYouTube.contentMode = .scaleAspectFit
@@ -1747,6 +1752,7 @@ final class TVUIKitMediaItemOverlayView: UIView {
     // The triangle's optical centre sits right of its box's.
     centerGlassGlyph.frame = CGRect(x: (diameter - glyph) / 2 + diameter * 0.04, y: (diameter - glyph) / 2,
                                     width: glyph, height: glyph)
+    centerSpinner.center = CGPoint(x: diameter / 2, y: diameter / 2)
     let youTubeWidth = diameter * 1.4
     centerYouTube.bounds = CGRect(x: 0, y: 0, width: youTubeWidth, height: youTubeWidth * 20 / 28.57)
     centerYouTube.center = center
@@ -1754,8 +1760,12 @@ final class TVUIKitMediaItemOverlayView: UIView {
 
   /// The centre Play, shown while focused, faded as the focus moves.
   func applyFocusGlyph(_ glyph: LandscapePlayGlyph?, focused: Bool) {
-    let glass: CGFloat = focused && glyph == .play ? 1 : 0
+    // The spinner answers a press, so it stays when focus moves on.
+    let loading = glyph == .loading
+    let glass: CGFloat = (focused && glyph == .play) || loading ? 1 : 0
     let youTube: CGFloat = focused && glyph == .youtube ? 1 : 0
+    centerGlassGlyph.isHidden = loading
+    if loading { centerSpinner.startAnimating() } else { centerSpinner.stopAnimating() }
     // UITest hook: focused playable tiles expose the centre Play (Sasha checklist).
     centerGlass.isAccessibilityElement = glass > 0
     centerGlass.accessibilityIdentifier = glass > 0 ? "piratic.rail.playGlyph" : nil
