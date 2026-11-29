@@ -472,10 +472,13 @@ extension RatingSources {
     var parts = critics.compactMap { $0.value.map { $0 * 10 } }
     if let share = tally.favourableShare { parts.append(share * 100) }
     let score = parts.isEmpty ? nil : Int((parts.reduce(0, +) / Double(parts.count)).rounded())
+    // The count covers every voice the score averages: the reviews we hold plus the
+    // critics behind Rotten Tomatoes and Metacritic, now that their pages give them.
+    let reviews = tally.total + critics.reduce(0) { $0 + ($1.votes ?? 0) }
     return ScoreSummary(kind: .critics,
                         title: "MediaItem_SummaryCritics".localized,
-                        subtitle: tally.total > 0
-                          ? "\(tally.total.formatted(.number.grouping(.automatic))) \(localizedReviewsUnit(tally.total))"
+                        subtitle: reviews > 0
+                          ? "\(reviews.formatted(.number.grouping(.automatic))) \(localizedReviewsUnit(reviews))"
                           : nil,
                         score: score,
                         rows: rows(critics, peak: 0, rowLimit: rowLimit),
