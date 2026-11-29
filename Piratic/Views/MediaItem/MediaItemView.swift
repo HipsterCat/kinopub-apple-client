@@ -594,6 +594,10 @@ struct MediaItemView: View {
           } label: {
             Label("All Episodes", systemImage: "arrow.down.to.line")
           }
+          Divider()
+          Toggle(isOn: AutoDownloads.shared.binding(for: itemModel.mediaItemId)) {
+            Label("Download New Episodes", systemImage: "arrow.down.circle.dotted")
+          }
         } label: {
           Label("Download", systemImage: "arrow.down.to.line")
         }

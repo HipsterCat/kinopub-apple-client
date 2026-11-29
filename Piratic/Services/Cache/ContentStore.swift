@@ -335,6 +335,7 @@ final class ContentStore {
   /// switch. Catalogue shelves stay — they are not personal.
   func clearPersonalAccountData() {
     WatchingListCache.shared.clear()
+    NewEpisodesNotifier.shared.reset()
     let personal = rows.keys.filter { $0.family == .watch || $0.family == .bookmarks }
     guard !personal.isEmpty else { return }
     for key in personal {

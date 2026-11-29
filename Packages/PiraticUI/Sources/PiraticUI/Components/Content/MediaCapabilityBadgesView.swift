@@ -118,13 +118,21 @@ public struct MediaBadgeImages: View {
     BadgeImagesFitText(spacing: MediaCapabilityBadgesView.spacing) {
       // The yardstick: one capital in the line's font, never drawn.
       Text(verbatim: "H").hidden().accessibilityHidden(true)
-      ForEach(names, id: \.self) { name in
-        Image(name, bundle: .module)
-          .renderingMode(.template)
-          .resizable()
-          .aspectRatio(contentMode: .fit)
-          .accessibilityLabel(Text(verbatim: name))
-      }
+      Self.images(names)
+    }
+  }
+
+  /// `nonisolated`, as `MediaScoresView`'s row builders are: on tvOS the hero's focus
+  /// animation lays this line out on `com.apple.SwiftUI.AsyncRenderer`, and a `ForEach`
+  /// closure formed in `body` (main actor) trapped Swift 6's isolation check there
+  /// (`_swift_task_checkIsolatedSwift` in `MediaBadgeImages.body`, tvOS UI tests on #204).
+  nonisolated private static func images(_ names: [String]) -> some View {
+    ForEach(names, id: \.self) { name in
+      Image(name, bundle: .module)
+        .renderingMode(.template)
+        .resizable()
+        .aspectRatio(contentMode: .fit)
+        .accessibilityLabel(Text(verbatim: name))
     }
   }
 }

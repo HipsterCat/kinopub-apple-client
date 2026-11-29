@@ -15,6 +15,7 @@ import PiraticUI
 /// the HLS download asks for that rung (`HLSAssetDownloadManager`).
 struct DownloadsSettingsPane: View {
   @ObservedObject private var center = AppContext.shared.downloadsCenter
+  @AppStorage(AutoDownloads.wifiOnlyKey) private var autoWifiOnly = true
 
   var body: some View {
     Form {
@@ -22,6 +23,11 @@ struct DownloadsSettingsPane: View {
         Toggle("Simultaneous Downloads", isOn: $center.simultaneous)
       } footer: {
         Text("Off: one download at a time, the rest wait their turn.")
+      }
+      Section {
+        Toggle("New Episodes over Wi‑Fi Only", isOn: $autoWifiOnly)
+      } footer: {
+        Text("AutoDownloads_SettingsFooter")
       }
     }
     .formStyle(.grouped)
@@ -252,9 +258,21 @@ struct NotificationsSettingsPane: View {
   @AppStorage(AppIconBadgePreferences.enabledKey) private var badgeEnabled = false
   @AppStorage(AppIconBadgePreferences.modeKey)
   private var badgeMode = AppIconBadgePreferences.Mode.unwatchedEpisodes.rawValue
+  @AppStorage(NewEpisodesNotifier.enabledKey) private var newEpisodes = true
 
   var body: some View {
     Form {
+#if !os(tvOS)
+      Section {
+        Toggle("New Episodes and Seasons", isOn: $newEpisodes)
+          .onChange(of: newEpisodes) { _, isOn in
+            guard isOn else { return }
+            Task { _ = await NewEpisodesNotifier.requestAuthorizationIfNeeded() }
+          }
+      } footer: {
+        Text("NewEpisodes_SettingsFooter")
+      }
+#endif
       Section {
         Toggle("App Icon Badge", isOn: $badgeEnabled)
           .onChange(of: badgeEnabled) { _, isOn in

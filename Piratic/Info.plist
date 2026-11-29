@@ -26,6 +26,11 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>fetch</string>
+	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.soda.kinopub.newEpisodes</string>
 	</array>
 	<key>TraktClientID</key>
 	<string>NcFQSj5-a_WcWoNmNDGyIfgQrIH4TRRWE-cG4ay21bE</string>
