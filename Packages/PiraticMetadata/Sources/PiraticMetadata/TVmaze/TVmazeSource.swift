@@ -132,7 +132,7 @@ public enum TVmazeOverlay {
   /// TVmaze's the instant, which for a US evening show is the next day in UTC.
   static let toleranceDays: TimeInterval = 2 * 24 * 3600
 
-  private static let stampFormatter: ISO8601DateFormatter = {
+  private nonisolated(unsafe) static let stampFormatter: ISO8601DateFormatter = {
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime]
     return formatter
