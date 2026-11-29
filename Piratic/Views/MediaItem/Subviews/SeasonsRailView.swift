@@ -3120,7 +3120,7 @@ struct TrailersRailView: View {
   @State private var resolvingKey: String?
   @State private var resolveTask: Task<Void, Never>?
   /// How long a press waits for the stream before it hands the video to YouTube instead.
-  private static let resolveDeadline: Duration = .seconds(10)
+  private static let resolveDeadline: Swift.Duration = .seconds(10)
   /// A YouTube video the system had nothing to open with (no YouTube app on the Apple TV):
   /// a system alert, not a toast — a toast was unreadable, gone too fast and offered
   /// nothing to press (Sasha, 2026-11-05).
@@ -3241,7 +3241,7 @@ struct TrailersRailView: View {
   }
 
   /// The stream, or nil when it failed or took longer than `deadline`.
-  nonisolated private static func resolve(_ key: String, within deadline: Duration) async -> YouTubeStream? {
+  nonisolated private static func resolve(_ key: String, within deadline: Swift.Duration) async -> YouTubeStream? {
     await withTaskGroup(of: YouTubeStream?.self) { group in
       group.addTask { try? await YouTubeStreamResolver.shared.stream(for: key) }
       group.addTask {
