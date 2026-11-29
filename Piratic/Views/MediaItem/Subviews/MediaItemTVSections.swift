@@ -61,6 +61,11 @@ enum MediaItemTVSections {
     /// «Где смотреть» (`MediaItemModel.watchOffers`) and the country it was asked for.
     var watchOffers: [WatchOffer]?
     var watchCountry: String = WhereToWatchPreferences.country
+    /// kino.pub's Oscar and festival collections as awards (`MediaItemModel.collectionAwards`):
+    /// used where Kinopoisk lists none.
+    var collectionAwards: [Award] = []
+
+    var awards: [Award] { metadata.awards.isEmpty ? collectionAwards : metadata.awards }
   }
 
   /// Ids the page uses to say what a selection was. Strings, because a `TVPageItem` is.
@@ -84,6 +89,7 @@ enum MediaItemTVSections {
       + similar(input)
       + stillsAndFacts(input)
       + selections(input)
+      + advisory(input)
       + specifications(input)
       + creditsAsText(input)
   }
@@ -494,16 +500,13 @@ enum MediaItemTVSections {
       ))
     }
 
-    // Awards are facts about the title too, and only exist for a viewer with their own
-    // Kinopoisk key — so they follow the facts rather than the page growing a row for them.
-    let awards = input.metadata.awards
+    // Awards follow the facts: a card per festival or prize, its latest lines, all of them
+    // when Select reads the card (Sasha, 2026-11-29: «Награды и фестивали»).
+    let awards = AwardGroup.groups(input.awards)
     if !awards.isEmpty {
       groups.append(TVPageGroup(
-        id: "awards", title: "Awards".localized, columns: 4,
-        items: awards.enumerated().map { index, award in
-          .info(.fact(.init(id: "award.\(index)", text: awardLine(award), isSpoiler: false, isRevealed: true,
-                            warning: "")))
-        }
+        id: "awards", title: "MediaItem_AwardsAndFestivals".localized, columns: 4,
+        items: awards.map { .info(.spec(awardSpec($0))) }
       ))
     }
     return groups.isEmpty ? [] : [.strip(id: "stills-facts", groups: groups)]
@@ -511,11 +514,57 @@ enum MediaItemTVSections {
 
   static func factID(_ index: Int) -> String { "fact.\(index)" }
 
-  private static func awardLine(_ award: Award) -> String {
-    let mark = award.won ? "🏆" : "🎖"
-    var parts = [award.nominationName.map { "\(award.name) — \($0)" } ?? award.name]
-    if let year = award.year { parts.append(String(year)) }
-    return "\(mark) \(parts.joined(separator: ", "))"
+  static func awardSpec(_ group: AwardGroup) -> TVPageInfoCard.Spec {
+    TVPageInfoCard.Spec(
+      id: "award.\(group.name)", symbol: group.wins > 0 ? "trophy.fill" : "trophy", title: group.name,
+      opensInPopup: true,
+      rows: group.entries.enumerated().map { index, award in
+        .init(id: "award.\(group.name).\(index)", text: AwardGroup.line(award),
+              secondary: award.persons.isEmpty ? nil : award.persons.joined(separator: ", "),
+              style: award.won ? .value : .detail)
+      })
+  }
+
+  // MARK: - Age and sensitive content
+
+  /// The age card (age, and Common Sense's or IMDb's scales as dots) and Does the Dog Die?'s
+  /// topics, side by side above the table. DTDD's licence wants its words on the card.
+  static func advisory(_ input: Input) -> [TVPageSection] {
+    var specs: [TVPageInfoCard.Spec] = []
+    let meta = input.metadata
+    let age = AdvisoryText.age(ageRating: meta.ageRating, guide: meta.parentsGuide, commonSense: meta.commonSense)
+    let scales = AdvisoryText.scales(commonSense: meta.commonSense, guide: meta.parentsGuide)
+    if age != nil || !scales.isEmpty {
+      var rows: [TVPageInfoCard.Spec.Row] = []
+      if let source = AdvisoryText.source(commonSense: meta.commonSense, guide: meta.parentsGuide) {
+        rows.append(.init(id: "age.source", text: source, style: .caption))
+      }
+      rows += scales.map { .init(id: "age.\($0.id)", text: $0.label, secondary: AdvisoryText.dots($0), style: .value) }
+      if scales.isEmpty {
+        rows.append(.init(id: "age.legend", text: "MediaItem_LegendAgeRating".localized, style: .detail))
+      }
+      let title = age.map { "\("MediaItem_AgeRating".localized) \($0)" } ?? "MediaItem_AgeRating".localized
+      specs.append(TVPageInfoCard.Spec(id: "age", symbol: "checkmark.shield", title: title,
+                                       opensInPopup: true, rows: rows))
+    }
+    if let warnings = meta.contentWarnings {
+      var rows: [TVPageInfoCard.Spec.Row] = warnings.present.map {
+        .init(id: "dtdd.\($0.id)", text: $0.name.prefix(1).uppercased() + $0.name.dropFirst(),
+              secondary: "(\($0.yes))", style: .value)
+      }
+      if rows.isEmpty {
+        rows.append(.init(id: "dtdd.none", text: "MediaItem_SensitiveContentNone".localized, style: .value))
+      }
+      rows.append(.init(id: "dtdd.attribution", text: ContentWarnings.attribution, style: .detail))
+      specs.append(TVPageInfoCard.Spec(id: "dtdd", symbol: "exclamationmark.bubble",
+                                       title: "MediaItem_SensitiveContent".localized,
+                                       opensInPopup: true, rows: rows))
+    }
+    guard !specs.isEmpty else { return [] }
+    let groups = specs.map {
+      TVPageGroup(id: "advisory.\($0.id)", title: nil, columns: maxSpecColumns, stacked: true, items: [.info(.spec($0))])
+    }
+    return [.strip(id: "advisory", groups: groups)]
   }
 
   // MARK: - Collections

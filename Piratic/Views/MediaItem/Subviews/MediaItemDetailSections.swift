@@ -1866,6 +1866,43 @@ struct AwardGroup: Identifiable, Hashable {
   }
 }
 
+/// kino.pub's own award collections (categories «Премия «Оскар»» and «Кино-фестивали» in
+/// `collection-categories.json`, snapshot 2026-09-27), read as awards under Kinopoisk's
+/// names so they group with its list. By id: the collection titles are prose
+/// («Оскар 2017. Номинация «Лучший фильм»»), and eighteen fixed ids are plainer than a parser.
+enum KinopubAwardCollections {
+  private static let oscar = "Оскар"
+  private static let cannes = "Каннский кинофестиваль"
+
+  /// id → (award, category, ceremony year, won).
+  static let table: [Int: (String, String?, Int?, Bool)] = [
+    10: (oscar, "Лучший фильм", nil, true),
+    119: (oscar, "Лучший фильм", 2016, false),
+    123: (oscar, "Лучший документальный фильм", 2016, false),
+    133: (oscar, "Лучший анимационный фильм", 2016, false),
+    136: (oscar, "Лучший анимационный фильм", nil, true),
+    190: (oscar, "Лучшая мужская роль", nil, true),
+    191: (oscar, "Лучшая женская роль", nil, true),
+    317: (oscar, "Лучший фильм на иностранном языке", 2017, false),
+    318: (oscar, "Лучший фильм", 2017, false),
+    319: (oscar, "Лучший анимационный фильм", 2017, false),
+    509: (oscar, "Лучший фильм", 2018, false),
+    510: (oscar, "Лучший анимационный фильм", 2018, false),
+    11: (cannes, "Золотая пальмовая ветвь", nil, true),
+    20: (cannes, "Большой приз жюри", nil, true),
+    88: ("Венецианский кинофестиваль", nil, nil, true),
+    89: ("Сандэнс", nil, nil, true),
+    90: ("Сезар", nil, nil, true),
+    91: ("Берлинский кинофестиваль", "Золотой медведь", nil, true),
+  ]
+
+  static func awards(collectionIDs: [Int]) -> [Award] {
+    collectionIDs.compactMap { id in
+      table[id].map { Award(name: $0.0, nominationName: $0.1, year: $0.2, won: $0.3) }
+    }
+  }
+}
+
 /// «Награды и фестивали»: one card per festival or prize — its mark, its name, the latest
 /// lines — and everything it gave the title in the card's popup. Kinopoisk's list through
 /// the worker (everyone), or the viewer's own Kinopoisk key.
@@ -3036,42 +3073,9 @@ private struct AgeAdvisoryCard: View {
   /// Rows the card has room for; every one is in the popup.
   private static let visibleScales = 5
 
-  /// kino.pub's (or TMDB's) rating first; then Russia's certificate as IMDb lists it;
-  /// then Common Sense's own age.
-  var age: String? {
-    ageRating
-      ?? parentsGuide?.certificates["RU"].map { $0.hasSuffix("+") ? $0 : $0 + "+" }
-      ?? commonSense?.age.map { String(format: "MediaItem_CommonSenseAge".localized, $0) }
-  }
-
-  var scales: [AdvisoryScale] {
-    if let commonSense, !commonSense.topics.isEmpty {
-      return commonSense.topics.map {
-        AdvisoryScale(id: $0.label, label: $0.label, level: Int($0.rating.rounded()), outOf: 5, isPositive: $0.isPositive)
-      }
-    }
-    return (parentsGuide?.categories ?? []).compactMap { category in
-      guard let severity = category.severity else { return nil }
-      return AdvisoryScale(id: category.kind.rawValue, label: Self.label(category.kind),
-                           level: severity, outOf: ParentsGuide.maxSeverity)
-    }
-  }
-
-  var source: String? {
-    if let commonSense, !commonSense.topics.isEmpty { return "Common Sense" }
-    if !scales.isEmpty { return "IMDb" }
-    return nil
-  }
-
-  static func label(_ kind: ParentsGuide.Kind) -> String {
-    switch kind {
-    case .sex: "MediaItem_GuideSex".localized
-    case .violence: "MediaItem_GuideViolence".localized
-    case .language: "MediaItem_GuideLanguage".localized
-    case .substances: "MediaItem_GuideSubstances".localized
-    case .frightening: "MediaItem_GuideFrightening".localized
-    }
-  }
+  var age: String? { AdvisoryText.age(ageRating: ageRating, guide: parentsGuide, commonSense: commonSense) }
+  var scales: [AdvisoryScale] { AdvisoryText.scales(commonSense: commonSense, guide: parentsGuide) }
+  var source: String? { AdvisoryText.source(commonSense: commonSense, guide: parentsGuide) }
 
   var body: some View {
     BlockCard(width: BlockMetrics.textCardWidth, fillsHeight: true) {
@@ -3117,9 +3121,9 @@ private struct AgeAdvisoryCard: View {
               .font(.caption)
               .foregroundStyle(.secondary)
             ForEach(guide.categories.filter { $0.severity != nil }) { category in
-              AdvisoryScaleRow(scale: AdvisoryScale(id: category.kind.rawValue, label: Self.label(category.kind),
+              AdvisoryScaleRow(scale: AdvisoryScale(id: category.kind.rawValue, label: AdvisoryText.label(category.kind),
                                                     level: category.severity ?? 0, outOf: ParentsGuide.maxSeverity),
-                               caption: Self.severityName(category.severity))
+                               caption: AdvisoryText.severityName(category.severity))
             }
           }
           .font(InfoPopupMetrics.bodyFont)
@@ -3161,6 +3165,48 @@ private struct AgeAdvisoryCard: View {
     .accessibilityElement(children: .combine)
   }
 
+}
+
+/// The age card's words and scales, shared by the pointer card and the tvOS spec card.
+enum AdvisoryText {
+  /// kino.pub's (or TMDB's) rating first; then Russia's certificate as IMDb lists it;
+  /// then Common Sense's own age.
+  static func age(ageRating: String?, guide: ParentsGuide?, commonSense: CommonSenseMedia?) -> String? {
+    ageRating
+      ?? guide?.certificates["RU"].map { $0.hasSuffix("+") ? $0 : $0 + "+" }
+      ?? commonSense?.age.map { String(format: "MediaItem_CommonSenseAge".localized, $0) }
+  }
+
+  /// Common Sense's 0…5 when Plex has it, else IMDb's 0…3.
+  static func scales(commonSense: CommonSenseMedia?, guide: ParentsGuide?) -> [AdvisoryScale] {
+    if let commonSense, !commonSense.topics.isEmpty {
+      return commonSense.topics.map {
+        AdvisoryScale(id: $0.label, label: $0.label, level: Int($0.rating.rounded()), outOf: 5, isPositive: $0.isPositive)
+      }
+    }
+    return (guide?.categories ?? []).compactMap { category in
+      guard let severity = category.severity else { return nil }
+      return AdvisoryScale(id: category.kind.rawValue, label: label(category.kind),
+                           level: severity, outOf: ParentsGuide.maxSeverity)
+    }
+  }
+
+  static func source(commonSense: CommonSenseMedia?, guide: ParentsGuide?) -> String? {
+    if let commonSense, !commonSense.topics.isEmpty { return "Common Sense" }
+    if guide?.categories.contains(where: { $0.severity != nil }) == true { return "IMDb" }
+    return nil
+  }
+
+  static func label(_ kind: ParentsGuide.Kind) -> String {
+    switch kind {
+    case .sex: "MediaItem_GuideSex".localized
+    case .violence: "MediaItem_GuideViolence".localized
+    case .language: "MediaItem_GuideLanguage".localized
+    case .substances: "MediaItem_GuideSubstances".localized
+    case .frightening: "MediaItem_GuideFrightening".localized
+    }
+  }
+
   static func severityName(_ severity: Int?) -> String? {
     switch severity {
     case 0: "MediaItem_GuideNone".localized
@@ -3169,6 +3215,12 @@ private struct AgeAdvisoryCard: View {
     case 3: "MediaItem_GuideSevere".localized
     default: nil
     }
+  }
+
+  /// "●●○" for text-only surfaces (the tvOS spec card).
+  static func dots(_ scale: AdvisoryScale) -> String {
+    String(repeating: "●", count: max(0, min(scale.level, scale.outOf)))
+      + String(repeating: "○", count: max(0, scale.outOf - max(0, scale.level)))
   }
 }
 

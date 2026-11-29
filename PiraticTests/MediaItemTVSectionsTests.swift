@@ -618,15 +618,23 @@ final class MediaItemTVSectionsTests: XCTestCase {
     XCTAssertEqual(facts([MediaItemTVSections.factID(2)]).map(\.isHidden), [false, false, false, false])
   }
 
-  func testAnAwardIsAFactCardAndNeverAWarning() {
+  func testAwardsAreOneCardPerFestival() {
     let strip = MediaItemTVSections.make(input()).first { $0.id == "stills-facts" }!
-    let awards = strip.groups.first { $0.id == "awards" }!.items.compactMap { item -> TVPageInfoCard.Fact? in
-      if case .info(.fact(let fact)) = item { return fact }
+    let awards = strip.groups.first { $0.id == "awards" }!.items.compactMap { item -> TVPageInfoCard.Spec? in
+      if case .info(.spec(let spec)) = item { return spec }
       return nil
     }
-    XCTAssertEqual(awards.count, 2)
-    XCTAssertTrue(awards.allSatisfy { !$0.isHidden })
-    XCTAssertTrue(awards[1].text.hasPrefix("🏆"), "a won award is marked")
+    XCTAssertFalse(awards.isEmpty)
+    XCTAssertEqual(awards.flatMap(\.rows).count, 2, "every award is a line of its festival's card")
+    XCTAssertTrue(awards.allSatisfy(\.opensInPopup))
+  }
+
+  func testCollectionAwardsOnlyWhereKinopoiskHasNone() {
+    var input = MediaItemTVSections.Input(mediaItem: MediaItem.mock())
+    input.collectionAwards = KinopubAwardCollections.awards(collectionIDs: [10, 999, 91])
+    XCTAssertEqual(input.awards.map(\.name), ["Оскар", "Берлинский кинофестиваль"])
+    input.metadata.awards = [Award(name: "Ника")]
+    XCTAssertEqual(input.awards.map(\.name), ["Ника"])
   }
 
   // MARK: - Specifications

@@ -1100,7 +1100,7 @@ struct MediaItemView: View {
                              destination: castAndCrewDestination)
           .detailFocusSection()
       }
-      MediaItemAwardsSection(awards: itemModel.externalMetadata.awards)
+      MediaItemAwardsSection(awards: itemModel.awards)
         .detailFocusSection()
       // Where to go next comes before the reading matter: the shelves are the page's
       // recommendations, and stills and trivia are the tail you reach only if you are
