@@ -7,17 +7,28 @@
 
 import { handleAdmin } from "./admin.js";
 import { handleDouban } from "./douban.js";
+import { ensureSchema, scheduledRun } from "./kinopoisk.js";
 import { handleRatings } from "./ratings.js";
 import { handleSeasons } from "./seasons.js";
 import { handleSkipDBContribute } from "./skipdb.js";
 import { serveUpload } from "./uploads.js";
 import { handleImage, handleTitle, handleTitleV2 } from "./title.js";
+import { handleTitles } from "./titles.js";
 
 const TMDB_API = "https://api.themoviedb.org";
 const TMDB_IMAGE = "https://image.tmdb.org";
 const TMDB_FILES = "https://files.tmdb.org";
 
 export default {
+  // wrangler.toml [triggers]: Kinopoisk details into D1, a few titles a run.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(scheduledRun(env, event.scheduledTime).then((report) => {
+      console.log(JSON.stringify({ kinopoisk_run: report }));
+    }).catch((error) => {
+      console.log(JSON.stringify({ kinopoisk_run: "failed", message: error?.message || String(error) }));
+    }));
+  },
+
   async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders() });
@@ -55,6 +66,11 @@ export default {
       return handleTitle(url, env, ctx);
     }
 
+    // Our own title by any id (src/titles.js). Exact path: /v1/title/by/kinopub/… is below.
+    if (url.pathname === "/v1/title" || url.pathname === "/v1/title/") {
+      return handleTitles(url, env, ensureSchema);
+    }
+
     if (url.pathname.startsWith("/v1/ratings/")) {
       return handleRatings(url, env, ctx);
     }
@@ -87,7 +103,7 @@ export default {
 
     return json({
       error: "not_found",
-      hint: "/v2/title/by/kinopub/{id} · /v2/title?imdb=&kinopoisk=&runtime=&year=&name_ru=&name_original= · /v1/title/by/kinopub/{id} · /v1/title/by/kinopub/{id}/seasons/2-4 · /img/{logo|backdrop|cover|poster|thumbnail}/by/kinopub/{id}?w=&s=&e= · /v1/douban/by/imdb/{tt} · /v1/ratings/kinopoisk/{id} · /v1/ratings/anime?mal=&title=&title_ru=&year= · /3/… · /t/p/… · /p/exports/…",
+      hint: "/v2/title/by/kinopub/{id} · /v2/title?imdb=&kinopoisk=&runtime=&year=&name_ru=&name_original= · /v1/title/by/kinopub/{id} · /v1/title/by/kinopub/{id}/seasons/2-4 · /img/{logo|backdrop|cover|poster|thumbnail}/by/kinopub/{id}?w=&s=&e= · /v1/title?tmdb=movie/603,tv/1399&imdb=&kinopub=&any=mal:11 · /v1/douban/by/imdb/{tt} · /v1/ratings/kinopoisk/{id} · /v1/ratings/anime?mal=&title=&title_ru=&year= · /3/… · /t/p/… · /p/exports/…",
     }, 404);
   },
 };

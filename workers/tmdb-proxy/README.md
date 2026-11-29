@@ -38,6 +38,41 @@ npx wrangler secret put MAL_CLIENT_ID       # MyAnimeList API v2 Client ID: offi
 npx wrangler secret put MDBLIST_API_KEY     # mdblist.com key: spare for RT / Metacritic / Letterboxd (1000/day free)
 ```
 
+## Kinopoisk into D1 (`src/kinopoisk.js`)
+
+Replaces the Mac's daily `tools/kinopoisk-metadata/bulk_films.py`. Per title,
+kinopoiskapiunofficial.tech `/api/v2.2/films/{id}` (+ `/seasons` for a series) with the
+two keys above. The answer is kept untouched in `kp_raw`; from it the card's empty
+columns are filled (never overwritten), Kinopoisk's own scores refreshed, its poster /
+cover / logo links added to `c2_image` (`source = kinopoisk`, `lang = ru`), and Russian
+episode names fill gaps in `c2_episode`.
+
+- **Opening a title** with a Kinopoisk id that has never been fetched fetches it behind
+  the response. A card without a Kinopoisk id takes the one the app sent.
+- **Scheduled** (`[triggers]` every 15 min): 8 titles a run, at most 350 a UTC day,
+  newest kino.pub id first; then errors when their retry is due (6 h, 1 d, 3 d, 7 d).
+  Both keys refused → nobody asks Kinopoisk for an hour.
+- `kp_fetch` is the per-id state (done / miss / error), `worker_state` the run state.
+
+## Our own title (`src/titles.js`)
+
+kino.pub is one place to watch, not the spine (Sasha 2026-11-29: Plex-style, many providers).
+
+- **`title`** `(id, kind, seed)`: our id. `seed` is the key it was made from.
+- **`title_key`** `(source, value) → title_id`, every external id, kino.pub included
+  (`kinopub`, `imdb`, `tmdb` as `movie/603`, `kinopoisk`, `tvdb`, `tvmaze`, `mal`, `douban`, …).
+  A title can hold several values of one source (kino.pub versions of one film).
+- **`title_score`** `(title_id, source) → value, votes`.
+- **`title_conflict`**: a key that would join two titles. Nothing is merged on a clash; the
+  kino.pub key's title (else the oldest) keeps it. `method = manual` moves a key and is
+  never moved again.
+- Backfill: c2_card → titles, 400 cards an hour (cron, first quarter of each hour).
+  Kinopoisk fetches add their keys and scores to the title.
+- **`GET /v1/title?tmdb=movie/603,tv/1399&imdb=tt…&kinopub=56&any=mal:11`**, up to 100 ids by
+  any source: `{ results: [{ query, title_id, kind, title, year, ids, ratings, watch:
+  [{ provider: "kinopub", id }] }], missing }`. A card the backfill has not reached is
+  linked on the spot.
+
 Do not put `account_id` or tokens in `wrangler.toml`. The file already has `name`,
 `main`, `compatibility_date`, `workers_dev`, `CACHE_TTL_SECONDS`, and the `DOCUMENTS`
 KV binding.

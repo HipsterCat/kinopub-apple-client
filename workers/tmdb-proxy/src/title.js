@@ -38,6 +38,7 @@
 
 import { tmdbGenres } from "./genres.js";
 import { findKinopubId, handleCard, json as cardJson, publishCard } from "./card.js";
+import { collectIfMissing } from "./kinopoisk.js";
 import { withMusicArtwork } from "./sources.js";
 import { applySeasonLocale, ensureEpisodeStill, loadSeasons } from "./seasons.js";
 
@@ -166,6 +167,7 @@ export async function handleTitleV2(url, env, ctx) {
         ctx.waitUntil(refreshScore(env, pathId, existing.clone()).catch((error) => {
           console.log(JSON.stringify({ score: "failed", id: pathId, message: error?.message || String(error) }));
         }));
+        ctx.waitUntil(collectKinopoisk(env, pathId, existing.clone(), hints));
       }
       if (ctx && (hints.imdb || hints.kinopoisk)) {
         const stored = await readDocument(env, pathId);
@@ -217,6 +219,17 @@ async function refreshScore(env, id, response) {
   await env.CATALOG.prepare(
     "UPDATE c2_card SET tmdb = ?, tmdb_votes = ? WHERE kinopub_id = ? AND tmdb_id = ?",
   ).bind(details.vote_average, details.vote_count, Number(id), tmdbId).run();
+}
+
+/** Kinopoisk details into D1 behind the response, once per Kinopoisk id (src/kinopoisk.js). */
+async function collectKinopoisk(env, id, response, hints) {
+  try {
+    const card = await response.json();
+    const kinopoisk = card?.ids?.kinopoisk || hints.kinopoisk;
+    if (kinopoisk) await collectIfMissing(env, id, kinopoisk);
+  } catch (error) {
+    console.log(JSON.stringify({ kinopoisk: "failed", id, message: error?.message || String(error) }));
+  }
 }
 
 const HINT_V2 = "/v2/title/by/kinopub/{id} · /v2/title?imdb=&kinopoisk=&runtime=&year=&name_ru=&name_original=";

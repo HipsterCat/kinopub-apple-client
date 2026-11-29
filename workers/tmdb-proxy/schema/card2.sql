@@ -1,5 +1,10 @@
 -- Curated card. The local card-2.db is the source; this is what the worker reads.
 -- kv.db stays the full archive. Re-running upload_card2.py replaces these tables.
+-- WARNING: that drops every row the worker wrote here itself (cards built on the
+-- worker, image picks, Kinopoisk data from src/kinopoisk.js). Export D1 first
+-- (`npx wrangler d1 export kinopub-catalog --remote --output backup.sql`) and merge.
+-- title, title_key, title_score, title_conflict, kp_raw, kp_fetch and worker_state
+-- are created by the worker (src/titles.js, src/kinopoisk.js) and are not dropped here.
 
 DROP TABLE IF EXISTS c2_billing_role;
 DROP TABLE IF EXISTS c2_billing;

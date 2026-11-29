@@ -26,6 +26,10 @@ head_sampling_rate = 1
 
 # Optional override: vars.TMDB_API_BASE = "https://api.themoviedb.org"
 
+# Kinopoisk details into D1 (src/kinopoisk.js): 8 titles a run, until both keys are spent.
+[triggers]
+crons = ["*/15 * * * *"]
+
 [vars]
 # TMDB /3/ forwarder only (see src/index.js proxyAPI). /v1/title and /img
 # do not use this; freshness-based TTLs are planned in docs/research/worker.md.
