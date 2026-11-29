@@ -21,6 +21,9 @@
  *   POST /admin/keys { "fanart": "…", "tvdb": "…" }
  *        Saves source API keys in KV when the Worker has no secret for them; an
  *        empty string removes one. Answers which sources have a key, never the keys.
+ *   POST /admin/ru-fetch { "url": "https://tvoe.live/…" }
+ *        One GET through the Russian proxy (src/ruproxy.js, RU_HOSTS only), for looking at
+ *        sites that answer only Russian addresses: { status, headers, body } (text, ≤ 512 KB).
  *   POST /admin/kinopub/{id}/link
  *        { "imdb": "tt…", "kinopoisk": "123", "tmdb": "tv/123", "myshows": "123", "kind": "show" }
  *        Pins ids kino.pub never sent. A bare tmdb number needs kind show or movie.
@@ -43,6 +46,7 @@ import {
 } from "./title.js";
 import { SOURCE_ORDER, extraImageFiles, saveSourceKeys, urlKey } from "./sources.js";
 import { isUploadURL, storeUpload } from "./uploads.js";
+import { ruFetch } from "./ruproxy.js";
 
 const KINDS = new Set(["logo", "backdrop", "cover", "poster"]);
 
@@ -53,6 +57,7 @@ export async function handleAdmin(request, env) {
   const url = new URL(request.url);
   if (url.pathname === "/admin/stats") return json({ ok: true, ...(await imageStats(env)) });
   if (url.pathname === "/admin/keys") return keys(request, env);
+  if (url.pathname === "/admin/ru-fetch") return ruFetchRoute(request, env);
   const match = url.pathname.match(/^\/admin\/kinopub\/(\d+)\/(forget|refresh|pick|images|link|upload)$/);
   if (!match) return json({ error: "not_found" }, 404);
   const id = match[1];
@@ -66,6 +71,18 @@ export async function handleAdmin(request, env) {
   if (!KINDS.has(kind)) return json({ error: "bad_request", hint: "kind=logo|backdrop|cover|poster" }, 400);
   if (action === "forget") return forget(env, id, kind);
   return refresh(env, id, kind, url);
+}
+
+async function ruFetchRoute(request, env) {
+  const { url } = await request.json().catch(() => ({}));
+  try {
+    const response = await ruFetch(env, url);
+    const text = await response.text();
+    return json({ status: response.status, headers: Object.fromEntries(response.headers),
+                  body: text.slice(0, 512 * 1024), truncated: text.length > 512 * 1024 });
+  } catch (error) {
+    return json({ error: "ru_fetch", message: String(error?.message || error) }, 502);
+  }
 }
 
 function authorized(request, env) {

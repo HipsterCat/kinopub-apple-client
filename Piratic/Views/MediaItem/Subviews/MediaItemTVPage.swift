@@ -53,7 +53,8 @@ struct MediaItemTVPage: View {
           authorGroup: model.authorGroup,
           castGroup: model.castGroup,
           revealedFacts: revealedFacts,
-          skipPreview: model.skipPreview)
+          skipPreview: model.skipPreview,
+          watchOffers: model.watchOffers)
   }
 
   var body: some View {
@@ -148,9 +149,15 @@ struct MediaItemTVPage: View {
       // Select reads a card in full only where there is more to read; the others are for focus.
       if spec.opensInPopup { popup = .spec(id: spec.id) }
 
-    case .track:
-      // Nothing to open yet: a song's link out comes with a source for it.
-      break
+    case .track(let track):
+      // A service on «Где смотреть»: its own Apple TV app, where JustWatch has the link. There
+      // is no browser on Apple TV, so a service with only a web page opens nothing.
+      // A song's link out comes with a source for it.
+      guard track.id.hasPrefix(MediaItemTVSections.ID.watchPrefix) else { break }
+      let id = String(track.id.dropFirst(MediaItemTVSections.ID.watchPrefix.count))
+      if let link = model.watchOffers?.first(where: { $0.provider.id == id })?.tvos {
+        UIApplication.shared.open(link)
+      }
     }
   }
 
