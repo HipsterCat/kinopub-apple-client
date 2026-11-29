@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { handleWatch, justWatchNode, mergeOffers } from "./watch.js";
+import { handleWatch, justWatchNode, mergeOffers, serviceKey } from "./watch.js";
+import { d1 } from "./d1.testing.js";
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
@@ -97,4 +98,57 @@ test("route: TMDB and JustWatch cached in KV; a dead JustWatch still answers fro
 
 test("route: needs a TMDB or IMDb id", async () => {
   assert.equal((await handleWatch(new URL("https://w/v1/watch?title=x"), env(), null)).status, 400);
+});
+
+test("Russia: Kinopoisk's names join JustWatch's services; our Кинопоиск HD link wins; no discs", () => {
+  const regions = { RU: { flatrate: [
+    { provider_id: 115, provider_name: "Okko", logo_path: "/okko.png", display_priority: 1 },
+    { provider_id: 570, provider_name: "Premier", logo_path: "/p.png", display_priority: 2 },
+    { provider_id: 117, provider_name: "Kinopoisk", logo_path: "/kp.png", display_priority: 3 },
+  ], rent: [{ provider_id: 115, provider_name: "Okko", logo_path: "/okko.png", display_priority: 1 }] } };
+  const jw = { RU: [
+    { monetizationType: "RENT", standardWebURL: "https://okko.tv/movie/anora", retailPrice: "1,00₽", retailPriceValue: 1,
+      package: { packageId: 115, clearName: "Okko" } },
+    { monetizationType: "BUY", standardWebURL: "https://amazon/dvd", retailPrice: "$9", retailPriceValue: 9,
+      package: { packageId: 50, clearName: "Amazon DVD / Blu-ray" } },
+  ] };
+  const poiskkino = [
+    { name: "Okko", url: "https://okko.tv/movie/anora?utm=1" },
+    { name: "PREMIER", url: "https://premier.one/show/anora" },
+    { name: "Kinopoisk HD", url: "https://hd.kinopoisk.ru/?rt=x" },
+    { name: "START", url: "https://start.ru/watch/anora", logo: "https://ya/start" },
+  ];
+  const own = [{ id: "117", name: "Кинопоиск", kind: "flatrate", url: "https://hd.kinopoisk.ru/film/abc123" }];
+  const offers = mergeOffers({ country: "RU", regions, jw, poiskkino, own });
+  assert.deepEqual(offers.map((o) => o.provider.name).sort(), ["Kinopoisk", "Okko", "Premier", "START"]);
+  const okko = offers.find((o) => o.provider.id === "115");
+  assert.equal(okko.url, "https://okko.tv/movie/anora");
+  assert.equal(okko.price, null, "a subscription service shows no rental price");
+  assert.equal(offers.find((o) => o.provider.id === "117").url, "https://hd.kinopoisk.ru/film/abc123");
+  assert.equal(offers.find((o) => o.provider.id === "570").url, "https://premier.one/show/anora");
+  assert.equal(serviceKey("Иви"), serviceKey("ivi"));
+});
+
+test("all countries with near: services there come first within a kind", () => {
+  const regions = { AE: { flatrate: [{ provider_id: 629, provider_name: "OSN+", display_priority: 10 }] },
+    US: { flatrate: [{ provider_id: 8, provider_name: "Netflix", display_priority: 1 }] },
+    GB: { flatrate: [{ provider_id: 8, provider_name: "Netflix", display_priority: 1 }] } };
+  const offers = mergeOffers({ country: "ALL", regions, jw: {}, near: "AE" });
+  assert.deepEqual(offers.map((o) => o.provider.name), ["OSN+", "Netflix"]);
+});
+
+test("route: our catalog adds Кинопоиск HD and TVOE (with its page) for Russia", async () => {
+  const e = env();
+  e.CATALOG = d1();
+  e.CATALOG.sqlite.exec(`INSERT INTO c2_card (kinopub_id, kinopoisk_id, kinopoisk_hd_id, tvoe_id)
+    VALUES (9, '5405057', '46c5df1e2d51b8e7a3c0b7a95e7f0e3d', 'abc')`);
+  e.CATALOG.sqlite.exec("CREATE TABLE tvoe_page (id TEXT PRIMARY KEY, url TEXT)");
+  e.CATALOG.sqlite.exec("INSERT INTO tvoe_page VALUES ('abc', 'https://tvoe.live/p/anora')");
+  globalThis.fetch = async () => new Response("down", { status: 503 });
+  const body = await (await handleWatch(new URL("https://w/v1/watch?imdb=tt28607951&kinopub=9&country=RU"), e, null)).json();
+  assert.deepEqual(body.sources, ["catalog"]);
+  assert.deepEqual(body.offers.map((o) => [o.provider.name, o.kinds[0], o.url]), [
+    ["Кинопоиск", "flatrate", "https://hd.kinopoisk.ru/film/46c5df1e2d51b8e7a3c0b7a95e7f0e3d"],
+    ["TVOE", "free", "https://tvoe.live/p/anora"],
+  ]);
 });

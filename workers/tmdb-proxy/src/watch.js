@@ -10,8 +10,11 @@
  *         service, web and tvOS. The node is found by title and matched on the IMDb / TMDB
  *         id (30 days); offers per country (1 day). Asked for the chosen country, or for
  *         ALL for `near` plus US, GB, DE.
- *   poiskkino (Russia): Okko, Иви, Кинопоиск HD… when JustWatch has nothing there (it left
- *         Russia). Through /v1/poiskkino, kept 7 days there.
+ *   poiskkino (Russia): START, Wink, Иви, Okko… (Kinopoisk's own list). Through
+ *         /v1/poiskkino, kept 7 days there. A service JustWatch already lists is merged by name.
+ *   Our own catalog (D1 c2_card, by `kinopub` / `kp` / `imdb`): the Кинопоиск HD film id and
+ *         the TVOE id (Sasha, 2026-11-29: «у нас и самих есть где смотреть»). TVOE's page
+ *         needs its slug, read from `tvoe_page` when that table is there.
  *
  * `country=ALL` lists each service once with the countries it has the title in (a VPN
  * reaches any of them). Answer: `{ country, offers: [{ provider: {id, name, logo}, kinds,
@@ -25,7 +28,10 @@ const TMDB_LOGO = "https://image.tmdb.org/t/p/w154";
 const TTL = 60 * 60 * 24;
 const NODE_TTL = 60 * 60 * 24 * 30;
 const TIMEOUT_MS = 8000;
-const ALL_COUNTRIES = ["US", "GB", "DE"];
+const ALL_COUNTRIES = ["RU", "US", "GB", "DE"];
+// Discs and books JustWatch lists as "buy": not a way to watch tonight.
+const PHYSICAL = /dvd|blu-?ray|barnes|thalia|b(ue|ü)cher|\bjpc\b|hugendubel/i;
+const KINOPOISK_HD = "117"; // TMDB / JustWatch provider id of Kinopoisk HD.
 const KIND_ORDER = ["flatrate", "free", "ads", "rent", "buy"];
 const HINT = "/v1/watch?tmdb=movie/278&imdb=tt…&title=…&year=…&country=AE|ALL";
 
@@ -43,6 +49,7 @@ export async function handleWatch(url, env, ctx) {
   const title = (params.get("title") || "").trim().slice(0, 120);
   const year = Number(params.get("year")) || null;
   const kp = /^\d{1,9}$/.test(params.get("kp") || "") ? params.get("kp") : null;
+  const kinopub = /^\d{1,9}$/.test(params.get("kinopub") || "") ? params.get("kinopub") : null;
   const fresh = params.get("fresh") === "1";
   const store = { env, ctx, fresh };
 
@@ -75,17 +82,24 @@ export async function handleWatch(url, env, ctx) {
     }
   }
 
-  const offers = mergeOffers({ country, regions, jw, poiskkino, near });
+  let own = [];
+  if (country === "RU" || country === "ALL") {
+    own = await ownOffers(env, { kinopub, kp, imdb }).catch(() => []);
+    if (own.length) sources.push("catalog");
+  }
+
+  const offers = mergeOffers({ country, regions, jw, poiskkino, own, near });
   return json({ country, offers, sources }, 200);
 }
 
 // MARK: - Merge
 
 /** Exported for tests. */
-export function mergeOffers({ country, regions, jw, poiskkino, near }) {
+export function mergeOffers({ country, regions, jw, poiskkino, own, near }) {
   const byProvider = new Map();
   const entry = (id, name, logo) => {
     const key = String(id);
+    if (PHYSICAL.test(name || "")) return null;
     if (!byProvider.has(key)) {
       byProvider.set(key, { provider: { id: key, name, logo }, kinds: new Set(), countries: new Set(),
                             price: null, url: null, tvos: null, rank: 999, linkCountry: null });
@@ -101,6 +115,7 @@ export function mergeOffers({ country, regions, jw, poiskkino, near }) {
     for (const kind of KIND_ORDER) {
       for (const p of region[kind] || []) {
         const item = entry(p.provider_id, p.provider_name, p.logo_path ? `${TMDB_LOGO}${p.logo_path}` : null);
+        if (!item) continue;
         item.kinds.add(kind);
         item.countries.add(code);
         item.rank = Math.min(item.rank, p.display_priority ?? 999);
@@ -115,6 +130,7 @@ export function mergeOffers({ country, regions, jw, poiskkino, near }) {
       if (!kind || !offer.package) continue;
       const item = entry(offer.package.packageId, offer.package.clearName,
                          offer.package.icon ? `${JW_IMAGES}${offer.package.icon}` : null);
+      if (!item) continue;
       item.kinds.add(kind);
       item.countries.add(code);
       if (!item.linkCountry || item.linkCountry === code) {
@@ -129,26 +145,73 @@ export function mergeOffers({ country, regions, jw, poiskkino, near }) {
       }
     }
   }
-  for (const w of poiskkino || []) {
-    const item = entry(`kp:${w.name}`, w.name, w.logo || null);
-    item.kinds.add("flatrate");
+  // Russia's lists name services in their own way ("PREMIER", "Kinopoisk HD", "Иви"):
+  // one that JustWatch / TMDB already has joins it, keeping JustWatch's cleaner link.
+  const byName = new Map([...byProvider.values()].map((item) => [serviceKey(item.provider.name), item]));
+  const russian = (id, name, logo, kind, url, preferUrl) => {
+    const known = (id && byProvider.get(String(id))) || byName.get(serviceKey(name));
+    const item = known || entry(id || `kp:${name}`, name, logo);
+    if (!item) return;
+    if (!known) byName.set(serviceKey(name), item);
+    if (!item.provider.logo && logo) item.provider.logo = logo;
+    item.kinds.add(kind);
     item.countries.add("RU");
-    item.url = item.url || w.url;
-  }
+    if (url && (preferUrl || !item.url || item.linkCountry !== "RU")) {
+      item.url = url;
+      item.linkCountry = "RU";
+    }
+  };
+  for (const w of own || []) russian(w.id, w.name, w.logo || null, w.kind || "flatrate", w.url, true);
+  for (const w of poiskkino || []) russian(null, w.name, w.logo || null, "flatrate", w.url, false);
+  const nearFirst = country === "ALL" && near;
   return [...byProvider.values()]
     .filter((item) => item.kinds.size)
     .map((item) => ({
       provider: item.provider,
       kinds: KIND_ORDER.filter((kind) => item.kinds.has(kind)),
       countries: [...item.countries].sort(),
-      price: item.price,
+      // A price only where it is the way in: Okko's subscription beside a 1 ₽ rental is free.
+      price: ["flatrate", "free", "ads"].some((kind) => item.kinds.has(kind)) ? null : item.price,
+      near: nearFirst ? item.countries.has(near) : false,
       url: item.url,
       tvos: item.tvos,
       rank: item.rank,
     }))
     .sort((a, b) => KIND_ORDER.indexOf(a.kinds[0]) - KIND_ORDER.indexOf(b.kinds[0])
+      || Number(b.near) - Number(a.near)
       || b.countries.length - a.countries.length || a.rank - b.rank)
-    .map(({ rank, ...rest }) => rest);
+    .map(({ rank, near: _near, ...rest }) => rest);
+}
+
+const ALIASES = { "иви": "ivi", "кинопоиск": "kinopoisk", "кинопоискhd": "kinopoisk", "kinopoiskhd": "kinopoisk",
+                  "окко": "okko", "старт": "start", "премьер": "premier", "винк": "wink", "кион": "kion" };
+/** "PREMIER", "Premier" → "premier"; "Kinopoisk HD", "Кинопоиск" → "kinopoisk". Exported for tests. */
+export function serviceKey(name) {
+  const key = String(name || "").toLowerCase().replace(/ё/g, "е").replace(/[^a-zа-я0-9+]/g, "");
+  return ALIASES[key] || key;
+}
+
+/** Кинопоиск HD and TVOE from our own catalog. */
+async function ownOffers(env, { kinopub, kp, imdb }) {
+  const db = env.CATALOG;
+  if (!db || !(kinopub || kp || imdb)) return [];
+  const where = [["kinopub_id", kinopub], ["kinopoisk_id", kp], ["imdb_id", imdb]].filter(([, v]) => v);
+  const row = await db.prepare(
+    `SELECT kinopoisk_hd_id, tvoe_id FROM c2_card WHERE ${where.map(([c]) => `${c} = ?`).join(" OR ")} LIMIT 1`,
+  ).bind(...where.map(([, v]) => v)).first();
+  if (!row) return [];
+  const offers = [];
+  if (/^[0-9a-z]{6,40}$/i.test(row.kinopoisk_hd_id || "")) {
+    offers.push({ id: KINOPOISK_HD, name: "Кинопоиск", kind: "flatrate",
+                  url: `https://hd.kinopoisk.ru/film/${row.kinopoisk_hd_id}` });
+  }
+  if (row.tvoe_id) {
+    const page = await db.prepare("SELECT url FROM tvoe_page WHERE id = ?").bind(row.tvoe_id).first().catch(() => null);
+    if (/^https:\/\/tvoe\.live\//.test(page?.url || "")) {
+      offers.push({ id: "tvoe", name: "TVOE", kind: "free", url: page.url });
+    }
+  }
+  return offers;
 }
 
 function jwKind(type) {
