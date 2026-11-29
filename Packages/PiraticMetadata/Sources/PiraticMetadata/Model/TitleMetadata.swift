@@ -373,13 +373,33 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
   public let state: String?
   /// The score's page at the source.
   public let url: URL?
+  /// How the critics' reviews behind it were meant, where the site counts them: Rotten
+  /// Tomatoes' fresh and rotten, Metacritic's positive, mixed and negative.
+  public let tones: Tones?
 
-  public init(kind: Kind, value: Double, votes: Int? = nil, state: String? = nil, url: URL? = nil) {
+  /// Reviews counted by how they were meant.
+  public struct Tones: Sendable, Hashable {
+    public let positive: Int
+    public let mixed: Int
+    public let negative: Int
+
+    public init(positive: Int, mixed: Int = 0, negative: Int) {
+      self.positive = positive
+      self.mixed = mixed
+      self.negative = negative
+    }
+
+    public var total: Int { positive + mixed + negative }
+  }
+
+  public init(kind: Kind, value: Double, votes: Int? = nil, state: String? = nil, url: URL? = nil,
+              tones: Tones? = nil) {
     self.kind = kind
     self.value = value
     self.votes = votes
     self.state = state
     self.url = url
+    self.tones = tones
   }
 
   /// The same number on 0…10.

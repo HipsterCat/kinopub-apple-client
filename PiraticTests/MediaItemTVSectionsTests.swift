@@ -925,6 +925,21 @@ final class MediaItemTVSectionsTests: XCTestCase {
     XCTAssertEqual(Set(critics.rows.compactMap(\.share)), [1, 22.0 / 147], "bars by reviews, like the viewers'")
   }
 
+  /// The critics' card says how their reviews were meant: Rotten Tomatoes' fresh and rotten and
+  /// Metacritic's positive, mixed and negative, added up (Sasha, 2026-11-29).
+  func testCriticsCardCountsTheCriticsTones() throws {
+    var metadata = TitleMetadata()
+    metadata.externalRatings = [
+      ExternalRating(kind: .rottenTomatoes, value: 98, votes: 135,
+                     tones: .init(positive: 132, negative: 3)),
+      ExternalRating(kind: .metacritic, value: 95, votes: 30,
+                     tones: .init(positive: 29, mixed: 1, negative: 0)),
+    ]
+    let critics = try XCTUnwrap(RatingSources.summaries(for: input().mediaItem, metadata: metadata).critics)
+    XCTAssertEqual(critics.tones.map(\.mood), [.positive, .negative, .neutral])
+    XCTAssertEqual(critics.tones.map(\.count), ["161", "3", "1"])
+  }
+
   /// The summary does not depend on the combined rating's switch: the arc always has a score.
   func testSummaryScoreIsOutOfAHundredAndColouredByIt() throws {
     let summaries = RatingSources.summaries(for: fixture.makeItem(), metadata: fixture.metadata,

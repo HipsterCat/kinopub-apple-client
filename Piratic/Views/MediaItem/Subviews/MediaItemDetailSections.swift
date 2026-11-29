@@ -458,7 +458,7 @@ extension RatingSources {
     let tally = ReviewTally(metadata: metadata)
 
     let viewers = viewersSummary(audience, tally: tally, rowLimit: rowLimit)
-    let critic = criticsSummary(critics, rowLimit: rowLimit)
+    let critic = criticsSummary(critics, tones: criticTones(metadata), rowLimit: rowLimit)
     // No viewers card → those votes are not a section count (KinoPub lives on its own tile).
     let votes = viewers == nil ? 0 : audience.reduce(0) { $0 + ($1.votes ?? 0) }
     let criticReviews = critics.reduce(0) { $0 + ($1.votes ?? 0) }
@@ -502,7 +502,19 @@ extension RatingSources {
 
   /// The critics' card: Rotten Tomatoes' and Metacritic's critics alone, with how many
   /// reviews stand behind them (Sasha, 2026-11-29).
-  private static func criticsSummary(_ critics: [Score], rowLimit: Int?) -> ScoreSummary? {
+  /// Rotten Tomatoes' fresh and rotten and Metacritic's positive, mixed and negative reviews,
+  /// added up: how the critics' reviews were meant (Sasha, 2026-11-29).
+  static func criticTones(_ metadata: TitleMetadata) -> [ScoreSummary.Tone] {
+    let counted = metadata.externalRatings
+      .filter { $0.kind == .rottenTomatoes || $0.kind == .metacritic }
+      .compactMap(\.tones)
+    return ReviewTally.tones(positive: counted.reduce(0) { $0 + $1.positive },
+                             neutral: counted.reduce(0) { $0 + $1.mixed },
+                             negative: counted.reduce(0) { $0 + $1.negative })
+  }
+
+  private static func criticsSummary(_ critics: [Score], tones: [ScoreSummary.Tone],
+                                     rowLimit: Int?) -> ScoreSummary? {
     guard !critics.isEmpty else { return nil }
     let parts = critics.compactMap { $0.value.map { $0 * 10 } }
     let score = parts.isEmpty ? nil : Int((parts.reduce(0, +) / Double(parts.count)).rounded())
@@ -513,7 +525,8 @@ extension RatingSources {
                         title: "MediaItem_SummaryCritics".localized,
                         subtitle: reviews > 0 ? reviewsLine(reviews) : nil,
                         score: score,
-                        rows: rows(critics, peak: peak, rowLimit: rowLimit))
+                        rows: rows(critics, peak: peak, rowLimit: rowLimit),
+                        tones: tones)
   }
 
   private static func reviewsLine(_ count: Int) -> String {
@@ -603,6 +616,11 @@ struct ReviewTally {
   }
 
   var tones: [ScoreSummary.Tone] {
+    Self.tones(positive: positive, neutral: neutral, negative: negative)
+  }
+
+  /// The three tones that were counted, largest first, each against the largest.
+  static func tones(positive: Int, neutral: Int, negative: Int) -> [ScoreSummary.Tone] {
     let counted = positive + neutral + negative
     guard counted > 0 else { return [] }
     let peak = max(positive, neutral, negative)
