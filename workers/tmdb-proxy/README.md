@@ -36,6 +36,7 @@ npx wrangler secret put KINOPOISK_API_KEY             # kinopoiskapiunofficial.t
 npx wrangler secret put KINOPOISK_UNOFFICIAL_API_KEY  # optional second key, used when the first is spent (500/day each)
 npx wrangler secret put MAL_CLIENT_ID       # MyAnimeList API v2 Client ID: official numbers before Jikan
 npx wrangler secret put MDBLIST_API_KEY     # mdblist.com key: spare for RT / Metacritic / Letterboxd (1000/day free)
+npx wrangler secret put POISKKINO_API_KEY   # poiskkino.dev token (@poiskkinodev_bot): where to watch, KP critics, ids (200/day free)
 ```
 
 ## Kinopoisk into D1 (`src/kinopoisk.js`)

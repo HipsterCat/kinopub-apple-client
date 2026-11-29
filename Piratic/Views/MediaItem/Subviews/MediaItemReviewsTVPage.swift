@@ -27,8 +27,8 @@ struct MediaItemReviewsTVPage: View {
   }
 
   /// The viewers' sources, the critics' sources and the reviews, the side the card that led
-  /// here names first (Sasha, 2026-11-09): the viewers' card opens on their scores, the
-  /// critics' card on the critics' and the reviews.
+  /// here names first (Sasha, 2026-11-09): the viewers' card opens on their scores and the
+  /// reviews, the critics' card on the critics'.
   private var tabbedSections: [TVPageSection] {
     let input = MediaItemTVSections.Input(mediaItem: payload.item, metadata: payload.metadata,
                                           likeCount: payload.likeCount, dislikeCount: payload.dislikeCount)
@@ -47,8 +47,9 @@ struct MediaItemReviewsTVPage: View {
     let viewers = strip("viewers", summaries.viewers, critics: false)
     let critics = strip("critics", summaries.critics, critics: true)
     switch payload.tab {
-    case .viewers: return viewers + critics + sections
-    case .critics: return critics + sections + viewers
+    // Reviews are the viewers' (Sasha, 2026-11-29): they follow the viewers' scores.
+    case .viewers: return viewers + sections + critics
+    case .critics: return critics + viewers + sections
     case .all: return viewers + critics + sections
     }
   }

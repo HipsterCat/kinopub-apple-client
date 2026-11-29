@@ -426,13 +426,12 @@ extension RatingSources {
     let critics = all.filter { isCritic($0.logo) && $0.value != nil }
     let tally = ReviewTally(metadata: metadata)
 
-    let viewers = viewersSummary(audience, rowLimit: rowLimit)
-    let critic = criticsSummary(critics, tally: tally, rowLimit: rowLimit)
+    let viewers = viewersSummary(audience, tally: tally, rowLimit: rowLimit)
+    let critic = criticsSummary(critics, rowLimit: rowLimit)
     // No viewers card → those votes are not a section count (KinoPub lives on its own tile).
     let votes = viewers == nil ? 0 : audience.reduce(0) { $0 + ($1.votes ?? 0) }
-    // The critics' count is the card's: our reviews plus Rotten Tomatoes' and Metacritic's critics.
-    let reviews = critic == nil ? 0 : tally.total + critics.reduce(0) { $0 + ($1.votes ?? 0) }
-    return Summaries(viewers: viewers, critics: critic, total: votes + reviews)
+    let criticReviews = critics.reduce(0) { $0 + ($1.votes ?? 0) }
+    return Summaries(viewers: viewers, critics: critic, total: votes + tally.total + criticReviews)
   }
 
   /// How heavily a source counts towards its card's score: the order of magnitude of its
@@ -450,41 +449,41 @@ extension RatingSources {
     return rated.reduce(0) { $0 + ($1.value ?? 0) * weight($1) } / total
   }
 
-  private static func viewersSummary(_ audience: [Score], rowLimit: Int?) -> ScoreSummary? {
-    guard !audience.isEmpty else { return nil }
+  /// The viewers' card: their scores, and the reviews and comments viewers wrote on
+  /// Kinopoisk and Trakt with their tones (Sasha, 2026-11-29: those are users, not critics).
+  private static func viewersSummary(_ audience: [Score], tally: ReviewTally, rowLimit: Int?) -> ScoreSummary? {
     // KinoPub alone is not a viewers' card — its thumbs already have a tile. Any other
-    // audience source keeps the card (Sasha, 2026-11-15).
-    if audience.allSatisfy({ $0.logo == .kinopub }) { return nil }
+    // audience source, or reviews, keeps the card (Sasha, 2026-11-15).
+    if audience.allSatisfy({ $0.logo == .kinopub }) && tally.total == 0 { return nil }
     // kino.pub's thumbs are listed, not averaged: a thumb is not a score (`scores(for:)`).
     let mean = weightedMean(audience.filter { $0.logo != .kinopub })
     let votes = audience.reduce(0) { $0 + ($1.votes ?? 0) }
     let peak = audience.compactMap(\.votes).max() ?? 0
+    let lines = [votes > 0 ? votesLine(votes) : nil, tally.total > 0 ? reviewsLine(tally.total) : nil].compactMap { $0 }
     return ScoreSummary(kind: .viewers,
                         title: "MediaItem_SummaryViewers".localized,
-                        subtitle: votes > 0 ? votesLine(votes) : nil,
+                        subtitle: lines.isEmpty ? nil : lines.joined(separator: " · "),
                         score: mean.map { Int(($0 * 10).rounded()) },
-                        rows: rows(audience, peak: peak, rowLimit: rowLimit))
+                        rows: rows(audience, peak: peak, rowLimit: rowLimit),
+                        tones: tally.tones)
   }
 
-  private static func criticsSummary(_ critics: [Score], tally: ReviewTally, rowLimit: Int?) -> ScoreSummary? {
-    guard !critics.isEmpty || tally.total > 0 else { return nil }
-    // Each critics' score counts once, and so do the reviews, by how they were meant: until
-    // Rotten Tomatoes and Metacritic come with their counts, the reviews and comments we hold
-    // (Kinopoisk, Trakt) are the rest of the critics' voice (Sasha, 2026-11-09).
-    var parts = critics.compactMap { $0.value.map { $0 * 10 } }
-    if let share = tally.favourableShare { parts.append(share * 100) }
+  /// The critics' card: Rotten Tomatoes' and Metacritic's critics alone, with how many
+  /// reviews stand behind them (Sasha, 2026-11-29).
+  private static func criticsSummary(_ critics: [Score], rowLimit: Int?) -> ScoreSummary? {
+    guard !critics.isEmpty else { return nil }
+    let parts = critics.compactMap { $0.value.map { $0 * 10 } }
     let score = parts.isEmpty ? nil : Int((parts.reduce(0, +) / Double(parts.count)).rounded())
-    // The count covers every voice the score averages: the reviews we hold plus the
-    // critics behind Rotten Tomatoes and Metacritic, now that their pages give them.
-    let reviews = tally.total + critics.reduce(0) { $0 + ($1.votes ?? 0) }
+    let reviews = critics.reduce(0) { $0 + ($1.votes ?? 0) }
     return ScoreSummary(kind: .critics,
                         title: "MediaItem_SummaryCritics".localized,
-                        subtitle: reviews > 0
-                          ? "\(reviews.formatted(.number.grouping(.automatic))) \(localizedReviewsUnit(reviews))"
-                          : nil,
+                        subtitle: reviews > 0 ? reviewsLine(reviews) : nil,
                         score: score,
-                        rows: rows(critics, peak: 0, rowLimit: rowLimit),
-                        tones: tally.tones)
+                        rows: rows(critics, peak: 0, rowLimit: rowLimit))
+  }
+
+  private static func reviewsLine(_ count: Int) -> String {
+    "\(count.formatted(.number.grouping(.automatic))) \(localizedReviewsUnit(count))"
   }
 
   private static func votesLine(_ votes: Int) -> String {
@@ -535,7 +534,7 @@ extension RatingSources {
 }
 
 /// How many reviews there are and how they were meant: the source's summary when it sent one,
-/// otherwise what the reviews we hold say. One reading for the critics' card, the page and the
+/// otherwise what the reviews we hold say. One reading for the viewers' card, the page and the
 /// tvOS row.
 struct ReviewTally {
   let total: Int

@@ -9,6 +9,7 @@ import { handleAdmin } from "./admin.js";
 import { handleDouban } from "./douban.js";
 import { ensureSchema, scheduledRun } from "./kinopoisk.js";
 import { handleRatings } from "./ratings.js";
+import { handlePoiskkino } from "./poiskkino.js";
 import { handleSeasons } from "./seasons.js";
 import { handleSkipDBContribute } from "./skipdb.js";
 import { serveUpload } from "./uploads.js";
@@ -74,6 +75,10 @@ export default {
 
     if (url.pathname.startsWith("/v1/ratings/")) {
       return handleRatings(url, env, ctx);
+    }
+
+    if (url.pathname.startsWith("/v1/poiskkino/")) {
+      return handlePoiskkino(url, env, ctx);
     }
 
     if (url.pathname.startsWith("/v1/tvmaze/")) {

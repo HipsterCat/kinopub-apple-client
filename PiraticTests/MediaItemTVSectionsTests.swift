@@ -888,8 +888,9 @@ final class MediaItemTVSectionsTests: XCTestCase {
 
   // MARK: - Viewers and critics
 
-  /// Ratings and Reviews leads with the viewers' and the critics' cards, kino.pub's own score
-  /// (the vote) after them, then the reviews themselves, one row (Sasha, 2026-11-09).
+  /// Ratings and Reviews leads with the viewers' card, which holds the reviews' tones (they
+  /// are viewers' words, Sasha 2026-11-29), then the critics' card when Rotten Tomatoes or
+  /// Metacritic answered, kino.pub's own score (the vote), then the reviews themselves.
   func testRatingsAndReviewsLeadWithViewersAndCritics() throws {
     let sections = MediaItemTVSections.make(input { $0.ratingsSummaryCards = true })
     let ratings = try XCTUnwrap(sections.first { $0.id == "ratings" })
@@ -900,13 +901,26 @@ final class MediaItemTVSectionsTests: XCTestCase {
     XCTAssertEqual(viewers.kind, .viewers)
     XCTAssertLessThanOrEqual(viewers.rows.count, ScoreSummary.rowLimit)
     XCTAssertNotNil(viewers.score)
-    guard case .info(.scoreSummary(let critics)) = items[1] else { return XCTFail("critics second") }
-    XCTAssertEqual(critics.kind, .critics)
-    XCTAssertEqual(critics.tones.map(\.mood), [.positive, .neutral, .negative], "11 reviews: 7, 3, 1")
-    guard case .info(.rating(let vote)) = items[2] else { return XCTFail("kino.pub's score third") }
+    XCTAssertEqual(viewers.tones.map(\.mood), [.positive, .neutral, .negative], "11 reviews: 7, 3, 1")
+    // No Rotten Tomatoes or Metacritic on this title: no critics' card.
+    guard case .info(.rating(let vote)) = items[1] else { return XCTFail("kino.pub's score second") }
     XCTAssertEqual(vote.id, MediaItemTVSections.ID.kinoPubScore)
-    XCTAssertTrue(items.dropFirst(3).allSatisfy { if case .info(.review) = $0 { return true } else { return false } })
+    XCTAssertTrue(items.dropFirst(2).allSatisfy { if case .info(.review) = $0 { return true } else { return false } })
     XCTAssertNotNil(ratings.count, "every vote and review beside the title")
+  }
+
+  /// The critics' card is Rotten Tomatoes' and Metacritic's critics alone, counted by theirs.
+  func testCriticsCardIsTheCriticsAlone() throws {
+    var metadata = TitleMetadata()
+    metadata.externalRatings = [
+      ExternalRating(kind: .rottenTomatoes, value: 89, votes: 147),
+      ExternalRating(kind: .metacritic, value: 82, votes: 22),
+    ]
+    let summaries = RatingSources.summaries(for: input().mediaItem, metadata: metadata)
+    let critics = try XCTUnwrap(summaries.critics)
+    XCTAssertEqual(critics.score, 86)
+    XCTAssertTrue(critics.tones.isEmpty)
+    XCTAssertEqual(critics.subtitle, "169 \(localizedReviewsUnit(169))")
   }
 
   /// The summary does not depend on the combined rating's switch: the arc always has a score.
