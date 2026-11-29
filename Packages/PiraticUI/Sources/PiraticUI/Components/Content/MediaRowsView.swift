@@ -60,6 +60,9 @@ public struct MediaRowsView: View {
   /// accessibility name and action.
   private let heroProfile: (label: String, action: () -> Void)?
   private let heroIndex: Binding<Int>
+  /// The hero's picture went under the bar (`true`) or out from under it — for a page
+  /// title owned outside this view (the Mac's Home names itself only past the hero).
+  private let onHeroUnderBarChange: ((Bool) -> Void)?
   private let navigationLinkProvider: (MediaCard) -> any Hashable
   /// When a card's `primaryAction` is `.play`, Select/click runs this instead of navigating.
   private let onPlay: ((MediaCard) -> Void)?
@@ -125,6 +128,7 @@ public struct MediaRowsView: View {
               heroIsActive: Bool = true,
               heroProfile: (label: String, action: () -> Void)? = nil,
               heroIndex: Binding<Int> = .constant(0),
+              onHeroUnderBarChange: ((Bool) -> Void)? = nil,
               navigationLinkProvider: @escaping (MediaCard) -> any Hashable,
               onPlay: ((MediaCard) -> Void)? = nil,
               onRowAppear: ((MediaRow) -> Void)? = nil,
@@ -142,6 +146,7 @@ public struct MediaRowsView: View {
     self.heroIsActive = heroIsActive
     self.heroProfile = heroProfile
     self.heroIndex = heroIndex
+    self.onHeroUnderBarChange = onHeroUnderBarChange
     self.navigationLinkProvider = navigationLinkProvider
     self.onPlay = onPlay
     self.onRowAppear = onRowAppear
@@ -287,6 +292,7 @@ public struct MediaRowsView: View {
         proxy.frame(in: .global).maxY > barTop + 1
       } action: { under in
         heroUnderBar = under
+        onHeroUnderBarChange?(under)
       }
     } else if !bannerCards.isEmpty {
       bannerSection
@@ -506,10 +512,13 @@ private struct HeroUnderChrome: ViewModifier {
       .toolbarColorScheme(showsArtworkUnderBar ? .dark : (isActive ? colorScheme : nil),
                           for: .navigationBar)
 #else
+    // No scheme of our own over the picture: the toolbar's glass picks light or dark
+    // glyphs from what is under it, as Finder's and Yattee's do. A forced dark scheme
+    // drew the Settings gear white on light glass — over a light picture, and under a
+    // filled toolbar — where it could not be seen (Sasha, 2026-11-29).
     content
       .scrollEdgeEffectHidden(showsArtworkUnderBar, for: .top)
       .toolbarBackgroundVisibility(showsArtworkUnderBar ? .hidden : .automatic, for: .windowToolbar)
-      .toolbarColorScheme(showsArtworkUnderBar ? .dark : nil, for: .windowToolbar)
 #endif
   }
 }

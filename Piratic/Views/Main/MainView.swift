@@ -23,6 +23,8 @@ struct MainView: View {
   @AppStorage(FeatureFlag.homeBanner.defaultsKey) private var homeBannerEnabled = true
   /// The hero's title on screen, kept here so back from a pushed page it is the same one.
   @State private var heroIndex = 0
+  /// Whether the hero's picture is under the bar, for the Mac's toolbar title.
+  @State private var heroPhase = HomeHeroPhase()
   /// Pushed, not a tab's root: iPhone's More list pushes Movies and the rest.
   @Environment(\.isPresented) private var isPushed
   /// The Settings sheet the hero's gear opens on iPhone, as Library's gear does.
@@ -68,7 +70,7 @@ struct MainView: View {
       // Liquid Glass with the scroll-edge effect.
       rowsView
         .environment(\.scrollMemory, catalog.scrollMemory)
-        .modifier(PageTitle(title: title, isBlank: titleIsBlank))
+        .modifier(PageTitle(title: title, isBlank: titleIsBlank, heroPhase: heroPhase))
 #if os(iOS)
         .modifier(HeroNavigationChrome(isActive: showsHeroChrome,
                                        isPushedOverHero: rowsHero != nil && isPushed))
@@ -510,6 +512,11 @@ struct MainView: View {
         })
         : nil,
       heroIndex: $heroIndex,
+      // Written into `heroPhase`, read by `PageTitle` alone: the page does not re-run when
+      // the picture crosses the toolbar.
+      onHeroUnderBarChange: { [heroPhase] under in
+        if heroPhase.isUnderBar != under { heroPhase.isUnderBar = under }
+      },
       navigationLinkProvider: { card in
         if card.opensCollection {
           Route.collection(CollectionMediaCard.routeCollection(from: card))
@@ -710,12 +717,20 @@ private struct HeroNavigationChrome: ViewModifier {
 }
 #endif
 
+/// Whether the Home hero's picture is under the bar. Its own object, so the one modifier
+/// that reads it (`PageTitle`) re-runs when it flips, not the page.
+@Observable
+final class HomeHeroPhase {
+  var isUnderBar = true
+}
+
 /// The page's title, or none over the iOS hero (Sasha, 2026-10-30). None is a verbatim
 /// empty string: as a localized key, "" is translated to "." in the catalogue (the dot
 /// on the bar) and " " drew its quote marks.
 private struct PageTitle: ViewModifier {
   let title: LocalizedStringKey
   let isBlank: Bool
+  let heroPhase: HomeHeroPhase
 
   func body(content: Content) -> some View {
 #if os(tvOS)
@@ -724,7 +739,10 @@ private struct PageTitle: ViewModifier {
     // One modifier either way, so the page keeps its identity when the hero arrives.
 #if os(macOS)
     // The TV app's large page title; none over the hero.
-    content.macPageTitle(Text(title), isBlank: isBlank)
+    // No toolbar title or backing while the hero's picture is under the toolbar, as the
+    // Apple TV app's Home; «Главная» comes in once it has scrolled away (Sasha, 2026-11-29).
+    content.macPageTitle(Text(title), isBlank: isBlank, overPicture: isBlank && heroPhase.isUnderBar,
+                         hardEdge: isBlank)
 #else
     content.navigationTitle(isBlank ? Text(verbatim: "") : Text(title))
 #endif
