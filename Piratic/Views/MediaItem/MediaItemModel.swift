@@ -988,9 +988,14 @@ class MediaItemModel: ObservableObject {
     var times = metadataPathMilliseconds
     times[usesTitleCard] = MetadataTiming.milliseconds(since: started)
     metadataPathMilliseconds = times
-    Logger.metadata.info(
-      "metadata result path=\(self.usesTitleCard ? "v2" : "tmdb") kinopub=\(self.mediaItemId) ms=\(times[self.usesTitleCard] ?? -1) tmdbId=\(meta.tmdbId.map(String.init) ?? "nil") cast=\(meta.cast.count) photos=\(meta.cast.filter { $0.photo != nil }.count) logo=\(meta.titleLogoURL?.absoluteString ?? "nil") next=\(meta.nextEpisode.map { "S\($0.seasonNumber)E\($0.episodeNumber)" } ?? "nil") status=\(meta.status ?? "nil")"
-    )
+    let resultLine = "metadata result path=\(self.usesTitleCard ? "v2" : "tmdb") kinopub=\(self.mediaItemId) ms=\(times[self.usesTitleCard] ?? -1) tmdbId=\(meta.tmdbId.map(String.init) ?? "nil") cast=\(meta.cast.count) photos=\(meta.cast.filter { $0.photo != nil }.count) logo=\(meta.titleLogoURL?.absoluteString ?? "nil") next=\(meta.nextEpisode.map { "S\($0.seasonNumber)E\($0.episodeNumber)" } ?? "nil") status=\(meta.status ?? "nil")"
+    if (times[usesTitleCard] ?? 0) >= MetadataService.slowLoadMilliseconds {
+      // An error, so a slow page stands out in Xcode's console; «metadata SLOW» or
+      // «metadata timing» above says which source held it.
+      Logger.metadata.error("\(resultLine, privacy: .public) SLOW")
+    } else {
+      Logger.metadata.info("\(resultLine, privacy: .public)")
+    }
     // Visible / continue-target season only — not every TMDB season on first open
     // (eager 168KB did not help lag; Sasha, 2026-11-14). Prefer what Play opens.
     let prefer = mediaItem.primaryEpisode?.season.number

@@ -372,6 +372,7 @@ public actor MetadataService {
 
     // Parts are merged in the configured source order, never in arrival order: the
     // overlay gap-fills, so "whoever answered first" would otherwise decide its fields.
+    let started = ContinuousClock.now
     var parts: [Int: TitleMetadata] = [:]
     var sourceMilliseconds: [Int: Int] = [:]
     await withTaskGroup(of: (Int, TitleMetadata?, Int).self) { group in
@@ -406,13 +407,23 @@ public actor MetadataService {
     let bySource = sourceMilliseconds.keys.sorted()
       .map { "\(configured[$0].id.rawValue)=\(sourceMilliseconds[$0] ?? -1)" }
       .joined(separator: " ")
-    Logger.metadata.info("metadata timing \(bySource) merge=\(MetadataTiming.milliseconds(since: mergeStarted))")
+    let merge = MetadataTiming.milliseconds(since: mergeStarted)
+    let total = MetadataTiming.milliseconds(since: started)
+    if total >= Self.slowLoadMilliseconds {
+      // An error, so a slow page stands out in Xcode's console (Sasha, 2026-11-29).
+      Logger.metadata.error("metadata SLOW total=\(total) ms: \(bySource) merge=\(merge)")
+    } else {
+      Logger.metadata.info("metadata timing total=\(total) \(bySource) merge=\(merge)")
+    }
     return result
   }
 
   /// How long one source may take before the page goes on without it. One source with
   /// no answer held the whole page (Elsbeth, 2026-11-29: no dates, no Info text after 90 s).
   static let sourceDeadline: Double = 15
+
+  /// A title page's metadata taking this long is logged as an error, with each source's time.
+  public static let slowLoadMilliseconds = 5000
 
   /// One source's part of `metadata(for:)`; nil when it failed.
   private static func contribution(of source: any MetadataSource,
