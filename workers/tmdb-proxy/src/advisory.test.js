@@ -93,7 +93,7 @@ test("parents guide route: GraphQL first", async () => {
   };
   const e = env();
   const response = await handleParentsGuide(new URL("https://w/v1/parents/by/imdb/tt15398776"), e, null);
-  assert.equal(asked.url, "https://caching.graphql.imdb.com/");
+  assert.equal(asked.url, "https://api.graphql.imdb.com/");
   assert.equal(asked.body.variables.id, "tt15398776");
   assert.deepEqual((await response.json()).certificates, { RU: "18+", US: "R" });
 });

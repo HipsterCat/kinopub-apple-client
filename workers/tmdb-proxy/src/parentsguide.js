@@ -50,7 +50,7 @@ export async function handleParentsGuide(url, env, ctx) {
   let body = null;
   let graphQLError = null;
   try {
-    const title = await graphQLTitle(imdb);
+    const title = await graphQLTitle(imdb, env);
     if (title) body = fromTitle(imdb, title);
     else graphQLError = "no title";
   } catch (error) {
@@ -81,7 +81,10 @@ export async function handleParentsGuide(url, env, ctx) {
   return json(body, 200);
 }
 
-const GRAPHQL = "https://caching.graphql.imdb.com/";
+import { hasRuProxy, ruFetch } from "./ruproxy.js";
+
+// Both hosts serve the same schema; Cloudflare's shared addresses often get 429 from one.
+const GRAPHQL = ["https://api.graphql.imdb.com/", "https://caching.graphql.imdb.com/"];
 const QUERY = `query ParentsGuide($id: ID!) {
   title(id: $id) {
     certificate { rating ratingReason ratingsBody { id } }
@@ -90,9 +93,12 @@ const QUERY = `query ParentsGuide($id: ID!) {
   }
 }`;
 
-/** The title through IMDb's GraphQL; null when IMDb does not know it. */
-export async function graphQLTitle(imdb) {
-  const response = await fetch(GRAPHQL, {
+/**
+ * The title through IMDb's GraphQL; null when IMDb does not know it. Each host directly, then
+ * (when RU_PROXY is set) through the proxy, whose address IMDb does not throttle.
+ */
+export async function graphQLTitle(imdb, env = {}, { fetcher = fetch, proxied = ruFetch } = {}) {
+  const init = {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -103,12 +109,22 @@ export async function graphQLTitle(imdb) {
       "x-imdb-user-language": "en-US",
     },
     body: JSON.stringify({ query: QUERY, variables: { id: imdb } }),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  if (!response.ok) throw new Error(`HTTP ${response.status}: ${(await response.text()).slice(0, 200)}`);
-  const data = await response.json();
-  if (!data?.data && data?.errors?.length) throw new Error(data.errors[0]?.message || "graphql error");
-  return data?.data?.title ?? null;
+  };
+  const errors = [];
+  const attempts = GRAPHQL.map((url) => () => fetcher(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) }));
+  if (hasRuProxy(env)) attempts.push(() => proxied(env, GRAPHQL[0], init));
+  for (const attempt of attempts) {
+    try {
+      const response = await attempt();
+      if (!response.ok) throw new Error(`HTTP ${response.status}: ${(await response.text()).slice(0, 120)}`);
+      const data = await response.json();
+      if (!data?.data && data?.errors?.length) throw new Error(data.errors[0]?.message || "graphql error");
+      return data?.data?.title ?? null;
+    } catch (error) {
+      errors.push(String(error?.message || error));
+    }
+  }
+  throw new Error(errors.join(" | "));
 }
 
 /** The page's HTML → our answer; null when the page carries no data at all. */
