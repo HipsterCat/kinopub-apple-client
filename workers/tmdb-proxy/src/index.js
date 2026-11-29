@@ -25,6 +25,7 @@ import { handleImage, handleTitle, handleTitleV2 } from "./title.js";
 import { handleTVmaze } from "./tvmaze.js";
 import { handleMust } from "./must.js";
 import { handleIvi } from "./ivi.js";
+import { handleOkkoProbe } from "./okko.js";
 import { handleSoap4me, refreshCatalogIfStale } from "./soap4me.js";
 import { handleSoap4mePlay } from "./soap4me.js";
 import { handleAwards } from "./awards.js";
@@ -170,6 +171,10 @@ export default {
     }
 
     // Иви (src/ivi.js): its viewers' score and paid types, found by kp id.
+    if (url.pathname === "/v1/okko/probe") {
+      return handleOkkoProbe(url, env);
+    }
+
     if (url.pathname === "/v1/ivi") {
       return handleIvi(url, env, ctx);
     }
