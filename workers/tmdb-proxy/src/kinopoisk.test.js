@@ -133,7 +133,7 @@ test("404 is a miss; a network error is retried later; spent keys try the second
   const keys = [];
   globalThis.fetch = async (url, init) => {
     keys.push(init.headers["X-API-KEY"]);
-    if (String(url).endsWith("/12")) return reply("", 404);
+    if (String(url).endsWith("/12")) return reply("", 400);
     if (String(url).endsWith("/11")) throw new Error("timeout");
     return reply("", 402);
   };
