@@ -90,3 +90,12 @@ Raw JSON is the source. `tvoe.sqlite` is a projection, not a replacement, and no
 ## Worker, later
 
 The worker does not call `tvoe.live`. A rare run from a machine that can reach the site writes this folder (or the sqlite) to R2. The hot path stays the short index "our id → three `cdnUrl`s" in [docs/research/worker.md](../../docs/research/worker.md).
+
+## Daily refresh into D1 (2026-11-29)
+
+The worker keeps `tvoe_title` / `tvoe_slug` from `tvoe.live/sitemap.xml` and writes `c2_card.tvoe_alias` (`src/tvoecatalog.js`). `refresh_tvoe.py` fills the cards it does not fetch: `name`, `orig_name`, `year`, `category`, `detail_at` on `tvoe_title`, and the card itself (reviews dropped, videos trimmed, ≈23 KB) in `tvoe_detail`. Titles on our cards go first, then never-fetched ones, then cards older than 30 days; 300 per run, 1.5 s apart, stop at the first 403/429.
+
+- GitHub Actions: `.github/workflows/tvoe-refresh.yml`, daily at 03:40 UTC and by hand (`limit`, `seed`). Secrets `CLOUDFLARE_API_TOKEN` (with D1 Edit), `CLOUDFLARE_ACCOUNT_ID`, `TVOE_PROXY`.
+- Mac: `CLOUDFLARE_API_TOKEN=… CLOUDFLARE_ACCOUNT_ID=… python3 tools/tvoe/refresh_tvoe.py --proxy-file tools/tvoe/proxies.local`. `--seed` loads every id/alias from `api.tvoe.live/movies` first; `--dry-run` writes nothing.
+
+`api.tvoe.live` answers non-datacenter addresses without a proxy (Dubai, 2026-11-29) but refuses Cloudflare (403 «Доступ запрещён»). `tvoe.live` and `api.tvoe.live` speak TLS 1.2 only; `static.cdn.tvoe.live` also 1.3. The sitemap's 4 678 `/p/{slug}` are exactly the 4 678 aliases from `/movies` (its `totalSize` says 4 725). A removed title's Next data is `404 {"notFound":true}`.

@@ -1,0 +1,72 @@
+# TVOE cards into D1 (kinopub-catalog), once a day: tools/tvoe/refresh_tvoe.py.
+# The worker's own daily pass keeps tvoe_title/tvoe_slug and c2_card.tvoe_alias from the
+# sitemap; this job fills the full cards (name, original name, year, persons, videos) for
+# titles that have none or an old one. Missing secrets skip the run with a notice.
+#
+# GitHub secrets (Settings → Secrets and variables → Actions):
+#   CLOUDFLARE_API_TOKEN   needs Account › D1 › Edit (the worker deploy token may not have it)
+#   CLOUDFLARE_ACCOUNT_ID  Cloudflare account id
+#   TVOE_PROXY             Russian proxies, http://user:pass@host:port, comma-separated
+#                          (tvoe.live answers Russian addresses only; Qrator refuses datacenters)
+
+name: TVOE refresh
+
+on:
+  schedule:
+    - cron: "40 3 * * *"  # 06:40 Moscow, after the worker's own pass
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Cards per run"
+        default: "300"
+      seed:
+        description: "Load every id/alias from api.tvoe.live/movies first"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tvoe-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Refresh TVOE cards
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets
+        id: secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TVOE_PROXY: ${{ secrets.TVOE_PROXY }}
+        run: |
+          missing=()
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || missing+=(CLOUDFLARE_API_TOKEN)
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || missing+=(CLOUDFLARE_ACCOUNT_ID)
+          [ -n "$TVOE_PROXY" ] || missing+=(TVOE_PROXY)
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::notice title=Skipping TVOE refresh::Missing GitHub Actions secrets: ${missing[*]}"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@v5
+        if: steps.secrets.outputs.ok == 'true'
+        with:
+          python-version: "3.12"
+
+      - name: Refresh
+        if: steps.secrets.outputs.ok == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TVOE_PROXY: ${{ secrets.TVOE_PROXY }}
+          TVOE_LIMIT: ${{ inputs.limit || '300' }}
+        run: python3 tools/tvoe/refresh_tvoe.py ${{ inputs.seed && '--seed' || '' }}
