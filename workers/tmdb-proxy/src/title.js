@@ -614,6 +614,11 @@ const LINK_FIELDS = {
   kinopoisk: /^\d+$/,
   myshows: /^\d+$/,
 };
+// Any other id the title table keeps (tvmaze, tvdb, mal, shikimori, anilist, simkl, trakt,
+// wikidata…): a source name as titles.js takes it, a short value with no spaces.
+const LINK_SOURCE = /^[a-z][a-z0-9_]{1,31}$/;
+const LINK_VALUE = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$/;
+const LINK_RESERVED = new Set(["kind", "kinopub", "tmdb"]);
 
 /**
  * Pin external ids onto a kino.pub document. A missing document becomes a
@@ -622,7 +627,7 @@ const LINK_FIELDS = {
  */
 export function stitchDocument(stored, id, body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return { error: "JSON object with imdb, kinopoisk, tmdb, or myshows" };
+    return { error: "JSON object of ids: imdb, kinopoisk, tmdb, myshows, tvmaze, mal…" };
   }
   const linked = {};
   const ids = { ...(stored?.ids || {}) };
@@ -636,6 +641,13 @@ export function stitchDocument(stored, id, body) {
     ids[namespace] = { value, confidence: 1, method: "manual" };
     linked[namespace] = value;
   }
+  for (const [namespace, raw] of Object.entries(body)) {
+    if (LINK_FIELDS[namespace] || LINK_RESERVED.has(namespace) || raw == null || raw === "") continue;
+    const value = String(raw).trim();
+    if (!LINK_SOURCE.test(namespace) || !LINK_VALUE.test(value)) return { error: `${namespace} is not a valid id` };
+    ids[namespace] = { value, confidence: 1, method: "manual" };
+    linked[namespace] = value;
+  }
   let tmdb = null;
   if (body.tmdb != null && body.tmdb !== "") {
     tmdb = normalizeTmdb(body.tmdb, body.kind || stored?.kind);
@@ -645,7 +657,7 @@ export function stitchDocument(stored, id, body) {
     ids.tmdb = { value: tmdb, confidence: 1, method: "manual" };
     linked.tmdb = tmdb;
   }
-  if (!Object.keys(linked).length) return { error: "pass imdb, kinopoisk, tmdb, or myshows" };
+  if (!Object.keys(linked).length) return { error: "pass at least one id: imdb, kinopoisk, tmdb, myshows, tvmaze, mal…" };
   const kind = stored?.kind || kindFromLink(body.kind, tmdb);
   if (stored) return { document: { ...stored, ids, kind: stored.kind || kind }, linked };
   const draft = draftDocument(id, { type: kind || undefined });

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handleAdmin } from "./admin.js";
 import { freshImageLanguages, handleImage } from "./title.js";
+import { d1 } from "./d1.testing.js";
 
 function memoryEnv(initial = {}) {
   const documents = { ...initial };
@@ -188,6 +189,33 @@ test("link keeps a built document and adds myshows", async () => {
   assert.equal(doc.ids.tmdb.method, "manual");
   assert.equal(doc.ids.myshows.value, "101353");
   assert.equal(doc.ids.imdb.value, "tt43650454");
+});
+
+test("link takes any id source and writes manual keys to the title table, one per source", async () => {
+  const env = { ...memoryEnv(), CATALOG: d1() };
+  const first = await handleAdmin(admin("/admin/kinopub/129352/link", {
+    body: { myshows: "100686", tvmaze: "81234", mal: "5114", kind: "show" },
+  }), env);
+  assert.equal(first.status, 200);
+  const doc = env.documents["title:kinopub:129352"];
+  assert.equal(doc.ids.tvmaze.value, "81234");
+  assert.equal(doc.ids.mal.method, "manual");
+  // A second link fixes the MyShows id: the old value leaves the title.
+  await handleAdmin(admin("/admin/kinopub/129352/link", { body: { myshows: "100700" } }), env);
+  const keys = env.CATALOG.sqlite.prepare(
+    "SELECT source, value, method, title_id FROM title_key ORDER BY source").all();
+  assert.deepEqual(keys.map((row) => `${row.source}:${row.value}:${row.method}`),
+    ["kinopub:129352:kinopub", "mal:5114:manual", "myshows:100700:manual", "tvmaze:81234:manual"]);
+  assert.equal(new Set(keys.map((row) => row.title_id)).size, 1);
+});
+
+test("link rejects an id with spaces or a bad source name", async () => {
+  const env = memoryEnv();
+  for (const body of [{ tvmaze: "12 34" }, { "Bad-Source": "1" }]) {
+    const response = await handleAdmin(admin("/admin/kinopub/2/link", { body }), env);
+    assert.equal(response.status, 400);
+  }
+  assert.equal(env.documents["title:kinopub:2"], undefined);
 });
 
 test("link rejects a bare tmdb id with no kind", async () => {

@@ -29,9 +29,12 @@
  *        activate { "title", "hardware", "software" } (optional) → user_code to enter at
  *        kino.pub/device; session → state, progress, last run (never the token).
  *   POST /admin/kinopub/{id}/link
- *        { "imdb": "tt…", "kinopoisk": "123", "tmdb": "tv/123", "myshows": "123", "kind": "show" }
- *        Pins ids kino.pub never sent. A bare tmdb number needs kind show or movie.
- *        Does not download. The next open of a stub fills from these ids.
+ *        { "imdb": "tt…", "kinopoisk": "123", "tmdb": "tv/123", "myshows": "123", "tvmaze": "1",
+ *          "mal": "1", …, "kind": "show" }
+ *        Pins ids kino.pub never sent, or fixes wrong ones; any source name is accepted.
+ *        A bare tmdb number needs kind show or movie. Also written to D1 title_key as
+ *        manual keys of this title (one per source). Does not download. The next open of
+ *        a stub fills from these ids.
  *
  * images asks TMDB once for this title and returns the ru / en / und files. With
  * `sources=1` every file carries `source` and `preview`, the other sources of
@@ -52,6 +55,8 @@ import { SOURCE_ORDER, extraImageFiles, saveSourceKeys, urlKey } from "./sources
 import { isUploadURL, storeUpload } from "./uploads.js";
 import { ruFetch } from "./ruproxy.js";
 import { forgetSession, pollKinopub, sessionStatus, startActivation } from "./kinopub.js";
+import { ensureSchema } from "./kinopoisk.js";
+import { linkTitles } from "./titles.js";
 
 const KINDS = new Set(["logo", "backdrop", "cover", "poster"]);
 
@@ -321,6 +326,7 @@ async function link(request, env, id) {
   const result = stitchDocument(stored, id, body);
   if (result.error) return json({ error: "bad_request", hint: result.error }, 400);
   await writeDocument(env, id, result.document);
+  await linkTitleKeys(env, id, result.linked, result.document.kind);
   return json({
     ok: true,
     id,
@@ -328,6 +334,30 @@ async function link(request, env, id) {
     pending: result.document.pending === true,
     created: !stored,
   });
+}
+
+/**
+ * The linked ids also go to our own title (src/titles.js) as `manual` keys of the title that
+ * holds this kino.pub id, so /v1/title answers by them. A title holds one id per source here:
+ * the value it had before for that source is dropped (a manual key replaces a wrong match).
+ * A D1 failure does not undo the KV write.
+ */
+async function linkTitleKeys(env, id, linked, kind) {
+  const db = env?.CATALOG;
+  const sources = Object.keys(linked || {});
+  if (!db || !sources.length) return;
+  try {
+    await ensureSchema(db);
+    const keys = [{ source: "kinopub", value: String(id), method: "kinopub" },
+      ...sources.map((source) => ({ source, value: String(linked[source]), method: "manual" }))];
+    await linkTitles(db, [{ kind: kind || null, keys }]);
+    const owner = "(SELECT title_id FROM title_key WHERE source = 'kinopub' AND value = ?)";
+    await db.batch(sources.map((source) => db.prepare(
+      `DELETE FROM title_key WHERE source = ? AND value <> ? AND title_id = ${owner}`,
+    ).bind(source, String(linked[source]), String(id))));
+  } catch (error) {
+    console.warn("link → titles:", error?.message || error);
+  }
 }
 
 async function pick(request, env, id) {
