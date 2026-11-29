@@ -132,11 +132,20 @@ final class TrackPreferenceStore: Sendable {
     }
   }
 
+  /// Per-episode ledgers (`e:` keys) left by builds before the episode scope was dropped
+  /// are removed here, and the slimmer container written back once.
   private static func load(from defaults: UserDefaults) -> [String: TrackPreferenceLedger] {
     guard let data = defaults.data(forKey: storageKey),
           let stored = try? JSONDecoder().decode([String: TrackPreferenceLedger].self, from: data)
     else { return [:] }
-    return stored
+    let kept = stored.filter { key, _ in
+      if case .episode = TrackMemoryScope(storageKey: key) { return false }
+      return true
+    }
+    if kept.count != stored.count, let slim = try? JSONEncoder().encode(kept) {
+      defaults.set(slim, forKey: storageKey)
+    }
+    return kept
   }
 
   /// `SubtitleTrackMemory` stored a real language code, so it converts cleanly and is

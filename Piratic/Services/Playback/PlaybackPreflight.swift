@@ -71,7 +71,6 @@ final class PlaybackPreflight: Sendable {
     guard item.metadata.isResolved else { return [] }
     return TrackMemoryScope.chain(titleID: item.metadata.id,
                                   season: item.metadata.season,
-                                  episode: item.metadata.video,
                                   isAnime: profile.isAnime)
   }
 

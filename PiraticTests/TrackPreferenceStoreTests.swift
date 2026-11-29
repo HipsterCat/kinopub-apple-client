@@ -34,7 +34,7 @@ final class TrackPreferenceStoreTests: XCTestCase {
   }
 
   private func chain(isAnime: Bool = false) -> [TrackMemoryScope] {
-    TrackMemoryScope.chain(titleID: seriesID, season: 2, episode: 5, isAnime: isAnime)
+    TrackMemoryScope.chain(titleID: seriesID, season: 2, isAnime: isAnime)
   }
 
   // MARK: - Writing
@@ -45,7 +45,7 @@ final class TrackPreferenceStoreTests: XCTestCase {
     let store = TrackPreferenceStore(defaults: .suite(suiteName))
     store.recordAudio(syenduk(), in: chain())
 
-    XCTAssertEqual(store.ledger(for: .episode(titleID: seriesID, season: 2, episode: 5))?.audio.first?.weight, 1)
+    XCTAssertNil(store.ledger(for: .episode(titleID: seriesID, season: 2, episode: 5)), "episodes keep no ledger")
     XCTAssertEqual(store.ledger(for: .season(titleID: seriesID, season: 2))?.audio.first?.weight, 1)
     XCTAssertEqual(store.ledger(for: .title(id: seriesID))?.audio.first?.weight, 1)
     XCTAssertNil(store.ledger(for: .anime), "not an anime, so the bucket learns nothing")
@@ -59,15 +59,27 @@ final class TrackPreferenceStoreTests: XCTestCase {
 
   func testWeightAccumulatesAcrossEpisodesOfOneSeries() {
     let store = TrackPreferenceStore(defaults: .suite(suiteName))
-    for episode in 1...4 {
-      let scopes = TrackMemoryScope.chain(titleID: seriesID, season: 1, episode: episode)
-      store.recordAudio(syenduk(), in: scopes)
+    for _ in 1...4 {
+      store.recordAudio(syenduk(), in: TrackMemoryScope.chain(titleID: seriesID, season: 1))
     }
 
     XCTAssertEqual(store.ledger(for: .title(id: seriesID))?.audio.first?.weight, 4)
-    XCTAssertEqual(store.ledger(for: .episode(titleID: seriesID, season: 1, episode: 1))?.audio.first?.weight,
-                   1,
-                   "each episode saw one play")
+    XCTAssertEqual(store.ledger(for: .season(titleID: seriesID, season: 1))?.audio.first?.weight, 4)
+  }
+
+  /// Ledgers stored per episode by older builds are dropped on load.
+  func testStoredEpisodeLedgersAreDroppedOnLoad() throws {
+    let suite = DefaultsSuite.suite(suiteName)
+    var ledger = TrackPreferenceLedger()
+    ledger.recordAudio(syenduk(), at: Date(), picked: true)
+    let stored = ["e:\(seriesID):1:1": ledger, "t:\(seriesID)": ledger]
+    suite.defaults.set(try JSONEncoder().encode(stored), forKey: "trackPreferenceLedgers.v1")
+
+    let store = TrackPreferenceStore(defaults: suite)
+    XCTAssertEqual(Array(store.all.keys), ["t:\(seriesID)"])
+    let reread = try JSONDecoder().decode([String: TrackPreferenceLedger].self,
+                                          from: try XCTUnwrap(suite.defaults.data(forKey: "trackPreferenceLedgers.v1")))
+    XCTAssertEqual(Array(reread.keys), ["t:\(seriesID)"])
   }
 
   func testAnEmptyChainWritesNothing() {

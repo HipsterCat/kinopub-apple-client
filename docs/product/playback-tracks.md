@@ -12,11 +12,10 @@ is true.
 ## Scopes
 
 **prd** — A decision is looked up in this order, first hit wins. The order lives in exactly one
-place, `TrackMemoryScope.chain(titleID:season:episode:isAnime:)`:
+place, `TrackMemoryScope.chain(titleID:season:isAnime:)`:
 
 | Step | Key | Why it exists |
 | --- | --- | --- |
-| Episode | title id + season + episode | What this very episode last played. A rewatch replays it |
 | Season | title id + season number | Studios change between seasons — the team that dubbed S1 may not have done S4 |
 | Title | title id | The series or film as a whole |
 | Genre | `anime` | *"надо запоминать для аниме его предпочтения, не на тайтл"* — a new anime opens the way the last one did |
@@ -26,8 +25,11 @@ place, `TrackMemoryScope.chain(titleID:season:episode:isAnime:)`:
 The last two are not scopes and hold no history: they are the ladder the resolver falls back to when
 nothing above answered.
 
+There is no per-episode step any more (Sasha, 2026-11-29): a ledger for every episode was most of
+what was stored, and the season answers a rewatch the same way. Old `e:` ledgers are dropped on load.
+
 **prd** — A play writes to **every** scope that applies, not only the most specific one. Watching
-S2E5 in a studio's multi-voice teaches that episode, the season, the title and — on an anime — the
+S2E5 in a studio's multi-voice teaches the season, the title and — on an anime — the
 anime bucket.
 
 **prd** — Only `anime` is a class. It is a kino.pub genre and it is about to be a section of ours;

@@ -61,8 +61,7 @@ final class PlaybackPreflightTests: XCTestCase {
 
   func testAnEpisodeReadsTheWholeChain() {
     let scopes = preflight().scopes(for: episode(), profile: TitleTrackProfile())
-    XCTAssertEqual(scopes, [.episode(titleID: seriesID, season: 2, episode: 5),
-                            .season(titleID: seriesID, season: 2),
+    XCTAssertEqual(scopes, [.season(titleID: seriesID, season: 2),
                             .title(id: seriesID)])
   }
 
@@ -178,8 +177,7 @@ final class PlaybackPreflightTests: XCTestCase {
 
   func testThePlanCarriesTheScopesItWasDecidedFrom() {
     let plan = preflight().plan(for: episode(), profile: TitleTrackProfile())
-    XCTAssertEqual(plan.scopes, [.episode(titleID: seriesID, season: 2, episode: 5),
-                                 .season(titleID: seriesID, season: 2),
+    XCTAssertEqual(plan.scopes, [.season(titleID: seriesID, season: 2),
                                  .title(id: seriesID)])
   }
 

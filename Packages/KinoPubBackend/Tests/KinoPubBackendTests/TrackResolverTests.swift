@@ -352,9 +352,8 @@ final class TrackResolverTests: XCTestCase {
 
   func testChainForAnEpisodeOfAnAnimeSeries() {
     XCTAssertEqual(
-      TrackMemoryScope.chain(titleID: seriesID, season: 2, episode: 5, isAnime: true),
-      [.episode(titleID: seriesID, season: 2, episode: 5),
-       .season(titleID: seriesID, season: 2),
+      TrackMemoryScope.chain(titleID: seriesID, season: 2, isAnime: true),
+      [.season(titleID: seriesID, season: 2),
        .title(id: seriesID),
        .anime]
     )
@@ -366,9 +365,8 @@ final class TrackResolverTests: XCTestCase {
 
   func testChainSkipsTheAnimeBucketForOtherGenres() {
     XCTAssertEqual(
-      TrackMemoryScope.chain(titleID: seriesID, season: 1, episode: 1, isAnime: false),
-      [.episode(titleID: seriesID, season: 1, episode: 1),
-       .season(titleID: seriesID, season: 1),
+      TrackMemoryScope.chain(titleID: seriesID, season: 1, isAnime: false),
+      [.season(titleID: seriesID, season: 1),
        .title(id: seriesID)]
     )
   }
