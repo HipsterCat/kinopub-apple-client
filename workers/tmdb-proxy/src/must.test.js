@@ -38,13 +38,15 @@ test("a title keeps reviews with text and the services with links", () => {
     show: { watch_count: 10, want_count: 2, reviews_count: 3 } };
   const reviews = { total: 3, watches: [
     { rate: 10, season: { number: 5 }, review: { body: " Ох ", reviewed_at: "2026-10-04" }, user: { uri: "a", name: " " }, discussion: { likes_count: 1 } },
-    { rate: 3, review: { body: "" }, user: { uri: "b" } },
+    { rate: 3, review: { body: "<b> </b>" }, user: { uri: "b" } },
+    { rate: 8, review: { body: "Great<b> </b>show\r\nreally" }, user: { uri: "c", name: "C" } },
   ] };
   const streamings = [{ name: "Netflix", type: "netflix", subscription_required: true, link: "https://www.netflix.com/title/70143836", price: null }];
   const body = compactTitle(ru, { title: "Breaking Bad" }, reviews, { total: 2125 }, streamings);
   assert.equal(body.titleOriginal, "Breaking Bad");
   assert.deepEqual(body.rating, { must: 9.3, votes: 2125, imdb: 9.5, rottenTomatoes: null });
-  assert.equal(body.reviews.length, 1);
+  assert.equal(body.reviews.length, 2);
+  assert.equal(body.reviews[1].body, "Great show\nreally");
   assert.deepEqual(body.reviews[0], { rate: 10, body: "Ох", date: "2026-10-04", season: 5, likes: 1, user: { uri: "a", name: "a" } });
   assert.equal(body.streamings[0].subscription, true);
 });

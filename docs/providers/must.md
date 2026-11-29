@@ -40,7 +40,7 @@ a film and a series of the same show apart («Слово пацана» exists a
 
 ## Worth it for us
 
-- Must score with the number of rates, IMDb, RT (relayed).
+- Must score with the number of rates, IMDb, RT (relayed). `rate.mustapp` is null on many titles that have rates (Anora: 10 498 rates, no score).
 - Reviews from viewers, many in Russian: belong under «Зрители».
 - Streamings: thinner than JustWatch and tied to the worker's colo country; adds the store ids
   (iTunes `id528188765`, Netflix title id) in direct links.

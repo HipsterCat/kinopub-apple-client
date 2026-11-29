@@ -6,7 +6,9 @@
  *   - viewers' reviews, many of them in Russian (rate + text + date + who);
  *   - watch / want counters;
  *   - streamings: services with links and prices, for the country of the CALLER's IP
- *     (Must has no country parameter; from the worker it is the Cloudflare colo's country).
+ *     (Must has no country parameter; from the worker it is the Cloudflare colo's country:
+ *     AE for Sasha in Dubai). `rate.mustapp` is null on many titles that do have rates
+ *     (Anora: 10 498 rates, no score), so `votes` alone is not a promise of a score.
  * Must exposes no TMDB / IMDb ids (posters are TMDB files, but they drift), so a title is
  * found by name: search, then one batch call for the hits, matched on type, year, name and
  * runtime.
@@ -14,7 +16,7 @@
  * GET /v1/must?tmdb=movie/27205&imdb=tt1375666&title=Inception&title_ru=Начало&year=2010[&runtime=148][&fresh=1]
  * GET /v1/must/{id}
  *   `{ id, url, type, title, titleOriginal, year, rating: { must, votes, imdb, rottenTomatoes },
- *      watchCount, wantCount, reviewsCount, reviews: [{ rate, body, date, season, likes,
+ *      watchCount, wantCount, reviewsCount, reviews: [{ rate, body, date, season, likes,   (Russian first)
  *      user: { uri, name } }], streamings: [{ name, type, subscription, price, url }] }`
  *   Match kept 30 days (a miss 3 days), the title 1 day; `?fresh=1` asks again.
  *
@@ -152,12 +154,15 @@ export function compactTitle(ru, en, reviews, rates, streamings) {
     watchCount: detail.watch_count ?? null,
     wantCount: detail.want_count ?? null,
     reviewsCount: detail.reviews_count ?? reviews?.total ?? null,
+    // Russian ones first (the app is Russian), each group newest first as Must gives them.
     reviews: (reviews?.watches || [])
-      .filter((w) => w.review?.body?.trim() && !w.user?.is_private)
+      .map((w) => ({ w, body: plainText(w.review?.body) }))
+      .filter(({ w, body }) => body && !w.user?.is_private)
+      .sort((a, b) => Number(CYRILLIC.test(b.body)) - Number(CYRILLIC.test(a.body)))
       .slice(0, REVIEWS)
-      .map((w) => ({
+      .map(({ w, body }) => ({
         rate: w.rate ?? null,
-        body: w.review.body.trim(),
+        body,
         date: w.review.reviewed_at || w.watched_at || null,
         season: w.season?.number ?? null,
         likes: w.discussion?.likes_count ?? 0,
@@ -173,6 +178,13 @@ export function compactTitle(ru, en, reviews, rates, streamings) {
         url: s.link,
       })),
   };
+}
+
+const CYRILLIC = /[а-яё]/i;
+
+/** Review text as plain text: Must lets a little HTML through (`<b> </b>`), and \r\n. */
+export function plainText(text) {
+  return String(text || "").replace(/<[^>]*>/g, "").replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").trim() || null;
 }
 
 export function normalize(text) {
