@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseResponse, ruFetch, ruProxies } from "./ruproxy.js";
+import { parseResponse, ruCheck, ruFetch, ruProxies } from "./ruproxy.js";
 
 const enc = (s) => new TextEncoder().encode(s);
 
@@ -102,4 +102,15 @@ test("RU_PROXY as the proxy shop writes it: host:port:user:pass and the kind aft
                    ["http://us:pw@1.2.3.4:62690", "socks5://us:pw@1.2.3.4:62691"]);
   assert.deepEqual(ruProxies({ RU_PROXY: "socks5://a:b@h:1,http://a:b@h:2" }), ["socks5://a:b@h:1", "http://a:b@h:2"]);
   assert.deepEqual(ruProxies({ RU_PROXY: "1.2.3.4:80:u:p" }), ["http://u:p@1.2.3.4:80"]);
+});
+
+test("check: each proxy to a neutral site and to tvoe, host and port only", async () => {
+  const log = [];
+  const rows = await ruCheck({ RU_PROXY: "http://secret:pw@1.2.3.4:8080" }, { connect: fakeConnect(log) });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].proxy, "http 1.2.3.4:8080");
+  assert.equal(rows[0].neutral.body, "ok");
+  assert.equal(rows[0].tvoe.status, 200);
+  assert.ok(log.includes("tls ifconfig.me") && log.includes("tls tvoe.live"));
+  assert.doesNotMatch(JSON.stringify(rows), /secret|pw/);
 });

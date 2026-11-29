@@ -43,6 +43,30 @@ export function hasRuProxy(env) {
   return ruProxies(env).length > 0;
 }
 
+/**
+ * Each proxy on its own, to a neutral site and to tvoe.live: shows whether the tunnel works
+ * and whether it is the site that drops us. Host and port only, never the login.
+ */
+export async function ruCheck(env, { connect: open } = {}) {
+  const connect = open || (await import("cloudflare:sockets")).connect;
+  const rows = [];
+  for (const proxy of ruProxies(env).map((p) => new URL(p))) {
+    const row = { proxy: `${proxy.protocol.replace(":", "")} ${proxy.hostname}:${proxy.port}` };
+    for (const [name, target] of [["neutral", "https://ifconfig.me/ip"], ["tvoe", "https://tvoe.live/"]]) {
+      try {
+        const response = await viaProxy(connect, proxy, new URL(target), "GET", {}, null);
+        const text = await response.text();
+        row[name] = { status: response.status, body: name === "neutral" ? text.trim().slice(0, 64) : undefined,
+                      bytes: text.length, server: response.headers.get("server") };
+      } catch (error) {
+        row[name] = { error: String(error?.message || error) };
+      }
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
 /** A fetch()-like call through the proxy. Throws on a failed tunnel or a timeout. */
 export async function ruFetch(env, target, { method = "GET", headers = {}, body = null, connect: open } = {}) {
   if (!hasRuProxy(env)) throw new Error("RU_PROXY is not set");
@@ -237,7 +261,7 @@ export function parseResponse(raw) {
   for (let i = 0; i + 3 < raw.length; i++) {
     if (raw[i] === 13 && raw[i + 1] === 10 && raw[i + 2] === 13 && raw[i + 3] === 10) { split = i; break; }
   }
-  if (split < 0) throw new Error("no HTTP response");
+  if (split < 0) throw new Error(raw.length ? `no HTTP response (${raw.length} bytes)` : "no HTTP response (closed after TLS, 0 bytes)");
   const [statusLine, ...headerLines] = decoder.decode(raw.subarray(0, split)).split("\r\n");
   const status = Number(statusLine.split(" ")[1]) || 502;
   const headers = new Headers();
