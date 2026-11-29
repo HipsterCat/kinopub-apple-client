@@ -122,11 +122,11 @@ final class TVDetailLayoutUITests: XCTestCase {
     try shoot("select-vote")
     XCUIRemote.shared.press(.menu); Thread.sleep(forTimeInterval: 1.5)
 
-    // The critics' card: Select opens the page on the critics and the reviews, and one of them
-    // reads whole. The viewers' card beside it is shot on the way.
+    // The viewers' card: Select opens the page on the ratings and the reviews, and one of them
+    // reads whole. The film fixture has no critics' card: that card is Rotten Tomatoes' and
+    // Metacritic's alone since #199, and the fixture carries neither.
     XCTAssertTrue(seek(.left, until: "piratic.summary.viewers", limit: 4), focusedDescription)
     try shoot("summary-viewers-focused")
-    XCTAssertTrue(seek(.right, until: "piratic.summary.critics", limit: 2), focusedDescription)
     XCUIRemote.shared.press(.select); Thread.sleep(forTimeInterval: 2.0)
     XCTAssertTrue(app.collectionViews["piratic.page.reviews"].waitForExistence(timeout: 10), "no page of reviews")
     try shoot("select-reviews-page")
@@ -134,11 +134,23 @@ final class TVDetailLayoutUITests: XCTestCase {
     XCUIRemote.shared.press(.select); Thread.sleep(forTimeInterval: 1.0)
     try shoot("select-review")
     XCUIRemote.shared.press(.menu); Thread.sleep(forTimeInterval: 1.5)   // closes the review
-    XCUIRemote.shared.press(.menu); Thread.sleep(forTimeInterval: 1.5)   // back to the title
+    // Back to the title. Menu below the page's top row goes up to it first
+    // (`TVPage.returnsToTopOnMenu`), and the reviews sit under the viewers' scores.
+    let reviewsPage = app.collectionViews["piratic.page.reviews"]
+    // Wait out the pop after each press: one Menu too many on the title goes to its hero.
+    let gone = NSPredicate(format: "exists == false")
+    for _ in 0..<3 where reviewsPage.exists {
+      XCUIRemote.shared.press(.menu)
+      _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: gone, object: reviewsPage)], timeout: 2.5)
+    }
+    XCTAssertFalse(reviewsPage.exists, "Menu never left the page of reviews: \(focusedDescription)")
+    Thread.sleep(forTimeInterval: 1.0)
 
-    // The stills: Select opens the gallery, Right pages, Menu closes it. Down lands on
-    // whatever is under the review, so go to the row and then left along it.
-    XCTAssertTrue(seek(.down, until: "piratic.fact", limit: 5), focusedDescription)
+    // The stills: Select opens the gallery, Right pages, Menu closes it. Down from the
+    // viewers' card runs down the left column to the stills; should it land on a fact
+    // instead, the stills are to its left.
+    XCTAssertTrue(seek(.down, until: "piratic.gallery", limit: 6) || focusedDescription.contains("piratic.fact"),
+                  "never reached the stills and facts: \(focusedDescription)")
     XCTAssertTrue(seek(.left, until: "piratic.gallery", limit: 6), focusedDescription)
     XCUIRemote.shared.press(.select); Thread.sleep(forTimeInterval: 1.5)
     try shoot("select-gallery-0")

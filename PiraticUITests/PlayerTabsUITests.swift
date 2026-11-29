@@ -128,9 +128,14 @@ final class PlayerTabsUITests: XCTestCase {
     Thread.sleep(forTimeInterval: 2)
     XCUIRemote.shared.press(.select)
     Thread.sleep(forTimeInterval: 1)
-    // Down every second while the stream opens; no strip may come up without Info. The
-    // first strip that does come up is open on Info, so its Go to Show is there with it.
+    // Down every second while the stream opens; no strip may come up without Info, and
+    // Info leads it. Which way the first strip comes up depends on when the stream opens:
+    // a Down while it is still opening opens Info on its own; a Down just after it opened
+    // brings the transport bar with the tabs' titles closed — Info, Season 2, Up Next
+    // (CI 2026-11-29, player-early-3). Either is right; then Info must open and hold its
+    // Go to Show.
     let strip = app.collectionViews["AVInfoMenuCollection"]
+    let tabs = strip.cells
     // Label match — AVKit sometimes exposes the action as a non-Button element while
     // the slow playlist is still opening (CI 2026-11-24).
     let goToShow = app.descendants(matching: .any)
@@ -139,17 +144,20 @@ final class PlayerTabsUITests: XCTestCase {
       XCUIRemote.shared.press(.down)
       Thread.sleep(forTimeInterval: 1)
       try shoot("player-early-\(step)")
-      if strip.exists {
-        // AVKit can expose the tab collection a few seconds before Info's Go to Show
-        // is in the tree (slow HLS sleeps 6s). Poll through that window; fail only if
-        // the strip stays up without Info after the stream should have opened.
-        let deadline = Date().addingTimeInterval(8)
-        while Date() < deadline, !goToShow.exists {
-          Thread.sleep(forTimeInterval: 0.5)
-        }
-        XCTAssertTrue(goToShow.exists, "a strip without Info came up at step \(step)")
-        return
+      guard strip.exists, tabs.count > 0 else { continue }
+      // A tab cell has no label of its own; its title is the text inside.
+      let titles = tabs.allElementsBoundByIndex
+        .sorted { $0.frame.minX < $1.frame.minX }
+        .map { $0.staticTexts.firstMatch.label }
+      XCTAssertEqual(titles.first, "Сведения", "a strip without Info leading came up at step \(step): \(titles)")
+      if !goToShow.exists {
+        // The titles are closed: Down takes focus to them, onto Info, which opens it.
+        XCUIRemote.shared.press(.down)
       }
+      XCTAssertTrue(goToShow.waitForExistence(timeout: 8),
+                    "Info never opened its Go to Show (step \(step), tabs \(titles))\n\(app.debugDescription)")
+      try shoot("player-early-info")
+      return
     }
     XCTFail("the stream never opened")
   }
