@@ -369,6 +369,7 @@ struct MediaItemHeroView: View {
   var ageRating: String? = nil
   /// TMDB's answer — air dates and status for the synopsis popup's facts line.
   var externalMetadata: TitleMetadata = TitleMetadata()
+  @Environment(\.openURL) private var openURL
   /// False until external metadata settles. While false, the title slot stays empty
   /// (a logo is expected). Defaults to `false` so a missed flag cannot paint the
   /// lettered title and then swap it for a logo. Previews that want the name pass
@@ -2858,6 +2859,48 @@ struct MediaItemHeroView: View {
     }
   }
 
+#if !os(tvOS)
+  /// «Открыть в» (what Play would play, in another installed player) and «Перейти в»
+  /// (the title's pages elsewhere), as in an episode's menu (Sasha, 2026-11-29).
+  @ViewBuilder
+  private var externalMenus: some View {
+    let players = ExternalPlayer.installed
+    let links = TitleLinks.links(metadata: externalMetadata, isSeries: isSeries, imdbID: mediaItem.imdb)
+    if !players.isEmpty || !links.isEmpty {
+      Divider()
+    }
+    if !players.isEmpty {
+      let target = playTarget
+      Menu {
+        ForEach(players) { player in
+          Button(player.name) {
+            Task { @MainActor in
+              var files = target.files
+              if !files.hasPlayableURLs {
+                // The page comes without links (`nolinks=1`).
+                files = await MediaLinksResolver.shared.links(
+                  forMediaId: target.id, using: AppContext.shared.contentService)?.files ?? []
+              }
+              player.open(files)
+            }
+          }
+        }
+      } label: {
+        Label("Open In", systemImage: "arrow.up.forward.app")
+      }
+    }
+    if !links.isEmpty {
+      Menu {
+        ForEach(links) { link in
+          Button(link.name) { openURL(link.url) }
+        }
+      } label: {
+        Label("Go To", systemImage: "arrow.up.forward")
+      }
+    }
+  }
+#endif
+
   private func beginMarkWatched() {
     loadingActions.insert(.markWatched)
   }
@@ -2877,6 +2920,9 @@ struct MediaItemHeroView: View {
           Label("Delete Download", systemImage: "trash")
         }
       }
+#if !os(tvOS)
+      externalMenus
+#endif
       if let imageAdmin {
         Divider()
         TitleImageAdminMenuItems(actions: imageAdmin)

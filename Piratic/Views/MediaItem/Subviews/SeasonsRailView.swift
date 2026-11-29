@@ -3208,7 +3208,35 @@ enum SeasonLinks {
   }
 }
 
-/// An episode's pages elsewhere, for «Открыть в»: the episode itself where the site has a
+/// A title's pages elsewhere, for «Перейти в» in its «…» menu: TMDB, IMDb, Trakt,
+/// Кинопоиск, TVmaze, then every other site the metadata links.
+enum TitleLinks {
+  static func links(metadata: TitleMetadata, isSeries: Bool, imdbID: Int?) -> [SeasonLinks.Link] {
+    var links: [SeasonLinks.Link] = []
+    func add(_ name: String, _ url: URL?) {
+      guard let url, !links.contains(where: { $0.name == name }) else { return }
+      links.append(SeasonLinks.Link(name: name, url: url))
+    }
+    if let tmdb = metadata.tmdbId {
+      add("TMDB", URL(string: "https://www.themoviedb.org/\(isSeries ? "tv" : "movie")/\(tmdb)"))
+    }
+    if let imdbID, imdbID > 0 {
+      add("IMDb", URL(string: "https://www.imdb.com/title/tt\(String(format: "%07d", imdbID))/"))
+    }
+    add(ExternalLink.Site.trakt.name, metadata.traktURL)
+    if let kinopoisk = metadata.kinopoiskID {
+      add(ExternalLink.Site.kinopoisk.name,
+          URL(string: "https://www.kinopoisk.ru/\(isSeries ? "series" : "film")/\(kinopoisk)/"))
+    }
+    add("TVmaze", metadata.tvmaze?.url.flatMap(URL.init(string:)))
+    for link in metadata.externalLinks {
+      add(link.site.name, link.url)
+    }
+    return links
+  }
+}
+
+/// An episode's pages elsewhere, for «Перейти в»: the episode itself where the site has a
 /// page for one (TMDB, TVmaze, Trakt), else the season's, else the series'. TMDB numbering.
 enum EpisodeLinks {
   static func links(season: Int, episode: Int, metadata: TitleMetadata, imdbID: Int?) -> [SeasonLinks.Link] {
