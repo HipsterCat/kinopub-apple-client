@@ -129,6 +129,44 @@ final class PersonFilmographyTests: XCTestCase {
     XCTAssertEqual(items.first(where: { $0.name == "output" })?.value, "webp")
   }
 
+  /// The worker places a credit on kino.pub by TMDB id: a real card, outside the window,
+  /// never «Недоступно»; one already listed (any version) is not drawn twice.
+  func testCatalogByTMDBIdLinksCreditsToKinopub() throws {
+    let kinopub = [sampleItem(title: "Listed / Listed", year: 2024, id: 50)]
+    let credits = [
+      PersonCredit(tmdbId: 1, mediaType: "movie", title: "Listed under another name",
+                   character: "Lead", releaseDate: date(2024)),
+      PersonCredit(tmdbId: 2, mediaType: "tv", title: "Old Show",
+                   character: "Lead", releaseDate: date(2001), voteAverage: 7.1),
+      PersonCredit(tmdbId: 3, mediaType: "movie", title: "Not There",
+                   character: "Lead", releaseDate: date(2001))
+    ]
+    let body = Data("""
+    {"results":[
+      {"query":"tmdb:movie/1","kind":"movie","watch":[{"provider":"kinopub","id":49},{"provider":"kinopub","id":50}]},
+      {"query":"tmdb:tv/2","kind":"show","type":"serial","title":{"ru":"Старый сериал","original":"Old Show"},
+       "year":2001,"genres":["drama"],"ratings":{"imdb":{"value":8.1,"votes":1000}},
+       "watch":[{"provider":"kinopub","id":77}]}
+    ],"missing":["tmdb:movie/3"]}
+    """.utf8)
+    let decoded = try XCTUnwrap(CatalogTitlesClient.results(body))
+    XCTAssertEqual(decoded.map(\.kinopubIDs), [[49, 50], [77]])
+    let catalog = Dictionary(uniqueKeysWithValues: decoded.map { (String($0.query.dropFirst(5)), $0) })
+    XCTAssertEqual(PersonFilmography.tmdbKeys(credits), ["movie/1", "tv/2", "movie/3"])
+
+    let window = PersonFilmography.MatchWindow.yearSorted(items: kinopub, complete: false)
+    let cards = PersonFilmography.externalCards(credits: credits, kinopubItems: kinopub, role: .actor,
+                                                window: window, catalog: catalog)
+    // movie/1 is listed as 50; tv/2 is on kino.pub (77) though 2001 is outside the window;
+    // movie/3 is outside the window and not placed: withheld, as before.
+    XCTAssertEqual(cards.map(\.id), [77])
+    XCTAssertNil(cards[0].unavailableNotice)
+    XCTAssertEqual(cards[0].title, "Старый сериал")
+    XCTAssertEqual(cards[0].year, 2001)
+    XCTAssertTrue(cards[0].isSeries)
+    XCTAssertEqual(cards[0].scores.imdb, 8.1)
+  }
+
   private func date(_ year: Int) -> Date {
     var c = DateComponents()
     c.year = year

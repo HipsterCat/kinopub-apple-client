@@ -14,17 +14,21 @@ public actor MetadataService {
   public nonisolated let images: TitleImageRoute
   /// «Где смотреть» (`/v1/watch`). Nil where the worker URL is not configured.
   public nonisolated let whereToWatch: WhereToWatchClient?
+  /// Which TMDB ids are on kino.pub, many at once (`/v1/title`). Nil without the worker.
+  public nonisolated let catalogTitles: CatalogTitlesClient?
 
   public init(sources: [any MetadataSource],
               cache: MetadataCache = MetadataCache(),
               images: TitleImageRoute = TitleImageRoute(baseURL: nil),
               titleCard: TitleCardSource? = nil,
-              whereToWatch: WhereToWatchClient? = nil) {
+              whereToWatch: WhereToWatchClient? = nil,
+              catalogTitles: CatalogTitlesClient? = nil) {
     self.sources = sources
     self.cache = cache
     self.images = images
     self.titleCard = titleCard
     self.whereToWatch = whereToWatch
+    self.catalogTitles = catalogTitles
   }
 
   /// The detail page's other path: one title card, plus the Kinopoisk proxy

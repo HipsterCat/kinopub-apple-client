@@ -41,6 +41,8 @@ struct PersonItemsView: View {
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
   @State private var personMetadata = PersonMetadata()
   @State private var externalCards: [MediaCard] = []
+  /// The worker's answer for the TMDB credits (`/v1/title?tmdb=…`): which are on kino.pub.
+  @State private var catalogTitles: [String: CatalogTitle] = [:]
   @State private var resolvedPerson: MediaPerson
 #if !os(tvOS)
   @State private var bioExpanded = false
@@ -224,15 +226,25 @@ struct PersonItemsView: View {
         previewCard: card,
         previewSurface: .shelf
       ))
+    } else if card.id > 0, card.unavailableNotice == nil {
+      // On kino.pub by its TMDB id, not on a loaded listing page: its page opens by id.
+      NavigationLink(value: Route.detailsById(card.itemID)) {
+        timelineLabel(card, listRow: listRow)
+          .onAppear { loadMoreNearEnd(card) }
+      }
+      .modifier(TimelineCardButtonStyle(listRow: listRow))
     } else {
       // TMDB-only — no Kinopub detail to open.
       timelineLabel(card, listRow: listRow)
-        .onAppear {
-          guard let last = catalog.items.last,
-                timelineCards.suffix(6).contains(where: { $0.id == card.id }) else { return }
-          catalog.loadMoreContent(after: last)
-        }
+        .onAppear { loadMoreNearEnd(card) }
     }
+  }
+
+  /// A card that is not a listing row still pages the listing on when it nears the end.
+  private func loadMoreNearEnd(_ card: MediaCard) {
+    guard let last = catalog.items.last,
+          timelineCards.suffix(6).contains(where: { $0.id == card.id }) else { return }
+    catalog.loadMoreContent(after: last)
   }
 
   @ViewBuilder
@@ -252,10 +264,14 @@ struct PersonItemsView: View {
       status: tvStatus,
       accessibilityID: "piratic.page.person",
       onSelect: { _, item in
-        guard let card = item.card,
-              let media = catalog.items.first(where: { $0.id == card.itemID }),
-              let route = linkProvider.link(for: media) as? Route else { return }
-        navigationState.push(route)
+        guard let card = item.card else { return }
+        if let media = catalog.items.first(where: { $0.id == card.itemID }),
+           let route = linkProvider.link(for: media) as? Route {
+          navigationState.push(route)
+        } else if card.id > 0, card.unavailableNotice == nil {
+          // On kino.pub by its TMDB id, not on a loaded listing page.
+          navigationState.push(.detailsById(card.itemID))
+        }
       },
       onChipOption: { chip, option in
         TVSearchFilters.apply(chip: chip, option: option, to: catalog)
@@ -509,6 +525,11 @@ struct PersonItemsView: View {
     let beforeNames = resolvedPerson.queryNames
     let meta = await metadataService.person(id: tmdbId)
     personMetadata = meta
+    // One round for every credit: kino.pub ids where the worker holds them.
+    if let lookup = metadataService.catalogTitles,
+       let found = await lookup.byTMDB(PersonFilmography.tmdbKeys(meta.credits)) {
+      catalogTitles = found
+    }
     var extras = meta.alsoKnownAs
     if let canonical = meta.name { extras.insert(canonical, at: 0) }
     var enriched = resolvedPerson.appendingCatalogNames(extras)
@@ -551,7 +572,9 @@ struct PersonItemsView: View {
       credits: personMetadata.credits,
       kinopubItems: catalog.items,
       role: resolvedPerson.role,
-      window: window
+      window: window,
+      catalog: catalogTitles,
+      images: metadataService.images
     )
   }
 

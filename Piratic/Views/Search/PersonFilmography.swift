@@ -60,10 +60,18 @@ enum PersonFilmography {
 
   /// TMDB credits that do not already appear in the **loaded** Kinopub listing —
   /// matched by localized / original / full title; only credits inside `window`.
+  ///
+  /// `catalog` is the worker's answer by TMDB id (`/v1/title`): a credit it places on
+  /// kino.pub is never «Недоступно». Already in the loaded listing → dropped; not loaded
+  /// (a later page, or a spelling `cast=` missed) → a real card that opens its page, shown
+  /// at once, outside the window, since it is known to be there.
   static func externalCards(credits: [PersonCredit],
                             kinopubItems: [MediaItem],
                             role: MediaPerson.Role,
-                            window: MatchWindow) -> [MediaCard] {
+                            window: MatchWindow,
+                            catalog: [String: CatalogTitle] = [:],
+                            images: TitleImageRoute = TitleImageRoute(baseURL: nil)) -> [MediaCard] {
+    var listed = Set(kinopubItems.map(\.id))
     let known = Set(kinopubItems.flatMap { item -> [String] in
       [item.title, item.localizedTitle, item.originalTitle]
         .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -75,6 +83,13 @@ enum PersonFilmography {
     for (offset, credit) in credits.enumerated() {
       if acting, credit.character == nil, credit.job != nil { continue }
       if !acting, credit.job == nil, credit.character != nil { continue }
+      if let hit = catalog[tmdbKey(credit)], let first = hit.kinopubIDs.first {
+        // Any of its kino.pub versions already listed (or added by an earlier credit).
+        if hit.kinopubIDs.contains(where: listed.contains) { continue }
+        listed.insert(first)
+        out.append(linkedCard(credit, hit: hit, kinopubID: first, images: images))
+        continue
+      }
       let titles = [credit.title, credit.originalTitle].compactMap { $0 }.map(normalize)
       if titles.contains(where: { known.contains($0) }) { continue }
       // Still may land on a later Kinopub page — stay out of the unavailable set.
@@ -97,6 +112,41 @@ enum PersonFilmography {
       out.append(card)
     }
     return out
+  }
+
+  /// The worker's key for a credit: `movie/603`, `tv/1399`.
+  static func tmdbKey(_ credit: PersonCredit) -> String {
+    "\(credit.mediaType)/\(credit.tmdbId)"
+  }
+
+  /// Every credit's key, for one `/v1/title` round.
+  static func tmdbKeys(_ credits: [PersonCredit]) -> [String] {
+    var seen = Set<String>()
+    return credits.map(tmdbKey).filter { seen.insert($0).inserted }
+  }
+
+  /// A credit the worker places on kino.pub, drawn like a listed card: kino.pub's name,
+  /// the poster route by kino.pub id, IMDb / Kinopoisk from the worker, TMDB from the credit.
+  static func linkedCard(_ credit: PersonCredit, hit: CatalogTitle, kinopubID: Int,
+                         images: TitleImageRoute) -> MediaCard {
+    let poster = images.url(.poster, kinopubID: kinopubID, imdb: nil, width: nil)
+      .map { WeservImageURL.wrapping($0, width: posterPixelWidth).absoluteString }
+      ?? credit.posterURL?.absoluteString ?? ""
+    let name = hit.title?.ru?.nilIfBlank ?? credit.title
+    return MediaCard(
+      id: kinopubID,
+      posterURL: poster,
+      title: name,
+      scores: MediaScores(
+        imdb: hit.ratings["imdb"]?.value, imdbVotes: hit.ratings["imdb"]?.votes,
+        kinopoisk: hit.ratings["kinopoisk"]?.value, kinopoiskVotes: hit.ratings["kinopoisk"]?.votes,
+        tmdb: credit.voteAverage
+      ),
+      isSeries: hit.kind.map { $0 == "show" } ?? (credit.mediaType == "tv"),
+      year: hit.year ?? credit.year,
+      primaryAction: .openDetail,
+      originalTitle: hit.title?.original?.nilIfBlank ?? credit.originalTitle
+    )
   }
 
   /// Release date still ahead, or calendar year after this year when TMDB has no day.
@@ -125,7 +175,7 @@ enum PersonFilmography {
       if ya != yb {
         return descending ? ya > yb : ya < yb
       }
-      // Kinopub (positive ids) before TMDB-only synthetics at the same year.
+      // Kinopub (positive ids, listed or linked by TMDB id) before TMDB-only synthetics.
       let aKinopub = a.id > 0
       let bKinopub = b.id > 0
       if aKinopub != bKinopub { return aKinopub && !bKinopub }
@@ -153,5 +203,11 @@ enum PersonFilmography {
     title
       .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
       .trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+}
+
+private extension String {
+  var nilIfBlank: String? {
+    trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : self
   }
 }
