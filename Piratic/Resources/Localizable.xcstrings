@@ -12240,6 +12240,23 @@
         }
       }
     },
+    "MediaItem_MyShowsAllComments" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All comments on MyShows"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все комментарии на MyShows"
+          }
+        }
+      }
+    },
     "MediaItem_MyShowsComments" : {
       "extractionState" : "manual",
       "localizations" : {

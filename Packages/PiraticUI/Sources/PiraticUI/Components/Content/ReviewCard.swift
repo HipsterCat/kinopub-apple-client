@@ -68,7 +68,15 @@ public struct ReviewPresentation: Hashable, Sendable {
   let sourceName: String
   let counters: [Counter]
 
-  var body: AttributedString { Self.text(review.body, isMarkdown: review.isFromTrakt) }
+  public var body: AttributedString { Self.text(review.body, isMarkdown: Self.isMarkdown(review)) }
+
+  /// The comment as one paragraph, links inert: a preview row's text.
+  public var previewText: AttributedString { Self.styled(excerpt, linksEnabled: false) }
+
+  /// Trakt's and MyShows' comments are Markdown («~~шоссе~~», Sasha 2026-11-29).
+  private static func isMarkdown(_ review: Review) -> Bool {
+    review.isFromTrakt || review.source == .myShows
+  }
 
   @MainActor public var sheetTitle: Text {
     if let title { return Text(verbatim: title) }
@@ -84,7 +92,7 @@ public struct ReviewPresentation: Hashable, Sendable {
     let title = review.title.trimmingCharacters(in: .whitespacesAndNewlines)
     self.title = title.isEmpty ? nil : title
     let singleParagraph = review.body.replacingOccurrences(of: #"\s*\n+\s*"#, with: " ", options: .regularExpression)
-    excerpt = Self.text(singleParagraph, isMarkdown: review.isFromTrakt)
+    excerpt = Self.text(singleParagraph, isMarkdown: Self.isMarkdown(review))
     date = Self.date(review, locale: locale)
     tone = review.sentiment.map { $0.lowercased() }.flatMap(Tone.init(rawValue:))
     toneTitle = tone?.title(locale: locale)

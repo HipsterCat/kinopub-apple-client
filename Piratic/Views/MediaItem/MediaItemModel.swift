@@ -665,6 +665,12 @@ class MediaItemModel: ObservableObject {
     return await metadataService.seasonPosters(for: identity, season: seasonNumber)
   }
 
+  /// TMDB's frames of one episode (TMDB / TVmaze numbering), for its Info sheet.
+  func episodeStills(season: Int, episode: Int) async -> [URL] {
+    guard let identity else { return [] }
+    return await metadataService.episodeStills(for: identity, season: season, episode: episode)
+  }
+
   /// Loads official episodes for the visible kino.pub season first. Year-titled or
   /// unmapped blocks fall back to the remaining TMDB seasons only when that tab opens —
   /// opening a multi-season title used to fetch every season × two languages up front.
