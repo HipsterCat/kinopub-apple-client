@@ -277,7 +277,7 @@ public struct MediaScoreItem: Identifiable, Hashable, Sendable {
   public var drawsFaint: Bool {
     if score == nil { return true }
     switch source {
-    case .tmdb, .kinopub, .trakt, .letterboxd, .myAnimeList, .douban, .myShows, .must:
+    case .tmdb, .kinopub, .trakt, .letterboxd, .myAnimeList, .douban, .myShows, .must, .aniList, .shikimori:
       return (votes ?? 0) <= Self.faintVoteCeiling
     default:
       return false
@@ -567,7 +567,7 @@ extension MediaScoreLogo.Source {
     case .tmdb, .kinopub, .trakt,
          .rottenTomatoesCertified, .rottenTomatoesFresh, .rottenTomatoesRotten,
          .rottenTomatoesAudienceVerified, .rottenTomatoesAudienceUpright, .rottenTomatoesAudienceSpilled,
-         .kinopoiskCriticsRussia:
+         .kinopoiskCriticsRussia, .aniList:
       return "\(Int((score * 10).rounded()))%"
     case .metacritic, .metacriticFavorable, .metacriticUnfavorable:
       // Metacritic's own 0…100, no percent sign.
@@ -575,7 +575,7 @@ extension MediaScoreLogo.Source {
     case .letterboxd, .myShows:
       // Letterboxd's and MyShows' five stars.
       return String(format: "%.1f", score / 2)
-    case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .kinopoiskCritics:
+    case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .kinopoiskCritics, .shikimori:
       return String(format: "%.1f", score)
     case .rogerEbert:
       // His four stars, halves included.

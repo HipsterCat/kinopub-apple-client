@@ -43,6 +43,10 @@ public struct MediaScoreLogo: View {
     case kinopoiskCriticsRussia
     /// Roger Ebert's stars, through MDBList. A one-colour mark, drawn as a template.
     case rogerEbert
+    /// AniList's average score, a percentage. Anime only.
+    case aniList
+    /// Shikimori's users' own score, out of 10. Anime only.
+    case shikimori
 
     /// Sasha's full-colour marks for the sources that have no small set.
     fileprivate var extraAssetName: String? {
@@ -64,6 +68,8 @@ public struct MediaScoreLogo: View {
       case .myShows: return "myshows_tv"
       case .must: return "must"
       case .rogerEbert: return "rogerebert"
+      case .aniList: return "anilist"
+      case .shikimori: return "shikimori"
       }
     }
 
@@ -203,8 +209,8 @@ public struct MediaScoreLogo: View {
   /// As a template it takes the surrounding foreground — black on light, white on dark and
   /// on the hero's scrim (Sasha, 2026-11-28).
   private var drawsAsTemplate: Bool {
-    // Roger Ebert's mark is one black shape: the same treatment (Sasha, 2026-11-29).
-    style == .template || assetName == "kinopub_small" || assetName == "rogerebert"
+    // Roger Ebert's and Shikimori's marks are one black shape: the same treatment (Sasha, 2026-11-29).
+    style == .template || assetName == "kinopub_small" || assetName == "rogerebert" || assetName == "shikimori"
   }
 
   private var assetName: String {

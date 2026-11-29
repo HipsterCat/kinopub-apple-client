@@ -4,7 +4,7 @@ import { d1 } from "./d1.testing.js";
 import { ensureSchema, resetSchemaForTests } from "./kinopoisk.js";
 import { cardEntry, linkTitles } from "./titles.js";
 import { handleMust } from "./must.js";
-import { resetMustSchemaForTests, runMustCatalog } from "./mustcatalog.js";
+import { mustStatus, resetMustSchemaForTests, runMustCatalog } from "./mustcatalog.js";
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; resetSchemaForTests(); resetMustSchemaForTests(); });
@@ -59,6 +59,10 @@ test("cron: a card is matched by name, stored, linked; a miss is remembered", as
   assert.deepEqual({ ...score }, { value: 8.92, votes: 52017 });
   // «Нет такого»: searched once, then the Russian name only (no original).
   assert.equal(calls.filter((c) => c === "POST /api/search").length, 2);
+
+  const status = await mustStatus({ CATALOG: db });
+  assert.deepEqual(status.counts, { found: 1, missing: 1 });
+  assert.deepEqual(status.last.states, { found: 1, missing: 1 });
 
   // Next run: nothing new, nothing due.
   calls.length = 0;

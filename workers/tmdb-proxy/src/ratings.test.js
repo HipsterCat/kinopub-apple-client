@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import {
-  KP_RATING_BASE, fromJikan, fromMALPage, handleRatings, kinopoiskRatings, pickAnime, ratingValue,
+  KP_RATING_BASE, fromAniLibria, fromAniList, fromJikan, fromMALPage, handleRatings, kinopoiskRatings, pickAnime, ratingValue,
 } from "./ratings.js";
 
 const originalFetch = globalThis.fetch;
@@ -114,7 +114,7 @@ test("anime route: resolves by AniList, rates by Jikan, caches both", async () =
   assert.equal(body.id, 52991);
   assert.equal(body.mean, 9.3);
   assert.equal(body.num_scoring_users, 700000);
-  assert.equal(documents["ratings:mal:52991"].body.mean, 9.3);
+  assert.equal(documents["ratings:anime:v3:52991"].body.mean, 9.3);
   assert.equal(Object.keys(documents).filter((k) => k.startsWith("ids:mal:")).length, 1);
 });
 
@@ -178,4 +178,74 @@ test("Kinopoisk: a spent first key hands over to the second", async () => {
   const result = await kinopoiskRatings(4855987, { KINOPOISK_API_KEY: "first", KINOPOISK_UNOFFICIAL_API_KEY: "second" });
   assert.deepEqual(used, ["first", "second"]);
   assert.deepEqual(result.kinopoisk, { value: 6.4, votes: 687 });
+});
+
+test("AniList: average score, voters from the distribution", () => {
+  const mapped = fromAniList({
+    id: 154587, siteUrl: "https://anilist.co/anime/154587", averageScore: 91, meanScore: 90,
+    popularity: 420000, favourites: 52000,
+    stats: { scoreDistribution: [{ score: 100, amount: 90000 }, { score: 90, amount: 60000 }, { score: 10, amount: 500 }] },
+  });
+  assert.equal(mapped.id, 154587);
+  assert.equal(mapped.score, 91);
+  assert.equal(mapped.votes, 150500);
+  assert.equal(mapped.distribution.length, 3);
+  assert.equal(fromAniList(null), null);
+  assert.equal(fromAniList({ id: "x" }), null);
+});
+
+test("anime route: AniList rides along, and stands alone when MAL is silent", async () => {
+  const documents = {};
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes("anilist")) {
+      assert.match(init.body, /idMal/);
+      return reply({ data: { Media: { id: 154587, averageScore: 91, stats: { scoreDistribution: [{ score: 90, amount: 7 }] } } } });
+    }
+    return reply({}, 504);
+  };
+  const response = await handleRatings(new URL("https://w/v1/ratings/anime?mal=52991"), kvEnv(documents), null);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.mean, null);
+  assert.equal(body.anilist.id, 154587);
+  assert.equal(body.anilist.score, 91);
+  assert.equal(body.anilist.votes, 7);
+});
+
+const LIBRIA_HIT = {
+  id: 9542, alias: "sousou-no-frieren", year: 2023, name: { main: "Провожающая в последний путь Фрирен" },
+  rating: { average: 9.47, votes: 45 }, episodes_total: 28, is_ongoing: false,
+  shikimori: { id: 52991, url: "https://shikimori.io/animes/52991", votes: 72404, rating: 8.83 },
+  mal: { id: 52991, url: "https://myanimelist.net/anime/52991", votes: 956757, rating: 9.24 },
+};
+
+test("AniLibria: release, Shikimori's own users and MAL's numbers from one search hit", () => {
+  const mapped = fromAniLibria(LIBRIA_HIT);
+  assert.equal(mapped.release.url, "https://anilibria.top/anime/releases/release/sousou-no-frieren");
+  assert.equal(mapped.release.score, 9.47);
+  assert.deepEqual(mapped.shikimori, { id: 52991, url: "https://shikimori.io/animes/52991", score: 8.83, votes: 72404 });
+  assert.deepEqual(mapped.mal, { score: 9.24, votes: 956757 });
+  assert.equal(fromAniLibria({ id: 1 }), null);
+});
+
+test("anime route: AniLibria's hit by MAL id fills MAL's votes and adds Shikimori", async () => {
+  const documents = {};
+  globalThis.fetch = async (url) => {
+    if (String(url).includes("anilibria.top")) {
+      assert.match(String(url), /query=Sousou/);
+      return reply([{ ...LIBRIA_HIT, id: 10085, alias: "s2", mal: { id: 59978 }, shikimori: { id: 59978 } }, LIBRIA_HIT]);
+    }
+    if (String(url).includes("anilist")) return reply({ data: { Media: null } });
+    if (String(url).includes("shikimori")) return reply({ id: 52991, score: "9.25" });
+    return reply({}, 504);
+  };
+  const response = await handleRatings(
+    new URL("https://w/v1/ratings/anime?mal=52991&title=Sousou%20no%20Frieren"), kvEnv(documents), null);
+  const body = await response.json();
+  assert.equal(body.mean, 9.24);
+  assert.equal(body.num_scoring_users, 956757);
+  assert.equal(body.source, "anilibria");
+  assert.equal(body.anilibria.id, 9542);
+  assert.equal(body.shikimori.score, 8.83);
+  assert.equal(documents["ids:anilibria:52991"].hit.id, 9542);
 });

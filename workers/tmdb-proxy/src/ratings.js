@@ -23,6 +23,14 @@
  *   Score: MAL API v2 when the `MAL_CLIENT_ID` secret is set, else MAL's own page
  *   (schema.org ratingValue / ratingCount), else Jikan (often times out from Cloudflare),
  *   else Shikimori (MAL's score, no vote count; rate-limits shared IPs with 429).
+ *   AniList's own score rides along as `anilist` (`Media(idMal:)`, no key): its average
+ *   0…100, the voters (the sum of its score distribution), list users, favourites and
+ *   the distribution itself. AniList's id is filed under our title.
+ *   AniLibria (anilibria.top/api/v1, no key) by `title` / `title_ru`, the hit whose `mal.id`
+ *   is ours: its release (`anilibria`: id, alias, page, its viewers' score, episodes) and the
+ *   numbers it embeds for Shikimori (`shikimori`: its users' own score and votes, not MAL's
+ *   copy that Shikimori's API calls `score`) and MAL (score + votes: the MAL answer when
+ *   MAL's page, Jikan and the API gave no vote count). Release id kept 30 days.
  *   Kept in KV 12 h; an answer without votes 1 h.
  */
 
@@ -33,6 +41,8 @@ const KP_GRAPHQL = "https://graphql.kinopoisk.ru/graphql/";
 const KP_UNOFFICIAL = "https://kinopoiskapiunofficial.tech/api/v2.2/films";
 const ANILIST = "https://graphql.anilist.co";
 const SHIKIMORI = "https://shikimori.io/api";
+const ANILIBRIA = "https://anilibria.top/api/v1";
+const ANILIBRIA_WEB = "https://anilibria.top";
 const JIKAN = "https://api.jikan.moe/v4";
 const MAL_API = "https://api.myanimelist.net/v2";
 const MAL_WEB = "https://myanimelist.net";
@@ -265,23 +275,57 @@ async function animeRoute(url, env, ctx) {
     if (!mal) return json({ error: "not_found" }, 404);
   }
 
-  const key = `ratings:mal:${mal}`;
+  // v3 (v2 + AniList fixes): answers carry `anilist`, `anilibria` and `shikimori` (2026-11-29).
+  const key = `ratings:anime:v3:${mal}`;
   const stored = await env.DOCUMENTS.get(key, { type: "json" });
   if (stored && Date.now() - stored.fetchedAt < (stored.body ? ANIME_TTL : ANIME_MISS_TTL) * 1000) {
     return stored.body ? json(stored.body, 200) : json({ error: "not_found", id: mal }, 404);
   }
-  const body = await animeRatings(mal, env);
+  let aniListError = null;
+  const [malBody, anilist, libria] = await Promise.all([
+    animeRatings(mal, env),
+    aniListByMAL(mal).catch((error) => { aniListError = String(error?.message || error); return null; }),
+    aniLibriaByMAL(env, ctx, mal, [title, titleRu]).catch(() => null),
+  ]);
+  let body = malBody;
+  const extras = {
+    ...(anilist ? { anilist } : {}),
+    // Why AniList is missing, so a Cloudflare-side refusal shows in the answer.
+    ...(aniListError ? { anilist_error: aniListError.slice(0, 200) } : {}),
+    ...(libria ? { anilibria: libria.release, ...(libria.shikimori ? { shikimori: libria.shikimori } : {}) } : {}),
+  };
   if (body.error) {
-    if (stored?.body) return json({ ...stored.body, stale: true }, 200);
-    return json(body, 502);
+    if (stored?.body) return json({ ...stored.body, ...extras, stale: true }, 200);
+    if (!anilist && !libria) return json(body, 502);
+    // MAL silent, AniList answered: the MAL v2 shape with no mean still carries AniList.
+    body = { id: mal, title: null, mean: null, num_scoring_users: null, rank: null, popularity: null,
+             statistics: null, start_date: null, source: null };
   }
+  // MAL's own numbers as AniLibria relays them, when MAL itself gave no vote count.
+  if (!body.num_scoring_users && libria?.mal?.votes) {
+    body = { ...body, mean: libria.mal.score, num_scoring_users: libria.mal.votes, source: "anilibria" };
+  }
+  body = { ...body, ...extras };
   // An answer without a vote count (Shikimori) is kept 1 h, so MAL's own numbers get another try soon.
-  const fetchedAt = body.num_scoring_users ? Date.now() : Date.now() - (ANIME_TTL - 60 * 60) * 1000;
+  // An answer without a vote count (Shikimori), or with AniList failing, is kept 1 h.
+  const fetchedAt = body.num_scoring_users && !aniListError ? Date.now() : Date.now() - (ANIME_TTL - 60 * 60) * 1000;
   await keep(env, ctx, key, { fetchedAt, body });
-  await remember(env, ctx, {
-    keys: [...kinopubKey(url), { source: "mal", value: String(mal), method: malMethod }],
-    scores: { mal: { value: body.mean, votes: body.num_scoring_users } },
-  });
+  const keys = [...kinopubKey(url), { source: "mal", value: String(mal), method: malMethod }];
+  const scores = {};
+  if (body.mean) scores.mal = { value: body.mean, votes: body.num_scoring_users };
+  if (anilist) {
+    keys.push({ source: "anilist", value: String(anilist.id), method: "mal" });
+    if (anilist.score) scores.anilist = { value: anilist.score, votes: anilist.votes };
+  }
+  if (libria) {
+    keys.push({ source: "anilibria", value: String(libria.release.id), method: "mal" });
+    if (libria.release.score) scores.anilibria = { value: libria.release.score, votes: libria.release.votes };
+    if (libria.shikimori) {
+      keys.push({ source: "shikimori", value: String(libria.shikimori.id), method: "anilibria" });
+      if (libria.shikimori.score) scores.shikimori = { value: libria.shikimori.score, votes: libria.shikimori.votes };
+    }
+  }
+  await remember(env, ctx, { keys, scores });
   return json(body, 200);
 }
 
@@ -388,6 +432,103 @@ async function resolvedMAL(env, ctx, { title, titleRu, year }) {
   // A network failure is not a miss: do not remember it for a week.
   if (mal || !failed) await keep(env, ctx, key, { fetchedAt: Date.now(), mal });
   return mal;
+}
+
+/** AniList's own numbers for a MAL id. Null when AniList has no such anime. */
+async function aniListByMAL(mal) {
+  const response = await fetch(ANILIST, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json", "User-Agent": USER_AGENT },
+    body: JSON.stringify({
+      query: `query($id:Int){Media(idMal:$id,type:ANIME){id siteUrl averageScore meanScore popularity favourites stats{scoreDistribution{score amount}}}}`,
+      variables: { id: mal },
+    }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  // AniList answers an unknown id with 404 and `Media: null`.
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`HTTP ${response.status}: ${(await response.text()).slice(0, 120)}`);
+  return fromAniList((await response.json())?.data?.Media);
+}
+
+/**
+ * AniList's site shows `averageScore` (weighted, 0…100) as the score; `meanScore` is the
+ * plain mean. Voters are not published as a number: the score distribution sums to them.
+ */
+export function fromAniList(media) {
+  if (!media || !Number.isInteger(media.id)) return null;
+  const distribution = (media.stats?.scoreDistribution || [])
+    .filter((row) => Number.isFinite(row?.score) && Number.isFinite(row?.amount))
+    .map((row) => ({ score: row.score, amount: row.amount }));
+  const votes = distribution.reduce((sum, row) => sum + row.amount, 0);
+  return {
+    id: media.id,
+    url: media.siteUrl || `https://anilist.co/anime/${media.id}`,
+    score: positive(media.averageScore) || positive(media.meanScore),
+    mean: positive(media.meanScore),
+    votes: votes || null,
+    popularity: positive(media.popularity),
+    favourites: positive(media.favourites),
+    distribution,
+  };
+}
+
+/**
+ * The AniLibria release for a MAL id: searched by each title, the hit whose `mal.id` (or
+ * `shikimori.id`, the same number) is ours. Nothing on a title alone.
+ */
+async function aniLibriaByMAL(env, ctx, mal, queries) {
+  const idKey = `ids:anilibria:${mal}`;
+  const known = await env.DOCUMENTS.get(idKey, { type: "json" });
+  const fresh = known && Date.now() - known.fetchedAt < (known.hit ? ID_TTL : ID_MISS_TTL) * 1000;
+  if (fresh && !known.hit) return null;
+  if (fresh) return fromAniLibria(known.hit);
+  let failed = false;
+  for (const query of queries.map((q) => (q || "").trim()).filter((q) => q.length >= 2)) {
+    let rows;
+    try {
+      rows = await getJSON(`${ANILIBRIA}/app/search/releases?query=${encodeURIComponent(query.slice(0, 80))}`);
+    } catch { failed = true; continue; }
+    const hit = (Array.isArray(rows) ? rows : []).find((row) =>
+      Number(row?.mal?.id) === mal || Number(row?.shikimori?.id) === mal);
+    if (hit) {
+      await keep(env, ctx, idKey, { fetchedAt: Date.now(), hit });
+      return fromAniLibria(hit);
+    }
+  }
+  // Without a title to search there is nothing to remember; a network failure is not a miss.
+  if (!failed && queries.some((q) => (q || "").trim().length >= 2)) {
+    await keep(env, ctx, idKey, { fetchedAt: Date.now(), hit: null });
+  }
+  return null;
+}
+
+export function fromAniLibria(row) {
+  if (!row || !Number.isInteger(Number(row.id)) || !row.alias) return null;
+  const pair = (side) => side && positive(side.rating)
+    ? { score: positive(side.rating), votes: positive(side.votes) }
+    : null;
+  const shiki = row.shikimori?.id ? {
+    id: Number(row.shikimori.id),
+    url: row.shikimori.url || `https://shikimori.io/animes/${row.shikimori.id}`,
+    ...(pair(row.shikimori) || { score: null, votes: null }),
+  } : null;
+  return {
+    release: {
+      id: Number(row.id),
+      alias: row.alias,
+      url: `${ANILIBRIA_WEB}/anime/releases/release/${row.alias}`,
+      name: row.name?.main || null,
+      year: positive(row.year),
+      score: positive(row.rating?.average),
+      votes: positive(row.rating?.votes),
+      episodes: positive(row.episodes_total),
+      ongoing: Boolean(row.is_ongoing),
+      geo_blocked: Boolean(row.is_blocked_by_geo),
+    },
+    shikimori: shiki,
+    mal: pair(row.mal),
+  };
 }
 
 async function aniListSearch(query) {

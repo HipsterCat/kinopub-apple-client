@@ -54,8 +54,10 @@ final class LiveRatingsTests: XCTestCase {
     let base = URL(string: "https://w.example")!
     let known = MediaIdentity(kinopubId: 1, imdb: nil, kinopoisk: nil, title: "Фрирен", originalTitle: "Sousou no Frieren",
                               year: 2023, isSeries: true, mal: 52991, isAnime: true)
-    XCTAssertEqual(MyAnimeListSource.workerURL(base: base, identity: known)?.absoluteString,
-                   "https://w.example/v1/ratings/anime?mal=52991&kinopub=1")
+    // The titles go along with the id: AniLibria is searched by name, matched on the MAL id.
+    let knownURL = try XCTUnwrap(MyAnimeListSource.workerURL(base: base, identity: known))
+    XCTAssertEqual(URLComponents(url: knownURL, resolvingAgainstBaseURL: false)?.queryItems?.map(\.name),
+                   ["mal", "title", "title_ru", "year", "kinopub"])
     let search = MediaIdentity(kinopubId: 1, imdb: nil, kinopoisk: nil, title: "Фрирен", originalTitle: "Sousou no Frieren",
                                year: 2023, isSeries: true, isAnime: true)
     let url = try XCTUnwrap(MyAnimeListSource.workerURL(base: base, identity: search))

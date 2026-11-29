@@ -15,6 +15,8 @@
  *   Our own catalog (D1 c2_card, by `kinopub` / `kp` / `imdb`): the Кинопоиск HD film id and
  *         the TVOE id (Sasha, 2026-11-29: «у нас и самих есть где смотреть»). TVOE's page
  *         needs its slug: c2_card.tvoe_alias (from api.tvoe.live/movies).
+ *   AniLibria (free Russian dub of anime): the release /v1/ratings/anime matched by MAL id
+ *         (KV ids:anilibria:{mal}), the MAL id from our title's keys (title_key).
  *
  * GET /v1/watch/providers?country=RU|ALL: the services a viewer can tick in Settings (TMDB's
  * list for the country, 7 days, plus Russia's own: START, Wink, Иви, TVOE…). Ids are the ones
@@ -206,6 +208,7 @@ export function serviceKey(name) {
 // Russia's services, in the order a Russian viewer looks for them; ids as /v1/watch makes them.
 // Logos are the ones Kinopoisk itself shows (poiskkino `watchability`), for those TMDB lacks.
 const YA = "https://avatars.mds.yandex.net/get-ott";
+const ANILIBRIA_LOGO = "https://anilibria.top/static/pwa-512x512.png";
 const RUSSIAN = [
   { id: KINOPOISK_HD, name: "Кинопоиск" },
   { name: "Okko", logo: `${YA}/1531675/2a0000019a114417ae7542d841d9a7f2d8c4/orig` },
@@ -216,6 +219,7 @@ const RUSSIAN = [
   { name: "KION" },
   { name: "More TV" },
   { id: "tvoe", name: "TVOE" },
+  { id: "anilibria", name: "AniLibria", logo: ANILIBRIA_LOGO },
 ];
 // The name a Russian viewer knows the service by.
 const OWN_NAMES = { [KINOPOISK_HD]: "Кинопоиск" };
@@ -299,8 +303,10 @@ async function ownOffers(env, { kinopub, kp, imdb }) {
   const row = await db.prepare(`SELECT kinopoisk_hd_id, tvoe_alias FROM c2_card WHERE ${match} LIMIT 1`)
     .bind(...values).first()
     .catch(() => db.prepare(`SELECT kinopoisk_hd_id FROM c2_card WHERE ${match} LIMIT 1`).bind(...values).first());
-  if (!row) return [];
   const offers = [];
+  const libria = await aniLibriaOffer(env, kinopub).catch(() => null);
+  if (libria) offers.push(libria);
+  if (!row) return offers;
   if (/^[0-9a-z]{6,40}$/i.test(row.kinopoisk_hd_id || "")) {
     offers.push({ id: KINOPOISK_HD, name: "Кинопоиск", kind: "flatrate",
                   url: `https://hd.kinopoisk.ru/film/${row.kinopoisk_hd_id}` });
@@ -309,6 +315,21 @@ async function ownOffers(env, { kinopub, kp, imdb }) {
     offers.push({ id: "tvoe", name: "TVOE", kind: "free", url: `https://tvoe.live/p/${row.tvoe_alias}` });
   }
   return offers;
+}
+
+/** The AniLibria release of our kino.pub title, when the anime route has matched one. */
+async function aniLibriaOffer(env, kinopub) {
+  if (!kinopub || !env.DOCUMENTS) return null;
+  const mal = await env.CATALOG.prepare(
+    `SELECT value FROM title_key WHERE source = 'mal'
+       AND title_id = (SELECT title_id FROM title_key WHERE source = 'kinopub' AND value = ?) LIMIT 1`)
+    .bind(String(kinopub)).first();
+  if (!/^\d{1,7}$/.test(mal?.value || "")) return null;
+  const known = await env.DOCUMENTS.get(`ids:anilibria:${mal.value}`, { type: "json" });
+  const alias = known?.hit?.alias;
+  if (!/^[0-9a-z][0-9a-z._-]{0,120}$/i.test(alias || "") || known.hit.is_blocked_by_copyrights) return null;
+  return { id: "anilibria", name: "AniLibria", logo: ANILIBRIA_LOGO, kind: "free",
+           url: `https://anilibria.top/anime/releases/release/${alias}` };
 }
 
 function jwKind(type) {

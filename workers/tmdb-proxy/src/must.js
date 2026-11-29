@@ -34,7 +34,7 @@
  * Russian titles and overviews).
  */
 
-import { storedMustId } from "./mustcatalog.js";
+import { mustStatus, storedMustId } from "./mustcatalog.js";
 
 export const MUST_API = "https://mustapp.com/api";
 const CLIENT_VERSION = "frontend_site/2.24.3-395.395";
@@ -50,6 +50,7 @@ export async function handleMust(url, env, ctx) {
   const params = url.searchParams;
   const fresh = params.get("fresh") === "1";
   const store = { env, ctx, fresh };
+  if (url.pathname === "/v1/must/status") return json(await mustStatus(env), 200, "no-store");
   let id = null;
   const direct = url.pathname.match(/^\/v1\/must\/(\d{1,10})\/?$/);
   if (direct) {
@@ -239,9 +240,9 @@ async function cached({ env, ctx, fresh }, key, ttl, load) {
   return body;
 }
 
-function json(body, status) {
+function json(body, status, cache = "public, max-age=3600") {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=3600" },
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": cache },
   });
 }
