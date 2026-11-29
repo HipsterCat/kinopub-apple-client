@@ -35,6 +35,7 @@
  */
 
 import { handleCritics } from "./critics.js";
+import { handleYandex } from "./yandex.js";
 import { kinopubKey, remember } from "./remember.js";
 
 const KP_GRAPHQL = "https://graphql.kinopoisk.ru/graphql/";
@@ -58,7 +59,7 @@ const ANIME_MISS_TTL = 60 * 60 * 6;
 const ID_TTL = 60 * 60 * 24 * 30;
 const ID_MISS_TTL = 60 * 60 * 24 * 7;
 
-const HINT = "/v1/ratings/kinopoisk/{id} · /v1/ratings/anime?mal=&title=&title_ru=&year= · /v1/ratings/critics?imdb=&wikidata=&type=";
+const HINT = "/v1/ratings/kinopoisk/{id} · /v1/ratings/anime?mal=&title=&title_ru=&year= · /v1/ratings/critics?imdb=&wikidata=&type= · /v1/ratings/yandex?kp=&imdb=&wikidata=&offset=&limit=";
 
 // Verbatim allowlisted operations. Do not reformat field order or drop fields.
 export const KP_RATING_BASE = `query MovieDetailsMobileRatingBase(
@@ -136,6 +137,7 @@ export async function handleRatings(url, env, ctx) {
   if (kp) return kinopoiskRoute(Number(kp[1]), url, env, ctx);
   if (url.pathname === "/v1/ratings/anime") return animeRoute(url, env, ctx);
   if (url.pathname === "/v1/ratings/critics") return handleCritics(url, env, ctx);
+  if (url.pathname === "/v1/ratings/yandex") return handleYandex(url, env, ctx);
   return json({ error: "bad_request", hint: HINT }, 400);
 }
 
