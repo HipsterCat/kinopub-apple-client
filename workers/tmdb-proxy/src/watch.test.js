@@ -171,12 +171,14 @@ test("providers: each once at its best place, Russia's added under their /v1/wat
   assert.equal(list.at(-1).id, "8");
 });
 
-test("Wink gets the worker's own logo; others keep theirs", async () => {
+test("Wink, TVOE, Иви and Okko get the worker's own logo; others keep theirs", async () => {
   const { withOwnLogo } = await import("./watch.js");
   const { handleWatchLogo } = await import("./watchlogos.js");
   const origin = "https://w.example";
   assert.equal(withOwnLogo({ name: "Wink", logo: "https://ya/w" }, origin), `${origin}/v1/watch/logo/wink.png`);
-  assert.equal(withOwnLogo({ name: "Okko", logo: "https://ya/o" }, origin), "https://ya/o");
+  assert.equal(withOwnLogo({ name: "Okko", logo: "https://ya/o" }, origin), `${origin}/v1/watch/logo/okko.png`);
+  assert.equal(withOwnLogo({ name: "Иви", logo: "https://ya/i" }, origin), `${origin}/v1/watch/logo/ivi.png`);
+  assert.equal(withOwnLogo({ name: "START", logo: "https://ya/s" }, origin), "https://ya/s");
   assert.equal(withOwnLogo({ name: "TVOE", logo: null }, origin), `${origin}/v1/watch/logo/tvoe.png`);
   const res = handleWatchLogo(new URL(`${origin}/v1/watch/logo/wink.png`));
   assert.equal(res.headers.get("content-type"), "image/png");
