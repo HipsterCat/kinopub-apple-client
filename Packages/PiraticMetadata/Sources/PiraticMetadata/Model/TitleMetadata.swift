@@ -1039,7 +1039,7 @@ public struct TitleMetadata: Sendable {
     if cast.isEmpty { cast = other.cast }
     else { cast = Self.mergeCast(base: cast, overlay: other.cast) }
     if crew.isEmpty { crew = other.crew }
-    else { crew = Self.mergeCast(base: crew, overlay: other.crew) }
+    else { crew = Self.mergeCast(base: crew, overlay: other.crew, crew: true) }
     if artwork.titleLogo == nil { artwork.titleLogo = other.artwork.titleLogo }
     if artwork.poster == nil { artwork.poster = other.artwork.poster }
     if artwork.backdrop == nil { artwork.backdrop = other.artwork.backdrop }
@@ -1196,12 +1196,22 @@ public struct TitleMetadata: Sendable {
   /// `PersonNameMatch`, so «Селена Ли» can take Selena Li's TMDB face. Photos use
   /// `PersonPhoto.picking`: a strong Kinopoisk headshot wins; a missing or clearly
   /// tiny Kinopoisk file (`iphone120_…`, ≤200px) yields to TMDB.
-  public static func mergeCast(base: [CastMember], overlay: [CastMember]) -> [CastMember] {
+  ///
+  /// Who is compared at all (`matchLevels`, Sasha 2026-11-29): principal actors and
+  /// directors by name, fuzzy included; other actors by exact name or sound key only;
+  /// the rest of the crew not at all — kino.pub lists only actors and directors, so
+  /// there is nothing to match them to. Every name against every name took Elsbeth's
+  /// 553-person cast a minute.
+  public static func mergeCast(base: [CastMember], overlay: [CastMember],
+                               crew: Bool = false) -> [CastMember] {
     guard !overlay.isEmpty else { return base }
+    let baseLevels = matchLevels(of: base, crew: crew)
+    let poolLevels = matchLevels(of: overlay, crew: crew)
+    let poolHasFuzzy = poolLevels.contains(.fuzzy)
     var byName: [String: Int] = [:]
     var bySound: [String: Int] = [:]
     var spellingsByIndex: [[PersonNameMatch.Prepared]] = Array(repeating: [], count: overlay.count)
-    for (index, member) in overlay.enumerated() {
+    for (index, member) in overlay.enumerated() where poolLevels[index] != .none {
       for spelling in [member.name, member.localizedName].compactMap({ $0 }) {
         if byName[normalize(spelling)] == nil { byName[normalize(spelling)] = index }
         let sound = soundKey(spelling)
@@ -1210,7 +1220,7 @@ public struct TitleMetadata: Sendable {
       }
     }
     var taken = Set<Int>()
-    func lookup(_ member: CastMember) -> CastMember? {
+    func lookup(_ member: CastMember, fuzzy: Bool) -> CastMember? {
       let queries = [member.name, member.localizedName].compactMap { $0 }
       for query in queries {
         let exact = [byName[normalize(query)], bySound[soundKey(query)]].compactMap { $0 }
@@ -1219,16 +1229,19 @@ public struct TitleMetadata: Sendable {
           return overlay[index]
         }
       }
+      guard fuzzy, poolHasFuzzy else { return nil }
       let prepared = queries.map(PersonNameMatch.Prepared.init)
-      let scores = spellingsByIndex.map { spellings in
-        prepared.flatMap { query in spellings.map { PersonNameMatch.score(query, $0, floor: PersonNameMatch.decisiveFloor) } }.max() ?? 0
+      let scores = spellingsByIndex.enumerated().map { index, spellings in
+        guard poolLevels[index] == .fuzzy else { return 0.0 }
+        return prepared.flatMap { query in spellings.map { PersonNameMatch.score(query, $0, floor: PersonNameMatch.decisiveFloor) } }.max() ?? 0
       }
       guard let hit = PersonNameMatch.pickBest(scores: scores, excluding: taken) else { return nil }
       taken.insert(hit.index)
       return overlay[hit.index]
     }
-    return base.map { member in
-      guard let hit = lookup(member) else { return member }
+    return base.enumerated().map { position, member in
+      let level = baseLevels[position]
+      guard level != .none, let hit = lookup(member, fuzzy: level == .fuzzy) else { return member }
       var merged = member
       if merged.character == nil || merged.character?.isEmpty == true {
         merged.character = hit.character
@@ -1239,6 +1252,52 @@ public struct TitleMetadata: Sendable {
       if merged.localizedName == nil { merged.localizedName = hit.localizedName }
       return merged
     }
+  }
+
+  enum CastMatchLevel { case none, exact, fuzzy }
+
+  /// How many billed names count as principal in a list without episode counts.
+  static let principalBilling = 12
+
+  /// How far each person in one source's list is compared in `mergeCast`. Actors:
+  /// principal ones (`principalIndices`) fuzzy, the rest by exact name / sound key.
+  /// Crew: directors fuzzy, everyone else not at all.
+  static func matchLevels(of list: [CastMember], crew: Bool) -> [CastMatchLevel] {
+    if crew { return list.map { isDirector($0) ? .fuzzy : .none } }
+    let principal = principalIndices(of: list)
+    return list.indices.map { principal.contains($0) ? .fuzzy : .exact }
+  }
+
+  /// A director's credit: TMDB's Directing department without its assistants, unit and
+  /// script staff; the worker card's director section maps to Directing too.
+  static func isDirector(_ member: CastMember) -> Bool {
+    guard member.department == "Directing" else { return false }
+    guard let job = member.character?.lowercased(), !job.isEmpty else { return true }
+    return job.contains("director") && !job.contains("assistant") && !job.contains("unit")
+  }
+
+  /// Positions of the principal actors in one source's cast — the «В главных ролях» rule of
+  /// the app's `CastRanking`. A series: anyone in at least a fifth of the most-seen
+  /// person's episodes (never fewer than two once anyone has more than one); a name with
+  /// no count counts by its place in the list. A film, or a list without counts: billing
+  /// under `principalBilling`, else the first `principalBilling` names.
+  static func principalIndices(of cast: [CastMember]) -> Set<Int> {
+    let most = cast.compactMap(\.episodeCount).max() ?? 0
+    let floor = most > 1 ? max(2, Int((Double(most) * 0.2).rounded(.up))) : 1
+    let hasOrder = cast.contains { $0.order != nil }
+    var picked = Set<Int>()
+    for (index, member) in cast.enumerated() {
+      let principal: Bool
+      if most > 0, let count = member.episodeCount {
+        principal = count >= floor
+      } else if most == 0, hasOrder, let order = member.order {
+        principal = order < principalBilling
+      } else {
+        principal = index < principalBilling
+      }
+      if principal { picked.insert(index) }
+    }
+    return picked
   }
 
   /// Enrich kino.pub name list with TMDB cast/crew data, keeping kino.pub order.
@@ -1253,11 +1312,18 @@ public struct TitleMetadata: Sendable {
     roleDepartment: String?,
     from metadata: TitleMetadata
   ) -> [CastMember] {
+    // Actors among the cast, directors among the crew; the rest of the crew is never
+    // compared. The names are kino.pub's own list — its main cast — so the whole cast
+    // stays in the pool: a listed actor with few TMDB episodes must still find a face.
     let pool = metadata.cast + metadata.crew
+    let wantsCast = roleDepartment != "Directing"
+    let wantsDirectors = roleDepartment != "Acting"
+    let usable: [Bool] = metadata.cast.map { _ in wantsCast }
+      + metadata.crew.map { wantsDirectors && isDirector($0) }
     var byName: [String: Int] = [:]
     var bySound: [String: Int] = [:]
     var spellingsByIndex: [[PersonNameMatch.Prepared]] = Array(repeating: [], count: pool.count)
-    for (index, member) in pool.enumerated() {
+    for (index, member) in pool.enumerated() where usable[index] {
       for spelling in [member.name, member.localizedName].compactMap({ $0 }) {
         if byName[normalize(spelling)] == nil { byName[normalize(spelling)] = index }
         let sound = soundKey(spelling)
@@ -1274,8 +1340,9 @@ public struct TitleMetadata: Sendable {
       }
       // Closed-pool fuzzy: unused winner, margin vs the whole pool (incl. taken).
       let query = PersonNameMatch.Prepared(name)
-      let scores = spellingsByIndex.map { spellings in
-        spellings.map { PersonNameMatch.score(query, $0, floor: PersonNameMatch.decisiveFloor) }.max() ?? 0
+      let scores = spellingsByIndex.enumerated().map { index, spellings in
+        guard usable[index] else { return 0.0 }
+        return spellings.map { PersonNameMatch.score(query, $0, floor: PersonNameMatch.decisiveFloor) }.max() ?? 0
       }
       guard let hit = PersonNameMatch.pickBest(scores: scores, excluding: taken) else { return nil }
       taken.insert(hit.index)
@@ -1300,7 +1367,8 @@ public struct TitleMetadata: Sendable {
 
   /// Face for a matched credit: the hit's own URL, upgraded from another pool row
   /// with the same TMDB id or a closed-pool name match when the hit is missing or
-  /// a tiny Kinopoisk file.
+  /// a tiny Kinopoisk file. Rows `enrich` does not compare have no spellings, so they
+  /// never lend a face by name.
   private static func bestPhoto(for hit: CastMember, in pool: [CastMember],
                                 spellings: [[PersonNameMatch.Prepared]]) -> URL? {
     var best = hit.photo
