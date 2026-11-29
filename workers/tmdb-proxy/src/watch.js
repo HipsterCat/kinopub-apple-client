@@ -16,6 +16,7 @@
  *         the TVOE id (Sasha, 2026-11-29: «у нас и самих есть где смотреть»). TVOE's page
  *         needs its slug: c2_card.tvoe_alias (from api.tvoe.live/movies).
  *   SakhTV (sakh.tv, subscription): its page by kp / imdb from D1 sakhtv_title (src/sakhtv.js).
+ *   soap4.me (subscription, series): its page by imdb / kp from D1 soap4me_title (src/soap4me.js).
  *   AniLibria (free Russian dub of anime): the release /v1/ratings/anime matched by MAL id
  *         (KV ids:anilibria:{mal}), the MAL id from our title's keys (title_key).
  *
@@ -30,6 +31,7 @@
 import { ownLogo } from "./watchlogos.js";
 import { handlePoiskkino } from "./poiskkino.js";
 import { sakhtvOffer, sakhtvPage } from "./sakhtv.js";
+import { soap4meOffer } from "./soap4me.js";
 import { keysOfKinopub, linkTitles } from "./titles.js";
 import { tvoeAliasByTitle } from "./tvoematch.js";
 
@@ -246,6 +248,7 @@ const RUSSIAN = [
   { id: "tvoe", name: "TVOE" },
   { id: "anilibria", name: "AniLibria", logo: ANILIBRIA_LOGO },
   { id: "sakhtv", name: "SakhTV" },
+  { id: "soap4me", name: "soap4.me" },
   // Search buttons the app adds itself (Sasha, 2026-11-29); listed so they can be unticked.
   { id: "rutube", name: "Rutube" },
   { id: "vkvideo", name: "VK Видео" },
@@ -354,6 +357,13 @@ async function ownOffers(env, { kinopub, kp, imdb, titles = [], year = null, ser
   }
   if (sakhtv) {
     const { key: _key, ...offer } = sakhtv;
+    offers.push(offer);
+  }
+  // soap4.me (series) by imdb / kp from its catalogue in D1; a sid set by hand wins.
+  const soap = await soap4meOffer(db, { manualSid: manual.soap4me, imdb: imdb || row?.imdb_id,
+                                        kp: kp || row?.kinopoisk_id }).catch(() => null);
+  if (soap && series !== false) {
+    const { sid: _sid, ...offer } = soap;
     offers.push(offer);
   }
   const hd = manual.kinopoisk_hd || row?.kinopoisk_hd_id;

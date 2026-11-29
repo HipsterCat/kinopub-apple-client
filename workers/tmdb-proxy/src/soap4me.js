@@ -1,0 +1,418 @@
+/**
+ * soap4.me, the subscription TV-series service (Sasha, 2026-11-29: «Встроим и его? Оценки
+ * оттуда, как провайдера»; «Где смотреть, и тд»; per-episode ratings «в моменте только
+ * получать и кешировать»). Provider sheet: docs/providers/soap4me.md. API as the TVML app
+ * a-ignatov-parc/tvos-soap4.me (src/request/soap.js) calls it, probed from Sasha's Mac.
+ *
+ * Unlike SakhTV, soap4.me answers WITHOUT an account and its catalogue carries real ids:
+ * GET /v2/soap/ is every series (2 179 on 2026-11-29) in one call, each with imdb_id,
+ * kinopoisk_id, tvdb_id, tvmaze_id and soap / imdb / kinopoisk ratings with votes. So the
+ * catalogue is kept in D1 `soap4me_title` (cron, once a day) and a title is matched by id, never
+ * by name. Films (/movies/) need a signed-in token: not here.
+ *
+ * GET /v1/soap4me?imdb=tt…&kp=…&tvdb=…&tvmaze=…&kinopub=…[&fresh=1]
+ *   `{ sid, url, title, titleRu, year, status, ids: { imdb, kp, tvdb, tvmaze },
+ *      rating: { soap, soapVotes, imdb, imdbVotes, kp, kpVotes }, likes, reviewsCount,
+ *      reviews: [{ id, text, date, likes, dislikes, user }] }`
+ *   The row from D1, then the title's page (/soap/description/{sid}/) and its reviews read live
+ *   when the title is opened and kept 12 h; the fresh numbers are written back to the row.
+ * GET /v1/soap4me/{sid}/episodes
+ *   `{ sid, episodes: [{ season, episode, title, titleRu, spoiler, airDate, rating, votes, still }] }`
+ *   Read when asked, kept 12 h (no crawl).
+ * GET /v1/soap4me/status  the table's counts and the last catalogue run.
+ *
+ * Links: the page is `link` from the description (soap4youand.me/soap/{url_name}/), else
+ * https://soap4.me/soap/{title with spaces as _}/. Numbers arrive as strings.
+ */
+
+import { keysOfKinopub, linkTitles } from "./titles.js";
+
+export const SOAP_API = "https://api.soap4uand.me/v2";
+const USER_AGENT = "ATV: soap4atv 1.0";
+const TIMEOUT_MS = 10000;
+const CATALOG_DAYS = 1;
+const LIVE_TTL = 60 * 60 * 12;
+const MISS_TTL = 60 * 60 * 24;
+const REVIEWS = 30;
+const LAST_KEY = "soap4me:catalog:last";
+const DAY = 86400 * 1000;
+const HINT = "/v1/soap4me?imdb=tt…&kp=…&tvdb=…&tvmaze=…&kinopub=… | /v1/soap4me/{sid}/episodes | /v1/soap4me/status";
+
+export const SOAP4ME_SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS soap4me_title (
+     sid INTEGER PRIMARY KEY,
+     title TEXT,
+     title_ru TEXT,
+     year INTEGER,
+     imdb_id TEXT,
+     kp_id INTEGER,
+     tvdb_id INTEGER,
+     tvmaze_id INTEGER,
+     status INTEGER,          -- 0 running, 1 ended, 2 closed
+     network TEXT,
+     country TEXT,
+     episode_runtime INTEGER,
+     soap_rating REAL,
+     soap_votes INTEGER,
+     imdb_rating REAL,
+     imdb_votes INTEGER,
+     kp_rating REAL,
+     kp_votes INTEGER,
+     likes INTEGER,
+     link TEXT,               -- from the description; null until a title is opened
+     reviews INTEGER,
+     soap_updated INTEGER,    -- soap4.me's own 'updated' (unix)
+     scores_at TEXT,          -- when the numbers were read (catalogue or live)
+     found_at TEXT,
+     seen_at TEXT
+   )`,
+  "CREATE INDEX IF NOT EXISTS soap4me_title_imdb ON soap4me_title(imdb_id)",
+  "CREATE INDEX IF NOT EXISTS soap4me_title_kp ON soap4me_title(kp_id)",
+  "CREATE INDEX IF NOT EXISTS soap4me_title_tvdb ON soap4me_title(tvdb_id)",
+  "CREATE INDEX IF NOT EXISTS soap4me_title_tvmaze ON soap4me_title(tvmaze_id)",
+];
+
+let schemaReady = null;
+export async function ensureSoapSchema(db) {
+  if (!schemaReady) {
+    schemaReady = db.batch(SOAP4ME_SCHEMA.map((sql) => db.prepare(sql))).catch((error) => {
+      schemaReady = null;
+      throw error;
+    });
+  }
+  return schemaReady;
+}
+/** Tests only. */
+export function resetSoapSchemaForTests() { schemaReady = null; }
+
+// MARK: - Routes
+
+export async function handleSoap4me(url, env, ctx) {
+  const db = env.CATALOG;
+  if (!db) return json({ error: "no_catalog" }, 503);
+  await ensureSoapSchema(db);
+  const params = url.searchParams;
+  const fresh = params.get("fresh") === "1";
+  if (url.pathname === "/v1/soap4me/status") return json(await soapStatus(env), 200, "no-store");
+
+  const episodes = url.pathname.match(/^\/v1\/soap4me\/(\d{1,7})\/episodes\/?$/);
+  if (episodes) {
+    const sid = Number(episodes[1]);
+    try {
+      const body = await cached({ env, ctx, fresh }, `soap4me:episodes:${sid}`,
+        (value) => (value ? LIVE_TTL : MISS_TTL), async () => {
+          const raw = await soapGet(`/episodes/${sid}/`);
+          return raw ? { sid, episodes: compactEpisodes(raw) } : null;
+        });
+      return body ? json(body, 200) : json({ error: "not_found" }, 404);
+    } catch (error) {
+      return json({ error: "upstream_failed", message: error?.message || String(error) }, 502);
+    }
+  }
+
+  if (url.pathname !== "/v1/soap4me" && url.pathname !== "/v1/soap4me/") {
+    return json({ error: "bad_request", hint: HINT }, 400);
+  }
+  const wanted = parseIds(params);
+  const kinopub = /^\d{1,9}$/.test(params.get("kinopub") || "") ? params.get("kinopub") : null;
+  // A sid set by hand in Title IDs (title_key source soap4me, method manual) wins.
+  const keys = kinopub ? await keysOfKinopub(db, kinopub) : {};
+  const manual = keys.soap4me?.method === "manual" ? Number(keys.soap4me.value) : null;
+  if (!manual && !Object.values(wanted).some(Boolean)) return json({ error: "bad_request", hint: HINT }, 400);
+
+  // An empty table (first ask after deploy) fills itself once, in the background.
+  if (ctx?.waitUntil) ctx.waitUntil(refreshCatalogIfStale(env).catch(() => null));
+  const row = manual ? await rowBySid(db, manual) : await soapRow(db, wanted);
+  if (!row) return json({ error: "not_found" }, 404);
+  if (kinopub && !manual && ctx?.waitUntil) {
+    ctx.waitUntil(linkTitles(db, [{ kind: "tv", keys: [
+      { source: "kinopub", value: String(kinopub), method: "kinopub" },
+      { source: "soap4me", value: String(row.sid), method: wanted.imdb && wanted.imdb === row.imdb_id ? "imdb" : "id" },
+    ] }]).catch(() => null));
+  }
+  let live = null;
+  try {
+    live = await cached({ env, ctx, fresh }, `soap4me:title:${row.sid}`, () => LIVE_TTL, async () => {
+      const [description, reviews] = await Promise.all([
+        soapGet(`/soap/description/${row.sid}/`),
+        soapGet(`/reviews/${row.sid}/`).catch(() => []),
+      ]);
+      return { description, reviews: Array.isArray(reviews) ? reviews : [] };
+    });
+  } catch {
+    live = null;
+  }
+  if (live?.description) {
+    const write = writeLive(db, row.sid, live.description);
+    if (ctx?.waitUntil) ctx.waitUntil(write.catch(() => null)); else await write.catch(() => null);
+  }
+  return json(compactTitle(row, live?.description, live?.reviews), 200);
+}
+
+// MARK: - Catalogue
+
+/** The whole catalogue into D1, when the last run is older than a day. */
+export async function refreshCatalogIfStale(env, now = Date.now()) {
+  const last = await env.DOCUMENTS?.get(LAST_KEY, { type: "json" }).catch(() => null);
+  if (last?.at && now - Date.parse(last.at) < CATALOG_DAYS * DAY && !last.error) return { skipped: true };
+  if (last?.error && now - Date.parse(last.at) < DAY / 24) return { skipped: true, backoff: true };
+  return runSoapCatalog(env, now);
+}
+
+export async function runSoapCatalog(env, now = Date.now(), load = () => soapGet("/soap/")) {
+  const db = env.CATALOG;
+  await ensureSoapSchema(db);
+  const at = new Date(now).toISOString();
+  let list;
+  try {
+    list = await load();
+  } catch (error) {
+    const report = { at, error: error?.message || String(error) };
+    await env.DOCUMENTS?.put(LAST_KEY, JSON.stringify(report)).catch(() => null);
+    return report;
+  }
+  const rows = (Array.isArray(list) ? list : []).map(catalogRow).filter(Boolean);
+  const statements = rows.map((r) => db.prepare(
+    `INSERT INTO soap4me_title (sid, title, title_ru, year, imdb_id, kp_id, tvdb_id, tvmaze_id, status,
+       network, country, episode_runtime, soap_rating, soap_votes, imdb_rating, imdb_votes, kp_rating,
+       kp_votes, likes, soap_updated, scores_at, found_at, seen_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(sid) DO UPDATE SET title = excluded.title, title_ru = excluded.title_ru,
+       year = excluded.year, imdb_id = excluded.imdb_id, kp_id = excluded.kp_id,
+       tvdb_id = excluded.tvdb_id, tvmaze_id = excluded.tvmaze_id, status = excluded.status,
+       network = excluded.network, country = excluded.country, episode_runtime = excluded.episode_runtime,
+       soap_rating = excluded.soap_rating, soap_votes = excluded.soap_votes,
+       imdb_rating = excluded.imdb_rating, imdb_votes = excluded.imdb_votes,
+       kp_rating = excluded.kp_rating, kp_votes = excluded.kp_votes, likes = excluded.likes,
+       soap_updated = excluded.soap_updated, scores_at = excluded.scores_at, seen_at = excluded.seen_at`,
+  ).bind(r.sid, r.title, r.title_ru, r.year, r.imdb_id, r.kp_id, r.tvdb_id, r.tvmaze_id, r.status,
+    r.network, r.country, r.episode_runtime, r.soap_rating, r.soap_votes, r.imdb_rating, r.imdb_votes,
+    r.kp_rating, r.kp_votes, r.likes, r.soap_updated, at, at, at));
+  // D1 batches are one call each; 400 rows a batch keeps every one well under its limits.
+  for (let i = 0; i < statements.length; i += 400) {
+    await db.batch(statements.slice(i, i + 400));
+  }
+  const report = { at, series: rows.length, withImdb: rows.filter((r) => r.imdb_id).length,
+                   withKp: rows.filter((r) => r.kp_id).length };
+  await env.DOCUMENTS?.put(LAST_KEY, JSON.stringify(report)).catch(() => null);
+  return report;
+}
+
+async function soapStatus(env) {
+  const db = env.CATALOG;
+  const counts = await db.prepare(
+    `SELECT COUNT(*) AS series, COUNT(imdb_id) AS imdb, COUNT(kp_id) AS kp, COUNT(tvdb_id) AS tvdb,
+            COUNT(link) AS opened, MAX(scores_at) AS scores_at FROM soap4me_title`).first().catch(() => null);
+  const last = await env.DOCUMENTS?.get(LAST_KEY, { type: "json" }).catch(() => null);
+  return { counts, last };
+}
+
+/** One catalogue item → a row; null without a sid. Exported for tests. */
+export function catalogRow(item) {
+  const sid = int(item?.sid);
+  if (!sid) return null;
+  return {
+    sid,
+    title: text(item.title),
+    title_ru: text(item.title_ru),
+    year: int(item.year),
+    imdb_id: imdbId(item.imdb_id),
+    kp_id: int(item.kinopoisk_id),
+    tvdb_id: int(item.tvdb_id),
+    tvmaze_id: int(item.tvmaze_id),
+    status: item.status == null || item.status === "" ? null : int(item.status) ?? 0,
+    network: text(item.network),
+    country: text(item.country),
+    episode_runtime: int(item.episode_runtime),
+    soap_rating: num(item.soap_rating),
+    soap_votes: int(item.soap_votes),
+    imdb_rating: num(item.imdb_rating),
+    imdb_votes: int(item.imdb_votes),
+    kp_rating: num(item.kinopoisk_rating),
+    kp_votes: int(item.kinopoisk_votes),
+    likes: int(item.likes),
+    soap_updated: int(item.updated),
+  };
+}
+
+// MARK: - Lookup
+
+export function parseIds(params) {
+  const imdb = imdbId(params.get("imdb"));
+  const kp = /^\d{1,9}$/.test(params.get("kp") || params.get("kinopoisk") || "") ? Number(params.get("kp") || params.get("kinopoisk")) : null;
+  const tvdb = /^\d{1,9}$/.test(params.get("tvdb") || "") ? Number(params.get("tvdb")) : null;
+  const tvmaze = /^\d{1,9}$/.test(params.get("tvmaze") || "") ? Number(params.get("tvmaze")) : null;
+  return { imdb, kp, tvdb, tvmaze };
+}
+
+/** The row for any of the ids; imdb first, then kinopoisk, tvdb, tvmaze. */
+export async function soapRow(db, { imdb, kp, tvdb, tvmaze }) {
+  for (const [column, value] of [["imdb_id", imdb], ["kp_id", kp], ["tvdb_id", tvdb], ["tvmaze_id", tvmaze]]) {
+    if (!value) continue;
+    const row = await db.prepare(`SELECT * FROM soap4me_title WHERE ${column} = ? ORDER BY soap_votes DESC LIMIT 1`)
+      .bind(value).first().catch(() => null);
+    if (row) return row;
+  }
+  return null;
+}
+
+async function rowBySid(db, sid) {
+  if (!sid) return null;
+  return db.prepare("SELECT * FROM soap4me_title WHERE sid = ?").bind(sid).first().catch(() => null);
+}
+
+/** «Где смотреть»: the soap4.me page for a title, by id; null when soap4.me has none. */
+export async function soap4meOffer(db, { manualSid = null, imdb = null, kp = null, tvdb = null }) {
+  if (!db) return null;
+  const row = manualSid ? await rowBySid(db, Number(manualSid))
+    : await soapRow(db, { imdb: imdbId(imdb), kp: kp ? Number(kp) : null, tvdb: tvdb ? Number(tvdb) : null });
+  if (!row) return null;
+  return { id: "soap4me", name: "soap4.me", kind: "flatrate", url: pageURL(row), sid: row.sid };
+}
+
+/** The title's page on soap4.me. Exported for tests. */
+export function pageURL(row) {
+  const link = String(row?.link || "");
+  const path = link.match(/^(?:https?:\/\/)?[a-z0-9.]*soap4[a-z0-9]*\.me(\/soap\/[^?#\s]+)/i)?.[1];
+  if (path) return `https://soap4.me${path.endsWith("/") ? path : `${path}/`}`;
+  const name = String(row?.title || "").trim().replace(/\s+/g, "_");
+  return name ? `https://soap4.me/soap/${encodeURI(name)}/` : "https://soap4.me/";
+}
+
+async function writeLive(db, sid, d) {
+  const r = catalogRow({ ...d, sid });
+  if (!r) return;
+  const link = text(d.link);
+  await db.prepare(
+    `UPDATE soap4me_title SET soap_rating = COALESCE(?, soap_rating), soap_votes = COALESCE(?, soap_votes),
+       imdb_rating = COALESCE(?, imdb_rating), imdb_votes = COALESCE(?, imdb_votes),
+       kp_rating = COALESCE(?, kp_rating), kp_votes = COALESCE(?, kp_votes), likes = COALESCE(?, likes),
+       link = COALESCE(?, link), reviews = COALESCE(?, reviews), scores_at = ? WHERE sid = ?`,
+  ).bind(r.soap_rating, r.soap_votes, r.imdb_rating, r.imdb_votes, r.kp_rating, r.kp_votes, r.likes,
+    link, int(d.reviews), new Date().toISOString(), sid).run();
+}
+
+// MARK: - Shapes
+
+/** The answer: the row, its live description over it, Russian reviews newest first. */
+export function compactTitle(row, description, reviews = []) {
+  const r = { ...row, ...(description ? stripNulls(catalogRow({ ...description, sid: row.sid })) : {}) };
+  if (description?.link) r.link = description.link;
+  return {
+    sid: r.sid,
+    url: pageURL(r),
+    title: r.title,
+    titleRu: r.title_ru,
+    year: r.year,
+    status: ["running", "ended", "closed"][r.status] ?? null,
+    ids: { imdb: r.imdb_id, kp: r.kp_id, tvdb: r.tvdb_id, tvmaze: r.tvmaze_id },
+    rating: {
+      soap: r.soap_rating, soapVotes: r.soap_votes,
+      imdb: r.imdb_rating, imdbVotes: r.imdb_votes,
+      kp: r.kp_rating, kpVotes: r.kp_votes,
+    },
+    likes: r.likes,
+    reviewsCount: int(description?.reviews) ?? r.reviews ?? (reviews.length || null),
+    reviews: (reviews || [])
+      .map((review) => ({
+        id: int(review.id),
+        text: text(review.text),
+        date: int(review.date) ? new Date(int(review.date) * 1000).toISOString() : null,
+        likes: int(review.review_likes) ?? 0,
+        dislikes: int(review.review_dislikes) ?? 0,
+        user: text(review.user),
+      }))
+      .filter((review) => review.text)
+      .sort((a, b) => (b.date || "").localeCompare(a.date || ""))
+      .slice(0, REVIEWS),
+  };
+}
+
+/** `/episodes/{sid}/` → numbered episodes, one per season/episode. Exported for tests. */
+export function compactEpisodes(raw) {
+  const seen = new Map();
+  for (const e of raw?.episodes || []) {
+    const season = int(e.season);
+    const episode = int(e.episode);
+    if (!season || episode == null) continue;
+    const key = `${season}x${episode}`;
+    if (seen.has(key)) continue;
+    const rating = num(e.rating);
+    seen.set(key, {
+      season,
+      episode,
+      title: text(e.title_en),
+      titleRu: text(e.title_ru),
+      spoiler: text(e.spoiler),
+      airDate: text(e.first_aired),
+      rating: rating && rating > 0 ? rating : null,
+      votes: int(e.votes),
+      still: text(e.screenshots?.big) || text(e.screenshots?.small),
+    });
+  }
+  return [...seen.values()].sort((a, b) => a.season - b.season || a.episode - b.episode);
+}
+
+// MARK: - Plumbing
+
+export async function soapGet(path, fetchImpl = fetch) {
+  const response = await fetchImpl(`${SOAP_API}${path}`, {
+    headers: { "User-Agent": USER_AGENT, "X-User-Agent": USER_AGENT, Accept: "application/json" },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`soap4me ${path.split("?")[0]} ${response.status}`);
+  return response.json();
+}
+
+async function cached({ env, ctx, fresh }, key, ttl, load) {
+  const stored = await env.DOCUMENTS?.get(key, { type: "json" }).catch(() => null);
+  if (!fresh && stored && Date.now() - stored.fetchedAt < ttl(stored.value) * 1000) return stored.value;
+  let value;
+  try {
+    value = await load();
+  } catch (error) {
+    if (stored?.value) return stored.value;
+    throw error;
+  }
+  if (env.DOCUMENTS) {
+    const write = env.DOCUMENTS.put(key, JSON.stringify({ fetchedAt: Date.now(), value }));
+    if (ctx?.waitUntil) ctx.waitUntil(write); else await write;
+  }
+  return value;
+}
+
+function stripNulls(object) {
+  return Object.fromEntries(Object.entries(object || {}).filter(([, v]) => v != null));
+}
+
+function int(value) {
+  if (value == null || value === "") return null;
+  const n = Number.parseInt(String(value), 10);
+  return Number.isFinite(n) ? n : null;
+}
+
+function num(value) {
+  if (value == null || value === "") return null;
+  const n = Number(String(value).replace(",", "."));
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function text(value) {
+  const s = value == null ? "" : String(value).trim();
+  return s || null;
+}
+
+/** `tt0412142`, `412142` or `tt412142` → `tt0412142`; anything else null. */
+export function imdbId(value) {
+  const m = String(value || "").trim().match(/^(?:tt)?(\d{1,10})$/);
+  if (!m || Number(m[1]) === 0) return null;
+  return `tt${m[1].padStart(7, "0")}`;
+}
+
+function json(body, status, cache = "public, max-age=3600") {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": cache },
+  });
+}

@@ -1,0 +1,59 @@
+# soap4.me
+
+Subscription TV-series service (Sasha, 2026-11-29: «Встроим и его? Оценки оттуда, как провайдера»).
+API as the TVML app [a-ignatov-parc/tvos-soap4.me](https://github.com/a-ignatov-parc/tvos-soap4.me)
+calls it (`src/request/soap.js`). Probed anonymously from Sasha's Mac on 2026-11-29 (the cloud
+container's proxy does not reach the soap4 hosts). Never commit a token or password.
+
+**Verdict:** unlike SakhTV, the catalogue is public and carries **real ids** (imdb, kinopoisk, tvdb,
+tvmaze), all in one call. Ratings, show reviews and per-episode ratings need no account. Films,
+streams, trailers and episode comments need a signed-in token.
+
+## Hosts and headers
+
+- API `https://api.soap4uand.me/v2` (the old `https://api.soap4.me/v2` answers the same).
+- Headers the TVML app sends: `User-Agent` and `X-User-Agent` = `ATV: soap4atv {version}`,
+  `X-Api-Token: {token}` once signed in. POST bodies are `application/x-www-form-urlencoded`.
+- Site `https://soap4.me/` (also `soap4youand.me`). Covers on `covers.soap4uand.me/soap/{sid}.jpg`
+  and `/soap/big/{sid}.jpg`.
+- Numbers arrive as **strings** (sid, year, ratings, votes); episode `rating` is a float.
+
+## Anonymous endpoints (200 without a token)
+
+| Endpoint | Answer |
+| --- | --- |
+| `GET /soap/` | Every series (2 179 on 2026-11-29, 1.28 MB): `sid, title, title_ru, year, likes, episode_runtime, country, status (0 running · 1 ended · 2 closed), network, imdb_id, imdb_votes, imdb_rating, kinopoisk_id, kinopoisk_votes, kinopoisk_rating, tvdb_id, tvmaze_id, soap_rating, soap_votes, updated (unix), trailers, genres[], covers{small,big}`. No `link`/`url_name` |
+| `GET /soap/description/{sid}/` | The same plus `link` (`https://soap4youand.me/soap/{title with spaces as _}/`), `description` (ru), `4k`, `user_rating` (empty anonymously), `reviews` (count), `actors` |
+| `GET /episodes/{sid}/` | `{episodes[], covers}`; episode `sid, episode, season, title_en, title_ru, spoiler (en synopsis), first_aired, rating, votes, screenshots{small,big}` (null on some). No `eid`, files or hash anonymously |
+| `GET /reviews/{sid}/` | `[{id, text (ru), date (unix), review_likes, review_dislikes, user_rated, user}]` |
+| `GET /search/?q=` | `{series, episodes, movies, persons}`; series hits with ratings, `score`, `watching` |
+| `GET /shedule/{sid}/` | `[{short:"s08e22", title, date:"dd.mm.yyyy", season, episode}]` |
+| `GET /soap/recommendations/{sid}/` | `[{sid, title_en, title, title_ru, imdb_*, kinopoisk_*, soap_rating, soap_votes, covers}]` |
+| `GET /soap/genres/`, `/soap/countrys/` | Filter values |
+| `GET /auth/check/` | `{loged:0, logged:0, token}`: hands out an anonymous session token |
+
+## Signed-in endpoints (401 "unauthorized/token problems" anonymously)
+
+| Area | Endpoint |
+| --- | --- |
+| Sign-in | `POST /auth/ {login, password}` → `{token, till, logged, …}`; 403 with a JSON reason on bad credentials. `POST /auth/logout/`. Family accounts: `/family/`, `/family/set/{fid}/` … |
+| Films | `GET /movies/`, `/movies/popular/`, `/movies/description/{id}/` … |
+| My shows | `GET /soap/my/`, `POST /soap/watch/{sid}/` · `/soap/unwatch/{sid}/`, `GET /shedule/my/` |
+| Play | `POST /play/episode/{eid}/ {eid, hash}` with `hash = md5(token + eid + sid + file.hash)`; files per episode `{quality 1 SD · 2 HD · 3 FullHD · 4 UHD, translate 1 original · 2 original+subs · 3 localization+subs · 4 localization, hash}` |
+| Progress | `POST /play/episode/{eid}/savets/ {eid, time}`; `/episodes/watch/{sid}/{s}/{e}/`, `/episodes/watch/full/{sid}[/{s}]/` and `unwatch` |
+| Votes | `POST /rate/soap/{sid}/{n}/`, `/rate/episode/{sid}/{s}/{e}/rating/{n}/`, `/rate/review/{rid}/like|dislike/` |
+| Trailers | `GET /trailers/{sid}/`, `POST /play/trailer/{tid}/` |
+| Comments | `GET /comments/{sid}/` and `/comments/{sid}/{s}/{e}/` exist (401). The site itself loads them by `POST https://soap4.me/callback/ {what:"show_comments", which:"episodes", id:{eid}, token}`; fields `text, date, votes`, a parent id for replies. Format not seen yet |
+
+## Links
+
+`link` from the description, on soap4.me. Anonymously only House M.D. opens (a demo page); other
+pages answer 404 until signed in, so the link is for subscribers.
+
+## What we use
+
+- Worker `src/soap4me.js`: the catalogue in D1 `soap4me_title` once a day (cron), matched by id;
+  `GET /v1/soap4me?imdb=&kp=&tvdb=&tvmaze=&kinopub=` reads the description and reviews live when a
+  title opens (12 h cache) and writes the fresh numbers back; `GET /v1/soap4me/{sid}/episodes`
+  (12 h cache, no crawl). «Где смотреть» lists soap4.me for the series it carries.
+- Not yet: sign-in, playback, films, episode comments.

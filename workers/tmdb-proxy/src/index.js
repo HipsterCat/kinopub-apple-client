@@ -23,6 +23,7 @@ import { serveUpload } from "./uploads.js";
 import { handleImage, handleTitle, handleTitleV2 } from "./title.js";
 import { handleTVmaze } from "./tvmaze.js";
 import { handleMust } from "./must.js";
+import { handleSoap4me, refreshCatalogIfStale } from "./soap4me.js";
 import { handleAwards } from "./awards.js";
 import { handleParentsGuide } from "./parentsguide.js";
 import { handleDTDD } from "./dtdd.js";
@@ -55,6 +56,12 @@ export default {
       console.log(JSON.stringify({ kinopub_poll: report }));
     }).catch((error) => {
       console.log(JSON.stringify({ kinopub_poll: "failed", message: error?.message || String(error) }));
+    }));
+    // soap4.me's whole catalogue (src/soap4me.js), one call, once a day.
+    ctx.waitUntil(refreshCatalogIfStale(env, event.scheduledTime).then((report) => {
+      if (!report?.skipped) console.log(JSON.stringify({ soap4me_catalog: report }));
+    }).catch((error) => {
+      console.log(JSON.stringify({ soap4me_catalog: "failed", message: error?.message || String(error) }));
     }));
     // TVOE's catalogue (src/tvoecatalog.js): the sitemap once a day, a few new titles a run.
     // Then TVOE ↔ kino.pub for titles nobody has linked (src/tvoematch.js), a batch a run.
@@ -143,6 +150,11 @@ export default {
       return handleTVmaze(url, env, ctx);
     }
 
+    // soap4.me (src/soap4me.js): its catalogue in D1 by id, scores and reviews live on open.
+    if (url.pathname === "/v1/soap4me" || url.pathname.startsWith("/v1/soap4me/")) {
+      return handleSoap4me(url, env, ctx);
+    }
+
     if (url.pathname === "/v1/must" || url.pathname.startsWith("/v1/must/")) {
       return handleMust(url, env, ctx);
     }
@@ -187,7 +199,7 @@ export default {
 
     return json({
       error: "not_found",
-      hint: "/v2/title/by/kinopub/{id} · /v2/title?imdb=&kinopoisk=&runtime=&year=&name_ru=&name_original= · /v1/title/by/kinopub/{id} · /v1/title/by/kinopub/{id}/seasons/2-4 · /img/{logo|backdrop|cover|poster|thumbnail}/by/kinopub/{id}?w=&s=&e= · /v1/title?tmdb=movie/603,tv/1399&imdb=&kinopub=&any=mal:11 · /v1/douban/by/imdb/{tt} · /v1/must?tmdb=&imdb=&title=&title_ru=&year= · /v1/must/{id} · /v1/ratings/kinopoisk/{id} · /v1/ratings/anime?mal=&title=&title_ru=&year= · /3/… · /t/p/… · /p/exports/…",
+      hint: "/v2/title/by/kinopub/{id} · /v2/title?imdb=&kinopoisk=&runtime=&year=&name_ru=&name_original= · /v1/title/by/kinopub/{id} · /v1/title/by/kinopub/{id}/seasons/2-4 · /img/{logo|backdrop|cover|poster|thumbnail}/by/kinopub/{id}?w=&s=&e= · /v1/title?tmdb=movie/603,tv/1399&imdb=&kinopub=&any=mal:11 · /v1/douban/by/imdb/{tt} · /v1/must?tmdb=&imdb=&title=&title_ru=&year= · /v1/must/{id} · /v1/soap4me?imdb=&kp=&tvdb= · /v1/soap4me/{sid}/episodes · /v1/ratings/kinopoisk/{id} · /v1/ratings/anime?mal=&title=&title_ru=&year= · /3/… · /t/p/… · /p/exports/…",
     }, 404);
   },
 };

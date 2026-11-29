@@ -229,3 +229,36 @@ CREATE TABLE IF NOT EXISTS sakhtv_title (
 );
 CREATE INDEX IF NOT EXISTS sakhtv_title_kp ON sakhtv_title(kp_id);
 CREATE INDEX IF NOT EXISTS sakhtv_title_imdb ON sakhtv_title(imdb_id);
+
+-- soap4.me's catalogue (src/soap4me.js SOAP4ME_SCHEMA; the worker fills it from GET /v2/soap/ daily).
+CREATE TABLE IF NOT EXISTS soap4me_title (
+  sid INTEGER PRIMARY KEY,
+  title TEXT,
+  title_ru TEXT,
+  year INTEGER,
+  imdb_id TEXT,
+  kp_id INTEGER,
+  tvdb_id INTEGER,
+  tvmaze_id INTEGER,
+  status INTEGER,          -- 0 running, 1 ended, 2 closed
+  network TEXT,
+  country TEXT,
+  episode_runtime INTEGER,
+  soap_rating REAL,
+  soap_votes INTEGER,
+  imdb_rating REAL,
+  imdb_votes INTEGER,
+  kp_rating REAL,
+  kp_votes INTEGER,
+  likes INTEGER,
+  link TEXT,               -- from the description; null until a title is opened
+  reviews INTEGER,
+  soap_updated INTEGER,    -- soap4.me's own 'updated' (unix)
+  scores_at TEXT,          -- when the numbers were read (catalogue or live)
+  found_at TEXT,
+  seen_at TEXT
+);
+CREATE INDEX IF NOT EXISTS soap4me_title_imdb ON soap4me_title(imdb_id);
+CREATE INDEX IF NOT EXISTS soap4me_title_kp ON soap4me_title(kp_id);
+CREATE INDEX IF NOT EXISTS soap4me_title_tvdb ON soap4me_title(tvdb_id);
+CREATE INDEX IF NOT EXISTS soap4me_title_tvmaze ON soap4me_title(tvmaze_id);

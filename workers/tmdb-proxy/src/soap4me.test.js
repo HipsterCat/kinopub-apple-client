@@ -1,0 +1,117 @@
+import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+import { d1 } from "./d1.testing.js";
+import { catalogRow, compactEpisodes, compactTitle, handleSoap4me, imdbId, pageURL, resetSoapSchemaForTests,
+         runSoapCatalog, soap4meOffer } from "./soap4me.js";
+import { handleWatch } from "./watch.js";
+
+const originalFetch = globalThis.fetch;
+afterEach(() => { globalThis.fetch = originalFetch; resetSoapSchemaForTests(); });
+
+function env() {
+  const documents = {};
+  return {
+    TMDB_READ_TOKEN: "t",
+    CATALOG: d1(),
+    DOCUMENTS: {
+      documents,
+      async get(key) { return documents[key] ?? null; },
+      async put(key, value) { documents[key] = JSON.parse(value); },
+    },
+  };
+}
+
+// As GET /v2/soap/ answered on Sasha's Mac, 2026-11-29 (numbers are strings).
+const HOUSE = { sid: "1", title: "House M.D.", title_ru: "Доктор Хаус", year: "2004", likes: "9404", episode_runtime: "45",
+  country: "US", status: "1", network: "FOX", imdb_id: "tt0412142", imdb_votes: "560444", imdb_rating: "8.7",
+  kinopoisk_id: "178710", kinopoisk_votes: "535830", kinopoisk_rating: "8.791", tvdb_id: "73255", tvmaze_id: "118",
+  soap_rating: "9.4", soap_votes: "424", updated: "1782183420", trailers: 0, genres: ["drama"] };
+const DEXTER = { sid: "2070", title: "Dexter Original Sin", title_ru: "Декстер: Первородный грех", year: "2024",
+  status: "0", imdb_id: "tt32252772", kinopoisk_id: "5626999", tvdb_id: "430780", tvmaze_id: "67316",
+  soap_rating: "8.8", soap_votes: "55" };
+
+test("catalogRow reads string numbers and real ids", () => {
+  const row = catalogRow(HOUSE);
+  assert.equal(row.sid, 1);
+  assert.equal(row.imdb_id, "tt0412142");
+  assert.equal(row.kp_id, 178710);
+  assert.equal(row.tvdb_id, 73255);
+  assert.equal(row.soap_rating, 9.4);
+  assert.equal(row.soap_votes, 424);
+  assert.equal(row.status, 1);
+  assert.equal(catalogRow({ title: "no sid" }), null);
+});
+
+test("imdbId pads and refuses junk", () => {
+  assert.equal(imdbId("tt412142"), "tt0412142");
+  assert.equal(imdbId("412142"), "tt0412142");
+  assert.equal(imdbId("0"), null);
+  assert.equal(imdbId("abc"), null);
+});
+
+test("pageURL: the description's link on soap4.me, else the title with underscores", () => {
+  assert.equal(pageURL({ link: "https://soap4youand.me/soap/Castle_(2009)/" }), "https://soap4.me/soap/Castle_(2009)/");
+  assert.equal(pageURL({ title: "Dexter Original Sin" }), "https://soap4.me/soap/Dexter_Original_Sin/");
+});
+
+test("catalogue run fills D1; offer and route find a title by imdb, kp or tvdb", async () => {
+  const e = env();
+  const report = await runSoapCatalog(e, Date.parse("2026-11-29T21:00:00Z"), async () => [HOUSE, DEXTER, { junk: 1 }]);
+  assert.equal(report.series, 2);
+  assert.equal((await soap4meOffer(e.CATALOG, { kp: "5626999" })).url, "https://soap4.me/soap/Dexter_Original_Sin/");
+  assert.equal(await soap4meOffer(e.CATALOG, { imdb: "tt0000001" }), null);
+
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith("/soap/description/1/")) {
+      return Response.json({ ...HOUSE, soap_rating: "9.5", soap_votes: "430", reviews: "2",
+                             link: "https://soap4youand.me/soap/House_M.D./", description: "…" });
+    }
+    if (String(url).endsWith("/reviews/1/")) {
+      return Response.json([
+        { id: "7", text: "Старый", date: "1300000000", review_likes: "3", review_dislikes: "1", user: "a" },
+        { id: "8", text: "Новый", date: "1600000000", review_likes: "5", review_dislikes: "0", user: "b" },
+      ]);
+    }
+    return new Response("no", { status: 404 });
+  };
+  const body = await (await handleSoap4me(new URL("https://w/v1/soap4me?tvdb=73255"), e, null)).json();
+  assert.equal(body.sid, 1);
+  assert.equal(body.url, "https://soap4.me/soap/House_M.D./");
+  assert.equal(body.rating.soap, 9.5);
+  assert.equal(body.rating.soapVotes, 430);
+  assert.equal(body.status, "ended");
+  assert.deepEqual(body.reviews.map((r) => r.text), ["Новый", "Старый"]);
+  // The live numbers and link are written back to the row.
+  const row = e.CATALOG.sqlite.prepare("SELECT soap_rating, link FROM soap4me_title WHERE sid = 1").get();
+  assert.equal(row.soap_rating, 9.5);
+  assert.equal(row.link, "https://soap4youand.me/soap/House_M.D./");
+  const missing = await handleSoap4me(new URL("https://w/v1/soap4me?imdb=tt0000001"), e, null);
+  assert.equal(missing.status, 404);
+});
+
+test("episodes: one per season/episode, ratings as numbers", () => {
+  const out = compactEpisodes({ episodes: [
+    { sid: "1", season: "1", episode: "2", title_en: "Paternity", title_ru: "Отцовство", rating: 9.1, votes: "40",
+      first_aired: "2004-11-23", screenshots: { small: "s.jpg", big: "b.jpg" } },
+    { sid: "1", season: "1", episode: "1", title_en: "Pilot", rating: 0, votes: "0", screenshots: null },
+    { sid: "1", season: "1", episode: "2", title_en: "Paternity (dupe)" },
+  ] });
+  assert.deepEqual(out.map((e) => [e.season, e.episode, e.title, e.rating]), [[1, 1, "Pilot", null], [1, 2, "Paternity", 9.1]]);
+  assert.equal(out[1].still, "b.jpg");
+  assert.equal(out[1].votes, 40);
+});
+
+test("compactTitle without a live description keeps the row", () => {
+  const out = compactTitle({ ...catalogRow(DEXTER) }, null, []);
+  assert.equal(out.status, "running");
+  assert.equal(out.rating.soap, 8.8);
+  assert.equal(out.url, "https://soap4.me/soap/Dexter_Original_Sin/");
+});
+
+test("«Где смотреть» lists soap4.me for a series it carries", async () => {
+  const e = env();
+  await runSoapCatalog(e, Date.now(), async () => [DEXTER]);
+  globalThis.fetch = async () => new Response("down", { status: 503 });
+  const body = await (await handleWatch(new URL("https://w/v1/watch?imdb=tt32252772&country=RU"), e, null)).json();
+  assert.deepEqual(body.offers.map((o) => [o.provider.id, o.url]), [["soap4me", "https://soap4.me/soap/Dexter_Original_Sin/"]]);
+});
