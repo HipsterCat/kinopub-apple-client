@@ -63,6 +63,15 @@ A guest token is enough for catalog and detail; `get_episodes` and `get_files` a
 - Images on `stvcdn.org` in sizes 0.1x–3x with a trailing dot; the web appends the extension (`…1x.` + `webp`).
   Also covers, logos (language variants), backdrops, with colour metadata.
 
+## Ratings and numbers (detail only; fetched live, not stored: Sasha, 2026-11-29)
+
+- Serial `v1/serials/get`: `kp_rating`, `imdb_rating`, `views`, `fav_amount`, `likes {likes, dislikes, score}`,
+  `like` (viewer's own vote), `user_rating`, `agelimits`, `runtime` (string, minutes per episode), `year`,
+  `year_end` (0 while airing), `status` ("Завершен"…).
+- Movie `v2/movie/{id}`: `kp_rating`, `imdb_rating`, `views`, `popularity`, `favorites`, `likes {…}`, `like`,
+  `agelimits`, `runtime` (int minutes), `release_date`, `status` ("выпущен"…), `budget`, `revenue`, `dolby`.
+- No kp/imdb vote counts. Lists carry ratings too, but list data is not trusted (decoy ids).
+
 ## Streams (format only: non-PRO got a promo stub)
 
 - **Serials**: `get_files` → `files[]` progressive MP4 (360p, SD 480, HD 720, FullHD 1080; `{src, type, w, h, ql}`),
