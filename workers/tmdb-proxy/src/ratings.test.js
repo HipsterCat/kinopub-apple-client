@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import {
-  KP_RATING_BASE, fromJikan, fromMALPage, handleRatings, kinopoiskRatings, pickAnime, ratingValue,
+  KP_RATING_BASE, fromAniList, fromJikan, fromMALPage, handleRatings, kinopoiskRatings, pickAnime, ratingValue,
 } from "./ratings.js";
 
 const originalFetch = globalThis.fetch;
@@ -178,4 +178,36 @@ test("Kinopoisk: a spent first key hands over to the second", async () => {
   const result = await kinopoiskRatings(4855987, { KINOPOISK_API_KEY: "first", KINOPOISK_UNOFFICIAL_API_KEY: "second" });
   assert.deepEqual(used, ["first", "second"]);
   assert.deepEqual(result.kinopoisk, { value: 6.4, votes: 687 });
+});
+
+test("AniList: average score, voters from the distribution", () => {
+  const mapped = fromAniList({
+    id: 154587, siteUrl: "https://anilist.co/anime/154587", averageScore: 91, meanScore: 90,
+    popularity: 420000, favourites: 52000,
+    stats: { scoreDistribution: [{ score: 100, amount: 90000 }, { score: 90, amount: 60000 }, { score: 10, amount: 500 }] },
+  });
+  assert.equal(mapped.id, 154587);
+  assert.equal(mapped.score, 91);
+  assert.equal(mapped.votes, 150500);
+  assert.equal(mapped.distribution.length, 3);
+  assert.equal(fromAniList(null), null);
+  assert.equal(fromAniList({ id: "x" }), null);
+});
+
+test("anime route: AniList rides along, and stands alone when MAL is silent", async () => {
+  const documents = {};
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes("anilist")) {
+      assert.match(init.body, /idMal/);
+      return reply({ data: { Media: { id: 154587, averageScore: 91, stats: { scoreDistribution: [{ score: 90, amount: 7 }] } } } });
+    }
+    return reply({}, 504);
+  };
+  const response = await handleRatings(new URL("https://w/v1/ratings/anime?mal=52991"), kvEnv(documents), null);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.mean, null);
+  assert.equal(body.anilist.id, 154587);
+  assert.equal(body.anilist.score, 91);
+  assert.equal(body.anilist.votes, 7);
 });

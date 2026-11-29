@@ -356,6 +356,8 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
     case kinopoiskCriticsRussia
     /// Roger Ebert's stars, 0…4, through MDBList.
     case rogerEbert
+    /// AniList's average score, 0…100 %, with its voters. Anime only, through our worker.
+    case aniList
   }
 
   public var id: Kind { kind }
@@ -379,7 +381,7 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
   /// The same number on 0…10.
   public var score10: Double {
     switch kind {
-    case .rottenTomatoes, .rottenTomatoesAudience, .metacritic, .kinopoiskCriticsRussia: value / 10
+    case .rottenTomatoes, .rottenTomatoesAudience, .metacritic, .kinopoiskCriticsRussia, .aniList: value / 10
     case .letterboxd, .myShows: value * 2
     case .rogerEbert: value * 2.5
     case .trakt, .myAnimeList, .douban, .kinopoiskCritics: value

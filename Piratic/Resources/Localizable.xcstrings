@@ -6904,13 +6904,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "AniList is a community for tracking anime. Once signed in, episodes you watch here will be marked in your AniList list."
+            "value" : "AniList is a community for tracking anime. Its average score and voter count for anime come through our server together with MyAnimeList's, by the same anime, and switch off with it. No sign-in. Marking watched episodes in your AniList list is coming later."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "AniList — сообщество для учёта аниме. После входа просмотренные здесь серии будут отмечаться в вашем списке AniList."
+            "value" : "AniList — сообщество для учёта аниме. Его средняя оценка и число голосов приходят через наш сервер вместе с оценкой MyAnimeList, по тому же аниме, и выключаются вместе с ней. Без входа. Отметки просмотренных серий в вашем списке AniList будут позже."
           }
         }
       }
@@ -7656,6 +7656,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "MyAnimeList"
+          }
+        }
+      }
+    },
+    "Integration_Provides_AniList" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AniList"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AniList"
           }
         }
       }

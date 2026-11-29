@@ -277,7 +277,7 @@ public struct MediaScoreItem: Identifiable, Hashable, Sendable {
   public var drawsFaint: Bool {
     if score == nil { return true }
     switch source {
-    case .tmdb, .kinopub, .trakt, .letterboxd, .myAnimeList, .douban, .myShows:
+    case .tmdb, .kinopub, .trakt, .letterboxd, .myAnimeList, .douban, .myShows, .aniList:
       return (votes ?? 0) <= Self.faintVoteCeiling
     default:
       return false
@@ -567,7 +567,7 @@ extension MediaScoreLogo.Source {
     case .tmdb, .kinopub, .trakt,
          .rottenTomatoesCertified, .rottenTomatoesFresh, .rottenTomatoesRotten,
          .rottenTomatoesAudienceVerified, .rottenTomatoesAudienceUpright, .rottenTomatoesAudienceSpilled,
-         .kinopoiskCriticsRussia:
+         .kinopoiskCriticsRussia, .aniList:
       return "\(Int((score * 10).rounded()))%"
     case .metacritic, .metacriticFavorable, .metacriticUnfavorable:
       // Metacritic's own 0…100, no percent sign.

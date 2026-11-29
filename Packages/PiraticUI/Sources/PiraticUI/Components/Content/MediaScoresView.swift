@@ -41,6 +41,8 @@ public struct MediaScoreLogo: View {
     case kinopoiskCriticsRussia
     /// Roger Ebert's stars, through MDBList. A one-colour mark, drawn as a template.
     case rogerEbert
+    /// AniList's average score, a percentage. Anime only.
+    case aniList
 
     /// Sasha's full-colour marks for the sources that have no small set.
     fileprivate var extraAssetName: String? {
@@ -61,6 +63,7 @@ public struct MediaScoreLogo: View {
       case .douban: return "douban"
       case .myShows: return "myshows_tv"
       case .rogerEbert: return "rogerebert"
+      case .aniList: return "anilist"
       }
     }
 

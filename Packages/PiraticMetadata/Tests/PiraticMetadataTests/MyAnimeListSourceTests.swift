@@ -44,6 +44,29 @@ final class MyAnimeListSourceTests: XCTestCase {
     XCTAssertEqual(stats.numListUsers, 2_310_000)
   }
 
+  func testWorkerAnswerCarriesAniListScore() throws {
+    let json = """
+    {"id":52991,"mean":9.28,"num_scoring_users":700000,
+     "anilist":{"id":154587,"url":"https://anilist.co/anime/154587","score":91,"votes":150500,"popularity":420000}}
+    """
+    let dto = try JSONDecoder().decode(MALAnimeDetailsDTO.self, from: Data(json.utf8))
+    var meta = TitleMetadata()
+    MyAnimeListSource.apply(dto, to: &meta)
+    let aniList = try XCTUnwrap(meta.externalRatings.first { $0.kind == .aniList })
+    XCTAssertEqual(aniList.value, 91)
+    XCTAssertEqual(aniList.votes, 150500)
+    XCTAssertEqual(aniList.score10, 9.1, accuracy: 0.001)
+    XCTAssertEqual(meta.externalLinks.map(\.site), [.myAnimeList, .aniList])
+  }
+
+  func testWorkerAnswerWithAniListAlone() throws {
+    let json = #"{"id":52991,"mean":null,"anilist":{"id":154587,"score":91,"votes":7}}"#
+    let dto = try JSONDecoder().decode(MALAnimeDetailsDTO.self, from: Data(json.utf8))
+    var meta = TitleMetadata()
+    MyAnimeListSource.apply(dto, to: &meta)
+    XCTAssertEqual(meta.externalRatings.map(\.kind), [.aniList])
+  }
+
   func testAnimeIDParsedFromMALURL() {
     let url = URL(string: "https://myanimelist.net/anime/5114/Fullmetal_Alchemist__Brotherhood")
     XCTAssertEqual(MyAnimeListSource.animeID(from: url), 5114)

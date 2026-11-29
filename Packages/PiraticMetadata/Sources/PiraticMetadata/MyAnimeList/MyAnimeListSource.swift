@@ -281,6 +281,16 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
         ExternalRating(kind: .myAnimeList, value: mean, votes: votes, url: page)
       ]
     }
+    // AniList's own score, which the worker reads by the MAL id (no key).
+    if let aniList = dto.anilist, aniList.id > 0 {
+      let aniListPage = aniList.url.flatMap(URL.init(string:))
+        ?? URL(string: "https://anilist.co/anime/\(aniList.id)")
+      if let aniListPage { meta.externalLinks.append(ExternalLink(site: .aniList, url: aniListPage)) }
+      if let score = aniList.score, score > 0 {
+        meta.externalRatings.append(ExternalRating(
+          kind: .aniList, value: score, votes: aniList.votes.flatMap { $0 > 0 ? $0 : nil }, url: aniListPage))
+      }
+    }
     let status = dto.statistics?.status
     let stats = MyAnimeListStats(
       rank: dto.rank,
@@ -366,15 +376,29 @@ struct MALAnimeDetailsDTO: Decodable {
   let startDate: String?
   let startSeason: MALStartSeasonDTO?
   let mediaType: String?
+  /// Added by our worker: AniList's numbers for the same anime.
+  let anilist: AniListScoreDTO?
 
   enum CodingKeys: String, CodingKey {
-    case id, title, mean, rank, popularity, statistics
+    case id, title, mean, rank, popularity, statistics, anilist
     case numScoringUsers = "num_scoring_users"
     case alternativeTitles = "alternative_titles"
     case startDate = "start_date"
     case startSeason = "start_season"
     case mediaType = "media_type"
   }
+}
+
+/// `anilist` in the worker's `/v1/ratings/anime` answer.
+struct AniListScoreDTO: Decodable {
+  let id: Int
+  let url: String?
+  /// AniList's average score, 0…100.
+  let score: Double?
+  /// The voters: AniList's score distribution summed.
+  let votes: Int?
+  let popularity: Int?
+  let favourites: Int?
 }
 
 struct MALStatisticsDTO: Decodable {

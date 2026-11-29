@@ -62,10 +62,10 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   /// links are settled; their pages say they are coming.
   var isSupported: Bool {
     switch self {
-    case .kinopoisk, .tmdb, .trakt, .plex, .omdb, .douban, .myShows, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .myAnimeList,
+    case .kinopoisk, .tmdb, .trakt, .plex, .omdb, .douban, .myShows, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .myAnimeList, .anilist,
          .rottenTomatoes, .metacritic, .letterboxd,
          .imdb, .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz, .youTube: true
-    case .simkl, .anilist, .shikimori: false
+    case .simkl, .shikimori: false
     }
   }
 
@@ -75,7 +75,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   var worksByDefault: Bool {
     switch self {
     case .kinopoisk, .tmdb, .douban, .myShows, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip,
-         .myAnimeList, .rottenTomatoes, .metacritic, .letterboxd,
+         .myAnimeList, .anilist, .rottenTomatoes, .metacritic, .letterboxd,
          .imdb, .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz, .youTube: true
     case .trakt: TraktAccount.clientID != nil
     default: false
@@ -164,9 +164,10 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   var connection: Connection {
     switch self {
     case .kinopoisk, .tmdb, .omdb: .apiKey
-    case .trakt, .plex, .simkl, .anilist, .shikimori: .account
+    // AniList's score rides with MyAnimeList's through the worker; its sign-in comes later.
+    case .trakt, .plex, .simkl, .shikimori: .account
     // Ratings use the Client ID alone today; account OAuth (`piratic://myanimelist`) is prepared.
-    case .myAnimeList, .douban, .myShows, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip,
+    case .myAnimeList, .anilist, .douban, .myShows, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip,
          .rottenTomatoes, .metacritic, .letterboxd, .imdb, .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz, .youTube: .builtIn
     }
   }
@@ -252,8 +253,8 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .wikidata: "Integration_Wikidata_Help".localized
     case .skipDB, .theIntroDB, .introDB: "Integration_SkipTimes_Help".localized
     case .aniSkip, .animeSkip: "Integration_AnimeSkipTimes_Help".localized
-    case .simkl, .anilist, .shikimori: "Integration_Account_Help".localized
-    case .myAnimeList, .rottenTomatoes, .metacritic, .letterboxd: "Integration_LiveRatings_Help".localized
+    case .simkl, .shikimori: "Integration_Account_Help".localized
+    case .myAnimeList, .anilist, .rottenTomatoes, .metacritic, .letterboxd: "Integration_LiveRatings_Help".localized
     case .imdb: "Integration_IMDb_Help".localized
     case .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz: "Integration_Images_Help".localized
     case .youTube: "Integration_YouTube_Help".localized
@@ -468,7 +469,10 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
       return [Provided(titleKey: "Integration_Provides_ConcertArtwork", symbol: "music.mic", color: .pink)]
     case .youTube:
       return [Provided(titleKey: "Integration_Provides_Trailers", symbol: "play.rectangle.fill", color: .red)]
-    case .simkl, .anilist, .shikimori:
+    case .anilist:
+      return [Provided(titleKey: "Integration_Provides_AniList", mark: "anilist"),
+              Provided(titleKey: "Integration_Provides_Audience", symbol: "person.2.fill", color: .teal)]
+    case .simkl, .shikimori:
       return []
     }
   }
