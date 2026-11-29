@@ -22,6 +22,7 @@
  */
 
 import { kinopubKey, remember } from "./remember.js";
+import { manualKeysOfKinopub } from "./titles.js";
 
 const WIKIDATA_API = "https://www.wikidata.org/w/api.php";
 const WIKIDATA_ENTITY = "https://www.wikidata.org/wiki/Special:EntityData";
@@ -43,13 +44,22 @@ export async function handleCritics(url, env, ctx) {
   const wikidataHint = /^Q\d+$/.test(url.searchParams.get("wikidata") || "") ? url.searchParams.get("wikidata") : null;
   const type = url.searchParams.get("type") === "tv" ? "tv" : url.searchParams.get("type") === "movie" ? "movie" : null;
 
+  // Slugs set by hand in Title IDs (title_key, method manual) win over Wikidata's, and a
+  // copy read with other slugs is not served.
+  const manual = await manualKeysOfKinopub(env.CATALOG, url.searchParams.get("kinopub"));
+  const pinned = {};
+  if (manual.rottentomatoes) pinned.rottenTomatoes = manual.rottentomatoes;
+  if (manual.metacritic) pinned.metacritic = manual.metacritic;
+  if (manual.letterboxd) pinned.letterboxd = manual.letterboxd;
+
   const key = `ratings:critics:${imdb}`;
   const stored = await env.DOCUMENTS.get(key, { type: "json" });
-  if (url.searchParams.get("fresh") !== "1" && stored && Date.now() - stored.fetchedAt < TTL * 1000) {
+  const samePins = Object.entries(pinned).every(([name, slug]) => stored?.body?.slugs?.[name] === slug);
+  if (url.searchParams.get("fresh") !== "1" && stored && samePins && Date.now() - stored.fetchedAt < TTL * 1000) {
     return json(stored.body, 200);
   }
 
-  const ids = await resolvedIds(env, ctx, imdb, wikidataHint);
+  const ids = { ...(await resolvedIds(env, ctx, imdb, wikidataHint)), ...pinned };
   const body = await criticsRatings({ imdb, type, ids, env, previous: stored?.body });
   await keep(env, ctx, key, { fetchedAt: Date.now(), body });
   await remember(env, ctx, titleEntry(url, type, ids, body));
@@ -91,6 +101,8 @@ export async function criticsRatings({ imdb, type, ids, env, previous }) {
     metacritic: mc === undefined ? previous?.metacritic ?? null : mc,
     letterboxd: lb === undefined ? previous?.letterboxd ?? null : lb,
     sources: [],
+    slugs: { rottenTomatoes: ids.rottenTomatoes ?? null, metacritic: ids.metacritic ?? null,
+             letterboxd: ids.letterboxd ?? null },
   };
   if (rt) body.sources.push("rottentomatoes");
   if (mc) body.sources.push("metacritic");
