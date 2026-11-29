@@ -95,7 +95,7 @@ test("items: new and changed rows only, ids into titles, Kinopoisk id queued", a
 
 test("a pass walks pages until it reaches the previous pass, then the next type", async () => {
   const db = d1();
-  const env = { CATALOG: db };
+  const env = { CATALOG: db, KINOPUB_SINCE: "all" };
   await withSession(db);
   const pages = { 1: [item(5, 500), item(4, 400)], 2: [item(3, 300), item(2, 200)], 3: [item(1, 100)] };
   const asked = [];
@@ -127,6 +127,18 @@ test("a pass walks pages until it reaches the previous pass, then the next type"
   assert.equal(again.pass_done, true);
   assert.equal(again.pages.length, 1);
   assert.equal(again.pages[0].added, 1);
+});
+
+test("the first pass stops at KINOPUB_SINCE: older titles are already in D1", async () => {
+  const db = d1();
+  const env = { CATALOG: db };
+  await withSession(db);
+  const old = Date.parse("2026-10-01T00:00:00Z") / 1000;
+  const fresh = Date.parse("2026-11-20T00:00:00Z") / 1000;
+  globalThis.fetch = async () => reply({ items: [item(2, fresh), item(1, old)], pagination: { total: 600 } });
+  const report = await pollKinopub(env, NOON, noDice);
+  assert.equal(report.pass_done, true);
+  assert.equal(report.pages.length, 1);
 });
 
 test("night, dice and the daily cap ask nothing", async () => {
