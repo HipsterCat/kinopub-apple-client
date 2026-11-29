@@ -87,6 +87,16 @@ public enum DebugLaunch {
 #endif
   }
 
+  /// `-PIRATICFixtureTitle "<Рус / Original>"`: the detail fixture opens under this title
+  /// instead of its own — a very long one, for the hero's wrapping inside the page margins.
+  public static var fixtureTitle: String? {
+#if DEBUG
+    UserDefaults.standard.string(forKey: "PIRATICFixtureTitle")
+#else
+    nil
+#endif
+  }
+
   /// `-PIRATICLibraryFixture YES`: the app root is the real Library (sidebar and page) on a
   /// stand-in API that lists a handful of followed series with episodes waiting (see
   /// `LibraryFixture` in the app) — Subscriptions as a signed-in account has them, with

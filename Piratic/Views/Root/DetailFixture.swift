@@ -111,7 +111,7 @@ enum DetailFixture: String, CaseIterable, Identifiable {
       "id": itemID,
       "type": isSeries ? "serial" : "movie",
       "subtype": isSeries ? "" : "multi",
-      "title": title,
+      "title": DebugLaunch.fixtureTitle ?? title,
       "year": 2024,
       "cast": "Анна Петрова, Иван Смирнов",
       "director": "Мария Иванова",
