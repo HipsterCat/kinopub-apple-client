@@ -10,6 +10,7 @@ import { handleDouban } from "./douban.js";
 import { ensureSchema, scheduledRun } from "./kinopoisk.js";
 import { pollKinopub } from "./kinopub.js";
 import { handleRatings } from "./ratings.js";
+import { handleShikimoriAuth, isShikimoriAuthPath } from "./shikimoriauth.js";
 import { handlePoiskkino } from "./poiskkino.js";
 import { handleWatch, handleWatchProviders } from "./watch.js";
 import { handleWatchLogo, isWatchLogoPath } from "./watchlogos.js";
@@ -67,6 +68,11 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/admin/")) {
       return handleAdmin(request, env, ctx);
+    }
+
+    // Shikimori sign-in from a TV: code on screen, OAuth on the phone, secret here.
+    if (isShikimoriAuthPath(url.pathname)) {
+      return handleShikimoriAuth(request, env);
     }
 
     // IntroDB's open skip times handed on to SkipDB (POST, ids only).
