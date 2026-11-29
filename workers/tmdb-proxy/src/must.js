@@ -50,7 +50,7 @@ export async function handleMust(url, env, ctx) {
   const params = url.searchParams;
   const fresh = params.get("fresh") === "1";
   const store = { env, ctx, fresh };
-  if (url.pathname === "/v1/must/status") return json(await mustStatus(env), 200);
+  if (url.pathname === "/v1/must/status") return json(await mustStatus(env), 200, "no-store");
   let id = null;
   const direct = url.pathname.match(/^\/v1\/must\/(\d{1,10})\/?$/);
   if (direct) {
@@ -240,9 +240,9 @@ async function cached({ env, ctx, fresh }, key, ttl, load) {
   return body;
 }
 
-function json(body, status) {
+function json(body, status, cache = "public, max-age=3600") {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=3600" },
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": cache },
   });
 }

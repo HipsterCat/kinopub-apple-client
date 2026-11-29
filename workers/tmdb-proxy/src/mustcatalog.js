@@ -109,7 +109,14 @@ export async function mustStatus(env) {
   } catch (error) {
     counts = { error: error?.message || String(error) };
   }
-  return { counts, last: last ? JSON.parse(last) : null, paused: await readState(db, PAUSE_KEY).catch(() => null) };
+  // The latest matches beside our names, to check the matching by eye.
+  const recent = await db.prepare(
+    `SELECT f.kinopub_id, f.state, f.must_id, f.score, c.title_ru, c.title_original, c.year, m.title AS must_title,
+            m.year AS must_year, m.rate, m.votes
+       FROM must_fetch f LEFT JOIN c2_card c ON c.kinopub_id = f.kinopub_id LEFT JOIN must_title m ON m.id = f.must_id
+      ORDER BY f.fetched_at DESC LIMIT 20`,
+  ).all().then((answer) => answer.results || []).catch(() => []);
+  return { counts, last: last ? JSON.parse(last) : null, paused: await readState(db, PAUSE_KEY).catch(() => null), recent };
 }
 
 async function crawl(env, now, { pause = sleep } = {}) {
