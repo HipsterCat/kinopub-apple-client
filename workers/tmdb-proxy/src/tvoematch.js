@@ -3,7 +3,7 @@
  * названию и году матчить можно было замечательно»).
  *
  * c2_card.tvoe_id came with the card snapshot, so a title newer than it, or a card whose kino.pub
- * id changed since, has no TVOE page. The cron (src/tvoecatalog.js) walks TVOE's titles nobody
+ * id changed since, has no TVOE page. Titles the snapshot linked are skipped. The cron (src/tvoecatalog.js) walks TVOE's titles nobody
  * has linked yet, a batch a run, and finds the kino.pub card by name (Russian or original) and
  * year, then kind, then running time; a match is written to title_key (`tvoe`, `tvoe_alias`,
  * method `match`), which /v1/watch and Title IDs read. A clash is never guessed: no match.
@@ -14,6 +14,7 @@ import { linkTitles } from "./titles.js";
 
 const STATE_KEY = "tvoe:match";
 const BATCH = 150;
+const LAP_EVERY_MS = 24 * 3600 * 1000;
 const SERIES_TYPES = new Set(["serial", "docuserial", "tvshow"]);
 
 /** Lower case, «ё» as «е», letters and digits only: «Фонари» = «фонари». Exported for tests. */
@@ -41,6 +42,8 @@ export async function runTvoeMatch(env, now = Date.now()) {
   const db = env?.CATALOG;
   if (!db) return { skipped: "no CATALOG" };
   const state = (await env.DOCUMENTS?.get(STATE_KEY, { type: "json" }).catch(() => null)) || {};
+  // Once through, the next lap only a day later: by then the sitemap may have brought new titles.
+  if (state.lapAt && now - state.lapAt < LAP_EVERY_MS) return { skipped: "lap done" };
   const after = state.after || [0, ""];
   const { results: batch } = await db.prepare(
     `SELECT t.id, t.alias, t.category, t.name, t.orig_name, t.year FROM tvoe_title t
@@ -73,7 +76,7 @@ export async function runTvoeMatch(env, now = Date.now()) {
   }
   if (entries.length) await linkTitles(db, entries);
   const last = rows.at(-1);
-  await env.DOCUMENTS?.put(STATE_KEY, JSON.stringify({ ...state, after: [last.year || 0, last.id] })).catch(() => {});
+  await env.DOCUMENTS?.put(STATE_KEY, JSON.stringify({ after: [last.year || 0, last.id] })).catch(() => {});
   return { checked: rows.length, matched: entries.length };
 }
 
