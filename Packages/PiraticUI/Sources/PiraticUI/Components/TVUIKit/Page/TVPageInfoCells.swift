@@ -962,7 +962,12 @@ final class TVPageTrackContent: TVPageCardContent {
     }
     artTile.layer.cornerCurve = .continuous
     artTile.clipsToBounds = true
-    artTile.backgroundColor = UIColor.secondarySystemFill
+    // `secondarySystemFill` is iOS-only; tvOS has no semantic fill token, so a light
+    // plate that follows the appearance (as on `TVPageMastheadCell`).
+    artTile.backgroundColor = UIColor { traits in
+      traits.userInterfaceStyle == .dark
+        ? UIColor.white.withAlphaComponent(0.14) : UIColor.black.withAlphaComponent(0.08)
+    }
     artInitial.textAlignment = .center
     artInitial.font = TVPageFonts.font(.title3, weight: .semibold)
     artView.contentMode = .scaleAspectFit
