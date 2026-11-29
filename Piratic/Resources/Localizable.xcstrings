@@ -14489,6 +14489,57 @@
         }
       }
     },
+    "MediaItem_UnitUserReviewFew" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "reviews"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "отзыва"
+          }
+        }
+      }
+    },
+    "MediaItem_UnitUserReviewMany" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "reviews"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "отзывов"
+          }
+        }
+      }
+    },
+    "MediaItem_UnitUserReviewOne" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "review"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "отзыв"
+          }
+        }
+      }
+    },
     "MediaItem_UnitVersionFew" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -67,6 +67,16 @@ func localizedReviewsUnit(_ count: Int) -> String {
   }
 }
 
+/// "28 отзывов" / "28 reviews" — what viewers write (Kinopoisk, Trakt, MyShows) are «отзывы»;
+/// «рецензии» are the critics' (Sasha, 2026-11-29).
+func localizedViewerReviewsUnit(_ count: Int) -> String {
+  switch localizedPluralForm(count) {
+  case 0: return "MediaItem_UnitUserReviewOne".localized
+  case 1: return "MediaItem_UnitUserReviewFew".localized
+  default: return "MediaItem_UnitUserReviewMany".localized
+  }
+}
+
 /// Real, localized warnings a title carries — no invented advisory copy (the mockup
 /// this page's badge cards were sketched from writes a sentence per film; kino.pub
 /// sends two flags), only what the payload actually says. Shared so the info table and
@@ -470,8 +480,9 @@ extension RatingSources {
     return rated.reduce(0) { $0 + ($1.value ?? 0) * weight($1) } / total
   }
 
-  /// The viewers' card: their scores, and the reviews and comments viewers wrote on
-  /// Kinopoisk and Trakt with their tones (Sasha, 2026-11-29: those are users, not critics).
+  /// The viewers' card: their scores, and how many reviews viewers wrote on Kinopoisk and
+  /// Trakt (Sasha, 2026-11-29: those are users, not critics). No tones here: positive, neutral
+  /// and negative belong to the critics (Sasha, 2026-11-29).
   private static func viewersSummary(_ audience: [Score], tally: ReviewTally, rowLimit: Int?) -> ScoreSummary? {
     // KinoPub alone is not a viewers' card — its thumbs already have a tile. Any other
     // audience source, or reviews, keeps the card (Sasha, 2026-11-15).
@@ -480,13 +491,13 @@ extension RatingSources {
     let mean = weightedMean(audience.filter { $0.logo != .kinopub })
     let votes = audience.reduce(0) { $0 + ($1.votes ?? 0) }
     let peak = audience.compactMap(\.votes).max() ?? 0
-    let lines = [votes > 0 ? votesLine(votes) : nil, tally.total > 0 ? reviewsLine(tally.total) : nil].compactMap { $0 }
+    let lines = [votes > 0 ? votesLine(votes) : nil,
+                 tally.total > 0 ? viewerReviewsLine(tally.total) : nil].compactMap { $0 }
     return ScoreSummary(kind: .viewers,
                         title: "MediaItem_SummaryViewers".localized,
                         subtitle: lines.isEmpty ? nil : lines.joined(separator: " · "),
                         score: mean.map { Int(($0 * 10).rounded()) },
-                        rows: rows(audience, peak: peak, rowLimit: rowLimit),
-                        tones: tally.tones)
+                        rows: rows(audience, peak: peak, rowLimit: rowLimit))
   }
 
   /// The critics' card: Rotten Tomatoes' and Metacritic's critics alone, with how many
@@ -496,15 +507,21 @@ extension RatingSources {
     let parts = critics.compactMap { $0.value.map { $0 * 10 } }
     let score = parts.isEmpty ? nil : Int((parts.reduce(0, +) / Double(parts.count)).rounded())
     let reviews = critics.reduce(0) { $0 + ($1.votes ?? 0) }
+    // Each source's reviews against the largest, the viewers' bars (Sasha, 2026-11-29).
+    let peak = critics.compactMap(\.votes).max() ?? 0
     return ScoreSummary(kind: .critics,
                         title: "MediaItem_SummaryCritics".localized,
                         subtitle: reviews > 0 ? reviewsLine(reviews) : nil,
                         score: score,
-                        rows: rows(critics, peak: 0, rowLimit: rowLimit))
+                        rows: rows(critics, peak: peak, rowLimit: rowLimit))
   }
 
   private static func reviewsLine(_ count: Int) -> String {
     "\(count.formatted(.number.grouping(.automatic))) \(localizedReviewsUnit(count))"
+  }
+
+  private static func viewerReviewsLine(_ count: Int) -> String {
+    "\(count.formatted(.number.grouping(.automatic))) \(localizedViewerReviewsUnit(count))"
   }
 
   private static func votesLine(_ votes: Int) -> String {
@@ -2304,7 +2321,7 @@ struct MediaItemRatingsCard: View {
       parts.append("\(votes.formatted(.number.grouping(.automatic))) \("Ratings".localized)")
     }
     if reviewCount > 0 {
-      parts.append("\(reviewCount.formatted(.number.grouping(.automatic))) \(localizedReviewsUnit(reviewCount))")
+      parts.append("\(reviewCount.formatted(.number.grouping(.automatic))) \(localizedViewerReviewsUnit(reviewCount))")
     }
     return parts.joined(separator: " · ")
   }
