@@ -2883,7 +2883,9 @@ private struct EpisodeFrameViewer: View {
 
   /// TMDB's frame at its own size.
   static func fullSize(_ url: URL) -> URL {
-    URL(string: url.absoluteString.replacingOccurrences(of: "/w780/", with: "/original/")) ?? url
+    // Any TMDB width: the rail's own still is w300.
+    URL(string: url.absoluteString.replacingOccurrences(
+      of: #"/t/p/w\d+/"#, with: "/t/p/original/", options: .regularExpression)) ?? url
   }
 }
 #endif
