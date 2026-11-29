@@ -58,3 +58,41 @@ test("tunnel: only Russian hosts we named; a refused CONNECT is an error", async
   await assert.rejects(ruFetch(env, "https://tvoe.live/", { connect: fakeConnect([], "HTTP/1.1 407 Auth\r\n\r\n") }), /CONNECT 407/);
   await assert.rejects(ruFetch({}, "https://tvoe.live/"), /RU_PROXY/);
 });
+
+test("SOCKS5: user/password auth, the site by name, then TLS; a dead first proxy falls to the next", async () => {
+  const log = [];
+  const replies = [[5, 2], [1, 0], [5, 0, 0, 1, 0, 0, 0, 0, 0, 0]];
+  const socksConnect = (address, options) => {
+    if (address.port === 1) throw new Error("refused");
+    log.push(`connect ${address.hostname}:${address.port}`);
+    let wake;
+    const queue = [];
+    const readable = new ReadableStream({ async pull(c) {
+      while (!queue.length) await new Promise((r) => { wake = r; });
+      c.enqueue(queue.shift());
+    } });
+    const writable = new WritableStream({ write(chunk) {
+      log.push([...chunk].join(","));
+      const next = replies.shift();
+      if (next) { queue.push(new Uint8Array(next)); wake?.(); }
+    } });
+    return { readable, writable, close: async () => {},
+      startTls: () => {
+        log.push("tls");
+        let sent = false;
+        return { close: async () => {},
+          writable: new WritableStream({ write() {} }),
+          readable: new ReadableStream({ pull(c) {
+            if (!sent) { sent = true; c.enqueue(enc("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")); } else c.close();
+          } }) };
+      } };
+  };
+  const env = { RU_PROXY: "http://u:p@9.9.9.9:1, socks5://ab:cd@1.2.3.4:1080" };
+  const response = await ruFetch(env, "https://tvoe.live/p/fonari", { connect: socksConnect });
+  assert.equal(await response.text(), "ok");
+  assert.equal(log[0], "connect 1.2.3.4:1080");
+  assert.equal(log[1], "5,1,2");
+  assert.equal(log[2], "1,2,97,98,2,99,100");
+  assert.ok(log[3].startsWith("5,1,0,3,9,"));
+  assert.equal(log[4], "tls");
+});
