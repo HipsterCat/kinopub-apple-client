@@ -50,13 +50,14 @@ public actor MetadataService {
       async let cardPart = fetchTitleCard(titleCard, identity: identity)
       async let proxyPart = fetchProxy(proxy, identity: identity)
       async let livePart = fetchKinopoiskLive(identity: identity)
-      let (card, proxyMeta, trakt, omdb, douban, myShows, plex, wikidata, mal, live) =
+      async let criticsPart = fetchCriticsLive(identity: identity)
+      let (card, proxyMeta, trakt, omdb, douban, myShows, plex, wikidata, mal, live, critics) =
         await (cardPart, proxyPart, traktPart, omdbPart, doubanPart, myShowsPart, plexPart, wikidataPart, malPart,
-               livePart)
+               livePart, criticsPart)
       let officialMAL = await resolvedMyAnimeList(identity: identity, direct: mal, trakt: trakt, wikidata: wikidata)
       return mergeTitleCard(card, proxy: proxyMeta, trakt: trakt, omdb: omdb, douban: douban,
                             myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
-                            kinopoiskLive: live)
+                            kinopoiskLive: live, criticsLive: critics)
     }
     let cardPart = await fetchTitleCard(titleCard, identity: identity)
     let asking: MediaIdentity
@@ -66,13 +67,14 @@ public actor MetadataService {
       asking = identity
     }
     async let livePart = fetchKinopoiskLive(identity: asking)
+    async let criticsPart = fetchCriticsLive(identity: asking)
     let proxyPart = await fetchProxy(proxy, identity: asking)
-    let (trakt, omdb, douban, myShows, plex, wikidata, mal, live) =
-      await (traktPart, omdbPart, doubanPart, myShowsPart, plexPart, wikidataPart, malPart, livePart)
+    let (trakt, omdb, douban, myShows, plex, wikidata, mal, live, critics) =
+      await (traktPart, omdbPart, doubanPart, myShowsPart, plexPart, wikidataPart, malPart, livePart, criticsPart)
     let officialMAL = await resolvedMyAnimeList(identity: identity, direct: mal, trakt: trakt, wikidata: wikidata)
     return mergeTitleCard(cardPart, proxy: proxyPart, trakt: trakt, omdb: omdb, douban: douban,
                           myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
-                          kinopoiskLive: live)
+                          kinopoiskLive: live, criticsLive: critics)
   }
 
   /// `identity` with the ids linked in the worker, or nil when it holds no TMDB or IMDb
@@ -158,6 +160,19 @@ public actor MetadataService {
     }
   }
 
+  /// Rotten Tomatoes, Metacritic and Letterboxd as their sites show them now, through the worker.
+  private func fetchCriticsLive(identity: MediaIdentity) async -> TitleMetadata? {
+    guard let critics = sources.compactMap({ $0 as? CriticsLiveRatingsSource }).first, critics.isConfigured else {
+      return nil
+    }
+    do {
+      return try await critics.titleMetadata(for: identity)
+    } catch {
+      Logger.metadata.error("Critics live ratings failed: \(error.localizedDescription)")
+      return nil
+    }
+  }
+
   private func fetchMyAnimeList(identity: MediaIdentity) async -> TitleMetadata? {
     guard let mal = sources.compactMap({ $0 as? MyAnimeListSource }).first, mal.isConfigured else { return nil }
     do {
@@ -211,7 +226,8 @@ public actor MetadataService {
                               douban: TitleMetadata? = nil, myShows: TitleMetadata? = nil,
                               plex: TitleMetadata? = nil, wikidata: TitleMetadata? = nil,
                               myAnimeList: TitleMetadata? = nil,
-                              kinopoiskLive: TitleMetadata? = nil) -> TitleMetadata {
+                              kinopoiskLive: TitleMetadata? = nil,
+                              criticsLive: TitleMetadata? = nil) -> TitleMetadata {
     var result = TitleMetadata()
     if let card {
       result.merge(card)
@@ -220,6 +236,11 @@ public actor MetadataService {
     if let kinopoiskLive {
       result.merge(kinopoiskLive)
       result.parts[.kinopoiskLive] = kinopoiskLive
+    }
+    // Before Trakt and OMDb: the first copy of a rating kind stays, and these are the sites' own.
+    if let criticsLive {
+      result.merge(criticsLive)
+      result.parts[.criticsLive] = criticsLive
     }
     if let proxy {
       result.merge(proxy)
