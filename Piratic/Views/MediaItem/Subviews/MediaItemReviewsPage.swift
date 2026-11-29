@@ -81,7 +81,7 @@ struct MediaItemRatingsAndReviewsPage: View {
   }
 
   /// The card's head without its rows: here the sources are rows of their own, named and
-  /// linked (`MediaItemRatingSourceRows`). The critics keep their tones.
+  /// linked (`MediaItemRatingSourceRows`). The viewers keep the reviews' tones.
   private func header(_ summary: ScoreSummary) -> some View {
     BlockCard {
       ScoreSummaryCardContent(summary: ScoreSummary(kind: summary.kind, title: summary.title,
@@ -101,6 +101,13 @@ struct MediaItemRatingsAndReviewsPage: View {
       // One card per source, in the list's order above — by turnout (Sasha, 2026-11-28).
       ForEach(sourceCards(order: audience.map(\.logo)), id: \.self) { card in
         sourceCard(card)
+      }
+      // Kinopoisk's reviews and Trakt's comments are viewers' words (Sasha, 2026-11-29).
+      if let insights = payload.reviewInsights, !insights.isEmpty {
+        ReviewInsightsCard(insights: insights)
+      }
+      LazyVStack(alignment: .leading, spacing: BlockMetrics.spacing) {
+        reviewCards
       }
     }
   }
@@ -160,12 +167,6 @@ struct MediaItemRatingsAndReviewsPage: View {
       let critics = scores.filter { RatingSources.isCritic($0.logo) }
       if !critics.isEmpty {
         MediaItemRatingSourceRows(scores: critics)
-      }
-      if let insights = payload.reviewInsights, !insights.isEmpty {
-        ReviewInsightsCard(insights: insights)
-      }
-      LazyVStack(alignment: .leading, spacing: BlockMetrics.spacing) {
-        reviewCards
       }
     }
   }
