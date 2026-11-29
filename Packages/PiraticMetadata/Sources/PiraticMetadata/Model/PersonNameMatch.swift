@@ -86,11 +86,15 @@ public enum PersonNameMatch: Sendable {
     score(Prepared(a), Prepared(b))
   }
 
-  /// `score` on names prepared once.
-  public static func score(_ a: Prepared, _ b: Prepared) -> Double {
+  /// Below this a score never changes `pickBest`: it cannot win (under `acceptScore`)
+  /// and cannot be the runner-up of a winner (the winner is at least `acceptMargin` above).
+  public static let decisiveFloor: Double = acceptScore - acceptMargin
+
+  /// `score` on names prepared once. With `floor`, a pair whose score cannot reach it
+  /// answers 0 without the full-name distance, the costly part (Elsbeth: 553 × 553 pairs).
+  public static func score(_ a: Prepared, _ b: Prepared, floor: Double = 0) -> Double {
     guard !a.tokens.isEmpty, !b.tokens.isEmpty else { return 0 }
 
-    let full = tokenSetRatio(a, b)
     let surname = tokenScore(a, a.tokens.count - 1, b, b.tokens.count - 1)
 
     let given: Double
@@ -119,10 +123,12 @@ public enum PersonNameMatch: Sendable {
     }
 
     let grams = bigramJaccard(a.grams, b.grams)
-    var total = 0.35 * full + 0.35 * surname + 0.20 * given + 0.10 * grams
     // Matching credit initials (С.↔C.) are a strong closed-pool signal; a clash
     // (С. vs K.) should not win the other Hall.
-    total += initialAdjustment(a.initials, b.initials)
+    var total = 0.35 * surname + 0.20 * given + 0.10 * grams + initialAdjustment(a.initials, b.initials)
+    // The full-name ratio adds at most 35.
+    if floor > 0, total + 35 < floor { return 0 }
+    total += 0.35 * tokenSetRatio(a, b)
     return min(100, max(0, total))
   }
 
@@ -285,15 +291,23 @@ public enum PersonNameMatch: Sendable {
     if aa == bb { return 100 }
     if aa.isEmpty || bb.isEmpty { return 0 }
     let n = aa.count, m = bb.count
-    var prev = Array(0...m)
+    var prev = Array(repeating: 0, count: m + 1)
     var cur = Array(repeating: 0, count: m + 1)
-    for i in 1...n {
+    // `while`, not `1...n`: a Debug build pays for every ClosedRange step.
+    var j = 0
+    while j <= m { prev[j] = j; j += 1 }
+    var i = 1
+    while i <= n {
       cur[0] = i
-      for j in 1...m {
-        let cost = aa[i - 1] == bb[j - 1] ? 0 : 1
+      let ai = aa[i - 1]
+      j = 1
+      while j <= m {
+        let cost = ai == bb[j - 1] ? 0 : 1
         cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost)
+        j += 1
       }
       swap(&prev, &cur)
+      i += 1
     }
     let dist = prev[m]
     return 100 * (1 - Double(dist) / Double(max(n, m)))

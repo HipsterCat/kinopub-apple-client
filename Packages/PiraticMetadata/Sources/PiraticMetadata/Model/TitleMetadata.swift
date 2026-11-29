@@ -1221,7 +1221,7 @@ public struct TitleMetadata: Sendable {
       }
       let prepared = queries.map(PersonNameMatch.Prepared.init)
       let scores = spellingsByIndex.map { spellings in
-        prepared.flatMap { query in spellings.map { PersonNameMatch.score(query, $0) } }.max() ?? 0
+        prepared.flatMap { query in spellings.map { PersonNameMatch.score(query, $0, floor: PersonNameMatch.decisiveFloor) } }.max() ?? 0
       }
       guard let hit = PersonNameMatch.pickBest(scores: scores, excluding: taken) else { return nil }
       taken.insert(hit.index)
@@ -1275,7 +1275,7 @@ public struct TitleMetadata: Sendable {
       // Closed-pool fuzzy: unused winner, margin vs the whole pool (incl. taken).
       let query = PersonNameMatch.Prepared(name)
       let scores = spellingsByIndex.map { spellings in
-        spellings.map { PersonNameMatch.score(query, $0) }.max() ?? 0
+        spellings.map { PersonNameMatch.score(query, $0, floor: PersonNameMatch.decisiveFloor) }.max() ?? 0
       }
       guard let hit = PersonNameMatch.pickBest(scores: scores, excluding: taken) else { return nil }
       taken.insert(hit.index)
@@ -1316,7 +1316,7 @@ public struct TitleMetadata: Sendable {
     for (index, member) in pool.enumerated() {
       guard let photo = member.photo, !PersonPhoto.needsUpgrade(photo) else { continue }
       let other = spellings[index]
-      let score = hitSpellings.flatMap { query in other.map { PersonNameMatch.score(query, $0) } }
+      let score = hitSpellings.flatMap { query in other.map { PersonNameMatch.score(query, $0, floor: PersonNameMatch.decisiveFloor) } }
         .max() ?? 0
       if score >= PersonNameMatch.acceptScore {
         ranked.append((score, photo))
