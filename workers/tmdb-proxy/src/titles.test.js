@@ -87,6 +87,7 @@ test("scheduled backfill runs in the first quarter of an hour only", async () =>
 test("GET /v1/title: many ids at once by any source, unlinked cards linked on the spot", async () => {
   const db = d1();
   card(db, { kinopub_id: 56, type: "movie", title_ru: "Матрица", title_original: "The Matrix", year: 1999,
+    genres: "sci-fi, action", countries: "США, Австралия",
     imdb_id: "tt0133093", tmdb_id: "movie/603", kinopoisk_id: "301", kinopoisk: 8.5, kinopoisk_votes: 900000 });
   card(db, { kinopub_id: 90, type: "movie", tmdb_id: "movie/603", year: 1999 });
   card(db, { kinopub_id: 7, type: "serial", tmdb_id: "tv/1399", title_ru: "Игра престолов" });
@@ -102,6 +103,10 @@ test("GET /v1/title: many ids at once by any source, unlinked cards linked on th
   const matrix = body.results.find((r) => r.query === "tmdb:movie/603");
   assert.deepEqual(matrix.title, { ru: "Матрица", original: "The Matrix" });
   assert.equal(matrix.year, 1999);
+  assert.equal(matrix.type, "movie");
+  assert.deepEqual(matrix.genres, ["sci-fi", "action"]);
+  assert.deepEqual(matrix.countries, ["США", "Австралия"]);
+  assert.equal(matrix.poster, "/img/poster/by/kinopub/56");
   assert.equal(matrix.ids.imdb, "tt0133093");
   assert.equal(matrix.ids.mal, "11");
   assert.deepEqual(matrix.watch, [{ provider: "kinopub", id: 56 }, { provider: "kinopub", id: 90 }]);

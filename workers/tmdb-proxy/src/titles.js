@@ -16,6 +16,10 @@
  *
  * GET /v1/title?tmdb=movie/603,tv/1399&imdb=tt0133093&any=kinopub:56,mal:11
  *   Many at once (up to 100), by any source. A card not linked yet is linked on the spot.
+ *   Each result: title_id, kind, type (kino.pub's), title {ru, original}, year, genres (our
+ *   ids, primary first), countries, poster (/img route of the first kino.pub card), ids,
+ *   ratings, watch [{provider, id}]. Ids we hold nothing for come back in `missing`.
+ *   Made for lists (an actor's filmography: his TMDB credits → which are on kino.pub).
  */
 
 const MAX_IDS = 100;
@@ -300,7 +304,10 @@ async function describe(db, titleIds) {
       db.prepare(`SELECT title_id, source, value, votes FROM title_score WHERE title_id IN (${marks})`).bind(...slice),
     ]);
     for (const row of titles?.results || []) {
-      out.set(row.id, { title_id: row.id, kind: row.kind, title: null, year: null, ids: {}, ratings: {}, watch: [] });
+      out.set(row.id, {
+        title_id: row.id, kind: row.kind, type: null, title: null, year: null, genres: [], countries: [],
+        poster: null, ids: {}, ratings: {}, watch: [],
+      });
     }
     for (const row of keys?.results || []) {
       const entry = out.get(row.title_id);
@@ -320,16 +327,24 @@ async function describe(db, titleIds) {
   for (let index = 0; index < cardIds.length; index += CHUNK) {
     const slice = cardIds.slice(index, index + CHUNK);
     const { results } = await db.prepare(
-      `SELECT kinopub_id, title_ru, title_original, year FROM c2_card WHERE kinopub_id IN (${slice.map(() => "?").join(",")})`,
+      `SELECT kinopub_id, type, title_ru, title_original, year, genres, countries FROM c2_card WHERE kinopub_id IN (${slice.map(() => "?").join(",")})`,
     ).bind(...slice).all();
     for (const card of results || []) {
       const entry = firstCard.get(card.kinopub_id);
       entry.title = { ru: card.title_ru ?? null, original: card.title_original ?? null };
       entry.year = card.year ?? null;
+      entry.type = card.type ?? null;
+      entry.genres = list(card.genres);
+      entry.countries = list(card.countries);
+      // The app's own image route (language, tiers and fallbacks live there).
+      entry.poster = `/img/poster/by/kinopub/${card.kinopub_id}`;
     }
   }
   return out;
 }
+
+/** "drama, crime" (c2_card) → ["drama", "crime"]. */
+const list = (text) => (text ? String(text).split(",").map((item) => item.trim()).filter(Boolean) : []);
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
