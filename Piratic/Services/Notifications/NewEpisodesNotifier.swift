@@ -128,7 +128,7 @@ final class NewEpisodesNotifier {
   /// about when `notify`, downloaded when `download`.
   private func announce(_ item: WatchingItem, before: Int, notify: Bool, download: Bool) async {
 #if canImport(UserNotifications) && !os(tvOS)
-    var details: MediaItem
+    let details: MediaItem
     do {
       details = try await AppContext.shared.contentService
         .fetchDetails(for: "\(item.id)", excludeLinks: true).item
@@ -142,7 +142,7 @@ final class NewEpisodesNotifier {
     let fresh = all.dropFirst(before).filter { !$0.episode.files.isEmpty || $0.episode.duration >= 60 }
     guard let first = fresh.first else { return }
     let seasonBefore = all.prefix(before).map(\.season).max() ?? 0
-    if download { await autoDownload(fresh.map { (season: $0.season, episode: $0.episode) }, of: &details) }
+    if download { await autoDownload(fresh.map { (season: $0.season, episode: $0.episode) }, of: details) }
     guard notify else { return }
     let opensSeason = first.season > seasonBefore && seasonBefore > 0
 
@@ -249,11 +249,13 @@ final class NewEpisodesNotifier {
   }
 
   /// Hands the new episodes to the season downloader, grouped by season.
-  private func autoDownload(_ episodes: [(season: Int, episode: Episode)], of item: inout MediaItem) async {
+  private func autoDownload(_ episodes: [(season: Int, episode: Episode)], of title: MediaItem) async {
 #if !os(tvOS)
     guard FeatureFlags.downloadsEnabled, !episodes.isEmpty else { return }
+    var item = title
+    let id = item.id
     guard await AutoDownloads.networkAllows() else {
-      Logger.app.info("[NEW EPISODES] auto-download of \(item.id) waits: network not allowed")
+      Logger.app.info("[NEW EPISODES] auto-download of \(id) waits: network not allowed")
       return
     }
     item.stampSeasons()
@@ -271,7 +273,7 @@ final class NewEpisodesNotifier {
       quality: nil, using: AppContext.shared.contentService, title: item)
     switch outcome {
     case .queued(let count):
-      Logger.app.info("[NEW EPISODES] auto-download of \(item.id): \(count) queued")
+      Logger.app.info("[NEW EPISODES] auto-download of \(id): \(count) queued")
     case .notEnoughSpace(let shortage):
       Self.postShortage(shortage, title: item.localizedTitle)
     }
