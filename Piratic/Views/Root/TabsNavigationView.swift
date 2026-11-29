@@ -80,8 +80,11 @@ struct TabsNavigationView: View {
   }
 #if os(macOS)
   @State private var sidebarReselectGuard = SidebarReselectGuard()
-  /// «Недосмотрено»'s Series / Films rows, open by default like Mail's All Inboxes.
-  @State private var unfinishedExpanded = true
+  /// «Недосмотрено»'s Series / Films rows: closed until opened (Sasha, 2026-11-29), then
+  /// remembered. Read once into `@State` and written on change, not `@AppStorage`: any
+  /// defaults write would otherwise rebuild this whole view (the Mac toolbar hitch).
+  @State private var unfinishedExpanded = UserDefaults.standard.bool(forKey: Self.unfinishedExpandedKey)
+  private static let unfinishedExpandedKey = "sidebarUnfinishedExpanded"
 #endif
 #if os(iOS)
   @State private var sizeClassSwap = SizeClassSwap()
@@ -409,7 +412,7 @@ struct TabsNavigationView: View {
                            systemImage: "play.circle",
                            tag: .continueWatching,
                            kindTag: { .continueWatchingKind($0) },
-                           isExpanded: $unfinishedExpanded,
+                           isExpanded: unfinishedExpandedBinding,
                            reselect: sidebarReselect)
           Label("History", systemImage: "clock.arrow.circlepath")
             .tag(NavigationTabs.recentlyWatched)
@@ -577,6 +580,21 @@ struct TabsNavigationView: View {
   /// The outline form of a tab glyph: «house.fill» → «house».
   static func outlineSymbol(_ name: String) -> String {
     name.hasSuffix(".fill") ? String(name.dropLast(".fill".count)) : name
+  }
+
+  /// Open when a child row is the selection (restored at launch), so it is never hidden.
+  private var unfinishedExpandedBinding: Binding<Bool> {
+    Binding(
+      get: {
+        if case .continueWatchingKind = navigationState.selectedTab { return true }
+        return unfinishedExpanded
+      },
+      set: { open in
+        guard open != unfinishedExpanded else { return }
+        unfinishedExpanded = open
+        UserDefaults.standard.set(open, forKey: Self.unfinishedExpandedKey)
+      }
+    )
   }
 
   /// «Недосмотрено»'s filter is the sidebar row: the toolbar control selects the row.
