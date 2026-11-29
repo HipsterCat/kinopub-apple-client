@@ -36,14 +36,15 @@ streams, trailers and episode comments need a signed-in token.
 
 | Area | Endpoint |
 | --- | --- |
-| Sign-in | `POST /auth/ {login, password}` → `{token, till, logged, …}`; 403 with a JSON reason on bad credentials. `POST /auth/logout/`. Family accounts: `/family/`, `/family/set/{fid}/` … |
+| Sign-in | `GET /auth/check/` first: anonymous `token` + `PHPSESSID` cookie. Then `POST /auth/ {login, password}` with that token in `X-Api-Token` and the cookie → `{ok, token, sid, till (unix), 4k, login, …}`; 403 with a JSON reason on bad credentials. Afterwards comments and files need **both** the login token and the `PHPSESSID` cookie (checked 2026-11-29). `POST /auth/logout/`. Family accounts: `/family/`, `/family/set/{fid}/` … |
 | Films | `GET /movies/`, `/movies/popular/`, `/movies/description/{id}/` … |
 | My shows | `GET /soap/my/`, `POST /soap/watch/{sid}/` · `/soap/unwatch/{sid}/`, `GET /shedule/my/` |
-| Play | `POST /play/episode/{eid}/ {eid, hash}` with `hash = md5(token + eid + sid + file.hash)`; files per episode `{quality 1 SD · 2 HD · 3 FullHD · 4 UHD, translate 1 original · 2 original+subs · 3 localization+subs · 4 localization, hash}` |
+| Play | `POST /play/episode/{eid}/ {eid, hash}` with `hash = md5(token + eid + sid + file.hash)` → `{ok, stream, subs{available, …}, start_from, poster, title}`. The stream (`storage.soap4youand.me/…/{eid}/…`, 302 to `cdn-rN.soap4youand.me`) is a progressive faststart MP4 with byte ranges, **not bound to the caller's address** (the worker's link played from the Mac), so AVPlayer plays it as is; files per episode `{quality 1 SD · 2 HD · 3 FullHD · 4 UHD, translate 1 original · 2 original+subs · 3 localization+subs · 4 localization, hash}` |
 | Progress | `POST /play/episode/{eid}/savets/ {eid, time}`; `/episodes/watch/{sid}/{s}/{e}/`, `/episodes/watch/full/{sid}[/{s}]/` and `unwatch` |
 | Votes | `POST /rate/soap/{sid}/{n}/`, `/rate/episode/{sid}/{s}/{e}/rating/{n}/`, `/rate/review/{rid}/like|dislike/` |
 | Trailers | `GET /trailers/{sid}/`, `POST /play/trailer/{tid}/` |
-| Comments | `GET /comments/{sid}/` and `/comments/{sid}/{s}/{e}/` exist (401). The site itself loads them by `POST https://soap4.me/callback/ {what:"show_comments", which:"episodes", id:{eid}, token}`; fields `text, date, votes`, a parent id for replies. Format not seen yet |
+| Comments | `GET /comments/{sid}/{s}/{e}/` → `[{cid, parent ("0" top level), date (unix), text, rating, login, my, voted}]`. Free for any account (the site shows them without a subscription) |
+| Episodes, signed in | `/episodes/{sid}/` adds `comments` (count), `files[{eid, hash, quality, translate}]` (one eid per audio × quality), `my_rating`, `start_from`, `watched` |
 
 ## Links
 
@@ -56,4 +57,9 @@ pages answer 404 until signed in, so the link is for subscribers.
   `GET /v1/soap4me?imdb=&kp=&tvdb=&tvmaze=&kinopub=` reads the description and reviews live when a
   title opens (12 h cache) and writes the fresh numbers back; `GET /v1/soap4me/{sid}/episodes`
   (12 h cache, no crawl). «Где смотреть» lists soap4.me for the series it carries.
-- Not yet: sign-in, playback, films, episode comments.
+- Sign-in from the worker with Sasha's account (secrets `SOAP4ME_LOGIN` / `SOAP4ME_PASSWORD`,
+  `src/soap4meauth.js`); the session (token + cookies) is kept in KV a week and renewed on 401.
+  `GET /v1/soap4me/{sid}/comments/{s}/{e}` (12 h cache).
+- `GET /v1/soap4me/{sid}/play/{s}/{e}[?eid=]`: files (quality, audio kind, no hashes) and the
+  stream of `eid` or the best. **Bearer `ADMIN_TOKEN` only** (404 otherwise): it is a paid account.
+- Not yet: films, progress sync.
