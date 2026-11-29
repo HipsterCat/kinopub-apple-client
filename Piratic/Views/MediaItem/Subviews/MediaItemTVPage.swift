@@ -154,7 +154,14 @@ struct MediaItemTVPage: View {
     case .track(let track):
       // A service on «Где смотреть»: its own Apple TV app, where JustWatch has the link. There
       // is no browser on Apple TV, so a service with only a web page opens nothing.
-      // A song's link out comes with a source for it.
+      // A song with a time plays from it, as YouTube's chapters (Sasha, 2026-11-29).
+      if track.id.hasPrefix(MediaItemTVSections.ID.songPrefix) {
+        guard let index = Int(track.id.dropFirst(MediaItemTVSections.ID.songPrefix.count)),
+              let song = SetlistTrack.tracks(of: model.mediaItem).first(where: { $0.id == index })
+        else { break }
+        song.play(in: model.mediaItem) { mediaNavigation?(model.linkProvider.player(for: $0)) }
+        break
+      }
       guard track.id.hasPrefix(MediaItemTVSections.ID.watchPrefix) else { break }
       let id = String(track.id.dropFirst(MediaItemTVSections.ID.watchPrefix.count))
       if let link = model.watchOffers?.first(where: { $0.provider.id == id })?.tvos {

@@ -1112,7 +1112,9 @@ struct MediaItemView: View {
     VStack(alignment: .leading, spacing: MediaItemLayout.sectionSpacing) {
 #if !os(tvOS)
       // A concert's songs, first under its videos, as on tvOS (`MediaItemTVSections.make`).
-      MediaItemSetlistSection(tracks: SetlistTrack.tracks(of: itemModel.mediaItem))
+      MediaItemSetlistSection(tracks: SetlistTrack.tracks(of: itemModel.mediaItem)) { track in
+        track.play(in: itemModel.mediaItem) { navigationState.push(.player($0, token: UUID())) }
+      }
 #endif
       // The shipped ratings row, on every platform. It is the validated one; the
       // block experiment below runs beside it, not instead of it.
