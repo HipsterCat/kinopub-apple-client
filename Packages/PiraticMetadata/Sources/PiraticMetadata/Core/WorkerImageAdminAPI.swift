@@ -334,7 +334,39 @@ public struct WorkerImageAdminClient: Sendable {
       }
       entries[namespace] = .init(value: value, method: fields["method"] as? String)
     }
+    // Our own title (`/v1/title`, D1 title_key) holds the ids the KV card never had:
+    // TheTVDB, Wikidata, MAL, TVmaze… They fill the namespaces the card lacks.
+    for (namespace, value) in await catalogTitleIDs(kinopubID: kinopubID) where entries[namespace] == nil {
+      entries[namespace] = .init(value: value, method: nil)
+    }
     return WorkerTitleIDs(ids: entries, kind: object["kind"] as? String)
+  }
+
+  /// `GET /v1/title?kinopub=`: every id the worker's title table holds for the title, by
+  /// source (kino.pub's own left out). Empty on any failure.
+  public func catalogTitleIDs(kinopubID: Int) async -> [String: String] {
+    var components = URLComponents(url: baseURL.appendingPathComponent("v1/title"), resolvingAgainstBaseURL: false)
+    components?.queryItems = [URLQueryItem(name: "kinopub", value: String(kinopubID))]
+    guard let url = components?.url else { return [:] }
+    var request = URLRequest(url: url)
+    request.cachePolicy = .reloadIgnoringLocalCacheData
+    request.setValue("application/json", forHTTPHeaderField: "Accept")
+    let activity = NetworkActivity.begin(request)
+    defer { NetworkActivity.end(activity) }
+    guard let (data, response) = try? await session.data(for: request),
+          (response as? HTTPURLResponse).map({ (200...299).contains($0.statusCode) }) == true,
+          let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let first = (object["results"] as? [[String: Any]])?.first,
+          let ids = first["ids"] as? [String: Any] else { return [:] }
+    var result: [String: String] = [:]
+    for (source, raw) in ids where source != "kinopub" {
+      switch raw {
+      case let string as String where !string.isEmpty: result[source] = string
+      case let number as NSNumber: result[source] = number.stringValue
+      default: continue
+      }
+    }
+    return result
   }
 
   /// `POST /admin/kinopub/{id}/link`: pins the given ids (empty ones are left as they

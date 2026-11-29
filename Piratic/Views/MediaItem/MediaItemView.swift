@@ -461,6 +461,11 @@ struct MediaItemView: View {
     if let tmdb = itemModel.externalMetadata.tmdbId {
       ids["tmdb"] = "\(item.isSeries ? "tv" : "movie")/\(tmdb)"
     }
+    let metadata = itemModel.externalMetadata
+    if let myShows = metadata.myShowsID { ids["myshows"] = String(myShows) }
+    if let mal = metadata.malID { ids["mal"] = String(mal) }
+    if let wikidata = metadata.wikidataID, !wikidata.isEmpty { ids["wikidata"] = wikidata }
+    if let tvmaze = metadata.tvmaze?.id { ids["tvmaze"] = String(tvmaze) }
     return ids
   }
 
