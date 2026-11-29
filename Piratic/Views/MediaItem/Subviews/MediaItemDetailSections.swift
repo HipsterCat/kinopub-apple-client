@@ -1928,26 +1928,20 @@ struct MediaItemAwardsSection: View {
 private struct AwardGroupCard: View {
   let group: AwardGroup
 
-  /// Lines the card has room for; the rest is in the popup.
-  private static let visibleLines = 3
-
   var body: some View {
-    BlockCard(width: BlockMetrics.textCardWidth * 0.8, fillsHeight: true) {
+    BlockCard(width: BlockMetrics.textCardWidth, fillsHeight: true) {
       VStack(alignment: .leading, spacing: 8) {
-        AwardMark(logo: group.logo, won: group.wins > 0)
-        Text(verbatim: group.name)
-          .font(TypeScale.detailBody.weight(.semibold))
-          .foregroundStyle(Color.Piratic.text)
-          .lineLimit(2)
-        VStack(alignment: .leading, spacing: 3) {
-          ForEach(Array(group.entries.prefix(Self.visibleLines).enumerated()), id: \.offset) { _, award in
-            Text(verbatim: AwardGroup.line(award))
-              .foregroundStyle(award.won ? Color.Piratic.text : Color.Piratic.subtitle)
-              .lineLimit(1)
-          }
-          if group.entries.count > Self.visibleLines {
-            Text(String(format: "MediaItem_AwardMore".localized, group.entries.count - Self.visibleLines))
-              .foregroundStyle(Color.Piratic.subtitle)
+        HStack(spacing: 10) {
+          AwardMark(logo: group.logo, won: group.wins > 0)
+          Text(verbatim: group.name)
+            .font(TypeScale.detailBody.weight(.semibold))
+            .foregroundStyle(Color.Piratic.text)
+            .lineLimit(2)
+        }
+        // As many lines as the rail's height holds; the rest is «ещё N» and the popup.
+        ViewThatFits(in: .vertical) {
+          ForEach(Array(stride(from: min(group.entries.count, 4), through: 1, by: -1)), id: \.self) { count in
+            lines(count)
           }
         }
         .font(TypeScale.detailBody)
@@ -1971,6 +1965,23 @@ private struct AwardGroupCard: View {
           .fixedSize(horizontal: false, vertical: true)
           .accessibilityElement(children: .combine)
         }
+      }
+    }
+  }
+}
+
+extension AwardGroupCard {
+  fileprivate func lines(_ count: Int) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      ForEach(Array(group.entries.prefix(count).enumerated()), id: \.offset) { _, award in
+        Text(verbatim: AwardGroup.line(award))
+          .foregroundStyle(award.won ? Color.Piratic.text : Color.Piratic.subtitle)
+          .lineLimit(2)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      if group.entries.count > count {
+        Text(String(format: "MediaItem_AwardMore".localized, group.entries.count - count))
+          .foregroundStyle(Color.Piratic.subtitle)
       }
     }
   }
@@ -3093,9 +3104,14 @@ private struct AgeAdvisoryCard: View {
           }
         } else {
           Spacer(minLength: 0)
-          VStack(spacing: 4) {
-            ForEach(scales.prefix(Self.visibleScales)) { scale in
-              AdvisoryScaleRow(scale: scale)
+          // As many scales as the rail's height holds, most first; every one is in the popup.
+          ViewThatFits(in: .vertical) {
+            ForEach(Array(stride(from: min(scales.count, Self.visibleScales), through: 1, by: -1)), id: \.self) { count in
+              VStack(spacing: 4) {
+                ForEach(scales.prefix(count)) { scale in
+                  AdvisoryScaleRow(scale: scale)
+                }
+              }
             }
           }
           .font(TypeScale.detailBody)
@@ -3169,11 +3185,11 @@ private struct AgeAdvisoryCard: View {
 
 /// The age card's words and scales, shared by the pointer card and the tvOS spec card.
 enum AdvisoryText {
-  /// kino.pub's (or TMDB's) rating first; then Russia's certificate as IMDb lists it;
-  /// then Common Sense's own age.
+  /// Russia's certificate as IMDb lists it (the hero's «16+»), then the metadata's own
+  /// rating (TMDB's, often the US «R»), then Common Sense's age.
   static func age(ageRating: String?, guide: ParentsGuide?, commonSense: CommonSenseMedia?) -> String? {
-    ageRating
-      ?? guide?.certificates["RU"].map { $0.hasSuffix("+") ? $0 : $0 + "+" }
+    guide?.certificates["RU"].map { $0.hasSuffix("+") ? $0 : $0 + "+" }
+      ?? ageRating
       ?? commonSense?.age.map { String(format: "MediaItem_CommonSenseAge".localized, $0) }
   }
 
@@ -3281,7 +3297,7 @@ struct AdvisoryDots: View {
 private struct SensitiveContentCard: View {
   let warnings: ContentWarnings
 
-  private static let visibleTopics = 8
+  private static let visibleTopics = 12
 
   var body: some View {
     BlockCard(width: BlockMetrics.textCardWidth, fillsHeight: true) {
@@ -3299,9 +3315,18 @@ private struct SensitiveContentCard: View {
             .font(TypeScale.detailBody)
             .foregroundStyle(Color.Piratic.subtitle)
         } else {
-          AboutFlowLayout(spacing: 10, lineSpacing: 4) {
-            ForEach(warnings.present.prefix(Self.visibleTopics)) { topic in
-              ContentWarningChip(topic: topic)
+          // As many topics as the rail's height holds, the most voted first; «ещё N» for the rest.
+          ViewThatFits(in: .vertical) {
+            ForEach(Array(stride(from: min(warnings.present.count, Self.visibleTopics), through: 1, by: -1)), id: \.self) { count in
+              AboutFlowLayout(spacing: 10, lineSpacing: 4) {
+                ForEach(warnings.present.prefix(count)) { topic in
+                  ContentWarningChip(topic: topic)
+                }
+                if warnings.present.count > count {
+                  Text(String(format: "MediaItem_AwardMore".localized, warnings.present.count - count))
+                    .foregroundStyle(Color.Piratic.subtitle)
+                }
+              }
             }
           }
           .font(TypeScale.detailBody)
