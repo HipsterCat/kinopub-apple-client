@@ -4,12 +4,13 @@
  * разобраться как это делают они»). No caller-chosen URL: it is not a proxy. One request at a
  * time with a pause (Qrator bans bursts); the answer is kept an hour.
  *
+ * `?check=1`: each proxy separately, to a neutral site and to tvoe.live.
  * `?only=1`: just the first page, to see whether the tunnel works at all. The probes stop at
  * the first tunnel error (every later one would wait out the same timeout).
  *
  * Test title «Фонари»: _id 6a0c350f1910d721c17d77dd, page /p/fonari.
  */
-import { hasRuProxy, ruFetch } from "./ruproxy.js";
+import { hasRuProxy, ruCheck, ruFetch } from "./ruproxy.js";
 
 const ID = "6a0c350f1910d721c17d77dd";
 const SLUG = "fonari";
@@ -20,6 +21,8 @@ const PAUSE_MS = 1200;
 
 export async function handleTvoeProbe(url, env, ctx) {
   if (!hasRuProxy(env)) return json({ error: "not_configured", hint: "secret RU_PROXY" }, 503);
+  // `?check=1`: every proxy on its own, to ifconfig.me and to tvoe.live's front page.
+  if (url.searchParams.get("check") === "1") return json({ proxies: await ruCheck(env) }, 200);
   const fresh = url.searchParams.get("fresh") === "1";
   const stored = await env.DOCUMENTS.get(KEY, { type: "json" });
   if (!fresh && stored && Date.now() - stored.at < 3600 * 1000) return json(stored.body, 200);
