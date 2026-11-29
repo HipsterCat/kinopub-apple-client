@@ -27,8 +27,8 @@ public enum MediaPresentationKind: String, Sendable, CaseIterable {
   /// else they did, where a film or a series is the more interesting answer.
   case standup
   /// Drawn: anime, cartoons and cartoon series (genre 23). The credited people are not
-  /// the faces on screen. Voice actors may earn portraits once we carry them as such;
-  /// kino.pub's flat `cast` string is not that.
+  /// the faces on screen: the page shows the characters, with who voices them under each
+  /// (`showsCharacters`); kino.pub's flat `cast` string stays text.
   case animation
   /// `tvshow` — hosts and guests, episodes that are broadcasts.
   case show
@@ -82,6 +82,11 @@ public struct MediaPresentationProfile: Equatable, Sendable {
   /// name people know and a face they do not, taking the opening slot of the one
   /// section that is about faces. They read as a line in Credits instead.
   public var showsCastPortraits: Bool { kind == .fiction }
+
+  /// A rail of characters — the character's art, its name, and who voices it under the name
+  /// (Sasha, 2026-11-29, after TheTVDB's anime pages). **Animation only**: its credited
+  /// people are voices, and the drawn face is the one the viewer knows.
+  public var showsCharacters: Bool { kind == .animation }
 
   /// The rail's header. It holds the cast and nothing else now, so it says so.
   public var castSectionTitleKey: String { "MediaItem_CastSection" }

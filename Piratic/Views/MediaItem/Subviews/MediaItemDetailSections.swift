@@ -1286,6 +1286,68 @@ struct MediaItemCastSection: View {
 #endif
 }
 
+/// Names on a character card: Russian where the app reads Russian and a source has one.
+extension TitleCharacter {
+  var displayName: String {
+    AppLanguage.resolvedStoredCode() == "ru" ? (localizedName ?? name) : name
+  }
+}
+
+extension VoiceCredit {
+  var displayName: String {
+    AppLanguage.resolvedStoredCode() == "ru" ? (localizedName ?? name) : name
+  }
+
+  /// The voice actor's person page, asked by both spellings.
+  func person(sourceItemID: Int?) -> MediaPerson {
+    MediaPerson(name: displayName, role: .actor, photoURL: photo, tmdbPersonId: tmdbPersonId,
+                catalogNames: [localizedName, name].compactMap { $0 }, sourceItemID: sourceItemID)
+  }
+}
+
+#if !os(tvOS)
+/// An animated title's characters on the cast rail's portrait: the character's art, its name,
+/// and who voices it under the name (Sasha, 2026-11-29, after TheTVDB's anime pages). Each one
+/// opens its voice's page. tvOS draws the same row in `MediaItemTVSections.characters`.
+struct MediaItemCharactersSection: View {
+  let characters: [TitleCharacter]
+  let mediaItemID: Int
+  let linkProvider: NavigationLinkProvider
+
+  var body: some View {
+    if !characters.isEmpty {
+      VStack(alignment: .leading, spacing: 12) {
+        MediaItemSectionHeader("MediaItem_CharactersSection")
+        ScrollView(.horizontal, showsIndicators: false) {
+          LazyHStack(alignment: .top, spacing: MediaItemCastSection.spacing) {
+            ForEach(characters) { character in
+              portrait(character)
+            }
+          }
+          .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
+          .padding(.vertical, MediaItemCastSection.focusPadding)
+        }
+      }
+    }
+  }
+
+  @ViewBuilder
+  private func portrait(_ character: TitleCharacter) -> some View {
+    let name = character.displayName
+    // The portrait's own types: the character as the person on the card, its voice as the line under it.
+    let shown = MediaPerson(name: name, role: .actor, photoURL: character.image ?? character.voice?.photo)
+    let line = CastMember(name: name, character: character.voice?.displayName)
+    let card = CastPortraitView(person: shown, member: line)
+    if let voice = character.voice {
+      NavigationLink(value: linkProvider.person(for: voice.person(sourceItemID: mediaItemID))) { card }
+        .buttonStyle(PortraitButtonStyle())
+    } else {
+      card
+    }
+  }
+}
+#endif
+
 /// «2 серии» / «1 episode» — the declined unit, not «2 эп.» / «episodes».
 func localizedEpisodeCount(_ count: Int) -> String {
   "\(count.formatted(.number.grouping(.automatic))) \(SeriesFacts.unit(count, .episode))"

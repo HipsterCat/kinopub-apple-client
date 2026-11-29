@@ -194,6 +194,10 @@ class MediaItemModel: ObservableObject {
   /// «Где смотреть» in the country Settings names, without the services the viewer unticked.
   /// Nil while asked, when it is off, or when the worker could not be reached.
   @Published var watchOffers: [WatchOffer]?
+  /// An animated title's characters with their art and voices (`/v1/characters`, else TMDB's
+  /// voice cast). Empty for everything not animated, while asked, and when Settings turns
+  /// Characters off.
+  @Published var characters: [TitleCharacter] = []
   /// The country `watchOffers` was asked for (`WhereToWatchPreferences.country` then).
   @Published var watchCountry: String = WhereToWatchPreferences.country
   /// The country was switched on this page: the block stays, empty or not, so the switch back
@@ -1045,6 +1049,7 @@ class MediaItemModel: ObservableObject {
     externalMetadata = meta
     Task { [weak self] in await self?.checkTitlePageVideos(meta, generation: generation) }
     Task { [weak self] in await self?.loadWatchOffers(meta, generation: generation) }
+    Task { [weak self] in await self?.loadCharacters(meta, generation: generation) }
     externalMetadataLoaded = true
     var times = metadataPathMilliseconds
     times[usesTitleCard] = MetadataTiming.milliseconds(since: started)
@@ -1078,6 +1083,24 @@ class MediaItemModel: ObservableObject {
     let meta = externalMetadata
     let generation = metadataLoadGeneration
     Task { [weak self] in await self?.loadWatchOffers(meta, generation: generation) }
+  }
+
+  /// Characters for an animated title only (`MediaPresentationProfile.showsCharacters`): the
+  /// worker's (MAL + Shikimori for anime, TheTVDB otherwise), each voice matched to the
+  /// cast; without them, TMDB's voice cast.
+  private func loadCharacters(_ meta: TitleMetadata, generation: Int) async {
+    guard mediaItem.presentation.showsCharacters, DetailsEnrichmentPreferences.isCharactersEnabled else { return }
+    var found: [TitleCharacter] = []
+    if let client = metadataService.characters {
+      let query = CharactersQuery(kinopub: mediaItemId,
+                                  imdb: identity?.imdb ?? meta.linkedIMDb,
+                                  mal: meta.malID ?? identity?.mal,
+                                  isSeries: mediaItem.isSeries)
+      found = await client.characters(query) ?? []
+    }
+    guard generation == metadataLoadGeneration else { return }
+    let list = found.isEmpty ? TitleCharacter.fromVoiceCast(meta.cast) : TitleCharacter.matched(found, cast: meta.cast)
+    if list != characters { characters = list }
   }
 
   private func loadWatchOffers(_ meta: TitleMetadata, generation: Int) async {
