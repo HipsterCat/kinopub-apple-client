@@ -999,17 +999,24 @@ final class TVPageTrackContent: TVPageCardContent {
     artTask = nil
     artURL = url
     artView.image = nil
+    artInitial.isHidden = false
     guard let url else { return }
     let size = CGSize(width: Self.artSide, height: Self.artSide)
     if let hit = TVUIKitRemoteImage.cached(url: url, size: size) {
-      artView.image = hit
+      showArtwork(hit)
       return
     }
     artTask = Task { [weak self] in
       let image = await TVUIKitRemoteImage.load(url: url, size: size)
       guard let self, !Task.isCancelled, self.artURL == url, let image else { return }
-      self.artView.image = image
+      self.showArtwork(image)
     }
+  }
+
+  /// A logo with a transparent ground must not show the initial through it (Wink's «W»).
+  private func showArtwork(_ image: UIImage) {
+    artView.image = image
+    artInitial.isHidden = true
   }
 
   /// The logo is as tall as the card's text: two lines of name and the line under it.
