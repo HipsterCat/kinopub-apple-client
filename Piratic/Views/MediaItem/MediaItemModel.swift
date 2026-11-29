@@ -161,8 +161,14 @@ class MediaItemModel: ObservableObject {
       if externalMetadata.cast != oldValue.cast || externalMetadata.crew != oldValue.crew {
         cachedCast = nil
       }
+      if externalMetadata.soap4meID != oldValue.soap4meID { loadSoap4meFiles() }
     }
   }
+
+  /// soap4.me's files of each episode (audio × quality), keyed `Soap4meSource.episodeKey`,
+  /// for «Смотреть на soap4.me» in the episode's menu. Read once soap4.me is known to carry
+  /// the series and this device may play from it.
+  @Published public private(set) var soap4meFiles: [String: [Soap4mePlayback.File]] = [:]
 
   /// The title page's YouTube videos: `TrailerRef.forTitlePage`'s languages and order,
   /// without the removed ones (`YouTubeThumbnailProbe`). Empty until they are checked, so
@@ -729,17 +735,48 @@ class MediaItemModel: ObservableObject {
     externalMetadata.soap4meID != nil && WorkerImageAdminTokenStore.isConfigured
   }
 
+  private func loadSoap4meFiles() {
+    guard canPlayFromSoap4me, let sid = externalMetadata.soap4meID else {
+      soap4meFiles = [:]
+      return
+    }
+    Task { @MainActor [metadataService] in
+      let files = await metadataService.soap4meFiles(sid: sid)
+      guard externalMetadata.soap4meID == sid else { return }
+      soap4meFiles = files
+    }
+  }
+
   /// One episode from soap4.me, as a video our player opens (trailer mode: it reports
-  /// nothing to kino.pub). Numbered as TMDB / TVmaze number it.
-  func soap4mePlay(season: Int, episode: Int) async -> ExternalVideo? {
-    guard let sid = externalMetadata.soap4meID, let token = WorkerImageAdminTokenStore.token,
-          let playback = await metadataService.soap4mePlayback(sid: sid, season: season, episode: episode,
-                                                               adminToken: token) else { return nil }
+  /// nothing to kino.pub; its progress goes to soap4.me, and it opens where soap4.me says
+  /// the viewer stopped). `eid` is a file picked in the menu, which is remembered; without
+  /// one, the remembered voice and quality (`Soap4meSource.pick`), else the worker's best.
+  /// Numbered as TMDB / TVmaze number it.
+  func soap4mePlay(season: Int, episode: Int, eid: Int? = nil) async -> ExternalVideo? {
+    guard let sid = externalMetadata.soap4meID, let token = WorkerImageAdminTokenStore.token else { return nil }
+    let files = soap4meFiles[Soap4meSource.episodeKey(season: season, episode: episode)] ?? []
+    let defaults = UserDefaults.standard
+    if let eid, let picked = files.first(where: { $0.eid == eid }) {
+      defaults.set(picked.translate, forKey: Self.soap4meTranslateKey)
+      defaults.set(picked.quality, forKey: Self.soap4meQualityKey)
+    }
+    let chosen = eid ?? Soap4meSource.pick(files, translate: defaults.object(forKey: Self.soap4meTranslateKey) as? Int,
+                                           quality: defaults.object(forKey: Self.soap4meQualityKey) as? Int)?.eid
+    guard let playback = await metadataService.soap4mePlayback(sid: sid, season: season, episode: episode,
+                                                               eid: chosen, adminToken: token) else { return nil }
     let number = String(format: "S%02dE%02d", season, episode)
     let name = playback.title.map { "\(number) \($0)" } ?? number
     return ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: name,
-                         streamURL: playback.streamURL, userAgent: nil, sourceKey: "soap4me-\(playback.eid)")
+                         streamURL: playback.streamURL, userAgent: nil, sourceKey: "soap4me-\(playback.eid)",
+                         isHLS: false,
+                         resumeAt: playback.startFrom > 0 ? TimeInterval(playback.startFrom) : nil,
+                         progressKey: Soap4meSource.progressKey(sid: sid, season: season, episode: episode,
+                                                                eid: playback.eid))
   }
+
+  /// The voice-over kind and quality last picked for soap4.me (any series).
+  private static let soap4meTranslateKey = "soap4meTranslate"
+  private static let soap4meQualityKey = "soap4meQuality"
 
   /// TMDB's posters for a season, to look through from the season card's menu.
   func seasonPosters(_ seasonNumber: Int) async -> [URL] {

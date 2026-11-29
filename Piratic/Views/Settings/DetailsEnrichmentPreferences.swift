@@ -213,7 +213,7 @@ enum DetailsEnrichmentSource {
   static var rows: [Integration] {
     Integration.available.filter { integration in
       switch integration {
-      case .kinopoisk, .tmdb, .omdb, .trakt, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .tvmaze, .wikidata,
+      case .kinopoisk, .tmdb, .omdb, .trakt, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .tvmaze, .wikidata,
            .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria, .myAnimeList, .anilist,
            .rottenTomatoes, .metacritic, .letterboxd, .imdb, .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz, .youTube:
         return true

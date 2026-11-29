@@ -61,5 +61,14 @@ pages answer 404 until signed in, so the link is for subscribers.
   `src/soap4meauth.js`); the session (token + cookies) is kept in KV a week and renewed on 401.
   `GET /v1/soap4me/{sid}/comments/{s}/{e}` (12 h cache).
 - `GET /v1/soap4me/{sid}/play/{s}/{e}[?eid=]`: files (quality, audio kind, no hashes) and the
-  stream of `eid` or the best. **Bearer `ADMIN_TOKEN` only** (404 otherwise): it is a paid account.
-- Not yet: films, progress sync.
+  stream of `eid` or the best. `POST /v1/soap4me/{sid}/progress/{s}/{e} {eid, time, watched?}`
+  saves the position (`savets`) and marks the episode seen. **Bearer `ADMIN_TOKEN` only** (404
+  otherwise): it is a paid account. The signed-in episode list carries each episode's files
+  (no hashes) for the app's picker.
+- App: «Смотреть на soap4.me» in the episode's menu (a voice / quality submenu when there is a
+  choice; the pick is remembered), only on a device holding the worker's admin token. Our player
+  opens the MP4 as an external video (trailer mode, kino.pub untouched), from soap4.me's
+  `start_from`, and reports the position every ~30 s, on close and at the end (seen past 90 %).
+- Subtitles: soap4.me has no separate subtitle files in its API; they are the files with
+  `translate` 2 / 3 (an account setting on the site must allow them).
+- Not yet: films.

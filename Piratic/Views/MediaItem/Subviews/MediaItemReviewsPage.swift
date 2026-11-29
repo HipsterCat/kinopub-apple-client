@@ -365,6 +365,8 @@ private struct MediaReviewSheet: ViewModifier {
     if review.source == .yandex { return nil }
     // soap4.me's reviews sit on the series page, which opens for subscribers only.
     if review.source == .soap4me { return nil }
+    // Okko's reviews sit on its title page, which answers Russian addresses only.
+    if review.source == .okko { return nil }
     // Kinopoisk's permalink uses a user id the proxy does not provide.
     guard let id = item.kinopoisk, id > 0 else { return nil }
     let kind = item.isSeries ? "series" : "film"

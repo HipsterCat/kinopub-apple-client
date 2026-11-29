@@ -92,4 +92,23 @@ final class Soap4meSourceTests: XCTestCase {
     let empty = try JSONDecoder().decode(Soap4mePlayDTO.self, from: Data(#"{"sid": 1, "season": 1, "episode": 1, "files": [], "stream": null}"#.utf8))
     XCTAssertNil(Soap4meSource.playback(empty))
   }
+
+  func testPickFollowsRememberedVoiceAndQuality() {
+    let files = [
+      Soap4mePlayback.File(eid: 1, quality: 4, qualityName: "4K", translate: 4),
+      Soap4mePlayback.File(eid: 2, quality: 3, qualityName: "Full HD", translate: 4),
+      Soap4mePlayback.File(eid: 3, quality: 3, qualityName: "Full HD", translate: 3),
+    ]
+    XCTAssertEqual(Soap4meSource.pick(files, translate: nil, quality: nil)?.eid, 1)
+    XCTAssertEqual(Soap4meSource.pick(files, translate: 3, quality: nil)?.eid, 3)
+    XCTAssertEqual(Soap4meSource.pick(files, translate: 4, quality: 3)?.eid, 2)
+    XCTAssertEqual(Soap4meSource.pick(files, translate: 1, quality: 1)?.eid, 1)
+  }
+
+  func testProgressKeyRoundTrip() throws {
+    let key = Soap4meSource.progressKey(sid: 1, season: 2, episode: 3, eid: 150983)
+    let ref = try XCTUnwrap(Soap4meSource.parseProgressKey(key))
+    XCTAssertEqual([ref.sid, ref.season, ref.episode, ref.eid], [1, 2, 3, 150983])
+    XCTAssertNil(Soap4meSource.parseProgressKey("youtube/x"))
+  }
 }

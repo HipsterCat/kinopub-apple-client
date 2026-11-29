@@ -207,6 +207,8 @@ struct AppContext: AppContextProtocol {
       Soap4meSource(configuration: metadataConfig, access: Soap4meMetadataAccess()),
       // Иви's viewers' score (worker, found by Kinopoisk id).
       IviSource(configuration: metadataConfig, access: IviMetadataAccess()),
+      // Okko's viewers' average and reviews (worker through its Russian proxy, by Kinopoisk id).
+      OkkoSource(configuration: metadataConfig, access: OkkoMetadataAccess()),
       // Episode air times to the minute (worker, keyless). After TMDB and Kinopoisk: in the
       // schedule it only answers a season nobody else has; otherwise it is laid over them.
       TVmazeSource(configuration: metadataConfig, access: TVmazeMetadataAccess()),

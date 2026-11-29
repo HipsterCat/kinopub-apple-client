@@ -7411,6 +7411,74 @@
         }
       }
     },
+    "Integration_Okko_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Okko (okko.tv) is a Russian streaming service. Okko answers Russian addresses only, so the app reads its title cards through our worker's Russian proxy: the Okko viewers' average score and their reviews. Okko shows no vote count. Titles are matched through Kinopoisk's own link to Okko."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Okko (okko.tv) — российский онлайн-кинотеатр. Okko отвечает только российским адресам, поэтому приложение читает его карточки через русский прокси нашего воркера: среднюю оценку зрителей Okko и их рецензии. Число голосов Okko не показывает. Тайтлы сопоставляются по ссылке на Okko из Кинопоиска."
+          }
+        }
+      }
+    },
+    "Integration_Okko_DataFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows the Okko score and viewers' reviews on title pages."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывает оценку Okko и рецензии зрителей на страницах фильмов и сериалов."
+          }
+        }
+      }
+    },
+    "Integration_Okko_DataToggle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ratings and Reviews"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценки и отзывы"
+          }
+        }
+      }
+    },
+    "Integration_Okko_Help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Okko answers without an account, through the worker's Russian proxy; answers are kept for a day. Titles Kinopoisk does not link to Okko are not found."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Okko отвечает без аккаунта, через русский прокси воркера; ответы хранятся сутки. Тайтлы, для которых Кинопоиск не даёт ссылку на Okko, не находятся."
+          }
+        }
+      }
+    },
     "Integration_Ivi_About" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8050,6 +8118,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Оценка Must"
+          }
+        }
+      }
+    },
+    "Integration_Provides_Okko" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Okko score"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценка Okko"
           }
         }
       }
@@ -13260,6 +13345,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "soap4.me не отдал эту серию."
+          }
+        }
+      }
+    },
+    "Soap4me_Translate_Original" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оригинал"
+          }
+        }
+      }
+    },
+    "Soap4me_Translate_OriginalSubs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original with subtitles"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оригинал с субтитрами"
+          }
+        }
+      }
+    },
+    "Soap4me_Translate_VoiceSubs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice-over with subtitles"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Озвучка с субтитрами"
+          }
+        }
+      }
+    },
+    "Soap4me_Translate_Voice" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice-over"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Озвучка"
           }
         }
       }

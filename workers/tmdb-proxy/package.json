@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test src/sources.test.js src/title.test.js src/seasons.test.js src/admin.test.js src/card.test.js src/douban.test.js src/skipdb.test.js src/ratings.test.js src/critics.test.js src/kinopoisk.test.js src/titles.test.js src/tvmaze.test.js src/remember.test.js src/poiskkino.test.js src/watch.test.js src/ruproxy.test.js src/must.test.js src/kinopub.test.js src/kinopubweb.test.js src/kinopubmail.test.js src/tvoecatalog.test.js src/mustcatalog.test.js src/shikimoriauth.test.js src/advisory.test.js src/traktids.test.js src/tvoematch.test.js src/soap4me.test.js src/ivi.test.js src/yandex.test.js src/characters.test.js"
+    "test": "node --test src/sources.test.js src/title.test.js src/seasons.test.js src/admin.test.js src/card.test.js src/douban.test.js src/skipdb.test.js src/ratings.test.js src/critics.test.js src/kinopoisk.test.js src/titles.test.js src/tvmaze.test.js src/remember.test.js src/poiskkino.test.js src/watch.test.js src/ruproxy.test.js src/must.test.js src/kinopub.test.js src/kinopubweb.test.js src/kinopubmail.test.js src/tvoecatalog.test.js src/mustcatalog.test.js src/shikimoriauth.test.js src/advisory.test.js src/traktids.test.js src/tvoematch.test.js src/soap4me.test.js src/ivi.test.js src/yandex.test.js src/okko.test.js src/characters.test.js"
   },
   "dependencies": {
     "tunnelfetch": "1.13.1"

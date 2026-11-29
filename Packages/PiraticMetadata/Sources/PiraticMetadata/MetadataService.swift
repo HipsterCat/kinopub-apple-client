@@ -63,6 +63,7 @@ public actor MetadataService {
     async let yandexPart = fetchYandex(identity: identity)
     async let soap4mePart = fetchSoap4me(identity: identity)
     async let iviPart = fetchIvi(identity: identity)
+    async let okkoPart = fetchOkko(identity: identity)
     if let kinopoisk = identity.kinopoisk, kinopoisk > 0 {
       async let advisoryPart = fetchAdvisory(identity: identity)
       async let cardPart = fetchTitleCard(titleCard, identity: identity)
@@ -77,10 +78,11 @@ public actor MetadataService {
       let yandexMeta = await yandexPart
       let soap4meMeta = await soap4mePart
       let iviMeta = await iviPart
+      let okkoMeta = await okkoPart
       let merged = mergeTitleCard(card, proxy: proxyMeta, trakt: trakt, omdb: omdb, douban: douban,
                                   myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
                                   kinopoiskLive: live, criticsLive: critics, must: mustMeta, yandex: yandexMeta,
-                                  soap4me: soap4meMeta, ivi: iviMeta)
+                                  soap4me: soap4meMeta, ivi: iviMeta, okko: okkoMeta)
       var advisory = await advisoryPart
       // The card can link the IMDb id kino.pub lacks: Parents Guide and DTDD go by it.
       if identity.imdb == nil, let imdb = card?.linkedIMDb {
@@ -107,10 +109,11 @@ public actor MetadataService {
     let yandexMeta = await yandexPart
     let soap4meMeta = await soap4mePart
     let iviMeta = await iviPart
+    let okkoMeta = await okkoPart
     let merged = mergeTitleCard(cardPart, proxy: proxyPart, trakt: trakt, omdb: omdb, douban: douban,
                                 myShows: myShows, plex: plex, wikidata: wikidata, myAnimeList: officialMAL,
                                 kinopoiskLive: live, criticsLive: critics, must: mustMeta, yandex: yandexMeta,
-                                soap4me: soap4meMeta, ivi: iviMeta)
+                                soap4me: soap4meMeta, ivi: iviMeta, okko: okkoMeta)
     return withTVmaze(withAdvisory(merged, await advisoryPart), await tvmazePart)
   }
 
@@ -264,6 +267,17 @@ public actor MetadataService {
     }
   }
 
+  /// Okko's viewers' average and reviews, through the worker's Russian proxy, by Kinopoisk id.
+  private func fetchOkko(identity: MediaIdentity) async -> TitleMetadata? {
+    guard let okko = sources.compactMap({ $0 as? OkkoSource }).first, okko.isConfigured else { return nil }
+    do {
+      return try await okko.titleMetadata(for: identity)
+    } catch {
+      Logger.metadata.error("Okko failed: \(error.localizedDescription)")
+      return nil
+    }
+  }
+
   /// Иви's viewers' score, through the worker, by Kinopoisk id.
   private func fetchIvi(identity: MediaIdentity) async -> TitleMetadata? {
     guard let ivi = sources.compactMap({ $0 as? IviSource }).first, ivi.isConfigured else { return nil }
@@ -357,7 +371,8 @@ public actor MetadataService {
                               must: TitleMetadata? = nil,
                               yandex: TitleMetadata? = nil,
                               soap4me: TitleMetadata? = nil,
-                              ivi: TitleMetadata? = nil) -> TitleMetadata {
+                              ivi: TitleMetadata? = nil,
+                              okko: TitleMetadata? = nil) -> TitleMetadata {
     var result = TitleMetadata()
     if let card {
       result.merge(card)
@@ -416,6 +431,11 @@ public actor MetadataService {
     if let ivi {
       result.merge(ivi)
       result.parts[.ivi] = ivi
+    }
+    // After soap4.me: Okko's reviews follow the other comment sources.
+    if let okko {
+      result.merge(okko)
+      result.parts[.okko] = okko
     }
     if let plex {
       result.merge(plex)
@@ -579,9 +599,24 @@ public actor MetadataService {
   }
 
   /// One soap4.me episode's stream through the worker's account (owner only, `adminToken`).
-  public func soap4mePlayback(sid: Int, season: Int, episode: Int, adminToken: String) async -> Soap4mePlayback? {
+  public func soap4mePlayback(sid: Int, season: Int, episode: Int, eid: Int? = nil,
+                              adminToken: String) async -> Soap4mePlayback? {
     guard let soap = sources.compactMap({ $0 as? Soap4meSource }).first else { return nil }
-    return await soap.playback(sid: sid, season: season, episode: episode, adminToken: adminToken)
+    return await soap.playback(sid: sid, season: season, episode: episode, eid: eid, adminToken: adminToken)
+  }
+
+  /// Every soap4.me episode's files of the series `sid`, keyed `Soap4meSource.episodeKey`.
+  public func soap4meFiles(sid: Int) async -> [String: [Soap4mePlayback.File]] {
+    guard let soap = sources.compactMap({ $0 as? Soap4meSource }).first else { return [:] }
+    return await soap.files(sid: sid)
+  }
+
+  /// An external video's progress to the provider that keeps it (`ExternalVideo.progressKey`).
+  public func saveExternalProgress(key: String, time: TimeInterval, watched: Bool, adminToken: String) async {
+    guard let ref = Soap4meSource.parseProgressKey(key),
+          let soap = sources.compactMap({ $0 as? Soap4meSource }).first else { return }
+    await soap.saveProgress(sid: ref.sid, season: ref.season, episode: ref.episode, eid: ref.eid,
+                            time: time, watched: watched, adminToken: adminToken)
   }
 
   /// TMDB's posters for one season, to look through (the season card's «Change Image»).

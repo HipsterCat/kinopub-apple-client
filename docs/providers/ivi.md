@@ -34,4 +34,4 @@ Sasha sent ivi's partner API doc on 2026-11-29 and asked what we can use. Measur
 
 ## Okko (looked at the same day)
 
-Already listed in «Где смотреть» through poiskkino's links. okko.tv's own client calls `api.okko.tv/screenapi/v5/noauth/moviecard/web/1?elementAlias=&elementType=` with an anonymous session id; okko.tv shows an error page from Dubai. The Android-app login script Sasha linked (Numenorean/OKKOTV, 2020) signs requests with a key from the decompiled app and logs in with someone else's account: not used. Okko ratings are not done yet.
+See [okko.md](okko.md): ratings and reviews come from api.okko.tv through the RU proxy.

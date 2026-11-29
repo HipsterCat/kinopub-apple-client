@@ -98,6 +98,21 @@ public final class Soap4meSource: MetadataSource, Sendable {
   /// when the episode's Info opens and kept 12 h (worker and here). Season and episode as
   /// TMDB / TVmaze number them; soap4.me numbers the same way for nearly every series.
   public func episodeInfo(sid: Int, season: Int, episode: Int) async -> Soap4meEpisodeInfo? {
+    guard let base = configuration.proxyBaseURL,
+          let row = await episodeList(sid: sid)?.first(where: { $0.season == season && $0.episode == episode })
+    else { return nil }
+    let count = row.comments ?? 0
+    // Comments only when the episode has some (the list counts them when the worker is signed in).
+    let comments = count > 0 ? await comments(sid: sid, season: season, episode: episode, base: base) : []
+    let info = Soap4meEpisodeInfo(sid: sid, season: season, episode: episode,
+                                  rating: row.rating.flatMap { $0 > 0 ? $0 : nil },
+                                  votes: row.votes.flatMap { $0 > 0 ? $0 : nil },
+                                  commentsCount: max(count, comments.count), comments: comments)
+    return info.isEmpty ? nil : info
+  }
+
+  /// The series' episode list (`/v1/soap4me/{sid}/episodes`), kept 12 h here and on the worker.
+  private func episodeList(sid: Int) async -> [Soap4meEpisodesDTO.Episode]? {
     guard isConfigured, let base = configuration.proxyBaseURL else { return nil }
     let url = base.appending(path: "v1/soap4me/\(sid)/episodes")
     let entry = await cache.deduped(key: "soap4me/\(sid)/episodes", ttl: Self.ttl) { [client] in
@@ -109,17 +124,32 @@ public final class Soap4meSource: MetadataSource, Sendable {
         return nil
       }
     }
-    guard let entry, !entry.isNegative,
-          let list = try? client.decode(Soap4meEpisodesDTO.self, from: entry.payload),
-          let row = list.episodes.first(where: { $0.season == season && $0.episode == episode }) else { return nil }
-    let count = row.comments ?? 0
-    // Comments only when the episode has some (the list counts them when the worker is signed in).
-    let comments = count > 0 ? await comments(sid: sid, season: season, episode: episode, base: base) : []
-    let info = Soap4meEpisodeInfo(sid: sid, season: season, episode: episode,
-                                  rating: row.rating.flatMap { $0 > 0 ? $0 : nil },
-                                  votes: row.votes.flatMap { $0 > 0 ? $0 : nil },
-                                  commentsCount: max(count, comments.count), comments: comments)
-    return info.isEmpty ? nil : info
+    guard let entry, !entry.isNegative else { return nil }
+    return (try? client.decode(Soap4meEpisodesDTO.self, from: entry.payload))?.episodes
+  }
+
+  /// Every episode's files (audio × quality), keyed `Soap4meSource.episodeKey`, for the
+  /// voice / quality picker in the episode's menu. Empty when the worker is not signed in.
+  public func files(sid: Int) async -> [String: [Soap4mePlayback.File]] {
+    var out: [String: [Soap4mePlayback.File]] = [:]
+    for row in await episodeList(sid: sid) ?? [] {
+      let files = (row.files ?? []).map(Soap4mePlayback.File.init)
+      if !files.isEmpty { out[Self.episodeKey(season: row.season, episode: row.episode)] = files }
+    }
+    return out
+  }
+
+  public static func episodeKey(season: Int, episode: Int) -> String { "\(season)x\(episode)" }
+
+  /// The file to open when the viewer did not pick one: the remembered audio kind when the
+  /// episode has it (else Russian voice-over first), then the highest quality not above the
+  /// remembered one (else the highest).
+  public static func pick(_ files: [Soap4mePlayback.File], translate: Int?, quality: Int?) -> Soap4mePlayback.File? {
+    let kinds = files.map(\.translate)
+    let kind = translate.flatMap { kinds.contains($0) ? $0 : nil } ?? kinds.max()
+    let same = files.filter { $0.translate == kind }
+    let capped = quality.map { cap in same.filter { $0.quality <= cap } } ?? same
+    return (capped.isEmpty ? same : capped).max { $0.quality < $1.quality }
   }
 
   /// One episode's comments, read with the worker's own soap4.me account; the best rated
@@ -173,14 +203,39 @@ public final class Soap4meSource: MetadataSource, Sendable {
     return Self.playback(dto)
   }
 
+  /// Where the viewer stopped in `eid` — and, with `watched`, the episode seen — saved to the
+  /// worker's soap4.me account, so soap4.me (and our next open) resumes there.
+  @discardableResult
+  public func saveProgress(sid: Int, season: Int, episode: Int, eid: Int, time: TimeInterval,
+                           watched: Bool, adminToken: String) async -> Bool {
+    guard isConfigured, let base = configuration.proxyBaseURL else { return false }
+    var request = URLRequest(url: base.appending(path: "v1/soap4me/\(sid)/progress/\(season)/\(episode)"))
+    request.httpMethod = "POST"
+    request.setValue("Bearer \(adminToken)", forHTTPHeaderField: "Authorization")
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = try? JSONSerialization.data(withJSONObject: ["eid": eid, "time": Int(time), "watched": watched])
+    guard let (_, response) = try? await URLSession.shared.data(for: request) else { return false }
+    return (response as? HTTPURLResponse)?.statusCode == 200
+  }
+
+  /// `ExternalVideo.progressKey` of a soap4.me episode, and back.
+  public static func progressKey(sid: Int, season: Int, episode: Int, eid: Int) -> String {
+    "soap4me/\(sid)/\(season)/\(episode)/\(eid)"
+  }
+
+  public static func parseProgressKey(_ key: String) -> (sid: Int, season: Int, episode: Int, eid: Int)? {
+    let parts = key.split(separator: "/")
+    guard parts.count == 5, parts[0] == "soap4me" else { return nil }
+    let n = parts.dropFirst().compactMap { Int($0) }
+    guard n.count == 4 else { return nil }
+    return (n[0], n[1], n[2], n[3])
+  }
+
   static func playback(_ dto: Soap4mePlayDTO) -> Soap4mePlayback? {
     guard let eid = dto.eid, let stream = dto.stream.flatMap(URL.init(string:)) else { return nil }
     return Soap4mePlayback(
       sid: dto.sid, season: dto.season, episode: dto.episode, eid: eid, streamURL: stream,
-      files: (dto.files ?? []).map {
-        Soap4mePlayback.File(eid: $0.eid, quality: $0.quality, qualityName: $0.qualityName,
-                             translate: $0.translate)
-      },
+      files: (dto.files ?? []).map(Soap4mePlayback.File.init),
       startFrom: dto.startFrom ?? 0, title: dto.title)
   }
 }
@@ -195,6 +250,17 @@ public struct Soap4mePlayback: Sendable, Equatable {
     /// 1 original · 2 original with subtitles · 3 voice-over with subtitles · 4 voice-over.
     public let translate: Int
     public var id: Int { eid }
+
+    public init(eid: Int, quality: Int, qualityName: String?, translate: Int) {
+      self.eid = eid
+      self.quality = quality
+      self.qualityName = qualityName
+      self.translate = translate
+    }
+
+    init(_ dto: Soap4meFileDTO) {
+      self.init(eid: dto.eid, quality: dto.quality, qualityName: dto.qualityName, translate: dto.translate)
+    }
   }
 
   public let sid: Int
@@ -261,23 +327,26 @@ struct Soap4meEpisodesDTO: Decodable {
     let rating: Double?
     let votes: Int?
     let comments: Int?
+    let files: [Soap4meFileDTO]?
   }
   let episodes: [Episode]
 }
 
+/// One file of an episode as the worker lists it (`compactFiles`): no hash.
+struct Soap4meFileDTO: Decodable {
+  let eid: Int
+  let quality: Int
+  let qualityName: String?
+  let translate: Int
+}
+
 /// The worker's `/v1/soap4me/{sid}/play/{s}/{e}` (`soapPlay`).
 struct Soap4mePlayDTO: Decodable {
-  struct File: Decodable {
-    let eid: Int
-    let quality: Int
-    let qualityName: String?
-    let translate: Int
-  }
   let sid: Int
   let season: Int
   let episode: Int
   let eid: Int?
-  let files: [File]?
+  let files: [Soap4meFileDTO]?
   let stream: String?
   let startFrom: Int?
   let title: String?
