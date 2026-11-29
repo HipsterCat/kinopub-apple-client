@@ -323,13 +323,13 @@ function providerCatalog(store, country) {
 /** Кинопоиск HD and TVOE from our own catalog. */
 async function ownOffers(env, { kinopub, kp, imdb, titles = [], year = null, series = null }) {
   const db = env.CATALOG;
-  if (!db || !(kinopub || kp || imdb)) return [];
+  if (!db || !(kinopub || kp || imdb || titles.some(Boolean))) return [];
   const where = [["kinopub_id", kinopub], ["kinopoisk_id", kp], ["imdb_id", imdb]].filter(([, v]) => v);
   const match = where.map(([c]) => `${c} = ?`).join(" OR ");
   const values = where.map(([, v]) => v);
   // tvoe_alias is TVOE's page slug (api.tvoe.live/movies: _id → alias); pages exist only by
-  // slug, never by id. Before the column is there, the same row without it.
-  const row = await db.prepare(`SELECT kinopoisk_hd_id, tvoe_alias, kinopoisk_id, imdb_id FROM c2_card WHERE ${match} LIMIT 1`)
+  // slug, never by id. Before the column is there, the same row without it. No ids: no card.
+  const row = !where.length ? null : await db.prepare(`SELECT kinopoisk_hd_id, tvoe_alias, kinopoisk_id, imdb_id FROM c2_card WHERE ${match} LIMIT 1`)
     .bind(...values).first()
     .catch(() => db.prepare(`SELECT kinopoisk_hd_id FROM c2_card WHERE ${match} LIMIT 1`).bind(...values).first());
   const offers = [];
@@ -393,7 +393,41 @@ export async function tvoeAliasByTitle(db, { titles, year, series }) {
     const same = hits.filter((r) => r.year === year);
     if (same.length) hits = same;
   }
-  return hits.length === 1 ? hits[0].alias : null;
+  if (hits.length === 1) return hits[0].alias;
+  if (hits.length > 1) return null;
+  return tvoeAliasBySlug(db, { titles, year });
+}
+
+const TRANSLIT = { а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "e", ж: "zh", з: "z", и: "i", й: "y",
+  к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "h", ц: "ts",
+  ч: "ch", ш: "sh", щ: "sch", ъ: "", ы: "y", ь: "", э: "e", ю: "yu", я: "ya" };
+
+/** TVOE's slug of a Russian name: «Фонари» → fonari, «Слово пацана» → slovo-patsana. Exported for tests. */
+export function tvoeSlugOf(text) {
+  return String(text || "").toLowerCase().split("").map((c) => TRANSLIT[c] ?? c).join("")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
+/**
+ * A title TVOE has not described yet (its row has no name or year: the cron fills a few a run)
+ * is still in the sitemap by its slug, the Russian name in Latin letters. The slug alone, or
+ * with the year, as TVOE tells same-named titles apart; a known year must agree.
+ */
+async function tvoeAliasBySlug(db, { titles, year }) {
+  const bases = [...new Set(titles.filter((t) => /[а-яё]/i.test(t || "")).map(tvoeSlugOf).filter((s) => s.length >= 3))];
+  if (!bases.length) return null;
+  const wanted = bases.flatMap((b) => [b, `${b}-${year}`]);
+  const marks = wanted.map(() => "?").join(", ");
+  const { results } = await db.prepare(
+    `SELECT s.alias AS alias, t.year AS year FROM tvoe_slug s LEFT JOIN tvoe_title t ON t.alias = s.alias
+      WHERE s.alias IN (${marks}) AND (s.status IS NULL OR s.status = 200)
+     UNION SELECT alias, year FROM tvoe_title WHERE alias IN (${marks})`)
+    .bind(...wanted, ...wanted).all();
+  const fits = (results || []).filter((r) => !r.year || Math.abs(r.year - year) <= 1);
+  const dated = fits.find((r) => r.alias.endsWith(`-${year}`));
+  if (dated) return dated.alias;
+  const plain = [...new Set(fits.map((r) => r.alias))];
+  return plain.length === 1 ? plain[0] : null;
 }
 
 /** The AniLibria release of our kino.pub title, when the anime route has matched one. */
