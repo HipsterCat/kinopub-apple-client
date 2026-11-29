@@ -215,6 +215,9 @@ struct MediaItemView: View {
   /// Content minY in the page scroll. 0 is the hero. Menu uses it to decide
   /// between returning there and leaving the page.
   @State private var pageScrollMinY: CGFloat = 0
+  /// A section the page is asked to scroll to: «Где смотреть», from the magnifying glass
+  /// on an episode kino.pub does not have. Cleared once the scroll has run.
+  @State private var scrollRequest: String?
   @Environment(\.dismiss) private var dismiss
 #if os(macOS)
   /// `.key` when this page's window is the key window again — back from the player
@@ -269,7 +272,10 @@ struct MediaItemView: View {
       // margins measured here (`PageMargins`, Sasha 2026-11-16). Ignoring only the
       // vertical safe area kept the words clear but left them flush against the sidebar,
       // 20 pt where the same page has 40 without it.
-      .ignoresSafeArea()
+      // Not the bottom: the scroll still runs under the tab bar, but it ends above it.
+      // Ignoring it too left the scroll no bottom inset, and the footer stayed under the
+      // floating tab bar for good (Sasha, 2026-11-29).
+      .ignoresSafeArea(edges: [.top, .horizontal])
       .providesPageMargins()
 #else
       .ignoresSafeArea()
@@ -777,6 +783,11 @@ struct MediaItemView: View {
 
           contentSections
         }
+        .onChange(of: scrollRequest) { _, anchor in
+          guard let anchor else { return }
+          withAnimation(.easeInOut(duration: 0.4)) { proxy.scrollTo(anchor, anchor: .top) }
+          scrollRequest = nil
+        }
 #if os(tvOS)
         .background {
           // Inside the scroll, so the anchor's enclosing scroll view is this page's: in
@@ -852,6 +863,7 @@ struct MediaItemView: View {
   }
 
   private static let heroAnchor = "media-item-hero"
+  private static let whereToWatchAnchor = "media-item-where-to-watch"
 
 #if os(tvOS)
   /// Menu below the hero scrolls back to it and asks the button-row guide for the
@@ -964,6 +976,18 @@ struct MediaItemView: View {
       || TrailersRailView.entries(item: itemModel.mediaItem, videos: titlePageVideos).isEmpty
   }
 
+  /// The magnifying glass on an aired episode kino.pub does not have scrolls to
+  /// «Где смотреть» — only while that block has something in it. On tvOS the sections
+  /// are a TVUIKit page that SwiftUI cannot scroll to; there the card keeps its toast.
+  private var findElsewhereAction: (() -> Void)? {
+#if os(tvOS)
+    nil
+#else
+    guard itemModel.watchOffers?.isEmpty == false else { return nil }
+    return { scrollRequest = Self.whereToWatchAnchor }
+#endif
+  }
+
   @ViewBuilder
   private var contentSections: some View {
     VStack(alignment: .leading, spacing: contentSpacing) {
@@ -978,6 +1002,9 @@ struct MediaItemView: View {
                         onUnavailableSelected: { message, systemImage in
                           itemModel.hudToast = HudToast(systemImage: systemImage, title: message)
                         },
+                        isFollowing: itemModel.isInWatchlist,
+                        onToggleFollow: itemModel.itemLoaded ? { itemModel.toggleWatchlist() } : nil,
+                        onFindElsewhere: findElsewhereAction,
                         onHide: { episode, season in
                           itemModel.hide(episode: episode, season: season)
                         },
@@ -1095,6 +1122,7 @@ struct MediaItemView: View {
                                         tabDestination: { ratingsAndReviewsDestination(tab: $0) })
       // Where else it streams, rents and sells, in the country Settings names.
       MediaItemWhereToWatchSection(offers: itemModel.watchOffers, country: WhereToWatchPreferences.country)
+        .id(Self.whereToWatchAnchor)
 #else
       // tvOS fallback SwiftUI stack: thumbs live on the TVUIKit card when that flag is on.
       MediaItemCommunityVoteSection(likeCount: itemModel.likeCount,

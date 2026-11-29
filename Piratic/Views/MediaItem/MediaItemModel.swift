@@ -1538,6 +1538,14 @@ class MediaItemModel: ObservableObject {
       likeCount = 0
       dislikeCount = 0
     }
+    // The item's `rating`/`rating_votes` aggregate lags behind votes: «Шаги» (129478)
+    // came back 0 / 0 while kino.pub's site already showed Sasha's dislike (2026-11-29).
+    // The viewer's own cast thumb is one vote on that side at the very least.
+    switch myVote {
+    case .up: likeCount = max(likeCount, 1)
+    case .down: dislikeCount = max(dislikeCount, 1)
+    case .none: break
+    }
   }
 
   /// Opens the chooser, or — once a thumb is already cast — the reminder that
@@ -1588,6 +1596,8 @@ class MediaItemModel: ObservableObject {
           // Already voted on another device — keep highlight, undo optimistic bump.
           if up { likeCount = max(0, likeCount - 1) } else { dislikeCount = max(0, dislikeCount - 1) }
         }
+        // Never below the viewer's own thumb, whatever tally came back.
+        if up { likeCount = max(likeCount, 1) } else { dislikeCount = max(dislikeCount, 1) }
       } catch {
         myVote = .none
         libraryState.clearUserVote(itemId: mediaItemId)

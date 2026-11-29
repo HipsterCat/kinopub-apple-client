@@ -458,3 +458,121 @@ enum MediaCardContextMenus {
 #endif
   }
 }
+
+// MARK: - Open In (external players)
+
+/// «Открыть в» under Play: the stream in another player (Sasha, 2026-11-29). Only the
+/// players installed here are offered — iOS asks `canOpenURL` (the schemes are listed in
+/// `LSApplicationQueriesSchemes`), the Mac asks `NSWorkspace`. Schemes and bundle ids
+/// from Sasha's table; VLC / Infuse / Documents first came from his earlier kino.pub
+/// client (`Share.PlayerApplication`). Plex cannot play an outside stream; nPlayer is
+/// left out until he asks for it.
+struct ExternalPlayer: Identifiable {
+  let id: String
+  let name: String
+  /// The scheme launch: the stream goes after this, percent-encoded where it is a query
+  /// value (x-callback), raw where the scheme is a prefix. Nil: open the stream with the
+  /// app itself (`bundleID`, Mac).
+  var prefix: String? = nil
+  var encodes = true
+  /// «rhttp://host/…»: the prefix replaces the stream's own scheme (Documents).
+  var replacesScheme = false
+  /// What `canOpenURL` / `urlForApplication(toOpen:)` probes.
+  var probeScheme: String? = nil
+  var bundleID: String? = nil
+  /// The progressive file rather than HLS (Documents downloads it).
+  var progressive = false
+
+#if os(macOS)
+  static let all: [ExternalPlayer] = [
+    .init(id: "iina", name: "IINA", prefix: "iina://weblink?url=", probeScheme: "iina",
+          bundleID: "com.colliderli.iina"),
+    .init(id: "infuse", name: "Infuse", prefix: "infuse://x-callback-url/play?url=", probeScheme: "infuse",
+          bundleID: "com.firecore.infuse"),
+    .init(id: "vlc", name: "VLC", bundleID: "org.videolan.vlc"),
+    .init(id: "aether", name: "Aether", prefix: "aether://x-callback-url/play?url=", probeScheme: "aether"),
+    .init(id: "vidhub", name: "VidHub", prefix: "open-vidhub://x-callback-url/play?url=",
+          probeScheme: "open-vidhub"),
+    .init(id: "senplayer", name: "SenPlayer", prefix: "senplayer://x-callback-url/play?url=",
+          probeScheme: "senplayer"),
+    .init(id: "movist", name: "Movist Pro", bundleID: "com.movist.MovistPro"),
+    .init(id: "elmedia", name: "Elmedia Player", bundleID: "com.eltima.elmedia6"),
+    .init(id: "mpv", name: "mpv", bundleID: "io.mpv"),
+    // HLS / MP4 only — which is all kino.pub hands out.
+    .init(id: "quicktime", name: "QuickTime Player", bundleID: "com.apple.QuickTimePlayerX"),
+  ]
+#else
+  static let all: [ExternalPlayer] = [
+    .init(id: "infuse", name: "Infuse", prefix: "infuse://x-callback-url/play?url=", probeScheme: "infuse"),
+    .init(id: "vlc", name: "VLC", prefix: "vlc-x-callback://x-callback-url/stream?url=",
+          probeScheme: "vlc-x-callback"),
+    .init(id: "aether", name: "Aether", prefix: "aether://x-callback-url/play?url=", probeScheme: "aether"),
+    .init(id: "vidhub", name: "VidHub", prefix: "open-vidhub://x-callback-url/play?url=",
+          probeScheme: "open-vidhub"),
+    .init(id: "senplayer", name: "SenPlayer", prefix: "senplayer://x-callback-url/play?url=",
+          probeScheme: "senplayer"),
+    .init(id: "outplayer", name: "Outplayer", prefix: "outplayer://", encodes: false, probeScheme: "outplayer"),
+    .init(id: "documents", name: "Documents", prefix: "rhttp://", encodes: false, replacesScheme: true,
+          probeScheme: "rhttp", progressive: true),
+  ]
+#endif
+
+  /// The players this device has, in the order above.
+  @MainActor static var installed: [ExternalPlayer] { all.filter(\.isInstalled) }
+
+  @MainActor var isInstalled: Bool {
+#if os(macOS)
+    let workspace = NSWorkspace.shared
+    if let bundleID, workspace.urlForApplication(withBundleIdentifier: bundleID) != nil { return true }
+    if let probeScheme, let probe = URL(string: "\(probeScheme)://"),
+       workspace.urlForApplication(toOpen: probe) != nil { return true }
+    return false
+#else
+    guard let probeScheme, let probe = URL(string: "\(probeScheme)://") else { return false }
+    return UIApplication.shared.canOpenURL(probe)
+#endif
+  }
+
+  /// The best rung's stream: HLS (every player here takes it, and it keeps every sound
+  /// track), the progressive file where `progressive`.
+  static func streamURL(in files: [FileInfo], progressive: Bool = false) -> URL? {
+    let best = files.filter(\.hasPlayableURL).max { $0.downloadRank < $1.downloadRank }
+    guard let url = best?.url else { return nil }
+    let ladder = progressive ? [url.http, url.hls4, url.hls2, url.hls]
+                             : [url.hls4, url.hls2, url.hls, url.http]
+    return ladder.first { !$0.isEmpty }.flatMap(URL.init(string:))
+  }
+
+  /// The launch link for `stream`, or nil when the app opens the stream itself.
+  func link(for stream: URL) -> URL? {
+    guard let prefix else { return nil }
+    if replacesScheme {
+      let rest = stream.absoluteString.replacingOccurrences(of: #"^[a-z]+://"#, with: "",
+                                                            options: .regularExpression)
+      return URL(string: prefix + rest)
+    }
+    guard encodes else { return URL(string: prefix + stream.absoluteString) }
+    var allowed = CharacterSet.urlQueryAllowed
+    allowed.remove(charactersIn: "&=?+#")
+    let value = stream.absoluteString.addingPercentEncoding(withAllowedCharacters: allowed)
+      ?? stream.absoluteString
+    return URL(string: prefix + value)
+  }
+
+  /// Plays `files`' stream in this player.
+  @MainActor
+  func open(_ files: [FileInfo]) {
+    guard let stream = Self.streamURL(in: files, progressive: progressive) else { return }
+#if os(macOS)
+    let workspace = NSWorkspace.shared
+    if let link = link(for: stream) {
+      workspace.open(link)
+    } else if let bundleID, let app = workspace.urlForApplication(withBundleIdentifier: bundleID) {
+      workspace.open([stream], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+    }
+#else
+    guard let link = link(for: stream) else { return }
+    UIApplication.shared.open(link)
+#endif
+  }
+}
