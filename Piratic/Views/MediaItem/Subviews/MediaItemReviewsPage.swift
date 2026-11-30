@@ -72,7 +72,7 @@ struct MediaItemRatingsAndReviewsPage: View {
         }
       }
       .padding(.horizontal, MediaItemLayout.horizontalInset)
-      .padding(.vertical, MediaItemLayout.sectionSpacing)
+      .padding(.vertical, MediaItemLayout.pageSpacing)
       .frame(maxWidth: .infinity, alignment: .leading)
     }
     .onAppear { revealed = true }
@@ -309,7 +309,7 @@ struct MediaItemRatingsAndReviewsPage: View {
         reviewCards
       }
       .padding(.horizontal, MediaItemLayout.horizontalInset)
-      .padding(.vertical, MediaItemLayout.sectionSpacing)
+      .padding(.vertical, MediaItemLayout.pageSpacing)
       .frame(maxWidth: .infinity, alignment: .leading)
     }
     .platformNavigationTitle(payload.item.displayTitle)
@@ -427,7 +427,7 @@ struct MediaItemSourceReviewsPage: View {
         footer
       }
       .padding(.horizontal, MediaItemLayout.horizontalInset)
-      .padding(.vertical, MediaItemLayout.sectionSpacing)
+      .padding(.vertical, MediaItemLayout.pageSpacing)
       .frame(maxWidth: .infinity, alignment: .leading)
     }
     .platformNavigationTitle(title)

@@ -232,6 +232,9 @@ public struct BlockRail<Content: View>: View {
       .scrollTargetLayout()
       // The page's margins where it bleeds (`PageMargins`), `inset` elsewhere.
       .pageMarginPadding(fallback: inset)
+      // Room above and below, as a poster shelf's rail has it: header → cards and cards →
+      // the next section read the same under a block rail as under a shelf.
+      .padding(.vertical, Metrics.focusPadding)
     }
     .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
     // Cards are all one width, so aligning to them lands a card edge at the inset

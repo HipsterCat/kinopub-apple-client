@@ -3717,7 +3717,7 @@ struct VersionsRailView: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
       if showsChrome {
         SectionHeader(title: videosRailHeading(titleKey: titleKey, count: variants.count),
                       leadingInset: pageInset)
@@ -3869,7 +3869,7 @@ struct TrailersRailView: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
       if showsChrome {
         SectionHeader(title: "MediaItem_TrailersAndVideos".localized, leadingInset: pageInset)
           .transition(.opacity)
