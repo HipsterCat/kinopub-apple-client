@@ -10,7 +10,7 @@ Last updated: 2026-10-18.
 The tvOS daily driver is in place: every feature of kino.pub's own TVML app, in standard Apple tvOS
 UI. Next, the same client on **iOS, iPadOS and macOS**, and features kino.pub's apps may not have
 at all — this is an experimental client, not a port. Work comes from Sasha's asks and from the
-Asana tasks ([Kinopub Engineering project plan](https://app.asana.com/1/1218266299921477/project/1219403693009374)).
+Asana tasks ([Kinopub Engineering project plan](https://app.asana.com/1/1220948626756087/project/1221004574783280)).
 
 ## Platforms
 

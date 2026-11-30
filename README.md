@@ -21,7 +21,7 @@ onto theirs. See [docs/community-fork.md](docs/community-fork.md).
 ## Current stage
 
 tvOS daily driver in place; iOS, iPadOS and macOS next ([CURRENT.md](CURRENT.md)).
-What is planned and open is tracked in Asana — [Kinopub Engineering project plan](https://app.asana.com/1/1218266299921477/project/1219403693009374), one task
+What is planned and open is tracked in Asana — [Kinopub Engineering project plan](https://app.asana.com/1/1220948626756087/project/1221004574783280), one task
 per feature ([ROADMAP.md](ROADMAP.md) maps them).
 
 ## Broadly working
@@ -32,7 +32,7 @@ per feature ([ROADMAP.md](ROADMAP.md) maps them).
 - List-row caching for Home/Library summaries; TMDB / Kinopoisk enrichment plumbing
 - Downloads on non-TV platforms only
 
-Verification gaps and unfinished edges are Asana subtasks ([Kinopub Engineering project plan](https://app.asana.com/1/1218266299921477/project/1219403693009374)) — not a list here.
+Verification gaps and unfinished edges are Asana subtasks ([Kinopub Engineering project plan](https://app.asana.com/1/1220948626756087/project/1221004574783280)) — not a list here.
 
 ## Requirements
 

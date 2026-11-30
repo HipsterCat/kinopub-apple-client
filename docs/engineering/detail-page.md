@@ -1,6 +1,6 @@
 # The detail page — engineering notes
 
-How the title page is built and why. The short rules are in [AGENTS.md](../../AGENTS.md#the-detail-page); what each row shows is [docs/product/detail-sections.md](../product/detail-sections.md); open work is the Asana task [Страница тайтла](https://app.asana.com/1/1218266299921477/project/1219403693009374/task/1219606600371250).
+How the title page is built and why. The short rules are in [AGENTS.md](../../AGENTS.md#the-detail-page); what each row shows is [docs/product/detail-sections.md](../product/detail-sections.md); open work is the Asana task [Страница тайтла](https://app.asana.com/1/1220948626756087/project/1221004574783280/task/1221026253596261).
 
 - **tvOS backdrop: interim, to be redone — not a design** (Sasha, 2026-10-11: "это все
   переделывать надо… костыль на костыле без разбора в апишках", tolerable for now). Do not
@@ -72,7 +72,7 @@ How the title page is built and why. The short rules are in [AGENTS.md](../../AG
   tvOS follows the system appearance, and without the force light mode paints `Color.primary`
   black on dark artwork. Keep the scrim where the text is (bottom band, left edge); a stacked 0.92
   diagonal read as a black slab. What the hero does in light mode once the picture has faded is
-  open — Asana: [Светлая тема на странице: текст hero](https://app.asana.com/1/1218266299921477/project/1219403693009374/task/1219606561789181). (An older rule,
+  open — Asana: [Светлая тема на странице: текст hero](https://app.asana.com/1/1220948626756087/project/1221004574783280). (An older rule,
   "the scrim follows light/dark", contradicted this and was removed 2026-10-18.)
 - **No page-wide hero state.** No fold flag, no wash, no chrome fade, no custom
   `ScrollTargetBehavior`. The focus engine scrolls the page. The one scroll the page asks for is
@@ -84,7 +84,7 @@ How the title page is built and why. The short rules are in [AGENTS.md](../../AG
   passes the `@FocusState` binding down and reads nothing from it.
 - **Lead with what can be played.** The cheapest path on a remote is `hero button → playable rail →
   everything else`. Episodes, parts and versions are a rail directly under the hero
-  (trailers join it — not built yet, Asana: [Трейлеры как элементы playable rail](https://app.asana.com/1/1218266299921477/project/1219403693009374/task/1219606504266557));
+  (trailers join it — not built yet, Asana: [Трейлеры как элементы playable rail](https://app.asana.com/1/1220948626756087/project/1221004574783280));
   the sections follow, in the order of [docs/product/detail-sections.md](../product/detail-sections.md).
   Ordering is by what the user can do now, not by entity type — a movie is not "the layout with the
   rail missing".

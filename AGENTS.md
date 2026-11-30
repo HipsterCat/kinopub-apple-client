@@ -45,7 +45,7 @@ semantic component is fine; two components for one idea on one platform is a def
 | Need | Where |
 | --- | --- |
 | What is active now, the tvOS layout contract | [CURRENT.md](CURRENT.md) |
-| Planned work, open questions, parked defects | Asana — [Kinopub Engineering project plan](https://app.asana.com/1/1218266299921477/project/1219403693009374) ([ROADMAP.md](ROADMAP.md) maps features to tasks) |
+| Planned work, open questions, parked defects | Asana — [Kinopub Engineering project plan](https://app.asana.com/1/1220948626756087/project/1221004574783280) ([ROADMAP.md](ROADMAP.md) maps features to tasks) |
 | What the product *does* — decided behavior per feature | [docs/product/](docs/product/) |
 | Media model: sources, facts, viewer state, presentation | [docs/media-model.md](docs/media-model.md) |
 | External sources' fields | [docs/providers/](docs/providers/) |

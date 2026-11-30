@@ -7,7 +7,7 @@ Do not invent a second policy here, and do not add a policy folder back.
 
 - [AGENTS.md](AGENTS.md) — defaults, banned patterns, focus, components, chrome, data, build, traps
 - [ROADMAP.md](ROADMAP.md) — retired 2026-10-18; maps each feature to its Asana task.
-  Plans, open questions and parked defects live in Asana ([Kinopub Engineering project plan](https://app.asana.com/1/1218266299921477/project/1219403693009374)),
+  Plans, open questions and parked defects live in Asana ([Kinopub Engineering project plan](https://app.asana.com/1/1220948626756087/project/1221004574783280)),
   never as checklists in `.md` files
 - [CURRENT.md](CURRENT.md) — what is active now; wins on scope
 - [docs/engineering/](docs/engineering/) — troubleshooting, adapters, detail-page internals, removed approaches
