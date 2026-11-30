@@ -69,17 +69,28 @@ final class TitleSpotlightIndex {
   private static let indexName = "titles"
 
   private var pending: Task<Void, Never>?
-  private var lastIndexed: [TitleEntity.ID: String] = [:]
+  private var running = false
+  private var rerun = false
+  /// What the index holds, title id → what it was written with. Persisted, so a launch
+  /// removes the titles that left every row since the last one without wiping the index
+  /// first (`deleteAllSearchableItems` on a named index nothing was written to yet never
+  /// completed on the iOS 27.3 simulator, and the titles never went in).
+  private var lastIndexed: [TitleEntity.ID: String] {
+    get { UserDefaults.standard.dictionary(forKey: Self.indexedKey) as? [String: String] ?? [:] }
+    set { UserDefaults.standard.set(newValue, forKey: Self.indexedKey) }
+  }
+  private static let indexedKey = "TitleSpotlightIndex.indexed.v1"
 
   /// Re-reads the personal rows a moment after the last change: a refresh saves several
-  /// rows in a burst, and one write is enough.
+  /// rows in a burst, and one write is enough. A write in progress is never cancelled;
+  /// a change during it runs one more pass after it.
   func scheduleRefresh() {
 #if canImport(CoreSpotlight) && !os(tvOS)
     pending?.cancel()
     pending = Task { [weak self] in
       try? await Task.sleep(for: .seconds(3))
       guard !Task.isCancelled else { return }
-      await self?.refresh()
+      await self?.runRefresh()
     }
 #endif
   }
@@ -88,16 +99,31 @@ final class TitleSpotlightIndex {
   func clear() {
 #if canImport(CoreSpotlight) && !os(tvOS)
     pending?.cancel()
+    let ids = Array(lastIndexed.keys)
     lastIndexed = [:]
-    let name = Self.indexName
-    Task.detached(priority: .utility) {
-      try? await CSSearchableIndex(name: name).deleteAllSearchableItems()
-      TitlePosterFiles.removeAll(except: [])
+    guard !ids.isEmpty else { return }
+    // Completion-handler form, not awaited: the delete must not hold up sign-out.
+    CSSearchableIndex(name: Self.indexName).deleteAllSearchableItems { error in
+      if let error { Logger.app.error("Spotlight: clearing failed: \(error)") }
     }
+    TitlePosterFiles.removeAll(except: [])
 #endif
   }
 
 #if canImport(CoreSpotlight) && !os(tvOS)
+  private func runRefresh() async {
+    guard !running else {
+      rerun = true
+      return
+    }
+    running = true
+    repeat {
+      rerun = false
+      await refresh()
+    } while rerun
+    running = false
+  }
+
   private func refresh() async {
     let context = AppContext.shared
     let entities = Array(TitleEntityCatalog.personal(context: context).prefix(Self.limit))
@@ -109,28 +135,26 @@ final class TitleSpotlightIndex {
       }
       withPosters.append(entity)
     }
-    guard !Task.isCancelled else { return }
 
-    let signature = Dictionary(uniqueKeysWithValues: withPosters.map {
+    let previous = lastIndexed
+    let signature = Dictionary(withPosters.map {
       ($0.id, "\($0.name)|\($0.metaLine ?? "")|\($0.posterFile != nil)")
-    })
-    guard signature != lastIndexed else { return }
-    let gone = Set(lastIndexed.keys).subtracting(signature.keys)
-    let changed = withPosters.filter { lastIndexed[$0.id] != signature[$0.id] }
-    let firstRun = lastIndexed.isEmpty
-    lastIndexed = signature
+    }, uniquingKeysWith: { first, _ in first })
+    guard signature != previous else { return }
+    let gone = Array(Set(previous.keys).subtracting(signature.keys))
+    let changed = withPosters.filter { previous[$0.id] != signature[$0.id] }
 
     let index = CSSearchableIndex(name: Self.indexName)
     do {
-      if firstRun {
-        // What a previous launch indexed may hold titles no row has any more.
-        try await index.deleteAllSearchableItems()
-      } else if !gone.isEmpty {
-        try await index.deleteAppEntities(identifiedBy: Array(gone), ofType: TitleEntity.self)
+      if !gone.isEmpty {
+        try await index.deleteAppEntities(identifiedBy: gone, ofType: TitleEntity.self)
       }
-      try await index.indexAppEntities(changed)
+      if !changed.isEmpty {
+        try await index.indexAppEntities(changed)
+      }
+      lastIndexed = signature
       TitlePosterFiles.removeAll(except: Set(withPosters.compactMap(\.itemID)))
-      Logger.app.debug("Spotlight: indexed \(changed.count), removed \(gone.count), total \(withPosters.count)")
+      Logger.app.info("Spotlight: indexed \(changed.count), removed \(gone.count), total \(withPosters.count)")
     } catch {
       Logger.app.error("Spotlight: indexing failed: \(error)")
     }
