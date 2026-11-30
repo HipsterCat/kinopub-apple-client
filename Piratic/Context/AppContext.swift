@@ -63,6 +63,8 @@ protocol AppContextProtocol: AuthorizationServiceProvider
 & TrackPreferencesProvider
 & DownloadsCenterProvider {
   var traktRepliesService: any TraktRepliesService { get }
+  /// The next pages of a source's reviews (the reviews list's infinite scroll).
+  var reviewPager: ReviewPager? { get }
 }
 
 // MARK: - AppContext
@@ -87,6 +89,7 @@ struct AppContext: AppContextProtocol {
   var actionsService: UserActionsService
   var metadataService: MetadataService
   var traktRepliesService: any TraktRepliesService
+  var reviewPager: ReviewPager?
   var kinopoiskKeyProvider: IntegrationKeyProvider
   var contentStore: ContentStore
   var collectionsService: CollectionsService
@@ -304,6 +307,9 @@ struct AppContext: AppContextProtocol {
       actionsService: UserActionsServiceImpl(apiClient: apiClient),
       metadataService: metadataService,
       traktRepliesService: TraktRepliesServiceImpl(clientID: { traktAccess.traktClientID() }),
+      reviewPager: ReviewPager(kinopoisk: KinopoiskProxySource(),
+                               trakt: TraktSource(access: traktAccess),
+                               must: MustSource(configuration: metadataConfig, access: MustMetadataAccess())),
       kinopoiskKeyProvider: kinopoiskKeyProvider,
       contentStore: contentStore,
       collectionsService: CollectionsServiceImpl(apiClient: apiClient),

@@ -322,6 +322,9 @@ public struct MediaScoresView: View {
   /// On the phone's line, one total of the votes instead of IMDb's and Kinopoisk's own
   /// counts — the fallback when those do not fit.
   public var phoneLineTotalVotes: Bool
+  /// On the phone's line, every source with its own count, not only IMDb's and
+  /// Kinopoisk's: an episode's TMDB and MyShows (Sasha, 2026-11-30).
+  public var phoneLineAllCounts: Bool
 
   public init(
     _ scores: MediaScores,
@@ -336,9 +339,11 @@ public struct MediaScoresView: View {
     compactLimit: Int? = nil,
     phoneLine: Bool = false,
     phoneLineOthers: Bool = true,
-    phoneLineTotalVotes: Bool = false
+    phoneLineTotalVotes: Bool = false,
+    phoneLineAllCounts: Bool = false
   ) {
     self.scores = scores
+    self.phoneLineAllCounts = phoneLineAllCounts
     self.phoneLine = phoneLine
     self.phoneLineOthers = phoneLineOthers
     self.phoneLineTotalVotes = phoneLineTotalVotes
@@ -467,7 +472,7 @@ public struct MediaScoresView: View {
     return HStack(spacing: rowSpacing) {
       ForEach(slice) { item in
         let ownCount = votes && !phoneLineTotalVotes
-          && (item.source == .imdb || item.source == .kinopoisk)
+          && (phoneLineAllCounts || item.source == .imdb || item.source == .kinopoisk)
         score(item: item, showsVotes: ownCount)
         if votes, phoneLineTotalVotes, total > 0, item.id == lastAudience {
           Text(verbatim: "(\(CompactCountFormat.string(total)))")

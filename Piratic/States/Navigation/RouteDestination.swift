@@ -102,6 +102,13 @@ struct RouteDestination: View {
 #else
       MediaItemRatingsAndReviewsPage(payload: payload)
 #endif
+    case .sourceReviews(let payload):
+#if os(tvOS)
+      // tvOS headers do not navigate; its reviews are the row's cards.
+      EmptyView()
+#else
+      MediaItemSourceReviewsPage(payload: payload)
+#endif
     case .castAndCrew(let payload):
 #if os(tvOS)
       // Navigating section headers are an iOS/macOS affordance; tvOS keeps the rail.

@@ -110,6 +110,7 @@ public final class TraktSource: MetadataSource, Sendable {
                                          collectors: dto.collectors ?? 0, comments: dto.comments ?? 0,
                                          lists: dto.lists ?? 0, votes: dto.votes ?? 0,
                                          favorited: dto.favorited, recommended: dto.recommended)
+      if let comments = dto.comments, comments > 0 { meta.reviewTotals[.trakt] = comments }
     }
     if let data = sentiments.data, let dto = try? client.decode(TraktSentimentsDTO.self, from: data) {
       let insights = ReviewInsights(good: dto.good?.map(\.sentiment) ?? [],
@@ -171,12 +172,7 @@ public final class TraktSource: MetadataSource, Sendable {
   /// comment flagged, or one with a `[spoiler]` tag inside — and so are one-liners
   /// that are not reviews of anything. The app's language comes first.
   static func reviews(from comments: [TraktCommentDTO], preferredLanguage: String) -> [Review] {
-    let kept = comments.filter { comment in
-      let text = comment.comment.trimmingCharacters(in: .whitespacesAndNewlines)
-      return !(comment.spoiler ?? false)
-        && !text.localizedCaseInsensitiveContains("[spoiler]")
-        && text.count >= 40
-    }
+    let kept = comments.filter(isReview)
     let preferred = preferredLanguage.lowercased()
     let ordered = kept.enumerated().sorted { lhs, rhs in
       let l = lhs.element.language?.lowercased() == preferred ? 0 : 1
@@ -185,6 +181,32 @@ public final class TraktSource: MetadataSource, Sendable {
     }.map(\.element)
     return ordered.prefix(reviewLimit).map(review(from:))
   }
+
+  static func isReview(_ comment: TraktCommentDTO) -> Bool {
+    let text = comment.comment.trimmingCharacters(in: .whitespacesAndNewlines)
+    return !(comment.spoiler ?? false)
+      && !text.localizedCaseInsensitiveContains("[spoiler]")
+      && text.count >= 40
+  }
+
+  /// Page `page` (from 1) of a title's comments, most liked first, kept as the title page
+  /// keeps them: the reviews list pages on with it (Sasha, 2026-11-30).
+  public func commentsPage(imdb: String, isSeries: Bool, page: Int) async throws -> ReviewPage {
+    guard let clientID = access.traktClientID() else { throw MetadataError.notConfigured }
+    let kind = isSeries ? "shows" : "movies"
+    var components = URLComponents(url: Self.baseURL.appending(path: "\(kind)/\(imdb)/comments/likes"),
+                                   resolvingAgainstBaseURL: false)
+    components?.queryItems = [URLQueryItem(name: "page", value: String(max(page, 1))),
+                              URLQueryItem(name: "limit", value: String(Self.pageSize))]
+    guard let url = components?.url else { throw MetadataError.decodingFailed }
+    let data = try await client.getData(url: url, headers: Self.headers(clientID: clientID))
+    let comments = try client.decode([TraktCommentDTO].self, from: data)
+    return ReviewPage(reviews: comments.filter(Self.isReview).map(Self.review(from:)),
+                      next: comments.count < Self.pageSize ? nil : page + 1,
+                      total: nil)
+  }
+
+  static let pageSize = 50
 
   static func review(from comment: TraktCommentDTO) -> Review {
     let author = comment.user?.name.flatMap { $0.isEmpty ? nil : $0 } ?? comment.user?.username ?? "Trakt"

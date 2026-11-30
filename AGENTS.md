@@ -35,7 +35,8 @@ semantic component is fine; two components for one idea on one platform is a def
   (`docs/providers/kinopub/` is Russian) — do not translate or delete it. UI strings are RU + EN
   through `Localizable.xcstrings`. Asana tasks are in Russian.
 - **Repo:** `Piratic/` (app), `PiraticTopShelf/` (extension),
-  `Packages/KinoPub{UI,Backend,Kit,Metadata,Media,Logging}/`, `workers/` (Cloudflare), `tools/`.
+  `Packages/KinoPub{UI,Backend,Kit,Metadata,Media,Logging}/`, `tools/`. The Cloudflare worker and its data tools live in the private
+  `HipsterCat/piratic-watch` (same `workers/tmdb-proxy` paths; see [workers/README.md](workers/README.md)).
 - **Third-party SPM:** `KeychainAccess`, `Reachability` (app target); `Nuke`, `Pulse`
   (`PiraticUI`). See [Dependencies](#dependencies).
 

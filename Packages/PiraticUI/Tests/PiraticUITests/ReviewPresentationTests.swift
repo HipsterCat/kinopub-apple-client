@@ -24,10 +24,26 @@ final class ReviewPresentationTests: XCTestCase {
     XCTAssertEqual(full.runs.compactMap(\.link), [URL(string: url)!])
   }
 
-  func testHelpfulVotesAreOnTheRight() {
+  func testLikesAndDislikesShowAsOneSignedSum() {
     let review = Review(author: "Viewer", title: "Title", body: "Review", helpfulVotes: 12, unhelpfulVotes: 2)
     let card = ReviewPresentation(review, locale: Locale(identifier: "ru_RU"))
-    XCTAssertEqual(card.counters.map(\.kind), [.unhelpful, .helpful])
-    XCTAssertEqual(card.counters.map(\.value), ["2", "12"])
+    XCTAssertEqual(card.counters.map(\.kind), [.votes])
+    XCTAssertEqual(card.counters.map(\.value), ["+10"])
+    XCTAssertEqual(card.counters.first?.sign, 1)
+    XCTAssertEqual(card.counters.first?.leadingSymbol, "hand.thumbsup")
+    XCTAssertEqual(card.counters.first?.symbol, "hand.thumbsdown")
+
+    let disliked = Review(author: "Viewer", title: "", body: "Review", unhelpfulVotes: 12, source: .myShows)
+    let minus = ReviewPresentation(disliked, locale: Locale(identifier: "ru_RU"))
+    XCTAssertEqual(minus.counters.map(\.value), ["\u{2212}12"])
+    XCTAssertEqual(minus.counters.first?.sign, -1)
+  }
+
+  func testMustRatesOutOfTenWithItsHand() {
+    let review = Review(author: "Viewer", title: "", body: "Review", helpfulVotes: 4, source: .must, authorRating: 9)
+    let card = ReviewPresentation(review, locale: Locale(identifier: "ru_RU"))
+    XCTAssertEqual(card.scale, 10)
+    XCTAssertEqual(card.score, 9)
+    XCTAssertEqual(card.counters.map(\.symbol), ["hand.raised"])
   }
 }

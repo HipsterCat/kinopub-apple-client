@@ -87,6 +87,15 @@ public final class TitleCardSource: MetadataSource, Sendable {
     }
   }
 
+  /// MyShows' id for the title, as the worker holds it. Nil when it has no card or none.
+  public func linkedMyShowsID(kinopubID: Int) async -> Int? {
+    guard let base = configuration.proxyBaseURL else { return nil }
+    let url = base.appendingPathComponent("v2/title/by/kinopub/\(kinopubID)")
+    guard let data = try? await client.getData(url: url),
+          let card = try? client.decode(TitleCardIDsOnly.self, from: data) else { return nil }
+    return card.ids?.myshows?.value.flatMap { $0 > 0 ? $0 : nil }
+  }
+
   /// The ids alone: the rest of the card must not be able to fail this lookup.
   static func linkedIDs(from data: Data, client: MetadataHTTPClient) throws -> (imdb: String?, tmdb: String?) {
     let ids = try client.decode(TitleCardIDsOnly.self, from: data).ids
@@ -401,6 +410,26 @@ struct TitleCardIDs: Decodable, Sendable {
   var imdb: String?
   var tmdb: String?
   var kinopoisk: String?
+  /// MyShows' show id, `"101354"`: found for titles MyShows cannot look up by a
+  /// Kinopoisk or IMDb id (an anime with neither).
+  var myshows: FlexibleID?
+}
+
+/// An id that arrives as `101354` or `"101354"`; anything else reads as no id rather
+/// than failing the card.
+struct FlexibleID: Decodable, Sendable {
+  let value: Int?
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    if let number = try? container.decode(Int.self) {
+      value = number
+    } else if let text = try? container.decode(String.self) {
+      value = Int(text.trimmingCharacters(in: .whitespaces))
+    } else {
+      value = nil
+    }
+  }
 }
 
 struct TitleCardRatings: Decodable, Sendable {

@@ -189,6 +189,9 @@ struct MediaItemView: View {
 
   @Environment(ErrorHandler.self) var errorHandler
   @Environment(NavigationState.self) var navigationState
+#if os(macOS)
+  @Environment(\.openWindow) private var openWindowForSoap4me
+#endif
   @EnvironmentObject var authState: AuthState
   @Environment(\.appContext) private var appContext
   /// The Change Images sheet, while open.
@@ -335,6 +338,11 @@ struct MediaItemView: View {
           overflowMenu
         }
       }
+#endif
+#if os(iOS)
+      // Before the page's own group, so it sits to the left of the bell and «…».
+      .modifier(HeroTrailerToolbar(trailer: trailer, phase: itemModel.heroPhase,
+                                   showsSound: !barCarriesActions))
 #endif
       .sheet(item: $imagePickerTarget) { target in
         TitleImagePickerSheet(target: target,
@@ -1102,7 +1110,7 @@ struct MediaItemView: View {
         TrailersRailView(item: itemModel.mediaItem,
                          videos: titlePageVideos,
                          linkProvider: itemModel.linkProvider,
-                         stillURL: itemModel.mediaItem.posters.wideURL ?? verticalCover(itemModel.mediaItem.posters.medium),
+                         stillURLs: trailerStillURLs,
                          showsChrome: true)
       }
 
@@ -1150,7 +1158,9 @@ struct MediaItemView: View {
       // Where else it streams, rents and sells, in the country Settings names.
       MediaItemWhereToWatchSection(offers: itemModel.watchOffers, country: itemModel.watchCountry,
                                    keepsEmpty: itemModel.watchCountryChanged,
-                                   countryChanged: { itemModel.reloadWatchOffers() })
+                                   countryChanged: { itemModel.reloadWatchOffers() },
+                                   playsInApp: { itemModel.playsSoap4meInApp($0) },
+                                   playInApp: { _ in playSoap4meMovie() })
         .id(Self.whereToWatchAnchor)
 #else
       // tvOS fallback SwiftUI stack: thumbs live on the TVUIKit card when that flag is on.
@@ -1332,11 +1342,41 @@ struct MediaItemView: View {
 
   /// A vertical cover (`medium` / `big` / `small`) in the viewer's cover language.
   /// Wide art is left alone: this only runs when the caller already chose a poster size.
+  /// kino.pub's trailer card: the hero's own backdrop first (the same URL, so a cache
+  /// hit), then kino.pub's `wide` or its guess from the poster path.
+  private var trailerStillURLs: [URL] {
+    let item = itemModel.mediaItem
+    var urls = MediaItemHeroView.backdropCandidates(for: item, preferredBackdropURL: itemModel.heroBackdropURL)
+    if let wide = item.posters.wideURL,
+       let url = URL(string: CoverArtwork.resolve(url: wide, kinopoiskID: item.kinopoisk)),
+       !urls.contains(url) {
+      urls.append(url)
+    }
+    return urls
+  }
+
   private func verticalCover(_ url: String) -> String {
     _ = coverLanguage
     return CoverArtwork.resolve(url: url, kinopoiskID: itemModel.mediaItem.kinopoisk)
   }
 
+
+  /// soap4.me's film in our player («Где смотреть»'s soap4.me card), or a toast when it gives
+  /// nothing.
+  private func playSoap4meMovie() {
+    Task { @MainActor in
+      guard let video = await itemModel.soap4mePlayMovie() else {
+        errorHandler.setMessage(String(localized: "MediaItem_Soap4mePlayFailed"))
+        return
+      }
+#if os(macOS)
+      PlaybackWindowState.shared.show(item: video, mode: .trailer, from: navigationState)
+      openWindowForSoap4me(id: PlaybackWindowState.windowID)
+#else
+      navigationState.push(.trailerPlayer(video, token: UUID()))
+#endif
+    }
+  }
 
   private static func openWatchlist(_ navigationState: NavigationState) {
 #if os(macOS)

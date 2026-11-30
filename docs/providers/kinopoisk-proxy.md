@@ -102,9 +102,10 @@ A bare array, no envelope — the one endpoint of the four that is not `{ items:
 
 ## Known gaps
 
-- **Reviews are one page.** `total` regularly exceeds what `items` holds, which is why
-  `ReviewsSummary.total` and the rail's card count legitimately disagree. Nothing here requests
-  page 2 — the query parameter the proxy accepts for it has not been probed.
+- **The title page reads one page of reviews.** `total` regularly exceeds what `items` holds, which
+  is why `ReviewsSummary.total` and the rail's card count legitimately disagree. `?page=N` pages on
+  (probed 2026-11-30: 384 reviews, `totalPages` 20, 20 a page; `order=` is accepted and ignored);
+  the reviews list's Kinopoisk section pages with it (`KinopoiskProxySource.reviewPage`).
 - **`BLOOPER` is thrown away.** The fact rows would read better split into Trivia and Goofs.
 - **Crew is dropped entirely**, including directors this endpoint knows about and characters for
   non-acting roles.

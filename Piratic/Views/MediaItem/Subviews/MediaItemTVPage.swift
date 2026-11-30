@@ -171,6 +171,15 @@ struct MediaItemTVPage: View {
       }
       guard track.id.hasPrefix(MediaItemTVSections.ID.watchPrefix) else { break }
       let id = String(track.id.dropFirst(MediaItemTVSections.ID.watchPrefix.count))
+      // soap4.me's film plays in our player, on a device allowed to (Sasha, 2026-11-30).
+      if let offer = model.watchOffers?.first(where: { $0.provider.id == id }), model.playsSoap4meInApp(offer) {
+        Task { @MainActor in
+          if let video = await model.soap4mePlayMovie() {
+            mediaNavigation?(model.linkProvider.trailerPlayer(for: video))
+          }
+        }
+        break
+      }
       if let link = model.watchOffers?.first(where: { $0.provider.id == id })?.tvos {
         UIApplication.shared.open(link)
       }
