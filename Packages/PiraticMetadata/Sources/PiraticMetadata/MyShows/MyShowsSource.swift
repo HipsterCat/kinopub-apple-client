@@ -75,6 +75,21 @@ public final class MyShowsSource: MetadataSource, Sendable {
     return meta
   }
 
+  /// The show by MyShows' own id, for a title it cannot find by a Kinopoisk or IMDb id
+  /// when the worker knows the id. The same call the episodes use, so they come cached.
+  public func showMetadata(showID: Int) async -> TitleMetadata? {
+    guard isConfigured else { return nil }
+    let entry = await cache.deduped(key: "myshows/show/\(showID)/episodes", ttl: Self.ttl) { [session] in
+      await Self.call(session: session, method: "shows.GetById", params: ["showId": showID, "withEpisodes": true])
+    }
+    guard let entry, !entry.isNegative,
+          let show = try? JSONDecoder().decode(MyShowsShowDTO.self, from: entry.payload) else { return nil }
+    var meta = TitleMetadata()
+    meta.attribution.insert(.myShows)
+    Self.apply(show, to: &meta)
+    return meta
+  }
+
   // MARK: - Mapping
 
   static func apply(_ show: MyShowsShowDTO, to meta: inout TitleMetadata) {

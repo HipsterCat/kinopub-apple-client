@@ -218,12 +218,24 @@ public actor MetadataService {
 
   private func fetchMyShows(identity: MediaIdentity) async -> TitleMetadata? {
     guard let myShows = sources.compactMap({ $0 as? MyShowsSource }).first, myShows.isConfigured else { return nil }
+    var found: TitleMetadata?
     do {
-      return try await myShows.titleMetadata(for: identity)
+      found = try await myShows.titleMetadata(for: identity)
     } catch {
       Logger.metadata.error("MyShows failed: \(error.localizedDescription)")
-      return nil
     }
+    // No Kinopoisk or IMDb id MyShows knows: the id the worker holds (Sasha, 2026-11-30:
+    // an anime with neither had no MyShows score at all).
+    if found?.myShowsID == nil, identity.isSeries,
+       let showID = await titleCard?.linkedMyShowsID(kinopubID: identity.kinopubId),
+       let byID = await myShows.showMetadata(showID: showID) {
+      if var base = found {
+        base.merge(byID)
+        return base
+      }
+      return byID
+    }
+    return found
   }
 
   private func fetchPlex(identity: MediaIdentity) async -> TitleMetadata? {
