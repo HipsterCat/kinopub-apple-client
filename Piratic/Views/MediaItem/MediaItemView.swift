@@ -1765,6 +1765,9 @@ private struct PhoneTitlePageBar: ViewModifier {
       // bar's backing and the scroll view's edge in the frame the title crossed.
       .toolbarBackground(.visible, for: .navigationBar)
       .toolbarColorScheme(forcesDark || (!past && phase.showsPicture) ? .dark : colorScheme, for: .navigationBar)
+      // The tab bar too: light glass with dark labels under a dark page read as a hole
+      // in it. Only while the page asks for it; otherwise the bar is left alone.
+      .toolbarColorScheme(forcesDark ? .dark : nil, for: .tabBar)
       .scrollEdgeEffectHidden(!past, for: .top)
   }
 }
