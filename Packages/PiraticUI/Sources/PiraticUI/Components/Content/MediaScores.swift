@@ -573,8 +573,10 @@ extension MediaScoreLogo.Source {
       // Metacritic's own 0…100, no percent sign.
       return "\(Int((score * 10).rounded()))"
     case .letterboxd, .myShows, .yandex:
-      // Letterboxd's and MyShows' five stars.
-      return String(format: "%.1f", score / 2)
+      // Letterboxd's and MyShows' five stars; a whole number without «.0»: «2/5», not
+      // «2.0/5» (Sasha, 2026-11-30).
+      let stars = String(format: "%.1f", score / 2)
+      return stars.hasSuffix(".0") ? String(stars.dropLast(2)) : stars
     case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kinopoiskCritics, .shikimori:
       return String(format: "%.1f", score)
     case .rogerEbert:

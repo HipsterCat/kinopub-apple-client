@@ -339,6 +339,11 @@ struct MediaItemView: View {
         }
       }
 #endif
+#if os(iOS)
+      // Before the page's own group, so it sits to the left of the bell and «…».
+      .modifier(HeroTrailerToolbar(trailer: trailer, phase: itemModel.heroPhase,
+                                   showsSound: !barCarriesActions))
+#endif
       .sheet(item: $imagePickerTarget) { target in
         TitleImagePickerSheet(target: target,
                               images: appContext.metadataService.images,
@@ -1105,7 +1110,7 @@ struct MediaItemView: View {
         TrailersRailView(item: itemModel.mediaItem,
                          videos: titlePageVideos,
                          linkProvider: itemModel.linkProvider,
-                         stillURL: itemModel.mediaItem.posters.wideURL ?? verticalCover(itemModel.mediaItem.posters.medium),
+                         stillURLs: trailerStillURLs,
                          showsChrome: true)
       }
 
@@ -1336,6 +1341,19 @@ struct MediaItemView: View {
 
   /// A vertical cover (`medium` / `big` / `small`) in the viewer's cover language.
   /// Wide art is left alone: this only runs when the caller already chose a poster size.
+  /// kino.pub's trailer card: the hero's own backdrop first (the same URL, so a cache
+  /// hit), then kino.pub's `wide` or its guess from the poster path.
+  private var trailerStillURLs: [URL] {
+    let item = itemModel.mediaItem
+    var urls = MediaItemHeroView.backdropCandidates(for: item, preferredBackdropURL: itemModel.heroBackdropURL)
+    if let wide = item.posters.wideURL,
+       let url = URL(string: CoverArtwork.resolve(url: wide, kinopoiskID: item.kinopoisk)),
+       !urls.contains(url) {
+      urls.append(url)
+    }
+    return urls
+  }
+
   private func verticalCover(_ url: String) -> String {
     _ = coverLanguage
     return CoverArtwork.resolve(url: url, kinopoiskID: itemModel.mediaItem.kinopoisk)

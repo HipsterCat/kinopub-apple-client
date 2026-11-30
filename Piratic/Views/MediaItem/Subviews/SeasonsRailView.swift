@@ -908,6 +908,8 @@ struct SeasonsRailView: View {
     let posterURL: URL?
     /// TMDB's season poster, for when the worker has none (it answers 404).
     let fallbackPosterURL: URL?
+    /// The season's episodes, for the Info popup's «Сезон» tab.
+    var episodeLines: [SeasonEpisodeLine] = []
 
     var id: Int { seasonID }
     /// «2 сезон»: what the plate of a season not in view says first.
@@ -1009,8 +1011,7 @@ struct SeasonsRailView: View {
   private var infoTabs: [InfoTab] {
     var tabs: [InfoTab] = []
     if seriesInfo != nil { tabs.append(.series) }
-    // A season TMDB has no words for would be its name alone on an empty sheet.
-    if infoSeason?.overview != nil { tabs.append(.season) }
+    if infoSeason != nil { tabs.append(.season) }
     if episodeInfoContent != nil { tabs.append(.episode) }
     return tabs
   }
@@ -1064,6 +1065,8 @@ struct SeasonsRailView: View {
 
   /// A season's Info: «Сериал | Сезон», on «Сезон».
   private func presentSeasonInfo(_ info: SeasonCardInfo) {
+    var info = info
+    info.episodeLines = seasonEpisodeLines(seasonID: info.seasonID)
     episodeInfoContent = nil
     infoSeason = info
     infoTab = .season
@@ -1073,8 +1076,31 @@ struct SeasonsRailView: View {
 
   /// The season tab of an episode's popup.
   private func infoSeason(for season: Season, number: Int) -> SeasonCardInfo {
-    seasonCardInfo(seasonID: season.id, number: number,
-                   entries: entries.filter { $0.season?.id == season.id }, posterWidth: 0)
+    var info = seasonCardInfo(seasonID: season.id, number: number,
+                              entries: entries.filter { $0.season?.id == season.id }, posterWidth: 0)
+    info.episodeLines = seasonEpisodeLines(seasonID: season.id)
+    return info
+  }
+
+  /// The season's episodes for its tab: number, name, date, ✓ — so the tab says something
+  /// when TMDB has no words for the season (Sasha, 2026-11-30: the tab must always be there).
+  private func seasonEpisodeLines(seasonID: Int) -> [SeasonEpisodeLine] {
+    entries.compactMap { entry -> SeasonEpisodeLine? in
+      switch entry {
+      case .playable(let season, let episode, let schedule) where season.id == seasonID:
+        return SeasonEpisodeLine(id: entry.id, number: episode.number,
+                                 name: Self.displayTitle(episode: episode, schedule: schedule).nilIfEmpty,
+                                 date: schedule?.airDate.map { Self.absoluteAirDate($0) },
+                                 isWatched: episode.isWatched, isAvailable: true)
+      case .unavailable(let season, let schedule) where season.id == seasonID:
+        return SeasonEpisodeLine(id: entry.id, number: schedule.episodeNumber,
+                                 name: EpisodeTitle.meaningful(schedule.name),
+                                 date: schedule.airDate.map { Self.absoluteAirDate($0) },
+                                 isWatched: false, isAvailable: false)
+      default:
+        return nil
+      }
+    }
   }
 
   /// The hero's synopsis was pressed: this episode's Info, on «Серия».
@@ -1130,6 +1156,7 @@ struct SeasonsRailView: View {
       originalName: Self.originalEpisodeName(kinopub: nil, schedule: schedule, official: officialEpisodes,
                                              shown: EpisodeTitle.meaningful(schedule.name)),
       dateLabel: date,
+      fullRuntime: runtime.flatMap { RuntimeText(seconds: $0).formatted(.medium) },
       timeChip: LandscapeTimeBadge(durationSeconds: runtime, progress: nil, isWatched: false)?.kind,
       stills: still.map { [$0] } ?? [],
       stillNames: Set([still, schedule.still].compactMap { $0?.lastPathComponent }),
@@ -2944,25 +2971,13 @@ struct EpisodeInfoContent: Equatable {
     return MediaScores(tmdb: tmdbScore, tmdbVotes: tmdbVotes, extras: extras)
   }
 
-  /// The runtime, before the badges (Sasha, 2026-11-29): ✓ once watched, the time left
-  /// while under way. On iPhone the rail chip's short form, «✓ 24м»; on iPad, Mac and TV
-  /// written out, «✓ 24 мин».
+  /// The runtime, before the badges, written out everywhere: «✓ 40 мин», «Ещё 12 мин»
+  /// (Sasha, 2026-11-30: the iPhone's «40м» had the room, and the line wraps when not).
   @MainActor var runtimeText: Text? {
     let isWatched: Bool
     if case .watched = timeChip { isWatched = true } else { isWatched = false }
-    let runtime: String?
-    if Self.writesSubtitleOut {
-      runtime = fullRuntime
-    } else {
-      switch timeChip {
-      case .watched(let total)?: runtime = total.isEmpty ? nil : total
-      case .inProgress(let remaining)?: runtime = remaining
-      case .unwatched(let total)?: runtime = total
-      case nil: runtime = nil
-      }
-    }
     let mark = Image(systemName: "checkmark")
-    return switch (isWatched, runtime) {
+    return switch (isWatched, fullRuntime) {
     case (true, let runtime?): Text("\(mark) \(runtime)")
     case (true, nil): Text(mark)
     case (false, let runtime?): Text(verbatim: runtime)
@@ -2970,20 +2985,9 @@ struct EpisodeInfoContent: Equatable {
     }
   }
 
-  /// The date, after the badges: the rail card's caption on iPhone, written out with the
-  /// time elsewhere («16 ноября 2026, 19:30»).
-  @MainActor var dateText: String? {
-    Self.writesSubtitleOut ? (fullDate ?? dateLabel) : dateLabel
-  }
-
-  /// iPad, Mac and TV have the bar's width for the words; an iPhone has the chip's.
-  @MainActor static var writesSubtitleOut: Bool {
-#if os(iOS)
-    UIDevice.current.userInterfaceIdiom != .phone
-#else
-    true
-#endif
-  }
+  /// The date, after the badges, written out with the time when there is one:
+  /// «16 ноября 2026, 19:30».
+  var dateText: String? { fullDate ?? dateLabel }
 }
 
 /// The title page's playback badges for one episode: quality, the viewer's sound
@@ -3128,7 +3132,7 @@ private struct EpisodeInfoPopupContent: View {
     if scores.hasDisplayableScore || !badges.isEmpty || runtime != nil || date != nil {
       VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing * 0.4) {
         if scores.hasDisplayableScore {
-          MediaScoresView(scores, showsVotes: true, phoneLine: true)
+          MediaScoresView(scores, showsVotes: true, phoneLine: true, phoneLineAllCounts: true)
         }
         // Wraps rather than drop a language or the date on a narrow sheet.
         AboutFlowLayout(spacing: MediaItemHeroView.metaSpacing, lineSpacing: 6) {
@@ -3191,9 +3195,52 @@ private struct SeasonInfoPopupContent: View {
       if let overview = info.overview {
         InfoPopupDescription(text: overview, source: "TMDB")
       }
+      if !info.episodeLines.isEmpty {
+        InfoPopupSection(Text("Episodes")) {
+          VStack(alignment: .leading, spacing: 8) {
+            ForEach(info.episodeLines) { line in
+              row(line)
+            }
+          }
+        }
+      }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
   }
+
+  /// «3  Название             16 нояб. ✓»; dimmed when kino.pub does not have it.
+  private func row(_ line: SeasonEpisodeLine) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 12) {
+      Text(verbatim: "\(line.number)")
+        .monospacedDigit()
+        .foregroundStyle(Color.Piratic.subtitle)
+        .frame(minWidth: 24, alignment: .trailing)
+      Text(verbatim: line.name ?? EpisodeText(season: nil, number: line.number).formatted(.long))
+        .foregroundStyle(Color.Piratic.text)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      if let date = line.date {
+        Text(verbatim: date)
+          .foregroundStyle(Color.Piratic.subtitle)
+      }
+      if line.isWatched {
+        Image(systemName: "checkmark")
+          .foregroundStyle(Color.Piratic.subtitle)
+      }
+    }
+    .font(InfoPopupMetrics.bodyFont)
+    .lineLimit(1)
+    .opacity(line.isAvailable ? 1 : 0.5)
+  }
+}
+
+/// One episode in the season tab's list.
+struct SeasonEpisodeLine: Equatable, Identifiable {
+  let id: Int
+  let number: Int
+  let name: String?
+  let date: String?
+  let isWatched: Bool
+  let isAvailable: Bool
 }
 
 /// A short row of the episode's frames — not one still across the sheet: TMDB's frames
@@ -3835,8 +3882,11 @@ struct TrailersRailView: View {
   let item: MediaItem
   let videos: [TrailerRef]
   let linkProvider: NavigationLinkProvider
-  /// The title's own wide artwork, for kino.pub's trailer, which has no still of its own.
-  var stillURL: String? = nil
+  /// The title's own wide artwork, best first, for kino.pub's trailer, which has no still
+  /// of its own: the hero's backdrop (already in the image cache), then kino.pub's `wide`.
+  /// A single guessed `/item/wide/` URL left the card blank when kino.pub has none
+  /// (Sasha, 2026-11-30).
+  var stillURLs: [URL] = []
   /// False while the hero owns the page, as for the versions.
   var showsChrome: Bool = true
 
@@ -3953,7 +4003,7 @@ struct TrailersRailView: View {
 
   private func imageURL(for entry: Entry) -> URL? {
     switch entry {
-    case .kinopub: return stillURL.flatMap(URL.init(string:))
+    case .kinopub: return stillURLs.first
     case .external(let video): return video.thumbnailURL
     }
   }
@@ -3998,7 +4048,7 @@ struct TrailersRailView: View {
     }
   }
 
-  private func play(_ video: ExternalVideo) {
+  private func play(_ video: any PlayableItem) {
 #if os(tvOS)
     mediaNavigation?(linkProvider.trailerPlayer(for: video))
 #elseif os(macOS)
@@ -4063,13 +4113,7 @@ struct TrailersRailView: View {
     ScrollView(.horizontal, showsIndicators: false) {
       LazyHStack(alignment: .top, spacing: metrics.gutter) {
         ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-          let card = MediaCard(id: index,
-                               posterURL: imageURL(for: entry)?.absoluteString ?? "",
-                               title: caption(for: entry),
-                               landscapeImageURL: imageURL(for: entry)?.absoluteString ?? "",
-                               // The line under the title: where the video plays.
-                               overlayLabel: source(of: entry),
-                               primaryAction: .play)
+          let card = card(for: entry, index: index)
           Group {
             switch entry {
             case .kinopub:
@@ -4085,11 +4129,70 @@ struct TrailersRailView: View {
           }
           .frame(width: cardWidth)
           .buttonStyle(MediaCardButtonStyle())
+          .modifier(MediaCardContextMenuModifier(isEnabled: true,
+                                                 entriesProvider: { menuEntries(for: entry, card: card) }))
         }
       }
       .padding(.vertical, Metrics.landscapeFocusPadding)
     }
     .pageContentMargins(fallback: pageInset)
+  }
+
+  private func card(for entry: Entry, index: Int) -> MediaCard {
+    var card = MediaCard(id: index,
+                         posterURL: imageURL(for: entry)?.absoluteString ?? "",
+                         title: caption(for: entry),
+                         landscapeImageURL: imageURL(for: entry)?.absoluteString ?? "",
+                         // The line under the title: where the video plays.
+                         overlayLabel: source(of: entry),
+                         primaryAction: .play)
+    if case .kinopub = entry, stillURLs.count > 1 {
+      card.fallbackLandscapeURL = stillURLs[1].absoluteString
+    }
+    return card
+  }
+
+  /// The card's long-press / right-click menu, shaped like an episode card's: Play first,
+  /// a YouTube video's own link after, and (DEBUG) the picture's URL rows with copy
+  /// (Sasha, 2026-11-30: the trailer cards had no menu at all).
+  private func menuEntries(for entry: Entry, card: MediaCard) -> [MediaCardContextEntry] {
+    var entries: [MediaCardContextEntry] = []
+    switch entry {
+    case .kinopub:
+      entries.append(.action(MediaCardContextAction(id: "play", title: "Play".localized,
+                                                    systemImage: "play.fill",
+                                                    handler: { play(item) })))
+    case .external(let video):
+      entries.append(.action(MediaCardContextAction(id: "play", title: "Play".localized,
+                                                    systemImage: "play.fill",
+                                                    handler: { press(video) })))
+      if let url = video.webURL {
+        entries.append(.action(MediaCardContextAction(id: "open-youtube",
+                                                      title: String(localized: "Open in YouTube"),
+                                                      systemImage: "arrow.up.forward.app",
+                                                      handler: { open(video) })))
+        entries.append(.action(MediaCardContextAction(id: "copy-link",
+                                                      title: String(localized: "Copy Link"),
+                                                      systemImage: "link",
+                                                      handler: { Self.copy(url.absoluteString) })))
+      }
+    }
+    let imageRows = MediaCardContextMenus.debugImageEntries(urls: card.artworkLadder,
+                                                            openURL: { openURL($0) })
+    if !imageRows.isEmpty {
+      entries.append(.divider(id: "image-urls"))
+      entries.append(contentsOf: imageRows)
+    }
+    return entries
+  }
+
+  private static func copy(_ string: String) {
+#if os(macOS)
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(string, forType: .string)
+#else
+    UIPasteboard.general.string = string
+#endif
   }
 #endif
 }
