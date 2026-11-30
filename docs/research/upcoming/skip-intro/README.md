@@ -17,7 +17,7 @@ kinopub has no marker source, so there is no Skip Intro, Up Next fires on a gues
 ## Files
 | File | Part |
 |---|---|
-| [data-sources.md](data-sources.md) | IntroDB, TheIntroDB: endpoints, ids, coverage, caching via the worker |
+| [data-sources.md](data-sources.md) | Pointer: sources now live in [docs/providers/skip-times.md](../../../providers/skip-times.md) |
 | [player-contextual-actions.md](player-contextual-actions.md) | Skip Intro / Recap buttons via `AVPlayerViewController.contextualActions` |
 | [credits-content-proposal.md](credits-content-proposal.md) | Credits start → `WatchProgress` + `AVContentProposal` Up Next |
 | [chapters-navigation-markers.md](chapters-navigation-markers.md) | Intro/recap/credits as `navigationMarkerGroups` |

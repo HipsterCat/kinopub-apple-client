@@ -27,6 +27,7 @@ non-commercial, open-source, experimental). Name the source commit in our commit
 | [player.md](player.md) | AVKit player | Skip markers (see upcoming), Insights tab | M · P1 |
 | [image-caching.md](image-caching.md) | Artwork pipeline | Cancelled/stalled load recovery test, per-host limit | S · P2 |
 | [metadata-sources.md](metadata-sources.md) | TMDB / KP / worker / others | Exact-title fallback rule; MDBList for ratings | S · P2 |
+| [other-projects-sources.md](other-projects-sources.md) | Id matching and merging in Silo, AniShelf, Plozz, CrossWatch, shinkrodb (2026-11-30) | Candidate scoring with reasons, id quarantine, negative cache TTL | — |
 | [architecture-concurrency.md](architecture-concurrency.md) | Stores, observation, Swift 6 | Swift 6 mode in packages, mutation generations | M · P2 |
 | [performance.md](performance.md) | Measuring perf | Landed — see [docs/engineering/performance.md](../engineering/performance.md) | — |
 | [liquid-glass-hig.md](liquid-glass-hig.md) | Glass, HIG | Check `piraticGlass` on older Apple TVs | S · P2 |
