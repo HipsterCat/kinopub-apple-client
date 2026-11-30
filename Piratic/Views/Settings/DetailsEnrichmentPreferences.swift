@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import PiraticMetadata
 
 enum DetailsEnrichmentPreferences {
   static let metadataFetchingKey = "settings.details.metadataFetching"
