@@ -403,13 +403,22 @@ class HomeCatalog: ObservableObject {
   /// by date added, series by their last new episode; Home mixes the two, the Movies and
   /// Series tabs take their own. Kept in the store under their own keys, never shown as
   /// a shelf.
+  ///
+  /// `trending` (Sasha, 2026-11-30): TMDB's trending of the week that kino.pub has, ahead
+  /// of the 4K lists — a film he waited for sat deep in «Новинки» and he only learned it
+  /// was there from soap4.me. The 4K lists fill what it leaves. Off with
+  /// `FeatureFlag.homeHeroTrending`.
   enum HeroSource: String, CaseIterable, Sendable {
+    case trending = "hero-tmdb-trending"
     case movies = "hero-4k-movies"
     case series = "hero-4k-series"
 
     var filter: LibraryFilter {
       var filter: LibraryFilter
       switch self {
+      case .trending:
+        // Not a kino.pub list: `fetchTrendingHeroItems`.
+        filter = LibraryFilter(sort: .recentlyAdded)
       case .movies:
         filter = LibraryFilter(sort: .recentlyAdded)
         filter.contentTypes = [.movie, .documovie]
@@ -424,10 +433,21 @@ class HomeCatalog: ObservableObject {
 
   /// Hero sources of this catalog.
   var heroSources: [HeroSource] {
+    let latest: [HeroSource]
     switch contentType {
-    case .movie: return [.movies]
-    case .serial: return [.series]
-    default: return HeroSource.allCases
+    case .movie: latest = [.movies]
+    case .serial: latest = [.series]
+    default: latest = [.movies, .series]
+    }
+    return FeatureFlags.homeHeroTrendingEnabled ? [.trending] + latest : latest
+  }
+
+  /// The TMDB list behind `.trending` on this tab.
+  private var trendingKind: CatalogTitlesClient.TrendingKind {
+    switch contentType {
+    case .movie: return .movie
+    case .serial: return .tv
+    default: return .all
     }
   }
 
@@ -439,6 +459,10 @@ class HomeCatalog: ObservableObject {
                                        year now: Int = Calendar.current.component(.year, from: Date())) -> Bool {
     guard let imdb = item.imdb, imdb > 0, item.type != MediaType.concert.rawValue else { return false }
     switch source {
+    case .trending:
+      // Trending already means "now"; an old series back in the charts with a new
+      // season belongs here too.
+      return true
     case .movies:
       return item.year >= now - 2
     case .series:
@@ -457,6 +481,7 @@ class HomeCatalog: ObservableObject {
   private static let heroMaxPages = 3
 
   private func fetchHeroItems(_ source: HeroSource) async throws -> [RowItem] {
+    if source == .trending { return try await fetchTrendingHeroItems() }
     var worthy: [MediaItem] = []
     var page = 1
     while true {
@@ -470,6 +495,40 @@ class HomeCatalog: ObservableObject {
     }
     return worthy.map(Self.item(for:))
   }
+  /// How many trending titles are looked up on kino.pub: the six slots and a few spare
+  /// for the ones `isHeroWorthy` drops.
+  private static let trendingDetails = 9
+
+  /// TMDB's trending of the week on kino.pub, in TMDB's order (`trendingOnKinopub`: two
+  /// worker calls, edge-cached), then each title's kino.pub card without links — kino.pub
+  /// has no listing by ids. Kept for `RowKey.heroTrendingTTL`, so that is nine detail
+  /// requests every few hours, not per launch.
+  private func fetchTrendingHeroItems() async throws -> [RowItem] {
+    guard let lookup = metadataService.catalogTitles,
+          let titles = await lookup.trendingOnKinopub(trendingKind)
+    else { throw URLError(.cannotConnectToHost) }
+    var seen = Set<Int>()
+    let ids = titles.compactMap(\.kinopubIDs.first).filter { seen.insert($0).inserted }
+    let wanted = Array(ids.prefix(Self.trendingDetails))
+    logBanner("trending \(trendingKind.rawValue): \(titles.count) on kino.pub, looking up \(wanted.count)")
+    let items = await withTaskGroup(of: (Int, MediaItem?).self) { group in
+      for (index, id) in wanted.enumerated() {
+        group.addTask { [itemsService] in
+          (index, try? await itemsService.fetchDetails(for: String(id), excludeLinks: true).item)
+        }
+      }
+      var out: [Int: MediaItem] = [:]
+      for await (index, item) in group {
+        if let item { out[index] = item }
+      }
+      return out
+    }
+    let worthy = wanted.indices.compactMap { items[$0] }
+      .filter { Self.isHeroWorthy($0, source: .trending) }
+    if worthy.isEmpty, !wanted.isEmpty { throw URLError(.badServerResponse) }
+    return worthy.map(Self.item(for:))
+  }
+
   static let collectionsRowID = "collections"
   static let liveTVRowID = "live-tv"
   static let topBookmarksRowID = "top-bookmarks"
@@ -1054,19 +1113,30 @@ class HomeCatalog: ObservableObject {
       return
     }
 
+    // Trending titles need no kino.pub wide still: the picture is the worker's TMDB
+    // backdrop, and TMDB has one for anything in its charts.
+    let trendingIDs = heroSources.contains(.trending)
+      ? Set(store.cards(.homeSection(HeroSource.trending.rawValue)).map(\.id)) : []
+    let eligible: (MediaCard) -> Bool = { [unowned self] card in
+      trendingIDs.contains(card.id) || self.isBannerEligible(card)
+    }
+
     let before = bannerCards.count
-    bannerCards = bannerCards.filter(isBannerEligible)
+    bannerCards = bannerCards.filter(eligible)
     if bannerCards.count != before {
       logBanner("pruned \(before - bannerCards.count) on-screen card(s) — \(bannerCards.count) left")
     }
 
-    // Newest first from each source, taken in turns: a film, a series, a film… so Home
-    // shows both. Wide artwork is still required (a derived `/wide/` path can 404).
+    // Trending first, in TMDB's order. Then newest first from each 4K source, taken in
+    // turns: a film, a series, a film… so Home shows both. Wide artwork is still
+    // required there (a derived `/wide/` path can 404).
     var seen = Set<Int>()
-    let lists = heroSources.map { source in
+    let trending = heroSources.contains(.trending)
+      ? store.cards(.homeSection(HeroSource.trending.rawValue)).filter { seen.insert($0.id).inserted } : []
+    let lists = heroSources.filter { $0 != .trending }.map { source in
       store.cards(.homeSection(source.rawValue)).filter { isBannerEligible($0) && seen.insert($0.id).inserted }
     }
-    var pool: [MediaCard] = []
+    var pool: [MediaCard] = trending
     for index in 0..<(lists.map(\.count).max() ?? 0) {
       for list in lists where index < list.count { pool.append(list[index]) }
     }
@@ -1080,6 +1150,14 @@ class HomeCatalog: ObservableObject {
 
     // Drawn once per launch: a refresh never touches what is already on screen, it only
     // tops a short banner up to six (Sasha, 2026-10-22).
+    // The one exception: trending landed after a first launch had drawn only from the
+    // 4K lists. Drawn again once; from then on the hero holds trending and stays put.
+    if !bannerCards.isEmpty, !trending.isEmpty, !bannerCards.contains(where: { trendingIDs.contains($0.id) }) {
+      bannerCards = Array(pool.prefix(6))
+      logBanner("trending arrived — redrawn \(bannerCards.count): \(bannerCards.map { "\($0.id)" }.joined(separator: ", "))")
+      return
+    }
+
     if !bannerCards.isEmpty {
       guard bannerCards.count < 6 else { return }
       let missing = pool.filter { card in !bannerCards.contains(where: { $0.id == card.id }) }

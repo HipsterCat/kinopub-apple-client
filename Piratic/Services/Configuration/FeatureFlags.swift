@@ -25,6 +25,9 @@ enum FeatureFlags {
   /// banner shelf, two cards across. Needs `homeBannerEnabled` — it is the same sample
   /// of titles.
   static var homeHeroCarouselEnabled: Bool { FeatureFlag.homeHeroCarousel.isEnabled }
+  /// The hero leads with TMDB's trending of the week that kino.pub has
+  /// (`HomeCatalog.HeroSource.trending`); off is the 4K lists alone, as before 2026-11-30.
+  static var homeHeroTrendingEnabled: Bool { FeatureFlag.homeHeroTrending.isEnabled }
 
   /// Gates the Downloads tab, the item-detail download action, and any other
   /// downloads-facing UI. `PiraticKit`'s `DownloadManager` / `DownloadedFilesDatabase`
@@ -240,6 +243,7 @@ enum FeatureFlags {
 enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
   case homeBanner
   case homeHeroCarousel
+  case homeHeroTrending
   case downloads
   case allBookmarks
   case tvUIKitPosters
@@ -274,6 +278,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     switch self {
     case .homeBanner: true
     case .homeHeroCarousel: true
+    case .homeHeroTrending: true
     case .downloads: true
     case .allBookmarks: true
     case .tvUIKitPosters: true
@@ -313,6 +318,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     switch self {
     case .homeBanner: "Home banner shelf"
     case .homeHeroCarousel: "Full-screen Home carousel"
+    case .homeHeroTrending: "Home hero from TMDB trending"
     case .downloads: "Downloads"
     case .allBookmarks: "All Bookmarks tab"
     case .tvUIKitPosters: "UIKit poster shelves"
@@ -347,6 +353,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     switch self {
     case .homeBanner: "Wide banner cards at the top of Home."
     case .homeHeroCarousel: "The banner titles one at a time across the whole width, Apple TV style; off is the shelf of two."
+    case .homeHeroTrending: "The hero leads with what TMDB has trending this week and kino.pub has, in TMDB's order; the latest 4K films and series fill the rest. Off: the 4K lists alone."
     case .downloads: "Downloads tab, download actions and storage rows."
     case .allBookmarks: "The folder-shelves overview tab in Library."
     case .tvUIKitPosters: "TVUIKit cells in a recycling collection view; off is SwiftUI cards."
@@ -410,7 +417,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
   /// built one way and half the other. The rest are read whenever their surface next opens.
   var appliesAtLaunch: Bool {
     switch self {
-    case .homeHeroCarousel, .downloads, .allBookmarks, .tvUIKitPosters, .tvPageSections,
+    case .homeHeroCarousel, .homeHeroTrending, .downloads, .allBookmarks, .tvUIKitPosters, .tvPageSections,
          .tvUIKitSearch, .gridKeyboardAlwaysVisible, .combinedRating, .macSidebar, .macLegacySearchChrome:
       true
     default:
