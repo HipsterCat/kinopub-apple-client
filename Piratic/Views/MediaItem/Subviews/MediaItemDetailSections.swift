@@ -3562,7 +3562,10 @@ struct MediaItemBadgeCardsSection: View {
   }
 
   /// The skip times card, while a skip-times source is on and the title has an IMDb id.
-  private var showsSkipSegments: Bool { SkipSegmentsPreview.isAvailable(for: mediaItem) }
+  /// Not on a title kino.pub does not have: nothing plays there, and nobody asks (it span).
+  private var showsSkipSegments: Bool {
+    ExternalTitle(itemID: mediaItem.id) == nil && SkipSegmentsPreview.isAvailable(for: mediaItem)
+  }
 
   var body: some View {
     if showsAgeCard || (externalMetadata.contentWarnings != nil && SensitiveTopicsPreferences.isEnabled) || !audioGroups.isEmpty
@@ -5271,6 +5274,14 @@ struct MediaItemInfoColumns: View {
     /// dot never starts or ends a wrapped line.
     @ViewBuilder
     private var dates: some View {
+      // A title kino.pub does not have was never uploaded there.
+      if mediaItem.createdAt > 0 {
+        kinopubDates
+      }
+    }
+
+    @ViewBuilder
+    private var kinopubDates: some View {
       let uploaded = creditText(label: "MediaItem_Uploaded",
                                 value: MediaItemInfoColumns.date(mediaItem.createdAt))
       if mediaItem.uploadedSameDayAsUpdated {

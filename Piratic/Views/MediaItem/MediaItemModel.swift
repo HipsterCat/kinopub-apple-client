@@ -1311,7 +1311,8 @@ class MediaItemModel: ObservableObject {
     let plot = meta.overview ?? meta.overviewEnglish ?? mediaItem.plot
     let item = external.item(title: mediaItem.localizedTitle, originalTitle: mediaItem.originalTitle,
                              year: mediaItem.year > 0 ? mediaItem.year : nil,
-                             posterURL: mediaItem.posters.big.isEmpty ? nil : mediaItem.posters.big,
+                             posterURL: mediaItem.posters.big.isEmpty
+                               ? meta.artwork.poster?.absoluteString : mediaItem.posters.big,
                              plot: plot, imdb: imdb, runtimeMinutes: meta.runtime,
                              countryCodes: meta.productionCountries)
     if item != mediaItem { mediaItem = item }
@@ -2348,9 +2349,13 @@ struct ExternalTitle: Hashable, Sendable {
   /// Not out yet: TMDB's status says so («Planned», «In Production», «Post Production»,
   /// «Rumored»), or its first date is still ahead; with neither, a year ahead of this one.
   static func isUnreleased(_ meta: TitleMetadata, year: Int, now: Date = Date()) -> Bool {
-    if let status = meta.status?.lowercased(),
-       ["planned", "in production", "post production", "rumored", "announced", "pilot"].contains(status) {
-      return true
+    if let status = meta.status?.lowercased() {
+      if ["planned", "in production", "post production", "rumored", "announced", "pilot"].contains(status) {
+        return true
+      }
+      // Out somewhere, whatever the date TMDB names in Russia (Sandiwara: «Released» in
+      // February, «31 марта 2027» here).
+      if ["released", "ended", "returning series", "canceled"].contains(status) { return false }
     }
     if let date = meta.releaseDate ?? meta.firstAirDate { return date > now }
     return year > Calendar.current.component(.year, from: now)
