@@ -307,7 +307,7 @@ export async function runSoapMovies(env, now = Date.now(), load = null) {
 }
 
 const MATCH_KEY = "soap4me:movies:match";
-const MATCH_BATCH = 15;
+const MATCH_BATCH = 30;
 
 /**
  * /movies/ carries no imdb / kinopoisk ids (2026-11-30: only their ratings), so each film is
