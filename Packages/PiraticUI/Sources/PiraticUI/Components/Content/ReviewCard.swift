@@ -149,16 +149,18 @@ public struct ReviewPresentation: Hashable, Sendable {
     }
     switch review.source {
     case .trakt, .must:
-      // Likes only. Must's like is a raised hand, not a thumb (Sasha, 2026-11-30).
-      guard review.helpfulVotes > 0 else { break }
-      list.append(Counter(kind: .likes, value: review.helpfulVotes.formatted(.number.locale(locale)),
+      // Likes only. Must's like is a raised hand, not a thumb (Sasha, 2026-11-30). No likes
+      // yet still shows the hollow glyph, without a number.
+      list.append(Counter(kind: .likes,
+                          value: review.helpfulVotes > 0 ? review.helpfulVotes.formatted(.number.locale(locale)) : "",
                           label: String(localized: "MediaItem_ReviewLikes", locale: locale),
                           symbol: review.source == .must ? "hand.raised" : "hand.thumbsup",
                           leadingSymbol: nil, sign: 0))
     default:
+      // Always there, «0» included, as MyShows draws it: the hollow thumbs say the viewer
+      // has not voted either way.
       let up = review.helpfulVotes
       let down = review.unhelpfulVotes
-      guard up > 0 || down > 0 else { break }
       let sum = up - down
       let number = abs(sum).formatted(.number.locale(locale))
       let value = sum > 0 ? "+\(number)" : sum < 0 ? "\u{2212}\(number)" : number
@@ -463,9 +465,11 @@ private struct ReviewFooter: View {
             Image(systemName: leading)
               .imageScale(.large)
           }
-          Text(verbatim: counter.value)
-            .monospacedDigit()
-            .foregroundStyle(counter.tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
+          if !counter.value.isEmpty {
+            Text(verbatim: counter.value)
+              .monospacedDigit()
+              .foregroundStyle(counter.tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
+          }
           Image(systemName: counter.symbol)
             .imageScale(.large)
         }

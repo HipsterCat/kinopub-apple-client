@@ -858,7 +858,9 @@ final class TVPageReviewContent: TVPageCardContent {
       case -1: focused ? .systemRed.resolvedColor(with: .init(userInterfaceStyle: .light)) : .systemRed
       default: secondary
       }
-      counters.append(NSAttributedString(string: "\(counter.value) ", attributes: [.foregroundColor: valueColor]))
+      if !counter.value.isEmpty {
+        counters.append(NSAttributedString(string: "\(counter.value) ", attributes: [.foregroundColor: valueColor]))
+      }
       counters.append(Self.glyph(UIImage(systemName: counter.symbol), font: countersLabel.font,
                                  color: secondary, scale: 1.15))
     }
