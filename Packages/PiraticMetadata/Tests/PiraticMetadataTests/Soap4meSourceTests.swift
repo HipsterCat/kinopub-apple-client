@@ -111,4 +111,10 @@ final class Soap4meSourceTests: XCTestCase {
     XCTAssertEqual([ref.sid, ref.season, ref.episode, ref.eid], [1, 2, 3, 150983])
     XCTAssertNil(Soap4meSource.parseProgressKey("youtube/x"))
   }
+
+  func testMovieProgressKeyRoundTrip() {
+    XCTAssertEqual(Soap4meSource.parseMovieProgressKey(Soap4meSource.movieProgressKey(id: 77)), 77)
+    XCTAssertNil(Soap4meSource.parseMovieProgressKey("soap4me/1/1/1/1"))
+    XCTAssertNil(Soap4meSource.parseProgressKey(Soap4meSource.movieProgressKey(id: 77)))
+  }
 }

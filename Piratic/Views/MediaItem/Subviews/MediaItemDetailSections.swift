@@ -6479,6 +6479,10 @@ struct MediaItemWhereToWatchSection: View {
   var keepsEmpty = false
   /// The country changed (the header's menu or Settings): ask again.
   var countryChanged: () -> Void = {}
+  /// Whether a service's card plays the title in our player here (soap4.me's film, on a device
+  /// allowed to), and doing it.
+  var playsInApp: (WatchOffer) -> Bool = { _ in false }
+  var playInApp: (WatchOffer) -> Void = { _ in }
 
   var body: some View {
     if let offers, !offers.isEmpty || keepsEmpty {
@@ -6494,7 +6498,8 @@ struct MediaItemWhereToWatchSection: View {
                                                     || offers.contains { WatchOfferCard.playsInApp($0) }),
                     inset: MediaItemLayout.horizontalInset) {
             ForEach(offers) { offer in
-              WatchOfferCard(offer: offer, country: country)
+              WatchOfferCard(offer: offer, country: country,
+                             play: playsInApp(offer) ? { playInApp(offer) } : nil)
             }
           }
         }
@@ -6617,6 +6622,8 @@ private struct WhereToWatchHeader: View {
 private struct WatchOfferCard: View {
   let offer: WatchOffer
   let country: String
+  /// Plays the title in our player (soap4.me's film); nil: the card leads to the integration.
+  var play: (() -> Void)? = nil
   @Environment(\.openURL) private var openURL
   @State private var isHovered = false
 #if os(macOS)
@@ -6640,6 +6647,7 @@ private struct WatchOfferCard: View {
   private var inApp: Bool { Self.playsInApp(offer) }
 
   private var kind: BlockCardKind {
+    if let play { return .interactive(action: play) }
     if inApp { return .interactive(action: openIntegration) }
     guard let url = offer.url else { return .flat }
     return .interactive(action: { openURL(url) })
@@ -6684,7 +6692,7 @@ private struct WatchOfferCard: View {
         if offer.url != nil || inApp {
           // Opens the service's site: the footer links' arrow, where «Зрители» shows its
           // chevron and, like it, only under the pointer (Sasha, 2026-11-29). In our app: «›».
-          Image(systemName: inApp ? "chevron.forward" : "arrow.up.right")
+          Image(systemName: play != nil ? "play.fill" : inApp ? "chevron.forward" : "arrow.up.right")
             .font(TypeScale.rowChevron)
             .foregroundStyle(.secondary)
             .opacity(isHovered ? 0.7 : 0)
