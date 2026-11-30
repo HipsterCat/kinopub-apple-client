@@ -68,6 +68,8 @@ struct TitleIDsSheet: View {
       // one row: the worker's `shikimori` key is never shown or edited on its own.
       .init(key: "mal", title: "MyAnimeList · Shikimori", prompt: ""),
       .init(key: "anilist", title: "AniList", prompt: ""),
+      .init(key: "anidb", title: "AniDB", prompt: ""),
+      .init(key: "kitsu", title: "Kitsu", prompt: ""),
       .init(key: "anilibria", title: "AniLibria", prompt: ""),
     ]),
     .init(id: "watch", title: String(localized: "MediaItem_WhereToWatch"), rows: [

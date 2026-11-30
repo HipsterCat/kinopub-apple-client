@@ -357,6 +357,15 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
           kind: .aniList, value: score, votes: aniList.votes.flatMap { $0 > 0 ? $0 : nil }, url: aniListPage))
       }
     }
+    // AniDB: its page (Wikidata may already link it) and its rating, when the worker read one.
+    if let aniDB = dto.anidb, aniDB.id > 0 {
+      let aniDBPage = aniDB.url.flatMap(URL.init(string:)) ?? URL(string: "https://anidb.net/anime/\(aniDB.id)")
+      if let aniDBPage { meta.externalLinks.append(ExternalLink(site: .aniDB, url: aniDBPage)) }
+      if let score = aniDB.score, score > 0 {
+        meta.externalRatings.append(ExternalRating(
+          kind: .aniDB, value: score, votes: aniDB.votes.flatMap { $0 > 0 ? $0 : nil }, url: aniDBPage))
+      }
+    }
     let status = dto.statistics?.status
     let stats = MyAnimeListStats(
       rank: dto.rank,
@@ -447,9 +456,11 @@ struct MALAnimeDetailsDTO: Decodable {
   /// Added by our worker from AniLibria's release: Shikimori's own users.
   let shikimori: ShikimoriScoreDTO?
   let anilibria: AniLibriaReleaseDTO?
+  /// Added by our worker: AniDB's id (Fribb's anime-lists) and its rating, when it has one.
+  let anidb: AniDBScoreDTO?
 
   enum CodingKeys: String, CodingKey {
-    case id, title, mean, rank, popularity, statistics, anilist, shikimori, anilibria
+    case id, title, mean, rank, popularity, statistics, anilist, shikimori, anilibria, anidb
     case numScoringUsers = "num_scoring_users"
     case alternativeTitles = "alternative_titles"
     case startDate = "start_date"
@@ -501,6 +512,14 @@ struct AniListScoreResponseDTO: Decodable {
 
 /// `shikimori` in the worker's answer: Shikimori's users' score, 0…10.
 struct ShikimoriScoreDTO: Decodable {
+  let id: Int
+  let url: String?
+  let score: Double?
+  let votes: Int?
+}
+
+/// `anidb` in the worker's answer: AniDB's permanent rating, 0…10.
+struct AniDBScoreDTO: Decodable {
   let id: Int
   let url: String?
   let score: Double?
