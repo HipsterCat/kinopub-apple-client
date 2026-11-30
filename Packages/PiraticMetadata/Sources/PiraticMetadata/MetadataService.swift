@@ -481,7 +481,11 @@ public actor MetadataService {
         group.addTask {
           let began = ContinuousClock.now
           let part = await withDeadline(seconds: Self.sourceDeadline) {
-            await Self.contribution(of: source, for: identity)
+            // MyShows falls back to the worker's id for it (`fetchMyShows`).
+            if source is MyShowsSource {
+              return await self.fetchMyShows(identity: identity)
+            }
+            return await Self.contribution(of: source, for: identity)
           } ?? nil
           let ms = MetadataTiming.milliseconds(since: began)
           if part == nil, ms >= Int(Self.sourceDeadline * 1000) {
