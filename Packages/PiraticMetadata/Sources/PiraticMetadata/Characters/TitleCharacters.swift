@@ -155,20 +155,33 @@ public final class CharactersClient: Sendable {
 
   /// Nil when the worker could not be asked; empty when no source has the title's characters.
   public func characters(_ query: CharactersQuery) async -> [TitleCharacter]? {
+    await answer(query)?.characters
+  }
+
+  /// Characters and the trailers the same sources carry (MAL's PV, TheTVDB's YouTube links).
+  /// Nil when the worker could not be asked.
+  public func answer(_ query: CharactersQuery) async -> CharactersAnswer? {
     guard let base = configuration.proxyBaseURL,
           var components = URLComponents(url: base.appending(path: "v1/characters"), resolvingAgainstBaseURL: false)
     else { return nil }
     let items = query.items
-    guard items.count > 1 else { return [] }
+    guard items.count > 1 else { return CharactersAnswer(characters: [], trailers: []) }
     components.queryItems = items
     guard let url = components.url else { return nil }
-    let key = "characters/" + items.map { "\($0.name)=\($0.value ?? "")" }.joined(separator: "&")
+    let key = "characters/2/" + items.map { "\($0.name)=\($0.value ?? "")" }.joined(separator: "&")
     let entry = await cache.deduped(key: key, ttl: Self.ttl) { [client] in
       (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
     }
     guard let entry, let body = try? client.decode(CharactersDTO.self, from: entry.payload) else { return nil }
-    return body.titleCharacters
+    return CharactersAnswer(characters: body.titleCharacters, trailers: body.trailerRefs)
   }
+}
+
+/// `/v1/characters`: the characters, and the trailers its sources hold.
+public struct CharactersAnswer: Sendable, Hashable {
+  public let characters: [TitleCharacter]
+  /// YouTube only; `language` nil where the source does not say (MAL's PV).
+  public let trailers: [TrailerRef]
 }
 
 /// `{ source, characters: [{ name, name_ru, image, main, mal|tvdb, voices: [{ name, name_ru, image, lang }] }] }`.
@@ -188,8 +201,23 @@ struct CharactersDTO: Decodable {
     let tvdb: Int?
     let voices: [Voice]?
   }
+  struct Trailer: Decodable {
+    let site: String?
+    let key: String
+    let name: String?
+    let lang: String?
+    let source: String?
+  }
   let source: String?
   let characters: [Character]
+  let trailers: [Trailer]?
+
+  var trailerRefs: [TrailerRef] {
+    (trailers ?? []).map {
+      TrailerRef(site: $0.site ?? "YouTube", key: $0.key, type: "Trailer", official: true,
+                 language: $0.lang, name: $0.name)
+    }
+  }
 
   var titleCharacters: [TitleCharacter] {
     characters.enumerated().map { index, item in

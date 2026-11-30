@@ -198,6 +198,9 @@ class MediaItemModel: ObservableObject {
   /// voice cast). Empty for everything not animated, while asked, and when Settings turns
   /// Characters off.
   @Published var characters: [TitleCharacter] = []
+  /// Trailers the characters' sources carry (MAL's PV, TheTVDB) beyond the metadata's own;
+  /// `checkTitlePageVideos` adds them to «Трейлеры и видео».
+  private var sourceTrailers: [TrailerRef] = []
   /// The country `watchOffers` was asked for (`WhereToWatchPreferences.country` then).
   @Published var watchCountry: String = WhereToWatchPreferences.country
   /// The country was switched on this page: the block stays, empty or not, so the switch back
@@ -1084,6 +1087,7 @@ class MediaItemModel: ObservableObject {
   private func loadExternalMetadata() async {
     metadataLoadGeneration += 1
     let generation = metadataLoadGeneration
+    sourceTrailers = []
     let started = ContinuousClock().now
     defer {
       if generation == metadataLoadGeneration {
@@ -1208,14 +1212,28 @@ class MediaItemModel: ObservableObject {
   private func loadCharacters(_ meta: TitleMetadata, generation: Int) async {
     guard mediaItem.presentation.showsCharacters, DetailsEnrichmentPreferences.isCharactersEnabled else { return }
     var found: [TitleCharacter] = []
+    var trailers: [TrailerRef] = []
     if let client = metadataService.characters {
       let query = CharactersQuery(kinopub: mediaItemId,
                                   imdb: identity?.imdb ?? meta.linkedIMDb,
                                   mal: meta.malID ?? identity?.mal,
                                   isSeries: mediaItem.isSeries)
-      found = await client.characters(query) ?? []
+      let answer = await client.answer(query)
+      found = answer?.characters ?? []
+      trailers = answer?.trailers ?? []
     }
     guard generation == metadataLoadGeneration else { return }
+    // MAL's PV and TheTVDB's trailers join «Трейлеры и видео» (Sasha, 2026-11-30). MAL names no
+    // language: its PV is in the title's original one.
+    let known = Set(meta.trailers.map(\.key))
+    let extra = trailers.filter { !known.contains($0.key) }.map {
+      TrailerRef(site: $0.site, key: $0.key, type: $0.type, official: $0.official,
+                 language: $0.language ?? meta.originalLanguage, name: $0.name)
+    }
+    if !extra.isEmpty {
+      sourceTrailers = extra
+      await checkTitlePageVideos(meta, generation: generation)
+    }
     let list = found.isEmpty ? TitleCharacter.fromVoiceCast(meta.cast) : TitleCharacter.matched(found, cast: meta.cast)
     if list != characters { characters = list }
   }
@@ -1274,7 +1292,7 @@ class MediaItemModel: ObservableObject {
   }
 
   private func checkTitlePageVideos(_ meta: TitleMetadata, generation: Int) async {
-    let ordered = TrailerRef.forTitlePage(meta.trailers,
+    let ordered = TrailerRef.forTitlePage(meta.trailers + sourceTrailers,
                                           appLanguage: Bundle.main.preferredLocalizations.first ?? "ru",
                                           originalLanguage: meta.originalLanguage)
     let available = ordered.isEmpty ? [] : await YouTubeThumbnailProbe.available(ordered)
