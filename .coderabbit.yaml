@@ -1,5 +1,5 @@
 # CodeRabbit AI review — https://docs.coderabbit.ai/reference/configuration
-# Reviews only apply to pull requests. Most work goes straight to main (AGENTS.md › Working
+# Reviews only apply to pull requests (install check). Most work goes straight to main (AGENTS.md › Working
 # agreement), so this covers the larger / riskier slices that get a PR.
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 
