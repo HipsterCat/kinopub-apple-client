@@ -133,9 +133,23 @@ public final class APIHostPool: Sendable {
   /// The hosts in the order one request tries them: the current one, then the rest in
   /// list order.
   public var attemptOrder: [Host] {
-    let index = state.withLock { $0.index }
-    return Array(hosts[index...]) + Array(hosts[..<index])
+    let (index, outcomes) = state.withLock { ($0.index, $0.outcomes) }
+    let order = Array(hosts[index...]) + Array(hosts[..<index])
+    // A host that just failed goes to the back for a while: every request used to wait
+    // out the same dead mirror before reaching one that answers (Sasha, 2026-11-30).
+    let now = Date()
+    func recentlyFailed(_ host: Host) -> Bool {
+      guard let outcome = outcomes[host.id], case .failed = outcome.kind else { return false }
+      return now.timeIntervalSince(outcome.date) < Self.failureCooldown
+    }
+    return order.filter { !recentlyFailed($0) } + order.filter(recentlyFailed)
   }
+
+  /// How long a failed host waits behind the others.
+  static let failureCooldown: TimeInterval = 5 * 60
+
+  /// A try that has another host behind it gives up sooner than URLSession's 60 s.
+  static let fallbackAttemptTimeout: TimeInterval = 10
 
   func attemptOrder(for endpoint: Endpoint) -> [Host] {
     let order = attemptOrder

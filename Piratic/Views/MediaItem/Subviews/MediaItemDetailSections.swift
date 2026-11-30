@@ -1395,6 +1395,25 @@ func localizedEpisodeCount(_ count: Int) -> String {
 /// "no photo" cards are treated as missing — same rule as `PersonArtwork` / tvOS
 /// monograms — so the rail does not leave a grey K-tile when the person page would
 /// correctly show initials.
+/// Decoded portraits by URL, for as long as memory allows: the cast rail, the person page and
+/// its Info draw the same face without asking or decoding it twice.
+final class PortraitCache: @unchecked Sendable {
+#if canImport(UIKit)
+  typealias PlatformImage = UIImage
+#else
+  typealias PlatformImage = NSImage
+#endif
+  static let shared = PortraitCache()
+  private let cache: NSCache<NSURL, PlatformImage> = {
+    let cache = NSCache<NSURL, PlatformImage>()
+    cache.countLimit = 400
+    return cache
+  }()
+
+  func image(for url: URL) -> PlatformImage? { cache.object(forKey: url as NSURL) }
+  func store(_ image: PlatformImage, for url: URL) { cache.setObject(image, forKey: url as NSURL) }
+}
+
 struct CastAvatarView: View {
   enum Style {
     case circle
@@ -1432,8 +1451,8 @@ struct CastAvatarView: View {
     ZStack {
       shape.fill(Color.Piratic.placeholder)
 
-      if let image {
-        image
+      if let shown = image ?? cachedImage {
+        shown
           .resizable()
           .scaledToFill()
           .transition(.opacity)
@@ -1444,7 +1463,20 @@ struct CastAvatarView: View {
     .frame(width: width, height: height)
     .clipShape(shape)
     .piraticGlassRim(in: shape)
-    .animation(.easeOut(duration: 0.2), value: image == nil)
+    .animation(.easeOut(duration: 0.2), value: image == nil && cachedImage == nil)
+  }
+
+  /// A face decoded before — by this rail before it scrolled away, or by the rail the person
+  /// page was opened from — drawn from the first frame. Without it a recycled portrait came
+  /// back as initials and faded its photo in again, and the person page showed «ЛК» under
+  /// the zoom from a circle that had the photo (Sasha, 2026-11-30).
+  private var cachedImage: Image? {
+    guard let photoURL, let platform = PortraitCache.shared.image(for: photoURL) else { return nil }
+#if canImport(UIKit)
+    return Image(uiImage: platform)
+#else
+    return Image(nsImage: platform)
+#endif
   }
 
   private var debugMenuEntries: [MediaCardContextEntry] {
@@ -1482,6 +1514,10 @@ struct CastAvatarView: View {
 
     guard let photoURL else { return }
     if loadedURL == photoURL, image != nil { return }
+    if PortraitCache.shared.image(for: photoURL) != nil {
+      loadedURL = photoURL
+      return
+    }
 
     do {
       let (data, response) = try await URLSession.shared.data(from: photoURL)
@@ -1492,9 +1528,11 @@ struct CastAvatarView: View {
       }
 #if canImport(UIKit)
       guard let uiImage = UIImage(data: data), !PersonArtwork.isPlaceholder(uiImage) else { return }
+      PortraitCache.shared.store(uiImage, for: photoURL)
       image = Image(uiImage: uiImage)
 #elseif canImport(AppKit)
       guard let nsImage = NSImage(data: data), !PersonArtwork.isPlaceholder(nsImage) else { return }
+      PortraitCache.shared.store(nsImage, for: photoURL)
       image = Image(nsImage: nsImage)
 #endif
       loadedURL = photoURL

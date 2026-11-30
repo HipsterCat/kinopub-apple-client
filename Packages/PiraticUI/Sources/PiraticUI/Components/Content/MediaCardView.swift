@@ -53,6 +53,9 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// …and who they were in it («как Jenny Miller», «Продюсер»), its own line when the card
   /// has no score to show there.
   public var creditRole: String? = nil
+  /// Every part they had in it, one line each, for the list row («как Dexter Morgan (20 эп.)»,
+  /// «Продюсер (20 эп.)»). Not stored.
+  public var creditLines: [String] = []
 
   /// Convenience for call sites / Codable that still speak in loose doubles.
   public var imdbRating: Double? { scores.imdb }

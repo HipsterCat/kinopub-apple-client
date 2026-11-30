@@ -26,7 +26,7 @@ public struct CatalogMediaRow: View {
 
   public var body: some View {
     let _ = coverLanguage
-    HStack(alignment: .center, spacing: Metrics.spacing) {
+    HStack(alignment: hasDetailLines ? .top : .center, spacing: Metrics.spacing) {
       poster
         .frame(width: Metrics.posterWidth, height: Metrics.posterHeight)
         .clipShape(RoundedRectangle(cornerRadius: Metrics.posterCorner, style: .continuous))
@@ -44,6 +44,36 @@ public struct CatalogMediaRow: View {
             .foregroundStyle(Color.Piratic.subtitle)
             .lineLimit(1)
         }
+
+        // The same scores the poster caption carries: the list is the dense view, not a
+        // poorer one (Sasha, 2026-11-30).
+        if scores.hasDisplayableScore {
+          MediaScoresView(
+            scores,
+            showsVotes: settings.showVoteCount,
+            collapsesVotesToFit: true,
+            sortByVotes: settings.sortRatingsByVotes,
+            fadedIcons: settings.fadedRatingIcons
+          )
+          .font(TypeScale.cardMeta)
+          .foregroundStyle(Color.Piratic.subtitle)
+        }
+
+        // A filmography row: every part they had, one per line.
+        ForEach(creditLines, id: \.self) { line in
+          Text(verbatim: "• " + line)
+            .font(TypeScale.cardMeta)
+            .foregroundStyle(Color.Piratic.subtitle)
+            .lineLimit(2)
+            .multilineTextAlignment(.leading)
+        }
+
+        if let notice = card.unavailableNotice {
+          Label(notice, systemImage: "lock.fill")
+            .font(TypeScale.cardMeta)
+            .foregroundStyle(Color.Piratic.subtitle)
+            .lineLimit(1)
+        }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -51,26 +81,51 @@ public struct CatalogMediaRow: View {
     .contentShape(Rectangle())
   }
 
-  /// Same ladder as the poster grid (`coverURL` → kino.pub): list used to read raw
-  /// `posterURL` only, so Russian covers vanished on poster→list and never recovered.
-  @ViewBuilder
-  private var poster: some View {
-    let ladder = card.artworkLadder
-    if let first = ladder.first {
-      CachedRemoteImage(
-        url: first,
-        contentMode: .fill,
-        placeholder: { Color.clear },
-        failure: {
-          if ladder.count > 1 {
-            CachedRemoteImage(url: ladder[1], contentMode: .fill)
-          } else {
-            Color.clear
-          }
-        }
-      )
+  private var settings: MediaCardDisplaySettings.Snapshot { MediaCardDisplaySettings.shared.snapshot }
+
+  /// Same pick as the grid caption: the chosen source when the aggregate is on, every
+  /// score under its own logo when it is off.
+  private var scores: MediaScores {
+    let base: MediaScores
+    if RatingFeature.combinedEnabled {
+      let source = MediaCardRatingSource(rawValue: settings.ratingSourceRaw)
+        ?? MediaCardDisplayPreferences.defaultRatingSource
+      base = card.displayScores(source: source)
     } else {
-      Color.clear
+      base = card.scores
+    }
+    return base.filteringPosterSources(imdb: settings.showIMDbRating,
+                                       kinopoisk: settings.showKinopoiskRating)
+  }
+
+  private var creditLines: [String] {
+    if !card.creditLines.isEmpty { return card.creditLines }
+    if let role = card.creditRole, !role.isEmpty { return [role] }
+    return []
+  }
+
+  private var hasDetailLines: Bool {
+    !creditLines.isEmpty || card.unavailableNotice != nil
+  }
+
+  /// Same ladder as the poster grid (`coverURL` → kino.pub), every step of it, decoded at
+  /// the row's size: two `CachedRemoteImage`s without a size left rows blank when both
+  /// first picks failed, while the grid's loader went on down the ladder.
+  private var poster: some View {
+    ZStack {
+      Rectangle().fill(.fill.tertiary)
+      Image(systemName: card.isSeries ? "tv" : "film")
+        .font(.system(size: 18, weight: .regular))
+        .foregroundStyle(.tertiary)
+        .accessibilityHidden(true)
+      let ladder = card.artworkLadder
+      if !ladder.isEmpty {
+        FallbackRemoteImage(
+          urls: ladder,
+          size: CGSize(width: Metrics.posterWidth, height: Metrics.posterHeight),
+          keepsImageWhileReloading: true
+        )
+      }
     }
   }
 

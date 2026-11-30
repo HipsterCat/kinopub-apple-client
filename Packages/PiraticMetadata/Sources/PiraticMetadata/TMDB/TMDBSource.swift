@@ -203,7 +203,17 @@ public final class TMDBSource: MetadataSource, Sendable {
     // caches without the list do not stick for a month.
     let key = "tmdb/details/egroups-videos-tr-\(videoLanguages.joined(separator: "-"))/\(type.rawValue)/\(id)"
     let path = "/3/\(type.rawValue)/\(id)"
-    let entry = await cache.deduped(key: key, ttl: Self.detailsTTL) { [self] in
+    // A title still airing or just out gains cast photos, episodes and art by the day: a
+    // month-old copy showed initials for actors TMDB has faces for (Sasha, 2026-11-30, Luke
+    // J. Morgan). Those are asked again after a day; settled titles keep the month.
+    var ttl = Self.detailsTTL
+    let peek = await cache.entry(for: key, ttl: Self.detailsTTL)
+    if let peek, !peek.isNegative,
+       let cached = try? client.decode(TMDBTitleDetails.self, from: peek.payload),
+       Self.isFresh(cached) {
+      ttl = Self.freshDetailsTTL
+    }
+    let fetched = await cache.deduped(key: key, ttl: ttl) { [self] in
       do {
         let append: String
         switch type {
@@ -228,6 +238,8 @@ public final class TMDBSource: MetadataSource, Sendable {
         return nil
       }
     }
+    // Offline or failing: the copy we had still beats nothing.
+    let entry = fetched ?? peek
     let debugURL = (try? makeURL(path: path, query: [])).map(\.absoluteString) ?? path
     guard let entry else {
       return (nil, SourceDebugEntry(source: .tmdb, endpoint: "details", url: debugURL, proxied: isConfigured,
@@ -602,6 +614,7 @@ public final class TMDBSource: MetadataSource, Sendable {
     var rows: [PersonCredit] = []
     var roles: [String: Set<PersonCreditRole>] = [:]
     var episodes: [String: Int] = [:]
+    var parts: [String: [PersonCreditPart]] = [:]
     func append(_ credit: TMDBPersonCredit, asCast: Bool) {
       guard let tmdbId = credit.id, tmdbId > 0 else { return }
       let mediaType = credit.mediaType ?? (credit.firstAirDate != nil ? "tv" : "movie")
@@ -611,6 +624,16 @@ public final class TMDBSource: MetadataSource, Sendable {
       if let role { roles[key, default: []].insert(role) }
       if asCast, let count = credit.episodeCount, count > 0 {
         episodes[key] = max(episodes[key] ?? 0, count)
+      }
+      let character = asCast ? credit.character?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+      let part = PersonCreditPart(
+        character: character?.isEmpty == false ? character : nil,
+        job: asCast ? nil : credit.job,
+        department: asCast ? nil : credit.department,
+        episodeCount: (credit.episodeCount ?? 0) > 0 ? credit.episodeCount : nil
+      )
+      if part.character != nil || part.job != nil, !(parts[key] ?? []).contains(part) {
+        parts[key, default: []].append(part)
       }
       guard seen.insert(key).inserted else { return }
       guard let title = LocalePreferredText.preferTitle(
@@ -639,6 +662,7 @@ public final class TMDBSource: MetadataSource, Sendable {
     for index in rows.indices {
       rows[index].roles = roles[rows[index].id] ?? []
       rows[index].episodeCount = episodes[rows[index].id]
+      rows[index].parts = parts[rows[index].id] ?? []
     }
     rows.sort { lhs, rhs in
       switch (lhs.releaseDate, rhs.releaseDate) {
@@ -876,6 +900,16 @@ public final class TMDBSource: MetadataSource, Sendable {
     f.dateFormat = "yyyy-MM-dd"
     return f
   }()
+
+  /// A day for titles whose newest date is within half a year or still ahead.
+  private static let freshDetailsTTL: TimeInterval = 60 * 60 * 24
+
+  static func isFresh(_ details: TMDBTitleDetails, now: Date = Date()) -> Bool {
+    let newest = [details.lastAirDate, details.releaseDate, details.firstAirDate]
+      .compactMap(parseDate).max()
+    guard let newest else { return true }
+    return now.timeIntervalSince(newest) < 60 * 60 * 24 * 183
+  }
 
   static func parseDate(_ raw: String?) -> Date? {
     guard let raw, !raw.isEmpty else { return nil }

@@ -239,10 +239,38 @@ enum PersonFilmography {
        !character.isEmpty {
       card.creditRole = String(format: "Person_AsCharacter".localized, character)
     } else if let job = credit.job {
-      let role = PersonCreditRole.crew(job: job, department: credit.department)
-      card.creditRole = role.map { PersonRoleLine.title($0, gender: nil) } ?? job
+      card.creditRole = partTitle(job: job, department: credit.department)
     }
+    card.creditLines = creditLines(credit)
     return card
+  }
+
+  /// One line per part, cast first, the same wording twice only once.
+  static func creditLines(_ credit: PersonCredit) -> [String] {
+    var lines: [String] = []
+    for part in credit.parts {
+      let title: String
+      if let character = part.character {
+        title = String(format: "Person_AsCharacter".localized, character)
+      } else if let job = part.job {
+        title = partTitle(job: job, department: part.department)
+      } else {
+        continue
+      }
+      let line = part.episodeCount.map {
+        String(format: "Person_PartEpisodes".localized, title, $0)
+      } ?? title
+      if !lines.contains(line) { lines.append(line) }
+    }
+    if lines.isEmpty, let role = credit.character.flatMap({ $0.isEmpty ? nil : $0 }) {
+      lines.append(String(format: "Person_AsCharacter".localized, role))
+    }
+    return lines
+  }
+
+  private static func partTitle(job: String, department: String?) -> String {
+    let role = PersonCreditRole.crew(job: job, department: department)
+    return role.map { PersonRoleLine.title($0, gender: nil) } ?? job
   }
 
   /// Release date still ahead, or calendar year after this year when TMDB has no day.
@@ -271,8 +299,12 @@ enum PersonFilmography {
       return annotated(card, credit)
     }
     return (kinopub + externalCards).sorted { a, b in
-      let ya = a.year ?? 0
-      let yb = b.year ?? 0
+      // No date yet (a series TMDB has not dated in the credit, an announced film): newest,
+      // so at the top of a newest-first list as on TMDB — at the bottom nobody found the
+      // title they came from (Sasha, 2026-11-30).
+      let undated = descending ? Int.max : Int.min
+      let ya = (a.year ?? 0) > 0 ? a.year! : undated
+      let yb = (b.year ?? 0) > 0 ? b.year! : undated
       if ya != yb {
         return descending ? ya > yb : ya < yb
       }

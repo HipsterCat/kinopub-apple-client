@@ -24,6 +24,9 @@ public struct PersonCredit: Sendable, Hashable, Identifiable {
   /// Every part they had in the title — the row keeps one (cast first), this keeps all, for
   /// the department filter.
   public var roles: Set<PersonCreditRole> = []
+  /// Each credit TMDB lists for this title, cast first: «Executive Producer (20 eps.)»,
+  /// «as Dexter Morgan (20 eps.)». The list row shows every one.
+  public var parts: [PersonCreditPart] = []
 
   public var year: Int? {
     guard let releaseDate else { return nil }
@@ -56,6 +59,22 @@ public struct PersonCredit: Sendable, Hashable, Identifiable {
     self.voteAverage = voteAverage
     self.voteCount = voteCount
     self.popularity = popularity
+  }
+}
+
+/// One credit inside a title: a character they played, or a job they did.
+public struct PersonCreditPart: Sendable, Hashable {
+  public let character: String?
+  public let job: String?
+  public let department: String?
+  public let episodeCount: Int?
+
+  public init(character: String? = nil, job: String? = nil, department: String? = nil,
+              episodeCount: Int? = nil) {
+    self.character = character
+    self.job = job
+    self.department = department
+    self.episodeCount = episodeCount
   }
 }
 

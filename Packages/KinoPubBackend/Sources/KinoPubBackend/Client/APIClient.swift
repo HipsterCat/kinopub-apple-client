@@ -99,7 +99,10 @@ public final class APIClient: Sendable {
     for (attempt, host) in order.enumerated() {
       let isLast = attempt == order.count - 1
       do {
-        let (data, response) = try await sendOnce(requestData, host: host.url)
+        let (data, response) = try await sendOnce(
+          requestData, host: host.url,
+          timeout: !isLast && requestData.isRepeatable ? APIHostPool.fallbackAttemptTimeout : nil
+        )
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if APIHostPool.isGatewayFailure(status) {
           // Not "answered": a host whose front cannot reach its backend never becomes
@@ -126,10 +129,12 @@ public final class APIClient: Sendable {
     throw APIClientError.urlError
   }
 
-  private func sendOnce(_ requestData: Endpoint, host: URL?) async throws -> (Data, URLResponse) {
-    guard let request = requestBuilder.build(with: requestData, host: host) else {
+  private func sendOnce(_ requestData: Endpoint, host: URL?,
+                        timeout: TimeInterval? = nil) async throws -> (Data, URLResponse) {
+    guard var request = requestBuilder.build(with: requestData, host: host) else {
       throw APIClientError.invalidUrlParams
     }
+    if let timeout { request.timeoutInterval = min(request.timeoutInterval, timeout) }
 
     let preparedRequest = plugins.reduce(request) { $1.prepare($0) }
     plugins.forEach { $0.willSend(preparedRequest) }

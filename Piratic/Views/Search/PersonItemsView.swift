@@ -52,6 +52,10 @@ struct PersonItemsView: View {
   /// Both the listing's first page and the TMDB credits (with the worker's answer) are in:
   /// the grid is drawn from then on, so cards do not drop in between the ones on screen.
   @State private var creditsResolved = false
+  /// What the page still waits for, named under the spinner: TMDB, the worker's
+  /// catalogue, kino.pub (Sasha, 2026-11-30: «непонятно чего ждёт»).
+  @State private var waitingTMDB = false
+  @State private var waitingCatalogue = false
   /// The merged timeline, built when its inputs change rather than on every read.
   @State private var allCards: [MediaCard] = []
   /// Each card's parts, for the department filter.
@@ -208,9 +212,18 @@ struct PersonItemsView: View {
           .padding(.top, 24)
         } else if !creditsResolved {
           // Under the header while TMDB and the worker answer; the grid comes in whole.
-          ProgressView()
-            .frame(maxWidth: .infinity)
-            .padding(.top, 40)
+          VStack(spacing: 10) {
+            ProgressView()
+            if let waitingLabel {
+              Text(waitingLabel)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .contentTransition(.opacity)
+            }
+          }
+          .frame(maxWidth: .infinity)
+          .padding(.top, 40)
         } else if showsEmptyMessage {
           UnavailableView(title: "No Results", systemImage: "magnifyingglass")
             .frame(maxWidth: .infinity)
@@ -415,7 +428,7 @@ struct PersonItemsView: View {
   /// Role, then place and birthday when metadata has them. The biography is its own
   /// line under this, so this stays one short line.
   private var personDetail: String {
-    ([roleTitle] + lifeLines).joined(separator: "  ")
+    ([roleTitle] + lifeLines).filter { !$0.isEmpty }.joined(separator: "  ")
   }
 
   private var tvStatus: TVPageStatus {
@@ -460,9 +473,11 @@ struct PersonItemsView: View {
             .font(Self.nameFont)
             .foregroundStyle(Color.Piratic.text)
             .fixedSize(horizontal: false, vertical: true)
-          Text(roleTitle)
-            .font(Self.roleFont)
-            .foregroundStyle(Color.Piratic.text)
+          if !roleTitle.isEmpty {
+            Text(roleTitle)
+              .font(Self.roleFont)
+              .foregroundStyle(Color.Piratic.text)
+          }
 
           ForEach(lifeLines, id: \.self) { line in
             Text(verbatim: line)
@@ -661,6 +676,9 @@ struct PersonItemsView: View {
     let roles = PersonRoleLine.roles(counts: personMetadata.roleCounts,
                                      knownFor: personMetadata.knownForDepartment)
     guard !roles.isEmpty else {
+      // Nothing until TMDB answers: «Актёр» first and «Актриса, Продюсер» a moment later
+      // read as a mistake corrected (Sasha, 2026-11-30).
+      if !personLoaded, resolvedPerson.tmdbPersonId != nil { return "" }
       if resolvedPerson.role == .actor, personMetadata.gender == .female {
         return "Person_Actress".localized
       }
@@ -695,13 +713,25 @@ struct PersonItemsView: View {
 
   private func fetchPersonMetadata() async -> FetchedPerson? {
     guard let tmdbId = resolvedPerson.tmdbPersonId else { return nil }
+    waitingTMDB = true
     let meta = await metadataService.person(id: tmdbId)
+    waitingTMDB = false
     // One round for every credit: kino.pub ids where the worker holds them.
     var found: [String: CatalogTitle]?
     if let lookup = metadataService.catalogTitles {
+      waitingCatalogue = true
       found = await lookup.byTMDB(PersonFilmography.tmdbKeys(meta.credits))
+      waitingCatalogue = false
     }
     return FetchedPerson(metadata: meta, catalog: found)
+  }
+
+  private var waitingLabel: String? {
+    var steps: [String] = []
+    if waitingTMDB { steps.append("Person_Waiting_TMDB".localized) }
+    if waitingCatalogue { steps.append("Person_Waiting_Catalogue".localized) }
+    if catalog.isLoading { steps.append("Person_Waiting_Kinopub".localized) }
+    return steps.isEmpty ? nil : steps.joined(separator: "\n")
   }
 
   /// TMDB bio + also_known_as (retry Kinopub queries) + combined_credits (external cards).
