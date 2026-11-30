@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { d1 } from "./d1.testing.js";
 import { catalogRow, compactEpisodes, compactTitle, handleSoap4me, imdbId, pageURL, resetSoapSchemaForTests,
-         runSoapCatalog, soap4meOffer, handleSoap4mePlay, runSoapMovies, moviePageURL } from "./soap4me.js";
+         runSoapCatalog, soap4meOffer, handleSoap4mePlay, runSoapMovies, moviePageURL, matchSoapMovies } from "./soap4me.js";
 import { md5 } from "./soap4meauth.js";
 import { handleWatch } from "./watch.js";
 
@@ -225,4 +225,34 @@ test("catalogue run: a series whose `updated` moved drops its cached episode lis
   const report = await runSoapCatalog(e, Date.now(), async () => [{ ...HOUSE, updated: "1782190000" }, DEXTER]);
   assert.equal(report.updated, 1);
   assert.deepEqual(deleted, ["soap4me:episodes:1"]);
+});
+
+test("films: matched by the description's ids, else TMDB by original title and year", async () => {
+  const e = env();
+  e.SOAP4ME_LOGIN = "u"; e.SOAP4ME_PASSWORD = "p";
+  await runSoapMovies(e, Date.now(), async () => [
+    { id: "1", title: "Inception", title_original: "Inception", year: "2010", soap_votes: "9" },
+    { id: "2", title: "Amélie", title_original: "Le Fabuleux Destin d'Amélie Poulain", year: "2001", soap_votes: "5" },
+  ]);
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.endsWith("/auth/check/")) return new Response(JSON.stringify({ token: "anon" }), { headers: { "Set-Cookie": "PHPSESSID=s1" } });
+    if (u.endsWith("/auth/")) return Response.json({ ok: 1, token: "tok" });
+    if (u.endsWith("/movies/description/1/")) return Response.json({ id: "1", imdb_id: "tt1375666", kinopoisk_id: "447301" });
+    if (u.endsWith("/movies/description/2/")) return Response.json({ id: "2", description: "…" });
+    if (u.includes("/search/movie?")) {
+      return Response.json({ results: [{ id: 194, original_title: "Le Fabuleux Destin d'Amélie Poulain", title: "Amélie", release_date: "2001-04-25" }] });
+    }
+    if (u.endsWith("/movie/194/external_ids")) return Response.json({ imdb_id: "tt0211915" });
+    return new Response("no", { status: 404 });
+  };
+  e.TMDB_READ_TOKEN = "t";
+  const report = await matchSoapMovies(e);
+  assert.deepEqual([report.soap, report.tmdb, report.none], [1, 1, 0]);
+  assert.equal((await soap4meOffer(e.CATALOG, { imdb: "tt0211915", film: true })).movieId, 2);
+  assert.equal((await soap4meOffer(e.CATALOG, { kp: "447301", film: true })).movieId, 1);
+  assert.deepEqual(await matchSoapMovies(e), { pending: 0 });
+  // The daily list (no ids) keeps the matched ones.
+  await runSoapMovies(e, Date.now(), async () => [{ id: "1", title: "Inception", year: "2010" }]);
+  assert.equal((await soap4meOffer(e.CATALOG, { kp: "447301", film: true })).movieId, 1);
 });

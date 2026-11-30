@@ -104,7 +104,12 @@ export const SOAP4ME_SCHEMA = [
 let schemaReady = null;
 export async function ensureSoapSchema(db) {
   if (!schemaReady) {
-    schemaReady = db.batch(SOAP4ME_SCHEMA.map((sql) => db.prepare(sql))).catch((error) => {
+    schemaReady = db.batch(SOAP4ME_SCHEMA.map((sql) => db.prepare(sql))).then(async () => {
+      // Columns added after the table first shipped; each fails harmlessly once it exists.
+      for (const column of ["original_title TEXT", "tmdb_id INTEGER", "described_at TEXT", "match_method TEXT"]) {
+        await db.prepare(`ALTER TABLE soap4me_movie ADD COLUMN ${column}`).run().catch(() => null);
+      }
+    }).catch((error) => {
       schemaReady = null;
       throw error;
     });
@@ -241,7 +246,11 @@ export async function refreshCatalogIfStale(env, now = Date.now()) {
     ? await whenStale(env, MOVIES_KEY, now, () => runSoapMovies(env, now)).catch((e) => ({ error: e?.message || String(e) }))
     : { skipped: true, reason: "no account" };
   const series = await whenStale(env, LAST_KEY, now, () => runSoapCatalog(env, now), SERIES_EVERY);
-  return { ...series, movies };
+  // Films still without ids, a few each run (see matchSoapMovies).
+  const matched = env.SOAP4ME_LOGIN
+    ? await matchSoapMovies(env, now).catch((e) => ({ error: e?.message || String(e) }))
+    : null;
+  return { ...series, movies, matched };
 }
 
 async function whenStale(env, key, now, run, every = CATALOG_DAYS * DAY) {
@@ -277,15 +286,16 @@ export async function runSoapMovies(env, now = Date.now(), load = null) {
   const rows = items.map(movieRow).filter(Boolean);
   const statements = rows.map((r) => db.prepare(
     `INSERT INTO soap4me_movie (id, title, title_ru, year, imdb_id, kp_id, soap_rating, soap_votes,
-       imdb_rating, imdb_votes, kp_rating, kp_votes, link, found_at, seen_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       imdb_rating, imdb_votes, kp_rating, kp_votes, link, found_at, seen_at, original_title)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET title = excluded.title, title_ru = excluded.title_ru, year = excluded.year,
-       imdb_id = excluded.imdb_id, kp_id = excluded.kp_id, soap_rating = excluded.soap_rating,
-       soap_votes = excluded.soap_votes, imdb_rating = excluded.imdb_rating, imdb_votes = excluded.imdb_votes,
+       original_title = excluded.original_title,
+       imdb_id = COALESCE(excluded.imdb_id, imdb_id), kp_id = COALESCE(excluded.kp_id, kp_id),
+       soap_rating = excluded.soap_rating, soap_votes = excluded.soap_votes, imdb_rating = excluded.imdb_rating, imdb_votes = excluded.imdb_votes,
        kp_rating = excluded.kp_rating, kp_votes = excluded.kp_votes, link = COALESCE(excluded.link, link),
        seen_at = excluded.seen_at`,
   ).bind(r.id, r.title, r.title_ru, r.year, r.imdb_id, r.kp_id, r.soap_rating, r.soap_votes,
-    r.imdb_rating, r.imdb_votes, r.kp_rating, r.kp_votes, r.link, at, at));
+    r.imdb_rating, r.imdb_votes, r.kp_rating, r.kp_votes, r.link, at, at, r.original_title));
   for (let i = 0; i < statements.length; i += 400) {
     await db.batch(statements.slice(i, i + 400));
   }
@@ -296,13 +306,92 @@ export async function runSoapMovies(env, now = Date.now(), load = null) {
   return report;
 }
 
+const MATCH_KEY = "soap4me:movies:match";
+const MATCH_BATCH = 15;
+
+/**
+ * /movies/ carries no imdb / kinopoisk ids (2026-11-30: only their ratings), so each film is
+ * matched a few at a time, every cron: its description (/movies/description/{id}/) first, in
+ * case it has them; else TMDB's search by original title and year — one hit of that year with
+ * the same title — and its imdb id. A film tried once is not tried again (`described_at`).
+ */
+export async function matchSoapMovies(env, now = Date.now(), fetchImpl = fetch) {
+  const db = env.CATALOG;
+  await ensureSoapSchema(db);
+  const pending = await db.prepare(
+    `SELECT id, title, original_title, year FROM soap4me_movie WHERE described_at IS NULL
+     ORDER BY soap_votes DESC LIMIT ?`).bind(MATCH_BATCH).all().catch(() => null);
+  const rows = pending?.results || [];
+  if (!rows.length) return { pending: 0 };
+  const at = new Date(now).toISOString();
+  const tally = { tried: 0, soap: 0, tmdb: 0, none: 0 };
+  let descriptionKeys = null;
+  for (const row of rows) {
+    tally.tried += 1;
+    let imdb = null;
+    let kp = null;
+    let tmdb = null;
+    let link = null;
+    let method = "none";
+    try {
+      const r = await soapAuthed(env, `movies/description/${row.id}/`, { fetchImpl });
+      if (r.status === 200) {
+        const d = JSON.parse(r.text || "{}");
+        descriptionKeys ??= Object.keys(d).sort();
+        imdb = imdbId(d.imdb_id ?? d.imdb);
+        kp = int(d.kinopoisk_id ?? d.kp_id);
+        link = text(d.link) || text(d.url);
+        if (imdb || kp) method = "soap";
+      }
+    } catch { /* the TMDB match below still runs */ }
+    if (!imdb && !kp && env.TMDB_READ_TOKEN) {
+      const hit = await tmdbMovieMatch(env, row, fetchImpl).catch(() => null);
+      if (hit) { imdb = hit.imdb; tmdb = hit.tmdb; method = "tmdb"; }
+    }
+    tally[method] += 1;
+    await db.prepare(
+      `UPDATE soap4me_movie SET imdb_id = COALESCE(?, imdb_id), kp_id = COALESCE(?, kp_id),
+         tmdb_id = COALESCE(?, tmdb_id), link = COALESCE(?, link), match_method = ?, described_at = ? WHERE id = ?`,
+    ).bind(imdb, kp, tmdb, link, method, at, row.id).run();
+  }
+  const previous = await env.DOCUMENTS?.get(MATCH_KEY, { type: "json" }).catch(() => null);
+  const report = { at, ...tally, descriptionKeys: descriptionKeys || previous?.descriptionKeys || null };
+  await env.DOCUMENTS?.put(MATCH_KEY, JSON.stringify(report)).catch(() => null);
+  return report;
+}
+
+/** TMDB's film for an original title and year: the one result of that year with that title. */
+export async function tmdbMovieMatch(env, { title, original_title: original, year }, fetchImpl = fetch) {
+  const query = original || title;
+  if (!query || !year) return null;
+  const headers = { Accept: "application/json", Authorization: `Bearer ${env.TMDB_READ_TOKEN}` };
+  const search = await fetchImpl(`https://api.themoviedb.org/3/search/movie?query=${encodeURIComponent(query)}&year=${year}&include_adult=false`,
+    { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
+  if (!search.ok) return null;
+  const same = (a, b) => normalTitle(a) && normalTitle(a) === normalTitle(b);
+  const hits = ((await search.json())?.results || []).filter((m) =>
+    String(m.release_date || "").startsWith(String(year)) && (same(m.original_title, query) || same(m.title, query) || same(m.title, title)));
+  if (hits.length !== 1) return null;
+  const detail = await fetchImpl(`https://api.themoviedb.org/3/movie/${hits[0].id}/external_ids`,
+    { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
+  if (!detail.ok) return null;
+  const imdb = imdbId((await detail.json())?.imdb_id);
+  return imdb ? { imdb, tmdb: hits[0].id } : null;
+}
+
+function normalTitle(value) {
+  return String(value || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/&/g, "and").replace(/[^\p{L}\p{N}]+/gu, "");
+}
+
 /** One film of /movies/ → a row; null without an id. Exported for tests. */
 export function movieRow(item) {
   const id = int(item?.id ?? item?.mid);
   if (!id) return null;
   return {
     id,
-    title: text(item.title) || text(item.title_en) || text(item.original_title),
+    title: text(item.title) || text(item.title_en) || text(item.title_original),
+    original_title: text(item.title_original) || text(item.original_title),
     title_ru: text(item.title_ru),
     year: int(item.year),
     imdb_id: imdbId(item.imdb_id ?? item.imdb),
@@ -383,10 +472,12 @@ async function soapStatus(env) {
     `SELECT COUNT(*) AS series, COUNT(imdb_id) AS imdb, COUNT(kp_id) AS kp, COUNT(tvdb_id) AS tvdb,
             COUNT(link) AS opened, MAX(scores_at) AS scores_at FROM soap4me_title`).first().catch(() => null);
   const movieCounts = await db.prepare(
-    "SELECT COUNT(*) AS movies, COUNT(imdb_id) AS imdb, COUNT(kp_id) AS kp FROM soap4me_movie").first().catch(() => null);
+    `SELECT COUNT(*) AS movies, COUNT(imdb_id) AS imdb, COUNT(kp_id) AS kp, COUNT(described_at) AS tried,
+            SUM(match_method = 'soap') AS bySoap, SUM(match_method = 'tmdb') AS byTmdb FROM soap4me_movie`).first().catch(() => null);
+  const matchLast = await env.DOCUMENTS?.get(MATCH_KEY, { type: "json" }).catch(() => null);
   const last = await env.DOCUMENTS?.get(LAST_KEY, { type: "json" }).catch(() => null);
   const moviesLast = await env.DOCUMENTS?.get(MOVIES_KEY, { type: "json" }).catch(() => null);
-  return { counts, last, movies: { counts: movieCounts, last: moviesLast } };
+  return { counts, last, movies: { counts: movieCounts, last: moviesLast, match: matchLast } };
 }
 
 /** One catalogue item → a row; null without a sid. Exported for tests. */

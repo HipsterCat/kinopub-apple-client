@@ -267,7 +267,8 @@ CREATE INDEX IF NOT EXISTS soap4me_title_tvmaze ON soap4me_title(tvmaze_id);
 CREATE TABLE IF NOT EXISTS soap4me_movie (
   id INTEGER PRIMARY KEY, title TEXT, title_ru TEXT, year INTEGER, imdb_id TEXT, kp_id INTEGER,
   soap_rating REAL, soap_votes INTEGER, imdb_rating REAL, imdb_votes INTEGER, kp_rating REAL,
-  kp_votes INTEGER, link TEXT, found_at TEXT, seen_at TEXT
+  kp_votes INTEGER, link TEXT, found_at TEXT, seen_at TEXT,
+  original_title TEXT, tmdb_id INTEGER, described_at TEXT, match_method TEXT  -- 'soap' | 'tmdb' | 'none'
 );
 CREATE INDEX IF NOT EXISTS soap4me_movie_imdb ON soap4me_movie(imdb_id);
 CREATE INDEX IF NOT EXISTS soap4me_movie_kp ON soap4me_movie(kp_id);
