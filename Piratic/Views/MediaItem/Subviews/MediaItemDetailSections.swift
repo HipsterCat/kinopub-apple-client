@@ -781,7 +781,11 @@ struct MediaItemRatingsSection: View {
           // The tiles carry no padding of their own here, so the first mark starts where
           // the section's header does (Sasha, 2026-10-30).
           .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
-          .padding(.vertical, MediaItemLayout.railPadding)
+          // The marks sit centred in a line as tall as the number's, so they start that
+          // much lower than a card would: the top inset gives it back, and the marks land
+          // where every other section's cards start (measured 2026-11-30: 22 pt vs 15).
+          .padding(.top, MediaItemLayout.railPadding - MediaItemRatingsSection.markInset)
+          .padding(.bottom, MediaItemLayout.railPadding)
 #endif
           .animation(.easeOut(duration: 0.35),
                      value: scores.map { "\($0.id):\($0.isPlaceholder)" }.joined(separator: "|"))
@@ -834,6 +838,9 @@ struct MediaItemRatingsSection: View {
     let font = valueUIFont
     return max(ceil(font.ascender - font.descender + font.leading), iconSize)
   }()
+
+  /// How far below the top of `lineHeight` a mark starts: it is centred in that line.
+  static let markInset: CGFloat = (lineHeight - iconSize) / 2
 
   /// A link tile under the pointer: the whole tile fades a little, mark and caption alike.
   static let hoverOpacity: Double = 0.6
