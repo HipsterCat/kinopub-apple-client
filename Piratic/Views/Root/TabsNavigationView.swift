@@ -652,24 +652,6 @@ struct TabsNavigationView: View {
   }
 #endif
 
-#if !os(tvOS)
-  /// Mail's «New Folder»: a kino.pub bookmark folder, then selected in the sidebar.
-  private func createFolder(named name: String) {
-    let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !title.isEmpty else { return }
-    Task {
-      do {
-        let id = try await appContext.actionsService.createBookmarkFolder(title: title)
-        BookmarkFoldersStore.shared.invalidate()
-        sidebarFolders = await fetchFolders(force: true)
-        sidebarSyncedAt = Date()
-        navigationState.selectBrowseTab(.bookmark(id))
-      } catch {
-        errorHandler.setError(error)
-      }
-    }
-  }
-#endif
 
 #if os(macOS)
   /// The TV app's sidebar column, fixed.
@@ -1157,6 +1139,25 @@ struct TabsNavigationView: View {
     ProfileView(model: ProfileModel(userService: appContext.userService,
                                     errorHandler: errorHandler,
                                     authState: authState))
+  }
+#endif
+
+#if !os(tvOS)
+  /// Mail's «New Folder»: a kino.pub bookmark folder, then selected in the sidebar.
+  private func createFolder(named name: String) {
+    let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !title.isEmpty else { return }
+    Task {
+      do {
+        let id = try await appContext.actionsService.createBookmarkFolder(title: title)
+        BookmarkFoldersStore.shared.invalidate()
+        sidebarFolders = await fetchFolders(force: true)
+        sidebarSyncedAt = Date()
+        navigationState.selectBrowseTab(.bookmark(id))
+      } catch {
+        errorHandler.setError(error)
+      }
+    }
   }
 #endif
 
