@@ -224,8 +224,21 @@ public final class TraktSource: MetadataSource, Sendable {
       source: .trakt,
       language: comment.language,
       replyCount: max(0, comment.replies ?? 0),
-      authorRating: rating
+      authorRating: rating,
+      authorAvatar: avatar(comment.user?.images?.avatar?.full)
     )
+  }
+
+  /// A Trakt user's picture: Gravatar with Trakt's cartoon as the default. Asked with
+  /// `d=404` instead, so someone without a picture gets initials, not a stock face.
+  static func avatar(_ raw: String?) -> URL? {
+    guard let raw, var components = URLComponents(string: raw) else { return nil }
+    if components.host?.contains("gravatar.com") == true {
+      var items = (components.queryItems ?? []).filter { $0.name != "d" }
+      items.append(URLQueryItem(name: "d", value: "404"))
+      components.queryItems = items
+    }
+    return components.url
   }
 
   /// The author's own score of the title (1…10) is the review's tone, in Kinopoisk's
@@ -392,8 +405,13 @@ struct TraktCommentDTO: Decodable {
   }
 
   struct User: Decodable {
+    struct Images: Decodable {
+      struct Avatar: Decodable { let full: String? }
+      let avatar: Avatar?
+    }
     let username: String?
     let name: String?
+    let images: Images?
   }
   let id: Int?
   let comment: String

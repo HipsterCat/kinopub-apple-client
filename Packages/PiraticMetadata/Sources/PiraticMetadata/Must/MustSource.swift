@@ -109,7 +109,8 @@ public final class MustSource: MetadataSource, Sendable {
         helpfulVotes: review.likes ?? 0,
         source: .must,
         language: review.body.range(of: "[а-яёА-ЯЁ]", options: .regularExpression) != nil ? "ru" : nil,
-        authorRating: review.rate)
+        authorRating: review.rate,
+        authorAvatar: review.user?.avatar.flatMap(URL.init(string:)))
   }
 }
 
@@ -129,6 +130,8 @@ struct MustTitleDTO: Decodable {
   struct User: Decodable {
     let uri: String?
     let name: String?
+    /// Full URL of the profile picture (worker: Must's `image_uri` on its CDN).
+    let avatar: String?
   }
   struct Review: Decodable {
     let rate: Int?
