@@ -56,20 +56,6 @@ struct MediaItemRatingsAndReviewsPage: View {
     let shown: RatingsTab = both ? tab : (hasCritics ? .critics : .viewers)
     return ScrollView {
       VStack(alignment: .leading, spacing: BlockMetrics.spacing) {
-        if both {
-          Picker(selection: $tab.animation(.snappy)) {
-            ForEach(RatingsTab.allCases) { tab in
-              Text(verbatim: tab.title).tag(tab)
-            }
-          } label: {
-            EmptyView()
-          }
-          .pickerStyle(.segmented)
-          .labelsHidden()
-          .frame(maxWidth: 420)
-          .frame(maxWidth: .infinity)
-        }
-
         // One block per side; a tab shows its own, All shows both. Switch cases come and go
         // with the tab, crossfading and sliding a little, so the change reads as a filter.
         if shown != .critics {
@@ -86,7 +72,32 @@ struct MediaItemRatingsAndReviewsPage: View {
       .frame(maxWidth: .infinity, alignment: .leading)
     }
     .platformNavigationTitle(payload.item.displayTitle)
+    // The switch takes the title's place in the bar, as the episode Info popup's
+    // «Сериал | Сезон | Серия» and the «Недосмотрено» filter (Sasha, 2026-11-30). The
+    // title stays the page's name for the back button and the Mac's large title.
+#if os(iOS)
+    .toolbarTitleDisplayMode(both ? .inline : .inlineLarge)
+#endif
+    .toolbar {
+      if both {
+        ToolbarItem(placement: .principal) { tabPicker }
+      }
+    }
     .background(Color.Piratic.background.ignoresSafeArea())
+  }
+
+  /// Segmented and sized to its labels, like `InfoPopup`'s header.
+  private var tabPicker: some View {
+    Picker(selection: $tab.animation(.snappy)) {
+      ForEach(RatingsTab.allCases) { tab in
+        Text(verbatim: tab.title).tag(tab)
+      }
+    } label: {
+      EmptyView()
+    }
+    .pickerStyle(.segmented)
+    .labelsHidden()
+    .fixedSize()
   }
 
   /// The card's head without its rows: here the sources are rows of their own, named and
