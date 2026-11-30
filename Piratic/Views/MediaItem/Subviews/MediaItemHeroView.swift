@@ -1223,6 +1223,7 @@ struct MediaItemHeroView: View {
           // payload's `wide`): old and new facts lines and buttons crossfaded over each
           // other for half a second (2026-11-30).
           .animation(Self.heroStateChange, value: showsPicture)
+          .animation(Self.heroStateChange, value: showsWash)
         }
         .clipped()
       }
@@ -1256,6 +1257,7 @@ struct MediaItemHeroView: View {
         // two facts lines and two sets of buttons at once (2026-11-30).
         phoneBackdrop
           .animation(Self.heroStateChange, value: showsPicture)
+          .animation(Self.heroStateChange, value: showsWash)
       }
       // A clear edge where the hero ends, at the same place on every title: fading
       // into the page went muddy grey in the light appearance (Sasha, 2026-11-16).
@@ -1571,9 +1573,12 @@ struct MediaItemHeroView: View {
   private func noteBackdrop(loaded: Bool) {
     let key = backdropKey
     if let backdropOutcome, backdropOutcome.key == key, backdropOutcome.loaded == loaded { return }
-    withAnimation(Self.heroStateChange) {
-      backdropOutcome = (key, loaded)
-    }
+    // No `withAnimation`: its transaction reached the whole hero, and when the picture
+    // landed in the same update as the details payload, every structural change in it
+    // (the button row, the facts line's ViewThatFits, the vibrant labels) crossfaded
+    // the card's version with the title's — two button rows on screen (2026-11-30).
+    // The backdrop layers animate `showsPicture` themselves.
+    backdropOutcome = (key, loaded)
   }
 
   /// One crossfade for every change of what the hero is: wash → picture, poster →
@@ -1621,9 +1626,8 @@ struct MediaItemHeroView: View {
   private func noteWash(loaded: Bool) {
     guard let key = heroWashURL?.absoluteString else { return }
     if let outcome = phase.washOutcome, outcome.key == key, outcome.loaded == loaded { return }
-    withAnimation(Self.heroStateChange) {
-      phase.washOutcome = (key, loaded)
-    }
+    // Not animated here for the reason in `noteBackdrop`; the backdrop layers animate it.
+    phase.washOutcome = (key, loaded)
   }
 
   /// Settings › Appearance: the hero fades into the page's blurred copy of its picture.
@@ -3733,14 +3737,14 @@ struct HeroVibrantLabel: ViewModifier {
   var isOverArt: Bool
   @Environment(\.colorSchemeContrast) private var contrast
 
+  /// One modifier chain whatever the state: an `if` here gave the label a new identity
+  /// when the picture arrived, and in an animated update the old line faded out over
+  /// the new one (2026-11-30).
   func body(content: Content) -> some View {
-    if isOverArt, contrast != .increased {
-      content
-        .opacity(Self.opacity)
-        .blendMode(.plusLighter)
-    } else {
-      content
-    }
+    let vibrant = isOverArt && contrast != .increased
+    content
+      .opacity(vibrant ? Self.opacity : 1)
+      .blendMode(vibrant ? .plusLighter : .normal)
   }
 
   static let opacity: Double = 0.78
