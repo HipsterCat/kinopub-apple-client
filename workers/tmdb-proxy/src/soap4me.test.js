@@ -215,3 +215,14 @@ test("films: /movies/ into D1, offered in «Где смотреть» only for a
   assert.equal(await soap4meOffer(e.CATALOG, { kp: "447301" }), null);
   assert.equal(moviePageURL({ link: "https://soap4youand.me/movies/Inception/" }), "https://soap4.me/movies/Inception/");
 });
+
+test("catalogue run: a series whose `updated` moved drops its cached episode list", async () => {
+  const e = env();
+  const deleted = [];
+  e.DOCUMENTS.delete = async (key) => { deleted.push(key); };
+  await runSoapCatalog(e, Date.now(), async () => [HOUSE, DEXTER]);
+  e.DOCUMENTS.documents["soap4me:episodes:1"] = { fetchedAt: Date.now(), value: {} };
+  const report = await runSoapCatalog(e, Date.now(), async () => [{ ...HOUSE, updated: "1782190000" }, DEXTER]);
+  assert.equal(report.updated, 1);
+  assert.deepEqual(deleted, ["soap4me:episodes:1"]);
+});

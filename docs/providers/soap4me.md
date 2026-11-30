@@ -71,4 +71,8 @@ pages answer 404 until signed in, so the link is for subscribers.
   `start_from`, and reports the position every ~30 s, on close and at the end (seen past 90 %).
 - Subtitles: soap4.me has no separate subtitle files in its API; they are the files with
   `translate` 2 / 3 (an account setting on the site must allow them).
-- Not yet: films.
+- New episodes (Sasha, 2026-11-30, through the API, not the personal RSS of torrents): the
+  series catalogue is read every 3 h; a series whose `updated` moved has its cached episode list
+  dropped. In the app an episode kino.pub lacks but soap4.me has files for shows Play and plays
+  from soap4.me (rail card and its menu).
+- Films: GET /movies/ signed in (4K plan) → D1 `soap4me_movie` daily, «Где смотреть» for films.

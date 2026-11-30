@@ -37,6 +37,8 @@ export const SOAP_API = "https://api.soap4uand.me/v2";
 const USER_AGENT = "ATV: soap4atv 1.0";
 const TIMEOUT_MS = 10000;
 const CATALOG_DAYS = 1;
+// The series catalogue is read every 3 h: its `updated` is how a new episode is noticed.
+const SERIES_EVERY = 3 * 60 * 60 * 1000;
 const LIVE_TTL = 60 * 60 * 12;
 const MISS_TTL = 60 * 60 * 24;
 const REVIEWS = 30;
@@ -238,13 +240,13 @@ export async function refreshCatalogIfStale(env, now = Date.now()) {
   const movies = env.SOAP4ME_LOGIN
     ? await whenStale(env, MOVIES_KEY, now, () => runSoapMovies(env, now)).catch((e) => ({ error: e?.message || String(e) }))
     : { skipped: true, reason: "no account" };
-  const series = await whenStale(env, LAST_KEY, now, () => runSoapCatalog(env, now));
+  const series = await whenStale(env, LAST_KEY, now, () => runSoapCatalog(env, now), SERIES_EVERY);
   return { ...series, movies };
 }
 
-async function whenStale(env, key, now, run) {
+async function whenStale(env, key, now, run, every = CATALOG_DAYS * DAY) {
   const last = await env.DOCUMENTS?.get(key, { type: "json" }).catch(() => null);
-  if (last?.at && now - Date.parse(last.at) < CATALOG_DAYS * DAY && !last.error) return { skipped: true };
+  if (last?.at && now - Date.parse(last.at) < every && !last.error) return { skipped: true };
   if (last?.error && now - Date.parse(last.at) < DAY / 24) return { skipped: true, backoff: true };
   return run();
 }
@@ -339,6 +341,14 @@ export async function runSoapCatalog(env, now = Date.now(), load = () => soapGet
     return report;
   }
   const rows = (Array.isArray(list) ? list : []).map(catalogRow).filter(Boolean);
+  // A series whose `updated` moved got a new episode (or file): its cached episode list goes,
+  // so the next read lists it (Sasha, 2026-11-30: track new episodes through the API).
+  const before = new Map();
+  const known = await db.prepare("SELECT sid, soap_updated FROM soap4me_title").all().catch(() => null);
+  for (const r of known?.results || []) before.set(r.sid, r.soap_updated);
+  const changed = before.size
+    ? rows.filter((r) => before.has(r.sid) && r.soap_updated && before.get(r.sid) !== r.soap_updated).map((r) => r.sid)
+    : [];
   const statements = rows.map((r) => db.prepare(
     `INSERT INTO soap4me_title (sid, title, title_ru, year, imdb_id, kp_id, tvdb_id, tvmaze_id, status,
        network, country, episode_runtime, soap_rating, soap_votes, imdb_rating, imdb_votes, kp_rating,
@@ -359,8 +369,10 @@ export async function runSoapCatalog(env, now = Date.now(), load = () => soapGet
   for (let i = 0; i < statements.length; i += 400) {
     await db.batch(statements.slice(i, i + 400));
   }
+  for (const sid of changed) await env.DOCUMENTS?.delete?.(`soap4me:episodes:${sid}`)?.catch?.(() => null);
   const report = { at, series: rows.length, withImdb: rows.filter((r) => r.imdb_id).length,
-                   withKp: rows.filter((r) => r.kp_id).length };
+                   withKp: rows.filter((r) => r.kp_id).length, updated: changed.length,
+                   updatedSids: changed.slice(0, 50) };
   await env.DOCUMENTS?.put(LAST_KEY, JSON.stringify(report)).catch(() => null);
   return report;
 }
