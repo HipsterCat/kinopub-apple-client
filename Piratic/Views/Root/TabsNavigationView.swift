@@ -97,7 +97,9 @@ struct TabsNavigationView: View {
   @State private var sizeClassSwap = SizeClassSwap()
   /// The iPad sidebar's own Edit: which places are ticked and in what order, kept by the
   /// system's type. Written only while the viewer edits.
-  @AppStorage("padSidebarCustomization") private var padCustomization: TabViewCustomization
+  // «.v2»: the bar changed to Home / Watching / Library / Search (2026-11-30); a layout
+  // saved for the old Series / Movies / All Titles bar would keep that bar.
+  @AppStorage("padSidebarCustomization.v2") private var padCustomization: TabViewCustomization
 #endif
 
   var body: some View {
@@ -848,38 +850,41 @@ struct TabsNavigationView: View {
       .customizationID("place.home")
       .customizationBehavior(.disabled, for: .sidebar, .tabBar)
 
-      // What kino.pub has, under Home as on the Mac (Sasha, 2026-11-30). Top-level tabs,
-      // not a `TabSection`: Series, Movies and the Catalog stay in the top tab bar when
-      // the sidebar is closed. The sidebar's own Edit ticks every place on or off and
-      // reorders it (`TabViewCustomization`); the optional ones wait there unticked.
+      // The tab bar is the iPhone's: Home, Watching, Library, Search — what Apple's own iPad
+      // apps keep there (Music: Home, New, Radio, Library). The catalogue's places are the
+      // sidebar's, ticked on or off in its Edit, never the bar's unless the viewer drags one
+      // there (Sasha, 2026-11-30: «где моё? где смотрю?»).
+      Tab("TabWatching", systemImage: "heart.fill", value: NavigationTabs.watchlist) {
+        padPlaceContent(.subscriptions)
+      }
+      .badge(unwatchedEpisodesCount)
+      .customizationID("tab.watching")
+
+      Tab("TabLibrary", systemImage: "rectangle.stack", value: NavigationTabs.library) {
+        libraryContent
+      }
+      .customizationID("tab.library")
+
+      // What kino.pub has, under the main tabs as on the Mac. Top-level tabs, not a
+      // `TabSection`, so the viewer can still drag one into the bar; by default they are
+      // sidebar rows only, and the optional ones wait unticked in its Edit.
       ForEach(SidebarPlace.places(in: .browse)) { place in
         Tab(place.title, systemImage: place.systemImage, value: place.tab) {
           padPlaceContent(place)
         }
         .customizationID("place.\(place.rawValue)")
         .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
-        .defaultVisibility(padTabBarPlaces.contains(place) ? .automatic : .hidden, for: .tabBar)
+        .defaultVisibility(.hidden, for: .tabBar)
       }
 
+      // The rest of the viewer's places; Watching and Library are the tabs above.
       TabSection("Library") {
-        ForEach(SidebarPlace.places(in: .library)) { place in
-          if place == .subscriptions {
-            Tab(place.title, systemImage: place.systemImage, value: place.tab) {
-              padPlaceContent(place)
-            }
-            .badge(unwatchedEpisodesCount)
-            .customizationID("place.\(place.rawValue)")
-          } else {
-            Tab(place.title, systemImage: place.systemImage, value: place.tab) {
-              padPlaceContent(place)
-            }
-            .customizationID("place.\(place.rawValue)")
+        ForEach(SidebarPlace.places(in: .library).filter { $0 != .subscriptions }) { place in
+          Tab(place.title, systemImage: place.systemImage, value: place.tab) {
+            padPlaceContent(place)
           }
+          .customizationID("place.\(place.rawValue)")
         }
-        Tab("TabLibrary", systemImage: "rectangle.stack", value: NavigationTabs.library) {
-          libraryContent
-        }
-        .customizationID("place.library")
       }
       .customizationID("section.library")
       .defaultVisibility(.hidden, for: .tabBar)
@@ -924,9 +929,6 @@ struct TabsNavigationView: View {
   private var usesPadShell: Bool {
     UIDevice.current.userInterfaceIdiom == .pad && horizontalSizeClass == .regular
   }
-
-  /// The places the iPad's top tab bar shows until the viewer customizes it: the old bar.
-  private var padTabBarPlaces: Set<SidebarPlace> { [.series, .movies, .catalog] }
 
   @ViewBuilder
   private func padPlaceContent(_ place: SidebarPlace) -> some View {
