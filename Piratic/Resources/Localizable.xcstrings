@@ -24713,13 +24713,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "⚡ Inside Piratic"
+            "value" : "In Piratic"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "⚡ Внутри Пиратика"
+            "value" : "В Пиратике"
           }
         }
       }

@@ -43,7 +43,10 @@ public struct WatchOffer: Hashable, Sendable, Identifiable, Decodable {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     provider = try c.decode(WatchProvider.self, forKey: .provider)
     // A kind a newer worker adds is dropped, not a failed title.
-    kinds = ((try? c.decode([String].self, forKey: .kinds)) ?? []).compactMap(Kind.init(rawValue:))
+    let said = ((try? c.decode([String].self, forKey: .kinds)) ?? []).compactMap(Kind.init(rawValue:))
+    // TVOE is a subscription like the others (Sasha, 2026-11-30: «на твое нифига не
+    // бесплатно»); the worker has called it free since it was added.
+    kinds = provider.id == "tvoe" ? said.map { $0 == .free ? .flatrate : $0 } : said
     countries = (try? c.decode([String].self, forKey: .countries)) ?? []
     price = try? c.decodeIfPresent(String.self, forKey: .price)
     url = (try? c.decodeIfPresent(String.self, forKey: .url)).flatMap { $0 }.flatMap(URL.init(string:))

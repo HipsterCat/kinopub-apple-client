@@ -272,6 +272,24 @@ enum WhereToWatchPreferences {
 
   static var isEnabled: Bool { DetailsEnrichmentPreferences.isItemEnabled(.whereToWatch) }
 
+  /// Services our own player plays (soap4.me, through the worker): first on the block, their
+  /// card leads to signing in here, not to their site (Sasha, 2026-11-29/30).
+  static let inAppProviders: Set<String> = ["soap4me"]
+
+  /// The block's order (Sasha, 2026-11-30: «в начало такое надо … как и бесплатные»): what plays
+  /// in Piratic, then free and with ads, then the rest as the worker ranked them, searches last.
+  static func ordered(_ offers: [WatchOffer]) -> [WatchOffer] {
+    func rank(_ offer: WatchOffer) -> Int {
+      if inAppProviders.contains(offer.provider.id) { return 0 }
+      if offer.kinds.first == .free || offer.kinds.first == .ads { return 1 }
+      if offer.kinds == [.search] { return 3 }
+      return 2
+    }
+    return offers.enumerated()
+      .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
+      .map(\.element)
+  }
+
   static var country: String {
     get { UserDefaults.standard.string(forKey: countryKey) ?? defaultCountry }
     set { UserDefaults.standard.set(newValue, forKey: countryKey) }

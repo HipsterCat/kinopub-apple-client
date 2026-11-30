@@ -6528,8 +6528,7 @@ struct MediaItemWhereToWatchSection: View {
             .foregroundStyle(.secondary)
             .padding(.leading, MediaItemLayout.horizontalInset)
         } else {
-          BlockRail(height: WatchOfferCard.height(threeLines: country == WhereToWatchPreferences.allCountries
-                                                    || offers.contains { WatchOfferCard.playsInApp($0) }),
+          BlockRail(height: WatchOfferCard.height(threeLines: country == WhereToWatchPreferences.allCountries),
                     inset: MediaItemLayout.horizontalInset) {
             ForEach(offers) { offer in
               WatchOfferCard(offer: offer, country: country,
@@ -6676,7 +6675,9 @@ private struct WatchOfferCard: View {
 
   /// Services our own player plays (soap4.me, through the worker): the card leads to signing
   /// in to them here, not to their site (Sasha, 2026-11-29).
-  static func playsInApp(_ offer: WatchOffer) -> Bool { offer.provider.id == "soap4me" }
+  static func playsInApp(_ offer: WatchOffer) -> Bool {
+    WhereToWatchPreferences.inAppProviders.contains(offer.provider.id)
+  }
 
   private var inApp: Bool { Self.playsInApp(offer) }
 
@@ -6707,16 +6708,19 @@ private struct WatchOfferCard: View {
             .foregroundStyle(Color.Piratic.text)
             .lineLimit(1)
           // The trailers' and episodes' caption line (Sasha, 2026-11-30).
-          Text(verbatim: WatchOfferText.line(offer))
+          // In Piratic: the bolt first, on the same line, so the card keeps every other card's
+          // two lines (Sasha, 2026-11-30: a third line grew it; «болт символом»).
+          Group {
+            if inApp {
+              Text("\(Image(systemName: "bolt.fill")) \(Text("WatchOffer_InApp")) · \(WatchOfferText.line(offer).lowercased(with: .current))")
+            } else {
+              Text(verbatim: WatchOfferText.line(offer))
+            }
+          }
             .font(TypeScale.cardMeta)
             .foregroundStyle(.secondary)
             .lineLimit(1)
-          if inApp {
-            Text("WatchOffer_InApp")
-              .font(.caption)
-              .foregroundStyle(.secondary)
-              .lineLimit(1)
-          } else if let countries = WatchOfferText.countries(offer, country: country) {
+          if let countries = WatchOfferText.countries(offer, country: country) {
             Text(verbatim: countries)
               .font(.caption)
               .foregroundStyle(.secondary)

@@ -1270,7 +1270,7 @@ class MediaItemModel: ObservableObject {
       if watchCountryChanged { watchOffers = [] }
       return
     }
-    watchOffers = offers.excluding(WhereToWatchPreferences.hiddenProviders)
+    watchOffers = WhereToWatchPreferences.ordered(offers.excluding(WhereToWatchPreferences.hiddenProviders))
   }
 
   private func checkTitlePageVideos(_ meta: TitleMetadata, generation: Int) async {
