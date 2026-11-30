@@ -177,6 +177,17 @@ final class LocalWatchProgressStore: Sendable {
     }
   }
 
+  /// «Отметить как новое»: this device's resume point for the video goes back to the
+  /// start. A finished tombstone left in place painted the episode watched again (a play
+  /// head past 85% *is* watched, `Episode.isWatched`) and kept Play on the next one.
+  func recordUnwatched(mediaId: Int, duration: Double, season: Int?, episode: Int?) {
+    guard duration.isFinite, duration > 0,
+          record(itemID: mediaId, season: season, episode: episode) != nil else { return }
+    if write(mediaId: mediaId, position: 0, duration: duration, season: season, episode: episode) {
+      notify()
+    }
+  }
+
   /// The resume entry for an item, if any (and past the minimum threshold).
   /// A movie (`season == nil`) matches by id alone — there's a single resume point per movie, and
   /// keying it by `episode` (derived from a flaky `videos.first.number`) doesn't round-trip reliably.
