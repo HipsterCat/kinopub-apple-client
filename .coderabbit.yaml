@@ -1,0 +1,112 @@
+# CodeRabbit AI review — https://docs.coderabbit.ai/reference/configuration
+# Reviews only apply to pull requests. Most work goes straight to main (AGENTS.md › Working
+# agreement), so this covers the larger / riskier slices that get a PR.
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+
+language: ru-RU
+tone_instructions: >-
+  Коротко и по делу, без похвалы и воды. Только реальные проблемы: баги, лишние ререндеры,
+  поломки фокуса tvOS, нарушения Apple HIG и правил AGENTS.md. Не придирайся к стилю.
+early_access: false
+
+reviews:
+  profile: chill
+  request_changes_workflow: false # never block a merge
+  high_level_summary: true
+  review_status: true
+  collapse_walkthrough: true
+  sequence_diagrams: false
+  poem: false
+  changed_files_summary: false
+  estimate_code_review_effort: false
+  related_issues: false
+  related_prs: false
+  suggested_labels: false
+  suggested_reviewers: false
+  auto_review:
+    enabled: true
+    drafts: true # thread PRs are opened as drafts and merged quickly
+    base_branches:
+      - main
+
+  path_filters:
+    # Research, history, vendor docs: evidence, not code.
+    - "!docs/research/**"
+    - "!docs/archive/**"
+    - "!docs/providers/**"
+    - "!docs/pr21-shots/**"
+    - "!docs/superpowers/**"
+    # Generated / binary / machine-owned.
+    - "!**/*.pbxproj"
+    - "!**/*.xcworkspace/**"
+    - "!**/*.xcassets/**"
+    - "!**/*.xcstrings"
+    - "!**/Package.resolved"
+    - "!**/Gemfile.lock"
+    - "!**/Fixtures/**"
+    - "!**/*.profraw"
+    - "!**/*.png"
+    - "!**/*.jpg"
+    - "!**/*.mp4"
+
+  path_instructions:
+    - path: "**/*.swift"
+      instructions: |
+        Native multiplatform Apple client (tvOS 26.5+, iOS/iPadOS/macOS 26.5+), Swift 5 mode.
+        Rules live in AGENTS.md; check against them, do not invent new ones.
+        Focus on:
+        - Performance: unnecessary SwiftUI rerenders (wide @Observable reads in body, state
+          stored too high, closures/arrays rebuilt per body, identity churn in ForEach/id),
+          main-thread work, layout inefficiencies. This is the top priority.
+        - New view models are @Observable (@MainActor when touching UI). Flag a naive
+          @StateObject → @State swap (State.init(wrappedValue:) has no autoclosure: rebuilds the
+          model every init) and @Environment(X.self) where nothing injects X.
+        - tvOS media surfaces are UIKit + TVUIKit (collection views, system cells, focus engine).
+          Flag custom focus routing, .disabled to steer focus, one @FocusState case bound by several
+          views, asyncAfter focus hacks, hand-rolled focus chrome (scaleEffect/shadow/parallax),
+          hand-driven scrolling, .buttonStyle(.plain) that kills visible focus, focus dead ends.
+        - Re-implementing what Apple owns; screen-specific component variants instead of one
+          configured component; hardcoded image sizes or point values that should come from layout.
+        - Dates in UI go through Date.formattedForDisplay (no Russian «г.»); meta lines reuse the
+          shared formatters (metaLine / MediaScoresView / MediaCard.seasonsLabel).
+        - API newer than the 26.5 floor must be availability-marked.
+        - Secrets, API keys or accounts committed to the repo.
+        Do not comment on: 2-space indentation, naming taste, missing doc comments, or tests
+        for UI code unless a bug is obvious.
+    - path: "Piratic/Resources/WhatsNew/entries/**"
+      instructions: |
+        Viewer-facing release notes, one JSON per change, with ru + en bullets. Check both
+        languages are present, say the same thing, and are written for a viewer (no code names).
+    - path: "**/*.md"
+      instructions: |
+        Docs are English (vendor docs stay verbatim). Flag only factual errors or checklists of
+        planned work (plans live in Asana, never as checklists in .md files).
+    - path: ".github/**"
+      instructions: |
+        CI for Xcode on GitHub runners. Flag secret leaks and broken job wiring only.
+
+  tools:
+    markdownlint:
+      enabled: false
+    languagetool:
+      enabled: false
+    yamllint:
+      enabled: true
+    actionlint:
+      enabled: true
+    gitleaks:
+      enabled: true
+    swiftlint:
+      enabled: false # no SwiftLint config in this repo; its defaults are noise here
+
+chat:
+  auto_reply: true
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "AGENTS.md"
+      - "CURRENT.md"
+  learnings:
+    scope: local
