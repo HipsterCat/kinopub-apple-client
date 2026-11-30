@@ -163,7 +163,16 @@ struct TVChannelsView: View {
 
   @ViewBuilder
   private var statusView: some View {
-    if model.channels.isEmpty {
+    if let error = model.loadError, !model.channels.contains(where: { !$0.stream.isEmpty }) {
+      ContentUnavailableView {
+        Label("TV".localized, systemImage: "antenna.radiowaves.left.and.right")
+      } description: {
+        Text(error.userFacingMessage)
+      } actions: {
+        Button("Try Again".localized) { Task { await model.fetch() } }
+      }
+      .background(.background)
+    } else if model.channels.isEmpty {
       if let error = model.loadError {
         ContentUnavailableView {
           Label("TV".localized, systemImage: "antenna.radiowaves.left.and.right")

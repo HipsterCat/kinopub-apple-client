@@ -1157,8 +1157,11 @@ struct TabsNavigationView: View {
     Task {
       do {
         let id = try await appContext.actionsService.createBookmarkFolder(title: title)
-        BookmarkFoldersStore.shared.invalidate()
-        sidebarFolders = await fetchFolders(force: true)
+        // Asked after the folder exists, not joined to a load already in flight (which
+        // would answer without it): the list is then the shared store's too.
+        let folders = try await appContext.contentService.fetchBookmarks().items
+        BookmarkFoldersStore.shared.adopt(folders)
+        sidebarFolders = folders.recentlyUpdatedFirst()
         sidebarSyncedAt = Date()
         navigationState.selectBrowseTab(.bookmark(id))
       } catch {
@@ -1196,12 +1199,9 @@ struct TabsNavigationView: View {
 
   /// Every folder, empty ones too: a folder is a place the viewer made, as Mail's and
   /// Music's are — and one just made with «New Folder» has nothing in it yet.
-  private func fetchFolders(force: Bool = false) async -> [Bookmark] {
-    let store = BookmarkFoldersStore.shared
-    let fetched = force
-      ? await store.reload(using: appContext.contentService)
-      : await store.refreshIfStale(using: appContext.contentService)
-    return fetched.recentlyUpdatedFirst()
+  private func fetchFolders() async -> [Bookmark] {
+    await BookmarkFoldersStore.shared.refreshIfStale(using: appContext.contentService)
+      .recentlyUpdatedFirst()
   }
 
   /// The badge reads `WatchingListCache.followedEpisodeTotal`; this only makes sure the
