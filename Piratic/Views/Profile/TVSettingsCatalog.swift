@@ -730,7 +730,7 @@ final class TVSettingsCatalog {
       }
       let language = Bundle.main.preferredLocalizations.first
       let watched = SensitiveTopicsPreferences.watched
-      func row(_ topic: ContentTopic) -> TSKRow {
+      @MainActor func row(_ topic: ContentTopic) -> TSKRow {
         let key = "dtddTopic\(topic.id)"
         self.host.store.bindBool(key,
                                  get: { SensitiveTopicsPreferences.watched.contains(topic.id) },
