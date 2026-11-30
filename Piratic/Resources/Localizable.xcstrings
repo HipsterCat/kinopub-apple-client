@@ -11168,6 +11168,278 @@
         }
       }
     },
+    "MediaItem_BoxOfficeCard" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Box office"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кассовые сборы"
+          }
+        }
+      }
+    },
+    "MediaItem_BoxOfficeDomestic" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "US and Canada"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "США и Канада"
+          }
+        }
+      }
+    },
+    "MediaItem_BoxOfficeInternational" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rest of world"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другие страны"
+          }
+        }
+      }
+    },
+    "MediaItem_BoxOfficeLoss" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loss"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убыток"
+          }
+        }
+      }
+    },
+    "MediaItem_BoxOfficeMarketing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marketing"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Маркетинг"
+          }
+        }
+      }
+    },
+    "MediaItem_BoxOfficeMultiple" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gross to budget"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сборы к бюджету"
+          }
+        }
+      }
+    },
+    "MediaItem_BoxOfficeOpening" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opening weekend"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Первый уик-энд"
+          }
+        }
+      }
+    },
+    "MediaItem_BoxOfficeOpeningNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The opening weekend is the first three days in the US and Canada; its share is of the gross there."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Первый уик-энд — первые три дня проката в США и Канаде; доля — от сборов там."
+          }
+        }
+      }
+    },
+    "MediaItem_BoxOfficeOpeningNoteDated" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The opening weekend is the first three days in the US and Canada, to %@; its share is of the gross there."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Первый уик-энд — первые три дня проката в США и Канаде, до %@; доля — от сборов там."
+          }
+        }
+      }
+    },
+    "MediaItem_BoxOfficeOpeningUS" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opening weekend (US)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Первый уик-энд в США"
+          }
+        }
+      }
+    },
+    "MediaItem_BoxOfficeProfit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profit"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прибыль"
+          }
+        }
+      }
+    },
+    "MediaItem_BoxOfficeProfitNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profit is the worldwide gross minus the production budget. Cinemas keep about half of the gross, and marketing is not counted."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прибыль — мировые сборы минус бюджет производства. Кинотеатры оставляют себе около половины сборов, маркетинг не учтён."
+          }
+        }
+      }
+    },
+    "MediaItem_BoxOfficeRussia" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Russia"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Россия"
+          }
+        }
+      }
+    },
+    "MediaItem_BoxOfficeRussiaSpec" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Box office (Russia)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сборы в России"
+          }
+        }
+      }
+    },
+    "MediaItem_BoxOfficeSources" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sources: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источники: %@"
+          }
+        }
+      }
+    },
+    "MediaItem_BoxOfficeWorld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Worldwide"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В мире"
+          }
+        }
+      }
+    },
     "MediaItem_BoxOfficeWorldwide" : {
       "extractionState" : "manual",
       "localizations" : {

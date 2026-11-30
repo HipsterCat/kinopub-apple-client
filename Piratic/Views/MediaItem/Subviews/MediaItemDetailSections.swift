@@ -147,7 +147,46 @@ extension MediaScores {
 /// Box office in dollars, whole, in the viewer's number format.
 enum MediaItemBoxOffice {
   static func text(_ dollars: Int) -> String {
-    dollars.formatted(.currency(code: "USD").precision(.fractionLength(0)))
+    text(BoxOffice.Money(dollars))
+  }
+
+  static func text(_ money: BoxOffice.Money) -> String {
+    money.amount.formatted(.currency(code: money.currency).precision(.fractionLength(0)))
+  }
+
+  /// «2,9 млрд $»: the card's fallback when the whole number does not fit its row.
+  static func compact(_ money: BoxOffice.Money) -> String {
+    money.amount.formatted(.currency(code: money.currency).notation(.compactName)
+      .precision(.significantDigits(1...3)))
+  }
+
+  /// «34%».
+  static func percent(_ share: Double) -> String {
+    share.formatted(.percent.precision(.fractionLength(0)))
+  }
+
+  /// «×3,3», «×12», «×0,4».
+  static func multiple(_ value: Double) -> String {
+    "×" + value.formatted(.number.precision(.fractionLength(value >= 10 ? 0 : 1)))
+  }
+
+  /// Where the arc's dot sits: ×1 (the budget back) a fifth of the way, ×2.5 — about where a
+  /// film pays off once the cinemas' half is taken — the middle, ×5 and more the top. The
+  /// colour follows the ratings arcs' red → green.
+  static func gaugeScore(_ multiple: Double) -> Int {
+    Int(min(max(multiple / 5, 0), 1) * 100)
+  }
+
+  static func sourceName(_ id: String) -> String {
+    switch id {
+    case "imdb": "IMDb"
+    case "boxofficemojo": "Box Office Mojo"
+    case "kinopoisk": "Кинопоиск"
+    case "tmdb": "TMDB"
+    case "omdb": "OMDb"
+    case "wikidata": "Wikidata"
+    default: id
+    }
   }
 }
 
@@ -2710,7 +2749,7 @@ struct MediaItemRatingsAndReviewsSection: View {
   private var summaryBody: some View {
     let summaries = summaries
     let cards = [summaries.viewers, summaries.critics].compactMap { $0 }
-    if !cards.isEmpty || !visible.isEmpty {
+    if !cards.isEmpty || !visible.isEmpty || boxOffice != nil {
       VStack(alignment: .leading, spacing: 12) {
         // The count is every vote and every review behind the block (Sasha, 2026-11-09).
         MediaItemSectionHeader("MediaItem_RatingsAndReviews",
@@ -2720,6 +2759,11 @@ struct MediaItemRatingsAndReviewsSection: View {
         BlockRail(height: railHeight(cards), inset: MediaItemLayout.horizontalInset) {
           ForEach(cards, id: \.kind) { summary in
             summaryCard(summary)
+          }
+          // Money beside the scores: how the film did, the other half of «how good is it»
+          // (Sasha, 2026-11-30).
+          if let boxOffice {
+            BoxOfficeCard(boxOffice: boxOffice)
           }
           ForEach(visible) { review in
             ReviewCard(review: review, width: ScoreSummaryMetrics.reviewWidth) { selectedReview = review }
@@ -2743,7 +2787,12 @@ struct MediaItemRatingsAndReviewsSection: View {
   /// stretch to it, the App Store's row.
   private func railHeight(_ cards: [ScoreSummary]) -> CGFloat {
     let tallest = cards.map { ScoreSummaryMetrics.cardHeight(for: $0) }.max() ?? 0
-    return max(BlockMetrics.textCardHeight, tallest)
+    let money = boxOffice.map { SummaryStyleCard<EmptyView, EmptyView>.railHeight(markedRows: BoxOfficeCard.rows($0).count) } ?? 0
+    return max(BlockMetrics.textCardHeight, tallest, money)
+  }
+
+  private var boxOffice: BoxOffice? {
+    mediaItem.isSeries ? nil : externalMetadata.resolvedBoxOffice
   }
 
   // MARK: The combined card (Diagnostics: off)
@@ -2776,6 +2825,207 @@ struct MediaItemRatingsAndReviewsSection: View {
   }
 
   static let limit = 10
+}
+
+/// «Кассовые сборы» in the dress of the viewers' card (Sasha's mock-ups, 2026-11-30): the
+/// gross-to-budget multiple where the score's arc stands, then worldwide with its domestic
+/// and international shares and the opening weekend, the budget, and what is left of the
+/// gross after it. Six rows at most, the viewers' card's own count, so the rail keeps its
+/// height; the popup has every figure and where it came from.
+struct BoxOfficeCard: View {
+  let boxOffice: BoxOffice
+
+  struct Row: Identifiable {
+    let id: String
+    let label: String
+    /// Beside the label: the share it is of its whole, «34%».
+    let share: String?
+    let value: BoxOffice.Money
+    /// The totals in the text colour, their parts secondary.
+    let primary: Bool
+  }
+
+  /// The rows the card shows, in the mock-up's order. A part goes before a total when they
+  /// do not fit: Russia first, then the opening weekend.
+  static func rows(_ b: BoxOffice) -> [Row] {
+    func share(_ part: BoxOffice.Money?, _ whole: BoxOffice.Money?) -> String? {
+      BoxOffice.share(part, of: whole).map(MediaItemBoxOffice.percent)
+    }
+    var parts: [Row] = []
+    if let domestic = b.domestic {
+      parts.append(Row(id: "domestic", label: "MediaItem_BoxOfficeDomestic".localized,
+                       share: share(domestic, b.worldwide), value: domestic, primary: false))
+    }
+    if let international = b.international {
+      parts.append(Row(id: "international", label: "MediaItem_BoxOfficeInternational".localized,
+                       share: share(international, b.worldwide), value: international, primary: false))
+    }
+    if let opening = b.opening {
+      // Of the domestic run it opened: how much of it came in the first three days.
+      parts.append(Row(id: "opening", label: "MediaItem_BoxOfficeOpening".localized,
+                       share: share(opening, b.domestic), value: opening, primary: false))
+    }
+    if let russia = b.russia {
+      parts.append(Row(id: "russia", label: "MediaItem_BoxOfficeRussia".localized,
+                       share: share(russia, b.worldwide), value: russia, primary: false))
+    }
+    var totals: [Row] = []
+    if let budget = b.budget {
+      totals.append(Row(id: "budget", label: "MediaItem_Budget".localized, share: nil, value: budget, primary: true))
+    }
+    if let profit = b.profit, let budget = b.budget {
+      let loss = profit.amount < 0
+      totals.append(Row(id: "profit",
+                        label: (loss ? "MediaItem_BoxOfficeLoss" : "MediaItem_BoxOfficeProfit").localized,
+                        share: share(BoxOffice.Money(abs(profit.amount), profit.currency), budget),
+                        value: profit, primary: true))
+    }
+    let world = b.worldwide.map {
+      [Row(id: "worldwide", label: "MediaItem_BoxOfficeWorld".localized, share: nil, value: $0, primary: true)]
+    } ?? []
+    let room = max(ScoreSummary.rowLimit - world.count - totals.count, 0)
+    for id in ["russia", "opening"] where parts.count > room {
+      parts.removeAll { $0.id == id }
+    }
+    return world + parts.prefix(room) + totals
+  }
+
+  private var rows: [Row] { Self.rows(boxOffice) }
+
+  var body: some View {
+    Group {
+      if let multiple = boxOffice.multiple {
+        SummaryStyleCard(Text("MediaItem_BoxOfficeCard"), subtitle: "MediaItem_BoxOfficeMultiple".localized,
+                         mark: ScoreGauge(score: MediaItemBoxOffice.gaugeScore(multiple), diameter: ScoreSummaryMetrics.gauge,
+                                          label: MediaItemBoxOffice.multiple(multiple), caption: nil)) { grid }
+      } else {
+        SummaryStyleCard(Text("MediaItem_BoxOfficeCard"), subtitle: sources) { grid }
+      }
+    }
+    .expandsIntoInfoPopup(title: Text("MediaItem_BoxOfficeCard")) {
+      details
+    }
+  }
+
+  private var sources: String {
+    boxOffice.sources.map(MediaItemBoxOffice.sourceName).joined(separator: " · ")
+  }
+
+  /// The label (and its share) on the left, the amount on the right, the summary card's rows.
+  private var grid: some View {
+    Grid(alignment: .leadingFirstTextBaseline,
+         horizontalSpacing: ScoreSummaryMetrics.columnSpacing,
+         verticalSpacing: ScoreSummaryMetrics.rowSpacing) {
+      ForEach(rows) { row in
+        GridRow {
+          label(row)
+          amount(row.value)
+            .foregroundStyle(row.primary ? Color.primary : Color.secondary)
+            .gridColumnAlignment(.trailing)
+        }
+        .accessibilityElement(children: .combine)
+      }
+    }
+  }
+
+  private func label(_ row: Row) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 6) {
+      Text(verbatim: row.label)
+        .foregroundStyle(row.primary ? Color.primary : Color.secondary)
+      if let share = row.share {
+        // The share in the other colour from its label, as in the mock-ups.
+        Text(verbatim: share)
+          .monospacedDigit()
+          .foregroundStyle(row.primary ? Color.secondary : Color.primary)
+      }
+    }
+    .lineLimit(1)
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  /// The whole number when it fits, «2,9 млрд $» when it does not.
+  private func amount(_ money: BoxOffice.Money) -> some View {
+    ViewThatFits(in: .horizontal) {
+      Text(verbatim: MediaItemBoxOffice.text(money))
+      Text(verbatim: MediaItemBoxOffice.compact(money))
+    }
+    .monospacedDigit()
+    .lineLimit(1)
+  }
+
+  /// Every figure, the notes behind the shares and the profit, and the sources.
+  private var details: some View {
+    VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
+      if let multiple = boxOffice.multiple {
+        HStack(spacing: 16) {
+          ScoreGauge(score: MediaItemBoxOffice.gaugeScore(multiple), diameter: 72,
+                     label: MediaItemBoxOffice.multiple(multiple), caption: nil, animatesIn: false)
+          Text("MediaItem_BoxOfficeMultiple")
+            .foregroundStyle(.secondary)
+        }
+      }
+      Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 6) {
+        ForEach(allRows) { row in
+          GridRow {
+            label(row)
+            Text(verbatim: MediaItemBoxOffice.text(row.value))
+              .monospacedDigit()
+              .foregroundStyle(row.primary ? Color.primary : Color.secondary)
+              .gridColumnAlignment(.trailing)
+          }
+        }
+      }
+      .font(InfoPopupMetrics.bodyFont)
+      VStack(alignment: .leading, spacing: 6) {
+        if boxOffice.opening != nil {
+          Text(openingNote)
+        }
+        if boxOffice.profit != nil {
+          Text("MediaItem_BoxOfficeProfitNote")
+        }
+        if !boxOffice.sources.isEmpty {
+          Text(String(format: "MediaItem_BoxOfficeSources".localized, sources))
+        }
+      }
+      .font(.footnote)
+      .foregroundStyle(.secondary)
+      .fixedSize(horizontal: false, vertical: true)
+    }
+  }
+
+  /// The card's rows with nothing folded away, and marketing.
+  private var allRows: [Row] {
+    var rows = Self.rows(boxOffice)
+    if rows.count >= ScoreSummary.rowLimit {
+      // Put back what the card had no room for.
+      let shown = Set(rows.map(\.id))
+      let budgetIndex = rows.firstIndex { $0.id == "budget" } ?? rows.endIndex
+      var extra: [Row] = []
+      if !shown.contains("opening"), let opening = boxOffice.opening {
+        extra.append(Row(id: "opening", label: "MediaItem_BoxOfficeOpening".localized,
+                         share: BoxOffice.share(opening, of: boxOffice.domestic).map(MediaItemBoxOffice.percent),
+                         value: opening, primary: false))
+      }
+      if !shown.contains("russia"), let russia = boxOffice.russia {
+        extra.append(Row(id: "russia", label: "MediaItem_BoxOfficeRussia".localized,
+                         share: BoxOffice.share(russia, of: boxOffice.worldwide).map(MediaItemBoxOffice.percent),
+                         value: russia, primary: false))
+      }
+      rows.insert(contentsOf: extra, at: budgetIndex)
+    }
+    if let marketing = boxOffice.marketing {
+      rows.append(Row(id: "marketing", label: "MediaItem_BoxOfficeMarketing".localized, share: nil,
+                      value: marketing, primary: false))
+    }
+    return rows
+  }
+
+  private var openingNote: String {
+    let date = boxOffice.openingDate.flatMap { try? Date($0, strategy: .iso8601.year().month().day()) }
+      .map { $0.formattedForDisplay(.dateTime.day().month(.wide).year()) }
+    return date.map { String(format: "MediaItem_BoxOfficeOpeningNoteDated".localized, $0) }
+      ?? "MediaItem_BoxOfficeOpeningNote".localized
+  }
 }
 
 // MARK: - Reviews
@@ -4307,20 +4557,27 @@ struct MediaItemInfoColumns: View {
     }
     sections.append(contentsOf: volumeSections)
 
+    // The «Кассовые сборы» card beside the ratings has these figures and more; the table
+    // keeps them only where that card is not drawn.
+#if os(tvOS)
+    let moneyInCard = false
+#else
+    let moneyInCard = FeatureFlags.ratingsSummaryCards && !mediaItem.isSeries && externalMetadata.resolvedBoxOffice != nil
+#endif
     // OMDb, with the viewer's own key: US box office and its one line about awards.
-    if let boxOffice = externalMetadata.boxOfficeUSD {
+    if !moneyInCard, let boxOffice = externalMetadata.boxOfficeUSD {
       sections.append(InfoSection(id: "box-office",
                                   caption: "MediaItem_BoxOffice",
                                   values: [InfoValue(id: "box-office", title: MediaItemBoxOffice.text(boxOffice))]))
     }
     // Wikidata: worldwide box office beside OMDb's US figure, and the award counts when
     // OMDb's line is not there.
-    if let worldwide = externalMetadata.boxOfficeWorldwideUSD {
+    if !moneyInCard, let worldwide = externalMetadata.boxOfficeWorldwideUSD {
       sections.append(InfoSection(id: "box-office-world",
                                   caption: "MediaItem_BoxOfficeWorldwide",
                                   values: [InfoValue(id: "box-office-world", title: MediaItemBoxOffice.text(worldwide))]))
     }
-    if let budget = externalMetadata.budget {
+    if !moneyInCard, let budget = externalMetadata.budget {
       sections.append(InfoSection(id: "budget",
                                   caption: "MediaItem_Budget",
                                   values: [InfoValue(id: "budget", title: MediaItemBoxOffice.text(budget))]))

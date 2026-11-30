@@ -1017,14 +1017,26 @@ enum MediaItemTVSections {
            unbreakable(countries))
     }
 
-    // OMDb, with the viewer's own key.
-    if let boxOffice = input.metadata.boxOfficeUSD {
-      card("box-office", "MediaItem_BoxOffice".localized, MediaItemBoxOffice.text(boxOffice))
-    }
-    if let worldwide = input.metadata.boxOfficeWorldwideUSD {
-      card("box-office-world", "MediaItem_BoxOfficeWorldwide".localized, MediaItemBoxOffice.text(worldwide))
-    }
-    if let budget = input.metadata.budget {
+    // Money: the worker's IMDb / Box Office Mojo / Kinopoisk figures, TMDB, OMDb and
+    // Wikidata filling the gaps (`resolvedBoxOffice`). The pointer platforms draw them as the
+    // «Кассовые сборы» card; here they stay spec cards.
+    if let money = input.metadata.resolvedBoxOffice {
+      if let worldwide = money.worldwide {
+        card("box-office-world", "MediaItem_BoxOfficeWorldwide".localized, MediaItemBoxOffice.text(worldwide))
+      }
+      if let domestic = money.domestic {
+        card("box-office", "MediaItem_BoxOffice".localized, MediaItemBoxOffice.text(domestic))
+      }
+      if let opening = money.opening {
+        card("box-office-opening", "MediaItem_BoxOfficeOpeningUS".localized, MediaItemBoxOffice.text(opening))
+      }
+      if let russia = money.russia {
+        card("box-office-russia", "MediaItem_BoxOfficeRussiaSpec".localized, MediaItemBoxOffice.text(russia))
+      }
+      if let budget = money.budget {
+        card("budget", "MediaItem_Budget".localized, MediaItemBoxOffice.text(budget))
+      }
+    } else if let budget = input.metadata.budget {
       card("budget", "MediaItem_Budget".localized, MediaItemBoxOffice.text(budget))
     }
     // No awards-count card: the awards strip lists them (Sasha, 2026-11-30).

@@ -1020,6 +1020,9 @@ public struct TitleMetadata: Sendable {
   public var parentsGuide: ParentsGuide?
   /// Does the Dog Die?'s topics, through our worker.
   public var contentWarnings: ContentWarnings?
+  /// Budget and grosses through our worker (IMDb / Box Office Mojo / Kinopoisk). Read
+  /// `resolvedBoxOffice`, which fills it from TMDB, OMDb and Wikidata.
+  public var boxOffice: BoxOffice?
   /// IMDb's score and vote count as Trakt last read them. Fresher than kino.pub's own
   /// copy when it has more votes (Sasha, 2026-11-09).
   public var relayedIMDbRating: Double?
@@ -1140,6 +1143,7 @@ public struct TitleMetadata: Sendable {
     if let incoming = other.commonSense { commonSense = incoming.richer(than: commonSense) }
     if parentsGuide == nil { parentsGuide = other.parentsGuide }
     if contentWarnings == nil { contentWarnings = other.contentWarnings }
+    if boxOffice == nil { boxOffice = other.boxOffice }
     // Trakt and OMDb both relay IMDb; the copy with more votes is the fresher one.
     if let votes = other.relayedIMDbVotes, other.relayedIMDbRating != nil, votes > (relayedIMDbVotes ?? 0) {
       relayedIMDbRating = other.relayedIMDbRating

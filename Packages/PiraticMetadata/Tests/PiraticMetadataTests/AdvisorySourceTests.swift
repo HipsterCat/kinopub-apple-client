@@ -10,6 +10,37 @@ import XCTest
 
 final class AdvisorySourceTests: XCTestCase {
 
+  func testBoxOfficeFromWorkerAndFilledFromTMDB() throws {
+    let json = """
+    {"imdb": "tt0499549", "kinopoisk_id": 251733, "budget": null,
+     "worldwide": {"amount": 2923710708, "currency": "USD"}, "domestic": {"amount": 785221649, "currency": "USD"},
+     "international": {"amount": 2138489059, "currency": "USD"}, "opening": {"amount": 77025481, "currency": "USD"},
+     "openingDate": "2009-12-20", "russia": {"amount": 116000000, "currency": "USD"}, "marketing": null,
+     "sources": ["imdb", "kinopoisk"]}
+    """
+    var meta = TitleMetadata()
+    meta.boxOffice = AdvisorySource.boxOffice(try JSONDecoder().decode(BoxOfficeDTO.self, from: Data(json.utf8)))
+    meta.budget = 237_000_000
+    meta.revenue = 1
+    let money = try XCTUnwrap(meta.resolvedBoxOffice)
+    XCTAssertEqual(money.budget, BoxOffice.Money(237_000_000))
+    XCTAssertEqual(money.worldwide?.amount, 2_923_710_708)
+    XCTAssertEqual(money.sources, ["imdb", "kinopoisk", "tmdb"])
+    XCTAssertEqual(try XCTUnwrap(money.multiple), 12.34, accuracy: 0.01)
+    XCTAssertEqual(money.profit?.amount, 2_923_710_708 - 237_000_000)
+    XCTAssertEqual(try XCTUnwrap(BoxOffice.share(money.domestic, of: money.worldwide)), 0.269, accuracy: 0.001)
+    XCTAssertEqual(AdvisorySource.boxOfficePath(imdb: "tt1", kinopoisk: 2), "v1/boxoffice?imdb=tt1&kinopoisk=2")
+  }
+
+  func testBoxOfficeBudgetAloneIsNoCardAndCurrenciesDoNotMix() {
+    var meta = TitleMetadata()
+    meta.budget = 10
+    XCTAssertNil(meta.resolvedBoxOffice)
+    let rub = BoxOffice(budget: .init(300_000_000, "RUB"), worldwide: .init(5_000_000, "USD"))
+    XCTAssertNil(rub.multiple)
+    XCTAssertNil(rub.profit)
+  }
+
   func testCommonSenseFromItsSite() throws {
     let json = """
     {"imdb": "tt0816692", "url": "https://www.commonsensemedia.org/movie-reviews/interstellar",
