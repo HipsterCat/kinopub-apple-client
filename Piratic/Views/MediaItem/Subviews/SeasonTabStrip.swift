@@ -274,7 +274,7 @@ struct SeasonTabStrip<TabMenu: View>: View {
       SeasonPill(tab: tab, isSelected: isSelected, isEngaged: isEngaged, selection: selection)
     }
     .buttonStyle(.plain)
-    .contextMenu { tabMenu(tab) }
+    .contextMenu { DeferredMenuContent { tabMenu(tab) }}
     .accessibilityLabel(tab.spokenLabel)
     .accessibilityAddTraits(isSelected ? .isSelected : [])
   }

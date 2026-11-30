@@ -665,7 +665,7 @@ struct MediaItemView: View {
   /// The page's secondary actions, in the one place a platform with a toolbar puts
   /// them. Same list the tvOS hero shows in its overflow circle.
   private var overflowMenu: some View {
-    Menu {
+    Menu { DeferredMenuContent {
 #if os(macOS)
       watchedMenuItems
 #elseif os(iOS)
@@ -686,7 +686,7 @@ struct MediaItemView: View {
                             onWatchedToggle: { itemModel.toggleWatched() },
                             onClearFromContinueWatching: { itemModel.clearFromContinueWatching() },
                             onBrowseWatchlist: { Self.openWatchlist(navigationState) })
-    } label: {
+    }} label: {
       Label("More", systemImage: "ellipsis")
     }
 #if os(macOS)

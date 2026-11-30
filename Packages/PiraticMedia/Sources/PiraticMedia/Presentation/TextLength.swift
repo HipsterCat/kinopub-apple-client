@@ -23,7 +23,7 @@ public enum MediaLanguage: String, Hashable, Codable, Sendable, CaseIterable {
 
   /// The language the app is running in (in-app `selectedLanguage` when set).
   public static var current: MediaLanguage {
-    let code = UserDefaults.standard.string(forKey: "selectedLanguage")
+    let code = StoredLanguageCode.shared.code
       ?? Bundle.main.preferredLocalizations.first
     return MediaLanguage(code: code)
   }

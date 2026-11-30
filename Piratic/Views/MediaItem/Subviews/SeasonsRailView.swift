@@ -1849,11 +1849,11 @@ struct SeasonsRailView: View {
                              isActive: isActive,
                              isCollapsed: rail.collapsedSeasonIDs.contains(info.seasonID),
                              onToggle: { toggleCollapsed(info.seasonID) })
-                .contextMenu {
+                .contextMenu { DeferredMenuContent {
                   if let season = seasons.first(where: { $0.id == info.seasonID }) {
                     seasonMenu(season: season, number: info.number)
                   }
-                }
+                }}
             }
               .frame(width: seasonCardWidth)
               .opacity(isActive ? 1 : Self.inactiveSeasonOpacity)

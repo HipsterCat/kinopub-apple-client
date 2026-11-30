@@ -1359,6 +1359,10 @@ struct MediaItemHeroView: View {
         CompactHeroPicture(urls: backdropCandidates, width: size.width, height: size.height,
                            topBleed: phase.topChromeInset, stillHeight: still, fromTop: true,
                            blursBelow: !blurs,
+                           // Under a playing trailer the sharp still goes: both fading
+                           // out over the same run were a double exposure — the still's
+                           // people showing through the video (Sasha, 2026-11-30).
+                           showsSharp: !(trailer.isReady && trailer.player != nil),
                            onLoaded: { noteBackdrop(loaded: true) },
                            onFailed: { noteBackdrop(loaded: false) })
           .id(localCacheEpoch)
@@ -2963,7 +2967,7 @@ struct MediaItemHeroView: View {
     }
     .mediaActionStyle(appearance)
     .focused($focus, equals: .download)
-    .contextMenu {
+    .contextMenu { DeferredMenuContent {
       if isSeries, let (season, _) = mediaItem.primaryEpisode {
         Button {
           onDownloadSeason?(season)
@@ -2987,7 +2991,7 @@ struct MediaItemHeroView: View {
         }
 #endif
       }
-    }
+    }}
   }
 
   /// Random unwatched episode — circle before More; same player entry as Play.
@@ -3048,7 +3052,7 @@ struct MediaItemHeroView: View {
       }
       .mediaActionStyle(appearance)
 #if os(iOS)
-      .contextMenu { playMenu(for: target, appearance: appearance) }
+      .contextMenu { DeferredMenuContent { playMenu(for: target, appearance: appearance) }}
 #endif
       .focused($focus, equals: Self.focusTarget(forPlay: appearance.id))
       .accessibilityLabel(Text(appearance.accessibilityLabel))
@@ -3193,7 +3197,7 @@ struct MediaItemHeroView: View {
   /// jumps back to Play after one checkmark.
   @ViewBuilder
   private func bookmarkControl(_ appearance: MediaActionAppearance) -> some View {
-    Menu {
+    Menu { DeferredMenuContent {
       Section {
         if folders.isEmpty {
           Text("No bookmark folders yet")
@@ -3220,7 +3224,7 @@ struct MediaItemHeroView: View {
           Label("New Folder", systemImage: "plus.circle")
         }
       }
-    } label: {
+    }} label: {
       MediaActionLabel(appearance)
     }
 #if os(macOS)
@@ -3268,7 +3272,7 @@ struct MediaItemHeroView: View {
     .mediaActionStyle(appearance)
     .focused($focus, equals: .watched)
     .accessibilityLabel(Text(appearance.accessibilityLabel))
-    .contextMenu {
+    .contextMenu { DeferredMenuContent {
       if let (season, episode) = mediaItem.primaryEpisode {
         Button {
           guard MediaItemHeroActionAvailability.isInteractable(isLoading: appearance.isLoading) else { return }
@@ -3307,7 +3311,7 @@ struct MediaItemHeroView: View {
           }
         }
       }
-    }
+    }}
   }
 
 #if !os(tvOS)
@@ -3358,7 +3362,7 @@ struct MediaItemHeroView: View {
 
   @ViewBuilder
   private func moreControl(_ appearance: MediaActionAppearance) -> some View {
-    Menu {
+    Menu { DeferredMenuContent {
       MediaItemOverflowMenu(isSeries: isSeries,
                             isWatched: isWatched,
                             isBookmarked: isBookmarked,
@@ -3378,7 +3382,7 @@ struct MediaItemHeroView: View {
         Divider()
         TitleImageAdminMenuItems(actions: imageAdmin)
       }
-    } label: {
+    }} label: {
       MediaActionLabel(appearance)
     }
     .mediaActionStyle(appearance)
