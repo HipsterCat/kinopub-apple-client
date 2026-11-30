@@ -26,6 +26,7 @@ public struct CompactHeroPicture: View {
   private let stillHeight: CGFloat?
   private let fromTop: Bool
   private let blursBelow: Bool
+  private let showsSharp: Bool
 
   /// `pictureWidth`: wider than `width` when the picture drifts (the banner's pager).
   /// `stillHeight`: the sharp picture's height under the bars, 16:10 of the width when nil.
@@ -36,9 +37,10 @@ public struct CompactHeroPicture: View {
   /// hero — the title page's own blurred backdrop.
   public init(urls: [URL], width: CGFloat, pictureWidth: CGFloat? = nil, height: CGFloat,
               topBleed: CGFloat, stillHeight: CGFloat? = nil, fromTop: Bool = false,
-              blursBelow: Bool = true,
+              blursBelow: Bool = true, showsSharp: Bool = true,
               onLoaded: (() -> Void)? = nil, onFailed: (() -> Void)? = nil) {
     self.blursBelow = blursBelow
+    self.showsSharp = showsSharp
     self.urls = urls
     self.width = width
     self.pictureWidth = pictureWidth ?? width
@@ -84,6 +86,9 @@ public struct CompactHeroPicture: View {
         .frame(width: pictureWidth, height: picture, alignment: .top)
         .clipped()
         .mask { blursBelow ? Self.fromTopFade : Self.fromTopLongFade }
+        // `showsSharp` false (`fromTop` only): what plays over the sharp still (the title
+        // page's trailer) replaces it; the still stays loaded, only undrawn.
+        .opacity(showsSharp ? 1 : 0)
     }
     .frame(width: pictureWidth, height: height, alignment: .top)
   }

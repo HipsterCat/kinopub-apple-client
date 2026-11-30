@@ -1346,6 +1346,10 @@ struct MediaItemHeroView: View {
         CompactHeroPicture(urls: backdropCandidates, width: size.width, height: size.height,
                            topBleed: phase.topChromeInset, stillHeight: still, fromTop: true,
                            blursBelow: !blurs,
+                           // Under a playing trailer the sharp still goes: both fading
+                           // out over the same run were a double exposure — the still's
+                           // people showing through the video (Sasha, 2026-11-30).
+                           showsSharp: !(trailer.isReady && trailer.player != nil),
                            onLoaded: { noteBackdrop(loaded: true) },
                            onFailed: { noteBackdrop(loaded: false) })
           .id(localCacheEpoch)
