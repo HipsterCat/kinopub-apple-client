@@ -197,6 +197,14 @@ final class MediaCardMenuCoordinator: ObservableObject {
     objectWillChange.send()
   }
 
+  /// «Убрать из закладок»: out of every folder that holds the title.
+  func removeFromAllBookmarks(itemID: Int, serverHint: Set<Int> = []) {
+    let current = membership.folderIDs(for: itemID, serverHint: serverHint)
+    for folder in folders where current.contains(folder.id) {
+      toggleBookmark(itemID: itemID, folder: folder, serverHint: serverHint)
+    }
+  }
+
   /// Mark watched / new. `removeFromContinueWatching` for CW / episode rails only.
   func toggleWatched(_ card: MediaCard, removeFromContinueWatching: Bool) {
     let video = card.video ?? (card.isSeries ? nil : 1)

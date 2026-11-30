@@ -20039,6 +20039,23 @@
     "Remove this device?" : {
 
     },
+    "Remove from Bookmarks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from Bookmarks"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убрать из закладок"
+          }
+        }
+      }
+    },
     "Removed" : {
       "extractionState" : "manual",
       "localizations" : {

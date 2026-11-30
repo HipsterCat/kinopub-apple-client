@@ -167,6 +167,7 @@ enum BookmarkFolderToggle {
     if !added { next.remove(folderID) }
     let addedAt = added ? Date() : nil
     membership.replace(itemID: itemID, folderIDs: next)
+    postChange(itemID: itemID, folderIDs: next)
     Task {
       do {
         try await service.toggleBookmark(itemId: itemID, folderId: folderID)
@@ -175,6 +176,7 @@ enum BookmarkFolderToggle {
         contentStore.invalidateBookmarkMembership()
       } catch {
         membership.replace(itemID: itemID, folderIDs: current)
+        postChange(itemID: itemID, folderIDs: current)
         onFailure(current, error)
       }
     }
@@ -183,4 +185,26 @@ enum BookmarkFolderToggle {
       : HudToast(systemImage: "bookmark", title: "Removed".localized)
     return (next, hud)
   }
+
+  /// Bookmark lists drop a title the moment it leaves them, not on their next fetch.
+  private static func postChange(itemID: Int, folderIDs: Set<Int>) {
+    NotificationCenter.default.post(name: .bookmarkMembershipDidChange, object: nil,
+                                    userInfo: [itemIDKey: itemID, folderIDsKey: folderIDs])
+  }
+
+  nonisolated static let itemIDKey = "itemID"
+  nonisolated static let folderIDsKey = "folderIDs"
+
+  /// The title and its folders now, from a `bookmarkMembershipDidChange` note.
+  nonisolated static func change(from note: Notification) -> (itemID: Int, folderIDs: Set<Int>)? {
+    guard let itemID = note.userInfo?[itemIDKey] as? Int,
+          let folderIDs = note.userInfo?[folderIDsKey] as? Set<Int> else { return nil }
+    return (itemID, folderIDs)
+  }
+}
+
+extension Notification.Name {
+  /// A title went into or out of a bookmark folder on this device (optimistic, and again
+  /// when kino.pub refused and the old membership came back).
+  static let bookmarkMembershipDidChange = Notification.Name("Piratic.bookmarkMembershipDidChange")
 }

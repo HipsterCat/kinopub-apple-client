@@ -40,6 +40,18 @@ class BookmarkModel: ObservableObject {
     self.errorHandler = errorHandler
   }
 
+  /// A title taken out of this folder leaves the grid now; one put back (kino.pub
+  /// refused the removal) brings a refetch.
+  func membershipChanged(itemID: Int, folderIDs: Set<Int>) {
+    let inFolder = folderIDs.contains(bookmark.id)
+    let listed = items.contains { $0.id == itemID }
+    if !inFolder, listed {
+      items.removeAll { $0.id == itemID }
+    } else if inFolder, !listed {
+      Task { await reload() }
+    }
+  }
+
   func fetchItems() async {
     await fetchPage(reset: true)
   }

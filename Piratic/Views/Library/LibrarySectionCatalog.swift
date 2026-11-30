@@ -104,6 +104,13 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
         self?.noteWatchProgressChanged()
       }
       .store(in: &bag)
+    NotificationCenter.default.publisher(for: .bookmarkMembershipDidChange)
+      .receive(on: RunLoop.main)
+      .sink { [weak self] note in
+        guard let change = BookmarkFolderToggle.change(from: note) else { return }
+        self?.membershipChanged(itemID: change.itemID, folderIDs: change.folderIDs)
+      }
+      .store(in: &bag)
     PlaybackSession.shared.$manager
       .receive(on: RunLoop.main)
       .sink { [weak self] manager in
@@ -374,12 +381,48 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
                         pagination: data.pagination)
     case .folder(let id):
       let data = try await service.fetchBookmarkItems(id: "\(id)", page: page)
-      return PageResult(cards: data.items.map(MediaCard.init), pagination: data.pagination)
+      return PageResult(cards: data.items.map { LibrarySectionCatalog.listed(MediaCard($0), in: [id]) },
+                        pagination: data.pagination)
     case .allBookmarks:
       return try await allBookmarkCards(page: page, using: service)
     case .downloads:
       // Local files — `DownloadsView` owns that section, this catalog never fetches it.
       return PageResult(cards: [], pagination: nil)
+    }
+  }
+
+  /// A folder's listing carries no `bookmarks`, but the folder it came from is kino.pub's
+  /// own word: the card reports those folders, so its menu ticks them before the title
+  /// has ever been opened (Sasha, 2026-11-30).
+  nonisolated static func listed(_ card: MediaCard, in folders: Set<Int>) -> MediaCard {
+    guard !folders.isEmpty else { return card }
+    var state = card.reportedState
+    state.bookmarkFolderIDs = folders
+    return card.withViewerState(state)
+  }
+
+  // MARK: - Bookmark membership
+
+  /// A title taken out of the folder on screen — or out of every folder, under All
+  /// Bookmarks — leaves the grid now. One added (or put back when kino.pub refused the
+  /// removal) shows on the next `activate`.
+  private func membershipChanged(itemID: Int, folderIDs: Set<Int>) {
+    let stays: Bool
+    switch section {
+    case .folder(let id): stays = folderIDs.contains(id)
+    case .allBookmarks: stays = !folderIDs.isEmpty
+    default: return
+    }
+    guard let key = section.rowKey else { return }
+    let listed = cards.filter { $0.itemID == itemID }
+    if !stays, !listed.isEmpty {
+      for card in listed { store.removeCard(id: card.id, from: key) }
+      pagedCards.removeAll { $0.itemID == itemID }
+      publishCards()
+    } else if stays, listed.isEmpty {
+      // Not fetched now: a bookmark added anywhere would refetch every folder. The next
+      // `activate` does, as it does after any bookmark change.
+      store.invalidate(family: .bookmarks)
     }
   }
 
@@ -414,21 +457,24 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
           let data = try await service.fetchBookmarkItems(id: "\(folder.id)", page: page)
           let current = data.pagination?.current ?? page ?? 1
           let total = data.pagination?.total ?? current
-          return (data.items.map(MediaCard.init), current, total)
+          return (data.items.map { LibrarySectionCatalog.listed(MediaCard($0), in: [folder.id]) }, current, total)
         }
       }
       var seen = Set<Int>()
       var merged: [MediaCard] = []
+      var folderIDs: [Int: Set<Int>] = [:]
       var current = page ?? 1
       var total = current
       for try await (cards, pageCurrent, pageTotal) in group {
         current = max(current, pageCurrent)
         total = max(total, pageTotal)
-        for card in cards where seen.insert(card.id).inserted {
-          merged.append(card)
+        for card in cards {
+          folderIDs[card.itemID, default: []].formUnion(card.viewerState.bookmarkFolderIDs ?? [])
+          if seen.insert(card.id).inserted { merged.append(card) }
         }
       }
-      return PageResult(cards: merged,
+      // A title in two folders is one card that knows both.
+      return PageResult(cards: merged.map { LibrarySectionCatalog.listed($0, in: folderIDs[$0.itemID] ?? []) },
                         pagination: Pagination(total: total, current: current, perpage: 20))
     }
   }

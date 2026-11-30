@@ -36,6 +36,10 @@ struct BookmarkView: View {
       await model.fetchItems()
     }
     .task { await cardMenu.refreshFolders() }
+    .onReceive(NotificationCenter.default.publisher(for: .bookmarkMembershipDidChange)) { note in
+      guard let change = BookmarkFolderToggle.change(from: note) else { return }
+      model.membershipChanged(itemID: change.itemID, folderIDs: change.folderIDs)
+    }
     .mediaCardNewFolderAlert(cardMenu)
     .handleError(state: $errorHandler.state)
   }
@@ -63,7 +67,8 @@ struct BookmarkView: View {
           for: item,
           menu: cardMenu,
           pushRoute: { navigationState.push($0) },
-          openURL: { openURL($0) }
+          openURL: { openURL($0) },
+          listedInFolder: model.bookmark.id
         )
       },
       pagination: model.paginationState,

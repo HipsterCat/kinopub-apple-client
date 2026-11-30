@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import SwiftUI
 #if os(macOS)
 import AppKit
 #elseif canImport(UIKit)
@@ -51,6 +52,8 @@ enum MediaCardContextMenus {
     onToggleWatchlist: (() -> Void)? = nil,
     onToggleBookmarkFolder: ((Int) -> Void)? = nil,
     onCreateBookmarkFolder: (() -> Void)? = nil,
+    /// Shown only while some folder holds the title: says plainly how to take it out.
+    onRemoveFromBookmarks: (() -> Void)? = nil,
     onToggleWatched: (() -> Void)? = nil,
     /// When set (and the card is not already watched), Watched is a submenu like «…».
     watchedSubmenu: WatchedSubmenu? = nil,
@@ -232,6 +235,15 @@ enum MediaCardContextMenus {
           children: children,
           footer: footer
         ))
+        if let onRemoveFromBookmarks, bookmarkFolders.contains(where: \.isContaining) {
+          entries.append(.action(MediaCardContextAction(
+            id: "remove-from-bookmarks",
+            title: "Remove from Bookmarks".localized,
+            systemImage: "bookmark.slash",
+            role: .destructive,
+            handler: onRemoveFromBookmarks
+          )))
+        }
       }
       markGroup()
     }
@@ -370,9 +382,14 @@ enum MediaCardContextMenus {
     openURL: @escaping (URL) -> Void,
     isContinueWatchingStyle: Bool = false,
     includePlay: Bool = false,
-    includeGoToTitle: Bool = true
+    includeGoToTitle: Bool = true,
+    /// The folder this card was listed from: kino.pub's own word that the title is in it,
+    /// for a listing payload that carries no `bookmarks`.
+    listedInFolder: Int? = nil
   ) -> [MediaCardContextEntry] {
-    let containing = menu.containingFolders(for: card)
+    let hint = (card.reportedState.bookmarkFolderIDs ?? [])
+      .union(listedInFolder.map { [$0] } ?? [])
+    let containing = menu.containingFolders(itemID: card.itemID, serverHint: hint)
     let folderOptions = menu.folders.map {
       BookmarkFolderOption(id: $0.id, title: $0.title, isContaining: containing.contains($0.id))
     }
@@ -413,11 +430,10 @@ enum MediaCardContextMenus {
       onToggleWatchlist: card.isSeries ? { menu.toggleWatchlist(card) } : nil,
       onToggleBookmarkFolder: { folderID in
         guard let folder = menu.folders.first(where: { $0.id == folderID }) else { return }
-        menu.toggleBookmark(itemID: card.itemID,
-                            folder: folder,
-                            serverHint: card.viewerState.bookmarkFolderIDs ?? [])
+        menu.toggleBookmark(itemID: card.itemID, folder: folder, serverHint: hint)
       },
       onCreateBookmarkFolder: { menu.promptNewFolder(for: card.itemID) },
+      onRemoveFromBookmarks: { menu.removeFromAllBookmarks(itemID: card.itemID, serverHint: hint) },
       onToggleWatched: canMarkWatched && watchedSubmenu == nil
         ? { menu.toggleWatched(card, removeFromContinueWatching: isContinueWatchingStyle) }
         : nil,
@@ -436,13 +452,15 @@ enum MediaCardContextMenus {
     for item: MediaItem,
     menu: MediaCardMenuCoordinator,
     pushRoute: @escaping (Route) -> Void,
-    openURL: @escaping (URL) -> Void
+    openURL: @escaping (URL) -> Void,
+    listedInFolder: Int? = nil
   ) -> [MediaCardContextEntry] {
     entries(for: MediaCard(item),
             surface: .shelf,
             menu: menu,
             pushRoute: pushRoute,
-            openURL: openURL)
+            openURL: openURL,
+            listedInFolder: listedInFolder)
   }
 
   /// DEBUG-only image URL rows (cast photos, etc.).
