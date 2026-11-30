@@ -6672,8 +6672,9 @@ private struct WatchOfferCard: View {
             .font(TypeScale.detailBody.weight(.semibold))
             .foregroundStyle(Color.Piratic.text)
             .lineLimit(1)
+          // The trailers' and episodes' caption line (Sasha, 2026-11-30).
           Text(verbatim: WatchOfferText.line(offer))
-            .font(.subheadline)
+            .font(TypeScale.cardMeta)
             .foregroundStyle(.secondary)
             .lineLimit(1)
           if inApp {
@@ -6692,11 +6693,14 @@ private struct WatchOfferCard: View {
         if offer.url != nil || inApp {
           // Opens the service's site: the footer links' arrow, where «Зрители» shows its
           // chevron and, like it, only under the pointer (Sasha, 2026-11-29). In our app: «›».
-          Image(systemName: play != nil ? "play.fill" : inApp ? "chevron.forward" : "arrow.up.right")
-            .font(TypeScale.rowChevron)
-            .foregroundStyle(.secondary)
-            .opacity(isHovered ? 0.7 : 0)
-            .frame(maxHeight: .infinity, alignment: .top)
+          // Held down on a touch screen it shows too (`CardPressStyle`, Sasha 2026-11-30).
+          CardPressReader { pressed in
+            Image(systemName: play != nil ? "play.fill" : inApp ? "chevron.forward" : "arrow.up.right")
+              .font(TypeScale.rowChevron)
+              .foregroundStyle(.secondary)
+              .opacity(isHovered || pressed ? 0.7 : 0)
+              .frame(maxHeight: .infinity, alignment: .top)
+          }
         }
       }
       .frame(maxHeight: .infinity)

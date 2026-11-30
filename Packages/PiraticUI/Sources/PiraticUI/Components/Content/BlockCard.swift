@@ -94,7 +94,7 @@ public struct BlockCard<Content: View>: View {
       // The system card style: focus scale, highlight and parallax are Apple's.
       .buttonStyle(.card)
 #else
-      .buttonStyle(BlockCardPressStyle())
+      .buttonStyle(CardPressStyle())
       .onHover { inside in
         withAnimation(.easeOut(duration: 0.15)) { isHovered = inside }
       }
@@ -108,6 +108,13 @@ public struct BlockCard<Content: View>: View {
   /// natural height, pinned to the top, and every `Spacer` inside it collapsing to
   /// `minLength`.
   private var surface: some View {
+    // Inside the button's label, where `CardPressStyle` says whether it is held down.
+    CardPressReader { isPressed in
+      surface(isPressed: isPressed)
+    }
+  }
+
+  private func surface(isPressed: Bool) -> some View {
     content
       .frame(maxWidth: .infinity,
              maxHeight: fillsHeight ? .infinity : nil,
@@ -125,10 +132,10 @@ public struct BlockCard<Content: View>: View {
             // The «Зрители» card's hover (`ScoreSummaryCard`): a primary wash over the
             // material. The thin → thick material swap alone was too faint to read
             // (Sasha, 2026-11-29).
-            BlockMetrics.shape.fill(Color.primary.opacity(isHovered ? 0.06 : 0))
+            BlockMetrics.shape.fill(Color.primary.opacity(CardPressStyle.wash(hovered: isHovered, pressed: isPressed)))
           }
           if let tint {
-            BlockMetrics.shape.fill(tint.opacity(isHovered ? 0.20 : 0.15))
+            BlockMetrics.shape.fill(tint.opacity(isPressed ? 0.28 : (isHovered ? 0.20 : 0.15)))
           }
         }
       }
@@ -136,17 +143,54 @@ public struct BlockCard<Content: View>: View {
   }
 }
 
-#if !os(tvOS)
-/// Press feedback only. No hover scale, no shadow — hover is the wash on the
-/// card itself, and focus chrome is the system's business.
-private struct BlockCardPressStyle: ButtonStyle {
-  func makeBody(configuration: Configuration) -> some View {
+// MARK: - Press
+
+public extension EnvironmentValues {
+  /// The card around this view is held down (`CardPressStyle`), so its content can show what
+  /// it shows under the pointer — the chevron, the deeper wash — on a touch screen too.
+  @Entry var cardIsPressed: Bool = false
+}
+
+/// Reads `cardIsPressed` where it is set — inside the card's label. A card's own
+/// `@Environment` sits outside its button and never sees the press.
+public struct CardPressReader<Content: View>: View {
+  @Environment(\.cardIsPressed) private var isPressed
+  private let content: (Bool) -> Content
+
+  public init(@ViewBuilder content: @escaping (Bool) -> Content) {
+    self.content = content
+  }
+
+  public var body: some View { content(isPressed) }
+}
+
+/// Press feedback for every card-shaped control on the pointer platforms (`BlockCard`,
+/// «Зрители»/«Критики», «Где смотреть»): the card shrinks, its wash deepens past the hover
+/// one and its hover affordance (chevron, arrow) shows, with a light tap on iPhone — what the
+/// TV app's «How to Watch» card does under a finger. The old 0.98 scale alone was invisible
+/// under a thumb (Sasha, 2026-11-30).
+///
+/// The card draws its own wash from `cardIsPressed` and hover, so the darkening sits under
+/// the content, never over the logo or text.
+public struct CardPressStyle: ButtonStyle {
+  public init() {}
+
+  /// The primary wash over the card's material: 0 at rest, 0.06 under the pointer
+  /// («Зрители», Sasha 2026-11-29), 0.14 held down.
+  public static func wash(hovered: Bool, pressed: Bool) -> Double {
+    pressed ? 0.14 : (hovered ? 0.06 : 0)
+  }
+
+  public func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .scaleEffect(configuration.isPressed ? 0.98 : 1)
-      .animation(.spring(response: 0.2, dampingFraction: 0.9), value: configuration.isPressed)
+      .environment(\.cardIsPressed, configuration.isPressed)
+      .scaleEffect(configuration.isPressed ? 0.95 : 1)
+      .animation(.spring(response: 0.25, dampingFraction: 0.8), value: configuration.isPressed)
+#if os(iOS)
+      .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, pressed in pressed }
+#endif
   }
 }
-#endif
 
 // MARK: - Rail
 
@@ -254,7 +298,7 @@ public enum BlockMetrics {
             VStack(alignment: .leading, spacing: 6) {
               Text("Card \(index + 1)")
                 .font(.headline)
-              Text("Hover deepens the material; press scales it.")
+              Text("Hover deepens the wash; press deepens it more and scales.")
                 .font(TypeScale.detailBody)
                 .foregroundStyle(.secondary)
             }
