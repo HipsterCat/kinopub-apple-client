@@ -157,7 +157,7 @@ public final class TitleCardSource: MetadataSource, Sendable {
     meta.stills = images.compactMap { image in
       guard image.kind == "still", image.personId == nil else { return nil }
       guard let url = TMDBImageURL.proxied(image.url, proxyBase: proxyBase) else { return nil }
-      return StillImage(url: url)
+      return StillImage(url: url, source: "TMDB")
     }
 
     meta.productionCompanies = (card.networks ?? []).compactMap { network in

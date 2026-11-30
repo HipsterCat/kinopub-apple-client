@@ -80,7 +80,7 @@ public final class KinopoiskProxySource: MetadataSource, Sendable {
     part.debugLog = [debug]
     part.stills = (items ?? []).compactMap { item in
       guard let urlString = item.imageUrl, let url = URL(string: urlString) else { return nil }
-      return StillImage(url: url, previewURL: item.previewUrl.flatMap(URL.init(string:)))
+      return StillImage(url: url, previewURL: item.previewUrl.flatMap(URL.init(string:)), source: "Кинопоиск")
     }
     return part
   }

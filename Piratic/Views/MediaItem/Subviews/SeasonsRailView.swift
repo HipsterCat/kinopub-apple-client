@@ -3068,7 +3068,10 @@ private struct EpisodeInfoPopupContent: View {
       scoresAndBadges
 
       if !content.stills.isEmpty {
-        EpisodeFramesRow(stills: content.stills)
+        EpisodeFramesRow(stills: content.stills,
+                         title: content.name ?? content.numberLine,
+                         subtitle: [content.name == nil ? nil : content.numberLine.nilIfEmpty, "TMDB"]
+                           .compactMap { $0 }.joined(separator: " · "))
       }
 
       if let myShows = content.myShows, !myShows.comments.isEmpty {
@@ -3201,6 +3204,9 @@ private struct SeasonInfoPopupContent: View {
 /// scroll it; tvOS has room for three side by side.
 private struct EpisodeFramesRow: View {
   let stills: [URL]
+  /// The gallery's bar: the episode's name, then its numbers and the source.
+  let title: String
+  let subtitle: String?
 
 #if os(tvOS)
   private static let columns = 3
@@ -3225,42 +3231,53 @@ private struct EpisodeFramesRow: View {
     }
     .accessibilityHidden(true)
 #else
-    ScrollView(.horizontal, showsIndicators: false) {
-      HStack(spacing: Self.spacing) {
-        ForEach(stills, id: \.self) { url in
-          Button { opened = OpenedFrame(index: stills.firstIndex(of: url) ?? 0) } label: { frame(url) }
-            .buttonStyle(.plain)
-            .containerRelativeFrame(.horizontal, count: Self.visibleFrames, span: Self.frameSpan,
-                                    spacing: Self.spacing)
+    ScrollViewReader { proxy in
+      ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: Self.spacing) {
+          ForEach(stills.indices, id: \.self) { index in
+            Button {
+              galleryIndex = index
+              galleryOpen = true
+            } label: { frame(stills[index]) }
+              .buttonStyle(.plain)
+              .imageGallerySource(index: index, in: galleryNamespace)
+              .containerRelativeFrame(.horizontal, count: Self.visibleFrames, span: Self.frameSpan,
+                                      spacing: Self.spacing)
+              .id(index)
+          }
         }
       }
+      .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+      // Edge to edge like every rail: out to the sheet's sides, the first frame on the
+      // sheet's margin, cut only by the sheet (Sasha, 2026-11-29).
+      .contentMargins(.horizontal, InfoPopupMetrics.padding, for: .scrollContent)
+      .padding(.horizontal, -InfoPopupMetrics.padding)
+      // The frame the gallery is on stays in view, so it closes back into it.
+      .onChange(of: galleryIndex) { _, now in
+        guard galleryOpen else { return }
+        proxy.scrollTo(now, anchor: .center)
+      }
     }
-    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-    // Edge to edge like every rail: out to the sheet's sides, the first frame on the
-    // sheet's margin, cut only by the sheet (Sasha, 2026-11-29).
-    .contentMargins(.horizontal, InfoPopupMetrics.padding, for: .scrollContent)
-    .padding(.horizontal, -InfoPopupMetrics.padding)
-    // Over everything, dark, a frame at a time (Sasha, 2026-11-29): a cover on iPhone and
-    // iPad; a sheet on the Mac, which the page-hosted Info panel leaves open.
-#if os(iOS)
-    .fullScreenCover(item: $opened) { opened in
-      EpisodeFrameViewer(stills: stills, index: opened.index)
-    }
-#else
-    .sheet(item: $opened) { opened in
-      EpisodeFrameViewer(stills: stills, index: opened.index)
-        .frame(idealWidth: EpisodeFrameViewer.macSize.width, idealHeight: EpisodeFrameViewer.macSize.height)
-    }
-#endif
+    // Over everything, a frame at a time, out of the tapped frame (Sasha, 2026-11-30).
+    .imageGallery(isPresented: $galleryOpen,
+                  images: stills.map { GalleryImage(url: Self.fullSize($0), previewURL: $0) },
+                  index: $galleryIndex,
+                  title: title,
+                  subtitle: subtitle,
+                  transition: galleryNamespace)
 #endif
   }
 
 #if !os(tvOS)
-  @State private var opened: OpenedFrame?
+  @State private var galleryOpen = false
+  @State private var galleryIndex = 0
+  @Namespace private var galleryNamespace
 
-  private struct OpenedFrame: Identifiable {
-    let index: Int
-    var id: Int { index }
+  /// TMDB's frame at its own size (they are 1280–1920 wide; the row asks for w780).
+  static func fullSize(_ url: URL) -> URL {
+    // Any TMDB width: the rail's own still is w300.
+    URL(string: url.absoluteString.replacingOccurrences(
+      of: #"/t/p/w\d+/"#, with: "/t/p/original/", options: .regularExpression)) ?? url
   }
 #endif
 
@@ -3277,107 +3294,6 @@ private struct EpisodeFramesRow: View {
       .clipShape(RoundedRectangle(cornerRadius: InfoPopupMetrics.frameCornerRadius, style: .continuous))
   }
 }
-
-#if !os(tvOS)
-/// An episode's frames one at a time, at TMDB's own size (they are 1280–1920 wide; the row
-/// asks for w780): black behind, no corners, round and round with the arrows, the arrow
-/// keys or a swipe (Sasha, 2026-11-29).
-private struct EpisodeFrameViewer: View {
-  let stills: [URL]
-  @State var index: Int
-  @Environment(\.dismiss) private var dismiss
-
-#if os(macOS)
-  /// Most of the screen: the frames are bigger than any Mac window shows them.
-  static var macSize: CGSize {
-    let screen = NSScreen.main?.visibleFrame.size ?? CGSize(width: 1440, height: 900)
-    return CGSize(width: screen.width * 0.85, height: screen.height * 0.85)
-  }
-#endif
-
-  var body: some View {
-    ZStack {
-      Color.black.ignoresSafeArea()
-      if stills.indices.contains(index) {
-        CachedRemoteImage(url: Self.fullSize(stills[index]), contentMode: .fit,
-                          placeholder: { ProgressView() },
-                          failure: {
-                            Image(systemName: "photo.badge.exclamationmark")
-                              .font(.largeTitle)
-                              .foregroundStyle(.secondary)
-                          })
-          .id(index)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .ignoresSafeArea()
-          .transition(.opacity)
-      }
-      controls
-    }
-    .animation(.easeOut(duration: 0.2), value: index)
-    .contentShape(Rectangle())
-    .gesture(DragGesture(minimumDistance: 30).onEnded { drag in
-      guard abs(drag.translation.width) > abs(drag.translation.height) else { return }
-      step(drag.translation.width < 0 ? 1 : -1)
-    })
-    .environment(\.colorScheme, .dark)
-  }
-
-  private var controls: some View {
-    VStack {
-      HStack {
-        Spacer()
-        Button(role: .close) { dismiss() } label: {
-          Label("Close", systemImage: "xmark")
-            .labelStyle(.iconOnly)
-            .font(.title3.weight(.medium))
-            .padding(10)
-            .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: Circle())
-        .keyboardShortcut(.cancelAction)
-      }
-      Spacer()
-      if stills.count > 1 {
-        HStack(spacing: 16) {
-          arrow("chevron.backward", by: -1, key: .leftArrow)
-          Text(verbatim: "\(index + 1) / \(stills.count)")
-            .font(.callout.monospacedDigit())
-            .foregroundStyle(.secondary)
-          arrow("chevron.forward", by: 1, key: .rightArrow)
-        }
-      }
-    }
-    .padding()
-    .foregroundStyle(.white)
-  }
-
-  private func arrow(_ symbol: String, by offset: Int, key: KeyEquivalent) -> some View {
-    Button { step(offset) } label: {
-      Image(systemName: symbol)
-        .font(.title3.weight(.semibold))
-        .padding(12)
-        .contentShape(Circle())
-    }
-    .buttonStyle(.plain)
-    .glassEffect(.regular.interactive(), in: Circle())
-    .keyboardShortcut(key, modifiers: [])
-  }
-
-  /// Past the last frame is the first again.
-  private func step(_ offset: Int) {
-    guard !stills.isEmpty else { return }
-    index = ((index + offset) % stills.count + stills.count) % stills.count
-  }
-
-  /// TMDB's frame at its own size.
-  static func fullSize(_ url: URL) -> URL {
-    // Any TMDB width: the rail's own still is w300.
-    URL(string: url.absoluteString.replacingOccurrences(
-      of: #"/t/p/w\d+/"#, with: "/t/p/original/", options: .regularExpression)) ?? url
-  }
-}
-#endif
 
 /// MyShows' most liked comments on the episode (Sasha, 2026-11-29). Each opens whole —
 /// pushed in the sheet on iPhone and iPad, a popover on the Mac; tvOS has no second

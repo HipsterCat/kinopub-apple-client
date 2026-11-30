@@ -1190,7 +1190,8 @@ struct MediaItemView: View {
                                   cardMenu: relatedRowsMenu,
                                   pendingShelves: itemModel.pendingRelatedShelfTitles)
         .detailFocusSection()
-      MediaItemPhotosSection(stills: itemModel.externalMetadata.stills)
+      MediaItemPhotosSection(stills: itemModel.externalMetadata.stills,
+                             title: itemModel.mediaItem.displayTitle)
         .detailFocusSection()
 #if !os(tvOS)
       MediaItemFactsSection(facts: itemModel.externalMetadata.facts)

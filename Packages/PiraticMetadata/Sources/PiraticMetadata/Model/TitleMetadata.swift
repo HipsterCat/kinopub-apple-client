@@ -362,10 +362,13 @@ public struct StillImage: Sendable, Hashable, Identifiable {
   public var id: String { url.absoluteString }
   public let url: URL
   public let previewURL: URL?
+  /// Where it is from, as the image gallery names it: «Кинопоиск», «TMDB».
+  public let source: String?
 
-  public init(url: URL, previewURL: URL? = nil) {
+  public init(url: URL, previewURL: URL? = nil, source: String? = nil) {
     self.url = url
     self.previewURL = previewURL
+    self.source = source
   }
 }
 

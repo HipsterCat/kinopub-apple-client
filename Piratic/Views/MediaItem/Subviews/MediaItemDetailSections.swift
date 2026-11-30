@@ -2468,32 +2468,57 @@ struct AwardMark: View {
 
 struct MediaItemPhotosSection: View {
   let stills: [StillImage]
+  /// The gallery's bar: the title's name over the pictures' source.
+  var title: String? = nil
+#if os(tvOS)
   @State private var selectedStill: StillImage?
+#else
+  @State private var galleryOpen = false
+  @State private var galleryIndex = 0
+  @Namespace private var galleryNamespace
+#endif
 
   var body: some View {
     if !stills.isEmpty {
       VStack(alignment: .leading, spacing: 6) {
         MediaItemSectionHeader("Photos")
-        ScrollView(.horizontal, showsIndicators: false) {
-          LazyHStack(alignment: .top, spacing: Self.spacing) {
-            ForEach(stills) { still in
-              Button {
-                selectedStill = still
-              } label: {
-                stillTile(url: still.previewURL ?? still.url)
-              }
+        ScrollViewReader { proxy in
+          ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(alignment: .top, spacing: Self.spacing) {
+              ForEach(stills.indices, id: \.self) { index in
+                let still = stills[index]
+                Button {
 #if os(tvOS)
-              .buttonStyle(.borderless)
+                  selectedStill = still
 #else
-              .buttonStyle(.plain)
-//              .pointingHandCursorOnHover()
+                  galleryIndex = index
+                  galleryOpen = true
 #endif
+                } label: {
+                  stillTile(url: still.previewURL ?? still.url)
+                }
+#if os(tvOS)
+                .buttonStyle(.borderless)
+#else
+                .buttonStyle(.plain)
+                .imageGallerySource(index: index, in: galleryNamespace)
+#endif
+                .id(index)
+              }
             }
+            .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
+            .padding(.vertical, Self.focusPadding)
           }
-          .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
-          .padding(.vertical, Self.focusPadding)
+#if !os(tvOS)
+          // The picture the gallery is on stays in view, so it closes back into it.
+          .onChange(of: galleryIndex) { _, now in
+            guard galleryOpen else { return }
+            proxy.scrollTo(now, anchor: .center)
+          }
+#endif
         }
       }
+#if os(tvOS)
       .sheet(item: $selectedStill) { still in
         CachedRemoteImage(
           url: still.url,
@@ -2507,6 +2532,15 @@ struct MediaItemPhotosSection: View {
           }
         )
       }
+#else
+      // Swiped, zoomed, out of the tapped picture (Sasha, 2026-11-30).
+      .imageGallery(isPresented: $galleryOpen,
+                    images: stills.map { GalleryImage(url: $0.url, previewURL: $0.previewURL) },
+                    index: $galleryIndex,
+                    title: title,
+                    subtitle: stills.first?.source,
+                    transition: galleryNamespace)
+#endif
     }
   }
 
