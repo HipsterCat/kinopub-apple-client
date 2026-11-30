@@ -43,6 +43,9 @@ public final class YandexReviewsSource: MetadataSource, Sendable {
     if let kinopoisk { items.append(URLQueryItem(name: "kp", value: String(kinopoisk))) }
     if let imdb { items.append(URLQueryItem(name: "imdb", value: imdb)) }
     if identity.kinopubId > 0 { items.append(URLQueryItem(name: "kinopub", value: String(identity.kinopubId))) }
+    // The worker drops a card whose reviews predate release: another work's (Avatar 5 had the
+    // franchise's, 2026-11-30).
+    if identity.year > 0 { items.append(URLQueryItem(name: "year", value: String(identity.year))) }
     components?.queryItems = items
     guard let url = components?.url else { return meta }
     let start = ContinuousClock().now
