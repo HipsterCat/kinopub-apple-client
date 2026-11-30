@@ -3835,8 +3835,11 @@ struct TrailersRailView: View {
   let item: MediaItem
   let videos: [TrailerRef]
   let linkProvider: NavigationLinkProvider
-  /// The title's own wide artwork, for kino.pub's trailer, which has no still of its own.
-  var stillURL: String? = nil
+  /// The title's own wide artwork, best first, for kino.pub's trailer, which has no still
+  /// of its own: the hero's backdrop (already in the image cache), then kino.pub's `wide`.
+  /// A single guessed `/item/wide/` URL left the card blank when kino.pub has none
+  /// (Sasha, 2026-11-30).
+  var stillURLs: [URL] = []
   /// False while the hero owns the page, as for the versions.
   var showsChrome: Bool = true
 
@@ -3953,7 +3956,7 @@ struct TrailersRailView: View {
 
   private func imageURL(for entry: Entry) -> URL? {
     switch entry {
-    case .kinopub: return stillURL.flatMap(URL.init(string:))
+    case .kinopub: return stillURLs.first
     case .external(let video): return video.thumbnailURL
     }
   }
@@ -3998,7 +4001,7 @@ struct TrailersRailView: View {
     }
   }
 
-  private func play(_ video: ExternalVideo) {
+  private func play(_ video: any PlayableItem) {
 #if os(tvOS)
     mediaNavigation?(linkProvider.trailerPlayer(for: video))
 #elseif os(macOS)
@@ -4063,13 +4066,7 @@ struct TrailersRailView: View {
     ScrollView(.horizontal, showsIndicators: false) {
       LazyHStack(alignment: .top, spacing: metrics.gutter) {
         ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-          let card = MediaCard(id: index,
-                               posterURL: imageURL(for: entry)?.absoluteString ?? "",
-                               title: caption(for: entry),
-                               landscapeImageURL: imageURL(for: entry)?.absoluteString ?? "",
-                               // The line under the title: where the video plays.
-                               overlayLabel: source(of: entry),
-                               primaryAction: .play)
+          let card = card(for: entry, index: index)
           Group {
             switch entry {
             case .kinopub:
@@ -4085,11 +4082,70 @@ struct TrailersRailView: View {
           }
           .frame(width: cardWidth)
           .buttonStyle(MediaCardButtonStyle())
+          .modifier(MediaCardContextMenuModifier(isEnabled: true,
+                                                 entriesProvider: { menuEntries(for: entry, card: card) }))
         }
       }
       .padding(.vertical, Metrics.landscapeFocusPadding)
     }
     .pageContentMargins(fallback: pageInset)
+  }
+
+  private func card(for entry: Entry, index: Int) -> MediaCard {
+    var card = MediaCard(id: index,
+                         posterURL: imageURL(for: entry)?.absoluteString ?? "",
+                         title: caption(for: entry),
+                         landscapeImageURL: imageURL(for: entry)?.absoluteString ?? "",
+                         // The line under the title: where the video plays.
+                         overlayLabel: source(of: entry),
+                         primaryAction: .play)
+    if case .kinopub = entry, stillURLs.count > 1 {
+      card.fallbackLandscapeURL = stillURLs[1].absoluteString
+    }
+    return card
+  }
+
+  /// The card's long-press / right-click menu, shaped like an episode card's: Play first,
+  /// a YouTube video's own link after, and (DEBUG) the picture's URL rows with copy
+  /// (Sasha, 2026-11-30: the trailer cards had no menu at all).
+  private func menuEntries(for entry: Entry, card: MediaCard) -> [MediaCardContextEntry] {
+    var entries: [MediaCardContextEntry] = []
+    switch entry {
+    case .kinopub:
+      entries.append(.action(MediaCardContextAction(id: "play", title: "Play".localized,
+                                                    systemImage: "play.fill",
+                                                    handler: { play(item) })))
+    case .external(let video):
+      entries.append(.action(MediaCardContextAction(id: "play", title: "Play".localized,
+                                                    systemImage: "play.fill",
+                                                    handler: { press(video) })))
+      if let url = video.webURL {
+        entries.append(.action(MediaCardContextAction(id: "open-youtube",
+                                                      title: String(localized: "Open in YouTube"),
+                                                      systemImage: "arrow.up.forward.app",
+                                                      handler: { open(video) })))
+        entries.append(.action(MediaCardContextAction(id: "copy-link",
+                                                      title: String(localized: "Copy Link"),
+                                                      systemImage: "link",
+                                                      handler: { Self.copy(url.absoluteString) })))
+      }
+    }
+    let imageRows = MediaCardContextMenus.debugImageEntries(urls: card.artworkLadder,
+                                                            openURL: { openURL($0) })
+    if !imageRows.isEmpty {
+      entries.append(.divider(id: "image-urls"))
+      entries.append(contentsOf: imageRows)
+    }
+    return entries
+  }
+
+  private static func copy(_ string: String) {
+#if os(macOS)
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(string, forType: .string)
+#else
+    UIPasteboard.general.string = string
+#endif
   }
 #endif
 }
