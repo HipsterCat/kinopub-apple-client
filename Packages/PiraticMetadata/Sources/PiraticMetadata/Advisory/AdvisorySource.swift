@@ -72,6 +72,16 @@ public final class AdvisorySource: MetadataSource, Sendable {
     return query.isEmpty ? nil : "v1/boxoffice?" + query.joined(separator: "&")
   }
 
+  /// `base` + `path`, with anything after `?` kept as the query: `appending(path:)` alone
+  /// percent-encodes the `?` into the path (`/v1/boxoffice%3Fimdb=…`, a 404).
+  static func url(_ base: URL, _ path: String) -> URL {
+    let parts = path.split(separator: "?", maxSplits: 1)
+    let url = base.appending(path: String(parts[0]))
+    guard parts.count == 2, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+    components.percentEncodedQuery = String(parts[1])
+    return components.url ?? url
+  }
+
   private struct Answer: Sendable {
     let data: Data?
     let debug: SourceDebugEntry
@@ -79,9 +89,10 @@ public final class AdvisorySource: MetadataSource, Sendable {
 
   private func load(_ base: URL, _ path: String?, endpoint: String) async -> Answer? {
     guard let path else { return nil }
-    let url = base.appending(path: path)
+    let url = Self.url(base, path)
     let start = ContinuousClock().now
-    let entry = await cache.deduped(key: "advisory2/\(path)", ttl: Self.ttl) { [client] in
+    // advisory3: builds before the query fix kept /v1/boxoffice's 404 as a day-long miss.
+    let entry = await cache.deduped(key: "advisory3/\(path)", ttl: Self.ttl) { [client] in
       do {
         return MetadataCache.Entry(payload: try await client.getData(url: url))
       } catch MetadataError.httpStatus(404) {

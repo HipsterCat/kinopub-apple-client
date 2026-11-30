@@ -29,7 +29,12 @@ final class AdvisorySourceTests: XCTestCase {
     XCTAssertEqual(try XCTUnwrap(money.multiple), 12.34, accuracy: 0.01)
     XCTAssertEqual(money.profit?.amount, 2_923_710_708 - 237_000_000)
     XCTAssertEqual(try XCTUnwrap(BoxOffice.share(money.domestic, of: money.worldwide)), 0.269, accuracy: 0.001)
-    XCTAssertEqual(AdvisorySource.boxOfficePath(imdb: "tt1", kinopoisk: 2), "v1/boxoffice?imdb=tt1&kinopoisk=2")
+    let path = try XCTUnwrap(AdvisorySource.boxOfficePath(imdb: "tt1", kinopoisk: 2))
+    XCTAssertEqual(path, "v1/boxoffice?imdb=tt1&kinopoisk=2")
+    XCTAssertEqual(AdvisorySource.url(URL(string: "https://w.dev/")!, path).absoluteString,
+                   "https://w.dev/v1/boxoffice?imdb=tt1&kinopoisk=2")
+    XCTAssertEqual(AdvisorySource.url(URL(string: "https://w.dev/")!, "v1/dtdd/by/imdb/tt1").absoluteString,
+                   "https://w.dev/v1/dtdd/by/imdb/tt1")
   }
 
   func testBoxOfficeBudgetAloneIsNoCardAndCurrenciesDoNotMix() {

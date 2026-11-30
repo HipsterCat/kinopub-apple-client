@@ -2912,14 +2912,23 @@ struct BoxOfficeCard: View {
   }
 
   /// The label (and its share) on the left, the amount on the right, the summary card's rows.
+  /// Whole numbers when every row fits them, «2,9 млрд $» throughout when one does not —
+  /// the labels keep their words either way.
   private var grid: some View {
+    ViewThatFits(in: .horizontal) {
+      grid(compact: false)
+      grid(compact: true)
+    }
+  }
+
+  private func grid(compact: Bool) -> some View {
     Grid(alignment: .leadingFirstTextBaseline,
          horizontalSpacing: ScoreSummaryMetrics.columnSpacing,
          verticalSpacing: ScoreSummaryMetrics.rowSpacing) {
       ForEach(rows) { row in
         GridRow {
           label(row)
-          amount(row.value)
+          amount(row.value, compact: compact)
             .foregroundStyle(row.primary ? Color.primary : Color.secondary)
             .gridColumnAlignment(.trailing)
         }
@@ -2940,17 +2949,15 @@ struct BoxOfficeCard: View {
       }
     }
     .lineLimit(1)
+    // The label keeps its words; the amount gives way to «2,9 млрд $» instead.
+    .fixedSize(horizontal: true, vertical: false)
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 
-  /// The whole number when it fits, «2,9 млрд $» when it does not.
-  private func amount(_ money: BoxOffice.Money) -> some View {
-    ViewThatFits(in: .horizontal) {
-      Text(verbatim: MediaItemBoxOffice.text(money))
-      Text(verbatim: MediaItemBoxOffice.compact(money))
-    }
-    .monospacedDigit()
-    .lineLimit(1)
+  private func amount(_ money: BoxOffice.Money, compact: Bool) -> some View {
+    Text(verbatim: compact ? MediaItemBoxOffice.compact(money) : MediaItemBoxOffice.text(money))
+      .monospacedDigit()
+      .lineLimit(1)
   }
 
   /// Every figure, the notes behind the shares and the profit, and the sources.
