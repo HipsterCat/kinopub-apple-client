@@ -453,7 +453,18 @@ struct MainView: View {
   @ViewBuilder
   private var legacyRowsView: some View {
     if catalog.rows.isEmpty && !catalog.isLoaded {
+#if os(tvOS)
       LoadingIndicatorView()
+#else
+      // The hero's skeleton under Home's own bar (blank inline-large title, the gear),
+      // not a spinner under a large «Главная»: the bar must not change its mode when the
+      // rows land, or the large title stays stuck and never collapses (Sasha, 2026-11-30).
+      if rowsHero != nil {
+        rows
+      } else {
+        LoadingIndicatorView()
+      }
+#endif
     } else if catalog.rows.isEmpty && catalog.loadFailed {
       UnavailableView(title: "Couldn't Load",
                       systemImage: "wifi.exclamationmark",
@@ -613,10 +624,18 @@ struct MainView: View {
   }
 
   /// iOS / iPadOS / macOS: the banner titles as `HomeHeroCarousel`, behind the same
-  /// switch as tvOS's hero; nil leaves the banner shelf in its place.
+  /// switch as tvOS's hero; nil leaves the banner shelf in its place. Empty features =
+  /// the skeleton while the first fetch runs.
   private var rowsHero: HomeHero? {
-    guard catalog.supportsHeroBanner, homeBannerEnabled, FeatureFlags.homeHeroCarouselEnabled,
-          !catalog.bannerCards.isEmpty else { return nil }
+    guard catalog.supportsHeroBanner, homeBannerEnabled, FeatureFlags.homeHeroCarouselEnabled else {
+      return nil
+    }
+    // No titles yet but the first fetch still running: a hero with no features is its
+    // skeleton (`MediaRowsView`), so the page has the hero's bar from its first frame.
+    // Only a fetch that came back with no banner titles drops the hero.
+    if catalog.bannerCards.isEmpty {
+      return catalog.hasFetched ? nil : HomeHero(features: [], labels: heroLabels)
+    }
     return HomeHero(features: bannerFeatures, labels: heroLabels)
   }
 
@@ -715,7 +734,10 @@ private struct HeroNavigationChrome: ViewModifier {
   let isPushedOverHero: Bool
 
   func body(content: Content) -> some View {
-    content.toolbarTitleDisplayMode(isActive ? .inlineLarge : (isPushedOverHero ? .inline : .automatic))
+    // Never `.automatic`: on a tab's root that is the big large title, which Home never
+    // has — with the banner off, or a failed load, the page's title is inline-large like
+    // every other page's (Sasha, 2026-11-30).
+    content.toolbarTitleDisplayMode(!isActive && isPushedOverHero ? .inline : .inlineLarge)
   }
 }
 #endif
@@ -727,9 +749,9 @@ final class HomeHeroPhase {
   var isUnderBar = true
 }
 
-/// The page's title, or none over the iOS hero (Sasha, 2026-10-30). None is a verbatim
-/// empty string: as a localized key, "" is translated to "." in the catalogue (the dot
-/// on the bar) and " " drew its quote marks.
+/// The page's title, not shown over the iOS hero (Sasha, 2026-10-30). Never an empty
+/// title on iOS: the Back menu lists it. (As a localized key "" was translated to "." —
+/// the dot on the bar — and " " drew its quote marks.)
 private struct PageTitle: ViewModifier {
   let title: LocalizedStringKey
   let isBlank: Bool
@@ -747,7 +769,11 @@ private struct PageTitle: ViewModifier {
     content.macPageTitle(Text(title), isBlank: isBlank, overPicture: isBlank && heroPhase.isUnderBar,
                          hardEdge: isBlank)
 #else
-    content.navigationTitle(isBlank ? Text(verbatim: "") : Text(title))
+    // The title is always set and only taken off the bar over the hero: a blank title
+    // left an empty row for Home in the Back button's long-press menu (Sasha, 2026-11-30).
+    content
+      .navigationTitle(Text(title))
+      .toolbar(removing: isBlank ? .title : nil)
 #endif
 #endif
   }

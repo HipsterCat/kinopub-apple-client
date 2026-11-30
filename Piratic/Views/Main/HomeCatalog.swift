@@ -590,6 +590,9 @@ class HomeCatalog: ObservableObject {
   /// card so its own kino.pub still stays the fallback behind the worker's 404.
   @Published public private(set) var bannerBackdrops: [Int: URL] = [:]
   @Published public private(set) var isLoaded: Bool = false
+  /// The first fetch has come back from the network, not just the cache. Until then an
+  /// empty banner is one still on its way: Home draws the hero's skeleton in its place.
+  @Published public private(set) var hasFetched: Bool = false
   /// Where the page was scrolled to, for coming back to the section.
   let scrollMemory = ScrollMemory()
   /// True when every shelf failed and there is nothing cached to show — the view
@@ -772,6 +775,7 @@ class HomeCatalog: ObservableObject {
     seedCursorsFromStore()
     assembleRows()
     isLoaded = true
+    if !hasFetched { hasFetched = true }
     // Catalog shelves always have content when the network cooperates, so an empty
     // screen with at least one failed shelf means an outage, not an empty account.
     let firstError = homeSections.lazy

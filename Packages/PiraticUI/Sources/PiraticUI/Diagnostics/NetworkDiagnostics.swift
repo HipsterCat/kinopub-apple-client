@@ -74,6 +74,11 @@ public enum NetworkDiagnostics {
     configuration.responseBodySizeLimit = 512 * 1024
 
     let url = storeURL
+    // Pulse creates the store's own folder, not its parents: unsandboxed (the iOS
+    // Simulator too) the store sits under `Caches/<bundle id>/`, which a fresh install
+    // does not have yet, and the create failed into the assertion below.
+    try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                             withIntermediateDirectories: true)
     guard let store = try? LoggerStore(storeURL: url, options: [.create, .sweep], configuration: configuration)
     else {
       // Falling back means the limits above do not apply. Better a log with Pulse's
