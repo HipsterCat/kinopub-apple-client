@@ -600,6 +600,7 @@ private struct MediaReviewReader: View {
   }
 
   @Environment(\.locale) private var locale
+  @ScaledMetric(relativeTo: .body) private var avatarDiameter: CGFloat = 44
   @State private var replies: Replies = .loading
   @State private var attempt = 0
 
@@ -610,10 +611,13 @@ private struct MediaReviewReader: View {
 
   var body: some View {
     let presentation = ReviewPresentation(review, locale: locale)
-    InfoPopupView(title: presentation.sheetTitle, showsToolbarTitle: review.authorRating != nil,
-                  plainTitle: presentation.sheetPlainTitle) {
+    // The sheet is «Отзыв»; the review's own title, stars and date head its content, as an
+    // episode's Info does (Sasha, 2026-11-30).
+    InfoPopupView(title: Text("MediaItem_ReviewTitle")) {
       VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
-        ReviewReadingContent(review: presentation, sourceURL: sourceURL)
+        ReviewReadingContent(review: presentation, sourceURL: sourceURL,
+                             avatar: AnyView(CastAvatarView(name: review.author, photoURL: review.authorAvatar,
+                                                            style: .circle, diameter: avatarDiameter)))
         if commentID != nil {
           Divider()
           InfoPopupSection(Text("MediaItem_ReviewReplies")) { repliesContent }

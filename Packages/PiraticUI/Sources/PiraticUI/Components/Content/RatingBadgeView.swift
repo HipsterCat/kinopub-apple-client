@@ -237,12 +237,14 @@ public struct StarRatingRow: View {
     /// How many stars the scale has: five almost everywhere, ten for Must, whose users
     /// rate out of ten stars (Sasha, 2026-11-30).
     private let count: Int
+    private let spacing: CGFloat
 
-    public init(value: Double, tint: Color = .yellow, font: Font = .title, count: Int = 5) {
+    public init(value: Double, tint: Color = .yellow, font: Font = .title, count: Int = 5, spacing: CGFloat = 2) {
         self.value = value
         self.tint = tint
         self.font = font
         self.count = max(count, 1)
+        self.spacing = spacing
     }
 
     /// Convenience for the 10-point aggregate every score in this app is on.
@@ -251,7 +253,7 @@ public struct StarRatingRow: View {
     }
 
     public var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: spacing) {
             ForEach(0..<count, id: \.self) { index in
                 Image(systemName: Self.symbol(at: index, rating: value, count: count))
             }

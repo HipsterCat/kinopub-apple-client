@@ -250,7 +250,8 @@ public final class MyShowsSource: MetadataSource, Sendable {
           sourceId: comment.id,
           source: .myShows,
           language: comment.language,
-          replyCount: replies
+          replyCount: replies,
+          authorAvatar: comment.user?.avatar.flatMap { $0.isEmpty ? nil : URL(string: $0) }
         )
       }
   }
@@ -423,6 +424,7 @@ struct MyShowsCommentsDTO: Decodable {
 struct MyShowsCommentDTO: Decodable {
   struct User: Decodable {
     let login: String?
+    let avatar: String?
   }
   let id: Int
   let user: User?

@@ -416,6 +416,8 @@ public struct Review: Sendable, Hashable, Identifiable {
   public let source: MetadataSourceID?
   /// ISO 639-1 of the text, when the source says (Trakt does; Kinopoisk is Russian).
   public let language: String?
+  /// The author's picture, where the source gives one (MyShows).
+  public let authorAvatar: URL?
 
   public init(
     author: String,
@@ -430,7 +432,8 @@ public struct Review: Sendable, Hashable, Identifiable {
     source: MetadataSourceID? = nil,
     language: String? = nil,
     replyCount: Int = 0,
-    authorRating: Int? = nil
+    authorRating: Int? = nil,
+    authorAvatar: URL? = nil
   ) {
     self.author = author
     self.title = title
@@ -445,6 +448,7 @@ public struct Review: Sendable, Hashable, Identifiable {
     self.language = language
     self.replyCount = replyCount
     self.authorRating = authorRating
+    self.authorAvatar = authorAvatar
   }
 
   public var isFromTrakt: Bool { source == .trakt }

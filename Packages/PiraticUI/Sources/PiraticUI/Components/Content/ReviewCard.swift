@@ -271,21 +271,124 @@ public struct ReviewCard: View {
 
 // MARK: - Reading
 
+/// A review read in full, laid out as an episode's Info: who wrote it and where, the date,
+/// the review's own title (or its stars) as the heading, the text, the reactions. The sheet
+/// itself is titled «Отзыв», so a long author name or ten stars no longer fight the close
+/// button for the bar (Sasha, 2026-11-30).
 public struct ReviewReadingContent: View {
   let review: ReviewPresentation
   var sourceURL: URL?
+  /// The author's picture, or the caller's initials disc: drawn left of the byline.
+  var avatar: AnyView?
 
-  public init(review: ReviewPresentation, sourceURL: URL? = nil) {
+  @Environment(\.locale) private var locale
+  @ScaledMetric(relativeTo: .footnote) private var markHeight: CGFloat = 16
+
+  public init(review: ReviewPresentation, sourceURL: URL? = nil, avatar: AnyView? = nil) {
     self.review = review
     self.sourceURL = sourceURL
+    self.avatar = avatar
   }
 
   public var body: some View {
     VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
+      byline
+      VStack(alignment: .leading, spacing: 4) {
+        if let date {
+          Text(verbatim: date)
+            .font(InfoPopupMetrics.subtitleFont)
+            .foregroundStyle(.secondary)
+        }
+        heading
+      }
       ReviewReadingText(text: review.body)
         .accessibilityIdentifier("piratic.review.sheet.body")
-      ReviewFooter(review: review, showsByline: true, sourceURL: sourceURL)
+      if !review.counters.isEmpty {
+        ReviewCounters(review: review)
+          .font(InfoPopupMetrics.captionFont)
+          .foregroundStyle(.secondary)
+          .frame(maxWidth: .infinity, alignment: .trailing)
+      }
     }
+  }
+
+  private var byline: some View {
+    HStack(spacing: 12) {
+      if let avatar { avatar }
+      VStack(alignment: .leading, spacing: 2) {
+        if !review.review.author.isEmpty {
+          Text(verbatim: review.review.author)
+            .font(InfoPopupMetrics.bodyFont.weight(.semibold))
+            .foregroundStyle(Color.Piratic.text)
+            .lineLimit(2)
+        }
+        Group {
+          if let sourceURL {
+            Link(destination: sourceURL) { source }
+          } else {
+            source
+          }
+        }
+        .font(InfoPopupMetrics.captionFont)
+        .foregroundStyle(.secondary)
+      }
+    }
+  }
+
+  private var source: some View {
+    HStack(spacing: 6) {
+      MediaScoreLogo(review.source, height: markHeight, style: .color)
+        .accessibilityHidden(true)
+      Text(verbatim: review.sourceName)
+    }
+  }
+
+  @ViewBuilder
+  private var heading: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      if let title = review.title {
+        Text(verbatim: title)
+          .font(InfoPopupMetrics.titleFont)
+          .foregroundStyle(Color.Piratic.text)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      if let score = review.score, let text = review.scoreText {
+        ReviewStars(score: score, text: text, scale: review.scale,
+                    font: review.scale > 5 ? InfoPopupMetrics.bodyFont : InfoPopupMetrics.titleFont)
+      } else if review.title == nil, let tone = review.toneTitle, review.tone != .neutral {
+        Text(verbatim: tone)
+          .font(InfoPopupMetrics.titleFont)
+          .foregroundStyle(review.tone?.color ?? Color.Piratic.text)
+      }
+    }
+  }
+
+  private var date: String? {
+    guard let postedAt = review.review.postedAt else { return review.date }
+    return postedAt.formattedForDisplay(.dateTime.day().month(.wide).year().locale(locale))
+  }
+}
+
+/// The author's stars and «9/10» on one line: ten stars sit close together so the score
+/// never wraps under them (Sasha, 2026-11-30).
+struct ReviewStars: View {
+  let score: Double
+  let text: String
+  let scale: Int
+  let font: Font
+
+  var body: some View {
+    HStack(spacing: 6) {
+      StarRatingRow(value: score, tint: Color.Piratic.text, font: font, count: scale,
+                    spacing: scale > 5 ? 0 : 2)
+        .accessibilityHidden(true)
+      Text(verbatim: "\(text)/\(scale)")
+        .monospacedDigit()
+        .lineLimit(1)
+        .fixedSize()
+    }
+    .font(font)
+    .foregroundStyle(Color.Piratic.text)
   }
 }
 
@@ -351,16 +454,8 @@ private struct ReviewHeading: View {
 
   var body: some View {
     if let score = review.score, let text = review.scoreText {
-      HStack(spacing: 6) {
-        StarRatingRow(value: score, tint: Color.Piratic.text,
-                      font: review.scale > 5 ? InfoPopupMetrics.captionFont : TypeScale.detailBody,
-                      count: review.scale)
-          .accessibilityHidden(true)
-        Text(verbatim: "\(text)/\(review.scale)")
-          .monospacedDigit()
-      }
-      .foregroundStyle(Color.Piratic.text)
-      .font(TypeScale.detailBody)
+      ReviewStars(score: score, text: text, scale: review.scale,
+                  font: review.scale > 5 ? InfoPopupMetrics.captionFont : TypeScale.detailBody)
     } else if review.title != nil || review.tone != nil {
       HStack(alignment: .firstTextBaseline, spacing: 5) {
         if let tone = review.tone {
@@ -464,6 +559,15 @@ private struct ReviewFooter: View {
   }
 
   private var counters: some View {
+    ReviewCounters(review: review)
+  }
+}
+
+/// A review's reactions: replies, likes, the signed sum of likes and dislikes.
+private struct ReviewCounters: View {
+  let review: ReviewPresentation
+
+  var body: some View {
     HStack(spacing: 10) {
       ForEach(review.counters) { counter in
         HStack(spacing: counter.kind == .votes ? 6 : 4) {
