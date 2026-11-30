@@ -8,7 +8,8 @@
  * GET /v2/soap/ is every series (2 179 on 2026-11-29) in one call, each with imdb_id,
  * kinopoisk_id, tvdb_id, tvmaze_id and soap / imdb / kinopoisk ratings with votes. So the
  * catalogue is kept in D1 `soap4me_title` (cron, once a day) and a title is matched by id, never
- * by name. Films (/movies/) need a signed-in token: not here.
+ * by name. Films (/movies/) need a signed-in account with the 4K plan (the TVML app's
+ * user.isExtended4k): read with the worker's account into D1 `soap4me_movie`, once a day.
  *
  * GET /v1/soap4me?imdb=tt…&kp=…&tvdb=…&tvmaze=…&kinopub=…[&fresh=1]
  *   `{ sid, url, title, titleRu, year, status, ids: { imdb, kp, tvdb, tvmaze },
@@ -40,6 +41,7 @@ const LIVE_TTL = 60 * 60 * 12;
 const MISS_TTL = 60 * 60 * 24;
 const REVIEWS = 30;
 const LAST_KEY = "soap4me:catalog:last";
+const MOVIES_KEY = "soap4me:movies:last";
 const DAY = 86400 * 1000;
 const HINT = "/v1/soap4me?imdb=tt…&kp=…&tvdb=…&tvmaze=…&kinopub=… | /v1/soap4me/{sid}/episodes | /v1/soap4me/status";
 
@@ -75,6 +77,26 @@ export const SOAP4ME_SCHEMA = [
   "CREATE INDEX IF NOT EXISTS soap4me_title_kp ON soap4me_title(kp_id)",
   "CREATE INDEX IF NOT EXISTS soap4me_title_tvdb ON soap4me_title(tvdb_id)",
   "CREATE INDEX IF NOT EXISTS soap4me_title_tvmaze ON soap4me_title(tvmaze_id)",
+  // Films: GET /movies/ signed in (the worker's account has the 4K plan, which carries them).
+  `CREATE TABLE IF NOT EXISTS soap4me_movie (
+     id INTEGER PRIMARY KEY,
+     title TEXT,
+     title_ru TEXT,
+     year INTEGER,
+     imdb_id TEXT,
+     kp_id INTEGER,
+     soap_rating REAL,
+     soap_votes INTEGER,
+     imdb_rating REAL,
+     imdb_votes INTEGER,
+     kp_rating REAL,
+     kp_votes INTEGER,
+     link TEXT,
+     found_at TEXT,
+     seen_at TEXT
+   )`,
+  "CREATE INDEX IF NOT EXISTS soap4me_movie_imdb ON soap4me_movie(imdb_id)",
+  "CREATE INDEX IF NOT EXISTS soap4me_movie_kp ON soap4me_movie(kp_id)",
 ];
 
 let schemaReady = null;
@@ -213,10 +235,95 @@ export async function handleSoap4me(url, env, ctx) {
 
 /** The whole catalogue into D1, when the last run is older than a day. */
 export async function refreshCatalogIfStale(env, now = Date.now()) {
-  const last = await env.DOCUMENTS?.get(LAST_KEY, { type: "json" }).catch(() => null);
+  const movies = env.SOAP4ME_LOGIN
+    ? await whenStale(env, MOVIES_KEY, now, () => runSoapMovies(env, now)).catch((e) => ({ error: e?.message || String(e) }))
+    : { skipped: true, reason: "no account" };
+  const series = await whenStale(env, LAST_KEY, now, () => runSoapCatalog(env, now));
+  return { ...series, movies };
+}
+
+async function whenStale(env, key, now, run) {
+  const last = await env.DOCUMENTS?.get(key, { type: "json" }).catch(() => null);
   if (last?.at && now - Date.parse(last.at) < CATALOG_DAYS * DAY && !last.error) return { skipped: true };
   if (last?.error && now - Date.parse(last.at) < DAY / 24) return { skipped: true, backoff: true };
-  return runSoapCatalog(env, now);
+  return run();
+}
+
+/**
+ * Every film (GET /movies/, signed in) into D1 `soap4me_movie`. The report keeps the first
+ * item's field names, so /v1/soap4me/status shows the shape soap4.me answers.
+ */
+export async function runSoapMovies(env, now = Date.now(), load = null) {
+  const db = env.CATALOG;
+  await ensureSoapSchema(db);
+  const at = new Date(now).toISOString();
+  let list;
+  try {
+    if (load) {
+      list = await load();
+    } else {
+      const r = await soapAuthed(env, "movies/");
+      if (r.status !== 200) throw new Error(`soap4me movies ${r.status}: ${r.text.slice(0, 80)}`);
+      list = JSON.parse(r.text || "[]");
+    }
+  } catch (error) {
+    const report = { at, error: error?.message || String(error) };
+    await env.DOCUMENTS?.put(MOVIES_KEY, JSON.stringify(report)).catch(() => null);
+    return report;
+  }
+  const items = Array.isArray(list) ? list : Array.isArray(list?.movies) ? list.movies : [];
+  const rows = items.map(movieRow).filter(Boolean);
+  const statements = rows.map((r) => db.prepare(
+    `INSERT INTO soap4me_movie (id, title, title_ru, year, imdb_id, kp_id, soap_rating, soap_votes,
+       imdb_rating, imdb_votes, kp_rating, kp_votes, link, found_at, seen_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET title = excluded.title, title_ru = excluded.title_ru, year = excluded.year,
+       imdb_id = excluded.imdb_id, kp_id = excluded.kp_id, soap_rating = excluded.soap_rating,
+       soap_votes = excluded.soap_votes, imdb_rating = excluded.imdb_rating, imdb_votes = excluded.imdb_votes,
+       kp_rating = excluded.kp_rating, kp_votes = excluded.kp_votes, link = COALESCE(excluded.link, link),
+       seen_at = excluded.seen_at`,
+  ).bind(r.id, r.title, r.title_ru, r.year, r.imdb_id, r.kp_id, r.soap_rating, r.soap_votes,
+    r.imdb_rating, r.imdb_votes, r.kp_rating, r.kp_votes, r.link, at, at));
+  for (let i = 0; i < statements.length; i += 400) {
+    await db.batch(statements.slice(i, i + 400));
+  }
+  const report = { at, movies: rows.length, withImdb: rows.filter((r) => r.imdb_id).length,
+                   withKp: rows.filter((r) => r.kp_id).length,
+                   keys: items[0] && typeof items[0] === "object" ? Object.keys(items[0]).sort() : [] };
+  await env.DOCUMENTS?.put(MOVIES_KEY, JSON.stringify(report)).catch(() => null);
+  return report;
+}
+
+/** One film of /movies/ → a row; null without an id. Exported for tests. */
+export function movieRow(item) {
+  const id = int(item?.id ?? item?.mid);
+  if (!id) return null;
+  return {
+    id,
+    title: text(item.title) || text(item.title_en) || text(item.original_title),
+    title_ru: text(item.title_ru),
+    year: int(item.year),
+    imdb_id: imdbId(item.imdb_id ?? item.imdb),
+    kp_id: int(item.kinopoisk_id ?? item.kp_id),
+    soap_rating: num(item.soap_rating),
+    soap_votes: int(item.soap_votes),
+    imdb_rating: num(item.imdb_rating),
+    imdb_votes: int(item.imdb_votes),
+    kp_rating: num(item.kinopoisk_rating),
+    kp_votes: int(item.kinopoisk_votes),
+    link: text(item.link) || text(item.url),
+  };
+}
+
+/** The film's row for imdb / kinopoisk. */
+export async function soapMovieRow(db, { imdb, kp }) {
+  for (const [column, value] of [["imdb_id", imdb], ["kp_id", kp]]) {
+    if (!value) continue;
+    const row = await db.prepare(`SELECT * FROM soap4me_movie WHERE ${column} = ? ORDER BY soap_votes DESC LIMIT 1`)
+      .bind(value).first().catch(() => null);
+    if (row) return row;
+  }
+  return null;
 }
 
 export async function runSoapCatalog(env, now = Date.now(), load = () => soapGet("/soap/")) {
@@ -263,8 +370,11 @@ async function soapStatus(env) {
   const counts = await db.prepare(
     `SELECT COUNT(*) AS series, COUNT(imdb_id) AS imdb, COUNT(kp_id) AS kp, COUNT(tvdb_id) AS tvdb,
             COUNT(link) AS opened, MAX(scores_at) AS scores_at FROM soap4me_title`).first().catch(() => null);
+  const movieCounts = await db.prepare(
+    "SELECT COUNT(*) AS movies, COUNT(imdb_id) AS imdb, COUNT(kp_id) AS kp FROM soap4me_movie").first().catch(() => null);
   const last = await env.DOCUMENTS?.get(LAST_KEY, { type: "json" }).catch(() => null);
-  return { counts, last };
+  const moviesLast = await env.DOCUMENTS?.get(MOVIES_KEY, { type: "json" }).catch(() => null);
+  return { counts, last, movies: { counts: movieCounts, last: moviesLast } };
 }
 
 /** One catalogue item → a row; null without a sid. Exported for tests. */
@@ -322,12 +432,24 @@ async function rowBySid(db, sid) {
 }
 
 /** «Где смотреть»: the soap4.me page for a title, by id; null when soap4.me has none. */
-export async function soap4meOffer(db, { manualSid = null, imdb = null, kp = null, tvdb = null }) {
+export async function soap4meOffer(db, { manualSid = null, imdb = null, kp = null, tvdb = null, film = false }) {
   if (!db) return null;
+  if (film) {
+    const movie = await soapMovieRow(db, { imdb: imdbId(imdb), kp: kp ? Number(kp) : null });
+    if (!movie) return null;
+    return { id: "soap4me", name: "soap4.me", kind: "flatrate", url: moviePageURL(movie), movieId: movie.id };
+  }
   const row = manualSid ? await rowBySid(db, Number(manualSid))
     : await soapRow(db, { imdb: imdbId(imdb), kp: kp ? Number(kp) : null, tvdb: tvdb ? Number(tvdb) : null });
   if (!row) return null;
   return { id: "soap4me", name: "soap4.me", kind: "flatrate", url: pageURL(row), sid: row.sid };
+}
+
+/** A film's page: its own link when /movies/ gave one, else the films section. */
+export function moviePageURL(row) {
+  const link = String(row?.link || "");
+  const path = link.match(/^(?:https?:\/\/)?[a-z0-9.]*soap4[a-z0-9]*\.me(\/[^?#\s]+)/i)?.[1];
+  return path ? `https://soap4.me${path}` : "https://soap4.me/movies/";
 }
 
 /** The title's page on soap4.me. Exported for tests. */

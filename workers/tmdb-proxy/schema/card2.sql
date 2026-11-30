@@ -262,3 +262,12 @@ CREATE INDEX IF NOT EXISTS soap4me_title_imdb ON soap4me_title(imdb_id);
 CREATE INDEX IF NOT EXISTS soap4me_title_kp ON soap4me_title(kp_id);
 CREATE INDEX IF NOT EXISTS soap4me_title_tvdb ON soap4me_title(tvdb_id);
 CREATE INDEX IF NOT EXISTS soap4me_title_tvmaze ON soap4me_title(tvmaze_id);
+
+-- soap4.me films (src/soap4me.js runSoapMovies), signed in with the worker's account.
+CREATE TABLE IF NOT EXISTS soap4me_movie (
+  id INTEGER PRIMARY KEY, title TEXT, title_ru TEXT, year INTEGER, imdb_id TEXT, kp_id INTEGER,
+  soap_rating REAL, soap_votes INTEGER, imdb_rating REAL, imdb_votes INTEGER, kp_rating REAL,
+  kp_votes INTEGER, link TEXT, found_at TEXT, seen_at TEXT
+);
+CREATE INDEX IF NOT EXISTS soap4me_movie_imdb ON soap4me_movie(imdb_id);
+CREATE INDEX IF NOT EXISTS soap4me_movie_kp ON soap4me_movie(kp_id);

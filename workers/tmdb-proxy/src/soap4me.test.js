@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { d1 } from "./d1.testing.js";
 import { catalogRow, compactEpisodes, compactTitle, handleSoap4me, imdbId, pageURL, resetSoapSchemaForTests,
-         runSoapCatalog, soap4meOffer, handleSoap4mePlay } from "./soap4me.js";
+         runSoapCatalog, soap4meOffer, handleSoap4mePlay, runSoapMovies, moviePageURL } from "./soap4me.js";
 import { md5 } from "./soap4meauth.js";
 import { handleWatch } from "./watch.js";
 
@@ -200,4 +200,18 @@ test("episodes list carries files without hashes when signed in", () => {
   const out = compactEpisodes({ episodes: [{ season: "1", episode: "1", files: [{ eid: "5", hash: "secret", quality: "2", translate: "4" }] }] });
   assert.deepEqual(out[0].files, [{ eid: 5, quality: 2, qualityName: "HD", translate: 4, translateKind: "voice" }]);
   assert.ok(!JSON.stringify(out).includes("secret"));
+});
+
+test("films: /movies/ into D1, offered in «Где смотреть» only for a film", async () => {
+  const e = env();
+  const report = await runSoapMovies(e, Date.now(), async () => [
+    { id: "77", title: "Inception", title_ru: "Начало", year: "2010", imdb_id: "tt1375666", kinopoisk_id: "447301",
+      soap_rating: "9.1", soap_votes: "12", imdb_rating: "8.8" },
+    { title: "no id" },
+  ]);
+  assert.equal(report.movies, 1);
+  assert.ok(report.keys.includes("imdb_id"));
+  assert.equal((await soap4meOffer(e.CATALOG, { kp: "447301", film: true })).movieId, 77);
+  assert.equal(await soap4meOffer(e.CATALOG, { kp: "447301" }), null);
+  assert.equal(moviePageURL({ link: "https://soap4youand.me/movies/Inception/" }), "https://soap4.me/movies/Inception/");
 });

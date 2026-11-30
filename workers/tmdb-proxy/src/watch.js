@@ -371,11 +371,13 @@ async function ownOffers(env, { kinopub, kp, imdb, titles = [], year = null, ser
     const { key: _key, ...offer } = sakhtv;
     offers.push(offer);
   }
-  // soap4.me (series) by imdb / kp from its catalogue in D1; a sid set by hand wins.
-  const soap = await soap4meOffer(db, { manualSid: manual.soap4me, imdb: imdb || row?.imdb_id,
-                                        kp: kp || row?.kinopoisk_id }).catch(() => null);
-  if (soap && series !== false) {
-    const { sid: _sid, ...offer } = soap;
+  // soap4.me by imdb / kp from its catalogues in D1: series (a sid set by hand wins), and
+  // films when the title is known to be one.
+  const film = series === false;
+  const soap = await soap4meOffer(db, { manualSid: film ? null : manual.soap4me, imdb: imdb || row?.imdb_id,
+                                        kp: kp || row?.kinopoisk_id, film }).catch(() => null);
+  if (soap) {
+    const { sid: _sid, movieId: _movie, ...offer } = soap;
     offers.push(offer);
   }
   const hd = manual.kinopoisk_hd || row?.kinopoisk_hd_id;
