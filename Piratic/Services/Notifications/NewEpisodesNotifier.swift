@@ -24,7 +24,7 @@ import Observation
 import Network
 import SwiftUI
 #if canImport(UserNotifications)
-import UserNotifications
+@preconcurrency import UserNotifications
 #endif
 #if canImport(BackgroundTasks) && os(iOS)
 import BackgroundTasks
@@ -41,9 +41,9 @@ final class NewEpisodesNotifier {
     UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true
   }
 
-  static let category = "piratic.newEpisode"
-  static let watchAction = "piratic.newEpisode.watch"
-  static let downloadAction = "piratic.newEpisode.download"
+  nonisolated static let category = "piratic.newEpisode"
+  nonisolated static let watchAction = "piratic.newEpisode.watch"
+  nonisolated static let downloadAction = "piratic.newEpisode.download"
 
   private static let totalsKey = "notifications.newEpisodes.totals"
 
@@ -211,17 +211,20 @@ final class NewEpisodesNotifier {
 
   /// Watch / Download on a new-episode notification.
   static func registerCategory() {
-    var actions = [UNNotificationAction(identifier: watchAction, title: "NewEpisodes_Watch".localized,
-                                        options: [.foreground])]
-    if FeatureFlags.downloadsEnabled {
-      actions.append(UNNotificationAction(identifier: downloadAction,
-                                          title: "NewEpisodes_Download".localized, options: []))
-    }
-    let category = UNNotificationCategory(identifier: Self.category, actions: actions,
-                                          intentIdentifiers: [], options: [])
+    // Only Sendable values cross into the completion handler, which runs off the main
+    // actor; the category itself is built there.
+    let identifier = category
+    let watch = (id: watchAction, title: "NewEpisodes_Watch".localized)
+    let download = FeatureFlags.downloadsEnabled
+      ? (id: downloadAction, title: "NewEpisodes_Download".localized) : nil
     UNUserNotificationCenter.current().getNotificationCategories { existing in
-      var all = existing.filter { $0.identifier != Self.category }
-      all.insert(category)
+      var actions = [UNNotificationAction(identifier: watch.id, title: watch.title, options: [.foreground])]
+      if let download {
+        actions.append(UNNotificationAction(identifier: download.id, title: download.title, options: []))
+      }
+      var all = existing.filter { $0.identifier != identifier }
+      all.insert(UNNotificationCategory(identifier: identifier, actions: actions,
+                                        intentIdentifiers: [], options: []))
       UNUserNotificationCenter.current().setNotificationCategories(all)
     }
   }
