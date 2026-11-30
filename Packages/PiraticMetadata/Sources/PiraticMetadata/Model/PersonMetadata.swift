@@ -47,6 +47,21 @@ public struct PersonCredit: Sendable, Hashable, Identifiable {
   }
 }
 
+/// Only to word a role («Актёр» / «Актриса»); unknown when the source does not say.
+public enum PersonGender: Sendable, Hashable {
+  case female, male, nonBinary
+
+  /// TMDB `gender`: 1 female, 2 male, 3 non-binary, 0 / missing unknown.
+  public init?(tmdb value: Int?) {
+    switch value {
+    case 1: self = .female
+    case 2: self = .male
+    case 3: self = .nonBinary
+    default: return nil
+    }
+  }
+}
+
 /// External person overlay for the credits page. Empty when TMDB is unset or
 /// the person id is unknown — the page then draws name + role from kino.pub alone.
 public struct PersonMetadata: Sendable, Hashable {
@@ -55,6 +70,7 @@ public struct PersonMetadata: Sendable, Hashable {
   public var placeOfBirth: String?
   public var photo: URL?
   public var knownForDepartment: String?
+  public var gender: PersonGender?
   /// TMDB's canonical name for this person (usually English / original script).
   public var name: String?
   /// Alternate spellings (`also_known_as`) — tried as Kinopub `cast=` / `director=` queries.
@@ -69,6 +85,7 @@ public struct PersonMetadata: Sendable, Hashable {
     placeOfBirth: String? = nil,
     photo: URL? = nil,
     knownForDepartment: String? = nil,
+    gender: PersonGender? = nil,
     name: String? = nil,
     alsoKnownAs: [String] = [],
     credits: [PersonCredit] = [],
@@ -79,6 +96,7 @@ public struct PersonMetadata: Sendable, Hashable {
     self.placeOfBirth = placeOfBirth
     self.photo = photo
     self.knownForDepartment = knownForDepartment
+    self.gender = gender
     self.name = name
     self.alsoKnownAs = alsoKnownAs
     self.credits = credits
@@ -91,6 +109,7 @@ public struct PersonMetadata: Sendable, Hashable {
     if placeOfBirth == nil || placeOfBirth?.isEmpty == true { placeOfBirth = other.placeOfBirth }
     photo = PersonPhoto.picking(existing: photo, candidate: other.photo)
     if knownForDepartment == nil { knownForDepartment = other.knownForDepartment }
+    if gender == nil { gender = other.gender }
     if name == nil || name?.isEmpty == true { name = other.name }
     if alsoKnownAs.isEmpty { alsoKnownAs = other.alsoKnownAs }
     else if !other.alsoKnownAs.isEmpty {

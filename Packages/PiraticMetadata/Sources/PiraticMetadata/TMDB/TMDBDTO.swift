@@ -535,11 +535,13 @@ struct TMDBPersonDetails: Codable, Sendable {
   let placeOfBirth: String?
   let profilePath: String?
   let knownForDepartment: String?
+  /// 0 unknown, 1 female, 2 male, 3 non-binary.
+  let gender: Int?
   let alsoKnownAs: [String]?
   let combinedCredits: TMDBPersonCombinedCredits?
 
   enum CodingKeys: String, CodingKey {
-    case id, name, biography, birthday
+    case id, name, biography, birthday, gender
     case placeOfBirth = "place_of_birth"
     case profilePath = "profile_path"
     case knownForDepartment = "known_for_department"

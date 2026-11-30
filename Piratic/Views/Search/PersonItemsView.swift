@@ -389,11 +389,14 @@ struct PersonItemsView: View {
       CastAvatarView(name: resolvedPerson.name, photoURL: photoURL)
 
       VStack(alignment: .leading, spacing: 8) {
+#if os(macOS)
+        // iOS already has the name as the bar's large title (Sasha, 2026-11-30).
         Text(resolvedPerson.name)
           .font(Self.nameFont)
           .foregroundStyle(Color.Piratic.text)
+#endif
 
-        Text(resolvedPerson.role.titleKey.localized)
+        Text(roleTitle)
           .font(Self.roleFont)
           .foregroundStyle(Color.Piratic.subtitle)
 
@@ -525,6 +528,14 @@ struct PersonItemsView: View {
 
   private var biography: String? {
     personMetadata.biography.flatMap { $0.isEmpty ? nil : $0 }
+  }
+
+  /// «Актриса» when TMDB says she is a woman; the director's word has one form.
+  private var roleTitle: String {
+    if resolvedPerson.role == .actor, personMetadata.gender == .female {
+      return "Person_Actress".localized
+    }
+    return resolvedPerson.role.titleKey.localized
   }
 
   private var metaLine: String? {

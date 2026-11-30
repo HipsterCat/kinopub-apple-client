@@ -555,6 +555,7 @@ public final class TMDBSource: MetadataSource, Sendable {
         ?? english?.placeOfBirth.flatMap { $0.isEmpty ? nil : $0 },
       photo: imageURL(path: details.profilePath ?? english?.profilePath, size: .profileW342),
       knownForDepartment: details.knownForDepartment ?? english?.knownForDepartment,
+      gender: PersonGender(tmdb: details.gender ?? english?.gender),
       name: LocalePreferredText.preferRuEn(nameCandidates),
       alsoKnownAs: aliases,
       credits: credits,
