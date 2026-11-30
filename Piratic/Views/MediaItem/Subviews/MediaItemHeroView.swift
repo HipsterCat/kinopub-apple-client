@@ -495,10 +495,14 @@ struct HeroTrailerToolbar: ViewModifier {
 
   @ObservedObject var trailer: TrailerPreviewModel
   var phase: MediaItemHeroPhase
+  /// iPad (regular width).
   var showsSound: Bool
+  /// A phone on its side has the bar's width for the pair too.
+  @Environment(\.verticalSizeClass) private var verticalSizeClass
 
   func body(content: Content) -> some View {
-    content.toolbar {
+    let showsSound = showsSound || verticalSizeClass == .compact
+    return content.toolbar {
       if trailer.player != nil, trailer.isReady, phase.isHeroOnScreen {
         ToolbarItemGroup(placement: .primaryAction) {
           if showsSound {
