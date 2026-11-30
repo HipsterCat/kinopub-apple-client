@@ -53,6 +53,27 @@ enum AppearancePreference: String, CaseIterable, Identifiable, Sendable {
   }
 }
 
+/// Settings › Appearance › «Размытый фон страницы тайтла» (iOS, iPadOS, macOS; Sasha,
+/// 2026-11-30, from another app's title page): the hero's picture fades out into a
+/// blurred, darkened copy of itself that stays behind the whole page, and the page is
+/// dark over it. Off by default. Began as a Diagnostics switch the same day; its value
+/// carries over.
+enum TitlePageBackdropPreference {
+  static let storageKey = "titlePage.blurredBackdrop"
+  private static let diagnosticsKey = "featureFlag.titleBlurredBackdrop"
+
+  static var isBlurred: Bool {
+#if os(tvOS)
+    false
+#else
+    let defaults = UserDefaults.standard
+    return defaults.object(forKey: storageKey) as? Bool
+      ?? defaults.object(forKey: diagnosticsKey) as? Bool
+      ?? false
+#endif
+  }
+}
+
 extension View {
   /// Applies the user's Appearance preference, after DEBUG launch force.
   func piraticAppearancePreference() -> some View {

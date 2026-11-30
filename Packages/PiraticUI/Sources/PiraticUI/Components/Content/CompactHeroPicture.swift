@@ -25,14 +25,20 @@ public struct CompactHeroPicture: View {
   private let onFailed: (() -> Void)?
   private let stillHeight: CGFloat?
   private let fromTop: Bool
+  private let blursBelow: Bool
 
   /// `pictureWidth`: wider than `width` when the picture drifts (the banner's pager).
   /// `stillHeight`: the sharp picture's height under the bars, 16:10 of the width when nil.
   /// `fromTop`: the sharp picture starts at the top of the screen, under the bars, with
   /// no blurred extension above it — the title page (Sasha, 2026-11-16).
+  /// `blursBelow` false (`fromTop` only): no blurred copy under the words; the sharp
+  /// picture fades out over a longer run (`fromTopLongFade`) into whatever is behind the
+  /// hero — the title page's own blurred backdrop.
   public init(urls: [URL], width: CGFloat, pictureWidth: CGFloat? = nil, height: CGFloat,
               topBleed: CGFloat, stillHeight: CGFloat? = nil, fromTop: Bool = false,
+              blursBelow: Bool = true,
               onLoaded: (() -> Void)? = nil, onFailed: (() -> Void)? = nil) {
+    self.blursBelow = blursBelow
     self.urls = urls
     self.width = width
     self.pictureWidth = pictureWidth ?? width
@@ -61,21 +67,23 @@ public struct CompactHeroPicture: View {
     let picture = Self.fromTopPictureHeight(width: width, topBleed: topBleed, stillHeight: stillHeight)
     let below = max(height - picture, 0)
     return ZStack(alignment: .top) {
-      FallbackRemoteImage(urls: urls, contentMode: .fill,
-                          size: CGSize(width: pictureWidth, height: picture),
-                          resizeMode: .fillTop)
-        .frame(width: pictureWidth, height: picture, alignment: .top)
-        .clipped()
-        .backgroundExtensionEffect()
-        .safeAreaPadding(.bottom, below)
-        .blur(radius: width * 0.06, opaque: true)
+      if blursBelow {
+        FallbackRemoteImage(urls: urls, contentMode: .fill,
+                            size: CGSize(width: pictureWidth, height: picture),
+                            resizeMode: .fillTop)
+          .frame(width: pictureWidth, height: picture, alignment: .top)
+          .clipped()
+          .backgroundExtensionEffect()
+          .safeAreaPadding(.bottom, below)
+          .blur(radius: width * 0.06, opaque: true)
+      }
       FallbackRemoteImage(urls: urls, contentMode: .fill,
                           size: CGSize(width: pictureWidth, height: picture),
                           resizeMode: .fillTop,
                           onLoaded: onLoaded, onFailed: onFailed)
         .frame(width: pictureWidth, height: picture, alignment: .top)
         .clipped()
-        .mask { Self.fromTopFade }
+        .mask { blursBelow ? Self.fromTopFade : Self.fromTopLongFade }
     }
     .frame(width: pictureWidth, height: height, alignment: .top)
   }
@@ -86,6 +94,19 @@ public struct CompactHeroPicture: View {
     LinearGradient(stops: [
       .init(color: .black, location: 0),
       .init(color: .black, location: 0.6),
+      .init(color: .clear, location: 1)
+    ], startPoint: .top, endPoint: .bottom)
+  }
+
+  /// The `blursBelow: false` fade: from a third of the way down, eased, so no edge of
+  /// the picture (or of a trailer playing over it) shows behind the words below.
+  public static var fromTopLongFade: LinearGradient {
+    LinearGradient(stops: [
+      .init(color: .black, location: 0),
+      .init(color: .black, location: 0.35),
+      .init(color: .black.opacity(0.75), location: 0.55),
+      .init(color: .black.opacity(0.35), location: 0.75),
+      .init(color: .black.opacity(0.1), location: 0.9),
       .init(color: .clear, location: 1)
     ], startPoint: .top, endPoint: .bottom)
   }

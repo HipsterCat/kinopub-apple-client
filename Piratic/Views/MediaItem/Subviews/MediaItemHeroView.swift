@@ -1214,7 +1214,7 @@ struct MediaItemHeroView: View {
               scrollingScrim
             }
           }
-          .modifier(HeroPictureDissolve(isOn: FeatureFlags.titleBlurredBackdropEnabled))
+          .modifier(HeroPictureDissolve(isOn: blursIntoPage))
         }
         .clipped()
         .animation(Self.heroStateChange, value: showsPicture)
@@ -1330,15 +1330,22 @@ struct MediaItemHeroView: View {
   private var phoneBackdrop: some View {
     let size = heroBandSize
     let still = phoneStillHeight
+    let blurs = blursIntoPage
     ZStack(alignment: .top) {
-      MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:))
+      // With the page's blurred backdrop the hero draws no blurred layer of its own: the
+      // picture fades straight into the page's, and a second blur of other colours under
+      // the words showed as a box (Sasha, 2026-11-30).
+      if !blurs {
+        MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:))
+      }
       Color.black
-        .opacity(!showsPicture && showsWash ? Self.posterWashDim : 0)
+        .opacity(!blurs && !showsPicture && showsWash ? Self.posterWashDim : 0)
       Color.Piratic.posterHeroPlate
-        .opacity(usesAdaptivePosterHero ? 1 : 0)
+        .opacity(!blurs && usesAdaptivePosterHero ? 1 : 0)
       if !backdropCandidates.isEmpty, size.width > 0 {
         CompactHeroPicture(urls: backdropCandidates, width: size.width, height: size.height,
                            topBleed: phase.topChromeInset, stillHeight: still, fromTop: true,
+                           blursBelow: !blurs,
                            onLoaded: { noteBackdrop(loaded: true) },
                            onFailed: { noteBackdrop(loaded: false) })
           .id(localCacheEpoch)
@@ -1352,7 +1359,7 @@ struct MediaItemHeroView: View {
                  height: CompactHeroPicture.fromTopPictureHeight(width: size.width,
                                                                  topBleed: phase.topChromeInset,
                                                                  stillHeight: still))
-          .mask { CompactHeroPicture.fromTopFade }
+          .mask { blurs ? CompactHeroPicture.fromTopLongFade : CompactHeroPicture.fromTopFade }
           .transition(.opacity)
       }
       if showsCornerPoster, let url = heroPosterURL, still > 0 {
@@ -1374,7 +1381,7 @@ struct MediaItemHeroView: View {
     }
     .frame(width: size.width, height: size.height, alignment: .top)
     .clipped()
-    .modifier(HeroPictureDissolve(isOn: FeatureFlags.titleBlurredBackdropEnabled))
+    .modifier(HeroPictureDissolve(isOn: blursIntoPage))
     .allowsHitTesting(false)
     .animation(.easeInOut(duration: 0.6), value: trailer.isReady)
   }
@@ -1599,6 +1606,9 @@ struct MediaItemHeroView: View {
       phase.washOutcome = (key, loaded)
     }
   }
+
+  /// Settings › Appearance: the hero fades into the page's blurred copy of its picture.
+  private var blursIntoPage: Bool { TitlePageBackdropPreference.isBlurred }
 
   private var heroChromeColorScheme: ColorScheme {
     usesAdaptivePosterHero ? systemColorScheme : .dark
@@ -3642,7 +3652,7 @@ private struct MediaItemHeroPreview: View {
 /// more — and the content is offered the band's full height, so its spacer still pushes
 /// the synopsis and buttons to the bottom.
 #if !os(tvOS)
-/// With `titleBlurredBackdropEnabled` the hero's picture has no bottom edge: over its
+/// With `TitlePageBackdropPreference` the hero's picture has no bottom edge: over its
 /// lower part it fades out into the page's blurred copy of it (`MediaItemBlurredBackdrop`).
 /// A mask, not a blur: nothing is blurred live over the still or the trailer. Off, the
 /// picture is not masked at all.
@@ -3664,8 +3674,10 @@ struct HeroPictureDissolve: ViewModifier {
     }
   }
 
-  /// Where the fade begins, as a share of the hero's height.
-  static let fadeStart: CGFloat = 0.6
+  /// Where the fade begins, as a share of the hero's height: high enough that the
+  /// picture's lower edge (a still's, or a trailer's frame) never reads as a line
+  /// behind the words (Sasha, 2026-11-30).
+  static let fadeStart: CGFloat = 0.4
 }
 #endif
 

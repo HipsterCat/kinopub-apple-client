@@ -4218,6 +4218,40 @@
         }
       }
     },
+    "Blurred title page background" : {
+      "comment" : "Appearance setting: title page sits on a blurred copy of its picture.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blurred title page background"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Размытый фон страницы тайтла"
+          }
+        }
+      }
+    },
+    "Settings_Tip_BlurredTitleBackdrop" : {
+      "comment" : "Footer under the blurred title page background toggle.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The title's picture fades into a blurred, darkened copy of itself under the whole page. The page stays dark over it."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Картинка тайтла переходит в свою размытую затемнённую копию под всей страницей. Страница поверх неё остаётся тёмной."
+          }
+        }
+      }
+    },
     "Covers and images" : {
       "comment" : "Appearance setting: language of posters.",
       "localizations" : {

@@ -246,7 +246,7 @@ struct MediaItemView: View {
     details
 #if !os(tvOS)
       // Over the blurred picture the page is dark, as everything drawn over a title's
-      // picture is (`titleBlurredBackdropEnabled`).
+      // picture is (`TitlePageBackdropPreference`).
       .modifier(ForcedDarkScheme(isOn: usesBlurredBackdrop))
 #endif
       .background(pageBackground)
@@ -1348,14 +1348,11 @@ struct MediaItemView: View {
 #endif
   }
 
-  /// The experiment behind `titleBlurredBackdropEnabled`: the page on a blurred, darkened
-  /// copy of the hero's picture (the poster when there is none), fixed behind the scroll.
+  /// Settings › Appearance (`TitlePageBackdropPreference`): the page on a blurred,
+  /// darkened copy of the hero's picture (the poster when there is none), fixed behind
+  /// the scroll.
   private var usesBlurredBackdrop: Bool {
-#if os(tvOS)
-    false
-#else
-    FeatureFlags.titleBlurredBackdropEnabled
-#endif
+    TitlePageBackdropPreference.isBlurred
   }
 
 #if !os(tvOS)
@@ -1633,7 +1630,7 @@ struct MediaItemPosterWash: View {
 }
 
 #if !os(tvOS)
-/// The title page's blurred backdrop (`titleBlurredBackdropEnabled`): the first of `urls`
+/// The title page's blurred backdrop (`TitlePageBackdropPreference`): the first of `urls`
 /// that loads, decoded into a 160×90 buffer, blurred opaque there and scaled up to fill
 /// the page — the blur costs a tiny pass once, not a live material over the scroll
 /// (`MediaItemPosterWash`'s recipe, sized to whatever it fills instead of a fixed scale).
@@ -1739,7 +1736,7 @@ private struct MacTitlePageToolbar: ViewModifier {
 private struct PhoneTitlePageBar: ViewModifier {
   let phase: MediaItemHeroPhase
   let title: String
-  /// The page is dark over its blurred picture (`titleBlurredBackdropEnabled`): so is the bar.
+  /// The page is dark over its blurred picture (`TitlePageBackdropPreference`): so is the bar.
   var forcesDark = false
   @Environment(\.colorScheme) private var colorScheme
 

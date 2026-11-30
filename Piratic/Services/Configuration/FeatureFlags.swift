@@ -147,11 +147,6 @@ enum FeatureFlags {
   /// page there, not a subtler one.
   static var detailAmbientBackdropEnabled: Bool { FeatureFlag.detailAmbientBackdrop.isEnabled }
 
-  /// iOS / macOS title page, an experiment (Sasha, 2026-11-30, from another app's title
-  /// page): the hero's picture does not end on an edge but dissolves into a blurred,
-  /// darkened copy of itself that stays behind the whole page, and the page is dark over
-  /// it, as anything drawn over a title's picture is. Off: the page as it was.
-  static var titleBlurredBackdropEnabled: Bool { FeatureFlag.titleBlurredBackdrop.isEnabled }
 
   /// The tvOS sidecar-SRT machinery: a custom transport-bar Subtitles menu (dual
   /// tracks), our own cue overlay, and hiding the system's Subtitles control.
@@ -260,7 +255,6 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
   case seriesDetailsWithoutLinks
   case heroAmbientTrailer
   case detailAmbientBackdrop
-  case titleBlurredBackdrop
   case tvOSSidecarSubtitles
   case rewritesStreamTrackMenus
   case combinedRating
@@ -301,7 +295,6 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
       false
 #endif
     case .detailAmbientBackdrop: true
-    case .titleBlurredBackdrop: false
     case .tvOSSidecarSubtitles: false
     case .rewritesStreamTrackMenus: false
     case .combinedRating: false
@@ -337,7 +330,6 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .seriesDetailsWithoutLinks: "Series pages without links (nolinks=1)"
     case .heroAmbientTrailer: "Muted trailer behind the hero"
     case .detailAmbientBackdrop: "Artwork behind the detail page"
-    case .titleBlurredBackdrop: "Blurred backdrop under the title page"
     case .tvOSSidecarSubtitles: "Sidecar SRT subtitles (dual)"
     case .rewritesStreamTrackMenus: "Rewrite the player's track menus"
     case .combinedRating: "Combined IMDb + Kinopoisk rating"
@@ -373,7 +365,6 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .seriesDetailsWithoutLinks: "Lighter series payload; each episode's links fetched on play."
     case .heroAmbientTrailer: "A second, muted AVPlayer behind the detail hero. iPhone / iPad: not in Low Power Mode, with Auto-Play Video Previews off or Reduce Motion on, on Low Data Mode or cellular."
     case .detailAmbientBackdrop: "Blurred poster wash (iOS, macOS) or the hero still (tvOS)."
-    case .titleBlurredBackdrop: "iOS, macOS: the hero's picture fades into a blurred, darkened copy of itself behind the whole page, which goes dark over it."
     case .tvOSSidecarSubtitles: "Our transport-bar Subtitles menu and cue overlay instead of the system's."
     case .rewritesStreamTrackMenus: "Relabel, collapse and re-default the HLS master's audio and subtitles. Off: AVKit names them."
     case .combinedRating: "One weighted score on posters, the hero and the Rating tile."
@@ -406,12 +397,6 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
       false
 #endif
     case .downloads:
-#if os(tvOS)
-      false
-#else
-      true
-#endif
-    case .titleBlurredBackdrop:
 #if os(tvOS)
       false
 #else

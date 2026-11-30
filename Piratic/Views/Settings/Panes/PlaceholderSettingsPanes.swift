@@ -37,6 +37,8 @@ struct DownloadsSettingsPane: View {
 struct AppearanceSettingsPane: View {
   @AppStorage(AppearancePreference.storageKey)
   private var appearanceRaw = AppearancePreference.system.rawValue
+  @AppStorage(TitlePageBackdropPreference.storageKey)
+  private var blurredTitleBackdrop = TitlePageBackdropPreference.isBlurred
   @AppStorage(MediaCardDisplayPreferences.ratingPlacementKey)
   private var ratingPlacement = MediaCardDisplayPreferences.defaultRatingPlacement.rawValue
   @AppStorage(MediaCardDisplayPreferences.ratingSourceKey)
@@ -114,6 +116,14 @@ struct AppearanceSettingsPane: View {
       } footer: {
         Text("Settings_Tip_Theme")
       }
+
+#if !os(tvOS)
+      Section {
+        Toggle("Blurred title page background", isOn: $blurredTitleBackdrop)
+      } footer: {
+        Text("Settings_Tip_BlurredTitleBackdrop")
+      }
+#endif
 
       Section {
         Picker("Covers and images", selection: coverLanguage) {
