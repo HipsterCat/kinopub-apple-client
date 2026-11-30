@@ -85,9 +85,9 @@ struct TabsNavigationView: View {
   /// defaults write would otherwise rebuild this whole view (the Mac toolbar hitch).
   @State private var unfinishedExpanded = UserDefaults.standard.bool(forKey: Self.unfinishedExpandedKey)
   private static let unfinishedExpandedKey = "sidebarUnfinishedExpanded"
-  /// The section whose Edit is on: its places all listed, each with a checkbox, as the
-  /// TV app's «Library › Edit» (Sasha, 2026-11-30).
-  @State private var sidebarEditing: SidebarPlace.Group?
+  /// The section header under the pointer: its accessory (Edit menu, New Folder) shows
+  /// only then, as Finder's and Music's header controls do (Sasha, 2026-11-30).
+  @State private var hoveredSidebarHeader: String?
 #endif
 #if !os(tvOS)
   @State private var newFolderPrompt = false
@@ -422,7 +422,7 @@ struct TabsNavigationView: View {
 
         Section {
           ForEach(sidebarRows(.library)) { place in
-            if place == .unfinished, sidebarEditing != .library {
+            if place == .unfinished {
               // kino.pub's unfinished lists as they are, not the Home row's ranking
               // (2026-11-29). Series / Films under it, as Mail lists its accounts under
               // All Inboxes.
@@ -432,6 +432,7 @@ struct TabsNavigationView: View {
                                kindTag: { .continueWatchingKind($0) },
                                isExpanded: unfinishedExpandedBinding,
                                reselect: sidebarReselect)
+                .contextMenu { hideFromSidebarButton(place) }
             } else {
               macSidebarRow(place)
             }
@@ -448,18 +449,20 @@ struct TabsNavigationView: View {
               .sidebarReselect(.bookmark(folder.id), using: sidebarReselect)
           }
         } header: {
-          HStack {
-            Text("BookmarkCollections".localized)
-            Spacer()
+          macSidebarHeader("BookmarkCollections".localized) {
             Button("New Folder", systemImage: "folder.badge.plus") {
               newFolderName = ""
               newFolderPrompt = true
             }
             .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
             .help(Text("New Folder".localized))
           }
-          .padding(.trailing, 8)
+          .contextMenu {
+            Button("New Folder".localized) {
+              newFolderName = ""
+              newFolderPrompt = true
+            }
+          }
         }
       }
       .listStyle(.sidebar)
@@ -607,44 +610,74 @@ struct TabsNavigationView: View {
   }
 
 #if os(macOS)
-  /// A section's places: the ticked ones, or every one while its Edit is on.
+  /// A section's places the viewer keeps in the sidebar.
   private func sidebarRows(_ group: SidebarPlace.Group) -> [SidebarPlace] {
-    let places = SidebarPlace.places(in: group)
-    if sidebarEditing == group { return places }
-    return places.filter { sectionStore.isSidebarPlaceVisible($0) }
+    SidebarPlace.places(in: group).filter { sectionStore.isSidebarPlaceVisible($0) }
   }
 
-  @ViewBuilder
   private func macSidebarRow(_ place: SidebarPlace) -> some View {
-    if sidebarEditing == place.group {
-      // The checkbox before the row's own label, not wrapping it: inside a toggle the
-      // label lost the sidebar's glyph column and tint (titles out of line, grey glyphs).
-      HStack(spacing: 6) {
-        Toggle(place.title, isOn: sidebarPlaceBinding(place))
-          .toggleStyle(.checkbox)
-          .labelsHidden()
-        Label(place.title, systemImage: place.systemImage)
-      }
-    } else {
-      Label(place.title, systemImage: place.systemImage)
-        .badge(place == .subscriptions ? unwatchedEpisodesCount : 0)
-        .tag(place.tab)
-        .sidebarReselect(place.tab, using: sidebarReselect)
+    Label(place.title, systemImage: place.systemImage)
+      .badge(place == .subscriptions ? unwatchedEpisodesCount : 0)
+      .tag(place.tab)
+      .sidebarReselect(place.tab, using: sidebarReselect)
+      .contextMenu { hideFromSidebarButton(place) }
+  }
+
+  /// A row's own way out, as Finder's «Remove from Sidebar».
+  private func hideFromSidebarButton(_ place: SidebarPlace) -> some View {
+    Button("Hide from Sidebar".localized) {
+      sidebarPlaceBinding(place).wrappedValue = false
     }
   }
 
-  /// The section's name, and the TV app's Edit / Done at its trailing end.
+  /// The section's places with a checkmark each: shown in the header's menu and its
+  /// right-click menu, the native list a hidden place comes back from.
+  @ViewBuilder
+  private func sidebarPlaceToggles(_ group: SidebarPlace.Group) -> some View {
+    ForEach(SidebarPlace.places(in: group)) { place in
+      Toggle(place.title, isOn: sidebarPlaceBinding(place))
+    }
+  }
+
+  /// A section header with its places' menu.
   private func macSidebarHeader(_ title: String, group: SidebarPlace.Group) -> some View {
-    HStack {
+    macSidebarHeader(title) {
+      Menu {
+        sidebarPlaceToggles(group)
+      } label: {
+        Text("Edit".localized)
+      }
+      .menuStyle(.button)
+      .menuIndicator(.hidden)
+      .fixedSize()
+    }
+    .contextMenu { sidebarPlaceToggles(group) }
+  }
+
+  /// The section's name, and its accessory at the trailing end only while the pointer is
+  /// over the header, drawn in the header's own style: plain, secondary, no button chrome.
+  private func macSidebarHeader(_ title: String,
+                                @ViewBuilder accessory: () -> some View) -> some View {
+    let hovered = hoveredSidebarHeader == title
+    return HStack {
       Text(title)
       Spacer()
-      Button(sidebarEditing == group ? "Done".localized : "Edit".localized) {
-        withAnimation { sidebarEditing = sidebarEditing == group ? nil : group }
-      }
-      .buttonStyle(.borderless)
+      accessory()
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .opacity(hovered ? 1 : 0)
+        .allowsHitTesting(hovered)
     }
-    // The header runs to the column's edge; the TV app's Edit sits in from it.
+    // The header runs to the column's edge; the accessory sits in from it.
     .padding(.trailing, 8)
+    .contentShape(Rectangle())
+    .onHover { inside in
+      if inside {
+        hoveredSidebarHeader = title
+      } else if hoveredSidebarHeader == title {
+        hoveredSidebarHeader = nil
+      }
+    }
   }
 
   private func sidebarPlaceBinding(_ place: SidebarPlace) -> Binding<Bool> {

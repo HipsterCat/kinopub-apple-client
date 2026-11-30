@@ -6855,6 +6855,23 @@
         }
       }
     },
+    "Hide from Sidebar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide from Sidebar"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрыть из бокового меню"
+          }
+        }
+      }
+    },
     "Hide titles" : {
       "localizations" : {
         "en" : {
