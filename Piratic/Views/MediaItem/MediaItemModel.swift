@@ -1662,12 +1662,21 @@ class MediaItemModel: ObservableObject {
       return
     }
     let previous = isWatched
+    let firstVideo = mediaItem.videos?.first
+    let playedToEnd = firstVideo?.isWatchedToEnd == true
+    // Same rule as an episode: watched by its play head alone, the flag is already off.
+    let togglesFlag = !previous || (firstVideo?.watched ?? 1) > 0
     isWatched.toggle()
     libraryState.setWatched(.title(mediaItemId), isWatched)
     // Optimistic: flip the payload flag so `playbackButtonContent` reorders Play →
     // Play Again (and Mark Watched scales out) without waiting on the network.
     if var videos = mediaItem.videos, !videos.isEmpty {
       videos[videos.startIndex].watched = isWatched ? 1 : 0
+      // A play head past the credits is watched whatever the flag says.
+      if !isWatched, playedToEnd {
+        let watching = videos[videos.startIndex].watching
+        videos[videos.startIndex].watching = EpisodeWatching(status: watching.status, time: 0)
+      }
       mediaItem.videos = videos
       mediaItem = mediaItem
     }
@@ -1682,7 +1691,13 @@ class MediaItemModel: ObservableObject {
     }
     Task {
       do {
-        try await actionsService.toggleWatching(id: mediaItemId, video: 1, season: nil)
+        if togglesFlag {
+          try await actionsService.toggleWatching(id: mediaItemId, video: 1, season: nil)
+        }
+        if previous, playedToEnd {
+          try await actionsService.markWatch(id: mediaItemId, time: 0,
+                                             video: firstVideo?.number ?? 1, season: nil)
+        }
         HomeCatalog.forgetTitleDetails(mediaItemId)
         contentStore.invalidate(family: .watch)
       } catch {
@@ -1702,8 +1717,15 @@ class MediaItemModel: ObservableObject {
   func toggleWatched(episode: Episode, season: Season) {
     let ref = MediaRef.episode(mediaItemId, season: season.number, number: episode.number)
     // The page's own mark: the rail may hand over a copy from before the last change.
-    let previous = (mediaItem.episode(id: episode.id) ?? episode).watched
-    let target = previous > 0 ? 0 : 1
+    let current = mediaItem.episode(id: episode.id) ?? episode
+    let previous = current.watched
+    // What the rail shows, flag or play head: an episode watched to the credits with no
+    // flag set is «Просмотрено» there, so its menu offers «Отметить как новое».
+    let target = current.isWatched ? 0 : 1
+    let playedToEnd = current.isWatchedToEnd
+    // `toggle` flips the server's flag. Watched only by its play head, the flag is already
+    // off and a toggle would turn it on — rewinding the play head is the whole job.
+    let togglesFlag = target > 0 || previous > 0
     setWatched([episode.id: target])
     libraryState.setWatched(ref, target > 0)
     presentWatchedHud(nowWatched: target > 0)
@@ -1711,12 +1733,24 @@ class MediaItemModel: ObservableObject {
       recordLocalFinished(season: season.number,
                           episode: episode.number,
                           durationSeconds: episode.duration)
+    } else {
+      AppContext.shared.localProgressStore.recordUnwatched(
+        mediaId: mediaItemId, duration: Double(max(episode.duration, 1)),
+        season: season.number, episode: episode.number)
     }
     Task {
       do {
-        let watched = try await actionsService.toggleWatching(id: mediaItemId,
-                                                              video: episode.number,
-                                                              season: season.number)
+        let watched = togglesFlag
+          ? try await actionsService.toggleWatching(id: mediaItemId,
+                                                    video: episode.number,
+                                                    season: season.number)
+          : nil
+        // kino.pub reads watched from the play head too (`WatchProgress.watchedFraction`):
+        // back to the start, or the next payload says watched again.
+        if target == 0, playedToEnd {
+          try await actionsService.markWatch(id: mediaItemId, time: 0,
+                                             video: episode.number, season: season.number)
+        }
         if let watched {
           setWatched([episode.id: watched])
           libraryState.setWatched(ref, watched > 0)
@@ -1735,7 +1769,18 @@ class MediaItemModel: ObservableObject {
   /// redraws its marks) and into the copy the player reads.
   private func setWatched(_ flags: [Int: Int]) {
     func apply(_ item: inout MediaItem) {
-      for (id, watched) in flags { item.updateEpisode(id: id) { $0.watched = watched } }
+      for (id, watched) in flags {
+        item.updateEpisode(id: id) {
+          $0.watched = watched
+          // A play head past the credits reads as watched whatever the flag says
+          // (`Episode.isWatched`): «Отметить как новое» left the checkmark, the menu and
+          // the hero's next episode as they were (Sasha, 2026-11-30). An unfinished one
+          // is a resume point and stays.
+          if watched <= 0, $0.isWatchedToEnd {
+            $0.watching = EpisodeWatching(status: $0.watching.status, time: 0)
+          }
+        }
+      }
     }
     var item = mediaItem
     apply(&item)
@@ -1752,7 +1797,15 @@ class MediaItemModel: ObservableObject {
     let season = mediaItem.seasons?.first { $0.id == season.id } ?? season
     let target = season.episodes.contains { !$0.isWatched } ? 1 : 0
     let previous = Dictionary(season.episodes.map { ($0.id, $0.watched) }, uniquingKeysWith: { first, _ in first })
+    // Unmarking: episodes watched to the credits stay watched by their play heads unless
+    // those go back to the start too (`toggleWatched(episode:season:)`).
+    let playedToEnd = target == 0 ? season.episodes.filter(\.isWatchedToEnd) : []
     setWatched(previous.mapValues { _ in target })
+    for episode in playedToEnd {
+      AppContext.shared.localProgressStore.recordUnwatched(
+        mediaId: mediaItemId, duration: Double(max(episode.duration, 1)),
+        season: season.number, episode: episode.number)
+    }
     presentWatchedHud(nowWatched: target > 0)
     if target > 0, let last = season.episodes.max(by: { $0.number < $1.number }) {
       recordLocalFinished(season: season.number,
@@ -1762,6 +1815,10 @@ class MediaItemModel: ObservableObject {
     Task {
       do {
         _ = try await actionsService.toggleWatching(id: mediaItemId, video: nil, season: season.number)
+        for episode in playedToEnd {
+          try await actionsService.markWatch(id: mediaItemId, time: 0,
+                                             video: episode.number, season: season.number)
+        }
         HomeCatalog.forgetTitleDetails(mediaItemId)
         contentStore.invalidate(family: .watch)
         // The optimistic flip above is a guess at what a bulk toggle did; the item's
