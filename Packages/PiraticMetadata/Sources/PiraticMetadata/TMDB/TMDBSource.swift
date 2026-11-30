@@ -628,8 +628,12 @@ public final class TMDBSource: MetadataSource, Sendable {
     meta.keywords = details.keywords?.all.compactMap(\.name) ?? []
     meta.tagline = details.tagline?.isEmpty == false ? details.tagline : nil
     meta.overview = details.overview?.isEmpty == false ? details.overview : nil
-    if !configuration.language.lowercased().hasPrefix("en") {
+    // English, else the original language's own (a Malaysian or Chinese title often has
+    // only that one), when the app's language has none (Sasha, 2026-11-30).
+    if meta.overview == nil {
+      let original = details.originalLanguage?.lowercased()
       meta.overviewEnglish = details.translations?.overview(language: "en")
+        ?? original.flatMap { details.translations?.overview(language: $0) }
     }
     let minutes = details.runtime ?? details.episodeRunTime?.first
     meta.runtime = (minutes ?? 0) > 0 ? minutes : nil

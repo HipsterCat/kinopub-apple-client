@@ -990,8 +990,8 @@ public struct TitleMetadata: Sendable {
   public var overview: String?
   /// Already in our vocabulary — the source mapped its own ids (`GenreVocabulary.tmdb`).
   public var genres: [Genre] = []
-  /// TMDB's English overview, when the app's language is another: a title nobody described
-  /// in Russian still has its synopsis (Sasha, 2026-11-30).
+  /// TMDB's overview in English, else in the title's original language, when it has none in
+  /// the app's: a title nobody described in Russian still has its synopsis (Sasha, 2026-11-30).
   public var overviewEnglish: String?
   /// Minutes: a film's, or a series' usual episode (TMDB).
   public var runtime: Int?
