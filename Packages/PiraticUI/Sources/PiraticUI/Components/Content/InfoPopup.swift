@@ -992,7 +992,7 @@ public struct FittedPageSizing: PresentationSizing {
   }
 
   public func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
-    let page = PresentationSizing.page.proposedSize(for: root, context: context)
+    let page = PagePresentationSizing.page.proposedSize(for: root, context: context)
     guard contentHeight > 0, let pageHeight = page.height else { return page }
     return ProposedViewSize(width: page.width, height: min(contentHeight.rounded(.up), pageHeight))
   }
