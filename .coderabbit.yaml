@@ -3,10 +3,10 @@
 # agreement), so this covers the larger / riskier slices that get a PR.
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 
-language: ru-RU
+language: en-US
 tone_instructions: >-
-  Коротко и по делу, без похвалы и воды. Только реальные проблемы: баги, лишние ререндеры,
-  поломки фокуса tvOS, нарушения Apple HIG и правил AGENTS.md. Не придирайся к стилю.
+  Short and to the point, no praise or filler. Only real problems: bugs, needless rerenders,
+  tvOS focus breakage, Apple HIG and AGENTS.md violations. Do not nitpick style. Never rename PRs.
 early_access: false
 
 reviews:
@@ -28,6 +28,12 @@ reviews:
     drafts: true # thread PRs are opened as drafts and merged quickly
     base_branches:
       - main
+
+  pre_merge_checks: # no title/description policing; titles are ours
+    title:
+      mode: "off"
+    description:
+      mode: "off"
 
   path_filters:
     # Research, history, vendor docs: evidence, not code.
