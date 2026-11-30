@@ -658,7 +658,6 @@ struct MediaItemHeroView: View {
   @State private var showsVersionPicker = false
   /// «Где смотреть» on a title kino.pub does not have.
   @State private var showsWhereToWatch = false
-  @Environment(\.openURL) private var openURL
 #if !os(tvOS)
   /// The band's size, for the corner poster and the column the title leaves it.
   @State private var heroBandSize: CGSize = .zero
