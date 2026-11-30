@@ -246,13 +246,15 @@ public struct InfoPopupView<Content: View>: View {
         panelBody
       }
       .scrollBounceBehavior(.basedOnSize)
-      // The body's own height as the scroll view's ideal one: a sheet sized
-      // `.form.fitted(vertical:)` (a review on iPad) then fits the text instead of
-      // collapsing to the bar (Sasha, 2026-11-30). Other sizings ignore it.
-      .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, height in
+      // The body's height with the bars around it, for a sheet that sizes itself to it
+      // (a review on iPad: `FittedPageSizing`). `.form.fitted` read the stack's ideal
+      // height as the bar alone and cut every review off at ~140 pt (2026-11-30).
+      .onScrollGeometryChange(for: CGFloat.self) {
+        $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom
+      } action: { _, height in
         iosContentHeight = height
       }
-      .frame(idealHeight: iosContentHeight > 0 ? iosContentHeight : nil)
+      .preference(key: InfoPopupContentHeightKey.self, value: iosContentHeight)
       .navigationTitle(plainTitle ?? title)
       .modifier(OptionalNavigationSubtitle(subtitle: subtitle))
       .navigationBarTitleDisplayMode(.inline)
@@ -966,6 +968,33 @@ private struct InfoPopupHostOverlay: ViewModifier {
   private func stopMonitoring() {
     if let monitor { NSEvent.removeMonitor(monitor) }
     monitor = nil
+  }
+}
+#endif
+
+#if os(iOS)
+/// The full height an iPhone / iPad popup wants: its text plus its bars.
+public struct InfoPopupContentHeightKey: PreferenceKey {
+  public static let defaultValue: CGFloat = 0
+  public static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+    value = max(value, nextValue())
+  }
+}
+
+/// A page sheet as tall as its popup's text, up to the page's own height (a short review
+/// on iPad no longer opens a page of empty space, Sasha 2026-11-30). The system's sheet
+/// on iPhone is the page one either way.
+public struct FittedPageSizing: PresentationSizing {
+  public var contentHeight: CGFloat
+
+  public init(contentHeight: CGFloat) {
+    self.contentHeight = contentHeight
+  }
+
+  public func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
+    let page = PresentationSizing.page.proposedSize(for: root, context: context)
+    guard contentHeight > 0, let pageHeight = page.height else { return page }
+    return ProposedViewSize(width: page.width, height: min(contentHeight.rounded(.up), pageHeight))
   }
 }
 #endif
