@@ -1963,6 +1963,8 @@ struct SeasonsRailView: View {
     case .playable(_, let episode, let schedule) where Self.clocksOut(episode, schedule):
       return follow
     case .unavailable(_, let schedule):
+      // soap4.me already has it (its files are listed): Play, from soap4.me.
+      if soap4meHas(schedule) { return .play }
       guard MissingEpisodeAirState(airDate: schedule.airDate).isAired else { return follow }
       return onFindElsewhere == nil ? nil : .findElsewhere
     default:
@@ -1970,10 +1972,23 @@ struct SeasonsRailView: View {
     }
   }
 
+  /// Whether an episode kino.pub lacks is out on soap4.me (Sasha, 2026-11-30: track new
+  /// episodes there): its signed-in list names files for it. Only where this device may
+  /// play from soap4.me.
+  private func soap4meHas(_ schedule: EpisodeSchedule) -> Bool {
+    guard soap4mePlay != nil else { return false }
+    let key = Soap4meSource.episodeKey(season: schedule.seasonNumber, episode: schedule.episodeNumber)
+    return !(soap4meFiles[key] ?? []).isEmpty
+  }
+
   /// Pressing an episode with nothing to play does what its glyph shows. The filled bell
   /// (already followed) and no glyph keep the toast with the date or the lock.
   private func pressWaiting(_ entry: RailEntry, message: String, systemImage: String) {
     switch waitingGlyph(for: entry) {
+    case .play:
+      if case .unavailable(_, let schedule) = entry {
+        playFromSoap4me(season: schedule.seasonNumber, episode: schedule.episodeNumber, eid: nil)
+      }
     case .follow: onToggleFollow?()
     case .findElsewhere: onFindElsewhere?()
     default: onUnavailableSelected?(message, systemImage)
@@ -1992,6 +2007,10 @@ struct SeasonsRailView: View {
       .action(MediaCardContextAction(id: "info", title: "Info".localized, systemImage: "info",
                                      handler: { presentEpisodeInfo(entryID: id) }))
     ]
+    if case .unavailable(_, let schedule) = entry, soap4meHas(schedule),
+       let soap4me = soap4meEntry(season: schedule.seasonNumber, episode: schedule.episodeNumber) {
+      items.insert(soap4me, at: 0)
+    }
     if case .unavailable(_, let schedule) = entry,
        MissingEpisodeAirState(airDate: schedule.airDate).isAired, let onFindElsewhere {
       items.append(.action(MediaCardContextAction(id: "where-to-watch",

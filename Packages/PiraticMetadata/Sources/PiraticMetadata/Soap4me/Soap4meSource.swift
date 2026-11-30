@@ -21,6 +21,9 @@ public final class Soap4meSource: MetadataSource, Sendable {
   private let cache: MetadataCache
 
   private static let ttl: TimeInterval = 60 * 60 * 12
+  /// The episode list goes sooner: a new episode on soap4.me should show within hours (the
+  /// worker reads the catalogue every 3 h and drops a changed series' list).
+  private static let episodesTTL: TimeInterval = 60 * 60 * 3
 
   public init(configuration: MetadataConfiguration,
               access: Soap4meAccessProviding,
@@ -115,7 +118,7 @@ public final class Soap4meSource: MetadataSource, Sendable {
   private func episodeList(sid: Int) async -> [Soap4meEpisodesDTO.Episode]? {
     guard isConfigured, let base = configuration.proxyBaseURL else { return nil }
     let url = base.appending(path: "v1/soap4me/\(sid)/episodes")
-    let entry = await cache.deduped(key: "soap4me/\(sid)/episodes", ttl: Self.ttl) { [client] in
+    let entry = await cache.deduped(key: "soap4me/\(sid)/episodes", ttl: Self.episodesTTL) { [client] in
       do {
         return MetadataCache.Entry(payload: try await client.getData(url: url))
       } catch MetadataError.httpStatus(404) {
