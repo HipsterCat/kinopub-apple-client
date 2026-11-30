@@ -1314,6 +1314,9 @@ public struct MediaCardView: View {
         if let notice = card.unavailableNotice {
           unavailableBadge(notice)
             .padding(.leading, 6)
+            // Its own gap from the top when it leads the stack: it sat on the edge
+            // (Sasha, 2026-11-30).
+            .padding(.top, (showsArtworkRatingBadge && activeRating != nil) || showsArtworkRatingSlot ? 0 : 6)
             .padding(.bottom, 6)
         }
       }

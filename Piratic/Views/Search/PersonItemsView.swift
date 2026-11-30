@@ -49,8 +49,11 @@ struct PersonItemsView: View {
   /// past the end, the «Недоступно» window shrank while it did, and the grid lost and
   /// reshuffled half its cards under the closing zoom (Sasha, 2026-11-30: 68 → 37).
   @State private var didLoad = false
+  /// TMDB's answer about the person is in (or there is no TMDB id to ask by).
+  @State private var personLoaded = false
 #if !os(tvOS)
-  @State private var bioExpanded = false
+  /// The synopsis view's focus binding (unused off tvOS, required by it).
+  @FocusState private var bioFocus: MediaItemFocusTarget?
   @State private var showingFilters = false
   @State private var containerWidth: CGFloat = 1920
 #endif
@@ -76,7 +79,7 @@ struct PersonItemsView: View {
     .platformNavigationTitle(resolvedPerson.name)
 #endif
 #if !os(tvOS)
-    .navigationSubtitle(LibraryBrowserSubtitle.text(for: catalog))
+    .navigationSubtitle(personSubtitle)
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
         personOverflowMenu
@@ -400,9 +403,7 @@ struct PersonItemsView: View {
             .foregroundStyle(Color.Piratic.subtitle)
         }
 
-        if let biography, !biography.isEmpty {
-          bioBlock(biography)
-        }
+        bioSlot
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -411,23 +412,19 @@ struct PersonItemsView: View {
     .padding(.bottom, 8)
   }
 
+  /// The biography as the title page's synopsis: a few lines, the last fading into «ЕЩЁ»,
+  /// the whole text in a sheet. Its lines are kept from the start while TMDB is asked, so
+  /// the text coming in does not push the filmography down (Sasha, 2026-11-30).
   @ViewBuilder
-  private func bioBlock(_ text: String) -> some View {
-    let truncated = text.count > Self.bioPreviewLimit && !bioExpanded
-    VStack(alignment: .leading, spacing: 4) {
-      Text(truncated ? String(text.prefix(Self.bioPreviewLimit)) + "…" : text)
-        .font(Self.bioFont)
-        .foregroundStyle(Color.Piratic.subtitle)
-        .fixedSize(horizontal: false, vertical: true)
-
-      if text.count > Self.bioPreviewLimit {
-        Button(bioExpanded ? "Less" : "More") {
-          withAnimation(.easeOut(duration: 0.2)) {
-            bioExpanded.toggle()
-          }
-        }
-        .font(Self.bioFont.weight(.semibold))
-      }
+  private var bioSlot: some View {
+    if let biography, !biography.isEmpty {
+      MediaItemPlotView(title: resolvedPerson.name, plot: biography,
+                        maxLines: Self.bioLines, focus: $bioFocus)
+    } else if !personLoaded, resolvedPerson.tmdbPersonId != nil {
+      Text(verbatim: Array(repeating: " ", count: Self.bioLines).joined(separator: "\n"))
+        .font(MediaItemPlotView.font)
+        .hidden()
+        .accessibilityHidden(true)
     }
   }
 
@@ -439,7 +436,7 @@ struct PersonItemsView: View {
       HStack(alignment: .firstTextBaseline, spacing: Self.heroSpacing) {
         SectionHeader(
           "Credits",
-          count: timelineCards.isEmpty ? nil : "\(timelineCards.count)"
+          count: timelineCards.isEmpty ? nil : "\(creditsCount)"
         )
 
         Spacer(minLength: Self.heroSpacing)
@@ -451,6 +448,22 @@ struct PersonItemsView: View {
       LibraryFiltersBar(catalog: catalog, chrome: .sort)
 #endif
     }
+  }
+
+  /// Every credit the grid will hold: the cards drawn, and the kino.pub titles on pages not
+  /// read yet. It said only what was loaded while the bar said kino.pub's total — «Всего 45»
+  /// over «Фильмография 53» (Sasha, 2026-11-30).
+  private var creditsCount: Int {
+    timelineCards.count + max(0, (catalog.resultCount ?? 0) - catalog.items.count)
+  }
+
+  /// Under the name: how many of them kino.pub has («45 на Кинопабе»), not a «Всего» that read
+  /// as the filmography's count.
+  private var personSubtitle: String {
+    guard !catalog.isLoading, let count = catalog.resultCount else {
+      return LibraryBrowserSubtitle.text(for: catalog)
+    }
+    return String(format: "Person_OnKinopub".localized, count.formatted(.number.grouping(.automatic)))
   }
 
   /// Open this person on Kinopoisk / TMDB — same «…» affordance as the title page.
@@ -543,11 +556,13 @@ struct PersonItemsView: View {
         resolvedPerson = resolvedPerson.withDisplayName(preferred)
       }
       rebuildExternalCards()
+      personLoaded = true
       return
     }
     let beforeNames = resolvedPerson.queryNames
     let meta = await metadataService.person(id: tmdbId)
     personMetadata = meta
+    personLoaded = true
     // One round for every credit: kino.pub ids where the worker holds them.
     if let lookup = metadataService.catalogTitles,
        let found = await lookup.byTMDB(PersonFilmography.tmdbKeys(meta.credits)) {
@@ -619,11 +634,11 @@ struct PersonItemsView: View {
 #if !os(tvOS)
   static let heroSpacing: CGFloat = 16
   static let verticalPadding: CGFloat = 8
-  static let bioPreviewLimit = 160
+  /// The biography's lines before «ЕЩЁ».
+  static let bioLines = 4
   static let nameFont: Font = .system(size: 24, weight: .bold)
   static let roleFont: Font = .system(size: 14, weight: .regular)
   static let metaFont: Font = .system(size: 13, weight: .regular)
-  static let bioFont: Font = .system(size: 14, weight: .regular)
   static let sectionFont: Font = .system(size: 17, weight: .semibold)
 #endif
 }

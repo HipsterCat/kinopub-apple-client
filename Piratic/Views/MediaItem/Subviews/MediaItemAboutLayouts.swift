@@ -129,7 +129,7 @@ struct AboutLayoutAppleShape: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: AboutMetrics.blockSpacing) {
-      AboutHeading("About")
+      AboutHeading("MediaItem_AboutHeading")
 
       ViewThatFits(in: .horizontal) {
         HStack(alignment: .top, spacing: AboutMetrics.cardSpacing) {
@@ -217,7 +217,7 @@ struct AboutLayoutLegend: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: AboutMetrics.blockSpacing) {
-      AboutHeading("About")
+      AboutHeading("MediaItem_AboutHeading")
 
       AboutFlowLayout(spacing: AboutMetrics.chipSpacing) {
         ForEach(content.badges) { badge in
@@ -262,7 +262,7 @@ struct AboutLayoutTiers: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: AboutMetrics.blockSpacing) {
-      AboutHeading("About")
+      AboutHeading("MediaItem_AboutHeading")
 
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(alignment: .top, spacing: AboutMetrics.cardSpacing) {
@@ -335,7 +335,7 @@ struct AboutLayoutSpecSheet: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: AboutMetrics.blockSpacing) {
-      AboutHeading("About")
+      AboutHeading("MediaItem_AboutHeading")
 
       VStack(spacing: 0) {
         ForEach(Array(allSections.enumerated()), id: \.element.id) { index, section in
