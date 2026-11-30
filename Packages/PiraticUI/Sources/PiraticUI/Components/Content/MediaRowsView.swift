@@ -320,7 +320,8 @@ public struct MediaRowsView: View {
       section(for: row)
     }
 
-    if let onLoadMoreSections {
+    // Not under the hero's skeleton on an empty page: there are no sections yet.
+    if let onLoadMoreSections, !rows.isEmpty {
       Button(action: onLoadMoreSections) {
         Label("Показать ещё секции", systemImage: "plus.circle")
           .font(TypeScale.cardMeta)
