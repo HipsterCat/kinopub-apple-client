@@ -220,12 +220,21 @@ struct PiraticApp: App {
     .defaultSize(width: 420, height: 420)
     .restorationBehavior(.disabled)
 
-    Window("About Piratic", id: AboutWindow.id) {
-      AboutView()
+    // About Piratic is AppKit's standard panel (`MacAboutPanel`); these two are what
+    // other Mac apps keep beside it, opened from the Help menu.
+    Window("Licenses", id: AboutWindow.licensesID) {
+      MacLicensesWindowContent()
         .listedInWindowMenu(disallowTabbing: true)
-//        // .preferredColorScheme(.dark)
     }
-    .windowResizability(.contentSize)
+    .defaultSize(width: 520, height: 560)
+    .restorationBehavior(.disabled)
+    .commandsRemoved()
+
+    Window("What's new", id: AboutWindow.whatsNewID) {
+      MacWhatsNewWindowContent()
+        .listedInWindowMenu(disallowTabbing: true)
+    }
+    .defaultSize(width: 520, height: 620)
     .restorationBehavior(.disabled)
     .commandsRemoved()
 
@@ -368,7 +377,8 @@ enum SettingsWindow {
 }
 
 enum AboutWindow {
-  static let id = "about"
+  static let licensesID = "licenses"
+  static let whatsNewID = "whats-new"
 }
 
 private struct AboutCommands: Commands {
@@ -376,9 +386,12 @@ private struct AboutCommands: Commands {
 
   var body: some Commands {
     CommandGroup(replacing: .appInfo) {
-      Button("About Piratic") {
-        openWindow(id: AboutWindow.id)
-      }
+      Button("About Piratic") { MacAboutPanel.show() }
+    }
+    CommandGroup(after: .help) {
+      Divider()
+      Button("What's new") { openWindow(id: AboutWindow.whatsNewID) }
+      Button("Licenses") { openWindow(id: AboutWindow.licensesID) }
     }
   }
 }
