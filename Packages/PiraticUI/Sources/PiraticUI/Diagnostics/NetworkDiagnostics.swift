@@ -21,6 +21,7 @@
 //  See `URLSessionResumeGuard`.
 //
 
+import CoreData
 import Foundation
 import PiraticMetadata
 import Pulse
@@ -72,7 +73,7 @@ public enum NetworkDiagnostics {
     configuration.sizeLimit = storeByteLimit
     configuration.responseBodySizeLimit = 512 * 1024
 
-    let url = URL.cachesDirectory.appending(path: "piratic-network-log", directoryHint: .isDirectory)
+    let url = storeURL
     guard let store = try? LoggerStore(storeURL: url, options: [.create, .sweep], configuration: configuration)
     else {
       // Falling back means the limits above do not apply. Better a log with Pulse's
@@ -80,8 +81,40 @@ public enum NetworkDiagnostics {
       assertionFailure("Network log store could not be created at \(url); falling back to Pulse defaults")
       return .shared
     }
+    // Pulse's writer context keeps Core Data's default `.error` policy, and its
+    // `saveAndReset()` never resets: one conflicting save leaves the change pending, so
+    // every later save fails with the same NSMergeConflict (133020) and the log stops
+    // recording for the rest of the launch. In-memory wins, like Pulse's own viewContext.
+    store.backgroundContext.performAndWait {
+      store.backgroundContext.mergePolicy = NSMergePolicy.mergeByPropertyObjectTrump
+    }
     return store
   }()
+
+  /// Where the store lives. Sandboxed (every tvOS/iOS build, macOS Release) that is the
+  /// app's own `Caches/piratic-network-log`, as before.
+  ///
+  /// The macOS **Debug** build is not sandboxed, so `cachesDirectory` is the shared
+  /// `~/Library/Caches`. Two Debug builds running at once (Xcode's DerivedData and a
+  /// thread's `/tmp/kp-dd-*`) then wrote one SQLite file, and Pulse's blob dedup
+  /// (`linkCount += 1` on identical bodies such as `{"status":200,"items":[]}`)
+  /// conflicted between the processes. Unsandboxed, the store goes under the bundle id
+  /// and the build's own location, so each running build has its own log.
+  static var storeURL: URL {
+    let name = "piratic-network-log"
+    guard ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] == nil else {
+      return URL.cachesDirectory.appending(path: name, directoryHint: .isDirectory)
+    }
+    let bundleID = Bundle.main.bundleIdentifier ?? "piratic"
+    // FNV-1a over the bundle path: stable across launches (unlike `hashValue`).
+    var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+    for byte in Bundle.main.bundlePath.utf8 {
+      hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3
+    }
+    return URL.cachesDirectory
+      .appending(path: bundleID, directoryHint: .isDirectory)
+      .appending(path: "\(name)-\(String(hash, radix: 16))", directoryHint: .isDirectory)
+  }
 
   // MARK: - What is worth recording
 
