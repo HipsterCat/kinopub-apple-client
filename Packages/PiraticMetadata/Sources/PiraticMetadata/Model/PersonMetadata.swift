@@ -12,9 +12,12 @@ public struct PersonCredit: Sendable, Hashable, Identifiable {
   public let originalTitle: String?
   public let character: String?
   public let job: String?
+  /// TMDB crew department (`Directing`, `Production`, `Writing`…); nil for cast.
+  public let department: String?
   public let releaseDate: Date?
   public let posterURL: URL?
   public let voteAverage: Double?
+  public let voteCount: Int?
   public let popularity: Double?
 
   public var year: Int? {
@@ -29,9 +32,11 @@ public struct PersonCredit: Sendable, Hashable, Identifiable {
     originalTitle: String? = nil,
     character: String? = nil,
     job: String? = nil,
+    department: String? = nil,
     releaseDate: Date? = nil,
     posterURL: URL? = nil,
     voteAverage: Double? = nil,
+    voteCount: Int? = nil,
     popularity: Double? = nil
   ) {
     self.tmdbId = tmdbId
@@ -40,10 +45,47 @@ public struct PersonCredit: Sendable, Hashable, Identifiable {
     self.originalTitle = originalTitle
     self.character = character
     self.job = job
+    self.department = department
     self.releaseDate = releaseDate
     self.posterURL = posterURL
     self.voteAverage = voteAverage
+    self.voteCount = voteCount
     self.popularity = popularity
+  }
+}
+
+/// What a person did across their filmography, to word the header's role line
+/// («Актриса, Продюсер, Режиссёр»), counted once per title.
+public enum PersonCreditRole: String, Sendable, Hashable, CaseIterable {
+  case acting, directing, producing, writing, music, camera, editing
+
+  /// Acting unless the character is the person themselves (talk shows, documentaries).
+  public static func cast(character: String?) -> PersonCreditRole? {
+    let lower = (character ?? "").lowercased()
+    let selfWords = ["self", "himself", "herself", "themselves", "себя", "камео", "cameo"]
+    if selfWords.contains(where: { lower == $0 || lower.hasPrefix($0 + " ") || lower.hasPrefix($0 + " -") || lower.hasPrefix($0 + " (") }) {
+      return nil
+    }
+    return .acting
+  }
+
+  /// A crew row by its TMDB job, else its department.
+  public static func crew(job: String?, department: String?) -> PersonCreditRole? {
+    switch job {
+    case "Director", "Co-Director": return .directing
+    case "Producer", "Executive Producer", "Co-Producer", "Co-Executive Producer": return .producing
+    case "Screenplay", "Writer", "Story", "Novel", "Teleplay", "Author", "Characters": return .writing
+    case "Original Music Composer", "Music", "Composer": return .music
+    case "Director of Photography", "Cinematography": return .camera
+    case "Editor": return .editing
+    default: break
+    }
+    switch department {
+    case "Directing": return job == nil ? .directing : nil
+    case "Production": return job == nil ? .producing : nil
+    case "Writing": return .writing
+    default: return nil
+    }
   }
 }
 
@@ -67,10 +109,15 @@ public enum PersonGender: Sendable, Hashable {
 public struct PersonMetadata: Sendable, Hashable {
   public var biography: String?
   public var birthday: Date?
+  public var deathday: Date?
   public var placeOfBirth: String?
   public var photo: URL?
   public var knownForDepartment: String?
   public var gender: PersonGender?
+  /// Titles per role, every credit counted (not only the one the filmography keeps per title).
+  public var roleCounts: [PersonCreditRole: Int] = [:]
+  /// Portraits for the info popup's row and the gallery.
+  public var photos: [StillImage] = []
   /// TMDB's canonical name for this person (usually English / original script).
   public var name: String?
   /// Alternate spellings (`also_known_as`) — tried as Kinopub `cast=` / `director=` queries.
@@ -82,6 +129,7 @@ public struct PersonMetadata: Sendable, Hashable {
   public init(
     biography: String? = nil,
     birthday: Date? = nil,
+    deathday: Date? = nil,
     placeOfBirth: String? = nil,
     photo: URL? = nil,
     knownForDepartment: String? = nil,
@@ -93,6 +141,7 @@ public struct PersonMetadata: Sendable, Hashable {
   ) {
     self.biography = biography
     self.birthday = birthday
+    self.deathday = deathday
     self.placeOfBirth = placeOfBirth
     self.photo = photo
     self.knownForDepartment = knownForDepartment
@@ -106,10 +155,13 @@ public struct PersonMetadata: Sendable, Hashable {
   public mutating func merge(_ other: PersonMetadata) {
     if biography == nil || biography?.isEmpty == true { biography = other.biography }
     if birthday == nil { birthday = other.birthday }
+    if deathday == nil { deathday = other.deathday }
     if placeOfBirth == nil || placeOfBirth?.isEmpty == true { placeOfBirth = other.placeOfBirth }
     photo = PersonPhoto.picking(existing: photo, candidate: other.photo)
     if knownForDepartment == nil { knownForDepartment = other.knownForDepartment }
     if gender == nil { gender = other.gender }
+    if roleCounts.isEmpty { roleCounts = other.roleCounts }
+    if photos.isEmpty { photos = other.photos }
     if name == nil || name?.isEmpty == true { name = other.name }
     if alsoKnownAs.isEmpty { alsoKnownAs = other.alsoKnownAs }
     else if !other.alsoKnownAs.isEmpty {

@@ -320,9 +320,11 @@ struct TMDBImages: Codable, Sendable {
   let backdrops: [TMDBImageEntry]
   /// An episode's frames (`/3/tv/{id}/season/{n}/episode/{e}/images`).
   let stills: [TMDBImageEntry]
+  /// A person's portraits (`/3/person/{id}?append_to_response=images`).
+  var profiles: [TMDBImageEntry] = []
 
   enum CodingKeys: String, CodingKey {
-    case logos, posters, backdrops, stills
+    case logos, posters, backdrops, stills, profiles
   }
 
   init(from decoder: Decoder) throws {
@@ -331,6 +333,7 @@ struct TMDBImages: Codable, Sendable {
     posters = (try? c.decode([TMDBImageEntry].self, forKey: .posters)) ?? []
     backdrops = (try? c.decode([TMDBImageEntry].self, forKey: .backdrops)) ?? []
     stills = (try? c.decode([TMDBImageEntry].self, forKey: .stills)) ?? []
+    profiles = (try? c.decode([TMDBImageEntry].self, forKey: .profiles)) ?? []
   }
 
   init(logos: [TMDBImageEntry] = [], posters: [TMDBImageEntry] = [], backdrops: [TMDBImageEntry] = [],
@@ -533,20 +536,23 @@ struct TMDBPersonDetails: Codable, Sendable {
   let biography: String?
   let birthday: String?
   let placeOfBirth: String?
+  let deathday: String?
   let profilePath: String?
   let knownForDepartment: String?
   /// 0 unknown, 1 female, 2 male, 3 non-binary.
   let gender: Int?
   let alsoKnownAs: [String]?
   let combinedCredits: TMDBPersonCombinedCredits?
+  let images: TMDBImages?
 
   enum CodingKeys: String, CodingKey {
-    case id, name, biography, birthday, gender
+    case id, name, biography, birthday, deathday, gender
     case placeOfBirth = "place_of_birth"
     case profilePath = "profile_path"
     case knownForDepartment = "known_for_department"
     case alsoKnownAs = "also_known_as"
     case combinedCredits = "combined_credits"
+    case images
   }
 }
 
@@ -570,6 +576,7 @@ struct TMDBPersonCredit: Codable, Sendable {
   let releaseDate: String?
   let firstAirDate: String?
   let voteAverage: Double?
+  let voteCount: Int?
   let popularity: Double?
   let episodeCount: Int?
   let order: Int?
@@ -583,6 +590,7 @@ struct TMDBPersonCredit: Codable, Sendable {
     case releaseDate = "release_date"
     case firstAirDate = "first_air_date"
     case voteAverage = "vote_average"
+    case voteCount = "vote_count"
     case episodeCount = "episode_count"
   }
 

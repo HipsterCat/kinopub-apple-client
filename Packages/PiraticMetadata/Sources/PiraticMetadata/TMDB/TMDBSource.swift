@@ -517,13 +517,13 @@ public final class TMDBSource: MetadataSource, Sendable {
   }
 
   private func fetchPerson(id: Int, language: String) async throws -> TMDBPersonDetails {
-    // `person-credits-v1:` — combined_credits + also_known_as joined append_to_response.
-    let key = "tmdb/person-credits-v1/\(id)/\(language)"
+    // `person-credits-v2:` — combined_credits + images (portraits) on one request.
+    let key = "tmdb/person-credits-v2/\(id)/\(language)"
     let entry = await cache.deduped(key: key, ttl: Self.detailsTTL) { [self] in
       do {
         let url = try makeURL(path: "/3/person/\(id)", query: [
           URLQueryItem(name: "language", value: language),
-          URLQueryItem(name: "append_to_response", value: "combined_credits"),
+          URLQueryItem(name: "append_to_response", value: "combined_credits,images"),
         ])
         let data = try await fetch(url)
         _ = try client.decode(TMDBPersonDetails.self, from: data)
@@ -547,10 +547,11 @@ public final class TMDBSource: MetadataSource, Sendable {
       .filter { !$0.isEmpty }
     let credits = mapPersonCredits(details.combinedCredits, english: english?.combinedCredits)
     let nameCandidates = [details.name, english?.name].compactMap { $0 } + aliases
-    return PersonMetadata(
+    var meta = PersonMetadata(
       biography: details.biography.flatMap { $0.isEmpty ? nil : $0 }
         ?? english?.biography.flatMap { $0.isEmpty ? nil : $0 },
       birthday: Self.parseDate(details.birthday) ?? Self.parseDate(english?.birthday),
+      deathday: Self.parseDate(details.deathday) ?? Self.parseDate(english?.deathday),
       placeOfBirth: details.placeOfBirth.flatMap { $0.isEmpty ? nil : $0 }
         ?? english?.placeOfBirth.flatMap { $0.isEmpty ? nil : $0 },
       photo: imageURL(path: details.profilePath ?? english?.profilePath, size: .profileW342),
@@ -561,6 +562,28 @@ public final class TMDBSource: MetadataSource, Sendable {
       credits: credits,
       attribution: [.tmdb]
     )
+    meta.roleCounts = Self.roleCounts(details.combinedCredits ?? english?.combinedCredits)
+    let profiles = (details.images ?? english?.images)?.profiles ?? []
+    meta.photos = profiles.compactMap { entry -> StillImage? in
+      guard let url = imageURL(path: entry.filePath, size: .posterW780) else { return nil }
+      return StillImage(url: url, previewURL: imageURL(path: entry.filePath, size: .profileW342), source: "TMDB")
+    }
+    return meta
+  }
+
+  /// Titles per role across every cast and crew row, each title once per role.
+  static func roleCounts(_ combined: TMDBPersonCombinedCredits?) -> [PersonCreditRole: Int] {
+    guard let combined else { return [:] }
+    var seen = Set<String>()
+    var counts: [PersonCreditRole: Int] = [:]
+    func count(_ credit: TMDBPersonCredit, _ role: PersonCreditRole?) {
+      guard let role, let id = credit.id else { return }
+      guard seen.insert("\(role.rawValue):\(credit.mediaType ?? ""):\(id)").inserted else { return }
+      counts[role, default: 0] += 1
+    }
+    for credit in combined.cast ?? [] { count(credit, .cast(character: credit.character)) }
+    for credit in combined.crew ?? [] { count(credit, .crew(job: credit.job, department: credit.department)) }
+    return counts
   }
 
   /// Cast first (acting filmography), then crew rows not already listed as cast.
@@ -594,10 +617,12 @@ public final class TMDBSource: MetadataSource, Sendable {
         originalTitle: credit.originalDisplayTitle,
         character: asCast ? credit.character : nil,
         job: asCast ? nil : credit.job,
+        department: asCast ? nil : credit.department,
         releaseDate: Self.parseDate(credit.airOrReleaseDate),
         // External only — matched titles use worker poster-by-id + weserv at the card.
         posterURL: TMDBImageURL.weservPoster(path: credit.posterPath),
         voteAverage: (credit.voteAverage ?? 0) > 0 ? credit.voteAverage : nil,
+        voteCount: credit.voteCount,
         popularity: credit.popularity
       ))
     }

@@ -93,7 +93,9 @@ public struct MediaScoreLogo: View {
       switch self {
       case .imdb: return "imdb_big_color"
       case .kinopoisk, .kinopoiskCritics, .kinopoiskCriticsRussia: return "kinopoisk_big_colorful"
-      case .tmdb: return "tmdb_big_color"
+      // The compact «TM DB» mark, a size with IMDb's pill and Kinopoisk's circle under a
+      // poster; the stacked «THE MOVIE DB» read as a block twice their size (Sasha, 2026-11-30).
+      case .tmdb: return "tmdb_small_color"
       default: return "kinopub_big_color"
       }
     }

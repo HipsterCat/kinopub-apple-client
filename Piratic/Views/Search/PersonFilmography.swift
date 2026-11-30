@@ -15,7 +15,9 @@
 //
 
 import Foundation
+import SwiftUI
 import KinoPubBackend
+import PiraticMedia
 import PiraticMetadata
 import PiraticUI
 
@@ -67,6 +69,7 @@ enum PersonFilmography {
                             role: MediaPerson.Role,
                             window: MatchWindow,
                             catalog: [String: CatalogTitle] = [:],
+                            catalogChecked: Bool = false,
                             images: TitleImageRoute = TitleImageRoute(baseURL: nil)) -> [MediaCard] {
     var listed = Set(kinopubItems.map(\.id))
     var drawnExternal = Set<Int>()
@@ -90,17 +93,26 @@ enum PersonFilmography {
       }
       let titles = [credit.title, credit.originalTitle].compactMap { $0 }.map(normalize)
       if titles.contains(where: { known.contains($0) }) { continue }
-      // Still may land on a later Kinopub page — stay out of the unavailable set.
-      guard window.allowsUnavailable(year: credit.year) else { continue }
+      // Still may land on a later Kinopub page — stay out of the unavailable set. Once the
+      // worker has answered for every credit it is known now, not page by page: cards
+      // then no longer drop in between the ones on screen as pages load, which shoved the
+      // grid about (Sasha, 2026-11-30).
+      guard catalogChecked || window.allowsUnavailable(year: credit.year) else { continue }
       // Its id names the TMDB title, so Select opens that title's page (`ExternalTitle`).
       // Two credits on one title (actor and producer) are one card.
       let externalID = external(credit).itemID
       guard drawnExternal.insert(externalID).inserted else { continue }
+      // TMDB's credit lacks a poster now and then; the worker may still have one by its id.
+      let poster = credit.posterURL?.absoluteString
+        ?? images.url(.poster, tmdb: tmdbKey(credit), width: nil)
+          .map { WeservImageURL.wrapping($0, width: posterPixelWidth).absoluteString }
+        ?? ""
       var card = MediaCard(
         id: externalID,
-        posterURL: credit.posterURL?.absoluteString ?? "",
+        posterURL: poster,
         title: credit.title,
-        scores: MediaScores(tmdb: credit.voteAverage),
+        // With its turnout: without it every TMDB score read as a handful of voters, grey.
+        scores: MediaScores(tmdb: credit.voteAverage, tmdbVotes: credit.voteCount),
         isSeries: credit.mediaType == "tv",
         year: credit.year,
         primaryAction: .openDetail
@@ -154,7 +166,7 @@ enum PersonFilmography {
       scores: MediaScores(
         imdb: hit.ratings["imdb"]?.value, imdbVotes: hit.ratings["imdb"]?.votes,
         kinopoisk: hit.ratings["kinopoisk"]?.value, kinopoiskVotes: hit.ratings["kinopoisk"]?.votes,
-        tmdb: credit.voteAverage
+        tmdb: credit.voteAverage, tmdbVotes: credit.voteCount
       ),
       isSeries: hit.kind.map { $0 == "show" } ?? (credit.mediaType == "tv"),
       year: hit.year ?? credit.year,
@@ -193,7 +205,9 @@ enum PersonFilmography {
       let aKinopub = a.id > 0
       let bKinopub = b.id > 0
       if aKinopub != bKinopub { return aKinopub && !bKinopub }
-      return a.title.localizedCaseInsensitiveCompare(b.title) == .orderedAscending
+      // By id, not by name: a linked card and the listed one that replaces it share the
+      // kino.pub id but not always the spelling, and the name order moved it.
+      return a.id > b.id
     }
   }
 
@@ -225,3 +239,124 @@ private extension String {
     trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : self
   }
 }
+
+// MARK: - Person header
+
+/// The person page's role line and life dates, worded from TMDB.
+enum PersonRoleLine {
+  /// Roles worth naming: the known-for department first, then by titles, at most three.
+  /// A role with a single title is named only when it is the known-for one or the sole one.
+  static func roles(counts: [PersonCreditRole: Int], knownFor: String?) -> [PersonCreditRole] {
+    let lead = knownFor.flatMap(role(department:))
+    let ranked = counts.filter { $0.value > 0 }
+      .sorted { $0.value != $1.value ? $0.value > $1.value : $0.key.rawValue < $1.key.rawValue }
+      .map(\.key)
+    var out: [PersonCreditRole] = []
+    if let lead, counts[lead, default: 0] > 0 || ranked.isEmpty { out.append(lead) }
+    for role in ranked where !out.contains(role) {
+      guard out.count < 3 else { break }
+      if counts[role, default: 0] < 2, !out.isEmpty { continue }
+      out.append(role)
+    }
+    return out
+  }
+
+  /// TMDB `known_for_department`.
+  static func role(department: String) -> PersonCreditRole? {
+    switch department {
+    case "Acting": return .acting
+    case "Directing": return .directing
+    case "Production": return .producing
+    case "Writing": return .writing
+    case "Sound": return .music
+    case "Camera": return .camera
+    case "Editing": return .editing
+    default: return nil
+    }
+  }
+
+  static func title(_ role: PersonCreditRole, gender: PersonGender?) -> String {
+    switch role {
+    case .acting: return (gender == .female ? "Person_Actress" : "Person_Role_Actor").localized
+    case .directing: return "Person_Role_Director".localized
+    case .producing: return "Person_Role_Producer".localized
+    case .writing: return "Person_Role_Writer".localized
+    case .music: return "Person_Role_Composer".localized
+    case .camera: return "Person_Role_Cinematographer".localized
+    case .editing: return "Person_Role_Editor".localized
+    }
+  }
+
+  /// «6 авг. 1962 · 64 года» (or «6 авг. 1962 – 3 мар. 2020 · 57 лет»), then the birthplace.
+  static func lifeLines(birthday: Date?, deathday: Date?, place: String?,
+                        now: Date = Date()) -> [String] {
+    var lines: [String] = []
+    let style = Date.FormatStyle(date: .abbreviated, time: .omitted, locale: AppLanguage.lookupLocale)
+    if let birthday {
+      var dates = birthday.formattedForDisplay(style)
+      if let deathday { dates += " – " + deathday.formattedForDisplay(style) }
+      if let age = age(from: birthday, to: deathday ?? now) { dates += " · " + age }
+      lines.append(dates)
+    } else if let deathday {
+      lines.append("† " + deathday.formattedForDisplay(style))
+    }
+    if let place = place?.trimmingCharacters(in: .whitespacesAndNewlines), !place.isEmpty {
+      lines.append(place)
+    }
+    return lines
+  }
+
+  /// «64 года», the system's own plural.
+  static func age(from start: Date, to end: Date) -> String? {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.locale = AppLanguage.lookupLocale
+    let formatter = DateComponentsFormatter()
+    formatter.calendar = calendar
+    formatter.allowedUnits = [.year]
+    formatter.unitsStyle = .full
+    let years = calendar.dateComponents([.year], from: start, to: end).year ?? 0
+    guard years > 0 else { return nil }
+    return formatter.string(from: DateComponents(year: years))
+  }
+}
+
+#if !os(tvOS)
+/// The person's Info, as an episode's: name large and what they do, life dates, the whole
+/// biography, then their portraits, each opening the gallery (Sasha, 2026-11-30).
+struct PersonInfoPopupContent: View {
+  let name: String
+  let roles: String
+  let lifeLines: [String]
+  let biography: String?
+  let photos: [StillImage]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
+      InfoPopupHeading(title: name, subtitle: roles)
+
+      if !lifeLines.isEmpty {
+        VStack(alignment: .leading, spacing: 4) {
+          ForEach(lifeLines, id: \.self) { line in
+            Text(verbatim: line)
+          }
+        }
+        .font(InfoPopupMetrics.captionFont)
+        .foregroundStyle(Color.Piratic.subtitle)
+      }
+
+      if let biography, !biography.isEmpty {
+        InfoPopupDescription(text: biography, source: "TMDB")
+      }
+
+      if !photos.isEmpty {
+        InfoPopupSection(Text("Person_Photos")) {
+          EpisodeFramesRow(stills: photos.map { $0.previewURL ?? $0.url },
+                           title: name,
+                           subtitle: "TMDB",
+                           aspect: .poster)
+        }
+      }
+    }
+  }
+}
+#endif

@@ -1555,9 +1555,33 @@ public struct MediaCardView: View {
   private var artworkPlate: some View {
     if card.isLandscape {
       landscapeIconicPlaceholder
-    } else {
+    } else if card.title.isEmpty {
+      // Skeleton cards: geometry only.
       Rectangle().fill(.fill.tertiary)
+    } else {
+      posterIconicPlaceholder
     }
+  }
+
+  /// A poster nobody has (or that has not come yet): the kind's glyph and the name on the
+  /// plate, as the TV app draws it — not a blank grey tile (Sasha, 2026-11-30).
+  private var posterIconicPlaceholder: some View {
+    ZStack {
+      Rectangle().fill(.fill.tertiary)
+      VStack(spacing: 8) {
+        Image(systemName: card.isSeries ? "tv" : "film")
+          .font(.system(size: 26, weight: .regular))
+          .foregroundStyle(.tertiary)
+        Text(verbatim: card.title)
+          .font(.caption.weight(.medium))
+          .foregroundStyle(.secondary)
+          .multilineTextAlignment(.center)
+          .lineLimit(3)
+          .minimumScaleFactor(0.8)
+      }
+      .padding(10)
+    }
+    .accessibilityHidden(true)
   }
 
   /// What the pointer brings up over the title's cover. Sneak Peek shares this

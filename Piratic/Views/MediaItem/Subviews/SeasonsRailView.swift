@@ -3249,11 +3249,13 @@ struct SeasonEpisodeLine: Equatable, Identifiable {
 /// A short row of the episode's frames — not one still across the sheet: TMDB's frames
 /// are small, and stretched they showed it (Sasha, 2026-11-29). iPhone, iPad and Mac
 /// scroll it; tvOS has room for three side by side.
-private struct EpisodeFramesRow: View {
+/// Also a person's portraits in their Info (`aspect: .poster`).
+struct EpisodeFramesRow: View {
   let stills: [URL]
   /// The gallery's bar: the episode's name, then its numbers and the source.
   let title: String
   let subtitle: String?
+  var aspect: CardAspect = .landscape
 
 #if os(tvOS)
   private static let columns = 3
@@ -3272,7 +3274,7 @@ private struct EpisodeFramesRow: View {
         if index < stills.count {
           frame(stills[index])
         } else {
-          Color.clear.aspectRatio(CardAspect.landscape.ratio, contentMode: .fit)
+          Color.clear.aspectRatio(aspect.ratio, contentMode: .fit)
         }
       }
     }
@@ -3288,7 +3290,7 @@ private struct EpisodeFramesRow: View {
             } label: { frame(stills[index]) }
               .buttonStyle(.plain)
               .imageGallerySource(index: index, in: galleryNamespace)
-              .containerRelativeFrame(.horizontal, count: Self.visibleFrames, span: Self.frameSpan,
+              .containerRelativeFrame(.horizontal, count: visibleFrames, span: Self.frameSpan,
                                       spacing: Self.spacing)
               .id(index)
           }
@@ -3320,6 +3322,9 @@ private struct EpisodeFramesRow: View {
   @State private var galleryIndex = 0
   @Namespace private var galleryNamespace
 
+  /// Portraits are narrower: three and a half across instead of two and a half.
+  private var visibleFrames: Int { aspect == .poster ? 7 : Self.visibleFrames }
+
   /// TMDB's frame at its own size (they are 1280–1920 wide; the row asks for w780).
   static func fullSize(_ url: URL) -> URL {
     // Any TMDB width: the rail's own still is w300.
@@ -3330,7 +3335,7 @@ private struct EpisodeFramesRow: View {
 
   private func frame(_ url: URL) -> some View {
     Color.Piratic.placeholder
-      .aspectRatio(CardAspect.landscape.ratio, contentMode: .fit)
+      .aspectRatio(aspect.ratio, contentMode: .fit)
       .overlay {
         CachedRemoteImage(url: url, contentMode: .fill) {
           Color.Piratic.placeholder

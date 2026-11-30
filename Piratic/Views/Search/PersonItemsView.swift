@@ -30,9 +30,6 @@ struct PersonItemsView: View {
   @Environment(NavigationState.self) var navigationState
 #if !os(tvOS)
   @Environment(\.dismiss) private var dismiss
-  /// The margin the credits grid below actually landed on. Padding this page's hero and
-  /// section header by a constant of their own is what put them off the first column.
-  @Environment(\.shelfGridInset) private var gridInset
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.mediaGridLayout) private var gridLayout
 #endif
@@ -51,10 +48,17 @@ struct PersonItemsView: View {
   @State private var didLoad = false
   /// TMDB's answer about the person is in (or there is no TMDB id to ask by).
   @State private var personLoaded = false
+  /// The worker has answered for every TMDB credit (`catalogTitles` is the whole truth).
+  @State private var catalogChecked = false
+  /// Both the listing's first page and the TMDB credits (with the worker's answer) are in:
+  /// the grid is drawn from then on, so cards do not drop in between the ones on screen.
+  @State private var creditsResolved = false
 #if !os(tvOS)
   /// The synopsis view's focus binding (unused off tvOS, required by it).
   @FocusState private var bioFocus: MediaItemFocusTarget?
-  @State private var showingFilters = false
+  /// The person's Info: biography whole, facts, portraits.
+  @State private var showingInfo = false
+  @AppStorage(MediaGridLayout.storageKey) private var layoutRaw = MediaGridLayout.posters.rawValue
   @State private var containerWidth: CGFloat = 1920
 #endif
 
@@ -84,9 +88,7 @@ struct PersonItemsView: View {
       ToolbarItem(placement: .primaryAction) {
         personOverflowMenu
       }
-      // Sort + layout only — Type / Genre / Country / Years are not implemented for
-      // person `cast=` / `director=` listings (Sasha, 2026-11-26).
-      LibraryFiltersToolbar(catalog: catalog, chrome: .sort, showingFilters: $showingFilters)
+      // Sort and posters / list live over the filmography, not in the bar (Sasha, 2026-11-30).
     }
     .catalogGridChrome()
 #endif
@@ -104,9 +106,11 @@ struct PersonItemsView: View {
       cardMenu.bind(errorHandler: errorHandler)
       guard !didLoad else { return }
       didLoad = true
+      // TMDB and the worker are asked while kino.pub's first page loads.
+      async let fetched = fetchPersonMetadata()
       await catalog.load()
       seedSourceTitle()
-      await enrichPersonMetadata()
+      await applyPersonMetadata(await fetched)
     }
     .task { await cardMenu.refreshFolders() }
     // Rebuild the TMDB unavailable set whenever the loaded Kinopub window moves —
@@ -120,13 +124,15 @@ struct PersonItemsView: View {
 
 #if !os(tvOS)
   private var showsEmptyMessage: Bool {
-    !catalog.isLoading && !catalog.loadFailed
+    creditsResolved && !catalog.isLoading && !catalog.loadFailed
       && catalog.items.isEmpty && externalCards.isEmpty
   }
 #endif
 
-  /// Kinopub + TMDB-only cards in one year-ordered timeline.
+  /// Kinopub + TMDB-only cards in one year-ordered timeline. Empty until the credits are
+  /// resolved, so the first cards drawn are the ones that stay.
   private var timelineCards: [MediaCard] {
+    guard creditsResolved else { return [] }
     let descending = catalog.filter.sort != .year || catalog.filter.sortDescending
     return PersonFilmography.mergedTimeline(
       kinopubItems: catalog.items,
@@ -159,6 +165,11 @@ struct PersonItemsView: View {
             onSecondary: { dismiss() }
           )
           .padding(.top, 24)
+        } else if !creditsResolved {
+          // Under the header while TMDB and the worker answer; the grid comes in whole.
+          ProgressView()
+            .frame(maxWidth: .infinity)
+            .padding(.top, 40)
         } else if showsEmptyMessage {
           UnavailableView(title: "No Results", systemImage: "magnifyingglass")
             .frame(maxWidth: .infinity)
@@ -332,7 +343,7 @@ struct PersonItemsView: View {
   let controls = TVSearchFilters.controls(catalog: catalog, includeType: false)
     let creditsTitle = resolvedPerson.role == .actor ? "Acting".localized : "Directing".localized
     let cards = timelineCards
-    if cards.isEmpty && catalog.isLoading {
+    if cards.isEmpty && (catalog.isLoading || !creditsResolved) {
       return [header, controls, .placeholder(id: "credits", title: creditsTitle, kind: .poster, columns: 6, flow: .grid)]
     }
     guard !cards.isEmpty else { return [header, controls] }
@@ -354,9 +365,7 @@ struct PersonItemsView: View {
   /// Role, then place and birthday when metadata has them. The biography is its own
   /// line under this, so this stays one short line.
   private var personDetail: String {
-    var parts = [resolvedPerson.role.titleKey.localized]
-    if let metaLine, !metaLine.isEmpty { parts.append(metaLine) }
-    return parts.joined(separator: "  ")
+    ([roleTitle] + lifeLines).joined(separator: "  ")
   }
 
   private var tvStatus: TVPageStatus {
@@ -379,50 +388,66 @@ struct PersonItemsView: View {
 #if !os(tvOS)
   // MARK: - Hero
 
+  /// The page's side margin: the grid's first column, as on the title page. The hero read
+  /// the environment's inset from outside the scroll view, a larger one, and sat in off
+  /// the posters under it (Sasha, 2026-11-30).
+  private var pageInset: CGFloat { shelfMetrics.gridInset(in: containerWidth) }
+
   private var hero: some View {
-    HStack(alignment: .top, spacing: Self.heroSpacing) {
-      // Prefer the rail URL already on screen — upgrading w185 → w342 only
-      // swaps the cache key and blinks the avatar for a sharper copy.
-      let photoURL = resolvedPerson.photoURL
-        ?? personMetadata.photo
-        ?? ActorImageProvider.photoURL(for: resolvedPerson.name)
-      CastAvatarView(name: resolvedPerson.name, photoURL: photoURL)
+    VStack(alignment: .leading, spacing: Self.heroSpacing) {
+      HStack(alignment: .center, spacing: Self.heroSpacing) {
+        // Prefer the rail URL already on screen — upgrading w185 → w342 only
+        // swaps the cache key and blinks the avatar for a sharper copy.
+        let photoURL = resolvedPerson.photoURL
+          ?? personMetadata.photo
+          ?? ActorImageProvider.photoURL(for: resolvedPerson.name)
+        CastAvatarView(name: resolvedPerson.name, photoURL: photoURL)
 
-      VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
 #if os(macOS)
-        // iOS already has the name as the bar's large title (Sasha, 2026-11-30).
-        Text(resolvedPerson.name)
-          .font(Self.nameFont)
-          .foregroundStyle(Color.Piratic.text)
+          // iOS already has the name as the bar's large title (Sasha, 2026-11-30).
+          Text(resolvedPerson.name)
+            .font(Self.nameFont)
+            .foregroundStyle(Color.Piratic.text)
 #endif
+          Text(roleTitle)
+            .font(Self.roleFont)
+            .foregroundStyle(Color.Piratic.text)
 
-        Text(roleTitle)
-          .font(Self.roleFont)
-          .foregroundStyle(Color.Piratic.subtitle)
-
-        if let metaLine = metaLine, !metaLine.isEmpty {
-          Text(metaLine)
-            .font(Self.metaFont)
-            .foregroundStyle(Color.Piratic.subtitle)
+          ForEach(lifeLines, id: \.self) { line in
+            Text(verbatim: line)
+              .font(Self.metaFont)
+              .foregroundStyle(Color.Piratic.subtitle)
+          }
         }
-
-        bioSlot
+        .frame(maxWidth: .infinity, alignment: .leading)
       }
-      .frame(maxWidth: .infinity, alignment: .leading)
+
+      bioSlot
     }
-    .padding(.horizontal, gridInset)
+    .padding(.horizontal, pageInset)
     .padding(.top, Self.verticalPadding)
     .padding(.bottom, 8)
+    .infoPopup(Text(verbatim: resolvedPerson.name), subtitle: Text(verbatim: roleTitle),
+               isPresented: $showingInfo, refreshKey: personMetadata.photos.count) {
+      PersonInfoPopupContent(name: resolvedPerson.name,
+                             roles: roleTitle,
+                             lifeLines: lifeLines,
+                             biography: biography,
+                             photos: personMetadata.photos)
+    }
   }
 
   /// The biography as the title page's synopsis: a few lines, the last fading into «ЕЩЁ»,
-  /// the whole text in a sheet. Its lines are kept from the start while TMDB is asked, so
-  /// the text coming in does not push the filmography down (Sasha, 2026-11-30).
+  /// the person's Info (whole text, facts, portraits) on a tap, as the title's synopsis
+  /// opens its own. Its lines are kept while TMDB is asked, so the text coming in does not
+  /// push the filmography down (Sasha, 2026-11-30).
   @ViewBuilder
   private var bioSlot: some View {
     if let biography, !biography.isEmpty {
       MediaItemPlotView(title: resolvedPerson.name, plot: biography,
-                        maxLines: Self.bioLines, focus: $bioFocus)
+                        maxLines: Self.bioLines, focus: $bioFocus,
+                        onOpen: { showingInfo = true })
     } else if !personLoaded, resolvedPerson.tmdbPersonId != nil {
       Text(verbatim: Array(repeating: " ", count: Self.bioLines).joined(separator: "\n"))
         .font(MediaItemPlotView.font)
@@ -433,24 +458,32 @@ struct PersonItemsView: View {
 
   // MARK: - Credits row
 
-  /// Sort chips only — person listings do not implement Type / Genre / Country / Years.
+  /// The section's name and count, then sort and posters / list over the grid, on the
+  /// grid's margin. Sort only — person listings do not implement Type / Genre / Country /
+  /// Years (Sasha, 2026-11-26).
   private var creditsHeader: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      HStack(alignment: .firstTextBaseline, spacing: Self.heroSpacing) {
-        SectionHeader(
-          "Credits",
-          count: timelineCards.isEmpty ? nil : "\(creditsCount)"
-        )
+    VStack(alignment: .leading, spacing: 10) {
+      SectionHeader(
+        "Credits",
+        count: timelineCards.isEmpty ? nil : "\(creditsCount)"
+      )
 
-        Spacer(minLength: Self.heroSpacing)
+      HStack(spacing: 12) {
+        LibraryFiltersBar(catalog: catalog, chrome: .sort).sort
+        Spacer(minLength: 0)
+        Picker("Layout", selection: $layoutRaw) {
+          ForEach(MediaGridLayout.allCases) { layout in
+            Label(LocalizedStringKey(layout.titleKey), systemImage: layout.systemImage)
+              .labelStyle(.iconOnly)
+              .tag(layout.rawValue)
+          }
+        }
+        .pickerStyle(.segmented)
+        .fixedSize()
       }
-      .padding(.horizontal, gridInset)
-      .padding(.vertical, Self.verticalPadding)
-
-#if !os(macOS)
-      LibraryFiltersBar(catalog: catalog, chrome: .sort)
-#endif
     }
+    .padding(.horizontal, pageInset)
+    .padding(.vertical, Self.verticalPadding)
   }
 
   /// Every credit the grid will hold: the cards drawn, and the kino.pub titles on pages not
@@ -530,23 +563,28 @@ struct PersonItemsView: View {
     personMetadata.biography.flatMap { $0.isEmpty ? nil : $0 }
   }
 
-  /// «Актриса» when TMDB says she is a woman; the director's word has one form.
+  /// What the person does, from TMDB's whole filmography: the department they are known
+  /// for first, then the others by how many titles, up to three («Актриса, Продюсер,
+  /// Режиссёр»). The acting word follows TMDB's gender. Without TMDB, the credit the
+  /// page was opened from (Sasha, 2026-11-30).
   private var roleTitle: String {
-    if resolvedPerson.role == .actor, personMetadata.gender == .female {
-      return "Person_Actress".localized
+    let roles = PersonRoleLine.roles(counts: personMetadata.roleCounts,
+                                     knownFor: personMetadata.knownForDepartment)
+    guard !roles.isEmpty else {
+      if resolvedPerson.role == .actor, personMetadata.gender == .female {
+        return "Person_Actress".localized
+      }
+      return resolvedPerson.role.titleKey.localized
     }
-    return resolvedPerson.role.titleKey.localized
+    return roles.map { PersonRoleLine.title($0, gender: personMetadata.gender) }
+      .joined(separator: ", ")
   }
 
-  private var metaLine: String? {
-    var parts: [String] = []
-    if let birthday = personMetadata.birthday {
-      parts.append(birthday.formattedForDisplay(.init(date: .abbreviated, time: .omitted, locale: AppLanguage.lookupLocale)))
-    }
-    if let place = personMetadata.placeOfBirth, !place.isEmpty {
-      parts.append(place)
-    }
-    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+  /// Born (with age), died, birthplace: «6 авг. 1962 · 64 года», «Ипох, Малайзия».
+  private var lifeLines: [String] {
+    PersonRoleLine.lifeLines(birthday: personMetadata.birthday,
+                             deathday: personMetadata.deathday,
+                             place: personMetadata.placeOfBirth)
   }
 
   /// Put the title the viewer navigated from at the front of the filmography when
@@ -557,9 +595,29 @@ struct PersonItemsView: View {
     catalog.ensureSeedItem(item)
   }
 
+  /// What TMDB knows about the person and the worker's answer for their credits — asked
+  /// alongside kino.pub's first page. Nil without a TMDB id.
+  private struct FetchedPerson: Sendable {
+    var metadata: PersonMetadata
+    /// Nil when the worker did not answer (not configured or failed).
+    var catalog: [String: CatalogTitle]?
+  }
+
+  private func fetchPersonMetadata() async -> FetchedPerson? {
+    guard let tmdbId = resolvedPerson.tmdbPersonId else { return nil }
+    let meta = await metadataService.person(id: tmdbId)
+    // One round for every credit: kino.pub ids where the worker holds them.
+    var found: [String: CatalogTitle]?
+    if let lookup = metadataService.catalogTitles {
+      found = await lookup.byTMDB(PersonFilmography.tmdbKeys(meta.credits))
+    }
+    return FetchedPerson(metadata: meta, catalog: found)
+  }
+
   /// TMDB bio + also_known_as (retry Kinopub queries) + combined_credits (external cards).
-  private func enrichPersonMetadata() async {
-    guard let tmdbId = resolvedPerson.tmdbPersonId else {
+  private func applyPersonMetadata(_ fetched: FetchedPerson?) async {
+    defer { creditsResolved = true }
+    guard let fetched else {
       // Still demote a Hangul/CJK-only display name when catalog spellings have RU/EN.
       if let preferred = LocalePreferredText.preferRuEn(
         [resolvedPerson.name] + resolvedPerson.catalogNames
@@ -570,14 +628,13 @@ struct PersonItemsView: View {
       personLoaded = true
       return
     }
+    let meta = fetched.metadata
     let beforeNames = resolvedPerson.queryNames
-    let meta = await metadataService.person(id: tmdbId)
     personMetadata = meta
     personLoaded = true
-    // One round for every credit: kino.pub ids where the worker holds them.
-    if let lookup = metadataService.catalogTitles,
-       let found = await lookup.byTMDB(PersonFilmography.tmdbKeys(meta.credits)) {
+    if let found = fetched.catalog {
       catalogTitles = found
+      catalogChecked = true
     }
     var extras = meta.alsoKnownAs
     if let canonical = meta.name { extras.insert(canonical, at: 0) }
@@ -623,6 +680,7 @@ struct PersonItemsView: View {
       role: resolvedPerson.role,
       window: window,
       catalog: catalogTitles,
+      catalogChecked: catalogChecked,
       images: metadataService.images
     )
   }
