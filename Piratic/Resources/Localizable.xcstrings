@@ -627,6 +627,22 @@
         }
       }
     },
+    "About Piratic" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About Piratic"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "О Пиратике"
+          }
+        }
+      }
+    },
     "About Kinopub" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -10389,8 +10405,8 @@
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Кинопаб собран с этими библиотеками с открытым кодом."
+            "state" : "translated",
+            "value" : "Piratic собран с этими библиотеками с открытым кодом."
           }
         }
       }
