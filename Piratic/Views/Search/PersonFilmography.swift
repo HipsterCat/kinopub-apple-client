@@ -79,16 +79,15 @@ enum PersonFilmography {
         .map(normalize)
     }.filter { !$0.isEmpty })
 
-    let acting = role == .actor
+    // Every part, crew too: the page's department filter narrows them (Sasha, 2026-11-30).
+    _ = role
     var out: [MediaCard] = []
     for credit in credits {
-      if acting, credit.character == nil, credit.job != nil { continue }
-      if !acting, credit.job == nil, credit.character != nil { continue }
       if let hit = catalog[tmdbKey(credit)], let first = hit.kinopubIDs.first {
         // Any of its kino.pub versions already listed (or added by an earlier credit).
         if hit.kinopubIDs.contains(where: listed.contains) { continue }
         listed.insert(first)
-        out.append(linkedCard(credit, hit: hit, kinopubID: first, images: images))
+        out.append(annotated(linkedCard(credit, hit: hit, kinopubID: first, images: images), credit))
         continue
       }
       let titles = [credit.title, credit.originalTitle].compactMap { $0 }.map(normalize)
@@ -123,7 +122,7 @@ enum PersonFilmography {
         // Same chip copy as the episode rail (`MediaItem_NotOnKinoPubChip` → «Недоступно»).
         card.unavailableNotice = "MediaItem_NotOnKinoPubChip".localized
       }
-      out.append(card)
+      out.append(annotated(card, credit))
     }
     return out
   }
@@ -175,6 +174,77 @@ enum PersonFilmography {
     )
   }
 
+  /// Which of the page's source filter a card passes.
+  enum Source: String, CaseIterable, Identifiable, Sendable {
+    case all, onKinopub, elsewhere
+    var id: String { rawValue }
+    var titleKey: String {
+      switch self {
+      case .all: return "Person_Source_All"
+      case .onKinopub: return "Person_Source_Kinopub"
+      case .elsewhere: return "Person_Source_Elsewhere"
+      }
+    }
+    func admits(_ card: MediaCard) -> Bool {
+      switch self {
+      case .all: return true
+      case .onKinopub: return card.id > 0
+      case .elsewhere: return card.id <= 0
+      }
+    }
+  }
+
+  /// Each card's parts in its title: TMDB's for those it names, the listing's own credit
+  /// (cast / director) for a kino.pub title TMDB does not tie to this person.
+  static func rolesByCardID(cards: [MediaCard],
+                            credits: [PersonCredit],
+                            byKinopubID: [Int: PersonCredit],
+                            fallback: PersonCreditRole) -> [Int: Set<PersonCreditRole>] {
+    var byExternalID: [Int: PersonCredit] = [:]
+    for credit in credits { byExternalID[external(credit).itemID] = credit }
+    var out: [Int: Set<PersonCreditRole>] = [:]
+    for card in cards {
+      let credit = card.id > 0 ? byKinopubID[card.id] : byExternalID[card.id]
+      let roles = credit?.roles ?? []
+      out[card.id] = roles.isEmpty ? (credit == nil ? [fallback] : []) : roles
+    }
+    return out
+  }
+
+  /// The person's TMDB credit for each kino.pub id the worker matched.
+  static func creditsByKinopubID(credits: [PersonCredit],
+                                 catalog: [String: CatalogTitle]) -> [Int: PersonCredit] {
+    var out: [Int: PersonCredit] = [:]
+    for credit in credits {
+      guard let hit = catalog[tmdbKey(credit)] else { continue }
+      for id in hit.kinopubIDs where out[id] == nil { out[id] = credit }
+    }
+    return out
+  }
+
+  /// A series says so with its episodes after the year («Сериал · 4 эпизода»); the part
+  /// («как Jenny Miller», «Продюсер») goes where a score would (Sasha, 2026-11-30: a film and
+  /// a series could not be told apart before opening one).
+  static func annotated(_ card: MediaCard, _ credit: PersonCredit) -> MediaCard {
+    var card = card
+    if credit.mediaType == "tv" {
+      if let episodes = credit.episodeCount, episodes > 0 {
+        card.creditDetail = String(localized: "Person.EpisodeCount \(episodes)",
+                                   locale: AppLanguage.lookupLocale)
+      } else {
+        card.creditDetail = "Person_Series".localized
+      }
+    }
+    if let character = credit.character?.trimmingCharacters(in: .whitespacesAndNewlines),
+       !character.isEmpty {
+      card.creditRole = String(format: "Person_AsCharacter".localized, character)
+    } else if let job = credit.job {
+      let role = PersonCreditRole.crew(job: job, department: credit.department)
+      card.creditRole = role.map { PersonRoleLine.title($0, gender: nil) } ?? job
+    }
+    return card
+  }
+
   /// Release date still ahead, or calendar year after this year when TMDB has no day.
   static func isUnreleased(_ credit: PersonCredit, now: Date = Date()) -> Bool {
     if let date = credit.releaseDate { return date > now }
@@ -193,8 +263,13 @@ enum PersonFilmography {
   static func mergedTimeline(kinopubItems: [MediaItem],
                              externalCards: [MediaCard],
                              descending: Bool,
-                             images: TitleImageRoute = TitleImageRoute(baseURL: nil)) -> [MediaCard] {
-    let kinopub = kinopubItems.map { kinopubCard($0, images: images) }
+                             images: TitleImageRoute = TitleImageRoute(baseURL: nil),
+                             creditsByKinopubID: [Int: PersonCredit] = [:]) -> [MediaCard] {
+    let kinopub = kinopubItems.map { item -> MediaCard in
+      let card = kinopubCard(item, images: images)
+      guard let credit = creditsByKinopubID[item.id] else { return card }
+      return annotated(card, credit)
+    }
     return (kinopub + externalCards).sorted { a, b in
       let ya = a.year ?? 0
       let yb = b.year ?? 0
@@ -291,7 +366,8 @@ enum PersonRoleLine {
   static func lifeLines(birthday: Date?, deathday: Date?, place: String?,
                         now: Date = Date()) -> [String] {
     var lines: [String] = []
-    let style = Date.FormatStyle(date: .abbreviated, time: .omitted, locale: AppLanguage.lookupLocale)
+    // In full: «6 августа 1962», not «6 авг.» (Sasha, 2026-11-30).
+    let style = Date.FormatStyle(date: .long, time: .omitted, locale: AppLanguage.lookupLocale)
     if let birthday {
       var dates = birthday.formattedForDisplay(style)
       if let deathday { dates += " – " + deathday.formattedForDisplay(style) }

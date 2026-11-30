@@ -52,11 +52,20 @@ struct PersonItemsView: View {
   /// Both the listing's first page and the TMDB credits (with the worker's answer) are in:
   /// the grid is drawn from then on, so cards do not drop in between the ones on screen.
   @State private var creditsResolved = false
+  /// The merged timeline, built when its inputs change rather than on every read.
+  @State private var allCards: [MediaCard] = []
+  /// Each card's parts, for the department filter.
+  @State private var cardRoles: [Int: Set<PersonCreditRole>] = [:]
+  /// Filmography filters: where it can be watched, and which part they had (Sasha, 2026-11-30).
+  @State private var sourceFilter: PersonFilmography.Source = .all
+  @State private var departmentFilter: PersonCreditRole?
 #if !os(tvOS)
   /// The synopsis view's focus binding (unused off tvOS, required by it).
   @FocusState private var bioFocus: MediaItemFocusTarget?
   /// The person's Info: biography whole, facts, portraits.
   @State private var showingInfo = false
+  /// The header (photo and name) is out of view: the bar shows the name.
+  @State private var headerScrolledAway = false
   @AppStorage(MediaGridLayout.storageKey) private var layoutRaw = MediaGridLayout.posters.rawValue
   /// Read here, not from the environment: `catalogGridChrome` sets that on this page's
   /// body, below the view that reads it, so the segment switched nothing.
@@ -81,11 +90,24 @@ struct PersonItemsView: View {
 #if os(macOS)
     // The header spells the name out in large type already: no second large title.
     .macPageTitle(Text(resolvedPerson.name), isBlank: true)
+#elseif os(iOS)
+    // Named in the bar for Back's history, drawn there only once the header's name has
+    // scrolled away (as the title page does).
+    .navigationTitle(resolvedPerson.name)
+    .toolbarTitleDisplayMode(.inline)
+    .toolbar {
+      ToolbarItem(placement: .principal) {
+        Text(verbatim: resolvedPerson.name)
+          .font(.headline)
+          .lineLimit(1)
+          .opacity(headerScrolledAway ? 1 : 0)
+          .animation(.easeInOut(duration: 0.2), value: headerScrolledAway)
+      }
+    }
 #else
     .platformNavigationTitle(resolvedPerson.name)
 #endif
 #if !os(tvOS)
-    .navigationSubtitle(personSubtitle)
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
         personOverflowMenu
@@ -135,13 +157,30 @@ struct PersonItemsView: View {
   /// resolved, so the first cards drawn are the ones that stay.
   private var timelineCards: [MediaCard] {
     guard creditsResolved else { return [] }
+    return departmentCards.filter(sourceFilter.admits)
+  }
+
+  /// The timeline narrowed by department only: what the «13 из 46» counts.
+  private var departmentCards: [MediaCard] {
+    guard let departmentFilter else { return allCards }
+    return allCards.filter { cardRoles[$0.id]?.contains(departmentFilter) == true }
+  }
+
+  private func rebuildTimeline() {
     let descending = catalog.filter.sort != .year || catalog.filter.sortDescending
-    return PersonFilmography.mergedTimeline(
+    let byKinopub = PersonFilmography.creditsByKinopubID(credits: personMetadata.credits,
+                                                         catalog: catalogTitles)
+    let cards = PersonFilmography.mergedTimeline(
       kinopubItems: catalog.items,
       externalCards: externalCards,
       descending: descending,
-      images: metadataService.images
+      images: metadataService.images,
+      creditsByKinopubID: byKinopub
     )
+    allCards = cards
+    cardRoles = PersonFilmography.rolesByCardID(
+      cards: cards, credits: personMetadata.credits, byKinopubID: byKinopub,
+      fallback: resolvedPerson.role == .actor ? .acting : .directing)
   }
 
   @ViewBuilder
@@ -176,6 +215,10 @@ struct PersonItemsView: View {
           UnavailableView(title: "No Results", systemImage: "magnifyingglass")
             .frame(maxWidth: .infinity)
             .padding(.top, 40)
+        } else if timelineCards.isEmpty, !allCards.isEmpty {
+          UnavailableView(title: "Nothing Matches These Filters", systemImage: "line.3.horizontal.decrease")
+            .frame(maxWidth: .infinity)
+            .padding(.top, 40)
         } else if gridLayout == .list {
           timelineList
         } else {
@@ -185,6 +228,11 @@ struct PersonItemsView: View {
       }
     }
     .remembersScroll()
+    .onScrollGeometryChange(for: Bool.self) { geometry in
+      geometry.contentOffset.y + geometry.contentInsets.top > Self.headerScrollThreshold
+    } action: { _, away in
+      headerScrolledAway = away
+    }
     .environment(\.shelfGridInset, shelfMetrics.gridInset(in: containerWidth))
     .onGeometryChange(for: CGFloat.self) { proxy in
       proxy.size.width
@@ -406,12 +454,12 @@ struct PersonItemsView: View {
         CastAvatarView(name: resolvedPerson.name, photoURL: photoURL)
 
         VStack(alignment: .leading, spacing: 6) {
-#if os(macOS)
-          // iOS already has the name as the bar's large title (Sasha, 2026-11-30).
+          // Beside the photo; the bar names them only once this is scrolled away
+          // (Sasha, 2026-11-30).
           Text(resolvedPerson.name)
             .font(Self.nameFont)
             .foregroundStyle(Color.Piratic.text)
-#endif
+            .fixedSize(horizontal: false, vertical: true)
           Text(roleTitle)
             .font(Self.roleFont)
             .foregroundStyle(Color.Piratic.text)
@@ -468,11 +516,12 @@ struct PersonItemsView: View {
     VStack(alignment: .leading, spacing: 10) {
       SectionHeader(
         "Credits",
-        count: timelineCards.isEmpty ? nil : "\(creditsCount)"
+        count: creditsResolved && !allCards.isEmpty ? creditsCountLabel : nil
       )
 
-      HStack(spacing: 12) {
+      HStack(spacing: 8) {
         LibraryFiltersBar(catalog: catalog, chrome: .sort).sort
+        filterMenu
         Spacer(minLength: 0)
         Picker("Layout", selection: $layoutRaw) {
           ForEach(MediaGridLayout.allCases) { layout in
@@ -489,26 +538,58 @@ struct PersonItemsView: View {
     .padding(.vertical, Self.verticalPadding)
   }
 
-  /// Every credit the grid will hold: the cards drawn, and the kino.pub titles on pages not
-  /// read yet. It said only what was loaded while the bar said kino.pub's total — «Всего 45»
-  /// over «Фильмография 53» (Sasha, 2026-11-30).
-  private var creditsCount: Int {
-    // With the worker's answer, kino.pub titles on unread pages are already cards (linked
-    // by TMDB id): adding kino.pub's remainder counted them twice (158 that became 134).
-    if catalogChecked { return timelineCards.count }
-    return timelineCards.count + max(0, (catalog.resultCount ?? 0) - catalog.items.count)
+  /// «13 из 46»: how many of the credits shown can be watched on kino.pub, of all of them
+  /// (in the chosen department). The bar's «N на Кинопабе» said the same less clearly and
+  /// drifted with kino.pub's paging (Sasha, 2026-11-30).
+  private var creditsCountLabel: String {
+    let cards = departmentCards
+    let available = cards.filter { $0.id > 0 }.count
+    return String(format: "Person_AvailableOfTotal".localized, available, cards.count)
   }
 
-  /// Under the name: how many of them kino.pub has («45 на Кинопабе»), not a «Всего» that read
-  /// as the filmography's count.
-  private var personSubtitle: String {
-    guard !catalog.isLoading, var count = catalog.resultCount else {
-      return LibraryBrowserSubtitle.text(for: catalog)
+  /// Where to watch (all / on kino.pub / elsewhere) and which part (all / acting /
+  /// production…), one pull-down like TMDB's «Все» and «Департамент».
+  private var filterMenu: some View {
+    Menu {
+      Picker("Person_Source", selection: $sourceFilter) {
+        ForEach(PersonFilmography.Source.allCases) { source in
+          Text(LocalizedStringKey(source.titleKey)).tag(source)
+        }
+      }
+      .pickerStyle(.inline)
+      if departments.count > 1 {
+        Picker("Person_Department", selection: $departmentFilter) {
+          Text("Person_Dept_All").tag(PersonCreditRole?.none)
+          ForEach(departments, id: \.self) { role in
+            Text(verbatim: PersonRoleLine.title(role, gender: personMetadata.gender))
+              .tag(PersonCreditRole?.some(role))
+          }
+        }
+        .pickerStyle(.inline)
+      }
+    } label: {
+      Label(filterLabel, systemImage: "line.3.horizontal.decrease")
+        .labelStyle(.titleAndIcon)
     }
-    // kino.pub's total drifts as pages come (45 → 48); once all are read, what was listed
-    // is the count, the same as the list's footer.
-    if !catalog.hasMorePages, !catalog.isLoadingMore { count = catalog.items.count }
-    return String(format: "Person_OnKinopub".localized, count.formatted(.number.grouping(.automatic)))
+    .buttonStyle(.bordered)
+    .buttonBorderShape(.capsule)
+    .fixedSize()
+  }
+
+  /// The parts this person has, most titles first.
+  private var departments: [PersonCreditRole] {
+    var counts: [PersonCreditRole: Int] = [:]
+    for roles in cardRoles.values { for role in roles { counts[role, default: 0] += 1 } }
+    return counts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key.rawValue < $1.key.rawValue }
+      .map(\.key)
+  }
+
+  /// What the menu narrows to now: «Все», «На Кинопабе · Актриса»…
+  private var filterLabel: String {
+    var parts: [String] = []
+    if sourceFilter != .all { parts.append(sourceFilter.titleKey.localized) }
+    if let departmentFilter { parts.append(PersonRoleLine.title(departmentFilter, gender: personMetadata.gender)) }
+    return parts.isEmpty ? "Person_Source_All".localized : parts.joined(separator: " · ")
   }
 
   /// Open this person on Kinopoisk / TMDB — same «…» affordance as the title page.
@@ -692,6 +773,7 @@ struct PersonItemsView: View {
       catalogChecked: catalogChecked,
       images: metadataService.images
     )
+    rebuildTimeline()
   }
 
   /// Built the same way from every navigation stack; only the routes differ.
@@ -713,8 +795,10 @@ struct PersonItemsView: View {
   static let heroSpacing: CGFloat = 16
   static let verticalPadding: CGFloat = 8
   /// The biography's lines before «ЕЩЁ».
-  static let bioLines = 4
-  static let nameFont: Font = .system(size: 24, weight: .bold)
+  static let bioLines = 3
+  /// About the photo's height: past it the header's name is gone from view.
+  static let headerScrollThreshold: CGFloat = 120
+  static let nameFont: Font = .title2.bold()
   static let roleFont: Font = .system(size: 14, weight: .regular)
   static let metaFont: Font = .system(size: 13, weight: .regular)
   static let sectionFont: Font = .system(size: 17, weight: .semibold)

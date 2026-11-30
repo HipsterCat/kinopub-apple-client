@@ -19,6 +19,11 @@ public struct PersonCredit: Sendable, Hashable, Identifiable {
   public let voteAverage: Double?
   public let voteCount: Int?
   public let popularity: Double?
+  /// Episodes they are in (a series' cast row), as TMDB counts them.
+  public var episodeCount: Int? = nil
+  /// Every part they had in the title — the row keeps one (cast first), this keeps all, for
+  /// the department filter.
+  public var roles: Set<PersonCreditRole> = []
 
   public var year: Int? {
     guard let releaseDate else { return nil }

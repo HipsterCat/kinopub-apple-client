@@ -600,10 +600,18 @@ public final class TMDBSource: MetadataSource, Sendable {
     }
     var seen = Set<String>()
     var rows: [PersonCredit] = []
+    var roles: [String: Set<PersonCreditRole>] = [:]
+    var episodes: [String: Int] = [:]
     func append(_ credit: TMDBPersonCredit, asCast: Bool) {
       guard let tmdbId = credit.id, tmdbId > 0 else { return }
       let mediaType = credit.mediaType ?? (credit.firstAirDate != nil ? "tv" : "movie")
       let key = "\(mediaType):\(tmdbId)"
+      let role = asCast ? PersonCreditRole.cast(character: credit.character)
+        : PersonCreditRole.crew(job: credit.job, department: credit.department)
+      if let role { roles[key, default: []].insert(role) }
+      if asCast, let count = credit.episodeCount, count > 0 {
+        episodes[key] = max(episodes[key] ?? 0, count)
+      }
       guard seen.insert(key).inserted else { return }
       guard let title = LocalePreferredText.preferTitle(
         localized: credit.displayTitle,
@@ -628,6 +636,10 @@ public final class TMDBSource: MetadataSource, Sendable {
     }
     for credit in combined.cast ?? [] { append(credit, asCast: true) }
     for credit in combined.crew ?? [] { append(credit, asCast: false) }
+    for index in rows.indices {
+      rows[index].roles = roles[rows[index].id] ?? []
+      rows[index].episodeCount = episodes[rows[index].id]
+    }
     rows.sort { lhs, rhs in
       switch (lhs.releaseDate, rhs.releaseDate) {
       case let (l?, r?) where l != r: return l > r

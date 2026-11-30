@@ -47,6 +47,12 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   public let watchedAt: Date?
   /// External catalogue scores. Prefer this over pulling fields off `MediaItem`.
   public let scores: MediaScores
+  /// A person's filmography: after the year, what kind of credit it is («Сериал · 4 эпизода»).
+  /// Set after building the card; not stored.
+  public var creditDetail: String? = nil
+  /// …and who they were in it («как Jenny Miller», «Продюсер»), its own line when the card
+  /// has no score to show there.
+  public var creditRole: String? = nil
 
   /// Convenience for call sites / Codable that still speak in loose doubles.
   public var imdbRating: Double? { scores.imdb }
@@ -970,7 +976,15 @@ public struct MediaCardView: View {
     if showCountry, let country = card.country, !country.isEmpty {
       parts.append(country)
     }
+    if let creditDetail = card.creditDetail, !creditDetail.isEmpty {
+      parts.append(creditDetail)
+    }
     return parts
+  }
+
+  /// The person's part in it, where a score would go when there is none.
+  private var showsCreditRoleLine: Bool {
+    !card.isLandscape && !showsCaptionScores && !(card.creditRole ?? "").isEmpty
   }
 
   private var captionScores: MediaScores {
@@ -1727,6 +1741,15 @@ public struct MediaCardView: View {
           .frame(maxWidth: .infinity, alignment: .center)
       }
 
+      if showsCreditRoleLine, let role = card.creditRole {
+        Text(verbatim: role)
+          .font(TypeScale.cardMeta)
+          .foregroundStyle(Color.Piratic.subtitle)
+          .lineLimit(1)
+          .truncationMode(.tail)
+          .frame(maxWidth: .infinity, alignment: .center)
+      }
+
       if showsCaptionScores {
         MediaScoresView(
           captionScores,
@@ -1806,6 +1829,15 @@ public struct MediaCardView: View {
           .lineLimit(1)
           .truncationMode(.tail)
       }
+      if let credit = card.creditDetail, !credit.isEmpty {
+        if year != nil || detail != nil || country != nil {
+          Text("·")
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        Text(verbatim: credit)
+          .lineLimit(1)
+          .truncationMode(.tail)
+      }
     }
     .font(TypeScale.cardMeta)
     .foregroundStyle(Color.Piratic.subtitle)
@@ -1845,6 +1877,7 @@ public struct MediaCardView: View {
     }
     if showsUnwatchedUnderTitle { lines += 1 }
     if showsCaptionScores { lines += 1 }
+    if showsCreditRoleLine { lines += 1 }
     if !card.captionStats.isEmpty { lines += 1 }
     if !showsUnwatchedUnderTitle, !captionMetaParts.isEmpty { lines += 1 }
     return lines
