@@ -218,6 +218,8 @@ struct LibraryView: View {
         }
       }
       .padding(.horizontal, metrics.inset)
+      // Every card here is bookmarked: the ribbon says nothing (Sasha, 2026-11-30).
+      .environment(\.hidesMediaCardBookmarkSymbol, true)
       PaginationFooter(state: bookmarks.paginationState, onRetry: { bookmarks.retryPagination() })
     }
   }

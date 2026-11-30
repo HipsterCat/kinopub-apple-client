@@ -73,12 +73,12 @@ final class MediaCardMenuCoordinator: ObservableObject {
       .recentlyUpdatedFirst()
   }
 
-  /// Folder ids that contain this card's title — `ViewerStateReader`: this device's
-  /// membership over what the card's payload said. Never hits the network
-  /// (`get-item-folders` is gone on purpose).
+  /// Folder ids that contain this card's title — this device's membership over what the
+  /// card's payload said. Read from the store, not the painted state: the card only paints
+  /// folders its listing reported (`ViewerStateReader`), the menu needs everything known.
+  /// Never hits the network (`get-item-folders` is gone on purpose).
   func containingFolders(for card: MediaCard) -> Set<Int> {
-    AppContext.shared.viewerState.state(for: card.ref, reported: card.reportedState)
-      .bookmarkFolderIDs ?? []
+    membership.folderIDs(for: card.itemID, serverHint: card.reportedState.bookmarkFolderIDs ?? [])
   }
 
   func containingFolders(itemID: Int, serverHint: Set<Int> = []) -> Set<Int> {

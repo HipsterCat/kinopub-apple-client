@@ -39,8 +39,14 @@ final class ViewerStateReader: ViewerStateReading {
     self.bookmarks = bookmarks
   }
 
+  /// Folders are laid over only when the payload itself reported them. A listing that
+  /// carries no `bookmarks` says nothing about them, and the device's partial knowledge
+  /// (titles opened or toggled this launch) painted a ribbon on some cards and not on
+  /// their neighbours (Sasha, 2026-11-30). The folder menu reads the store directly.
   func state(for ref: MediaRef, reported: ViewerState) -> ViewerState {
-    reported.overlaid(overlay(for: ref))
+    var local = overlay(for: ref)
+    if reported.bookmarkFolderIDs == nil { local.bookmarkFolderIDs = nil }
+    return reported.overlaid(local)
   }
 
   /// Title-level facts — follow, folders, vote — are the title's whatever `ref` is: an

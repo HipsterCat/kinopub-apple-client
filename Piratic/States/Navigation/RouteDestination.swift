@@ -57,6 +57,8 @@ struct RouteDestination: View {
       BookmarkView(model: BookmarkModel(bookmark: bookmark,
                                         itemsService: appContext.contentService,
                                         errorHandler: errorHandler))
+      // Everything in a folder is bookmarked: the ribbon says nothing here.
+      .environment(\.hidesMediaCardBookmarkSymbol, true)
     case .seasons(let seasons):
       SeasonsView(model: SeasonsModel(seasons: seasons, linkProvider: linkProvider))
     case .season(let season):
