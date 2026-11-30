@@ -745,7 +745,7 @@ struct MediaItemRatingsSection: View {
 
   var body: some View {
     if hasContent {
-      VStack(alignment: .leading, spacing: 12) {
+      VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
         if showsHeader {
           MediaItemSectionHeader("Ratings")
             .transition(.opacity)
@@ -781,7 +781,7 @@ struct MediaItemRatingsSection: View {
           // The tiles carry no padding of their own here, so the first mark starts where
           // the section's header does (Sasha, 2026-10-30).
           .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
-          .padding(.vertical, MediaItemRatingsSection.tilePadding)
+          .padding(.vertical, MediaItemLayout.railPadding)
 #endif
           .animation(.easeOut(duration: 0.35),
                      value: scores.map { "\($0.id):\($0.isPlaceholder)" }.joined(separator: "|"))
@@ -1243,7 +1243,7 @@ struct MediaItemCastSection: View {
   /// instead — one rule, in `MediaPresentationProfile`, not a type check here.
   var body: some View {
     if !cast.people.isEmpty {
-      VStack(alignment: .leading, spacing: 12) {
+      VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
         MediaItemSectionHeader(
           LocalizedStringKey(mediaItem.presentation.castSectionTitleKey),
           count: companyCount,
@@ -1316,7 +1316,7 @@ struct MediaItemCastSection: View {
   static let focusPadding: CGFloat = 16
 #else
   static let spacing: CGFloat = 16
-  static let focusPadding: CGFloat = 4
+  static let focusPadding: CGFloat = MediaItemLayout.railPadding
 #endif
 }
 
@@ -1350,7 +1350,7 @@ struct MediaItemCharactersSection: View {
 
   var body: some View {
     if !characters.isEmpty {
-      VStack(alignment: .leading, spacing: 12) {
+      VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
         MediaItemSectionHeader("MediaItem_CharactersSection")
         ScrollView(.horizontal, showsIndicators: false) {
           LazyHStack(alignment: .top, spacing: MediaItemCastSection.spacing) {
@@ -1772,7 +1772,7 @@ private struct MediaItemPosterShelfSkeleton: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
       SectionHeader(title: title)
         .safeAreaPadding(.horizontal, metrics.inset)
 
@@ -1947,7 +1947,7 @@ struct MediaItemSetlistSection: View {
       // Every row keeps the second line when any song has one, so the columns stay one grid.
       let reservesSubtitle = tracks.contains { $0.subtitle != nil }
       let widestNumber = tracks.last?.number ?? ""
-      VStack(alignment: .leading, spacing: 6) {
+      VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
         MediaItemSectionHeader("MediaItem_Setlist")
         ScrollView(.horizontal, showsIndicators: false) {
           LazyHStack(alignment: .top, spacing: metrics.gutter) {
@@ -1969,6 +1969,7 @@ struct MediaItemSetlistSection: View {
           }
           .scrollTargetLayout()
           .pageSafeAreaPadding(fallback: MediaItemLayout.horizontalInset)
+          .padding(.vertical, MediaItemLayout.railPadding)
         }
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .scrollTargetBehavior(.viewAligned)
@@ -2192,7 +2193,7 @@ struct MediaItemAwardsSection: View {
 
   var body: some View {
     if !awards.isEmpty {
-      VStack(alignment: .leading, spacing: 6) {
+      VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
         MediaItemSectionHeader("MediaItem_AwardsAndFestivals", count: String(awards.count),
                                destination: destination)
         BlockRail(height: railHeight, inset: MediaItemLayout.horizontalInset) {
@@ -2532,7 +2533,7 @@ struct MediaItemPhotosSection: View {
 
   var body: some View {
     if !stills.isEmpty {
-      VStack(alignment: .leading, spacing: 6) {
+      VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
         MediaItemSectionHeader("Photos")
         ScrollViewReader { proxy in
           ScrollView(.horizontal, showsIndicators: false) {
@@ -2613,7 +2614,7 @@ struct MediaItemPhotosSection: View {
   static let tileWidth: CGFloat = 320
 #else
   static let spacing: CGFloat = 12
-  static let focusPadding: CGFloat = 6
+  static let focusPadding: CGFloat = MediaItemLayout.railPadding
   static let tileWidth: CGFloat = 200
 #endif
 }
@@ -2719,7 +2720,7 @@ struct MediaItemFactsSection: View {
 
   var body: some View {
     if !facts.isEmpty {
-      VStack(alignment: .leading, spacing: 6) {
+      VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
         MediaItemSectionHeader("Facts")
         BlockRail(height: BlockMetrics.textCardHeight,
                   inset: MediaItemLayout.horizontalInset) {
@@ -2836,7 +2837,7 @@ struct MediaItemRatingsAndReviewsSection: View {
     let summaries = summaries
     let cards = [summaries.viewers, summaries.critics].compactMap { $0 }
     if !cards.isEmpty || !visible.isEmpty || boxOffice != nil {
-      VStack(alignment: .leading, spacing: 12) {
+      VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
         // The count is every vote and every review behind the block (Sasha, 2026-11-09).
         MediaItemSectionHeader("MediaItem_RatingsAndReviews",
                                count: summaries.total > 0
@@ -2886,7 +2887,7 @@ struct MediaItemRatingsAndReviewsSection: View {
   @ViewBuilder
   private var legacyBody: some View {
     if hasRatings || !visible.isEmpty {
-      VStack(alignment: .leading, spacing: 12) {
+      VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
         // **One title, one destination, always.** The header used to read "Ratings"
         // until reviews arrived and then change under the user — enrichment is async,
         // so a title derived from what has loaded is a title that flickers. No count
@@ -3148,7 +3149,7 @@ struct MediaItemReviewsSection: View {
 
   var body: some View {
     if !visible.isEmpty {
-      VStack(alignment: .leading, spacing: 12) {
+      VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
         MediaItemSectionHeader("Reviews", count: headerCount, destination: destination)
         BlockRail(height: BlockMetrics.textCardHeight,
                   inset: MediaItemLayout.horizontalInset) {
@@ -5691,9 +5692,26 @@ enum MediaItemLayout {
   // treatment. Both constants were three hand-picked point sizes that had already
   // drifted from `TypeScale.rowHeader` — the token the shared header actually uses.
 
+  // The page's vertical rhythm is three numbers, the poster shelves' (`MediaPosterShelf`),
+  // and no section picks its own: `headerSpacing` from a section's header to its content,
+  // `railPadding` above and below a horizontal rail, `sectionSpacing` from one section to
+  // the next. Before, each section had its own header gap (6, 12, 12 + 14) and the rails
+  // without padding sat tighter on the section below them (Sasha, 2026-11-30).
+
+  /// Header → content: the shelves' own gap, so every section reads like «Ещё от этих создателей».
+#if os(tvOS)
+  static let headerSpacing: CGFloat = 6
+#else
+  static let headerSpacing: CGFloat = Metrics.sectionHeaderSpacing
+#endif
+  /// Above and below a horizontal rail, as the shelves' rails carry it.
+  static let railPadding: CGFloat = Metrics.focusPadding
+
 #if os(tvOS)
   static let horizontalInset: CGFloat = 80
   static let sectionSpacing: CGFloat = 44
+  /// The page's edges: hero → the first rail, and a sub-page's list from its top and bottom.
+  static let pageSpacing: CGFloat = sectionSpacing
   /// Clears focus lift under the info panel + safe area.
   static let bottomPadding: CGFloat = 0
   /// Share of the viewport the hero occupies at rest — the remainder is the peek of
@@ -5704,12 +5722,16 @@ enum MediaItemLayout {
   static let heroFraction: CGFloat = 1
 #elseif os(macOS)
   static let horizontalInset: CGFloat = 40
-  static let sectionSpacing: CGFloat = 30
-  static let bottomPadding: CGFloat = sectionSpacing
+  /// Home's row spacing.
+  static let sectionSpacing: CGFloat = Metrics.rowSpacing
+  static let pageSpacing: CGFloat = 30
+  static let bottomPadding: CGFloat = pageSpacing
 #else
   static let horizontalInset: CGFloat = 20
-  static let sectionSpacing: CGFloat = 24
-  static let bottomPadding: CGFloat = sectionSpacing
+  /// Home's row spacing.
+  static let sectionSpacing: CGFloat = Metrics.rowSpacing
+  static let pageSpacing: CGFloat = 24
+  static let bottomPadding: CGFloat = pageSpacing
 #endif
 }
 
@@ -6583,7 +6605,7 @@ struct MediaItemWhereToWatchSection: View {
 
   var body: some View {
     if let offers, !offers.isEmpty || keepsEmpty {
-      VStack(alignment: .leading, spacing: 6) {
+      VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
         WhereToWatchHeader(country: country, countryChanged: countryChanged)
         if offers.isEmpty {
           Text("WhereToWatch_Nothing")

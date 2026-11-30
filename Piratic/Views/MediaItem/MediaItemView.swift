@@ -799,7 +799,7 @@ struct MediaItemView: View {
   private var scrollDetails: some View {
     ScrollViewReader { proxy in
       ScrollView(.vertical) {
-        VStack(alignment: .leading, spacing: MediaItemLayout.sectionSpacing) {
+        VStack(alignment: .leading, spacing: MediaItemLayout.pageSpacing) {
           MediaItemHeroView(mediaItem: itemModel.mediaItem,
                             currentItem: { [itemModel] in itemModel.mediaItem },
                             focus: $focus,
