@@ -149,14 +149,6 @@ enum MediaItemBoxOffice {
   static func text(_ dollars: Int) -> String {
     dollars.formatted(.currency(code: "USD").precision(.fractionLength(0)))
   }
-
-  /// «Наград: 2 · номинаций: 7», from Wikidata's counts.
-  static func awardsLine(_ counts: AwardCounts) -> String? {
-    var parts: [String] = []
-    if counts.wins > 0 { parts.append(String(format: "MediaItem_AwardWins".localized, counts.wins)) }
-    if counts.nominations > 0 { parts.append(String(format: "MediaItem_AwardNominations".localized, counts.nominations)) }
-    return parts.isEmpty ? nil : parts.joined(separator: " · ")
-  }
 }
 
 enum RatingSources {
@@ -4333,11 +4325,8 @@ struct MediaItemInfoColumns: View {
                                   caption: "MediaItem_Budget",
                                   values: [InfoValue(id: "budget", title: MediaItemBoxOffice.text(budget))]))
     }
-    if let awards = externalMetadata.awardsSummary ?? externalMetadata.awardCounts.flatMap(MediaItemBoxOffice.awardsLine) {
-      sections.append(InfoSection(id: "awards-summary",
-                                  caption: "Awards",
-                                  values: [InfoValue(id: "awards-summary", title: awards)]))
-    }
+    // No «Награды: наград: 6 · номинаций: 1» line: OMDb/Wikidata counts disagreed with the
+    // «Награды и фестивали» row, which lists them all (Sasha, 2026-11-30: «убрать, бесполезная»).
 
     if !flagValues.isEmpty {
       sections.append(InfoSection(id: "flags",

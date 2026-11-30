@@ -1027,9 +1027,7 @@ enum MediaItemTVSections {
     if let budget = input.metadata.budget {
       card("budget", "MediaItem_Budget".localized, MediaItemBoxOffice.text(budget))
     }
-    if let awards = input.metadata.awardsSummary ?? input.metadata.awardCounts.flatMap(MediaItemBoxOffice.awardsLine) {
-      card("awards-summary", "Awards".localized, awards)
-    }
+    // No awards-count card: the awards strip lists them (Sasha, 2026-11-30).
 
     return specs
   }
