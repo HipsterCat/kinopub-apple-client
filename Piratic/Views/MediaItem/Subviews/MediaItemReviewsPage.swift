@@ -16,6 +16,10 @@ struct MediaItemRatingsAndReviewsPage: View {
   /// Opens where the card that led here says — the viewers', the critics' — or on all of it.
   @State private var tab: RatingsTab
   @State private var selectedReview: Review?
+  /// The gauges count up and the bars grow once, when the page opens. A card brought back by
+  /// the switch is drawn settled: its count-up ran inside the sliding card, and the digits and
+  /// the dot flew off on their own (Sasha's iPhone, 2026-11-30).
+  @State private var revealed = false
 
   init(payload: RatingsAndReviews) {
     self.payload = payload
@@ -71,6 +75,7 @@ struct MediaItemRatingsAndReviewsPage: View {
       .padding(.vertical, MediaItemLayout.sectionSpacing)
       .frame(maxWidth: .infinity, alignment: .leading)
     }
+    .onAppear { revealed = true }
     .platformNavigationTitle(payload.item.displayTitle)
     // The switch takes the title's place in the bar, as the episode Info popup's
     // «Сериал | Сезон | Серия» and the «Недосмотрено» filter (Sasha, 2026-11-30). The
@@ -108,7 +113,8 @@ struct MediaItemRatingsAndReviewsPage: View {
     return BlockCard {
       ScoreSummaryCardContent(summary: ScoreSummary(kind: summary.kind, title: summary.title,
                                                     subtitle: summary.subtitle, score: summary.score,
-                                                    rows: [], tones: tones))
+                                                    rows: [], tones: tones),
+                              animatesIn: !revealed)
     }
   }
 
