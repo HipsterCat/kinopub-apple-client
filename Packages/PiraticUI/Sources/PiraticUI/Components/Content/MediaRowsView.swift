@@ -248,6 +248,7 @@ public struct MediaRowsView: View {
     .scrollClipDisabled()
 #else
     .modifier(HeroUnderChrome(isActive: showsHero, heroUnderBar: heroUnderBar,
+                              hasPicture: !(hero?.features.isEmpty ?? true),
                               profile: heroProfile))
 #endif
   }
@@ -273,18 +274,30 @@ public struct MediaRowsView: View {
   private var scrollContent: some View {
 #if !os(tvOS)
     if showsHero, let hero {
-      HomeHeroCarousel(
-        hero: hero,
-        size: heroSize,
-        topBleed: barInsets.top,
-        sideInset: ShelfMetrics.posters(width: containerWidth, typeSize: typeSize).inset,
-        isCompact: heroIsCompact,
-        onPlay: { onHeroPlay?($0) },
-        onDetails: { onHeroDetails?($0) },
-        bookmarkEntries: heroBookmarkEntries,
-        isActive: heroIsActive,
-        shownIndex: heroIndex
-      )
+      Group {
+        if hero.features.isEmpty {
+          HomeHeroSkeleton(
+            size: heroSize,
+            topBleed: barInsets.top,
+            sideInset: ShelfMetrics.posters(width: containerWidth, typeSize: typeSize).inset,
+            isCompact: heroIsCompact,
+            playLabel: hero.labels.play
+          )
+        } else {
+          HomeHeroCarousel(
+            hero: hero,
+            size: heroSize,
+            topBleed: barInsets.top,
+            sideInset: ShelfMetrics.posters(width: containerWidth, typeSize: typeSize).inset,
+            isCompact: heroIsCompact,
+            onPlay: { onHeroPlay?($0) },
+            onDetails: { onHeroDetails?($0) },
+            bookmarkEntries: heroBookmarkEntries,
+            isActive: heroIsActive,
+            shownIndex: heroIndex
+          )
+        }
+      }
       // The picture is under the bar while its foot is below the bar's.
       // `barTop` is a value: the geometry closure is `@Sendable` and must not
       // read the main-actor inset itself. The body runs again when the inset changes.
@@ -345,7 +358,8 @@ public struct MediaRowsView: View {
 #if os(tvOS)
     false
 #else
-    guard !(hero?.features.isEmpty ?? true), containerHeight > 0 else { return false }
+    // A hero with no features is its skeleton (`HomeHeroSkeleton`): shown too.
+    guard hero != nil, containerHeight > 0 else { return false }
 #if os(macOS)
     return isPlaced
 #else
@@ -487,12 +501,14 @@ public struct MediaRowsView: View {
 private struct HeroUnderChrome: ViewModifier {
   let isActive: Bool
   let heroUnderBar: Bool
+  /// False under the skeleton: the bar keeps the page's own scheme over its light fill.
+  let hasPicture: Bool
   let profile: (label: String, action: () -> Void)?
   @Environment(\.colorScheme) private var colorScheme
 
   func body(content: Content) -> some View {
     // Keep the scroll view and its shelves mounted when the hero arrives.
-    let showsArtworkUnderBar = isActive && heroUnderBar
+    let showsArtworkUnderBar = isActive && heroUnderBar && hasPicture
 #if os(iOS)
     content
       .toolbar {
