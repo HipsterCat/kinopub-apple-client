@@ -2782,9 +2782,9 @@ struct MediaItemHeroView: View {
   private var showsTrailer: Bool {
     if isExternalTitle { return externalTrailer != nil }
 #if os(iOS)
-    mediaItem.trailerURL != nil || mediaItem.trailer != nil
+    return mediaItem.trailerURL != nil || mediaItem.trailer != nil
 #else
-    mediaItem.trailerURL != nil
+    return mediaItem.trailerURL != nil
 #endif
   }
 
