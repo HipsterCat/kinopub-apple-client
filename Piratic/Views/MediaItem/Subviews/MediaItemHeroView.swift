@@ -1194,12 +1194,15 @@ struct MediaItemHeroView: View {
         .background(alignment: .topTrailing) {
           // Top-trailing, below the toolbar, in the band's upper half: it was centred
           // and filled the band, over the synopsis (Sasha, 2026-10-30).
-          if showsCornerPoster, let url = heroPosterURL {
-            cornerPosterImage(url: url, bandSize: heroBaseBandSize)
-              .padding(.top, phase.topChromeInset + Self.horizontalInset)
-              .padding(.trailing, pageMargins?.trailing ?? Self.horizontalInset)
-              .transition(.opacity)
+          Group {
+            if showsCornerPoster, let url = heroPosterURL {
+              cornerPosterImage(url: url, bandSize: heroBaseBandSize)
+                .padding(.top, phase.topChromeInset + Self.horizontalInset)
+                .padding(.trailing, pageMargins?.trailing ?? Self.horizontalInset)
+                .transition(.opacity)
+            }
           }
+          .animation(Self.heroStateChange, value: showsPicture)
         }
         .background {
           ZStack {
@@ -1215,9 +1218,13 @@ struct MediaItemHeroView: View {
             }
           }
           .modifier(HeroPictureDissolve(isOn: blursIntoPage))
+          // The picture's crossfade, on the picture only. On the whole hero it also
+          // animated the details landing in the same update (`showsPicture` follows the
+          // payload's `wide`): old and new facts lines and buttons crossfaded over each
+          // other for half a second (2026-11-30).
+          .animation(Self.heroStateChange, value: showsPicture)
         }
         .clipped()
-        .animation(Self.heroStateChange, value: showsPicture)
       }
     }
 #if os(iOS)
@@ -1244,11 +1251,15 @@ struct MediaItemHeroView: View {
       .padding(.top, phase.topChromeInset)
       .frame(maxWidth: .infinity)
       .onGeometryChange(for: CGSize.self, of: \.size) { heroBandSize = $0 }
-      .background(alignment: .top) { phoneBackdrop }
+      .background(alignment: .top) {
+        // On the picture only: on the whole hero it crossfaded the details landing too —
+        // two facts lines and two sets of buttons at once (2026-11-30).
+        phoneBackdrop
+          .animation(Self.heroStateChange, value: showsPicture)
+      }
       // A clear edge where the hero ends, at the same place on every title: fading
       // into the page went muddy grey in the light appearance (Sasha, 2026-11-16).
       .clipped()
-      .animation(Self.heroStateChange, value: showsPicture)
   }
 
   private var phoneContent: some View {
