@@ -457,6 +457,7 @@ struct TabsNavigationView: View {
             .buttonStyle(.borderless)
             .help(Text("New Folder".localized))
           }
+          .padding(.trailing, 8)
         }
       }
       .listStyle(.sidebar)
@@ -614,10 +615,14 @@ struct TabsNavigationView: View {
   @ViewBuilder
   private func macSidebarRow(_ place: SidebarPlace) -> some View {
     if sidebarEditing == place.group {
-      Toggle(isOn: sidebarPlaceBinding(place)) {
+      // The checkbox before the row's own label, not wrapping it: inside a toggle the
+      // label lost the sidebar's glyph column and tint (titles out of line, grey glyphs).
+      HStack(spacing: 6) {
+        Toggle(place.title, isOn: sidebarPlaceBinding(place))
+          .toggleStyle(.checkbox)
+          .labelsHidden()
         Label(place.title, systemImage: place.systemImage)
       }
-      .toggleStyle(.checkbox)
     } else {
       Label(place.title, systemImage: place.systemImage)
         .badge(place == .subscriptions ? unwatchedEpisodesCount : 0)
@@ -636,6 +641,8 @@ struct TabsNavigationView: View {
       }
       .buttonStyle(.borderless)
     }
+    // The header runs to the column's edge; the TV app's Edit sits in from it.
+    .padding(.trailing, 8)
   }
 
   private func sidebarPlaceBinding(_ place: SidebarPlace) -> Binding<Bool> {
