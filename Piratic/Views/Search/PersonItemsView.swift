@@ -502,9 +502,12 @@ struct PersonItemsView: View {
   /// Under the name: how many of them kino.pub has («45 на Кинопабе»), not a «Всего» that read
   /// as the filmography's count.
   private var personSubtitle: String {
-    guard !catalog.isLoading, let count = catalog.resultCount else {
+    guard !catalog.isLoading, var count = catalog.resultCount else {
       return LibraryBrowserSubtitle.text(for: catalog)
     }
+    // kino.pub's total drifts as pages come (45 → 48); once all are read, what was listed
+    // is the count, the same as the list's footer.
+    if !catalog.hasMorePages, !catalog.isLoadingMore { count = catalog.items.count }
     return String(format: "Person_OnKinopub".localized, count.formatted(.number.grouping(.automatic)))
   }
 
