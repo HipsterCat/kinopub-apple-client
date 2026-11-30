@@ -73,6 +73,30 @@ final class MyAnimeListSourceTests: XCTestCase {
     XCTAssertEqual(meta.externalLinks.map(\.site), [.myAnimeList, .shikimori, .aniLibria])
   }
 
+  func testWorkerAnswerCarriesAniDB() throws {
+    let json = """
+    {"id":5114,"mean":9.1,"num_scoring_users":2100000,
+     "anidb":{"id":6107,"url":"https://anidb.net/anime/6107","kitsu":3936,"score":8.71,"votes":21650}}
+    """
+    let dto = try JSONDecoder().decode(MALAnimeDetailsDTO.self, from: Data(json.utf8))
+    var meta = TitleMetadata()
+    MyAnimeListSource.apply(dto, to: &meta)
+    let aniDB = try XCTUnwrap(meta.externalRatings.first { $0.kind == .aniDB })
+    XCTAssertEqual(aniDB.value, 8.71, accuracy: 0.001)
+    XCTAssertEqual(aniDB.votes, 21650)
+    XCTAssertEqual(aniDB.score10, 8.71, accuracy: 0.001)
+    XCTAssertEqual(meta.externalLinks.map(\.site), [.myAnimeList, .aniDB])
+  }
+
+  func testWorkerAnswerWithAniDBIdOnlyLinksThePage() throws {
+    let json = #"{"id":5114,"mean":9.1,"anidb":{"id":6107}}"#
+    let dto = try JSONDecoder().decode(MALAnimeDetailsDTO.self, from: Data(json.utf8))
+    var meta = TitleMetadata()
+    MyAnimeListSource.apply(dto, to: &meta)
+    XCTAssertFalse(meta.externalRatings.contains { $0.kind == .aniDB })
+    XCTAssertEqual(meta.externalLinks.last?.url.absoluteString, "https://anidb.net/anime/6107")
+  }
+
   func testAniListOwnAnswerMapsToTheWorkerShape() throws {
     let json = #"{"data":{"Media":{"id":154587,"siteUrl":"https://anilist.co/anime/154587","averageScore":90,"stats":{"scoreDistribution":[{"score":100,"amount":5},{"score":90,"amount":2}]}}}}"#
     let media = try XCTUnwrap(JSONDecoder().decode(AniListScoreResponseDTO.self, from: Data(json.utf8)).data?.media)

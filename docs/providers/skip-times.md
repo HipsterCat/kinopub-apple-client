@@ -16,6 +16,23 @@ Season N of an anime is found by walking N − 1 `SEQUEL` links (TV / TV_SHORT /
 AniList's public GraphQL (`graphql.anilist.co`, `Media(idMal:)`), `AnimeSeasonIDs`.
 Anime Skip episodes often have `number: null` and only `absoluteNumber`; we match either.
 
+## Matching notes
+
+Moved from `docs/research/upcoming/skip-intro/data-sources.md` (2026-11-30), plus what other clients do.
+
+- Episodes are asked by the **series** id + season/episode in TMDB/IMDb numbering, never kino.pub's
+  block numbering; reuse the season match from the media model.
+- A segment that runs «to the end» needs the runtime; drop it when the runtime is unknown.
+- Every source is best-effort: offline, 404, 429 or a decode error means no markers, never an error.
+- IntroDB returns `confidence` (0…1, agreement between submissions). Rivulet drops segments below
+  0.5 (`RivuletCore/Playback/IntroDBClient.swift`) and gives fallback markers negative ids so they
+  never collide with the server's own.
+- TheIntroDB also takes submissions (TMDB id + the user's API key); reads need no account. Silo
+  ships it as a marker plugin (`Silo-Server/silo-plugin-markers-theintrodb`, AGPL). Its terms
+  rule out the worker proxy the 2026-10 research proposed; reads stay on the device.
+- Coverage of Russian-only titles is expected to be thin; measure the hit rate on a sample of
+  kino.pub ids before adding UI that depends on it.
+
 ## Handing data on to SkipDB
 
 Only IntroDB's (ODbL → ODbL). Never TheIntroDB's. The app posts ids to the worker,

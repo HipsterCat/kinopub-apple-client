@@ -12,6 +12,8 @@ kino.pub API + TMDB (resolved **only** by `/find/{imdb}`, via the Cloudflare wor
 | Rivulet | Its own TMDB proxy requires App Attest; episode-credits route. | [68ca015](https://github.com/l984-451/Rivulet/commit/68ca015d759a4595a75d98d2110ac7b5838772e3), [70859c3](https://github.com/l984-451/Rivulet/commit/70859c3) |
 | rippple | Trakt + TMDb JustWatch where-to-watch; smart recommendations. | [aff5f5a](https://github.com/trakt/trakt-rippple/commit/aff5f5a0f8cec6987f78ad97dbb0f3ec0e465532) |
 
+More (2026-11-30): [other-projects-sources.md](other-projects-sources.md).
+
 ## Proposal
 1. If a title has no IMDb id: a worker-side search fallback with Plozz's exact-title/year rule; stamp the id. S · P2.
 2. Ratings: consider MDBList for RT/Metacritic in the aggregate (Asana: [Метаданные и обогащение](https://app.asana.com/1/1218266299921477/project/1219403693009374/task/1219606561769807)). S · P2.

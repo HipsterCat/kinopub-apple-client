@@ -33,7 +33,7 @@ time, in app code, at runtime.
 | Kinopoisk Unofficial | partial, `tools/kinopoisk-metadata/` | partial (user key) | **OpenAPI: `https://kinopoiskapiunofficial.tech/documentation/api/openapi.json`** — the full surface, generate the sheet from it. **500 requests/day**, so a full pass ≈ a month; import the existing pull, do not repeat it. Offline pipeline already models far more than the app calls |
 | SakhTV | **[sakhtv.md](sakhtv.md)** | no (probed 2026-11-29) | Second playback provider candidate. Own schema (not a kino.pub clone), device-code sign-in without captcha, 7.6k serials + 13k movies; real kp/imdb ids only in detail (list ids are decoys); stream URLs signed per requesting IP |
 | soap4.me | **[soap4me.md](soap4me.md)** | worker (2026-11-29) | Series service. Whole catalogue in one anonymous call with real imdb/kp/tvdb/tvmaze ids; ratings, show reviews, per-episode ratings anonymous; films, streams, comments need a token |
-| tvoe | raw pull in `tools/tvoe_data/` | no | 4 348 titles with genres/persons/videos/images. Metadata source, availability source, or both — undecided |
+| tvoe | **[tvoe.md](tvoe.md)** | worker (D1 catalogue + match, 2026-11-29) | ~4.7k titles, best Russian posters/logos/textless covers; no imdb/kp ids, matched by name + year + kind + runtime; RU addresses only |
 | Apple (uts-api) | — | no | The Apple TV catalogue API Subler uses; storefronts, shelves, images, ratings, cast, seasons. Keyless, broad, best single "where to watch" source |
 | iTunes Search | — | no | Keyless, trivial, good artwork and descriptions; store coverage only |
 | IMDb (public datasets) | — | no | Only free source of **per-episode** IMDb ratings. Batch dump, not an API |
@@ -42,17 +42,19 @@ time, in app code, at runtime.
 | OMDb | **[omdb.md](omdb.md)** | 🔎 probed, fetcher live | 150 real responses captured. **RT + Metacritic, and only for movies** — 136/138 movies had RT, 1/11 series did. Geography turned out irrelevant (France, Japan, Hong Kong, Jordan all covered). IMDb id only, so it never resolves identity. **1 000/day** = 53 days for one pass, so it is lazy by construction with no sweep mode. Errors arrive as HTTP 200 with `Response:"False"` |
 | Skip times (SkipDB, TheIntroDB, IntroDB, AniSkip, Anime Skip) | **[skip-times.md](skip-times.md)** | yes (client; SkipDB contribution via worker) | Licences differ: TheIntroDB may not be passed on |
 | Trakt | — | no | Watched state, progress, recommendations. Needs user OAuth |
-| Simkl / MDBList | — | no | List and rating aggregation; both appear in every comparable project |
+| Simkl / MDBList | — | no (MDBList: critics via worker) | Simkl: watch sync, PIN device sign-in, `/sync/activities` first. MDBList: enrichment by IMDb/TMDB id only, ≤100 ids per call. Facts from Silo's plugins: [research/other-projects-sources.md](../research/other-projects-sources.md) |
 | MyAnimeList | **[myanimelist.md](myanimelist.md)** | **yes — public ratings** | Official v2 `X-MAL-CLIENT-ID`; mean + `num_scoring_users` (18h cache). OAuth redirect `piratic://myanimelist` prepared |
 | Shikimori | **[shikimori.md](shikimori.md)** | OAuth prepared | Piratic User-Agent; GraphQL preferred for reads; `user_rates` scope; redirect `piratic://shikimori` |
 | AniList | — | no | Anime, alongside MAL / Shikimori |
 | Plex / Jellyfin | — | no | User-linked libraries, not metadata sources |
-| **IntroDB** | — | no | Intro/outro markers by IMDb id — the general source for what we currently have only for tvoe's own encodes. Working client in `Lume/Services/Network/IntroDBClient.swift` |
-| **TVmaze** | — | no | Keyless, episode-level: air dates, schedules, per-episode artwork. Where TMDB is thin on TV. Client in `Plozz/Sources/MetadataKit/TVmazeArtworkProvider.swift` |
+| **IntroDB** | see [skip-times.md](skip-times.md) | yes (client) | One of the skip-time sources |
+| **TVmaze** | — | worker `/v1/tvmaze`, artwork in `sources.js` | Keyless, episode-level: air dates, schedules, per-episode artwork. Lookup by TVDB or IMDb id; AniShelf's resolution ladder in [research/other-projects-sources.md](../research/other-projects-sources.md) |
 | **Wikidata / Wikipedia** | — | no | The id bridge between everything, plus person bios. We already capture `wikidata_id` from TMDB and do nothing with it. `WikidataArtworkProvider.swift`, `WikipediaArtworkProvider.swift` |
 | **Kitsu** | — | no | Anime, alongside AniList/MAL. `KitsuArtworkProvider.swift` |
 | **OpenSubtitles** | — | no | Subtitles. `Lume/Services/Network/OpenSubtitlesClient.swift` |
 | Overseerr / Jellyseerr | — | no | Request management, not a metadata source. `Plozz/Sources/SeerService/` |
+| PublicMetaDB (publicmetadb.com) | — | no | Community id mappings (incl. TMDB season → anime entries), watched/resume tracking, ratings, lists; per-user key. Client: `Plozz/Sources/PublicMetaDBService` |
+| Floppy | — | no | Self-hosted tracker; Silo syncs it by TMDB id only |
 | Must | [must.md](must.md) | worker `/v1/must` | Must score + rates, IMDb/RT relayed, viewers' reviews (often Russian), streamings for the caller's country. Unofficial site API, matched by name |
 
 "no" means candidate, not commitment. Order is set by stage 5+ of the plan.
@@ -138,4 +140,6 @@ Read before designing the equivalent piece. All are checked out under `~/Documen
 | [shinkro](https://github.com/shinkro/shinkro) + [shinkrodb](https://github.com/shinkro/shinkrodb) + [community-mapping](https://github.com/shinkro/community-mapping) | Community-curated cross-source id mapping — exactly our hardest problem, solved as data rather than as heuristics |
 | [anibridge](https://github.com/anibridge) | Anime id mapping used as a service by other tools |
 | [Film-Glance](https://github.com/FilmGlance/Film-Glance) | Nine rating platforms (RT critics+audience, Metacritic critics+user, IMDb, Letterboxd, TMDB, Trakt, Simkl) normalized to one scale, plus awards and tops. **Its README's integration post-mortem — which APIs were easy, which are flaky — is the cheapest evidence available for picking rating sources.** Read it before choosing. Stack (verified 2026-08-11): Supabase as primary DB, VPS for crawler/importers, Vercel for the app, Cloudflare DNS; RapidAPI as the multi-rating aggregator; video reviews fall back Piped → Invidious with 3 instances each and 8s timeouts; 30-day normalized cache + SWR + a daily cron refreshing the 25 most-popular expired entries |
+| Silo (`silo-server/internal/metadata`, `Silo-Server/silo-plugin-*`) | The most complete title matcher read so far: per-level provider chains, fill-empty merge with locks, candidates grouped by id fingerprint with scored reasons, id quarantine, episode-title validation, deterministic content ids. Summary: [research/other-projects-sources.md](../research/other-projects-sources.md) |
+| AniShelf (`MyAnimeList/Sources/Network/TVMazeResolver.swift`) | TVmaze resolution by stored mapping → TVDB → IMDb, title search only with the user's confirmation; TMDB/TVmaze air-date disagreement policy |
 | Plozz (`~/Documents/GitHub/Plozz`) | Module-per-concern Swift Package layout with a `MediaProvider` abstraction and one service module per external service. Right instinct, mirrored problem — see the plan's structure section for what applies to us and what does not |

@@ -489,6 +489,8 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
     case aniList
     /// Shikimori's users' own score, 0…10, with votes. Anime only, through our worker.
     case shikimori
+    /// AniDB's permanent rating, 0…10, with votes. Anime only, through our worker.
+    case aniDB
   }
 
   public var id: Kind { kind }
@@ -535,7 +537,7 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
     case .rottenTomatoes, .rottenTomatoesAudience, .metacritic, .kinopoiskCriticsRussia, .aniList: value / 10
     case .letterboxd, .myShows, .yandex: value * 2
     case .rogerEbert: value * 2.5
-    case .trakt, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kinopoiskCritics, .shikimori: value
+    case .trakt, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kinopoiskCritics, .shikimori, .aniDB: value
     }
   }
 

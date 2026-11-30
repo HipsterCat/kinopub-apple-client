@@ -228,7 +228,7 @@ enum RatingSources {
     var drawsFaint: Bool {
       if value == nil { return true }
       switch logo {
-      case .tmdb, .kinopub, .trakt, .letterboxd, .myAnimeList, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .aniList, .shikimori:
+      case .tmdb, .kinopub, .trakt, .letterboxd, .myAnimeList, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .aniList, .shikimori, .aniDB:
         return (votes ?? 0) <= MediaScoreItem.faintVoteCeiling
       default:
         return false
@@ -304,7 +304,7 @@ enum RatingSources {
     let hasTomatometer = all.contains { $0.kind == .rottenTomatoes }
     let ratings = hasTomatometer ? all.filter { $0.kind != .kinopoiskCritics } : all
     let order: [ExternalRating.Kind] = [.trakt, .douban, .metacritic, .rottenTomatoes, .rottenTomatoesAudience,
-                                        .letterboxd, .myAnimeList, .aniList, .shikimori, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kinopoiskCritics, .kinopoiskCriticsRussia,
+                                        .letterboxd, .myAnimeList, .aniList, .shikimori, .aniDB, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kinopoiskCritics, .kinopoiskCriticsRussia,
                                         .rogerEbert]
     let sorted = ratings.sorted {
       (order.firstIndex(of: $0.kind) ?? order.count) < (order.firstIndex(of: $1.kind) ?? order.count)
@@ -342,6 +342,8 @@ enum RatingSources {
         logo = .aniList; name = "AniList"
       case .shikimori:
         logo = .shikimori; name = "Shikimori"
+      case .aniDB:
+        logo = .aniDB; name = "AniDB"
       case .douban:
         logo = .douban; name = "Douban"
       case .myShows:
@@ -479,7 +481,7 @@ extension RatingSources {
   /// What the number is out of, when it is not a percentage.
   static func scale(of logo: MediaScoreLogo.Source) -> String? {
     switch logo {
-    case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kinopoiskCritics, .shikimori: return "/ 10"
+    case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kinopoiskCritics, .shikimori, .aniDB: return "/ 10"
     case .letterboxd, .myShows, .yandex: return "/ 5"
     case .rogerEbert: return "/ 4"
     case .metacritic, .metacriticFavorable, .metacriticUnfavorable: return "/ 100"
