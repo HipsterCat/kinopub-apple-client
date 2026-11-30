@@ -33,6 +33,7 @@ import { handleAwards } from "./awards.js";
 import { handleParentsGuide } from "./parentsguide.js";
 import { handleDTDD } from "./dtdd.js";
 import { handleCommonSense } from "./commonsense.js";
+import { handleBoxOffice } from "./boxoffice.js";
 import { MUST_CRON, runMustCatalog } from "./mustcatalog.js";
 import { handleTitles } from "./titles.js";
 import { handleArtworkEdits } from "./artworkedits.js";
@@ -198,6 +199,11 @@ export default {
 
     if (url.pathname === "/v1/must" || url.pathname.startsWith("/v1/must/")) {
       return handleMust(url, env, ctx);
+    }
+
+    // Budget and grosses for the «Кассовые сборы» card (src/boxoffice.js).
+    if (url.pathname === "/v1/boxoffice") {
+      return handleBoxOffice(url, env, ctx);
     }
 
     if (url.pathname.startsWith("/v1/awards/")) {

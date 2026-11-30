@@ -97,7 +97,7 @@ const QUERY = `query ParentsGuide($id: ID!) {
  * The title through IMDb's GraphQL; null when IMDb does not know it. Each host directly, then
  * (when RU_PROXY is set) through the proxy, whose address IMDb does not throttle.
  */
-export async function graphQLTitle(imdb, env = {}, { fetcher = fetch, proxied = ruFetch } = {}) {
+export async function graphQLTitle(imdb, env = {}, { fetcher = fetch, proxied = ruFetch, query = QUERY } = {}) {
   const init = {
     method: "POST",
     headers: {
@@ -108,7 +108,7 @@ export async function graphQLTitle(imdb, env = {}, { fetcher = fetch, proxied = 
       "x-imdb-user-country": "US",
       "x-imdb-user-language": "en-US",
     },
-    body: JSON.stringify({ query: QUERY, variables: { id: imdb } }),
+    body: JSON.stringify({ query, variables: { id: imdb } }),
   };
   const errors = [];
   const attempts = GRAPHQL.map((url) => () => fetcher(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) }));
