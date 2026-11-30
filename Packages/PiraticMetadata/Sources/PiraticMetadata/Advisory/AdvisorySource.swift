@@ -8,7 +8,9 @@ import Foundation
 ///     its key: then simply nothing);
 ///   - `GET /v1/commonsense/by/imdb/{tt}` — Common Sense Media's age and 0…5 scales from
 ///     its own site, so the age card has them without a Plex sign-in (Plex's copy, when
-///     there is one, merges in as the richer of the two).
+///     there is one, merges in as the richer of the two);
+///   - `GET /v1/boxoffice?imdb=…&kinopoisk=…` — budget and grosses for the «Кассовые сборы»
+///     card (IMDb / Box Office Mojo, Kinopoisk). Films only.
 /// Each kept a day here; the worker keeps them 30 days.
 public final class AdvisorySource: MetadataSource, Sendable {
   public let id: MetadataSourceID = .advisory
@@ -37,8 +39,10 @@ public final class AdvisorySource: MetadataSource, Sendable {
     async let guide = load(base, imdb.map { "v1/parents/by/imdb/\($0)" }, endpoint: "parents")
     async let dtdd = load(base, imdb.map { "v1/dtdd/by/imdb/\($0)" }, endpoint: "dtdd")
     async let csm = load(base, imdb.map { "v1/commonsense/by/imdb/\($0)" }, endpoint: "commonsense")
-    let (a, g, d, c) = await (awards, guide, dtdd, csm)
-    let answers = [a, g, d, c]
+    async let money = load(base, identity.isSeries ? nil : Self.boxOfficePath(imdb: imdb, kinopoisk: kinopoisk),
+                           endpoint: "boxoffice")
+    let (a, g, d, c, m) = await (awards, guide, dtdd, csm, money)
+    let answers = [a, g, d, c, m]
 
     var meta = TitleMetadata()
     meta.attribution.insert(.advisory)
@@ -57,7 +61,25 @@ public final class AdvisorySource: MetadataSource, Sendable {
     if let data = answers[3]?.data, let dto = try? client.decode(CommonSenseDTO.self, from: data) {
       meta.commonSense = Self.commonSense(dto)
     }
+    if let data = answers[4]?.data, let dto = try? client.decode(BoxOfficeDTO.self, from: data) {
+      meta.boxOffice = Self.boxOffice(dto)
+    }
     return meta
+  }
+
+  static func boxOfficePath(imdb: String?, kinopoisk: Int?) -> String? {
+    let query = [imdb.map { "imdb=\($0)" }, kinopoisk.map { "kinopoisk=\($0)" }].compactMap { $0 }
+    return query.isEmpty ? nil : "v1/boxoffice?" + query.joined(separator: "&")
+  }
+
+  /// `base` + `path`, with anything after `?` kept as the query: `appending(path:)` alone
+  /// percent-encodes the `?` into the path (`/v1/boxoffice%3Fimdb=…`, a 404).
+  static func url(_ base: URL, _ path: String) -> URL {
+    let parts = path.split(separator: "?", maxSplits: 1)
+    let url = base.appending(path: String(parts[0]))
+    guard parts.count == 2, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+    components.percentEncodedQuery = String(parts[1])
+    return components.url ?? url
   }
 
   private struct Answer: Sendable {
@@ -67,9 +89,10 @@ public final class AdvisorySource: MetadataSource, Sendable {
 
   private func load(_ base: URL, _ path: String?, endpoint: String) async -> Answer? {
     guard let path else { return nil }
-    let url = base.appending(path: path)
+    let url = Self.url(base, path)
     let start = ContinuousClock().now
-    let entry = await cache.deduped(key: "advisory2/\(path)", ttl: Self.ttl) { [client] in
+    // advisory3: builds before the query fix kept /v1/boxoffice's 404 as a day-long miss.
+    let entry = await cache.deduped(key: "advisory3/\(path)", ttl: Self.ttl) { [client] in
       do {
         return MetadataCache.Entry(payload: try await client.getData(url: url))
       } catch MetadataError.httpStatus(404) {
@@ -115,6 +138,18 @@ public final class AdvisorySource: MetadataSource, Sendable {
     return ContentWarnings(topics: topics, url: dto.url.flatMap(URL.init(string:)))
   }
 
+  static func boxOffice(_ dto: BoxOfficeDTO) -> BoxOffice? {
+    func money(_ m: BoxOfficeDTO.Money?) -> BoxOffice.Money? {
+      guard let m, m.amount > 0 else { return nil }
+      return BoxOffice.Money(m.amount, m.currency ?? "USD")
+    }
+    let result = BoxOffice(budget: money(dto.budget), worldwide: money(dto.worldwide), domestic: money(dto.domestic),
+                           international: money(dto.international), opening: money(dto.opening),
+                           openingDate: dto.openingDate, russia: money(dto.russia), marketing: money(dto.marketing),
+                           sources: dto.sources ?? [])
+    return result.hasGross || result.budget != nil ? result : nil
+  }
+
   static func commonSense(_ dto: CommonSenseDTO) -> CommonSenseMedia? {
     let topics = (dto.topics ?? []).map {
       CommonSenseMedia.Topic(label: $0.label, rating: Double(min(max($0.rating, 0), 5)),
@@ -125,6 +160,22 @@ public final class AdvisorySource: MetadataSource, Sendable {
                                   topics: topics, talkingPoints: dto.talkingPoints ?? [])
     return review.isEmpty ? nil : review
   }
+}
+
+struct BoxOfficeDTO: Decodable, Sendable {
+  struct Money: Decodable, Sendable {
+    let amount: Int
+    let currency: String?
+  }
+  let budget: Money?
+  let worldwide: Money?
+  let domestic: Money?
+  let international: Money?
+  let opening: Money?
+  let openingDate: String?
+  let russia: Money?
+  let marketing: Money?
+  let sources: [String]?
 }
 
 struct CommonSenseDTO: Decodable, Sendable {

@@ -234,15 +234,23 @@ public enum ScoreSummaryMetrics {
 public struct ScoreGauge: View {
   let score: Int?
   let diameter: CGFloat
+  /// Printed in the middle instead of the score (the box office card's «×3,3»); the arc
+  /// still sits at `score`.
+  let label: String?
+  /// Printed in the gap at the bottom; nil leaves it empty.
+  let caption: String?
 
   @State private var progress: Double
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   /// - Parameter animatesIn: the dot travels to the score and the number counts up once on
   ///   screen. Off draws it settled (a still render, tvOS).
-  public init(score: Int?, diameter: CGFloat, animatesIn: Bool = true) {
+  public init(score: Int?, diameter: CGFloat, label: String? = nil, caption: String? = "/ 100",
+              animatesIn: Bool = true) {
     self.score = score
     self.diameter = diameter
+    self.label = label
+    self.caption = caption
     _progress = State(initialValue: animatesIn ? 0 : 1)
   }
 
@@ -253,9 +261,9 @@ public struct ScoreGauge: View {
     Gauge(value: Double(score ?? 0), in: 0...100) {
       EmptyView()
     } currentValueLabel: {
-      Text(score.map { "\($0)" } ?? "—")
+      Text(label ?? score.map { "\($0)" } ?? "—")
     }
-    .gaugeStyle(ScoreArcGaugeStyle(face: face))
+    .gaugeStyle(ScoreArcGaugeStyle(face: face, spoken: label))
 #endif
   }
 
@@ -290,7 +298,7 @@ public struct ScoreGauge: View {
           .frame(width: dot, height: dot)
           .offset(offset)
       }
-      Text(verbatim: score.map { "\(Int((Double($0) * progress).rounded()))" } ?? "—")
+      Text(verbatim: label ?? score.map { "\(Int((Double($0) * progress).rounded()))" } ?? "—")
         .font(.system(size: diameter * 0.38, weight: .semibold, design: .rounded))
         .monospacedDigit()
         .contentTransition(.numericText(value: Double(score ?? 0) * progress))
@@ -298,10 +306,12 @@ public struct ScoreGauge: View {
         .minimumScaleFactor(0.6)
         .lineLimit(1)
         .padding(.horizontal, lineWidth * 1.5)
-      Text(verbatim: "/ 100")
-        .font(.system(size: diameter * 0.13, weight: .medium))
-        .foregroundStyle(Color.secondary)
-        .offset(y: diameter * 0.39)
+      if let caption {
+        Text(verbatim: caption)
+          .font(.system(size: diameter * 0.13, weight: .medium))
+          .foregroundStyle(Color.secondary)
+          .offset(y: diameter * 0.39)
+      }
     }
     .padding(lineWidth / 2)
     .frame(width: diameter, height: diameter)
@@ -324,11 +334,13 @@ public struct ScoreGauge: View {
 /// it, the face is ours.
 private struct ScoreArcGaugeStyle<Face: View>: GaugeStyle {
   let face: Face
+  /// What VoiceOver reads instead of «N / 100», when the face prints something else.
+  var spoken: String? = nil
 
   func makeBody(configuration: Configuration) -> some View {
     face
       .accessibilityElement(children: .ignore)
-      .accessibilityValue(Text(verbatim: "\(Int((configuration.value * 100).rounded())) / 100"))
+      .accessibilityValue(Text(verbatim: spoken ?? "\(Int((configuration.value * 100).rounded())) / 100"))
   }
 }
 #endif
