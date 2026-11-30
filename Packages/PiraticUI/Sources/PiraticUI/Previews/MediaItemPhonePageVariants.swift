@@ -31,7 +31,7 @@ private enum PhonePageSample {
   static let wide = URL(string: "https://m.staticpop.net/poster/item/wide/100582.jpg")!
   static let poster = URL(string: "https://m.staticpop.net/poster/item/big/100582.jpg")!
   static let titleLogo = URL(
-    string: "https://kinopub-tmdb-proxy.traneblow1nd.workers.dev/t/p/w500/66NvmhvjxA7aWQ1TxTV5qBpOZ0k.png"
+    string: "https://api.piratic.app/t/p/w500/66NvmhvjxA7aWQ1TxTV5qBpOZ0k.png"
   )!
   static let title = "Паук-Нуар"
   static let meta = "2026 · Crime · Drama"

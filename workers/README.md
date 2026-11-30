@@ -10,3 +10,6 @@ The app only knows the deployed URL (`TMDBProxyBaseURL` in `Piratic/Info.plist`)
 builds or deploys the worker any more. The worker keeps its own copy of
 `Packages/PiraticMedia/Sources/PiraticMedia/Resources/genres.json`: when you change the app's
 table, copy it to `workers/tmdb-proxy/src/genres.json` there too.
+
+The app reaches the worker at **https://api.piratic.app** (`TMDBProxyBaseURL` in `Piratic/Info.plist`,
+since 2026-11-30). The old `kinopub-tmdb-proxy.traneblow1nd.workers.dev` stays on for older builds.

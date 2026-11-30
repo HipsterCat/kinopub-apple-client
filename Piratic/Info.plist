@@ -57,6 +57,6 @@
 	<key>ShikimoriClientID</key>
 	<string>$(SHIKIMORI_CLIENT_ID)</string>
 	<key>TMDBProxyBaseURL</key>
-	<string>https://kinopub-tmdb-proxy.traneblow1nd.workers.dev</string>
+	<string>https://api.piratic.app</string>
 </dict>
 </plist>
