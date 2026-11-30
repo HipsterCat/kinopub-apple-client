@@ -1156,6 +1156,7 @@ struct SeasonsRailView: View {
       originalName: Self.originalEpisodeName(kinopub: nil, schedule: schedule, official: officialEpisodes,
                                              shown: EpisodeTitle.meaningful(schedule.name)),
       dateLabel: date,
+      fullRuntime: runtime.map { RuntimeText(seconds: $0).formatted(.medium) },
       timeChip: LandscapeTimeBadge(durationSeconds: runtime, progress: nil, isWatched: false)?.kind,
       stills: still.map { [$0] } ?? [],
       stillNames: Set([still, schedule.still].compactMap { $0?.lastPathComponent }),
@@ -2970,25 +2971,13 @@ struct EpisodeInfoContent: Equatable {
     return MediaScores(tmdb: tmdbScore, tmdbVotes: tmdbVotes, extras: extras)
   }
 
-  /// The runtime, before the badges (Sasha, 2026-11-29): ✓ once watched, the time left
-  /// while under way. On iPhone the rail chip's short form, «✓ 24м»; on iPad, Mac and TV
-  /// written out, «✓ 24 мин».
+  /// The runtime, before the badges, written out everywhere: «✓ 40 мин», «Ещё 12 мин»
+  /// (Sasha, 2026-11-30: the iPhone's «40м» had the room, and the line wraps when not).
   @MainActor var runtimeText: Text? {
     let isWatched: Bool
     if case .watched = timeChip { isWatched = true } else { isWatched = false }
-    let runtime: String?
-    if Self.writesSubtitleOut {
-      runtime = fullRuntime
-    } else {
-      switch timeChip {
-      case .watched(let total)?: runtime = total.isEmpty ? nil : total
-      case .inProgress(let remaining)?: runtime = remaining
-      case .unwatched(let total)?: runtime = total
-      case nil: runtime = nil
-      }
-    }
     let mark = Image(systemName: "checkmark")
-    return switch (isWatched, runtime) {
+    return switch (isWatched, fullRuntime) {
     case (true, let runtime?): Text("\(mark) \(runtime)")
     case (true, nil): Text(mark)
     case (false, let runtime?): Text(verbatim: runtime)
@@ -2996,20 +2985,9 @@ struct EpisodeInfoContent: Equatable {
     }
   }
 
-  /// The date, after the badges: the rail card's caption on iPhone, written out with the
-  /// time elsewhere («16 ноября 2026, 19:30»).
-  @MainActor var dateText: String? {
-    Self.writesSubtitleOut ? (fullDate ?? dateLabel) : dateLabel
-  }
-
-  /// iPad, Mac and TV have the bar's width for the words; an iPhone has the chip's.
-  @MainActor static var writesSubtitleOut: Bool {
-#if os(iOS)
-    UIDevice.current.userInterfaceIdiom != .phone
-#else
-    true
-#endif
-  }
+  /// The date, after the badges, written out with the time when there is one:
+  /// «16 ноября 2026, 19:30».
+  var dateText: String? { fullDate ?? dateLabel }
 }
 
 /// The title page's playback badges for one episode: quality, the viewer's sound
