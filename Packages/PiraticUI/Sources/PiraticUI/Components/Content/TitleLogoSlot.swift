@@ -21,6 +21,10 @@ public struct TitleLogoSlot<Title: View>: View {
   /// Where a logo or a name narrower than the slot sits in it: leading on the detail
   /// hero and the wide Home hero, centred in the phone's centred hero.
   private let alignment: HorizontalAlignment
+  /// The title page: the logo (or lettered name) comes out of a blur every time the
+  /// slot first draws it, a cached one included (Sasha, 2026-11-30: the cached logo
+  /// that paints on the first frame never showed the arrival at all).
+  private let revealsWithBlur: Bool
   private let onMarkChange: ((TitleLogoMark) -> Void)?
   private let onDeliveredLanguageChange: ((WorkerArtworkLanguageTag?) -> Void)?
   private let title: () -> Title
@@ -35,11 +39,13 @@ public struct TitleLogoSlot<Title: View>: View {
     textMaxWidth: CGFloat? = nil,
     alignment: HorizontalAlignment = .leading,
     policy: TitleLogoPresentationPolicy = .whenResolved,
+    revealsWithBlur: Bool = false,
     onMarkChange: ((TitleLogoMark) -> Void)? = nil,
     onDeliveredLanguageChange: ((WorkerArtworkLanguageTag?) -> Void)? = nil,
     @ViewBuilder title: @escaping () -> Title
   ) {
     self.resolution = resolution
+    self.revealsWithBlur = revealsWithBlur
     self.maxWidth = maxWidth
     self.maxHeight = maxHeight
     self.textMaxWidth = textMaxWidth
@@ -91,7 +97,8 @@ public struct TitleLogoSlot<Title: View>: View {
       case .text:
         title()
           .frame(maxWidth: textMaxWidth ?? maxWidth, alignment: Alignment(horizontal: alignment, vertical: .center))
-          .transition(Self.arrival)
+          .modifier(BlurInReveal(isOn: revealsWithBlur))
+          .transition(revealsWithBlur ? .identity : Self.arrival)
       case .empty:
         Color.clear
           .frame(maxWidth: maxWidth, minHeight: maxHeight, maxHeight: maxHeight, alignment: Alignment(horizontal: alignment, vertical: .top))
@@ -136,8 +143,9 @@ public struct TitleLogoSlot<Title: View>: View {
         .scaledToFit()
         .frame(maxWidth: fitted.width, maxHeight: fitted.height, alignment: Alignment(horizontal: alignment, vertical: .top))
         .fixedSize(horizontal: false, vertical: true)
-        .transition(Self.arrival)
         .shadow(color: .black.opacity(0.5), radius: 18, x: 0, y: 0)
+        .modifier(BlurInReveal(isOn: revealsWithBlur))
+        .transition(revealsWithBlur ? .identity : Self.arrival)
     } else {
       Color.clear
     }
@@ -268,5 +276,29 @@ public enum TitleLogoFit {
       scale = min(scale, native / size.width)
     }
     return CGSize(width: size.width * scale, height: size.height * scale)
+  }
+}
+
+/// Draws its content blurred and clear the first time it appears, then animates it in.
+/// State of its own, so a view inserted later (a logo that arrives after the first
+/// frame) reveals on its insertion, and one kept alive (Back to the page) does not
+/// replay.
+private struct BlurInReveal: ViewModifier {
+  let isOn: Bool
+  @State private var revealed = false
+
+  func body(content: Content) -> some View {
+    if isOn {
+      content
+        .blur(radius: revealed ? 0 : 14)
+        .opacity(revealed ? 1 : 0)
+        .scaleEffect(revealed ? 1 : 0.97)
+        .onAppear {
+          guard !revealed else { return }
+          withAnimation(.smooth(duration: 0.7)) { revealed = true }
+        }
+    } else {
+      content
+    }
   }
 }

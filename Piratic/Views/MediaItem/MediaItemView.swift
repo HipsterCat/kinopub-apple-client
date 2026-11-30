@@ -452,6 +452,15 @@ struct MediaItemView: View {
       .onDisappear {
         trailer.setSuspended(true)
       }
+#if os(iOS)
+      // SwiftUI's onDisappear comes only once a swipe Back has finished: the trailer
+      // kept playing under the finger (Sasha, 2026-11-30). UIKit's appearance calls
+      // come as the swipe starts, and again if it is called off.
+      .background {
+        AppearanceTransitionProbe(onWillAppear: { trailer.setSuspended(false) },
+                                  onWillDisappear: { trailer.setSuspended(true) })
+      }
+#endif
       // A pick made on another device (or before the cached file): the hero asks again
       // with the title's new edit token (`CoverArtwork.syncWorkerEdits`).
       .onReceive(NotificationCenter.default.publisher(for: CoverArtwork.didRefreshTitle)) { notice in
@@ -1677,6 +1686,44 @@ struct ForcedDarkScheme: ViewModifier {
       content.environment(\.colorScheme, .dark)
     } else {
       content
+    }
+  }
+}
+#endif
+
+#if os(iOS)
+/// UIKit's view-controller appearance calls for a SwiftUI page: `viewWillDisappear`
+/// arrives as an interactive pop starts, `viewWillAppear` again if it is cancelled.
+/// A hidden child controller, so the page's hosting controller forwards them to it.
+struct AppearanceTransitionProbe: UIViewControllerRepresentable {
+  var onWillAppear: () -> Void
+  var onWillDisappear: () -> Void
+
+  func makeUIViewController(context: Context) -> Controller { Controller() }
+
+  func updateUIViewController(_ controller: Controller, context: Context) {
+    controller.onWillAppear = onWillAppear
+    controller.onWillDisappear = onWillDisappear
+  }
+
+  final class Controller: UIViewController {
+    var onWillAppear: (() -> Void)?
+    var onWillDisappear: (() -> Void)?
+
+    override func loadView() {
+      view = UIView()
+      view.isHidden = true
+      view.isUserInteractionEnabled = false
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+      super.viewWillAppear(animated)
+      onWillAppear?()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+      super.viewWillDisappear(animated)
+      onWillDisappear?()
     }
   }
 }
