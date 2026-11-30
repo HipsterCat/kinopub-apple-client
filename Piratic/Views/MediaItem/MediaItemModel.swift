@@ -678,44 +678,50 @@ class MediaItemModel: ObservableObject {
         // The other card's copy stays on screen until its own refresh below answers —
         // dropping it here blinked the version picker away on every return from the player.
         details.otherCopies = mediaItem.id == details.id ? mediaItem.otherCopies : []
-        mediaItem = details
-        payloadRequestedAt = requestedAt
-        AppContext.shared.localProgressStore.cacheItem(mediaItem)
-        contentStore.refreshRecord(with: mediaItem)
-        isWatched = viewerState(of: mediaItem).isWatched
-        applyBookmarkState()
-        // Without this the hero's follow control opened as "not following" on every
-        // visit, whatever the account actually had, and the first tap unfollowed.
-        // Follow is a series' alone; a film has bookmarks (user's call, 2026-10-03).
-        // The details are the server's word: they correct a mark seeded from a card or
-        // left from another device, and lose only to a toggle made since they were asked.
-        let reported = ViewerState(reportedBy: mediaItem)
-        if let serverFollowing = reported.isFollowing {
-          libraryState.reconcileWatchlist([mediaItem.id: serverFollowing], requestedAt: requestedAt)
-        }
-        isInWatchlist = viewerState(of: mediaItem).isFollowing ?? false
-        seedVoteCounts()
-        var reportedWatched: [MediaRef: Bool] = [
-          mediaItem.titleRef: mediaItem.playbackAction == .playAgain
-        ]
-        for season in mediaItem.seasons ?? [] {
-          for episode in season.episodes {
-            reportedWatched[.episode(mediaItem.id, season: season.number,
-                                     number: episode.number)] = episode.watched > 0
+        // The details land in one update with no animation: the hero's own morphs (caption,
+        // facts line, button-row membership) are for changes on a page already settled. Run
+        // as the card's hero turned into the title's, they drew the old and the new facts
+        // lines and both button rows over each other for a quarter second (2026-11-30).
+        withTransaction(\.disablesAnimations, true) {
+          mediaItem = details
+          payloadRequestedAt = requestedAt
+          AppContext.shared.localProgressStore.cacheItem(mediaItem)
+          contentStore.refreshRecord(with: mediaItem)
+          isWatched = viewerState(of: mediaItem).isWatched
+          applyBookmarkState()
+          // Without this the hero's follow control opened as "not following" on every
+          // visit, whatever the account actually had, and the first tap unfollowed.
+          // Follow is a series' alone; a film has bookmarks (user's call, 2026-10-03).
+          // The details are the server's word: they correct a mark seeded from a card or
+          // left from another device, and lose only to a toggle made since they were asked.
+          let reported = ViewerState(reportedBy: mediaItem)
+          if let serverFollowing = reported.isFollowing {
+            libraryState.reconcileWatchlist([mediaItem.id: serverFollowing], requestedAt: requestedAt)
           }
+          isInWatchlist = viewerState(of: mediaItem).isFollowing ?? false
+          seedVoteCounts()
+          var reportedWatched: [MediaRef: Bool] = [
+            mediaItem.titleRef: mediaItem.playbackAction == .playAgain
+          ]
+          for season in mediaItem.seasons ?? [] {
+            for episode in season.episodes {
+              reportedWatched[.episode(mediaItem.id, season: season.number,
+                                       number: episode.number)] = episode.watched > 0
+            }
+          }
+          libraryState.reconcileWatched(reportedWatched)
+          // What the payload actually carried, so a "nothing plays" report can be told
+          // apart from a link-resolution one without guessing.
+          Logger.app.info(
+            "details id=\(self.mediaItemId) nolinks=\(self.excludeLinksOnFetch) type=\(self.mediaItem.type) seasons=\(self.mediaItem.seasons?.count ?? 0) firstEpisodeFiles=\(self.mediaItem.seasons?.first?.episodes.first?.files.count ?? -1) videoFiles=\(self.mediaItem.videos?.first?.files.count ?? -1) trailer=\(self.mediaItem.trailerURL?.host ?? "none")"
+          )
+          itemLoaded = true
+          loadFailed = false
+          loadError = nil
+          isRetrying = false
+          repaintFromLocalProgress()
+          identity = MediaIdentity(mediaItem: mediaItem)
         }
-        libraryState.reconcileWatched(reportedWatched)
-        // What the payload actually carried, so a "nothing plays" report can be told
-        // apart from a link-resolution one without guessing.
-        Logger.app.info(
-          "details id=\(self.mediaItemId) nolinks=\(self.excludeLinksOnFetch) type=\(self.mediaItem.type) seasons=\(self.mediaItem.seasons?.count ?? 0) firstEpisodeFiles=\(self.mediaItem.seasons?.first?.episodes.first?.files.count ?? -1) videoFiles=\(self.mediaItem.videos?.first?.files.count ?? -1) trailer=\(self.mediaItem.trailerURL?.host ?? "none")"
-        )
-        itemLoaded = true
-        loadFailed = false
-        loadError = nil
-        isRetrying = false
-        repaintFromLocalProgress()
-        identity = MediaIdentity(mediaItem: mediaItem)
         // People shelves need credit names from the details payload — kick them
         // off as soon as we have them, in parallel with TMDB enrichment. The
         // collections only need the id, but they run here too so the genre floor
