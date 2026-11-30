@@ -1156,7 +1156,7 @@ struct SeasonsRailView: View {
       originalName: Self.originalEpisodeName(kinopub: nil, schedule: schedule, official: officialEpisodes,
                                              shown: EpisodeTitle.meaningful(schedule.name)),
       dateLabel: date,
-      fullRuntime: runtime.map { RuntimeText(seconds: $0).formatted(.medium) },
+      fullRuntime: runtime.flatMap { RuntimeText(seconds: $0).formatted(.medium) },
       timeChip: LandscapeTimeBadge(durationSeconds: runtime, progress: nil, isWatched: false)?.kind,
       stills: still.map { [$0] } ?? [],
       stillNames: Set([still, schedule.still].compactMap { $0?.lastPathComponent }),
@@ -3132,7 +3132,7 @@ private struct EpisodeInfoPopupContent: View {
     if scores.hasDisplayableScore || !badges.isEmpty || runtime != nil || date != nil {
       VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing * 0.4) {
         if scores.hasDisplayableScore {
-          MediaScoresView(scores, showsVotes: true, phoneLine: true)
+          MediaScoresView(scores, showsVotes: true, phoneLine: true, phoneLineAllCounts: true)
         }
         // Wraps rather than drop a language or the date on a narrow sheet.
         AboutFlowLayout(spacing: MediaItemHeroView.metaSpacing, lineSpacing: 6) {
