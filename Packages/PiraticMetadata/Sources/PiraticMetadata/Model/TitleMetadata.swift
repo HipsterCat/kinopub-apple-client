@@ -362,10 +362,13 @@ public struct StillImage: Sendable, Hashable, Identifiable {
   public var id: String { url.absoluteString }
   public let url: URL
   public let previewURL: URL?
+  /// Where it is from, as the image gallery names it: «Кинопоиск», «TMDB».
+  public let source: String?
 
-  public init(url: URL, previewURL: URL? = nil) {
+  public init(url: URL, previewURL: URL? = nil, source: String? = nil) {
     self.url = url
     self.previewURL = previewURL
+    self.source = source
   }
 }
 
@@ -551,10 +554,14 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
 public struct MyShowsStats: Sendable, Hashable {
   public let watching: Int
   public let watchingTotal: Int
+  /// How many have watched a film: MyShows' «Смотрящих» on a film page (`movies.GetById`
+  /// `watched`). Series count `watching` instead.
+  public let watched: Int
 
-  public init(watching: Int, watchingTotal: Int) {
+  public init(watching: Int, watchingTotal: Int, watched: Int = 0) {
     self.watching = watching
     self.watchingTotal = watchingTotal
+    self.watched = watched
   }
 }
 
@@ -778,6 +785,22 @@ public struct ReviewInsights: Sendable, Hashable {
   public var isEmpty: Bool { good.isEmpty && bad.isEmpty }
 }
 
+/// One page of a source's reviews, for the reviews list that pages on (Sasha, 2026-11-30).
+public struct ReviewPage: Sendable {
+  public let reviews: [Review]
+  /// The cursor of the page after this one (a page number or an offset, as the source
+  /// counts); nil at the end.
+  public let next: Int?
+  /// All the source holds, when it says.
+  public let total: Int?
+
+  public init(reviews: [Review], next: Int?, total: Int?) {
+    self.reviews = reviews
+    self.next = next
+    self.total = total
+  }
+}
+
 /// How many reviews a title has, as the source counts them.
 ///
 /// `total` is **not** `reviews.count`: the proxy pages its reviews and we carry the
@@ -926,6 +949,12 @@ public struct TitleMetadata: Sendable {
   public var reviews: [Review] = []
   /// The source's own counts for `reviews`, which are a first page, not the whole set.
   public var reviewsSummary: ReviewsSummary?
+  /// How many reviews each source holds in all, where it says: the reviews page's section
+  /// headers (Sasha, 2026-11-30). Nil-keyed Kinopoisk is `reviewsSummary.total`.
+  public var reviewTotals: [MetadataSourceID: Int] = [:]
+  /// Must's id for the title and whether it is a series there: its reviews page on by it.
+  public var mustID: Int?
+  public var mustIsShow = false
   public var nextEpisode: EpisodeRef?
   public var lastEpisode: EpisodeRef?
   public var status: String?
@@ -1130,6 +1159,11 @@ public struct TitleMetadata: Sendable {
     if boxOfficeWorldwideUSD == nil { boxOfficeWorldwideUSD = other.boxOfficeWorldwideUSD }
     if awardCounts == nil { awardCounts = other.awardCounts }
     if myShowsStats == nil { myShowsStats = other.myShowsStats }
+    reviewTotals.merge(other.reviewTotals) { held, _ in held }
+    if mustID == nil, let id = other.mustID {
+      mustID = id
+      mustIsShow = other.mustIsShow
+    }
     if aniLibriaRelease == nil { aniLibriaRelease = other.aniLibriaRelease }
     if myShowsID == nil, let id = other.myShowsID {
       myShowsID = id

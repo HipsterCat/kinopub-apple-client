@@ -2468,32 +2468,57 @@ struct AwardMark: View {
 
 struct MediaItemPhotosSection: View {
   let stills: [StillImage]
+  /// The gallery's bar: the title's name over the pictures' source.
+  var title: String? = nil
+#if os(tvOS)
   @State private var selectedStill: StillImage?
+#else
+  @State private var galleryOpen = false
+  @State private var galleryIndex = 0
+  @Namespace private var galleryNamespace
+#endif
 
   var body: some View {
     if !stills.isEmpty {
       VStack(alignment: .leading, spacing: 6) {
         MediaItemSectionHeader("Photos")
-        ScrollView(.horizontal, showsIndicators: false) {
-          LazyHStack(alignment: .top, spacing: Self.spacing) {
-            ForEach(stills) { still in
-              Button {
-                selectedStill = still
-              } label: {
-                stillTile(url: still.previewURL ?? still.url)
-              }
+        ScrollViewReader { proxy in
+          ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(alignment: .top, spacing: Self.spacing) {
+              ForEach(stills.indices, id: \.self) { index in
+                let still = stills[index]
+                Button {
 #if os(tvOS)
-              .buttonStyle(.borderless)
+                  selectedStill = still
 #else
-              .buttonStyle(.plain)
-//              .pointingHandCursorOnHover()
+                  galleryIndex = index
+                  galleryOpen = true
 #endif
+                } label: {
+                  stillTile(url: still.previewURL ?? still.url)
+                }
+#if os(tvOS)
+                .buttonStyle(.borderless)
+#else
+                .buttonStyle(.plain)
+                .imageGallerySource(index: index, in: galleryNamespace)
+#endif
+                .id(index)
+              }
             }
+            .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
+            .padding(.vertical, Self.focusPadding)
           }
-          .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
-          .padding(.vertical, Self.focusPadding)
+#if !os(tvOS)
+          // The picture the gallery is on stays in view, so it closes back into it.
+          .onChange(of: galleryIndex) { _, now in
+            guard galleryOpen else { return }
+            proxy.scrollTo(now, anchor: .center)
+          }
+#endif
         }
       }
+#if os(tvOS)
       .sheet(item: $selectedStill) { still in
         CachedRemoteImage(
           url: still.url,
@@ -2507,6 +2532,15 @@ struct MediaItemPhotosSection: View {
           }
         )
       }
+#else
+      // Swiped, zoomed, out of the tapped picture (Sasha, 2026-11-30).
+      .imageGallery(isPresented: $galleryOpen,
+                    images: stills.map { GalleryImage(url: $0.url, previewURL: $0.previewURL) },
+                    index: $galleryIndex,
+                    title: title,
+                    subtitle: stills.first?.source,
+                    transition: galleryNamespace)
+#endif
     }
   }
 
@@ -6479,6 +6513,10 @@ struct MediaItemWhereToWatchSection: View {
   var keepsEmpty = false
   /// The country changed (the header's menu or Settings): ask again.
   var countryChanged: () -> Void = {}
+  /// Whether a service's card plays the title in our player here (soap4.me's film, on a device
+  /// allowed to), and doing it.
+  var playsInApp: (WatchOffer) -> Bool = { _ in false }
+  var playInApp: (WatchOffer) -> Void = { _ in }
 
   var body: some View {
     if let offers, !offers.isEmpty || keepsEmpty {
@@ -6494,7 +6532,8 @@ struct MediaItemWhereToWatchSection: View {
                                                     || offers.contains { WatchOfferCard.playsInApp($0) }),
                     inset: MediaItemLayout.horizontalInset) {
             ForEach(offers) { offer in
-              WatchOfferCard(offer: offer, country: country)
+              WatchOfferCard(offer: offer, country: country,
+                             play: playsInApp(offer) ? { playInApp(offer) } : nil)
             }
           }
         }
@@ -6617,6 +6656,8 @@ private struct WhereToWatchHeader: View {
 private struct WatchOfferCard: View {
   let offer: WatchOffer
   let country: String
+  /// Plays the title in our player (soap4.me's film); nil: the card leads to the integration.
+  var play: (() -> Void)? = nil
   @Environment(\.openURL) private var openURL
   @State private var isHovered = false
 #if os(macOS)
@@ -6640,6 +6681,7 @@ private struct WatchOfferCard: View {
   private var inApp: Bool { Self.playsInApp(offer) }
 
   private var kind: BlockCardKind {
+    if let play { return .interactive(action: play) }
     if inApp { return .interactive(action: openIntegration) }
     guard let url = offer.url else { return .flat }
     return .interactive(action: { openURL(url) })
@@ -6664,8 +6706,9 @@ private struct WatchOfferCard: View {
             .font(TypeScale.detailBody.weight(.semibold))
             .foregroundStyle(Color.Piratic.text)
             .lineLimit(1)
+          // The trailers' and episodes' caption line (Sasha, 2026-11-30).
           Text(verbatim: WatchOfferText.line(offer))
-            .font(.subheadline)
+            .font(TypeScale.cardMeta)
             .foregroundStyle(.secondary)
             .lineLimit(1)
           if inApp {
@@ -6684,11 +6727,14 @@ private struct WatchOfferCard: View {
         if offer.url != nil || inApp {
           // Opens the service's site: the footer links' arrow, where «Зрители» shows its
           // chevron and, like it, only under the pointer (Sasha, 2026-11-29). In our app: «›».
-          Image(systemName: inApp ? "chevron.forward" : "arrow.up.right")
-            .font(TypeScale.rowChevron)
-            .foregroundStyle(.secondary)
-            .opacity(isHovered ? 0.7 : 0)
-            .frame(maxHeight: .infinity, alignment: .top)
+          // Held down on a touch screen it shows too (`CardPressStyle`, Sasha 2026-11-30).
+          CardPressReader { pressed in
+            Image(systemName: play != nil ? "play.fill" : inApp ? "chevron.forward" : "arrow.up.right")
+              .font(TypeScale.rowChevron)
+              .foregroundStyle(.secondary)
+              .opacity(isHovered || pressed ? 0.7 : 0)
+              .frame(maxHeight: .infinity, alignment: .top)
+          }
         }
       }
       .frame(maxHeight: .infinity)

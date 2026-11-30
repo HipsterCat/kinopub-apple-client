@@ -20,7 +20,10 @@ let package = Package(
     .package(url: "https://github.com/kean/Nuke.git", from: "13.2.0"),
     // Network log with bodies and history. Everything Pulse-shaped stays behind
     // `NetworkDiagnostics` / `NetworkConsoleView`.
-    .package(url: "https://github.com/kean/Pulse.git", from: "5.2.3")
+    .package(url: "https://github.com/kean/Pulse.git", from: "5.2.3"),
+    // The image gallery's pager on iPhone and iPad (`ImageGallery`): paging and zooming
+    // `UIScrollView`s behind a SwiftUI view. iOS only; nothing else imports it.
+    .package(url: "https://github.com/gh123man/SwiftUI-LazyPager.git", from: "1.2.1")
   ],
   targets: [
     .target(
@@ -37,7 +40,8 @@ let package = Package(
         .product(name: "NukeExtensions", package: "Nuke"),
         .product(name: "Pulse", package: "Pulse"),
         .product(name: "PulseUI", package: "Pulse"),
-        .product(name: "PulseProxy", package: "Pulse")
+        .product(name: "PulseProxy", package: "Pulse"),
+        .product(name: "LazyPager", package: "SwiftUI-LazyPager", condition: .when(platforms: [.iOS]))
       ],
       // Declared explicitly: relying on SwiftPM to infer the asset catalogue meant
       // `Bundle.module` was not generated on every toolchain, and every

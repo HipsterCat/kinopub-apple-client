@@ -78,10 +78,29 @@ public final class MustSource: MetadataSource, Sendable {
     if let value = dto.rating?.must, value > 0 {
       meta.externalRatings = [ExternalRating(kind: .must, value: value, votes: dto.rating?.votes, url: page)]
     }
+    meta.reviews = (dto.reviews ?? []).map(review(from:))
+    meta.mustID = dto.id
+    meta.mustIsShow = dto.type == "show"
+    if let total = dto.reviewsCount, total > 0 { meta.reviewTotals[.must] = total }
+  }
+
+  /// The reviews after `offset` watches (Must counts watches, not reviews), from the worker's
+  /// `/v1/must/{id}/reviews`: the reviews list pages on with it (Sasha, 2026-11-30).
+  public func reviewsPage(mustID: Int, isShow: Bool, offset: Int) async throws -> ReviewPage {
+    guard let base = configuration.proxyBaseURL else { throw MetadataError.notConfigured }
+    var components = URLComponents(url: base.appending(path: "v1/must/\(mustID)/reviews"),
+                                   resolvingAgainstBaseURL: false)
+    components?.queryItems = [URLQueryItem(name: "type", value: isShow ? "show" : "movie"),
+                              URLQueryItem(name: "offset", value: String(max(offset, 0)))]
+    guard let url = components?.url else { throw MetadataError.decodingFailed }
+    let page = try await client.get(MustReviewsPageDTO.self, url: url)
+    return ReviewPage(reviews: page.reviews.map(Self.review(from:)), next: page.next, total: page.total)
+  }
+
+  static func review(from review: MustTitleDTO.Review) -> Review {
     let parser = ISO8601DateFormatter()
     parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    meta.reviews = (dto.reviews ?? []).map { review in
-      Review(
+    return Review(
         author: review.user?.name ?? review.user?.uri ?? "Must",
         title: "",
         body: review.body,
@@ -91,8 +110,14 @@ public final class MustSource: MetadataSource, Sendable {
         source: .must,
         language: review.body.range(of: "[а-яёА-ЯЁ]", options: .regularExpression) != nil ? "ru" : nil,
         authorRating: review.rate)
-    }
   }
+}
+
+/// `GET /v1/must/{id}/reviews` (`workers/tmdb-proxy/src/must.js`, `mustReviewsPage`).
+struct MustReviewsPageDTO: Decodable {
+  let total: Int?
+  let next: Int?
+  let reviews: [MustTitleDTO.Review]
 }
 
 /// The worker's answer (`workers/tmdb-proxy/src/must.js`, `compactTitle`).

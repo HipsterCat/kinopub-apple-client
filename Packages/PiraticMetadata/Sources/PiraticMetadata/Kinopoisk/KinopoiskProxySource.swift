@@ -80,7 +80,7 @@ public final class KinopoiskProxySource: MetadataSource, Sendable {
     part.debugLog = [debug]
     part.stills = (items ?? []).compactMap { item in
       guard let urlString = item.imageUrl, let url = URL(string: urlString) else { return nil }
-      return StillImage(url: url, previewURL: item.previewUrl.flatMap(URL.init(string:)))
+      return StillImage(url: url, previewURL: item.previewUrl.flatMap(URL.init(string:)), source: "Кинопоиск")
     }
     return part
   }
@@ -109,7 +109,22 @@ public final class KinopoiskProxySource: MetadataSource, Sendable {
     var part = TitleMetadata()
     let (page, debug) = await fetchReviewsPage(filmId: filmId)
     part.debugLog = [debug]
-    part.reviews = (page?.items ?? []).compactMap { item in
+    part.reviews = Self.reviews(from: page?.items ?? [])
+    if let page {
+      let summary = ReviewsSummary(
+        total: max(0, page.total ?? 0),
+        positive: max(0, page.totalPositiveReviews ?? 0),
+        negative: max(0, page.totalNegativeReviews ?? 0),
+        neutral: max(0, page.totalNeutralReviews ?? 0)
+      )
+      part.reviewsSummary = summary.isEmpty ? nil : summary
+      if let total = page.total, total > 0 { part.reviewTotals[.kinopoisk] = total }
+    }
+    return part
+  }
+
+  private static func reviews(from items: [ProxyReview]) -> [Review] {
+    items.compactMap { item in
       let author = (item.author ?? "").trimmingCharacters(in: .whitespaces)
       let body = KinopoiskSource.stripHTML(item.description ?? "")
       guard !author.isEmpty, !body.isEmpty else { return nil }
@@ -125,16 +140,20 @@ public final class KinopoiskProxySource: MetadataSource, Sendable {
         sourceId: item.kinopoiskId
       )
     }
-    if let page {
-      let summary = ReviewsSummary(
-        total: max(0, page.total ?? 0),
-        positive: max(0, page.totalPositiveReviews ?? 0),
-        negative: max(0, page.totalNegativeReviews ?? 0),
-        neutral: max(0, page.totalNeutralReviews ?? 0)
-      )
-      part.reviewsSummary = summary.isEmpty ? nil : summary
+  }
+
+  /// Page `page` (from 1, twenty a page) of a film's reviews, newest first as the title
+  /// page's first one: the reviews list pages on with it (`?page=`, probed 2026-11-30:
+  /// 384 reviews in 20 pages of 20).
+  public func reviewPage(filmId: Int, page: Int) async throws -> ReviewPage {
+    guard let url = URL(string: "\(baseURL)/\(filmId)/reviews?page=\(max(page, 1))") else {
+      throw MetadataError.decodingFailed
     }
-    return part
+    let dto = try await client.get(ProxyReviewsPage.self, url: url)
+    let pages = dto.totalPages ?? page
+    return ReviewPage(reviews: Self.reviews(from: dto.items),
+                      next: page < pages && !dto.items.isEmpty ? page + 1 : nil,
+                      total: dto.total)
   }
 
   /// `2022-02-18T21:51:09` — no zone offset, so there is no instant to recover. We
@@ -195,9 +214,8 @@ public final class KinopoiskProxySource: MetadataSource, Sendable {
     let negativeRating: Int?
   }
 
-  /// `totalPages` is decoded and unused on purpose: it is the field that says the
-  /// counts below describe more reviews than `items` holds. Nothing here asks for
-  /// page 2 — see `docs/providers/kinopoisk-proxy.md`, "Known gaps".
+  /// `items` is one page of `totalPages`; the title page reads the first, the reviews
+  /// list the rest (`reviewPage`).
   private struct ProxyReviewsPage: Decodable, Sendable {
     let total: Int?
     let totalPages: Int?

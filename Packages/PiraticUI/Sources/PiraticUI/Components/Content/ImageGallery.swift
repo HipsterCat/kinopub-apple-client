@@ -1,0 +1,307 @@
+//
+//  ImageGallery.swift
+//  PiraticUI
+//
+//  A title's or an episode's pictures one at a time, over everything (Sasha, 2026-11-30):
+//  swiped like Photos with the picture following the finger, pinch and double tap to
+//  zoom, a strip of previews and a page count, title and source on top, a tap hides the
+//  chrome. On iPhone and iPad it zooms out of the tapped thumbnail and back into the one
+//  it ends on, and a swipe down closes it (`navigationTransition(.zoom)`); on the Mac it
+//  is a big sheet paged with the trackpad or the arrow keys.
+//
+//  The iPhone and iPad pager is LazyPager by Brian Floersch
+//  (https://github.com/gh123man/SwiftUI-LazyPager, MIT): a `UIScrollView` pager of
+//  zooming `UIScrollView`s, the part SwiftUI still has no API for.
+//
+
+#if !os(tvOS)
+import SwiftUI
+#if os(iOS)
+import LazyPager
+#endif
+
+/// One picture: `url` is shown, `previewURL` (the thumbnail the row already loaded)
+/// stands in while it loads.
+public struct GalleryImage: Identifiable, Hashable, Sendable {
+  public let url: URL
+  public let previewURL: URL?
+  public var id: URL { url }
+
+  public init(url: URL, previewURL: URL? = nil) {
+    self.url = url
+    self.previewURL = previewURL
+  }
+}
+
+public extension View {
+  /// Opens `images` at `index` over everything. `index` follows the pages, so the row
+  /// that opened it can keep the current thumbnail in view and the cover zooms back
+  /// into it. Mark each thumbnail with `imageGallerySource(index:in:)`.
+  func imageGallery(isPresented: Binding<Bool>,
+                    images: [GalleryImage],
+                    index: Binding<Int>,
+                    title: String?,
+                    subtitle: String?,
+                    transition namespace: Namespace.ID) -> some View {
+#if os(iOS)
+    fullScreenCover(isPresented: isPresented) {
+      ImageGalleryViewer(images: images, index: index, title: title, subtitle: subtitle)
+        .navigationTransition(.zoom(sourceID: index.wrappedValue, in: namespace))
+    }
+#else
+    sheet(isPresented: isPresented) {
+      ImageGalleryViewer(images: images, index: index, title: title, subtitle: subtitle)
+        .frame(idealWidth: ImageGalleryViewer.macSize.width,
+               idealHeight: ImageGalleryViewer.macSize.height)
+    }
+#endif
+  }
+
+  /// The thumbnail the gallery zooms out of and back into (iPhone and iPad).
+  func imageGallerySource(index: Int, in namespace: Namespace.ID) -> some View {
+#if os(iOS)
+    matchedTransitionSource(id: index, in: namespace)
+#else
+    self
+#endif
+  }
+}
+
+public struct ImageGalleryViewer: View {
+  let images: [GalleryImage]
+  @Binding var index: Int
+  let title: String?
+  let subtitle: String?
+
+  @State private var chromeHidden = false
+  /// Zoomed into the picture: a drag down pans it instead of closing the gallery.
+  @State private var zoomed = false
+  @Environment(\.dismiss) private var dismiss
+  /// The previews follow the text size, like the bar above them.
+  @ScaledMetric(relativeTo: .body) private var thumbnailHeight: CGFloat = 44
+
+  public init(images: [GalleryImage], index: Binding<Int>, title: String?, subtitle: String?) {
+    self.images = images
+    self._index = index
+    self.title = title
+    self.subtitle = subtitle
+  }
+
+#if os(macOS)
+  /// Most of the screen: the pictures are bigger than any Mac window shows them.
+  static var macSize: CGSize {
+    let screen = NSScreen.main?.visibleFrame.size ?? CGSize(width: 1440, height: 900)
+    return CGSize(width: screen.width * 0.85, height: screen.height * 0.85)
+  }
+#endif
+
+  public var body: some View {
+#if os(iOS)
+    NavigationStack {
+      pager
+        .background(Color.black.ignoresSafeArea())
+        .navigationTitle(title ?? "")
+        .navigationSubtitle(subtitleLine)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+          ToolbarItem(placement: .topBarTrailing) {
+            Button(role: .close) { dismiss() }
+          }
+        }
+        .toolbarVisibility(chromeHidden ? .hidden : .visible, for: .navigationBar)
+        .safeAreaInset(edge: .bottom) { strip }
+    }
+    .statusBarHidden(chromeHidden)
+    .persistentSystemOverlays(chromeHidden ? .hidden : .automatic)
+    .environment(\.colorScheme, .dark)
+    // The zoom transition's swipe down won over the zoomed picture's own pan (seen on
+    // the iOS 27.3 simulator, 2026-11-30): off while zoomed in.
+    .interactiveDismissDisabled(zoomed)
+    .background { DismissPanGate(enabled: !zoomed) }
+#else
+    VStack(spacing: 0) {
+      header
+      pager
+      strip
+    }
+    .background(Color.black)
+    .environment(\.colorScheme, .dark)
+    .focusable()
+    .focusEffectDisabled()
+    .onKeyPress(.leftArrow) { step(-1); return .handled }
+    .onKeyPress(.rightArrow) { step(1); return .handled }
+#endif
+  }
+
+  /// «TMDB · 3 / 12»: the source, then where you are.
+  private var subtitleLine: String {
+    let count = images.count > 1 ? "\(index + 1) / \(images.count)" : nil
+    return [subtitle, count].compactMap { $0 }.joined(separator: " · ")
+  }
+
+  // MARK: Pager
+
+#if os(iOS)
+  private var pager: some View {
+    LazyPager(data: images, page: $index) { image in
+      page(image)
+    }
+    .zoomable(min: 1, max: 5)
+    .onZoom { _, scale in
+      let now = scale > 1.01
+      if now != zoomed { zoomed = now }
+    }
+    .onTap {
+      withAnimation(.easeInOut(duration: 0.2)) { chromeHidden.toggle() }
+    }
+    .pageSpacing(16)
+    .ignoresSafeArea()
+  }
+#else
+  @State private var scrolled: Int?
+
+  private var pager: some View {
+    ScrollView(.horizontal) {
+      LazyHStack(spacing: 0) {
+        ForEach(images.indices, id: \.self) { position in
+          page(images[position])
+            .containerRelativeFrame([.horizontal, .vertical])
+            .id(position)
+        }
+      }
+      .scrollTargetLayout()
+    }
+    .scrollTargetBehavior(.paging)
+    .scrollIndicators(.never)
+    .scrollPosition(id: $scrolled)
+    .onAppear { scrolled = index }
+    .onChange(of: scrolled) { _, now in
+      if let now, now != index { index = now }
+    }
+    .onChange(of: index) { _, now in
+      if scrolled != now { withAnimation(.easeOut(duration: 0.25)) { scrolled = now } }
+    }
+  }
+
+  private var header: some View {
+    ZStack {
+      VStack(spacing: 2) {
+        if let title {
+          Text(verbatim: title).font(.headline)
+        }
+        if !subtitleLine.isEmpty {
+          Text(verbatim: subtitleLine).font(.subheadline).foregroundStyle(.secondary)
+        }
+      }
+      .lineLimit(1)
+      .padding(.horizontal, 48)
+      HStack {
+        Spacer()
+        Button(role: .close) { dismiss() }
+          .keyboardShortcut(.cancelAction)
+      }
+    }
+    .padding()
+  }
+
+  private func step(_ offset: Int) {
+    index = min(max(index + offset, 0), images.count - 1)
+  }
+#endif
+
+  private func page(_ image: GalleryImage) -> some View {
+    CachedRemoteImage(url: image.url, contentMode: .fit) {
+      // The row's thumbnail, sharp enough to look at while the big one loads.
+      CachedRemoteImage(url: image.previewURL, contentMode: .fit)
+        .overlay { ProgressView() }
+    } failure: {
+      Image(systemName: "photo.badge.exclamationmark")
+        .font(.largeTitle)
+        .foregroundStyle(.secondary)
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+
+  // MARK: Previews
+
+  /// The pictures in a row under the pager, the current one wide and the rest narrow
+  /// like Photos'; a tap goes there.
+  @ViewBuilder
+  private var strip: some View {
+    if images.count > 1 {
+      ScrollViewReader { proxy in
+        ScrollView(.horizontal) {
+          LazyHStack(spacing: 2) {
+            ForEach(images.indices, id: \.self) { position in
+              thumbnail(position)
+            }
+          }
+        }
+        .scrollIndicators(.never)
+        .scrollClipDisabled()
+        // A few pictures sit in the middle, like Photos' strip.
+        .defaultScrollAnchor(.center, for: .alignment)
+        .frame(height: thumbnailHeight)
+        .contentMargins(.horizontal, 16, for: .scrollContent)
+        .padding(.vertical, 8)
+        .onAppear { proxy.scrollTo(index, anchor: .center) }
+        .onChange(of: index) { _, now in
+          withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(now, anchor: .center) }
+        }
+      }
+      .opacity(chromeHidden ? 0 : 1)
+      .allowsHitTesting(!chromeHidden)
+    }
+  }
+
+  private func thumbnail(_ position: Int) -> some View {
+    let current = position == index
+    let width = current ? thumbnailHeight * 16 / 9 : thumbnailHeight * 2 / 3
+    let image = images[position]
+    return Button {
+      withAnimation(.easeOut(duration: 0.25)) { index = position }
+    } label: {
+      CachedRemoteImage(url: image.previewURL ?? image.url,
+                        size: CGSize(width: thumbnailHeight * 16 / 9, height: thumbnailHeight),
+                        contentMode: .fill)
+        .frame(width: width, height: thumbnailHeight)
+        .background(Color.white.opacity(0.08))
+        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+        .opacity(current ? 1 : 0.7)
+        .padding(.horizontal, current ? 6 : 0)
+        .animation(.easeOut(duration: 0.25), value: current)
+    }
+    .buttonStyle(.plain)
+    .id(position)
+    .accessibilityLabel(Text(verbatim: "\(position + 1) / \(images.count)"))
+  }
+}
+#if os(iOS)
+/// Turns the presentation's own pan (the zoom transition's swipe down) off and on: the
+/// pan recognizers on the views above the gallery, not any scroll view's.
+/// `interactiveDismissDisabled` is the public switch; this covers a system that ignores
+/// it for a zoom cover.
+private struct DismissPanGate: UIViewRepresentable {
+  let enabled: Bool
+
+  func makeUIView(context: Context) -> UIView {
+    let view = UIView()
+    view.isUserInteractionEnabled = false
+    return view
+  }
+
+  func updateUIView(_ view: UIView, context: Context) {
+    var ancestor = view.superview
+    while let current = ancestor {
+      if !(current is UIScrollView) {
+        for recognizer in current.gestureRecognizers ?? [] where recognizer is UIPanGestureRecognizer {
+          recognizer.isEnabled = enabled
+        }
+      }
+      ancestor = current.superview
+    }
+  }
+}
+#endif
+
+#endif

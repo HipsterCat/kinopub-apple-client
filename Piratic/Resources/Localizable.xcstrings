@@ -14257,13 +14257,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "What Reviews Say"
+            "value" : "What People Say on Trakt"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "О чём пишут в отзывах"
+            "value" : "О чём пишут на Trakt"
           }
         }
       }
@@ -14315,6 +14315,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Нет доступных ответов"
+          }
+        }
+      }
+    },
+    "MediaItem_ReviewsPageFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't load more reviews"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить ещё отзывы"
           }
         }
       }

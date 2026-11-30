@@ -218,12 +218,24 @@ public actor MetadataService {
 
   private func fetchMyShows(identity: MediaIdentity) async -> TitleMetadata? {
     guard let myShows = sources.compactMap({ $0 as? MyShowsSource }).first, myShows.isConfigured else { return nil }
+    var found: TitleMetadata?
     do {
-      return try await myShows.titleMetadata(for: identity)
+      found = try await myShows.titleMetadata(for: identity)
     } catch {
       Logger.metadata.error("MyShows failed: \(error.localizedDescription)")
-      return nil
     }
+    // No Kinopoisk or IMDb id MyShows knows: the id the worker holds (Sasha, 2026-11-30:
+    // an anime with neither had no MyShows score at all).
+    if found?.myShowsID == nil, identity.isSeries,
+       let showID = await titleCard?.linkedMyShowsID(kinopubID: identity.kinopubId),
+       let byID = await myShows.showMetadata(showID: showID) {
+      if var base = found {
+        base.merge(byID)
+        return base
+      }
+      return byID
+    }
+    return found
   }
 
   private func fetchPlex(identity: MediaIdentity) async -> TitleMetadata? {
@@ -469,7 +481,11 @@ public actor MetadataService {
         group.addTask {
           let began = ContinuousClock.now
           let part = await withDeadline(seconds: Self.sourceDeadline) {
-            await Self.contribution(of: source, for: identity)
+            // MyShows falls back to the worker's id for it (`fetchMyShows`).
+            if source is MyShowsSource {
+              return await self.fetchMyShows(identity: identity)
+            }
+            return await Self.contribution(of: source, for: identity)
           } ?? nil
           let ms = MetadataTiming.milliseconds(since: began)
           if part == nil, ms >= Int(Self.sourceDeadline * 1000) {
@@ -609,6 +625,12 @@ public actor MetadataService {
     return await soap.playback(sid: sid, season: season, episode: episode, eid: eid, adminToken: adminToken)
   }
 
+  /// A soap4.me film's stream by its IMDb / Kinopoisk id (owner only, `adminToken`).
+  public func soap4meMoviePlayback(imdb: String?, kp: Int?, adminToken: String) async -> Soap4meMoviePlayback? {
+    guard let soap = sources.compactMap({ $0 as? Soap4meSource }).first else { return nil }
+    return await soap.moviePlayback(imdb: imdb, kp: kp, adminToken: adminToken)
+  }
+
   /// Every soap4.me episode's files of the series `sid`, keyed `Soap4meSource.episodeKey`.
   public func soap4meFiles(sid: Int) async -> [String: [Soap4mePlayback.File]] {
     guard let soap = sources.compactMap({ $0 as? Soap4meSource }).first else { return [:] }
@@ -617,8 +639,12 @@ public actor MetadataService {
 
   /// An external video's progress to the provider that keeps it (`ExternalVideo.progressKey`).
   public func saveExternalProgress(key: String, time: TimeInterval, watched: Bool, adminToken: String) async {
-    guard let ref = Soap4meSource.parseProgressKey(key),
-          let soap = sources.compactMap({ $0 as? Soap4meSource }).first else { return }
+    guard let soap = sources.compactMap({ $0 as? Soap4meSource }).first else { return }
+    if let movie = Soap4meSource.parseMovieProgressKey(key) {
+      await soap.saveMovieProgress(id: movie, time: time, watched: watched, adminToken: adminToken)
+      return
+    }
+    guard let ref = Soap4meSource.parseProgressKey(key) else { return }
     await soap.saveProgress(sid: ref.sid, season: ref.season, episode: ref.episode, eid: ref.eid,
                             time: time, watched: watched, adminToken: adminToken)
   }

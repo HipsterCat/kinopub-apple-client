@@ -75,6 +75,21 @@ public final class MyShowsSource: MetadataSource, Sendable {
     return meta
   }
 
+  /// The show by MyShows' own id, for a title it cannot find by a Kinopoisk or IMDb id
+  /// when the worker knows the id. The same call the episodes use, so they come cached.
+  public func showMetadata(showID: Int) async -> TitleMetadata? {
+    guard isConfigured else { return nil }
+    let entry = await cache.deduped(key: "myshows/show/\(showID)/episodes", ttl: Self.ttl) { [session] in
+      await Self.call(session: session, method: "shows.GetById", params: ["showId": showID, "withEpisodes": true])
+    }
+    guard let entry, !entry.isNegative,
+          let show = try? JSONDecoder().decode(MyShowsShowDTO.self, from: entry.payload) else { return nil }
+    var meta = TitleMetadata()
+    meta.attribution.insert(.myShows)
+    Self.apply(show, to: &meta)
+    return meta
+  }
+
   // MARK: - Mapping
 
   static func apply(_ show: MyShowsShowDTO, to meta: inout TitleMetadata) {
@@ -130,6 +145,8 @@ public final class MyShowsSource: MetadataSource, Sendable {
         guard sameKinopoisk || sameIMDb else { continue }
         meta.debugLog.append(Self.movieDebug("movies.GetById \(movie.id)", true, "Matched «\(query)»."))
         Self.apply(movie, to: &meta)
+        // Every comment: `movies.Comments` sends the whole thread in one answer, so the
+        // reviews page lists them all (Sasha, 2026-11-30).
         meta.reviews = await movieComments(id: movie.id)
         return meta
       }
@@ -152,7 +169,7 @@ public final class MyShowsSource: MetadataSource, Sendable {
     }
     guard let entry, !entry.isNegative,
           let list = try? JSONDecoder().decode(MyShowsCommentsDTO.self, from: entry.payload) else { return [] }
-    return Self.reviews(list.comments)
+    return Self.reviews(list.comments, limit: nil)
   }
 
   static func apply(_ movie: MyShowsMovieDTO, to meta: inout TitleMetadata) {
@@ -164,6 +181,10 @@ public final class MyShowsSource: MetadataSource, Sendable {
       meta.relayedIMDbRating = rating
       meta.relayedIMDbVotes = votes
     }
+    if let watched = movie.watched, watched > 0 {
+      meta.myShowsStats = MyShowsStats(watching: 0, watchingTotal: 0, watched: watched)
+    }
+    if let total = movie.commentsTotal, total > 0 { meta.reviewTotals[.myShows] = total }
     if let page { meta.externalLinks = [ExternalLink(site: .myShows, url: page)] }
     if meta.kinopoiskID == nil, let id = movie.kinopoiskId, id > 0 { meta.kinopoiskID = id }
     meta.myShowsID = movie.id
@@ -208,11 +229,11 @@ public final class MyShowsSource: MetadataSource, Sendable {
   }
 
   /// Top-level comments, the most liked first, as reviews from MyShows.
-  static func reviews(_ comments: [MyShowsCommentDTO]) -> [Review] {
+  static func reviews(_ comments: [MyShowsCommentDTO], limit: Int? = commentLimit) -> [Review] {
     comments
       .filter { $0.parentId == nil && $0.isDeleted != true && $0.isBad != true && !($0.comment ?? "").isEmpty }
       .sorted { ($0.rating ?? 0) > ($1.rating ?? 0) }
-      .prefix(commentLimit)
+      .prefix(limit ?? .max)
       .map { comment in
         let replies = comments.filter { $0.parentId == comment.id }.count
         return Review(
@@ -221,7 +242,11 @@ public final class MyShowsSource: MetadataSource, Sendable {
           body: decodeEntities(comment.comment ?? ""),
           date: comment.createdAt,
           postedAt: comment.createdAt.flatMap(commentDate),
+          // MyShows publishes the sum of pluses and minuses only («+16», «−12»): kept
+          // signed across the two counts, so a disliked comment shows its minus (Sasha,
+          // 2026-11-30).
           helpfulVotes: max(comment.rating ?? 0, 0),
+          unhelpfulVotes: max(-(comment.rating ?? 0), 0),
           sourceId: comment.id,
           source: .myShows,
           language: comment.language,
@@ -357,6 +382,9 @@ struct MyShowsMovieDTO: Decodable {
   let imdbRating: Double?
   let imdbVoted: Int?
   let kinopoiskId: Int?
+  /// How many MyShows users have watched it — the film page's «Смотрящих».
+  let watched: Int?
+  let commentsTotal: Int?
 }
 
 /// `shows.GetById` with `withEpisodes`: which episode id is which number.

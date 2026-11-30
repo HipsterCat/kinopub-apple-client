@@ -189,6 +189,9 @@ struct MediaItemView: View {
 
   @Environment(ErrorHandler.self) var errorHandler
   @Environment(NavigationState.self) var navigationState
+#if os(macOS)
+  @Environment(\.openWindow) private var openWindowForSoap4me
+#endif
   @EnvironmentObject var authState: AuthState
   @Environment(\.appContext) private var appContext
   /// The Change Images sheet, while open.
@@ -1158,7 +1161,9 @@ struct MediaItemView: View {
       // Where else it streams, rents and sells, in the country Settings names.
       MediaItemWhereToWatchSection(offers: itemModel.watchOffers, country: itemModel.watchCountry,
                                    keepsEmpty: itemModel.watchCountryChanged,
-                                   countryChanged: { itemModel.reloadWatchOffers() })
+                                   countryChanged: { itemModel.reloadWatchOffers() },
+                                   playsInApp: { itemModel.playsSoap4meInApp($0) },
+                                   playInApp: { _ in playSoap4meMovie() })
         .id(Self.whereToWatchAnchor)
 #else
       // tvOS fallback SwiftUI stack: thumbs live on the TVUIKit card when that flag is on.
@@ -1198,7 +1203,8 @@ struct MediaItemView: View {
                                   cardMenu: relatedRowsMenu,
                                   pendingShelves: itemModel.pendingRelatedShelfTitles)
         .detailFocusSection()
-      MediaItemPhotosSection(stills: itemModel.externalMetadata.stills)
+      MediaItemPhotosSection(stills: itemModel.externalMetadata.stills,
+                             title: itemModel.mediaItem.displayTitle)
         .detailFocusSection()
 #if !os(tvOS)
       MediaItemFactsSection(facts: itemModel.externalMetadata.facts)
@@ -1357,6 +1363,23 @@ struct MediaItemView: View {
     return CoverArtwork.resolve(url: url, kinopoiskID: itemModel.mediaItem.kinopoisk)
   }
 
+
+  /// soap4.me's film in our player («Где смотреть»'s soap4.me card), or a toast when it gives
+  /// nothing.
+  private func playSoap4meMovie() {
+    Task { @MainActor in
+      guard let video = await itemModel.soap4mePlayMovie() else {
+        errorHandler.setMessage(String(localized: "MediaItem_Soap4mePlayFailed"))
+        return
+      }
+#if os(macOS)
+      PlaybackWindowState.shared.show(item: video, mode: .trailer, from: navigationState)
+      openWindowForSoap4me(id: PlaybackWindowState.windowID)
+#else
+      navigationState.push(.trailerPlayer(video, token: UUID()))
+#endif
+    }
+  }
 
   private static func openWatchlist(_ navigationState: NavigationState) {
 #if os(macOS)

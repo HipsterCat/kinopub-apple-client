@@ -56,20 +56,6 @@ struct MediaItemRatingsAndReviewsPage: View {
     let shown: RatingsTab = both ? tab : (hasCritics ? .critics : .viewers)
     return ScrollView {
       VStack(alignment: .leading, spacing: BlockMetrics.spacing) {
-        if both {
-          Picker(selection: $tab.animation(.snappy)) {
-            ForEach(RatingsTab.allCases) { tab in
-              Text(verbatim: tab.title).tag(tab)
-            }
-          } label: {
-            EmptyView()
-          }
-          .pickerStyle(.segmented)
-          .labelsHidden()
-          .frame(maxWidth: 420)
-          .frame(maxWidth: .infinity)
-        }
-
         // One block per side; a tab shows its own, All shows both. Switch cases come and go
         // with the tab, crossfading and sliding a little, so the change reads as a filter.
         if shown != .critics {
@@ -86,7 +72,32 @@ struct MediaItemRatingsAndReviewsPage: View {
       .frame(maxWidth: .infinity, alignment: .leading)
     }
     .platformNavigationTitle(payload.item.displayTitle)
+    // The switch takes the title's place in the bar, as the episode Info popup's
+    // «Сериал | Сезон | Серия» and the «Недосмотрено» filter (Sasha, 2026-11-30). The
+    // title stays the page's name for the back button and the Mac's large title.
+#if os(iOS)
+    .toolbarTitleDisplayMode(both ? .inline : .inlineLarge)
+#endif
+    .toolbar {
+      if both {
+        ToolbarItem(placement: .principal) { tabPicker }
+      }
+    }
     .background(Color.Piratic.background.ignoresSafeArea())
+  }
+
+  /// Segmented and sized to its labels, like `InfoPopup`'s header.
+  private var tabPicker: some View {
+    Picker(selection: $tab.animation(.snappy)) {
+      ForEach(RatingsTab.allCases) { tab in
+        Text(verbatim: tab.title).tag(tab)
+      }
+    } label: {
+      EmptyView()
+    }
+    .pickerStyle(.segmented)
+    .labelsHidden()
+    .fixedSize()
   }
 
   /// The card's head without its rows: here the sources are rows of their own, named and
@@ -117,9 +128,73 @@ struct MediaItemRatingsAndReviewsPage: View {
       if let insights = payload.reviewInsights, !insights.isEmpty {
         ReviewInsightsCard(insights: insights)
       }
-      LazyVStack(alignment: .leading, spacing: BlockMetrics.spacing) {
-        reviewCards
+      reviewSections
+    }
+  }
+
+  // MARK: Reviews by source
+
+  /// The first few of each source's reviews under its own header: the source, how many it
+  /// holds, a chevron to all of them (Sasha, 2026-11-30).
+  private static let previewLimit = 5
+
+  /// Sources in the order their reviews come (Kinopoisk, then the appended ones).
+  private struct ReviewGroup: Identifiable {
+    let key: ReviewSourceKey
+    let reviews: [Review]
+    var id: ReviewSourceKey { key }
+  }
+
+  private var reviewGroups: [ReviewGroup] {
+    var order: [ReviewSourceKey] = []
+    var groups: [ReviewSourceKey: [Review]] = [:]
+    for review in reviews {
+      let key = ReviewSourceKey(review)
+      if groups[key] == nil { order.append(key) }
+      groups[key, default: []].append(review)
+    }
+    return order.map { ReviewGroup(key: $0, reviews: groups[$0] ?? []) }
+  }
+
+  @ViewBuilder
+  private var reviewSections: some View {
+    if reviews.isEmpty {
+      emptyNote
+    } else {
+      ForEach(reviewGroups) { group in
+        let destination = sourceReviews(group.key, reviews: group.reviews)
+        VStack(alignment: .leading, spacing: BlockMetrics.spacing / 2) {
+          ReviewSourceHeader(source: group.key, total: destination.total ?? group.reviews.count,
+                             destination: Route.sourceReviews(destination))
+          LazyVStack(alignment: .leading, spacing: BlockMetrics.spacing) {
+            ForEach(group.reviews.prefix(Self.previewLimit)) { review in
+              ReviewCard(review: review, width: nil, height: BlockMetrics.textCardHeight) { selectedReview = review }
+            }
+          }
+        }
       }
+    }
+  }
+
+  private func sourceReviews(_ key: ReviewSourceKey, reviews: [Review]) -> SourceReviews {
+    let feed = Self.feed(for: key, payload: payload)
+    // A source that does not page has given everything it will: its count is what came.
+    let total = payload.reviewTotals[key.totalsKey] ?? (feed == nil ? reviews.count : nil)
+    return SourceReviews(item: payload.item, source: key, reviews: reviews, total: total, feed: feed)
+  }
+
+  static func feed(for key: ReviewSourceKey, payload: RatingsAndReviews) -> ReviewPager.Feed? {
+    switch key.id {
+    case nil, .kinopoisk:
+      let id = payload.kinopoiskID ?? payload.item.kinopoisk
+      return id.flatMap { $0 > 0 ? .kinopoisk(filmID: $0) : nil }
+    case .trakt:
+      guard let imdb = payload.item.imdb, imdb > 0 else { return nil }
+      return .trakt(imdb: TMDBIDFormatter.imdbString(from: imdb), isSeries: payload.item.isSeries)
+    case .must:
+      return payload.mustID.map { .must(id: $0, isShow: payload.mustIsShow) }
+    default:
+      return nil
     }
   }
 
@@ -271,6 +346,138 @@ struct MediaItemRatingsAndReviewsPage: View {
     }
   }
 
+}
+
+extension ReviewSourceKey {
+  var logo: MediaScoreLogo.Source {
+    switch id {
+    case .trakt: .trakt
+    case .myShows: .myShows
+    case .must: .must
+    case .yandex: .yandex
+    case .soap4me: .soap4me
+    case .okko: .okko
+    default: .kinopoisk
+    }
+  }
+}
+
+/// A source's mark, its name, how many reviews it holds and a chevron: opens all of them.
+private struct ReviewSourceHeader: View {
+  let source: ReviewSourceKey
+  let total: Int?
+  let destination: Route
+
+  @ScaledMetric(relativeTo: .title3) private var markHeight: CGFloat = 20
+
+  var body: some View {
+    NavigationLink(value: destination) {
+      HStack(spacing: 8) {
+        MediaScoreLogo(source.logo, height: markHeight, style: .color)
+          .accessibilityHidden(true)
+        SectionHeader(title: source.name,
+                      count: total.map { CompactCountFormat.string($0) },
+                      showsChevron: true)
+      }
+    }
+    .buttonStyle(RowHeaderButtonStyle())
+    .accessibilityIdentifier("piratic.reviews.source.\(source.totalsKey.rawValue)")
+  }
+}
+
+/// One source's reviews, paging on as the list reaches its end: Kinopoisk, Trakt and Must
+/// ask their next pages (`ReviewPager`); the rest show what the title page loaded. Nothing
+/// is kept once the page closes (Sasha, 2026-11-30).
+struct MediaItemSourceReviewsPage: View {
+  let payload: SourceReviews
+
+  @Environment(\.appContext) private var appContext
+  @State private var reviews: [Review]
+  @State private var seen: Set<String>
+  @State private var cursor: Int?
+  @State private var total: Int?
+  @State private var isLoading = false
+  @State private var failed = false
+  @State private var selectedReview: Review?
+
+  init(payload: SourceReviews) {
+    self.payload = payload
+    _reviews = State(initialValue: payload.reviews)
+    _seen = State(initialValue: Set(payload.reviews.map(\.id)))
+    _cursor = State(initialValue: payload.feed?.firstCursor)
+    _total = State(initialValue: payload.total)
+  }
+
+  var body: some View {
+    ScrollView {
+      LazyVStack(alignment: .leading, spacing: BlockMetrics.spacing) {
+        ForEach(reviews) { review in
+          ReviewCard(review: review, width: nil, height: BlockMetrics.textCardHeight) { selectedReview = review }
+            .onAppear {
+              // Five cards before the end, so the next page is usually in before it is seen.
+              if let index = reviews.lastIndex(of: review), index >= reviews.count - 5 { loadMore() }
+            }
+        }
+        footer
+      }
+      .padding(.horizontal, MediaItemLayout.horizontalInset)
+      .padding(.vertical, MediaItemLayout.sectionSpacing)
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .platformNavigationTitle(title)
+    .background(Color.Piratic.background.ignoresSafeArea())
+    .mediaReviewSheet($selectedReview, item: payload.item)
+    .task { if reviews.count < 5 { loadMore() } }
+  }
+
+  private var title: String {
+    guard let total, total > 0 else { return payload.source.name }
+    return "\(payload.source.name) · \(total.formatted(.number))"
+  }
+
+  @ViewBuilder
+  private var footer: some View {
+    if isLoading {
+      ProgressView()
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, BlockMetrics.spacing)
+    } else if failed {
+      VStack(spacing: 8) {
+        Text("MediaItem_ReviewsPageFailed")
+          .font(TypeScale.detailBody)
+          .foregroundStyle(.secondary)
+        Button("Try Again") { loadMore() }
+          .buttonStyle(.bordered)
+      }
+      .frame(maxWidth: .infinity)
+      .padding(.vertical, BlockMetrics.spacing)
+    }
+  }
+
+  private func loadMore() {
+    guard !isLoading, let feed = payload.feed, let pager = appContext.reviewPager, let from = cursor else { return }
+    isLoading = true
+    failed = false
+    Task {
+      do {
+        var next: Int? = from
+        var added = 0
+        // A page of nothing new (spoilers, one-liners, reviews already shown) asks the next.
+        while let page = next, added == 0 {
+          let answer = try await pager.page(feed, cursor: page)
+          let fresh = answer.reviews.filter { seen.insert($0.id).inserted }
+          reviews.append(contentsOf: fresh)
+          added += fresh.count
+          if let count = answer.total, count > 0 { total = count }
+          next = answer.next
+        }
+        cursor = next
+      } catch {
+        failed = !Task.isCancelled
+      }
+      isLoading = false
+    }
+  }
 }
 
 #Preview("Ratings and reviews page") {
@@ -578,6 +785,8 @@ struct MyShowsStatsCard: View {
       // Not `watchingTotal`: it is the same ~1M on every show — MyShows' own user count,
       // not the title's (Sasha, 2026-11-28).
       ("play.circle", "MediaItem_MyShowsWatching", stats.watching),
+      // A film counts who has watched it, as its MyShows page does (Sasha, 2026-11-30).
+      ("checkmark.circle", "MediaItem_DoubanWatched", stats.watched),
     ]
     return list.filter { $0.2 > 0 }.map { (symbol: $0.0, title: $0.1, value: $0.2) }
   }
@@ -751,19 +960,22 @@ struct AudienceStatsTiles: View {
 struct ReviewInsightsCard: View {
   let insights: ReviewInsights
 
+  @ScaledMetric(relativeTo: .body) private var markHeight: CGFloat = 18
+
   var body: some View {
     BlockCard {
       VStack(alignment: .leading, spacing: 14) {
-        Text("MediaItem_ReviewInsightsTitle")
-          .font(TypeScale.detailBody.weight(.semibold))
-          .foregroundStyle(.secondary)
+        // Where it comes from is the title, Trakt's mark first: no footnote under the list
+        // (Sasha, 2026-11-30).
+        HStack(spacing: 8) {
+          MediaScoreLogo(.trakt, height: markHeight, style: .color)
+            .accessibilityHidden(true)
+          Text("MediaItem_ReviewInsightsTitle")
+        }
+        .font(TypeScale.detailBody.weight(.semibold))
+        .foregroundStyle(.secondary)
         group("MediaItem_ReviewInsightsGood", symbol: "plus.circle.fill", tint: .green, points: insights.good)
         group("MediaItem_ReviewInsightsBad", symbol: "minus.circle.fill", tint: .red, points: insights.bad)
-        // Where it comes from, without Trakt's `comment_count`: it reads 100 000 on titles
-        // nowhere near that many people watched (Sasha, 2026-11-28).
-        Text("MediaItem_ReviewInsightsSourcePlain")
-          .font(TypeScale.detailBody)
-          .foregroundStyle(.secondary)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     }

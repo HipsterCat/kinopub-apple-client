@@ -386,21 +386,25 @@ public struct ScoreSummaryCard: View {
   public var body: some View {
     if let destination {
       NavigationLink(value: destination) { surface }
-        .buttonStyle(.plain)
+        .buttonStyle(CardPressStyle())
     } else {
       surface
     }
   }
 
   private var surface: some View {
-    ScoreSummaryCardContent(summary: summary, highlighted: hovered, showsChevron: destination != nil)
+    CardPressReader { pressed in surface(pressed: pressed) }
+  }
+
+  private func surface(pressed: Bool) -> some View {
+    ScoreSummaryCardContent(summary: summary, highlighted: hovered || pressed, showsChevron: destination != nil)
       .padding(M.padding)
       .frame(width: M.cardWidth)
       .frame(maxHeight: .infinity, alignment: .top)
       .background {
         ZStack {
           shape.fill(.regularMaterial)
-          shape.fill(Color.primary.opacity(hovered ? 0.06 : 0))
+          shape.fill(Color.primary.opacity(CardPressStyle.wash(hovered: hovered, pressed: pressed)))
         }
       }
       .contentShape(shape)
