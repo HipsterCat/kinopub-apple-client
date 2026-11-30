@@ -232,9 +232,16 @@ class MediaItemModel: ObservableObject {
   /// on the first frame. Built at once and kept (`latchedHeroURL`), so it never swaps
   /// under the slot. The TMDB overlay's logo only when no worker is configured.
   var heroLogoURL: URL? {
-    // A title kino.pub does not have has no route by kino.pub id: TMDB's own pictures.
-    if usesTitleCard || external != nil { return externalMetadata.titleLogoURL }
+    if usesTitleCard { return externalMetadata.titleLogoURL }
     let images = metadataService.images
+    // A title kino.pub does not have: the route by its TMDB id, asked at once, as a kino.pub
+    // title's route is (Sasha, 2026-11-30: «картинки запрашиваемые по тмдб»).
+    if let external {
+      guard images.isConfigured else { return externalMetadata.titleLogoURL }
+      return latchedHeroURL("logo") {
+        images.url(.logo, tmdb: external.tmdbKey, width: ArtworkPixelWidth.logo)
+      }
+    }
     guard images.isConfigured else { return externalMetadata.titleLogoURL }
     return latchedHeroURL("logo") {
       images.logo(kinopubID: mediaItemId, imdb: heroImageIMDb, width: ArtworkPixelWidth.logo,
@@ -244,9 +251,14 @@ class MediaItemModel: ObservableObject {
 
   /// Same route and rule as ``heroLogoURL``, for the textless backdrop.
   var heroBackdropURL: URL? {
-    if usesTitleCard || external != nil { return externalMetadata.backdropURL }
+    if usesTitleCard { return externalMetadata.backdropURL }
     let images = metadataService.images
     guard images.isConfigured else { return externalMetadata.backdropURL }
+    if let external {
+      return latchedHeroURL("backdrop") {
+        images.url(.backdrop, tmdb: external.tmdbKey, width: ArtworkPixelWidth.backdrop)
+      }
+    }
     return latchedHeroURL("backdrop") {
       images.backdrop(kinopubID: mediaItemId, imdb: heroImageIMDb, width: ArtworkPixelWidth.backdrop,
                       artist: heroImageArtist)
@@ -256,13 +268,13 @@ class MediaItemModel: ObservableObject {
   /// The logo lookup is over: the route answers by itself (its 404 is the miss), or
   /// the TMDB overlay has finished. The title card's logo is the card's own URL.
   var heroLogoResolved: Bool {
-    if usesTitleCard || external != nil { return externalMetadataLoaded }
+    if usesTitleCard { return externalMetadataLoaded }
     return metadataService.images.isConfigured ? true : externalMetadataLoaded
   }
 
   /// Fallback caption rules from the `?lang=` query when the served stamp is not known yet.
   var heroLogoRequestKind: TitleLogoRequestKind {
-    if usesTitleCard || external != nil {
+    if usesTitleCard {
       return TitleLogoRequestKind(routeLanguage: externalMetadata.titleLogoLanguage)
     }
     if metadataService.images.isConfigured {
@@ -619,6 +631,11 @@ class MediaItemModel: ObservableObject {
 
   var isExternal: Bool { external != nil }
 
+  /// A title kino.pub does not have that is not out yet (TMDB's status and dates; until
+  /// TMDB answers, a year ahead of this one): no ratings to look for, no «Где смотреть» —
+  /// its Play opens TMDB instead (Sasha, 2026-11-30).
+  @Published private(set) var isUnreleased = false
+
   /// Try Again: the failure stays where it is, with a spinner under the button, until
   /// the details answer — not swapped for a loader and back.
   func retry() {
@@ -777,6 +794,7 @@ class MediaItemModel: ObservableObject {
     moreWithActorLoaded = true
     collectionsLoaded = true
     similarLoaded = true
+    isUnreleased = mediaItem.year > Calendar.current.component(.year, from: Date())
     identity = MediaIdentity(kinopubId: mediaItemId, imdb: nil, kinopoisk: nil,
                              title: mediaItem.localizedTitle, originalTitle: mediaItem.originalTitle,
                              year: mediaItem.year, isSeries: external.isSeries,
@@ -1103,15 +1121,16 @@ class MediaItemModel: ObservableObject {
       Logger.metadata.info("metadata skip kinopub=\(self.mediaItemId): no identity")
       return
     }
+    if let external {
+      await loadExternalTitleMetadata(identity, external: external, generation: generation, started: started)
+      return
+    }
     let meta: TitleMetadata
     if usesTitleCard {
       Logger.metadata.info("title card fetch kinopub=\(self.mediaItemId)")
       meta = await metadataService.titleCardMetadata(for: identity)
     } else {
-      if let external {
-        meta = await fetchExternalTitleMetadata(for: identity, external: external)
-        guard generation == metadataLoadGeneration else { return }
-      } else {
+      do {
         // From kino.pub's own ids each time, so a relink in Title IDs is read again.
         var asking = MediaIdentity(mediaItem: mediaItem)
         if asking.imdb == nil, let linked = await metadataService.linkedIdentity(for: asking) {
@@ -1198,7 +1217,7 @@ class MediaItemModel: ObservableObject {
   /// services join them as they come (Sasha, 2026-11-29: «зачем дожидаемся … все равно останутся
   /// рутуб и вк»).
   private func seedWatchSearch() {
-    guard WhereToWatchPreferences.isEnabled, watchOffers == nil else { return }
+    guard WhereToWatchPreferences.isEnabled, watchOffers == nil, !isUnreleased else { return }
     let seed = watchSearchOffers(country: WhereToWatchPreferences.country)
     if !seed.isEmpty {
       watchOffers = seed
@@ -1238,28 +1257,71 @@ class MediaItemModel: ObservableObject {
     if list != characters { characters = list }
   }
 
-  /// TMDB by the id the page was opened with, then everyone again with the IMDb id TMDB
-  /// lists: Kinopoisk, OMDb, Trakt and the others find a title by it. The stand-in item takes
-  /// TMDB's overview and that id, so the page's text and ratings read as a kino.pub title's.
-  private func fetchExternalTitleMetadata(for identity: MediaIdentity, external: ExternalTitle) async -> TitleMetadata {
+  /// A title kino.pub does not have, in two steps (Sasha, 2026-11-30: «так долго всё грузит»):
+  /// TMDB alone by the id the page was opened with, drawn at once — text, picture ids, cast,
+  /// trailers, «Где смотреть»; then the other sources with the IMDb id TMDB lists, over it.
+  /// Those that only play kino.pub's files, or know only what kino.pub has, are not asked;
+  /// a title not out yet asks none that rate or review (nothing to rate, and a title search
+  /// matched «Аватар 5» to «Аватар: Пламя и пепел»).
+  private func loadExternalTitleMetadata(_ identity: MediaIdentity, external: ExternalTitle,
+                                         generation: Int, started: ContinuousClock.Instant) async {
+    Logger.metadata.info("TMDB-only title fetch \(external.tmdbKey)")
     var asking = identity
-    var found = await metadataService.metadata(for: asking)
-    if asking.imdb == nil, let imdb = found.tmdbIMDb {
+    var tmdb = await metadataService.metadata(for: asking, only: [.tmdb], excluding: [], base: nil)
+    guard generation == metadataLoadGeneration else { return }
+    if asking.imdb == nil, let imdb = tmdb.tmdbIMDb {
       asking = asking.withLinked(imdb: imdb, tmdb: nil)
-      found = await metadataService.metadata(for: asking)
     }
     self.identity = asking
-    found.linkedIMDb = found.linkedIMDb ?? asking.imdb
-    mediaItem = external.item(title: mediaItem.localizedTitle, originalTitle: mediaItem.originalTitle,
-                              year: mediaItem.year > 0 ? mediaItem.year : nil,
-                              posterURL: mediaItem.posters.big.isEmpty ? nil : mediaItem.posters.big,
-                              plot: found.overview ?? mediaItem.plot, imdb: asking.imdb)
-    return found
+    tmdb.linkedIMDb = tmdb.linkedIMDb ?? asking.imdb
+    let unreleased = ExternalTitle.isUnreleased(tmdb, year: mediaItem.year)
+    if isUnreleased != unreleased { isUnreleased = unreleased }
+    showExternalTitle(tmdb, external: external, imdb: asking.imdb)
+    if !unreleased {
+      Task { [weak self] in await self?.loadWatchOffers(tmdb, generation: generation) }
+    } else if watchOffers != nil {
+      watchOffers = nil
+    }
+    Task { [weak self] in await self?.checkTitlePageVideos(tmdb, generation: generation) }
+    externalMetadataLoaded = true
+    let tmdbMilliseconds = MetadataTiming.milliseconds(since: started)
+
+    var skipped = ExternalTitle.unaskedSources
+    if unreleased { skipped.formUnion(ExternalTitle.unreleasedUnaskedSources) }
+    skipped.insert(.tmdb)
+    var all = await metadataService.metadata(for: asking, only: nil, excluding: skipped, base: tmdb)
+    guard generation == metadataLoadGeneration else { return }
+    all.linkedIMDb = all.linkedIMDb ?? asking.imdb
+    showExternalTitle(all, external: external, imdb: asking.imdb)
+    if all.trailers != tmdb.trailers {
+      Task { [weak self] in await self?.checkTitlePageVideos(all, generation: generation) }
+    }
+    Task { [weak self] in await self?.loadCharacters(all, generation: generation) }
+    var times = metadataPathMilliseconds
+    times[false] = MetadataTiming.milliseconds(since: started)
+    metadataPathMilliseconds = times
+    let line = "metadata result path=tmdb-only \(external.tmdbKey) tmdbMs=\(tmdbMilliseconds) ms=\(times[false] ?? -1) unreleased=\(unreleased) imdb=\(asking.imdb ?? "nil") status=\(all.status ?? "nil")"
+    Logger.metadata.info("\(line, privacy: .public)")
+  }
+
+  /// The stand-in item takes what TMDB (and after it Kinopoisk) say: the overview, in English
+  /// when nobody wrote one in Russian, the runtime and the countries; the metadata goes out
+  /// once per step. Nothing is written when nothing changed, so the page draws once a step.
+  private func showExternalTitle(_ meta: TitleMetadata, external: ExternalTitle, imdb: String?) {
+    let plot = meta.overview ?? meta.overviewEnglish ?? mediaItem.plot
+    let item = external.item(title: mediaItem.localizedTitle, originalTitle: mediaItem.originalTitle,
+                             year: mediaItem.year > 0 ? mediaItem.year : nil,
+                             posterURL: mediaItem.posters.big.isEmpty ? nil : mediaItem.posters.big,
+                             plot: plot, imdb: imdb, runtimeMinutes: meta.runtime,
+                             countryCodes: meta.productionCountries)
+    if item != mediaItem { mediaItem = item }
+    externalMetadata = meta
   }
 
   private func loadWatchOffers(_ meta: TitleMetadata, generation: Int) async {
     // A title kino.pub does not have asks whatever Settings say: its Play is this list.
-    guard WhereToWatchPreferences.isEnabled || external != nil, let client = metadataService.whereToWatch,
+    guard WhereToWatchPreferences.isEnabled || external != nil, !isUnreleased,
+          let client = metadataService.whereToWatch,
           let identity else { return }
     let country = WhereToWatchPreferences.country
     let tmdb = meta.tmdbId.map { "\(identity.isSeries ? "tv" : "movie")/\($0)" } ?? identity.linkedTMDB
@@ -2267,16 +2329,49 @@ struct ExternalTitle: Hashable, Sendable {
 
   var itemID: Int { -(Self.idBase + tmdbID * 2 + (isSeries ? 1 : 0)) }
 
+  /// TMDB's page of the title, for Play on one not out yet and for «Перейти в».
+  var tmdbPageURL: URL? { URL(string: "https://www.themoviedb.org/\(tmdbKey)") }
+
+  /// Sources not asked for such a title: skip times and soap4.me's and Plex's files are for
+  /// playing, AniLibria's releases for playing anime (kino.pub's files, never here).
+  static let unaskedSources: Set<MetadataSourceID> = [
+    .skipDB, .introdb, .introDBApp, .aniSkip, .animeSkip, .aniLibria, .soap4me, .plex,
+  ]
+
+  /// …and for one not out yet, every source that rates, reviews or sells it: nobody has seen
+  /// it, and those that find a title by its name matched the wrong film.
+  static let unreleasedUnaskedSources: Set<MetadataSourceID> = [
+    .trakt, .omdb, .douban, .myShows, .must, .yandex, .ivi, .okko, .myAnimeList,
+    .kinopoiskLive, .criticsLive, .advisory,
+  ]
+
+  /// Not out yet: TMDB's status says so («Planned», «In Production», «Post Production»,
+  /// «Rumored»), or its first date is still ahead; with neither, a year ahead of this one.
+  static func isUnreleased(_ meta: TitleMetadata, year: Int, now: Date = Date()) -> Bool {
+    if let status = meta.status?.lowercased(),
+       ["planned", "in production", "post production", "rumored", "announced", "pilot"].contains(status) {
+      return true
+    }
+    if let date = meta.releaseDate ?? meta.firstAirDate { return date > now }
+    return year > Calendar.current.component(.year, from: now)
+  }
+
   /// The stand-in the page draws until TMDB answers, and with TMDB's text after.
   func item(title: String, originalTitle: String?, year: Int?, posterURL: String?,
-            plot: String = "", imdb: String? = nil) -> MediaItem {
+            plot: String = "", imdb: String? = nil, runtimeMinutes: Int? = nil,
+            countryCodes: [String] = []) -> MediaItem {
     let original = originalTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     let full = original.isEmpty || original == title ? title : "\(title) / \(original)"
     let poster = posterURL ?? ""
+    let seconds = TimeInterval((runtimeMinutes ?? 0) * 60)
+    let countries = countryCodes.enumerated().compactMap { index, code -> Country? in
+      guard let name = Locale.current.localizedString(forRegionCode: code) else { return nil }
+      return Country(id: -(index + 1), title: name)
+    }
     return MediaItem(
       id: itemID, type: isSeries ? "serial" : "movie", subtype: "", title: full, year: year ?? 0,
-      cast: "", director: "", genres: [], countries: [], voice: nil,
-      duration: Duration(average: 0, total: 0), langs: 0, quality: 0, plot: plot,
+      cast: "", director: "", genres: [], countries: countries, voice: nil,
+      duration: Duration(average: seconds, total: seconds), langs: 0, quality: 0, plot: plot,
       imdb: imdb.flatMap { Int($0.dropFirst(2)) }, imdbRating: nil, imdbVotes: nil,
       kinopoisk: nil, kinopoiskRating: nil, kinopoiskVotes: nil,
       rating: 0, ratingVotes: 0, ratingPercentage: 0, views: 0, comments: 0,

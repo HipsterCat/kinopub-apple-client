@@ -1,6 +1,23 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "MediaItem_OpenOnTMDB" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open on TMDB"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть на TMDB"
+          }
+        }
+      }
+    },
     "MediaItem_WhereToWatchLooking" : {
       "extractionState" : "manual",
       "localizations" : {

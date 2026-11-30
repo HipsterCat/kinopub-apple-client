@@ -92,8 +92,24 @@ struct TMDBTitleDetails: Codable, Sendable {
   /// need `/tv/episode_group/{id}`.
   let episodeGroups: TMDBEpisodeGroups?
 
+  /// Movie-only: minutes.
+  let runtime: Int?
+  /// TV-only: an episode's usual minutes, most common first (often empty on new shows).
+  let episodeRunTime: [Int]?
+  /// Where it was made: ISO 3166-1 codes (`production_countries` on both kinds).
+  let productionCountries: [TMDBProductionCountry]?
+  /// TV-only: the show's own countries, when `production_countries` is empty.
+  let originCountry: [String]?
+  /// Every translation's text: the English overview of a title nobody wrote one for in the
+  /// app's language (`translations`).
+  let translations: TMDBTranslations?
+
   enum CodingKeys: String, CodingKey {
     case id, overview, tagline, homepage, status, genres, budget, revenue, networks, type
+    case runtime, translations
+    case episodeRunTime = "episode_run_time"
+    case productionCountries = "production_countries"
+    case originCountry = "origin_country"
     case originalLanguage = "original_language"
     case spokenLanguages = "spoken_languages"
     case credits, images, videos, keywords
@@ -114,6 +130,44 @@ struct TMDBTitleDetails: Codable, Sendable {
     case voteAverage = "vote_average"
     case voteCount = "vote_count"
     case episodeGroups = "episode_groups"
+  }
+}
+
+struct TMDBProductionCountry: Codable, Sendable {
+  let iso31661: String?
+
+  enum CodingKeys: String, CodingKey {
+    case iso31661 = "iso_3166_1"
+  }
+}
+
+struct TMDBTranslations: Codable, Sendable {
+  struct Translation: Codable, Sendable {
+    struct Data: Codable, Sendable {
+      let overview: String?
+    }
+    let iso6391: String?
+    let iso31661: String?
+    let data: Data?
+
+    enum CodingKeys: String, CodingKey {
+      case iso6391 = "iso_639_1"
+      case iso31661 = "iso_3166_1"
+      case data
+    }
+  }
+  let translations: [Translation]?
+
+  /// The overview in `language`, the US one before other countries' copies.
+  func overview(language: String) -> String? {
+    let rows = (translations ?? []).filter { $0.iso6391 == language }
+      .sorted { ($0.iso31661 == "US" ? 0 : 1) < ($1.iso31661 == "US" ? 0 : 1) }
+    for row in rows {
+      if let text = row.data?.overview?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+        return text
+      }
+    }
+    return nil
   }
 }
 

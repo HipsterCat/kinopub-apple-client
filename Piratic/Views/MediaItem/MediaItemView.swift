@@ -209,6 +209,7 @@ struct MediaItemView: View {
   @StateObject private var itemModel: MediaItemModel
   /// Shared with the hero (Up → fullscreen, the ambient preview behind the artwork).
   private var trailer: TrailerPreviewModel { itemModel.trailer }
+  @Environment(\.openURL) private var openURL
   /// Set by the hero's «+ ещё N»: the versions rail parks on, and focus lands on, the
   /// first version that had no pill.
   @State private var versionsEntry: Int?
@@ -324,8 +325,13 @@ struct MediaItemView: View {
         // Back where the split view puts a primary action.
         ToolbarSpacer(.flexible)
 #endif
-        // A title kino.pub does not have has no library to follow it in or mark it with.
-        if !itemModel.isExternal {
+        // A title kino.pub does not have has no library to follow it in or mark it with: its
+        // «…» only goes to the title's pages elsewhere (Sasha, 2026-11-30).
+        if itemModel.isExternal {
+          ToolbarItem(placement: .primaryAction) {
+            externalOverflowMenu
+          }
+        } else {
         ToolbarItemGroup(placement: .primaryAction) {
 #if os(macOS)
           // One glass group, the way Notes pairs Share with its «…»: the bell and More,
@@ -680,6 +686,41 @@ struct MediaItemView: View {
   }
 #endif
 
+#if os(iOS) || os(macOS)
+  /// «…» on a title kino.pub does not have: «Перейти в» — TMDB from the start, IMDb, Trakt,
+  /// Кинопоиск and the rest as the sources name them.
+  private var externalOverflowMenu: some View {
+    Menu {
+      Section("Go To") {
+        ForEach(externalLinks) { link in
+          Button(link.name) { openURL(link.url) }
+        }
+      }
+    } label: {
+      Label("More", systemImage: "ellipsis")
+    }
+#if os(macOS)
+    .menuIndicator(.hidden)
+    .help("More")
+#endif
+  }
+
+  private var externalLinks: [SeasonLinks.Link] {
+    let item = itemModel.mediaItem
+    var links = TitleLinks.links(metadata: itemModel.externalMetadata, isSeries: item.isSeries, imdbID: item.imdb)
+    if !links.contains(where: { $0.name == "TMDB" }), let url = itemModel.external?.tmdbPageURL {
+      links.insert(SeasonLinks.Link(name: "TMDB", url: url), at: 0)
+    }
+    return links
+  }
+#endif
+
+  /// TMDB's first trailer on the title page, for the hero's Trailer on a title kino.pub does
+  /// not have (no kino.pub trailer to play there).
+  private var externalTrailer: TrailerRef? {
+    titlePageVideos.first { $0.type.caseInsensitiveCompare("Trailer") == .orderedSame } ?? titlePageVideos.first
+  }
+
   /// The page draws from the card's copy of the title at once — the banner or the
   /// poster it was opened from already has the title, the plot, the logo and the
   /// backdrop at the same URLs — and fills in what only the details call knows (seasons,
@@ -790,7 +831,11 @@ struct MediaItemView: View {
                               ? { [itemModel] id in itemModel.seasonsRail.episodeInfoRequest = id }
                               : nil,
                             isExternalTitle: itemModel.isExternal,
-                            watchOffers: itemModel.watchOffers)
+                            watchOffers: itemModel.watchOffers,
+                            watchCountry: itemModel.watchCountry,
+                            isUnreleasedTitle: itemModel.isUnreleased,
+                            externalPageURL: itemModel.external?.tmdbPageURL,
+                            externalTrailer: itemModel.isExternal ? externalTrailer : nil)
             .id(Self.heroAnchor)
 #if os(tvOS)
             // Screen height minus a peek strip: the slice of the first section showing
@@ -1145,24 +1190,29 @@ struct MediaItemView: View {
         track.play(in: itemModel.mediaItem) { navigationState.push(.player($0, token: UUID())) }
       }
 #endif
-      // The shipped ratings row, on every platform. It is the validated one; the
-      // block experiment below runs beside it, not instead of it.
-      MediaItemRatingsSection(mediaItem: itemModel.mediaItem,
-                              externalMetadata: itemModel.externalMetadata,
-                              likeCount: itemModel.likeCount,
-                              dislikeCount: itemModel.dislikeCount,
-                              myVote: itemModel.myVote,
-                              onVote: { itemModel.askToConfirmVote(up: $0) },
-                              showsHeader: true)
+      // A title not out yet has nothing to rate (Sasha, 2026-11-30).
+      if !itemModel.isUnreleased {
+        // The shipped ratings row, on every platform. It is the validated one; the
+        // block experiment below runs beside it, not instead of it.
+        MediaItemRatingsSection(mediaItem: itemModel.mediaItem,
+                                externalMetadata: itemModel.externalMetadata,
+                                likeCount: itemModel.likeCount,
+                                dislikeCount: itemModel.dislikeCount,
+                                myVote: itemModel.myVote,
+                                onVote: { itemModel.askToConfirmVote(up: $0) },
+                                showsHeader: true)
 #if !os(tvOS)
-      // Experiment: scores and opinions as one block section.
-      MediaItemRatingsAndReviewsSection(mediaItem: itemModel.mediaItem,
-                                        externalMetadata: itemModel.externalMetadata,
-                                        summary: itemModel.externalMetadata.reviewsSummary,
-                                        likeCount: itemModel.likeCount,
-                                        dislikeCount: itemModel.dislikeCount,
-                                        destination: ratingsAndReviewsDestination,
-                                        tabDestination: { ratingsAndReviewsDestination(tab: $0) })
+        // Experiment: scores and opinions as one block section.
+        MediaItemRatingsAndReviewsSection(mediaItem: itemModel.mediaItem,
+                                          externalMetadata: itemModel.externalMetadata,
+                                          summary: itemModel.externalMetadata.reviewsSummary,
+                                          likeCount: itemModel.likeCount,
+                                          dislikeCount: itemModel.dislikeCount,
+                                          destination: ratingsAndReviewsDestination,
+                                          tabDestination: { ratingsAndReviewsDestination(tab: $0) })
+#endif
+      }
+#if !os(tvOS)
       // Where else it streams, rents and sells, in the country Settings names.
       MediaItemWhereToWatchSection(offers: itemModel.watchOffers, country: itemModel.watchCountry,
                                    keepsEmpty: itemModel.watchCountryChanged,
@@ -1602,8 +1652,20 @@ private struct PhoneTitlePageBar: ViewModifier {
   func body(content: Content) -> some View {
     let past = phase.isHeroPastToolbar
     content
-      .navigationTitle(Text(verbatim: past ? title : ""))
+      // The page's name is always the title, so the Back button's long-press history lists
+      // it (Sasha, 2026-11-30: empty rows there); the bar draws it only once the hero is
+      // under it, as the principal item, which stands in for the title in the bar alone.
+      .navigationTitle(Text(verbatim: title))
       .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .principal) {
+          Text(verbatim: title)
+            .font(.headline)
+            .lineLimit(1)
+            .opacity(past ? 1 : 0)
+            .accessibilityHidden(!past)
+        }
+      }
       .toolbarBackground(past ? AnyShapeStyle(.bar) : AnyShapeStyle(Color.clear), for: .navigationBar)
       // Always visible, only its style changes: switching the visibility too reset the
       // bar's backing and the scroll view's edge in the frame the title crossed.

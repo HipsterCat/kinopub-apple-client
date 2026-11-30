@@ -44,6 +44,11 @@ struct PersonItemsView: View {
   /// The worker's answer for the TMDB credits (`/v1/title?tmdb=…`): which are on kino.pub.
   @State private var catalogTitles: [String: CatalogTitle] = [:]
   @State private var resolvedPerson: MediaPerson
+  /// The listing and TMDB's credits were asked once for this page. `.task` runs again each
+  /// time the page comes back into view (back from a title): `load()` then read one page
+  /// past the end, the «Недоступно» window shrank while it did, and the grid lost and
+  /// reshuffled half its cards under the closing zoom (Sasha, 2026-11-30: 68 → 37).
+  @State private var didLoad = false
 #if !os(tvOS)
   @State private var bioExpanded = false
   @State private var showingFilters = false
@@ -94,6 +99,8 @@ struct PersonItemsView: View {
     .animation(.easeInOut(duration: 0.3), value: catalog.loadFailed)
     .task {
       cardMenu.bind(errorHandler: errorHandler)
+      guard !didLoad else { return }
+      didLoad = true
       await catalog.load()
       seedSourceTitle()
       await enrichPersonMetadata()
@@ -209,7 +216,7 @@ struct PersonItemsView: View {
     let kinopubItem = catalog.items.first { $0.id == card.itemID }
     if let kinopubItem {
       NavigationLink(value: linkProvider.link(for: kinopubItem)) {
-        timelineLabel(card, listRow: listRow)
+        timelineLabel(card, listRow: listRow, zoomID: kinopubItem.id)
           .onAppear { catalog.loadMoreContent(after: kinopubItem) }
       }
       .modifier(TimelineCardButtonStyle(listRow: listRow))
@@ -229,14 +236,14 @@ struct PersonItemsView: View {
     } else if card.id > 0, card.unavailableNotice == nil {
       // On kino.pub by its TMDB id, not on a loaded listing page: its page opens by id.
       NavigationLink(value: Route.detailsById(card.itemID)) {
-        timelineLabel(card, listRow: listRow)
+        timelineLabel(card, listRow: listRow, zoomID: card.itemID)
           .onAppear { loadMoreNearEnd(card) }
       }
       .modifier(TimelineCardButtonStyle(listRow: listRow))
     } else if let external = PersonFilmography.externalItem(forCardID: card.id, credits: personMetadata.credits) {
       // Not on kino.pub: its page from TMDB, Play is «Где смотреть».
       NavigationLink(value: Route.details(external)) {
-        timelineLabel(card, listRow: listRow)
+        timelineLabel(card, listRow: listRow, zoomID: external.id)
           .onAppear { loadMoreNearEnd(card) }
       }
       .modifier(TimelineCardButtonStyle(listRow: listRow))
@@ -253,10 +260,16 @@ struct PersonItemsView: View {
     catalog.loadMoreContent(after: last)
   }
 
+  /// `zoomID`: the title the card opens, so its page zooms out of this card and back into
+  /// it (`Route.zoomSourceID`). Without a source the zoom fell back to the whole page
+  /// («Starting a zoom transition from a nil view»), which jerked on a swipe back.
   @ViewBuilder
-  private func timelineLabel(_ card: MediaCard, listRow: Bool) -> some View {
+  private func timelineLabel(_ card: MediaCard, listRow: Bool, zoomID: Int? = nil) -> some View {
     if listRow {
       CatalogMediaRow(card: card)
+    } else if let zoomID {
+      MediaCardView(card: card, caption: .always)
+        .mediaZoomSource(id: "media-\(zoomID)")
     } else {
       MediaCardView(card: card, caption: .always)
     }

@@ -277,7 +277,8 @@ enum RatingSources {
             value: bundle.kinopubScore,
             votes: bundle.kinopubVotes,
             url: kinopubURL(mediaItem),
-            known: true)
+            // Not a title kino.pub does not have: nobody can vote there (Sasha, 2026-11-30).
+            known: ExternalTitle(itemID: mediaItem.id) == nil)
     ]
     // Ties keep the written order — the sources without a vote count (Metacritic, then
     // Rotten Tomatoes' critics and audience) stay side by side (Sasha, 2026-11-09).
@@ -6552,6 +6553,94 @@ struct MediaItemWhereToWatchSection: View {
       }
     }
   }
+}
+
+/// Play's «Где смотреть» on a title kino.pub does not have: the services that have it, in a
+/// sheet of their own, as «Choose a Version» lists a film's editions (Sasha, 2026-11-30: not a
+/// scroll to the section, which jumped as the sections above it came in). The section's
+/// order and words; a row opens the service, its app when installed.
+struct WhereToWatchSheet: View {
+  let offers: [WatchOffer]?
+  let country: String
+  let title: String
+  @Environment(\.dismiss) private var dismiss
+  @Environment(\.openURL) private var openURL
+
+  var body: some View {
+    NavigationStack {
+      content
+        .navigationTitle(Text("MediaItem_WhereToWatch"))
+        .navigationSubtitle(Text(verbatim: "\(title) · \(WhereToWatchPreferences.countryName(country))"))
+#if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+#endif
+        .toolbar {
+          ToolbarItem(placement: .confirmationAction) {
+            Button("Done") { dismiss() }
+          }
+        }
+    }
+    .presentationDetents([.medium, .large])
+#if os(macOS)
+    .frame(minWidth: 420, minHeight: 360)
+#endif
+  }
+
+  @ViewBuilder
+  private var content: some View {
+    if let offers {
+      if offers.isEmpty {
+        ContentUnavailableView {
+          Label {
+            Text(verbatim: String(format: "MediaItem_WhereToWatchNone".localized,
+                                  WhereToWatchPreferences.countryName(country)))
+          } icon: {
+            Image(systemName: MediaActionCatalog.whereToWatchGlyph)
+          }
+        }
+      } else {
+        List(offers) { offer in
+          row(offer)
+        }
+      }
+    } else {
+      ProgressView()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+  }
+
+  private func row(_ offer: WatchOffer) -> some View {
+    Button {
+      if let url = offer.url { openURL(url) }
+    } label: {
+      HStack(spacing: 12) {
+        WatchProviderLogo(provider: offer.provider, size: Self.logoSize)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(verbatim: offer.provider.name)
+            .foregroundStyle(.primary)
+          Text(verbatim: WatchOfferText.line(offer))
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+          if let countries = WatchOfferText.countries(offer, country: country) {
+            Text(verbatim: countries)
+              .font(.caption)
+              .foregroundStyle(.secondary)
+          }
+        }
+        Spacer(minLength: 0)
+        if offer.url != nil {
+          Image(systemName: "arrow.up.right")
+            .font(TypeScale.rowChevron)
+            .foregroundStyle(.tertiary)
+        }
+      }
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .disabled(offer.url == nil)
+  }
+
+  static let logoSize: CGFloat = 40
 }
 
 /// «Где смотреть в России ⌄»: the section title is a system menu to switch the country —

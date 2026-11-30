@@ -147,6 +147,29 @@ public struct TitleImageRoute: Sendable, Hashable {
     return components?.url
   }
 
+  /// A title by its TMDB id, `movie/603` or `tv/1399`:
+  /// `{worker}/img/{kind}/by/tmdb/{movie|tv}/{id}?w=&lang=`. A title kino.pub has answers as
+  /// its kino.pub route does (one file, one cache); one it does not is picked from TMDB's
+  /// own images by the same rules. Nil for a malformed key or no worker.
+  public func url(_ kind: Kind, tmdb key: String, width: Int?) -> URL? {
+    let parts = key.split(separator: "/")
+    guard let baseURL, parts.count == 2, parts[0] == "movie" || parts[0] == "tv",
+          let id = Int(parts[1]), id > 0 else { return nil }
+    var components = URLComponents(
+      url: baseURL.appendingPathComponent("img/\(kind.rawValue)/by/tmdb/\(parts[0])/\(id)"),
+      resolvingAgainstBaseURL: false
+    )
+    var query: [URLQueryItem] = []
+    if let width, width > 0 {
+      query.append(URLQueryItem(name: "w", value: String(width)))
+    }
+    if let language, kind != .backdrop {
+      query.append(URLQueryItem(name: "lang", value: language))
+    }
+    components?.queryItems = query.isEmpty ? nil : query
+    return components?.url
+  }
+
   /// An episode's still — one rule for every place that shows one: the title page's
   /// season rail, and the episode Continue Watching and History bring up under the
   /// pointer. The worker answers with the best still it has (tvoe, TMDB, then kino.pub's

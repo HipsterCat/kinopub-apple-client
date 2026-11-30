@@ -201,17 +201,17 @@ public final class TMDBSource: MetadataSource, Sendable {
   private func fetchDetails(id: Int, type: TMDBMediaType) async -> (TMDBTitleDetails?, SourceDebugEntry) {
     // `egroups-videos-`: bump when episode_groups joined append_to_response so old
     // caches without the list do not stick for a month.
-    let key = "tmdb/details/egroups-videos-\(videoLanguages.joined(separator: "-"))/\(type.rawValue)/\(id)"
+    let key = "tmdb/details/egroups-videos-tr-\(videoLanguages.joined(separator: "-"))/\(type.rawValue)/\(id)"
     let path = "/3/\(type.rawValue)/\(id)"
     let entry = await cache.deduped(key: key, ttl: Self.detailsTTL) { [self] in
       do {
         let append: String
         switch type {
         case .movie:
-          append = "credits,images,videos,release_dates,keywords,external_ids"
+          append = "credits,images,videos,release_dates,keywords,external_ids,translations"
         case .tv:
           // episode_groups: Production / Cours when TMDB dumps everything into season 1.
-          append = "aggregate_credits,images,videos,content_ratings,keywords,external_ids,episode_groups"
+          append = "aggregate_credits,images,videos,content_ratings,keywords,external_ids,episode_groups,translations"
         }
         let url = try makeURL(path: path, query: [
           URLQueryItem(name: "language", value: configuration.language),
@@ -628,6 +628,13 @@ public final class TMDBSource: MetadataSource, Sendable {
     meta.keywords = details.keywords?.all.compactMap(\.name) ?? []
     meta.tagline = details.tagline?.isEmpty == false ? details.tagline : nil
     meta.overview = details.overview?.isEmpty == false ? details.overview : nil
+    if !configuration.language.lowercased().hasPrefix("en") {
+      meta.overviewEnglish = details.translations?.overview(language: "en")
+    }
+    let minutes = details.runtime ?? details.episodeRunTime?.first
+    meta.runtime = (minutes ?? 0) > 0 ? minutes : nil
+    let countries = (details.productionCountries ?? []).compactMap(\.iso31661)
+    meta.productionCountries = countries.isEmpty ? (details.originCountry ?? []) : countries
     var genres: [Genre] = []
     for named in details.genres ?? [] {
       guard let id = named.id else { continue }

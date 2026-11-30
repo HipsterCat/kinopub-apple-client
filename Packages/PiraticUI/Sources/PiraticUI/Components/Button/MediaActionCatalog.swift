@@ -120,6 +120,9 @@ public struct MediaActionContext: Equatable, Sendable {
   /// A title kino.pub does not have: Play is this labelled «Где смотреть» pill, beside the
   /// trailer when there is one, and nothing of the library (Sasha, 2026-11-29).
   public var whereToWatchTitle: String?
+  /// That pill's glyph when it does something else: «Открыть на TMDB» on a title not out yet
+  /// (`openElsewhereGlyph`). Nil is «Где смотреть»'s own.
+  public var whereToWatchSystemImage: String?
 
   public init(
     playback: PlaybackButtonContent,
@@ -138,7 +141,8 @@ public struct MediaActionContext: Equatable, Sendable {
     choosesVersion: Bool = false,
     loading: Set<MediaActionID> = [],
     seasonCount: Int? = nil,
-    whereToWatchTitle: String? = nil
+    whereToWatchTitle: String? = nil,
+    whereToWatchSystemImage: String? = nil
   ) {
     self.playback = playback
     self.kind = kind
@@ -157,6 +161,7 @@ public struct MediaActionContext: Equatable, Sendable {
     self.loading = loading
     self.seasonCount = seasonCount
     self.whereToWatchTitle = whereToWatchTitle
+    self.whereToWatchSystemImage = whereToWatchSystemImage
   }
 
   /// Backward-compatible bool for older call sites / tests.
@@ -202,7 +207,7 @@ public enum MediaActionCatalog {
 
   public static func row(for context: MediaActionContext) -> [MediaActionAppearance] {
     if let title = context.whereToWatchTitle {
-      var row = [MediaActionAppearance(id: .play, chrome: .playPill, systemImage: whereToWatchGlyph,
+      var row = [MediaActionAppearance(id: .play, chrome: .playPill, systemImage: context.whereToWatchSystemImage ?? whereToWatchGlyph,
                                        title: title, accessibilityLabel: title)]
       if context.showsTrailer { row.append(trailer(for: context)) }
       return row
@@ -390,7 +395,8 @@ public enum MediaActionCatalog {
   public static func compactPlay(_ appearance: MediaActionAppearance) -> MediaActionAppearance {
     guard appearance.id == .play, appearance.title != nil else { return appearance }
     // «Где смотреть» already says only what it does.
-    guard appearance.systemImage != whereToWatchGlyph else { return appearance }
+    guard appearance.systemImage != whereToWatchGlyph,
+          appearance.systemImage != openElsewhereGlyph else { return appearance }
     var compact = appearance
     if appearance.progress != nil {
       compact.title = MediaActionCopy.localized("Resume")
@@ -404,6 +410,9 @@ public enum MediaActionCatalog {
 
   /// Play's glyph on a title kino.pub does not have («Где смотреть»).
   public static let whereToWatchGlyph = "play.tv"
+
+  /// Play's glyph on a title not out yet: it opens the title's TMDB page.
+  public static let openElsewhereGlyph = "arrow.up.forward"
 
   /// Play's glyph once everything is watched.
   public static let replayGlyph = "arrow.clockwise"

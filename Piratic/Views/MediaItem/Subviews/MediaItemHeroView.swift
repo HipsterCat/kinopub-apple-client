@@ -650,6 +650,13 @@ struct MediaItemHeroView: View {
   /// `watchOffers` — nil while they are asked.
   var isExternalTitle: Bool = false
   var watchOffers: [WatchOffer]? = nil
+  /// The country `watchOffers` were asked for.
+  var watchCountry: String = WhereToWatchPreferences.country
+  /// Such a title not out yet: Play opens `externalPageURL` (TMDB) instead of «Где смотреть».
+  var isUnreleasedTitle: Bool = false
+  var externalPageURL: URL? = nil
+  /// Such a title's Trailer: TMDB's first video for the title page (it has no kino.pub one).
+  var externalTrailer: TrailerRef? = nil
 
   /// tvOS only: the Up gesture lifts the muted inline preview into a real full-screen
   /// player. Kept here so the same view that owns the preview owns its promotion.
@@ -1529,7 +1536,10 @@ struct MediaItemHeroView: View {
 #if os(iOS)
     if !phoneHeroGrows { return !backdropCandidates.isEmpty }
 #endif
-    return mediaItem.posters.hasSpecifiedWide && !backdropCandidates.isEmpty
+    // A title kino.pub does not have asks the route by its TMDB id, which nearly always has
+    // a backdrop: the hero lays out for it from the start, not as a poster that then grows
+    // (Sasha, 2026-11-30). The route's 404 turns it into a poster hero.
+    return (mediaItem.posters.hasSpecifiedWide || isExternalTitle) && !backdropCandidates.isEmpty
   }
 
   private var needsPosterAccent: Bool { !showsPicture }
@@ -2760,13 +2770,17 @@ struct MediaItemHeroView: View {
       choosesVersion: presentsVersionPicker,
       loading: loadingActions,
       seasonCount: mediaItem.seasons?.count,
-      whereToWatchTitle: isExternalTitle ? "MediaItem_WhereToWatch".localized : nil
+      whereToWatchTitle: isExternalTitle
+        ? (isUnreleasedTitle ? "MediaItem_OpenOnTMDB".localized : "MediaItem_WhereToWatch".localized)
+        : nil,
+      whereToWatchSystemImage: isExternalTitle && isUnreleasedTitle ? MediaActionCatalog.openElsewhereGlyph : nil
     )
   }
 
   /// iPhone: as soon as the listing names a trailer (its stream comes with the details;
   /// a press waits for it, `trailerControl`). Elsewhere once it can play.
   private var showsTrailer: Bool {
+    if isExternalTitle { return externalTrailer != nil }
 #if os(iOS)
     mediaItem.trailerURL != nil || mediaItem.trailer != nil
 #else
@@ -3010,13 +3024,29 @@ struct MediaItemHeroView: View {
     }
   }
 
-  /// Play on a title kino.pub does not have: the services that have it, as the system's own
-  /// action list — each opens its app (Apple TV) or page; Cancel stays where it was.
+  /// Play on a title kino.pub does not have. Out: «Где смотреть» — the services that have it,
+  /// in a sheet of their own like «Choose a Version» (Sasha, 2026-11-30: a scroll to the
+  /// section jumped as the sections above it came in); Apple TV keeps the system's list, each
+  /// opening its app. Not out yet: «Открыть на TMDB».
+  @ViewBuilder
   private func whereToWatchControl(_ appearance: MediaActionAppearance) -> some View {
-    let country = WhereToWatchPreferences.country
-    let offers = watchOffers ?? []
-    let openable = offers.compactMap { offer in Self.link(for: offer).map { (offer, $0) } }
-    return Button {
+    if isUnreleasedTitle {
+      Button {
+        if let externalPageURL { openURL(externalPageURL) }
+      } label: {
+        MediaActionLabel(appearance)
+          .frame(minWidth: playMinWidth(appearance))
+      }
+      .mediaActionStyle(appearance)
+      .focused($focus, equals: .play)
+      .accessibilityLabel(Text(appearance.accessibilityLabel))
+    } else {
+      whereToWatchButton(appearance)
+    }
+  }
+
+  private func whereToWatchButton(_ appearance: MediaActionAppearance) -> some View {
+    Button {
       showsWhereToWatch = true
     } label: {
       MediaActionLabel(appearance)
@@ -3025,15 +3055,13 @@ struct MediaItemHeroView: View {
     .mediaActionStyle(appearance)
     .focused($focus, equals: .play)
     .accessibilityLabel(Text(appearance.accessibilityLabel))
-    .confirmationDialog(Text("MediaItem_WhereToWatch"), isPresented: $showsWhereToWatch,
-                        titleVisibility: .visible) {
-      ForEach(openable, id: \.0.id) { offer, url in
-        Button(offer.provider.name) { openURL(url) }
-      }
-      Button("Cancel", role: .cancel) {}
-    } message: {
-      Text(verbatim: Self.whereToWatchMessage(offers: watchOffers, openable: openable.map(\.0), country: country))
+#if os(tvOS)
+    .modifier(WhereToWatchDialog(isPresented: $showsWhereToWatch, offers: watchOffers))
+#else
+    .sheet(isPresented: $showsWhereToWatch) {
+      WhereToWatchSheet(offers: watchOffers, country: watchCountry, title: mediaItem.displayTitle)
     }
+#endif
   }
 
   /// Apple TV has no browser: a service opens only through its own app there.
@@ -3066,6 +3094,31 @@ struct MediaItemHeroView: View {
 
   @ViewBuilder
   private func trailerControl(_ appearance: MediaActionAppearance) -> some View {
+    if isExternalTitle, let externalTrailer {
+      // TMDB's trailer, where the rail's card opens it: YouTube's app on Apple TV, the web
+      // link elsewhere (the YouTube app takes it when installed).
+      Button {
+        Self.open(externalTrailer, with: openURL)
+      } label: {
+        MediaActionLabel(appearance)
+      }
+      .mediaActionStyle(appearance)
+      .focused($focus, equals: .trailer)
+    } else {
+      kinopubTrailerControl(appearance)
+    }
+  }
+
+  private static func open(_ video: TrailerRef, with openURL: OpenURLAction) {
+#if os(tvOS)
+    if let url = video.appURL { openURL(url) }
+#else
+    if let url = video.webURL { openURL(url) }
+#endif
+  }
+
+  @ViewBuilder
+  private func kinopubTrailerControl(_ appearance: MediaActionAppearance) -> some View {
 #if os(iOS)
     if mediaItem.trailerURL == nil {
       // Shown from the listing, which names the trailer but not its stream (that comes
@@ -3631,3 +3684,29 @@ struct HeroVibrantLabel: ViewModifier {
 
   static let opacity: Double = 0.78
 }
+
+#if os(tvOS)
+/// «Где смотреть» on Apple TV: the system's action list, each service opening its app;
+/// Cancel stays where it was. Apple TV has no browser for the rest.
+private struct WhereToWatchDialog: ViewModifier {
+  @Binding var isPresented: Bool
+  let offers: [WatchOffer]?
+  @Environment(\.openURL) private var openURL
+
+  func body(content: Content) -> some View {
+    let country = WhereToWatchPreferences.country
+    let openable = (offers ?? []).compactMap { offer in MediaItemHeroView.link(for: offer).map { (offer, $0) } }
+    content
+      .confirmationDialog(Text("MediaItem_WhereToWatch"), isPresented: $isPresented,
+                          titleVisibility: .visible) {
+        ForEach(openable, id: \.0.id) { offer, url in
+          Button(offer.provider.name) { openURL(url) }
+        }
+        Button("Cancel", role: .cancel) {}
+      } message: {
+        Text(verbatim: MediaItemHeroView.whereToWatchMessage(offers: offers, openable: openable.map(\.0),
+                                                             country: country))
+      }
+  }
+}
+#endif

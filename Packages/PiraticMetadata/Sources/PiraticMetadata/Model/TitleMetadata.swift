@@ -990,6 +990,13 @@ public struct TitleMetadata: Sendable {
   public var overview: String?
   /// Already in our vocabulary — the source mapped its own ids (`GenreVocabulary.tmdb`).
   public var genres: [Genre] = []
+  /// TMDB's English overview, when the app's language is another: a title nobody described
+  /// in Russian still has its synopsis (Sasha, 2026-11-30).
+  public var overviewEnglish: String?
+  /// Minutes: a film's, or a series' usual episode (TMDB).
+  public var runtime: Int?
+  /// Where it was made, ISO 3166-1 codes, the first the main one (TMDB).
+  public var productionCountries: [String] = []
   public var keywords: [String] = []
   public var trailers: [TrailerRef] = []
   /// ISO 639-1 of the original production, when the source says.
@@ -1136,6 +1143,9 @@ public struct TitleMetadata: Sendable {
     if releaseDate == nil { releaseDate = other.releaseDate }
     if ageRating == nil { ageRating = other.ageRating }
     if overview == nil { overview = other.overview }
+    if overviewEnglish == nil { overviewEnglish = other.overviewEnglish }
+    if runtime == nil { runtime = other.runtime }
+    if productionCountries.isEmpty { productionCountries = other.productionCountries }
     if genres.isEmpty { genres = other.genres }
     if keywords.isEmpty { keywords = other.keywords }
     if trailers.isEmpty { trailers = other.trailers }

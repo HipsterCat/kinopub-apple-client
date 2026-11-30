@@ -467,8 +467,19 @@ public actor MetadataService {
 
   /// One call per detail page. Sources run in parallel; each contributes what it can.
   public func metadata(for identity: MediaIdentity) async -> TitleMetadata {
-    var result = TitleMetadata()
-    let configured = sources.filter(\.isConfigured)
+    await metadata(for: identity, only: nil, excluding: [], base: nil)
+  }
+
+  /// Some of the sources only: `only` (nil is all of them) minus `excluding`, merged over
+  /// `base` — a part already shown, such as TMDB's alone, which the rest gap-fill as they
+  /// would have after it in one call. A title kino.pub does not have draws TMDB at once and
+  /// asks the rest second (Sasha, 2026-11-30: «так долго всё грузит»).
+  public func metadata(for identity: MediaIdentity, only: Set<MetadataSourceID>?,
+                       excluding: Set<MetadataSourceID>, base: TitleMetadata?) async -> TitleMetadata {
+    var result = base ?? TitleMetadata()
+    let configured = sources.filter {
+      $0.isConfigured && (only?.contains($0.id) ?? true) && !excluding.contains($0.id)
+    }
     guard !configured.isEmpty else { return result }
 
     // Parts are merged in the configured source order, never in arrival order: the
