@@ -150,10 +150,10 @@ enum TitleUserActivity {
     activity.targetContentIdentifier = TopShelfLink.title(itemID).url.absoluteString
     activity.isEligibleForSearch = false
     activity.isEligibleForHandoff = true
-#if !os(tvOS)
+#if os(iOS)
     activity.isEligibleForPrediction = true
-    activity.appEntityIdentifier = EntityIdentifier(for: TitleEntity.self, identifier: String(itemID))
 #endif
+    activity.appEntityIdentifier = EntityIdentifier(for: TitleEntity.self, identifier: String(itemID))
   }
 }
 
