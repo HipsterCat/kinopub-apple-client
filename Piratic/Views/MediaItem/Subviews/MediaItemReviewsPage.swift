@@ -337,6 +337,20 @@ struct MediaItemRatingsAndReviewsPage: View {
 
 }
 
+extension ReviewSourceKey {
+  var logo: MediaScoreLogo.Source {
+    switch id {
+    case .trakt: .trakt
+    case .myShows: .myShows
+    case .must: .must
+    case .yandex: .yandex
+    case .soap4me: .soap4me
+    case .okko: .okko
+    default: .kinopoisk
+    }
+  }
+}
+
 /// A source's mark, its name, how many reviews it holds and a chevron: opens all of them.
 private struct ReviewSourceHeader: View {
   let source: ReviewSourceKey
