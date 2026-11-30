@@ -586,6 +586,9 @@ struct MediaItemHeroView: View {
   var onSeasonWatchedToggle: ((Season) -> Void)? = nil
   var onFolderToggle: (Bookmark) -> Void
   var onCreateFolder: ((String) -> Void)? = nil
+  /// iPhone/iPad: a tap on Bookmarks adds or removes at once (`MediaItemModel.toggleBookmark`);
+  /// the folder menu is the long press (Sasha, 2026-11-30). Nil keeps the menu on tap.
+  var onBookmarkTap: (() -> Void)? = nil
   var onClearFromContinueWatching: () -> Void = {}
   /// Opens the Saved / watchlist tab — same destination as the CW long-press action.
   var onBrowseWatchlist: (() -> Void)? = nil
@@ -3177,11 +3180,41 @@ struct MediaItemHeroView: View {
   }
 
   /// Bookmark folders — multi-select with a section title (the circle has no label).
-  /// Stays open while toggling; do **not** `.id` the menu on membership or focus
-  /// jumps back to Play after one checkmark.
+  /// On tvOS it stays open while toggling; do **not** `.id` the menu on membership or
+  /// focus jumps back to Play after one checkmark. On iPhone/iPad a tap adds or removes
+  /// (`onBookmarkTap`), the folders are a long press, and a pick closes the menu — left
+  /// open it hid the HUD saying what happened (Sasha, 2026-11-30).
   @ViewBuilder
   private func bookmarkControl(_ appearance: MediaActionAppearance) -> some View {
-    Menu { DeferredMenuContent {
+#if os(iOS)
+    if let onBookmarkTap {
+      Menu {
+        bookmarkMenuContent
+      } label: {
+        MediaActionLabel(appearance)
+      } primaryAction: {
+        onBookmarkTap()
+      }
+      .mediaActionStyle(appearance)
+      .focused($focus, equals: .bookmark)
+      .accessibilityLabel(Text(appearance.accessibilityLabel))
+      .modifier(newFolderAlert)
+    } else {
+      bookmarkFolderMenu(appearance)
+    }
+#else
+    bookmarkFolderMenu(appearance)
+#endif
+  }
+
+  private var newFolderAlert: NewFolderAlert {
+    NewFolderAlert(isPresented: $showNewFolderAlert, name: $newFolderName,
+                   onCreate: { onCreateFolder?($0) })
+  }
+
+  @ViewBuilder
+  private var bookmarkMenuContent: some View {
+    DeferredMenuContent {
       Section {
         if folders.isEmpty {
           Text("No bookmark folders yet")
@@ -3208,26 +3241,25 @@ struct MediaItemHeroView: View {
           Label("New Folder", systemImage: "plus.circle")
         }
       }
-    }} label: {
+    }
+  }
+
+  private func bookmarkFolderMenu(_ appearance: MediaActionAppearance) -> some View {
+    Menu {
+      bookmarkMenuContent
+    } label: {
       MediaActionLabel(appearance)
     }
 #if os(macOS)
     .menuIndicator(.hidden)
     .help("Bookmarks")
-#else
+#elseif os(tvOS)
     .menuActionDismissBehavior(.disabled)
 #endif
     .mediaActionStyle(appearance)
     .focused($focus, equals: .bookmark)
     .accessibilityLabel(Text(appearance.accessibilityLabel))
-    .alert("New Folder", isPresented: $showNewFolderAlert) {
-      TextField("Folder name", text: $newFolderName)
-      Button("Create") {
-        onCreateFolder?(newFolderName)
-        newFolderName = ""
-      }
-      Button("Cancel", role: .cancel) { newFolderName = "" }
-    }
+    .modifier(newFolderAlert)
   }
 
   @ViewBuilder
@@ -3788,3 +3820,22 @@ private struct WhereToWatchDialog: ViewModifier {
   }
 }
 #endif
+
+
+/// The hero's «Новая папка» prompt.
+private struct NewFolderAlert: ViewModifier {
+  @Binding var isPresented: Bool
+  @Binding var name: String
+  var onCreate: (String) -> Void
+
+  func body(content: Content) -> some View {
+    content.alert("New Folder", isPresented: $isPresented) {
+      TextField("Folder name", text: $name)
+      Button("Create") {
+        onCreate(name)
+        name = ""
+      }
+      Button("Cancel", role: .cancel) { name = "" }
+    }
+  }
+}

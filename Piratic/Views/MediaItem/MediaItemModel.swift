@@ -1926,6 +1926,30 @@ class MediaItemModel: ObservableObject {
   }
 
   /// Create a bookmark folder and put this item in it.
+  /// A tap on the hero's Bookmarks (iPhone/iPad): out of every folder that holds the
+  /// title, or into the folder added to last — kino.pub's own «Закладки» for most. No
+  /// folder yet: one by that name. Picking folders is the long press (Sasha, 2026-11-30).
+  func toggleBookmark() {
+    guard external == nil else { return }
+    if !folderIDsContainingItem.isEmpty {
+      for folderID in folderIDsContainingItem {
+        let outcome = BookmarkFolderToggle.toggle(
+          itemID: mediaItemId, folderID: folderID, current: folderIDsContainingItem,
+          service: itemsService, contentStore: contentStore
+        ) { [weak self] previous, error in
+          self?.folderIDsContainingItem.formUnion(previous)
+          self?.errorHandler.setError(error)
+        }
+        folderIDsContainingItem = outcome.folderIDs
+        hudToast = outcome.hud
+      }
+    } else if let folder = folders.recentlyUpdatedFirst().first {
+      toggleFolder(folder)
+    } else {
+      createFolderAndAdd(named: "Bookmarks".localized)
+    }
+  }
+
   func createFolderAndAdd(named name: String) {
     let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !title.isEmpty else { return }

@@ -809,6 +809,7 @@ struct MediaItemView: View {
                             onSeasonWatchedToggle: { itemModel.toggleWatched(season: $0) },
                             onFolderToggle: { itemModel.toggleFolder($0) },
                             onCreateFolder: { itemModel.createFolderAndAdd(named: $0) },
+                            onBookmarkTap: { itemModel.toggleBookmark() },
                             onClearFromContinueWatching: { itemModel.clearFromContinueWatching() },
                             onBrowseWatchlist: { Self.openWatchlist(navigationState) },
                             isInWatchlist: itemModel.isInWatchlist,
