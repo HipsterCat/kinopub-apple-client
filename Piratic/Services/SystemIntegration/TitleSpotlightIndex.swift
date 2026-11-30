@@ -8,6 +8,8 @@
 //
 
 import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 import KinoPubBackend
 import OSLog
 import PiraticLogging
@@ -18,9 +20,13 @@ import CoreSpotlight
 #endif
 
 /// Posters copied to disk for the system. Spotlight shows a result's picture from its
-/// index, so it has to be a file it can read; one small JPEG per indexed title, removed
-/// with the title.
+/// index (`thumbnailData`), not the network; one small JPEG per indexed title, kept so a
+/// re-index does not download it again, removed with the title.
 enum TitlePosterFiles {
+  /// A Spotlight result's picture is a list-row icon; the poster is scaled so its long
+  /// side covers that at the screen's scale, and the index keeps no more than it draws.
+  static let maxPixelSize = 360
+
   static var directory: URL {
     URL.applicationSupportDirectory.appending(path: "SpotlightPosters", directoryHint: .isDirectory)
   }
@@ -42,11 +48,25 @@ enum TitlePosterFiles {
       guard (response as? HTTPURLResponse)?.statusCode == 200, !data.isEmpty else { return nil }
       try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
       let url = file(for: itemID)
-      try data.write(to: url, options: .atomic)
+      try (downsampled(data) ?? data).write(to: url, options: .atomic)
       return url
     } catch {
       return nil
     }
+  }
+
+  private static func downsampled(_ data: Data) -> Data? {
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+          let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+          ] as CFDictionary) else { return nil }
+    let out = NSMutableData()
+    guard let destination = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil)
+    else { return nil }
+    CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+    return CGImageDestinationFinalize(destination) ? out as Data : nil
   }
 
   static func removeAll(except keep: Set<Int>) {

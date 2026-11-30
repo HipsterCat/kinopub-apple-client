@@ -44,11 +44,31 @@ struct TitleEntity: AppEntity, Sendable {
 
   var itemID: Int? { Int(id) }
 
+  /// The poster's bytes for the index: Spotlight runs outside the app and cannot read a
+  /// file in its container, so the picture travels inside the item.
+  var posterData: Data? { posterFile.flatMap { try? Data(contentsOf: $0) } }
+
   var displayRepresentation: DisplayRepresentation {
     DisplayRepresentation(
       title: "\(name)",
       subtitle: metaLine.map { "\($0)" },
-      image: posterFile.map { DisplayRepresentation.Image(url: $0) })
+      image: posterData.map { DisplayRepresentation.Image(data: $0) })
+  }
+
+  /// A series known only from one of its episode cards: the series' name, «Сериал» and
+  /// the year, never the episode.
+  init(episodeCard card: MediaCard) {
+    id = String(card.itemID)
+    name = card.title
+    alternateNames = card.searchNames.filter { $0 != card.title }
+    let parts = [card.isSeries ? String(localized: "Kind_series_One") : nil, card.year.map(String.init)]
+      .compactMap { $0 }
+    metaLine = parts.isEmpty ? nil : parts.joined(separator: " · ")
+    synopsis = nil
+    isSeries = card.isSeries
+    year = card.year
+    coverURL = URL(string: card.coverURL)
+    posterFile = TitlePosterFiles.existingFile(for: card.itemID)
   }
 
   init(card: MediaCard, posterFile: URL? = nil) {
@@ -77,7 +97,7 @@ extension TitleEntity: IndexedEntity {
     set.contentDescription = metaLine
     set.keywords = alternateNames + [name]
     if let synopsis { set.comment = synopsis }
-    set.thumbnailURL = posterFile
+    set.thumbnailData = posterData
     if let year, let date = Calendar(identifier: .gregorian).date(from: DateComponents(year: year)) {
       set.contentCreationDate = date
     }
@@ -140,9 +160,14 @@ enum TitleEntityCatalog {
     var entities: [TitleEntity] = []
     for key in personalRows + folderKeys {
       for card in store.cards(key) where !card.opensCollection && card.itemID > 0 {
-        guard seen.insert(card.itemID).inserted,
-              let titleCard = titleCard(for: card, context: context) else { continue }
-        entities.append(TitleEntity(card: titleCard))
+        guard seen.insert(card.itemID).inserted else { continue }
+        if let titleCard = titleCard(for: card, context: context) {
+          entities.append(TitleEntity(card: titleCard))
+        } else {
+          // An episode card whose series nothing else holds (Continue Watching from
+          // another device): its name and kind, without the episode's wording.
+          entities.append(TitleEntity(episodeCard: card))
+        }
       }
     }
     return entities
@@ -176,6 +201,9 @@ enum TitleEntityCatalog {
     if let record = context.contentStore.records.record(for: ref) {
       return MediaCard(ref: ref, entity: record.entity, state: record.reported,
                        kinopubWideSpecified: record.kinopubWideSpecified)
+    }
+    if let listed = ListedItemCache.shared.item(id: itemID) {
+      return MediaCard(listed)
     }
     return context.localProgressStore.snapshot(for: itemID).map { MediaCard($0) }
   }
