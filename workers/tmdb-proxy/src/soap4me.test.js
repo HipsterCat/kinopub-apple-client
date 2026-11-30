@@ -256,3 +256,29 @@ test("films: matched by the description's ids, else TMDB by original title and y
   await runSoapMovies(e, Date.now(), async () => [{ id: "1", title: "Inception", year: "2010" }]);
   assert.equal((await soap4meOffer(e.CATALOG, { kp: "447301", film: true })).movieId, 1);
 });
+
+test("film play and progress: owner only, stream from the description, savets + watched", async () => {
+  const e = env();
+  e.SOAP4ME_LOGIN = "u"; e.SOAP4ME_PASSWORD = "p"; e.ADMIN_TOKEN = "admin";
+  await runSoapMovies(e, Date.now(), async () => [{ id: "77", title: "Inception", year: "2010" }]);
+  e.CATALOG.sqlite.prepare("UPDATE soap4me_movie SET imdb_id = 'tt1375666' WHERE id = 77").run();
+  const posts = [];
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    if (u.endsWith("/auth/check/")) return new Response(JSON.stringify({ token: "anon" }), { headers: { "Set-Cookie": "PHPSESSID=s1" } });
+    if (u.endsWith("/auth/")) return Response.json({ ok: 1, token: "tok" });
+    if (u.endsWith("/movies/description/77/")) return Response.json({ id: "77", title_ru: "Начало", stream_url: "https://storage.soap4youand.me/m/77/", start_from: "120" });
+    if (init.method === "POST") { posts.push([u.replace(/^https:\/\/[^/]+\/v2\//, ""), init.body || null]); return Response.json({ ok: 1 }); }
+    return new Response("no", { status: 404 });
+  };
+  const auth = { Authorization: "Bearer admin" };
+  const playURL = "https://w/v1/soap4me/movie/play?imdb=tt1375666";
+  assert.equal((await handleSoap4mePlay(new Request(playURL), new URL(playURL), e)).status, 404);
+  const body = await (await handleSoap4mePlay(new Request(playURL, { headers: auth }), new URL(playURL), e)).json();
+  assert.deepEqual([body.id, body.stream, body.startFrom, body.title], [77, "https://storage.soap4youand.me/m/77/", 120, "Начало"]);
+  const progressURL = "https://w/v1/soap4me/movie/77/progress";
+  const saved = await (await handleSoap4mePlay(new Request(progressURL, { method: "POST", headers: auth, body: JSON.stringify({ time: 5000.4, watched: true }) }),
+                                               new URL(progressURL), e)).json();
+  assert.deepEqual(saved, { ok: true, id: 77, time: 5000, watched: true });
+  assert.deepEqual(posts, [["movies/savets/77/", "time=5000"], ["movies/watch/77/", null]]);
+});

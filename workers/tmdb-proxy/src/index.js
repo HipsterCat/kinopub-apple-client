@@ -110,7 +110,7 @@ export default {
     }
 
     // Playback with Sasha's paid account: his devices only, GET play / POST progress (Bearer ADMIN_TOKEN), else 404.
-    if (/^\/v1\/soap4me\/\d+\/(play|progress)\//.test(url.pathname)) {
+    if (/^\/v1\/soap4me\/(\d+\/(play|progress)|movie)\//.test(url.pathname)) {
       return handleSoap4mePlay(request, url, env);
     }
 
