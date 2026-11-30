@@ -285,6 +285,21 @@ struct PiraticApp: App {
         navigation.selectBrowseTab(.home)
         navigation.mainRoutes = [.detailsById(id)]
       }
+      // `-PIRATICOpenTMDB "movie/1479429:2026:Sandiwara"`: a title kino.pub does not have,
+      // as a filmography «Недоступно» card opens it (`ExternalTitle`).
+      .task(id: authState.userState) {
+        guard authState.userState == .authorized,
+              let raw = UserDefaults.standard.string(forKey: "PIRATICOpenTMDB") else { return }
+        let parts = raw.split(separator: ":", maxSplits: 2).map(String.init)
+        let key = parts[0].split(separator: "/")
+        guard key.count == 2, let tmdbID = Int(key[1]) else { return }
+        let title = ExternalTitle(tmdbID: tmdbID, isSeries: key[0] == "tv")
+        navigation.selectBrowseTab(.home)
+        navigation.mainRoutes = [.details(title.item(title: parts.count > 2 ? parts[2] : "",
+                                                     originalTitle: nil,
+                                                     year: parts.count > 1 ? Int(parts[1]) : nil,
+                                                     posterURL: nil))]
+      }
       // A Spotlight result or a Siri request (`OpenTitleIntent`, `ResumeTitleIntent`).
       .onChange(of: SystemRoute.shared.pending, initial: true) { _, link in
         guard let link else { return }
