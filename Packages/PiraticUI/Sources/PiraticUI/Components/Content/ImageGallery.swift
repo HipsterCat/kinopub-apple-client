@@ -74,6 +74,8 @@ public struct ImageGalleryViewer: View {
   let subtitle: String?
 
   @State private var chromeHidden = false
+  /// Zoomed into the picture: a drag down pans it instead of closing the gallery.
+  @State private var zoomed = false
   @Environment(\.dismiss) private var dismiss
   /// The previews follow the text size, like the bar above them.
   @ScaledMetric(relativeTo: .body) private var thumbnailHeight: CGFloat = 44
@@ -112,6 +114,10 @@ public struct ImageGalleryViewer: View {
     .statusBarHidden(chromeHidden)
     .persistentSystemOverlays(chromeHidden ? .hidden : .automatic)
     .environment(\.colorScheme, .dark)
+    // The zoom transition's swipe down won over the zoomed picture's own pan (seen on
+    // the iOS 27.3 simulator, 2026-11-30): off while zoomed in.
+    .interactiveDismissDisabled(zoomed)
+    .background { DismissPanGate(enabled: !zoomed) }
 #else
     VStack(spacing: 0) {
       header
@@ -141,6 +147,10 @@ public struct ImageGalleryViewer: View {
       page(image)
     }
     .zoomable(min: 1, max: 5)
+    .onZoom { _, scale in
+      let now = scale > 1.01
+      if now != zoomed { zoomed = now }
+    }
     .onTap {
       withAnimation(.easeInOut(duration: 0.2)) { chromeHidden.toggle() }
     }
@@ -229,6 +239,8 @@ public struct ImageGalleryViewer: View {
         }
         .scrollIndicators(.never)
         .scrollClipDisabled()
+        // A few pictures sit in the middle, like Photos' strip.
+        .defaultScrollAnchor(.center, for: .alignment)
         .frame(height: thumbnailHeight)
         .contentMargins(.horizontal, 16, for: .scrollContent)
         .padding(.vertical, 8)
@@ -264,4 +276,32 @@ public struct ImageGalleryViewer: View {
     .accessibilityLabel(Text(verbatim: "\(position + 1) / \(images.count)"))
   }
 }
+#if os(iOS)
+/// Turns the presentation's own pan (the zoom transition's swipe down) off and on: the
+/// pan recognizers on the views above the gallery, not any scroll view's.
+/// `interactiveDismissDisabled` is the public switch; this covers a system that ignores
+/// it for a zoom cover.
+private struct DismissPanGate: UIViewRepresentable {
+  let enabled: Bool
+
+  func makeUIView(context: Context) -> UIView {
+    let view = UIView()
+    view.isUserInteractionEnabled = false
+    return view
+  }
+
+  func updateUIView(_ view: UIView, context: Context) {
+    var ancestor = view.superview
+    while let current = ancestor {
+      if !(current is UIScrollView) {
+        for recognizer in current.gestureRecognizers ?? [] where recognizer is UIPanGestureRecognizer {
+          recognizer.isEnabled = enabled
+        }
+      }
+      ancestor = current.superview
+    }
+  }
+}
+#endif
+
 #endif
