@@ -107,7 +107,8 @@ public struct ReviewPresentation: Hashable, Sendable {
     date = Self.date(review, locale: locale)
     tone = review.sentiment.map { $0.lowercased() }.flatMap(Tone.init(rawValue:))
     toneTitle = tone?.title(locale: locale)
-    scale = review.source == .must ? 10 : 5
+    let scale = review.source == .must ? 10 : 5
+    self.scale = scale
     score = review.authorRating.flatMap { rating in
       guard (1...10).contains(rating) else { return nil }
       return Double(rating) * Double(scale) / 10
