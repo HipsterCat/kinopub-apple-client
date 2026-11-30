@@ -1197,12 +1197,15 @@ struct MediaItemHeroView: View {
         .background(alignment: .topTrailing) {
           // Top-trailing, below the toolbar, in the band's upper half: it was centred
           // and filled the band, over the synopsis (Sasha, 2026-10-30).
-          if showsCornerPoster, let url = heroPosterURL {
-            cornerPosterImage(url: url, bandSize: heroBaseBandSize)
-              .padding(.top, phase.topChromeInset + Self.horizontalInset)
-              .padding(.trailing, pageMargins?.trailing ?? Self.horizontalInset)
-              .transition(.opacity)
+          Group {
+            if showsCornerPoster, let url = heroPosterURL {
+              cornerPosterImage(url: url, bandSize: heroBaseBandSize)
+                .padding(.top, phase.topChromeInset + Self.horizontalInset)
+                .padding(.trailing, pageMargins?.trailing ?? Self.horizontalInset)
+                .transition(.opacity)
+            }
           }
+          .animation(Self.heroStateChange, value: showsPicture)
         }
         .background {
           ZStack {
@@ -1218,11 +1221,16 @@ struct MediaItemHeroView: View {
             }
           }
           .modifier(HeroPictureDissolve(isOn: blursIntoPage))
+          // The picture's crossfade, on the picture only. On the whole hero it also
+          // animated the details landing in the same update (`showsPicture` follows the
+          // payload's `wide`): old and new facts lines and buttons crossfaded over each
+          // other for half a second (2026-11-30).
+          .animation(Self.heroStateChange, value: showsPicture)
+          .animation(Self.heroStateChange, value: showsWash)
           .modifier(HeroOverscrollStretch())
         }
         // Open at the top: the picture stretched by a pull-down shows above the hero.
         .clipShape(HeroOverscrollClip())
-        .animation(Self.heroStateChange, value: showsPicture)
       }
     }
 #if os(iOS)
@@ -1250,14 +1258,17 @@ struct MediaItemHeroView: View {
       .frame(maxWidth: .infinity)
       .onGeometryChange(for: CGSize.self, of: \.size) { heroBandSize = $0 }
       .background(alignment: .top) {
+        // On the picture only: on the whole hero it crossfaded the details landing too —
+        // two facts lines and two sets of buttons at once (2026-11-30).
         phoneBackdrop
+          .animation(Self.heroStateChange, value: showsPicture)
+          .animation(Self.heroStateChange, value: showsWash)
           .modifier(HeroOverscrollStretch())
       }
       // A clear edge where the hero ends, at the same place on every title: fading
       // into the page went muddy grey in the light appearance (Sasha, 2026-11-16).
       // Open at the top, so the picture stretched by a pull-down shows above the hero.
       .clipShape(HeroOverscrollClip())
-      .animation(Self.heroStateChange, value: showsPicture)
   }
 
   private var phoneContent: some View {
@@ -1573,15 +1584,26 @@ struct MediaItemHeroView: View {
   private func noteBackdrop(loaded: Bool) {
     let key = backdropKey
     if let backdropOutcome, backdropOutcome.key == key, backdropOutcome.loaded == loaded { return }
-    withAnimation(Self.heroStateChange) {
-      backdropOutcome = (key, loaded)
-    }
+    // No `withAnimation`: its transaction reached the whole hero, and when the picture
+    // landed in the same update as the details payload, every structural change in it
+    // (the button row, the facts line's ViewThatFits, the vibrant labels) crossfaded
+    // the card's version with the title's — two button rows on screen (2026-11-30).
+    // The backdrop layers animate `showsPicture` themselves.
+    backdropOutcome = (key, loaded)
   }
 
   /// One crossfade for every change of what the hero is: wash → picture, poster →
   /// picture, the chrome going dark over it.
   static let heroStateChange = Animation.easeInOut(duration: 0.5)
 #endif
+
+  /// `animation` once the details have settled (`MediaItemHeroPhase.detailsSettled`);
+  /// `nil` before, which also cancels any animation the same update carries (the
+  /// picture's `withAnimation` landing with the payload), so the card's hero turns into
+  /// the title's in one frame instead of both drawn over each other.
+  private func detailChangeAnimation(_ animation: Animation) -> Animation? {
+    phase.detailsSettled ? animation : nil
+  }
 
   /// Portrait accent whenever the catalogue sent no `wide` still.
   private var showsCornerPoster: Bool {
@@ -1615,9 +1637,8 @@ struct MediaItemHeroView: View {
   private func noteWash(loaded: Bool) {
     guard let key = heroWashURL?.absoluteString else { return }
     if let outcome = phase.washOutcome, outcome.key == key, outcome.loaded == loaded { return }
-    withAnimation(Self.heroStateChange) {
-      phase.washOutcome = (key, loaded)
-    }
+    // Not animated here for the reason in `noteBackdrop`; the backdrop layers animate it.
+    phase.washOutcome = (key, loaded)
   }
 
   /// Settings › Appearance: the hero fades into the page's blurred copy of its picture.
@@ -2045,7 +2066,7 @@ struct MediaItemHeroView: View {
         .lineLimit(tabletHeroLineLimit ?? 1)
         .truncationMode(.middle)
         .contentTransition(.interpolate)
-        .animation(.smooth, value: caption)
+        .animation(detailChangeAnimation(.smooth), value: caption)
         .font(heroCaptionFont)
         .foregroundStyle(heroSecondaryForeground)
         .shadow(color: .black.opacity(titleShadowOpacity), radius: 8, x: 0, y: 2)
@@ -2224,7 +2245,7 @@ struct MediaItemHeroView: View {
         .fixedSize()
       }
     }
-    .animation(.smooth, value: factBlocks(place: false))
+    .animation(detailChangeAnimation(.smooth), value: factBlocks(place: false))
     .font(heroCaptionFont)
     .foregroundStyle(heroMetaForeground)
     .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
@@ -2728,7 +2749,7 @@ struct MediaItemHeroView: View {
     // Animate only membership changes (Mark Watched appearing/disappearing) — not
     // glyph swaps inside a stable id, which used to look like the gaps grew.
 #if !os(tvOS)
-    .animation(.easeOut(duration: 0.25), value: actionAppearances.map(\.id))
+    .animation(detailChangeAnimation(.easeOut(duration: 0.25)), value: actionAppearances.map(\.id))
 #endif
     .onChange(of: isWatched) { _, _ in
       loadingActions.remove(.markWatched)
@@ -3782,14 +3803,14 @@ struct HeroVibrantLabel: ViewModifier {
   var isOverArt: Bool
   @Environment(\.colorSchemeContrast) private var contrast
 
+  /// One modifier chain whatever the state: an `if` here gave the label a new identity
+  /// when the picture arrived, and in an animated update the old line faded out over
+  /// the new one (2026-11-30).
   func body(content: Content) -> some View {
-    if isOverArt, contrast != .increased {
-      content
-        .opacity(Self.opacity)
-        .blendMode(.plusLighter)
-    } else {
-      content
-    }
+    let vibrant = isOverArt && contrast != .increased
+    content
+      .opacity(vibrant ? Self.opacity : 1)
+      .blendMode(vibrant ? .plusLighter : .normal)
   }
 
   static let opacity: Double = 0.78

@@ -183,6 +183,11 @@ final class MediaItemHeroPhase {
   /// Mac: the hero has gone up under the window toolbar, which then names the title,
   /// as Apple Music's artist page does. Written by the hero once per crossing.
   var isHeroPastToolbar = false
+  /// The details payload has been on screen for at least one update: from then on the
+  /// hero morphs what changes (caption, facts line, button row). The update that brings
+  /// the payload snaps — morphing the card's hero into the title's drew both facts lines
+  /// and both button rows over each other (2026-11-30). Set by the model.
+  var detailsSettled = false
 }
 
 struct MediaItemView: View {
