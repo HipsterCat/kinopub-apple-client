@@ -111,6 +111,10 @@ final class PlaybackSession: ObservableObject {
     if tombstonedRequests.contains(next), let stoppedManager {
       return stoppedManager
     }
+    // A play the viewer started: Siri Suggestions learn to offer «Продолжить …» from it.
+    if mode == .media, token != nil {
+      TitleIntentDonation.donatePlay(of: item)
+    }
 
     if let activeRequest {
       rememberTombstone(activeRequest)

@@ -3,14 +3,13 @@
 //  Piratic
 //
 
-#if os(tvOS)
 import Foundation
 import PiraticUI
 import OSLog
 import PiraticLogging
 
-/// Opens a `piratic://` link from the Top Shelf on Watch Now's stack, the way the same
-/// card on Home would: the title's page, or the player over it for a Continue Watching
+/// Opens a `piratic://` link — from the Top Shelf, or a Spotlight result / Siri request
+/// (`SystemRoute`) — on Watch Now's stack, the way the same card on Home would: the title's page, or the player over it for a Continue Watching
 /// card. Menu from either lands on the title, then Home.
 @MainActor
 enum TopShelfRouter {
@@ -41,4 +40,3 @@ enum TopShelfRouter {
     }
   }
 }
-#endif

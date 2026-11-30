@@ -17,6 +17,10 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>com.soda.kinopub.title</string>
+	</array>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>infuse</string>

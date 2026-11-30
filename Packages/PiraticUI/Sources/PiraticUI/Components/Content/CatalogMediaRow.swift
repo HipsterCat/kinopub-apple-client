@@ -74,17 +74,7 @@ public struct CatalogMediaRow: View {
     }
   }
 
-  /// "Series · 2024 Drama" — same facts the poster caption already carries.
-  private var metaLine: String? {
-    var parts: [String] = []
-    if card.isSeries, !card.captionSaysSeriesKind() {
-      parts.append(String(localized: String.LocalizationValue("Kind_series_One")))
-    }
-    if let caption = card.catalogCaption() {
-      parts.append(caption)
-    }
-    return parts.isEmpty ? nil : parts.joined(separator: " · ")
-  }
+  private var metaLine: String? { card.listMetaLine }
 
   private enum Metrics {
     static let spacing: CGFloat = 14
@@ -92,6 +82,32 @@ public struct CatalogMediaRow: View {
     static let posterHeight: CGFloat = 78
     static let posterCorner: CGFloat = 8
     static let verticalPadding: CGFloat = 10
+  }
+}
+
+public extension MediaCard {
+  /// "Series · 2024 Drama" — same facts the poster caption already carries. The one
+  /// line a title gets beside its poster in a list: the catalogue's list rows, and the
+  /// system's (Spotlight, Siri) through `TitleEntity`.
+  var listMetaLine: String? {
+    var parts: [String] = []
+    if isSeries, !captionSaysSeriesKind() {
+      parts.append(String(localized: String.LocalizationValue("Kind_series_One")))
+    }
+    if let caption = catalogCaption() {
+      parts.append(caption)
+    }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+  }
+
+  /// Every name the title goes by — the catalogue's and the original — for matching
+  /// a typed query (Spotlight finds «Dexter» under «Декстер»).
+  var searchNames: [String] {
+    var names = [catalogTitle]
+    if let originalTitle, !originalTitle.isEmpty, originalTitle != catalogTitle { names.append(originalTitle) }
+    // A title card's subtitle is its original name; an episode card's is the episode.
+    if video == nil, let subtitle, !subtitle.isEmpty, !names.contains(subtitle) { names.append(subtitle) }
+    return names
   }
 }
 

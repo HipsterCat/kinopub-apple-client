@@ -241,6 +241,9 @@ struct MediaItemView: View {
     @Bindable var errorHandler = errorHandler
     details
       .background(pageBackground)
+      // Siri and Apple Intelligence see which title is on screen; Siri Suggestions learn
+      // which pages the viewer returns to.
+      .titleUserActivity(itemID: itemModel.mediaItemId, name: itemModel.mediaItem.displayTitle)
 #if os(tvOS)
       // Behind the page, not in it: the stack's one backdrop shows this title's
       // picture while the hero and the sections scroll over it.

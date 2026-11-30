@@ -276,17 +276,27 @@ struct PiraticApp: App {
         navigation.selectBrowseTab(.home)
         navigation.mainRoutes = [.detailsById(id)]
       }
+      // A Spotlight result or a Siri request (`OpenTitleIntent`, `ResumeTitleIntent`).
+      .onChange(of: SystemRoute.shared.pending, initial: true) { _, link in
+        guard let link else { return }
+        SystemRoute.shared.pending = nil
+        TopShelfRouter.open(link, navigation: navigation)
+      }
+      // A title page handed over from another device, or a Siri suggestion to open it.
+      .onContinueUserActivity(TitleUserActivity.type) { activity in
+        guard let id = TitleUserActivity.itemID(of: activity) else { return }
+        TopShelfRouter.open(.title(id), navigation: navigation)
+      }
       // Piratic OAuth redirects (`piratic://myanimelist`, `piratic://shikimori`) and
-      // Top Shelf (`piratic://…` on tvOS). Account token exchange is not wired yet.
+      // title links (`piratic://title/…`, `piratic://play/…`: Top Shelf, Shortcuts).
+      // Account token exchange is not wired yet.
       .onOpenURL { url in
         if let redirect = PiraticOAuthRedirect(url: url) {
           Logger.app.info("OAuth redirect reserved: \(String(describing: redirect))")
           return
         }
-#if os(tvOS)
         guard let link = TopShelfLink(url: url) else { return }
         TopShelfRouter.open(link, navigation: navigation)
-#endif
       }
 #if DEBUG
       // `-PIRATICOpenItem <id>`: open on a title's page, for screenshots of a live

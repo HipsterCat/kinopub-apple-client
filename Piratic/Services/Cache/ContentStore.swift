@@ -270,6 +270,8 @@ final class ContentStore {
     }
     records.keepOnly(Set(refs))
     ListedItemCache.shared.persist(keeping: Set(refs))
+    // Spotlight indexes the personal rows; it coalesces and skips an unchanged set.
+    TitleSpotlightIndex.shared.scheduleRefresh()
   }
 
   // MARK: - Invalidation

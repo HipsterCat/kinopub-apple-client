@@ -55,6 +55,7 @@ semantic component is fine; two components for one idea on one platform is a def
 | Data, caches, diagnostics — the long form | [docs/engineering/data.md](docs/engineering/data.md) |
 | Approaches removed on purpose | [docs/engineering/removed.md](docs/engineering/removed.md) |
 | YouTube videos in our player (approaches, Russia) | [docs/engineering/youtube-playback.md](docs/engineering/youtube-playback.md) |
+| Siri, Spotlight, Siri Suggestions: Apple guidance and what is built | [docs/engineering/siri-spotlight.md](docs/engineering/siri-spotlight.md) |
 | Measuring scroll / hitch / artwork | [docs/engineering/performance.md](docs/engineering/performance.md) |
 | TestFlight pipeline | [docs/testflight.md](docs/testflight.md) |
 | Community fork | [docs/community-fork.md](docs/community-fork.md) |
