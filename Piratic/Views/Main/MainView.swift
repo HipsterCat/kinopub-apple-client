@@ -727,9 +727,9 @@ final class HomeHeroPhase {
   var isUnderBar = true
 }
 
-/// The page's title, or none over the iOS hero (Sasha, 2026-10-30). None is a verbatim
-/// empty string: as a localized key, "" is translated to "." in the catalogue (the dot
-/// on the bar) and " " drew its quote marks.
+/// The page's title, not shown over the iOS hero (Sasha, 2026-10-30). Never an empty
+/// title on iOS: the Back menu lists it. (As a localized key "" was translated to "." —
+/// the dot on the bar — and " " drew its quote marks.)
 private struct PageTitle: ViewModifier {
   let title: LocalizedStringKey
   let isBlank: Bool
@@ -747,7 +747,11 @@ private struct PageTitle: ViewModifier {
     content.macPageTitle(Text(title), isBlank: isBlank, overPicture: isBlank && heroPhase.isUnderBar,
                          hardEdge: isBlank)
 #else
-    content.navigationTitle(isBlank ? Text(verbatim: "") : Text(title))
+    // The title is always set and only taken off the bar over the hero: a blank title
+    // left an empty row for Home in the Back button's long-press menu (Sasha, 2026-11-30).
+    content
+      .navigationTitle(Text(title))
+      .toolbar(removing: isBlank ? .title : nil)
 #endif
 #endif
   }
