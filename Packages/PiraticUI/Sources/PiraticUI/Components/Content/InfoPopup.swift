@@ -234,6 +234,8 @@ public struct InfoPopupView<Content: View>: View {
   }
 
 #if os(iOS)
+  @State private var iosContentHeight: CGFloat = 0
+
   /// A navigation stack, so the title, the subtitle («Версия 1.0 · Сборка 1», the
   /// original title) and the close button are the system's own bar — as the TV app's
   /// info sheet and TestFlight draw them. Continue rides in a bottom safe-area bar, over
@@ -244,6 +246,13 @@ public struct InfoPopupView<Content: View>: View {
         panelBody
       }
       .scrollBounceBehavior(.basedOnSize)
+      // The body's own height as the scroll view's ideal one: a sheet sized
+      // `.form.fitted(vertical:)` (a review on iPad) then fits the text instead of
+      // collapsing to the bar (Sasha, 2026-11-30). Other sizings ignore it.
+      .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, height in
+        iosContentHeight = height
+      }
+      .frame(idealHeight: iosContentHeight > 0 ? iosContentHeight : nil)
       .navigationTitle(plainTitle ?? title)
       .modifier(OptionalNavigationSubtitle(subtitle: subtitle))
       .navigationBarTitleDisplayMode(.inline)
