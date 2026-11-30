@@ -336,6 +336,11 @@ struct MediaItemView: View {
         }
       }
 #endif
+#if os(iOS)
+      // Before the page's own group, so it sits to the left of the bell and «…».
+      .modifier(HeroTrailerToolbar(trailer: trailer, phase: itemModel.heroPhase,
+                                   showsSound: !barCarriesActions))
+#endif
       .sheet(item: $imagePickerTarget) { target in
         TitleImagePickerSheet(target: target,
                               images: appContext.metadataService.images,

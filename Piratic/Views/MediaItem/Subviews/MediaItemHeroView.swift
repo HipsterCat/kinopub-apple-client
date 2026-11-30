@@ -22,6 +22,17 @@ final class TrailerPreviewModel: ObservableObject {
 
   @Published private(set) var player: AVPlayer?
   @Published private(set) var isReady: Bool = false
+  /// Off once someone asks for the sound — the bar's speaker (iPad) or full screen.
+  @Published private(set) var isMuted: Bool = true
+
+  /// The same player, presented full screen with its sound (tvOS: Up; iPhone / iPad: the
+  /// bar's expand button). The page under it stops counting: its own disappearance, the
+  /// hero scrolling, Low Power Mode or heat no longer pause or drop what someone asked to
+  /// watch.
+  private var isFullScreen = false
+  /// The trailer ran out while full screen: the presentation keeps its last frame and
+  /// its replay, and the artwork comes back once it closes.
+  private var endedWhileFullScreen = false
 
   private var statusObservation: NSKeyValueObservation?
   private var endObserver: Any?
@@ -35,10 +46,21 @@ final class TrailerPreviewModel: ObservableObject {
   private var isSuspended = false
   private var canPlay: Bool {
 #if os(iOS)
-    isActive && !isSuspended && !isBackgrounded
+    if isFullScreen { return !isBackgrounded }
+    return isActive && !isSuspended && !isBackgrounded
 #else
-    isActive && !isSuspended
+    isFullScreen || (isActive && !isSuspended)
 #endif
+  }
+
+  /// Plays or pauses to match the gates above.
+  private func applyPlayback() {
+    guard let player else { return }
+    if isReady, canPlay {
+      player.play()
+    } else {
+      player.pause()
+    }
   }
 
 #if !os(tvOS)
@@ -52,7 +74,7 @@ final class TrailerPreviewModel: ObservableObject {
   /// iOS: Low Power Mode, Reduce Motion, Auto-Play Video Previews off, Low Data Mode or
   /// cellular — `AmbientVideoPolicy`. Held exactly like a playing film.
   private var isPolicyHeld = false
-  private var isHeld: Bool { isPlayerActive || isPolicyHeld }
+  private var isHeld: Bool { isPlayerActive || (isPolicyHeld && !isFullScreen) }
   /// The trailer asked for (or dropped) while held.
   private var deferredURL: URL?
   private var observations: Set<AnyCancellable> = []
@@ -106,12 +128,7 @@ final class TrailerPreviewModel: ObservableObject {
   private func setBackgrounded(_ backgrounded: Bool) {
     guard isBackgrounded != backgrounded else { return }
     isBackgrounded = backgrounded
-    guard let player else { return }
-    if backgrounded {
-      player.pause()
-    } else if isReady, canPlay {
-      player.play()
-    }
+    applyPlayback()
   }
 #endif
 
@@ -137,6 +154,7 @@ final class TrailerPreviewModel: ObservableObject {
     let item = AVPlayerItem(url: url)
     let player = AVPlayer(playerItem: item)
     player.isMuted = true
+    isMuted = true
     // Nothing here is worth keeping the screen awake for — the real player is.
     player.preventsDisplaySleepDuringVideoPlayback = false
     // The artwork comes back at the end rather than the trailer looping.
@@ -156,7 +174,16 @@ final class TrailerPreviewModel: ObservableObject {
                                                         object: item,
                                                         queue: .main) { [weak self] _ in
       Task { @MainActor in
-        self?.teardown()
+        guard let self else { return }
+        if self.isFullScreen {
+          self.endedWhileFullScreen = true
+        } else {
+#if os(iOS)
+          // Heard inline (iPad's speaker): hand the sound back so the music resumes.
+          if !self.isMuted { PlaybackAudioSession.deactivate() }
+#endif
+          self.teardown()
+        }
       }
     }
   }
@@ -168,20 +195,14 @@ final class TrailerPreviewModel: ObservableObject {
   func setActive(_ active: Bool) {
     guard isActive != active else { return }
     isActive = active
-
-    guard let player else { return }
-    if active {
-      if isReady, canPlay { player.play() }
-    } else {
-      player.pause()
-    }
+    applyPlayback()
   }
 
   private func handle(status: AVPlayerItem.Status) {
     switch status {
     case .readyToPlay:
       isReady = true
-      if canPlay { player?.play() }
+      applyPlayback()
     case .failed:
       // A trailer that won't load just leaves the artwork in place.
       teardown()
@@ -195,12 +216,39 @@ final class TrailerPreviewModel: ObservableObject {
   /// running rather than starting over — so all that changes is the sound and whether
   /// it is worth keeping the screen awake for.
   func setFullScreen(_ fullScreen: Bool) {
-    guard let player else { return }
-    player.isMuted = !fullScreen
-    player.preventsDisplaySleepDuringVideoPlayback = fullScreen
-    if fullScreen, isActive, isReady {
-      player.play()
+    guard isFullScreen != fullScreen else { return }
+    isFullScreen = fullScreen
+    player?.preventsDisplaySleepDuringVideoPlayback = fullScreen
+    if !fullScreen, endedWhileFullScreen {
+      endedWhileFullScreen = false
+      teardown()
+#if os(iOS)
+      PlaybackAudioSession.prepareAmbientPreview()
+#endif
+    } else {
+      setMuted(!fullScreen)
+      applyPlayback()
     }
+#if !os(tvOS)
+    // A hold that came up meanwhile (Low Power Mode, heat) applies now.
+    if !fullScreen { updateHold() }
+#endif
+  }
+
+  /// The sound without leaving the page (iPad's bar). Unmuted, the trailer is media
+  /// someone chose to hear: `.playback` (through the Ring/Silent switch, taking over from
+  /// music); muted again, back to `.ambient`.
+  func setMuted(_ muted: Bool) {
+    guard let player else { return }
+    player.isMuted = muted
+    if isMuted != muted { isMuted = muted }
+#if os(iOS)
+    if muted {
+      PlaybackAudioSession.prepareAmbientPreview()
+    } else {
+      PlaybackAudioSession.activate()
+    }
+#endif
   }
 
   /// The page left the screen / came back. Unlike `stop`, the trailer resumes where it
@@ -208,12 +256,7 @@ final class TrailerPreviewModel: ObservableObject {
   func setSuspended(_ suspended: Bool) {
     guard isSuspended != suspended else { return }
     isSuspended = suspended
-    guard let player else { return }
-    if suspended {
-      player.pause()
-    } else if isReady, canPlay {
-      player.play()
-    }
+    applyPlayback()
   }
 
   /// Drops back to the artwork and forgets what was playing: the real player took over.
@@ -225,6 +268,8 @@ final class TrailerPreviewModel: ObservableObject {
   private func teardown() {
     player?.pause()
     isReady = false
+    isMuted = true
+    endedWhileFullScreen = false
     statusObservation?.invalidate()
     statusObservation = nil
     if let endObserver {
@@ -385,6 +430,93 @@ final class TrailerLayerHostView: UIView {
 }
 #endif
 
+
+#if os(iOS)
+/// The hero trailer, opened full screen by the bar's expand button: the system player
+/// (`AVPlayerViewController` — its own transport, scrubbing, AirPlay, swipe-down and ✕ to
+/// close, and HDR / EDR output where the video has it) on the very `AVPlayer` the hero
+/// plays, so it carries on with sound from the frame it was on, and back in the hero,
+/// muted, from wherever it was left. The Apple TV app's banner does the same.
+enum TrailerFullScreenPresenter {
+
+  @MainActor
+  static func present(_ trailer: TrailerPreviewModel) {
+    guard let player = trailer.player, let presenter = topViewController() else { return }
+    let controller = TrailerFullScreenController()
+    controller.player = player
+    // The ambient player is not worth a floating window or a Now Playing card.
+    controller.allowsPictureInPicturePlayback = false
+    controller.updatesNowPlayingInfoCenter = false
+    controller.modalPresentationStyle = .fullScreen
+    controller.onDismiss = { [weak trailer] in trailer?.setFullScreen(false) }
+    trailer.setFullScreen(true)
+    presenter.present(controller, animated: true)
+  }
+
+  /// The foreground window's top-most presented controller.
+  @MainActor
+  private static func topViewController() -> UIViewController? {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+    guard var top = scene?.keyWindow?.rootViewController else { return nil }
+    while let presented = top.presentedViewController, !presented.isBeingDismissed {
+      top = presented
+    }
+    return top
+  }
+}
+
+/// Reports its own dismissal — swipe-down and ✕ both end here, which the player
+/// delegate's full-screen callbacks do not cover for a modally presented controller.
+final class TrailerFullScreenController: AVPlayerViewController {
+
+  var onDismiss: (() -> Void)?
+
+  override func viewDidDisappear(_ animated: Bool) {
+    super.viewDidDisappear(animated)
+    guard isBeingDismissed || presentingViewController == nil else { return }
+    onDismiss?()
+    onDismiss = nil
+  }
+}
+
+/// The playing hero trailer's own buttons in the bar, a group apart from «…»: expand to
+/// full screen everywhere, and the speaker too where the bar has room (iPad), as the
+/// Apple TV app's banner pairs them on a wide window and keeps one on a phone (Sasha,
+/// 2026-11-30: on iPhone expanding is worth more than the sound).
+///
+/// A modifier of its own observing the trailer and the hero phase, so the trailer
+/// becoming ready, its sound, and the hero scrolling away re-run this and not the page.
+struct HeroTrailerToolbar: ViewModifier {
+
+  @ObservedObject var trailer: TrailerPreviewModel
+  var phase: MediaItemHeroPhase
+  var showsSound: Bool
+
+  func body(content: Content) -> some View {
+    content.toolbar {
+      if trailer.player != nil, trailer.isReady, phase.isHeroOnScreen {
+        ToolbarItemGroup(placement: .primaryAction) {
+          if showsSound {
+            Button {
+              trailer.setMuted(!trailer.isMuted)
+            } label: {
+              Label(trailer.isMuted ? "Turn Sound On" : "Turn Sound Off",
+                    systemImage: trailer.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+            }
+          }
+          Button {
+            TrailerFullScreenPresenter.present(trailer)
+          } label: {
+            Label("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right")
+          }
+        }
+        ToolbarSpacer(.fixed, placement: .primaryAction)
+      }
+    }
+  }
+}
+#endif
 
 /// The item page's secondary actions, as menu content. Shared so the same list can be
 /// a circle in the hero row (tvOS) or a toolbar item (iPhone / Mac) without either
