@@ -625,6 +625,12 @@ public actor MetadataService {
     return await soap.playback(sid: sid, season: season, episode: episode, eid: eid, adminToken: adminToken)
   }
 
+  /// A soap4.me film's stream by its IMDb / Kinopoisk id (owner only, `adminToken`).
+  public func soap4meMoviePlayback(imdb: String?, kp: Int?, adminToken: String) async -> Soap4meMoviePlayback? {
+    guard let soap = sources.compactMap({ $0 as? Soap4meSource }).first else { return nil }
+    return await soap.moviePlayback(imdb: imdb, kp: kp, adminToken: adminToken)
+  }
+
   /// Every soap4.me episode's files of the series `sid`, keyed `Soap4meSource.episodeKey`.
   public func soap4meFiles(sid: Int) async -> [String: [Soap4mePlayback.File]] {
     guard let soap = sources.compactMap({ $0 as? Soap4meSource }).first else { return [:] }
@@ -633,8 +639,12 @@ public actor MetadataService {
 
   /// An external video's progress to the provider that keeps it (`ExternalVideo.progressKey`).
   public func saveExternalProgress(key: String, time: TimeInterval, watched: Bool, adminToken: String) async {
-    guard let ref = Soap4meSource.parseProgressKey(key),
-          let soap = sources.compactMap({ $0 as? Soap4meSource }).first else { return }
+    guard let soap = sources.compactMap({ $0 as? Soap4meSource }).first else { return }
+    if let movie = Soap4meSource.parseMovieProgressKey(key) {
+      await soap.saveMovieProgress(id: movie, time: time, watched: watched, adminToken: adminToken)
+      return
+    }
+    guard let ref = Soap4meSource.parseProgressKey(key) else { return }
     await soap.saveProgress(sid: ref.sid, season: ref.season, episode: ref.episode, eid: ref.eid,
                             time: time, watched: watched, adminToken: adminToken)
   }

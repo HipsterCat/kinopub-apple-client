@@ -806,6 +806,24 @@ class MediaItemModel: ObservableObject {
                                                                 eid: playback.eid))
   }
 
+  /// Whether «Где смотреть»'s soap4.me card plays this film here: soap4.me carries it (its
+  /// offer is listed) and this device holds the worker's admin token.
+  func playsSoap4meInApp(_ offer: WatchOffer) -> Bool {
+    offer.provider.id == "soap4me" && !mediaItem.isSeries && WorkerImageAdminTokenStore.isConfigured
+  }
+
+  /// The film from soap4.me as a video our player opens: from where soap4.me says the viewer
+  /// stopped, its progress going back there (Sasha, 2026-11-30: «делаем всё … внутри»).
+  func soap4mePlayMovie() async -> ExternalVideo? {
+    guard !mediaItem.isSeries, let token = WorkerImageAdminTokenStore.token,
+          let playback = await metadataService.soap4meMoviePlayback(imdb: identity?.imdb, kp: identity?.kinopoisk,
+                                                                   adminToken: token) else { return nil }
+    return ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: "soap4.me",
+                         streamURL: playback.streamURL, userAgent: nil, sourceKey: "soap4me-movie-\(playback.id)",
+                         isHLS: false, resumeAt: playback.startFrom > 0 ? playback.startFrom : nil,
+                         progressKey: Soap4meSource.movieProgressKey(id: playback.id))
+  }
+
   /// The voice-over kind and quality last picked for soap4.me (any series).
   private static let soap4meTranslateKey = "soap4meTranslate"
   private static let soap4meQualityKey = "soap4meQuality"

@@ -221,6 +221,44 @@ public final class Soap4meSource: MetadataSource, Sendable {
     return (response as? HTTPURLResponse)?.statusCode == 200
   }
 
+  /// A film's stream through the worker's account (owner only), found by its IMDb or
+  /// Kinopoisk id in the worker's soap4.me film list.
+  public func moviePlayback(imdb: String?, kp: Int?, adminToken: String) async -> Soap4meMoviePlayback? {
+    guard isConfigured, let base = configuration.proxyBaseURL else { return nil }
+    var items: [URLQueryItem] = []
+    if let imdb, imdb.hasPrefix("tt") { items.append(URLQueryItem(name: "imdb", value: imdb)) }
+    if let kp, kp > 0 { items.append(URLQueryItem(name: "kp", value: String(kp))) }
+    guard !items.isEmpty else { return nil }
+    var components = URLComponents(url: base.appending(path: "v1/soap4me/movie/play"), resolvingAgainstBaseURL: false)
+    components?.queryItems = items
+    guard let url = components?.url,
+          let data = try? await client.getData(url: url, headers: ["Authorization": "Bearer \(adminToken)"]),
+          let dto = try? client.decode(Soap4meMoviePlayDTO.self, from: data),
+          let stream = URL(string: dto.stream) else { return nil }
+    return Soap4meMoviePlayback(id: dto.id, streamURL: stream, startFrom: dto.startFrom ?? 0, title: dto.title)
+  }
+
+  /// Where the viewer stopped in a film — and, with `watched`, the film seen — on soap4.me.
+  @discardableResult
+  public func saveMovieProgress(id: Int, time: TimeInterval, watched: Bool, adminToken: String) async -> Bool {
+    guard isConfigured, let base = configuration.proxyBaseURL else { return false }
+    var request = URLRequest(url: base.appending(path: "v1/soap4me/movie/\(id)/progress"))
+    request.httpMethod = "POST"
+    request.setValue("Bearer \(adminToken)", forHTTPHeaderField: "Authorization")
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = try? JSONSerialization.data(withJSONObject: ["time": Int(time), "watched": watched])
+    guard let (_, response) = try? await URLSession.shared.data(for: request) else { return false }
+    return (response as? HTTPURLResponse)?.statusCode == 200
+  }
+
+  /// `ExternalVideo.progressKey` of a soap4.me film, and back.
+  public static func movieProgressKey(id: Int) -> String { "soap4me-movie/\(id)" }
+
+  public static func parseMovieProgressKey(_ key: String) -> Int? {
+    guard key.hasPrefix("soap4me-movie/") else { return nil }
+    return Int(key.dropFirst("soap4me-movie/".count))
+  }
+
   /// `ExternalVideo.progressKey` of a soap4.me episode, and back.
   public static func progressKey(sid: Int, season: Int, episode: Int, eid: Int) -> String {
     "soap4me/\(sid)/\(season)/\(episode)/\(eid)"
@@ -241,6 +279,23 @@ public final class Soap4meSource: MetadataSource, Sendable {
       files: (dto.files ?? []).map(Soap4mePlayback.File.init),
       startFrom: dto.startFrom ?? 0, title: dto.title)
   }
+}
+
+/// A soap4.me film ready to play (its description's `stream_url`).
+public struct Soap4meMoviePlayback: Sendable, Equatable {
+  public let id: Int
+  public let streamURL: URL
+  /// Where the account stopped watching, seconds.
+  public let startFrom: Double
+  public let title: String?
+}
+
+/// The worker's `/v1/soap4me/movie/play`.
+struct Soap4meMoviePlayDTO: Decodable {
+  let id: Int
+  let stream: String
+  let startFrom: Double?
+  let title: String?
 }
 
 /// A soap4.me episode ready to play: a progressive MP4 that AVPlayer opens as is.
