@@ -55,6 +55,8 @@ enum Route: Hashable {
   case ratingsAndReviews(RatingsAndReviews)
   /// A detail page's cast rail, opened as the full cast & crew company.
   case castAndCrew(CastAndCrew)
+  /// A detail page's «Награды и фестивали», every award grouped by prize.
+  case awards(TitleAwards)
 
   var isPlayerRoute: Bool {
     switch self {
@@ -126,6 +128,9 @@ enum Route: Hashable {
     case .castAndCrew(let payload):
       hasher.combine(18)
       hasher.combine(payload)
+    case .awards(let payload):
+      hasher.combine(19)
+      hasher.combine(payload)
     case .filteredShelf(let filter, let title):
       hasher.combine(14)
       hasher.combine(filter)
@@ -175,6 +180,8 @@ enum Route: Hashable {
     case (.ratingsAndReviews(let a), .ratingsAndReviews(let b)):
       return a == b
     case (.castAndCrew(let a), .castAndCrew(let b)):
+      return a == b
+    case (.awards(let a), .awards(let b)):
       return a == b
     case (.filteredShelf(let a, let atitle), .filteredShelf(let b, let btitle)):
       return a == b && atitle == btitle
@@ -301,6 +308,12 @@ enum RatingsTab: String, CaseIterable, Hashable, Identifiable {
 
 
 /// Everything the Cast & Crew page needs, already loaded from the title's metadata.
+/// Everything the awards page needs: the title and its awards, already loaded.
+struct TitleAwards: Hashable {
+  let item: MediaItem
+  let awards: [Award]
+}
+
 struct CastAndCrew: Hashable {
   let item: MediaItem
   let cast: [CastMember]
@@ -558,6 +571,7 @@ extension Route {
     // A title's own sub-page stays on the title's picture.
     case .ratingsAndReviews(let block): .picture(Self.backdropKey(itemID: block.item.id))
     case .castAndCrew(let block): .picture(Self.backdropKey(itemID: block.item.id))
+    case .awards(let block): .picture(Self.backdropKey(itemID: block.item.id))
     case .player, .trailerPlayer, .livePlayer: .passThrough
     default: .none
     }

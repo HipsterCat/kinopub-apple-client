@@ -1957,7 +1957,8 @@ struct MediaItemHeroView: View {
     let ratings = centersColumn
       ? []
       : MediaItemDisplayPreferences.ageRatingsForInfoStrip(ageRating)
-    if status != nil || !blocks.isEmpty || !ratings.isEmpty {
+    let pictograms = centersColumn ? [] : advisoryPictograms
+    if status != nil || !blocks.isEmpty || !ratings.isEmpty || !pictograms.isEmpty {
       AboutFlowLayout(spacing: Self.metaSpacing, lineSpacing: Self.contentSpacing / 2,
                       centersRows: centersColumn) {
         if let status {
@@ -1972,10 +1973,18 @@ struct MediaItemHeroView: View {
           TitleInfoStripAgeBadges(ratings: ratings)
             .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
         }
+        if !pictograms.isEmpty {
+          AdvisoryPictogramsView(pictograms: pictograms)
+        }
       }
       .font(heroMetadataFont)
       .foregroundStyle(heroMetaForeground)
     }
+  }
+
+  /// Nordic-style content pictograms after the age badge (Diagnostics flag, on by default).
+  private var advisoryPictograms: [AdvisoryPictogram] {
+    FeatureFlags.advisoryPictograms ? AdvisoryPictogram.from(externalMetadata) : []
   }
 
   /// The chrome is the forced-dark kind, over a picture or the blurred poster — where
@@ -2235,9 +2244,16 @@ struct MediaItemHeroView: View {
     let quality = TitleInfoStripFacts.qualityBadgeAssets(mediaItem: mediaItem)
     let ageAssets = ratings.compactMap(MediaBadgeImages.ageRatingAssetName)
     let typedRatings = ratings.filter { MediaBadgeImages.ageRatingAssetName($0) == nil }
+    let pictograms = centersColumn ? advisoryPictograms : []
     if runtime != nil || !languages.isEmpty || !quality.isEmpty || !ageAssets.isEmpty
         || !typedRatings.isEmpty || views > 0 || voicing != nil || captions {
       ViewThatFits(in: .horizontal) {
+        phonePlaybackRow(runtime: runtime, quality: quality, languages: languages, voicing: voicing,
+                         captions: captions, ageAssets: ageAssets, typedRatings: typedRatings, views: views,
+                         pictograms: pictograms)
+        phonePlaybackRow(runtime: runtime, quality: quality, languages: languages, voicing: nil,
+                         captions: captions, ageAssets: ageAssets, typedRatings: typedRatings, views: views,
+                         pictograms: pictograms)
         phonePlaybackRow(runtime: runtime, quality: quality, languages: languages, voicing: voicing,
                          captions: captions, ageAssets: ageAssets, typedRatings: typedRatings, views: views)
         phonePlaybackRow(runtime: runtime, quality: quality, languages: languages, voicing: nil,
@@ -2255,7 +2271,8 @@ struct MediaItemHeroView: View {
 
   private func phonePlaybackRow(runtime: String?, quality: [String], languages: [String],
                                 voicing: String?, captions: Bool, ageAssets: [String],
-                                typedRatings: [String], views: Int) -> some View {
+                                typedRatings: [String], views: Int,
+                                pictograms: [AdvisoryPictogram] = []) -> some View {
     HStack(spacing: Self.metaSpacing) {
       if let runtime {
         Text(verbatim: runtime)
@@ -2286,6 +2303,9 @@ struct MediaItemHeroView: View {
       }
       ForEach(typedRatings, id: \.self) { rating in
         PlaybackTag(rating)
+      }
+      if !pictograms.isEmpty {
+        AdvisoryPictogramsView(pictograms: pictograms)
       }
       if views > 0 {
         HStack(spacing: Self.glyphSpacing) {

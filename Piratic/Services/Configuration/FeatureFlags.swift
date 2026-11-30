@@ -213,6 +213,11 @@ enum FeatureFlags {
   /// Sasha moved it for now (2026-11-09).
   static var heroStatusInFactsLine: Bool { FeatureFlag.heroStatusInFactsLine.isEnabled }
 
+  /// European-style content pictograms (Finland's KAVI) after the age badge in the facts
+  /// line, from Common Sense's and IMDb's scales (Sasha, 2026-11-30: «бейджики иконками
+  /// как европейские»). Off: the age badge alone, as before.
+  static var advisoryPictograms: Bool { FeatureFlag.advisoryPictograms.isEnabled }
+
   /// **TEMPORARY DIAGNOSTIC — DELETE ME.** Synthesises a fake season of episodes onto
   /// *movies*, so the detail page's season rail renders for a title that has none.
   ///
@@ -254,6 +259,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
   case rivuletSeasonRail
   case titleCardMetadata
   case heroStatusInFactsLine
+  case advisoryPictograms
   case macSidebar
   case macLegacySearchChrome
   case youTubeInAppPlayer
@@ -292,6 +298,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .rivuletSeasonRail: false
     case .titleCardMetadata: false
     case .heroStatusInFactsLine: false
+    case .advisoryPictograms: true
     case .macSidebar: true
     case .macLegacySearchChrome: false
     case .youTubeInAppPlayer: false
@@ -325,6 +332,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .rivuletSeasonRail: "Rivulet season rail"
     case .titleCardMetadata: "Title metadata from /v2/title"
     case .heroStatusInFactsLine: "Status badge inside the facts line"
+    case .advisoryPictograms: "Content pictograms after the age badge"
     case .macSidebar: "Sidebar navigation (Mac)"
     case .macLegacySearchChrome: "Toolbar search field and icon filters (Mac)"
     case .youTubeInAppPlayer: "YouTube trailers in our player"
@@ -358,6 +366,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .rivuletSeasonRail: "Season tabs, the S2 divider and the episode metadata plate. Select on the text opens the info sheet. Off is the numbered tabs."
     case .titleCardMetadata: "One worker /v2/title call plus Kinopoisk instead of the TMDB calls. Only the chosen source is fetched."
     case .heroStatusInFactsLine: "Title page: «Новый сезон», «Новинка» first in the year / genres line. Off: on its own line above it."
+    case .advisoryPictograms: "Title page: Finnish-style icons for violence, sex, fear, drugs and language after the age badge, from Common Sense and IMDb Parents Guide. Off: the age badge alone."
     case .macSidebar: "The Apple TV app's sidebar: Search, Home, the catalog, the Library and every bookmark folder. Off is the tab bar."
     case .macLegacySearchChrome: "The search field in the toolbar on the Search page, and sort / type / genre / country / years as a row of icon menus. Off: the field at the top of the sidebar, one Filters menu and Sort on its own."
     case .youTubeInAppPlayer: "A YouTube card resolves the video's HLS on the device and opens it in the system player, a spinner in a glass Play meanwhile. Off, or when that fails: the YouTube app or site."

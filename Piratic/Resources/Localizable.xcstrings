@@ -14273,6 +14273,40 @@
         }
       }
     },
+    "MediaItem_SensitiveWatched" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One of your topics"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Одна из ваших тем"
+          }
+        }
+      }
+    },
+    "MediaItem_SensitiveWatchedCount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "your topics: %lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ваших тем: %lld"
+          }
+        }
+      }
+    },
     "MediaItem_SensitiveContent" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20807,6 +20841,125 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Снять все"
+          }
+        }
+      }
+    },
+    "Settings_SensitiveTopics_Clear" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untick all"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Снять все отметки"
+          }
+        }
+      }
+    },
+    "Settings_SensitiveTopics_Explain" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ticked topics come first on the title page and are marked; the other scenes stay in the card under «more»."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отмеченные темы идут в карточке первыми и помечены, остальные сцены остаются в ней под «ещё N»."
+          }
+        }
+      }
+    },
+    "Settings_SensitiveTopics_Filter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find a topic"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Найти тему"
+          }
+        }
+      }
+    },
+    "Settings_SensitiveTopics_Footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sensitive scenes from Does the Dog Die?: what its community says happens in the title."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чувствительные сцены по данным Does the Dog Die?: что, по словам его сообщества, происходит в фильме или сериале."
+          }
+        }
+      }
+    },
+    "Settings_SensitiveTopics_Picked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ticked"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отмеченные"
+          }
+        }
+      }
+    },
+    "Settings_SensitiveTopics_Title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Topics that matter to me"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Темы, которые меня волнуют"
+          }
+        }
+      }
+    },
+    "Settings_SensitiveTopics_Unavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The topic list did not load. Try again later."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Список тем не загрузился. Попробуйте позже."
           }
         }
       }

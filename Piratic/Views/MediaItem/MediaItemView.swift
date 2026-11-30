@@ -1174,7 +1174,10 @@ struct MediaItemView: View {
                                    linkProvider: itemModel.linkProvider)
       }
 #endif
-      MediaItemAwardsSection(awards: itemModel.awards)
+      MediaItemAwardsSection(awards: itemModel.awards,
+                             destination: itemModel.awards.isEmpty ? nil
+                               : itemModel.linkProvider.awards(TitleAwards(item: itemModel.mediaItem,
+                                                                           awards: itemModel.awards)))
         .detailFocusSection()
       // Where to go next comes before the reading matter: the shelves are the page's
       // recommendations, and stills and trivia are the tail you reach only if you are

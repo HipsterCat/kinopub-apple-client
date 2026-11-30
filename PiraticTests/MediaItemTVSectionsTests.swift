@@ -629,6 +629,25 @@ final class MediaItemTVSectionsTests: XCTestCase {
     XCTAssertTrue(awards.allSatisfy(\.opensInPopup))
   }
 
+  /// A prize with three entries or more is one card; the rest one card each; wins first,
+  /// then the newest (Sasha, 2026-11-30).
+  func testAwardsGroupOnlyBusyPrizesAndPutWinsFirst() {
+    let awards = [
+      Award(name: "Ника", nominationName: "Лучший фильм", year: 2025, won: false),
+      Award(name: "Оскар", nominationName: "Лучший фильм", year: 2024, won: true),
+      Award(name: "Оскар", nominationName: "Лучшая мужская роль", year: 2024, won: false),
+      Award(name: "Оскар", nominationName: "Лучший монтаж", year: 2024, won: true),
+      Award(name: "Сезар", nominationName: "Лучший иностранный фильм", year: 2023, won: true),
+    ]
+    let items = AwardRowItem.items(awards)
+    XCTAssertEqual(items.count, 3)
+    guard case .group(let oscar) = items[0] else { return XCTFail("the Oscar's three entries are one card, first") }
+    XCTAssertEqual(oscar.entries.map(\.won), [true, true, false], "wins first inside the prize")
+    guard case .single(let cesar) = items[1], case .single(let nika) = items[2] else { return XCTFail() }
+    XCTAssertEqual(cesar.name, "Сезар", "a win before a newer nomination")
+    XCTAssertEqual(nika.name, "Ника")
+  }
+
   func testCollectionAwardsOnlyWhereKinopoiskHasNone() {
     var input = MediaItemTVSections.Input(mediaItem: MediaItem.mock())
     input.collectionAwards = KinopubAwardCollections.awards(collectionIDs: [10, 999, 91])

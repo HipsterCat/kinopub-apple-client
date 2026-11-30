@@ -190,3 +190,76 @@ struct DTDDDTO: Decodable, Sendable {
   let topics: [Topic]
   let url: String?
 }
+
+// MARK: - Does the Dog Die? topic list
+
+/// One of Does the Dog Die?'s topics as Settings lists it, for «Темы, которые меня волнуют».
+public struct ContentTopic: Sendable, Hashable, Identifiable {
+  public let id: Int
+  public let name: String
+  public let nameRu: String?
+  /// DTDD's super-category ("Disturbing", "Violence"…), how Settings groups the list.
+  public let group: String?
+  public let category: String?
+
+  public init(id: Int, name: String, nameRu: String?, group: String?, category: String?) {
+    self.id = id
+    self.name = name
+    self.nameRu = nameRu
+    self.group = group
+    self.category = category
+  }
+
+  public func displayName(language: String?) -> String {
+    if language?.hasPrefix("ru") == true, let nameRu { return nameRu }
+    return name.prefix(1).uppercased() + name.dropFirst()
+  }
+}
+
+/// `GET /v1/dtdd/topics` — every topic with its Russian name and group. Kept a day here.
+public final class ContentTopicsClient: Sendable {
+  private let configuration: MetadataConfiguration
+  private let client: MetadataHTTPClient
+  private let cache: MetadataCache
+  private static let ttl: TimeInterval = 60 * 60 * 24
+
+  public init(configuration: MetadataConfiguration,
+              client: MetadataHTTPClient = MetadataHTTPClient(),
+              cache: MetadataCache = MetadataCache()) {
+    self.configuration = configuration
+    self.client = client
+    self.cache = cache
+  }
+
+  /// Nil when the worker could not be asked.
+  public func topics() async -> [ContentTopic]? {
+    guard let base = configuration.proxyBaseURL else { return nil }
+    let url = base.appending(path: "v1/dtdd/topics")
+    let entry = await cache.deduped(key: "dtdd/topics/2", ttl: Self.ttl) { [client] in
+      (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
+    }
+    guard let data = entry?.payload,
+          let index = try? JSONDecoder().decode([String: ContentTopicDTO].self, from: data) else { return nil }
+    return Self.topics(index)
+  }
+
+  static func topics(_ index: [String: ContentTopicDTO]) -> [ContentTopic] {
+    index.compactMap { key, value -> ContentTopic? in
+      guard let id = Int(key), let name = value.name, !name.isEmpty else { return nil }
+      return ContentTopic(id: id, name: name, nameRu: value.nameRu, group: value.group, category: value.category)
+    }
+    .sorted { $0.id < $1.id }
+  }
+}
+
+struct ContentTopicDTO: Decodable, Sendable {
+  let name: String?
+  let nameRu: String?
+  let group: String?
+  let category: String?
+
+  enum CodingKeys: String, CodingKey {
+    case name, group, category
+    case nameRu = "name_ru"
+  }
+}

@@ -69,6 +69,10 @@ final class TVSettingsCatalog {
   private var watchProviders: [String: [WatchProvider]] = [:]
   private let whereToWatch = BundleConfiguration().tmdbProxyBaseURL.flatMap(URL.init(string:))
     .map { WhereToWatchClient(configuration: MetadataConfiguration(proxyBaseURL: $0)) }
+  /// «Чувствительные сцены» › topics, once asked (`/v1/dtdd/topics`).
+  private var contentTopics: [ContentTopic]?
+  private let contentTopicsClient = BundleConfiguration().tmdbProxyBaseURL.flatMap(URL.init(string:))
+    .map { ContentTopicsClient(configuration: MetadataConfiguration(proxyBaseURL: $0)) }
 
   init(model: ProfileModel,
        kinopoiskKeyProvider: IntegrationKeyProvider,
@@ -643,8 +647,14 @@ final class TVSettingsCatalog {
                        kind: .action(pushes: true) { [unowned self] in self.host.push(self.whereToWatchPage()) },
                        previewSymbol: "play.tv",
                        trailingValue: WhereToWatchPreferences.countryName(WhereToWatchPreferences.country))
+    let watched = SensitiveTopicsPreferences.watched.count
+    let topics = TSKRow(title: "MediaItem_SensitiveContent".localized,
+                        description: "Settings_SensitiveTopics_Explain".localized,
+                        kind: .action(pushes: true) { [unowned self] in self.host.push(self.sensitiveTopicsPage()) },
+                        previewSymbol: "exclamationmark.bubble",
+                        trailingValue: watched > 0 ? "\(watched)" : nil)
     return [
-      TSKSection(rows: [watch]),
+      TSKSection(rows: [watch, topics]),
       TSKSection(title: "Available".localized, rows: Integration.available.map(row)),
       TSKSection(title: "Integrations_Section_Additional".localized, rows: Integration.additional.map(row)),
     ]
@@ -696,6 +706,71 @@ final class TVSettingsCatalog {
       }
       sections.append(TSKSection(title: "Settings_WhereToWatch_Services".localized, rows: rows))
       return sections
+    }
+  }
+
+  /// «Темы, которые меня волнуют»: on or off, then every Does the Dog Die? topic, the ticked
+  /// ones first, the rest by DTDD's group (Sasha, 2026-11-29).
+  private func sensitiveTopicsPage() -> TSKPage {
+    TSKPage(title: "Settings_SensitiveTopics_Title".localized, previewSymbol: "exclamationmark.bubble") { [unowned self] in
+      var sections = [
+        TSKSection(rows: [
+          TSKRow(title: "Enabled".localized, description: "Settings_SensitiveTopics_Footer".localized,
+                 kind: .toggle(key: "sensitiveContentEnabled")),
+        ]),
+      ]
+      guard let topics = self.contentTopics else {
+        self.loadContentTopics()
+        sections.append(TSKSection(rows: [TSKRow(title: "Settings_WhereToWatch_Loading".localized, kind: .info(value: ""))]))
+        return sections
+      }
+      if topics.isEmpty {
+        sections.append(TSKSection(rows: [TSKRow(title: "Settings_SensitiveTopics_Unavailable".localized, kind: .info(value: ""))]))
+        return sections
+      }
+      let language = Bundle.main.preferredLocalizations.first
+      let watched = SensitiveTopicsPreferences.watched
+      @MainActor func row(_ topic: ContentTopic) -> TSKRow {
+        let key = "dtddTopic\(topic.id)"
+        self.host.store.bindBool(key,
+                                 get: { SensitiveTopicsPreferences.watched.contains(topic.id) },
+                                 set: { on in
+                                   var next = SensitiveTopicsPreferences.watched
+                                   if on { next.insert(topic.id) } else { next.remove(topic.id) }
+                                   SensitiveTopicsPreferences.watched = next
+                                 })
+        return TSKRow(title: topic.displayName(language: language),
+                      description: "Settings_SensitiveTopics_Explain".localized,
+                      kind: .toggle(key: key))
+      }
+      let byName: (ContentTopic, ContentTopic) -> Bool = {
+        $0.displayName(language: language).localizedStandardCompare($1.displayName(language: language)) == .orderedAscending
+      }
+      let picked = topics.filter { watched.contains($0.id) }.sorted(by: byName)
+      if !picked.isEmpty {
+        sections.append(TSKSection(title: "Settings_SensitiveTopics_Picked".localized, rows: picked.map(row) + [
+          TSKRow(title: "Settings_SensitiveTopics_Clear".localized, kind: .action(pushes: false) { [unowned self] in
+            SensitiveTopicsPreferences.watched = []
+            self.host.store.refreshAll()
+            self.host.reloadPages()
+          }),
+        ]))
+      }
+      let groups = Dictionary(grouping: topics.filter { !watched.contains($0.id) }, by: { $0.group ?? "" })
+      for name in groups.keys.sorted(by: { $0.localizedStandardCompare($1) == .orderedAscending }) {
+        sections.append(TSKSection(title: name.isEmpty ? "—" : name, rows: (groups[name] ?? []).sorted(by: byName).map(row)))
+      }
+      return sections
+    }
+  }
+
+  private func loadContentTopics() {
+    guard let client = contentTopicsClient else { contentTopics = []; return }
+    Task { [weak self] in
+      let list = await client.topics() ?? []
+      guard let self else { return }
+      self.contentTopics = list
+      self.host.reloadPages()
     }
   }
 
@@ -2025,6 +2100,9 @@ final class TVSettingsCatalog {
                        let host = AppContext.apiHosts.hosts.first(where: { $0.id == id }) else { return }
                  AppContext.apiHosts.select(host)
                })
+    store.bindBool("sensitiveContentEnabled",
+                   get: { SensitiveTopicsPreferences.isEnabled },
+                   set: { defaults.set($0, forKey: DetailsEnrichmentItem.sensitiveContent.enabledKey) })
     store.bindBool("whereToWatchEnabled",
                    get: { WhereToWatchPreferences.isEnabled },
                    set: { defaults.set($0, forKey: DetailsEnrichmentItem.whereToWatch.enabledKey) })

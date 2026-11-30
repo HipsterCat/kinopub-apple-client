@@ -118,3 +118,86 @@ struct TitleInfoStripAgeBadges: View {
     }
   }
 }
+
+// MARK: - Content pictograms
+
+/// What a title has a lot of, as the Nordic boards draw it next to the age (Finland's
+/// KAVI: violence, sex, fear, drugs, language — Sasha's example, 2026-11-30). Our own SF
+/// Symbols, not the boards' artwork. Read from Common Sense's 0…5 (3 and up) and IMDb's
+/// Parents Guide 0…3 (Moderate and up); either one is enough. Common Sense folds fear into
+/// «Violence & Scariness», so fear comes from IMDb alone.
+enum AdvisoryPictogram: String, CaseIterable, Identifiable {
+  case violence, sex, fear, drugs, language
+
+  var id: String { rawValue }
+
+  var symbol: String {
+    switch self {
+    case .violence: "figure.boxing"
+    case .sex: "heart.fill"
+    case .fear: "eye.trianglebadge.exclamationmark.fill"
+    case .drugs: "pills.fill"
+    case .language: "exclamationmark.bubble.fill"
+    }
+  }
+
+  var labelKey: String {
+    switch self {
+    case .violence: "MediaItem_GuideViolence"
+    case .sex: "MediaItem_GuideSex"
+    case .fear: "MediaItem_GuideFrightening"
+    case .drugs: "MediaItem_GuideSubstances"
+    case .language: "MediaItem_GuideLanguage"
+    }
+  }
+
+  static let commonSenseThreshold = 3.0
+  static let parentsGuideThreshold = 2
+
+  static func from(_ metadata: TitleMetadata) -> [AdvisoryPictogram] {
+    var found = Set<AdvisoryPictogram>()
+    for category in metadata.parentsGuide?.categories ?? [] {
+      guard let severity = category.severity, severity >= parentsGuideThreshold else { continue }
+      switch category.kind {
+      case .violence: found.insert(.violence)
+      case .sex: found.insert(.sex)
+      case .frightening: found.insert(.fear)
+      case .substances: found.insert(.drugs)
+      case .language: found.insert(.language)
+      }
+    }
+    for topic in metadata.commonSense?.topics ?? [] where !topic.isPositive && topic.rating >= commonSenseThreshold {
+      let label = topic.label.lowercased()
+      if label.contains("violence") { found.insert(.violence) }
+      if label.contains("sex") { found.insert(.sex) }
+      if label.contains("drink") || label.contains("drug") { found.insert(.drugs) }
+      if label.contains("language") { found.insert(.language) }
+    }
+    return allCases.filter(found.contains)
+  }
+}
+
+/// The pictograms as round plates, the height of the age badge beside them.
+struct AdvisoryPictogramsView: View {
+  let pictograms: [AdvisoryPictogram]
+#if os(tvOS)
+  @ScaledMetric(relativeTo: .body) private var size: CGFloat = 34
+#else
+  @ScaledMetric(relativeTo: .body) private var size: CGFloat = 20
+#endif
+
+  var body: some View {
+    HStack(spacing: size * 0.25) {
+      ForEach(pictograms) { pictogram in
+        Image(systemName: pictogram.symbol)
+          .font(.system(size: size * 0.52, weight: .semibold))
+          .foregroundStyle(.white)
+          .frame(width: size, height: size)
+          .background(Circle().fill(Color.black.opacity(0.55)))
+          .overlay(Circle().strokeBorder(Color.white.opacity(0.25), lineWidth: 0.5))
+      }
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(Text(verbatim: pictograms.map { $0.labelKey.localized }.joined(separator: ", ")))
+  }
+}

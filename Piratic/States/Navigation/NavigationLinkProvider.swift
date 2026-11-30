@@ -23,6 +23,8 @@ protocol NavigationLinkProvider {
   func ratingsAndReviews(_ payload: RatingsAndReviews) -> any Hashable
   /// A detail page's cast rail — the full cast & crew company.
   func castAndCrew(_ payload: CastAndCrew) -> any Hashable
+  /// A detail page's «Награды и фестивали» — every award, grouped by prize.
+  func awards(_ payload: TitleAwards) -> any Hashable
 }
 
 /// One provider for every tab stack — destinations are always `Route`.
@@ -39,6 +41,9 @@ struct AppRoutesLinkProvider: NavigationLinkProvider {
   }
   func castAndCrew(_ payload: CastAndCrew) -> any Hashable {
     Route.castAndCrew(payload)
+  }
+  func awards(_ payload: TitleAwards) -> any Hashable {
+    Route.awards(payload)
   }
 }
 
