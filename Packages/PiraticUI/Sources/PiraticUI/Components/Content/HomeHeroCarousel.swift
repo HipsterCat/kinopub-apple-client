@@ -713,6 +713,51 @@ public struct HomeHeroCarousel: View {
 
 }
 
+// MARK: - Skeleton
+
+/// The hero's place while its titles are on their way (first launch, just signed in):
+/// the picture's area in a system fill, under the bar as the picture runs, and the words
+/// block where it will stand, redacted to the system's placeholders. The page keeps the
+/// hero's height and its bar from the first frame, and nothing jumps when the carousel
+/// takes over (Sasha, 2026-11-30).
+struct HomeHeroSkeleton: View {
+  let size: CGSize
+  let topBleed: CGFloat
+  let sideInset: CGFloat
+  let isCompact: Bool
+  let playLabel: String
+  @Environment(\.pageMargins) private var pageMargins
+
+  var body: some View {
+    let alignment: HorizontalAlignment = isCompact ? .center : .leading
+    VStack(alignment: alignment, spacing: HomeHeroCarousel.Metrics.wordSpacing) {
+      // Stand-ins for the logo and the meta line: only their shapes are drawn.
+      Text(verbatim: "Placeholder title")
+        .font(.largeTitle.bold())
+        .padding(.bottom, HomeHeroCarousel.Metrics.markGap)
+      Text(verbatim: "Placeholder · genre · 2026")
+        .font(.subheadline)
+      Button(playLabel, systemImage: "play.fill") {}
+        .buttonStyle(.glass)
+        .controlSize(.large)
+        .padding(.top, HomeHeroCarousel.Metrics.buttonsGap)
+    }
+    .redacted(reason: .placeholder)
+    .disabled(true)
+    .frame(maxWidth: .infinity, alignment: isCompact ? .center : .leading)
+    .padding(.leading, pageMargins?.leading ?? sideInset)
+    .padding(.trailing, pageMargins?.trailing ?? sideInset)
+    .padding(.bottom, HomeHeroCarousel.Metrics.bottomInset)
+    .frame(width: size.width, height: size.height, alignment: .bottom)
+    .background(alignment: .bottom) {
+      Rectangle()
+        .fill(.fill.quaternary)
+        .frame(width: size.width, height: size.height + topBleed)
+    }
+    .accessibilityHidden(true)
+  }
+}
+
 // MARK: - Backdrop
 
 /// Which page the scroll is on, and whether it is at rest there. Written only when one
