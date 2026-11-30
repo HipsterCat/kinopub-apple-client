@@ -41,6 +41,110 @@ struct BrowseTabSpec: Identifiable, Hashable {
   func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
+/// A place the Mac and iPad sidebars can show, ticked on or off in the sidebar's own Edit
+/// mode — the TV app's «Library › Edit» (Sasha, 2026-11-30). Home is not one: it is
+/// always there, above the sections.
+enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
+  // «Каталог»: what kino.pub has.
+  case series, movies, catalog, collections, tv, genres
+  case anime, cartoons, documentaries, tvShows, concerts, standup, shorts, uhd4K
+  // «Библиотека»: what is the viewer's.
+  case subscriptions, unfinished, history, downloads
+
+  enum Group: Hashable { case browse, library }
+
+  var id: String { rawValue }
+
+  var group: Group {
+    switch self {
+    case .subscriptions, .unfinished, .history, .downloads: .library
+    default: .browse
+    }
+  }
+
+  var tab: NavigationTabs {
+    switch self {
+    case .series: .series
+    case .movies: .movies
+    case .catalog: .catalog
+    case .collections: .collections
+    case .tv: .tv
+    case .genres: .genres
+    case .subscriptions: .watchlist
+    case .unfinished: .continueWatching
+    case .history: .recentlyWatched
+    case .downloads: .downloads
+    default: .shelf(shelf!)
+    }
+  }
+
+  var shelf: SidebarShelf? { SidebarShelf(rawValue: rawValue) }
+
+  /// The browse tab whose visibility this is, so the sidebar and Settings › Sections
+  /// switch the same thing.
+  var browseTabID: String? {
+    switch self {
+    case .series, .movies, .catalog, .collections: rawValue
+    default: nil
+    }
+  }
+
+  var title: String {
+    switch self {
+    case .series: "Series".localized
+    case .movies: "Movies".localized
+    // Under the «Каталог» header the row is the whole catalogue, not the header again.
+    case .catalog: "SidebarCatalogAll".localized
+    case .collections: "Bundles".localized
+    case .tv: "TV".localized
+    case .genres: "SidebarGenres".localized
+    case .subscriptions: "Library_Subscriptions".localized
+    case .unfinished: "Library_Unfinished".localized
+    case .history: "History".localized
+    case .downloads: "Downloaded".localized
+    default: shelf?.title ?? rawValue
+    }
+  }
+
+  /// Outline glyphs, as the TV app's sidebar draws them.
+  var systemImage: String {
+    switch self {
+    case .series: "tv"
+    case .movies: "film"
+    case .catalog: "square.grid.2x2"
+    case .collections: "rectangle.3.group"
+    case .tv: "antenna.radiowaves.left.and.right"
+    case .genres: "square.stack.3d.down.right"
+    case .subscriptions: "bell"
+    case .unfinished: "play.circle"
+    case .history: "clock.arrow.circlepath"
+    case .downloads: "arrow.down.circle"
+    default: shelf?.systemImage ?? "film"
+    }
+  }
+
+  /// On until the viewer unticks it; the rest wait in Edit.
+  var defaultVisible: Bool {
+    switch self {
+    case .series, .movies, .catalog, .genres, .subscriptions, .unfinished, .history, .downloads: true
+    default: false
+    }
+  }
+
+  /// The places this build has, in sidebar order.
+  static var available: [SidebarPlace] {
+    allCases.filter { $0 != .downloads || FeatureFlags.downloadsEnabled }
+  }
+
+  static func places(in group: Group) -> [SidebarPlace] {
+    available.filter { $0.group == group }
+  }
+
+  static func place(for tab: NavigationTabs) -> SidebarPlace? {
+    available.first { $0.tab == tab.stackTab }
+  }
+}
+
 /// Metadata for a configurable section on Watch Now (`HomeCatalog`).
 struct HomeSectionMeta: Identifiable, Hashable {
   let id: String
@@ -64,6 +168,7 @@ final class SectionVisibilityStore: ObservableObject {
   private let hiddenSeriesSectionsKey = "hiddenSeriesSectionIDs"
   private let orderedSeriesSectionsKey = "orderedSeriesSectionIDs"
   private let excludeConcertsKey = "homeExcludeConcerts"
+  private let sidebarPlacesKey = "sidebarPlaceVisibility"
 
   @Published private(set) var hiddenIDs: Set<String>
   @Published private(set) var orderedTabIDs: [String]
@@ -73,6 +178,9 @@ final class SectionVisibilityStore: ObservableObject {
   @Published private(set) var orderedMovieSectionIDs: [String]
   @Published private(set) var hiddenSeriesSectionIDs: Set<String>
   @Published private(set) var orderedSeriesSectionIDs: [String]
+  /// The sidebar places the viewer ticked on or off, by id; the rest keep their default.
+  /// Browse tabs are not here: they are `hiddenIDs`, shared with Settings.
+  @Published private(set) var sidebarPlaceVisibility: [String: Bool]
   @Published var excludeConcertsOnHome: Bool {
     didSet {
       UserDefaults.standard.set(excludeConcertsOnHome, forKey: excludeConcertsKey)
@@ -394,6 +502,8 @@ final class SectionVisibilityStore: ObservableObject {
       orderedSeriesSectionIDs = defaultSeriesOrder
     }
 
+    sidebarPlaceVisibility = UserDefaults.standard.dictionary(forKey: sidebarPlacesKey) as? [String: Bool] ?? [:]
+
     if UserDefaults.standard.object(forKey: excludeConcertsKey) != nil {
       excludeConcertsOnHome = UserDefaults.standard.bool(forKey: excludeConcertsKey)
     } else {
@@ -493,6 +603,29 @@ final class SectionVisibilityStore: ObservableObject {
     let item = orderedTabIDs.remove(at: currentIndex)
     orderedTabIDs.insert(item, at: targetIndex)
     UserDefaults.standard.set(orderedTabIDs, forKey: orderedTabsKey)
+  }
+
+  // MARK: - Sidebar places (Mac, iPad)
+
+  func isSidebarPlaceVisible(_ place: SidebarPlace) -> Bool {
+    if let id = place.browseTabID { return isTabVisible(id) }
+    return sidebarPlaceVisibility[place.rawValue] ?? place.defaultVisible
+  }
+
+  func setSidebarPlaceVisible(_ visible: Bool, _ place: SidebarPlace) {
+    if let id = place.browseTabID {
+      setTabVisible(visible, id: id)
+      return
+    }
+    sidebarPlaceVisibility[place.rawValue] = visible
+    UserDefaults.standard.set(sidebarPlaceVisibility, forKey: sidebarPlacesKey)
+  }
+
+  /// Whether a sidebar destination is shown: places by their tick, everything else
+  /// (Home, Search, folders) always.
+  func isSidebarTabVisible(_ tab: NavigationTabs) -> Bool {
+    guard let place = SidebarPlace.place(for: tab) else { return true }
+    return isSidebarPlaceVisible(place)
   }
 
   // MARK: - Home Sections Visibility & Ordering
@@ -706,7 +839,9 @@ final class SectionVisibilityStore: ObservableObject {
     hiddenSeriesSectionIDs = Set(Self.allSeriesSections.filter { !$0.defaultVisible }.map(\.id))
     orderedSeriesSectionIDs = Self.allSeriesSections.map(\.id)
     excludeConcertsOnHome = true
+    sidebarPlaceVisibility = [:]
 
+    UserDefaults.standard.removeObject(forKey: sidebarPlacesKey)
     UserDefaults.standard.removeObject(forKey: hiddenTabsKey)
     UserDefaults.standard.removeObject(forKey: orderedTabsKey)
     UserDefaults.standard.removeObject(forKey: hiddenHomeSectionsKey)

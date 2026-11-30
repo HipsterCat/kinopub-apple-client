@@ -31,3 +31,17 @@ extension View {
     }
   }
 }
+
+extension View {
+  /// The sidebar's «New Folder» (Mail's button in a section header): the same alert the
+  /// card menus show, without a title to add.
+  func newBookmarkFolderPrompt(isPresented: Binding<Bool>,
+                               name: Binding<String>,
+                               create: @escaping (String) -> Void) -> some View {
+    alert("New Folder", isPresented: isPresented) {
+      TextField("Folder name", text: name)
+      Button("Create") { create(name.wrappedValue) }
+      Button("Cancel", role: .cancel) {}
+    }
+  }
+}

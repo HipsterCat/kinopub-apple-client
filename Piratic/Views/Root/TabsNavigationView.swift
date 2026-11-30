@@ -85,9 +85,19 @@ struct TabsNavigationView: View {
   /// defaults write would otherwise rebuild this whole view (the Mac toolbar hitch).
   @State private var unfinishedExpanded = UserDefaults.standard.bool(forKey: Self.unfinishedExpandedKey)
   private static let unfinishedExpandedKey = "sidebarUnfinishedExpanded"
+  /// The section whose Edit is on: its places all listed, each with a checkbox, as the
+  /// TV app's «Library › Edit» (Sasha, 2026-11-30).
+  @State private var sidebarEditing: SidebarPlace.Group?
+#endif
+#if !os(tvOS)
+  @State private var newFolderPrompt = false
+  @State private var newFolderName = ""
 #endif
 #if os(iOS)
   @State private var sizeClassSwap = SizeClassSwap()
+  /// The iPad sidebar's own Edit: which places are ticked and in what order, kept by the
+  /// system's type. Written only while the viewer edits.
+  @AppStorage("padSidebarCustomization") private var padCustomization: TabViewCustomization
 #endif
 
   var body: some View {
@@ -182,6 +192,10 @@ struct TabsNavigationView: View {
     guard horizontalSizeClass == .regular else { return }
 #endif
     guard navigationState.selectedTab == .home, let tab = Self.tab(forStorageKey: storedTab) else { return }
+#if os(macOS)
+    // A place unticked in the sidebar's Edit is not come back to.
+    guard sectionStore.isSidebarTabVisible(tab) else { return }
+#endif
     navigationState.selectBrowseTab(tab)
   }
 
@@ -204,14 +218,16 @@ struct TabsNavigationView: View {
     case .continueWatching: "continue"
     case .continueWatchingKind(let kind): "continue:\(kind.rawValue)"
     case .genres: "genres"
+    case .shelf(let shelf): "shelf:\(shelf.rawValue)"
     }
   }
 
   static func tab(forStorageKey key: String) -> NavigationTabs? {
     if key.hasPrefix("bookmark:"), let id = Int(key.dropFirst("bookmark:".count)) { return .bookmark(id) }
-    let all: [NavigationTabs] = [.home, .catalog, .movies, .series, .collections, .library, .watchlist,
-                                 .recentlyWatched, .continueWatching, .genres]
+    let all: [NavigationTabs] = [.home, .catalog, .movies, .series, .collections, .tv, .library, .watchlist,
+                                 .recentlyWatched, .continueWatching, .genres, .downloads]
       + MediaKindFilter.kinds.map { .continueWatchingKind($0) }
+      + SidebarShelf.allCases.map { .shelf($0) }
     return all.first { storageKey(for: $0) == key }
   }
 #endif
@@ -303,9 +319,8 @@ struct TabsNavigationView: View {
     case .movies: moviesContent
     case .series: seriesContent
     case .collections: collectionsContent
-#if os(tvOS)
     case .tv: tvContent
-#endif
+    case .shelf(let shelf): shelfContent(shelf)
     case .library: libraryContent
 #if os(iOS)
     case .watchlist: WatchlistView()
@@ -390,54 +405,63 @@ struct TabsNavigationView: View {
           Label("Search", systemImage: "magnifyingglass").tag(NavigationTabs.search)
             .sidebarReselect(.search, using: sidebarReselect)
         }
-        ForEach(activeBrowseTabs.filter { $0.tab != .library }) { spec in
-          // Outline glyphs, as the TV app's sidebar draws them; the tab bar's are filled.
-          Label(spec.title, systemImage: Self.outlineSymbol(spec.systemImage)).tag(spec.tab)
-            .sidebarReselect(spec.tab, using: sidebarReselect)
-        }
-        // Genres sit under the Catalog, not in the Library: they browse the catalogue,
-        // not anything of the viewer's (Sasha, 2026-11-29).
-        Label("SidebarGenres".localized, systemImage: "square.stack.3d.down.right")
-          .tag(NavigationTabs.genres)
-          .sidebarReselect(.genres, using: sidebarReselect)
+        // Home on its own, above the sections, as Music's and TV's Home are; what kino.pub
+        // has is a section of its own under it (Sasha, 2026-11-30).
+        Label("Home", systemImage: "house").tag(NavigationTabs.home)
+          .sidebarReselect(.home, using: sidebarReselect)
 
-        Section("Library") {
-          Label("Library_Subscriptions".localized, systemImage: "bell")
-            .badge(unwatchedEpisodesCount)
-            .tag(NavigationTabs.watchlist)
-            .sidebarReselect(.watchlist, using: sidebarReselect)
-          // kino.pub's unfinished lists as they are, not the Home row's ranking (2026-11-29).
-          // Series / Films under it, as Mail lists its accounts under All Inboxes.
-          SidebarKindGroup(title: "Library_Unfinished".localized,
-                           systemImage: "play.circle",
-                           tag: .continueWatching,
-                           kindTag: { .continueWatchingKind($0) },
-                           isExpanded: unfinishedExpandedBinding,
-                           reselect: sidebarReselect)
-          Label("History", systemImage: "clock.arrow.circlepath")
-            .tag(NavigationTabs.recentlyWatched)
-            .sidebarReselect(.recentlyWatched, using: sidebarReselect)
-          // The TV app's «Downloaded» is a Library place too (it was missing here and on
-          // iPad, while the TV's «Моё» had one — Sasha, 2026-11-16).
-          if FeatureFlags.downloadsEnabled {
-            Label("Downloaded", systemImage: "arrow.down.circle")
-              .tag(NavigationTabs.downloads)
-              .sidebarReselect(.downloads, using: sidebarReselect)
+        Section {
+          ForEach(sidebarRows(.browse)) { place in
+            macSidebarRow(place)
           }
+        } header: {
+          macSidebarHeader("Catalog".localized, group: .browse)
         }
 
-        if !sidebarFolders.isEmpty {
-          Section("BookmarkCollections".localized) {
-            ForEach(sidebarFolders, id: \.id) { folder in
-              Label(folder.title, systemImage: "bookmark")
-                .tag(NavigationTabs.bookmark(folder.id))
-                .sidebarReselect(.bookmark(folder.id), using: sidebarReselect)
+        Section {
+          ForEach(sidebarRows(.library)) { place in
+            if place == .unfinished, sidebarEditing != .library {
+              // kino.pub's unfinished lists as they are, not the Home row's ranking
+              // (2026-11-29). Series / Films under it, as Mail lists its accounts under
+              // All Inboxes.
+              SidebarKindGroup(title: place.title,
+                               systemImage: place.systemImage,
+                               tag: .continueWatching,
+                               kindTag: { .continueWatchingKind($0) },
+                               isExpanded: unfinishedExpandedBinding,
+                               reselect: sidebarReselect)
+            } else {
+              macSidebarRow(place)
             }
+          }
+        } header: {
+          macSidebarHeader("Library".localized, group: .library)
+        }
+
+        // Always there, so Mail's «new folder» button in its header is too.
+        Section {
+          ForEach(sidebarFolders, id: \.id) { folder in
+            Label(folder.title, systemImage: "bookmark")
+              .tag(NavigationTabs.bookmark(folder.id))
+              .sidebarReselect(.bookmark(folder.id), using: sidebarReselect)
+          }
+        } header: {
+          HStack {
+            Text("BookmarkCollections".localized)
+            Spacer()
+            Button("New Folder", systemImage: "folder.badge.plus") {
+              newFolderName = ""
+              newFolderPrompt = true
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .help(Text("New Folder".localized))
           }
         }
       }
       .listStyle(.sidebar)
       .environment(\.symbolVariants, .none)
+      .newBookmarkFolderPrompt(isPresented: $newFolderPrompt, name: $newFolderName, create: createFolder)
         // Under the list, not over it: an inset let the last folder scroll beneath it.
         MacSidebarAccount(userService: appContext.userService)
       }
@@ -580,6 +604,74 @@ struct TabsNavigationView: View {
   }
 
 #if os(macOS)
+  /// A section's places: the ticked ones, or every one while its Edit is on.
+  private func sidebarRows(_ group: SidebarPlace.Group) -> [SidebarPlace] {
+    let places = SidebarPlace.places(in: group)
+    if sidebarEditing == group { return places }
+    return places.filter { sectionStore.isSidebarPlaceVisible($0) }
+  }
+
+  @ViewBuilder
+  private func macSidebarRow(_ place: SidebarPlace) -> some View {
+    if sidebarEditing == place.group {
+      Toggle(isOn: sidebarPlaceBinding(place)) {
+        Label(place.title, systemImage: place.systemImage)
+      }
+      .toggleStyle(.checkbox)
+    } else {
+      Label(place.title, systemImage: place.systemImage)
+        .badge(place == .subscriptions ? unwatchedEpisodesCount : 0)
+        .tag(place.tab)
+        .sidebarReselect(place.tab, using: sidebarReselect)
+    }
+  }
+
+  /// The section's name, and the TV app's Edit / Done at its trailing end.
+  private func macSidebarHeader(_ title: String, group: SidebarPlace.Group) -> some View {
+    HStack {
+      Text(title)
+      Spacer()
+      Button(sidebarEditing == group ? "Done".localized : "Edit".localized) {
+        withAnimation { sidebarEditing = sidebarEditing == group ? nil : group }
+      }
+      .buttonStyle(.borderless)
+    }
+  }
+
+  private func sidebarPlaceBinding(_ place: SidebarPlace) -> Binding<Bool> {
+    Binding(
+      get: { sectionStore.isSidebarPlaceVisible(place) },
+      set: { visible in
+        sectionStore.setSidebarPlaceVisible(visible, place)
+        // The page of a place just hidden gives way to Home.
+        if !visible, SidebarPlace.place(for: navigationState.selectedTab) == place {
+          navigationState.selectBrowseTab(.home)
+        }
+      }
+    )
+  }
+#endif
+
+#if !os(tvOS)
+  /// Mail's «New Folder»: a kino.pub bookmark folder, then selected in the sidebar.
+  private func createFolder(named name: String) {
+    let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !title.isEmpty else { return }
+    Task {
+      do {
+        let id = try await appContext.actionsService.createBookmarkFolder(title: title)
+        BookmarkFoldersStore.shared.invalidate()
+        sidebarFolders = await fetchFolders(force: true)
+        sidebarSyncedAt = Date()
+        navigationState.selectBrowseTab(.bookmark(id))
+      } catch {
+        errorHandler.setError(error)
+      }
+    }
+  }
+#endif
+
+#if os(macOS)
   /// The TV app's sidebar column, fixed.
   static let macSidebarWidth: CGFloat = 220
 #endif
@@ -588,8 +680,10 @@ struct TabsNavigationView: View {
   /// A sidebar place's name and glyph as the sidebar shows them, for the Back / Forward
   /// menus.
   private func macPlaceLabel(_ tab: NavigationTabs) -> (title: String, systemImage: String) {
-    if let spec = sectionStore.visibleBrowseTabs.first(where: { $0.tab == tab }) {
-      return (spec.localizedTitle, Self.outlineSymbol(spec.systemImage))
+    if tab == .home { return ("Home".localized, "house") }
+    if tab == .catalog { return ("Catalog".localized, "square.grid.2x2") }
+    if let place = SidebarPlace.available.first(where: { $0.tab == tab }) {
+      return (place.title, place.systemImage)
     }
     switch tab {
     case .search:
@@ -756,64 +850,104 @@ struct TabsNavigationView: View {
       Tab("Search", systemImage: "magnifyingglass", value: NavigationTabs.search, role: .search) {
         searchContent
       }
+      .customizationID("place.search")
+      .customizationBehavior(.disabled, for: .sidebar, .tabBar)
 
-      ForEach(activeBrowseTabs.filter { $0.tab != .library && $0.tab != .watchlist }) { spec in
-        Tab(spec.title, systemImage: spec.systemImage, value: spec.tab) {
-          content(for: spec.tab)
+      Tab("Home", systemImage: "house", value: NavigationTabs.home) {
+        content(for: .home)
+      }
+      .customizationID("place.home")
+      .customizationBehavior(.disabled, for: .sidebar, .tabBar)
+
+      // What kino.pub has, under Home as on the Mac (Sasha, 2026-11-30). Top-level tabs,
+      // not a `TabSection`: Series, Movies and the Catalog stay in the top tab bar when
+      // the sidebar is closed. The sidebar's own Edit ticks every place on or off and
+      // reorders it (`TabViewCustomization`); the optional ones wait there unticked.
+      ForEach(SidebarPlace.places(in: .browse)) { place in
+        Tab(place.title, systemImage: place.systemImage, value: place.tab) {
+          padPlaceContent(place)
         }
+        .customizationID("place.\(place.rawValue)")
+        .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
+        .defaultVisibility(padTabBarPlaces.contains(place) ? .automatic : .hidden, for: .tabBar)
       }
-      // Under the Catalog (the last browse tab), not in the Library (Sasha, 2026-11-29).
-      Tab("SidebarGenres".localized, systemImage: "square.stack.3d.down.right", value: NavigationTabs.genres) {
-        MacGenresView()
-      }
-      // A sidebar place, as it was inside the Library section: not a new top tab.
-      .defaultVisibility(.hidden, for: .tabBar)
 
       TabSection("Library") {
-        Tab("Library_Subscriptions".localized, systemImage: "bell", value: NavigationTabs.watchlist) {
-          WatchlistView()
-        }
-        .badge(unwatchedEpisodesCount)
-        Tab("Library_Unfinished".localized, systemImage: "play.circle", value: NavigationTabs.continueWatching) {
-          RouteStack(tab: .continueWatching) {
-            UnfinishedListView.make(context: appContext, authState: authState, errorHandler: errorHandler)
-          }
-        }
-        Tab("History", systemImage: "clock.arrow.circlepath", value: NavigationTabs.recentlyWatched) {
-          RouteStack(tab: .recentlyWatched) { HistoryView() }
-        }
-        // Missing from the iPad sidebar while the TV's «Моё» had it (Sasha, 2026-11-16).
-        if FeatureFlags.downloadsEnabled {
-          Tab("Downloaded", systemImage: "arrow.down.circle", value: NavigationTabs.downloads) {
-            DownloadsView()
+        ForEach(SidebarPlace.places(in: .library)) { place in
+          if place == .subscriptions {
+            Tab(place.title, systemImage: place.systemImage, value: place.tab) {
+              padPlaceContent(place)
+            }
+            .badge(unwatchedEpisodesCount)
+            .customizationID("place.\(place.rawValue)")
+          } else {
+            Tab(place.title, systemImage: place.systemImage, value: place.tab) {
+              padPlaceContent(place)
+            }
+            .customizationID("place.\(place.rawValue)")
           }
         }
         Tab("TabLibrary", systemImage: "rectangle.stack", value: NavigationTabs.library) {
           libraryContent
         }
+        .customizationID("place.library")
       }
+      .customizationID("section.library")
+      .defaultVisibility(.hidden, for: .tabBar)
 
-      if !sidebarFolders.isEmpty {
-        TabSection("BookmarkCollections".localized) {
-          ForEach(sidebarFolders, id: \.id) { folder in
-            Tab(folder.title, systemImage: "bookmark", value: NavigationTabs.bookmark(folder.id)) {
-              RouteStack(tab: .bookmark(folder.id)) {
-                BookmarkView(model: BookmarkModel(bookmark: folder,
-                                                  itemsService: appContext.contentService,
-                                                  errorHandler: errorHandler))
-              }
+      // Always there, so the header's «New Folder» is too — Music's «+» on Playlists.
+      TabSection("BookmarkCollections".localized) {
+        ForEach(sidebarFolders, id: \.id) { folder in
+          Tab(folder.title, systemImage: "bookmark", value: NavigationTabs.bookmark(folder.id)) {
+            RouteStack(tab: .bookmark(folder.id)) {
+              BookmarkView(model: BookmarkModel(bookmark: folder,
+                                                itemsService: appContext.contentService,
+                                                errorHandler: errorHandler))
             }
           }
+          .customizationID("folder.\(folder.id)")
         }
-        .defaultVisibility(.hidden, for: .tabBar)
+      }
+      .customizationID("section.folders")
+      .defaultVisibility(.hidden, for: .tabBar)
+      .sectionActions {
+        Button("New Folder", systemImage: "folder.badge.plus") {
+          newFolderName = ""
+          newFolderPrompt = true
+        }
       }
       // No Settings tab: Settings is the sheet the Home banner's and Library's gear open,
       // as on iPhone (Sasha, 2026-11-16: «никакого таба»).
     }
     .tabViewStyle(.sidebarAdaptable)
+    .tabViewCustomization($padCustomization)
+    .newBookmarkFolderPrompt(isPresented: $newFolderPrompt, name: $newFolderName, create: createFolder)
     // Always visible for now (2026-08-09) — the system's scroll-driven minimize was
     // reading as random fade in/out. Revisit once detail-page choreography settles.
     .tabBarMinimizeBehavior(.never)
+  }
+
+  /// The places the iPad's top tab bar shows until the viewer customizes it: the old bar.
+  private var padTabBarPlaces: Set<SidebarPlace> { [.series, .movies, .catalog] }
+
+  @ViewBuilder
+  private func padPlaceContent(_ place: SidebarPlace) -> some View {
+    switch place {
+    case .genres:
+      MacGenresView()
+    case .subscriptions:
+      WatchlistView()
+    case .unfinished:
+      RouteStack(tab: .continueWatching) {
+        UnfinishedListView.make(context: appContext, authState: authState, errorHandler: errorHandler)
+      }
+    case .history:
+      RouteStack(tab: .recentlyWatched) { HistoryView() }
+    case .downloads:
+      DownloadsView()
+    default:
+      content(for: place.tab)
+    }
   }
 
   /// iPhone bottom bar — content tabs + pinned trailing Search (`Tab(role: .search)`).
@@ -952,14 +1086,24 @@ struct TabsNavigationView: View {
     posterShelves(tab: .series, contentType: .serial)
   }
 
-#if os(tvOS)
   private var tvContent: some View {
     // Long-lived like Home's catalog: tab switches must not reset the 1 h `/v1/tv` cache.
     TVChannelsView(model: sectionModels.model("tv") {
       TVChannelsModel(contentService: appContext.contentService)
     })
   }
-#endif
+
+  /// A catalogue kind as its own page (Anime, Cartoons, 4K…): the same grid a genre opens.
+  private func shelfContent(_ shelf: SidebarShelf) -> some View {
+    RouteStack(tab: .shelf(shelf)) {
+      FilteredShelfView.make(filter: shelf.filter,
+                             title: shelf.title,
+                             context: appContext,
+                             authState: authState,
+                             errorHandler: errorHandler)
+    }
+    .id(shelf)
+  }
 
   /// Watch Now / Movies / Series on tvOS — and Watch Now on every platform — share
   /// `MainView` + `HomeCatalog`. Typed catalogs filter Hot / Fresh / Popular to one
@@ -1042,11 +1186,14 @@ struct TabsNavigationView: View {
     sidebarSyncedAt = Date()
   }
 
-  private func fetchFolders() async -> [Bookmark] {
-    let fetched = await BookmarkFoldersStore.shared.refreshIfStale(using: appContext.contentService)
-    return fetched
-      .filter { $0.count != "0" }
-      .recentlyUpdatedFirst()
+  /// Every folder, empty ones too: a folder is a place the viewer made, as Mail's and
+  /// Music's are — and one just made with «New Folder» has nothing in it yet.
+  private func fetchFolders(force: Bool = false) async -> [Bookmark] {
+    let store = BookmarkFoldersStore.shared
+    let fetched = force
+      ? await store.reload(using: appContext.contentService)
+      : await store.refreshIfStale(using: appContext.contentService)
+    return fetched.recentlyUpdatedFirst()
   }
 
   /// The badge reads `WatchingListCache.followedEpisodeTotal`; this only makes sure the

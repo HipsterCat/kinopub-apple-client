@@ -46,6 +46,7 @@ final class NavigationState {
   var downloadsRoutes: [Route] = []
   var continueWatchingRoutes: [Route] = []
   var genresRoutes: [Route] = []
+  var shelfRoutes: [Route] = []
   /// Applied once when Search becomes active — genre / country / year from the
   /// item page land here so Search opens already filtered, titled, and labeled.
   var pendingSearch: PendingSearch?
@@ -259,6 +260,7 @@ final class NavigationState {
     case .downloads: \.downloadsRoutes
     case .continueWatching, .continueWatchingKind: \.continueWatchingRoutes
     case .genres: \.genresRoutes
+    case .shelf: \.shelfRoutes
     case .settings: nil
     }
   }
