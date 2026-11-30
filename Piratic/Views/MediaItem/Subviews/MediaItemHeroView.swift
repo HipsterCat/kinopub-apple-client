@@ -475,8 +475,12 @@ final class TrailerFullScreenController: AVPlayerViewController {
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
     guard isBeingDismissed || presentingViewController == nil else { return }
-    onDismiss?()
-    onDismiss = nil
+    guard let onDismiss else { return }
+    self.onDismiss = nil
+    // AVKit pauses the player on ✕ after this returns, which left the hero frozen on the
+    // last frame (sim, 2026-11-30). Let go of the player and hand it back a turn later.
+    player = nil
+    Task { @MainActor in onDismiss() }
   }
 }
 
