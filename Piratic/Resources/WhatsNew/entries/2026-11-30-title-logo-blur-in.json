@@ -1,0 +1,12 @@
+{
+  "version": "1.0",
+  "date": "2026-11-30",
+  "ru": [
+    "Логотип тайтла появляется из размытия.",
+    "Эксперимент для iPhone, iPad и Mac (Настройки › Диагностика): картинка тайтла продолжается размытым тёмным фоном под всей страницей."
+  ],
+  "en": [
+    "A title's logo now comes in out of a blur.",
+    "Experiment on iPhone, iPad and Mac (Settings › Diagnostics): the title's picture continues as a blurred dark background under the whole page."
+  ]
+}

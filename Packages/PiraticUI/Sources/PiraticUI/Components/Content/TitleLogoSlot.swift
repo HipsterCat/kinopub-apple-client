@@ -91,16 +91,17 @@ public struct TitleLogoSlot<Title: View>: View {
       case .text:
         title()
           .frame(maxWidth: textMaxWidth ?? maxWidth, alignment: Alignment(horizontal: alignment, vertical: .center))
-          .transition(.opacity)
+          .transition(Self.arrival)
       case .empty:
         Color.clear
           .frame(maxWidth: maxWidth, minHeight: maxHeight, maxHeight: maxHeight, alignment: Alignment(horizontal: alignment, vertical: .top))
       }
     }
-    // A logo or lettered title that arrives after the first frame fades in; one painted
-    // from the cache is there on the first frame and has nothing to animate.
-    .animation(.easeInOut(duration: 0.4), value: mark)
-    .animation(.easeInOut(duration: 0.4), value: session.image != nil)
+    // A logo or lettered title that arrives after the first frame comes out of a blur
+    // (Sasha, 2026-11-30, after another app's title page); one painted from the cache is
+    // there on the first frame and has nothing to animate.
+    .animation(Self.arrivalAnimation, value: mark)
+    .animation(Self.arrivalAnimation, value: session.image != nil)
     .onAppear {
       session.setResolution(resolution)
       onMarkChange?(mark)
@@ -135,12 +136,16 @@ public struct TitleLogoSlot<Title: View>: View {
         .scaledToFit()
         .frame(maxWidth: fitted.width, maxHeight: fitted.height, alignment: Alignment(horizontal: alignment, vertical: .top))
         .fixedSize(horizontal: false, vertical: true)
-        .transition(.opacity)
+        .transition(Self.arrival)
         .shadow(color: .black.opacity(0.5), radius: 18, x: 0, y: 0)
     } else {
       Color.clear
     }
   }
+
+  /// The system's blur-and-fade (`BlurReplaceTransition`), not a hand-rolled blur ramp.
+  static var arrival: AnyTransition { AnyTransition(.blurReplace) }
+  static var arrivalAnimation: Animation { .smooth(duration: 0.6) }
 
   /// Width over height below which a logo is rejected. A near-square compact mark passes;
   /// a vertical lockup does not.

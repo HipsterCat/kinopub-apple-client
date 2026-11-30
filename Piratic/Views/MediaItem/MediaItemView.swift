@@ -244,6 +244,11 @@ struct MediaItemView: View {
   var body: some View {
     @Bindable var errorHandler = errorHandler
     details
+#if !os(tvOS)
+      // Over the blurred picture the page is dark, as everything drawn over a title's
+      // picture is (`titleBlurredBackdropEnabled`).
+      .modifier(ForcedDarkScheme(isOn: usesBlurredBackdrop))
+#endif
       .background(pageBackground)
       // Siri and Apple Intelligence see which title is on screen; Siri Suggestions learn
       // which pages the viewer returns to.
@@ -308,7 +313,8 @@ struct MediaItemView: View {
       // Bare over the picture — no title, no edge effect, no bar — and the system's own
       // bar with the title once the hero has gone under it, as on Mac.
       .modifier(PhoneTitlePageBar(phase: itemModel.heroPhase,
-                                  title: itemModel.mediaItem.displayTitle))
+                                  title: itemModel.mediaItem.displayTitle,
+                                  forcesDark: usesBlurredBackdrop))
 #endif
 #if os(macOS)
       // No title over the hero — it spells the name out itself; once the hero has gone
@@ -883,7 +889,8 @@ struct MediaItemView: View {
 #endif
 //        .padding(.bottom, MediaItemLayout.bottomPadding)
       }
-      .background(Color.Piratic.background)
+      // Clear over the blurred picture, which then stays put behind the scrolling page.
+      .background(usesBlurredBackdrop ? Color.clear : Color.Piratic.background)
       .coordinateSpace(name: MediaItemLayout.scrollSpace)
 #if os(tvOS)
       .onPreferenceChange(PageScrollOffsetKey.self) { pageScrollMinY = $0 }
@@ -1330,7 +1337,9 @@ struct MediaItemView: View {
 #if os(tvOS)
        Color.clear
 #else
-    if FeatureFlags.detailAmbientBackdropEnabled,
+    if usesBlurredBackdrop {
+      blurredBackdrop
+    } else if FeatureFlags.detailAmbientBackdropEnabled,
        itemModel.mediaItem.posters.hasSpecifiedWide {
       ambientBackground
     } else {
@@ -1338,6 +1347,34 @@ struct MediaItemView: View {
     }
 #endif
   }
+
+  /// The experiment behind `titleBlurredBackdropEnabled`: the page on a blurred, darkened
+  /// copy of the hero's picture (the poster when there is none), fixed behind the scroll.
+  private var usesBlurredBackdrop: Bool {
+#if os(tvOS)
+    false
+#else
+    FeatureFlags.titleBlurredBackdropEnabled
+#endif
+  }
+
+#if !os(tvOS)
+  private var blurredBackdrop: some View {
+    let item = itemModel.mediaItem
+    var urls = MediaItemHeroView.backdropCandidates(for: item, preferredBackdropURL: itemModel.heroBackdropURL)
+    if !item.posters.medium.isEmpty,
+       let poster = URL(string: CoverArtwork.resolve(url: item.posters.medium, kinopoiskID: item.kinopoisk)),
+       !urls.contains(poster) {
+      urls.append(poster)
+    }
+    return MediaItemBlurredBackdrop(urls: urls)
+#if os(macOS)
+      .ignoresSafeArea(edges: .top)
+#else
+      .ignoresSafeArea()
+#endif
+  }
+#endif
 
   /// What the page sits on with `detailAmbientBackdropEnabled` off: the app background
   /// and nothing else — no still, no blur buffer, nothing decoded for it.
@@ -1595,6 +1632,59 @@ struct MediaItemPosterWash: View {
   private static let scale: CGFloat = 14
 }
 
+#if !os(tvOS)
+/// The title page's blurred backdrop (`titleBlurredBackdropEnabled`): the first of `urls`
+/// that loads, decoded into a 160×90 buffer, blurred opaque there and scaled up to fill
+/// the page — the blur costs a tiny pass once, not a live material over the scroll
+/// (`MediaItemPosterWash`'s recipe, sized to whatever it fills instead of a fixed scale).
+/// Darkened under the page's dark text colours; more so with Increase Contrast.
+struct MediaItemBlurredBackdrop: View {
+  let urls: [URL]
+  @Environment(\.colorSchemeContrast) private var contrast
+
+  var body: some View {
+    GeometryReader { proxy in
+      let size = proxy.size
+      let scale = max(size.width / Self.buffer.width, size.height / Self.buffer.height)
+      ZStack {
+        Color.black
+        FallbackRemoteImage(urls: urls, contentMode: .fill, size: Self.buffer,
+                            paintsFromMemory: true)
+          .frame(width: Self.buffer.width, height: Self.buffer.height)
+          .clipped()
+          .blur(radius: Self.blur, opaque: true)
+          .saturation(1.3)
+          .scaleEffect(max(scale, 1))
+          .frame(width: size.width, height: size.height)
+        Color.black.opacity(contrast == .increased ? Self.dimIncreasedContrast : Self.dim)
+      }
+      .frame(width: size.width, height: size.height)
+    }
+    .clipped()
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
+  }
+
+  private static let buffer = CGSize(width: 160, height: 90)
+  private static let blur: CGFloat = 6
+  private static let dim: Double = 0.45
+  private static let dimIncreasedContrast: Double = 0.7
+}
+
+/// `.dark` for what it wraps when on; nothing at all when off.
+struct ForcedDarkScheme: ViewModifier {
+  let isOn: Bool
+
+  func body(content: Content) -> some View {
+    if isOn {
+      content.environment(\.colorScheme, .dark)
+    } else {
+      content
+    }
+  }
+}
+#endif
+
 #if os(macOS)
 extension MediaItemView {
   /// The original name under the toolbar title when it is not the same words.
@@ -1649,6 +1739,8 @@ private struct MacTitlePageToolbar: ViewModifier {
 private struct PhoneTitlePageBar: ViewModifier {
   let phase: MediaItemHeroPhase
   let title: String
+  /// The page is dark over its blurred picture (`titleBlurredBackdropEnabled`): so is the bar.
+  var forcesDark = false
   @Environment(\.colorScheme) private var colorScheme
 
   func body(content: Content) -> some View {
@@ -1672,7 +1764,7 @@ private struct PhoneTitlePageBar: ViewModifier {
       // Always visible, only its style changes: switching the visibility too reset the
       // bar's backing and the scroll view's edge in the frame the title crossed.
       .toolbarBackground(.visible, for: .navigationBar)
-      .toolbarColorScheme(!past && phase.showsPicture ? .dark : colorScheme, for: .navigationBar)
+      .toolbarColorScheme(forcesDark || (!past && phase.showsPicture) ? .dark : colorScheme, for: .navigationBar)
       .scrollEdgeEffectHidden(!past, for: .top)
   }
 }

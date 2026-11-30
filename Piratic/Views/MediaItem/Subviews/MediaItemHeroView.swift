@@ -1214,6 +1214,7 @@ struct MediaItemHeroView: View {
               scrollingScrim
             }
           }
+          .modifier(HeroPictureDissolve(isOn: FeatureFlags.titleBlurredBackdropEnabled))
         }
         .clipped()
         .animation(Self.heroStateChange, value: showsPicture)
@@ -1373,6 +1374,7 @@ struct MediaItemHeroView: View {
     }
     .frame(width: size.width, height: size.height, alignment: .top)
     .clipped()
+    .modifier(HeroPictureDissolve(isOn: FeatureFlags.titleBlurredBackdropEnabled))
     .allowsHitTesting(false)
     .animation(.easeInOut(duration: 0.6), value: trailer.isReady)
   }
@@ -3639,6 +3641,34 @@ private struct MediaItemHeroPreview: View {
 /// The hero band: as tall as `aspect` makes it at its width, taller when the content needs
 /// more — and the content is offered the band's full height, so its spacer still pushes
 /// the synopsis and buttons to the bottom.
+#if !os(tvOS)
+/// With `titleBlurredBackdropEnabled` the hero's picture has no bottom edge: over its
+/// lower part it fades out into the page's blurred copy of it (`MediaItemBlurredBackdrop`).
+/// A mask, not a blur: nothing is blurred live over the still or the trailer. Off, the
+/// picture is not masked at all.
+struct HeroPictureDissolve: ViewModifier {
+  let isOn: Bool
+
+  func body(content: Content) -> some View {
+    if isOn {
+      content.mask {
+        LinearGradient(stops: [
+          .init(color: .black, location: 0),
+          .init(color: .black, location: Self.fadeStart),
+          .init(color: .black.opacity(0.35), location: Self.fadeStart + (1 - Self.fadeStart) * 0.6),
+          .init(color: .clear, location: 1)
+        ], startPoint: .top, endPoint: .bottom)
+      }
+    } else {
+      content
+    }
+  }
+
+  /// Where the fade begins, as a share of the hero's height.
+  static let fadeStart: CGFloat = 0.6
+}
+#endif
+
 private struct HeroBandLayout: Layout {
   var aspect: CGFloat
 
