@@ -580,9 +580,10 @@ public struct MediaCardButtonStyle: ButtonStyle {
 /// Applies a long-press context menu when there is something to offer; a no-op otherwise
 /// so catalog posters without actions stay clean.
 ///
-/// Entries are built **inside** `contextMenu` so providers that touch coordinators
-/// don't run for every visible card on every Home body pass (that path previously
-/// stormed `get-item-folders` and froze macOS).
+/// Entries are built **inside** `DeferredMenuContent`, so providers run when the menu opens,
+/// not for every visible card on every body pass: `contextMenu`'s own builder closure runs
+/// eagerly (that path once stormed `get-item-folders` and froze macOS, and in 2026-11 still
+/// built every card's entries on each scrolled update).
 ///
 /// On iOS / macOS, `previewSpec` paints the Apple-style enlarged artwork preview
 /// (underlay + loading). tvOS UIKit collections own the same look via
@@ -632,17 +633,19 @@ public struct MediaCardContextMenuModifier: ViewModifier {
 #if os(iOS) || os(macOS)
       if previewCard != nil || previewSpecProvider != nil {
         content.contextMenu {
-          menuBody
+          DeferredMenuContent { menuBody }
         } preview: {
-          if let spec = resolvedPreviewSpec {
-            MediaCardContextPreview(spec: spec)
+          DeferredMenuContent {
+            if let spec = resolvedPreviewSpec {
+              MediaCardContextPreview(spec: spec)
+            }
           }
         }
       } else {
-        content.contextMenu { menuBody }
+        content.contextMenu { DeferredMenuContent { menuBody } }
       }
 #else
-      content.contextMenu { menuBody }
+      content.contextMenu { DeferredMenuContent { menuBody } }
 #endif
     } else {
       content

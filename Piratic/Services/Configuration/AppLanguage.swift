@@ -9,7 +9,9 @@
 //
 
 import Foundation
+import PiraticMedia
 import PiraticUI
+import Synchronization
 
 /// The viewer's interface language (`en` / `ru`), stored under `selectedLanguage`.
 @MainActor
@@ -38,13 +40,20 @@ final class AppLanguage {
   }
 
   nonisolated static func resolvedStoredCode() -> String {
-    let raw = UserDefaults.standard.string(forKey: storageKey)
+    // Asked for every `.localized` string: the stored code is cached (`StoredLanguageCode`)
+    // and so is what it resolves to, so a body pass parses no `Locale` per string.
+    let stored = StoredLanguageCode.shared.code
+    if let hit = resolvedCache.withLock({ $0 }), hit.stored == stored { return hit.code }
+    let raw = stored
       ?? Locale.current.language.languageCode?.identifier
       ?? "en"
-    let code = Locale(identifier: raw).language.languageCode?.identifier ?? raw
-    if supportedCodes.contains(code) { return code }
-    return code.hasPrefix("ru") ? "ru" : "en"
+    let parsed = Locale(identifier: raw).language.languageCode?.identifier ?? raw
+    let code = supportedCodes.contains(parsed) ? parsed : (parsed.hasPrefix("ru") ? "ru" : "en")
+    resolvedCache.withLock { $0 = (stored, code) }
+    return code
   }
+
+  private nonisolated static let resolvedCache = Mutex<(stored: String?, code: String)?>(nil)
 
   /// `Locale.current` whenever it already speaks `code`, a constructed locale only after an
   /// in-app switch (until the next launch re-pins the process).
