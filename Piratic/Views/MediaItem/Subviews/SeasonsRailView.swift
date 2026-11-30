@@ -908,6 +908,8 @@ struct SeasonsRailView: View {
     let posterURL: URL?
     /// TMDB's season poster, for when the worker has none (it answers 404).
     let fallbackPosterURL: URL?
+    /// The season's episodes, for the Info popup's «Сезон» tab.
+    var episodeLines: [SeasonEpisodeLine] = []
 
     var id: Int { seasonID }
     /// «2 сезон»: what the plate of a season not in view says first.
@@ -1009,8 +1011,7 @@ struct SeasonsRailView: View {
   private var infoTabs: [InfoTab] {
     var tabs: [InfoTab] = []
     if seriesInfo != nil { tabs.append(.series) }
-    // A season TMDB has no words for would be its name alone on an empty sheet.
-    if infoSeason?.overview != nil { tabs.append(.season) }
+    if infoSeason != nil { tabs.append(.season) }
     if episodeInfoContent != nil { tabs.append(.episode) }
     return tabs
   }
@@ -1064,6 +1065,8 @@ struct SeasonsRailView: View {
 
   /// A season's Info: «Сериал | Сезон», on «Сезон».
   private func presentSeasonInfo(_ info: SeasonCardInfo) {
+    var info = info
+    info.episodeLines = seasonEpisodeLines(seasonID: info.seasonID)
     episodeInfoContent = nil
     infoSeason = info
     infoTab = .season
@@ -1073,8 +1076,31 @@ struct SeasonsRailView: View {
 
   /// The season tab of an episode's popup.
   private func infoSeason(for season: Season, number: Int) -> SeasonCardInfo {
-    seasonCardInfo(seasonID: season.id, number: number,
-                   entries: entries.filter { $0.season?.id == season.id }, posterWidth: 0)
+    var info = seasonCardInfo(seasonID: season.id, number: number,
+                              entries: entries.filter { $0.season?.id == season.id }, posterWidth: 0)
+    info.episodeLines = seasonEpisodeLines(seasonID: season.id)
+    return info
+  }
+
+  /// The season's episodes for its tab: number, name, date, ✓ — so the tab says something
+  /// when TMDB has no words for the season (Sasha, 2026-11-30: the tab must always be there).
+  private func seasonEpisodeLines(seasonID: Int) -> [SeasonEpisodeLine] {
+    entries.compactMap { entry -> SeasonEpisodeLine? in
+      switch entry {
+      case .playable(let season, let episode, let schedule) where season.id == seasonID:
+        return SeasonEpisodeLine(id: entry.id, number: episode.number,
+                                 name: Self.displayTitle(episode: episode, schedule: schedule).nilIfEmpty,
+                                 date: schedule?.airDate.map { Self.absoluteAirDate($0) },
+                                 isWatched: episode.isWatched, isAvailable: true)
+      case .unavailable(let season, let schedule) where season.id == seasonID:
+        return SeasonEpisodeLine(id: entry.id, number: schedule.episodeNumber,
+                                 name: EpisodeTitle.meaningful(schedule.name),
+                                 date: schedule.airDate.map { Self.absoluteAirDate($0) },
+                                 isWatched: false, isAvailable: false)
+      default:
+        return nil
+      }
+    }
   }
 
   /// The hero's synopsis was pressed: this episode's Info, on «Серия».
@@ -3191,9 +3217,52 @@ private struct SeasonInfoPopupContent: View {
       if let overview = info.overview {
         InfoPopupDescription(text: overview, source: "TMDB")
       }
+      if !info.episodeLines.isEmpty {
+        InfoPopupSection(Text("Episodes")) {
+          VStack(alignment: .leading, spacing: 8) {
+            ForEach(info.episodeLines) { line in
+              row(line)
+            }
+          }
+        }
+      }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
   }
+
+  /// «3  Название             16 нояб. ✓»; dimmed when kino.pub does not have it.
+  private func row(_ line: SeasonEpisodeLine) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 12) {
+      Text(verbatim: "\(line.number)")
+        .monospacedDigit()
+        .foregroundStyle(Color.Piratic.subtitle)
+        .frame(minWidth: 24, alignment: .trailing)
+      Text(verbatim: line.name ?? EpisodeText(season: nil, number: line.number).formatted(.long))
+        .foregroundStyle(Color.Piratic.text)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      if let date = line.date {
+        Text(verbatim: date)
+          .foregroundStyle(Color.Piratic.subtitle)
+      }
+      if line.isWatched {
+        Image(systemName: "checkmark")
+          .foregroundStyle(Color.Piratic.subtitle)
+      }
+    }
+    .font(InfoPopupMetrics.bodyFont)
+    .lineLimit(1)
+    .opacity(line.isAvailable ? 1 : 0.5)
+  }
+}
+
+/// One episode in the season tab's list.
+struct SeasonEpisodeLine: Equatable, Identifiable {
+  let id: Int
+  let number: Int
+  let name: String?
+  let date: String?
+  let isWatched: Bool
+  let isAvailable: Bool
 }
 
 /// A short row of the episode's frames — not one still across the sheet: TMDB's frames
