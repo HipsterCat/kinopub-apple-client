@@ -1224,8 +1224,10 @@ struct MediaItemHeroView: View {
           // other for half a second (2026-11-30).
           .animation(Self.heroStateChange, value: showsPicture)
           .animation(Self.heroStateChange, value: showsWash)
+          .modifier(HeroOverscrollStretch())
         }
-        .clipped()
+        // Open at the top: the picture stretched by a pull-down shows above the hero.
+        .clipShape(HeroOverscrollClip())
       }
     }
 #if os(iOS)
@@ -1258,10 +1260,12 @@ struct MediaItemHeroView: View {
         phoneBackdrop
           .animation(Self.heroStateChange, value: showsPicture)
           .animation(Self.heroStateChange, value: showsWash)
+          .modifier(HeroOverscrollStretch())
       }
       // A clear edge where the hero ends, at the same place on every title: fading
       // into the page went muddy grey in the light appearance (Sasha, 2026-11-16).
-      .clipped()
+      // Open at the top, so the picture stretched by a pull-down shows above the hero.
+      .clipShape(HeroOverscrollClip())
   }
 
   private var phoneContent: some View {
@@ -1983,6 +1987,7 @@ struct MediaItemHeroView: View {
         maxHeight: logoMaxHeight,
         textMaxWidth: .infinity,
         alignment: columnAlignment,
+        revealsWithBlur: true,
         onMarkChange: { titleLogoMark = $0 },
         // A slot rebuilt on coming back paints the logo from the cache and knows no
         // served language: keep the one it said before, or the subtitle flips.
@@ -3705,6 +3710,31 @@ struct HeroPictureDissolve: ViewModifier {
   /// picture's lower edge (a still's, or a trailer's frame) never reads as a line
   /// behind the words (Sasha, 2026-11-30).
   static let fadeStart: CGFloat = 0.4
+}
+#endif
+
+#if !os(tvOS)
+/// Pulled down past the top, the hero's picture grows from its bottom edge to fill what
+/// the pull opens, as the Apple TV app's does (Sasha, 2026-11-30), instead of leaving
+/// the page's background in a gap above it. A geometry effect read from the scroll
+/// position each frame: nothing re-renders for it.
+struct HeroOverscrollStretch: ViewModifier {
+  func body(content: Content) -> some View {
+    content.visualEffect { effect, proxy in
+      let pull = max(0, proxy.frame(in: .scrollView(axis: .vertical)).minY)
+      let height = max(proxy.size.height, 1)
+      return effect.scaleEffect((height + pull) / height, anchor: .bottom)
+    }
+  }
+}
+
+/// The hero's clip: its own bounds at the sides and bottom, open upward, so the
+/// pull-down stretch (`HeroOverscrollStretch`) is not cut at the hero's top.
+struct HeroOverscrollClip: Shape {
+  func path(in rect: CGRect) -> Path {
+    Path(CGRect(x: rect.minX, y: rect.minY - rect.height * 3,
+                width: rect.width, height: rect.height * 4))
+  }
 }
 #endif
 
