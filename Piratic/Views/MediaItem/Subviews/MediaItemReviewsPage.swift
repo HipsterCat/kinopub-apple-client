@@ -551,7 +551,9 @@ private struct MediaReviewSheet: ViewModifier {
     content.sheet(item: $selection) { review in
       reader(for: review)
 #if os(iOS)
-        .presentationSizing(.page)
+        // As tall as the review on iPad: a one-line review left a page-high empty sheet
+        // (2026-11-30). The iPhone sheet is the system's either way.
+        .presentationSizing(.form.fitted(horizontal: false, vertical: true))
 #else
         .frame(idealWidth: InfoPopupMetrics.maxWidth)
 #endif
