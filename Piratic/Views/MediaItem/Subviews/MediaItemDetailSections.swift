@@ -2007,9 +2007,11 @@ struct AwardGroup: Identifiable, Hashable {
   let entries: [Award]
 
   var wins: Int { entries.filter(\.won).count }
+  var major: Bool { entries.contains(where: \.major) }
 
   /// Grouped by the award's name, in the order the busiest groups come first (most wins,
-  /// then most nominations), as the reference designs order them (Sasha, 2026-11-29).
+  /// then most nominations), as the reference designs order them (Sasha, 2026-11-29); the
+  /// prizes people know before IMDb's long tail.
   static func groups(_ awards: [Award]) -> [AwardGroup] {
     var order: [String] = []
     var byName: [String: [Award]] = [:]
@@ -2024,7 +2026,7 @@ struct AwardGroup: Identifiable, Hashable {
       }
       return AwardGroup(name: name, logo: entries.lazy.compactMap(\.logo).first, entries: entries)
     }
-    .sorted { ($0.wins, $0.entries.count) > ($1.wins, $1.entries.count) }
+    .sorted { ($0.major ? 1 : 0, $0.wins, $0.entries.count) > ($1.major ? 1 : 0, $1.wins, $1.entries.count) }
   }
 
   /// "2024 · Победа: Лучший фильм" — the year, the outcome, the category.
@@ -2095,6 +2097,13 @@ enum AwardRowItem: Identifiable, Hashable {
     }
   }
 
+  private var major: Bool {
+    switch self {
+    case .single(let award): award.major
+    case .group(let group): group.major
+    }
+  }
+
   private var year: Int {
     switch self {
     case .single(let award): award.year ?? 0
@@ -2102,7 +2111,8 @@ enum AwardRowItem: Identifiable, Hashable {
     }
   }
 
-  /// Wins first, then the newest; a busier prize before a single award of the same year
+  /// The prizes people know first (IMDb adds hundreds of critics' circles), then wins, then
+  /// the newest; a busier prize before a single award of the same year
   /// (Sasha, 2026-11-30: «по времени… и в начале победы показывать»).
   static func items(_ awards: [Award]) -> [AwardRowItem] {
     let groups = AwardGroup.groups(awards)
@@ -2115,6 +2125,7 @@ enum AwardRowItem: Identifiable, Hashable {
       }
     }
     return items.enumerated().sorted { a, b in
+      if a.element.major != b.element.major { return a.element.major }
       if a.element.won != b.element.won { return a.element.won }
       if a.element.year != b.element.year { return a.element.year > b.element.year }
       return a.offset < b.offset

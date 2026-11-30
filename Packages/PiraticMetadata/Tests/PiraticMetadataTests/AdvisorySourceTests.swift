@@ -37,6 +37,17 @@ final class AdvisorySourceTests: XCTestCase {
                    "https://w.dev/v1/dtdd/by/imdb/tt1")
   }
 
+  /// IMDb's and Kinopoisk's awards in one call when the IMDb id is known (2026-11-30).
+  func testAwardsPathPrefersIMDbAndCarriesKinopoisk() throws {
+    XCTAssertEqual(AdvisorySource.awardsPath(imdb: "tt1235099", kinopoisk: 447301),
+                   "v1/awards/by/imdb/tt1235099?kinopoisk=447301")
+    XCTAssertEqual(AdvisorySource.awardsPath(imdb: "tt1235099", kinopoisk: nil), "v1/awards/by/imdb/tt1235099")
+    XCTAssertEqual(AdvisorySource.awardsPath(imdb: nil, kinopoisk: 7), "v1/awards/by/kinopoisk/7")
+    XCTAssertNil(AdvisorySource.awardsPath(imdb: nil, kinopoisk: nil))
+    let dto = try JSONDecoder().decode(AwardsDTO.self, from: Data(#"{"items":[{"name":"Prism Awards","logo":null,"won":false,"category":"Drama","year":2010,"persons":[],"major":false,"source":"imdb"},{"name":"Эмми","logo":null,"won":false,"category":null,"year":2009,"persons":[]}]}"#.utf8))
+    XCTAssertEqual(AdvisorySource.awards(dto).map(\.major), [false, true])
+  }
+
   func testBoxOfficeBudgetAloneIsNoCardAndCurrenciesDoNotMix() {
     var meta = TitleMetadata()
     meta.budget = 10

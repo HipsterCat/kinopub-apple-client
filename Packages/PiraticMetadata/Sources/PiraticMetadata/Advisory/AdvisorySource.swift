@@ -2,7 +2,8 @@ import Foundation
 
 /// What the title page's «Награды и фестивали» row and «Подробности» cards read, through
 /// our worker (Sasha, 2026-11-29):
-///   - `GET /v1/awards/by/kinopoisk/{id}` — Kinopoisk's awards, with the worker's keys;
+///   - `GET /v1/awards/by/imdb/{tt}?kinopoisk={id}` — IMDb's and Kinopoisk's awards glued
+///     without doubles (Wikidata when IMDb is down); `/by/kinopoisk/{id}` without an IMDb id;
 ///   - `GET /v1/parents/by/imdb/{tt}` — IMDb's Parents Guide and age certificates;
 ///   - `GET /v1/dtdd/by/imdb/{tt}` — Does the Dog Die?'s topics (503 until the worker has
 ///     its key: then simply nothing);
@@ -35,7 +36,7 @@ public final class AdvisorySource: MetadataSource, Sendable {
     guard let base = configuration.proxyBaseURL else { throw MetadataError.notConfigured }
     let imdb = identity.imdb.flatMap { $0.hasPrefix("tt") ? $0 : nil }
     let kinopoisk = identity.kinopoisk.flatMap { $0 > 0 ? $0 : nil }
-    async let awards = load(base, kinopoisk.map { "v1/awards/by/kinopoisk/\($0)" }, endpoint: "awards")
+    async let awards = load(base, Self.awardsPath(imdb: imdb, kinopoisk: kinopoisk), endpoint: "awards")
     async let guide = load(base, imdb.map { "v1/parents/by/imdb/\($0)" }, endpoint: "parents")
     async let dtdd = load(base, imdb.map { "v1/dtdd/by/imdb/\($0)" }, endpoint: "dtdd")
     async let csm = load(base, imdb.map { "v1/commonsense/by/imdb/\($0)" }, endpoint: "commonsense")
@@ -65,6 +66,13 @@ public final class AdvisorySource: MetadataSource, Sendable {
       meta.boxOffice = Self.boxOffice(dto)
     }
     return meta
+  }
+
+  /// Kinopoisk's and IMDb's awards glued by the worker (IMDb first when there is an id:
+  /// Kinopoisk lists only ~15 big prizes; Sasha, 2026-11-30).
+  static func awardsPath(imdb: String?, kinopoisk: Int?) -> String? {
+    if let imdb { return "v1/awards/by/imdb/\(imdb)" + (kinopoisk.map { "?kinopoisk=\($0)" } ?? "") }
+    return kinopoisk.map { "v1/awards/by/kinopoisk/\($0)" }
   }
 
   static func boxOfficePath(imdb: String?, kinopoisk: Int?) -> String? {
@@ -116,7 +124,7 @@ public final class AdvisorySource: MetadataSource, Sendable {
   static func awards(_ dto: AwardsDTO) -> [Award] {
     dto.items.map {
       Award(name: $0.name, nominationName: $0.category, year: $0.year, won: $0.won,
-            logo: $0.logo.flatMap(URL.init(string:)), persons: $0.persons ?? [])
+            logo: $0.logo.flatMap(URL.init(string:)), persons: $0.persons ?? [], major: $0.major ?? true)
     }
   }
 
@@ -202,6 +210,7 @@ struct AwardsDTO: Decodable, Sendable {
     let category: String?
     let year: Int?
     let persons: [String]?
+    let major: Bool?
   }
   let items: [Item]
 }

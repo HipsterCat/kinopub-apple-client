@@ -165,15 +165,19 @@ public struct Award: Sendable, Hashable {
   public let logo: URL?
   /// Who was nominated, when the nomination names people (best actor, director…).
   public let persons: [String]
+  /// A prize people know (Оскар, Эмми, Канны, guilds…), shown before the long tail of
+  /// critics' circles IMDb adds (worker `major`, 2026-11-30). Kinopoisk lists only those.
+  public let major: Bool
 
   public init(name: String, nominationName: String? = nil, year: Int? = nil, won: Bool = false,
-              logo: URL? = nil, persons: [String] = []) {
+              logo: URL? = nil, persons: [String] = [], major: Bool = true) {
     self.name = name
     self.nominationName = nominationName
     self.year = year
     self.won = won
     self.logo = logo
     self.persons = persons
+    self.major = major
   }
 }
 

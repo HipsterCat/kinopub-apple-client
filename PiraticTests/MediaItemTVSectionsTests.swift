@@ -648,6 +648,17 @@ final class MediaItemTVSectionsTests: XCTestCase {
     XCTAssertEqual(nika.name, "Ника")
   }
 
+  /// IMDb's long tail (critics' circles) after the prizes people know, even its wins.
+  func testAwardsPutMajorPrizesBeforeTheLongTail() {
+    let awards = [
+      Award(name: "Online Film & Television Association", year: 2024, won: true, major: false),
+      Award(name: "Эмми", nominationName: "Титры", year: 2009, won: false),
+    ]
+    let items = AwardRowItem.items(awards)
+    guard case .single(let first) = items.first else { return XCTFail() }
+    XCTAssertEqual(first.name, "Эмми")
+  }
+
   func testCollectionAwardsOnlyWhereKinopoiskHasNone() {
     var input = MediaItemTVSections.Input(mediaItem: MediaItem.mock())
     input.collectionAwards = KinopubAwardCollections.awards(collectionIDs: [10, 999, 91])
