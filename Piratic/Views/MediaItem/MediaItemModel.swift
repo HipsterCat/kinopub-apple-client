@@ -7,6 +7,7 @@
 
 import Combine
 import Foundation
+import SwiftUI
 import KinoPubBackend
 import PiraticMedia
 import OSLog
