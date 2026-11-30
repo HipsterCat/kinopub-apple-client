@@ -612,7 +612,11 @@ enum MediaItemTVSections {
       if let source = AdvisoryText.source(commonSense: meta.commonSense, guide: meta.parentsGuide) {
         rows.append(.init(id: "age.source", text: source, style: .caption))
       }
-      rows += scales.map { .init(id: "age.\($0.id)", text: $0.label, secondary: AdvisoryText.dots($0), style: .value) }
+      // Common Sense's positive topics come last and wear a smile: more of them is better.
+      rows += scales.map {
+        .init(id: "age.\($0.id)", text: $0.isPositive ? "☺︎ " + $0.label : $0.label,
+              secondary: AdvisoryText.dots($0), style: $0.isPositive ? .detail : .value)
+      }
       if scales.isEmpty {
         rows.append(.init(id: "age.legend", text: "MediaItem_LegendAgeRating".localized, style: .detail))
       }

@@ -171,7 +171,10 @@ struct SensitiveTopicsSettingsSections: View {
     let byName: (ContentTopic, ContentTopic) -> Bool = { name($0).localizedStandardCompare(name($1)) == .orderedAscending }
     return Dictionary(grouping: matching.filter { !watched.contains($0.id) }, by: { $0.group ?? "" })
       .map { TopicGroup(id: $0.key, topics: $0.value.sorted(by: byName)) }
-      .sorted { $0.id.localizedStandardCompare($1.id) == .orderedAscending }
+      .sorted {
+        SensitiveTopicsPreferences.groupName($0.id).localizedStandardCompare(SensitiveTopicsPreferences.groupName($1.id))
+          == .orderedAscending
+      }
   }
 
   var body: some View {
@@ -202,7 +205,7 @@ struct SensitiveTopicsSettingsSections: View {
         Section {
           ForEach(group.topics) { row($0) }
         } header: {
-          Text(verbatim: group.id.isEmpty ? "—" : group.id)
+          Text(verbatim: SensitiveTopicsPreferences.groupName(group.id))
         }
         .disabled(!enabled)
       }

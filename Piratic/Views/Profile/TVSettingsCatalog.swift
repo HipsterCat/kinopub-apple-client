@@ -757,8 +757,9 @@ final class TVSettingsCatalog {
         ]))
       }
       let groups = Dictionary(grouping: topics.filter { !watched.contains($0.id) }, by: { $0.group ?? "" })
-      for name in groups.keys.sorted(by: { $0.localizedStandardCompare($1) == .orderedAscending }) {
-        sections.append(TSKSection(title: name.isEmpty ? "—" : name, rows: (groups[name] ?? []).sorted(by: byName).map(row)))
+      let groupName = SensitiveTopicsPreferences.groupName
+      for name in groups.keys.sorted(by: { groupName($0).localizedStandardCompare(groupName($1)) == .orderedAscending }) {
+        sections.append(TSKSection(title: groupName(name), rows: (groups[name] ?? []).sorted(by: byName).map(row)))
       }
       return sections
     }

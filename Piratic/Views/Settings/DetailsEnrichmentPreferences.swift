@@ -238,6 +238,22 @@ enum SensitiveTopicsPreferences {
 
   static var isEnabled: Bool { DetailsEnrichmentPreferences.isItemEnabled(.sensitiveContent) }
 
+  /// DTDD's group names («Animals», «Mental»…) in the viewer's language, for the picker.
+  static func groupName(_ group: String) -> String {
+    guard !group.isEmpty else { return "—" }
+    guard Bundle.main.preferredLocalizations.first?.hasPrefix("ru") == true else { return group }
+    let key = group.lowercased()
+    let names: [(String, String)] = [
+      ("animal", "Животные"), ("mental", "Психика"), ("death", "Смерть"), ("discrimination", "Дискриминация"),
+      ("violence", "Насилие"), ("sex", "Секс"), ("medical", "Медицина"), ("health", "Здоровье"),
+      ("child", "Дети"), ("bab", "Дети"), ("bodily", "Тело"), ("gore", "Кровь и увечья"), ("phobia", "Фобии"),
+      ("sensory", "Ощущения"), ("disturbing", "Тяжёлые сцены"), ("relationship", "Отношения"),
+      ("religio", "Религия"), ("substance", "Вещества"), ("drug", "Вещества"), ("spoiler", "Спойлеры"),
+      ("other", "Другое"), ("misc", "Другое"),
+    ]
+    return names.first { key.contains($0.0) }?.1 ?? group
+  }
+
   static var watched: Set<Int> {
     get { Set((UserDefaults.standard.array(forKey: watchedKey) as? [Int]) ?? []) }
     set { UserDefaults.standard.set(newValue.sorted(), forKey: watchedKey) }

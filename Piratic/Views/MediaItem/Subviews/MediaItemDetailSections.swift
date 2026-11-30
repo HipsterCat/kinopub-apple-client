@@ -3668,7 +3668,7 @@ enum AdvisoryText {
         .filter { !$0.label.lowercased().contains("product") }
         .map {
           AdvisoryScale(id: $0.label, label: commonSenseLabel($0.label), level: Int($0.rating.rounded()),
-                        outOf: 5, isPositive: $0.isPositive)
+                        outOf: 5, isPositive: $0.isPositive || isPositiveTopic($0.label))
         }
       return stableSorted(scales.filter { !$0.isPositive }, by: byLevel)
         + stableSorted(scales.filter(\.isPositive), by: byLevel)
@@ -3685,6 +3685,13 @@ enum AdvisoryText {
     scales.enumerated()
       .sorted { order($0.element, $1.element) || (!order($1.element, $0.element) && $0.offset < $1.offset) }
       .map(\.element)
+  }
+
+  /// Common Sense's «more is better» topics by name, for a copy (Plex's) that does not flag
+  /// them: messages, role models, representation, educational value.
+  static func isPositiveTopic(_ label: String) -> Bool {
+    let key = label.lowercased()
+    return key.contains("positive") || key.contains("role model") || key.contains("divers") || key.contains("educat")
   }
 
   /// Common Sense names its topics in English; Russian ones where the app speaks Russian.
