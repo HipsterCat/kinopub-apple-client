@@ -723,6 +723,10 @@ class MediaItemModel: ObservableObject {
           repaintFromLocalProgress()
           identity = MediaIdentity(mediaItem: mediaItem)
         }
+        if !heroPhase.detailsSettled {
+          // After the update that drew the payload, never in it (`detailsSettled`).
+          Task { @MainActor [heroPhase] in heroPhase.detailsSettled = true }
+        }
         // People shelves need credit names from the details payload — kick them
         // off as soon as we have them, in parallel with TMDB enrichment. The
         // collections only need the id, but they run here too so the genre floor

@@ -1581,6 +1581,14 @@ struct MediaItemHeroView: View {
   static let heroStateChange = Animation.easeInOut(duration: 0.5)
 #endif
 
+  /// `animation` once the details have settled (`MediaItemHeroPhase.detailsSettled`);
+  /// `nil` before, which also cancels any animation the same update carries (the
+  /// picture's `withAnimation` landing with the payload), so the card's hero turns into
+  /// the title's in one frame instead of both drawn over each other.
+  private func detailChangeAnimation(_ animation: Animation) -> Animation? {
+    phase.detailsSettled ? animation : nil
+  }
+
   /// Portrait accent whenever the catalogue sent no `wide` still.
   private var showsCornerPoster: Bool {
     needsPosterAccent && heroPosterURL != nil
@@ -2042,7 +2050,7 @@ struct MediaItemHeroView: View {
         .lineLimit(tabletHeroLineLimit ?? 1)
         .truncationMode(.middle)
         .contentTransition(.interpolate)
-        .animation(.smooth, value: caption)
+        .animation(detailChangeAnimation(.smooth), value: caption)
         .font(heroCaptionFont)
         .foregroundStyle(heroSecondaryForeground)
         .shadow(color: .black.opacity(titleShadowOpacity), radius: 8, x: 0, y: 2)
@@ -2221,7 +2229,7 @@ struct MediaItemHeroView: View {
         .fixedSize()
       }
     }
-    .animation(.smooth, value: factBlocks(place: false))
+    .animation(detailChangeAnimation(.smooth), value: factBlocks(place: false))
     .font(heroCaptionFont)
     .foregroundStyle(heroMetaForeground)
     .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
@@ -2725,7 +2733,7 @@ struct MediaItemHeroView: View {
     // Animate only membership changes (Mark Watched appearing/disappearing) — not
     // glyph swaps inside a stable id, which used to look like the gaps grew.
 #if !os(tvOS)
-    .animation(.easeOut(duration: 0.25), value: actionAppearances.map(\.id))
+    .animation(detailChangeAnimation(.easeOut(duration: 0.25)), value: actionAppearances.map(\.id))
 #endif
     .onChange(of: isWatched) { _, _ in
       loadingActions.remove(.markWatched)
