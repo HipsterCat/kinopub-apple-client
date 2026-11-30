@@ -210,7 +210,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
     Task {
       do {
         try await actionsService.toggleWatching(id: card.itemID, video: video, season: card.season)
-        contentStore.invalidate(family: .watch)
+        watchMarkLanded(on: card.itemID)
       } catch {
         errorHandler?.setError(error)
         if removeFromContinueWatching {
@@ -231,7 +231,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
     Task {
       do {
         _ = try await actionsService.toggleWatching(id: card.itemID, video: nil, season: season)
-        contentStore.invalidate(family: .watch)
+        watchMarkLanded(on: card.itemID)
       } catch {
         errorHandler?.setError(error)
         if removeFromContinueWatching {
@@ -248,7 +248,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
     Task {
       do {
         _ = try await actionsService.toggleWatching(id: card.itemID, video: nil, season: season)
-        contentStore.invalidate(family: .watch)
+        watchMarkLanded(on: card.itemID)
       } catch {
         errorHandler?.setError(error)
       }
@@ -268,7 +268,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
         for season in item.seasons ?? [] where season.episodes.contains(where: { !$0.isWatched }) {
           _ = try await actionsService.toggleWatching(id: card.itemID, video: nil, season: season.number)
         }
-        contentStore.invalidate(family: .watch)
+        watchMarkLanded(on: card.itemID)
       } catch {
         errorHandler?.setError(error)
         if removeFromContinueWatching {
@@ -276,6 +276,13 @@ final class MediaCardMenuCoordinator: ObservableObject {
         }
       }
     }
+  }
+
+  /// The server has the mark: forget the title's kept payload (it still says what was
+  /// watched before) and refetch the watch rows — Continue Watching repaints from both.
+  private func watchMarkLanded(on itemID: Int) {
+    HomeCatalog.forgetTitleDetails(itemID)
+    contentStore.invalidate(family: .watch)
   }
 
   private func presentWatchedHud(nowWatched: Bool) {

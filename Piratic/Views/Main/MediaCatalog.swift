@@ -168,6 +168,15 @@ class MediaCatalog: ObservableObject {
     }
   }
 
+  /// Pull-to-refresh: page 1 again over the grid on screen — no spinner, no blank page.
+  func reload() async {
+    guard !isFetching else { return }
+    errorHandler.reset()
+    pagination = nil
+    paginationFailed = false
+    await fetchItems()
+  }
+
   @MainActor
   func refresh() {
     items = []

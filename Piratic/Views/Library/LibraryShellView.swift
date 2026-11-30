@@ -292,6 +292,7 @@ struct LibraryShellView: View {
       DownloadsView(center: appContext.downloadsCenter)
     } else {
       sectionContent
+        .pullToRefresh { await catalog.refresh() }
         .platformNavigationTitle(model.title(for: model.selection))
 #if os(macOS)
         .macToolbarSearch()

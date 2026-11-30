@@ -1620,6 +1620,7 @@ class MediaItemModel: ObservableObject {
     Task {
       do {
         try await actionsService.toggleWatching(id: mediaItemId, video: 1, season: nil)
+        HomeCatalog.forgetTitleDetails(mediaItemId)
         contentStore.invalidate(family: .watch)
       } catch {
         isWatched = previous
@@ -1657,6 +1658,7 @@ class MediaItemModel: ObservableObject {
           setWatched([episode.id: watched])
           libraryState.setWatched(ref, watched > 0)
         }
+        HomeCatalog.forgetTitleDetails(mediaItemId)
         contentStore.invalidate(family: .watch)
       } catch {
         setWatched([episode.id: previous])
@@ -1697,6 +1699,7 @@ class MediaItemModel: ObservableObject {
     Task {
       do {
         _ = try await actionsService.toggleWatching(id: mediaItemId, video: nil, season: season.number)
+        HomeCatalog.forgetTitleDetails(mediaItemId)
         contentStore.invalidate(family: .watch)
         // The optimistic flip above is a guess at what a bulk toggle did; the item's
         // own episode flags are the answer.

@@ -667,6 +667,19 @@ class HomeCatalog: ObservableObject {
         Task { await self?.refreshContinueWatching() }
       }
       .store(in: &bag)
+    NotificationCenter.default.publisher(for: .continueWatchingCardRemoved)
+      .receive(on: RunLoop.main)
+      .sink { [weak self] note in
+        // A card menu anywhere (this row, the «Продолжить» page) took a card off: repaint
+        // from the store, no request. Only when this row shows it — one re-render, not one
+        // per catalog.
+        guard let self,
+              let id = note.userInfo?[ContentStore.removedCardIDKey] as? Int,
+              self.rows.first(where: { $0.id == Self.continueWatchingRowID })?
+                .cards.contains(where: { $0.id == id }) == true else { return }
+        self.assembleRows()
+      }
+      .store(in: &bag)
     NotificationCenter.default.publisher(for: .homeSectionsConfigurationDidChange)
       .receive(on: RunLoop.main)
       .sink { [weak self] _ in
@@ -1245,14 +1258,21 @@ class HomeCatalog: ObservableObject {
 
   /// Marks the resume point's episode (or the film) watched, then removes the card —
   /// Continue Watching has nothing left to offer for a finished title.
+  /// Afterwards the row refetches, as after any mark: a series comes back on its next
+  /// episode, a finished film or bookmark stays off.
   func toggleWatched(_ card: MediaCard) {
-    guard let video = card.video else { return }
+    // A film card without a video number is its one video — the same answer the card
+    // menu gives (`MediaCardMenuCoordinator.toggleWatched`). Guarding on `video` alone
+    // made «Отметить просмотренным» on a bookmarked title do nothing at all.
+    guard let video = card.video ?? (card.isSeries ? nil : 1) else { return }
     store.removeCard(id: card.id, from: .continueWatching)
     localProgressStore.clear(id: card.itemID)
     assembleRows()
     Task {
       do {
         try await actionsService.toggleWatching(id: card.itemID, video: video, season: card.season)
+        Self.forgetTitleDetails(card.itemID)
+        store.invalidate(family: .watch)
       } catch {
         errorHandler.setError(error)
         store.invalidate(family: .watch)
@@ -1589,6 +1609,14 @@ class HomeCatalog: ObservableObject {
   /// (`fetchContinueWatchingCards`). A refresh reuses one until its title moves. Not on
   /// disk: tvOS purges `Caches/`, and a cold launch asking once is the price.
   private static var detailCache: [Int: (version: String, item: MediaItem)] = [:]
+
+  /// A watch mark on this title: its kept payload says what was watched before it. A
+  /// bookmark's version (the folder's counts, no local play) does not move with the mark,
+  /// so the refetch after it painted the old card back — «Отметить просмотренным» on
+  /// «Пираты XXI века» in «Продолжить» left it there (Sasha, 2026-11-30).
+  static func forgetTitleDetails(_ itemID: Int) {
+    detailCache[itemID] = nil
+  }
 
   /// The series behind the cards, because **only the title itself knows where its
   /// seasons end and which episodes the server counts as watched.** Without it the row

@@ -93,6 +93,12 @@ class BookmarkModel: ObservableObject {
     }
   }
 
+  /// Pull-to-refresh: page 1 again over the grid on screen — no spinner, no blank page.
+  func reload() async {
+    paginationFailed = false
+    await fetchPage(reset: true)
+  }
+
   @MainActor
   func refresh() {
     items = []

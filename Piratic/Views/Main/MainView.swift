@@ -557,6 +557,9 @@ struct MainView: View {
     .ignoresSafeArea(.container, edges: .horizontal)
     .providesPageMargins()
 #endif
+    // Every shelf again, past its TTL or not (`HomeCatalog.refresh`). On the rows, not the
+    // page: the Settings sheet is attached above and must keep its swipe-down dismiss.
+    .pullToRefresh { await catalog.refresh() }
   }
 
   /// Each row's header already carries its own page (`HomeCatalog` sets `destination`).

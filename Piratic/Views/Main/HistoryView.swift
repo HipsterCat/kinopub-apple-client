@@ -276,6 +276,7 @@ struct HistoryView: View {
         )
       }
     }
+    .pullToRefresh { await refresh() }
     .platformNavigationTitle("Recently Watched")
     .focusedSceneValue(\.showsListArrangement, true)
 #if os(iOS)

@@ -32,6 +32,7 @@ struct ShortcutItemsView: View {
   var body: some View {
     @Bindable var errorHandler = errorHandler
     content
+      .pullToRefresh { await catalog.reload() }
       .platformNavigationTitle(title)
       .background(Color.Piratic.background)
       .task {
@@ -121,6 +122,7 @@ struct FilteredShelfView: View {
   var body: some View {
     @Bindable var errorHandler = errorHandler
     content
+      .pullToRefresh { await catalog.reload() }
       .platformNavigationTitle(title)
       .background(Color.Piratic.background)
       .task {
@@ -265,6 +267,14 @@ final class FilteredShelfCatalog: ObservableObject {
     paginationFailed = false
     Task { await fetchItems() }
   }
+
+  /// Pull-to-refresh: page 1 again over the grid on screen — no spinner, no blank page.
+  func reload() async {
+    guard !isFetching else { return }
+    pagination = nil
+    paginationFailed = false
+    await fetchItems()
+  }
 }
 
 /// The Library's «Недосмотрено» (Mac / iPad sidebar): kino.pub's unfinished series and
@@ -304,6 +314,7 @@ struct UnfinishedListView: View {
 
   var body: some View {
     content
+      .pullToRefresh { await reloadFromServer() }
       .platformNavigationTitle("Library_Unfinished".localized)
       .background(Color.Piratic.background)
       .toolbar {
@@ -326,7 +337,23 @@ struct UnfinishedListView: View {
         await load()
       }
       .task { await cardMenu.refreshFolders() }
+      .continueWatchingChanges(
+        removed: { id in
+          guard (serials + movies).contains(where: { $0.id == id }) else { return }
+          withAnimation {
+            serials.removeAll { $0.id == id }
+            movies.removeAll { $0.id == id }
+          }
+        },
+        invalidated: { Task { await load() } }
+      )
       .mediaCardNewFolderAlert(cardMenu)
+  }
+
+  /// Pull-to-refresh: the watching lists again, not the copy cached a minute ago.
+  private func reloadFromServer() async {
+    WatchingListCache.shared.invalidate()
+    await load()
   }
 
   @ViewBuilder
@@ -413,6 +440,7 @@ struct ContinueWatchingListView: View {
 
   var body: some View {
     content
+      .pullToRefresh { await reloadFromServer() }
       .platformNavigationTitle("Continue Watching")
       .background(Color.Piratic.background)
       .task {
@@ -420,7 +448,20 @@ struct ContinueWatchingListView: View {
         await load()
       }
       .task { await cardMenu.refreshFolders() }
+      .continueWatchingChanges(
+        removed: { id in
+          guard cards.contains(where: { $0.id == id }) else { return }
+          withAnimation { cards.removeAll { $0.id == id } }
+        },
+        invalidated: { Task { await load() } }
+      )
       .mediaCardNewFolderAlert(cardMenu)
+  }
+
+  /// Pull-to-refresh: the watching lists again, not the copy cached a minute ago.
+  private func reloadFromServer() async {
+    WatchingListCache.shared.invalidate()
+    await load()
   }
 
   @ViewBuilder
@@ -482,5 +523,23 @@ struct ContinueWatchingListView: View {
                            authState: authState,
                            errorHandler: errorHandler,
                            watchesHome: false))
+  }
+}
+
+private extension View {
+  /// The «Продолжить» pages keep their own copy of the list (a longer cut than Home's
+  /// row), so they follow the same two signals Home's row does: a card taken off by a
+  /// menu anywhere (drop it now, no request) and a watch mark that reached the server
+  /// (load again; not while the player is up — progress must not refetch shelves).
+  func continueWatchingChanges(removed: @escaping (Int) -> Void,
+                               invalidated: @escaping () -> Void) -> some View {
+    onReceive(NotificationCenter.default.publisher(for: .continueWatchingCardRemoved)) { note in
+      guard let id = note.userInfo?[ContentStore.removedCardIDKey] as? Int else { return }
+      removed(id)
+    }
+    .onReceive(NotificationCenter.default.publisher(for: .contentStoreDidInvalidateWatch)) { _ in
+      guard PlaybackSession.shared.currentManager == nil else { return }
+      invalidated()
+    }
   }
 }

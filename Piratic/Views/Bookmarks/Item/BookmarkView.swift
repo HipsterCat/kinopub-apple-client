@@ -28,6 +28,7 @@ struct BookmarkView: View {
     VStack {
       listView
     }
+    .pullToRefresh { await model.reload() }
     .platformNavigationTitle(model.bookmark.title)
     .background(Color.Piratic.background)
     .task {

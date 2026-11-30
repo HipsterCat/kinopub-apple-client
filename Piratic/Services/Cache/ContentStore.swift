@@ -229,6 +229,15 @@ final class ContentStore {
   /// Optimistic removal: the card disappears immediately, before the network call
   /// that caused it (hide/mark watched/...) even returns.
   func removeCard(id: Int, from key: RowKey) {
+    // Every Continue Watching on screen drops the card now — Home's row and the
+    // «Продолжить» page, whose longer list may hold cards this row does not — not
+    // when the next fetch lands.
+    defer {
+      if key == .continueWatching {
+        NotificationCenter.default.post(name: .continueWatchingCardRemoved, object: nil,
+                                        userInfo: [Self.removedCardIDKey: id])
+      }
+    }
     guard var state = rows[key] else { return }
     bump(key)
     state.entries.removeAll { $0.id == id }
@@ -236,6 +245,9 @@ final class ContentStore {
     rows[key] = state
     save()
   }
+
+  /// `continueWatchingCardRemoved`'s card id (`MediaCard.id`).
+  static let removedCardIDKey = "cardID"
 
   // MARK: - Records
 
@@ -359,6 +371,8 @@ extension Notification.Name {
   /// `.continueWatching`). Library-only named invalidates do not post this — Home
   /// overlays local progress until the next foreground / TTL refresh.
   static let contentStoreDidInvalidateWatch = Notification.Name("Piratic.contentStoreDidInvalidateWatch")
+  /// A card left Continue Watching by hand (mark watched, hide). Local only: no fetch.
+  static let continueWatchingCardRemoved = Notification.Name("Piratic.continueWatchingCardRemoved")
 }
 
 /// The listing copy of every title the app has been handed — catalogue shelves, search,

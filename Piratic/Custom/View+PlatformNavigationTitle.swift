@@ -206,3 +206,20 @@ private struct MacLargeTitleHeader: View {
   }
 }
 #endif
+
+public extension View {
+  /// Pull-to-refresh where there is a pull: iPhone and iPad. tvOS has no gesture for it and
+  /// a Mac scroll view draws nothing for `.refreshable`.
+  ///
+  /// Put it on the page's content, **inside** any `.sheet` the page presents: a sheet
+  /// inherits the environment where it is attached, and a refresh action in a sheet's
+  /// scroll view turns its swipe down into a refresh instead of a dismiss.
+  @ViewBuilder
+  func pullToRefresh(_ action: @escaping @Sendable () async -> Void) -> some View {
+#if os(iOS)
+    refreshable(action: action)
+#else
+    self
+#endif
+  }
+}
