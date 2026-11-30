@@ -20,6 +20,18 @@ final class TitleCharactersTests: XCTestCase {
     XCTAssertEqual(ed.voice?.language, "ja")
   }
 
+  func testDecodesTrailers() throws {
+    let json = #"{"source":"mal","characters":[],"trailers":[{"site":"YouTube","key":"AbCdEfGhIjK","name":"PV","source":"mal"},{"site":"YouTube","key":"ZZZZZZZZZZZ","lang":"ja","source":"tvdb"}]}"#
+    let dto = try JSONDecoder().decode(CharactersDTO.self, from: Data(json.utf8))
+    XCTAssertEqual(dto.trailerRefs.map(\.key), ["AbCdEfGhIjK", "ZZZZZZZZZZZ"])
+    XCTAssertNil(dto.trailerRefs.first?.language)
+    XCTAssertEqual(dto.trailerRefs.last?.language, "ja")
+    XCTAssertTrue(dto.trailerRefs.allSatisfy(\.isYouTube))
+    // The first worker's answer had no trailers.
+    let old = try JSONDecoder().decode(CharactersDTO.self, from: Data(#"{"source":null,"characters":[]}"#.utf8))
+    XCTAssertTrue(old.trailerRefs.isEmpty)
+  }
+
   func testVoiceMatchesCastForRussianNameAndTMDBId() {
     let character = TitleCharacter(id: "tvdb.6", name: "Homer Simpson",
                                    voices: [VoiceCredit(name: "Dan Castellaneta")])

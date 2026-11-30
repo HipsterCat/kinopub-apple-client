@@ -53,3 +53,13 @@ the title's cast by name to show the Russian name and open the same person page.
 ```
 
 `source: null, characters: []` when nobody has the title. A failed source is not cached.
+
+## 2026-11-30: MAL's page, TVDB fill, trailers
+
+A new anime («Mouse Cursor de Genjitsu…») came back as four names with no art and no voices:
+Jikan does not answer Cloudflare, and Shikimori had neither yet. The worker (now in the private
+`piratic-watch` repo) reads MAL's own characters page instead of Jikan (art, Main/Supporting,
+voices with language), asks MAL and TheTVDB together and fills a character's missing art and
+voices from TheTVDB by name. The answer gained `trailers[]`: the YouTube PV MAL embeds on the
+anime page and TheTVDB's trailers; the app adds them to «Трейлеры и видео»
+(`MediaItemModel.sourceTrailers`), MAL's PV taken as the original language.
