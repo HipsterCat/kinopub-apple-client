@@ -723,10 +723,6 @@ class MediaItemModel: ObservableObject {
           repaintFromLocalProgress()
           identity = MediaIdentity(mediaItem: mediaItem)
         }
-        if !heroPhase.detailsSettled {
-          // After the update that drew the payload, never in it (`detailsSettled`).
-          Task { @MainActor [heroPhase] in heroPhase.detailsSettled = true }
-        }
         // People shelves need credit names from the details payload — kick them
         // off as soon as we have them, in parallel with TMDB enrichment. The
         // collections only need the id, but they run here too so the genre floor
@@ -738,6 +734,13 @@ class MediaItemModel: ObservableObject {
         Task { await loadPeopleShelves() }
         Task { await loadOtherCopies() }
         await loadExternalMetadata()
+        // Settled once the external metadata has answered too, and only after the update
+        // that drew it: the original title, «в эфире» and the logo come from it, and it
+        // landing under the hero's morphs was the doubled caption / facts line / button
+        // row (`detailsSettled`).
+        if !heroPhase.detailsSettled {
+          Task { @MainActor [heroPhase] in heroPhase.detailsSettled = true }
+        }
         // The "what's next" data lives on the latest season, not the first one —
         // and a long-running show should not fan out schedule fetches for every
         // published season (the rest load lazily when their tab is selected).
