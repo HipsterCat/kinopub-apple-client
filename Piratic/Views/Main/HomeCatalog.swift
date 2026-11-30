@@ -409,7 +409,7 @@ class HomeCatalog: ObservableObject {
   /// was there from soap4.me. The 4K lists fill what it leaves. Off with
   /// `FeatureFlag.homeHeroTrending`.
   enum HeroSource: String, CaseIterable, Sendable {
-    case trending = "hero-tmdb-trending"
+    case trending = "hero-tmdb-trending-2"
     case movies = "hero-4k-movies"
     case series = "hero-4k-series"
 
@@ -495,26 +495,40 @@ class HomeCatalog: ObservableObject {
     }
     return worthy.map(Self.item(for:))
   }
-  /// How many trending titles are looked up on kino.pub: the six slots and a few spare
-  /// for the ones `isHeroWorthy` drops.
-  private static let trendingDetails = 9
+  /// How many trending titles are looked up on kino.pub: the six slots and spares for
+  /// the ones the IMDb check or `isHeroWorthy` drops.
+  private static let trendingDetails = 12
 
   /// TMDB's trending of the week on kino.pub, in TMDB's order (`trendingOnKinopub`: two
   /// worker calls, edge-cached), then each title's kino.pub card without links — kino.pub
-  /// has no listing by ids. Kept for `RowKey.heroTrendingTTL`, so that is nine detail
+  /// has no listing by ids. Kept 3 h (`RowKey.ttl`), so that is a dozen detail
   /// requests every few hours, not per launch.
+  ///
+  /// **Matched by id only.** The worker's TMDB → kino.pub link can be a name match: Nolan's
+  /// «The Odyssey» came back as a 2025 British «Odyssey», IMDb 5.4 (Sasha, 2026-11-30).
+  /// A title stays only when kino.pub's own IMDb id equals TMDB's (`external_ids`); no
+  /// IMDb id on either side, or TMDB not answering, drops it.
   private func fetchTrendingHeroItems() async throws -> [RowItem] {
     guard let lookup = metadataService.catalogTitles,
           let titles = await lookup.trendingOnKinopub(trendingKind)
     else { throw URLError(.cannotConnectToHost) }
     var seen = Set<Int>()
-    let ids = titles.compactMap(\.kinopubIDs.first).filter { seen.insert($0).inserted }
-    let wanted = Array(ids.prefix(Self.trendingDetails))
+    let pairs: [(tmdb: String, kinopub: Int)] = titles.compactMap { title in
+      guard title.query.hasPrefix("tmdb:"), let id = title.kinopubIDs.first, seen.insert(id).inserted
+      else { return nil }
+      return (String(title.query.dropFirst(5)), id)
+    }
+    let wanted = Array(pairs.prefix(Self.trendingDetails))
     logBanner("trending \(trendingKind.rawValue): \(titles.count) on kino.pub, looking up \(wanted.count)")
     let items = await withTaskGroup(of: (Int, MediaItem?).self) { group in
-      for (index, id) in wanted.enumerated() {
+      for (index, pair) in wanted.enumerated() {
         group.addTask { [itemsService] in
-          (index, try? await itemsService.fetchDetails(for: String(id), excludeLinks: true).item)
+          async let tmdbIMDb = lookup.imdbNumber(tmdb: pair.tmdb)
+          guard let item = try? await itemsService.fetchDetails(for: String(pair.kinopub), excludeLinks: true).item
+          else { return (index, nil) }
+          let expected = await tmdbIMDb
+          guard let expected, let own = item.imdb, own == expected else { return (index, nil) }
+          return (index, item)
         }
       }
       var out: [Int: MediaItem] = [:]
@@ -523,6 +537,8 @@ class HomeCatalog: ObservableObject {
       }
       return out
     }
+    let dropped = wanted.indices.filter { items[$0] == nil }.map { "\(wanted[$0].tmdb)→\(wanted[$0].kinopub)" }
+    if !dropped.isEmpty { logBanner("trending: no IMDb match, dropped \(dropped.joined(separator: ", "))") }
     let worthy = wanted.indices.compactMap { items[$0] }
       .filter { Self.isHeroWorthy($0, source: .trending) }
     if worthy.isEmpty, !wanted.isEmpty { throw URLError(.badServerResponse) }

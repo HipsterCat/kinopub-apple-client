@@ -140,6 +140,32 @@ public final class CatalogTitlesClient: Sendable {
     return keys.compactMap { found[$0] }.filter { !$0.kinopubIDs.isEmpty }
   }
 
+  /// TMDB's own IMDb id for `movie/603` / `tv/1399` (`/3/{key}/external_ids`), as the
+  /// number (`tt0133093` → 133093). The check behind the trending hero: the worker's
+  /// TMDB ↔ kino.pub link can be a name match, and Nolan's «The Odyssey» (movie/1368337)
+  /// came back as a 2025 British «Odyssey» (Sasha, 2026-11-30). Nil when TMDB has none
+  /// or could not be asked.
+  public func imdbNumber(tmdb key: String) async -> Int? {
+    guard let base = configuration.proxyBaseURL, !key.isEmpty else { return nil }
+    let url = base.appending(path: "3/\(key)/external_ids")
+    let entry = await cache.deduped(key: "3/\(key)/external_ids", ttl: Self.idsTTL) { [client] in
+      (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
+    }
+    guard let entry else { return nil }
+    return Self.imdbNumber(externalIDs: entry.payload)
+  }
+
+  /// Ids do not move; a week keeps a launch from asking again.
+  private static let idsTTL: TimeInterval = 60 * 60 * 24 * 7
+
+  /// `{"imdb_id":"tt0133093"}` → 133093.
+  public static func imdbNumber(externalIDs data: Data) -> Int? {
+    struct Body: Decodable { let imdb_id: String? }
+    guard let raw = (try? JSONDecoder().decode(Body.self, from: data))?.imdb_id,
+          raw.hasPrefix("tt"), let number = Int(raw.dropFirst(2)), number > 0 else { return nil }
+    return number
+  }
+
   /// One page of `/3/trending/{kind}/week` as `movie/603`, `tv/1399` keys. People are
   /// left out. The worker's edge keeps TMDB answers six hours; so does this cache.
   private func trendingKeys(_ kind: TrendingKind, page: Int, base: URL) async -> [String]? {
