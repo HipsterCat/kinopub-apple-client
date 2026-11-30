@@ -122,6 +122,53 @@ export function resetSoapSchemaForTests() { schemaReady = null; }
 // MARK: - Routes
 
 /**
+ * Films, owner only: GET /v1/soap4me/movie/play?imdb=&kp=  `{ id, stream, startFrom, title,
+ * qualities, subs }` from the film's description (it carries `stream_url` and `start_from`
+ * outright, no hash); POST /v1/soap4me/movie/{id}/progress {time, watched?} saves the position
+ * (POST /movies/savets/{id}/ {time}) and marks it seen (POST /movies/watch/{id}/), as the TVML
+ * app does (src/request/soap.js saveMovieTime, markMovieAsWatched).
+ */
+async function handleMoviePlay(request, url, env) {
+  if (!env.SOAP4ME_LOGIN) return json({ error: "no_account" }, 503, "no-store");
+  const db = env.CATALOG;
+  if (db) await ensureSoapSchema(db);
+  try {
+    if (url.pathname === "/v1/soap4me/movie/play") {
+      const params = url.searchParams;
+      const id = /^\d{1,9}$/.test(params.get("id") || "") ? Number(params.get("id"))
+        : (await soapMovieRow(db, { imdb: imdbId(params.get("imdb")),
+                                    kp: /^\d{1,9}$/.test(params.get("kp") || "") ? Number(params.get("kp")) : null }))?.id;
+      if (!id) return json({ error: "not_found" }, 404, "no-store");
+      const r = await soapAuthed(env, `movies/description/${id}/`);
+      if (r.status === 404) return json({ error: "not_found" }, 404, "no-store");
+      if (r.status !== 200) throw new Error(`soap4me movie ${r.status}`);
+      const d = JSON.parse(r.text || "{}");
+      const stream = text(d.stream_url);
+      if (!stream) return json({ error: "no_stream", id }, 404, "no-store");
+      return json({ id, stream, startFrom: num(d.start_from) || 0, title: text(d.title_ru) || text(d.title),
+                    qualities: d.qualities ?? null, subs: d.subs ?? null }, 200, "no-store");
+    }
+    const progress = url.pathname.match(/^\/v1\/soap4me\/movie\/(\d{1,9})\/progress\/?$/);
+    if (progress) {
+      if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, "no-store");
+      const id = Number(progress[1]);
+      let body = {};
+      try { body = await request.json(); } catch { /* empty */ }
+      const time = Number(body.time);
+      if (!Number.isFinite(time) || time < 0) return json({ error: "bad_request", hint: "{time, watched?}" }, 400, "no-store");
+      const saved = await soapAuthed(env, `movies/savets/${id}/`, { method: "POST", form: { time: String(Math.floor(time)) } });
+      if (saved.status !== 200) throw new Error(`soap4me movie savets ${saved.status}`);
+      let watched = null;
+      if (body.watched === true) watched = (await soapAuthed(env, `movies/watch/${id}/`, { method: "POST" })).status === 200;
+      return json({ ok: true, id, time: Math.floor(time), watched }, 200, "no-store");
+    }
+    return json({ error: "bad_request" }, 400, "no-store");
+  } catch (error) {
+    return json({ error: "upstream_failed", message: error?.message || String(error) }, 502, "no-store");
+  }
+}
+
+/**
  * GET /v1/soap4me/{sid}/play/{s}/{e}[?eid=]  the episode's files (quality, audio kind) and the
  * stream of `eid` or the best one. POST /v1/soap4me/{sid}/progress/{s}/{e} {eid, time, watched?}
  * saves where the account stopped (and marks the episode watched). Bearer ADMIN_TOKEN only
@@ -129,6 +176,7 @@ export function resetSoapSchemaForTests() { schemaReady = null; }
  */
 export async function handleSoap4mePlay(request, url, env) {
   if (!authorized(request, env)) return json({ error: "not_found" }, 404, "no-store");
+  if (url.pathname.startsWith("/v1/soap4me/movie/")) return handleMoviePlay(request, url, env);
   const progress = url.pathname.match(/^\/v1\/soap4me\/(\d{1,7})\/progress\/(\d{1,3})\/(\d{1,4})\/?$/);
   if (progress) {
     if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, "no-store");
@@ -307,7 +355,7 @@ export async function runSoapMovies(env, now = Date.now(), load = null) {
 }
 
 const MATCH_KEY = "soap4me:movies:match";
-const MATCH_BATCH = 15;
+const MATCH_BATCH = 30;
 
 /**
  * /movies/ carries no imdb / kinopoisk ids (2026-11-30: only their ratings), so each film is
