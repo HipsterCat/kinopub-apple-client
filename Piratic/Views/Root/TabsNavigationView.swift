@@ -1155,8 +1155,19 @@ struct TabsNavigationView: View {
     let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !title.isEmpty else { return }
     Task {
+      let id: Int
       do {
-        let id = try await appContext.actionsService.createBookmarkFolder(title: title)
+        id = try await appContext.actionsService.createBookmarkFolder(title: title)
+      } catch {
+        errorHandler.setError(error)
+        return
+      }
+      // The folder exists from here on: a failed list read must not read as a failed
+      // create (Create again would make a second one). The list is marked stale, and the
+      // next sidebar sync brings the folder in.
+      BookmarkFoldersStore.shared.invalidate()
+      sidebarSyncedAt = nil
+      do {
         // Asked after the folder exists, not joined to a load already in flight (which
         // would answer without it): the list is then the shared store's too.
         let folders = try await appContext.contentService.fetchBookmarks().items
