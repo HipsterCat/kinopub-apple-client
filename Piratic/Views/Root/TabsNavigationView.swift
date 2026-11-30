@@ -189,7 +189,7 @@ struct TabsNavigationView: View {
 #endif
 #if os(iOS)
     // iPhone opens on Home; the restored place is the sidebar's (iPad).
-    guard horizontalSizeClass == .regular else { return }
+    guard usesPadShell else { return }
 #endif
     guard navigationState.selectedTab == .home, let tab = Self.tab(forStorageKey: storedTab) else { return }
 #if os(macOS)
@@ -351,7 +351,7 @@ struct TabsNavigationView: View {
 #elseif os(iOS)
     // Noted while the body is built, before the new bar exists and calls back.
     let _ = sizeClassSwap.note(horizontalSizeClass)
-    if horizontalSizeClass == .regular {
+    if usesPadShell {
       padTabBar
     } else {
       phoneCompactTabBar
@@ -914,6 +914,15 @@ struct TabsNavigationView: View {
     // Always visible for now (2026-08-09) — the system's scroll-driven minimize was
     // reading as random fade in/out. Revisit once detail-page choreography settles.
     .tabBarMinimizeBehavior(.never)
+  }
+
+  /// The iPad's sidebar shell, only on an iPad at regular width. A Pro Max / Air turned to
+  /// landscape is regular width too, but it is still a phone: it keeps the same bottom
+  /// tabs it had in portrait, as the App Store does — the sidebar's places (TV, Подборки,
+  /// «Ещё») are not something the viewer asked for there, and the nav bar laid out for
+  /// the iPad's top tabs drew the back button and the title on two rows (Sasha, 2026-11-30).
+  private var usesPadShell: Bool {
+    UIDevice.current.userInterfaceIdiom == .pad && horizontalSizeClass == .regular
   }
 
   /// The places the iPad's top tab bar shows until the viewer customizes it: the old bar.

@@ -98,6 +98,10 @@ struct RouteDestination: View {
       ContinueWatchingListView.make(context: appContext,
                                     authState: authState,
                                     errorHandler: errorHandler)
+    case .unfinished:
+      UnfinishedListView.make(context: appContext,
+                              authState: authState,
+                              errorHandler: errorHandler)
     case .ratingsAndReviews(let payload):
 #if os(tvOS)
       MediaItemReviewsTVPage(payload: payload)

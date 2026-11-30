@@ -47,6 +47,9 @@ enum Route: Hashable {
   case filteredShelf(LibraryFilter, title: String)
   /// Continue Watching past the row's cap, same ranking, its own page.
   case continueWatching
+  /// The Library's «Недосмотрено» (iPhone): kino.pub's unfinished series and films, with
+  /// the Все / Сериалы / Фильмы segment — not the Home row's ranking.
+  case unfinished
   /// The followed serials in full, pushed from the Library's Watchlist row.
   case watchlist
   /// Every bookmark folder as a tile, pushed from the Library's Collections row.
@@ -142,6 +145,8 @@ enum Route: Hashable {
       hasher.combine(title)
     case .continueWatching:
       hasher.combine(15)
+    case .unfinished:
+      hasher.combine(21)
     case .watchlist:
       hasher.combine(16)
     case .bookmarkFolders(let folders):
@@ -196,7 +201,7 @@ enum Route: Hashable {
       return true
     case (.bookmarkFolders(let a), .bookmarkFolders(let b)):
       return a == b
-    case (.continueWatching, .continueWatching):
+    case (.continueWatching, .continueWatching), (.unfinished, .unfinished):
       return true
     default:
       return false

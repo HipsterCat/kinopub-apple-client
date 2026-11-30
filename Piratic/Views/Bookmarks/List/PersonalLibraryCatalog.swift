@@ -122,10 +122,10 @@ class PersonalLibraryCatalog: ObservableObject {
     let continueCards = store.cards(.unfinishedSerials)
     if !continueCards.isEmpty {
       assembled.append(MediaRow(id: "continue",
-                                title: "Continue".localized,
+                                title: "Library_Unfinished".localized,
                                 count: "\(continueCards.count)",
                                 cards: continueCards,
-                                destination: Route.continueWatching))
+                                destination: Route.unfinished))
     }
 
     let historyCards = store.cards(.history)

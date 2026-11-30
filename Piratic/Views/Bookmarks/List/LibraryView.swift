@@ -8,7 +8,7 @@ import PiraticUI
 import KinoPubBackend
 
 /// The Library tab on iPhone and iPad (Sasha's layout, 2026-10-30): a list of places —
-/// History and each bookmark folder with its own count — then Continue Watching as a
+/// History and each bookmark folder with its own count — then «Недосмотрено» as a
 /// rail, then every bookmark as a poster grid with the folder, type and sort pickers the
 /// rest of the app filters with. Watching (the followed serials) is a tab of its own.
 struct LibraryView: View {
@@ -84,9 +84,12 @@ struct LibraryView: View {
         places
         if let continueRow {
           MediaPosterShelf<Int>(
-            title: "Continue Watching".localized,
+            // «Недосмотрено», not «Продолжить»: these are kino.pub's unfinished lists as
+            // they are, and the header opens them with the Все / Сериалы / Фильмы segment —
+            // not the Home row's ranking (Sasha, 2026-11-30).
+            title: "Library_Unfinished".localized,
             cards: continueRow.cards,
-            destination: Route.continueWatching,
+            destination: Route.unfinished,
             navigationLinkProvider: { card in BookmarksRoutes.detailsById(card.itemID) },
             onPlay: { card in cardMenu.play(card) { navigationState.push($0) } },
             contextMenuProvider: { card in contextEntries(card) },
