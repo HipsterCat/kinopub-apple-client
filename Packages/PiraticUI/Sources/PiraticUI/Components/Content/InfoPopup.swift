@@ -137,6 +137,10 @@ public struct InfoPopupView<Content: View>: View {
   let content: () -> Content
 #if os(iOS)
   private let showsToolbarTitle: Bool
+  /// `navigationTitle(_:)` takes unstyled text only (it traps on a `Text` with images,
+  /// e.g. a review's stars). When `title` is drawn as the principal item, this plain
+  /// name still names the bar for VoiceOver and the back menu.
+  private let plainTitle: Text?
 #endif
 
   @Environment(\.dismiss) private var environmentDismiss
@@ -157,6 +161,7 @@ public struct InfoPopupView<Content: View>: View {
     confirmTitle: Text? = nil,
     onDismiss: (() -> Void)? = nil,
     showsToolbarTitle: Bool = false,
+    plainTitle: Text? = nil,
     header: AnyView? = nil,
     @ViewBuilder content: @escaping () -> Content
   ) {
@@ -168,6 +173,7 @@ public struct InfoPopupView<Content: View>: View {
     self.content = content
 #if os(iOS)
     self.showsToolbarTitle = showsToolbarTitle
+    self.plainTitle = plainTitle
 #endif
   }
 
@@ -238,7 +244,7 @@ public struct InfoPopupView<Content: View>: View {
         panelBody
       }
       .scrollBounceBehavior(.basedOnSize)
-      .navigationTitle(title)
+      .navigationTitle(plainTitle ?? title)
       .modifier(OptionalNavigationSubtitle(subtitle: subtitle))
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {

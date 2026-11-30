@@ -98,6 +98,12 @@ public struct ReviewPresentation: Hashable, Sendable {
     return Text("MediaItem_ReviewTitle")
   }
 
+  /// `sheetTitle` without the star images: `navigationTitle(_:)` traps on styled text.
+  @MainActor public var sheetPlainTitle: Text {
+    if let title { return Text(verbatim: title) }
+    return Text("MediaItem_ReviewTitle")
+  }
+
   public init(_ review: Review, locale: Locale) {
     self.review = review
     let title = review.title.trimmingCharacters(in: .whitespacesAndNewlines)

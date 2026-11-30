@@ -610,7 +610,8 @@ private struct MediaReviewReader: View {
 
   var body: some View {
     let presentation = ReviewPresentation(review, locale: locale)
-    InfoPopupView(title: presentation.sheetTitle, showsToolbarTitle: review.authorRating != nil) {
+    InfoPopupView(title: presentation.sheetTitle, showsToolbarTitle: review.authorRating != nil,
+                  plainTitle: presentation.sheetPlainTitle) {
       VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
         ReviewReadingContent(review: presentation, sourceURL: sourceURL)
         if commentID != nil {

@@ -48,6 +48,14 @@ final class NavigationState {
   var genresRoutes: [Route] = []
   /// One stack per catalogue kind: «Аниме» and «Мультфильмы» never share a path.
   var shelfRoutes: [SidebarShelf: [Route]] = [:]
+
+  /// A shelf's stack, empty until first pushed. `routes(for:)` needs a key path, and a
+  /// key path can't use `[key, default:]` (its autoclosure index isn't Hashable).
+  subscript(shelf shelf: SidebarShelf) -> [Route] {
+    get { shelfRoutes[shelf] ?? [] }
+    set { shelfRoutes[shelf] = newValue }
+  }
+
   /// Applied once when Search becomes active — genre / country / year from the
   /// item page land here so Search opens already filtered, titled, and labeled.
   var pendingSearch: PendingSearch?
@@ -262,7 +270,7 @@ final class NavigationState {
     case .downloads: \.downloadsRoutes
     case .continueWatching, .continueWatchingKind: \.continueWatchingRoutes
     case .genres: \.genresRoutes
-    case .shelf(let shelf): \.shelfRoutes[shelf, default: []]
+    case .shelf(let shelf): \.[shelf: shelf]
     case .settings: nil
     }
   }
