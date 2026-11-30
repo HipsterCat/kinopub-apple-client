@@ -293,25 +293,14 @@ public struct ReviewReadingContent: View {
   public var body: some View {
     VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
       byline
-      VStack(alignment: .leading, spacing: 4) {
-        if let date {
-          Text(verbatim: date)
-            .font(InfoPopupMetrics.subtitleFont)
-            .foregroundStyle(.secondary)
-        }
-        heading
-      }
+      heading
       ReviewReadingText(text: review.body)
         .accessibilityIdentifier("piratic.review.sheet.body")
-      if !review.counters.isEmpty {
-        ReviewCounters(review: review)
-          .font(InfoPopupMetrics.captionFont)
-          .foregroundStyle(.secondary)
-          .frame(maxWidth: .infinity, alignment: .trailing)
-      }
+      footer
     }
   }
 
+  /// Who wrote it and when: the date and time sit under the name (Sasha, 2026-11-30).
   private var byline: some View {
     HStack(spacing: 12) {
       if let avatar { avatar }
@@ -322,17 +311,32 @@ public struct ReviewReadingContent: View {
             .foregroundStyle(Color.Piratic.text)
             .lineLimit(2)
         }
-        Group {
-          if let sourceURL {
-            Link(destination: sourceURL) { source }
-          } else {
-            source
-          }
+        if let date {
+          Text(verbatim: date)
+            .font(InfoPopupMetrics.captionFont)
+            .foregroundStyle(.secondary)
         }
-        .font(InfoPopupMetrics.captionFont)
-        .foregroundStyle(.secondary)
       }
     }
+  }
+
+  /// Where it was posted in the left corner, the reactions in the right one.
+  private var footer: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 12) {
+      Group {
+        if let sourceURL {
+          Link(destination: sourceURL) { source }
+        } else {
+          source
+        }
+      }
+      Spacer(minLength: 0)
+      if !review.counters.isEmpty {
+        ReviewCounters(review: review)
+      }
+    }
+    .font(InfoPopupMetrics.captionFont)
+    .foregroundStyle(.secondary)
   }
 
   private var source: some View {
@@ -345,6 +349,12 @@ public struct ReviewReadingContent: View {
 
   @ViewBuilder
   private var heading: some View {
+    if review.title != nil || review.score != nil || (review.toneTitle != nil && review.tone != .neutral) {
+      headingStack
+    }
+  }
+
+  private var headingStack: some View {
     VStack(alignment: .leading, spacing: 6) {
       if let title = review.title {
         Text(verbatim: title)
@@ -363,9 +373,14 @@ public struct ReviewReadingContent: View {
     }
   }
 
+  /// «10 августа 2022 в 14:32»; the time is left out where the source gave a day only.
   private var date: String? {
     guard let postedAt = review.review.postedAt else { return review.date }
-    return postedAt.formattedForDisplay(.dateTime.day().month(.wide).year().locale(locale))
+    let time = Calendar.current.dateComponents([.hour, .minute], from: postedAt)
+    let style: Date.FormatStyle = time.hour == 0 && time.minute == 0
+      ? .dateTime.day().month(.wide).year()
+      : .dateTime.day().month(.wide).year().hour().minute()
+    return postedAt.formattedForDisplay(style.locale(locale))
   }
 }
 

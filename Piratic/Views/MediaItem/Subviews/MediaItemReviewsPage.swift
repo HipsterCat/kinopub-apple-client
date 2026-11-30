@@ -551,7 +551,9 @@ private struct MediaReviewSheet: ViewModifier {
     content.sheet(item: $selection) { review in
       reader(for: review)
 #if os(iOS)
-        .presentationSizing(.page)
+        // As tall as the review on iPad, up to the screen; the popup reports its text's
+        // height as the ideal one (a bare `.fitted` collapsed to the bar, 2026-11-30).
+        .presentationSizing(.form.fitted(horizontal: false, vertical: true))
 #else
         .frame(idealWidth: InfoPopupMetrics.maxWidth)
 #endif
