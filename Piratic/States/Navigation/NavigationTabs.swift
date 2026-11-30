@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import KinoPubBackend
 
 enum NavigationTabs: Hashable {
   case search
@@ -27,6 +28,9 @@ enum NavigationTabs: Hashable {
   /// the Mac sidebar (Mail's All Inboxes › iCloud). `.continueWatching` is «all».
   case continueWatchingKind(MediaKindFilter)
   case genres
+  /// A kind of the catalogue as a sidebar place of its own — Anime, Cartoons, 4K… — the
+  /// way the TV app's sidebar lists «4K HDR» beside Movies (Mac and iPad, 2026-11-30).
+  case shelf(SidebarShelf)
   case bookmarks
   /// A bookmark folder pinned as its own sidebar tab (macOS).
   case bookmark(Int)
@@ -37,6 +41,47 @@ enum NavigationTabs: Hashable {
   var stackTab: NavigationTabs {
     if case .continueWatchingKind = self { return .continueWatching }
     return self
+  }
+}
+
+/// A catalogue kind the sidebar can show as a place: kino.pub's own sections
+/// (`CatalogKind`) past Series and Movies, and 4K. Each is one `LibraryFilter`.
+enum SidebarShelf: String, CaseIterable, Hashable, Identifiable {
+  case anime, cartoons, documentaries, tvShows, concerts, standup, shorts, uhd4K
+
+  var id: String { rawValue }
+
+  private var kind: CatalogKind? { CatalogKind(rawValue: rawValue) }
+
+  var title: String {
+    kind.map { $0.titleKey.localized } ?? "4K"
+  }
+
+  var systemImage: String {
+    switch self {
+    // The Home page's preset chips' glyphs (`MainView.quickPresetsSection`).
+    case .anime: "wand.and.stars"
+    case .cartoons: "paintbrush"
+    case .documentaries: "globe"
+    case .tvShows: "tv.and.mediabox"
+    case .concerts: "music.quarternote.3"
+    case .standup: "music.mic"
+    case .shorts: "timer"
+    case .uhd4K: "4k.tv"
+    }
+  }
+
+  /// What the page lists: the kind by watchers, as kino.pub's own section pages; 4K by
+  /// the newest additions.
+  var filter: LibraryFilter {
+    if let kind {
+      var filter = LibraryFilter(sort: .watchers)
+      filter.kinds = [kind]
+      return filter
+    }
+    var filter = LibraryFilter(sort: .recentlyAdded)
+    filter.minimumQuality = .uhd4K
+    return filter
   }
 }
 

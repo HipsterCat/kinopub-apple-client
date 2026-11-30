@@ -117,8 +117,9 @@ final class TVChannelsModel: ObservableObject {
       }
     } catch {
       Logger.app.debug("fetch tv channels error: \(error)")
-      // A failed refresh keeps the list it had; only an empty page shows the error.
-      if channels.isEmpty { loadError = error }
+      // A failed refresh keeps the list it had; only a page with nothing to play shows
+      // the error — the baked list's channels carry no stream until the server answers.
+      if !channels.contains(where: { !$0.stream.isEmpty }) { loadError = error }
       isLoading = false
       if fetchGeneration == generation { await guideTask.value }
     }

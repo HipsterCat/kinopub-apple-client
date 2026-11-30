@@ -46,6 +46,8 @@ final class NavigationState {
   var downloadsRoutes: [Route] = []
   var continueWatchingRoutes: [Route] = []
   var genresRoutes: [Route] = []
+  /// One stack per catalogue kind: «Аниме» and «Мультфильмы» never share a path.
+  var shelfRoutes: [SidebarShelf: [Route]] = [:]
   /// Applied once when Search becomes active — genre / country / year from the
   /// item page land here so Search opens already filtered, titled, and labeled.
   var pendingSearch: PendingSearch?
@@ -129,6 +131,7 @@ final class NavigationState {
     downloadsRoutes = []
     continueWatchingRoutes = []
     genresRoutes = []
+    shelfRoutes = [:]
     pendingSearch = nil
     pendingCatalogFilter = nil
     searchReturnTab = nil
@@ -259,6 +262,7 @@ final class NavigationState {
     case .downloads: \.downloadsRoutes
     case .continueWatching, .continueWatchingKind: \.continueWatchingRoutes
     case .genres: \.genresRoutes
+    case .shelf(let shelf): \.shelfRoutes[shelf, default: []]
     case .settings: nil
     }
   }

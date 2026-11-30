@@ -117,4 +117,128 @@ struct TVChannelsView: View {
     return .content
   }
 }
+#else
+import SwiftUI
+import PiraticUI
+import KinoPubBackend
+
+/// Mac and iPad: kino.pub's live channels as a grid of their logos, what is on air under
+/// each, a click plays the channel live (`Route.livePlayer`) — the TV tab's page, in the
+/// sidebar's «Каталог» once ticked in Edit (Sasha, 2026-11-30). Same model and logos as
+/// the tvOS grid; the cells are plain SwiftUI, sized by the window (an adaptive column of
+/// a preferred width, not a column count).
+struct TVChannelsView: View {
+  @Environment(NavigationState.self) private var navigationState
+  @StateObject private var model: TVChannelsModel
+
+  init(model: @autoclosure @escaping () -> TVChannelsModel) {
+    _model = StateObject(wrappedValue: model())
+  }
+
+  var body: some View {
+    RouteStack(tab: .tv) {
+      ScrollView {
+        TimelineView(.everyMinute) { timeline in
+          LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 20, alignment: .top)],
+                    alignment: .leading, spacing: 24) {
+            ForEach(model.channels) { channel in
+              Button {
+                navigationState.push(.livePlayer(channel, token: UUID()))
+              } label: {
+                ChannelTile(channel: channel,
+                            onAir: model.nowPlaying(channelID: channel.id, at: timeline.date))
+              }
+              .buttonStyle(.plain)
+              .disabled(channel.stream.isEmpty)
+            }
+          }
+          .scenePadding()
+        }
+      }
+      .overlay { statusView }
+      .platformNavigationTitle("TV".localized)
+      .task { await model.load() }
+    }
+  }
+
+  @ViewBuilder
+  private var statusView: some View {
+    if let error = model.loadError, !model.channels.contains(where: { !$0.stream.isEmpty }) {
+      ContentUnavailableView {
+        Label("TV".localized, systemImage: "antenna.radiowaves.left.and.right")
+      } description: {
+        Text(error.userFacingMessage)
+      } actions: {
+        Button("Try Again".localized) { Task { await model.fetch() } }
+      }
+      .background(.background)
+    } else if model.channels.isEmpty {
+      if let error = model.loadError {
+        ContentUnavailableView {
+          Label("TV".localized, systemImage: "antenna.radiowaves.left.and.right")
+        } description: {
+          Text(error.userFacingMessage)
+        } actions: {
+          Button("Try Again".localized) { Task { await model.fetch() } }
+        }
+      } else if model.isLoading {
+        ProgressView()
+      } else {
+        ContentUnavailableView("No channels on air right now".localized,
+                               systemImage: "antenna.radiowaves.left.and.right")
+      }
+    }
+  }
+}
+
+/// One channel: its logo on its plate at 16:9, the programme on air (or the name) under it.
+private struct ChannelTile: View {
+  let channel: TVChannel
+  let onAir: EPGProgram?
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      RoundedRectangle(cornerRadius: 10, style: .continuous)
+        .fill(plate)
+        .aspectRatio(16 / 9, contentMode: .fit)
+        .overlay { logo }
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+      Text(onAir?.title ?? channel.title)
+        .font(.callout)
+        .lineLimit(1)
+      if onAir != nil {
+        Text(channel.title)
+          .font(.caption)
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+      }
+    }
+    .contentShape(Rectangle())
+    .accessibilityElement(children: .combine)
+  }
+
+  @ViewBuilder
+  private var logo: some View {
+    switch TVChannelCatalog.bundledLogo(for: channel.id) {
+    case .full(let name):
+      Image.piraticUI(name).resizable().scaledToFill()
+    case .mark(let logo, _):
+      Image.piraticUI(logo).resizable().scaledToFit().padding(12)
+    case nil:
+      CachedRemoteImage(url: channel.logo.flatMap(URL.init(string:)), contentMode: .fit) {
+        Text(channel.title).font(.headline).foregroundStyle(.white).padding(8)
+      } failure: {
+        Text(channel.title).font(.headline).foregroundStyle(.white).padding(8)
+      }
+      .padding(12)
+    }
+  }
+
+  private var plate: Color {
+    guard let hex = TVChannelCatalog.plateHex(for: channel.id) else { return Color(white: 0.16) }
+    return Color(red: Double((hex >> 16) & 0xFF) / 255,
+                 green: Double((hex >> 8) & 0xFF) / 255,
+                 blue: Double(hex & 0xFF) / 255)
+  }
+}
 #endif

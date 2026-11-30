@@ -22033,6 +22033,24 @@
         }
       }
     },
+    "SidebarCatalogAll" : {
+      "comment" : "Mac / iPad sidebar row under the «Catalog» header: the whole filterable catalogue.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Titles"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Весь каталог"
+          }
+        }
+      }
+    },
     "Sign In…" : {
       "extractionState" : "manual",
       "localizations" : {
