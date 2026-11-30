@@ -83,6 +83,7 @@ public final class Soap4meSource: MetadataSource, Sendable {
     }
     let parser = ISO8601DateFormatter()
     parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    if let total = dto.reviewsCount, total > 0 { meta.reviewTotals[.soap4me] = total }
     meta.reviews = (dto.reviews ?? []).map { review in
       Review(
         author: review.user ?? "soap4.me",

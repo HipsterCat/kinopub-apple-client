@@ -28,32 +28,37 @@ public struct ReviewPresentation: Hashable, Sendable {
     }
   }
 
+  /// A review's reactions. Drawn hollow: the viewer has not reacted to it, and the app
+  /// cannot say otherwise (Sasha, 2026-11-30).
   struct Counter: Hashable, Sendable, Identifiable {
     enum Kind: Hashable, Sendable {
-      case replies, likes, helpful, unhelpful
-
-      var symbol: String {
-        switch self {
-        case .replies: "text.bubble.fill"
-        case .likes, .helpful: "hand.thumbsup.fill"
-        case .unhelpful: "hand.thumbsdown.fill"
-        }
-      }
-
-      func title(locale: Locale) -> String {
-        switch self {
-        case .replies: String(localized: "MediaItem_ReviewReplies", locale: locale)
-        case .likes: String(localized: "MediaItem_ReviewLikes", locale: locale)
-        case .helpful: String(localized: "MediaItem_ReviewHelpful", locale: locale)
-        case .unhelpful: String(localized: "MediaItem_ReviewUnhelpful", locale: locale)
-        }
-      }
+      /// Replies under a comment.
+      case replies
+      /// Likes only (Trakt, Must): the count, then the source's own like glyph.
+      case likes
+      /// Likes and dislikes as one signed sum between a thumb up and a thumb down, as
+      /// MyShows draws it («+16», «−12»): Kinopoisk, MyShows, Yandex, Okko, soap4.me.
+      case votes
     }
 
     var id: Kind { kind }
     let kind: Kind
     let value: String
     let label: String
+    /// The glyph after the value; for `.votes`, the thumb down.
+    let symbol: String
+    /// The glyph before the value: the thumb up of `.votes`.
+    let leadingSymbol: String?
+    /// The sign of a `.votes` sum: 1 green, −1 red, 0 plain.
+    let sign: Int
+
+    var tint: Color? {
+      switch sign {
+      case 1: .green
+      case -1: .red
+      default: nil
+      }
+    }
   }
 
   public let review: Review
@@ -62,8 +67,12 @@ public struct ReviewPresentation: Hashable, Sendable {
   let date: String?
   let tone: Tone?
   let toneTitle: String?
+  /// The author's score on `scale` stars.
   let score: Double?
   let scoreText: String?
+  /// Stars in the author's scale: ten for Must, whose users rate out of ten (Sasha,
+  /// 2026-11-30); five elsewhere, Trakt's ten halved as before.
+  let scale: Int
   let source: MediaScoreLogo.Source
   let sourceName: String
   let counters: [Counter]
@@ -81,8 +90,10 @@ public struct ReviewPresentation: Hashable, Sendable {
   @MainActor public var sheetTitle: Text {
     if let title { return Text(verbatim: title) }
     if let score, let scoreText {
-      let stars = (0..<5).map { Image(systemName: StarRatingRow.symbol(at: $0, rating: score)) }
-      return Text("\(stars[0])\(stars[1])\(stars[2])\(stars[3])\(stars[4]) \(scoreText)/5")
+      let stars = (0..<scale).reduce(Text(verbatim: "")) { line, index in
+        Text("\(line)\(Image(systemName: StarRatingRow.symbol(at: index, rating: score, count: scale)))")
+      }
+      return Text("\(stars) \(scoreText)/\(scale)")
     }
     return Text("MediaItem_ReviewTitle")
   }
@@ -96,7 +107,11 @@ public struct ReviewPresentation: Hashable, Sendable {
     date = Self.date(review, locale: locale)
     tone = review.sentiment.map { $0.lowercased() }.flatMap(Tone.init(rawValue:))
     toneTitle = tone?.title(locale: locale)
-    score = review.authorRating.flatMap { (1...10).contains($0) ? Double($0) / 2 : nil }
+    scale = review.source == .must ? 10 : 5
+    score = review.authorRating.flatMap { rating in
+      guard (1...10).contains(rating) else { return nil }
+      return Double(rating) * Double(scale) / 10
+    }
     scoreText = score.map { $0.formatted(.number.locale(locale)) }
     switch review.source {
     case .trakt:
@@ -121,14 +136,44 @@ public struct ReviewPresentation: Hashable, Sendable {
       source = .kinopoisk
       sourceName = String(localized: "MediaItem_ReviewSourceKinopoisk", locale: locale)
     }
-    // Trakt's, MyShows' and Must's comments count replies and likes, Kinopoisk's reviews votes.
-    let counts: [(Counter.Kind, Int)] = review.source == .trakt || review.source == .myShows || review.source == .must
-      ? [(.replies, review.replyCount), (.likes, review.helpfulVotes)]
-      : [(.unhelpful, review.unhelpfulVotes), (.helpful, review.helpfulVotes)]
-    counters = counts.compactMap { kind, count in
-      guard count > 0 else { return nil }
-      return Counter(kind: kind, value: count.formatted(.number.locale(locale)), label: kind.title(locale: locale))
+    counters = Self.counters(review, locale: locale)
+  }
+
+  private static func counters(_ review: Review, locale: Locale) -> [Counter] {
+    var list: [Counter] = []
+    if review.replyCount > 0 {
+      list.append(Counter(kind: .replies, value: review.replyCount.formatted(.number.locale(locale)),
+                          label: String(localized: "MediaItem_ReviewReplies", locale: locale),
+                          symbol: "text.bubble", leadingSymbol: nil, sign: 0))
     }
+    switch review.source {
+    case .trakt, .must:
+      // Likes only. Must's like is a raised hand, not a thumb (Sasha, 2026-11-30).
+      guard review.helpfulVotes > 0 else { break }
+      list.append(Counter(kind: .likes, value: review.helpfulVotes.formatted(.number.locale(locale)),
+                          label: String(localized: "MediaItem_ReviewLikes", locale: locale),
+                          symbol: review.source == .must ? "hand.raised" : "hand.thumbsup",
+                          leadingSymbol: nil, sign: 0))
+    default:
+      let up = review.helpfulVotes
+      let down = review.unhelpfulVotes
+      guard up > 0 || down > 0 else { break }
+      let sum = up - down
+      let number = abs(sum).formatted(.number.locale(locale))
+      let value = sum > 0 ? "+\(number)" : sum < 0 ? "\u{2212}\(number)" : number
+      // MyShows publishes only the sum; the others both counts, read out in full.
+      let label: String
+      if review.source == .myShows {
+        label = String(localized: "MediaItem_ReviewLikes", locale: locale)
+      } else {
+        let helpful = String(localized: "MediaItem_ReviewHelpful", locale: locale)
+        let unhelpful = String(localized: "MediaItem_ReviewUnhelpful", locale: locale)
+        label = "\(helpful) \(up.formatted(.number.locale(locale))), \(unhelpful) \(down.formatted(.number.locale(locale)))"
+      }
+      list.append(Counter(kind: .votes, value: value, label: label, symbol: "hand.thumbsdown",
+                          leadingSymbol: "hand.thumbsup", sign: sum.signum()))
+    }
+    return list
   }
 
   fileprivate static func text(_ body: String, isMarkdown: Bool) -> AttributedString {
@@ -298,9 +343,11 @@ private struct ReviewHeading: View {
   var body: some View {
     if let score = review.score, let text = review.scoreText {
       HStack(spacing: 6) {
-        StarRatingRow(value: score, tint: Color.Piratic.text, font: TypeScale.detailBody)
+        StarRatingRow(value: score, tint: Color.Piratic.text,
+                      font: review.scale > 5 ? InfoPopupMetrics.captionFont : TypeScale.detailBody,
+                      count: review.scale)
           .accessibilityHidden(true)
-        Text(verbatim: "\(text)/5")
+        Text(verbatim: "\(text)/\(review.scale)")
           .monospacedDigit()
       }
       .foregroundStyle(Color.Piratic.text)
@@ -410,10 +457,15 @@ private struct ReviewFooter: View {
   private var counters: some View {
     HStack(spacing: 10) {
       ForEach(review.counters) { counter in
-        HStack(spacing: 4) {
+        HStack(spacing: counter.kind == .votes ? 6 : 4) {
+          if let leading = counter.leadingSymbol {
+            Image(systemName: leading)
+              .imageScale(.large)
+          }
           Text(verbatim: counter.value)
             .monospacedDigit()
-          Image(systemName: counter.kind.symbol)
+            .foregroundStyle(counter.tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
+          Image(systemName: counter.symbol)
             .imageScale(.large)
         }
         .accessibilityElement(children: .ignore)

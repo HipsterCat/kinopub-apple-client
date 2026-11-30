@@ -57,6 +57,7 @@ public struct BlockCard<Content: View>: View {
   private let content: Content
 
   @State private var isHovered = false
+  @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
   public init(
     _ kind: Kind = .flat,
@@ -124,18 +125,23 @@ public struct BlockCard<Content: View>: View {
       .frame(maxHeight: fillsHeight ? .infinity : nil)
       .background {
         ZStack {
-          // A tinted card keeps its material and deepens only its wash: the material's own
-          // hover swap under green or red read as a muddy, barely visible change (Sasha,
-          // 2026-11-09).
-          BlockMetrics.shape.fill(.regularMaterial)
-          if tint == nil {
+          if let tint {
+            // A tinted card is its tint alone. Over the grey material the green and red
+            // read muddy (Sasha, 2026-11-30); the wash deepens on hover and press instead
+            // of the material swapping, which under a colour was barely visible (2026-11-09).
+            BlockMetrics.shape.fill(tint.opacity(isPressed ? 0.30 : (isHovered ? 0.24 : 0.16)))
+          } else {
+            BlockMetrics.shape.fill(.regularMaterial)
             // The «Зрители» card's hover (`ScoreSummaryCard`): a primary wash over the
             // material. The thin → thick material swap alone was too faint to read
             // (Sasha, 2026-11-29).
             BlockMetrics.shape.fill(Color.primary.opacity(CardPressStyle.wash(hovered: isHovered, pressed: isPressed)))
           }
-          if let tint {
-            BlockMetrics.shape.fill(tint.opacity(isPressed ? 0.28 : (isHovered ? 0.20 : 0.15)))
+        }
+        .overlay {
+          // Increase Contrast: a tinted card has no material to darken, so it gets an edge.
+          if let tint, colorSchemeContrast == .increased {
+            BlockMetrics.shape.strokeBorder(tint, lineWidth: 1)
           }
         }
       }

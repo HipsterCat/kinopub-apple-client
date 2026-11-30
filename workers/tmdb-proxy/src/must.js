@@ -15,6 +15,9 @@
  *
  * GET /v1/must?tmdb=movie/27205&imdb=tt1375666&title=Inception&title_ru=Начало&year=2010[&runtime=148][&fresh=1]
  * GET /v1/must/{id}   (`kinopub=` or `imdb=` first look up the cron's match in D1, src/mustcatalog.js)
+ * GET /v1/must/{id}/reviews?type=movie|show&offset=40   the next page of reviews, Must's own order:
+ *   `{ total, offset, next, reviews: [same shape] }`, `next` null at the end. Not stored: the app
+ *   pages a reviews list on demand (Sasha, 2026-11-30), kept an hour at the edge.
  *   `{ id, url, type, title, titleOriginal, year, rating: { must, votes, imdb, rottenTomatoes },
  *      watchCount, wantCount, reviewsCount, reviews: [{ rate, body, date, season, likes,   (Russian first)
  *      user: { uri, name } }], streamings: [{ name, type, subscription, price, url }] }`
@@ -52,6 +55,16 @@ export async function handleMust(url, env, ctx) {
   const store = { env, ctx, fresh };
   if (url.pathname === "/v1/must/status") return json(await mustStatus(env), 200, "no-store");
   let id = null;
+  const page = url.pathname.match(/^\/v1\/must\/(\d{1,10})\/reviews\/?$/);
+  if (page) {
+    const offset = Math.max(0, Math.min(Number(params.get("offset")) || 0, 100000));
+    const show = params.get("type") === "show";
+    try {
+      return json(await mustReviewsPage(env, Number(page[1]), show, offset), 200);
+    } catch (error) {
+      return json({ error: "upstream_failed", message: error?.message || String(error) }, 502);
+    }
+  }
   const direct = url.pathname.match(/^\/v1\/must\/(\d{1,10})\/?$/);
   if (direct) {
     id = Number(direct[1]);
@@ -146,6 +159,32 @@ export async function mustTitle(env, id) {
   return compactTitle(ru, en, reviews, rates, streamings);
 }
 
+/** One page of a title's reviews: `REVIEWS * 2` watches from `offset`, those with words kept. */
+export async function mustReviewsPage(env, id, show, offset) {
+  const watches = show ? `/products/${id}/seasons/watches` : `/products/${id}/watches`;
+  const limit = REVIEWS * 2;
+  const answer = await must(env, `${watches}?limit=${limit}&offset=${offset}&with_reviews=true`);
+  const got = answer?.watches?.length || 0;
+  const total = typeof answer?.total === "number" ? answer.total : null;
+  const next = got < limit || (total !== null && offset + got >= total) ? null : offset + got;
+  return { total, offset, next, reviews: compactReviews(answer?.watches || []) };
+}
+
+/** Watches with a public review, as the app reads them, in the order given. */
+export function compactReviews(watches) {
+  return watches
+    .map((w) => ({ w, body: plainText(w.review?.body) }))
+    .filter(({ w, body }) => body && !w.user?.is_private)
+    .map(({ w, body }) => ({
+      rate: w.rate ?? null,
+      body,
+      date: w.review.reviewed_at || w.watched_at || null,
+      season: w.season?.number ?? null,
+      likes: w.discussion?.likes_count ?? 0,
+      user: { uri: w.user?.uri || null, name: w.user?.name?.trim() || w.user?.uri || null },
+    }));
+}
+
 export function compactTitle(ru, en, reviews, rates, streamings) {
   const detail = ru.movie || ru.show || {};
   const rate = ru.rate || {};
@@ -166,19 +205,9 @@ export function compactTitle(ru, en, reviews, rates, streamings) {
     wantCount: detail.want_count ?? null,
     reviewsCount: detail.reviews_count ?? reviews?.total ?? null,
     // Russian ones first (the app is Russian), each group newest first as Must gives them.
-    reviews: (reviews?.watches || [])
-      .map((w) => ({ w, body: plainText(w.review?.body) }))
-      .filter(({ w, body }) => body && !w.user?.is_private)
+    reviews: compactReviews(reviews?.watches || [])
       .sort((a, b) => Number(CYRILLIC.test(b.body)) - Number(CYRILLIC.test(a.body)))
-      .slice(0, REVIEWS)
-      .map(({ w, body }) => ({
-        rate: w.rate ?? null,
-        body,
-        date: w.review.reviewed_at || w.watched_at || null,
-        season: w.season?.number ?? null,
-        likes: w.discussion?.likes_count ?? 0,
-        user: { uri: w.user?.uri || null, name: w.user?.name?.trim() || w.user?.uri || null },
-      })),
+      .slice(0, REVIEWS),
     streamings: (Array.isArray(streamings) ? streamings : [])
       .filter((s) => !s.coming_soon && s.link)
       .map((s) => ({

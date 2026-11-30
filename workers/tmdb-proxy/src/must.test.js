@@ -78,3 +78,22 @@ test("/v1/must finds the title by name and caches the match", async () => {
   assert.ok(calls.some(([, , language]) => language === "ru"));
   assert.equal((await handleMust(new URL("https://w/v1/must?year=2010"), kvEnv())).status, 400);
 });
+
+test("a reviews page pages on from the offset and stops at the end", async () => {
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    asked.push(String(url));
+    const watches = Array.from({ length: 40 }, (_, i) => ({
+      rate: 8, review: { body: i % 2 ? `Отзыв ${i}` : "", reviewed_at: "2026-11-01" },
+      discussion: { likes_count: i }, user: { uri: `u${i}` },
+    }));
+    return reply({ total: 80, watches });
+  };
+  const response = await handleMust(new URL("https://w/v1/must/16615/reviews?type=show&offset=40"), kvEnv(), null);
+  const body = await response.json();
+  assert.match(asked[0], /\/products\/16615\/seasons\/watches\?limit=40&offset=40&with_reviews=true/);
+  assert.equal(body.total, 80);
+  assert.equal(body.next, null);
+  assert.equal(body.reviews.length, 20);
+  assert.equal(body.reviews[0].body, "Отзыв 1");
+});

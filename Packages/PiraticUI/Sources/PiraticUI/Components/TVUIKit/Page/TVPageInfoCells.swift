@@ -765,7 +765,7 @@ final class TVPageReviewCell: TVPageInfoCardCell {
     if !isFocused { cardView.contentView.backgroundColor = restingFill }
     body.configure(presentation)
     accessibilityIdentifier = "piratic.review.\(review.id)"
-    let score = presentation.scoreText.map { "\($0) / 5" } ?? presentation.toneTitle
+    let score = presentation.scoreText.map { "\($0) / \(presentation.scale)" } ?? presentation.toneTitle
     let details = [score, presentation.title, String(presentation.excerpt.characters),
                    presentation.sourceName, presentation.date].compactMap { $0 }
     accessibilityLabel = (details + presentation.counters.map { "\($0.label) \($0.value)" }).joined(separator: ". ")
@@ -824,12 +824,12 @@ final class TVPageReviewContent: TVPageCardContent {
     let heading = NSMutableAttributedString()
     let font = headlineLabel.font!
     if let score = review.score, let scoreText = review.scoreText {
-      for index in 0..<5 {
-        let symbol = StarRatingRow.symbol(at: index, rating: score)
+      for index in 0..<review.scale {
+        let symbol = StarRatingRow.symbol(at: index, rating: score, count: review.scale)
         heading.append(Self.glyph(UIImage(systemName: symbol), font: font,
                                   color: symbol == "star" ? secondary : ink))
       }
-      heading.append(NSAttributedString(string: "  \(scoreText)/5"))
+      heading.append(NSAttributedString(string: "  \(scoreText)/\(review.scale)"))
     } else {
       if let tone = review.tone {
         let image = UIImage(named: tone.asset, in: .module, compatibleWith: nil)
@@ -848,8 +848,18 @@ final class TVPageReviewContent: TVPageCardContent {
     let counters = NSMutableAttributedString()
     for counter in review.counters {
       if counters.length > 0 { counters.append(NSAttributedString(string: "    ")) }
-      counters.append(NSAttributedString(string: "\(counter.value) "))
-      counters.append(Self.glyph(UIImage(systemName: counter.kind.symbol), font: countersLabel.font,
+      if let leading = counter.leadingSymbol {
+        counters.append(Self.glyph(UIImage(systemName: leading), font: countersLabel.font,
+                                   color: secondary, scale: 1.15))
+        counters.append(NSAttributedString(string: " "))
+      }
+      let valueColor: UIColor = switch counter.sign {
+      case 1: focused ? .systemGreen.resolvedColor(with: .init(userInterfaceStyle: .light)) : .systemGreen
+      case -1: focused ? .systemRed.resolvedColor(with: .init(userInterfaceStyle: .light)) : .systemRed
+      default: secondary
+      }
+      counters.append(NSAttributedString(string: "\(counter.value) ", attributes: [.foregroundColor: valueColor]))
+      counters.append(Self.glyph(UIImage(systemName: counter.symbol), font: countersLabel.font,
                                  color: secondary, scale: 1.15))
     }
     countersLabel.attributedText = counters

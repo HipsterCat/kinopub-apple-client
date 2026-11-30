@@ -234,11 +234,15 @@ public struct StarRatingRow: View {
     private let value: Double
     private let tint: Color
     private let font: Font
+    /// How many stars the scale has: five almost everywhere, ten for Must, whose users
+    /// rate out of ten stars (Sasha, 2026-11-30).
+    private let count: Int
 
-    public init(value: Double, tint: Color = .yellow, font: Font = .title) {
+    public init(value: Double, tint: Color = .yellow, font: Font = .title, count: Int = 5) {
         self.value = value
         self.tint = tint
         self.font = font
+        self.count = max(count, 1)
     }
 
     /// Convenience for the 10-point aggregate every score in this app is on.
@@ -248,8 +252,8 @@ public struct StarRatingRow: View {
 
     public var body: some View {
         HStack(spacing: 2) {
-            ForEach(0..<5, id: \.self) { index in
-                Image(systemName: Self.symbol(at: index, rating: value))
+            ForEach(0..<count, id: \.self) { index in
+                Image(systemName: Self.symbol(at: index, rating: value, count: count))
             }
         }
         .foregroundStyle(tint)
@@ -258,13 +262,13 @@ public struct StarRatingRow: View {
         .accessibilityLabel(Text(String(format: "%.1f", clamped)))
     }
 
-    private var clamped: Double { min(max(value, 0), 5) }
+    private var clamped: Double { min(max(value, 0), Double(count)) }
 
     /// Rounded to the nearest half so a star is full, half or empty — the three
     /// symbols the system draws. A continuous mask over five filled stars can paint
     /// 0.13 of a star, which is a fill percentage, not a rating.
-    static func symbol(at index: Int, rating: Double) -> String {
-        let halves = (min(max(rating, 0), 5) * 2).rounded()
+    static func symbol(at index: Int, rating: Double, count: Int = 5) -> String {
+        let halves = (min(max(rating, 0), Double(count)) * 2).rounded()
         let filled = Double(index) * 2
         if halves >= filled + 2 { return "star.fill" }
         if halves >= filled + 1 { return "star.leadinghalf.filled" }
