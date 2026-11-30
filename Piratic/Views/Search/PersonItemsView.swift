@@ -31,7 +31,6 @@ struct PersonItemsView: View {
 #if !os(tvOS)
   @Environment(\.dismiss) private var dismiss
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-  @Environment(\.mediaGridLayout) private var gridLayout
 #endif
   @Environment(\.openURL) private var openURL
   @StateObject private var catalog: LibraryCatalog
@@ -59,6 +58,9 @@ struct PersonItemsView: View {
   /// The person's Info: biography whole, facts, portraits.
   @State private var showingInfo = false
   @AppStorage(MediaGridLayout.storageKey) private var layoutRaw = MediaGridLayout.posters.rawValue
+  /// Read here, not from the environment: `catalogGridChrome` sets that on this page's
+  /// body, below the view that reads it, so the segment switched nothing.
+  private var gridLayout: MediaGridLayout { MediaGridLayout.resolved(from: layoutRaw) }
   @State private var containerWidth: CGFloat = 1920
 #endif
 
@@ -428,7 +430,8 @@ struct PersonItemsView: View {
     .padding(.horizontal, pageInset)
     .padding(.top, Self.verticalPadding)
     .padding(.bottom, 8)
-    .infoPopup(Text(verbatim: resolvedPerson.name), subtitle: Text(verbatim: roleTitle),
+    // The bar says what the sheet is; the name and roles are its heading, not twice.
+    .infoPopup(Text("Information"),
                isPresented: $showingInfo, refreshKey: personMetadata.photos.count) {
       PersonInfoPopupContent(name: resolvedPerson.name,
                              roles: roleTitle,
@@ -490,7 +493,10 @@ struct PersonItemsView: View {
   /// read yet. It said only what was loaded while the bar said kino.pub's total — «Всего 45»
   /// over «Фильмография 53» (Sasha, 2026-11-30).
   private var creditsCount: Int {
-    timelineCards.count + max(0, (catalog.resultCount ?? 0) - catalog.items.count)
+    // With the worker's answer, kino.pub titles on unread pages are already cards (linked
+    // by TMDB id): adding kino.pub's remainder counted them twice (158 that became 134).
+    if catalogChecked { return timelineCards.count }
+    return timelineCards.count + max(0, (catalog.resultCount ?? 0) - catalog.items.count)
   }
 
   /// Under the name: how many of them kino.pub has («45 на Кинопабе»), not a «Всего» that read
