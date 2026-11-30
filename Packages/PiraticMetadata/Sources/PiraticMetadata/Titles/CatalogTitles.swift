@@ -111,6 +111,69 @@ public final class CatalogTitlesClient: Sendable {
     return await fetch(["kinopub:\(id)"], parameter: "any")?.first
   }
 
+  /// Which of TMDB's trending lists: everything, films only, series only.
+  public enum TrendingKind: String, Sendable {
+    case all, movie, tv
+  }
+
+  /// TMDB's trending of the week (`/3/trending/{kind}/week` through the worker, `pages`
+  /// pages of 20) joined to the titles the worker holds, in TMDB's order, keeping only
+  /// the ones watched on kino.pub. What the world is watching now, as kino.pub has it:
+  /// the Home hero's pool (Sasha, 2026-11-30: a film he waited for sat deep in
+  /// «Новинки»). Nil when the worker could not be asked at all.
+  public func trendingOnKinopub(_ kind: TrendingKind, pages: Int = 2) async -> [CatalogTitle]? {
+    guard let base = configuration.proxyBaseURL, pages > 0 else { return nil }
+    let lists = await withTaskGroup(of: (Int, [String]?).self) { group in
+      for page in 1...pages {
+        group.addTask { [self] in (page, await trendingKeys(kind, page: page, base: base)) }
+      }
+      var out: [Int: [String]] = [:]
+      for await (page, keys) in group {
+        if let keys { out[page] = keys }
+      }
+      return out
+    }
+    guard !lists.isEmpty else { return nil }
+    var seen = Set<String>()
+    let keys = lists.keys.sorted().flatMap { lists[$0] ?? [] }.filter { seen.insert($0).inserted }
+    guard let found = await byTMDB(keys) else { return nil }
+    return keys.compactMap { found[$0] }.filter { !$0.kinopubIDs.isEmpty }
+  }
+
+  /// One page of `/3/trending/{kind}/week` as `movie/603`, `tv/1399` keys. People are
+  /// left out. The worker's edge keeps TMDB answers six hours; so does this cache.
+  private func trendingKeys(_ kind: TrendingKind, page: Int, base: URL) async -> [String]? {
+    guard var components = URLComponents(url: base.appending(path: "3/trending/\(kind.rawValue)/week"),
+                                         resolvingAgainstBaseURL: false) else { return nil }
+    components.queryItems = [URLQueryItem(name: "language", value: "ru-RU"),
+                             URLQueryItem(name: "page", value: String(page))]
+    guard let url = components.url else { return nil }
+    let entry = await cache.deduped(key: "3/trending/\(kind.rawValue)/week/\(page)", ttl: Self.ttl) { [client] in
+      (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
+    }
+    guard let entry else { return nil }
+    return Self.trendingKeys(entry.payload, kind: kind)
+  }
+
+  /// `movie/603`-style keys of a `/3/trending` answer, in its order. `media_type` is
+  /// only sent on `all`; the typed lists take the kind asked for.
+  public static func trendingKeys(_ data: Data, kind: TrendingKind) -> [String]? {
+    guard let body = try? JSONDecoder().decode(TrendingBody.self, from: data) else { return nil }
+    return body.results.compactMap { result in
+      let type = result.media_type ?? (kind == .all ? nil : kind.rawValue)
+      guard let type, type == "movie" || type == "tv", result.id > 0 else { return nil }
+      return "\(type)/\(result.id)"
+    }
+  }
+
+  struct TrendingBody: Decodable {
+    struct Result: Decodable {
+      let id: Int
+      let media_type: String?
+    }
+    let results: [Result]
+  }
+
   private func fetch(_ keys: [String], parameter: String = "tmdb") async -> [CatalogTitle]? {
     guard let base = configuration.proxyBaseURL,
           var components = URLComponents(url: base.appending(path: "v1/title"), resolvingAgainstBaseURL: false)
