@@ -2491,7 +2491,10 @@ struct MediaItemHeroView: View {
     return widest
 #else
     guard let available = creditsRoom, available > 0 else { return widest }
-    return min(widest, (available * Self.creditsColumnShare).rounded())
+    // The people take what the synopsis, capped at its reading width, leaves — a wide
+    // window gave them a fixed narrow strip beside a wide gap (Sasha, 2026-12-01).
+    let leftover = min(available - MediaItemPlotView.maxWidth, available * Self.creditsColumnMaxShare)
+    return max(min(widest, available * Self.creditsColumnShare), leftover).rounded()
 #endif
   }
 
@@ -2499,15 +2502,16 @@ struct MediaItemHeroView: View {
   /// Энн Хэтэуэй», then «Режиссёр Кристофер Нолан» on a new line (Sasha, 2026-11-08).
   private var creditsBlock: some View {
     VStack(alignment: .leading, spacing: Self.creditLineSpacing) {
+#if !os(tvOS)
+      // Over the people: the cast arrives later and pushed them down (Sasha, 2026-12-01).
+      columnScores
+        .padding(.bottom, Self.contentSpacing / 2)
+#endif
       ForEach(creditLines, id: \.role) { line in
         Text(creditLine(line))
           .lineSpacing(Self.creditLeading)
           .fixedSize(horizontal: false, vertical: true)
       }
-#if !os(tvOS)
-      columnScores
-        .padding(.top, Self.contentSpacing / 2)
-#endif
     }
     .font(heroMetadataFont)
     .multilineTextAlignment(.leading)
@@ -2520,7 +2524,8 @@ struct MediaItemHeroView: View {
   private var columnScores: some View {
     Group {
       if lineScores.hasDisplayableScore || heroViews > 0 {
-        scoresRow(votes: true, views: true, wraps: true)
+        // No counts: the scores alone (Sasha, 2026-12-01).
+        scoresRow(votes: false, views: true, wraps: true)
           .font(Self.secondaryFont)
           .foregroundStyle(heroMetaForeground)
       }
@@ -3382,6 +3387,8 @@ struct MediaItemHeroView: View {
   /// The column's share of the room beside the margins (and the poster) when the window
   /// is too narrow for both measures at full width.
   static let creditsColumnShare: CGFloat = 0.34
+  /// The most of the room the people's column takes, however wide the window.
+  static let creditsColumnMaxShare: CGFloat = 0.45
   /// Extra room between the lines of one role: «В ролях» with five names was tight
   /// (Sasha, 2026-11-09).
 #if os(tvOS)
