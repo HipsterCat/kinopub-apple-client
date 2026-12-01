@@ -309,7 +309,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .rivuletSeasonRail: false
     case .titleCardMetadata: false
     case .heroStatusInFactsLine: false
-    case .advisoryPictograms: true
+    case .advisoryPictograms: false
     case .macSidebar: true
     case .macLegacySearchChrome: false
     case .phoneSectionMenu: true
