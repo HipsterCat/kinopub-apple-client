@@ -338,7 +338,7 @@ final class ExternalSubtitleInjection: Sendable {
       let value = line.dropFirst("#EXTINF:".count).split(separator: ",").first.flatMap { Double($0) } ?? 0
       return sum + value
     }
-    guard duration > 0 else { return nil }
+    guard duration > 0, duration.isFinite, duration <= 86_400 else { return nil }
     // fMP4 (EXT-X-MAP) carries its own timeline from zero here; TS is probed.
     guard !media.contains(where: { $0.hasPrefix("#EXT-X-MAP") }),
           let first = media.first(where: { !$0.isEmpty && !$0.hasPrefix("#") }),
