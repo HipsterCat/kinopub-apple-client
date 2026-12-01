@@ -1081,7 +1081,7 @@ struct SeasonsRailView: View {
     case .series:
       if let seriesInfo { SeriesInfoPopupContent(model: seriesInfo) }
     case .season:
-      if let infoSeason { SeasonInfoPopupContent(info: infoSeason) }
+      if let infoSeason { SeasonInfoPopupContent(info: withCurrentScores(infoSeason)) }
     case .episode:
       if let content = episodeInfoContent { EpisodeInfoPopupContent(content: content) }
     }
@@ -1099,6 +1099,17 @@ struct SeasonsRailView: View {
   }
 
   /// The season tab of an episode's popup.
+  /// The tab keeps the season it was opened on, but its scores follow the metadata: MyShows,
+  /// Must and the card's IMDb numbers arrive after an early open (the rail's first frames).
+  private func withCurrentScores(_ info: SeasonCardInfo) -> SeasonCardInfo {
+    var info = info
+    let summary = externalMetadata.seasonSummaries.first { $0.seasonNumber == info.number }
+    info.scores = Self.seasonScores(tmdb: summary?.voteAverage,
+                                    imdb: summary?.imdbRating, imdbVotes: summary?.imdbVotes,
+                                    ratings: externalMetadata.seasonRatings[info.number] ?? [])
+    return info
+  }
+
   private func infoSeason(for season: Season, number: Int) -> SeasonCardInfo {
     var info = seasonCardInfo(seasonID: season.id, number: number,
                               entries: entries.filter { $0.season?.id == season.id }, posterWidth: 0)
