@@ -1287,7 +1287,7 @@ struct MediaItemHeroView: View {
               .padding(.bottom, -Self.phoneBadgeGapCut)
           }
         }
-        .heroTextArrival(value: titleStatus)
+        .heroTextCrossfade(value: titleStatus?.text)
         titleBlock
         factsLine
       }
@@ -1322,7 +1322,7 @@ struct MediaItemHeroView: View {
             )
           }
         }
-        .heroTextArrival(value: synopsisText)
+        .heroTextCrossfade(value: synopsisText, alignment: .top)
       phoneLineSlot(lines: 1, font: Self.phoneMetaFont)
         .frame(maxWidth: .infinity)
         .overlay { playbackLine }
@@ -1931,7 +1931,8 @@ struct MediaItemHeroView: View {
             .padding(.bottom, Self.contentSpacing / 2)
         }
       }
-      .heroTextArrival(value: heroStatus)
+      .heroTextCrossfade(value: heroStatus?.text,
+                         alignment: centersColumn ? .center : .leading)
       factsLine
       scoresLine
       // No overview at all: no paragraph, so no lone «ЕЩЁ» capsule taking focus
@@ -1963,7 +1964,8 @@ struct MediaItemHeroView: View {
           onOpen: episodeInfoAction
         )
         .padding(.vertical, Self.contentSpacing / 2)
-        .heroTextArrival(value: synopsisText)
+        .heroTextCrossfade(value: synopsisText,
+                           alignment: centersColumn ? .top : .topLeading)
 #endif
       }
       playbackLine
@@ -2331,7 +2333,7 @@ struct MediaItemHeroView: View {
   /// column after a fold — not a stale full-window width under a vertical tab bar.
   private var scoresLine: some View {
     scoresLineBody
-      .heroTextArrival(value: lineScores)
+      .heroTextCrossfade(value: lineScores, alignment: centersColumn ? .center : .leading)
   }
 
   @ViewBuilder
@@ -3780,6 +3782,23 @@ extension View {
       transaction.disablesAnimations = false
       transaction.animation = MediaItemHeroView.textArrival
     }
+#endif
+  }
+
+  /// The old words fade out as the new fade in over them, whatever is drawn inside —
+  /// for lines whose own views snap a change (the synopsis' paragraph turns animation
+  /// off; the scores' marks and the status capsule popped under `heroTextArrival`,
+  /// recorded on iPhone 17, 2026-12-01).
+  @ViewBuilder
+  func heroTextCrossfade(value: some Hashable, alignment: Alignment = .center) -> some View {
+#if os(tvOS)
+    self
+#else
+    ZStack(alignment: alignment) {
+      id(value)
+        .transition(.opacity)
+    }
+    .heroTextArrival(value: value)
 #endif
   }
 }
