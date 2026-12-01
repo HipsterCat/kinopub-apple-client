@@ -1907,14 +1907,8 @@ private struct PhoneSectionMenuButton: View {
     Menu {
       Picker(selection: Binding(get: { section.place }, set: { section.place = $0 })) {
         Label("Home", systemImage: "house").tag(SidebarPlace?.none)
-        // kino.pub's sections, then its kinds (Anime, Cartoons, 4K…), as two groups.
         Section {
           ForEach(offered.filter { $0.shelf == nil }) { place in
-            Label(place.title, systemImage: place.systemImage).tag(Optional(place))
-          }
-        }
-        Section {
-          ForEach(offered.filter { $0.shelf != nil }) { place in
             Label(place.title, systemImage: place.systemImage).tag(Optional(place))
           }
         }
@@ -1922,6 +1916,22 @@ private struct PhoneSectionMenuButton: View {
         EmptyView()
       }
       .pickerStyle(.inline)
+
+      // kino.pub's kinds (Anime, Cartoons, 4K…) one level down: fifteen rows in one menu
+      // ran past the screen. Its own picker on the same selection, so the pick is ticked.
+      let kinds = offered.filter { $0.shelf != nil }
+      if !kinds.isEmpty {
+        Section {
+          Picker(selection: Binding(get: { section.place }, set: { section.place = $0 })) {
+            ForEach(kinds) { place in
+              Label(place.title, systemImage: place.systemImage).tag(Optional(place))
+            }
+          } label: {
+            Label("SectionMenuMore", systemImage: "ellipsis.circle")
+          }
+          .pickerStyle(.menu)
+        }
+      }
     } label: {
       HStack(spacing: 6) {
         Text(section.place?.title ?? "Home".localized)

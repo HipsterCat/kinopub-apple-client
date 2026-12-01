@@ -22173,6 +22173,24 @@
         }
       }
     },
+    "SectionMenuMore" : {
+      "comment" : "iPhone section menu («Главная ⌄»): submenu with the catalogue's kinds (Anime, Cartoons, 4K…).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ещё"
+          }
+        }
+      }
+    },
     "SidebarGenres" : {
       "comment" : "Mac sidebar row under Library: every genre, as the TV app has them.",
       "extractionState" : "manual",
