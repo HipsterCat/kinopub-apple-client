@@ -1737,10 +1737,17 @@ extension PlayerManager {
   private func applyAudibleGroup(from item: AVPlayerItem) {
     guard audibleGroup == nil else { return }
     Task { @MainActor in
-      guard self.audibleGroup == nil,
-            let group = try? await item.asset.loadMediaSelectionGroup(for: .audible) else { return }
+      guard self.audibleGroup == nil else { return }
+      guard let group = try? await item.asset.loadMediaSelectionGroup(for: .audible) else {
+        // No audio renditions to choose among: the subtitles kept while the item loaded
+        // still have to be applied now that it is ready.
+        self.applyPendingLegibleGroup(on: item)
+        return
+      }
       // Before anything ranks or logs a dub by name.
       await RenditionNames.load(group)
+      // The awaits outlive a stream that was replaced meanwhile.
+      guard self.player.currentItem === item, self.audibleGroup == nil else { return }
       self.audibleGroup = group
 
       if !self.didChooseDefaultAudio {
@@ -2004,7 +2011,7 @@ extension PlayerManager {
   /// The legible group kept while the item loaded (`pinMediaSelection`), applied now that
   /// it is ready.
   private func applyPendingLegibleGroup(on item: AVPlayerItem) {
-    guard watchMode == .media, let group = legibleGroup else { return }
+    guard watchMode == .media, player.currentItem === item, let group = legibleGroup else { return }
 #if os(tvOS)
     if FeatureFlags.tvOSSidecarSubtitles { return }
 #endif
@@ -2015,6 +2022,7 @@ extension PlayerManager {
   /// has not picked subtitles themselves in this playback (their pick always stands).
   private func redecideSubtitlesAfterAudio(on item: AVPlayerItem) {
     guard watchMode == .media,
+          player.currentItem === item,
           subtitlePicks.latestPick == nil,
           let group = legibleGroup else { return }
 #if os(tvOS)

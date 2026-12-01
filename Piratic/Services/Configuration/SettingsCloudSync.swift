@@ -258,7 +258,14 @@ final class SettingsCloudSync {
     }
     let base = (defaults.dictionary(forKey: Self.baseKey) ?? [:]).filter { SyncedSettings.includes($0.key) }
 
-    let result = SettingsMerge.merge(local: local, cloud: remote, base: base)
+    var result = SettingsMerge.merge(local: local, cloud: remote, base: base)
+    // A full store drops writes without saying so; until it has room, what this device
+    // sends is not agreed on, so it is sent again on the next look.
+    if problem == .quotaExceeded {
+      for key in result.push.keys {
+        result.base[key] = base[key]
+      }
+    }
 
     // Our own writes post the same change notification a setting does; they are not news.
     isApplying = true
