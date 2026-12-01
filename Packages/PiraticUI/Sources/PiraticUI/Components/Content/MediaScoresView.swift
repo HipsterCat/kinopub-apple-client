@@ -38,7 +38,7 @@ public struct MediaScoreLogo: View {
     case myShows
     /// Must (mustapp.com), through our worker: its users' 1…10 rates.
     case must
-    /// Yandex search's film card, through our worker: its 1…5 stars.
+    /// Yandex search's film card, through our worker: 1…5 stars underneath, shown as Yandex does, on 10.
     case yandex
     /// soap4.me, through our worker: its viewers' 1…10 score. Series only.
     case soap4me

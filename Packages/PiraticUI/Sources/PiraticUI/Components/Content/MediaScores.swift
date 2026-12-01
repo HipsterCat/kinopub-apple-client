@@ -572,12 +572,14 @@ extension MediaScoreLogo.Source {
     case .metacritic, .metacriticFavorable, .metacriticUnfavorable:
       // Metacritic's own 0…100, no percent sign.
       return "\(Int((score * 10).rounded()))"
-    case .letterboxd, .myShows, .yandex:
+    case .letterboxd, .myShows:
       // Letterboxd's and MyShows' five stars; a whole number without «.0»: «2/5», not
       // «2.0/5» (Sasha, 2026-11-30).
       let stars = String(format: "%.1f", score / 2)
       return stars.hasSuffix(".0") ? String(stars.dropLast(2)) : stars
-    case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kinopoiskCritics, .shikimori, .aniDB:
+    case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kinopoiskCritics, .shikimori, .aniDB,
+         .yandex:
+      // Yandex stores five stars but its film card shows them doubled, «7,8 / 10» (Sasha, 2026-12-01).
       return String(format: "%.1f", score)
     case .rogerEbert:
       // His four stars, halves included.

@@ -94,7 +94,7 @@ public final class YandexReviewsSource: MetadataSource, Sendable {
         unhelpfulVotes: review.dislikes ?? 0,
         source: .yandex,
         language: review.language?.lowercased(),
-        // The card reads the author's rating on 1…10; Yandex's stars are 1…5.
+        // The card reads the author's rating on 1…10; Yandex stores 1…5 stars and shows them doubled.
         authorRating: review.rating.map { $0 * 2 })
     }
   }
