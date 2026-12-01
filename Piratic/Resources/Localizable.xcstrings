@@ -6413,6 +6413,23 @@
         }
       }
     },
+    "Group By Date Section" : {
+      "comment" : "Section header for date sections inside View → Group By (macOS)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By Date"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По дате"
+          }
+        }
+      }
+    },
     "Hang & crash reports" : {
       "comment" : "Settings › Advanced › Diagnostics: share the system's MetricKit hang and crash reports.",
       "localizations" : {

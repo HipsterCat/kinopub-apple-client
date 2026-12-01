@@ -427,28 +427,28 @@ private struct ListArrangementCommands: Commands {
   private var isEnabled: Bool { showsArrangement == true }
 
   var body: some Commands {
+    // No Divider of our own: the system already closes the (empty) toolbar group with
+    // one, and ours doubled it. One "Group By" submenu, Notes-style: what to group by,
+    // then the date sections as a second titled section of the same submenu.
     CommandGroup(after: .toolbar) {
-      Divider()
       Menu("Group By") {
         Picker("Group By", selection: $grouping) {
           ForEach(HistoryGrouping.allCases) { option in
             Text(LocalizedStringKey(option.titleKey)).tag(option.rawValue)
           }
         }
-      .pickerStyle(.inline)
-      .labelsHidden()
-      }
-      .disabled(!isEnabled)
-
-      // Apple's own wording for this shape — Notes calls it "Group By Date".
-      Menu("Group By Date") {
-        Picker("Group By Date", selection: $sectioning) {
-          ForEach(HistorySectioning.allCases) { option in
-            Text(LocalizedStringKey(option.titleKey)).tag(option.rawValue)
-          }
-        }
         .pickerStyle(.inline)
         .labelsHidden()
+
+        Section("Group By Date Section") {
+          Picker("Group By Date", selection: $sectioning) {
+            ForEach(HistorySectioning.allCases) { option in
+              Text(LocalizedStringKey(option.titleKey)).tag(option.rawValue)
+            }
+          }
+          .pickerStyle(.inline)
+          .labelsHidden()
+        }
       }
       .disabled(!isEnabled)
     }
