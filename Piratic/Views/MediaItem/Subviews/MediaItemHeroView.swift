@@ -2666,7 +2666,9 @@ struct MediaItemHeroView: View {
           .layoutValue(key: ScoreDropPriority.self, value: Self.dropPriority(item, kept: item.id == keptCritic))
           .transition(.opacity)
       }
-      if badge, ratingsTotal > 0, let onShowRatings {
+      // Only once the others have come, after them — alone it hung in the air, and its
+      // count kept changing as they came (Sasha, 2026-12-01).
+      if badge, !otherItems.isEmpty, ratingsTotal > 0, let onShowRatings {
         // Always the second line's: on the first it jumped down when the others came.
         ratingsBadge(action: onShowRatings)
           .layoutValue(key: ScoreOnSecondLine.self, value: true)
@@ -4058,12 +4060,8 @@ private struct ScoresTwoLines: Layout {
       var x = bounds.minX + (centers ? (bounds.width - lineWidth(line)) / 2 : 0)
       let midY = bounds.minY + plan.lineHeight / 2 + CGFloat(number) * (plan.lineHeight + lineSpacing)
       for (index, size) in line {
-        // The second line's own (the «323K») at its trailing end, where the others
-        // arriving in front of it do not slide it along (Sasha, 2026-12-01).
-        let pinned = !centers && subviews[index][ScoreOnSecondLine.self] && bounds.width.isFinite
-        let origin = pinned ? max(x, bounds.maxX - size.width) : x
-        subviews[index].place(at: CGPoint(x: origin, y: midY), anchor: .leading, proposal: ProposedViewSize(size))
-        x = origin + size.width + spacing
+        subviews[index].place(at: CGPoint(x: x, y: midY), anchor: .leading, proposal: ProposedViewSize(size))
+        x += size.width + spacing
       }
     }
     for index in plan.hidden {
@@ -4079,7 +4077,7 @@ private struct ScoreDropPriority: LayoutValueKey {
   static let defaultValue: Double? = nil
 }
 
-/// The hero's «323K»: drawn as the synopsis' «ЕЩЁ» — semibold, the text colour, its
+/// The hero's «Все» (it was the count, «323K»): drawn as the synopsis' «ЕЩЁ» — semibold, the text colour, its
 /// capsule — and lighter under the pointer (Sasha, 2026-12-01).
 private struct HeroRatingsBadge: View {
   let total: Int
@@ -4090,10 +4088,10 @@ private struct HeroRatingsBadge: View {
 
   var body: some View {
     Button(action: action) {
-      Text(verbatim: CompactCountFormat.string(total))
+      // «Все», not the count: the count kept changing as sources came (Sasha, 2026-12-01).
+      Text("Scores.all")
         .font(font.weight(.semibold))
         .foregroundStyle(Color.Piratic.text)
-        .contentTransition(.numericText(value: Double(total)))
         .lineLimit(1)
         .padding(.horizontal, MediaItemPlotView.moreInsetH)
         .padding(.vertical, MediaItemPlotView.moreInsetV)
@@ -4106,7 +4104,7 @@ private struct HeroRatingsBadge: View {
     .fixedSize()
     .onHover { isHovered = $0 }
     .animation(.easeOut(duration: 0.15), value: isHovered)
-    .help("MediaItem_RatingsAndReviews".localized)
+    .help("\("MediaItem_RatingsAndReviews".localized) · \(CompactCountFormat.string(total))")
     .accessibilityLabel(Text(verbatim: "\("MediaItem_RatingsAndReviews".localized), \(total.formatted())"))
   }
 
@@ -4117,8 +4115,7 @@ private struct HeroRatingsBadge: View {
   }
 }
 
-/// A subview of `ScoresTwoLines` that never sits on the first line, and closes the second
-/// at its trailing edge.
+/// A subview of `ScoresTwoLines` that never sits on the first line.
 private struct ScoreOnSecondLine: LayoutValueKey {
   static let defaultValue = false
 }
