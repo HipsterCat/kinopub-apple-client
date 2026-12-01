@@ -1711,12 +1711,24 @@ struct MediaItemHeroView: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: centersColumn ? .top : .topLeading)
   }
 
+  /// tvOS: the people end level with the buttons, as the Apple TV app sets them. The Mac
+  /// and the iPad: they start level with the facts line, so the scores arriving under
+  /// them grow the column downward — bottom-aligned, the cast and the IMDb line jumped up
+  /// as the other scores came (Sasha, 2026-12-01).
+  private var peopleColumnAlignment: VerticalAlignment {
+#if os(tvOS)
+    .bottom
+#else
+    .top
+#endif
+  }
+
   /// The written column and the buttons under it, with the people in a column of their
   /// own on the right once the hero is wide enough for one (Sasha, 2026-11-08) — bottom
   /// aligned with the buttons, as the Apple TV app sets «В главных ролях».
   @ViewBuilder
   private var heroBottomBlock: some View {
-    HStack(alignment: .bottom, spacing: Self.columnGutter) {
+    HStack(alignment: peopleColumnAlignment, spacing: Self.columnGutter) {
       leadingBottomColumn
 #if !os(tvOS)
         .frame(width: showsCreditsColumn ? creditsRoom.map { $0 - creditsColumnWidth } : nil,
