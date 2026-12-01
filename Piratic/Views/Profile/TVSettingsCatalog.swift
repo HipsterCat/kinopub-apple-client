@@ -2530,6 +2530,21 @@ final class TVSettingsCatalog {
         self.updateBannerState()
       }
     }
+    watchCloudSyncStatus()
+  }
+
+  /// The iCloud row's description is read when the page is built; a sync that finishes
+  /// (or a full store reported) later must rebuild it.
+  private func watchCloudSyncStatus() {
+    withObservationTracking {
+      _ = SettingsCloudSync.shared.statusText
+    } onChange: { [weak self] in
+      Task { @MainActor in
+        guard let self else { return }
+        self.host.reloadPages()
+        self.watchCloudSyncStatus()
+      }
+    }
   }
 
   /// There is no Save button on a remote: a change is sent as it is made.

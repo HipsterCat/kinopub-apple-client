@@ -244,7 +244,7 @@ final class SettingsCloudSync {
     pendingLocalSync?.cancel()
     pendingLocalSync = nil
     guard FileManager.default.ubiquityIdentityToken != nil else {
-      problem = .noAccount
+      if problem != .noAccount { problem = .noAccount }
       return
     }
     if problem == .noAccount { problem = nil }
@@ -299,11 +299,12 @@ final class SettingsCloudSync {
     if changed || !SettingsMerge.same(result.base as NSDictionary, base as NSDictionary) {
       defaults.set(result.base, forKey: Self.baseKey)
     }
-    syncedCount = result.base.count
-    // In step as of now; written down only when something moved, so a look that found
-    // nothing does not write defaults (and wake every `@AppStorage` view) for a date.
-    lastSync = Date()
-    if changed || defaults.object(forKey: Self.lastSyncKey) == nil {
+    if syncedCount != result.base.count { syncedCount = result.base.count }
+    // When something last moved. Not touched by a look that found nothing: it is
+    // observed (the tvOS row rebuilds on it), and a defaults write wakes every
+    // `@AppStorage` view.
+    if changed || lastSync == nil {
+      lastSync = Date()
       defaults.set(lastSync, forKey: Self.lastSyncKey)
     }
   }
