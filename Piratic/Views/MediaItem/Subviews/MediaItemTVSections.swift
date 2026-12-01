@@ -187,12 +187,12 @@ enum MediaItemTVSections {
   /// The row of score tiles ending in the reviews' count — the variant behind Diagnostics'
   /// «Viewers and Critics cards» switch.
   static func scoreTiles(_ input: Input) -> [TVPageSection] {
-    // Roger Ebert stays on the critics' card, not in the row of sites (Sasha, 2026-11-29).
+    // Roger Ebert and Kinopoisk's critics stay on the critics' card, not in the row of sites.
     let scores = RatingSources.scores(for: input.mediaItem,
                                       metadata: input.metadata,
                                       likeCount: input.likeCount,
                                       dislikeCount: input.dislikeCount)
-      .filter { $0.logo != .rogerEbert }
+      .filter(RatingSources.belongsInStrip)
     var items: [TVPageItem] = scores.map { .info(.rating(rating($0, input))) }
     if let reviews = reviewsCard(input) { items.append(.info(.reviews(reviews))) }
     guard !items.isEmpty else { return [] }
