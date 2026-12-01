@@ -664,6 +664,8 @@ struct MediaItemHeroView: View {
   /// tvOS only: the Up gesture lifts the muted inline preview into a real full-screen
   /// player. Kept here so the same view that owns the preview owns its promotion.
   @State private var isTrailerFullScreen = false
+  /// The people column's other scores fit with their counts (`stackedScores`).
+  @State private var othersShowCounts = false
   /// Multi-version film: one Play opens «Choose a Version» instead of several pills.
   @State private var showsVersionPicker = false
   /// «Где смотреть» on a title kino.pub does not have.
@@ -2551,13 +2553,34 @@ struct MediaItemHeroView: View {
   /// under it one line kept for the others, empty or not, without counts, as many as fit
   /// on it and never a second line: nothing jumps as they arrive.
   private var stackedScores: some View {
+    scoresLines(othersCounted: othersShowCounts, probes: false)
+      // Whether the others fit with their counts: a hidden copy with counts, which
+      // reports no height when one of them would be left out (Sasha, 2026-12-01: «если
+      // влезают и их немного — сразу с каунтерами»).
+      .background {
+        scoresLines(othersCounted: true, probes: true)
+          .hidden()
+          .accessibilityHidden(true)
+          .onGeometryChange(for: Bool.self) { $0.size.height > 0 } action: { othersShowCounts = $0 }
+      }
+      // What fits on neither line is laid out past the edge; the clip hides it. Padded so
+      // a rolling digit is not cut.
+      .padding(.vertical, Self.scoresClipSlop)
+      .clipped()
+      .padding(.vertical, -Self.scoresClipSlop)
+      .font(Self.secondaryFont)
+      .foregroundStyle(heroMetaForeground)
+      .heroTextArrival(value: lineScores)
+  }
+
+  private func scoresLines(othersCounted: Bool, probes: Bool) -> some View {
     let order = scoresPreference.sourceOrder
     let first = lineScores.keeping { $0 == .imdb || $0 == .kinopoisk }
     let others = lineScores.keeping { $0 != .imdb && $0 != .kinopoisk }
     let firstItems = Self.ordered(first.detailLine().filter(\.hasKnownScore), by: order)
     let otherItems = Self.ordered(others.detailLine().filter(\.hasKnownScore), by: order)
     return ScoresTwoLines(spacing: Self.metaSpacing, lineSpacing: Self.scoresLineSpacing,
-                          centers: centersColumn) {
+                          centers: centersColumn, reportsOverflow: probes) {
       // The line's height, kept while nothing has come (`ScoresTwoLines` reads it first).
       Text(verbatim: " ")
         .hidden()
@@ -2565,6 +2588,7 @@ struct MediaItemHeroView: View {
       ForEach(firstItems) { item in
         MediaScoresView(first.keeping { $0 == item.source }, showsVotes: true, detailLine: true)
           .fixedSize()
+          .help(Self.scoreTooltip(item, withVotes: false))
       }
       if heroViews > 0 {
         HStack(spacing: Self.glyphSpacing) {
@@ -2580,19 +2604,21 @@ struct MediaItemHeroView: View {
       // The others after them on the first line while they fit, then on the second
       // (Sasha, 2026-12-01); what fits on neither is left out.
       ForEach(otherItems) { item in
-        MediaScoresView(others.keeping { $0 == item.source }, showsVotes: false, detailLine: true)
+        MediaScoresView(others.keeping { $0 == item.source }, showsVotes: othersCounted, detailLine: true)
           .fixedSize()
+          .help(Self.scoreTooltip(item, withVotes: !othersCounted))
           .transition(.opacity)
       }
     }
-    // What fits on neither line is laid out past the edge; the clip hides it. Padded so
-    // a rolling digit is not cut.
-    .padding(.vertical, Self.scoresClipSlop)
-    .clipped()
-    .padding(.vertical, -Self.scoresClipSlop)
-    .font(Self.secondaryFont)
-    .foregroundStyle(heroMetaForeground)
-    .heroTextArrival(value: lineScores)
+  }
+
+  /// On hover: the service, and its count where the line does not show it (Sasha,
+  /// 2026-12-01).
+  static func scoreTooltip(_ item: MediaScoreItem, withVotes: Bool) -> String {
+    let name = TitleScoreFamily.family(of: item.source)?.title ?? item.source.rawValue
+    guard withVotes, let votes = item.votes, votes > 0 else { return name }
+    let count = votes.formatted(.number.notation(.compactName))
+    return "\(name) · \(count) \("Scores.votes".localized)"
   }
 
   /// Between the two scores lines: more than the text's own leading — the marks are
@@ -3865,6 +3891,8 @@ private struct ScoresTwoLines: Layout {
   var spacing: CGFloat
   var lineSpacing: CGFloat
   var centers = false
+  /// A probe: no height at all when a score would be left out.
+  var reportsOverflow = false
 
   private struct Plan {
     var lineHeight: CGFloat = 0
@@ -3904,6 +3932,7 @@ private struct ScoresTwoLines: Layout {
     let width = proposal.width ?? .infinity
     let plan = plan(subviews, width: width)
     let widest = plan.lines.map(lineWidth).max() ?? 0
+    if reportsOverflow, !plan.hidden.isEmpty { return CGSize(width: proposal.width ?? widest, height: 0) }
     return CGSize(width: proposal.width ?? widest, height: plan.lineHeight * 2 + lineSpacing)
   }
 
