@@ -139,3 +139,44 @@ struct ArtworkBadgeBackground<BadgeShape: Shape>: ViewModifier {
     }
   }
 }
+
+#if !os(tvOS)
+/// The watched mark of a landscape still, in its top-leading corner as tvOS has it: a
+/// white circle with a check at rest that opens into «✓ Просмотрено» while the card is
+/// hovered or focused. The duration stays in the bottom chip, which no longer carries a
+/// check that grew with it (Sasha, 2026-12-01).
+///
+/// At rest the capsule is exactly as wide as it is tall, so it is a circle, not the oval
+/// a padded glyph made. The check is drawn in the label's own font at small scale, so it
+/// stands as tall as the letters beside it.
+public struct WatchedCornerBadge: View {
+  let expanded: Bool
+  @ScaledMetric(relativeTo: .caption2) private var side: CGFloat = 20
+
+  public init(expanded: Bool) {
+    self.expanded = expanded
+  }
+
+  public var body: some View {
+    HStack(spacing: 3) {
+      Image(systemName: "checkmark")
+        .font(.caption2.weight(.bold))
+        .imageScale(.small)
+      if expanded {
+        Text(String(localized: "Watched"))
+          .font(.caption2.weight(.medium))
+          .lineLimit(1)
+          .fixedSize()
+          .transition(.opacity)
+      }
+    }
+    .foregroundStyle(Color.black)
+    .padding(.horizontal, expanded ? 7 : 0)
+    .frame(minWidth: side, minHeight: side, maxHeight: side)
+    .modifier(ArtworkBadgeBackground(shape: Capsule(), tint: .white, opacity: 0.92))
+    .animation(.easeOut(duration: 0.18), value: expanded)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(Text(String(localized: "Watched")))
+  }
+}
+#endif

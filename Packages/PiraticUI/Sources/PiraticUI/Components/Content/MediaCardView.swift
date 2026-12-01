@@ -1157,13 +1157,19 @@ public struct MediaCardView: View {
   private var landscapeTimeBadge: LandscapeTimeBadge? {
     guard showDuration, card.usesStillChrome else { return nil }
 #if os(macOS)
-    // Duration only on hover/focus; watched check stays at rest so it does not fight
-    // the hover chip.
+    // Duration only on hover/focus. The watched check lives in the top-leading corner
+    // (`WatchedCornerBadge`), so a watched card's chip is its duration alone.
     return LandscapeTimeBadge(
       durationSeconds: card.durationSeconds,
-      progress: card.progress,
-      isWatched: card.isWatched,
+      progress: card.isWatched ? nil : card.progress,
+      isWatched: false,
       includeDuration: isPointerActive
+    )
+#elseif os(iOS)
+    return LandscapeTimeBadge(
+      durationSeconds: card.durationSeconds,
+      progress: card.isWatched ? nil : card.progress,
+      isWatched: false
     )
 #else
     return LandscapeTimeBadge(
@@ -1707,6 +1713,13 @@ public struct MediaCardView: View {
         unavailableBadge(notice)
           .padding(6)
       }
+#if !os(tvOS)
+      if card.unavailableNotice == nil, card.isWatched {
+        // Opens into «✓ Просмотрено» on hover / focus; the duration stays bottom-leading.
+        WatchedCornerBadge(expanded: isEngaged)
+          .padding(6)
+      }
+#endif
     }
   }
 
