@@ -4080,6 +4080,7 @@ private struct ScoreDropPriority: LayoutValueKey {
   static let defaultValue: Double? = nil
 }
 
+#if !os(tvOS)
 /// The hero's «Все» (it was the count, «323K»): drawn as the synopsis' «ЕЩЁ» — semibold, the text colour, its
 /// capsule — and lighter under the pointer (Sasha, 2026-12-01).
 private struct HeroRatingsBadge: View {
@@ -4118,6 +4119,7 @@ private struct HeroRatingsBadge: View {
     return isHovered ? rest + 0.15 : rest
   }
 }
+#endif
 
 /// A subview of `ScoresTwoLines` that never sits on the first line.
 private struct ScoreOnSecondLine: LayoutValueKey {
