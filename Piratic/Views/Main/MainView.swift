@@ -560,6 +560,7 @@ struct MainView: View {
       // it, and the first iPhone tab showing a section (Сериалы, Аниме…) is not the
       // `tab` it was built for, so the guard dropped every ask there (2026-12-01).
       onLoadMoreSections: catalog.hasMoreSections ? { catalog.loadMoreSections() } : nil,
+      onSectionsFootVisible: catalog.hasMoreSections ? { catalog.setSectionsFootVisible($0) } : nil,
       contextMenuProvider: { card, surface in
         guard !card.opensCollection else { return [] }
         return menuEntries(for: card, surface: surface, isContinueWatching: card.isLandscape)

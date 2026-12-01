@@ -77,6 +77,9 @@ public struct MediaRowsView: View {
   private let onRetryPagination: ((MediaRow) -> Void)?
   /// More titled shelves exist below the ones on screen. Nil when the page has them all.
   private let onLoadMoreSections: (() -> Void)?
+  /// iOS / macOS: the lazy foot under the last shelf came into view (true) or left it.
+  /// The catalog keeps loading shelves while it is in view.
+  private let onSectionsFootVisible: ((Bool) -> Void)?
   /// Long-press menu for a card. Return an empty array to leave the card without one.
   /// `surface` distinguishes shelf lockups from featured banners (artwork URL, etc.).
   private let contextMenuProvider: ((MediaCard, MediaCardContextSurface) -> [MediaCardContextEntry])?
@@ -136,6 +139,7 @@ public struct MediaRowsView: View {
               paginationProvider: ((MediaRow) -> PaginationState)? = nil,
               onRetryPagination: ((MediaRow) -> Void)? = nil,
               onLoadMoreSections: (() -> Void)? = nil,
+              onSectionsFootVisible: ((Bool) -> Void)? = nil,
               contextMenuProvider: ((MediaCard, MediaCardContextSurface) -> [MediaCardContextEntry])? = nil) {
     self.rows = rows
     self.bannerCards = bannerCards
@@ -154,6 +158,7 @@ public struct MediaRowsView: View {
     self.paginationProvider = paginationProvider
     self.onRetryPagination = onRetryPagination
     self.onLoadMoreSections = onLoadMoreSections
+    self.onSectionsFootVisible = onSectionsFootVisible
     self.contextMenuProvider = contextMenuProvider
   }
 
@@ -335,15 +340,17 @@ public struct MediaRowsView: View {
     }
 #else
     // The stack is lazy, so this is made when the page scrolls near its foot: the next
-    // shelves load then, instead of behind a button (Sasha, 2026-12-01). Keyed by the
-    // row count so a batch that added rows makes a fresh one, which asks again if the
-    // foot is still in view.
-    if let onLoadMoreSections, !rows.isEmpty {
+    // shelves load then, instead of behind a button (Sasha, 2026-12-01). It reports
+    // being in view and out of it, and the catalog keeps loading while it is in view —
+    // an appear per batch alone missed one and left the spinner spinning.
+    if onLoadMoreSections != nil || onSectionsFootVisible != nil, !rows.isEmpty {
       ProgressView()
         .frame(maxWidth: .infinity)
         .padding(.vertical, 16)
-        .id("more-sections-\(rows.count)")
-        .onAppear(perform: onLoadMoreSections)
+        .onAppear {
+          if let onSectionsFootVisible { onSectionsFootVisible(true) } else { onLoadMoreSections?() }
+        }
+        .onDisappear { onSectionsFootVisible?(false) }
     }
 #endif
   }
