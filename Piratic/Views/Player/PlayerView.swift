@@ -1287,12 +1287,18 @@ enum PlayerExit {
   /// the player is still closing (task resumption order is not guaranteed).
   private static var generation = 0
 
+  /// Taken in the route's callback, before its `Task` starts, so the order is the order
+  /// the routes arrived in rather than the order their tasks happen to run.
+  static func ticket() -> Int {
+    generation += 1
+    return generation
+  }
+
   /// Closes the film; `false` when a newer outside route arrived meanwhile and this one
   /// should be dropped.
   @discardableResult
-  static func leave(_ navigation: NavigationState) async -> Bool {
-    generation += 1
-    let mine = generation
+  static func leave(_ navigation: NavigationState, ticket mine: Int) async -> Bool {
+    guard mine == generation else { return false }
 #if os(iOS)
     await PlayerPresentationController.closeOnScreenPlayer()
 #endif

@@ -286,8 +286,9 @@ struct PiraticApp: App {
       .onChange(of: NotificationRoute.shared.pendingTitleID, initial: true) { _, id in
         guard let id else { return }
         NotificationRoute.shared.pendingTitleID = nil
+        let ticket = PlayerExit.ticket()
         Task {
-          guard await PlayerExit.leave(navigation) else { return }
+          guard await PlayerExit.leave(navigation, ticket: ticket) else { return }
           navigation.selectBrowseTab(.home)
           navigation.mainRoutes = [.detailsById(id)]
         }
@@ -311,16 +312,18 @@ struct PiraticApp: App {
       .onChange(of: SystemRoute.shared.pending, initial: true) { _, link in
         guard let link else { return }
         SystemRoute.shared.pending = nil
+        let ticket = PlayerExit.ticket()
         Task {
-          guard await PlayerExit.leave(navigation) else { return }
+          guard await PlayerExit.leave(navigation, ticket: ticket) else { return }
           TopShelfRouter.open(link, navigation: navigation)
         }
       }
       // A title page handed over from another device, or a Siri suggestion to open it.
       .onContinueUserActivity(TitleUserActivity.type) { activity in
         guard let id = TitleUserActivity.itemID(of: activity) else { return }
+        let ticket = PlayerExit.ticket()
         Task {
-          guard await PlayerExit.leave(navigation) else { return }
+          guard await PlayerExit.leave(navigation, ticket: ticket) else { return }
           TopShelfRouter.open(.title(id), navigation: navigation)
         }
       }
@@ -328,8 +331,9 @@ struct PiraticApp: App {
       // A Lock Screen «Resume …» Siri Suggestion (`PlayMediaDonation`).
       .onContinueUserActivity(PlayMediaDonation.activityType) { activity in
         guard let id = PlayMediaDonation.itemID(of: activity) else { return }
+        let ticket = PlayerExit.ticket()
         Task {
-          guard await PlayerExit.leave(navigation) else { return }
+          guard await PlayerExit.leave(navigation, ticket: ticket) else { return }
           TopShelfRouter.open(.play(id), navigation: navigation)
         }
       }
@@ -343,8 +347,9 @@ struct PiraticApp: App {
           return
         }
         guard let link = TopShelfLink(url: url) else { return }
+        let ticket = PlayerExit.ticket()
         Task {
-          guard await PlayerExit.leave(navigation) else { return }
+          guard await PlayerExit.leave(navigation, ticket: ticket) else { return }
           TopShelfRouter.open(link, navigation: navigation)
         }
       }
