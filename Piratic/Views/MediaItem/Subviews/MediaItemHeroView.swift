@@ -664,6 +664,8 @@ struct MediaItemHeroView: View {
   /// tvOS only: the Up gesture lifts the muted inline preview into a real full-screen
   /// player. Kept here so the same view that owns the preview owns its promotion.
   @State private var isTrailerFullScreen = false
+  /// Where the people's column's second scores line starts: its «+N» pages through them.
+  @State private var otherScoresOffset = 0
   /// Multi-version film: one Play opens «Choose a Version» instead of several pills.
   @State private var showsVersionPicker = false
   /// «Где смотреть» on a title kino.pub does not have.
@@ -2522,6 +2524,47 @@ struct MediaItemHeroView: View {
   /// kino.pub's own card carries — IMDb and Kinopoisk with their counts, then the views —
   /// so the line is there from the first frame; under it a line always kept for the
   /// others, which arrive later, without counts, wrapping as they need.
+  @ViewBuilder
+  private func otherScoresLine(_ others: MediaScores, order: [MediaScoreLogo.Source]?) -> some View {
+    let all = Self.ordered(others.detailLine().filter(\.hasKnownScore), by: order)
+    let start = otherScoresOffset < all.count ? otherScoresOffset : 0
+    let rest = Array(all[start...])
+    ViewThatFits(in: .horizontal) {
+      ForEach(Array((1...max(rest.count, 1)).reversed()), id: \.self) { shown in
+        HStack(spacing: Self.metaSpacing) {
+          ForEach(rest.prefix(shown)) { item in
+            MediaScoresView(others.keeping { $0 == item.source }, showsVotes: false, detailLine: true)
+          }
+          let hidden = all.count - min(shown, rest.count)
+          if hidden > 0 {
+            Button {
+              let next = start + shown
+              otherScoresOffset = next < all.count ? next : 0
+            } label: {
+              Text(verbatim: "+\(hidden)")
+                .monospacedDigit()
+                .padding(.horizontal, 6)
+                .background(.quaternary, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: "+\(hidden)"))
+          }
+        }
+        .fixedSize()
+      }
+    }
+    .heroTextCrossfade(value: [AnyHashable(others), AnyHashable(start)], alignment: .leading)
+  }
+
+  /// `items` in the viewer's order when there is one, else as they come (by votes).
+  private static func ordered(_ items: [MediaScoreItem], by order: [MediaScoreLogo.Source]?) -> [MediaScoreItem] {
+    guard let order else { return items }
+    let rank = Dictionary(order.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { a, _ in a })
+    return items.enumerated()
+      .sorted { (rank[$0.element.source] ?? .max, $0.offset) < (rank[$1.element.source] ?? .max, $1.offset) }
+      .map(\.element)
+  }
+
   private var columnScores: some View {
     let order = scoresPreference.sourceOrder
     let first = lineScores.keeping { $0 == .imdb || $0 == .kinopoisk }
@@ -2542,14 +2585,13 @@ struct MediaItemHeroView: View {
       .fixedSize()
       .heroTextCrossfade(value: [first.imdb, first.kinopoisk, Double(heroViews)], alignment: .leading)
 
-      // At least one line, kept whether or not anything has come yet; more as they wrap.
-      ZStack(alignment: .topLeading) {
+      // One line, kept whether or not anything has come yet: what fits, then «+N», which
+      // pages through the rest (Sasha, 2026-12-01: «одна строка… по клику листать»).
+      ZStack(alignment: .leading) {
         Text(verbatim: " ")
           .hidden()
           .accessibilityHidden(true)
-        MediaScoresView(others, showsVotes: false, detailLine: true, sourceOrder: order, wraps: true)
-          .fixedSize(horizontal: false, vertical: true)
-          .heroTextCrossfade(value: others, alignment: .topLeading)
+        otherScoresLine(others, order: order)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     }
