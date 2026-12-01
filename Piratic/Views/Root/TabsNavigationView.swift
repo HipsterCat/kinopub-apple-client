@@ -1943,8 +1943,11 @@ private struct PhoneSectionMenuButton: View {
         Text(section.place?.title ?? "Home".localized)
           .font(.title3.bold())
         Image(systemName: "chevron.down")
-          .font(.subheadline.bold())
+          .font(.footnote.bold())
       }
+      // The capsule's own leading inset, doubled: the name sat tight on the glass's
+      // edge (Sasha, 2026-12-01).
+      .padding(.leading, 8)
       .fixedSize()
     }
     .accessibilityLabel(Text(section.place?.title ?? "Home".localized))
