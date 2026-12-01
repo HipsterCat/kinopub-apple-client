@@ -5668,13 +5668,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fantasy"
+            "value" : "Supernatural"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Фэнтези"
+            "value" : "Мистика"
           }
         }
       }
