@@ -122,11 +122,15 @@ public enum Artwork {
     return cache
   }()
 
-  /// Worker logo/backdrop request URL → language stamp from the last network answer.
-  /// Nuke cache hits do not keep `urlResponse`; hero captions read this table.
-  /// Written from the image task and read from hero captions, so it cannot live on
-  /// the main actor. The critical sections are dictionary updates with no await.
-  private static let workerLanguageByRequestURL = Mutex<[URL: WorkerArtworkLanguageTag]>([:])
+  /// Worker logo/backdrop/cover request URL → language stamp from the last network answer.
+  /// Nuke cache hits do not keep `urlResponse`; hero captions and the tvOS rail's
+  /// episode captions read this table. It is saved beside the disk cache, so a tile
+  /// drawn from disk after a relaunch still knows its cover is lettered (Continue
+  /// Watching kept « ∙ Title» on every tile without it, 2026-12-01).
+  private static let workerLanguageByRequestURL = WorkerLanguageMemo(
+    file: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+      .appendingPathComponent("com.soda.piratic.artwork-languages.json")
+  )
 
   /// Original-byte budget. Nuke evicts past this (LRU by last access, down to
   /// 70 % of the limit). tvOS purges `Caches/` when the app is not running, so
@@ -385,11 +389,11 @@ public enum Artwork {
 
   private static func rememberWorkerLanguage(requestURL: URL, language: WorkerArtworkLanguageTag?) {
     guard let language else { return }
-    workerLanguageByRequestURL.withLock { $0[requestURL] = language }
+    workerLanguageByRequestURL.set(language, for: requestURL)
   }
 
   private static func rememberedWorkerLanguage(for requestURL: URL) -> WorkerArtworkLanguageTag? {
-    workerLanguageByRequestURL.withLock { $0[requestURL] }
+    workerLanguageByRequestURL.language(for: requestURL)
   }
 
   // MARK: - Accounting, for Settings › Storage
@@ -453,7 +457,7 @@ public enum Artwork {
     memoryCache.removeAll()
     diskCache?.removeAll()
     seen.withLock { $0.removeAll() }
-    workerLanguageByRequestURL.withLock { $0.removeAll() }
+    workerLanguageByRequestURL.removeAll()
   }
 
   /// Drops one title's pictures: the decoded sizes this session actually asked for,
@@ -482,11 +486,7 @@ public enum Artwork {
       pipeline.cache.removeCachedData(for: bare)
       pipeline.cache[bare] = nil
     }
-    workerLanguageByRequestURL.withLock { table in
-      for url in unique {
-        table[url] = nil
-      }
-    }
+    workerLanguageByRequestURL.remove(unique)
   }
 
   private struct SeenVariant: Hashable, Sendable {
@@ -1047,5 +1047,114 @@ enum WideArtwork {
 #else
     2
 #endif
+  }
+}
+
+// MARK: - Worker language memo
+
+/// The worker's language stamps by request URL, kept in `Caches/` next to the picture
+/// bytes so the two share a lifetime (tvOS purges both when the app is not running).
+/// A few KB of `[url, lang]` pairs, oldest first: read once on first use, written
+/// a second after the last change on a utility queue, never on the hot path.
+/// Not `UserDefaults` — it would grow the preferences plist with cache keys.
+final class WorkerLanguageMemo: Sendable {
+  /// Plenty for every wide cover, logo and backdrop a library shows; past it the
+  /// oldest stamps go first, as Nuke's LRU drops their bytes long before.
+  static let limit = 2_000
+
+  private struct State {
+    var table: [String: WorkerArtworkLanguageTag] = [:]
+    var order: [String] = []
+    var loaded = false
+    var writeScheduled = false
+  }
+
+  private let state = Mutex(State())
+  private let file: URL?
+  private let queue = DispatchQueue(label: "com.soda.piratic.artwork-languages", qos: .utility)
+
+  init(file: URL?) {
+    self.file = file
+  }
+
+  func language(for url: URL) -> WorkerArtworkLanguageTag? {
+    state.withLock { state in
+      load(&state)
+      return state.table[url.absoluteString]
+    }
+  }
+
+  func set(_ language: WorkerArtworkLanguageTag, for url: URL) {
+    let key = url.absoluteString
+    let changed = state.withLock { state -> Bool in
+      load(&state)
+      guard state.table[key] != language else { return false }
+      if state.table[key] == nil { state.order.append(key) }
+      state.table[key] = language
+      if state.order.count > Self.limit {
+        let dropped = state.order.prefix(state.order.count - Self.limit)
+        for old in dropped { state.table[old] = nil }
+        state.order.removeFirst(dropped.count)
+      }
+      return true
+    }
+    if changed { scheduleWrite() }
+  }
+
+  func remove(_ urls: some Sequence<URL>) {
+    let keys = Set(urls.map(\.absoluteString))
+    let changed = state.withLock { state -> Bool in
+      load(&state)
+      let before = state.table.count
+      for key in keys { state.table[key] = nil }
+      guard state.table.count != before else { return false }
+      state.order.removeAll { keys.contains($0) }
+      return true
+    }
+    if changed { scheduleWrite() }
+  }
+
+  func removeAll() {
+    state.withLock { state in
+      state.table.removeAll()
+      state.order.removeAll()
+      state.loaded = true
+    }
+    scheduleWrite()
+  }
+
+  private func load(_ state: inout State) {
+    guard !state.loaded else { return }
+    state.loaded = true
+    guard let file, let data = try? Data(contentsOf: file),
+          let pairs = try? JSONDecoder().decode([[String]].self, from: data) else { return }
+    for pair in pairs.suffix(Self.limit) where pair.count == 2 {
+      guard let language = WorkerArtworkLanguageTag(rawValue: pair[1]),
+            state.table[pair[0]] == nil else { continue }
+      state.table[pair[0]] = language
+      state.order.append(pair[0])
+    }
+  }
+
+  private func scheduleWrite() {
+    guard file != nil else { return }
+    let schedule = state.withLock { state -> Bool in
+      guard !state.writeScheduled else { return false }
+      state.writeScheduled = true
+      return true
+    }
+    guard schedule else { return }
+    queue.asyncAfter(deadline: .now() + 1) { [self] in
+      let pairs = state.withLock { state -> [[String]] in
+        state.writeScheduled = false
+        return state.order.compactMap { key in state.table[key].map { [key, $0.rawValue] } }
+      }
+      guard let file else { return }
+      if pairs.isEmpty {
+        try? FileManager.default.removeItem(at: file)
+      } else if let data = try? JSONEncoder().encode(pairs) {
+        try? data.write(to: file, options: .atomic)
+      }
+    }
   }
 }
