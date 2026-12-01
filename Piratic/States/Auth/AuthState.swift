@@ -269,6 +269,13 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
       proactiveRefreshTask = nil
       rememberPreviousUsernameForReauth()
       authService.logout(userInitiated: false)
+      // Another device's newer token reached the Keychain while we were refused: that
+      // session is alive, so this was the rotation race, not the end of it.
+      if let _: AccessToken = accessTokenService.token() {
+        Logger.app.info("Refresh refused, but the Keychain holds another device's newer token — adopting it")
+        markSignedIn()
+        return .succeeded
+      }
       markSignedOut(reason: "refresh rejected")
       return .fatalRejection
     } catch let error as APIClientError where error.isFatalAuthError {

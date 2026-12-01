@@ -1648,13 +1648,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open Device Activation in your profile on a phone or computer, and enter this code."
+            "value" : "On a phone or computer, open this page, sign in to kino.pub and enter the code."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Откройте раздел «Активация устройства» в своём профиле на телефоне или компьютере и введите этот код."
+            "value" : "На телефоне или компьютере откройте эту страницу, войдите в kino.pub и введите код."
           }
         }
       }
@@ -1665,13 +1665,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Device Activation"
+            "value" : "Sign In to kino.pub"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Активация устройства"
+            "value" : "Вход в kino.pub"
           }
         }
       }
@@ -1784,13 +1784,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activate Kinopub at %1$@ with code: %2$@"
+            "value" : "Sign in to kino.pub at %1$@ with code: %2$@"
           }
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Активируйте устройство на %1$@, код: %2$@"
+            "state" : "translated",
+            "value" : "Вход в kino.pub: откройте %1$@ и введите код %2$@"
           }
         }
       }
