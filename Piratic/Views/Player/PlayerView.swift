@@ -712,9 +712,12 @@ final class PlayerPresentationController: UIViewController {
           !stage.playerController.isBeingDismissed else { return }
     await withCheckedContinuation { continuation in
       stage.closeWaiter = continuation
-      stage.playerController.dismiss(animated: true)
-      // A dismissal that never gives the stage the screen back (its route already gone)
-      // must not hold the page that was asked for.
+      // The stage does not always get `viewDidAppear` back from this dismissal (iOS 27.3
+      // sim), so the dismissal's own completion is the signal too; `PlayerExit` then
+      // stops the film itself. The timer covers a dismissal that never completes.
+      stage.playerController.dismiss(animated: true) { [weak stage] in
+        stage?.resumeCloseWaiter()
+      }
       DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak stage] in
         stage?.resumeCloseWaiter()
       }
