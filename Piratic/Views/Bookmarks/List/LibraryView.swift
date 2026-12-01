@@ -98,7 +98,9 @@ struct LibraryView: View {
           // not the Home row's ranking (Sasha, 2026-11-30).
           title: "Library_Unfinished".localized,
           cards: continueRow.cards,
-          destination: Route.unfinished,
+          // A Button, not a link: a List row takes every NavigationLink in it as the
+          // row's own (all fire on a tap, each grows a disclosure chevron).
+          onOpen: { navigationState.push(Route.unfinished) },
           navigationLinkProvider: { card in BookmarksRoutes.detailsById(card.itemID) },
           onPlay: { card in cardMenu.play(card) { navigationState.push($0) } },
           contextMenuProvider: { card in contextEntries(card) },
@@ -242,8 +244,13 @@ struct LibraryView: View {
     }
   }
 
+  /// A Button that pushes, not a NavigationLink: a List row takes every link in it as
+  /// the row's own, so one tap pushed the whole row's titles and each card grew a
+  /// disclosure chevron (verified on the iPad simulator, 2026-12-01).
   private func gridCard(_ card: MediaCard) -> some View {
-    NavigationLink(value: Route.detailsById(card.itemID)) {
+    Button {
+      navigationState.push(Route.detailsById(card.itemID))
+    } label: {
       MediaCardView(card: card, caption: .always)
         .onAppear { bookmarks.loadMoreContent(after: card) }
     }
