@@ -1544,6 +1544,10 @@ struct MediaItemHeroView: View {
 
 #if !os(tvOS)
   @AppStorage(CoverArtworkPreferences.languageKey) private var coverLanguage = ""
+  @AppStorage(TitleScoresPreference.showsAllKey) private var scoresShowAll = true
+  @AppStorage(TitleScoresPreference.hiddenKey) private var scoresHidden = ""
+  @AppStorage(TitleScoresPreference.ordersManuallyKey) private var scoresOrderManually = false
+  @AppStorage(TitleScoresPreference.orderKey) private var scoresOrder = ""
 
   private var backdropCandidates: [URL] {
     _ = coverLanguage
@@ -1769,7 +1773,9 @@ struct MediaItemHeroView: View {
       .heroTextCrossfade(value: heroStatus?.text,
                          alignment: centersColumn ? .center : .leading)
       factsLine
+#if os(tvOS)
       scoresLine
+#endif
       // No overview at all: no paragraph, so no lone «ЕЩЁ» capsule taking focus
       // (2026-11-08). The popup's facts stay reachable from More.
       if hasSynopsis {
@@ -1804,6 +1810,13 @@ struct MediaItemHeroView: View {
 #endif
       }
       playbackLine
+#if !os(tvOS)
+      // After the age, under the playback line — or in the people's column, under the
+      // director, when the hero is wide enough for one (Sasha, 2026-12-01).
+      if !showsCreditsColumn {
+        scoresLine
+      }
+#endif
     }
     .frame(maxWidth: .infinity, alignment: centersColumn ? .center : .leading)
 #if os(tvOS)
@@ -1836,7 +1849,7 @@ struct MediaItemHeroView: View {
     // ran across the window (Sasha, 2026-10-30). Under lettered type it keeps its width.
     // The phone's caption carries the country and keeps its own width: capped to the
     // logo it wrapped at « · США» (Sasha, 2026-11-16).
-    SecondLineCappedToFirst(capsWidth: resolvedTitleLogoMark == .logo && !centersColumn,
+    SecondLineCappedToFirst(capsWidth: resolvedTitleLogoMark == .logo && !captionCarriesCountry,
                             alignment: columnAlignment) {
       TitleLogoSlot(
         resolution: TitleLogoResolution(
@@ -1931,7 +1944,7 @@ struct MediaItemHeroView: View {
   /// `en`), not only the `?lang=` query. Under lettered type: original when it differs.
   @ViewBuilder
   private var titleSupplementaryBlock: some View {
-    if centersColumn, let caption = phoneCaption {
+    if captionCarriesCountry, let caption = phoneCaption {
       // One text, so the other name arriving morphs into it rather than
       // fading in over the country; a long name gives way in its middle and the
       // country at the end stays.
@@ -1960,12 +1973,32 @@ struct MediaItemHeroView: View {
 
   /// Gap above the subtitle: looser under a wordmark than under lettered type.
   private var titleSupplementaryTopInset: CGFloat {
-    guard (centersColumn ? phoneCaption : supplementaryUnderTitle) != nil else { return 0 }
+    guard (captionCarriesCountry ? phoneCaption : supplementaryUnderTitle) != nil else { return 0 }
     switch resolvedTitleLogoMark {
     // While the logo loads the slot is laid out as for one (`TitleLogoCaption.line`).
     case .logo, .empty: return Self.contentSpacing * 1.5
     case .text: return Self.contentSpacing
     }
+  }
+
+  /// The country beside the other name under the logo, as on the phone — the Mac and the
+  /// iPad too (Sasha, 2026-12-01). tvOS keeps it in the facts line.
+  private var captionCarriesCountry: Bool {
+#if os(tvOS)
+    centersColumn
+#else
+    true
+#endif
+  }
+
+  /// The age rating closes the playback line, as on the phone — the Mac and the iPad too
+  /// (Sasha, 2026-12-01: «16+ и R в нижнюю строчку»). tvOS keeps it in the facts line.
+  private var playbackLineCarriesAge: Bool {
+#if os(tvOS)
+    centersColumn
+#else
+    true
+#endif
   }
 
   /// The first production country.
@@ -2002,6 +2035,17 @@ struct MediaItemHeroView: View {
   /// chips. IMDb, Kinopoisk, TMDB — the ratings block's sources except kino.pub,
   /// whose thumbs are not a rating. Kinopoisk with voters and no number is "?".
   private var lineScores: MediaScores {
+    let preference = scoresPreference
+    return allLineScores.keeping(preference.isShown)
+  }
+
+  /// Settings › Details › Info › Scores: which, and in what order.
+  private var scoresPreference: TitleScoresPreference {
+    TitleScoresPreference(showsAll: scoresShowAll, hidden: scoresHidden,
+                          ordersManually: scoresOrderManually, order: scoresOrder)
+  }
+
+  private var allLineScores: MediaScores {
     if isEpisodeHero { return episodeScores }
     return MediaScores(mediaItem)
       .preferringIMDb(externalMetadata.relayedIMDbRating, votes: externalMetadata.relayedIMDbVotes)
@@ -2031,11 +2075,11 @@ struct MediaItemHeroView: View {
     let status = FeatureFlags.heroStatusInFactsLine ? heroStatus : nil
     // An episode's hero says nothing of the series — not its kind and years, its status,
     // its genres or where it was made: only the age rating stays (Sasha, 2026-12-01).
-    let blocks = isEpisodeHero ? [] : factBlocks
+    let blocks = isEpisodeHero ? [] : factBlocks(place: !captionCarriesCountry)
     // On a phone the age rating closes the playback line instead (Sasha, 2026-11-16).
     // Elsewhere the upper strip is this facts line — honor Settings › Details › Age rating.
     // Convert + show-foreign can yield both «16+» and «R» (Sasha, 2026-11-25).
-    let ratings = centersColumn
+    let ratings = playbackLineCarriesAge
       ? []
       : MediaItemDisplayPreferences.ageRatingsForInfoStrip(ageRating)
     let pictograms = centersColumn ? [] : advisoryPictograms
@@ -2228,7 +2272,8 @@ struct MediaItemHeroView: View {
     let viewsShown = showsViews || !lineScores.hasDisplayableScore
     return HStack(spacing: Self.metaSpacing) {
       MediaScoresView(lineScores, limit: limit, showsVotes: votes, phoneLine: true,
-                      phoneLineOthers: others, phoneLineTotalVotes: totalVotes)
+                      phoneLineOthers: others, phoneLineTotalVotes: totalVotes,
+                      sourceOrder: scoresPreference.sourceOrder)
       if viewsShown, views > 0 {
         HStack(spacing: Self.glyphSpacing) {
           Image(systemName: Self.viewsSymbol)
@@ -2242,17 +2287,20 @@ struct MediaItemHeroView: View {
     .fixedSize()
   }
 
-  private func scoresRow(votes: Bool, views showsViews: Bool, compactLimit: Int? = nil) -> some View {
+  private func scoresRow(votes: Bool, views showsViews: Bool, compactLimit: Int? = nil,
+                         wraps: Bool = false) -> some View {
     let views = heroViews
-    return HStack(spacing: Self.metaSpacing) {
+    return HStack(alignment: wraps ? .top : .center, spacing: Self.metaSpacing) {
       if lineScores.hasDisplayableScore {
         if FeatureFlags.combinedRatingEnabled, let rating = lineScores.aggregate {
           RatingBadgeView(rating: rating)
           MediaScoresView(lineScores, showsVotes: votes, deduplicateAgainstAggregate: true, detailLine: true,
-                          compactLimit: compactLimit)
+                          compactLimit: compactLimit, sourceOrder: scoresPreference.sourceOrder,
+                          wraps: wraps)
         } else {
           // No aggregate: each score keeps its own logo rather than becoming one number.
-          MediaScoresView(lineScores, showsVotes: votes, detailLine: true, compactLimit: compactLimit)
+          MediaScoresView(lineScores, showsVotes: votes, detailLine: true, compactLimit: compactLimit,
+                          sourceOrder: scoresPreference.sourceOrder, wraps: wraps)
         }
       }
       // kino.pub's own count, last (Sasha, 2026-11-09): the eyes of the ratings
@@ -2267,7 +2315,7 @@ struct MediaItemHeroView: View {
         .accessibilityLabel(Text("\(Text("MediaItem_Views")) \(views.formatted())"))
       }
     }
-    .fixedSize()
+    .fixedSize(horizontal: !wraps, vertical: true)
   }
 
   /// What the synopsis says. A series the viewer is into but has not finished speaks of
@@ -2348,7 +2396,7 @@ struct MediaItemHeroView: View {
   private var playbackFacts: TitlePlaybackFacts {
     TitlePlaybackFacts(
       mediaItem: mediaItem, metadata: externalMetadata, runtime: runtimeText,
-      ratings: centersColumn ? MediaItemDisplayPreferences.ageRatingsForInfoStrip(ageRating) : [])
+      ratings: playbackLineCarriesAge ? MediaItemDisplayPreferences.ageRatingsForInfoStrip(ageRating) : [])
   }
 
   @ViewBuilder
@@ -2456,10 +2504,30 @@ struct MediaItemHeroView: View {
           .lineSpacing(Self.creditLeading)
           .fixedSize(horizontal: false, vertical: true)
       }
+#if !os(tvOS)
+      columnScores
+        .padding(.top, Self.contentSpacing / 2)
+#endif
     }
     .font(heroMetadataFont)
     .multilineTextAlignment(.leading)
   }
+
+#if !os(tvOS)
+  /// The scores under the cast and the director, every one of them, wrapping onto as many
+  /// lines as they need — the column has the room the row under the playback line has
+  /// not (Sasha, 2026-12-01).
+  private var columnScores: some View {
+    Group {
+      if lineScores.hasDisplayableScore || heroViews > 0 {
+        scoresRow(votes: true, views: true, wraps: true)
+          .font(Self.secondaryFont)
+          .foregroundStyle(heroMetaForeground)
+      }
+    }
+    .heroTextCrossfade(value: lineScores, alignment: .topLeading)
+  }
+#endif
 
   /// One run of attributed text rather than two concatenated `Text`s: the styling
   /// overloads that return `Text` are either iOS 17 or deprecated, and the label has
@@ -2489,7 +2557,8 @@ struct MediaItemHeroView: View {
     if !cast.isEmpty {
       lines.append(("Starring.short", cast.joined(separator: ", ")))
     }
-    if profile.showsHeroAuthorLine {
+    // A series' creators: nobody picks a show by them (Sasha, 2026-12-01).
+    if profile.showsHeroAuthorLine, !isSeries {
       let makers = Array(mediaItem.directorNames.prefix(Self.authorNameLimit))
       if !makers.isEmpty {
         lines.append((profile.authorLabelKey(count: makers.count), makers.joined(separator: ", ")))

@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import PiraticUI
 
 #if !os(tvOS)
 struct TitleInfoStripSettingsView: View {
@@ -23,6 +24,14 @@ struct TitleInfoStripSettingsView: View {
   private var showCaptionsBadge = true
   @AppStorage(DetailsEnrichmentPreferences.metadataFetchingKey)
   private var metadataFetching = true
+  @AppStorage(TitleScoresPreference.showsAllKey)
+  private var scoresShowAll = true
+  @AppStorage(TitleScoresPreference.hiddenKey)
+  private var scoresHidden = ""
+  @AppStorage(TitleScoresPreference.ordersManuallyKey)
+  private var scoresOrderManually = false
+  @AppStorage(TitleScoresPreference.orderKey)
+  private var scoresOrder = ""
 
   var body: some View {
     Form {
@@ -56,12 +65,87 @@ struct TitleInfoStripSettingsView: View {
       } footer: {
         Text("Only the upper info strip under the title — not poster cards or the whole page.")
       }
+
+      scoresSections
     }
     .formStyle(.grouped)
     .navigationTitle("Age rating badge")
 #if os(iOS)
     .navigationBarTitleDisplayMode(.inline)
 #endif
+  }
+}
+extension TitleInfoStripSettingsView {
+  /// Which scores the title page shows and in what order (Sasha, 2026-12-01: «все,
+  /// конкретные, сортировка по кол-ву или вручную»).
+  @ViewBuilder
+  fileprivate var scoresSections: some View {
+    Section {
+      Picker("Scores.show", selection: $scoresShowAll) {
+        Text("Scores.show.all").tag(true)
+        Text("Scores.show.chosen").tag(false)
+      }
+      Picker("Scores.order", selection: $scoresOrderManually) {
+        Text("Scores.order.votes").tag(false)
+        Text("Scores.order.manual").tag(true)
+      }
+    } header: {
+      Text("Scores")
+    } footer: {
+      Text("Scores.footer")
+    }
+
+    if !scoresShowAll || scoresOrderManually {
+      Section {
+        ForEach(orderedFamilies) { family in
+          scoreFamilyRow(family)
+        }
+        .onMove(perform: scoresOrderManually ? moveFamilies : nil)
+      } footer: {
+        if scoresOrderManually {
+          Text("Scores.order.footer")
+        }
+      }
+#if os(iOS)
+      .environment(\.editMode, .constant(scoresOrderManually ? .active : .inactive))
+#endif
+    }
+  }
+
+  private var orderedFamilies: [TitleScoreFamily] {
+    scoresOrderManually
+      ? TitleScoresPreference.completed(TitleScoresPreference.families(scoresOrder))
+      : TitleScoreFamily.allCases
+  }
+
+  @ViewBuilder
+  private func scoreFamilyRow(_ family: TitleScoreFamily) -> some View {
+    let label = HStack(spacing: 8) {
+      MediaScoreLogo(family.mark, height: 16, style: .line)
+        .frame(width: 32, alignment: .leading)
+      Text(verbatim: family.title)
+    }
+    if scoresShowAll {
+      label
+    } else {
+      Toggle(isOn: shownBinding(family)) { label }
+    }
+  }
+
+  private func shownBinding(_ family: TitleScoreFamily) -> Binding<Bool> {
+    Binding(
+      get: { !Set(TitleScoresPreference.families(scoresHidden)).contains(family) },
+      set: { shown in
+        var hidden = Set(TitleScoresPreference.families(scoresHidden))
+        if shown { hidden.remove(family) } else { hidden.insert(family) }
+        scoresHidden = TitleScoresPreference.stored(TitleScoreFamily.allCases.filter(hidden.contains))
+      })
+  }
+
+  private func moveFamilies(from source: IndexSet, to destination: Int) {
+    var order = orderedFamilies
+    order.move(fromOffsets: source, toOffset: destination)
+    scoresOrder = TitleScoresPreference.stored(order)
   }
 }
 #endif
