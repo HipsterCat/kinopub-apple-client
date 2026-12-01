@@ -68,6 +68,10 @@ class PlayerManager: ObservableObject {
   let player = AVPlayer()
   private var playerTimeObserver: PlayerTimeObserver?
   private var cueObserverToken: Any?
+  /// Watch time and time saved for the profile's stats (`WatchStats.swift`). Readable from
+  /// `PlaybackSkip.swift`, which tells it about skips.
+  var watchMeter = WatchTimeMeter()
+  private var watchMeterToken: Any?
   private(set) var playItem: any PlayableItem
   private(set) var watchMode: WatchMode
   // Readable from PlayerManager extensions in other files (e.g. PlaybackSkip).
@@ -387,6 +391,7 @@ class PlayerManager: ObservableObject {
     playerTimeObserver = PlayerTimeObserver(player: player, period: 10.0, timeUpdateHandler: { [weak self] time in
       guard let self else { return }
       self.saveWatchMark(time: time)
+      self.recordWatchStats()
       // The pick first, so a pick the selection-change notification missed is recorded as
       // one and not as a play. Subtitles have no plays to count — they are the mode plus
       // the latest pick (docs/product/playback-tracks.md). Ten seconds into a playing
@@ -396,6 +401,7 @@ class PlayerManager: ObservableObject {
     })
 
     addCueTimeObserver()
+    addWatchMeterObserver()
     configureSubtitles()
   }
 
@@ -737,6 +743,9 @@ class PlayerManager: ObservableObject {
     if let cueObserverToken {
       player.removeTimeObserver(cueObserverToken)
     }
+    if let watchMeterToken {
+      player.removeTimeObserver(watchMeterToken)
+    }
     if let playbackFailureObserver {
       NotificationCenter.default.removeObserver(playbackFailureObserver)
     }
@@ -793,6 +802,11 @@ class PlayerManager: ObservableObject {
       saveWatchMark(time: stoppedAt)
     }
     noteViewerPicks()
+    // Counted for the item that was playing, before `retarget` swaps it; the meter starts
+    // the next stream from scratch so the jump between the two is not a seek.
+    recordWatchStats()
+    watchMeter.reset()
+    WatchStatsStore.shared.flush()
     if let mediaSelectionObserver {
       NotificationCenter.default.removeObserver(mediaSelectionObserver)
       self.mediaSelectionObserver = nil
@@ -921,6 +935,7 @@ class PlayerManager: ObservableObject {
       return
     }
     guard watchMode == .media else { return }
+    if !reportedFinished { watchMeter.addFinished() }
     markFinished()
     let series = AppContext.shared.localProgressStore.snapshot(for: playItem.metadata.id)
     let action = PlaybackEnd.action(playing: playItem, series: series,
@@ -1198,6 +1213,30 @@ class PlayerManager: ObservableObject {
         }
       }
     }
+  }
+
+  // MARK: - Watch stats
+
+  /// One tick a second, and one on every seek and rate change (AVFoundation fires periodic
+  /// observers on discontinuities too), for the whole life of this manager: `retarget`
+  /// keeps the player, and `finalizeCurrentPlayback` resets the meter between streams.
+  private func addWatchMeterObserver() {
+    let interval = CMTime(seconds: 1, preferredTimescale: 600)
+    watchMeterToken = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
+      MainActor.assumeIsolated {
+        guard let self, self.watchMode == .media else { return }
+        self.watchMeter.tick(media: time.seconds,
+                             rate: self.player.rate,
+                             clock: ProcessInfo.processInfo.systemUptime)
+      }
+    }
+  }
+
+  /// Hands what the meter gathered to the stats store (in memory; it writes in batches).
+  func recordWatchStats() {
+    let gathered = watchMeter.drain()
+    guard watchMode == .media, !gathered.isEmpty else { return }
+    WatchStatsStore.shared.add(gathered, itemID: playItem.metadata.id)
   }
 
   // MARK: - Watch marks

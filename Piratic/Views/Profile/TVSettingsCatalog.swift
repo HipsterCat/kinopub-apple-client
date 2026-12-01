@@ -15,6 +15,7 @@
 import SwiftUI
 import UIKit
 import KinoPubBackend
+import PiraticMedia
 import PiraticKit
 import PiraticUI
 import PiraticMetadata
@@ -174,10 +175,21 @@ final class TVSettingsCatalog {
       info("User Name", model.userData.username),
       info("User Subscription", model.userData.subscription.settingsValue),
       info("Registration Date", model.userData.registrationDateFormatted),
+    ] + watchStatsRows() + [
       TSKRow(title: "Logout".localized,
              description: "Settings_Tip_Logout".localized,
              kind: .action(pushes: false) { [unowned self] in self.onLogout() }),
     ])]
+  }
+
+  /// Every device's watch time, and what speed and Skip saved once there is a minute of it.
+  private func watchStatsRows() -> [TSKRow] {
+    let total = WatchStatsStore.shared.total
+    var rows = [info("Watch_Stats_Watched", RuntimeText(seconds: total.watched).total())]
+    if total.saved >= 60 {
+      rows.append(info("Watch_Stats_SavedRow", RuntimeText(seconds: total.saved).total()))
+    }
+    return rows
   }
 
   private func serverSections() -> [TSKSection] {

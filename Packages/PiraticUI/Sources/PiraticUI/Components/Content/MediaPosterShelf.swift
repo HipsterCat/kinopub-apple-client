@@ -15,7 +15,9 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
 
   private let title: String
   private let count: String?
-  private let cards: [MediaCard]
+  /// As the caller built them. `cards` is what the rail draws: the same titles as wide
+  /// covers when Appearance › rails are «Горизонтальные».
+  private let sourceCards: [MediaCard]
   private let destination: (any Hashable)?
   /// The header leads somewhere a `NavigationLink` cannot reach — another tab, most of
   /// all. Same chevron, same hover treatment; a `Button` instead of a link. Ignored
@@ -78,7 +80,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
   ) {
     self.title = title
     self.count = count
-    self.cards = cards
+    self.sourceCards = cards
     self.destination = destination
     self.onOpen = onOpen
     self.navigationLinkProvider = navigationLinkProvider
@@ -99,8 +101,19 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
     self.prefersInitialFocus = prefersInitialFocus
   }
 
+  /// The rail's view (Appearance): posters, or every poster card as its title's wide
+  /// cover. A rail of stills (Continue Watching) or collections draws as it came.
+  private var cards: [MediaCard] {
+    drawsWideTitles ? sourceCards.map { $0.asWideTitleCard() } : sourceCards
+  }
+
+  private var drawsWideTitles: Bool {
+    guard let first = sourceCards.first, !first.isLandscape, !first.opensCollection else { return false }
+    return MediaCardRailStyle(rawValue: MediaCardDisplaySettings.shared.snapshot.railStyleRaw) == .wide
+  }
+
   private var isLandscape: Bool {
-    cards.first?.isLandscape == true
+    sourceCards.first?.isLandscape == true || drawsWideTitles
   }
 
   /// Both TVUIKit rails call their `onNearEnd` from `willDisplay` — that is **every**
@@ -108,8 +121,8 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
   /// the moment a shelf first drew. Filtering here rather than in each caller is what
   /// makes `onNearEnd` mean the same thing on tvOS as it does on the SwiftUI rail.
   private func reportIfLast(_ id: Int) {
-    guard CatalogLoadMore.isThresholdID(id, lastID: cards.last?.id),
-          let card = cards.last else { return }
+    guard CatalogLoadMore.isThresholdID(id, lastID: sourceCards.last?.id),
+          let card = sourceCards.last else { return }
     onNearEnd?(card)
   }
 
@@ -321,7 +334,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
             // lookup on purpose: `firstIndex(of:)` over `MediaCard` from every card's
             // `onAppear` is the O(n^2) deep-compare `CatalogLoadMore` exists to prevent.
             .onAppear {
-              guard CatalogLoadMore.isThresholdID(card.id, lastID: cards.last?.id) else { return }
+              guard CatalogLoadMore.isThresholdID(card.id, lastID: sourceCards.last?.id) else { return }
               onNearEnd?(card)
             }
         }

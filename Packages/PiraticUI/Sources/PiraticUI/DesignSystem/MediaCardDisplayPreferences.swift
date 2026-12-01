@@ -69,6 +69,31 @@ public enum MediaCardWatchedStyle: String, CaseIterable, Identifiable, Sendable 
   }
 }
 
+/// How a catalogue rail draws its titles: 2:3 posters, or each title's 16:9 cover
+/// (`/img/cover`, in the cover language) like Kinopoisk and other cinemas — more rows
+/// fit on a screen (Sasha, 2026-12-01). Continue Watching and other rails of stills are
+/// wide either way.
+public enum MediaCardRailStyle: String, CaseIterable, Identifiable, Sendable {
+  case posters
+  case wide
+
+  public var id: String { rawValue }
+
+  public var titleKey: String {
+    switch self {
+    case .posters: return "Vertical"
+    case .wide: return "Horizontal"
+    }
+  }
+
+  public var systemImage: String {
+    switch self {
+    case .posters: return "rectangle.portrait"
+    case .wide: return "rectangle"
+    }
+  }
+}
+
 /// When the resume progress bar is drawn on card artwork.
 public enum MediaCardProgressVisibility: String, CaseIterable, Identifiable, Sendable {
   case always
@@ -121,7 +146,9 @@ public enum MediaCardDisplayPreferences {
   public static let show3DKey = "card.show3D"
   public static let showCCKey = "card.showCC"
   public static let editorialPlacementKey = "card.editorialPlacement"
+  public static let showTitleKey = "card.showTitle"
   public static let showOriginalTitleKey = "card.showOriginalTitle"
+  public static let railStyleKey = "card.railStyle"
   public static let showYearKey = "card.showYear"
   public static let showDurationKey = "card.showDuration"
   public static let showGenreKey = "card.showGenre"
@@ -150,7 +177,9 @@ public enum MediaCardDisplayPreferences {
   public static let defaultShow3D = false
   public static let defaultShowCC = false
   public static let defaultEditorialPlacement: MediaCardChromePlacement = .onArtwork
+  public static let defaultShowTitle = true
   public static let defaultShowOriginalTitle = false
+  public static let defaultRailStyle: MediaCardRailStyle = .posters
   public static let defaultShowYear = true
   public static let defaultShowDuration = true
   public static let defaultShowGenre = true
@@ -209,6 +238,13 @@ public enum MediaCardDisplayPreferences {
 
   public static var editorialPlacement: MediaCardChromePlacement {
     placement(forKey: editorialPlacementKey, default: defaultEditorialPlacement)
+  }
+
+  public static var showTitle: Bool { bool(forKey: showTitleKey, default: defaultShowTitle) }
+
+  public static var railStyle: MediaCardRailStyle {
+    UserDefaults.standard.string(forKey: railStyleKey).flatMap(MediaCardRailStyle.init(rawValue:))
+      ?? defaultRailStyle
   }
 
   public static var showOriginalTitle: Bool {

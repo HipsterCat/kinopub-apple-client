@@ -123,6 +123,18 @@ final class MediaTextTests: XCTestCase {
     XCTAssertEqual(film.accessibilityLabel(language: .ru), film.formatted(.long, language: .ru))
   }
 
+  /// The profile's watch total: hours and minutes, whole hours from a hundred, never days.
+  func testWatchTotal() {
+    func plain(_ text: String) -> String {
+      text.replacingOccurrences(of: "\u{00A0}", with: " ").replacingOccurrences(of: "\u{202F}", with: " ")
+    }
+    XCTAssertEqual(plain(RuntimeText(seconds: 23 * 60 + 40).total(language: .ru)), "23 мин")
+    XCTAssertEqual(plain(RuntimeText(seconds: 5 * 3600 + 12 * 60).total(language: .ru)), "5 ч 12 мин")
+    XCTAssertEqual(plain(RuntimeText(seconds: 312 * 3600 + 59 * 60).total(language: .ru)), "312 ч")
+    XCTAssertEqual(plain(RuntimeText(seconds: 5 * 3600 + 12 * 60).total(language: .en)), "5 hr, 12 min")
+    XCTAssertFalse(RuntimeText(seconds: 0).total(language: .ru).isEmpty, "a total is never an empty slot")
+  }
+
   func testRuntimeEdges() {
     XCTAssertNil(RuntimeText(seconds: 0).formatted(.short))
     XCTAssertEqual(RuntimeText(seconds: 20).formatted(.short, language: .en), "1m",
