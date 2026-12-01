@@ -664,8 +664,6 @@ struct MediaItemHeroView: View {
   /// tvOS only: the Up gesture lifts the muted inline preview into a real full-screen
   /// player. Kept here so the same view that owns the preview owns its promotion.
   @State private var isTrailerFullScreen = false
-  /// Where the people's column's second scores line starts: its «+N» pages through them.
-  @State private var otherScoresOffset = 0
   /// Multi-version film: one Play opens «Choose a Version» instead of several pills.
   @State private var showsVersionPicker = false
   /// «Где смотреть» on a title kino.pub does not have.
@@ -2502,16 +2500,15 @@ struct MediaItemHeroView: View {
   /// Энн Хэтэуэй», then «Режиссёр Кристофер Нолан» on a new line (Sasha, 2026-11-08).
   private var creditsBlock: some View {
     VStack(alignment: .leading, spacing: Self.creditLineSpacing) {
-#if !os(tvOS)
-      // Over the people: the cast arrives later and pushed them down (Sasha, 2026-12-01).
-      columnScores
-        .padding(.bottom, Self.contentSpacing / 2)
-#endif
       ForEach(creditLines, id: \.role) { line in
         Text(creditLine(line))
           .lineSpacing(Self.creditLeading)
           .fixedSize(horizontal: false, vertical: true)
       }
+#if !os(tvOS)
+      columnScores
+        .padding(.top, Self.contentSpacing / 2)
+#endif
     }
     .font(heroMetadataFont)
     .multilineTextAlignment(.leading)
@@ -2522,36 +2519,40 @@ struct MediaItemHeroView: View {
   /// kino.pub's own card carries — IMDb and Kinopoisk with their counts, then the views —
   /// so the line is there from the first frame; under it a line always kept for the
   /// others, which arrive later, without counts, wrapping as they need.
-  @ViewBuilder
-  private func otherScoresLine(_ others: MediaScores, order: [MediaScoreLogo.Source]?) -> some View {
-    let all = Self.ordered(others.detailLine().filter(\.hasKnownScore), by: order)
-    let start = otherScoresOffset < all.count ? otherScoresOffset : 0
-    let rest = Array(all[start...])
-    ViewThatFits(in: .horizontal) {
-      ForEach(Array((1...max(rest.count, 1)).reversed()), id: \.self) { shown in
-        HStack(spacing: Self.metaSpacing) {
-          ForEach(rest.prefix(shown)) { item in
-            MediaScoresView(others.keeping { $0 == item.source }, showsVotes: false, detailLine: true)
-          }
-          let hidden = all.count - min(shown, rest.count)
-          if hidden > 0 {
-            Button {
-              let next = start + shown
-              otherScoresOffset = next < all.count ? next : 0
-            } label: {
-              Text(verbatim: "+\(hidden)")
-                .monospacedDigit()
-                .padding(.horizontal, 6)
-                .background(.quaternary, in: Capsule())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(verbatim: "+\(hidden)"))
-          }
+  /// The scores under the cast and the director, one wrapping flow (Sasha, 2026-12-01):
+  /// first what kino.pub's own card carries — IMDb and Kinopoisk with their counts, then
+  /// the views — so they are there from the first frame; the others follow as they
+  /// arrive, without counts.
+  private var columnScores: some View {
+    let order = scoresPreference.sourceOrder
+    let first = lineScores.keeping { $0 == .imdb || $0 == .kinopoisk }
+    let others = lineScores.keeping { $0 != .imdb && $0 != .kinopoisk }
+    let firstItems = Self.ordered(first.detailLine().filter(\.hasKnownScore), by: order)
+    let otherItems = Self.ordered(others.detailLine().filter(\.hasKnownScore), by: order)
+    return AboutFlowLayout(spacing: Self.metaSpacing, lineSpacing: Self.contentSpacing / 2) {
+      ForEach(firstItems) { item in
+        MediaScoresView(first.keeping { $0 == item.source }, showsVotes: true, detailLine: true)
+          .fixedSize()
+      }
+      if heroViews > 0 {
+        HStack(spacing: Self.glyphSpacing) {
+          Image(systemName: Self.viewsSymbol)
+          Text(verbatim: formattedViewCount(heroViews))
         }
         .fixedSize()
+        .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("\(Text("MediaItem_Views")) \(heroViews.formatted())"))
+      }
+      ForEach(otherItems) { item in
+        MediaScoresView(others.keeping { $0 == item.source }, showsVotes: false, detailLine: true)
+          .fixedSize()
+          .transition(.opacity)
       }
     }
-    .heroTextCrossfade(value: [AnyHashable(others), AnyHashable(start)], alignment: .leading)
+    .font(Self.secondaryFont)
+    .foregroundStyle(heroMetaForeground)
+    .heroTextArrival(value: lineScores)
   }
 
   /// `items` in the viewer's order when there is one, else as they come (by votes).
@@ -2561,40 +2562,6 @@ struct MediaItemHeroView: View {
     return items.enumerated()
       .sorted { (rank[$0.element.source] ?? .max, $0.offset) < (rank[$1.element.source] ?? .max, $1.offset) }
       .map(\.element)
-  }
-
-  private var columnScores: some View {
-    let order = scoresPreference.sourceOrder
-    let first = lineScores.keeping { $0 == .imdb || $0 == .kinopoisk }
-    let others = lineScores.keeping { $0 != .imdb && $0 != .kinopoisk }
-    return VStack(alignment: .leading, spacing: Self.contentSpacing / 2) {
-      HStack(spacing: Self.metaSpacing) {
-        MediaScoresView(first, showsVotes: true, detailLine: true, sourceOrder: order)
-        if heroViews > 0 {
-          HStack(spacing: Self.glyphSpacing) {
-            Image(systemName: Self.viewsSymbol)
-            Text(verbatim: formattedViewCount(heroViews))
-          }
-          .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
-          .accessibilityElement(children: .ignore)
-          .accessibilityLabel(Text("\(Text("MediaItem_Views")) \(heroViews.formatted())"))
-        }
-      }
-      .fixedSize()
-      .heroTextCrossfade(value: [first.imdb, first.kinopoisk, Double(heroViews)], alignment: .leading)
-
-      // One line, kept whether or not anything has come yet: what fits, then «+N», which
-      // pages through the rest (Sasha, 2026-12-01: «одна строка… по клику листать»).
-      ZStack(alignment: .leading) {
-        Text(verbatim: " ")
-          .hidden()
-          .accessibilityHidden(true)
-        otherScoresLine(others, order: order)
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-    }
-    .font(Self.secondaryFont)
-    .foregroundStyle(heroMetaForeground)
   }
 #endif
 
