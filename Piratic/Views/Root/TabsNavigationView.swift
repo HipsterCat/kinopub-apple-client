@@ -1908,7 +1908,9 @@ private struct PhoneSectionMenuButton: View {
       Picker(selection: Binding(get: { section.place }, set: { section.place = $0 })) {
         Label("Home", systemImage: "house").tag(SidebarPlace?.none)
         Section {
-          ForEach(offered.filter { $0.shelf == nil }) { place in
+          // A kind picked in «Ещё» joins the list, ticked, while it is the one shown:
+          // the submenu row can't carry a value (no second line on iOS 27.3).
+          ForEach(offered.filter { $0.shelf == nil || $0 == section.place }) { place in
             Label(place.title, systemImage: place.systemImage).tag(Optional(place))
           }
         }
@@ -1927,16 +1929,7 @@ private struct PhoneSectionMenuButton: View {
               Label(place.title, systemImage: place.systemImage).tag(Optional(place))
             }
           } label: {
-            // The kind picked in it under its name, as a menu picker's value: the top
-            // level ticks nothing while it is the one shown.
-            Label {
-              Text("SectionMenuMore")
-              if let place = section.place, kinds.contains(place) {
-                Text(place.title)
-              }
-            } icon: {
-              Image(systemName: "ellipsis.circle")
-            }
+            Label("SectionMenuMore", systemImage: "ellipsis.circle")
           }
           .pickerStyle(.menu)
         }
