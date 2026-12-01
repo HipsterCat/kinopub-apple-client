@@ -549,6 +549,7 @@ struct TabsNavigationView: View {
         .focusable(interactions: .edit)
         .focusEffectDisabled()
         .focused($detailFocused)
+        .environment(\.pageHoldsKeyboardFocus, detailFocused)
         // Key presses, not move commands: the scroll views inside take the arrows first.
         .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
           heroStep = HeroStepRequest(delta: press.key == .leftArrow ? -1 : 1)
@@ -1749,6 +1750,7 @@ private struct MacGenresView: View {
       .focusable(interactions: .edit)
       .focusEffectDisabled()
       .focused($gridFocused)
+      .environment(\.pageHoldsKeyboardFocus, gridFocused)
     }
     .onChange(of: selection) { gridFocused = true }
     .task { await loadGenres() }

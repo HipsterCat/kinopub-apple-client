@@ -881,7 +881,10 @@ public struct MediaCardView: View {
     self.playGlyph = playGlyph
   }
 
-  @Environment(\.isFocused) private var cardFocused
+  @Environment(\.isFocused) private var isFocusedInPage
+  @Environment(\.pageHoldsKeyboardFocus) private var pageHoldsKeyboardFocus
+  /// The card's own focus, not the page's (`pageHoldsKeyboardFocus`).
+  private var cardFocused: Bool { isFocusedInPage && !pageHoldsKeyboardFocus }
 #if !os(tvOS)
   @State private var isHovered = false
   /// Pointer over the unwatched count chip — expands «2» → «2 серии» without hiding it.
