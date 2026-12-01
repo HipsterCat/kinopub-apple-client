@@ -37,10 +37,15 @@ public enum WorkerArtworkLanguageTag: String, Sendable, Equatable, Hashable {
     return normalize(parts[5])
   }
 
-  /// Prefer the stamped path on the final URL; fall back to `Content-Language`.
+  /// The bytes' own `Content-Language` first, then the stamped path on the final URL.
+  ///
+  /// The path names the language *asked* for; the header names what was served. They
+  /// differ on a wide card's lower rungs: `/img/cover/…/ru/cover.jpg` that fell back to
+  /// kino.pub's own wide file answers `Content-Language: und` (worker `proxyTitleArtwork`).
+  /// Logos stamp both the same.
   public static func resolved(answeredURL: URL?, contentLanguageHeader: String?) -> WorkerArtworkLanguageTag? {
-    if let url = answeredURL, let fromPath = parseStampedURL(url) { return fromPath }
     if let header = contentLanguageHeader, let fromHeader = normalize(header) { return fromHeader }
+    if let url = answeredURL, let fromPath = parseStampedURL(url) { return fromPath }
     return nil
   }
 }

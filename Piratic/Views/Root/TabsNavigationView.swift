@@ -10,6 +10,7 @@ import SwiftUI
 import PiraticUI
 import KinoPubBackend
 import PiraticKit
+import PiraticMedia
 
 /// Primary chrome — classic system `TabView` tab bar on every platform.
 ///
@@ -1710,8 +1711,8 @@ private struct MacGenresView: View {
 #if os(iOS)
     RouteStack(tab: .genres) {
       List(genres) { genre in
-        NavigationLink(value: Route.filteredShelf(LibraryFilter(genreID: genre.id), title: genre.title)) {
-          Label(genre.title, systemImage: MacGenreSymbol.name(for: genre.title))
+        NavigationLink(value: Route.filteredShelf(filter(for: genre), title: genre.title)) {
+          Label(genre.title, systemImage: MacGenreSymbol.name(for: genre))
         }
       }
       .platformNavigationTitle("SidebarGenres".localized)
@@ -1721,7 +1722,7 @@ private struct MacGenresView: View {
     HStack(spacing: 0) {
       List(selection: $selection) {
         ForEach(genres) { genre in
-          Label(genre.title, systemImage: MacGenreSymbol.name(for: genre.title))
+          Label(genre.title, systemImage: MacGenreSymbol.name(for: genre))
             .tag(Optional(genre.id))
         }
       }
@@ -1731,7 +1732,7 @@ private struct MacGenresView: View {
       Divider()
       RouteStack(tab: .genres) {
         if let selection, let genre = genres.first(where: { $0.id == selection }) {
-          FilteredShelfView.make(filter: LibraryFilter(genreID: genre.id),
+          FilteredShelfView.make(filter: filter(for: genre),
                                  title: genre.title,
                                  context: appContext,
                                  authState: authState,
@@ -1754,11 +1755,19 @@ private struct MacGenresView: View {
 #endif
   }
 
+  /// A row of ours can stand for several kino.pub ids — «Исторический» is 18 among films
+  /// and 51 among documentaries — and its titles are all of them.
+  private func filter(for genre: MediaGenre) -> LibraryFilter {
+    let ids = genre.genreID.map(GenreVocabulary.kinopubIDs(ofGenre:)) ?? []
+    return ids.count > 1 ? LibraryFilter(genreIDs: ids) : LibraryFilter(genreID: genre.id)
+  }
+
   private func loadGenres() async {
     guard genres.isEmpty, let all = try? await appContext.contentService.fetchGenres(for: nil).items
     else { return }
+    // One row per genre of ours: Биография 3 (films) and 78 (documentaries) are one.
     var seen = Set<String>()
-    genres = all.filter { seen.insert($0.title.lowercased()).inserted }
+    genres = all.filter { seen.insert($0.genreID ?? $0.title.lowercased()).inserted }
       .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
     // A remembered genre that is gone falls back to the first.
     if selection == nil || !genres.contains(where: { $0.id == selection }) {
@@ -1772,134 +1781,135 @@ private struct MacGenresView: View {
 /// sidebar place (Аниме, Мультфильм, Документальный…) takes that place's glyph, so the
 /// two lists draw it alike (Sasha, 2026-12-01).
 enum MacGenreSymbol {
-  static func name(for title: String) -> String {
-    let key = title.lowercased().replacingOccurrences(of: "ё", with: "е")
+  static func name(for genre: MediaGenre) -> String {
+    if let id = genre.genreID, let symbol = byGenreID[id] { return symbol }
+    // A kino.pub id genres.json does not know yet still finds its stem by name.
+    let key = genre.title.lowercased().replacingOccurrences(of: "ё", with: "е")
       .trimmingCharacters(in: .whitespaces)
-    if let symbol = byName[key] { return symbol }
-    // A name kino.pub words differently tomorrow still finds its stem.
     return stems.first { key.hasPrefix($0.0) }?.1 ?? "film"
   }
 
-  private static let byName: [String: String] = [
-    // Places of the sidebar.
-    "аниме": SidebarShelf.anime.systemImage,
-    "мультфильм": SidebarShelf.cartoons.systemImage,
-    "мультфильмы": SidebarShelf.cartoons.systemImage,
-    "анимация": SidebarShelf.cartoons.systemImage,
-    "документальный": SidebarShelf.documentaries.systemImage,
-    "короткометражка": SidebarShelf.shorts.systemImage,
-    "стендап": SidebarShelf.standup.systemImage,
-    "концерт": SidebarShelf.concerts.systemImage,
+  /// Our genre id (genres.json) → glyph. Keyed by id, never by a name: kino.pub's words
+  /// («Он и она») and ours («Отношения») both land on `relationships`.
+  private static let byGenreID: [String: String] = [
+    "exclusive": "seal",
     // Films and series.
-    "биография": "person.text.rectangle",
-    "боевик": "flame",
-    "вестерн": "sun.dust",
-    "водевиль": "theatermask.and.paintbrush",
-    "военный": "shield",
-    "детектив": "magnifyingglass",
-    "детский": "teddybear",
-    "дорама": "heart.text.square",
-    "драма": "theatermasks",
-    "исторический": "building.columns",
-    "комедия": "face.smiling",
-    "криминал": "lock",
-    "мелодрама": "heart",
-    "мистика": "moon.haze",
-    "музыкальный": "music.note",
-    "мюзикл": "music.mic",
-    "нуар": "cloud.moon.rain",
-    "приключения": "map",
-    "семейный": "figure.2.and.child.holdinghands",
-    "спектакль": "ticket",
-    "спорт": "sportscourt",
-    "триллер": "bolt",
-    "ужасы": "eye",
-    "фантастика": "sparkles",
-    "фэнтези": "wand.and.rays",
-    "эксклюзив": "seal",
-    "эротика": "flame.fill",
+    "action": "flame",
+    "adventure": "map",
+    "animation": SidebarShelf.cartoons.systemImage,
+    "anime": SidebarShelf.anime.systemImage,
+    "biography": "person.text.rectangle",
+    "comedy": "face.smiling",
+    "concert": SidebarShelf.concerts.systemImage,
+    "tv-show": "tv",
+    "crime": "lock",
+    "documentary": SidebarShelf.documentaries.systemImage,
+    "dorama": "heart.text.square",
+    "drama": "theatermasks",
+    "erotic": "flame.fill",
+    "family": "figure.2.and.child.holdinghands",
+    "fantasy": "wand.and.rays",
+    "history": "building.columns",
+    "horror": "eye",
+    "kids": "teddybear",
+    "music": "music.note",
+    "musical": "music.mic",
+    "mystery": "magnifyingglass",
+    "news": "newspaper",
+    "noir": "cloud.moon.rain",
+    "romance": "heart",
+    "sci-fi": "sparkles",
+    "short": SidebarShelf.shorts.systemImage,
+    "soap": "bubble.left.and.text.bubble.right",
+    "sport": "sportscourt",
+    "stand-up": SidebarShelf.standup.systemImage,
+    "supernatural": "moon.haze",
+    "theater": "ticket",
+    "thriller": "bolt",
+    "tv-movie": "tv",
+    "vaudeville": "theatermask.and.paintbrush",
+    "war": "shield",
+    "western": "sun.dust",
     // Documentaries.
-    "авиация": "airplane",
-    "автомобили": "car.side",
-    "айти": "laptopcomputer",
-    "аномалии": "questionmark.diamond",
-    "бизнес": "briefcase",
-    "вселенная": "sun.max",
-    "все обо всем": "books.vertical",
-    "выживание": "tent",
-    "животные": "pawprint",
-    "здоровье и медицина": "cross.case",
-    "знаменитости": "star",
-    "золото": "crown",
-    "искусство": "paintpalette",
-    "история": "building.columns",
-    "катастрофы": "exclamationmark.triangle",
-    "кино": "movieclapper",
-    "космос": "moon.stars",
-    "лженаука": "questionmark.circle",
-    "литература": "book",
-    "люди": "person.2",
-    "мода": "tshirt",
-    "музыка": "music.note",
-    "наука": "atom",
-    "обучающее": "graduationcap",
-    "океан": "water.waves",
-    "он и она": "heart.circle",
-    "оружие и война": "scope",
-    "открытия": "lightbulb",
-    "политика": "flag",
-    "природа": "leaf",
-    "пришельцы": "person.fill.questionmark",
-    "психология": "brain.head.profile",
-    "путешествия": "suitcase.rolling",
-    "расследование": "doc.text.magnifyingglass",
-    "религия": "hands.sparkles",
-    "строительство": "hammer",
-    "техника": "gearshape.2",
-    "физиология": "lungs",
-    "флот": "ferry",
-    "фотография": "camera",
-    "хобби": "puzzlepiece",
-    "экология": "leaf.arrow.triangle.circlepath",
+    "technology": "laptopcomputer",
+    "aviation": "airplane",
+    "cars": "car.side",
+    "paranormal": "questionmark.diamond",
+    "business": "briefcase",
+    "general-interest": "books.vertical",
+    "space": "moon.stars",
+    "universe": "sun.max",
+    "survival": "tent",
+    "health": "cross.case",
+    "celebrities": "star",
+    "gold": "crown",
+    "art": "paintpalette",
+    "disasters": "exclamationmark.triangle",
+    "cinema": "movieclapper",
+    "pseudoscience": "questionmark.circle",
+    "literature": "book",
+    "people": "person.2",
+    "animals": "pawprint",
+    "fashion": "tshirt",
+    "science": "atom",
+    "education": "graduationcap",
+    "ocean": "water.waves",
+    "relationships": "heart.circle",
+    "discoveries": "lightbulb",
+    "politics": "flag",
+    "nature": "leaf",
+    "aliens": "person.fill.questionmark",
+    "psychology": "brain.head.profile",
+    "travel": "suitcase.rolling",
+    "investigation": "doc.text.magnifyingglass",
+    "religion": "hands.sparkles",
+    "construction": "hammer",
+    "engineering": "gearshape.2",
+    "physiology": "lungs",
+    "navy": "ferry",
+    "photography": "camera",
+    "hobbies": "puzzlepiece",
+    "ecology": "leaf.arrow.triangle.circlepath",
     // TV shows.
-    "интелектуальные": "brain",
-    "интеллектуальные": "brain",
-    "кулинария": "fork.knife",
-    "развлекательные": "party.popper",
-    "реалити-шоу": "video",
-    "ток-шоу": "bubble.left.and.bubble.right",
+    "quiz": "brain",
+    "cooking": "fork.knife",
+    "entertainment": "party.popper",
+    "reality": "video",
+    "talk": "bubble.left.and.bubble.right",
     // Music.
-    "балет": "figure.dance",
-    "опера": "music.mic",
-    "вокал": "music.mic",
-    "классическая": "pianokeys",
-    "инструментал": "pianokeys.inverse",
-    "джазз": "music.quarternote.3",
-    "джаз": "music.quarternote.3",
-    "блюз": "guitars",
-    "кантри": "guitars",
-    "фолк": "guitars",
-    "рок": "guitars",
-    "метал": "guitars",
-    "альтернатива": "guitars",
-    "инди": "guitars",
-    "прогрессив": "guitars",
-    "электронная": "waveform",
-    "танцевальная": "waveform",
-    "хаус": "waveform",
-    "транс": "waveform",
-    "индастриал": "waveform",
-    "даунтемпо": "headphones",
-    "чиллаут": "headphones",
-    "трип-хоп": "headphones",
-    "нью эйдж": "headphones",
-    "лёгкая": "music.note",
-    "легкая": "music.note",
-    "рэп, хип-хоп": "music.mic",
-    "мир": "globe.europe.africa",
-    "латин": "globe.americas",
-    "рэгги": "globe.americas",
+    "music.alternative": "guitars",
+    "music.blues": "guitars",
+    "music.chillout": "headphones",
+    "music.classical": "pianokeys",
+    "music.country": "guitars",
+    "music.dance": "waveform",
+    "music.downtempo": "headphones",
+    "music.easy-listening": "music.note",
+    "music.electronic": "waveform",
+    "music.folk": "guitars",
+    "music.hip-hop": "music.mic",
+    "music.house": "waveform",
+    "music.indie": "guitars",
+    "music.industrial": "waveform",
+    "music.instrumental": "pianokeys.inverse",
+    "music.jazz": "music.quarternote.3",
+    "music.k-pop": "music.mic",
+    "music.latin": "globe.americas",
+    "music.metal": "guitars",
+    "music.new-age": "headphones",
+    "music.opera": "music.mic",
+    "music.pop": "music.mic",
+    "music.progressive": "guitars",
+    "music.rnb": "music.quarternote.3",
+    "music.reggae": "globe.americas",
+    "music.rock": "guitars",
+    "music.trance": "waveform",
+    "music.trip-hop": "headphones",
+    "music.vocal": "music.mic",
+    "music.world": "globe.europe.africa",
+    "music.ballet": "figure.dance",
   ]
+
 
   private static let stems: [(String, String)] = [
     ("мелодрам", "heart"), ("драм", "theatermasks"), ("комеди", "face.smiling"),

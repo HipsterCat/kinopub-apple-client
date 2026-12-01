@@ -842,8 +842,13 @@ private struct HeroArtworkTransition: View {
           // always covers the hero. The incoming one settles from a little larger, the
           // outgoing one grows a little as it goes under it. An offset left the old
           // picture's hard edge showing beside the new one (Sasha, 2026-12-01).
-          .scaleEffect(driftScale(for: feature, isIncoming: isIncoming, incoming: incoming, current: current),
-                       anchor: driftAnchor(for: feature, isIncoming: isIncoming, incoming: incoming, current: current))
+          // Longer than the dissolve and easing out, so the travel is still seen once
+          // the new picture is fully in (at the dissolve's own pace it was over before
+          // it could be seen — about 1 % on the Mac, 2026-12-01).
+          .animation(reduceMotion ? nil : driftMotion) {
+            $0.scaleEffect(driftScale(for: feature, isIncoming: isIncoming, incoming: incoming, current: current),
+                           anchor: driftAnchor(for: feature, isIncoming: isIncoming, incoming: incoming, current: current))
+          }
           .transition(.identity)
       }
       HeroScrim(isCompact: isCompact)
@@ -859,9 +864,14 @@ private struct HeroArtworkTransition: View {
   }
 
   /// How much larger the incoming picture starts…
-  static let drift: CGFloat = 0.06
+  static let drift: CGFloat = 0.1
   /// …and how much the outgoing one grows as it goes.
-  static let outgoingDrift: CGFloat = 0.04
+  static let outgoingDrift: CGFloat = 0.06
+
+  private var driftMotion: Animation {
+    let motion = Animation.easeOut(duration: 1.1)
+    return isPaging ? motion : motion.delay(HomeHeroCarousel.wordsOutDuration)
+  }
 
   private func driftScale(for feature: HomeHeroFeature, isIncoming: Bool,
                           incoming: HomeHeroFeature?, current: HomeHeroFeature) -> CGFloat {

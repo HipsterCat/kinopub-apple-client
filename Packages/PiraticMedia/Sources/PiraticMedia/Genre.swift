@@ -42,13 +42,26 @@ public struct Genre: Hashable, Sendable, Identifiable, Codable {
 public struct LocalizedName: Hashable, Sendable, Codable {
   public let en: String
   public let ru: String
+  /// A shorter form for tight places — «Sci-Fi» for «Science Fiction» (`en_short` /
+  /// `ru_short` in genres.json). Nil when the name is short already.
+  public let enShort: String?
+  public let ruShort: String?
 
-  public init(en: String, ru: String) {
+  public init(en: String, ru: String, enShort: String? = nil, ruShort: String? = nil) {
     self.en = en
     self.ru = ru
+    self.enShort = enShort
+    self.ruShort = ruShort
   }
 
+  /// The full name — lists, the sidebar, page titles.
   public func value(languageCode: String?) -> String {
     languageCode?.lowercased().hasPrefix("ru") == true ? ru : en
+  }
+
+  /// The short form where there is one, else the full name — a comma list in the hero,
+  /// the caption under a poster, the player's one genre (Sasha, 2026-12-01).
+  public func short(languageCode: String?) -> String {
+    languageCode?.lowercased().hasPrefix("ru") == true ? (ruShort ?? ru) : (enShort ?? en)
   }
 }

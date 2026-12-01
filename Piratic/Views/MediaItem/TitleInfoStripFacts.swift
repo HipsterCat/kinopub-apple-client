@@ -54,7 +54,7 @@ enum TitleInfoStripFacts {
     }
 
     let restated = kind == nil ? [] : Set(card.genres.filter { profile.kindGenreIDs.contains($0.id) }
-      .map { $0.name.value(languageCode: MediaLanguage.current.rawValue) })
+      .map { $0.name.short(languageCode: MediaLanguage.current.rawValue) })
     let ask = (genreLimit ?? 24) + restated.count
     var genres = card.usefulGenres(limit: ask,
                                    omittingDocumentary: kind != nil && profile.kind == .documentary)
@@ -83,7 +83,7 @@ enum TitleInfoStripFacts {
     let dropsKind = kindKey == "Kind_movies_One"
     let kind = dropsKind ? nil : kindKey.localized
     let restated = kind == nil ? [] : Set(card.genres.filter { profile.kindGenreIDs.contains($0.id) }
-      .map { $0.name.value(languageCode: MediaLanguage.current.rawValue) })
+      .map { $0.name.short(languageCode: MediaLanguage.current.rawValue) })
     return card.usefulGenres(limit: 24 + restated.count,
                              omittingDocumentary: kind != nil && profile.kind == .documentary)
       .filter { !restated.contains($0) }
