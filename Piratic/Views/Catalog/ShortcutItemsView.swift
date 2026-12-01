@@ -182,6 +182,9 @@ struct FilteredShelfView: View {
           PaneHeading(Text(verbatim: title))
         }
       }
+      // Inside Anime or a genre's page every cover would say it: the caption names the
+      // next genre, as the TV catalog does («2026 Фэнтези», not «2026 Аниме-сериал»).
+      .environment(\.catalogCaptionOmittedGenreIDs, catalog.filter.captionOmittedGenreIDs)
     }
   }
 
@@ -219,7 +222,7 @@ final class FilteredShelfCatalog: ObservableObject {
   @Published private(set) var isLoadingMore = false
   @Published var pagination: Pagination?
 
-  private let filter: LibraryFilter
+  let filter: LibraryFilter
   private let itemsService: VideoContentService
   private let errorHandler: ErrorHandler
   private let perPage: Int

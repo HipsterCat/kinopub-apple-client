@@ -272,6 +272,8 @@ final class CatalogKindParameterTests: XCTestCase {
     filter.kinds = []
     filter.genreIDs = [25]
     XCTAssertEqual(filter.captionOmittedGenreIDs, ["anime"])
+    filter.genreIDs = [9]
+    XCTAssertEqual(filter.captionOmittedGenreIDs, ["drama"], "a genre's own page names the next genre")
     filter.genreIDs = [25, 23]
     XCTAssertTrue(filter.captionOmittedGenreIDs.isEmpty, "two genres still need their own words")
   }

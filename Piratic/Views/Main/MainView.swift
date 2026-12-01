@@ -71,6 +71,10 @@ struct MainView: View {
       // Liquid Glass with the scroll-edge effect.
       rowsView
         .environment(\.scrollMemory, catalog.scrollMemory)
+        // Anime / Cartoons / Documentaries pages: every cover would say the page's own
+        // kind, so the caption names the next genre (`CatalogKind.redundantCaptionGenreID`).
+        .environment(\.catalogCaptionOmittedGenreIDs,
+                     catalog.kind?.redundantCaptionGenreID.map { [$0] } ?? [])
         .modifier(PageTitle(title: title, isBlank: titleIsBlank, heroPhase: heroPhase))
 #if os(iOS)
         .modifier(HeroNavigationChrome(isActive: showsHeroChrome,
