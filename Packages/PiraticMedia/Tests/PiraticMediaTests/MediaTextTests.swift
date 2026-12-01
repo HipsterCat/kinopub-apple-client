@@ -172,6 +172,19 @@ final class MediaTextTests: XCTestCase {
     XCTAssertNil(EpisodesLeftText(nil))
   }
 
+  /// The new-episode notification: «Раскопки: 7 новых серий».
+  func testNewEpisodesCountIsPluralCorrectInBothLanguages() {
+    let ru = [1: "новая серия", 2: "2 новые серии", 4: "4 новые серии", 5: "5 новых серий",
+              7: "7 новых серий", 11: "11 новых серий", 12: "12 новых серий",
+              21: "21 новая серия", 22: "22 новые серии", 111: "111 новых серий"]
+    for (count, text) in ru {
+      XCTAssertEqual(NewEpisodesCountText(count)?.formatted(language: .ru), text)
+    }
+    XCTAssertEqual(NewEpisodesCountText(1)?.formatted(language: .en), "new episode")
+    XCTAssertEqual(NewEpisodesCountText(7)?.formatted(language: .en), "7 new episodes")
+    XCTAssertNil(NewEpisodesCountText(0))
+  }
+
   /// The Library header: «156 непросмотренных серий», including the adjective.
   func testUnwatchedEpisodeHeaderCountsAgreeInRussian() {
     let ru = [1: "1 серия", 2: "2 серии",
