@@ -379,13 +379,32 @@ private struct MediaActionCatalogPreviewRow: View {
 /// black on a light page. Glass looked soft/grey on iPad home and title banners; solid
 /// white matches the Apple TV app (Sasha, 2026-11-26).
 private struct MonochromePlayTint: ViewModifier {
+  func body(content: Content) -> some View {
+    content
+      .monochromeProminentButtonStyle()
+      .modifier(MediaActionControlSize())
+  }
+}
+
+public extension View {
+  /// The app's prominent button under its monochrome accent: bordered prominent, solid
+  /// white in dark appearance, black in light. The style keeps its label white, so in
+  /// dark appearance the caller colours the label dark itself (as Play does). The
+  /// accent is `.primary` app-wide, and `.glassProminent` tinted with it paints a white
+  /// capsule under its own white label — the blank Activate button of the kino.pub
+  /// sign-in screen (Sasha, 2026-12-01).
+  func monochromeProminentButtonStyle() -> some View {
+    modifier(MonochromeProminentStyle())
+  }
+}
+
+private struct MonochromeProminentStyle: ViewModifier {
   @Environment(\.colorScheme) private var colorScheme
 
   func body(content: Content) -> some View {
     content
       .buttonStyle(.borderedProminent)
       .buttonBorderShape(.capsule)
-      .modifier(MediaActionControlSize())
       .tint(colorScheme == .dark ? Color.white : Color.black)
   }
 }

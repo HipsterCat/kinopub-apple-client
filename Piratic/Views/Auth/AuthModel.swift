@@ -213,6 +213,9 @@ class AuthModel: ObservableObject {
       return
     }
 
+    let keychainWatch = watchKeychainForSyncedToken()
+    defer { keychainWatch.cancel() }
+
     await requestDeviceCodeIfNeeded()
 
     while !Task.isCancelled && authState.phase != .signedIn {
@@ -361,6 +364,29 @@ class AuthModel: ObservableObject {
     }
     return false
   }
+
+  /// Another Apple device signed in (or refreshed) and iCloud Keychain delivered its
+  /// token: take it, whatever the screen is doing. The code polls looked for it only
+  /// while a code was alive, so once the ring ran out — or a fetch failed — a token
+  /// arriving minutes later sat unnoticed until the app came back to the foreground
+  /// (Sasha, 2026-12-01). A Keychain read every few seconds costs nothing.
+  private func watchKeychainForSyncedToken() -> Task<Void, Never> {
+    Task { [weak self] in
+      while !Task.isCancelled {
+        try? await Task.sleep(for: .seconds(Self.keychainWatchInterval))
+        guard !Task.isCancelled, let self else { return }
+        guard self.authState.phase != .signedIn else { return }
+        if self.authState.adoptKeychainTokenIfPresent() {
+          Logger.app.info("Adopted a token synced from another device while on the activation screen")
+          self.backgroundTaskManager.endBackgroundTask()
+          self.cancelPollingAndTimers()
+          return
+        }
+      }
+    }
+  }
+
+  private static let keychainWatchInterval: TimeInterval = 3
 
   // MARK: - Smart Polling
 

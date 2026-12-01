@@ -67,6 +67,7 @@ struct DeviceCodeSignInView<Logo: View>: View {
   @ViewBuilder let logo: () -> Logo
 
   @State private var isCodeHovered = false
+  @Environment(\.colorScheme) private var colorScheme
   @FocusState private var primaryFocused: Bool
 
   var body: some View {
@@ -155,7 +156,8 @@ struct DeviceCodeSignInView<Logo: View>: View {
     ZStack {
       if let character {
         Text(String(character))
-          .font(.system(size: Metrics.tileFontSize, weight: .semibold, design: .rounded))
+          // SF Mono: slashed zero, serifed I and 1, so I/1/l and O/0 read apart.
+          .font(.system(size: Metrics.tileFontSize, weight: .semibold, design: .monospaced))
           .minimumScaleFactor(0.5)
           // Characters swap in place: the tile is already there at full size, so a new
           // code dissolves through blur instead of relaying the screen out.
@@ -166,7 +168,10 @@ struct DeviceCodeSignInView<Logo: View>: View {
     // behind it, not the glyph.
     .foregroundStyle(.primary)
     // Eight Trakt characters on a phone: tiles narrow to fit, keeping their shape.
-    .frame(maxWidth: Metrics.tileSize.width)
+    // Ideal = full size. Without it the tile hugged its glyph (a plain-style button
+    // proposes nothing) and the characters filled it edge to edge (Sasha, 2026-12-01).
+    .frame(minWidth: 0, idealWidth: Metrics.tileSize.width, maxWidth: Metrics.tileSize.width,
+           minHeight: 0, idealHeight: Metrics.tileSize.height, maxHeight: Metrics.tileSize.height)
     .aspectRatio(Metrics.tileSize.width / Metrics.tileSize.height, contentMode: .fit)
     // Quaternary fill, not a material: with a static backdrop a material has nothing to
     // blur and the tiles sink into the background.
@@ -289,10 +294,17 @@ struct DeviceCodeSignInView<Logo: View>: View {
       Text(verbatim: title)
 #if !os(tvOS)
         .font(TypeScale.largeActionLabel)
+        // The style paints a white label whatever the tint: on the white capsule of the
+        // dark appearance it has to be told to go dark (as the title page's Play does).
+        .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
 #endif
         .frame(maxWidth: .infinity)
     }
+#if os(tvOS)
     .buttonStyle(.glassProminent)
+#else
+    .monochromeProminentButtonStyle()
+#endif
     .controlSize(.large)
 #if !os(tvOS)
     .keyboardShortcut(.defaultAction)
@@ -309,7 +321,8 @@ struct DeviceCodeSignInView<Logo: View>: View {
         .font(TypeScale.largeActionLabel)
         .frame(maxWidth: .infinity)
     }
-    .buttonStyle(.glass)
+    .buttonStyle(.bordered)
+    .buttonBorderShape(.capsule)
     .controlSize(.large)
     .disabled(state.code.isEmpty || state.isExpired)
     .frame(maxWidth: codeWidth, minHeight: Metrics.footerHeight)
@@ -396,7 +409,8 @@ private enum Metrics {
   static let tileCornerRadius: CGFloat = 10
   static let tileFontSize: CGFloat = 32
   static let footerHeight: CGFloat = 44
-  static let footerButtonSpacing: CGFloat = 10
+  // Two large capsules need a clear gap between them, not a hairline (Sasha, 2026-12-01).
+  static let footerButtonSpacing: CGFloat = 16
   static let ringSize: CGFloat = 13
   static let ringLineWidth: CGFloat = 2
   static let ringSpacing: CGFloat = 6

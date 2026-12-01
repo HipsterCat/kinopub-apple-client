@@ -8,8 +8,9 @@
 //  account, so the signal is the followed list itself: `/v1/watching/serials?subscribed=1`
 //  counts each series' episodes (`total`). Every time that list is fetched — opening the
 //  app, coming back to it, the system's background refresh — the totals are compared
-//  with the last ones seen; a series that grew gets one notification naming its new
-//  episodes, with the first one's still, grouped by series. A series just followed and
+//  with the last ones seen; a series that grew gets one notification, «Раскопки: 7 новых
+//  серий», with the series' localized wide cover. A later check replaces it while it is
+//  still in Notification Center, so the count adds up instead of stacking. A series just followed and
 //  the very first list only set the baseline, so nothing floods in.
 //
 //  iPhone, iPad and Mac. tvOS has no notification banners (the icon badge covers it).
@@ -18,11 +19,15 @@
 import Foundation
 import KinoPubBackend
 import PiraticMedia
+import PiraticMetadata
 import OSLog
 import PiraticLogging
 import Observation
 import Network
 import SwiftUI
+import PiraticUI
+import ImageIO
+import UniformTypeIdentifiers
 #if canImport(UserNotifications)
 @preconcurrency import UserNotifications
 #endif
@@ -140,57 +145,103 @@ final class NewEpisodesNotifier {
     let seasons = details.seasons ?? []
     let all = seasons.flatMap { season in season.episodes.map { (season: season.number, episode: $0) } }
     guard all.count > before else { return }
-    let fresh = all.dropFirst(before).filter { !$0.episode.files.isEmpty || $0.episode.duration >= 60 }
-    guard let first = fresh.first else { return }
-    let seasonBefore = all.prefix(before).map(\.season).max() ?? 0
-    if download { await autoDownload(fresh.map { (season: $0.season, episode: $0.episode) }, of: details) }
+    func released(after count: Int) -> [(season: Int, episode: Episode)] {
+      all.dropFirst(count).filter { !$0.episode.files.isEmpty || $0.episode.duration >= 60 }
+    }
+    let fresh = released(after: before)
+    guard !fresh.isEmpty else { return }
+    if download { await autoDownload(fresh, of: details) }
     guard notify else { return }
-    let opensSeason = first.season > seasonBefore && seasonBefore > 0
 
+    // One notification per series: one for this series still in Notification Center is
+    // replaced, and the count runs from the episodes it already announced.
+    let center = UNUserNotificationCenter.current()
+    let identifier = "new-episodes-\(details.id)"
+    var start = before
+    if let earlier = await center.deliveredNotifications()
+      .first(where: { $0.request.identifier == identifier }),
+       let earlierBefore = earlier.request.content.userInfo["before"] as? Int {
+      start = min(start, earlierBefore)
+    }
+    let announced = released(after: start)
+    guard let first = announced.first else { return }
+    let seasonBefore = all.prefix(start).map(\.season).max() ?? 0
+    let opens = first.season > seasonBefore && seasonBefore > 0
+
+    // «Раскопки: 7 новых серий» and nothing listed (Sasha, 2026-12-01). One episode
+    // names itself under the title; a new season says so.
     let content = UNMutableNotificationContent()
-    content.title = details.localizedTitle
-    content.subtitle = opensSeason ? "NewEpisodes_Season".localized
-      : fresh.count == 1 ? "NewEpisodes_One".localized : "NewEpisodes_Many".localized
-    let lines = fresh.prefix(3).map {
-      EpisodeText(season: $0.season, number: $0.episode.number,
-                  name: $0.episode.displayName, seasonCount: seasons.count).formatted(.long)
+    let count = NewEpisodesCountText(announced.count)?.formatted() ?? ""
+    content.title = "\(details.localizedTitle): \(count)"
+    if opens {
+      content.body = "NewEpisodes_Season".localized
+    } else if announced.count == 1 {
+      let name = await Self.episodeName(first.episode, season: first.season, of: details)
+      content.body = EpisodeText(season: first.season, number: first.episode.number,
+                                 name: name, seasonCount: seasons.count).formatted(.long)
     }
-    var body = lines.joined(separator: "\n")
-    if fresh.count > lines.count {
-      body += "\n" + String(format: "NewEpisodes_More".localized, fresh.count - lines.count)
-    }
-    content.body = body
     content.sound = .default
     content.threadIdentifier = "series-\(details.id)"
     content.categoryIdentifier = Self.category
-    content.userInfo = ["mediaId": details.id, "season": first.season, "episode": first.episode.number]
-    if let attachment = await Self.attachment(from: first.episode.thumbnail, id: "\(details.id)-\(first.season)-\(first.episode.number)") {
+    content.userInfo = [
+      "mediaId": details.id, "before": start,
+      "season": first.season, "episode": first.episode.number,
+      "episodes": announced.map { [$0.season, $0.episode.number] },
+    ]
+    // The series' own wide cover in the cover language (ru cover → en cover → textless
+    // backdrop → kino.pub wide, the worker's chain), never an episode still.
+    if let cover = Self.seriesCoverURL(details),
+       let attachment = await Self.attachment(from: cover, id: "\(details.id)-\(announced.count)") {
       content.attachments = [attachment]
     }
-    let request = UNNotificationRequest(
-      identifier: "new-episode-\(details.id)-\(first.season)-\(first.episode.number)",
-      content: content, trigger: nil)
+    center.removeDeliveredNotifications(withIdentifiers: [identifier])
+    let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
     do {
-      try await UNUserNotificationCenter.current().add(request)
-      Logger.app.info("[NEW EPISODES] \(details.id): \(fresh.count) new from S\(first.season)E\(first.episode.number)")
+      try await center.add(request)
+      Logger.app.info("[NEW EPISODES] \(details.id): \(announced.count) new from S\(first.season)E\(first.episode.number)")
     } catch {
       Logger.app.error("[NEW EPISODES] post failed: \(error.localizedDescription)")
     }
 #endif
   }
 
+  /// The episode's name in the app's language. A fresh episode often comes from kino.pub
+  /// with only its English name («How to Tell If You Are a Demigod», Sasha 2026-12-01);
+  /// in Russian, TMDB's Russian name takes its place when TMDB has one.
+  private static func episodeName(_ episode: Episode, season: Int, of title: MediaItem) async -> String? {
+    let supplied = episode.displayName
+    guard MediaLanguage.current == .ru, !(supplied?.containsCyrillic ?? false) else { return supplied }
+    let schedule = await AppContext.shared.metadataService
+      .schedule(for: MediaIdentity(mediaItem: title), season: season, language: "ru")
+    let russian = EpisodeTitle.meaningful(
+      schedule.first(where: { $0.seasonNumber == season && $0.episodeNumber == episode.number })?.name)
+    return russian?.containsCyrillic == true ? russian : supplied
+  }
+
+  /// The title's wide cover as every wide title card asks for it.
+  private static func seriesCoverURL(_ item: MediaItem) -> URL? {
+    let card = MediaCard(item).withLandscapeImage(MediaCard.titleWideArtwork(posters: item.posters))
+    return URL(string: card.landscapeArtworkURL ?? card.posterURL)
+  }
+
 #if canImport(UserNotifications) && !os(tvOS)
-  /// The still, saved where the notification can take it (it moves the file).
-  private static func attachment(from link: String, id: String) async -> UNNotificationAttachment? {
-    guard !link.isEmpty, let url = URL(string: link) else { return nil }
+  /// The picture re-encoded as JPEG (the worker may answer WebP, which a notification
+  /// attachment does not take), saved where the notification can take it (it moves the file).
+  private static func attachment(from url: URL, id: String) async -> UNNotificationAttachment? {
     do {
       let (data, response) = try await URLSession.shared.data(from: url)
-      guard (response as? HTTPURLResponse)?.statusCode == 200, !data.isEmpty else { return nil }
-      let ext = url.pathExtension.isEmpty ? "jpg" : url.pathExtension
+      guard (response as? HTTPURLResponse)?.statusCode == 200, !data.isEmpty,
+            let source = CGImageSourceCreateWithData(data as CFData, nil),
+            let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
       let file = FileManager.default.temporaryDirectory
-        .appendingPathComponent("new-episode-\(id)").appendingPathExtension(ext)
-      try data.write(to: file, options: .atomic)
-      return try UNNotificationAttachment(identifier: id, url: file)
+        .appendingPathComponent("new-episodes-\(id)-\(UUID().uuidString)").appendingPathExtension("jpg")
+      guard let destination = CGImageDestinationCreateWithURL(
+        file as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+      CGImageDestinationAddImage(destination, image,
+                                 [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+      guard CGImageDestinationFinalize(destination) else { return nil }
+      return try UNNotificationAttachment(identifier: id, url: file,
+                                          options: [UNNotificationAttachmentOptionsTypeHintKey: UTType.jpeg.identifier])
     } catch {
       return nil
     }
@@ -232,20 +283,26 @@ final class NewEpisodesNotifier {
 
   // MARK: - Download from a notification
 
-  /// Downloads one episode by its numbers — Download on the notification. A shortage of
-  /// space comes back as a notification, since there is no page to show it on.
-  func downloadEpisode(mediaId: Int, season seasonNumber: Int, episode episodeNumber: Int) async {
+  /// Downloads the episodes a notification announced, by their numbers — Download on the
+  /// notification. A shortage of space comes back as a notification, since there is no
+  /// page to show it on.
+  func downloadEpisodes(mediaId: Int, _ numbers: [(season: Int, episode: Int)]) async {
 #if !os(tvOS)
     let service = AppContext.shared.contentService
     guard var item = try? await service.fetchDetails(for: "\(mediaId)", excludeLinks: true).item else { return }
     item.stampSeasons()
-    guard let season = item.seasons?.first(where: { $0.number == seasonNumber }),
-          let episode = season.episodes.first(where: { $0.number == episodeNumber }) else { return }
-    var single = Season(id: season.id, title: season.title, number: season.number,
-                        watching: season.watching, episodes: [episode])
-    single.mediaId = season.mediaId
+    let seasons: [Season] = (item.seasons ?? []).compactMap { season in
+      let wanted = Set(numbers.filter { $0.season == season.number }.map(\.episode))
+      let episodes = season.episodes.filter { wanted.contains($0.number) }
+      guard !episodes.isEmpty else { return nil }
+      var picked = Season(id: season.id, title: season.title, number: season.number,
+                          watching: season.watching, episodes: episodes)
+      picked.mediaId = season.mediaId
+      return picked
+    }
+    guard !seasons.isEmpty else { return }
     let outcome = await AppContext.shared.seasonDownloadManager.downloadSeasons(
-      mediaId: mediaId, seriesTitle: item.localizedTitle, seasons: [single],
+      mediaId: mediaId, seriesTitle: item.localizedTitle, seasons: seasons,
       quality: nil, using: service, title: item)
     if case .notEnoughSpace(let shortage) = outcome {
       Self.postShortage(shortage, title: item.localizedTitle)
@@ -333,19 +390,27 @@ final class AppNotificationDelegate: NSObject, UNUserNotificationCenterDelegate,
                               withCompletionHandler completionHandler: @escaping () -> Void) {
     let info = response.notification.request.content.userInfo
     let mediaId = info["mediaId"] as? Int
-    let season = info["season"] as? Int
-    let episode = info["episode"] as? Int
+    // Every announced episode; a notification from before 2026-12-01 names only its first.
+    let listed: [(season: Int, episode: Int)] = (info["episodes"] as? [[Int]] ?? []).compactMap { pair in
+      pair.count == 2 ? (season: pair[0], episode: pair[1]) : nil
+    }
+    let episodes: [(season: Int, episode: Int)]
+    if listed.isEmpty, let season = info["season"] as? Int, let episode = info["episode"] as? Int {
+      episodes = [(season: season, episode: episode)]
+    } else {
+      episodes = listed
+    }
     let action = response.actionIdentifier
     Task { @MainActor in
       if let mediaId {
-        if action == NewEpisodesNotifier.downloadAction, let season, let episode {
+        if action == NewEpisodesNotifier.downloadAction, !episodes.isEmpty {
 #if os(iOS)
           // Launched in the background for the button: a few seconds to queue it.
           let work = BackgroundWork("New episode download")
-          await NewEpisodesNotifier.shared.downloadEpisode(mediaId: mediaId, season: season, episode: episode)
+          await NewEpisodesNotifier.shared.downloadEpisodes(mediaId: mediaId, episodes)
           work.end()
 #else
-          await NewEpisodesNotifier.shared.downloadEpisode(mediaId: mediaId, season: season, episode: episode)
+          await NewEpisodesNotifier.shared.downloadEpisodes(mediaId: mediaId, episodes)
 #endif
         } else if action != UNNotificationDismissActionIdentifier {
           NotificationRoute.shared.pendingTitleID = mediaId
@@ -475,5 +540,11 @@ final class AutoDownloads {
     }
     guard path.status == .satisfied, !path.isConstrained else { return false }
     return !(wifiOnly && path.isExpensive)
+  }
+}
+
+private extension String {
+  var containsCyrillic: Bool {
+    unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
   }
 }

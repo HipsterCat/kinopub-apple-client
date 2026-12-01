@@ -265,7 +265,8 @@ struct SidebarSettingsPane: View {
 
 struct NotificationsSettingsPane: View {
   @Environment(\.appContext) private var appContext
-  @AppStorage(AppIconBadgePreferences.enabledKey) private var badgeEnabled = false
+  @AppStorage(AppIconBadgePreferences.enabledKey)
+  private var badgeEnabled = AppIconBadgePreferences.enabledByDefault
   @AppStorage(AppIconBadgePreferences.modeKey)
   private var badgeMode = AppIconBadgePreferences.Mode.unwatchedEpisodes.rawValue
   @AppStorage(NewEpisodesNotifier.enabledKey) private var newEpisodes = true

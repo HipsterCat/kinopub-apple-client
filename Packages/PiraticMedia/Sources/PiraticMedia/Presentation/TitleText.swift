@@ -44,6 +44,39 @@ public struct SeasonCountText: Hashable, Sendable {
   }
 }
 
+/// **How many episodes just came out** — «7 новых серий», «2 новые серии», «21 новая
+/// серия»; a single one is «новая серия» / «new episode», without the number. The
+/// new-episode notification's title after the series name: «Раскопки: 7 новых серий»
+/// (Sasha, 2026-12-01).
+public struct NewEpisodesCountText: Hashable, Sendable {
+  public let count: Int
+
+  public init?(_ count: Int?) {
+    guard let count, count > 0 else { return nil }
+    self.count = count
+  }
+
+  public func formatted(language: MediaLanguage = .current) -> String {
+    switch language {
+    case .en:
+      return count == 1 ? "new episode" : "\(count) new episodes"
+    case .ru:
+      if count == 1 { return "новая серия" }
+      let lastTwo = count % 100
+      let last = count % 10
+      if (11...14).contains(lastTwo) {
+        return "\(count) новых серий"
+      } else if last == 1 {
+        return "\(count) новая серия"
+      } else if (2...4).contains(last) {
+        return "\(count) новые серии"
+      } else {
+        return "\(count) новых серий"
+      }
+    }
+  }
+}
+
 /// **How many episodes are still unwatched, as a Library header** — «156 серий»,
 /// «156 episodes». Plural-correct; the count is the header, the section title
 /// already says they are unwatched.
