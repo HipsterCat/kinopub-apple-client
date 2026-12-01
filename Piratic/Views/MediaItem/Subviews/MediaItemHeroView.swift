@@ -1105,12 +1105,15 @@ struct MediaItemHeroView: View {
       // facts line grows up over the picture and never moves Play.
       VStack(spacing: Self.contentSpacing) {
         // Over the logo, never between it and the facts (Sasha, 2026-11-16).
-        if !FeatureFlags.heroStatusInFactsLine, let status = titleStatus {
-          TitleStatusBadge(status.text)
-            .font(heroMetadataFont)
-            // Half the gap to the logo it would have (Sasha, 2026-11-16).
-            .padding(.bottom, -Self.phoneBadgeGapCut)
+        Group {
+          if !FeatureFlags.heroStatusInFactsLine, let status = titleStatus {
+            TitleStatusBadge(status.text)
+              .font(heroMetadataFont)
+              // Half the gap to the logo it would have (Sasha, 2026-11-16).
+              .padding(.bottom, -Self.phoneBadgeGapCut)
+          }
         }
+        .heroTextCrossfade(value: titleStatus?.text)
         titleBlock
         factsLine
       }
@@ -1145,6 +1148,7 @@ struct MediaItemHeroView: View {
             )
           }
         }
+        .heroTextCrossfade(value: synopsisText, alignment: .top)
       phoneLineSlot(lines: 1, font: Self.phoneMetaFont)
         .frame(maxWidth: .infinity)
         .overlay { playbackLine }
@@ -1435,6 +1439,12 @@ struct MediaItemHeroView: View {
   private func detailChangeAnimation(_ animation: Animation) -> Animation? {
     phase.detailsSettled ? animation : nil
   }
+
+  /// How the hero's words change: a line that arrives with the details or the external
+  /// metadata, or changes on a settled page, crossfades in — never pops (Sasha,
+  /// 2026-12-01: «плавный переход оставь»). Words only: the button row keeps
+  /// `detailChangeAnimation`, so the card's row and the title's are not drawn together.
+  static let textArrival = Animation.smooth
 
   /// Portrait accent whenever the catalogue sent no `wide` still.
   private var showsCornerPoster: Bool {
@@ -1749,11 +1759,15 @@ struct MediaItemHeroView: View {
     VStack(alignment: columnAlignment, spacing: Self.contentSpacing) {
       // Above the facts, not in them, for now (Sasha, 2026-11-09); the Diagnostics
       // switch puts it back first in the line.
-      if !FeatureFlags.heroStatusInFactsLine, let status = heroStatus {
-        TitleStatusBadge(status.text)
-          .font(heroMetadataFont)
-          .padding(.bottom, Self.contentSpacing / 2)
+      Group {
+        if !FeatureFlags.heroStatusInFactsLine, let status = heroStatus {
+          TitleStatusBadge(status.text)
+            .font(heroMetadataFont)
+            .padding(.bottom, Self.contentSpacing / 2)
+        }
       }
+      .heroTextCrossfade(value: heroStatus?.text,
+                         alignment: centersColumn ? .center : .leading)
       factsLine
       scoresLine
       // No overview at all: no paragraph, so no lone «ЕЩЁ» capsule taking focus
@@ -1785,6 +1799,8 @@ struct MediaItemHeroView: View {
           onOpen: episodeInfoAction
         )
         .padding(.vertical, Self.contentSpacing / 2)
+        .heroTextCrossfade(value: synopsisText,
+                           alignment: centersColumn ? .top : .topLeading)
 #endif
       }
       playbackLine
@@ -1841,6 +1857,7 @@ struct MediaItemHeroView: View {
       }
       .id(localCacheEpoch)
       titleSupplementaryBlock
+        .heroTextArrival(value: [phoneCaption, supplementaryUnderTitle])
         .padding(.top, titleSupplementaryTopInset)
     }
     .id(mediaItem.id)
@@ -1922,7 +1939,6 @@ struct MediaItemHeroView: View {
         .lineLimit(tabletHeroLineLimit ?? 1)
         .truncationMode(.middle)
         .contentTransition(.interpolate)
-        .animation(detailChangeAnimation(.smooth), value: caption)
         .font(heroCaptionFont)
         .foregroundStyle(heroSecondaryForeground)
         .shadow(color: .black.opacity(titleShadowOpacity), radius: 8, x: 0, y: 2)
@@ -1999,13 +2015,15 @@ struct MediaItemHeroView: View {
 
   /// The status capsule, then the facts in blocks that wrap whole — never a genre list
   /// broken across two lines.
-  @ViewBuilder
   private var factsLine: some View {
-    if centersColumn {
-      phoneFactsLine
-    } else {
-      regularFactsLine
+    Group {
+      if centersColumn {
+        phoneFactsLine
+      } else {
+        regularFactsLine
+      }
     }
+    .heroTextArrival(value: FactsArrivalKey(blocks: factBlocks, status: titleStatus, ageRating: ageRating))
   }
 
   @ViewBuilder
@@ -2129,7 +2147,6 @@ struct MediaItemHeroView: View {
         .fixedSize()
       }
     }
-    .animation(detailChangeAnimation(.smooth), value: factBlocks(place: false))
     .font(heroCaptionFont)
     .foregroundStyle(heroMetaForeground)
     .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
@@ -2149,8 +2166,13 @@ struct MediaItemHeroView: View {
   ///
   /// Proposed width is the band between page margins so `ViewThatFits` sees the real
   /// column after a fold — not a stale full-window width under a vertical tab bar.
-  @ViewBuilder
   private var scoresLine: some View {
+    scoresLineBody
+      .heroTextCrossfade(value: lineScores, alignment: centersColumn ? .center : .leading)
+  }
+
+  @ViewBuilder
+  private var scoresLineBody: some View {
     let maxWidth = scoresLineMaxWidth
     // Views alone are no line of their own: they close the playback line (Sasha, 2026-11-16).
     if centersColumn, lineScores.hasDisplayableScore || mediaItem.views > 0 {
@@ -2252,6 +2274,12 @@ struct MediaItemHeroView: View {
   /// the episode Play opens, the way the Apple TV app does: «3 серия: Название.» in bold,
   /// then that episode's overview — the series' own plot when TMDB has none (Sasha,
   /// 2026-11-08).
+  /// The synopsis' words, as `heroTextArrival` compares them.
+  private var synopsisText: [String?] {
+    let synopsis = synopsis
+    return [synopsis.lead, synopsis.plot]
+  }
+
   private var synopsis: (lead: String?, plot: String) {
     guard isSeries, isSeriesUnderWay, let (_, episode) = mediaItem.primaryEpisode else {
       return (nil, mediaItem.plot)
@@ -2311,11 +2339,20 @@ struct MediaItemHeroView: View {
   /// runtime, then all but the first language. The age rating closes it on a phone
   /// only; elsewhere it is in the facts line. kino.pub's views close it where there is
   /// no score for them to follow (`scoresLine`) — on a phone they take the scores' slot.
-  @ViewBuilder
   private var playbackLine: some View {
-    let facts = TitlePlaybackFacts(
+    let facts = playbackFacts
+    return playbackLine(facts)
+      .heroTextArrival(value: facts)
+  }
+
+  private var playbackFacts: TitlePlaybackFacts {
+    TitlePlaybackFacts(
       mediaItem: mediaItem, metadata: externalMetadata, runtime: runtimeText,
       ratings: centersColumn ? MediaItemDisplayPreferences.ageRatingsForInfoStrip(ageRating) : [])
+  }
+
+  @ViewBuilder
+  private func playbackLine(_ facts: TitlePlaybackFacts) -> some View {
     let views = centersColumn || lineScores.hasDisplayableScore ? 0 : heroViews
     let pictograms = centersColumn ? advisoryPictograms : []
     if !facts.isEmpty || views > 0 {
@@ -3559,6 +3596,52 @@ private struct HeroBandLayout: Layout {
 /// step back from the synopsis, lightening what is behind them rather than covering it —
 /// vibrancy over the picture (Sasha, 2026-11-09). Over the plain page, and with Increase
 /// Contrast, the solid colour the line already has.
+/// What the facts line says, as `heroTextArrival` compares it.
+private struct FactsArrivalKey: Equatable {
+  var blocks: [String]
+  var status: TitleStatus?
+  var ageRating: String?
+}
+
+extension View {
+  /// The hero's words crossfade when `value` changes (`MediaItemHeroView.textArrival`) —
+  /// also in the update that brings the details, which the model applies with animations
+  /// disabled for everything else (the button row, the page below). The first frame
+  /// never animates. tvOS keeps its own timing.
+  @ViewBuilder
+  func heroTextArrival(value: some Equatable) -> some View {
+#if os(tvOS)
+    self
+#else
+    transaction(value: value) { transaction in
+      transaction.disablesAnimations = false
+      transaction.animation = MediaItemHeroView.textArrival
+    }
+#endif
+  }
+
+  /// The old words go out, then the new come in, whatever is drawn inside — for lines
+  /// whose own views snap a change (the synopsis' paragraph turns animation off; the
+  /// scores' marks and the status capsule popped under `heroTextArrival`, recorded on
+  /// iPhone 17, 2026-12-01). Out before in, as the Apple TV app's banner swaps its
+  /// words: overlapped, two scores rows of different widths ran their digits together.
+  @ViewBuilder
+  func heroTextCrossfade(value: some Hashable, alignment: Alignment = .center) -> some View {
+#if os(tvOS)
+    self
+#else
+    ZStack(alignment: alignment) {
+      id(value)
+        .transition(.asymmetric(
+          insertion: .opacity.animation(.smooth(duration: 0.3).delay(0.12)),
+          removal: .opacity.animation(.easeOut(duration: 0.12))
+        ))
+    }
+    .heroTextArrival(value: value)
+#endif
+  }
+}
+
 struct HeroVibrantLabel: ViewModifier {
   var isOverArt: Bool
   @Environment(\.colorSchemeContrast) private var contrast
