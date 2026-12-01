@@ -78,28 +78,39 @@ struct LibraryView: View {
 
   private var metrics: ShelfMetrics { .posters(width: width, typeSize: typeSize) }
 
+  /// A plain `List`, so History and Collections are the system's own navigation cells:
+  /// the whole row taps and clicks, highlights while pressed, and carries the system
+  /// disclosure (Sasha, 2026-12-01 — the hand-built row was not). The rail and the
+  /// grid are rows of their own, without separators or insets; the grid goes in row by
+  /// row, so the List keeps it lazy.
   private var page: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 28) {
+    List {
+      Section {
         places
-        if let continueRow {
-          MediaPosterShelf<Int>(
-            // «Недосмотрено», not «Продолжить»: these are kino.pub's unfinished lists as
-            // they are, and the header opens them with the Все / Сериалы / Фильмы segment —
-            // not the Home row's ranking (Sasha, 2026-11-30).
-            title: "Library_Unfinished".localized,
-            cards: continueRow.cards,
-            destination: Route.unfinished,
-            navigationLinkProvider: { card in BookmarksRoutes.detailsById(card.itemID) },
-            onPlay: { card in cardMenu.play(card) { navigationState.push($0) } },
-            contextMenuProvider: { card in contextEntries(card) },
-            caption: .always
-          )
-        }
-        allBookmarks
       }
-      .padding(.vertical, 8)
+      .listRowInsets(EdgeInsets(top: 0, leading: metrics.inset, bottom: 0, trailing: metrics.inset))
+      .listSectionSeparator(.hidden)
+
+      if let continueRow {
+        MediaPosterShelf<Int>(
+          // «Недосмотрено», not «Продолжить»: these are kino.pub's unfinished lists as
+          // they are, and the header opens them with the Все / Сериалы / Фильмы segment —
+          // not the Home row's ranking (Sasha, 2026-11-30).
+          title: "Library_Unfinished".localized,
+          cards: continueRow.cards,
+          destination: Route.unfinished,
+          navigationLinkProvider: { card in BookmarksRoutes.detailsById(card.itemID) },
+          onPlay: { card in cardMenu.play(card) { navigationState.push($0) } },
+          contextMenuProvider: { card in contextEntries(card) },
+          caption: .always
+        )
+        .padding(.top, 28)
+        .plainListRow()
+      }
+      allBookmarks
     }
+    .listStyle(.plain)
+    .scrollContentBackground(.hidden)
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
   }
 
@@ -111,42 +122,25 @@ struct LibraryView: View {
     catalog.folders.filter { $0.count != "0" }
   }
 
+  @ViewBuilder
   private var places: some View {
-    VStack(spacing: 0) {
-      placeRow(title: "History".localized, systemImage: "clock.arrow.circlepath",
-               count: nil, route: .history)
-      if folders.count > 1 {
-        Divider().padding(.leading, metrics.inset + 40)
-        placeRow(title: "BookmarkCollections".localized, systemImage: "square.stack",
-                 count: "\(folders.count)", route: .bookmarkFolders(folders))
-      }
+    placeRow(title: "History".localized, systemImage: "clock.arrow.circlepath",
+             count: nil, route: .history)
+    if folders.count > 1 {
+      placeRow(title: "BookmarkCollections".localized, systemImage: "square.stack",
+               count: "\(folders.count)", route: .bookmarkFolders(folders))
     }
   }
 
+  /// A system navigation cell: `Label` in front, the count as the trailing value.
   private func placeRow(title: String, systemImage: String, count: String?, route: Route) -> some View {
     NavigationLink(value: route) {
-      HStack(spacing: 16) {
-        Image(systemName: systemImage)
-          .font(.title3)
-          .foregroundStyle(.tint)
-          .frame(width: 24)
-        Text(title)
-          .foregroundStyle(Color.Piratic.text)
-        Spacer()
-        if let count {
-          Text(count)
-            .foregroundStyle(Color.Piratic.subtitle)
-        }
-        Image(systemName: "chevron.forward")
-          .font(.footnote.weight(.semibold))
-          .foregroundStyle(.tertiary)
+      LabeledContent {
+        if let count { Text(count) }
+      } label: {
+        Label(title, systemImage: systemImage)
       }
-      .font(.body)
-      .padding(.vertical, 12)
-      .padding(.horizontal, metrics.inset)
-      .contentShape(Rectangle())
     }
-    .buttonStyle(.plain)
   }
 
   private var continueRow: MediaRow? {
@@ -155,18 +149,30 @@ struct LibraryView: View {
 
   // MARK: - All Bookmarks
 
+  @ViewBuilder
   private var allBookmarks: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      SectionHeader(title: "Library_AllBookmarks".localized, leadingInset: metrics.inset)
-      HStack(spacing: 8) {
+    SectionHeader(title: "Library_AllBookmarks".localized, leadingInset: metrics.inset)
+      .padding(.top, 28)
+      .plainListRow()
+    filterRow
+      .plainListRow()
+    bookmarksGrid
+  }
+
+  /// The folder picker and the filter chips in one row that scrolls edge to edge: the
+  /// page margin is the scroll content's inset, not a clip (Sasha, 2026-12-01).
+  private var filterRow: some View {
+    ScrollView(.horizontal, showsIndicators: false) {
+      HStack(spacing: LibraryFilterMetrics.spacing) {
         if folders.count > 1 {
           folderMenu
         }
-        LibraryFiltersBar(catalog: bookmarks)
+        LibraryFiltersBar(catalog: bookmarks).menus
       }
-      .padding(.leading, metrics.inset)
-      bookmarksGrid
+      .padding(.vertical, LibraryFilterMetrics.verticalPadding)
     }
+    .contentMargins(.horizontal, metrics.inset, for: .scrollContent)
+    .accessibilityIdentifier("piratic.filter-bar")
   }
 
   /// All Bookmarks or one folder — the grid's source, as the Mac sidebar picks it.
@@ -191,40 +197,63 @@ struct LibraryView: View {
     return folder.title
   }
 
+  /// The cards in rows of `metrics.columns`, each row a List row.
+  private var gridRows: [[MediaCard]] {
+    let columns = max(metrics.columns, 1)
+    return stride(from: 0, to: bookmarks.cards.count, by: columns).map {
+      Array(bookmarks.cards[$0..<min($0 + columns, bookmarks.cards.count)])
+    }
+  }
+
   @ViewBuilder
   private var bookmarksGrid: some View {
     if bookmarks.cards.isEmpty {
-      if bookmarks.isLoading || !bookmarks.isLoaded {
-        ProgressView().frame(maxWidth: .infinity).padding()
-      } else {
-        Text("No Results")
-          .foregroundStyle(Color.Piratic.subtitle)
-          .frame(maxWidth: .infinity)
-          .padding()
-      }
-    } else {
-      LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: metrics.gutter, alignment: .top),
-                               count: metrics.columns),
-                spacing: metrics.gutter) {
-        ForEach(bookmarks.cards) { card in
-          NavigationLink(value: Route.detailsById(card.itemID)) {
-            MediaCardView(card: card, caption: .always)
-              .onAppear { bookmarks.loadMoreContent(after: card) }
-          }
-          .buttonStyle(MediaCardButtonStyle())
-          .modifier(MediaCardContextMenuModifier(
-            isEnabled: true,
-            entriesProvider: { contextEntries(card) },
-            previewCard: card,
-            previewSurface: .shelf
-          ))
+      Group {
+        if bookmarks.isLoading || !bookmarks.isLoaded {
+          ProgressView().frame(maxWidth: .infinity).padding()
+        } else {
+          Text("No Results")
+            .foregroundStyle(Color.Piratic.subtitle)
+            .frame(maxWidth: .infinity)
+            .padding()
         }
       }
-      .padding(.horizontal, metrics.inset)
+      .plainListRow()
+    } else {
+      ForEach(gridRows, id: \.first?.id) { row in
+        HStack(alignment: .top, spacing: metrics.gutter) {
+          ForEach(row) { card in
+            gridCard(card)
+              .frame(maxWidth: .infinity, alignment: .top)
+          }
+          // The last row keeps the columns' width.
+          ForEach(row.count..<max(metrics.columns, 1), id: \.self) { _ in
+            Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
+          }
+        }
+        .padding(.horizontal, metrics.inset)
+        .padding(.bottom, metrics.gutter)
+        .plainListRow()
+      }
       // Every card here is bookmarked: the ribbon says nothing (Sasha, 2026-11-30).
       .environment(\.hidesMediaCardBookmarkSymbol, true)
       PaginationFooter(state: bookmarks.paginationState, onRetry: { bookmarks.retryPagination() })
+        .plainListRow()
     }
+  }
+
+  private func gridCard(_ card: MediaCard) -> some View {
+    NavigationLink(value: Route.detailsById(card.itemID)) {
+      MediaCardView(card: card, caption: .always)
+        .onAppear { bookmarks.loadMoreContent(after: card) }
+    }
+    .buttonStyle(MediaCardButtonStyle())
+    .modifier(MediaCardContextMenuModifier(
+      isEnabled: true,
+      entriesProvider: { contextEntries(card) },
+      previewCard: card,
+      previewSurface: .shelf
+    ))
   }
 
   private func contextEntries(_ card: MediaCard) -> [MediaCardContextEntry] {
@@ -276,5 +305,14 @@ struct BookmarkFoldersView: View {
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
     .platformNavigationTitle("BookmarkCollections".localized)
     .background(Color.Piratic.background)
+  }
+}
+
+private extension View {
+  /// A List row that is a block of the page: no insets, separator or row background.
+  func plainListRow() -> some View {
+    listRowInsets(EdgeInsets())
+      .listRowSeparator(.hidden)
+      .listRowBackground(Color.clear)
   }
 }
