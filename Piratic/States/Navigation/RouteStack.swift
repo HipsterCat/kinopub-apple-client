@@ -30,10 +30,19 @@ struct RouteStack<Content: View>: View {
 
   @Environment(NavigationState.self) private var navigationState
   @Namespace private var zoomNamespace
+#if os(iOS)
+  @Environment(\.phoneSection) private var phoneSection
+#endif
 
   var body: some View {
     NavigationStack(path: navigationState.path(for: tab)) {
       content()
+#if os(iOS)
+        // The iPhone's section menu on the first tab's root page alone: its pages, and
+        // any stack inside them, don't see it.
+        .environment(\.phoneSection, nil)
+        .modifier(PhoneSectionMenuChrome(section: phoneSection))
+#endif
         .environment(\.scrollToTopRequest, navigationState.scrollToTopRequests[tab] ?? 0)
         // The registry as a view of its own, beside the root rather than around it: its
         // one input is the namespace, so a root that re-renders (Home's `MainView` does

@@ -98,6 +98,8 @@ struct TabsNavigationView: View {
 #endif
 #if os(iOS)
   @State private var sizeClassSwap = SizeClassSwap()
+  /// The section the iPhone's first tab shows, picked in its glass «Главная ⌄» menu.
+  @State private var phoneSection = PhoneSection()
   /// The iPad sidebar's own Edit: which places are ticked and in what order, kept by the
   /// system's type. Written only while the viewer edits.
   // «.v2»: the bar changed to Home / Watching / Library / Search (2026-11-30); a layout
@@ -977,7 +979,11 @@ struct TabsNavigationView: View {
   private var phoneCompactTabBar: some View {
     TabView(selection: tabSelection) {
       ForEach(activeBrowseTabs) { spec in
-        browseTab(spec)
+        if spec.tab == .home, FeatureFlags.phoneSectionMenuEnabled {
+          phoneSectionTab
+        } else {
+          browseTab(spec)
+        }
       }
 
       // With Library in the bar, Settings is its gear (`LibraryView`), as in Sasha's
@@ -996,6 +1002,26 @@ struct TabsNavigationView: View {
     }
     // Always visible for now (2026-08-09) — see `padTabBar`.
     .tabBarMinimizeBehavior(.never)
+    .modifier(PhoneSectionSync(section: phoneSection,
+                               barTabs: Set(activeBrowseTabs.map(\.tab))))
+  }
+
+  /// The first tab: Home, or the section its menu switched it to — named and drawn as
+  /// that section, whose own stack it is, so a push lands where the page is.
+  @TabContentBuilder<NavigationTabs>
+  private var phoneSectionTab: some TabContent<NavigationTabs> {
+    let place = phoneSection.place
+    Tab(place?.title ?? "Home".localized, systemImage: place?.systemImage ?? "house",
+        value: phoneSection.tab) {
+      Group {
+        if let place {
+          padPlaceContent(place)
+        } else {
+          content(for: .home)
+        }
+      }
+      .environment(\.phoneSection, phoneSection)
+    }
   }
 #endif
 
@@ -1772,5 +1798,156 @@ final class SizeClassSwap {
   }
 
   var isRecent: Bool { Date().timeIntervalSince(changedAt) < 1 }
+}
+#endif
+
+#if os(iOS)
+/// The section the iPhone's first tab shows: Home, or a place its glass menu switched it
+/// to (UHF's «Home ⌄», Sasha 2026-12-01). Remembered across launches.
+@Observable
+@MainActor
+final class PhoneSection {
+  private static let storageKey = "phoneSectionPlace"
+
+  var place: SidebarPlace? {
+    didSet { UserDefaults.standard.set(place?.rawValue, forKey: Self.storageKey) }
+  }
+
+  init() {
+    place = UserDefaults.standard.string(forKey: Self.storageKey).flatMap(SidebarPlace.init(rawValue:))
+  }
+
+  /// The tab value, and the stack, of what the first tab shows.
+  var tab: NavigationTabs { place?.tab ?? .home }
+
+  /// What the menu offers: every place but the ones the bar already has a tab for
+  /// (Watching is «Подписки»; Series once ticked into the bar in Settings).
+  static func offered(barTabs: Set<NavigationTabs>) -> [SidebarPlace] {
+    SidebarPlace.available.filter { $0 != .subscriptions && !barTabs.contains($0.tab) }
+  }
+}
+
+extension EnvironmentValues {
+  /// Set on the first tab's content only; `RouteStack` puts the menu on its root and
+  /// hands its pages nil.
+  @Entry var phoneSection: PhoneSection?
+}
+
+/// Keeps the first tab and the selection in step: a pick in the menu selects the new
+/// section's tab; anything that selects Home (a deep link, Top Shelf) brings Home back
+/// into the tab, and anything that selects a section the bar has no tab for (the
+/// player's way back) brings that section in.
+private struct PhoneSectionSync: ViewModifier {
+  let section: PhoneSection
+  let barTabs: Set<NavigationTabs>
+  @Environment(NavigationState.self) private var navigationState
+  @ObservedObject private var store = SectionVisibilityStore.shared
+
+  func body(content: Content) -> some View {
+    content
+      .onAppear(perform: dropUnavailablePlace)
+      .onChange(of: store.phoneMenuPlaceVisibility) { dropUnavailablePlace() }
+      .onChange(of: barTabs) { dropUnavailablePlace() }
+      .onChange(of: section.place) { old, _ in
+        if navigationState.selectedTab == (old?.tab ?? .home) {
+          navigationState.selectedTab = section.tab
+        }
+      }
+      .onChange(of: navigationState.selectedTab) { _, tab in
+        guard FeatureFlags.phoneSectionMenuEnabled, tab != section.tab else { return }
+        if tab == .home {
+          section.place = nil
+        } else if let place = SidebarPlace.place(for: tab),
+                  PhoneSection.offered(barTabs: barTabs).contains(place) {
+          section.place = place
+        }
+      }
+  }
+
+  /// A section unticked in the menu, or put in the bar, is not the first tab's any more.
+  private func dropUnavailablePlace() {
+    guard let place = section.place else { return }
+    if !PhoneSection.offered(barTabs: barTabs).contains(place) || !store.isPhoneMenuPlaceVisible(place) {
+      section.place = nil
+    }
+  }
+}
+
+/// UHF's «Home ⌄»: the first tab's page named by a glass button at the leading end of
+/// the bar, in place of the title. Its menu switches the tab to another section and,
+/// under «Изменить», ticks which sections it lists — the menus' own picker and toggles,
+/// nothing drawn by hand. The glass is the toolbar's own (iOS 26).
+struct PhoneSectionMenuChrome: ViewModifier {
+  let section: PhoneSection?
+
+  func body(content: Content) -> some View {
+    if let section {
+      content
+        .toolbar(removing: .title)
+        .toolbar {
+          ToolbarItem(placement: .topBarLeading) {
+            PhoneSectionMenuButton(section: section)
+          }
+        }
+    } else {
+      content
+    }
+  }
+}
+
+private struct PhoneSectionMenuButton: View {
+  let section: PhoneSection
+  @ObservedObject private var store = SectionVisibilityStore.shared
+
+  private var barTabs: Set<NavigationTabs> {
+    Set(store.visibleBrowseTabs.map(\.tab))
+  }
+
+  var body: some View {
+    let offered = PhoneSection.offered(barTabs: barTabs)
+    let listed = offered.filter { store.isPhoneMenuPlaceVisible($0) || $0 == section.place }
+    Menu {
+      Picker(selection: Binding(get: { section.place }, set: { section.place = $0 })) {
+        Label("Home", systemImage: "house").tag(SidebarPlace?.none)
+        Section {
+          ForEach(listed.filter { $0.group == .browse }) { place in
+            Label(place.title, systemImage: place.systemImage).tag(Optional(place))
+          }
+        }
+        Section {
+          ForEach(listed.filter { $0.group == .library }) { place in
+            Label(place.title, systemImage: place.systemImage).tag(Optional(place))
+          }
+        }
+      } label: {
+        EmptyView()
+      }
+      .pickerStyle(.inline)
+
+      Section {
+        Menu {
+          ForEach(offered) { place in
+            Toggle(isOn: Binding(get: { store.isPhoneMenuPlaceVisible(place) },
+                                 set: { store.setPhoneMenuPlaceVisible($0, place) })) {
+              Label(place.title, systemImage: place.systemImage)
+            }
+            // Several ticks in a row: the menu stays open, as Mail's filter menu.
+            .menuActionDismissBehavior(.disabled)
+          }
+        } label: {
+          Label("Edit", systemImage: "checklist")
+        }
+      }
+    } label: {
+      HStack(spacing: 6) {
+        Text(section.place?.title ?? "Home".localized)
+          .font(.title3.bold())
+        Image(systemName: "chevron.down")
+          .font(.subheadline.bold())
+      }
+      .fixedSize()
+    }
+    .accessibilityLabel(Text(section.place?.title ?? "Home".localized))
+  }
 }
 #endif

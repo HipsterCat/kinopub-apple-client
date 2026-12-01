@@ -169,6 +169,7 @@ final class SectionVisibilityStore: ObservableObject {
   private let orderedSeriesSectionsKey = "orderedSeriesSectionIDs"
   private let excludeConcertsKey = "homeExcludeConcerts"
   private let sidebarPlacesKey = "sidebarPlaceVisibility"
+  private let phoneMenuPlacesKey = "phoneMenuPlaceVisibility"
 
   @Published private(set) var hiddenIDs: Set<String>
   @Published private(set) var orderedTabIDs: [String]
@@ -181,6 +182,10 @@ final class SectionVisibilityStore: ObservableObject {
   /// The sidebar places the viewer ticked on or off, by id; the rest keep their default.
   /// Browse tabs are not here: they are `hiddenIDs`, shared with Settings.
   @Published private(set) var sidebarPlaceVisibility: [String: Bool]
+  /// The iPhone's section menu (the glass «Главная ⌄» on Home): which places it lists, by
+  /// id. Its own, not the sidebar's: there Series / Movies are `hiddenIDs`, which on
+  /// iPhone put them in the tab bar.
+  @Published private(set) var phoneMenuPlaceVisibility: [String: Bool]
   @Published var excludeConcertsOnHome: Bool {
     didSet {
       UserDefaults.standard.set(excludeConcertsOnHome, forKey: excludeConcertsKey)
@@ -503,6 +508,7 @@ final class SectionVisibilityStore: ObservableObject {
     }
 
     sidebarPlaceVisibility = UserDefaults.standard.dictionary(forKey: sidebarPlacesKey) as? [String: Bool] ?? [:]
+    phoneMenuPlaceVisibility = UserDefaults.standard.dictionary(forKey: phoneMenuPlacesKey) as? [String: Bool] ?? [:]
 
     if UserDefaults.standard.object(forKey: excludeConcertsKey) != nil {
       excludeConcertsOnHome = UserDefaults.standard.bool(forKey: excludeConcertsKey)
@@ -626,6 +632,15 @@ final class SectionVisibilityStore: ObservableObject {
   func isSidebarTabVisible(_ tab: NavigationTabs) -> Bool {
     guard let place = SidebarPlace.place(for: tab) else { return true }
     return isSidebarPlaceVisible(place)
+  }
+
+  func isPhoneMenuPlaceVisible(_ place: SidebarPlace) -> Bool {
+    phoneMenuPlaceVisibility[place.rawValue] ?? place.defaultVisible
+  }
+
+  func setPhoneMenuPlaceVisible(_ visible: Bool, _ place: SidebarPlace) {
+    phoneMenuPlaceVisibility[place.rawValue] = visible
+    UserDefaults.standard.set(phoneMenuPlaceVisibility, forKey: phoneMenuPlacesKey)
   }
 
   // MARK: - Home Sections Visibility & Ordering
@@ -840,8 +855,10 @@ final class SectionVisibilityStore: ObservableObject {
     orderedSeriesSectionIDs = Self.allSeriesSections.map(\.id)
     excludeConcertsOnHome = true
     sidebarPlaceVisibility = [:]
+    phoneMenuPlaceVisibility = [:]
 
     UserDefaults.standard.removeObject(forKey: sidebarPlacesKey)
+    UserDefaults.standard.removeObject(forKey: phoneMenuPlacesKey)
     UserDefaults.standard.removeObject(forKey: hiddenTabsKey)
     UserDefaults.standard.removeObject(forKey: orderedTabsKey)
     UserDefaults.standard.removeObject(forKey: hiddenHomeSectionsKey)
