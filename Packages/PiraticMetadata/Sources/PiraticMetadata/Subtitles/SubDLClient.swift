@@ -133,11 +133,12 @@ public final class SubDLClient: ExternalSubtitleProvider {
     let probe = ExternalSubtitleQuery(imdb: "tt0111161", language: "en")
     guard let url = Self.searchURL(for: probe, key: key, perPage: 1) else { return }
     let data = try await SubtitleHTTP.get(url, headers: ["Accept": "application/json"], session: session)
-    // A bad key answers 200 with `status: false` too.
+    // A bad key answers 200 with `status: false` too; anything but `status: true` is no proof.
     struct Status: Decodable { let status: Bool? }
-    if (try? JSONDecoder().decode(Status.self, from: data))?.status == false {
-      throw ExternalSubtitleError.unauthorized
+    guard let status = (try? JSONDecoder().decode(Status.self, from: data))?.status else {
+      throw MetadataError.decodingFailed
     }
+    if !status { throw ExternalSubtitleError.unauthorized }
   }
 }
 

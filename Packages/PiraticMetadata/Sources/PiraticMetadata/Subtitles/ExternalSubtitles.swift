@@ -130,14 +130,28 @@ public struct ExternalSubtitleSources: Sendable {
   }
 
   /// Every configured service asked at once; the best candidate overall, or nil.
-  /// A service that fails or is not set up simply has nothing to offer.
+  /// A service that fails, is not set up or does not answer within `patience` seconds
+  /// simply has nothing to offer: one slow service never hides another's find.
   public func best(for query: ExternalSubtitleQuery,
-                   enabled: Set<ExternalSubtitleProviderID>) async -> ExternalSubtitleCandidate? {
+                   enabled: Set<ExternalSubtitleProviderID>,
+                   patience: Double = 3.5) async -> ExternalSubtitleCandidate? {
     let asked = providers.filter { enabled.contains($0.id) }
     guard !asked.isEmpty else { return nil }
     let found = await withTaskGroup(of: [ExternalSubtitleCandidate].self) { group in
       for provider in asked {
-        group.addTask { (try? await provider.search(query)) ?? [] }
+        group.addTask {
+          // URLSession's async calls stop on cancellation, so the loser ends promptly.
+          await withTaskGroup(of: [ExternalSubtitleCandidate]?.self) { race in
+            race.addTask { (try? await provider.search(query)) ?? [] }
+            race.addTask {
+              try? await Task.sleep(for: .seconds(patience))
+              return nil
+            }
+            let first = await race.next() ?? nil
+            race.cancelAll()
+            return first ?? []
+          }
+        }
       }
       var all: [ExternalSubtitleCandidate] = []
       for await batch in group { all += batch }

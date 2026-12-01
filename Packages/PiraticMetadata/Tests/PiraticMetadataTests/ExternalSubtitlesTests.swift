@@ -26,6 +26,11 @@ final class ExternalSubtitlesTests: XCTestCase {
     XCTAssertEqual(SubtitleText.lastCueEnd(srt), 64.25)
   }
 
+  func testVTTCueSettingsAfterTab() {
+    let cues = SubtitleText.parseCues("WEBVTT\n\n00:01.000 --> 00:03.000\talign:start\nHi\n")
+    XCTAssertEqual(cues, [SubtitleText.Cue(start: 1, end: 3, text: "Hi")])
+  }
+
   func testNoCuesIsNil() {
     XCTAssertNil(SubtitleText.webVTT(from: "garbage"))
     XCTAssertNil(SubtitleText.webVTT(from: "1\n9999999999999999999:00:00,000 --> 99999999999999999999:00:00,000\nx\n"))

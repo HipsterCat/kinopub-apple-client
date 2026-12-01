@@ -62,7 +62,7 @@ public enum SubtitleText {
       let parts = lines[timingIndex].components(separatedBy: "-->")
       guard parts.count == 2,
             let start = seconds(parts[0]),
-            let end = seconds(parts[1].trimmingCharacters(in: .whitespaces).components(separatedBy: " ").first ?? ""),
+            let end = seconds(parts[1].split(whereSeparator: { $0 == " " || $0 == "\t" }).first.map(String.init) ?? ""),
             end > start else { continue }
       let body = lines[(timingIndex + 1)...]
         .map(cleaned)
