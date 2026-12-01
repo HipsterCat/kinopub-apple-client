@@ -168,13 +168,16 @@ private struct HorizontalPagingArrows: ViewModifier {
 
   private func turn(_ direction: CGFloat) {
     guard let geo = geometry.value else { return }
-    let leading = pageMargins?.leading ?? 0
-    let trailing = pageMargins?.trailing ?? 0
+    // What hides the rail's sides: its content margins where it has them (the Home
+    // rails carry the Mac sidebar there, 260 pt measured), else the page margins its
+    // content is padded by.
+    let leading = geo.contentInsets.leading > 0 ? geo.contentInsets.leading : (pageMargins?.leading ?? 0)
+    let trailing = geo.contentInsets.trailing > 0 ? geo.contentInsets.trailing : (pageMargins?.trailing ?? 0)
+    let visible = max(1, geo.containerSize.width - leading - trailing)
     // The cards between the margins make one page; one gutter more lands the next card
     // where the first one was. The rail's own `.viewAligned` behaviour settles the rest.
-    let gutter = ShelfMetrics.posters(width: pageMargins?.contentWidth ?? geo.containerSize.width,
-                                      typeSize: typeSize).gutter
-    let page = max(1, geo.containerSize.width - leading - trailing + gutter)
+    let gutter = ShelfMetrics.posters(width: visible, typeSize: typeSize).gutter
+    let page = visible + gutter
     let minX = -geo.contentInsets.leading
     let maxX = max(minX, geo.contentSize.width + geo.contentInsets.trailing - geo.containerSize.width)
     let target = min(max(geo.contentOffset.x + direction * page, minX), maxX)
