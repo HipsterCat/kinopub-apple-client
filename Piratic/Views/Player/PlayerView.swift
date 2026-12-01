@@ -1280,6 +1280,16 @@ enum PlayerExit {
 #endif
     // Picture in Picture keeps playing: its route is already gone, so nothing to take.
     navigation.removePlayerRoutes()
+#if os(iOS) || os(tvOS)
+    // And the film ends with its screen. Dismissed from here, the stage's own exit
+    // (`onPlayerDismissed` → `endPlayback`) did not stop the stream on the iOS 27.3 sim:
+    // the closed film played on under the new page. Stopping is idempotent — a session
+    // Done already ended has no current manager.
+    let session = PlaybackSession.shared
+    if let manager = session.currentManager, !manager.isPictureInPictureActive {
+      _ = session.stop(manager)
+    }
+#endif
   }
 }
 
