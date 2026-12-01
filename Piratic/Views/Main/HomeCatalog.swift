@@ -357,8 +357,8 @@ class HomeCatalog: ObservableObject {
     for spec in specs {
       dict[spec.id] = spec
     }
-    for kind in Self.pageKinds {
-      for spec in Self.kindSections(kind) { dict[spec.id] = spec }
+    for kind in HomeCatalog.pageKinds {
+      for spec in HomeCatalog.kindSections(kind) { dict[spec.id] = spec }
     }
     return dict
   }()
