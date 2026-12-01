@@ -505,7 +505,6 @@ private struct HeroUnderChrome: ViewModifier {
   /// False under the skeleton: the bar keeps the page's own scheme over its light fill.
   let hasPicture: Bool
   let profile: (label: String, action: () -> Void)?
-  @Environment(\.colorScheme) private var colorScheme
 
   func body(content: Content) -> some View {
     // Keep the scroll view and its shelves mounted when the hero arrives.
@@ -519,7 +518,6 @@ private struct HeroUnderChrome: ViewModifier {
               Image(systemName: "gear")
             }
             .accessibilityLabel(Text(profile.label))
-            .environment(\.colorScheme, showsArtworkUnderBar ? .dark : colorScheme)
           }
         }
       }
@@ -529,8 +527,10 @@ private struct HeroUnderChrome: ViewModifier {
       // and, under a title page being swiped back, across both (Sasha, 2026-12-01).
       // Over the picture not even the edge.
       .scrollEdgeEffectHidden(showsArtworkUnderBar, for: .top)
-      .toolbarColorScheme(showsArtworkUnderBar ? .dark : (isActive ? colorScheme : nil),
-                          for: .navigationBar)
+      // No scheme of our own either: the glass picks light or dark glyphs from what is
+      // under it, as on the Mac. A dark bar scheme over the picture stuck once the rows
+      // came under the bar (with no bar backing it is never re-applied), leaving the
+      // «Главная ⌄» menu white on white until a relaunch (Sasha, 2026-12-01).
 #else
     // No scheme of our own over the picture: the toolbar's glass picks light or dark
     // glyphs from what is under it, as Finder's and Yattee's do. A forced dark scheme
