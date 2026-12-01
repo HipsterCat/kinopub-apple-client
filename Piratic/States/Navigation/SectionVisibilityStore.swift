@@ -41,7 +41,7 @@ struct BrowseTabSpec: Identifiable, Hashable {
   func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
-/// A place the Mac and iPad sidebars can show, ticked on or off in the sidebar's own Edit
+/// A place the Mac, iPad and (optional) Apple TV sidebars can show, ticked on or off in the sidebar's own Edit
 /// mode — the TV app's «Library › Edit» (Sasha, 2026-11-30). Home is not one: it is
 /// always there, above the sections.
 enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
@@ -127,6 +127,10 @@ enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
   var defaultVisible: Bool {
     switch self {
     case .series, .movies, .catalog, .genres, .subscriptions, .unfinished, .history, .downloads: true
+#if os(tvOS)
+    // A tab of the TV's top bar from the start, so a row of its sidebar too.
+    case .tv: true
+#endif
     default: false
     }
   }
@@ -135,7 +139,24 @@ enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
   /// No Shorts: not a place anyone goes to, on any platform (Sasha, 2026-12-01). The
   /// kind stays a catalogue filter.
   static var available: [SidebarPlace] {
-    allCases.filter { $0 != .shorts && ($0 != .downloads || FeatureFlags.downloadsEnabled) }
+    allCases.filter {
+#if os(tvOS)
+      // The TV has no Genres page of its own: genres are the catalogue's filter there.
+      if $0 == .genres { return false }
+#endif
+      return $0 != .shorts && ($0 != .downloads || FeatureFlags.downloadsEnabled)
+    }
+  }
+
+  /// The Library section a TV sidebar row opens; `nil` for what kino.pub has.
+  var librarySection: LibrarySection? {
+    switch self {
+    case .subscriptions: .watchlist
+    case .unfinished: .unwatched
+    case .history: .history
+    case .downloads: .downloads
+    default: nil
+    }
   }
 
   static func places(in group: Group) -> [SidebarPlace] {

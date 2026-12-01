@@ -92,6 +92,11 @@ struct TabsNavigationView: View {
   /// Music's and TV's «Edit» (Sasha, 2026-11-30).
   @State private var sidebarEditing: SidebarPlace.Group?
 #endif
+#if os(tvOS)
+  /// Settings › Вкладки и Главная › Навигация: top tab bar (default) or the system
+  /// sidebar. Written only from Settings, so observing it rebuilds nothing else.
+  @AppStorage(TVNavigationStyle.storageKey) private var tvNavigationStyleRaw = TVNavigationStyle.tabBar.rawValue
+#endif
 #if !os(tvOS)
   @State private var newFolderPrompt = false
   @State private var newFolderName = ""
@@ -354,7 +359,11 @@ struct TabsNavigationView: View {
       macShell
     }
 #elseif os(tvOS)
-    tvTabBar
+    if TVNavigationStyle(rawValue: tvNavigationStyleRaw) == .sidebar {
+      tvSidebar
+    } else {
+      tvTabBar
+    }
 #elseif os(iOS)
     // Noted while the body is built, before the new bar exists and calls back.
     let _ = sizeClassSwap.note(horizontalSizeClass)
@@ -856,6 +865,93 @@ struct TabsNavigationView: View {
       }
       .tabViewStyle(.tabBarOnly)
     }
+    .onAppear { leavePlaceTheBarLacks() }
+  }
+
+  /// The Apple TV app's own sidebar, as an option (Sasha, 2026-12-01; Plozz offers both):
+  /// `TabView` `.sidebarAdaptable`, which on tvOS is always the sidebar. Search on top,
+  /// Home, then the sections the Mac sidebar has — «Каталог», «Библиотека», the bookmark
+  /// folders — and Settings last.
+  ///
+  /// The places are the ones ticked in Settings › Вкладки и Главная › Боковое меню: tvOS
+  /// has no `TabViewCustomization` and no `defaultVisibility` (both
+  /// `@available(tvOS, unavailable)`, AppleTVOS27.3 SDK), so the sidebar has no Edit of its
+  /// own, and a hidden place is simply not built. A Library row is that one Library
+  /// section full width (`LibraryModel.pinned`): the sidebar is its list of sections.
+  private var tvSidebar: some View {
+    TVSearchSessionContainer(catalog: makeSearchCatalog()) { session in
+      TabView(selection: tabSelection) {
+        Tab("Search", systemImage: "magnifyingglass", value: NavigationTabs.search, role: .search) {
+          SearchView(catalog: session.catalog)
+        }
+
+        Tab("Home", systemImage: "house", value: NavigationTabs.home) {
+          content(for: .home)
+        }
+
+        TabSection("Catalog".localized) {
+          ForEach(tvSidebarPlaces(.browse)) { place in
+            Tab(place.title, systemImage: place.systemImage, value: place.tab) {
+              content(for: place.tab)
+            }
+          }
+        }
+
+        TabSection("Library".localized) {
+          ForEach(tvSidebarPlaces(.library)) { place in
+            Tab(place.title, systemImage: place.systemImage, value: place.tab) {
+              if let section = place.librarySection {
+                pinnedLibrary(section, tab: place.tab)
+              }
+            }
+          }
+        }
+
+        TabSection("BookmarkCollections".localized) {
+          Tab("Library_AllBookmarks".localized, systemImage: "bookmark", value: NavigationTabs.bookmarks) {
+            pinnedLibrary(.allBookmarks, tab: .bookmarks)
+          }
+          ForEach(sidebarFolders, id: \.id) { folder in
+            Tab(folder.title, systemImage: "folder", value: NavigationTabs.bookmark(folder.id)) {
+              pinnedLibrary(.folder(folder.id), tab: .bookmark(folder.id))
+            }
+          }
+        }
+
+        Tab("Settings", systemImage: "gear", value: NavigationTabs.settings) {
+          settingsContent
+        }
+      }
+      .tabViewStyle(.sidebarAdaptable)
+    }
+  }
+
+  private func tvSidebarPlaces(_ group: SidebarPlace.Group) -> [SidebarPlace] {
+    SidebarPlace.places(in: group).filter { sectionStore.isSidebarPlaceVisible($0) }
+  }
+
+  /// One Library section as a sidebar place: its grid alone, on a stack of its own.
+  private func pinnedLibrary(_ section: LibrarySection, tab: NavigationTabs) -> some View {
+    LibraryShellView(
+      model: LibraryModel(contentService: appContext.contentService,
+                          actionsService: appContext.actionsService,
+                          authState: authState,
+                          errorHandler: errorHandler,
+                          pinned: section),
+      catalog: LibrarySectionCatalog(contentService: appContext.contentService,
+                                     authState: authState,
+                                     errorHandler: errorHandler),
+      stackTab: tab
+    )
+  }
+
+  /// Back on the top bar from the sidebar, a place the bar has no tab for (a Library row,
+  /// a folder, a kind) would leave nothing selected: Home instead.
+  private func leavePlaceTheBarLacks() {
+    let tab = navigationState.selectedTab
+    guard tab != .search, tab != .settings,
+          !activeBrowseTabs.contains(where: { $0.tab == tab }) else { return }
+    navigationState.selectBrowseTab(.home)
   }
 #endif
 

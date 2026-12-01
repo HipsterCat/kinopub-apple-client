@@ -42,20 +42,28 @@ final class LibraryModel: ObservableObject {
   private var bag = Set<AnyCancellable>()
 
   private static let selectionKey = "libraryLastSection"
+  /// The one section this model shows when a TV sidebar row is the Library section
+  /// itself (Подписки, Недосмотрено, История, a folder): no list of sections beside it,
+  /// and nothing remembered — the row is the selection.
+  let pinned: LibrarySection?
 
   init(contentService: VideoContentService,
        actionsService: UserActionsService,
        authState: AuthState,
        errorHandler: ErrorHandler,
        store: ContentStore = AppContext.shared.contentStore,
-       defaults: UserDefaults = .standard) {
+       defaults: UserDefaults = .standard,
+       pinned: LibrarySection? = nil) {
+    self.pinned = pinned
     self.contentService = contentService
     self.actionsService = actionsService
     self.authState = authState
     self.errorHandler = errorHandler
     self.store = store
     self.defaults = defaults
-    if let saved = defaults.string(forKey: Self.selectionKey),
+    if let pinned {
+      selection = pinned
+    } else if let saved = defaults.string(forKey: Self.selectionKey),
        let section = LibrarySection(persistenceID: saved),
        // A remembered Downloads selection outlives the flag being turned off.
        section != .downloads || FeatureFlags.downloadsEnabled {
@@ -167,7 +175,7 @@ final class LibraryModel: ObservableObject {
   /// A remembered folder can be deleted from another device between launches; fall
   /// back to the default rather than showing a section that no longer exists.
   private func validateSelection() {
-    guard case .folder(let id) = selection else { return }
+    guard pinned == nil, case .folder(let id) = selection else { return }
     guard !folders.isEmpty || !foldersFailed else { return }
     if folders.contains(where: { $0.id == id }) == false {
       selection = .watchlist
@@ -176,6 +184,7 @@ final class LibraryModel: ObservableObject {
 
   func select(_ section: LibrarySection) {
     selection = section
+    guard pinned == nil else { return }
     defaults.set(section.persistenceID, forKey: Self.selectionKey)
   }
 
@@ -242,7 +251,7 @@ final class LibraryModel: ObservableObject {
     Task {
       do {
         try await actionsService.removeBookmarkFolder(id: id)
-        if selection == .folder(id) {
+        if selection == .folder(id), pinned == nil {
           select(.watchlist)
         }
         store.invalidate(family: .bookmarks)
