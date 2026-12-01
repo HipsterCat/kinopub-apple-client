@@ -198,11 +198,16 @@ public enum TitleLogoCaption {
                           logoURL: URL?,
                           localized: String,
                           original: String,
-                          partner: String? = nil) -> String? {
+                          partner: String? = nil,
+                          assumesLogoWhileEmpty: Bool = false) -> String? {
     switch mark {
-    case .empty:
+    case .empty where !assumesLogoWhileEmpty:
       return nil
-    case .logo:
+    case .empty, .logo:
+      // `.empty` on the title page: still looking, a logo is assumed in the language the
+      // request asks for (Russian, else English), so the other name is already known and
+      // stands from the first frame — it used to come with the logo and push the facts
+      // down (Sasha, 2026-12-01).
       let stamp = deliveredLanguage ?? logoURL.flatMap { Artwork.workerLanguage(on: $0) }
       let kind = stamp.map(TitleLogoRequestKind.init(deliveredLanguage:))
         ?? (TitleImageRoute.appLanguage == "en" ? .english : .russianPreferred)

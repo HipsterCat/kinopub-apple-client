@@ -532,7 +532,7 @@ struct MediaItemView: View {
 
   /// Change Images and the worker's maintenance actions, for an admin with a token.
   private var imageAdminActions: TitleImageAdminActions? {
-    guard itemModel.itemLoaded else { return nil }
+    guard paintsPage else { return nil }
     let item = itemModel.mediaItem
     let target = TitleImagePickerTarget(kinopubID: item.id, imdb: item.imdb,
                                         title: item.displayTitle)
@@ -552,7 +552,9 @@ struct MediaItemView: View {
   /// per-episode and per-season choices beside it.
   @ViewBuilder
   private var watchedMenuItems: some View {
-    if !itemModel.isWatched {
+    // The marks need the details (a series' episode, a film's video): until they come
+    // the rest of the menu works and this part waits.
+    if !itemModel.isWatched, itemModel.itemLoaded {
       if let (season, episode) = itemModel.mediaItem.primaryEpisode {
         // One «Mark as Watched ›» opening the episode, the season and the rest, the way
         // Download is (Sasha, 2026-11-16); the season or episode is each item's subtitle.
@@ -601,7 +603,9 @@ struct MediaItemView: View {
   @ViewBuilder
   private var followToolbarButton: some View {
     let item = itemModel.mediaItem
-    if item.isSeries,
+    // From the first frame: the listing names the type, and the library knows whether it
+    // is followed (Sasha, 2026-12-01: the bell came with the details and pushed «…» over).
+    if item.isEpisodic,
        !MediaItemHeroView.promotesFollow(mediaItem: item,
                                          awaitedEpisodeAirDate: itemModel.awaitedEpisodeAirDate,
                                          canFollow: true) {
@@ -614,7 +618,6 @@ struct MediaItemView: View {
 #if os(macOS)
       .help(MediaActionCopy.followTitle(isFollowing: itemModel.isInWatchlist))
 #endif
-      .disabled(!itemModel.itemLoaded)
     }
   }
 
@@ -690,6 +693,13 @@ struct MediaItemView: View {
         downloadMenuItems
       }
 #endif
+#if os(iOS)
+      // The phone's row has no «…» of its own: the title's pages elsewhere, kino.pub's
+      // first, are here — from the first frame, the listing has the ids (Sasha, 2026-12-01).
+      if barCarriesActions {
+        titleLinksMenu
+      }
+#endif
       if let imageAdminActions {
         TitleImageAdminMenuItems(actions: imageAdminActions)
         Divider()
@@ -707,7 +717,28 @@ struct MediaItemView: View {
     .menuIndicator(.hidden)
     .help("More")
 #endif
-    .disabled(!itemModel.itemLoaded)
+    // Never greyed out while the details load: what it holds works from the card's copy,
+    // and what needs the details waits for them inside (Sasha, 2026-12-01).
+  }
+#endif
+
+#if os(iOS)
+  /// «Перейти в ›»: kino.pub, TMDB, IMDb and the rest, as the hero's own «…» has it.
+  @ViewBuilder
+  private var titleLinksMenu: some View {
+    let item = itemModel.mediaItem
+    let links = TitleLinks.links(metadata: itemModel.externalMetadata, isSeries: item.isEpisodic,
+                                 imdbID: item.imdb, kinopubID: item.id)
+    if !links.isEmpty {
+      Menu {
+        ForEach(links) { link in
+          Button(link.name) { openURL(link.url) }
+        }
+      } label: {
+        Label("Go To", systemImage: "arrow.up.forward")
+      }
+      Divider()
+    }
   }
 #endif
 
@@ -1167,6 +1198,12 @@ struct MediaItemView: View {
                         },
                         onPageOffset: { pageScrollMinY = -$0 })
       }
+#if !os(tvOS)
+      if seasonsForDisplay?.isEmpty ?? true, !itemModel.itemLoaded, !itemModel.loadFailed,
+         itemModel.mediaItem.isEpisodic {
+        SeasonsRailView.Placeholder()
+      }
+#endif
 
       // Versions of one film sit under the episodes (Sasha, 2026-11-04: seasons/episodes,
       // versions, trailers and videos, ratings), so for a film they are the first row under

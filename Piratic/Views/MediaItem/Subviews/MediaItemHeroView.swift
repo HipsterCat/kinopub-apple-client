@@ -750,7 +750,7 @@ struct MediaItemHeroView: View {
   /// seasons, and «Nocturne» opened from one painted as a film — no «Series», no bell —
   /// then rebuilt its row and facts when the details came (Sasha, 2026-11-21).
   private var isSeries: Bool {
-    !(mediaItem.seasons?.isEmpty ?? true) || mediaItem.isEpisodicType
+    mediaItem.isEpisodic
   }
 
   /// Films and series both get the checkmark, in progress or not started. It only
@@ -2092,9 +2092,9 @@ struct MediaItemHeroView: View {
   private var titleSupplementaryTopInset: CGFloat {
     guard (centersColumn ? phoneCaption : supplementaryUnderTitle) != nil else { return 0 }
     switch resolvedTitleLogoMark {
-    case .logo: return Self.contentSpacing * 1.5
+    // While the logo loads the slot is laid out as for one (`TitleLogoCaption.line`).
+    case .logo, .empty: return Self.contentSpacing * 1.5
     case .text: return Self.contentSpacing
-    case .empty: return 0
     }
   }
 
@@ -2116,7 +2116,8 @@ struct MediaItemHeroView: View {
                           logoURL: titleLogoURL,
                           localized: mediaItem.localizedTitle,
                           original: mediaItem.originalTitle,
-                          partner: titlePartnerLine)
+                          partner: titlePartnerLine,
+                          assumesLogoWhileEmpty: true)
   }
 
   /// The other name, under the synopsis popup's title — whatever the hero's own subtitle
@@ -3234,7 +3235,8 @@ struct MediaItemHeroView: View {
   @ViewBuilder
   private var externalMenus: some View {
     let players = ExternalPlayer.installed
-    let links = TitleLinks.links(metadata: externalMetadata, isSeries: isSeries, imdbID: mediaItem.imdb)
+    let links = TitleLinks.links(metadata: externalMetadata, isSeries: isSeries, imdbID: mediaItem.imdb,
+                                 kinopubID: mediaItem.id)
     if !players.isEmpty || !links.isEmpty {
       Divider()
     }
