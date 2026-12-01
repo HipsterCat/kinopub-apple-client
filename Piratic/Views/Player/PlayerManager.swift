@@ -223,6 +223,10 @@ class PlayerManager: ObservableObject {
   /// resolver's subtitle decision is applied, and where a pick made in the system player's
   /// own menu is read back from.
   private var legibleGroup: AVMediaSelectionGroup?
+  /// Bumped when a playback is torn down. `retarget` keeps the old item attached until the
+  /// new one is ready (no black flash), so `player.currentItem === item` alone cannot tell
+  /// a track-selection task of the old playback from one of the new; this can.
+  private var selectionGeneration = 0
   /// The renditions the subtitles are chosen among: the group's, or only those on disk
   /// when the stream is a download (`playableOptions`).
   private var legibleOptions: [AVMediaSelectionOption] = []
@@ -844,6 +848,7 @@ class PlayerManager: ObservableObject {
     audioReadyObservation = nil
     legibleGroup = nil
     legibleOptions = []
+    selectionGeneration &+= 1
     prepareWatchdog?.cancel()
     prepareWatchdog = nil
 #if os(tvOS)
@@ -1144,11 +1149,12 @@ class PlayerManager: ObservableObject {
   /// Only the legible half is here: the dub is chosen by `applyAudibleGroup`, which runs on
   /// every platform now and knows the ledger.
   private func pinMediaSelection(on item: AVPlayerItem) {
+    let generation = selectionGeneration
     Task { @MainActor in
       guard let legible = try? await item.asset.loadMediaSelectionGroup(for: .legible) else { return }
       await RenditionNames.load(legible)
       // The await outlives a stream that was left in the meantime.
-      guard self.player.currentItem === item else { return }
+      guard self.player.currentItem === item, self.selectionGeneration == generation else { return }
       // **Not before `readyToPlay`.** A selection made while the item loads does not
       // survive it: AVFoundation drops it to nothing when the item becomes ready (probe on
       // Sasha's Mac, 2026-12-01), so subtitles decided "on" opened off — and the drop then
@@ -1736,18 +1742,22 @@ extension PlayerManager {
 
   private func applyAudibleGroup(from item: AVPlayerItem) {
     guard audibleGroup == nil else { return }
+    let generation = selectionGeneration
     Task { @MainActor in
       guard self.audibleGroup == nil else { return }
       guard let group = try? await item.asset.loadMediaSelectionGroup(for: .audible) else {
         // No audio renditions to choose among: the subtitles kept while the item loaded
         // still have to be applied now that it is ready.
+        guard self.selectionGeneration == generation else { return }
         self.applyPendingLegibleGroup(on: item)
         return
       }
       // Before anything ranks or logs a dub by name.
       await RenditionNames.load(group)
       // The awaits outlive a stream that was replaced meanwhile.
-      guard self.player.currentItem === item, self.audibleGroup == nil else { return }
+      guard self.player.currentItem === item,
+            self.selectionGeneration == generation,
+            self.audibleGroup == nil else { return }
       self.audibleGroup = group
 
       if !self.didChooseDefaultAudio {
