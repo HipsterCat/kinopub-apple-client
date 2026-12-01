@@ -97,6 +97,191 @@ enum TitleInfoStripFacts {
   }
 }
 
+/// The playback line's facts — runtime, quality, the viewer's sound languages, the
+/// voicing, CC, the age rating — worked out once for the hero's line under the synopsis
+/// and the Info sheet, so both read «22 мин [HD] 〰 Рус, Eng [MVO] [12+] [TV-PG]» in the
+/// same order with the same labels (Sasha, 2026-12-01: the sheet had «12+ TV-PG HD»).
+struct TitlePlaybackFacts: Equatable {
+  var runtime: String?
+  var quality: [String] = []
+  var languages: [String] = []
+  var voicing: String?
+  var captions = false
+  /// Certifications, local then foreign; drawn where `badges/` has them, typed otherwise.
+  var ratings: [String] = []
+
+  var isEmpty: Bool {
+    runtime == nil && quality.isEmpty && languages.isEmpty && voicing == nil && !captions && ratings.isEmpty
+  }
+
+  /// The same line with pieces given up, for a row that has to fit one line.
+  func trimmed(voicing dropsVoicing: Bool = false, languagesAfterFirst: Bool = false,
+               runtime dropsRuntime: Bool = false) -> TitlePlaybackFacts {
+    var copy = self
+    if dropsVoicing { copy.voicing = nil }
+    if languagesAfterFirst { copy.languages = Array(languages.prefix(1)) }
+    if dropsRuntime { copy.runtime = nil }
+    return copy
+  }
+
+  /// `runtime` as the caller reads it (the hero follows the version in focus); `ratings`
+  /// empty where the age rating sits in another line.
+  @MainActor
+  init(mediaItem: MediaItem, metadata: TitleMetadata, runtime: String?, ratings: [String]) {
+    let viewer = Self.viewerLanguages
+    self.runtime = runtime
+    quality = TitleInfoStripFacts.qualityBadgeAssets(mediaItem: mediaItem)
+    languages = Self.audioLanguageCodes(mediaItem: mediaItem, metadata: metadata, viewer: viewer)
+    voicing = MediaItemDisplayPreferences.showVoicingBadges
+      ? Self.preferredVoicingTag(mediaItem: mediaItem, viewer: viewer)
+      : nil
+    captions = MediaItemDisplayPreferences.showCaptionsBadge
+      && Self.hasViewerSubtitles(mediaItem: mediaItem, viewer: viewer)
+    self.ratings = ratings
+  }
+
+  /// How long what Play offers runs: the episode it opens; for a film `version`, else
+  /// the first version not yet watched; the film's own runtime otherwise.
+  static func runtime(mediaItem: MediaItem, version: PlaybackVariant? = nil,
+                      length: TextLength = MediaItemHeroView.runtimeLength) -> String? {
+    if mediaItem.isSeries {
+      guard let (_, episode) = mediaItem.primaryEpisode, episode.duration > 0 else { return nil }
+      return RuntimeText(seconds: episode.duration).formatted(length)
+    }
+    let choices = mediaItem.playChoices
+    if let version = version ?? choices.first(where: { !$0.isWatched }) ?? choices.first,
+       version.duration > 0 {
+      return RuntimeText(seconds: version.duration).formatted(length)
+    }
+    return mediaItem.mediaEntity.runtime.flatMap { RuntimeText(seconds: $0).formatted(length) }
+  }
+
+  /// The viewer's languages, as audio and subtitle keys, first-preferred first.
+  @MainActor
+  private static var viewerLanguages: [String] {
+    var seen = Set<String>()
+    return mediaItemPreferredLanguages()
+      .map(SubtitleTracks.languageKey)
+      .filter { seen.insert($0).inserted }
+  }
+
+  /// The viewer's languages among the sound tracks, each by the first three letters of
+  /// its own name: «Рус», «Eng», «Укр». An original sound kino.pub left without a language
+  /// is named by TMDB («Tag») or reads «Ориг», never «Неи» (Sasha, 2026-11-28).
+  @MainActor
+  private static func audioLanguageCodes(mediaItem: MediaItem, metadata: TitleMetadata,
+                                         viewer: [String]) -> [String] {
+    let languages = metadata.titleLanguages
+    let unnamedWasOriginal = AudioTracks.unnamedIsOriginal(mediaItem.detailAudioTracks)
+    let tracks = mediaItem.detailAudioTracks(languages: languages).filter { !$0.isAudioDescription }
+    let unnamedIsOriginal = AudioTracks.unnamedIsOriginal(tracks)
+    // The viewer's languages, then the original sound's — «Рус, Eng» — and for a title
+    // with neither (a concert's one track), whatever language its first track is in.
+    let originals = tracks
+      .map { (track: $0, key: SubtitleTracks.languageKey($0.lang)) }
+      .filter { track, key in
+        track.typeId.flatMap(VoiceType.init(rawValue:)) == .original
+          || (unnamedIsOriginal && AudioTracks.isUnnamedLanguage(key))
+          || (unnamedWasOriginal && key == languages.originalKey)
+      }
+      .map(\.key)
+    var seen = Set<String>()
+    var keys = (viewer + originals).filter { key in
+      !key.isEmpty && tracks.contains { SubtitleTracks.languageKey($0.lang) == key } && seen.insert(key).inserted
+    }
+    if keys.isEmpty, let first = tracks.first.map({ SubtitleTracks.languageKey($0.lang) }), !first.isEmpty {
+      keys = [first]
+    }
+    return keys.prefix(MediaItemHeroView.phoneLanguageLimit).compactMap { key -> String? in
+      if unnamedIsOriginal && AudioTracks.isUnnamedLanguage(key) {
+        return AudioTracks.originalLanguageShortName
+      }
+      let own = Locale(identifier: key).localizedString(forLanguageCode: key)
+        ?? languageName(key, mediaItem: mediaItem, metadata: metadata)
+      guard let own, !own.isEmpty else { return nil }
+      let short = own.prefix(3)
+      return short.prefix(1).uppercased() + short.dropFirst()
+    }
+  }
+
+  /// kino.pub's short word for the best voicing in the viewer's first language that is
+  /// voiced at all: «DUB», «MVO», «VO». Nil for the original sound.
+  private static func preferredVoicingTag(mediaItem: MediaItem, viewer: [String]) -> String? {
+    let tracks = mediaItem.detailAudioTracks.filter { !$0.isAudioDescription }
+    for key in viewer {
+      let inLanguage = tracks.filter { SubtitleTracks.languageKey($0.lang) == key }
+      guard let best = inLanguage.min(by: { rank($0) < rank($1) }),
+            let voice = best.typeId.flatMap(VoiceType.init(rawValue:)) else { continue }
+      if voice == .original || voice == .undetermined { continue }
+      return voice.shortTitle
+    }
+    return nil
+  }
+
+  /// Subtitles in one of the viewer's languages.
+  @MainActor
+  private static func hasViewerSubtitles(mediaItem: MediaItem, viewer: [String]) -> Bool {
+    let keys = Set(mediaItem.subtitleLanguageGroups(preferredLanguages: mediaItemPreferredLanguages()).map(\.key))
+    return viewer.contains(where: keys.contains)
+  }
+
+  @MainActor
+  private static func languageName(_ key: String, mediaItem: MediaItem, metadata: TitleMetadata) -> String? {
+    let groups = mediaItem.audioLanguageGroups(preferredLanguages: mediaItemPreferredLanguages(),
+                                               languages: metadata.titleLanguages)
+      + mediaItem.subtitleLanguageGroups(preferredLanguages: mediaItemPreferredLanguages())
+    guard let name = groups.first(where: { $0.key == key })?.name, !name.isEmpty else { return nil }
+    return name.prefix(1).uppercased() + name.dropFirst()
+  }
+
+  private static func rank(_ track: AudioTrackInfo) -> Int {
+    track.typeId.flatMap(VoiceType.init(rawValue:))?.preferenceRank ?? AudioTracks.kindRankUnknown
+  }
+}
+
+/// The playback line's pieces, in the one order (`TitlePlaybackFacts`), as separate
+/// subviews: the hero lays them in an `HStack`, the Info sheet in a wrapping flow. Each
+/// is one line tall — drawn badges are sized to the line — so a row stays level.
+struct TitlePlaybackItems: View {
+  let facts: TitlePlaybackFacts
+
+  var body: some View {
+    if let runtime = facts.runtime {
+      Text(verbatim: runtime)
+        .lineLimit(1)
+    }
+    if !facts.quality.isEmpty {
+      MediaBadgeImages(facts.quality)
+    }
+    if !facts.languages.isEmpty {
+      // The sound's glyph before its languages, as the player's audio menu has it.
+      HStack(spacing: MediaItemHeroView.glyphSpacing) {
+        Image(systemName: MediaItemHeroView.voicingSymbol)
+        Text(verbatim: facts.languages.joined(separator: ", "))
+      }
+      .lineLimit(1)
+    }
+    if let voicing = facts.voicing {
+      // Drawn where `badges/` has the mark («dub»), typed otherwise («MVO», «VO»).
+      if let asset = MediaItemHeroView.voicingBadgeAssets[voicing] {
+        MediaBadgeImages([asset])
+      } else {
+        PlaybackTag(voicing)
+      }
+    }
+    if facts.captions {
+      MediaBadgeImages(["CC"])
+    }
+    let ageAssets = facts.ratings.compactMap(MediaBadgeImages.ageRatingAssetName)
+    if !ageAssets.isEmpty {
+      MediaBadgeImages(ageAssets)
+    }
+    ForEach(facts.ratings.filter { MediaBadgeImages.ageRatingAssetName($0) == nil }, id: \.self) { rating in
+      PlaybackTag(rating)
+    }
+  }
+}
+
 /// Drawn age marks for the strip / modal — local then foreign when both apply.
 struct TitleInfoStripAgeBadges: View {
   let ratings: [String]

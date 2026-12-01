@@ -6408,24 +6408,35 @@ struct MediaItemSynopsisPopupContent: View {
 
   // MARK: Strip (mirrors the title page)
 
-  /// Same blocks and chips as the hero facts / playback strip: kind · years · genres ·
-  /// country, then age (16+ and R when prefs say so) and quality (4K…) inline mid-line.
+  /// The hero's two lines: kind · years · genres · country, then the playback line under
+  /// the synopsis — «22 мин [HD] 〰 Рус, Eng [MVO] [12+] [TV-PG]» — in its order and with
+  /// its labels (`TitlePlaybackFacts`; Sasha, 2026-12-01). Here it wraps rather than give
+  /// pieces up as the hero's one line does.
   @ViewBuilder
   private var stripLine: some View {
     let blocks = TitleInfoStripFacts.textBlocks(mediaItem: item, metadata: metadata)
-    let ratings = MediaItemDisplayPreferences.ageRatingsForInfoStrip(metadata.ageRating)
-    let quality = TitleInfoStripFacts.qualityBadgeAssets(mediaItem: item)
-    if !blocks.isEmpty || !ratings.isEmpty || !quality.isEmpty {
-      AboutFlowLayout(spacing: 8, lineSpacing: 6) {
-        ForEach(blocks, id: \.self) { block in
-          Text(verbatim: block)
-            .lineLimit(1)
+    let playback = TitlePlaybackFacts(
+      mediaItem: item, metadata: metadata,
+      runtime: TitlePlaybackFacts.runtime(mediaItem: item),
+      ratings: MediaItemDisplayPreferences.ageRatingsForInfoStrip(metadata.ageRating))
+    let pictograms = FeatureFlags.advisoryPictograms ? AdvisoryPictogram.from(metadata) : []
+    if !blocks.isEmpty || !playback.isEmpty || !pictograms.isEmpty {
+      VStack(alignment: .leading, spacing: 6) {
+        if !blocks.isEmpty {
+          AboutFlowLayout(spacing: 8, lineSpacing: 6) {
+            ForEach(blocks, id: \.self) { block in
+              Text(verbatim: block)
+                .lineLimit(1)
+            }
+          }
         }
-        if !ratings.isEmpty {
-          TitleInfoStripAgeBadges(ratings: ratings)
-        }
-        if !quality.isEmpty {
-          MediaBadgeImages(quality)
+        if !playback.isEmpty || !pictograms.isEmpty {
+          AboutFlowLayout(spacing: MediaItemHeroView.metaSpacing, lineSpacing: 6) {
+            TitlePlaybackItems(facts: playback)
+            if !pictograms.isEmpty {
+              AdvisoryPictogramsView(pictograms: pictograms)
+            }
+          }
         }
       }
       .font(InfoPopupMetrics.captionFont)
