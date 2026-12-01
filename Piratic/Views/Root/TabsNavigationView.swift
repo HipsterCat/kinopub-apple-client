@@ -1142,8 +1142,25 @@ struct TabsNavigationView: View {
     })
   }
 
-  /// A catalogue kind as its own page (Anime, Cartoons, 4K…): the same grid a genre opens.
+  /// A catalogue kind as its own page. Anime, Documentaries and the rest of kino.pub's
+  /// kinds: a hero and shelves, like Series and Movies (Sasha, 2026-12-01). 4K: the
+  /// grid a genre opens.
+  @ViewBuilder
   private func shelfContent(_ shelf: SidebarShelf) -> some View {
+    if let kind = shelf.kind, HomeCatalog.pageKinds.contains(kind) {
+      MainView(tab: .shelf(shelf), catalog: sectionModels.model("shelves-shelf-\(shelf.rawValue)") {
+        HomeCatalog(itemsService: appContext.contentService,
+                    authState: authState,
+                    errorHandler: errorHandler,
+                    kind: kind)
+      }, settings: shelvesSettings)
+      .id(shelf)
+    } else {
+      gridShelfContent(shelf)
+    }
+  }
+
+  private func gridShelfContent(_ shelf: SidebarShelf) -> some View {
     RouteStack(tab: .shelf(shelf)) {
       FilteredShelfView.make(filter: shelf.filter,
                              title: shelf.title,

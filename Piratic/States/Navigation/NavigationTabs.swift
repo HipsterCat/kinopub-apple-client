@@ -51,7 +51,8 @@ enum SidebarShelf: String, CaseIterable, Hashable, Identifiable {
 
   var id: String { rawValue }
 
-  private var kind: CatalogKind? { CatalogKind(rawValue: rawValue) }
+  /// kino.pub's own kind behind the place; nil for 4K.
+  var kind: CatalogKind? { CatalogKind(rawValue: rawValue) }
 
   var title: String {
     kind.map { $0.titleKey.localized } ?? "4K"

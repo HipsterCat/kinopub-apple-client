@@ -48,6 +48,7 @@ struct MainView: View {
     switch tab {
     case .movies: "Movies"
     case .series: "Series"
+    case .shelf(let shelf): LocalizedStringKey(shelf.title)
     default: "Home"
     }
   }
@@ -445,6 +446,7 @@ struct MainView: View {
     switch tab {
     case .movies: String(localized: "Movies")
     case .series: String(localized: "Series")
+    case .shelf(let shelf): shelf.title
     default: String(localized: "Home")
     }
   }

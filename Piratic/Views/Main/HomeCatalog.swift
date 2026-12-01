@@ -34,6 +34,10 @@ class HomeCatalog: ObservableObject {
 
   /// `nil` is Watch Now. `.movie` / `.serial` are the Movies and Series tabs.
   let contentType: MediaType?
+  /// A kind of the catalogue as a page of its own — Anime, Documentaries… — with a hero
+  /// and shelves like Series and Movies (Sasha, 2026-12-01). Its sections are fixed
+  /// (`kindSections`), its hero the kind's most watched of the month.
+  let kind: CatalogKind?
 
   /// Configurable Home section specification backed by `/v1/items` filters, bookmarks,
   /// live TV channels, or collections.
@@ -353,8 +357,58 @@ class HomeCatalog: ObservableObject {
     for spec in specs {
       dict[spec.id] = spec
     }
+    for kind in HomeCatalog.pageKinds {
+      for spec in HomeCatalog.kindSections(kind) { dict[spec.id] = spec }
+    }
     return dict
   }()
+
+  /// The kinds that get a page of shelves; the rest stay a grid.
+  static let pageKinds: [CatalogKind] = [.anime, .cartoons, .documentaries, .tvShows, .concerts, .standup]
+
+  /// A kind page's shelves: the same cuts as the Series and Movies pages, narrowed to
+  /// the kind. Series-only cuts (new episodes, followers) only where the kind has series.
+  static func kindSections(_ kind: CatalogKind) -> [HomeSectionSpec] {
+    func spec(_ slot: String, _ title: String, only types: [MediaType] = [],
+              _ build: (inout LibraryFilter) -> Void) -> HomeSectionSpec {
+      var filter = LibraryFilter(sort: .recentlyAdded)
+      if types.isEmpty {
+        filter.kinds = [kind]
+      } else {
+        // A kind sends its own `type` and drops `contentTypes`: narrowed to some of its
+        // types, the kind is spelled out as its genre and those types instead.
+        filter.contentTypes = Set(types)
+        if let genre = kind.genreID { filter.genreIDs = [genre] }
+      }
+      build(&filter)
+      return HomeSectionSpec(id: "kind.\(kind.rawValue).\(slot)", title: title, source: .filter(filter))
+    }
+    let seriesTypes = kind.types.filter { [.serial, .docuserial, .tvshow].contains($0) }
+    let movieTypes = kind.types.filter { [.movie, .documovie, .concert].contains($0) }
+    let mixed = !seriesTypes.isEmpty && !movieTypes.isEmpty
+    var specs: [HomeSectionSpec] = [
+      spec("new", "Новинки") { $0.sort = .recentlyAdded },
+    ]
+    if !seriesTypes.isEmpty {
+      specs.append(spec("updated", "Новые серии", only: mixed ? seriesTypes : []) {
+        $0.sort = .recentlyUpdated
+      })
+    }
+    // One «Популярное», no week / month / year cuts: with a genre kino.pub ignores
+    // `period` and answered the same list three times (2026-12-01, checked with curl).
+    specs.append(spec("popular", "Популярное") { $0.sort = .views })
+    if mixed {
+      specs.append(spec("series", "Сериалы по подписчикам", only: seriesTypes) { $0.sort = .watchers })
+      specs.append(spec("movies", "Популярные фильмы", only: movieTypes) { $0.sort = .views })
+    } else if !seriesTypes.isEmpty {
+      specs.append(spec("watchers", "По подписчикам") { $0.sort = .watchers })
+    }
+    specs += [
+      spec("imdb", "Высокий рейтинг IMDb") { $0.sort = .imdbRating },
+      spec("community", "Выбор Кинопаба") { $0.sort = .rating; $0.period = .year },
+    ]
+    return specs
+  }
 
   /// Ordered, visible section specs for this catalog (`Watch Now`, `Movies`, or `Series`)
   /// according to `SectionVisibilityStore`, windowed by `visibleSectionLimit`.
@@ -370,12 +424,14 @@ class HomeCatalog: ObservableObject {
   }
 
   var activeHomeSections: [HomeSectionSpec] {
+    if let kind { return Array(Self.kindSections(kind).prefix(visibleSectionLimit)) }
     let all = allVisibleSectionMetas.compactMap { Self.homeSectionSpecsByID[$0.id] }
     return Array(all.prefix(visibleSectionLimit))
   }
 
   var hasMoreSections: Bool {
-    visibleSectionLimit < allVisibleSectionMetas.count
+    if let kind { return visibleSectionLimit < Self.kindSections(kind).count }
+    return visibleSectionLimit < allVisibleSectionMetas.count
   }
 
   @Published public private(set) var visibleSectionLimit: Int = 8
@@ -388,11 +444,14 @@ class HomeCatalog: ObservableObject {
 
   /// Typed Movies / Series catalogs have their own section lists and hero banner,
   /// while Continue Watching and Collections live on Watch Now (`contentType == nil`).
-  var includesWatchNowExtras: Bool { contentType == nil }
+  var includesWatchNowExtras: Bool { contentType == nil && kind == nil }
   /// Every catalog shows Continue Watching under its hero; the Movies and Series tabs
   /// only their own kind (Sasha, 2026-11-10: instead of the shortcut buttons there).
-  var includesContinueWatching: Bool { true }
-  var supportsHeroBanner: Bool { contentType == nil || contentType == .movie || contentType == .serial }
+  /// Not on a kind's page: Continue Watching's cards don't say which kind they are.
+  var includesContinueWatching: Bool { kind == nil }
+  var supportsHeroBanner: Bool {
+    kind != nil || contentType == nil || contentType == .movie || contentType == .serial
+  }
 
   static let continueWatchingRowID = "continue-watching"
 
@@ -412,8 +471,33 @@ class HomeCatalog: ObservableObject {
     case trending = "hero-tmdb-trending"
     case movies = "hero-4k-movies"
     case series = "hero-4k-series"
+    // A kind page's hero: the kind's most watched this month, any quality.
+    case anime = "hero-kind-anime"
+    case cartoons = "hero-kind-cartoons"
+    case documentaries = "hero-kind-documentaries"
+    case tvShows = "hero-kind-tvShows"
+    case concerts = "hero-kind-concerts"
+    case standup = "hero-kind-standup"
+
+    init?(kind: CatalogKind) {
+      self.init(rawValue: "hero-kind-\(kind.rawValue)")
+    }
+
+    var kind: CatalogKind? {
+      guard rawValue.hasPrefix("hero-kind-") else { return nil }
+      return CatalogKind(rawValue: String(rawValue.dropFirst("hero-kind-".count)))
+    }
+
+    /// The picture comes from the worker by IMDb id, not kino.pub's wide still: trending
+    /// and the kinds (anime and documentaries seldom have kino.pub wide art).
+    var needsKinopubWide: Bool { self == .movies || self == .series }
 
     var filter: LibraryFilter {
+      if let kind {
+        var filter = LibraryFilter(sort: .views, period: .month)
+        filter.kinds = [kind]
+        return filter
+      }
       var filter: LibraryFilter
       switch self {
       case .trending:
@@ -425,6 +509,8 @@ class HomeCatalog: ObservableObject {
       case .series:
         filter = LibraryFilter(sort: .recentlyUpdated)
         filter.contentTypes = [.serial, .docuserial]
+      default:
+        filter = LibraryFilter(sort: .recentlyAdded)
       }
       filter.minimumQuality = .uhd4K
       return filter
@@ -433,6 +519,7 @@ class HomeCatalog: ObservableObject {
 
   /// Hero sources of this catalog.
   var heroSources: [HeroSource] {
+    if let kind { return HeroSource(kind: kind).map { [$0] } ?? [] }
     let latest: [HeroSource]
     switch contentType {
     case .movie: latest = [.movies]
@@ -467,6 +554,9 @@ class HomeCatalog: ObservableObject {
       return item.year >= now - 2
     case .series:
       return item.year >= now - 6 && !item.finished
+    default:
+      // A kind's most watched this month: watched now is recent enough.
+      return true
     }
   }
 
@@ -625,6 +715,7 @@ class HomeCatalog: ObservableObject {
        localProgressStore: LocalWatchProgressStore = AppContext.shared.localProgressStore,
        metadataService: MetadataService = AppContext.shared.metadataService,
        contentType: MediaType? = nil,
+       kind: CatalogKind? = nil,
        watchesHome: Bool = true) {
     self.itemsService = itemsService
     self.authState = authState
@@ -635,6 +726,7 @@ class HomeCatalog: ObservableObject {
     self.localProgressStore = localProgressStore
     self.metadataService = metadataService
     self.contentType = contentType
+    self.kind = kind
     guard watchesHome else { return }
     NotificationCenter.default.publisher(for: .localWatchProgressDidChange)
       .receive(on: RunLoop.main)
@@ -1135,8 +1227,8 @@ class HomeCatalog: ObservableObject {
 
     // Trending titles need no kino.pub wide still: the picture is the worker's TMDB
     // backdrop, and TMDB has one for anything in its charts.
-    let trendingIDs = heroSources.contains(.trending)
-      ? Set(store.cards(.homeSection(HeroSource.trending.rawValue)).map(\.id)) : []
+    let trendingIDs = Set(heroSources.filter { !$0.needsKinopubWide }
+      .flatMap { store.cards(.homeSection($0.rawValue)).map(\.id) })
     let eligible: (MediaCard) -> Bool = { [unowned self] card in
       trendingIDs.contains(card.id) || self.isBannerEligible(card)
     }
@@ -1154,7 +1246,8 @@ class HomeCatalog: ObservableObject {
     let trending = heroSources.contains(.trending)
       ? store.cards(.homeSection(HeroSource.trending.rawValue)).filter { seen.insert($0.id).inserted } : []
     let lists = heroSources.filter { $0 != .trending }.map { source in
-      store.cards(.homeSection(source.rawValue)).filter { isBannerEligible($0) && seen.insert($0.id).inserted }
+      store.cards(.homeSection(source.rawValue))
+        .filter { (!source.needsKinopubWide || isBannerEligible($0)) && seen.insert($0.id).inserted }
     }
     var pool: [MediaCard] = trending
     for index in 0..<(lists.map(\.count).max() ?? 0) {
