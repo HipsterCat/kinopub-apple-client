@@ -141,6 +141,10 @@ public struct SeasonSummary: Sendable, Hashable {
   public var airDate: Date?
   public var poster: URL?
   public var voteAverage: Double?
+  /// IMDb by episodes: their average weighted by votes, and the votes summed (IMDb rates no
+  /// season itself).
+  public var imdbRating: Double?
+  public var imdbVotes: Int?
 
   public init(seasonNumber: Int, name: String? = nil, overview: String? = nil,
               episodeCount: Int? = nil, airDate: Date? = nil, poster: URL? = nil,

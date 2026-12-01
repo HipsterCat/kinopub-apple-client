@@ -54,4 +54,34 @@ final class MyShowsSourceTests: XCTestCase {
     XCTAssertEqual(MyShowsSource.decodeEntities("&amp;#34;Ой&amp;#34; &#x27;x&#x27;"), "\"Ой\" 'x'")
     XCTAssertEqual(MyShowsSource.decodeEntities("a<br/>b &laquo;c&raquo; &unknown; R&D"), "a\nb «c» &unknown; R&D")
   }
+
+  /// v3 `shows.SeasonRatings {showId: 61524}` (The Boys, 2026-12-01), trimmed.
+  func testSeasonRatingsGoUnderTheirSeason() throws {
+    let json = #"""
+    {"totalRating": 4.513, "totalVotes": 209250, "seasons": [
+      {"seasonNumber": 0, "rating": 4.1, "votes": 10, "episodesCount": 1, "episodes": []},
+      {"seasonNumber": 1, "rating": 4.651, "votes": 51249, "episodesCount": 8, "episodes": []},
+      {"seasonNumber": 5, "rating": 4.203, "votes": 29025, "episodesCount": 8, "episodes": []},
+      {"seasonNumber": 6, "rating": 0, "votes": 0, "episodesCount": 0, "episodes": []}]}
+    """#
+    let dto = try JSONDecoder().decode(MyShowsSeasonRatingsDTO.self, from: Data(json.utf8))
+    var meta = TitleMetadata()
+    MyShowsSource.apply(dto, showID: 61524, to: &meta)
+    XCTAssertEqual(meta.seasonRatings[5]?.first?.kind, .myShows)
+    XCTAssertEqual(meta.seasonRatings[5]?.first?.votes, 29_025)
+    XCTAssertEqual(meta.seasonRatings[5]?.first?.score10 ?? 0, 8.406, accuracy: 0.001)
+    XCTAssertEqual(meta.seasonRatings[1]?.first?.value, 4.651)
+    XCTAssertNil(meta.seasonRatings[0])
+    XCTAssertNil(meta.seasonRatings[6])
+  }
+
+  func testIMDbSeasonIsTheEpisodesWeightedByVotes() throws {
+    let json = #"[{"number": 1, "imdb_value": 9.0, "imdb_votes": 300}, {"number": 2, "imdb_value": "8.0", "imdb_votes": 100},"#
+      + #" {"number": 3, "imdb_value": null, "imdb_votes": null}]"#
+    let episodes = try JSONDecoder().decode([TitleCardEpisode].self, from: Data(json.utf8))
+    let (rating, votes) = TitleCardSource.imdbByEpisodes(episodes)
+    XCTAssertEqual(rating, 8.8)
+    XCTAssertEqual(votes, 400)
+    XCTAssertTrue(TitleCardSource.imdbByEpisodes([]) == (nil, nil))
+  }
 }

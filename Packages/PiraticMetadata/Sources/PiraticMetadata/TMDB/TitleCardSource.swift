@@ -208,13 +208,15 @@ public final class TitleCardSource: MetadataSource, Sendable {
       guard let number = season.number else { continue }
       let poster = season.poster
         ?? pick(images, kind: "poster", season: number, languages: ["ru", "en", nil])?.url
-      summaries.append(SeasonSummary(
+      var summary = SeasonSummary(
         seasonNumber: number,
         name: nonEmpty(season.name),
         episodeCount: season.episodeCount,
         airDate: TMDBSource.parseDate(season.airDate),
         poster: TMDBImageURL.proxied(poster, proxyBase: proxyBase)
-      ))
+      )
+      (summary.imdbRating, summary.imdbVotes) = imdbByEpisodes(season.episodes ?? [])
+      summaries.append(summary)
       let episodes = (season.episodes ?? []).flatMap { episode in
         schedules(episode, season: number, proxyBase: proxyBase)
       }
@@ -254,6 +256,21 @@ public final class TitleCardSource: MetadataSource, Sendable {
                                    name: last.name, airDate: last.airDate)
     }
     return meta
+  }
+
+  /// IMDb rates no season, only episodes: the season's line is their average weighted by
+  /// votes, with every episode's votes summed (Sasha, 2026-12-01). Nil without rated episodes.
+  static func imdbByEpisodes(_ episodes: [TitleCardEpisode]) -> (Double?, Int?) {
+    var votes = 0
+    var weighted = 0.0
+    for episode in episodes {
+      guard let value = episode.imdbValue?.value, value > 0, value <= 10,
+            let count = episode.imdbVotes, count > 0 else { continue }
+      votes += count
+      weighted += value * Double(count)
+    }
+    guard votes > 0 else { return (nil, nil) }
+    return ((weighted / Double(votes) * 10).rounded() / 10, votes)
   }
 
   /// Russian and English titles are two rows of the same slot, so the episode grid
@@ -515,6 +532,9 @@ struct TitleCardEpisode: Decodable, Sendable {
   var still: String?
   var tmdbValue: FlexibleDouble?
   var tmdbVotes: Int?
+  /// IMDb's datasets in D1 (worker src/card.js `withScores`): for the season's IMDb line.
+  var imdbValue: FlexibleDouble?
+  var imdbVotes: Int?
   var seasonFinale: Bool?
 
   enum CodingKeys: String, CodingKey {
@@ -525,6 +545,8 @@ struct TitleCardEpisode: Decodable, Sendable {
     case airDate = "air_date"
     case tmdbValue = "tmdb_value"
     case tmdbVotes = "tmdb_votes"
+    case imdbValue = "imdb_value"
+    case imdbVotes = "imdb_votes"
     case seasonFinale = "season_finale"
   }
 }

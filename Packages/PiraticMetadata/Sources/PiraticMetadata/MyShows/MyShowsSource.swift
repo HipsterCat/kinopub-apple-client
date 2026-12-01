@@ -70,6 +70,7 @@ public final class MyShowsSource: MetadataSource, Sendable {
       }
       meta.debugLog.append(Self.debug(lookup, true, String(data: entry.payload.prefix(16 * 1024), encoding: .utf8) ?? ""))
       Self.apply(show, to: &meta)
+      await addSeasonRatings(showID: show.id, into: &meta)
       return meta
     }
     return meta
@@ -87,7 +88,30 @@ public final class MyShowsSource: MetadataSource, Sendable {
     var meta = TitleMetadata()
     meta.attribution.insert(.myShows)
     Self.apply(show, to: &meta)
+    await addSeasonRatings(showID: showID, into: &meta)
     return meta
+  }
+
+  /// Each season's own rating, 0…5 with its votes, as the site's season page shows it
+  /// («Рейтинг сезона 4.203 (29 025)»): v3 `shows.SeasonRatings {showId}`, no sign-in
+  /// (Sasha, 2026-12-01). Not the episodes' average: MyShows asks for a season's rating apart.
+  private func addSeasonRatings(showID: Int, into meta: inout TitleMetadata) async {
+    let entry = await cache.deduped(key: "myshows/show/\(showID)/season-ratings", ttl: Self.ttl) { [session] in
+      await Self.call(session: session, url: Self.rpcV3URL, method: "shows.SeasonRatings", params: ["showId": showID])
+    }
+    guard let entry, !entry.isNegative,
+          let ratings = try? JSONDecoder().decode(MyShowsSeasonRatingsDTO.self, from: entry.payload) else { return }
+    Self.apply(ratings, showID: showID, to: &meta)
+  }
+
+  static func apply(_ ratings: MyShowsSeasonRatingsDTO, showID: Int, to meta: inout TitleMetadata) {
+    for season in ratings.seasons ?? [] {
+      guard season.seasonNumber > 0, let rating = season.rating, rating > 0,
+            let votes = season.votes, votes > 0 else { continue }
+      let page = URL(string: "https://myshows.me/view/\(showID)/")
+      meta.seasonRatings[season.seasonNumber, default: []]
+        .append(ExternalRating(kind: .myShows, value: rating, votes: votes, url: page))
+    }
   }
 
   // MARK: - Mapping
@@ -491,4 +515,17 @@ public struct MyShowsEpisodeInfo: Sendable, Equatable {
 
   public var isEmpty: Bool { rating == nil && comments.isEmpty }
   public var page: URL? { URL(string: "https://myshows.me/view/episode/\(id)/") }
+}
+
+/// v3 `shows.SeasonRatings` (`result`; `call` unwraps it): the show's and each season's rating,
+/// 0…5, with votes. Episodes are there too, not read.
+struct MyShowsSeasonRatingsDTO: Decodable {
+  struct Season: Decodable {
+    let seasonNumber: Int
+    let rating: Double?
+    let votes: Int?
+  }
+  let totalRating: Double?
+  let totalVotes: Int?
+  let seasons: [Season]?
 }

@@ -940,12 +940,15 @@ struct SeasonsRailView: View {
                           posterURL: worker ?? summary?.poster,
                           fallbackPosterURL: worker == nil ? nil : summary?.poster,
                           scores: Self.seasonScores(tmdb: summary?.voteAverage,
+                                                    imdb: summary?.imdbRating, imdbVotes: summary?.imdbVotes,
                                                     ratings: externalMetadata.seasonRatings[number] ?? []))
   }
 
-  /// A season's scores: TMDB's average (no count on the season), then the sources that rate
-  /// seasons themselves, each on 0…10 with its votes (Sasha, 2026-12-01: Must's per season).
-  static func seasonScores(tmdb: Double?, ratings: [ExternalRating]) -> MediaScores {
+  /// A season's scores: IMDb by its episodes (weighted by votes), TMDB's average (no count on
+  /// the season), then the sources that rate seasons themselves, MyShows and Must, each on
+  /// 0…10 with its votes (Sasha, 2026-12-01).
+  static func seasonScores(tmdb: Double?, imdb: Double? = nil, imdbVotes: Int? = nil,
+                           ratings: [ExternalRating]) -> MediaScores {
     let extras: [MediaScores.Extra] = ratings.compactMap { rating in
       let source: MediaScoreLogo.Source
       switch rating.kind {
@@ -956,7 +959,8 @@ struct SeasonsRailView: View {
       }
       return MediaScores.Extra(source: source, score: rating.score10, votes: rating.votes)
     }
-    return MediaScores(tmdb: tmdb.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }, extras: extras)
+    return MediaScores(imdb: imdb, imdbVotes: imdb == nil ? nil : imdbVotes,
+                       tmdb: tmdb.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }, extras: extras)
   }
 
   /// TMDB's name for the season when it is one («Книга первая: Вода»); «Сезон N» when it is
@@ -3216,7 +3220,14 @@ private struct SeasonInfoPopupContent: View {
     VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
       InfoPopupHeading(title: info.title, subtitle: SeasonsRailView.detailsSubtitle(info))
       if info.scores.hasDisplayableScore {
-        MediaScoresView(info.scores, showsVotes: true, phoneLine: true, phoneLineAllCounts: true)
+        VStack(alignment: .leading, spacing: 4) {
+          MediaScoresView(info.scores, showsVotes: true, phoneLine: true, phoneLineAllCounts: true)
+          if info.scores.imdb != nil {
+            Text("MediaItem_SeasonIMDbByEpisodes")
+              .font(.caption)
+              .foregroundStyle(Color.Piratic.subtitle)
+          }
+        }
       }
       if let overview = info.overview {
         InfoPopupDescription(text: overview, source: "TMDB")
