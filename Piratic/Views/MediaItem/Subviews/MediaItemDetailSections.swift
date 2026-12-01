@@ -6927,6 +6927,11 @@ private struct WatchOfferCard: View {
             .lineLimit(1)
         }
         Spacer(minLength: 0)
+      }
+      .frame(maxHeight: .infinity)
+      // Over the corner, not beside the text: the words get the card's whole width (Sasha,
+      // 2026-12-01: «место под иконку выделяет хотя она … влезает»).
+      .overlay(alignment: .topTrailing) {
         if offer.url != nil || inApp {
           // Opens the service's site: the footer links' arrow, where «Зрители» shows its
           // chevron and, like it, only under the pointer (Sasha, 2026-11-29). In our app: «›».
@@ -6936,11 +6941,9 @@ private struct WatchOfferCard: View {
               .font(TypeScale.rowChevron)
               .foregroundStyle(.secondary)
               .opacity(isHovered || pressed ? 0.7 : 0)
-              .frame(maxHeight: .infinity, alignment: .top)
           }
         }
       }
-      .frame(maxHeight: .infinity)
     }
     .onHover { inside in
       withAnimation(.easeOut(duration: 0.15)) { isHovered = inside }
@@ -6983,13 +6986,14 @@ private struct KinoPubWatchCard: View {
               .lineLimit(1)
           }
           Spacer(minLength: 0)
+        }
+        .frame(maxHeight: .infinity)
+        .overlay(alignment: .topTrailing) {
           Image(systemName: "play.fill")
             .font(TypeScale.rowChevron)
             .foregroundStyle(.secondary)
             .opacity(isHovered ? 0.7 : 0)
-            .frame(maxHeight: .infinity, alignment: .top)
         }
-        .frame(maxHeight: .infinity)
       }
       .contentShape(Rectangle())
     }
