@@ -78,41 +78,28 @@ struct LibraryView: View {
 
   private var metrics: ShelfMetrics { .posters(width: width, typeSize: typeSize) }
 
-  /// A plain `List`, so History and Collections are the system's own navigation cells:
-  /// the whole row taps and clicks, highlights while pressed, and carries the system
-  /// disclosure (Sasha, 2026-12-01 — the hand-built row was not). The rail and the
-  /// grid are rows of their own, without separators or insets; the grid goes in row by
-  /// row, so the List keeps it lazy.
   private var page: some View {
-    List {
-      Section {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 28) {
         places
+        if let continueRow {
+          MediaPosterShelf<Int>(
+            // «Недосмотрено», not «Продолжить»: these are kino.pub's unfinished lists as
+            // they are, and the header opens them with the Все / Сериалы / Фильмы segment —
+            // not the Home row's ranking (Sasha, 2026-11-30).
+            title: "Library_Unfinished".localized,
+            cards: continueRow.cards,
+            destination: Route.unfinished,
+            navigationLinkProvider: { card in BookmarksRoutes.detailsById(card.itemID) },
+            onPlay: { card in cardMenu.play(card) { navigationState.push($0) } },
+            contextMenuProvider: { card in contextEntries(card) },
+            caption: .always
+          )
+        }
+        allBookmarks
       }
-      .listRowInsets(EdgeInsets(top: 0, leading: metrics.inset, bottom: 0, trailing: metrics.inset))
-      .listSectionSeparator(.hidden)
-
-      if let continueRow {
-        MediaPosterShelf<Int>(
-          // «Недосмотрено», not «Продолжить»: these are kino.pub's unfinished lists as
-          // they are, and the header opens them with the Все / Сериалы / Фильмы segment —
-          // not the Home row's ranking (Sasha, 2026-11-30).
-          title: "Library_Unfinished".localized,
-          cards: continueRow.cards,
-          // A Button, not a link: a List row takes every NavigationLink in it as the
-          // row's own (all fire on a tap, each grows a disclosure chevron).
-          onOpen: { navigationState.push(Route.unfinished) },
-          navigationLinkProvider: { card in BookmarksRoutes.detailsById(card.itemID) },
-          onPlay: { card in cardMenu.play(card) { navigationState.push($0) } },
-          contextMenuProvider: { card in contextEntries(card) },
-          caption: .always
-        )
-        .padding(.top, 28)
-        .plainListRow()
-      }
-      allBookmarks
+      .padding(.vertical, 8)
     }
-    .listStyle(.plain)
-    .scrollContentBackground(.hidden)
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
   }
 
@@ -124,25 +111,42 @@ struct LibraryView: View {
     catalog.folders.filter { $0.count != "0" }
   }
 
-  @ViewBuilder
+  // The page is not a `List` (tried 2026-12-01): its rail and poster grid would be List
+  // rows, and a row takes every link and context menu inside it as its own — one tap
+  // pushed a whole grid row, every card's menu was the row's first card (simulator).
   private var places: some View {
-    placeRow(title: "History".localized, systemImage: "clock.arrow.circlepath",
-             count: nil, route: .history)
-    if folders.count > 1 {
-      placeRow(title: "BookmarkCollections".localized, systemImage: "square.stack",
-               count: "\(folders.count)", route: .bookmarkFolders(folders))
+    VStack(spacing: 0) {
+      placeRow(title: "History".localized, systemImage: "clock.arrow.circlepath",
+               count: nil, route: .history)
+      if folders.count > 1 {
+        Divider().padding(.leading, metrics.inset)
+        placeRow(title: "BookmarkCollections".localized, systemImage: "square.stack",
+                 count: "\(folders.count)", route: .bookmarkFolders(folders))
+      }
     }
   }
 
-  /// A system navigation cell: `Label` in front, the count as the trailing value.
+  /// A navigation cell: `Label` in front, the count as the trailing value, the system
+  /// disclosure glyph. The whole row is the hit target and highlights while pressed,
+  /// as a table cell does (Sasha, 2026-12-01).
   private func placeRow(title: String, systemImage: String, count: String?, route: Route) -> some View {
     NavigationLink(value: route) {
-      LabeledContent {
-        if let count { Text(count) }
-      } label: {
-        Label(title, systemImage: systemImage)
+      HStack {
+        LabeledContent {
+          if let count { Text(count) }
+        } label: {
+          Label(title, systemImage: systemImage)
+        }
+        Image(systemName: "chevron.forward")
+          .font(.footnote.weight(.semibold))
+          .foregroundStyle(.tertiary)
       }
+      .padding(.vertical, 11)
+      .padding(.horizontal, metrics.inset)
+      .frame(maxWidth: .infinity, minHeight: 44)
+      .contentShape(.rect)
     }
+    .buttonStyle(PlaceRowButtonStyle())
   }
 
   private var continueRow: MediaRow? {
@@ -151,14 +155,12 @@ struct LibraryView: View {
 
   // MARK: - All Bookmarks
 
-  @ViewBuilder
   private var allBookmarks: some View {
-    SectionHeader(title: "Library_AllBookmarks".localized, leadingInset: metrics.inset)
-      .padding(.top, 28)
-      .plainListRow()
-    filterRow
-      .plainListRow()
-    bookmarksGrid
+    VStack(alignment: .leading, spacing: 6) {
+      SectionHeader(title: "Library_AllBookmarks".localized, leadingInset: metrics.inset)
+      filterRow
+      bookmarksGrid
+    }
   }
 
   /// The folder picker and the filter chips in one row that scrolls edge to edge: the
@@ -199,68 +201,40 @@ struct LibraryView: View {
     return folder.title
   }
 
-  /// The cards in rows of `metrics.columns`, each row a List row.
-  private var gridRows: [[MediaCard]] {
-    let columns = max(metrics.columns, 1)
-    return stride(from: 0, to: bookmarks.cards.count, by: columns).map {
-      Array(bookmarks.cards[$0..<min($0 + columns, bookmarks.cards.count)])
-    }
-  }
-
   @ViewBuilder
   private var bookmarksGrid: some View {
     if bookmarks.cards.isEmpty {
-      Group {
-        if bookmarks.isLoading || !bookmarks.isLoaded {
-          ProgressView().frame(maxWidth: .infinity).padding()
-        } else {
-          Text("No Results")
-            .foregroundStyle(Color.Piratic.subtitle)
-            .frame(maxWidth: .infinity)
-            .padding()
-        }
+      if bookmarks.isLoading || !bookmarks.isLoaded {
+        ProgressView().frame(maxWidth: .infinity).padding()
+      } else {
+        Text("No Results")
+          .foregroundStyle(Color.Piratic.subtitle)
+          .frame(maxWidth: .infinity)
+          .padding()
       }
-      .plainListRow()
     } else {
-      ForEach(gridRows, id: \.first?.id) { row in
-        HStack(alignment: .top, spacing: metrics.gutter) {
-          ForEach(row) { card in
-            gridCard(card)
-              .frame(maxWidth: .infinity, alignment: .top)
+      LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: metrics.gutter, alignment: .top),
+                               count: metrics.columns),
+                spacing: metrics.gutter) {
+        ForEach(bookmarks.cards) { card in
+          NavigationLink(value: Route.detailsById(card.itemID)) {
+            MediaCardView(card: card, caption: .always)
+              .onAppear { bookmarks.loadMoreContent(after: card) }
           }
-          // The last row keeps the columns' width.
-          ForEach(row.count..<max(metrics.columns, 1), id: \.self) { _ in
-            Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
-          }
+          .buttonStyle(MediaCardButtonStyle())
+          .modifier(MediaCardContextMenuModifier(
+            isEnabled: true,
+            entriesProvider: { contextEntries(card) },
+            previewCard: card,
+            previewSurface: .shelf
+          ))
         }
-        .padding(.horizontal, metrics.inset)
-        .padding(.bottom, metrics.gutter)
-        .plainListRow()
       }
+      .padding(.horizontal, metrics.inset)
       // Every card here is bookmarked: the ribbon says nothing (Sasha, 2026-11-30).
       .environment(\.hidesMediaCardBookmarkSymbol, true)
       PaginationFooter(state: bookmarks.paginationState, onRetry: { bookmarks.retryPagination() })
-        .plainListRow()
     }
-  }
-
-  /// A Button that pushes, not a NavigationLink: a List row takes every link in it as
-  /// the row's own, so one tap pushed the whole row's titles and each card grew a
-  /// disclosure chevron (verified on the iPad simulator, 2026-12-01).
-  private func gridCard(_ card: MediaCard) -> some View {
-    Button {
-      navigationState.push(Route.detailsById(card.itemID))
-    } label: {
-      MediaCardView(card: card, caption: .always)
-        .onAppear { bookmarks.loadMoreContent(after: card) }
-    }
-    .buttonStyle(MediaCardButtonStyle())
-    .modifier(MediaCardContextMenuModifier(
-      isEnabled: true,
-      entriesProvider: { contextEntries(card) },
-      previewCard: card,
-      previewSurface: .shelf
-    ))
   }
 
   private func contextEntries(_ card: MediaCard) -> [MediaCardContextEntry] {
@@ -315,11 +289,15 @@ struct BookmarkFoldersView: View {
   }
 }
 
-private extension View {
-  /// A List row that is a block of the page: no insets, separator or row background.
-  func plainListRow() -> some View {
-    listRowInsets(EdgeInsets())
-      .listRowSeparator(.hidden)
-      .listRowBackground(Color.clear)
+/// A table cell's press: the system fill behind the whole row while it is held, and the
+/// pointer's highlight on iPad.
+private struct PlaceRowButtonStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .foregroundStyle(Color.Piratic.text)
+      .background(configuration.isPressed ? AnyShapeStyle(.fill) : AnyShapeStyle(.clear))
+#if os(iOS)
+      .hoverEffect(.highlight)
+#endif
   }
 }
