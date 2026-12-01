@@ -173,7 +173,11 @@ private struct HorizontalPagingArrows: ViewModifier {
     // behaviour (it applies to `scrollTo` too) settles the rest to a card edge.
     let metrics = ShelfMetrics.posters(width: pageMargins?.contentWidth ?? geo.containerSize.width,
                                        typeSize: typeSize)
-    let margins = pageMargins.map { $0.leading + $0.trailing } ?? 2 * metrics.inset
+    // A rail with content margins already has them out of its container (Home on Mac:
+    // 1052 pt container in a 1352 pt window, 260 / 40 pt margins); one padded inside
+    // spans the page, margins included.
+    let hasMargins = geo.contentInsets.leading > 0 || geo.contentInsets.trailing > 0
+    let margins = hasMargins ? 0 : (pageMargins.map { $0.leading + $0.trailing } ?? 2 * metrics.inset)
     let page = max(1, geo.containerSize.width - margins + metrics.gutter)
     // `ScrollGeometry.contentOffset` counts from the content margins' outer edge (a
     // rail at rest on its first card reads -leading inset); `ScrollPosition.scrollTo(x:)`
@@ -203,10 +207,10 @@ private struct RailEdges: Equatable {
   }
 
   init(_ geo: ScrollGeometry) {
-    // A point of slack: a rail at rest on its first card sits at -inset ± rounding.
-    back = geo.contentOffset.x > -geo.contentInsets.leading + 1
-    forward = geo.contentOffset.x + geo.containerSize.width
-      < geo.contentSize.width + geo.contentInsets.trailing - 1
+    // The visible rect runs over the content margins too (the container does not), and
+    // the content ends where its trailing margin does. A point of slack for rounding.
+    back = geo.visibleRect.minX > -geo.contentInsets.leading + 1
+    forward = geo.visibleRect.maxX < geo.contentSize.width + geo.contentInsets.trailing - 1
   }
 }
 
