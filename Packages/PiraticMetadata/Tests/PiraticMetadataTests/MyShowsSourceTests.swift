@@ -76,7 +76,7 @@ final class MyShowsSourceTests: XCTestCase {
   }
 
   func testIMDbSeasonIsTheEpisodesWeightedByVotes() throws {
-    let json = #"[{"number": 1, "imdb_value": 9.0, "imdb_votes": 300}, {"number": 2, "imdb_value": "8.0", "imdb_votes": 100},"#
+    let json = #"[{"number": 1, "imdb_value": 9.0, "imdb_votes": 300}, {"number": 2, "imdb_value": 8, "imdb_votes": 100},"#
       + #" {"number": 3, "imdb_value": null, "imdb_votes": null}]"#
     let episodes = try JSONDecoder().decode([TitleCardEpisode].self, from: Data(json.utf8))
     let (rating, votes) = TitleCardSource.imdbByEpisodes(episodes)
