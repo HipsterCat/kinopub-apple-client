@@ -1820,10 +1820,12 @@ final class PhoneSection {
   /// The tab value, and the stack, of what the first tab shows.
   var tab: NavigationTabs { place?.tab ?? .home }
 
-  /// What the menu offers: every place but the ones the bar already has a tab for
-  /// (Watching is «Подписки»; Series once ticked into the bar in Settings).
+  /// What the menu offers: the catalogue's places (Library's are «Смотрю» and «Моё»),
+  /// but not one the bar already has a tab for (Series once put there in Settings). No
+  /// ticks: every one is a tap away here, and the tab bar keeps its own settings
+  /// (Sasha, 2026-12-01).
   static func offered(barTabs: Set<NavigationTabs>) -> [SidebarPlace] {
-    SidebarPlace.available.filter { $0 != .subscriptions && !barTabs.contains($0.tab) }
+    SidebarPlace.places(in: .browse).filter { !barTabs.contains($0.tab) }
   }
 }
 
@@ -1841,12 +1843,10 @@ private struct PhoneSectionSync: ViewModifier {
   let section: PhoneSection
   let barTabs: Set<NavigationTabs>
   @Environment(NavigationState.self) private var navigationState
-  @ObservedObject private var store = SectionVisibilityStore.shared
 
   func body(content: Content) -> some View {
     content
       .onAppear(perform: dropUnavailablePlace)
-      .onChange(of: store.phoneMenuPlaceVisibility) { dropUnavailablePlace() }
       .onChange(of: barTabs) { dropUnavailablePlace() }
       .onChange(of: section.place) { old, _ in
         if navigationState.selectedTab == (old?.tab ?? .home) {
@@ -1864,19 +1864,18 @@ private struct PhoneSectionSync: ViewModifier {
       }
   }
 
-  /// A section unticked in the menu, or put in the bar, is not the first tab's any more.
+  /// A section put in the bar, or no longer offered, is not the first tab's any more.
   private func dropUnavailablePlace() {
     guard let place = section.place else { return }
-    if !PhoneSection.offered(barTabs: barTabs).contains(place) || !store.isPhoneMenuPlaceVisible(place) {
+    if !PhoneSection.offered(barTabs: barTabs).contains(place) {
       section.place = nil
     }
   }
 }
 
 /// UHF's «Home ⌄»: the first tab's page named by a glass button at the leading end of
-/// the bar, in place of the title. Its menu switches the tab to another section and,
-/// under «Изменить», ticks which sections it lists — the menus' own picker and toggles,
-/// nothing drawn by hand. The glass is the toolbar's own (iOS 26).
+/// the bar, in place of the title. Its menu switches the tab to another section of the
+/// catalogue — the menu's own picker, nothing drawn by hand. The glass is the toolbar's own (iOS 26).
 struct PhoneSectionMenuChrome: ViewModifier {
   let section: PhoneSection?
 
@@ -1905,17 +1904,17 @@ private struct PhoneSectionMenuButton: View {
 
   var body: some View {
     let offered = PhoneSection.offered(barTabs: barTabs)
-    let listed = offered.filter { store.isPhoneMenuPlaceVisible($0) || $0 == section.place }
     Menu {
       Picker(selection: Binding(get: { section.place }, set: { section.place = $0 })) {
         Label("Home", systemImage: "house").tag(SidebarPlace?.none)
+        // kino.pub's sections, then its kinds (Anime, Cartoons, 4K…), as two groups.
         Section {
-          ForEach(listed.filter { $0.group == .browse }) { place in
+          ForEach(offered.filter { $0.shelf == nil }) { place in
             Label(place.title, systemImage: place.systemImage).tag(Optional(place))
           }
         }
         Section {
-          ForEach(listed.filter { $0.group == .library }) { place in
+          ForEach(offered.filter { $0.shelf != nil }) { place in
             Label(place.title, systemImage: place.systemImage).tag(Optional(place))
           }
         }
@@ -1923,21 +1922,6 @@ private struct PhoneSectionMenuButton: View {
         EmptyView()
       }
       .pickerStyle(.inline)
-
-      Section {
-        Menu {
-          ForEach(offered) { place in
-            Toggle(isOn: Binding(get: { store.isPhoneMenuPlaceVisible(place) },
-                                 set: { store.setPhoneMenuPlaceVisible($0, place) })) {
-              Label(place.title, systemImage: place.systemImage)
-            }
-            // Several ticks in a row: the menu stays open, as Mail's filter menu.
-            .menuActionDismissBehavior(.disabled)
-          }
-        } label: {
-          Label("Edit", systemImage: "checklist")
-        }
-      }
     } label: {
       HStack(spacing: 6) {
         Text(section.place?.title ?? "Home".localized)
