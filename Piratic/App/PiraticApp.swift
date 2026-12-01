@@ -415,33 +415,22 @@ private struct AboutCommands: Commands {
   }
 }
 
-/// The View menu's list-arrangement items, shaped the way Finder and Notes shape
-/// theirs: named submenus holding a checked list, not a stack of pickers spilled
-/// straight into View. Disabled — not hidden — when the front screen has no list to
-/// arrange, which is what tells a user the items exist at all.
+/// The View menu's list-arrangement items. Only Recently Watched has anything to
+/// arrange, so they appear there and nowhere else: on Home and other multi-section
+/// pages they did nothing, and Sasha wanted them gone rather than greyed (2026-12-02).
+/// "Combine Shows" is a plain check item; "Group By" is a submenu of date sections.
 private struct ListArrangementCommands: Commands {
   @AppStorage(HistoryGrouping.storageKey) private var grouping: String = HistoryGrouping.none.rawValue
   @AppStorage(HistorySectioning.storageKey) private var sectioning: String = HistorySectioning.day.rawValue
   @FocusedValue(\.showsListArrangement) private var showsArrangement: Bool?
 
-  private var isEnabled: Bool { showsArrangement == true }
-
   var body: some Commands {
-    // No Divider of our own: the system already closes the (empty) toolbar group with
-    // one, and ours doubled it. One "Group By" submenu, Notes-style: what to group by,
-    // then the date sections as a second titled section of the same submenu.
+    // No Divider of our own: the system already closes the (empty) toolbar group with one.
     CommandGroup(after: .toolbar) {
-      Menu("Group By") {
-        Picker("Group By", selection: $grouping) {
-          ForEach(HistoryGrouping.allCases) { option in
-            Text(LocalizedStringKey(option.titleKey)).tag(option.rawValue)
-          }
-        }
-        .pickerStyle(.inline)
-        .labelsHidden()
-
-        Section("Group By Date Section") {
-          Picker("Group By Date", selection: $sectioning) {
+      if showsArrangement == true {
+        Toggle("Combine Shows", isOn: HistoryGrouping.combinesShows($grouping))
+        Menu("Group By") {
+          Picker("Group By", selection: $sectioning) {
             ForEach(HistorySectioning.allCases) { option in
               Text(LocalizedStringKey(option.titleKey)).tag(option.rawValue)
             }
@@ -450,7 +439,6 @@ private struct ListArrangementCommands: Commands {
           .labelsHidden()
         }
       }
-      .disabled(!isEnabled)
     }
   }
 }

@@ -50,6 +50,14 @@ enum HistoryGrouping: String, CaseIterable, Identifiable {
     UserDefaults.standard.string(forKey: storageKey).flatMap(HistoryGrouping.init(rawValue:)) ?? .none
   }
 
+  /// The "Combine Shows" check item, over the stored raw value.
+  static func combinesShows(_ raw: Binding<String>) -> Binding<Bool> {
+    Binding(
+      get: { raw.wrappedValue == HistoryGrouping.byShow.rawValue },
+      set: { raw.wrappedValue = ($0 ? HistoryGrouping.byShow : .none).rawValue }
+    )
+  }
+
   var titleKey: String {
     switch self {
     case .none: return "History_Group_None"
@@ -285,15 +293,8 @@ struct HistoryView: View {
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
         Menu {
-          Menu {
-            Picker("Group By", selection: $groupingRaw) {
-              ForEach(HistoryGrouping.allCases) { option in
-                Text(LocalizedStringKey(option.titleKey)).tag(option.rawValue)
-              }
-            }
-          } label: {
-            Label("Group By", systemImage: "rectangle.stack")
-          }
+          Toggle("Combine Shows", systemImage: "rectangle.stack",
+                 isOn: HistoryGrouping.combinesShows($groupingRaw))
           Menu {
             Picker("Group By Date", selection: $sectioningRaw) {
               ForEach(HistorySectioning.allCases) { option in

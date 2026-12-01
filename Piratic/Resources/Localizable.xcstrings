@@ -1,6 +1,23 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Combine Shows" : {
+      "comment" : "History: one card per title instead of one per play (toggle)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Combine Shows"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Объединять сериалы"
+          }
+        }
+      }
+    },
     "Scores.viewsTooltip" : {
       "localizations" : {
         "en" : {
@@ -6409,23 +6426,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Группировать по дате"
-          }
-        }
-      }
-    },
-    "Group By Date Section" : {
-      "comment" : "Section header for date sections inside View → Group By (macOS)",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "By Date"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "По дате"
           }
         }
       }
