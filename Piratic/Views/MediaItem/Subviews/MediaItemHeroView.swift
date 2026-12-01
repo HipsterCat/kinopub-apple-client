@@ -2556,47 +2556,49 @@ struct MediaItemHeroView: View {
     let others = lineScores.keeping { $0 != .imdb && $0 != .kinopoisk }
     let firstItems = Self.ordered(first.detailLine().filter(\.hasKnownScore), by: order)
     let otherItems = Self.ordered(others.detailLine().filter(\.hasKnownScore), by: order)
-    let alignment: Alignment = centersColumn ? .center : .leading
-    return VStack(alignment: centersColumn ? .center : .leading, spacing: Self.contentSpacing / 2) {
-      HStack(spacing: Self.metaSpacing) {
-        ForEach(firstItems) { item in
-          MediaScoresView(first.keeping { $0 == item.source }, showsVotes: true, detailLine: true)
-        }
-        if heroViews > 0 {
-          HStack(spacing: Self.glyphSpacing) {
-            Image(systemName: Self.viewsSymbol)
-            Text(verbatim: formattedViewCount(heroViews))
-              .contentTransition(.numericText(value: Double(heroViews)))
-          }
-          .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
-          .accessibilityElement(children: .ignore)
-          .accessibilityLabel(Text("\(Text("MediaItem_Views")) \(heroViews.formatted())"))
-        }
+    return ScoresTwoLines(spacing: Self.metaSpacing, lineSpacing: Self.scoresLineSpacing,
+                          centers: centersColumn) {
+      // The line's height, kept while nothing has come (`ScoresTwoLines` reads it first).
+      Text(verbatim: " ")
+        .hidden()
+        .accessibilityHidden(true)
+      ForEach(firstItems) { item in
+        MediaScoresView(first.keeping { $0 == item.source }, showsVotes: true, detailLine: true)
+          .fixedSize()
       }
-      .fixedSize()
-      ZStack(alignment: alignment) {
-        // The line's height, kept while nothing has come.
-        Text(verbatim: " ")
-          .hidden()
-          .accessibilityHidden(true)
-        ViewThatFits(in: .horizontal) {
-          ForEach(Array((0...otherItems.count).reversed()), id: \.self) { shown in
-            HStack(spacing: Self.metaSpacing) {
-              ForEach(otherItems.prefix(shown)) { item in
-                MediaScoresView(others.keeping { $0 == item.source }, showsVotes: false, detailLine: true)
-              }
-            }
-            .fixedSize()
-          }
+      if heroViews > 0 {
+        HStack(spacing: Self.glyphSpacing) {
+          Image(systemName: Self.viewsSymbol)
+          Text(verbatim: formattedViewCount(heroViews))
+            .contentTransition(.numericText(value: Double(heroViews)))
         }
-        .heroTextCrossfade(value: otherItems.map(\.source), alignment: alignment)
+        .fixedSize()
+        .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("\(Text("MediaItem_Views")) \(heroViews.formatted())"))
       }
-      .frame(maxWidth: .infinity, alignment: alignment)
+      // The others after them on the first line while they fit, then on the second
+      // (Sasha, 2026-12-01); what fits on neither is left out.
+      ForEach(otherItems) { item in
+        MediaScoresView(others.keeping { $0 == item.source }, showsVotes: false, detailLine: true)
+          .fixedSize()
+          .transition(.opacity)
+      }
     }
+    // What fits on neither line is laid out past the edge; the clip hides it. Padded so
+    // a rolling digit is not cut.
+    .padding(.vertical, Self.scoresClipSlop)
+    .clipped()
+    .padding(.vertical, -Self.scoresClipSlop)
     .font(Self.secondaryFont)
     .foregroundStyle(heroMetaForeground)
     .heroTextArrival(value: lineScores)
   }
+
+  /// Between the two scores lines: more than the text's own leading — the marks are
+  /// taller than the words (Sasha, 2026-12-01).
+  static let scoresLineSpacing: CGFloat = 12
+  static let scoresClipSlop: CGFloat = 6
 
   /// `items` in the viewer's order when there is one, else as they come (by votes).
   private static func ordered(_ items: [MediaScoreItem], by order: [MediaScoreLogo.Source]?) -> [MediaScoreItem] {
@@ -3851,6 +3853,76 @@ private struct NewFolderAlert: ViewModifier {
         name = ""
       }
       Button("Cancel", role: .cancel) { name = "" }
+    }
+  }
+}
+
+/// The title hero's scores on two lines, the second kept from the first frame: the
+/// first subview gives a line's height, then the scores in order — each on the first
+/// line while it fits, then on the second; what fits on neither goes past the trailing
+/// edge, where the caller's clip hides it.
+private struct ScoresTwoLines: Layout {
+  var spacing: CGFloat
+  var lineSpacing: CGFloat
+  var centers = false
+
+  private struct Plan {
+    var lineHeight: CGFloat = 0
+    var lines: [[(index: Int, size: CGSize)]] = [[], []]
+    var hidden: [Int] = []
+  }
+
+  private func plan(_ subviews: Subviews, width: CGFloat) -> Plan {
+    var plan = Plan()
+    guard let strut = subviews.first else { return plan }
+    plan.lineHeight = strut.sizeThatFits(.unspecified).height
+    var line = 0
+    var x: CGFloat = 0
+    for index in subviews.indices.dropFirst() {
+      let size = subviews[index].sizeThatFits(.unspecified)
+      plan.lineHeight = max(plan.lineHeight, size.height)
+      while line < 2 {
+        let needed = (plan.lines[line].isEmpty ? 0 : spacing) + size.width
+        if x + needed <= width || plan.lines[line].isEmpty && line == 0 {
+          plan.lines[line].append((index, size))
+          x += needed
+          break
+        }
+        line += 1
+        x = 0
+      }
+      if line >= 2 { plan.hidden.append(index) }
+    }
+    return plan
+  }
+
+  private func lineWidth(_ line: [(index: Int, size: CGSize)]) -> CGFloat {
+    line.reduce(0) { $0 + $1.size.width } + spacing * CGFloat(max(line.count - 1, 0))
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let width = proposal.width ?? .infinity
+    let plan = plan(subviews, width: width)
+    let widest = plan.lines.map(lineWidth).max() ?? 0
+    return CGSize(width: proposal.width ?? widest, height: plan.lineHeight * 2 + lineSpacing)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let plan = plan(subviews, width: bounds.width)
+    if let strut = subviews.first {
+      strut.place(at: bounds.origin, proposal: .unspecified)
+    }
+    for (number, line) in plan.lines.enumerated() {
+      var x = bounds.minX + (centers ? (bounds.width - lineWidth(line)) / 2 : 0)
+      let midY = bounds.minY + plan.lineHeight / 2 + CGFloat(number) * (plan.lineHeight + lineSpacing)
+      for (index, size) in line {
+        subviews[index].place(at: CGPoint(x: x, y: midY), anchor: .leading, proposal: ProposedViewSize(size))
+        x += size.width + spacing
+      }
+    }
+    for index in plan.hidden {
+      subviews[index].place(at: CGPoint(x: bounds.maxX + 10_000, y: bounds.minY), anchor: .topLeading,
+                            proposal: .unspecified)
     }
   }
 }
