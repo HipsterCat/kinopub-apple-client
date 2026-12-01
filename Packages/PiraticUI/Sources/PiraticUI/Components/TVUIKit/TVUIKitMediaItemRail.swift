@@ -37,6 +37,7 @@ import TVUIKit
 import KinoPubBackend
 import PiraticLogging
 import PiraticMedia
+import PiraticMetadata
 
 // MARK: - Status
 
@@ -156,6 +157,12 @@ public struct TVUIKitMediaItem: Identifiable, Equatable {
   public let backdropImageURL: URL?
   /// Tried when `imageURL` 404s — usually kino.pub's episode thumbnail.
   public let fallbackImageURL: URL?
+  /// The picture the tile swaps to while focused — the offered episode's still over the
+  /// series cover, exactly what the Mac card shows under the pointer. Focus = hover
+  /// (Sasha, 2026-12-01). Nil: the tile keeps its artwork in focus.
+  public var focusImageURL: URL?
+  /// Tried when `focusImageURL` does not load — kino.pub's own frame.
+  public var focusFallbackImageURL: URL?
   /// Set, the item is a season's portrait card in front of its episodes instead of a
   /// still: a poster as tall as the stills, focusable for its menu and fold (`TVUIKitSeasonCardCell`).
   public let seasonCard: SeasonCard?
@@ -303,6 +310,22 @@ public extension TVUIKitMediaItem {
               focusGlyph: focusGlyph,
               backdropImageURL: card.backdropURL.flatMap(URL.init(string:)),
               fallbackImageURL: (card.fallbackLandscapeURL ?? directWide).flatMap(URL.init(string:)))
+  }
+
+  /// The same item with the card's hover picture as its focus picture
+  /// (`MediaCard.pointerArtwork`, the route the Mac card and the title page use). Only
+  /// stills (Continue Watching, History) have one.
+  func focusingStill(of card: MediaCard, images: TitleImageRoute,
+                     scale: CGFloat = 2) -> TVUIKitMediaItem {
+    guard card.usesStillChrome,
+          let still = card.pointerArtwork(images: images,
+                                          points: TVUIKitTileArtwork.wideSize.width,
+                                          scale: scale)
+    else { return self }
+    var item = self
+    item.focusImageURL = still.primary == imageURL ? nil : still.primary
+    item.focusFallbackImageURL = still.fallback == imageURL ? nil : still.fallback
+    return item
   }
 
   /// A fraction only means something pinned to one episode or one movie. A
@@ -1204,6 +1227,10 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   private var loadedURL: URL?
   private var loadedBundledName: String?
   private var imageTask: Task<Void, Never>?
+  /// The focus picture (`TVUIKitMediaItem.focusImageURL`), loaded on first focus.
+  private var focusArtwork: UIImage?
+  private var focusTask: Task<Void, Never>?
+  private var focusLoadedFor: URL?
   private let overlay = TVUIKitMediaItemOverlayView()
   /// DEBUG `-PIRATICFocusFirstPoster` sets this false on the CW landscape rail.
   private var cellAllowsFocus = true
@@ -1234,8 +1261,15 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
       && (item.bundledImageName == nil
           ? loadedURL == item.imageURL
           : loadedBundledName == item.bundledImageName)
+    if self.item?.focusImageURL != item.focusImageURL {
+      focusTask?.cancel()
+      focusTask = nil
+      focusArtwork = nil
+      focusLoadedFor = nil
+    }
     self.item = item
     accessibilityIdentifier = item.accessibilityID ?? "piratic.rail.item.\(item.id)"
+    if isFocused { loadFocusArtwork(for: item) }
     if !keepsArtwork {
       artwork = nil
       markImage = nil
@@ -1269,6 +1303,8 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
                                              background: state.isFocused ? focusBackgroundImage : nil,
                                              plate: item.tint,
                                              traits: traitCollection)
+    } else if state.isFocused, let focusArtwork {
+      config.image = focusArtwork
     } else {
       config.image = artwork ?? fallbackImage(for: item)
     }
@@ -1380,6 +1416,8 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
       coordinator.addCoordinatedAnimations(nil) { [weak self] in
         self?.resetStaleFocusAppearance()
       }
+    } else if let item {
+      loadFocusArtwork(for: item)
     }
     guard item?.isNowPlaying == true else { return }
     // The ring grows and shrinks with the still, in the same animation.
@@ -1475,6 +1513,41 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     }
   }
 
+  /// Focus = hover: the episode still the Mac card shows under the pointer. Loaded the
+  /// first time the tile is focused (a cache hit swaps in with the focus itself), then
+  /// crossfaded in if focus is still here when it lands.
+  private func loadFocusArtwork(for item: TVUIKitMediaItem) {
+    guard let primary = item.focusImageURL ?? item.focusFallbackImageURL,
+          focusLoadedFor != primary, focusTask == nil else { return }
+    let size = contentView.bounds.size.width > 1 ? contentView.bounds.size : TVUIKitTileArtwork.wideSize
+    let ladder = [item.focusImageURL, item.focusFallbackImageURL].compactMap { $0 }
+    if let hit = TVUIKitRemoteImage.cached(url: ladder[0], size: size, mode: .fill) {
+      focusArtwork = hit
+      focusLoadedFor = primary
+      setNeedsUpdateConfiguration()
+      return
+    }
+    focusTask = Task { [weak self] in
+      for url in ladder {
+        let image = await TVUIKitRemoteImage.load(url: url, size: size, mode: .fill)
+        guard let self, !Task.isCancelled, self.item?.id == item.id else { return }
+        if let image {
+          self.focusArtwork = image
+          self.focusLoadedFor = primary
+          self.focusTask = nil
+          guard self.isFocused else { return }
+          UIView.transition(with: self.contentView, duration: 0.3,
+                            options: [.transitionCrossDissolve, .allowUserInteraction]) {
+            self.updateConfiguration(using: self.configurationState)
+          }
+          return
+        }
+      }
+      self?.focusTask = nil
+      self?.focusLoadedFor = primary
+    }
+  }
+
   /// kino.pub's portrait sizes and the Kinopoisk one-sheets Russian covers swap in.
   private static func isVerticalCover(_ url: URL) -> Bool {
     let path = url.path
@@ -1504,6 +1577,10 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     super.prepareForReuse()
     imageTask?.cancel()
     imageTask = nil
+    focusTask?.cancel()
+    focusTask = nil
+    focusArtwork = nil
+    focusLoadedFor = nil
     item = nil
     artwork = nil
     markImage = nil

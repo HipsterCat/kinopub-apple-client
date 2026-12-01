@@ -2313,6 +2313,7 @@
 				"ASSETCATALOG_COMPILER_APPICON_NAME[sdk=appletvsimulator*]" = AppIcon;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
 				CODE_SIGN_ENTITLEMENTS = "Piratic/Resources/Piratic-Debug.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Piratic/Resources/Piratic-macOS-Debug.entitlements";
 				"CODE_SIGN_ENTITLEMENTS[sdk=appletvos*]" = "Piratic/Resources/Piratic-tvOS.entitlements";
 				"CODE_SIGN_ENTITLEMENTS[sdk=appletvsimulator*]" = "Piratic/Resources/Piratic-tvOS.entitlements";
 				CODE_SIGN_IDENTITY = "Apple Development";

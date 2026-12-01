@@ -563,8 +563,6 @@ struct MediaItemOverflowMenu: View {
 struct MediaItemHeroView: View {
 
   var mediaItem: MediaItem
-  /// The title as the page has it now, for what outlives the body that started it (`live`).
-  var currentItem: (() -> MediaItem)? = nil
   /// The page's focus target — the primary action claims it, so a page whose content
   /// lands late still opens at the top rather than wherever the focus engine drifted.
   @FocusState.Binding var focus: MediaItemFocusTarget?
@@ -710,24 +708,9 @@ struct MediaItemHeroView: View {
   /// and blink Play when `.task` corrects it.
   @State private var actionEntryClaimed = false
   /// The page is covered — the player, or another pushed page — so the next `onAppear`
-  /// is a return rather than the first appearance.
+  /// is a return rather than the first appearance. A return leaves focus to UIKit's own
+  /// restoration (the control or card that was focused when the page was covered).
   @State private var isCovered = false
-  /// The page went away while (or right after) a control that opens the player held
-  /// focus. On the way back focus goes to the entry control, whatever the row turned
-  /// into meanwhile — see `claimEntryAfterReturn`.
-  @State private var returnsFromPlayer = false
-  /// The hero control that opened the player — Trailer, a version's pill, Play — for
-  /// the return (`claimEntryAfterReturn`).
-  @State private var playerOpener: MediaItemFocusTarget?
-  @State private var lastPlayerControl: MediaItemFocusTarget?
-  /// This appearance is a return to the page (`onAppear` saw it covered); the `.task`
-  /// that follows leaves focus to `claimEntryAfterReturn`.
-  @State private var returningAppearance = false
-  /// When focus last left a control of the row, and whether that control opens the
-  /// player. Read within a fraction of a second, to tell "the row changed under the
-  /// focused control" and "the player took focus" from a move down the page.
-  @State private var focusLeftRowAt: Date?
-  @State private var focusLeftPlayerControlAt: Date?
   /// Focus is in the sections below, not in the hero: the app's backdrop puts the
   /// material over the picture (`pageBackdropDetails`).
   @State private var inDetails = false
@@ -800,7 +783,6 @@ struct MediaItemHeroView: View {
       // `focus` is non-nil exactly while a hero control holds focus. Read here rather
       // than on the page, so a focus move re-renders the hero and nothing else.
       .onChange(of: focus) { old, target in
-        noteFocusLeavingRow(from: old, to: target)
         if let target, let id = Self.actionID(forPlay: target), let version = choice(for: id) {
           lastFocusedVersionID = version.id
         }
@@ -832,9 +814,6 @@ struct MediaItemHeroView: View {
         }
         inDetails = false
         onFocusEntered?()
-        if target == actionEntryTarget {
-          returnsFromPlayer = false
-        }
         if target.isActionControl, !actionEntryClaimed {
           // Defer unlocking the synopsis until after Play has settled — swapping
           // the paragraph for a Button in the same turn can steal entry focus back.
@@ -843,55 +822,22 @@ struct MediaItemHeroView: View {
           }
         }
       }
-      // Claim Play (or Follow-primary) as early as the hero appears. The synopsis
-      // stays out of the chain until this lands (`allowsFocus`), so we do not
-      // briefly paint plot-focused and then jump — that was the entry blink.
+      // First appearance: Play (or Follow when it leads) in the same turn, with the
+      // synopsis out of the chain until it lands (`allowsFocus`).
+      // Focus on the page is the system's: `.defaultFocus` on the row seeds the first
+      // focus, UIKit restores it after the player or a pushed page, and nothing here
+      // writes it again a moment later. The timed re-claims that used to follow every
+      // appearance, row change and Follow promotion (0.08…0.9 s retry loops) moved focus
+      // the viewer could see land, and were removed (Sasha, 2026-12-01).
       .onAppear {
         if isCovered {
-          // Back from a page pushed over this one: focus goes back to where the viewer
-          // left it (the card that opened that page) — only the player's return and a
-          // return with nothing focused claim the entry control. Claiming Play here
-          // unconditionally took focus off the card (focus reads nil while a UIKit card
-          // holds it), so every Back landed on the hero (Sasha, 2026-11-17).
           isCovered = false
-          returningAppearance = true
-          claimEntryAfterReturn()
           return
         }
         claimActionEntryFocus()
       }
       .onDisappear {
         isCovered = true
-        if let current = focus, current.opensPlayer {
-          returnsFromPlayer = true
-          playerOpener = current
-        } else if let left = focusLeftPlayerControlAt, Date().timeIntervalSince(left) < 2 {
-          returnsFromPlayer = true
-          playerOpener = lastPlayerControl
-        }
-      }
-      .task {
-        // `.task` runs again on every appearance, after `onAppear`: on a return it took
-        // Play over the control `claimEntryAfterReturn` had just given focus back to —
-        // Trailer, after Menu from the trailer (Sasha, 2026-11-22).
-        if returningAppearance {
-          returningAppearance = false
-          return
-        }
-        claimActionEntryFocus()
-      }
-      // Follow became the main button (TMDB answered after the page opened, or the last
-      // episode was just watched) while focus still sat on the old one: move with it.
-      .onChange(of: actionEntryTarget) { old, new in
-        guard focus == old || focus == nil else { return }
-        moveEntryFocus(from: old, to: new)
-      }
-      // A row change can take the focused control with it: Play turning into Replay is
-      // a different button style, so SwiftUI builds a new control and the focused one
-      // is gone. tvOS then has nothing focused at all (Sasha, 2026-10-03, after
-      // watching the last episodes). Hand focus to the entry control instead.
-      .onChange(of: actionRowSignature) { _, _ in
-        actionRowChanged()
       }
       .pageBackdropDetails(inDetails, key: Route.backdropKey(itemID: mediaItem.id))
 #endif
@@ -902,21 +848,6 @@ struct MediaItemHeroView: View {
   /// (whatever it reads — Replay included).
   private var actionEntryTarget: MediaItemFocusTarget {
     .entry(promotesFollow: actionContext.promoteFollow)
-  }
-
-  /// This view with the title as it is now. A focus claim runs for a second or more in a
-  /// task that holds the view as it was when it started: back from the player that is the
-  /// title from before the page repainted, whose main button is still Play.
-  private var live: Self {
-    guard let currentItem else { return self }
-    var copy = self
-    copy.mediaItem = currentItem()
-    return copy
-  }
-
-  /// Ids and chrome, in order — what decides whether a control survives an update.
-  private var actionRowSignature: [String] {
-    actionAppearances.map { "\($0.id.rawValue):\($0.chrome)" }
   }
 
   private func claimActionEntryFocus() {
@@ -946,119 +877,6 @@ struct MediaItemHeroView: View {
     }
   }
 
-  private func noteFocusLeavingRow(from old: MediaItemFocusTarget?, to new: MediaItemFocusTarget?) {
-    guard new == nil, let old, old.isActionControl else { return }
-    focusLeftRowAt = Date()
-    if old.opensPlayer {
-      focusLeftPlayerControlAt = Date()
-      lastPlayerControl = old
-      // The page can be covered before focus lets go of the control.
-      if isCovered {
-        returnsFromPlayer = true
-        playerOpener = old
-      }
-    }
-  }
-
-  /// Back on the page. From the main player, focus goes to the entry control — Follow
-  /// when it leads, else Play / Replay — even where tvOS would restore the control that
-  /// opened the player, or nothing at all because that control was rebuilt. From the
-  /// trailer (or a version's pill, Shuffle) it goes back to that control, while it is
-  /// still in the row: Menu from the trailer landed on Play (Sasha, 2026-11-22). From anywhere else the system's restoration stands, unless it restored
-  /// nothing. Retried for a moment: the row repaints from the player's progress on the
-  /// same appearance, and a control mid-transition does not take focus.
-  private func claimEntryAfterReturn() {
-    guard returnsFromPlayer else {
-      // Back from another page: UIKit's own restore puts focus back on the card that
-      // opened it, after the pop's transition. Probed at once, mid-pop, nothing was
-      // focused yet, so the hero took Play over the card (round 6, 2026-11-17). Only a
-      // page that is still focus-less well after the pop gets the entry control.
-      Task { @MainActor in
-        try? await Task.sleep(for: .milliseconds(900))
-        guard !isCovered, focus == nil, TVFocusProbe.nothingFocused else { return }
-        claim(live.actionEntryTarget, reason: "back with nothing focused")
-      }
-      return
-    }
-    let opener = playerOpener
-    playerOpener = nil
-    Task { @MainActor in
-      for delay in [0, 150, 250, 400, 500] {
-        try? await Task.sleep(for: .milliseconds(delay))
-        guard !isCovered else { return }
-        let target = live.returnTarget(from: opener)
-        // Already there — but keep watching through the window: on tvOS 27.2 the
-        // entry control (Play) was re-asserted ~20 ms after UIKit had restored Trailer,
-        // and focus landing on Play cleared `returnsFromPlayer`, so this loop stopped
-        // claiming. The return is decided once, here, for the whole window.
-        if focus == target { continue }
-        if focus == nil || focus == .plot || focus?.isActionControl == true {
-          claim(target, reason: "back from the player")
-        }
-      }
-      returnsFromPlayer = false
-    }
-  }
-
-  /// Where focus goes back to from the player: the control that opened it when that was
-  /// not the main Play and it is still in the row, else the entry control.
-  private func returnTarget(from opener: MediaItemFocusTarget?) -> MediaItemFocusTarget {
-    let id: MediaActionID?
-    switch opener {
-    case .trailer: id = .trailer
-    case .playAlternate: id = .playAlternate
-    case .playThird: id = .playThird
-    case .shuffle: id = .shuffle
-    default: id = nil
-    }
-    guard let opener, let id, actionAppearances.contains(where: { $0.id == id }) else {
-      return actionEntryTarget
-    }
-    return opener
-  }
-
-  /// The main control changed — Follow promoted once TMDB dated the next episode, or
-  /// after the last episode was watched — while focus sat on the old one (or nowhere).
-  /// Retried until it lands: Follow arrives with an insertion transition, and a control
-  /// mid-transition does not take focus, so the first claim can come to nothing (on
-  /// opening, focus stayed on Replay beside a promoted Follow). Stops as soon as focus
-  /// is somewhere the viewer put it.
-  private func moveEntryFocus(from old: MediaItemFocusTarget, to new: MediaItemFocusTarget) {
-    Task { @MainActor in
-      for delay in [0, 80, 120, 150, 200, 250, 400] {
-        try? await Task.sleep(for: .milliseconds(delay))
-        guard !isCovered, live.actionEntryTarget == new, focus != new else { return }
-        // Before the entry control has ever had focus, the claim is still ours to make:
-        // the old control can be rebuilt by this very change (Replay leaves the white
-        // chrome as Follow takes the lead), and the engine then parks focus on a view
-        // `@FocusState` does not name, or on the synopsis — neither is "nothing", so the
-        // old test never claimed and the page opened off Follow (#138 CI).
-        let preClaim = !actionEntryClaimed && (focus == nil || focus == .plot)
-        if focus == old || preClaim || (focus == nil && TVFocusProbe.nothingFocused) {
-          claim(new, reason: "entry control changed \(old) → \(new)")
-        } else if focus != nil {
-          return
-        }
-      }
-    }
-  }
-
-  private func actionRowChanged() {
-    let heldFocus = focus?.isActionControl == true
-      || focusLeftRowAt.map { Date().timeIntervalSince($0) < 0.5 } == true
-    guard heldFocus, !isCovered else { return }
-    Task { @MainActor in
-      // Until focus lands: a control still running its insertion transition does not
-      // take it, so one claim can come to nothing.
-      for delay in [80, 120, 150, 200, 250, 400] {
-        try? await Task.sleep(for: .milliseconds(delay))
-        guard !isCovered, focus == nil else { return }
-        if TVFocusProbe.nothingFocused {
-          claim(live.actionEntryTarget, reason: "row changed under the focused control")
-        }
-      }
-    }
-  }
 #endif
 
   @ViewBuilder
@@ -1287,12 +1105,15 @@ struct MediaItemHeroView: View {
       // facts line grows up over the picture and never moves Play.
       VStack(spacing: Self.contentSpacing) {
         // Over the logo, never between it and the facts (Sasha, 2026-11-16).
-        if !FeatureFlags.heroStatusInFactsLine, let status = titleStatus {
-          TitleStatusBadge(status.text)
-            .font(heroMetadataFont)
-            // Half the gap to the logo it would have (Sasha, 2026-11-16).
-            .padding(.bottom, -Self.phoneBadgeGapCut)
+        Group {
+          if !FeatureFlags.heroStatusInFactsLine, let status = titleStatus {
+            TitleStatusBadge(status.text)
+              .font(heroMetadataFont)
+              // Half the gap to the logo it would have (Sasha, 2026-11-16).
+              .padding(.bottom, -Self.phoneBadgeGapCut)
+          }
         }
+        .heroTextCrossfade(value: titleStatus?.text)
         titleBlock
         factsLine
       }
@@ -1327,6 +1148,7 @@ struct MediaItemHeroView: View {
             )
           }
         }
+        .heroTextCrossfade(value: synopsisText, alignment: .top)
       phoneLineSlot(lines: 1, font: Self.phoneMetaFont)
         .frame(maxWidth: .infinity)
         .overlay { playbackLine }
@@ -1617,6 +1439,12 @@ struct MediaItemHeroView: View {
   private func detailChangeAnimation(_ animation: Animation) -> Animation? {
     phase.detailsSettled ? animation : nil
   }
+
+  /// How the hero's words change: a line that arrives with the details or the external
+  /// metadata, or changes on a settled page, crossfades in — never pops (Sasha,
+  /// 2026-12-01: «плавный переход оставь»). Words only: the button row keeps
+  /// `detailChangeAnimation`, so the card's row and the title's are not drawn together.
+  static let textArrival = Animation.smooth
 
   /// Portrait accent whenever the catalogue sent no `wide` still.
   private var showsCornerPoster: Bool {
@@ -1931,11 +1759,15 @@ struct MediaItemHeroView: View {
     VStack(alignment: columnAlignment, spacing: Self.contentSpacing) {
       // Above the facts, not in them, for now (Sasha, 2026-11-09); the Diagnostics
       // switch puts it back first in the line.
-      if !FeatureFlags.heroStatusInFactsLine, let status = heroStatus {
-        TitleStatusBadge(status.text)
-          .font(heroMetadataFont)
-          .padding(.bottom, Self.contentSpacing / 2)
+      Group {
+        if !FeatureFlags.heroStatusInFactsLine, let status = heroStatus {
+          TitleStatusBadge(status.text)
+            .font(heroMetadataFont)
+            .padding(.bottom, Self.contentSpacing / 2)
+        }
       }
+      .heroTextCrossfade(value: heroStatus?.text,
+                         alignment: centersColumn ? .center : .leading)
       factsLine
       scoresLine
       // No overview at all: no paragraph, so no lone «ЕЩЁ» capsule taking focus
@@ -1967,6 +1799,8 @@ struct MediaItemHeroView: View {
           onOpen: episodeInfoAction
         )
         .padding(.vertical, Self.contentSpacing / 2)
+        .heroTextCrossfade(value: synopsisText,
+                           alignment: centersColumn ? .top : .topLeading)
 #endif
       }
       playbackLine
@@ -2023,6 +1857,7 @@ struct MediaItemHeroView: View {
       }
       .id(localCacheEpoch)
       titleSupplementaryBlock
+        .heroTextArrival(value: [phoneCaption, supplementaryUnderTitle])
         .padding(.top, titleSupplementaryTopInset)
     }
     .id(mediaItem.id)
@@ -2104,7 +1939,6 @@ struct MediaItemHeroView: View {
         .lineLimit(tabletHeroLineLimit ?? 1)
         .truncationMode(.middle)
         .contentTransition(.interpolate)
-        .animation(detailChangeAnimation(.smooth), value: caption)
         .font(heroCaptionFont)
         .foregroundStyle(heroSecondaryForeground)
         .shadow(color: .black.opacity(titleShadowOpacity), radius: 8, x: 0, y: 2)
@@ -2181,13 +2015,15 @@ struct MediaItemHeroView: View {
 
   /// The status capsule, then the facts in blocks that wrap whole — never a genre list
   /// broken across two lines.
-  @ViewBuilder
   private var factsLine: some View {
-    if centersColumn {
-      phoneFactsLine
-    } else {
-      regularFactsLine
+    Group {
+      if centersColumn {
+        phoneFactsLine
+      } else {
+        regularFactsLine
+      }
     }
+    .heroTextArrival(value: FactsArrivalKey(blocks: factBlocks, status: titleStatus, ageRating: ageRating))
   }
 
   @ViewBuilder
@@ -2311,7 +2147,6 @@ struct MediaItemHeroView: View {
         .fixedSize()
       }
     }
-    .animation(detailChangeAnimation(.smooth), value: factBlocks(place: false))
     .font(heroCaptionFont)
     .foregroundStyle(heroMetaForeground)
     .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
@@ -2331,8 +2166,13 @@ struct MediaItemHeroView: View {
   ///
   /// Proposed width is the band between page margins so `ViewThatFits` sees the real
   /// column after a fold — not a stale full-window width under a vertical tab bar.
-  @ViewBuilder
   private var scoresLine: some View {
+    scoresLineBody
+      .heroTextCrossfade(value: lineScores, alignment: centersColumn ? .center : .leading)
+  }
+
+  @ViewBuilder
+  private var scoresLineBody: some View {
     let maxWidth = scoresLineMaxWidth
     // Views alone are no line of their own: they close the playback line (Sasha, 2026-11-16).
     if centersColumn, lineScores.hasDisplayableScore || mediaItem.views > 0 {
@@ -2434,6 +2274,12 @@ struct MediaItemHeroView: View {
   /// the episode Play opens, the way the Apple TV app does: «3 серия: Название.» in bold,
   /// then that episode's overview — the series' own plot when TMDB has none (Sasha,
   /// 2026-11-08).
+  /// The synopsis' words, as `heroTextArrival` compares them.
+  private var synopsisText: [String?] {
+    let synopsis = synopsis
+    return [synopsis.lead, synopsis.plot]
+  }
+
   private var synopsis: (lead: String?, plot: String) {
     guard isSeries, isSeriesUnderWay, let (_, episode) = mediaItem.primaryEpisode else {
       return (nil, mediaItem.plot)
@@ -2493,11 +2339,20 @@ struct MediaItemHeroView: View {
   /// runtime, then all but the first language. The age rating closes it on a phone
   /// only; elsewhere it is in the facts line. kino.pub's views close it where there is
   /// no score for them to follow (`scoresLine`) — on a phone they take the scores' slot.
-  @ViewBuilder
   private var playbackLine: some View {
-    let facts = TitlePlaybackFacts(
+    let facts = playbackFacts
+    return playbackLine(facts)
+      .heroTextArrival(value: facts)
+  }
+
+  private var playbackFacts: TitlePlaybackFacts {
+    TitlePlaybackFacts(
       mediaItem: mediaItem, metadata: externalMetadata, runtime: runtimeText,
       ratings: centersColumn ? MediaItemDisplayPreferences.ageRatingsForInfoStrip(ageRating) : [])
+  }
+
+  @ViewBuilder
+  private func playbackLine(_ facts: TitlePlaybackFacts) -> some View {
     let views = centersColumn || lineScores.hasDisplayableScore ? 0 : heroViews
     let pictograms = centersColumn ? advisoryPictograms : []
     if !facts.isEmpty || views > 0 {
@@ -3741,6 +3596,52 @@ private struct HeroBandLayout: Layout {
 /// step back from the synopsis, lightening what is behind them rather than covering it —
 /// vibrancy over the picture (Sasha, 2026-11-09). Over the plain page, and with Increase
 /// Contrast, the solid colour the line already has.
+/// What the facts line says, as `heroTextArrival` compares it.
+private struct FactsArrivalKey: Equatable {
+  var blocks: [String]
+  var status: TitleStatus?
+  var ageRating: String?
+}
+
+extension View {
+  /// The hero's words crossfade when `value` changes (`MediaItemHeroView.textArrival`) —
+  /// also in the update that brings the details, which the model applies with animations
+  /// disabled for everything else (the button row, the page below). The first frame
+  /// never animates. tvOS keeps its own timing.
+  @ViewBuilder
+  func heroTextArrival(value: some Equatable) -> some View {
+#if os(tvOS)
+    self
+#else
+    transaction(value: value) { transaction in
+      transaction.disablesAnimations = false
+      transaction.animation = MediaItemHeroView.textArrival
+    }
+#endif
+  }
+
+  /// The old words go out, then the new come in, whatever is drawn inside — for lines
+  /// whose own views snap a change (the synopsis' paragraph turns animation off; the
+  /// scores' marks and the status capsule popped under `heroTextArrival`, recorded on
+  /// iPhone 17, 2026-12-01). Out before in, as the Apple TV app's banner swaps its
+  /// words: overlapped, two scores rows of different widths ran their digits together.
+  @ViewBuilder
+  func heroTextCrossfade(value: some Hashable, alignment: Alignment = .center) -> some View {
+#if os(tvOS)
+    self
+#else
+    ZStack(alignment: alignment) {
+      id(value)
+        .transition(.asymmetric(
+          insertion: .opacity.animation(.smooth(duration: 0.3).delay(0.12)),
+          removal: .opacity.animation(.easeOut(duration: 0.12))
+        ))
+    }
+    .heroTextArrival(value: value)
+#endif
+  }
+}
+
 struct HeroVibrantLabel: ViewModifier {
   var isOverArt: Bool
   @Environment(\.colorSchemeContrast) private var contrast
