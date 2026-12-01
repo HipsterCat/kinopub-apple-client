@@ -1815,9 +1815,11 @@ struct MediaItemHeroView: View {
     .animation(.easeInOut(duration: 0.6), value: trailer.isReady)
   }
 
-  static let bottomShadeTop: CGFloat = 0.4
-  static let bottomShadeStill: Double = 0.25
-  static let bottomShadeTrailer: Double = 0.5
+  /// Dark enough that the white Play stands off any picture, as the Apple TV app's
+  /// does (Sasha, 2026-12-01: was 0.25 / 0.5 from 40%).
+  static let bottomShadeTop: CGFloat = 0.3
+  static let bottomShadeStill: Double = 0.7
+  static let bottomShadeTrailer: Double = 0.8
 #endif
 
   // MARK: - Foreground
@@ -1852,7 +1854,9 @@ struct MediaItemHeroView: View {
     .pageMarginPadding(fallback: Self.horizontalInset)
     .padding(.bottom, Self.bottomInset)
 #else
-    .padding(.bottom, Self.horizontalInset)
+    // As close under the buttons as at their sides (Sasha, 2026-12-01: the gap under
+    // Play was too tall).
+    .padding(.bottom, Self.bottomInset)
     .padding(.horizontal, Self.bottomInset)
 #endif
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: centersColumn ? .top : .topLeading)
@@ -1910,7 +1914,7 @@ struct MediaItemHeroView: View {
     VStack(alignment: columnAlignment, spacing: Self.contentSpacing) {
       // Above the facts, not in them, for now (Sasha, 2026-11-09); the Diagnostics
       // switch puts it back first in the line.
-      if !FeatureFlags.heroStatusInFactsLine, let status = titleStatus {
+      if !FeatureFlags.heroStatusInFactsLine, let status = heroStatus {
         TitleStatusBadge(status.text)
           .font(heroMetadataFont)
           .padding(.bottom, Self.contentSpacing / 2)
@@ -2023,9 +2027,15 @@ struct MediaItemHeroView: View {
   }
 
   /// The logo's box. Phone: the Home banner's phone budget, 70% × 26% of the width.
+  /// Mac and iPad: a share of the band, never more than the fixed box — in a narrow
+  /// window the logo stayed 440 pt wide and took the hero (Sasha, 2026-12-01; the Apple TV
+  /// app's shrinks with its window).
   private var logoMaxWidth: CGFloat {
 #if os(iOS)
     if centersColumn, heroBandSize.width > 0 { return (heroBandSize.width * CompactHeroLogo.widthShare).rounded() }
+#endif
+#if !os(tvOS)
+    if heroBandSize.width > 0 { return min(Self.logoMaxWidth, (heroBandSize.width * Self.logoWidthShare).rounded()) }
 #endif
     return Self.logoMaxWidth
   }
@@ -2034,8 +2044,17 @@ struct MediaItemHeroView: View {
 #if os(iOS)
     if centersColumn, heroBandSize.width > 0 { return (heroBandSize.width * CompactHeroLogo.heightShare).rounded() }
 #endif
+#if !os(tvOS)
+    if heroBandSize.width > 0 { return min(Self.logoMaxHeight, (heroBandSize.width * Self.logoHeightShare).rounded()) }
+#endif
     return Self.logoMaxHeight
   }
+
+#if !os(tvOS)
+  /// The wide hero's logo box as shares of the band's width.
+  static let logoWidthShare: CGFloat = 0.3
+  static let logoHeightShare: CGFloat = 0.09
+#endif
 
   private var titlePrimaryText: some View {
     Text(mediaItem.displayTitle)
@@ -2132,7 +2151,8 @@ struct MediaItemHeroView: View {
   /// chips. IMDb, Kinopoisk, TMDB — the ratings block's sources except kino.pub,
   /// whose thumbs are not a rating. Kinopoisk with voters and no number is "?".
   private var lineScores: MediaScores {
-    MediaScores(mediaItem)
+    if isEpisodeHero { return episodeScores }
+    return MediaScores(mediaItem)
       .preferringIMDb(externalMetadata.relayedIMDbRating, votes: externalMetadata.relayedIMDbVotes)
       .preferringKinopoisk(externalMetadata.relayedKinopoiskRating, votes: externalMetadata.relayedKinopoiskVotes)
       .adding(tmdb: externalMetadata.tmdbRating,
@@ -2155,8 +2175,10 @@ struct MediaItemHeroView: View {
 
   @ViewBuilder
   private var regularFactsLine: some View {
-    let status = FeatureFlags.heroStatusInFactsLine ? titleStatus : nil
-    let blocks = factBlocks
+    let status = FeatureFlags.heroStatusInFactsLine ? heroStatus : nil
+    // An episode's hero says nothing of the series — not its kind and years, its status,
+    // its genres or where it was made: only the age rating stays (Sasha, 2026-12-01).
+    let blocks = isEpisodeHero ? [] : factBlocks
     // On a phone the age rating closes the playback line instead (Sasha, 2026-11-16).
     // Elsewhere the upper strip is this facts line — honor Settings › Details › Age rating.
     // Convert + show-foreign can yield both «16+» and «R» (Sasha, 2026-11-25).
@@ -2188,7 +2210,7 @@ struct MediaItemHeroView: View {
     }
   }
 
-  /// Nordic-style content pictograms after the age badge (Diagnostics flag, on by default).
+  /// Nordic-style content pictograms after the age badge (Diagnostics flag, off by default: they live on the age card below — Sasha, 2026-12-01).
   private var advisoryPictograms: [AdvisoryPictogram] {
     FeatureFlags.advisoryPictograms ? AdvisoryPictogram.from(externalMetadata) : []
   }
@@ -2205,6 +2227,30 @@ struct MediaItemHeroView: View {
 
   private var titleStatus: TitleStatus? {
     TitleStatus.resolve(mediaItem, externalMetadata, awaitedEpisodeAirDate: awaitedEpisodeAirDate)
+  }
+
+  /// The status capsule over the facts — the series', so none over an episode's hero.
+  private var heroStatus: TitleStatus? {
+    isEpisodeHero ? nil : titleStatus
+  }
+
+  /// The hero speaks of one episode — the one Play opens — the way the Apple TV app's
+  /// does: its scores, not the series'; no series facts, status or views around it
+  /// (Sasha, 2026-12-01). The wide hero only: the phone's lines keep the series'.
+  private var isEpisodeHero: Bool {
+    !centersColumn && synopsis.lead != nil
+  }
+
+  /// That episode's own scores: TMDB's audience for it.
+  private var episodeScores: MediaScores {
+    guard let schedule = primaryEpisodeSchedule,
+          let score = schedule.voteAverage, score > 0, score <= 10 else { return .empty }
+    return MediaScores(tmdb: score, tmdbVotes: schedule.voteCount)
+  }
+
+  /// kino.pub's views count the series' plays: not beside an episode's scores.
+  private var heroViews: Int {
+    isEpisodeHero ? 0 : mediaItem.views
   }
 
   /// «Аниме-сериал 2025–26 окончен», «3 сезона», «Триллер, драма, спорт», «США», «18+».
@@ -2340,7 +2386,7 @@ struct MediaItemHeroView: View {
   }
 
   private func scoresRow(votes: Bool, views showsViews: Bool, compactLimit: Int? = nil) -> some View {
-    let views = mediaItem.views
+    let views = heroViews
     return HStack(spacing: Self.metaSpacing) {
       if lineScores.hasDisplayableScore {
         if FeatureFlags.combinedRatingEnabled, let rating = lineScores.aggregate {
@@ -2435,7 +2481,7 @@ struct MediaItemHeroView: View {
     let facts = TitlePlaybackFacts(
       mediaItem: mediaItem, metadata: externalMetadata, runtime: runtimeText,
       ratings: centersColumn ? MediaItemDisplayPreferences.ageRatingsForInfoStrip(ageRating) : [])
-    let views = centersColumn || lineScores.hasDisplayableScore ? 0 : mediaItem.views
+    let views = centersColumn || lineScores.hasDisplayableScore ? 0 : heroViews
     let pictograms = centersColumn ? advisoryPictograms : []
     if !facts.isEmpty || views > 0 {
       // What does not fit gives way: the voicing, then all but the first language,
