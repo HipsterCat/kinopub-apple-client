@@ -1000,6 +1000,7 @@ struct MediaItemView: View {
   private static let heroAnchor = "media-item-hero"
   private static let whereToWatchAnchor = "media-item-where-to-watch"
   private static let ratingsAnchor = "media-item-ratings"
+  private static let ratingsAnchorMargin: CGFloat = 96
 
   /// The «Оценки и рецензии» header's count, for the hero's badge after the scores.
   private var heroRatingsTotal: Int {
@@ -1290,6 +1291,16 @@ struct MediaItemView: View {
                                 onVote: { itemModel.askToConfirmVote(up: $0) },
                                 showsHeader: true)
 #if !os(tvOS)
+          // The hero's «323K» lands on this header — the scores', not the reviews' — with
+          // room above it, under the bar (Sasha, 2026-12-01).
+          .background(alignment: .top) {
+            Color.clear
+              .frame(height: Self.ratingsAnchorMargin)
+              .alignmentGuide(.top) { $0[.bottom] }
+              .id(Self.ratingsAnchor)
+          }
+#endif
+#if !os(tvOS)
         // Experiment: scores and opinions as one block section.
         MediaItemRatingsAndReviewsSection(mediaItem: itemModel.mediaItem,
                                           externalMetadata: itemModel.externalMetadata,
@@ -1298,7 +1309,6 @@ struct MediaItemView: View {
                                           dislikeCount: itemModel.dislikeCount,
                                           destination: ratingsAndReviewsDestination,
                                           tabDestination: { ratingsAndReviewsDestination(tab: $0) })
-          .id(Self.ratingsAnchor)
 #endif
       }
 #if !os(tvOS)
