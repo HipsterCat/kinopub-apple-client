@@ -107,6 +107,9 @@ struct IntegrationDetailView: View {
 
   @State private var isEnteringKey = false
   @State private var keyDraft = ""
+  /// OpenSubtitles' account, optional beside its key.
+  @State private var usernameDraft = ""
+  @State private var passwordDraft = ""
   /// Set when Verify failed: the alert comes back saying why.
   @State private var keyFailure: String?
   @State private var isShowingHelp = false
@@ -234,6 +237,18 @@ struct IntegrationDetailView: View {
 #if os(iOS)
         .textContentType(.password)
 #endif
+      if integration == .openSubtitles {
+        TextField("Integration_OpenSubtitles_Username", text: $usernameDraft)
+#if os(iOS)
+          .textContentType(.username)
+          .textInputAutocapitalization(.never)
+#endif
+          .autocorrectionDisabled()
+        SecureField("Integration_OpenSubtitles_Password", text: $passwordDraft)
+#if os(iOS)
+          .textContentType(.password)
+#endif
+      }
       Button("Cancel", role: .cancel) {
         keyFailure = nil
       }
@@ -422,6 +437,8 @@ struct IntegrationDetailView: View {
     case .kinopoisk: "Integration_Kinopoisk_KeyPrompt".localized
     case .tmdb: "Integration_TMDB_KeyPrompt".localized
     case .omdb: "Integration_OMDb_KeyPrompt".localized
+    case .openSubtitles: "Integration_OpenSubtitles_KeyPrompt".localized
+    case .subDL, .subSource: "Integration_SubtitleService_KeyPrompt".localized
     default: integration.connectHelp
     }
   }
@@ -429,12 +446,14 @@ struct IntegrationDetailView: View {
   private func beginKeyEntry() {
     keyFailure = nil
     keyDraft = ""
+    usernameDraft = integration == .openSubtitles ? keyModel.storedUsername : ""
+    passwordDraft = ""
     isEnteringKey = true
   }
 
   private func verify() async {
     guard integration.keyProvider != nil else { return }
-    await keyModel.check(key: keyDraft)
+    await keyModel.check(key: keyDraft, username: usernameDraft, password: passwordDraft)
     if let failure = keyModel.failureText {
       // Back to the alert, the key still in the field, with why it failed.
       keyFailure = failure
@@ -442,6 +461,7 @@ struct IntegrationDetailView: View {
     } else {
       keyFailure = nil
       keyDraft = ""
+      passwordDraft = ""
     }
   }
 }

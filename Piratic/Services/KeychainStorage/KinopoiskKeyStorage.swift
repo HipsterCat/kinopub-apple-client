@@ -10,6 +10,9 @@ import PiraticMetadata
 
 extension Key where Value == String {
   static var integrationAPIKey: Key<String> { .init(rawValue: "apiKey") }
+  /// OpenSubtitles' account, beside its key in the same Keychain service.
+  static var integrationUsername: Key<String> { .init(rawValue: "username") }
+  static var integrationPassword: Key<String> { .init(rawValue: "password") }
 }
 
 /// One source's key: the Keychain item, whether it passed a check, and whether the
@@ -55,6 +58,28 @@ final class IntegrationKeyProvider: Sendable {
     enabledDefaultsKey: "omdbAPIKeyEnabled"
   )
 
+  /// OpenSubtitles: the viewer's consumer key (opensubtitles.com/consumers), and their
+  /// account when given, for the daily download quota.
+  static let openSubtitles = IntegrationKeyProvider(
+    service: "com.soda.kinopub.opensubtitles",
+    validatedDefaultsKey: "openSubtitlesAPIKeyValidated",
+    enabledDefaultsKey: "openSubtitlesAPIKeyEnabled"
+  )
+
+  /// SubDL: the key from subdl.com/panel/api.
+  static let subDL = IntegrationKeyProvider(
+    service: "com.soda.kinopub.subdl",
+    validatedDefaultsKey: "subDLAPIKeyValidated",
+    enabledDefaultsKey: "subDLAPIKeyEnabled"
+  )
+
+  /// SubSource: the key from the account page on subsource.net.
+  static let subSource = IntegrationKeyProvider(
+    service: "com.soda.kinopub.subsource",
+    validatedDefaultsKey: "subSourceAPIKeyValidated",
+    enabledDefaultsKey: "subSourceAPIKeyEnabled"
+  )
+
   var isValidated: Bool {
     get { UserDefaults.standard.bool(forKey: validatedDefaultsKey) }
     set { UserDefaults.standard.set(newValue, forKey: validatedDefaultsKey) }
@@ -91,10 +116,28 @@ final class IntegrationKeyProvider: Sendable {
     isEnabled = true
   }
 
-  /// Settings' "Disconnect": the key leaves the Keychain.
+  /// Settings' "Disconnect": the key leaves the Keychain, and an account beside it.
   func removeKey() {
     storage.setObject(nil as String?, for: .integrationAPIKey)
+    saveLogin(username: nil, password: nil)
     isValidated = false
+  }
+
+  /// The account stored beside the key (OpenSubtitles), whether or not the key is checked.
+  func storedLogin() -> (username: String, password: String)? {
+    let username: String? = storage.object(for: .integrationUsername)
+    let password: String? = storage.object(for: .integrationPassword)
+    guard let username, !username.isEmpty, let password, !password.isEmpty else { return nil }
+    return (username, password)
+  }
+
+  /// Empty or nil fields remove the account: the key then works on its own.
+  func saveLogin(username: String?, password: String?) {
+    let name = username?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let secret = password ?? ""
+    let keep = !name.isEmpty && !secret.isEmpty
+    storage.setObject(keep ? name : nil, for: .integrationUsername)
+    storage.setObject(keep ? secret : nil, for: .integrationPassword)
   }
 }
 

@@ -524,7 +524,10 @@ class PlayerManager: ObservableObject {
     if let video = playItem as? ExternalVideo {
       return externalVideoAsset(video, source: source)
     }
-    guard FeatureFlags.rewritesStreamTrackMenus,
+    // External subtitles ride on the same loader: a connected service routes the master
+    // through it even with the relabel off.
+    let wantsSubtitles = !bypassesMasterRewrite && ExternalSubtitlesAccess.isConfigured
+    guard FeatureFlags.rewritesStreamTrackMenus || wantsSubtitles,
           !bypassesMasterRewrite,
           watchMode == .media,
           let scheme = source.scheme?.lowercased(),
@@ -534,7 +537,13 @@ class PlayerManager: ObservableObject {
           let masked = HLSMasterResourceLoader.maskedURL(for: source) else {
       return AVURLAsset(url: source)
     }
-    let loader = HLSMasterResourceLoader(remote: source, tracks: playItem.audioTracks)
+    let subtitles = wantsSubtitles ? makeExternalSubtitleInjection() : nil
+    guard FeatureFlags.rewritesStreamTrackMenus || subtitles != nil else {
+      return AVURLAsset(url: source)
+    }
+    let loader = HLSMasterResourceLoader(remote: source, tracks: playItem.audioTracks,
+                                         relabels: FeatureFlags.rewritesStreamTrackMenus,
+                                         subtitles: subtitles)
     masterLoader = loader
     let asset = AVURLAsset(url: masked)
     asset.resourceLoader.setDelegate(loader, queue: Self.loaderQueue)
