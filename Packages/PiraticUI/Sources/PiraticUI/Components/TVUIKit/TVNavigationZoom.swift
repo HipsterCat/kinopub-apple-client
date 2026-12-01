@@ -116,7 +116,7 @@ private final class ZoomingNavigationDelegate: NSObject, UINavigationControllerD
     // An animated move (SwiftUI animates its pops) swaps the pages at once and is then
     // drawn exactly as a push is, from a snapshot of the page left — one path both ways.
     if operation == .push || operation == .pop, TVNavigationZoom.isAvailable {
-      return SwapAnimator { [weak self] snapshot in self?.pendingSnapshot = snapshot }
+      return SwapAnimator(growing: operation == .push)
     }
     return (wrapped as? UINavigationControllerDelegate)?
       .navigationController?(navigationController, animationControllerFor: operation, from: fromVC, to: toVC)
@@ -198,21 +198,30 @@ private final class ZoomingNavigationDelegate: NSObject, UINavigationControllerD
 /// Swaps the pages without animating and hands back a snapshot of the screen as it was,
 /// which `didShow` then zooms away over the page shown.
 private final class SwapAnimator: NSObject, UIViewControllerAnimatedTransitioning {
-  private let snapshotTaken: (UIView) -> Void
-  init(snapshotTaken: @escaping (UIView) -> Void) { self.snapshotTaken = snapshotTaken }
+  private let growing: Bool
+  init(growing: Bool) { self.growing = growing }
 
-  func transitionDuration(using context: UIViewControllerContextTransitioning?) -> TimeInterval { 0 }
+  /// The zoom's own length. The transition is not over until the zoom is: a 0 s swap
+  /// made UIKit run the navigation controller's after-transition focus update ~0.27 s
+  /// after Menu, while Home was still settling under the snapshot, and it resolved to
+  /// the card one rail up; `returnsToReturnedCard` then pulled focus back — the jump
+  /// Sasha saw on every Back (FocusLog + swizzled `setNeedsFocusUpdate`, tvOS 26.5,
+  /// 2026-12-01). With the system crossfade the same update ran at ~0.75 s and landed on
+  /// the card.
+  func transitionDuration(using context: UIViewControllerContextTransitioning?) -> TimeInterval {
+    UIAccessibility.isReduceMotionEnabled ? 0 : Zoom.duration
+  }
 
   func animateTransition(using context: UIViewControllerContextTransitioning) {
-    if let snapshot = Snapshot.screen(of: context.containerView) {
-      snapshotTaken(snapshot)
-    }
+    let snapshot = Snapshot.screen(of: context.containerView)
     if let to = context.view(forKey: .to), let toVC = context.viewController(forKey: .to) {
       to.frame = context.finalFrame(for: toVC)
       context.containerView.addSubview(to)
     }
     context.view(forKey: .from)?.removeFromSuperview()
-    context.completeTransition(!context.transitionWasCancelled)
+    Zoom.play(snapshot: snapshot, over: context.containerView.window, growing: growing) {
+      context.completeTransition(!context.transitionWasCancelled)
+    }
   }
 }
 
@@ -224,13 +233,11 @@ private enum Zoom {
 
   /// `growing` is a push (old page scales up and out); a pop scales down into place.
   /// `container` is the window: the snapshot is the whole screen and covers it all.
-  static func play(snapshot: UIView, over container: UIView?, growing: Bool) {
-    guard let container else {
-      snapshot.removeFromSuperview()
-      return
-    }
-    if UIAccessibility.isReduceMotionEnabled {
-      snapshot.removeFromSuperview()
+  static func play(snapshot: UIView?, over container: UIView?, growing: Bool,
+                   completion: @escaping () -> Void = {}) {
+    guard let snapshot, let container, !UIAccessibility.isReduceMotionEnabled else {
+      snapshot?.removeFromSuperview()
+      completion()
       return
     }
     snapshot.isUserInteractionEnabled = false
@@ -245,6 +252,7 @@ private enum Zoom {
       snapshot.alpha = 0
     } completion: { _ in
       snapshot.removeFromSuperview()
+      completion()
     }
   }
 }
