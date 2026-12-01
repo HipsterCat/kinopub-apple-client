@@ -3967,6 +3967,8 @@ struct TrailersRailView: View {
   var stillURLs: [URL] = []
   /// False while the hero owns the page, as for the versions.
   var showsChrome: Bool = true
+  /// The videos page (`MediaItemVideosPage`): every card in a grid instead of the rail.
+  var isGrid: Bool = false
 
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.openURL) private var openURL
@@ -4028,10 +4030,14 @@ struct TrailersRailView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
       if showsChrome {
-        SectionHeader(title: "MediaItem_TrailersAndVideos".localized, leadingInset: pageInset)
+        header
           .transition(.opacity)
       }
+#if os(tvOS)
       rail
+#else
+      if isGrid { grid } else { rail }
+#endif
     }
     .animation(.easeOut(duration: 0.25), value: showsChrome)
     .onGeometryChange(for: CGFloat.self) { proxy in
@@ -4045,6 +4051,20 @@ struct TrailersRailView: View {
     } message: {
       Text("MediaItem_YouTubeUnavailable")
     }
+  }
+
+  /// The page's standard header: the count, and on iOS and macOS the chevron to every
+  /// video in a grid, as the cast and the reviews have it (Sasha, 2026-12-01).
+  @ViewBuilder
+  private var header: some View {
+#if os(tvOS)
+    SectionHeader(title: "MediaItem_TrailersAndVideos".localized, leadingInset: pageInset)
+#else
+    MediaItemSectionHeader("MediaItem_TrailersAndVideos",
+                           count: entries.count.formatted(.number.grouping(.automatic)),
+                           destination: linkProvider.videos(TitleVideos(item: item, videos: videos,
+                                                                        stillURLs: stillURLs)))
+#endif
   }
 
   private func caption(for entry: Entry) -> String {
@@ -4187,33 +4207,54 @@ struct TrailersRailView: View {
     .focusSection()
   }
 #else
+  /// Snaps card to card, as the episodes rail above it (`SeasonsRailView`).
   private var rail: some View {
     ScrollView(.horizontal, showsIndicators: false) {
       LazyHStack(alignment: .top, spacing: metrics.gutter) {
         ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-          let card = card(for: entry, index: index)
-          Group {
-            switch entry {
-            case .kinopub:
-              PlayerLink(route: linkProvider.trailerPlayer(for: item), item: item, mode: .trailer) {
-                MediaCardView(card: card, caption: .always)
-              }
-            case .external(let video):
-              // No `.help` with the link: a URL tooltip over the still read as debris.
-              Button { press(video) } label: {
-                MediaCardView(card: card, caption: .always, playGlyph: glyph(for: video))
-              }
-            }
-          }
-          .frame(width: cardWidth)
-          .buttonStyle(MediaCardButtonStyle())
-          .modifier(MediaCardContextMenuModifier(isEnabled: true,
-                                                 entriesProvider: { menuEntries(for: entry, card: card) }))
+          cardView(for: entry, index: index)
+            .frame(width: cardWidth)
         }
       }
+      .scrollTargetLayout()
       .padding(.vertical, Metrics.landscapeFocusPadding)
     }
+    // Content margins, not padding, so a snapped card lands on the page margin.
     .pageContentMargins(fallback: pageInset)
+    .scrollTargetBehavior(.viewAligned(limitBehavior: .never))
+  }
+
+  /// Every video, the rail's columns wrapped into rows.
+  private var grid: some View {
+    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: metrics.gutter, alignment: .top),
+                             count: metrics.columns),
+              alignment: .leading,
+              spacing: metrics.gutter) {
+      ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+        cardView(for: entry, index: index)
+      }
+    }
+    .padding(.horizontal, pageInset)
+  }
+
+  private func cardView(for entry: Entry, index: Int) -> some View {
+    let card = card(for: entry, index: index)
+    return Group {
+      switch entry {
+      case .kinopub:
+        PlayerLink(route: linkProvider.trailerPlayer(for: item), item: item, mode: .trailer) {
+          MediaCardView(card: card, caption: .always)
+        }
+      case .external(let video):
+        // No `.help` with the link: a URL tooltip over the still read as debris.
+        Button { press(video) } label: {
+          MediaCardView(card: card, caption: .always, playGlyph: glyph(for: video))
+        }
+      }
+    }
+    .buttonStyle(MediaCardButtonStyle())
+    .modifier(MediaCardContextMenuModifier(isEnabled: true,
+                                           entriesProvider: { menuEntries(for: entry, card: card) }))
   }
 
   private func card(for entry: Entry, index: Int) -> MediaCard {
@@ -4274,6 +4315,30 @@ struct TrailersRailView: View {
   }
 #endif
 }
+
+#if !os(tvOS)
+/// «Трейлеры и видео» opened from its header: the title page's videos, every one, in a grid.
+struct MediaItemVideosPage: View {
+  let payload: TitleVideos
+  let linkProvider: NavigationLinkProvider
+
+  var body: some View {
+    ScrollView {
+      TrailersRailView(item: payload.item,
+                       videos: payload.videos,
+                       linkProvider: linkProvider,
+                       stillURLs: payload.stillURLs,
+                       showsChrome: false,
+                       isGrid: true)
+        .padding(.vertical, MediaItemLayout.pageSpacing)
+    }
+    .navigationTitle(Text("MediaItem_TrailersAndVideos"))
+#if os(iOS)
+    .navigationBarTitleDisplayMode(.inline)
+#endif
+  }
+}
+#endif
 
 // MARK: - Previews
 
