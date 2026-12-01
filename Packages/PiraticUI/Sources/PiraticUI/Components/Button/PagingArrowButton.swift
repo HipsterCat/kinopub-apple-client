@@ -46,8 +46,8 @@ public struct PagingArrowButton: View {
     .allowsHitTesting(visible)
     .accessibilityHidden(!visible)
     .animation(.easeInOut(duration: 0.2), value: visible)
+    // No tooltip: the arrow says what it does, and screen readers get the label.
     .accessibilityLabel(Text(label))
-    .help(label)
     // A dark plate over pictures in either appearance, as the Apple TV app has it.
     .environment(\.colorScheme, .dark)
   }
@@ -156,10 +156,10 @@ private struct HorizontalPagingArrows: ViewModifier {
 
   private var arrows: some View {
     HStack(spacing: 0) {
-      PagingArrowButton(.backward, label: MediaActionCopy.localized("Hero.Previous"),
+      PagingArrowButton(.backward, label: MediaActionCopy.localized("Rail.PreviousPage"),
                         isShown: isHovered && edges.back) { turn(-1) }
       Spacer(minLength: 0)
-      PagingArrowButton(.forward, label: MediaActionCopy.localized("Hero.Next"),
+      PagingArrowButton(.forward, label: MediaActionCopy.localized("Rail.NextPage"),
                         isShown: isHovered && edges.forward) { turn(1) }
     }
     .padding(.leading, PagingArrowMetrics.edgeInset + (pageMargins?.coveredLeading ?? 0))
@@ -168,22 +168,20 @@ private struct HorizontalPagingArrows: ViewModifier {
 
   private func turn(_ direction: CGFloat) {
     guard let geo = geometry.value else { return }
-    // What hides the rail's sides: its content margins where it has them (the Home
-    // rails carry the Mac sidebar there, 260 pt measured), else the page margins its
-    // content is padded by.
-    let leading = geo.contentInsets.leading > 0 ? geo.contentInsets.leading : (pageMargins?.leading ?? 0)
-    let trailing = geo.contentInsets.trailing > 0 ? geo.contentInsets.trailing : (pageMargins?.trailing ?? 0)
-    let visible = max(1, geo.containerSize.width - leading - trailing)
-    // The cards between the margins make one page; one gutter more lands the next card
-    // where the first one was. The rail's own `.viewAligned` behaviour settles the rest.
-    let gutter = ShelfMetrics.posters(width: visible, typeSize: typeSize).gutter
-    let page = visible + gutter
-    let minX = -geo.contentInsets.leading
-    let maxX = max(minX, geo.contentSize.width + geo.contentInsets.trailing - geo.containerSize.width)
-    let target = min(max(geo.contentOffset.x + direction * page, minX), maxX)
-#if DEBUG
-    print("[PagingArrows] offset \(geo.contentOffset.x) container \(geo.containerSize.width) content \(geo.contentSize.width) insets \(geo.contentInsets.leading)/\(geo.contentInsets.trailing) margins \(String(describing: pageMargins)) page \(page) target \(target)")
-#endif
+    // One page: the cards between the page margins, plus one gutter so the first card
+    // not yet whole lands where the first one was. The rail's own `.viewAligned`
+    // behaviour (it applies to `scrollTo` too) settles the rest to a card edge.
+    let metrics = ShelfMetrics.posters(width: pageMargins?.contentWidth ?? geo.containerSize.width,
+                                       typeSize: typeSize)
+    let margins = pageMargins.map { $0.leading + $0.trailing } ?? 2 * metrics.inset
+    let page = max(1, geo.containerSize.width - margins + metrics.gutter)
+    // `ScrollGeometry.contentOffset` counts from the content margins' outer edge (a
+    // rail at rest on its first card reads -leading inset); `ScrollPosition.scrollTo(x:)`
+    // counts from the content's own origin. Measured on Home, Mac, 2026-12-01.
+    let inset = geo.contentInsets.leading
+    let maxOffset = max(-inset, geo.contentSize.width + geo.contentInsets.trailing - geo.containerSize.width)
+    let offset = min(max(geo.contentOffset.x + direction * page, -inset), maxOffset)
+    let target = offset + inset
     withAnimation(.smooth(duration: 0.45)) {
       position.wrappedValue.scrollTo(x: target)
     }
