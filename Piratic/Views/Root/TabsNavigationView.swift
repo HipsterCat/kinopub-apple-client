@@ -107,7 +107,7 @@ struct TabsNavigationView: View {
   /// The section the iPhone's first tab shows, picked in its glass «Главная ⌄» menu.
   @State private var phoneSection = PhoneSection()
   /// The iPad sidebar's own Edit: which places are ticked and in what order, kept by the
-  /// system's type. Written only while the viewer edits.
+  /// system's type. Place ticks mirror Settings › Боковое меню (`padTickedPlaces`).
   // «.v2»: the bar changed to Home / Watching / Library / Search (2026-11-30); a layout
   // saved for the old Series / Movies / All Titles bar would keep that bar.
   @AppStorage("padSidebarCustomization.v2") private var padCustomization: TabViewCustomization
@@ -1026,6 +1026,7 @@ struct TabsNavigationView: View {
             padPlaceContent(place)
           }
           .customizationID("place.\(place.rawValue)")
+          .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
         }
       }
       .customizationID("section.library")
@@ -1057,10 +1058,56 @@ struct TabsNavigationView: View {
     }
     .tabViewStyle(.sidebarAdaptable)
     .tabViewCustomization($padCustomization)
+    // One tick per place: Settings › Боковое меню and the sidebar's own Edit write the
+    // same `SectionVisibilityStore` value. Settings leads when the shell appears; after
+    // that whichever side changed is copied to the other (equal values write nothing).
+    // Both stay on this device: neither key is in `SyncedSettings` (Mac and iPad menus differ).
+    .onAppear { copySidebarSettingsToPadEdit() }
+    .onChange(of: padSettingsVisibility) { copySidebarSettingsToPadEdit() }
+    .onChange(of: padEditVisibility) { _, edit in copyPadEditToSidebarSettings(edit) }
     .newBookmarkFolderPrompt(isPresented: $newFolderPrompt, name: $newFolderName, create: createFolder)
     // Always visible for now (2026-08-09) — the system's scroll-driven minimize was
     // reading as random fade in/out. Revisit once detail-page choreography settles.
     .tabBarMinimizeBehavior(.never)
+  }
+
+  /// The places both the iPad sidebar's Edit and Settings tick. Watching is the bar's own
+  /// tab (`tab.watching`), not a place row.
+  private static var padTickedPlaces: [SidebarPlace] {
+    SidebarPlace.places(in: .browse) + SidebarPlace.places(in: .library).filter { $0 != .subscriptions }
+  }
+
+  private static func padCustomizationID(_ place: SidebarPlace) -> String { "place.\(place.rawValue)" }
+
+  private var padSettingsVisibility: [Bool] {
+    Self.padTickedPlaces.map { sectionStore.isSidebarPlaceVisible($0) }
+  }
+
+  /// What the Edit shows now; `.automatic` is the place's `defaultVisibility`.
+  private var padEditVisibility: [Bool] {
+    Self.padTickedPlaces.map { place in
+      switch padCustomization[sidebarVisibility: Self.padCustomizationID(place)] {
+      case .visible: true
+      case .hidden: false
+      default: place.defaultVisible
+      }
+    }
+  }
+
+  private func copySidebarSettingsToPadEdit() {
+    let wanted = padSettingsVisibility
+    let shown = padEditVisibility
+    for (index, place) in Self.padTickedPlaces.enumerated() where wanted[index] != shown[index] {
+      padCustomization[sidebarVisibility: Self.padCustomizationID(place)] = wanted[index] ? .visible : .hidden
+    }
+  }
+
+  /// A place the store refuses to hide (the last browse tab) comes back in the Edit
+  /// through `copySidebarSettingsToPadEdit`.
+  private func copyPadEditToSidebarSettings(_ edit: [Bool]) {
+    for (place, shown) in zip(Self.padTickedPlaces, edit) where sectionStore.isSidebarPlaceVisible(place) != shown {
+      sectionStore.setSidebarPlaceVisible(shown, place)
+    }
   }
 
   /// The iPad's sidebar shell, only on an iPad at regular width. A Pro Max / Air turned to
