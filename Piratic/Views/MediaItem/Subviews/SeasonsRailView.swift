@@ -1169,6 +1169,7 @@ struct SeasonsRailView: View {
       subtitleNames: [],
       qualityLines: []
     )
+    episodeInfoContent?.applyStoredScores(schedule)
     infoSeason = infoSeason(for: season, number: seasonNumber)
     infoTab = .episode
     showsEpisodeInfo = true
@@ -1233,6 +1234,7 @@ struct SeasonsRailView: View {
       subtitleNames: Self.subtitleNames(for: episode),
       qualityLines: Self.qualityLines(for: episode)
     )
+    episodeInfoContent?.applyStoredScores(schedule)
     infoSeason = infoSeason(for: season, number: seasonNumber)
     infoTab = .episode
     showsEpisodeInfo = true
@@ -1321,6 +1323,15 @@ struct SeasonsRailView: View {
     }
     if merged.voteAverage == nil { merged.voteAverage = full.voteAverage }
     if merged.voteCount == nil { merged.voteCount = full.voteCount }
+    if merged.imdbRating == nil {
+      merged.imdbRating = full.imdbRating
+      merged.imdbVotes = full.imdbVotes
+    }
+    if merged.soapRating == nil {
+      merged.soapRating = full.soapRating
+      merged.soapVotes = full.soapVotes
+    }
+    if merged.soapComments == nil { merged.soapComments = full.soapComments }
     if merged.runtime == nil { merged.runtime = full.runtime }
     if full.isSeasonFinale { merged.isSeasonFinale = true }
     merged.name = EpisodeTitle.meaningful(schedule?.name)
@@ -2947,8 +2958,22 @@ struct EpisodeInfoContent: Equatable {
   var qualityLines: [String]
   /// MyShows' own score and comments for the episode, once they arrive.
   var myShows: MyShowsEpisodeInfo? = nil
-  /// soap4.me's score for the episode, once it arrives.
+  /// IMDb's score and voters (the worker's copy of IMDb's datasets, with the card).
+  var imdbScore: Double? = nil
+  var imdbVotes: Int? = nil
+  /// soap4.me's score as the worker stored it, there when the sheet opens.
+  var storedSoapScore: Double? = nil
+  var storedSoapVotes: Int? = nil
+  /// soap4.me's score and comments for the episode, once they arrive.
   var soap4me: Soap4meEpisodeInfo? = nil
+
+  /// IMDb's and soap4.me's numbers the title card carried for this episode.
+  mutating func applyStoredScores(_ schedule: EpisodeSchedule?) {
+    imdbScore = schedule?.imdbRating.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }
+    imdbVotes = imdbScore == nil ? nil : schedule?.imdbVotes
+    storedSoapScore = schedule?.soapRating.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }
+    storedSoapVotes = storedSoapScore == nil ? nil : schedule?.soapVotes
+  }
 
   mutating func addStills(_ frames: [URL]) {
     // The worker's still is TMDB's frame under the worker's URL (`/img/thumbnail/…`):
@@ -2967,8 +2992,11 @@ struct EpisodeInfoContent: Equatable {
     }
     if let rating = soap4me?.rating {
       extras.append(.init(source: .soap4me, score: rating, votes: soap4me?.votes))
+    } else if let rating = storedSoapScore {
+      extras.append(.init(source: .soap4me, score: rating, votes: storedSoapVotes))
     }
-    return MediaScores(tmdb: tmdbScore, tmdbVotes: tmdbVotes, extras: extras)
+    return MediaScores(imdb: imdbScore, imdbVotes: imdbVotes, tmdb: tmdbScore, tmdbVotes: tmdbVotes,
+                       extras: extras)
   }
 
   /// The runtime, before the badges, written out everywhere: «✓ 40 мин», «Ещё 12 мин»

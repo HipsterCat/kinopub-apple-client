@@ -566,6 +566,12 @@ final class TitleCardMappingTests: XCTestCase {
                    "https://kinopub-tmdb-proxy.example.workers.dev/t/p/original/season-1.jpg")
     let season = try XCTUnwrap(meta.schedule[1])
     XCTAssertEqual(season.map(\.name), ["Кровь", "Blood", "Дальше"])
+    // Stored IMDb and soap4.me numbers ride on every language row of the episode.
+    XCTAssertEqual(season[0].imdbRating, 8.9)
+    XCTAssertEqual(season[1].imdbVotes, 1200)
+    XCTAssertEqual(season[0].soapRating, 9.2)
+    XCTAssertEqual(season[0].soapComments, 5)
+    XCTAssertNil(season[2].imdbRating)
     XCTAssertEqual(meta.nextEpisode?.episodeNumber, 2)
     XCTAssertEqual(meta.nextEpisode?.name, "Дальше")
     XCTAssertEqual(meta.lastEpisode?.episodeNumber, 1)

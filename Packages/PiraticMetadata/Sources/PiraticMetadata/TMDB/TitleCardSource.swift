@@ -264,8 +264,10 @@ public final class TitleCardSource: MetadataSource, Sendable {
     let still = TMDBImageURL.proxied(episode.still, proxyBase: proxyBase)
     let votes = (episode.tmdbVotes ?? 0) > 0 ? episode.tmdbVotes : nil
     let rating = (episode.tmdbValue?.value ?? 0) > 0 ? episode.tmdbValue?.value : nil
+    func positive(_ value: Double?) -> Double? { value.flatMap { $0 > 0 ? $0 : nil } }
+    func positiveCount(_ value: Int?) -> Int? { value.flatMap { $0 > 0 ? $0 : nil } }
     func row(_ name: String?) -> EpisodeSchedule {
-      EpisodeSchedule(
+      var row = EpisodeSchedule(
         episodeNumber: number,
         seasonNumber: season,
         name: nonEmpty(name),
@@ -276,6 +278,12 @@ public final class TitleCardSource: MetadataSource, Sendable {
         voteCount: votes,
         isSeasonFinale: episode.seasonFinale == true
       )
+      row.imdbRating = positive(episode.imdbValue?.value)
+      row.imdbVotes = row.imdbRating == nil ? nil : positiveCount(episode.imdbVotes)
+      row.soapRating = positive(episode.soapValue?.value)
+      row.soapVotes = row.soapRating == nil ? nil : positiveCount(episode.soapVotes)
+      row.soapComments = positiveCount(episode.soapComments)
+      return row
     }
     var rows = [row(episode.nameRu)]
     if let en = nonEmpty(episode.nameEn), en != nonEmpty(episode.nameRu) {
@@ -515,6 +523,12 @@ struct TitleCardEpisode: Decodable, Sendable {
   var still: String?
   var tmdbValue: FlexibleDouble?
   var tmdbVotes: Int?
+  /// IMDb's datasets (worker `imdb_title`) and soap4.me's stored list (`soap4me_episode`).
+  var imdbValue: FlexibleDouble?
+  var imdbVotes: Int?
+  var soapValue: FlexibleDouble?
+  var soapVotes: Int?
+  var soapComments: Int?
   var seasonFinale: Bool?
 
   enum CodingKeys: String, CodingKey {
@@ -525,6 +539,11 @@ struct TitleCardEpisode: Decodable, Sendable {
     case airDate = "air_date"
     case tmdbValue = "tmdb_value"
     case tmdbVotes = "tmdb_votes"
+    case imdbValue = "imdb_value"
+    case imdbVotes = "imdb_votes"
+    case soapValue = "soap_value"
+    case soapVotes = "soap_votes"
+    case soapComments = "soap_comments"
     case seasonFinale = "season_finale"
   }
 }

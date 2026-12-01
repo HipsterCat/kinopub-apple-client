@@ -84,7 +84,12 @@
           "air_date": "2022-10-10",
           "still": "https://image.tmdb.org/t/p/original/e1.jpg",
           "tmdb_value": 8.3,
-          "tmdb_votes": 3
+          "tmdb_votes": 3,
+          "imdb_value": 8.9,
+          "imdb_votes": 1200,
+          "soap_value": 9.2,
+          "soap_votes": 40,
+          "soap_comments": 5
         },
         {
           "number": 2,
