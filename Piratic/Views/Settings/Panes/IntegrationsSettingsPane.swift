@@ -60,7 +60,7 @@ struct IntegrationsSettingsPane: View {
       Section {
         ForEach(Integration.available) { integration in
           NavigationLink(value: SettingsDetailRoute.integration(integration)) {
-            IntegrationRowLabel(integration: integration)
+            IntegrationRowLabel(integration: integration, status: integration.status)
           }
         }
       } header: {
@@ -71,7 +71,7 @@ struct IntegrationsSettingsPane: View {
         ForEach(Integration.additional) { integration in
           // A source that cannot be connected yet: the row is there, disabled.
           NavigationLink(value: SettingsDetailRoute.integration(integration)) {
-            IntegrationRowLabel(integration: integration)
+            IntegrationRowLabel(integration: integration, status: integration.status)
           }
           .disabled(!integration.isSupported)
         }
@@ -87,14 +87,17 @@ struct IntegrationsSettingsPane: View {
 /// Settings sidebar's size, as System Settings' own lists are (Sasha, 2026-11-09).
 private struct IntegrationRowLabel: View {
   let integration: Integration
+  /// Read by the list, which observes the stored flags: `Integration.status` reads storage
+  /// directly, so a row handed only the (unchanged) integration would keep its old status.
+  let status: Integration.Status
 
   var body: some View {
     HStack(spacing: 10) {
       IntegrationIconView(integration: integration)
       Text(verbatim: integration.name)
       Spacer(minLength: 8)
-      if integration.status.isShownInList {
-        Text(verbatim: integration.status.title)
+      if status.isShownInList {
+        Text(verbatim: status.title)
           .foregroundStyle(.secondary)
       }
     }
