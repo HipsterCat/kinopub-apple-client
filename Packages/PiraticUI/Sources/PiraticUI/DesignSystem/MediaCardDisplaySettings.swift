@@ -35,7 +35,9 @@ public final class MediaCardDisplaySettings {
     public var show3D: Bool
     public var showCC: Bool
     public var editorialPlacementRaw: String
+    public var showTitle: Bool
     public var showOriginalTitle: Bool
+    public var railStyleRaw: String
     public var showYear: Bool
     public var showDuration: Bool
     public var showGenre: Bool
@@ -88,7 +90,9 @@ public final class MediaCardDisplaySettings {
       show3D: d.bool(MediaCardDisplayPreferences.show3DKey, MediaCardDisplayPreferences.defaultShow3D),
       showCC: d.bool(MediaCardDisplayPreferences.showCCKey, MediaCardDisplayPreferences.defaultShowCC),
       editorialPlacementRaw: d.string(MediaCardDisplayPreferences.editorialPlacementKey, MediaCardDisplayPreferences.defaultEditorialPlacement.rawValue),
+      showTitle: d.bool(MediaCardDisplayPreferences.showTitleKey, MediaCardDisplayPreferences.defaultShowTitle),
       showOriginalTitle: d.bool(MediaCardDisplayPreferences.showOriginalTitleKey, MediaCardDisplayPreferences.defaultShowOriginalTitle),
+      railStyleRaw: d.string(MediaCardDisplayPreferences.railStyleKey, MediaCardDisplayPreferences.defaultRailStyle.rawValue),
       showYear: d.bool(MediaCardDisplayPreferences.showYearKey, MediaCardDisplayPreferences.defaultShowYear),
       showDuration: d.bool(MediaCardDisplayPreferences.showDurationKey, MediaCardDisplayPreferences.defaultShowDuration),
       showGenre: d.bool(MediaCardDisplayPreferences.showGenreKey, MediaCardDisplayPreferences.defaultShowGenre),
