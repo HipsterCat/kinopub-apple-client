@@ -347,6 +347,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
       .padding(.vertical, railFocusPadding)
 #endif
     }
+    .horizontalPagingArrows()
 #if os(tvOS)
     .buttonStyle(.borderless)
     .scrollClipDisabled()

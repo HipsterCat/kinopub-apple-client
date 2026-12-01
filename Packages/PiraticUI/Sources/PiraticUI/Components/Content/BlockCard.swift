@@ -236,6 +236,7 @@ public struct BlockRail<Content: View>: View {
       // the next section read the same under a block rail as under a shelf.
       .padding(.vertical, Metrics.focusPadding)
     }
+    .horizontalPagingArrows()
     .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
     // Cards are all one width, so aligning to them lands a card edge at the inset
     // instead of stopping mid-card. The system owns the deceleration.

@@ -272,6 +272,7 @@ struct AboutLayoutTiers: View {
         }
         .padding(.vertical, DetailTileStyle.focusPadding)
       }
+      .horizontalPagingArrows()
       .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
 #if os(tvOS)
       .scrollClipDisabled()
