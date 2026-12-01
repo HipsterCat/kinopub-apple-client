@@ -660,10 +660,16 @@ struct MediaItemHeroView: View {
   var externalPageURL: URL? = nil
   /// Such a title's Trailer: TMDB's first video for the title page (it has no kino.pub one).
   var externalTrailer: TrailerRef? = nil
+  /// Every vote and review behind «Оценки и рецензии» (that section's header count): the
+  /// badge after the scores, which scrolls down to it (Sasha, 2026-12-01).
+  var ratingsTotal: Int = 0
+  var onShowRatings: (() -> Void)? = nil
 
   /// tvOS only: the Up gesture lifts the muted inline preview into a real full-screen
   /// player. Kept here so the same view that owns the preview owns its promotion.
   @State private var isTrailerFullScreen = false
+  /// The people column's other scores fit with their counts (`stackedScores`).
+  @State private var othersShowCounts = false
   /// Multi-version film: one Play opens «Choose a Version» instead of several pills.
   @State private var showsVersionPicker = false
   /// «Где смотреть» on a title kino.pub does not have.
@@ -1830,6 +1836,8 @@ struct MediaItemHeroView: View {
         } else {
           stackedScores
         }
+      } else if isEpisodeHero {
+        episodeScoresLine
       }
 #endif
     }
@@ -2068,8 +2076,12 @@ struct MediaItemHeroView: View {
   }
 
   private var allLineScores: MediaScores {
-    if isEpisodeHero { return episodeScores }
-    return MediaScores(mediaItem)
+    isEpisodeHero ? episodeScores : seriesScores
+  }
+
+  /// The title's own scores, an episode's hero or not.
+  private var seriesScores: MediaScores {
+    MediaScores(mediaItem)
       .preferringIMDb(externalMetadata.relayedIMDbRating, votes: externalMetadata.relayedIMDbVotes)
       .preferringKinopoisk(externalMetadata.relayedKinopoiskRating, votes: externalMetadata.relayedKinopoiskVotes)
       .adding(tmdb: externalMetadata.tmdbRating,
@@ -2535,7 +2547,7 @@ struct MediaItemHeroView: View {
           .fixedSize(horizontal: false, vertical: true)
       }
 #if !os(tvOS)
-      stackedScores
+      stackedScores(seriesScores.keeping(scoresPreference.isShown), views: mediaItem.views)
         .padding(.top, Self.contentSpacing / 2)
 #endif
     }
@@ -2552,53 +2564,153 @@ struct MediaItemHeroView: View {
   /// IMDb and Kinopoisk with their counts, then the views — there from the first frame;
   /// under it one line kept for the others, empty or not, without counts, as many as fit
   /// on it and never a second line: nothing jumps as they arrive.
-  private var stackedScores: some View {
-    let order = scoresPreference.sourceOrder
-    let first = lineScores.keeping { $0 == .imdb || $0 == .kinopoisk }
-    let others = lineScores.keeping { $0 != .imdb && $0 != .kinopoisk }
-    let firstItems = Self.ordered(first.detailLine().filter(\.hasKnownScore), by: order)
-    let otherItems = Self.ordered(others.detailLine().filter(\.hasKnownScore), by: order)
-    let alignment: Alignment = centersColumn ? .center : .leading
-    return VStack(alignment: centersColumn ? .center : .leading, spacing: Self.contentSpacing / 2) {
-      HStack(spacing: Self.metaSpacing) {
-        ForEach(firstItems) { item in
-          MediaScoresView(first.keeping { $0 == item.source }, showsVotes: true, detailLine: true)
-        }
-        if heroViews > 0 {
-          HStack(spacing: Self.glyphSpacing) {
-            Image(systemName: Self.viewsSymbol)
-            Text(verbatim: formattedViewCount(heroViews))
-              .contentTransition(.numericText(value: Double(heroViews)))
-          }
-          .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
-          .accessibilityElement(children: .ignore)
-          .accessibilityLabel(Text("\(Text("MediaItem_Views")) \(heroViews.formatted())"))
-        }
-      }
-      .fixedSize()
-      ZStack(alignment: alignment) {
-        // The line's height, kept while nothing has come.
-        Text(verbatim: " ")
+  private var stackedScores: some View { stackedScores(lineScores, views: heroViews, badge: !isEpisodeHero) }
+
+  /// `scores` and `views`: the people column keeps the series' own on an episode's hero,
+  /// so switching to the episode moves nothing there (Sasha, 2026-12-01).
+  private func stackedScores(_ scores: MediaScores, views: Int, badge: Bool = true) -> some View {
+    scoresLines(scores, views: views, badge: badge, othersCounted: othersShowCounts, probes: false)
+      // Whether the others fit with their counts: a hidden copy with counts, which
+      // reports no height when one of them would be left out (Sasha, 2026-12-01: «если
+      // влезают и их немного — сразу с каунтерами»).
+      .background {
+        scoresLines(scores, views: views, badge: badge, othersCounted: true, probes: true)
           .hidden()
           .accessibilityHidden(true)
-        ViewThatFits(in: .horizontal) {
-          ForEach(Array((0...otherItems.count).reversed()), id: \.self) { shown in
-            HStack(spacing: Self.metaSpacing) {
-              ForEach(otherItems.prefix(shown)) { item in
-                MediaScoresView(others.keeping { $0 == item.source }, showsVotes: false, detailLine: true)
-              }
-            }
-            .fixedSize()
-          }
-        }
-        .heroTextCrossfade(value: otherItems.map(\.source), alignment: alignment)
+          .onGeometryChange(for: Bool.self) { $0.size.height > 0 } action: { othersShowCounts = $0 }
       }
-      .frame(maxWidth: .infinity, alignment: alignment)
+      // What fits on neither line is laid out past the edge; the clip hides it. Padded so
+      // a rolling digit is not cut.
+      .padding(.vertical, Self.scoresClipSlop)
+      .clipped()
+      .padding(.vertical, -Self.scoresClipSlop)
+      .font(Self.secondaryFont)
+      .foregroundStyle(heroMetaForeground)
+      .heroTextArrival(value: scores)
+  }
+
+  /// An episode's own scores under the playback line, while the people column keeps the
+  /// series' (Sasha, 2026-12-01). Its line is kept from the first frame, so the episode's
+  /// score arriving moves nothing.
+  private var episodeScoresLine: some View {
+    let scores = episodeScores.keeping(scoresPreference.isShown)
+    let items = scores.detailLine().filter(\.hasKnownScore)
+    // The line's height kept while nothing has come, without a spacing before the first.
+    return ZStack(alignment: .leading) {
+      Text(verbatim: " ").hidden().accessibilityHidden(true)
+      HStack(spacing: Self.metaSpacing) {
+        ForEach(items) { item in
+          MediaScoresView(scores.keeping { $0 == item.source }, showsVotes: true, detailLine: true)
+            .fixedSize()
+            .help(Self.scoreTooltip(item, withVotes: false))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Self.scoreAccessibilityLabel(item))
+            .transition(.opacity)
+        }
+      }
     }
     .font(Self.secondaryFont)
     .foregroundStyle(heroMetaForeground)
-    .heroTextArrival(value: lineScores)
+    .heroTextArrival(value: scores)
   }
+
+  private func scoresLines(_ scores: MediaScores, views: Int, badge: Bool, othersCounted: Bool, probes: Bool) -> some View {
+    let order = scoresPreference.sourceOrder
+    let first = scores.keeping { $0 == .imdb || $0 == .kinopoisk }
+    let others = scores.keeping { $0 != .imdb && $0 != .kinopoisk }
+    let firstItems = Self.ordered(first.detailLine().filter(\.hasKnownScore), by: order)
+    let otherItems = Self.ordered(others.detailLine().filter(\.hasKnownScore), by: order)
+    // One critics' score is kept, the first; a second gives way like an audience
+    // (Sasha, 2026-12-01: «одну из критиков, а не обе сразу»).
+    let keptCritic = otherItems.first { RatingSources.isCritic($0.source) }?.id
+    return ScoresTwoLines(spacing: Self.metaSpacing, lineSpacing: Self.scoresLineSpacing,
+                          centers: centersColumn, reportsOverflow: probes) {
+      // The line's height, kept while nothing has come (`ScoresTwoLines` reads it first).
+      Text(verbatim: " ")
+        .hidden()
+        .accessibilityHidden(true)
+      ForEach(firstItems) { item in
+        MediaScoresView(first.keeping { $0 == item.source }, showsVotes: true, detailLine: true)
+          .fixedSize()
+          .help(Self.scoreTooltip(item, withVotes: false))
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(Self.scoreAccessibilityLabel(item))
+      }
+      if views > 0 {
+        // The marks' own gap to their number (`MediaScoresView`): 6 read wider than the
+        // scores beside it (Sasha, 2026-12-01).
+        HStack(spacing: Self.scoreMarkSpacing) {
+          Image(systemName: Self.viewsSymbol)
+          Text(verbatim: formattedViewCount(views))
+            .contentTransition(.numericText(value: Double(views)))
+        }
+        .fixedSize()
+        .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("\(Text("MediaItem_Views")) \(views.formatted())"))
+      }
+      // The others after them on the first line while they fit, then on the second, in
+      // their order by count (Sasha, 2026-12-01). When they do not all fit, the smallest
+      // go first and one critics' score stays: «критики/зрители».
+      ForEach(otherItems) { item in
+        MediaScoresView(others.keeping { $0 == item.source }, showsVotes: othersCounted, detailLine: true)
+          .fixedSize()
+          .help(Self.scoreTooltip(item, withVotes: !othersCounted))
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(Self.scoreAccessibilityLabel(item))
+          .layoutValue(key: ScoreDropPriority.self, value: Self.dropPriority(item, kept: item.id == keptCritic))
+          .transition(.opacity)
+      }
+      if badge, ratingsTotal > 0, let onShowRatings {
+        // Always the second line's: on the first it jumped down when the others came.
+        ratingsBadge(action: onShowRatings)
+          .layoutValue(key: ScoreOnSecondLine.self, value: true)
+      }
+    }
+  }
+
+  /// «323K» after the scores, the section header's count: a click scrolls down to
+  /// «Оценки и рецензии» (Sasha, 2026-12-01).
+  private func ratingsBadge(action: @escaping () -> Void) -> some View {
+    HeroRatingsBadge(total: ratingsTotal, font: Self.secondaryFont, action: action)
+      .transition(.opacity)
+  }
+
+  /// Higher goes first when the others do not all fit: everything before the one kept
+  /// critics' score, the fewer votes the sooner.
+  private static func dropPriority(_ item: MediaScoreItem, kept: Bool) -> Double {
+    let votes = Double(item.votes ?? 0)
+    return (kept ? 1e12 : 2e12) - votes
+  }
+
+  /// VoiceOver keeps the whole count, «323 456 оценок» (Sasha, 2026-12-01).
+  private static func scoreAccessibilityLabel(_ item: MediaScoreItem) -> String {
+    let name = TitleScoreFamily.family(of: item.source)?.title ?? item.source.rawValue
+    guard let votes = item.votes, votes > 0 else { return "\(name) \(item.displayScore)" }
+    return "\(name) \(item.displayScore), \(votes.formatted()) \(votesUnit(votes, compact: false))"
+  }
+
+  /// «63 оценки», «1 оценка», «262K оценок»: the word agrees with the number written, and
+  /// a «K» / «M» reads as «тысяч» / «миллионов» (Sasha, 2026-12-01: «63 оценок»).
+  private static func votesUnit(_ votes: Int, compact: Bool) -> String {
+    TraktDistributionCard.unit(compact && votes >= 1000 ? 1000 : votes)
+  }
+
+  /// On hover: the service, and its count where the line does not show it (Sasha,
+  /// 2026-12-01).
+  static func scoreTooltip(_ item: MediaScoreItem, withVotes: Bool) -> String {
+    let name = TitleScoreFamily.family(of: item.source)?.title ?? item.source.rawValue
+    // The brackets' own form, «323K», not «323 тыс.» (Sasha, 2026-12-01).
+    guard withVotes, let votes = item.votes, let count = item.votesCompact else { return name }
+    return "\(name) · \(count) \(votesUnit(votes, compact: true))"
+  }
+
+  /// Between the two scores lines: more than the text's own leading — the marks are
+  /// taller than the words; 12, then 10 read as two groups (Sasha, 2026-12-01).
+  static let scoresLineSpacing: CGFloat = 6
+  static let scoresClipSlop: CGFloat = 6
+  /// `MediaScoresView.markSpacing` (package-private): a mark to its number.
+  static let scoreMarkSpacing: CGFloat = 3
 
   /// `items` in the viewer's order when there is one, else as they come (by votes).
   private static func ordered(_ items: [MediaScoreItem], by order: [MediaScoreLogo.Source]?) -> [MediaScoreItem] {
@@ -3855,4 +3967,148 @@ private struct NewFolderAlert: ViewModifier {
       Button("Cancel", role: .cancel) { name = "" }
     }
   }
+}
+
+/// The title hero's scores on two lines, the second kept from the first frame: the
+/// first subview gives a line's height, then the scores in order — each on the first
+/// line while it fits, then on the second; what fits on neither goes past the trailing
+/// edge, where the caller's clip hides it. When something would be left out, the
+/// subview with the highest `ScoreDropPriority` goes instead, until the rest fit.
+private struct ScoresTwoLines: Layout {
+  var spacing: CGFloat
+  var lineSpacing: CGFloat
+  var centers = false
+  /// A probe: no height at all when a score would be left out.
+  var reportsOverflow = false
+
+  private struct Plan {
+    var lineHeight: CGFloat = 0
+    var lines: [[(index: Int, size: CGSize)]] = [[], []]
+    var hidden: [Int] = []
+  }
+
+  private func plan(_ subviews: Subviews, width: CGFloat) -> Plan {
+    var dropped: [Int] = []
+    var plan = greedy(subviews, width: width, skipping: [])
+    while !plan.hidden.isEmpty {
+      let candidates = subviews.indices.dropFirst().filter {
+        !dropped.contains($0) && subviews[$0][ScoreDropPriority.self] != nil
+      }
+      guard let next = candidates.max(by: {
+        (subviews[$0][ScoreDropPriority.self] ?? 0, $0) < (subviews[$1][ScoreDropPriority.self] ?? 0, $1)
+      }) else { break }
+      dropped.append(next)
+      plan = greedy(subviews, width: width, skipping: Set(dropped))
+    }
+    plan.hidden += dropped
+    return plan
+  }
+
+  private func greedy(_ subviews: Subviews, width: CGFloat, skipping: Set<Int>) -> Plan {
+    var plan = Plan()
+    guard let strut = subviews.first else { return plan }
+    plan.lineHeight = strut.sizeThatFits(.unspecified).height
+    var line = 0
+    var x: CGFloat = 0
+    for index in subviews.indices.dropFirst() where !skipping.contains(index) {
+      let size = subviews[index].sizeThatFits(.unspecified)
+      plan.lineHeight = max(plan.lineHeight, size.height)
+      if subviews[index][ScoreOnSecondLine.self], line == 0 {
+        line = 1
+        x = 0
+      }
+      while line < 2 {
+        let needed = (plan.lines[line].isEmpty ? 0 : spacing) + size.width
+        if x + needed <= width || plan.lines[line].isEmpty && line == 0 {
+          plan.lines[line].append((index, size))
+          x += needed
+          break
+        }
+        line += 1
+        x = 0
+      }
+      if line >= 2 { plan.hidden.append(index) }
+    }
+    return plan
+  }
+
+  private func lineWidth(_ line: [(index: Int, size: CGSize)]) -> CGFloat {
+    line.reduce(0) { $0 + $1.size.width } + spacing * CGFloat(max(line.count - 1, 0))
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let width = proposal.width ?? .infinity
+    let plan = plan(subviews, width: width)
+    let widest = plan.lines.map(lineWidth).max() ?? 0
+    if reportsOverflow, !plan.hidden.isEmpty { return CGSize(width: proposal.width ?? widest, height: 0) }
+    return CGSize(width: proposal.width ?? widest, height: plan.lineHeight * 2 + lineSpacing)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let plan = plan(subviews, width: bounds.width)
+    if let strut = subviews.first {
+      strut.place(at: bounds.origin, proposal: .unspecified)
+    }
+    for (number, line) in plan.lines.enumerated() {
+      var x = bounds.minX + (centers ? (bounds.width - lineWidth(line)) / 2 : 0)
+      let midY = bounds.minY + plan.lineHeight / 2 + CGFloat(number) * (plan.lineHeight + lineSpacing)
+      for (index, size) in line {
+        subviews[index].place(at: CGPoint(x: x, y: midY), anchor: .leading, proposal: ProposedViewSize(size))
+        x += size.width + spacing
+      }
+    }
+    for index in plan.hidden {
+      subviews[index].place(at: CGPoint(x: bounds.maxX + 10_000, y: bounds.minY), anchor: .topLeading,
+                            proposal: .unspecified)
+    }
+  }
+}
+
+/// Which of the title hero's scores leaves first when they do not all fit
+/// (`ScoresTwoLines`); `nil` never leaves.
+private struct ScoreDropPriority: LayoutValueKey {
+  static let defaultValue: Double? = nil
+}
+
+/// The hero's «323K»: drawn as the synopsis' «ЕЩЁ» — semibold, the text colour, its
+/// capsule — and lighter under the pointer (Sasha, 2026-12-01).
+private struct HeroRatingsBadge: View {
+  let total: Int
+  let font: Font
+  let action: () -> Void
+  @Environment(\.colorSchemeContrast) private var contrast
+  @State private var isHovered = false
+
+  var body: some View {
+    Button(action: action) {
+      Text(verbatim: CompactCountFormat.string(total))
+        .font(font.weight(.semibold))
+        .foregroundStyle(Color.Piratic.text)
+        .contentTransition(.numericText(value: Double(total)))
+        .lineLimit(1)
+        .padding(.horizontal, MediaItemPlotView.moreInsetH)
+        .padding(.vertical, MediaItemPlotView.moreInsetV)
+        .background {
+          Capsule().fill(Color.Piratic.text.opacity(fillOpacity))
+        }
+        .contentShape(Capsule())
+    }
+    .buttonStyle(.plain)
+    .fixedSize()
+    .onHover { isHovered = $0 }
+    .animation(.easeOut(duration: 0.15), value: isHovered)
+    .help("MediaItem_RatingsAndReviews".localized)
+    .accessibilityLabel(Text(verbatim: "\("MediaItem_RatingsAndReviews".localized), \(total.formatted())"))
+  }
+
+  /// `MediaItemPlotView.moreCapsuleFill`, a step up while hovered.
+  private var fillOpacity: Double {
+    let rest = contrast == .increased ? 0.35 : 0.2
+    return isHovered ? rest + 0.15 : rest
+  }
+}
+
+/// A subview of `ScoresTwoLines` that never sits on the first line.
+private struct ScoreOnSecondLine: LayoutValueKey {
+  static let defaultValue = false
 }

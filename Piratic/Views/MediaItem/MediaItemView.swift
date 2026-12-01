@@ -894,7 +894,9 @@ struct MediaItemView: View {
                             watchCountry: itemModel.watchCountry,
                             isUnreleasedTitle: itemModel.isUnreleased,
                             externalPageURL: itemModel.external?.tmdbPageURL,
-                            externalTrailer: itemModel.isExternal ? externalTrailer : nil)
+                            externalTrailer: itemModel.isExternal ? externalTrailer : nil,
+                            ratingsTotal: heroRatingsTotal,
+                            onShowRatings: showRatingsAction)
             .id(Self.heroAnchor)
 #if os(tvOS)
             // Screen height minus a peek strip: the slice of the first section showing
@@ -997,6 +999,40 @@ struct MediaItemView: View {
 
   private static let heroAnchor = "media-item-hero"
   private static let whereToWatchAnchor = "media-item-where-to-watch"
+  private static let ratingsAnchor = "media-item-ratings"
+  private static let ratingsAnchorMargin: CGFloat = 96
+
+  private var ratingsSection: some View {
+    MediaItemRatingsSection(mediaItem: itemModel.mediaItem,
+                            externalMetadata: itemModel.externalMetadata,
+                            likeCount: itemModel.likeCount,
+                            dislikeCount: itemModel.dislikeCount,
+                            myVote: itemModel.myVote,
+                            onVote: { itemModel.askToConfirmVote(up: $0) },
+                            showsHeader: true)
+  }
+
+  /// The «Оценки и рецензии» header's count, for the hero's badge after the scores.
+  private var heroRatingsTotal: Int {
+#if os(tvOS)
+    0
+#else
+    guard !itemModel.isUnreleased else { return 0 }
+    return RatingSources.summaries(for: itemModel.mediaItem,
+                                   metadata: itemModel.externalMetadata,
+                                   likeCount: itemModel.likeCount,
+                                   dislikeCount: itemModel.dislikeCount).total
+#endif
+  }
+
+  /// The hero's «323K» scrolls down to «Оценки и рецензии» (Sasha, 2026-12-01).
+  private var showRatingsAction: (() -> Void)? {
+#if os(tvOS)
+    nil
+#else
+    itemModel.isUnreleased ? nil : { scrollRequest = Self.ratingsAnchor }
+#endif
+  }
 
 #if os(tvOS)
   /// Menu below the hero scrolls back to it and asks the button-row guide for the
@@ -1257,13 +1293,22 @@ struct MediaItemView: View {
       if !itemModel.isUnreleased {
         // The shipped ratings row, on every platform. It is the validated one; the
         // block experiment below runs beside it, not instead of it.
-        MediaItemRatingsSection(mediaItem: itemModel.mediaItem,
-                                externalMetadata: itemModel.externalMetadata,
-                                likeCount: itemModel.likeCount,
-                                dislikeCount: itemModel.dislikeCount,
-                                myVote: itemModel.myVote,
-                                onVote: { itemModel.askToConfirmVote(up: $0) },
-                                showsHeader: true)
+#if !os(tvOS)
+        // The hero's «323K» lands on this header — the scores', not the reviews' — with
+        // room above it, under the bar (Sasha, 2026-12-01). The anchor is a real box laid
+        // out above the header and pulled back over the section before it, so it moves
+        // nothing; a box in a background was not found where it was drawn.
+        VStack(alignment: .leading, spacing: 0) {
+          Color.clear
+            .frame(height: Self.ratingsAnchorMargin)
+            .accessibilityHidden(true)
+            .id(Self.ratingsAnchor)
+          ratingsSection
+        }
+        .padding(.top, -Self.ratingsAnchorMargin)
+#else
+        ratingsSection
+#endif
 #if !os(tvOS)
         // Experiment: scores and opinions as one block section.
         MediaItemRatingsAndReviewsSection(mediaItem: itemModel.mediaItem,
