@@ -27,6 +27,13 @@ final class SettingsCloudSyncTests: XCTestCase {
     XCTAssertFalse(SyncedSettings.includes("preferredStreamQuality"))
   }
 
+  /// The Mac menu and the iPad sidebar are laid out separately on each device.
+  func testSidebarAndTabLayoutStayOnTheDevice() {
+    for key in SyncedSettings.perDevice {
+      XCTAssertFalse(SyncedSettings.includes(key), key)
+    }
+  }
+
   // MARK: - Three-way merge
 
   /// A device that never synced takes what iCloud has and sends what iCloud lacks.

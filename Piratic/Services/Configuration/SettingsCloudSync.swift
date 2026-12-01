@@ -52,6 +52,16 @@ enum CloudDevice {
 /// **Which `UserDefaults` keys are settings that follow the viewer.**
 enum SyncedSettings {
 
+  /// Per-device on purpose, never listed here (Sasha, 2026-12-01): the Mac menu and the
+  /// iPad sidebar differ, like a per-platform icon badge. Sidebar and tab layout
+  /// (`hiddenSectionIDs`, `orderedBrowseTabIDs`, `sidebarPlaceVisibility`,
+  /// `padSidebarCustomization.v2`), the tvOS sidebar-or-tab-bar choice and the app-icon badge
+  /// stay on the device that set them.
+  static let perDevice: Set<String> = [
+    "hiddenSectionIDs", "orderedBrowseTabIDs", "sidebarPlaceVisibility", "padSidebarCustomization.v2",
+  ]
+
+
   static let keys: Set<String> = [
     // Playback languages and subtitles
     PlaybackLanguagePreferences.audioLanguagesKey,
@@ -103,7 +113,7 @@ enum SyncedSettings {
   static let prefixes = ["card.", "settings.details.", "settings.whereToWatch."]
 
   static func includes(_ key: String) -> Bool {
-    keys.contains(key) || prefixes.contains { key.hasPrefix($0) }
+    !perDevice.contains(key) && (keys.contains(key) || prefixes.contains { key.hasPrefix($0) })
   }
 }
 
