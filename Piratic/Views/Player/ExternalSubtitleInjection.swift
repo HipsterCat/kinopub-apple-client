@@ -89,29 +89,35 @@ enum ExternalSubtitlesAccess {
 }
 
 /// What was found and fetched this session: a title opened again (the next episode's
-/// back button, a retry) asks nobody twice.
+/// back button, a retry) asks nobody twice. Only finds are kept: a miss may be a network
+/// error or a cancelled search, and is asked again next time.
 private actor ExternalSubtitleCache {
   static let shared = ExternalSubtitleCache()
 
-  private var found: [ExternalSubtitleQuery: ExternalSubtitleCandidate?] = [:]
+  private var found: [ExternalSubtitleQuery: ExternalSubtitleCandidate] = [:]
   private var texts: [String: String] = [:]
 
-  func candidate(for query: ExternalSubtitleQuery) -> ExternalSubtitleCandidate?? { found[query] }
+  /// The kept find, unless its service has been switched off since.
+  func candidate(for query: ExternalSubtitleQuery,
+                 enabled: Set<ExternalSubtitleProviderID>) -> ExternalSubtitleCandidate? {
+    found[query].flatMap { enabled.contains($0.provider) ? $0 : nil }
+  }
 
-  func store(_ candidate: ExternalSubtitleCandidate?, for query: ExternalSubtitleQuery) {
+  func store(_ candidate: ExternalSubtitleCandidate, for query: ExternalSubtitleQuery) {
     if found.count > 200 { found.removeAll() }
     found[query] = candidate
   }
 
-  func text(for candidate: ExternalSubtitleCandidate) -> String? { texts[Self.key(candidate)] }
+  func text(for offer: ExternalSubtitleInjection.Offer) -> String? { texts[Self.key(offer)] }
 
-  func store(text: String, for candidate: ExternalSubtitleCandidate) {
+  func store(text: String, for offer: ExternalSubtitleInjection.Offer) {
     if texts.count > 20 { texts.removeAll() }
-    texts[Self.key(candidate)] = text
+    texts[Self.key(offer)] = text
   }
 
-  private static func key(_ candidate: ExternalSubtitleCandidate) -> String {
-    "\(candidate.provider.rawValue):\(candidate.handle)"
+  /// A season pack is one handle for every episode; the file picked from it is not.
+  private static func key(_ offer: ExternalSubtitleInjection.Offer) -> String {
+    "\(offer.candidate.provider.rawValue):\(offer.candidate.handle):\(offer.query.season ?? 0):\(offer.query.episode ?? 0)"
   }
 }
 
@@ -157,12 +163,14 @@ final class ExternalSubtitleInjection: Sendable {
           group.addTask {
             let query = ExternalSubtitleQuery(imdb: target.imdb, season: target.season,
                                               episode: target.episode, language: language)
-            if let cached = await ExternalSubtitleCache.shared.candidate(for: query) {
-              return cached.map { Offer(query: query, candidate: $0) }
+            if let cached = await ExternalSubtitleCache.shared.candidate(for: query, enabled: enabled) {
+              return Offer(query: query, candidate: cached)
             }
-            let best = await ExternalSubtitlesAccess.sources.best(for: query, enabled: enabled)
-            await ExternalSubtitleCache.shared.store(best, for: query)
-            return best.map { Offer(query: query, candidate: $0) }
+            guard let best = await ExternalSubtitlesAccess.sources.best(for: query, enabled: enabled) else {
+              return nil
+            }
+            if !Task.isCancelled { await ExternalSubtitleCache.shared.store(best, for: query) }
+            return Offer(query: query, candidate: best)
           }
         }
         var found: [Offer] = []
@@ -291,10 +299,10 @@ final class ExternalSubtitleInjection: Sendable {
       let made = Task { () -> Data in
         guard let offer else { return Data("WEBVTT\n".utf8) }
         do {
-          var text = await ExternalSubtitleCache.shared.text(for: offer.candidate)
+          var text = await ExternalSubtitleCache.shared.text(for: offer)
           if text == nil {
             text = try await ExternalSubtitlesAccess.sources.download(offer.candidate, for: offer.query)
-            if let text { await ExternalSubtitleCache.shared.store(text: text, for: offer.candidate) }
+            if let text { await ExternalSubtitleCache.shared.store(text: text, for: offer) }
           }
           guard let text, let vtt = SubtitleText.webVTT(from: text, mpegts: mpegts) else {
             Logger.app.error("external subtitles: \(offer.candidate.provider.displayName, privacy: .public) file has no cues")

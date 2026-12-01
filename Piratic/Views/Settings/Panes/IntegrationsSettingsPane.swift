@@ -23,6 +23,12 @@ struct IntegrationsSettingsPane: View {
   @AppStorage(IntegrationKeyProvider.tmdb.enabledDefaultsKey) private var tmdbEnabled = true
   @AppStorage(IntegrationKeyProvider.omdb.validatedDefaultsKey) private var omdbValidated = false
   @AppStorage(IntegrationKeyProvider.omdb.enabledDefaultsKey) private var omdbEnabled = true
+  @AppStorage(IntegrationKeyProvider.openSubtitles.validatedDefaultsKey) private var openSubtitlesValidated = false
+  @AppStorage(IntegrationKeyProvider.openSubtitles.enabledDefaultsKey) private var openSubtitlesEnabled = true
+  @AppStorage(IntegrationKeyProvider.subDL.validatedDefaultsKey) private var subDLValidated = false
+  @AppStorage(IntegrationKeyProvider.subDL.enabledDefaultsKey) private var subDLEnabled = true
+  @AppStorage(IntegrationKeyProvider.subSource.validatedDefaultsKey) private var subSourceValidated = false
+  @AppStorage(IntegrationKeyProvider.subSource.enabledDefaultsKey) private var subSourceEnabled = true
   @AppStorage(TraktAccount.usernameDefaultsKey) private var traktUsername: String?
   @AppStorage(PlexAccount.usernameDefaultsKey) private var plexUsername: String?
   @AppStorage(SimklAccount.usernameDefaultsKey) private var simklUsername: String?
@@ -47,6 +53,7 @@ struct IntegrationsSettingsPane: View {
 
   var body: some View {
     let _ = (kinopoiskValidated, kinopoiskEnabled, tmdbValidated, tmdbEnabled, omdbValidated, omdbEnabled,
+             openSubtitlesValidated, openSubtitlesEnabled, subDLValidated, subDLEnabled, subSourceValidated, subSourceEnabled,
              traktUsername, plexUsername, simklUsername, shikimoriUsername, traktData, doubanData, wikidataData, myShowsData, mustData, yandexData, soap4meData, iviData, okkoData, tvmazeData, myAnimeListData,
          skipDBData, theIntroDBData, introDBData, aniSkipData, animeSkipData, aniLibriaData)
     Form {
