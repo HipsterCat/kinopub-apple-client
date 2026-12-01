@@ -179,8 +179,10 @@ private struct HorizontalPagingArrows: ViewModifier {
     // rail at rest on its first card reads -leading inset); `ScrollPosition.scrollTo(x:)`
     // counts from the content's own origin. Measured on Home, Mac, 2026-12-01.
     let inset = geo.contentInsets.leading
-    let maxOffset = max(-inset, geo.contentSize.width + geo.contentInsets.trailing - geo.containerSize.width)
-    let offset = min(max(geo.contentOffset.x + direction * page, -inset), maxOffset)
+    // No clamp at the end: a lazy rail's content size is an estimate until its last
+    // cards are laid out (2553 pt for a 3000 pt Home row), and the scroll view stops at
+    // its real end by itself.
+    let offset = max(geo.contentOffset.x + direction * page, -inset)
     let target = offset + inset
     withAnimation(.smooth(duration: 0.45)) {
       position.wrappedValue.scrollTo(x: target)
