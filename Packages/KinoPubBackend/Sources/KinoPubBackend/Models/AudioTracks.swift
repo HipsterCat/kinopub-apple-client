@@ -117,10 +117,10 @@ public enum AudioTracks {
 
   public static func sort(_ tracks: [AudioTrackInfo],
                           preferredLanguages: [String] = Locale.preferredLanguages) -> [AudioTrackInfo] {
-    tracks.sorted {
-      sortKey(for: $0, preferredLanguages: preferredLanguages)
-        < sortKey(for: $1, preferredLanguages: preferredLanguages)
-    }
+    // Each key once, not twice per comparison: a key looks up the language's name.
+    tracks.map { ($0, sortKey(for: $0, preferredLanguages: preferredLanguages)) }
+      .sorted { $0.1 < $1.1 }
+      .map(\.0)
   }
 
   public static func sortKey(for track: AudioTrackInfo,
