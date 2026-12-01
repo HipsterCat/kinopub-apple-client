@@ -2160,7 +2160,9 @@ struct SeasonsRailView: View {
                            number: schedule.episodeNumber,
                            title: schedule.name,
                            episodeLabel: Self.episodeLabel(number: schedule.episodeNumber),
-                           dateLabel: state.caption(withTime: schedule.hasAirTime),
+                           // The card says the day only; the minute is in the episode Info
+                           // (Sasha, 2026-12-01).
+                           dateLabel: state.caption(withTime: false),
                            stillURL: (schedule.still ?? seriesBackdropURL)?.absoluteString,
                            unavailableNotice: state.isAired
                              ? "MediaItem_NotOnKinoPubChip".localized : nil)
@@ -2529,8 +2531,9 @@ struct SeasonsRailView: View {
     var parts: [String] = []
     if clocksOut(episode, schedule),
        let ahead = MissingEpisodeAirState(airDate: schedule?.airDate)
-         .caption(withTime: schedule?.hasAirTime == true) {
-      // Not out yet and nothing to play: when it airs, to the minute where it is known.
+         .caption(withTime: false) {
+      // Not out yet and nothing to play: the day it airs. The minute is in the episode
+      // Info's full date, not on the card (Sasha, 2026-12-01).
       parts.append(ahead)
     } else if let badge = premiereText(episode: episode, schedule: schedule) {
       parts.append(badge)
@@ -2669,16 +2672,14 @@ struct SeasonsRailView: View {
       ? absoluteAirDate(date, now: now, locale: locale)
       : relativeDays(days, context: context, locale: locale)
     guard withTime else { return day }
-    // «Завтра в 16:00 (MSK)»: the zone says whose clock it is (Sasha, 2026-11-29).
+    // «Завтра в 16:00»: the viewer's own clock, no zone suffix (Sasha, 2026-12-01).
     return String(format: "MediaItem_DayAtTime".localized, day, airClock(date, locale: locale))
   }
 
-  /// «16:00 (MSK)»: the minute in the viewer's time zone, and which zone that is.
+  /// «16:00»: the minute in the viewer's time zone, on the interface language's clock.
   static func airClock(_ date: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-    let style = Date.FormatStyle(locale: locale, timeZone: timeZone)
-    let time = date.formattedForDisplay(style.hour().minute())
-    let zone = date.formatted(style.timeZone(.specificName(.short)))
-    return "\(time) (\(zone))"
+    let style = Date.FormatStyle(locale: locale.languageClock, timeZone: timeZone)
+    return date.formattedForDisplay(style.hour().minute())
   }
 
   /// "today", "yesterday", "the day before yesterday" (ru «позавчера»), "in 3 days" —
@@ -2706,7 +2707,8 @@ struct SeasonsRailView: View {
     let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
     // `fullMonth`: the date written out, year included — where a line has the room for it
     // (the episode Info bar on iPad, Mac and TV, Sasha 2026-11-29).
-    var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+    var style = Date.FormatStyle(locale: withTime ? locale.languageClock : locale,
+                                 calendar: calendar, timeZone: calendar.timeZone)
       .day().month(fullMonth ? .wide : .abbreviated)
     if fullMonth || !sameYear { style = style.year() }
     if withTime { style = style.hour().minute() }
