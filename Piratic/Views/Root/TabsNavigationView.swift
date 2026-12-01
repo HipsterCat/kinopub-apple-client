@@ -615,32 +615,39 @@ struct TabsNavigationView: View {
     return places.filter { sectionStore.isSidebarPlaceVisible($0) }
   }
 
-  @ViewBuilder
+  /// One row shape in and out of Edit, as the TV app's: the checkbox comes and goes
+  /// before the same label, so the row keeps its identity and nothing is rebuilt.
+  /// The checkbox column lines up with the section header (Sasha, 2026-12-01).
   private func macSidebarRow(_ place: SidebarPlace) -> some View {
-    if sidebarEditing == place.group {
-      // Music's Edit: an enabled checkbox before the row's own label. Untagged, so the
-      // row isn't a selection; the checkbox takes the accent tint explicitly, since the
-      // sidebar's own row style drew it as a dimmed, disabled-looking square.
-      HStack(spacing: 6) {
+    let editing = sidebarEditing == place.group
+    return HStack(spacing: 6) {
+      if editing {
         Toggle(place.title, isOn: sidebarPlaceBinding(place))
           .toggleStyle(.checkbox)
           .labelsHidden()
           .tint(.accentColor)
-        Label(place.title, systemImage: place.systemImage)
       }
-    } else {
       Label(place.title, systemImage: place.systemImage)
-        .badge(place == .subscriptions ? unwatchedEpisodesCount : 0)
-        .tag(place.tab)
-        .sidebarReselect(place.tab, using: sidebarReselect)
     }
+    .padding(.leading, editing ? Self.sidebarCheckboxOutdent : 0)
+    .badge(place == .subscriptions && !editing ? unwatchedEpisodesCount : 0)
+    .tag(place.tab)
+    .sidebarReselect(place.tab, using: sidebarReselect)
   }
+
+  /// How far a row's content starts in from its section header's text; the TV app's
+  /// checkboxes sit under the header's first letter.
+  private static let sidebarCheckboxOutdent: CGFloat = -10
 
   /// A section header with Music's Edit / Done.
   private func macSidebarHeader(_ title: String, group: SidebarPlace.Group) -> some View {
     macSidebarHeader(title, pinned: sidebarEditing == group) {
       Button(sidebarEditing == group ? "Done".localized : "Edit".localized) {
-        withAnimation { sidebarEditing = sidebarEditing == group ? nil : group }
+        // No animation: the TV app swaps straight to Edit; animated, the list
+        // faded every row out and back in.
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) { sidebarEditing = sidebarEditing == group ? nil : group }
       }
     }
   }
