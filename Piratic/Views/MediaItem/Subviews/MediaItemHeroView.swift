@@ -4090,6 +4090,7 @@ private struct HeroRatingsBadge: View {
     Button(action: action) {
       // «Все», not the count: the count kept changing as sources came (Sasha, 2026-12-01).
       Text("Scores.all")
+        .textCase(.uppercase)
         .font(font.weight(.semibold))
         .foregroundStyle(Color.Piratic.text)
         .lineLimit(1)
