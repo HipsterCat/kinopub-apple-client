@@ -435,6 +435,14 @@ final class TitleImageRouteTests: XCTestCase {
     XCTAssertNil(WorkerArtworkLanguageTag.normalize("de"))
   }
 
+  func testServedLanguageHeaderWinsOverStampedPath() {
+    // A ru wide cover that fell back to kino.pub's own file: path ru, bytes und.
+    let stamped = URL(string: "https://worker.example/img/cover/by/kinopub/7/ru/cover.jpg?wide=1")!
+    XCTAssertEqual(WorkerArtworkLanguageTag.resolved(answeredURL: stamped, contentLanguageHeader: "und"), .und)
+    XCTAssertEqual(WorkerArtworkLanguageTag.resolved(answeredURL: stamped, contentLanguageHeader: nil), .ru)
+    XCTAssertNil(WorkerArtworkLanguageTag.resolved(answeredURL: nil, contentLanguageHeader: "de"))
+  }
+
   func testDeliveredLanguageDrivesCaptionKind() {
     XCTAssertEqual(
       TitleLogoRequestKind(deliveredLanguage: .en).supplementaryUnderLogo(

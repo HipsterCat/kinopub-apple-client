@@ -37,6 +37,7 @@ import TVUIKit
 import KinoPubBackend
 import PiraticLogging
 import PiraticMedia
+import PiraticMetadata
 
 // MARK: - Status
 
@@ -133,6 +134,10 @@ public struct TVUIKitMediaItem: Identifiable, Equatable {
   public let tileStyle: TVUIKitTileArtwork.Style
   /// The line under the tile — always visible: a movie's title, or "S2, E11 · Show".
   public let caption: String?
+  /// `caption` without the title, for when the worker's wide cover turns out to carry the
+  /// name lettered in a language (`ru` / `en`) — known only once the picture answers.
+  /// Nil: the caption stays as it is whatever the picture (``caption(over:)``).
+  public let captionOverTitledArt: String?
   /// What the line says while the tile is focused, when that is something else — the video
   /// Play opens on a concert in several («VA – Back to the Beginning» → «Metallica»).
   public let focusedCaption: String?
@@ -206,6 +211,7 @@ public struct TVUIKitMediaItem: Identifiable, Equatable {
               symbol: String? = nil,
               tileStyle: TVUIKitTileArtwork.Style = .flat,
               caption: String? = nil,
+              captionOverTitledArt: String? = nil,
               focusedCaption: String? = nil,
               detail: String? = nil,
               status: TVUIKitMediaItemStatus = .ready,
@@ -228,6 +234,7 @@ public struct TVUIKitMediaItem: Identifiable, Equatable {
     self.symbol = symbol
     self.tileStyle = tileStyle
     self.caption = caption
+    self.captionOverTitledArt = captionOverTitledArt
     self.focusedCaption = focusedCaption
     self.detail = detail
     self.status = status
@@ -292,9 +299,15 @@ public extension TVUIKitMediaItem {
       case .unavailable, .upcoming, .locked: return nil
       }
     }()
+    let caption = stackedCaption ? card.title : TVUIKitCardText.caption(for: card)
+    // Only the worker's wide-cover chain can say which language its picture is in
+    // (`directWide` is set exactly then); an episode still never carries the name.
+    let titledArtCaption = stackedCaption || directWide == nil
+      ? nil : TVUIKitCardText.caption(for: card, artworkShowsTitle: true)
     self.init(id: card.id,
               imageURL: URL(string: art),
-              caption: stackedCaption ? card.title : TVUIKitCardText.caption(for: card),
+              caption: caption,
+              captionOverTitledArt: titledArtCaption == caption ? nil : titledArtCaption,
               focusedCaption: stackedCaption ? nil : card.offeredName,
               detail: stackedCaption ? (subtitle?.isEmpty == false ? subtitle : nil) : nil,
               status: status,
@@ -303,6 +316,16 @@ public extension TVUIKitMediaItem {
               focusGlyph: focusGlyph,
               backdropImageURL: card.backdropURL.flatMap(URL.init(string:)),
               fallbackImageURL: (card.fallbackLandscapeURL ?? directWide).flatMap(URL.init(string:)))
+  }
+
+  /// The line under the tile once the picture is known: without the title when the
+  /// picture is a cover lettered in `ru` / `en`; as built otherwise — a textless
+  /// backdrop, kino.pub's own wide (`und`), or a language not known yet.
+  func caption(over artworkLanguage: WorkerArtworkLanguageTag?) -> String? {
+    guard let titled = captionOverTitledArt, let artworkLanguage, !artworkLanguage.isTextless else {
+      return caption
+    }
+    return titled
   }
 
   /// A fraction only means something pinned to one episode or one movie. A
@@ -1202,6 +1225,9 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   private var markImage: UIImage?
   private var focusBackgroundImage: UIImage?
   private var loadedURL: URL?
+  /// Language the worker served the drawn picture in — `item.imageURL` only; the
+  /// kino.pub and backdrop rungs leave it nil. Picks the caption (`caption(over:)`).
+  private var artworkLanguage: WorkerArtworkLanguageTag?
   private var loadedBundledName: String?
   private var imageTask: Task<Void, Never>?
   private let overlay = TVUIKitMediaItemOverlayView()
@@ -1276,7 +1302,8 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     // when focused (CURRENT.md caption law); the configuration's default is white
     // regardless of appearance, which is what read as "always white, with a shadow".
     let hideCaption = hidesCaption || (captionOnFocus && !state.isFocused)
-    config.text = hideCaption ? nil : (state.isFocused ? item.focusedCaption ?? item.caption : item.caption)
+    let caption = item.caption(over: artworkLanguage)
+    config.text = hideCaption ? nil : (state.isFocused ? item.focusedCaption ?? caption : caption)
     config.textProperties.color = state.isFocused || item.isNowPlaying ? .label : .secondaryLabel
     // Library still grids ask for the system's second line (title + remaining / when).
     // Home's rail leaves `detail` nil and stays one line. `updated(for:)` is the
@@ -1415,6 +1442,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     imageTask?.cancel()
     imageTask = nil
     loadedURL = nil
+    artworkLanguage = nil
     loadedBundledName = nil
     // Bundled channel logos from `Media.xcassets/tv` — sync, no Nuke.
     if let name = item.bundledImageName {
@@ -1457,18 +1485,33 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
        let hit = TVUIKitRemoteImage.cached(url: first, size: size, mode: mode) {
       artwork = Self.present(hit, fit: item.artworkFit)
       loadedURL = first
+      // A memory hit keeps no response; the stamp this session saw for the URL does.
+      if first == unique, item.captionOverTitledArt != nil {
+        artworkLanguage = Artwork.workerLanguage(on: first)
+      }
       ArtworkLog.servedFromMemory(first, by: "wide")
       return
     }
     if let unique { ArtworkLog.requested(unique, by: "wide") }
     imageTask = Task { [weak self] in
       for url in ladder {
-        let image = await TVUIKitRemoteImage.load(url: url, size: size, mode: mode)
+        let loaded = await TVUIKitRemoteImage.loadWithSource(url: url, size: size, mode: mode)
         guard let self, !Task.isCancelled, self.item?.id == item.id else { return }
-        if let image {
-          self.artwork = Self.present(image, fit: item.artworkFit)
+        if let loaded {
+          self.artwork = Self.present(loaded.image, fit: item.artworkFit)
           self.loadedURL = url
-          self.setNeedsUpdateConfiguration()
+          self.artworkLanguage = url == unique ? loaded.language : nil
+          let captionChanged = item.caption(over: self.artworkLanguage) != item.caption
+          if captionChanged, !self.isFocused {
+            // Picture and the shorter line arrive together, cross-faded — the line is
+            // never swapped under the viewer's eyes (Sasha, 2026-12-01).
+            UIView.transition(with: self.contentView, duration: 0.25,
+                              options: [.transitionCrossDissolve, .allowUserInteraction]) {
+              self.updateConfiguration(using: self.configurationState)
+            }
+          } else {
+            self.setNeedsUpdateConfiguration()
+          }
           return
         }
       }
@@ -1509,6 +1552,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     markImage = nil
     focusBackgroundImage = nil
     loadedURL = nil
+    artworkLanguage = nil
     loadedBundledName = nil
     contentConfiguration = nil
     cellAllowsFocus = true
