@@ -242,6 +242,13 @@ public struct TrackPreferenceLedger: Codable, Equatable, Sendable {
     return (audioDates + subtitleDates).max()
   }
 
+  /// Counts from another device are not trusted to stay in range: a sum that would
+  /// overflow saturates instead of trapping.
+  static func adding(_ a: Int, _ b: Int) -> Int {
+    let (sum, overflow) = a.addingReportingOverflow(b)
+    return overflow ? (b > 0 ? Int.max : Int.min) : sum
+  }
+
   /// **Two devices' memory of one scope as one.** Each device counts only its own plays,
   /// so weights add up without counting anything twice; the latest pick anywhere is the
   /// latest pick, so dates take the later one. Kept as a value, never written back: each
@@ -250,7 +257,7 @@ public struct TrackPreferenceLedger: Codable, Equatable, Sendable {
     var result = self
     for entry in other.audio {
       if let index = result.audio.firstIndex(where: { $0.signature == entry.signature }) {
-        result.audio[index].weight += entry.weight
+        result.audio[index].weight = Self.adding(result.audio[index].weight, entry.weight)
         result.audio[index].lastPlayedAt = max(result.audio[index].lastPlayedAt, entry.lastPlayedAt)
         result.audio[index].pickedAt = Self.later(result.audio[index].pickedAt, entry.pickedAt)
       } else {
@@ -259,7 +266,7 @@ public struct TrackPreferenceLedger: Codable, Equatable, Sendable {
     }
     for entry in other.subtitles {
       if let index = result.subtitles.firstIndex(where: { $0.signature == entry.signature }) {
-        result.subtitles[index].weight += entry.weight
+        result.subtitles[index].weight = Self.adding(result.subtitles[index].weight, entry.weight)
         result.subtitles[index].lastPlayedAt = max(result.subtitles[index].lastPlayedAt, entry.lastPlayedAt)
         result.subtitles[index].pickedAt = Self.later(result.subtitles[index].pickedAt, entry.pickedAt)
       } else {

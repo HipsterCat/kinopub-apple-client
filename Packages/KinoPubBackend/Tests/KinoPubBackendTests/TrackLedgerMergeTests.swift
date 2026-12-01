@@ -49,4 +49,13 @@ final class TrackLedgerMergeTests: XCTestCase {
     ledger.recordSubtitle(english, at: day(4), picked: true)
     XCTAssertEqual(ledger.lastActivity, day(4))
   }
+
+  /// A peer's count near the top of the range saturates instead of trapping.
+  func testHugePeerWeightsDoNotOverflow() {
+    var tv = TrackPreferenceLedger()
+    tv.recordAudio(syenduk, at: day(1), weight: 2)
+    var phone = TrackPreferenceLedger()
+    phone.recordAudio(syenduk, at: day(2), weight: Int.max)
+    XCTAssertEqual(tv.merged(with: phone).audio.first?.weight, Int.max)
+  }
 }
