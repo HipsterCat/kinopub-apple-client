@@ -3785,10 +3785,11 @@ extension View {
 #endif
   }
 
-  /// The old words fade out as the new fade in over them, whatever is drawn inside —
-  /// for lines whose own views snap a change (the synopsis' paragraph turns animation
-  /// off; the scores' marks and the status capsule popped under `heroTextArrival`,
-  /// recorded on iPhone 17, 2026-12-01).
+  /// The old words go out, then the new come in, whatever is drawn inside — for lines
+  /// whose own views snap a change (the synopsis' paragraph turns animation off; the
+  /// scores' marks and the status capsule popped under `heroTextArrival`, recorded on
+  /// iPhone 17, 2026-12-01). Out before in, as the Apple TV app's banner swaps its
+  /// words: overlapped, two scores rows of different widths ran their digits together.
   @ViewBuilder
   func heroTextCrossfade(value: some Hashable, alignment: Alignment = .center) -> some View {
 #if os(tvOS)
@@ -3796,7 +3797,10 @@ extension View {
 #else
     ZStack(alignment: alignment) {
       id(value)
-        .transition(.opacity)
+        .transition(.asymmetric(
+          insertion: .opacity.animation(.smooth(duration: 0.3).delay(0.12)),
+          removal: .opacity.animation(.easeOut(duration: 0.12))
+        ))
     }
     .heroTextArrival(value: value)
 #endif
