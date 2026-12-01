@@ -283,8 +283,14 @@ final class SettingsCloudSync {
       NotificationCenter.default.post(name: .contentStoreDidInvalidateWatch, object: nil)
     }
     for (key, value) in result.push {
-      if let value { cloud.set(value, forKey: Self.cloudPrefix + key) }
-      else { cloud.removeObject(forKey: Self.cloudPrefix + key) }
+      let cloudKey = Self.cloudPrefix + key
+      if let value { cloud.set(value, forKey: cloudKey) } else { cloud.removeObject(forKey: cloudKey) }
+      // A full store drops a write without an error. Read it back: a write that did not
+      // land is not agreed on, so its key keeps the old base and goes again next time —
+      // otherwise the missing cloud value would later read as "removed elsewhere".
+      if !SettingsMerge.same(cloud.object(forKey: cloudKey), value) {
+        result.base[key] = base[key]
+      }
     }
     if !result.push.isEmpty {
       Logger.app.info("iCloud settings: sent \(result.push.count)")
