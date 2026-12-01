@@ -216,6 +216,21 @@ final class LibrarySectionCardsTests: XCTestCase {
     XCTAssertEqual(kept.map(\.id), [2])
   }
 
+  /// The bookmark chips set `contentTypes` and a decade (`years`), not `kinds` and
+  /// `yearFrom`: both narrow the grid (Sasha, 2026-12-01 — they did nothing).
+  func testBookmarkChipsTypeAndDecadeNarrowTheGrid() {
+    let movie = MediaCard(id: 1, posterURL: "", title: "Film", isSeries: false, year: 2020)
+    let show = MediaCard(id: 2, posterURL: "", title: "Show", isSeries: true, year: 2021)
+    let old = MediaCard(id: 3, posterURL: "", title: "Old", isSeries: false, year: 1999)
+    var filter = LibraryFilter()
+    filter.contentTypes = [.movie]
+    XCTAssertEqual(LibrarySectionCatalog.apply(filter, to: [movie, show, old], sorted: false).map(\.id), [1, 3])
+    filter.years = YearRange(from: 2020, to: 2029)
+    XCTAssertEqual(LibrarySectionCatalog.apply(filter, to: [movie, show, old], sorted: false).map(\.id), [1])
+    filter.contentTypes = [.serial]
+    XCTAssertEqual(LibrarySectionCatalog.apply(filter, to: [movie, show, old], sorted: false).map(\.id), [2])
+  }
+
   func testContinueCardForASeriesIsTheWideTitleAndPlays() {
     let item = WatchingItem(id: 4, type: "serial", title: "Пантеон / Pantheon",
                             posters: posters, total: 16, watched: 3)
