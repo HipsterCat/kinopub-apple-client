@@ -2635,7 +2635,9 @@ struct MediaItemHeroView: View {
           .accessibilityLabel(Self.scoreAccessibilityLabel(item))
       }
       if views > 0 {
-        HStack(spacing: Self.glyphSpacing) {
+        // The marks' own gap to their number (`MediaScoresView`): 6 read wider than the
+        // scores beside it (Sasha, 2026-12-01).
+        HStack(spacing: Self.scoreMarkSpacing) {
           Image(systemName: Self.viewsSymbol)
           Text(verbatim: formattedViewCount(views))
             .contentTransition(.numericText(value: Double(views)))
@@ -2703,6 +2705,8 @@ struct MediaItemHeroView: View {
   /// taller than the words; 12, then 10 read as two groups (Sasha, 2026-12-01).
   static let scoresLineSpacing: CGFloat = 6
   static let scoresClipSlop: CGFloat = 6
+  /// `MediaScoresView.markSpacing` (package-private): a mark to its number.
+  static let scoreMarkSpacing: CGFloat = 3
 
   /// `items` in the viewer's order when there is one, else as they come (by votes).
   private static func ordered(_ items: [MediaScoreItem], by order: [MediaScoreLogo.Source]?) -> [MediaScoreItem] {
