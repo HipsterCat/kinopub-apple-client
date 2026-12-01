@@ -77,6 +77,10 @@ struct PiraticApp: App {
     // Before anything reads a flag: the launch-time ones are pinned here for the session.
     MainActor.assumeIsolated {
       FeatureFlag.applyAtLaunch()
+      // Hangs, crashes and launch times as the system measured them (MetricKit), kept on
+      // the device for Settings › Advanced › Diagnostics. Launch counts to Home's content.
+      DiagnosticReports.start()
+      DiagnosticReports.beginLaunchToContent()
       Artwork.startRememberingDisplayScale()
       // Align AppleLanguages with selectedLanguage before any string lookup.
       _ = AppLanguage.shared

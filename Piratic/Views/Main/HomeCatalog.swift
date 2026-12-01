@@ -775,7 +775,10 @@ class HomeCatalog: ObservableObject {
     seedCursorsFromStore()
     assembleRows()
     isLoaded = true
-    if !hasFetched { hasFetched = true }
+    if !hasFetched {
+      hasFetched = true
+      DiagnosticReports.finishLaunchToContent()
+    }
     // Catalog shelves always have content when the network cooperates, so an empty
     // screen with at least one failed shelf means an outage, not an empty account.
     let firstError = homeSections.lazy
