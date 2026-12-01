@@ -111,11 +111,13 @@ public struct BlockCard<Content: View>: View {
   private var surface: some View {
     // Inside the button's label, where `CardPressStyle` says whether it is held down.
     CardPressReader { isPressed in
-      surface(isPressed: isPressed)
+      CardFocusReader { isFocused in
+        surface(isPressed: isPressed, isEngaged: isHovered || isFocused)
+      }
     }
   }
 
-  private func surface(isPressed: Bool) -> some View {
+  private func surface(isPressed: Bool, isEngaged: Bool) -> some View {
     content
       .frame(maxWidth: .infinity,
              maxHeight: fillsHeight ? .infinity : nil,
@@ -129,13 +131,13 @@ public struct BlockCard<Content: View>: View {
             // A tinted card is its tint alone. Over the grey material the green and red
             // read muddy (Sasha, 2026-11-30); the wash deepens on hover and press instead
             // of the material swapping, which under a colour was barely visible (2026-11-09).
-            BlockMetrics.shape.fill(tint.opacity(isPressed ? 0.30 : (isHovered ? 0.24 : 0.16)))
+            BlockMetrics.shape.fill(tint.opacity(isPressed ? 0.30 : (isEngaged ? 0.24 : 0.16)))
           } else {
             BlockMetrics.shape.fill(.regularMaterial)
             // The «Зрители» card's hover (`ScoreSummaryCard`): a primary wash over the
             // material. The thin → thick material swap alone was too faint to read
             // (Sasha, 2026-11-29).
-            BlockMetrics.shape.fill(Color.primary.opacity(CardPressStyle.wash(hovered: isHovered, pressed: isPressed)))
+            BlockMetrics.shape.fill(Color.primary.opacity(CardPressStyle.wash(hovered: isEngaged, pressed: isPressed)))
           }
         }
         .overlay {
@@ -168,6 +170,27 @@ public struct CardPressReader<Content: View>: View {
   }
 
   public var body: some View { content(isPressed) }
+}
+
+/// Inside a card button's label: whether the keyboard has focused that button. Focus =
+/// hover (Sasha, 2026-12-01): a card reached with Tab / arrows wears its hover wash and
+/// affordance (chevron, arrow) exactly as under the pointer. Always false on tvOS, where
+/// the system `.card` style already draws focus.
+public struct CardFocusReader<Content: View>: View {
+  @Environment(\.isFocused) private var isFocused
+  private let content: (Bool) -> Content
+
+  public init(@ViewBuilder content: @escaping (Bool) -> Content) {
+    self.content = content
+  }
+
+  public var body: some View {
+#if os(tvOS)
+    content(false)
+#else
+    content(isFocused)
+#endif
+  }
 }
 
 /// Press feedback for every card-shaped control on the pointer platforms (`BlockCard`,

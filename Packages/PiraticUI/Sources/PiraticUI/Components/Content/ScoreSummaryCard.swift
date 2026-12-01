@@ -393,18 +393,20 @@ public struct ScoreSummaryCard: View {
   }
 
   private var surface: some View {
-    CardPressReader { pressed in surface(pressed: pressed) }
+    CardPressReader { pressed in
+      CardFocusReader { focused in surface(pressed: pressed, engaged: hovered || focused) }
+    }
   }
 
-  private func surface(pressed: Bool) -> some View {
-    ScoreSummaryCardContent(summary: summary, highlighted: hovered || pressed, showsChevron: destination != nil)
+  private func surface(pressed: Bool, engaged: Bool) -> some View {
+    ScoreSummaryCardContent(summary: summary, highlighted: engaged || pressed, showsChevron: destination != nil)
       .padding(M.padding)
       .frame(width: M.cardWidth)
       .frame(maxHeight: .infinity, alignment: .top)
       .background {
         ZStack {
           shape.fill(.regularMaterial)
-          shape.fill(Color.primary.opacity(CardPressStyle.wash(hovered: hovered, pressed: pressed)))
+          shape.fill(Color.primary.opacity(CardPressStyle.wash(hovered: engaged, pressed: pressed)))
         }
       }
       .contentShape(shape)

@@ -6938,10 +6938,12 @@ private struct WatchOfferCard: View {
           // chevron and, like it, only under the pointer (Sasha, 2026-11-29). In our app: «›».
           // Held down on a touch screen it shows too (`CardPressStyle`, Sasha 2026-11-30).
           CardPressReader { pressed in
-            Image(systemName: play != nil ? "play.fill" : inApp ? "chevron.forward" : "arrow.up.right")
-              .font(TypeScale.rowChevron)
-              .foregroundStyle(.secondary)
-              .opacity(isHovered || pressed ? 0.7 : 0)
+            CardFocusReader { focused in
+              Image(systemName: play != nil ? "play.fill" : inApp ? "chevron.forward" : "arrow.up.right")
+                .font(TypeScale.rowChevron)
+                .foregroundStyle(.secondary)
+                .opacity(isHovered || focused || pressed ? 0.7 : 0)
+            }
           }
         }
       }
