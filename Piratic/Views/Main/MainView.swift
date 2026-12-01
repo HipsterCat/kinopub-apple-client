@@ -556,7 +556,10 @@ struct MainView: View {
       onRetryPagination: { row in
         catalog.retryPagination(rowID: row.id)
       },
-      onLoadMoreSections: catalog.hasMoreSections ? { if isUncovered { catalog.loadMoreSections() } } : nil,
+      // No `isUncovered` here: the foot is lazy, made only when this page scrolls to
+      // it, and the first iPhone tab showing a section (Сериалы, Аниме…) is not the
+      // `tab` it was built for, so the guard dropped every ask there (2026-12-01).
+      onLoadMoreSections: catalog.hasMoreSections ? { catalog.loadMoreSections() } : nil,
       contextMenuProvider: { card, surface in
         guard !card.opensCollection else { return [] }
         return menuEntries(for: card, surface: surface, isContinueWatching: card.isLandscape)
