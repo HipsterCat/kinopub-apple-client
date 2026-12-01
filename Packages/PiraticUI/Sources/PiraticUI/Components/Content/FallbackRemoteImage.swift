@@ -26,18 +26,22 @@ public struct FallbackRemoteImage: View {
   private let resizeMode: Artwork.ResizeMode
   private let keepsImageWhileReloading: Bool
   private let paintsFromMemory: Bool
+  private let fadesInFetched: Bool
   private let onLoaded: (() -> Void)?
   private let onFailed: (() -> Void)?
   @State private var image: Image?
   @State private var measured: CGSize = .zero
 
   /// `paintsFromMemory` draws the cached candidate immediately and swaps later decodes atomically.
+  /// `fadesInFetched` (with `paintsFromMemory`): a picture that had to be fetched still
+  /// fades in over nothing — only the one already in memory paints at once.
   /// `onFailed`: every candidate failed, or there was none.
   public init(urls: [URL], contentMode: ContentMode = .fill,
               size: CGSize = .zero,
               resizeMode: Artwork.ResizeMode = .fill,
               keepsImageWhileReloading: Bool = false,
               paintsFromMemory: Bool = false,
+              fadesInFetched: Bool = false,
               onLoaded: (() -> Void)? = nil, onFailed: (() -> Void)? = nil) {
     self.urls = urls
     self.contentMode = contentMode
@@ -45,6 +49,7 @@ public struct FallbackRemoteImage: View {
     self.resizeMode = resizeMode
     self.keepsImageWhileReloading = keepsImageWhileReloading
     self.paintsFromMemory = paintsFromMemory
+    self.fadesInFetched = fadesInFetched
     self.onLoaded = onLoaded
     self.onFailed = onFailed
   }
@@ -132,7 +137,9 @@ public struct FallbackRemoteImage: View {
         let loaded = try await Artwork.image(for: url, size: box, mode: resizeMode)
         guard !Task.isCancelled else { return }
         Artwork.noteDisplayed(loaded, url: url, size: box)
-        if keepsImageWhileReloading || paintsFromMemory {
+        let fades = !keepsImageWhileReloading
+          && (!paintsFromMemory || (fadesInFetched && image == nil && cachedImage == nil))
+        if !fades {
           image = Image(platformImage: loaded)
         } else {
           withAnimation(Self.fadeIn) { image = Image(platformImage: loaded) }

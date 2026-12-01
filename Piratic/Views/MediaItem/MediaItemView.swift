@@ -837,7 +837,6 @@ struct MediaItemView: View {
       ScrollView(.vertical) {
         VStack(alignment: .leading, spacing: MediaItemLayout.pageSpacing) {
           MediaItemHeroView(mediaItem: itemModel.mediaItem,
-                            currentItem: { [itemModel] in itemModel.mediaItem },
                             focus: $focus,
                             trailer: trailer,
                             phase: itemModel.heroPhase,
@@ -1008,15 +1007,12 @@ struct MediaItemView: View {
     guard belowHero || offset >= 40 else { return false }
     FocusLog.decision("menu: back up to the hero (from \(belowHero ? "the sections" : "SwiftUI"), offset=\(Int(offset)))")
     NotificationCenter.default.post(name: .rivuletSeasonRailPrepareForHero, object: nil)
+    // Focus goes to the entry control when the scroll back has arrived — the end of the
+    // animation, not a guessed 0.5 s. A UIKit request made at once, with the hero still
+    // off screen under a card, did not land (round 5, 2026-11-17).
     withAnimation(.easeInOut(duration: 0.45)) {
       proxy.scrollTo(Self.heroAnchor, anchor: .top)
-    }
-    // Once the hero is back on screen. A UIKit request for the SwiftUI entry control
-    // made at once, with the hero still off screen under a card, did not land (round 5:
-    // focus stayed on the off-screen card, nothing on screen looked focused). If the
-    // request still misses, SwiftUI's own focus moves there.
-    Task { @MainActor in
-      try? await Task.sleep(for: .milliseconds(500))
+    } completion: {
       guard !HeroEntryFocus.request() else { return }
       FocusLog.decision("menu: the UIKit request missed, @FocusState takes the entry control")
       focus = entryFocus
