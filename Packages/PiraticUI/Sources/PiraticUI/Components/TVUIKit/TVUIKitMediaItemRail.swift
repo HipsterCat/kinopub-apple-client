@@ -1619,9 +1619,9 @@ final class TVUIKitMediaItemOverlayView: UIView {
   private let gradientLayer = CAGradientLayer()
   private let scrim = UIView()
   private let glyphView = UIImageView()
-  private let runtimeBadge = UIView()
+  private let runtimeBadge = TVUIKitMediaItemOverlayView.makePill()
   private let runtimeLabel = UILabel()
-  private let badge = UIView()
+  private let badge = TVUIKitMediaItemOverlayView.makePill()
   private let badgeIcon = UIImageView()
   private let badgeLabel = UILabel()
   private var badgeIconWidth: NSLayoutConstraint!
@@ -1659,10 +1659,29 @@ final class TVUIKitMediaItemOverlayView: UIView {
   private static let cornerInset: CGFloat = 32
   private static let glyphSize: CGFloat = 24
   private static let badgeIconSize: CGFloat = 16
-  private static let badgeHeight: CGFloat = 32
+  private static let badgeHeight: CGFloat = 28
   /// Both pills stand this far in from their corner.
   private static let badgeInset: CGFloat = 8
-  private static let badgeFill = UIColor.black.withAlphaComponent(0.36)
+  /// Over the blur, so white type still reads on a bright still.
+  private static let badgeFill = UIColor.black.withAlphaComponent(0.2)
+  /// A step under `caption2`, the smallest text style (Sasha, 2026-12-01: «уменьши шрифт
+  /// на один порядок»): caption2's size × caption2 / caption1, still scaled with Dynamic Type.
+  private static let pillFont: UIFont = {
+    let caption2 = UIFont.preferredFont(forTextStyle: .caption2)
+    let caption1 = UIFont.preferredFont(forTextStyle: .caption1)
+    let size = (caption2.pointSize * caption2.pointSize / caption1.pointSize).rounded()
+    return UIFontMetrics(forTextStyle: .caption2)
+      .scaledFont(for: caption2.withSize(size))
+  }()
+
+  /// The runtime / Watched pill: blurred like the centre Play's glass, so it reads over
+  /// any still without a flat dark slab (Sasha, 2026-12-01: «блюрчик на плашку»).
+  private static func makePill() -> UIVisualEffectView {
+    let view = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
+    view.contentView.backgroundColor = badgeFill
+    view.clipsToBounds = true
+    return view
+  }
   /// Fraction of the tile height the legibility gradient covers, from the bottom up.
   private static let gradientHeightFraction: CGFloat = 0.5
   private var progressFraction: CGFloat = 0
@@ -1713,22 +1732,20 @@ final class TVUIKitMediaItemOverlayView: UIView {
 
     // The Watched badge's pill and type, in the opposite corner.
     runtimeBadge.translatesAutoresizingMaskIntoConstraints = false
-    runtimeBadge.backgroundColor = Self.badgeFill
     runtimeBadge.layer.cornerCurve = .continuous
     runtimeBadge.isHidden = true
     addSubview(runtimeBadge)
 
     runtimeLabel.translatesAutoresizingMaskIntoConstraints = false
-    runtimeLabel.font = .preferredFont(forTextStyle: .caption2)
+    runtimeLabel.font = Self.pillFont
+    runtimeLabel.adjustsFontForContentSizeCategory = true
     runtimeLabel.textColor = .white
-    runtimeBadge.addSubview(runtimeLabel)
+    runtimeBadge.contentView.addSubview(runtimeLabel)
 
     // A real pill, unlike the bottom corner — this is a badge (Watched / a release
     // date), a different kind of chrome from "what Select does", and Apple's own
     // capability badges (4K / HDR) it stands in for are pills too.
     badge.translatesAutoresizingMaskIntoConstraints = false
-    badge.backgroundColor = Self.badgeFill
-//       badge.backgrou/*nd(*/.regularMaterial, in: Capsule())
     badge.layer.cornerCurve = .continuous
     badge.isHidden = true
     addSubview(badge)
@@ -1737,12 +1754,13 @@ final class TVUIKitMediaItemOverlayView: UIView {
 //    badgeIcon.tintColor = .white
     badgeIcon.contentMode = .scaleAspectFit
     badgeIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)
-    badge.addSubview(badgeIcon)
+    badge.contentView.addSubview(badgeIcon)
 
     badgeLabel.translatesAutoresizingMaskIntoConstraints = false
-    badgeLabel.font = .preferredFont(forTextStyle: .caption2)
+    badgeLabel.font = Self.pillFont
+    badgeLabel.adjustsFontForContentSizeCategory = true
     badgeLabel.textColor = .white
-    badge.addSubview(badgeLabel)
+    badge.contentView.addSubview(badgeLabel)
 
     progressTrack.translatesAutoresizingMaskIntoConstraints = false
     progressTrack.backgroundColor = UIColor.black.withAlphaComponent(0.2)
