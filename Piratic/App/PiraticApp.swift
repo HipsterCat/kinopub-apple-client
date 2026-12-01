@@ -418,7 +418,7 @@ private struct AboutCommands: Commands {
 /// The View menu's list-arrangement items. Only Recently Watched has anything to
 /// arrange, so they appear there and nowhere else: on Home and other multi-section
 /// pages they did nothing, and Sasha wanted them gone rather than greyed (2026-12-02).
-/// "Combine Shows" is a plain check item; "Group By" is a submenu of date sections.
+/// Both are plain check items, no submenus (Sasha, 2026-12-02).
 private struct ListArrangementCommands: Commands {
   @AppStorage(HistoryGrouping.storageKey) private var grouping: String = HistoryGrouping.none.rawValue
   @AppStorage(HistorySectioning.storageKey) private var sectioning: String = HistorySectioning.day.rawValue
@@ -429,15 +429,7 @@ private struct ListArrangementCommands: Commands {
     CommandGroup(after: .toolbar) {
       if showsArrangement == true {
         Toggle("Combine Shows", isOn: HistoryGrouping.combinesShows($grouping))
-        Menu("Group By") {
-          Picker("Group By", selection: $sectioning) {
-            ForEach(HistorySectioning.allCases) { option in
-              Text(LocalizedStringKey(option.titleKey)).tag(option.rawValue)
-            }
-          }
-          .pickerStyle(.inline)
-          .labelsHidden()
-        }
+        Toggle("Group By Date", isOn: HistorySectioning.groupsByDate($sectioning))
       }
     }
   }

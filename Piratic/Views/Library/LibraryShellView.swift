@@ -101,15 +101,8 @@ struct LibraryShellView: View {
           Menu {
             Toggle("Combine Shows", systemImage: "rectangle.stack",
                    isOn: HistoryGrouping.combinesShows($historyGrouping))
-            Menu {
-              Picker("Group By Date", selection: $historySectioning) {
-                ForEach(HistorySectioning.allCases) { option in
-                  Text(LocalizedStringKey(option.titleKey)).tag(option.rawValue)
-                }
-              }
-            } label: {
-              Label("Group By Date", systemImage: "calendar")
-            }
+            Toggle("Group By Date", systemImage: "calendar",
+                   isOn: HistorySectioning.groupsByDate($historySectioning))
           } label: {
             Label("View Options", systemImage: "line.3.horizontal.decrease.circle")
           }

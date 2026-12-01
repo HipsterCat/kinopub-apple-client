@@ -6425,7 +6425,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Группировать по дате"
+            "value" : "Группировать по датам"
           }
         }
       }

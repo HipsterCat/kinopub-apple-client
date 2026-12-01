@@ -80,6 +80,15 @@ enum HistorySectioning: String, CaseIterable, Identifiable {
     UserDefaults.standard.string(forKey: storageKey).flatMap(HistorySectioning.init(rawValue:)) ?? .day
   }
 
+  /// The "Group By Date" check item: on is day sections, off is none. A stored
+  /// `.month` (from the old submenu) still reads as on and stays until unticked.
+  static func groupsByDate(_ raw: Binding<String>) -> Binding<Bool> {
+    Binding(
+      get: { (HistorySectioning(rawValue: raw.wrappedValue) ?? .day) != .none },
+      set: { raw.wrappedValue = ($0 ? HistorySectioning.day : .none).rawValue }
+    )
+  }
+
   var titleKey: String {
     switch self {
     case .none: return "History_Section_None"
@@ -296,15 +305,8 @@ struct HistoryView: View {
         Menu {
           Toggle("Combine Shows", systemImage: "rectangle.stack",
                  isOn: HistoryGrouping.combinesShows($groupingRaw))
-          Menu {
-            Picker("Group By Date", selection: $sectioningRaw) {
-              ForEach(HistorySectioning.allCases) { option in
-                Text(LocalizedStringKey(option.titleKey)).tag(option.rawValue)
-              }
-            }
-          } label: {
-            Label("Group By Date", systemImage: "calendar")
-          }
+          Toggle("Group By Date", systemImage: "calendar",
+                 isOn: HistorySectioning.groupsByDate($sectioningRaw))
         } label: {
           Label("View Options", systemImage: "line.3.horizontal.decrease.circle")
         }
