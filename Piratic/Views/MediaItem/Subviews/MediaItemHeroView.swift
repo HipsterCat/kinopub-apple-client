@@ -1542,12 +1542,14 @@ struct MediaItemHeroView: View {
     return URL(string: CoverArtwork.resolve(url: raw, kinopoiskID: mediaItem.kinopoisk))
   }
 
-#if !os(tvOS)
-  @AppStorage(CoverArtworkPreferences.languageKey) private var coverLanguage = ""
+// Settings › Scores: read on every platform (`lineScores`).
   @AppStorage(TitleScoresPreference.showsAllKey) private var scoresShowAll = true
   @AppStorage(TitleScoresPreference.hiddenKey) private var scoresHidden = ""
   @AppStorage(TitleScoresPreference.ordersManuallyKey) private var scoresOrderManually = false
   @AppStorage(TitleScoresPreference.orderKey) private var scoresOrder = ""
+
+#if !os(tvOS)
+  @AppStorage(CoverArtworkPreferences.languageKey) private var coverLanguage = ""
 
   private var backdropCandidates: [URL] {
     _ = coverLanguage
