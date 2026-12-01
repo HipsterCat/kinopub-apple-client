@@ -1594,8 +1594,12 @@ struct MediaItemHeroView: View {
     // as it was. The old decode was 24 % wider than the band and centred in it: a
     // picture wider than its frame, which slid in from the right whenever its frame
     // was laid out again under an animation (Sasha, 2026-12-01).
+    // Always the banner's box, even when the words make the band taller (the picture
+    // then fills it, a little cropped at the sides): a decode keyed by the band's height
+    // missed the banner's whenever the band grew, and faded in over the poster's wash
+    // (Sasha, 2026-12-01: The Odyssey came in from its blue poster).
     let decode = heroBandSize.width > 1
-      ? CGSize(width: heroBandSize.width, height: heroBandSize.height.rounded())
+      ? HomeHeroCarousel.macPictureSize(width: heroBandSize.width, topBleed: phase.topChromeInset)
       : CGSize.zero
     ZStack {
       MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:))
@@ -1887,6 +1891,10 @@ struct MediaItemHeroView: View {
     if centersColumn, heroBandSize.width > 0 { return (heroBandSize.width * CompactHeroLogo.widthShare).rounded() }
 #endif
 #if !os(tvOS)
+#if os(macOS)
+    // The banner's box, so the logo keeps its size from the banner to the page.
+    if heroBandSize.width > 0 { return HomeHeroCarousel.wideLogoBox(width: heroBandSize.width).width }
+#endif
     if heroBandSize.width > 0 { return min(Self.logoMaxWidth, (heroBandSize.width * Self.logoWidthShare).rounded()) }
 #endif
     return Self.logoMaxWidth
@@ -1897,6 +1905,9 @@ struct MediaItemHeroView: View {
     if centersColumn, heroBandSize.width > 0 { return (heroBandSize.width * CompactHeroLogo.heightShare).rounded() }
 #endif
 #if !os(tvOS)
+#if os(macOS)
+    if heroBandSize.width > 0 { return HomeHeroCarousel.wideLogoBox(width: heroBandSize.width).height }
+#endif
     if heroBandSize.width > 0 { return min(Self.logoMaxHeight, (heroBandSize.width * Self.logoHeightShare).rounded()) }
 #endif
     return Self.logoMaxHeight

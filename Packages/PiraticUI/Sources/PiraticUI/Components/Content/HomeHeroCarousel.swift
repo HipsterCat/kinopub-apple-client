@@ -172,6 +172,22 @@ public struct HomeHeroCarousel: View {
     return max(picture - topBleed, 0).rounded()
   }
 
+#if os(macOS)
+  /// The Mac banner's picture box, toolbar strip included — the size its picture is
+  /// decoded at. The title page decodes its backdrop at the same box, so a title opened
+  /// from the banner paints the banner's own decode from the first frame (2026-12-01).
+  public static func macPictureSize(width: CGFloat, topBleed: CGFloat) -> CGSize {
+    CGSize(width: width,
+           height: height(width: width, topBleed: topBleed, screen: 0, isCompact: false) + topBleed)
+  }
+#endif
+
+  /// The wide banner's logo box: 40 % × 8.5 % of the hero's width. The Mac title page
+  /// uses the same box, so a logo opened from the banner keeps its size (2026-12-01).
+  public static func wideLogoBox(width: CGFloat) -> CGSize {
+    CGSize(width: (width * 0.4).rounded(), height: (width * 0.085).rounded())
+  }
+
   /// The phone's still: 16:10 of the width.
   static func stillHeight(width: CGFloat) -> CGFloat { (width * 10 / 16).rounded() }
 
@@ -574,8 +590,9 @@ public struct HomeHeroCarousel: View {
   /// the name in its place after a confirmed miss. Its slot keeps its height while the
   /// logo loads, so the words under it do not jump.
   private func mark(_ feature: HomeHeroFeature) -> some View {
-    let maxWidth = (size.width * (isCompact ? CompactHeroLogo.widthShare : 0.4)).rounded()
-    let maxHeight = (size.width * (isCompact ? CompactHeroLogo.heightShare : 0.085)).rounded()
+    let wide = Self.wideLogoBox(width: size.width)
+    let maxWidth = isCompact ? (size.width * CompactHeroLogo.widthShare).rounded() : wide.width
+    let maxHeight = isCompact ? (size.width * CompactHeroLogo.heightShare).rounded() : wide.height
     // Lettered names get more room than a logo: two lines of the hero's type in a logo's
     // width broke short names (Sasha's TODO, 2026-11-04).
     let textMaxWidth = (size.width * (isCompact ? 0.9 : 0.5)).rounded()
