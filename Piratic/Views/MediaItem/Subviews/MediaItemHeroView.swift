@@ -2666,19 +2666,8 @@ struct MediaItemHeroView: View {
   /// «323K» after the scores, the section header's count: a click scrolls down to
   /// «Оценки и рецензии» (Sasha, 2026-12-01).
   private func ratingsBadge(action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-      Text(verbatim: CompactCountFormat.string(ratingsTotal))
-        .contentTransition(.numericText(value: Double(ratingsTotal)))
-        .padding(.horizontal, 7)
-        .padding(.vertical, 1)
-        .background { Capsule().fill(.fill.secondary) }
-        .contentShape(Capsule())
-    }
-    .buttonStyle(.plain)
-    .fixedSize()
-    .help("MediaItem_RatingsAndReviews".localized)
-    .accessibilityLabel(Text(verbatim: "\("MediaItem_RatingsAndReviews".localized), \(ratingsTotal.formatted())"))
-    .transition(.opacity)
+    HeroRatingsBadge(total: ratingsTotal, font: Self.secondaryFont, action: action)
+      .transition(.opacity)
   }
 
   /// Higher goes first when the others do not all fit: everything before the one kept
@@ -4067,4 +4056,42 @@ private struct ScoresTwoLines: Layout {
 /// (`ScoresTwoLines`); `nil` never leaves.
 private struct ScoreDropPriority: LayoutValueKey {
   static let defaultValue: Double? = nil
+}
+
+/// The hero's «323K»: drawn as the synopsis' «ЕЩЁ» — semibold, the text colour, its
+/// capsule — and lighter under the pointer (Sasha, 2026-12-01).
+private struct HeroRatingsBadge: View {
+  let total: Int
+  let font: Font
+  let action: () -> Void
+  @Environment(\.colorSchemeContrast) private var contrast
+  @State private var isHovered = false
+
+  var body: some View {
+    Button(action: action) {
+      Text(verbatim: CompactCountFormat.string(total))
+        .font(font.weight(.semibold))
+        .foregroundStyle(Color.Piratic.text)
+        .contentTransition(.numericText(value: Double(total)))
+        .lineLimit(1)
+        .padding(.horizontal, MediaItemPlotView.moreInsetH)
+        .padding(.vertical, MediaItemPlotView.moreInsetV)
+        .background {
+          Capsule().fill(Color.Piratic.text.opacity(fillOpacity))
+        }
+        .contentShape(Capsule())
+    }
+    .buttonStyle(.plain)
+    .fixedSize()
+    .onHover { isHovered = $0 }
+    .animation(.easeOut(duration: 0.15), value: isHovered)
+    .help("MediaItem_RatingsAndReviews".localized)
+    .accessibilityLabel(Text(verbatim: "\("MediaItem_RatingsAndReviews".localized), \(total.formatted())"))
+  }
+
+  /// `MediaItemPlotView.moreCapsuleFill`, a step up while hovered.
+  private var fillOpacity: Double {
+    let rest = contrast == .increased ? 0.35 : 0.2
+    return isHovered ? rest + 0.15 : rest
+  }
 }
