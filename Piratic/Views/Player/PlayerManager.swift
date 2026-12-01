@@ -1149,6 +1149,17 @@ class PlayerManager: ObservableObject {
       await RenditionNames.load(legible)
       // The await outlives a stream that was left in the meantime.
       guard self.player.currentItem === item else { return }
+      // **Not before `readyToPlay`.** A selection made while the item loads does not
+      // survive it: AVFoundation drops it to nothing when the item becomes ready (probe on
+      // Sasha's Mac, 2026-12-01), so subtitles decided "on" opened off — and the drop then
+      // read as the viewer turning them off, which was remembered for the whole title.
+      // Until then the group is only kept; the audio step, which runs at `readyToPlay`,
+      // applies it (`redecideSubtitlesAfterAudio`).
+      guard item.status == .readyToPlay else {
+        self.legibleGroup = legible
+        self.legibleOptions = self.playableOptions(in: legible, of: item)
+        return
+      }
       self.applyLegibleGroup(from: item, group: legible)
     }
   }
@@ -1780,7 +1791,7 @@ extension PlayerManager {
 
   private func audioSignature(for option: AVMediaSelectionOption,
                               in group: AVMediaSelectionGroup) -> AudioTrackSignature? {
-    guard let index = group.options.firstIndex(where: { $0 === option }) else { return nil }
+    guard let index = group.options.firstIndex(where: { $0 == option }) else { return nil }
     return AudioRenditions.signature(forRenditionAt: index, in: group.options,
                                      apiTracks: playItem.audioTracks, naming: renditionNaming)
   }
@@ -1930,7 +1941,9 @@ extension PlayerManager {
     guard let selected = item.currentMediaSelection.selectedMediaOption(in: group) else {
       return .off
     }
-    guard let index = options.firstIndex(where: { $0 === selected }),
+    // `==` (isEqual), not identity: each load of the group hands out new option objects,
+    // and a download's options come from its asset cache.
+    guard let index = options.firstIndex(where: { $0 == selected }),
           let track = SubtitleRenditions.track(forRenditionAt: index,
                                                among: options,
                                                in: subtitleTracks) else { return nil }
@@ -1959,7 +1972,9 @@ extension PlayerManager {
   /// Called from the selection-change notification, from the tick as a fallback, and on
   /// tear-down, so a pick made seconds before *Episodes* or Up Next still counts.
   func noteViewerPicks(settling: Bool = false) {
-    guard watchMode == .media else { return }
+    // While the item loads, AVFoundation selects and drops renditions by itself, with
+    // automatic criteria off or not; none of that is the viewer.
+    guard watchMode == .media, player.currentItem?.status == .readyToPlay else { return }
     if let pick = audioPicks.observe(currentAudioSignature, settling: settling) {
       viewerPicked(audio: pick)
     }
