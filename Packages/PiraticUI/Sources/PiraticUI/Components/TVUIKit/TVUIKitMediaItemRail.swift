@@ -302,7 +302,9 @@ public extension TVUIKitMediaItem {
     let caption = stackedCaption ? card.title : TVUIKitCardText.caption(for: card)
     // Only the worker's wide-cover chain can say which language its picture is in
     // (`directWide` is set exactly then); an episode still never carries the name.
-    let titledArtCaption = stackedCaption || directWide == nil
+    // Only an episode / version line stands alone: «Bookmarked» without the title
+    // would name nothing (`MediaCard.overlayNamesVideo`).
+    let titledArtCaption = stackedCaption || directWide == nil || !card.overlayNamesVideo
       ? nil : TVUIKitCardText.caption(for: card, artworkShowsTitle: true)
     self.init(id: card.id,
               imageURL: URL(string: art),
