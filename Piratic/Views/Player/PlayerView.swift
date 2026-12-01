@@ -1096,6 +1096,9 @@ struct PlayerLink<Label: View>: View {
   private let item: any PlayableItem
   private let mode: WatchMode
   private let label: Label
+  /// A rail card (Mac): the link is that card's keyboard stop (`keyboardFocusCard`), by this
+  /// id, and Return plays.
+  private let keyboardID: AnyHashable?
 
 #if os(macOS)
   @Environment(\.openWindow) private var openWindow
@@ -1105,20 +1108,23 @@ struct PlayerLink<Label: View>: View {
   init(route: any Hashable,
        item: any PlayableItem,
        mode: WatchMode,
+       keyboardID: AnyHashable? = nil,
        @ViewBuilder label: () -> Label) {
     self.route = route
     self.item = item
     self.mode = mode
+    self.keyboardID = keyboardID
     self.label = label()
   }
 
   var body: some View {
 #if os(macOS)
-    Button {
-      PlaybackWindowState.shared.show(item: item, mode: mode, from: navigationState)
-      openWindow(id: PlaybackWindowState.windowID)
-    } label: {
-      label
+    if let keyboardID {
+      Button(action: play) { label }
+        .railCardInnerControl()
+        .keyboardFocusCard(keyboardID, action: play)
+    } else {
+      Button(action: play) { label }
     }
 #else
     NavigationLink(value: route) {
@@ -1127,6 +1133,15 @@ struct PlayerLink<Label: View>: View {
 #endif
   }
 }
+
+#if os(macOS)
+extension PlayerLink {
+  private func play() {
+    PlaybackWindowState.shared.show(item: item, mode: mode, from: navigationState)
+    openWindow(id: PlaybackWindowState.windowID)
+  }
+}
+#endif
 
 #if os(macOS)
 

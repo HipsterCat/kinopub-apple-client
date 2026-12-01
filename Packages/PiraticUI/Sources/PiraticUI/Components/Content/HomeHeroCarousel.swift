@@ -657,6 +657,11 @@ public struct HomeHeroCarousel: View {
     // Phone: «Смотреть» / «Продолжить» / «Пересмотреть», as the title page's (Sasha, 2026-11-10).
     if isCompact { appearance = MediaActionCatalog.compactPlay(appearance) }
     return MediaActionButton(appearance) { onPlay(feature.card) }
+      // A keyboard stop on the Mac, as the rails' cards are (Sasha, 2026-12-01): Tab
+      // reaches the banner, Return plays, Left / Right still turn it (no rail around it).
+      // The pill has no hover look, so the system ring shows the keyboard's focus.
+      .railCardInnerControl()
+      .keyboardFocusCard("hero-play", look: .ring, shape: Capsule()) { onPlay(feature.card) }
       .accessibilityIdentifier("piratic.hero.play")
   }
 

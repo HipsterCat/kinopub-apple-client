@@ -1895,6 +1895,13 @@ struct SeasonsRailView: View {
                              isActive: isActive,
                              isCollapsed: rail.collapsedSeasonIDs.contains(info.seasonID),
                              onToggle: { toggleCollapsed(info.seasonID) })
+                .keyboardFocusCard(Self.seasonAnchor(info.seasonID),
+                                   look: .ring,
+                                   shape: RoundedRectangle(
+                                     cornerRadius: Self.seasonCardCornerRadius(stillRadius: Metrics.cardCornerRadius),
+                                     style: .continuous)) {
+                  toggleCollapsed(info.seasonID)
+                }
                 .contextMenu { DeferredMenuContent {
                   if let season = seasons.first(where: { $0.id == info.seasonID }) {
                     seasonMenu(season: season, number: info.number)
@@ -1920,6 +1927,7 @@ struct SeasonsRailView: View {
       .padding(.vertical, Metrics.landscapeFocusPadding)
       .environment(\.mediaCardTitleFont, TypeScale.episodeCardTitle)
     }
+    .keyboardFocusRail()
     .horizontalPagingArrows(position: $railPosition,
                             artwork: (top: Metrics.landscapeFocusPadding, height: stillHeight))
     // Content margins, not padding: `scrollTo(anchor: .leading)` would otherwise park
@@ -1978,6 +1986,10 @@ struct SeasonsRailView: View {
       pressWaiting(entry, message: message, systemImage: systemImage)
     } label: {
       content()
+    }
+    .railCardInnerControl()
+    .keyboardFocusCard(Self.episodeAnchor(entry.id)) {
+      pressWaiting(entry, message: message, systemImage: systemImage)
     }
     .buttonStyle(DetailTileStyle.buttonStyle)
 #if !os(tvOS)
@@ -2126,7 +2138,8 @@ struct SeasonsRailView: View {
     case .playable(let season, let episode, let schedule) where !Self.clocksOut(episode, schedule):
       PlayerLink(route: linkProvider.player(for: filled(episode, in: season)),
                  item: filled(episode, in: season),
-                 mode: .media) {
+                 mode: .media,
+                 keyboardID: Self.episodeAnchor(entry.id)) {
         MediaCardView(card: card(for: episode, in: season, schedule: schedule),
                       caption: .always)
       }
@@ -3791,6 +3804,8 @@ private struct SeasonRailCard: View {
       .piraticGlassRim(in: shape)
       .contentShape(shape)
     }
+    // The cell around it is the keyboard stop (`keyboardFocusCard`).
+    .railCardInnerControl()
     .buttonStyle(MediaCardButtonStyle())
     .accessibilityLabel(Text(verbatim: [info.title, info.episodes, info.years]
       .compactMap { $0 }.joined(separator: ", ")))
@@ -4054,7 +4069,8 @@ struct VersionsRailView: View {
         ForEach(variants) { variant in
           PlayerLink(route: linkProvider.player(for: variant),
                      item: variant,
-                     mode: .media) {
+                     mode: .media,
+                     keyboardID: variant.id) {
             MediaCardView(card: MediaCard(variant: variant, stillURL: stillURL),
                           caption: .always)
           }
@@ -4064,6 +4080,7 @@ struct VersionsRailView: View {
       }
       .padding(.vertical, Metrics.landscapeFocusPadding)
     }
+    .keyboardFocusRail()
     .horizontalPagingArrows(artwork: (top: Metrics.landscapeFocusPadding,
                                       height: cardWidth / CardAspect.landscape.ratio))
     .pageContentMargins(fallback: pageInset)
@@ -4339,6 +4356,7 @@ struct TrailersRailView: View {
       .scrollTargetLayout()
       .padding(.vertical, Metrics.landscapeFocusPadding)
     }
+    .keyboardFocusRail()
     .horizontalPagingArrows(artwork: (top: Metrics.landscapeFocusPadding,
                                       height: cardWidth / CardAspect.landscape.ratio))
     // Content margins, not padding, so a snapped card lands on the page margin.
@@ -4364,7 +4382,8 @@ struct TrailersRailView: View {
     return Group {
       switch entry {
       case .kinopub:
-        PlayerLink(route: linkProvider.trailerPlayer(for: item), item: item, mode: .trailer) {
+        PlayerLink(route: linkProvider.trailerPlayer(for: item), item: item, mode: .trailer,
+                   keyboardID: entry.id) {
           MediaCardView(card: card, caption: .always)
         }
       case .external(let video):
@@ -4372,6 +4391,8 @@ struct TrailersRailView: View {
         Button { press(video) } label: {
           MediaCardView(card: card, caption: .always, playGlyph: glyph(for: video))
         }
+        .railCardInnerControl()
+        .keyboardFocusCard(entry.id) { press(video) }
       }
     }
     .buttonStyle(MediaCardButtonStyle())

@@ -15,7 +15,7 @@ public struct MediaCardPlaySplitLink: View {
   private let caption: MediaCardCaption
   private let detail: any Hashable
   private let onPlay: () -> Void
-  /// Inside a keyboard-focusable rail cell (`railCardKeyboardFocus`): the two links are
+  /// Inside a keyboard-focusable rail cell (`keyboardFocusCard`): the two links are
   /// no keyboard stops of their own.
   private let isRailCell: Bool
 
