@@ -80,6 +80,13 @@ extension TitleInfoStripSettingsView {
   /// конкретные, сортировка по кол-ву или вручную»).
   @ViewBuilder
   fileprivate var scoresSections: some View {
+    scoresModeSection
+    if !scoresShowAll || scoresOrderManually {
+      scoresListSection
+    }
+  }
+
+  private var scoresModeSection: some View {
     Section {
       Picker("Scores.show", selection: $scoresShowAll) {
         Text("Scores.show.all").tag(true)
@@ -94,22 +101,27 @@ extension TitleInfoStripSettingsView {
     } footer: {
       Text("Scores.footer")
     }
+  }
 
-    if !scoresShowAll || scoresOrderManually {
-      Section {
-        ForEach(orderedFamilies) { family in
-          scoreFamilyRow(family)
-        }
-        .onMove(perform: scoresOrderManually ? moveFamilies : nil)
-      } footer: {
-        if scoresOrderManually {
-          Text("Scores.order.footer")
-        }
+  private var scoresListSection: some View {
+    let move: ((IndexSet, Int) -> Void)? = scoresOrderManually
+      ? { source, destination in moveFamilies(from: source, to: destination) }
+      : nil
+    let footer = LocalizedStringKey(scoresOrderManually ? "Scores.order.footer" : "")
+    let section = Section {
+      ForEach(orderedFamilies) { family in
+        scoreFamilyRow(family)
       }
-#if os(iOS)
-      .environment(\.editMode, .constant(scoresOrderManually ? .active : .inactive))
-#endif
+      .onMove(perform: move)
+    } footer: {
+      Text(footer)
     }
+#if os(iOS)
+    let mode: EditMode = scoresOrderManually ? .active : .inactive
+    return section.environment(\.editMode, Binding<EditMode>.constant(mode))
+#else
+    return section
+#endif
   }
 
   private var orderedFamilies: [TitleScoreFamily] {
@@ -118,17 +130,22 @@ extension TitleInfoStripSettingsView {
       : TitleScoreFamily.allCases
   }
 
-  @ViewBuilder
-  private func scoreFamilyRow(_ family: TitleScoreFamily) -> some View {
-    let label = HStack(spacing: 8) {
+  private func scoreFamilyLabel(_ family: TitleScoreFamily) -> some View {
+    HStack(spacing: 8) {
       MediaScoreLogo(family.mark, height: 16, style: .line)
         .frame(width: 32, alignment: .leading)
       Text(verbatim: family.title)
     }
+  }
+
+  @ViewBuilder
+  private func scoreFamilyRow(_ family: TitleScoreFamily) -> some View {
     if scoresShowAll {
-      label
+      scoreFamilyLabel(family)
     } else {
-      Toggle(isOn: shownBinding(family)) { label }
+      Toggle(isOn: shownBinding(family)) {
+        scoreFamilyLabel(family)
+      }
     }
   }
 
