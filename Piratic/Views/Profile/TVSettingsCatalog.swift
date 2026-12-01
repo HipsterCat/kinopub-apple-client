@@ -32,6 +32,9 @@ final class TVSettingsCatalog {
   private let kinopoisk: IntegrationKeySettingsModel
   private let tmdbKey = IntegrationKeySettingsModel(keyProvider: .tmdb, integration: .tmdb)
   private let omdbKey = IntegrationKeySettingsModel(keyProvider: .omdb, integration: .omdb)
+  private let openSubtitlesKey = IntegrationKeySettingsModel(keyProvider: .openSubtitles, integration: .openSubtitles)
+  private let subDLKey = IntegrationKeySettingsModel(keyProvider: .subDL, integration: .subDL)
+  private let subSourceKey = IntegrationKeySettingsModel(keyProvider: .subSource, integration: .subSource)
   private let deviceService: DeviceService
   private let errorHandler: ErrorHandler
   private let onLogout: () -> Void
@@ -804,6 +807,9 @@ final class TVSettingsCatalog {
     case .kinopoisk: kinopoisk
     case .tmdb: tmdbKey
     case .omdb: omdbKey
+    case .openSubtitles: openSubtitlesKey
+    case .subDL: subDLKey
+    case .subSource: subSourceKey
     default: nil
     }
   }
@@ -910,6 +916,8 @@ final class TVSettingsCatalog {
     let prompt = switch integration {
     case .tmdb: "Integration_TMDB_KeyPrompt"
     case .omdb: "Integration_OMDb_KeyPrompt"
+    case .openSubtitles: "Integration_OpenSubtitles_KeyPrompt"
+    case .subDL, .subSource: "Integration_SubtitleService_KeyPrompt"
     default: "Integration_Kinopoisk_KeyPrompt"
     }
     let alert = UIAlertController(
@@ -924,13 +932,31 @@ final class TVSettingsCatalog {
       field.autocorrectionType = .no
       field.autocapitalizationType = .none
     }
+    if integration == .openSubtitles {
+      // The account is optional: it lifts the daily download quota.
+      alert.addTextField { field in
+        field.placeholder = "Integration_OpenSubtitles_Username".localized
+        field.text = model.storedUsername
+        field.textContentType = .username
+        field.autocorrectionType = .no
+        field.autocapitalizationType = .none
+      }
+      alert.addTextField { field in
+        field.placeholder = "Integration_OpenSubtitles_Password".localized
+        field.isSecureTextEntry = true
+        field.textContentType = .password
+      }
+    }
     alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
     let verify = UIAlertAction(title: "Verify".localized, style: .default) { [weak self, weak alert] _ in
-      let key = alert?.textFields?.first?.text ?? ""
+      let fields = alert?.textFields ?? []
+      let key = fields.first?.text ?? ""
+      let username = fields.count > 1 ? fields[1].text ?? "" : ""
+      let password = fields.count > 2 ? fields[2].text ?? "" : ""
       Task { @MainActor in
         guard let self, !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         self.host.reloadPages()
-        await model.check(key: key)
+        await model.check(key: key, username: username, password: password)
         self.host.reloadPages()
         if let failure = model.failureText {
           self.presentKeyAlert(for: integration, draft: key, failure: failure)
@@ -2206,6 +2232,16 @@ final class TVSettingsCatalog {
                      IntegrationKeyProvider.kinopoisk.isEnabled = isOn
                      self.host.reloadPages()
                    })
+    for provider in [IntegrationKeyProvider.openSubtitles, .subDL, .subSource] {
+      let integration: Integration = provider === IntegrationKeyProvider.openSubtitles ? .openSubtitles
+        : provider === IntegrationKeyProvider.subDL ? .subDL : .subSource
+      store.bindBool("\(integration.rawValue)KeyEnabled",
+                     get: { provider.isEnabled },
+                     set: { [unowned self] isOn in
+                       provider.isEnabled = isOn
+                       self.host.reloadPages()
+                     })
+    }
     store.bindBool("omdbKeyEnabled",
                    get: { IntegrationKeyProvider.omdb.isEnabled },
                    set: { [unowned self] isOn in

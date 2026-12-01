@@ -7620,6 +7620,108 @@
         }
       }
     },
+    "Integration_OpenSubtitles_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The largest subtitle library. When kino.pub has no subtitles in a language from your list, the player offers OpenSubtitles' track in its Subtitles menu."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Крупнейшая база субтитров. Когда у kino.pub нет субтитров на языке из вашего списка, плеер предложит дорожку OpenSubtitles в меню «Субтитры»."
+          }
+        }
+      }
+    },
+    "Integration_OpenSubtitles_KeyHelp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in at opensubtitles.com, open API Consumers and create a consumer: its API key goes here. Your username and password are optional: without them you get 5 subtitles a day, with a free account 20. A subtitle is downloaded only when you pick its track."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Войдите на opensubtitles.com, откройте API Consumers и создайте приложение: его API-ключ нужен здесь. Логин и пароль необязательны: без них можно скачать 5 субтитров в день, с бесплатным аккаунтом 20. Субтитры скачиваются только когда вы выбираете дорожку."
+          }
+        }
+      }
+    },
+    "Integration_OpenSubtitles_KeyPrompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your consumer's API key from opensubtitles.com. Add your username and password to download 20 subtitles a day instead of 5."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API-ключ вашего приложения с opensubtitles.com. С логином и паролем можно скачивать 20 субтитров в день вместо 5."
+          }
+        }
+      }
+    },
+    "Integration_OpenSubtitles_Password" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль"
+          }
+        }
+      }
+    },
+    "Integration_OpenSubtitles_Rejected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The key, the username or the password was rejected — check them and try again."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ключ, логин или пароль не подошли — проверьте их и попробуйте снова."
+          }
+        }
+      }
+    },
+    "Integration_OpenSubtitles_Username" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Username (optional)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Логин (необязательно)"
+          }
+        }
+      }
+    },
     "Integration_Plex_About" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8232,6 +8334,23 @@
         }
       }
     },
+    "Integration_Provides_Subtitles" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subtitles kino.pub doesn't have"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Субтитры, которых нет у kino.pub"
+          }
+        }
+      }
+    },
     "Integration_Provides_TMDB" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8584,6 +8703,91 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ключ API · дневной лимит исчерпан"
+          }
+        }
+      }
+    },
+    "Integration_SubDL_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A subtitle library that also has season packs. When kino.pub has no subtitles in a language from your list, the player offers SubDL's track in its Subtitles menu."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "База субтитров, в том числе целыми сезонами. Когда у kino.pub нет субтитров на языке из вашего списка, плеер предложит дорожку SubDL в меню «Субтитры»."
+          }
+        }
+      }
+    },
+    "Integration_SubDL_KeyHelp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign up at subdl.com and copy the API key from your account's API page (subdl.com/panel/api)."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зарегистрируйтесь на subdl.com и скопируйте API-ключ со страницы API в личном кабинете (subdl.com/panel/api)."
+          }
+        }
+      }
+    },
+    "Integration_SubSource_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The successor to Subscene. When kino.pub has no subtitles in a language from your list, the player offers SubSource's track in its Subtitles menu."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Преемник Subscene. Когда у kino.pub нет субтитров на языке из вашего списка, плеер предложит дорожку SubSource в меню «Субтитры»."
+          }
+        }
+      }
+    },
+    "Integration_SubSource_KeyHelp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign up at subsource.net and create an API key in your account settings."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зарегистрируйтесь на subsource.net и создайте API-ключ в настройках аккаунта."
+          }
+        }
+      }
+    },
+    "Integration_SubtitleService_KeyPrompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your API key from the service's account page. Subtitles are searched with it only when kino.pub has none in your language."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API-ключ из личного кабинета сервиса. Субтитры ищутся с ним только когда у kino.pub нет их на вашем языке."
           }
         }
       }

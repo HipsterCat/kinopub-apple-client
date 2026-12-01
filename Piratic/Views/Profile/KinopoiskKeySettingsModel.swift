@@ -67,12 +67,19 @@ final class IntegrationKeySettingsModel: ObservableObject {
   /// Saves `key` and asks Kinopoisk Unofficial whether it works. The Integrations
   /// page calls this from its key alert; the field there is its own draft.
   @discardableResult
-  func check(key: String) async -> ValidationState {
+  func check(key: String, username: String = "", password: String = "") async -> ValidationState {
     let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return validationState }
     keyText = trimmed
     validationState = .checking
     keyProvider.save(key: trimmed)
+    if let subtitles = integration.subtitleProvider {
+      // OpenSubtitles' account rides with its key: both are checked by one sign-in.
+      if subtitles == .openSubtitles { keyProvider.saveLogin(username: username, password: password) }
+      validationState = await Self.verify(subtitles, key: trimmed, login: keyProvider.storedLogin())
+      if validationState == .valid || validationState == .validButQuotaExceeded { keyProvider.markValidated() }
+      return validationState
+    }
     do {
       let (url, headers) = Self.validationRequest(for: integration, key: trimmed)
       _ = try await client.getData(url: url, headers: headers)
@@ -89,6 +96,30 @@ final class IntegrationKeySettingsModel: ObservableObject {
     }
     return validationState
   }
+
+  /// The subtitle service asked with the draft key (not yet marked as checked).
+  private static func verify(_ provider: ExternalSubtitleProviderID, key: String,
+                             login: (username: String, password: String)?) async -> ValidationState {
+    let credentials = DraftSubtitleCredentials(provider: provider, key: key,
+                                               username: login?.username, password: login?.password)
+    do {
+      switch provider {
+      case .openSubtitles: try await OpenSubtitlesClient(credentials: credentials).verify()
+      case .subDL: try await SubDLClient(credentials: credentials).verify()
+      case .subSource: try await SubSourceClient(credentials: credentials).verify()
+      }
+      return .valid
+    } catch ExternalSubtitleError.unauthorized {
+      return .invalid
+    } catch ExternalSubtitleError.quotaExceeded {
+      return .validButQuotaExceeded
+    } catch {
+      return .networkError
+    }
+  }
+
+  /// The OpenSubtitles account stored beside the key, for the alert's fields.
+  var storedUsername: String { keyProvider.storedLogin()?.username ?? "" }
 
   /// Forgets the key: Keychain and the validated flag.
   func disconnect() {
@@ -115,6 +146,8 @@ final class IntegrationKeySettingsModel: ObservableObject {
       return "Key saved and working."
     case .validButQuotaExceeded:
       return "Key is valid, but today's quota is used up — it'll work again once it resets."
+    case .invalid where integration == .openSubtitles:
+      return "Integration_OpenSubtitles_Rejected"
     case .invalid:
       return "That key was rejected — check it and try again."
     case .networkError:

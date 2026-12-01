@@ -1,0 +1,10 @@
+{
+  "version": "1.0",
+  "date": "2026-12-01",
+  "ru": [
+    "Субтитры из OpenSubtitles, SubDL и SubSource: подключите ключ в Настройках › Интеграции, и если у kino.pub нет субтитров на вашем языке, плеер предложит их в меню «Субтитры»."
+  ],
+  "en": [
+    "Subtitles from OpenSubtitles, SubDL and SubSource: connect a key in Settings › Integrations, and when kino.pub has none in your language the player offers theirs in the Subtitles menu."
+  ]
+}

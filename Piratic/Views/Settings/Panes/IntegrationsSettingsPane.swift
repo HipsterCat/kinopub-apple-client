@@ -23,6 +23,12 @@ struct IntegrationsSettingsPane: View {
   @AppStorage(IntegrationKeyProvider.tmdb.enabledDefaultsKey) private var tmdbEnabled = true
   @AppStorage(IntegrationKeyProvider.omdb.validatedDefaultsKey) private var omdbValidated = false
   @AppStorage(IntegrationKeyProvider.omdb.enabledDefaultsKey) private var omdbEnabled = true
+  @AppStorage(IntegrationKeyProvider.openSubtitles.validatedDefaultsKey) private var openSubtitlesValidated = false
+  @AppStorage(IntegrationKeyProvider.openSubtitles.enabledDefaultsKey) private var openSubtitlesEnabled = true
+  @AppStorage(IntegrationKeyProvider.subDL.validatedDefaultsKey) private var subDLValidated = false
+  @AppStorage(IntegrationKeyProvider.subDL.enabledDefaultsKey) private var subDLEnabled = true
+  @AppStorage(IntegrationKeyProvider.subSource.validatedDefaultsKey) private var subSourceValidated = false
+  @AppStorage(IntegrationKeyProvider.subSource.enabledDefaultsKey) private var subSourceEnabled = true
   @AppStorage(TraktAccount.usernameDefaultsKey) private var traktUsername: String?
   @AppStorage(PlexAccount.usernameDefaultsKey) private var plexUsername: String?
   @AppStorage(SimklAccount.usernameDefaultsKey) private var simklUsername: String?
@@ -47,6 +53,7 @@ struct IntegrationsSettingsPane: View {
 
   var body: some View {
     let _ = (kinopoiskValidated, kinopoiskEnabled, tmdbValidated, tmdbEnabled, omdbValidated, omdbEnabled,
+             openSubtitlesValidated, openSubtitlesEnabled, subDLValidated, subDLEnabled, subSourceValidated, subSourceEnabled,
              traktUsername, plexUsername, simklUsername, shikimoriUsername, traktData, doubanData, wikidataData, myShowsData, mustData, yandexData, soap4meData, iviData, okkoData, tvmazeData, myAnimeListData,
          skipDBData, theIntroDBData, introDBData, aniSkipData, animeSkipData, aniLibriaData)
     Form {
@@ -107,6 +114,9 @@ struct IntegrationDetailView: View {
 
   @State private var isEnteringKey = false
   @State private var keyDraft = ""
+  /// OpenSubtitles' account, optional beside its key.
+  @State private var usernameDraft = ""
+  @State private var passwordDraft = ""
   /// Set when Verify failed: the alert comes back saying why.
   @State private var keyFailure: String?
   @State private var isShowingHelp = false
@@ -234,6 +244,18 @@ struct IntegrationDetailView: View {
 #if os(iOS)
         .textContentType(.password)
 #endif
+      if integration == .openSubtitles {
+        TextField("Integration_OpenSubtitles_Username", text: $usernameDraft)
+#if os(iOS)
+          .textContentType(.username)
+          .textInputAutocapitalization(.never)
+#endif
+          .autocorrectionDisabled()
+        SecureField("Integration_OpenSubtitles_Password", text: $passwordDraft)
+#if os(iOS)
+          .textContentType(.password)
+#endif
+      }
       Button("Cancel", role: .cancel) {
         keyFailure = nil
       }
@@ -422,6 +444,8 @@ struct IntegrationDetailView: View {
     case .kinopoisk: "Integration_Kinopoisk_KeyPrompt".localized
     case .tmdb: "Integration_TMDB_KeyPrompt".localized
     case .omdb: "Integration_OMDb_KeyPrompt".localized
+    case .openSubtitles: "Integration_OpenSubtitles_KeyPrompt".localized
+    case .subDL, .subSource: "Integration_SubtitleService_KeyPrompt".localized
     default: integration.connectHelp
     }
   }
@@ -429,12 +453,14 @@ struct IntegrationDetailView: View {
   private func beginKeyEntry() {
     keyFailure = nil
     keyDraft = ""
+    usernameDraft = integration == .openSubtitles ? keyModel.storedUsername : ""
+    passwordDraft = ""
     isEnteringKey = true
   }
 
   private func verify() async {
     guard integration.keyProvider != nil else { return }
-    await keyModel.check(key: keyDraft)
+    await keyModel.check(key: keyDraft, username: usernameDraft, password: passwordDraft)
     if let failure = keyModel.failureText {
       // Back to the alert, the key still in the field, with why it failed.
       keyFailure = failure
@@ -442,6 +468,7 @@ struct IntegrationDetailView: View {
     } else {
       keyFailure = nil
       keyDraft = ""
+      passwordDraft = ""
     }
   }
 }
