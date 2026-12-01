@@ -2671,6 +2671,12 @@ struct TVSettingKitSettingsView: View {
     // Settings app; it reads UIKit's safe area itself.
     .ignoresSafeArea()
     .toolbar(depth > 0 ? .hidden : .automatic, for: .tabBar)
+    // In the sidebar (`TVNavigationStyle.sidebar`) the system's `.sidebarAdaptable` takes
+    // Menu before the settings stack pops, so a subpage opened the sidebar instead of
+    // going back (simulator, tvOS 26.5 and 27.3, 2026-12-01). Pop it here while deeper
+    // than the first level; at the first level `nil` leaves Menu to the sidebar.
+    .onExitCommand(perform: depth > 0 && TVNavigationStyle.current == .sidebar
+                   ? { catalog?.host.pop() } : nil)
     // Deep in Settings the tab bar is hidden, so leaving is Menu back to the top — unless
     // something else selects another tab. Coming back then reopened the page it was left
     // on with the tab bar already gone (Sasha, 2026-10-25: Experiments, after a Top Shelf
