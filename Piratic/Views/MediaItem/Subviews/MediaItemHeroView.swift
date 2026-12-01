@@ -1828,14 +1828,13 @@ struct MediaItemHeroView: View {
 #if !os(tvOS)
       // After the age, under the playback line — or in the people's column, under the
       // director, when the hero is wide enough for one (Sasha, 2026-12-01).
-      if !showsCreditsColumn {
+      // An episode's own scores close its playback line instead (`playbackLine`).
+      if !showsCreditsColumn, !isEpisodeHero || centersColumn {
         if centersColumn {
           scoresLine
         } else {
           stackedScores
         }
-      } else if isEpisodeHero {
-        episodeScoresLine
       }
 #endif
     }
@@ -2447,17 +2446,27 @@ struct MediaItemHeroView: View {
       let noVoicing = facts.trimmed(voicing: true)
       let oneLanguage = facts.trimmed(voicing: true, languagesAfterFirst: true)
       let noRuntime = facts.trimmed(voicing: true, languagesAfterFirst: true, runtime: true)
-      ViewThatFits(in: .horizontal) {
-        phonePlaybackRow(facts, views: views, pictograms: pictograms)
-        phonePlaybackRow(noVoicing, views: views, pictograms: pictograms)
-        phonePlaybackRow(facts, views: views)
-        phonePlaybackRow(noVoicing, views: views)
-        phonePlaybackRow(oneLanguage, views: 0)
-        phonePlaybackRow(noRuntime, views: 0)
+      HStack(spacing: Self.metaSpacing) {
+        ViewThatFits(in: .horizontal) {
+          phonePlaybackRow(facts, views: views, pictograms: pictograms)
+          phonePlaybackRow(noVoicing, views: views, pictograms: pictograms)
+          phonePlaybackRow(facts, views: views)
+          phonePlaybackRow(noVoicing, views: views)
+          phonePlaybackRow(oneLanguage, views: 0)
+          phonePlaybackRow(noRuntime, views: 0)
+        }
+        .font(heroCaptionFont)
+        .foregroundStyle(heroMetaForeground)
+        .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
+#if !os(tvOS)
+        // An episode's own scores after the age marks, on the same line (Sasha,
+        // 2026-12-01); the people column keeps the series'.
+        if isEpisodeHero {
+          episodeScoresRun
+            .layoutPriority(1)
+        }
+#endif
       }
-      .font(heroCaptionFont)
-      .foregroundStyle(heroMetaForeground)
-      .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
     }
   }
 
@@ -2587,29 +2596,27 @@ struct MediaItemHeroView: View {
       .heroTextArrival(value: scores)
   }
 
-  /// An episode's own scores under the playback line, while the people column keeps the
-  /// series' (Sasha, 2026-12-01). Its line is kept from the first frame, so the episode's
-  /// score arriving moves nothing.
-  private var episodeScoresLine: some View {
+  /// An episode's own scores, closing its playback line: one with its count, several
+  /// without (Sasha, 2026-12-01).
+  @ViewBuilder
+  private var episodeScoresRun: some View {
     let scores = episodeScores.keeping(scoresPreference.isShown)
     let items = scores.detailLine().filter(\.hasKnownScore)
-    // The line's height kept while nothing has come, without a spacing before the first.
-    return ZStack(alignment: .leading) {
-      Text(verbatim: " ").hidden().accessibilityHidden(true)
+    if !items.isEmpty {
       HStack(spacing: Self.metaSpacing) {
         ForEach(items) { item in
-          MediaScoresView(scores.keeping { $0 == item.source }, showsVotes: true, detailLine: true)
+          MediaScoresView(scores.keeping { $0 == item.source }, showsVotes: items.count == 1, detailLine: true)
             .fixedSize()
-            .help(Self.scoreTooltip(item, withVotes: false))
+            .help(Self.scoreTooltip(item, withVotes: items.count > 1))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Self.scoreAccessibilityLabel(item))
-            .transition(.opacity)
         }
       }
+      .font(heroCaptionFont)
+      .foregroundStyle(heroMetaForeground)
+      .transition(.opacity)
+      .heroTextArrival(value: scores)
     }
-    .font(Self.secondaryFont)
-    .foregroundStyle(heroMetaForeground)
-    .heroTextArrival(value: scores)
   }
 
   private func scoresLines(_ scores: MediaScores, views: Int, badge: Bool, othersCounted: Bool, probes: Bool) -> some View {
@@ -4051,8 +4058,12 @@ private struct ScoresTwoLines: Layout {
       var x = bounds.minX + (centers ? (bounds.width - lineWidth(line)) / 2 : 0)
       let midY = bounds.minY + plan.lineHeight / 2 + CGFloat(number) * (plan.lineHeight + lineSpacing)
       for (index, size) in line {
-        subviews[index].place(at: CGPoint(x: x, y: midY), anchor: .leading, proposal: ProposedViewSize(size))
-        x += size.width + spacing
+        // The second line's own (the «323K») at its trailing end, where the others
+        // arriving in front of it do not slide it along (Sasha, 2026-12-01).
+        let pinned = !centers && subviews[index][ScoreOnSecondLine.self] && bounds.width.isFinite
+        let origin = pinned ? max(x, bounds.maxX - size.width) : x
+        subviews[index].place(at: CGPoint(x: origin, y: midY), anchor: .leading, proposal: ProposedViewSize(size))
+        x = origin + size.width + spacing
       }
     }
     for index in plan.hidden {
@@ -4106,7 +4117,8 @@ private struct HeroRatingsBadge: View {
   }
 }
 
-/// A subview of `ScoresTwoLines` that never sits on the first line.
+/// A subview of `ScoresTwoLines` that never sits on the first line, and closes the second
+/// at its trailing edge.
 private struct ScoreOnSecondLine: LayoutValueKey {
   static let defaultValue = false
 }
