@@ -454,7 +454,7 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
     if let dataRequest = request.dataRequest {
       let start = min(Int(dataRequest.requestedOffset), body.count)
       let end = dataRequest.requestsAllDataToEndOfResource
-        ? body.count : min(body.count, start + dataRequest.requestedLength)
+        ? body.count : start + min(body.count - start, max(0, dataRequest.requestedLength))
       dataRequest.respond(with: body.subdata(in: start..<end))
     }
     request.finishLoading()
