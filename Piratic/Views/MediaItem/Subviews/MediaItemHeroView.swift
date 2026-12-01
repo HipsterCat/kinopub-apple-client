@@ -2593,18 +2593,18 @@ struct MediaItemHeroView: View {
   private var episodeScoresLine: some View {
     let scores = episodeScores.keeping(scoresPreference.isShown)
     let items = scores.detailLine().filter(\.hasKnownScore)
-    return HStack(spacing: Self.metaSpacing) {
-      Text(verbatim: " ")
-        .hidden()
-        .accessibilityHidden(true)
-        .frame(width: 0)
-      ForEach(items) { item in
-        MediaScoresView(scores.keeping { $0 == item.source }, showsVotes: true, detailLine: true)
-          .fixedSize()
-          .help(Self.scoreTooltip(item, withVotes: false))
-          .accessibilityElement(children: .ignore)
-          .accessibilityLabel(Self.scoreAccessibilityLabel(item))
-          .transition(.opacity)
+    // The line's height kept while nothing has come, without a spacing before the first.
+    return ZStack(alignment: .leading) {
+      Text(verbatim: " ").hidden().accessibilityHidden(true)
+      HStack(spacing: Self.metaSpacing) {
+        ForEach(items) { item in
+          MediaScoresView(scores.keeping { $0 == item.source }, showsVotes: true, detailLine: true)
+            .fixedSize()
+            .help(Self.scoreTooltip(item, withVotes: false))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Self.scoreAccessibilityLabel(item))
+            .transition(.opacity)
+        }
       }
     }
     .font(Self.secondaryFont)
@@ -2660,7 +2660,9 @@ struct MediaItemHeroView: View {
           .transition(.opacity)
       }
       if badge, ratingsTotal > 0, let onShowRatings {
+        // Always the second line's: on the first it jumped down when the others came.
         ratingsBadge(action: onShowRatings)
+          .layoutValue(key: ScoreOnSecondLine.self, value: true)
       }
     }
   }
@@ -4009,6 +4011,10 @@ private struct ScoresTwoLines: Layout {
     for index in subviews.indices.dropFirst() where !skipping.contains(index) {
       let size = subviews[index].sizeThatFits(.unspecified)
       plan.lineHeight = max(plan.lineHeight, size.height)
+      if subviews[index][ScoreOnSecondLine.self], line == 0 {
+        line = 1
+        x = 0
+      }
       while line < 2 {
         let needed = (plan.lines[line].isEmpty ? 0 : spacing) + size.width
         if x + needed <= width || plan.lines[line].isEmpty && line == 0 {
@@ -4098,4 +4104,9 @@ private struct HeroRatingsBadge: View {
     let rest = contrast == .increased ? 0.35 : 0.2
     return isHovered ? rest + 0.15 : rest
   }
+}
+
+/// A subview of `ScoresTwoLines` that never sits on the first line.
+private struct ScoreOnSecondLine: LayoutValueKey {
+  static let defaultValue = false
 }

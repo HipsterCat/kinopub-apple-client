@@ -1002,6 +1002,16 @@ struct MediaItemView: View {
   private static let ratingsAnchor = "media-item-ratings"
   private static let ratingsAnchorMargin: CGFloat = 96
 
+  private var ratingsSection: some View {
+    MediaItemRatingsSection(mediaItem: itemModel.mediaItem,
+                            externalMetadata: itemModel.externalMetadata,
+                            likeCount: itemModel.likeCount,
+                            dislikeCount: itemModel.dislikeCount,
+                            myVote: itemModel.myVote,
+                            onVote: { itemModel.askToConfirmVote(up: $0) },
+                            showsHeader: true)
+  }
+
   /// The «Оценки и рецензии» header's count, for the hero's badge after the scores.
   private var heroRatingsTotal: Int {
 #if os(tvOS)
@@ -1283,22 +1293,21 @@ struct MediaItemView: View {
       if !itemModel.isUnreleased {
         // The shipped ratings row, on every platform. It is the validated one; the
         // block experiment below runs beside it, not instead of it.
-        MediaItemRatingsSection(mediaItem: itemModel.mediaItem,
-                                externalMetadata: itemModel.externalMetadata,
-                                likeCount: itemModel.likeCount,
-                                dislikeCount: itemModel.dislikeCount,
-                                myVote: itemModel.myVote,
-                                onVote: { itemModel.askToConfirmVote(up: $0) },
-                                showsHeader: true)
 #if !os(tvOS)
-          // The hero's «323K» lands on this header — the scores', not the reviews' — with
-          // room above it, under the bar (Sasha, 2026-12-01).
-          .background(alignment: .top) {
-            Color.clear
-              .frame(height: Self.ratingsAnchorMargin)
-              .alignmentGuide(.top) { $0[.bottom] }
-              .id(Self.ratingsAnchor)
-          }
+        // The hero's «323K» lands on this header — the scores', not the reviews' — with
+        // room above it, under the bar (Sasha, 2026-12-01). The anchor is a real box laid
+        // out above the header and pulled back over the section before it, so it moves
+        // nothing; a box in a background was not found where it was drawn.
+        VStack(alignment: .leading, spacing: 0) {
+          Color.clear
+            .frame(height: Self.ratingsAnchorMargin)
+            .accessibilityHidden(true)
+            .id(Self.ratingsAnchor)
+          ratingsSection
+        }
+        .padding(.top, -Self.ratingsAnchorMargin)
+#else
+        ratingsSection
 #endif
 #if !os(tvOS)
         // Experiment: scores and opinions as one block section.
