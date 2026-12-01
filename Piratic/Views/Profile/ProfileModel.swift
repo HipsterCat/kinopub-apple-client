@@ -57,14 +57,15 @@ class ProfileModel {
 }
 
 extension UserData.Subscription {
-  /// When it ends, and how much is left: "Подписка до 12 дек. 2026 · ещё 32 дня". The
-  /// bare "32.1 days" said neither (Sasha, 2026-11-10).
+  /// How much is left, short enough for one line under the account name: "Подписка ещё
+  /// 37 дней". The end date wrapped the row (Sasha, 2026-12-01); it stays beside "User
+  /// Subscription" (`settingsValue`).
   var summary: String {
     // Nothing loaded yet: no line rather than a wrong one.
     guard let end = endDate else { return "" }
     guard end > Date() else { return "Profile_SubscriptionEnded".localized }
-    return String(format: "Profile_SubscriptionUntil %@".localized,
-                  end.formattedForDisplay(.init(date: .abbreviated, time: .omitted, locale: AppLanguage.lookupLocale))) + " · " + daysLeft
+    return String.localizedStringWithFormat("Profile_SubscriptionDaysLeft %lld".localized,
+                                            Int64(max(0, days.rounded(.down))))
   }
 
   /// The value beside "User Subscription": "до 12 дек. 2026 (ещё 32 дня)".
