@@ -622,6 +622,8 @@ struct MediaItemHeroView: View {
   /// Clean textless TMDB backdrop when enrichment supplied one.
   var preferredBackdropURL: URL? = nil
   var openingBackdropURLs: [URL] = []
+  /// The logo blurs in when the page opens; off when the Home banner just showed it.
+  var logoBlursIn: Bool = true
   /// Changes when this title's local picture cache is dropped, so the logo and
   /// backdrop load again instead of keeping the image they already decoded.
   var localCacheEpoch: Int = 0
@@ -1990,7 +1992,7 @@ struct MediaItemHeroView: View {
         maxHeight: logoMaxHeight,
         textMaxWidth: .infinity,
         alignment: columnAlignment,
-        revealsWithBlur: true,
+        revealsWithBlur: logoBlursIn,
         onMarkChange: { titleLogoMark = $0 },
         // A slot rebuilt on coming back paints the logo from the cache and knows no
         // served language: keep the one it said before, or the subtitle flips.

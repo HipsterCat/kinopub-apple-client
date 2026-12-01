@@ -50,7 +50,7 @@ struct RouteDestination: View {
     case .detailsById(let id):
       detailsView(for: id)
     case .detailsFromBanner(let id, let artwork):
-      detailsView(for: id, openingBackdropURLs: artwork)
+      detailsView(for: id, openingBackdropURLs: artwork, fromBanner: true)
     case .history:
       HistoryView()
     case .bookmark(let bookmark):
@@ -180,12 +180,13 @@ struct RouteDestination: View {
 #endif
 
   private func detailsView(for id: Int, knownItem: MediaItem? = nil,
-                           openingBackdropURLs: [URL] = []) -> some View {
+                           openingBackdropURLs: [URL] = [],
+                           fromBanner: Bool = false) -> some View {
     // One model per title on a section's stack, kept while it is on the stack: a section
     // left and come back to rebuilds the page around the same model, loaded and
     // scrolled where it was (Sasha, 2026-10-31).
     let tab = navigationState.selectedTab
-    return MediaItemView(openingBackdropURLs: openingBackdropURLs, model: MediaItemModelCache.shared.model(tab: tab, itemID: id) {
+    return MediaItemView(openingBackdropURLs: openingBackdropURLs, fromBanner: fromBanner, model: MediaItemModelCache.shared.model(tab: tab, itemID: id) {
       // Opened by id (Home, search, bookmarks, Go to Title): the fullest copy of the
       // title this session already has paints the page while the details load — the
       // last details payload, else the listing the card was drawn from.

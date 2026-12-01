@@ -240,9 +240,14 @@ struct MediaItemView: View {
   /// shelves created and bound its own `MediaCardMenuCoordinator` independently.
   @StateObject private var relatedRowsMenu = MediaCardMenuCoordinator()
   private let openingBackdropURLs: [URL]
+  /// Opened from the Home banner, whose logo was just on screen: the hero shows it as
+  /// it is, without the blur-in a card opening gets (Sasha, 2026-12-01).
+  private let fromBanner: Bool
 
-  init(openingBackdropURLs: [URL] = [], model: @autoclosure @escaping () -> MediaItemModel) {
+  init(openingBackdropURLs: [URL] = [], fromBanner: Bool = false,
+       model: @autoclosure @escaping () -> MediaItemModel) {
     self.openingBackdropURLs = openingBackdropURLs
+    self.fromBanner = fromBanner
     _itemModel = StateObject(wrappedValue: model())
   }
 
@@ -836,6 +841,7 @@ struct MediaItemView: View {
                             titlePartnerLine: itemModel.heroTitlePartnerLine,
                             preferredBackdropURL: itemModel.heroBackdropURL,
                             openingBackdropURLs: openingBackdropURLs,
+                            logoBlursIn: !fromBanner,
                             localCacheEpoch: itemModel.localCacheEpoch,
                             ageRating: itemModel.externalMetadata.ageRating,
                             externalMetadata: itemModel.externalMetadata,

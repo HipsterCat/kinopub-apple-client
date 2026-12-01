@@ -290,12 +290,13 @@ private struct BlurInReveal: ViewModifier {
   func body(content: Content) -> some View {
     if isOn {
       content
-        .blur(radius: revealed ? 0 : 14)
+        .blur(radius: revealed ? 0 : 10)
         .opacity(revealed ? 1 : 0)
         .scaleEffect(revealed ? 1 : 0.97)
         .onAppear {
           guard !revealed else { return }
-          withAnimation(.smooth(duration: 0.7)) { revealed = true }
+          // Quick and eased out: most of the sharpening early (Sasha, 2026-12-01).
+          withAnimation(.easeOut(duration: 0.4)) { revealed = true }
         }
     } else {
       content
