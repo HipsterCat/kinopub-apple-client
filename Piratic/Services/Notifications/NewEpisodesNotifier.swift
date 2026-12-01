@@ -19,6 +19,7 @@
 import Foundation
 import KinoPubBackend
 import PiraticMedia
+import PiraticMetadata
 import OSLog
 import PiraticLogging
 import Observation
@@ -175,9 +176,9 @@ final class NewEpisodesNotifier {
     if opens {
       content.body = "NewEpisodes_Season".localized
     } else if announced.count == 1 {
+      let name = await Self.episodeName(first.episode, season: first.season, of: details)
       content.body = EpisodeText(season: first.season, number: first.episode.number,
-                                 name: first.episode.displayName,
-                                 seasonCount: seasons.count).formatted(.long)
+                                 name: name, seasonCount: seasons.count).formatted(.long)
     }
     content.sound = .default
     content.threadIdentifier = "series-\(details.id)"
@@ -202,6 +203,19 @@ final class NewEpisodesNotifier {
       Logger.app.error("[NEW EPISODES] post failed: \(error.localizedDescription)")
     }
 #endif
+  }
+
+  /// The episode's name in the app's language. A fresh episode often comes from kino.pub
+  /// with only its English name («How to Tell If You Are a Demigod», Sasha 2026-12-01);
+  /// in Russian, TMDB's Russian name takes its place when TMDB has one.
+  private static func episodeName(_ episode: Episode, season: Int, of title: MediaItem) async -> String? {
+    let supplied = episode.displayName
+    guard MediaLanguage.current == .ru, !(supplied?.containsCyrillic ?? false) else { return supplied }
+    let schedule = await AppContext.shared.metadataService
+      .schedule(for: MediaIdentity(mediaItem: title), season: season, language: "ru")
+    let russian = EpisodeTitle.meaningful(
+      schedule.first(where: { $0.seasonNumber == season && $0.episodeNumber == episode.number })?.name)
+    return russian?.containsCyrillic == true ? russian : supplied
   }
 
   /// The title's wide cover as every wide title card asks for it.
@@ -526,5 +540,11 @@ final class AutoDownloads {
     }
     guard path.status == .satisfied, !path.isConstrained else { return false }
     return !(wifiOnly && path.isExpensive)
+  }
+}
+
+private extension String {
+  var containsCyrillic: Bool {
+    unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
   }
 }
