@@ -81,10 +81,12 @@ public enum SubtitleText {
     guard (2...3).contains(fields.count) else { return nil }
     var total = 0.0
     for field in fields {
-      guard let number = Double(field) else { return nil }
+      guard let number = Double(field), number.isFinite, number >= 0 else { return nil }
       total = total * 60 + number
     }
-    return total
+    // Nothing runs longer than a day; past that a cue is garbage, and could not become
+    // milliseconds without overflowing.
+    return total <= 86_400 ? total : nil
   }
 
   static func timestamp(_ seconds: Double) -> String {

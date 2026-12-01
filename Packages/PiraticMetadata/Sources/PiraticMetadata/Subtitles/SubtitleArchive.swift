@@ -32,16 +32,14 @@ enum SubtitleArchive {
   /// The entry for this episode when the archive is a season pack; the largest otherwise
   /// (the full track rather than a forced one).
   static func pick(_ entries: [Entry], season: Int?, episode: Int?) -> Entry? {
+    var pool = entries
     if let season, let episode {
       let named = entries.filter { ReleaseEpisode.matches($0.name, season: season, episode: episode) == true }
       if let best = named.max(by: { $0.data.count < $1.data.count }) { return best }
-      // A pack whose names say other episodes only: nothing here is this one.
-      if entries.count > 1,
-         entries.allSatisfy({ ReleaseEpisode.matches($0.name, season: season, episode: episode) == false }) {
-        return nil
-      }
+      // A file that names another episode is never this one; only the silent ones remain.
+      pool = entries.filter { ReleaseEpisode.matches($0.name, season: season, episode: episode) == nil }
     }
-    return entries.max { $0.data.count < $1.data.count }
+    return pool.max { $0.data.count < $1.data.count }
   }
 
   // MARK: Zip

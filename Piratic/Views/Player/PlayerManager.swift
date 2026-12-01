@@ -1718,8 +1718,14 @@ extension PlayerManager {
 
   /// How the renditions in front of the player are named: ours when the master went
   /// through the relabelling loader, the CDN's otherwise.
+  /// The relabel ran only with the flag on: a master that goes through the loader just for
+  /// external subtitles keeps the names it was delivered with.
+  private var isMasterRelabeled: Bool {
+    masterLoader != nil && FeatureFlags.rewritesStreamTrackMenus
+  }
+
   private var renditionNaming: AudioRenditions.Naming {
-    masterLoader == nil ? .asDelivered : .apiLabels
+    isMasterRelabeled ? .apiLabels : .asDelivered
   }
 
   /// Matching rules and their reasons live in `AudioRenditions`, where they are covered by
@@ -1843,7 +1849,7 @@ extension PlayerManager {
     let paired = playItem.audioTracks.isEmpty
       ? [AudioTrackInfo?](repeating: nil, count: options.count)
       : AudioRenditions.pairing(options, apiTracks: playItem.audioTracks, naming: renditionNaming)
-    let naming = masterLoader == nil ? "as delivered" : "relabelled"
+    let naming = isMasterRelabeled ? "relabelled" : "as delivered"
     let picked = chosen.flatMap { option in options.firstIndex { $0 === option } }.map { "#\($0)" } ?? "none"
     Logger.app.info(
       "tracks · audio item=\(self.playItem.id) master=\(naming, privacy: .public) api=\(self.playItem.audioTracks.count) options=\(options.count) picked=\(picked, privacy: .public) reason=\(decision.audioReason.rawValue, privacy: .public)"

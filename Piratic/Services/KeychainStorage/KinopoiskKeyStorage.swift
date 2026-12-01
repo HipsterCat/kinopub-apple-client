@@ -131,10 +131,12 @@ final class IntegrationKeyProvider: Sendable {
     return (username, password)
   }
 
-  /// Empty or nil fields remove the account: the key then works on its own.
+  /// An empty username removes the account: the key then works on its own. An empty
+  /// password with the same username keeps the stored one — Change Key never shows it.
   func saveLogin(username: String?, password: String?) {
     let name = username?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    let secret = password ?? ""
+    var secret = password ?? ""
+    if secret.isEmpty, let stored = storedLogin(), stored.username == name { secret = stored.password }
     let keep = !name.isEmpty && !secret.isEmpty
     storage.setObject(keep ? name : nil, for: .integrationUsername)
     storage.setObject(keep ? secret : nil, for: .integrationPassword)

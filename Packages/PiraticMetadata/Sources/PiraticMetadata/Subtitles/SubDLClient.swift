@@ -103,10 +103,12 @@ public final class SubDLClient: ExternalSubtitleProvider {
   private static func matchesEpisode(_ sub: SearchResponse.Subtitle, release: String,
                                      season: Int, episode: Int) -> Bool? {
     if let s = sub.season?.value, s > 0, s != season { return nil }
-    if let e = sub.episode?.value, e > 0 { return e == episode ? true : nil }
-    if let from = sub.episodeFrom?.value, let end = sub.episodeEnd?.value, end > 0 {
-      return (from...max(from, end)).contains(episode) ? false : nil
+    // A pack first: SubDL fills `episode` with the pack's first one too.
+    if let from = sub.episodeFrom?.value, let end = sub.episodeEnd?.value, end > from {
+      return (from...end).contains(episode) ? false : nil
     }
+    if sub.fullSeason == true { return false }
+    if let e = sub.episode?.value, e > 0 { return e == episode ? true : nil }
     switch ReleaseEpisode.matches(release, season: season, episode: episode) {
     case true?: return true
     case false?: return nil

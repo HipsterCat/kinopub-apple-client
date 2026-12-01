@@ -370,19 +370,37 @@ final class ExternalSubtitleInjection: Sendable {
     return nil
   }
 
-  /// `task`'s value, or nil once `seconds` pass. The task keeps running and its result
+  /// `task`'s value, or nil once `seconds` pass, whichever comes first. Awaiting a task's
+  /// value ignores cancellation, so a task group would wait for it anyway: a continuation
+  /// resumed once by whoever is first does not. The search keeps running and its result
   /// stays cached for the next open.
   private static func value<T: Sendable>(of task: Task<T, Never>, within seconds: Double) async -> T? {
-    await withTaskGroup(of: T?.self) { group in
-      group.addTask { await task.value }
-      group.addTask {
+    let once = FirstAnswer<T?>()
+    return await withCheckedContinuation { (continuation: CheckedContinuation<T?, Never>) in
+      once.install(continuation)
+      Task { once.resume(await task.value) }
+      Task {
         try? await Task.sleep(for: .seconds(seconds))
-        return nil
+        once.resume(nil)
       }
-      let first = await group.next() ?? nil
-      group.cancelAll()
-      return first
     }
+  }
+}
+
+/// Resumes a continuation once, with whichever answer comes first.
+private final class FirstAnswer<T: Sendable>: Sendable {
+  private let state = Mutex<CheckedContinuation<T, Never>?>(nil)
+
+  func install(_ continuation: CheckedContinuation<T, Never>) {
+    state.withLock { $0 = continuation }
+  }
+
+  func resume(_ value: T) {
+    let continuation = state.withLock { held -> CheckedContinuation<T, Never>? in
+      defer { held = nil }
+      return held
+    }
+    continuation?.resume(returning: value)
   }
 }
 

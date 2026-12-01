@@ -28,6 +28,7 @@ final class ExternalSubtitlesTests: XCTestCase {
 
   func testNoCuesIsNil() {
     XCTAssertNil(SubtitleText.webVTT(from: "garbage"))
+    XCTAssertNil(SubtitleText.webVTT(from: "1\n9999999999999999999:00:00,000 --> 99999999999999999999:00:00,000\nx\n"))
   }
 
   func testWindows1251Decodes() {
@@ -52,6 +53,9 @@ final class ExternalSubtitlesTests: XCTestCase {
     XCTAssertEqual(SubtitleArchive.pick(entries, season: 1, episode: 2)?.name, "Show.S01E02.srt")
     XCTAssertNil(SubtitleArchive.pick(entries, season: 1, episode: 3))
     XCTAssertEqual(SubtitleArchive.pick(entries, season: nil, episode: nil)?.name, "Show.S01E02.srt")
+    let mixed = [SubtitleArchive.Entry(name: "Show.S01E01.srt", data: Data("long one".utf8)),
+                 SubtitleArchive.Entry(name: "show.srt", data: Data("x".utf8))]
+    XCTAssertEqual(SubtitleArchive.pick(mixed, season: 1, episode: 2)?.name, "show.srt")
   }
 
   func testOpenSubtitlesSearchURLAndDecoding() throws {
@@ -79,7 +83,7 @@ final class ExternalSubtitlesTests: XCTestCase {
     {"status":true,"subtitles":[
       {"release_name":"GoT.S01E02","language":"RU","url":"/subtitle/1-2.zip","hi":false,"episode":2,"season":1},
       {"release_name":"GoT.S01E03","language":"RU","url":"/subtitle/1-3.zip","episode":"3","season":"1"},
-      {"release_name":"GoT.Season.1","language":"RU","url":"/subtitle/1-0.zip","full_season":true,"episode_from":1,"episode_end":10}
+      {"release_name":"GoT.Season.1","language":"RU","url":"/subtitle/1-0.zip","full_season":true,"episode":1,"episode_from":1,"episode_end":10}
     ]}
     """
     let found = try SubDLClient.candidates(from: Data(json.utf8), query: query)
