@@ -709,14 +709,17 @@ final class PlayerPresentationController: UIViewController {
   /// screen again — after `onPlayerDismissed` has ended the film and left the route.
   static func closeOnScreenPlayer() async {
     guard let stage = onScreen, stage.playerController.presentingViewController != nil,
-          !stage.playerController.isBeingDismissed else { return }
+          stage.closeWaiter == nil else { return }
     await withCheckedContinuation { continuation in
       stage.closeWaiter = continuation
       // The stage does not always get `viewDidAppear` back from this dismissal (iOS 27.3
       // sim), so the dismissal's own completion is the signal too; `PlayerExit` then
-      // stops the film itself. The timer covers a dismissal that never completes.
-      stage.playerController.dismiss(animated: true) { [weak stage] in
-        stage?.resumeCloseWaiter()
+      // stops the film itself. The timer covers a dismissal that never completes — and
+      // one already under way (Done just tapped), which is waited out rather than raced.
+      if !stage.playerController.isBeingDismissed {
+        stage.playerController.dismiss(animated: true) { [weak stage] in
+          stage?.resumeCloseWaiter()
+        }
       }
       DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak stage] in
         stage?.resumeCloseWaiter()

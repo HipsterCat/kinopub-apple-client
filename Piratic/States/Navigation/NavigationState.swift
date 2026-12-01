@@ -343,7 +343,10 @@ final class NavigationState {
       \.searchRoutes, \.mainRoutes, \.catalogRoutes, \.moviesRoutes, \.seriesRoutes,
       \.collectionsRoutes, \.tvRoutes, \.libraryRoutes, \.watchlistRoutes,
       \.recentlyWatchedRoutes, \.bookmarksRoutes, \.downloadsRoutes,
-    ]
+      \.continueWatchingRoutes, \.genresRoutes,
+    ] + shelfRoutes.keys.map { shelf -> ReferenceWritableKeyPath<NavigationState, [Route]> in
+      \.[shelf: shelf]
+    }
     for keyPath in stacks {
       guard let first = self[keyPath: keyPath].firstIndex(where: \.isPlayerRoute) else { continue }
       self[keyPath: keyPath] = Array(self[keyPath: keyPath][..<first])
