@@ -321,6 +321,7 @@ public struct MediaRowsView: View {
     }
 
     // Not under the hero's skeleton on an empty page: there are no sections yet.
+#if os(tvOS)
     if let onLoadMoreSections, !rows.isEmpty {
       Button(action: onLoadMoreSections) {
         Label("Показать ещё секции", systemImage: "plus.circle")
@@ -332,6 +333,19 @@ public struct MediaRowsView: View {
       .pageMarginPadding(fallback: ShelfMetrics.posters(width: containerWidth, typeSize: typeSize).inset)
       .padding(.top, 8)
     }
+#else
+    // The stack is lazy, so this is made when the page scrolls near its foot: the next
+    // shelves load then, instead of behind a button (Sasha, 2026-12-01). Keyed by the
+    // row count so a batch that added rows makes a fresh one, which asks again if the
+    // foot is still in view.
+    if let onLoadMoreSections, !rows.isEmpty {
+      ProgressView()
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 16)
+        .id("more-sections-\(rows.count)")
+        .onAppear(perform: onLoadMoreSections)
+    }
+#endif
   }
 
 #if os(tvOS)

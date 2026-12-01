@@ -199,6 +199,11 @@ public struct LibraryFilter: Equatable, Hashable, Sendable {
   /// Release years, from–to, as `conditions[]=year>=…/<=…`. Wins over `years`.
   public var yearFrom: Int?
   public var yearTo: Int?
+  /// Added to kino.pub in the last this many days — `conditions[]=created>=<unix>`, from
+  /// the start of that day so the request stays the same all day. The one real time
+  /// window: `period` is ignored by `/v1/items` (2026-12-01, probed). Note `created` is
+  /// when a title came to kino.pub, so an old series with a new season is not in it.
+  public var createdWithinDays: Int?
   /// At least this quality — `quality=<id>` (verified: 4 → 2737 films in 4K).
   public var minimumQuality: VideoQuality?
   /// Drop titles marked as carrying adverts (`advert`). Applied client-side — the API
@@ -295,6 +300,10 @@ public struct LibraryFilter: Equatable, Hashable, Sendable {
     func rating(_ field: String, _ min: Double?, _ max: Double?) {
       if let min, min > 0 { conditions.append("\(field)>=\(Self.format(min))") }
       if let max, max < 10 { conditions.append("\(field)<=\(Self.format(max))") }
+    }
+    if let days = createdWithinDays {
+      let start = Calendar.current.startOfDay(for: Date().addingTimeInterval(-Double(days) * 86_400))
+      conditions.append("created>=\(Int(start.timeIntervalSince1970))")
     }
     rating("kinopoisk_rating", kinopoiskMin, kinopoiskMax)
     rating("imdb_rating", imdbMin, imdbMax)
