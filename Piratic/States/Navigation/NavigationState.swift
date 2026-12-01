@@ -334,6 +334,22 @@ final class NavigationState {
     Bindable(self)[path: tab]
   }
 
+  /// Takes every player route off every stack, and whatever was pushed above one. Called
+  /// before a page that comes from outside the app (a notification, Spotlight, Siri) is
+  /// put on a stack (`PlayerExit`): a player left on another tab's stack stayed
+  /// presented over the app, and one left under the new page hid the tab bar for good.
+  func removePlayerRoutes() {
+    let stacks: [ReferenceWritableKeyPath<NavigationState, [Route]>] = [
+      \.searchRoutes, \.mainRoutes, \.catalogRoutes, \.moviesRoutes, \.seriesRoutes,
+      \.collectionsRoutes, \.tvRoutes, \.libraryRoutes, \.watchlistRoutes,
+      \.recentlyWatchedRoutes, \.bookmarksRoutes, \.downloadsRoutes,
+    ]
+    for keyPath in stacks {
+      guard let first = self[keyPath: keyPath].firstIndex(where: \.isPlayerRoute) else { continue }
+      self[keyPath: keyPath] = Array(self[keyPath: keyPath][..<first])
+    }
+  }
+
   /// Clears the selected tab's stack so a second click on the same tab
   /// returns to that tab's root (Apple Music / Apple TV behaviour).
   func popToRoot(for tab: NavigationTabs) {

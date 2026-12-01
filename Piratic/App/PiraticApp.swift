@@ -286,8 +286,11 @@ struct PiraticApp: App {
       .onChange(of: NotificationRoute.shared.pendingTitleID, initial: true) { _, id in
         guard let id else { return }
         NotificationRoute.shared.pendingTitleID = nil
-        navigation.selectBrowseTab(.home)
-        navigation.mainRoutes = [.detailsById(id)]
+        Task {
+          await PlayerExit.leave(navigation)
+          navigation.selectBrowseTab(.home)
+          navigation.mainRoutes = [.detailsById(id)]
+        }
       }
       // `-PIRATICOpenTMDB "movie/1479429:2026:Sandiwara"`: a title kino.pub does not have,
       // as a filmography «Недоступно» card opens it (`ExternalTitle`).
@@ -308,13 +311,29 @@ struct PiraticApp: App {
       .onChange(of: SystemRoute.shared.pending, initial: true) { _, link in
         guard let link else { return }
         SystemRoute.shared.pending = nil
-        TopShelfRouter.open(link, navigation: navigation)
+        Task {
+          await PlayerExit.leave(navigation)
+          TopShelfRouter.open(link, navigation: navigation)
+        }
       }
       // A title page handed over from another device, or a Siri suggestion to open it.
       .onContinueUserActivity(TitleUserActivity.type) { activity in
         guard let id = TitleUserActivity.itemID(of: activity) else { return }
-        TopShelfRouter.open(.title(id), navigation: navigation)
+        Task {
+          await PlayerExit.leave(navigation)
+          TopShelfRouter.open(.title(id), navigation: navigation)
+        }
       }
+#if os(iOS)
+      // A Lock Screen «Resume …» Siri Suggestion (`PlayMediaDonation`).
+      .onContinueUserActivity(PlayMediaDonation.activityType) { activity in
+        guard let id = PlayMediaDonation.itemID(of: activity) else { return }
+        Task {
+          await PlayerExit.leave(navigation)
+          TopShelfRouter.open(.play(id), navigation: navigation)
+        }
+      }
+#endif
       // Piratic OAuth redirects (`piratic://myanimelist`, `piratic://shikimori`) and
       // title links (`piratic://title/…`, `piratic://play/…`: Top Shelf, Shortcuts).
       // Account token exchange is not wired yet.
@@ -324,7 +343,10 @@ struct PiraticApp: App {
           return
         }
         guard let link = TopShelfLink(url: url) else { return }
-        TopShelfRouter.open(link, navigation: navigation)
+        Task {
+          await PlayerExit.leave(navigation)
+          TopShelfRouter.open(link, navigation: navigation)
+        }
       }
 #if DEBUG
       // `-PIRATICOpenItem <id>`: open on a title's page, for screenshots of a live

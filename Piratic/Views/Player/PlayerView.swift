@@ -700,6 +700,32 @@ final class PlayerPresentationController: UIViewController {
   var onPresented: (() -> Void)?
   private var didPresent = false
 
+  /// The stage whose player is up, for `PlayerExit`: the only one there can be.
+  private(set) static weak var onScreen: PlayerPresentationController?
+  /// `PlayerExit` waiting for the player to be gone, and the route left with it.
+  private var closeWaiter: CheckedContinuation<Void, Never>?
+
+  /// Takes the presented player down the way Done does, and returns once this stage is on
+  /// screen again — after `onPlayerDismissed` has ended the film and left the route.
+  static func closeOnScreenPlayer() async {
+    guard let stage = onScreen, stage.playerController.presentingViewController != nil,
+          !stage.playerController.isBeingDismissed else { return }
+    await withCheckedContinuation { continuation in
+      stage.closeWaiter = continuation
+      stage.playerController.dismiss(animated: true)
+      // A dismissal that never gives the stage the screen back (its route already gone)
+      // must not hold the page that was asked for.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak stage] in
+        stage?.resumeCloseWaiter()
+      }
+    }
+  }
+
+  private func resumeCloseWaiter() {
+    closeWaiter?.resume()
+    closeWaiter = nil
+  }
+
   init(playerController: AVPlayerViewController) {
     self.playerController = playerController
     super.init(nibName: nil, bundle: nil)
@@ -722,6 +748,7 @@ final class PlayerPresentationController: UIViewController {
     guard presentedViewController == nil else { return }
     guard !didPresent else {
       onPlayerDismissed?()
+      resumeCloseWaiter()
       return
     }
     // A churned SwiftUI rebuild can resurrect this stage while its hierarchy is
@@ -730,6 +757,7 @@ final class PlayerPresentationController: UIViewController {
     // appearance must still get its player.
     guard view.window != nil else { return }
     didPresent = true
+    Self.onScreen = self
     present(playerController, animated: true) { [weak self] in
       self?.onPresented?()
       self?.onPresented = nil
@@ -1238,3 +1266,20 @@ struct PlayerWindowContent: View {
 }
 
 #endif
+
+/// **A page asked for from outside the app closes the film first.** A notification, a
+/// Spotlight result, a Siri Suggestion or a link can arrive while the player is up; the
+/// page used to be pushed *under* the presented player, and closing the player afterwards
+/// left the tab bar hidden (Sasha, 2026-12-01: «Уэнсдэй» opened behind the episode).
+/// Apple's TV app does the same: the film is closed, then the page is shown.
+@MainActor
+enum PlayerExit {
+  static func leave(_ navigation: NavigationState) async {
+#if os(iOS)
+    await PlayerPresentationController.closeOnScreenPlayer()
+#endif
+    // Picture in Picture keeps playing: its route is already gone, so nothing to take.
+    navigation.removePlayerRoutes()
+  }
+}
+
