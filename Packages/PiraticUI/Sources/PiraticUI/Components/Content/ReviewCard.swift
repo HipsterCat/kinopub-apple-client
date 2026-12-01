@@ -76,6 +76,8 @@ public struct ReviewPresentation: Hashable, Sendable {
   let source: MediaScoreLogo.Source
   let sourceName: String
   let counters: [Counter]
+  /// Replies, likes or votes to show (`ReviewCounters`).
+  public var hasCounters: Bool { !counters.isEmpty }
 
   public var body: AttributedString { Self.text(review.body, isMarkdown: Self.isMarkdown(review)) }
 

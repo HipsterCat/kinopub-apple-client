@@ -3600,7 +3600,7 @@ private struct EpisodeCommentView: View {
           .lineLimit(lineLimit)
           .multilineTextAlignment(.leading)
           .fixedSize(horizontal: false, vertical: true)
-        if !presentation.counters.isEmpty {
+        if presentation.hasCounters {
           ReviewCounters(review: presentation)
             .font(InfoPopupMetrics.captionFont)
             .foregroundStyle(.secondary)
