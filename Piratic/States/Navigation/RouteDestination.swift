@@ -129,6 +129,13 @@ struct RouteDestination: View {
 #else
       MediaItemAwardsPage(payload: payload)
 #endif
+    case .titleVideos(let payload):
+#if os(tvOS)
+      // tvOS headers do not navigate; the rail is the whole list.
+      EmptyView()
+#else
+      MediaItemVideosPage(payload: payload, linkProvider: linkProvider)
+#endif
     case .player(let item, let token):
 #if os(macOS)
       MacPlayerRouteGuard(item: item, mode: .media)

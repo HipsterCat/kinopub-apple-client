@@ -62,6 +62,8 @@ enum Route: Hashable {
   case castAndCrew(CastAndCrew)
   /// A detail page's «Награды и фестивали», every award grouped by prize.
   case awards(TitleAwards)
+  /// A detail page's «Трейлеры и видео», every video in a grid.
+  case titleVideos(TitleVideos)
 
   var isPlayerRoute: Bool {
     switch self {
@@ -139,6 +141,9 @@ enum Route: Hashable {
     case .awards(let payload):
       hasher.combine(19)
       hasher.combine(payload)
+    case .titleVideos(let payload):
+      hasher.combine(22)
+      hasher.combine(payload)
     case .filteredShelf(let filter, let title):
       hasher.combine(14)
       hasher.combine(filter)
@@ -194,6 +199,8 @@ enum Route: Hashable {
     case (.castAndCrew(let a), .castAndCrew(let b)):
       return a == b
     case (.awards(let a), .awards(let b)):
+      return a == b
+    case (.titleVideos(let a), .titleVideos(let b)):
       return a == b
     case (.filteredShelf(let a, let atitle), .filteredShelf(let b, let btitle)):
       return a == b && atitle == btitle
@@ -376,6 +383,13 @@ enum RatingsTab: String, CaseIterable, Hashable, Identifiable {
 struct TitleAwards: Hashable {
   let item: MediaItem
   let awards: [Award]
+}
+
+/// Everything the videos page needs: the title rail's own videos and stills.
+struct TitleVideos: Hashable {
+  let item: MediaItem
+  let videos: [TrailerRef]
+  let stillURLs: [URL]
 }
 
 struct CastAndCrew: Hashable {
@@ -637,6 +651,7 @@ extension Route {
     case .sourceReviews(let block): .picture(Self.backdropKey(itemID: block.item.id))
     case .castAndCrew(let block): .picture(Self.backdropKey(itemID: block.item.id))
     case .awards(let block): .picture(Self.backdropKey(itemID: block.item.id))
+    case .titleVideos(let block): .picture(Self.backdropKey(itemID: block.item.id))
     case .player, .trailerPlayer, .livePlayer: .passThrough
     default: .none
     }
