@@ -234,7 +234,7 @@ struct TabsNavigationView: View {
     let all: [NavigationTabs] = [.home, .catalog, .movies, .series, .collections, .tv, .library, .watchlist,
                                  .recentlyWatched, .continueWatching, .genres, .downloads]
       + MediaKindFilter.kinds.map { .continueWatchingKind($0) }
-      + SidebarShelf.allCases.map { .shelf($0) }
+      + SidebarPlace.available.compactMap { $0.shelf.map { .shelf($0) } }
     return all.first { storageKey(for: $0) == key }
   }
 #endif

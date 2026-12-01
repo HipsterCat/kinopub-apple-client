@@ -132,8 +132,10 @@ enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
   }
 
   /// The places this build has, in sidebar order.
+  /// No Shorts: not a place anyone goes to, on any platform (Sasha, 2026-12-01). The
+  /// kind stays a catalogue filter.
   static var available: [SidebarPlace] {
-    allCases.filter { $0 != .downloads || FeatureFlags.downloadsEnabled }
+    allCases.filter { $0 != .shorts && ($0 != .downloads || FeatureFlags.downloadsEnabled) }
   }
 
   static func places(in group: Group) -> [SidebarPlace] {
