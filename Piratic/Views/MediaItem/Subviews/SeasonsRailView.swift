@@ -1920,7 +1920,8 @@ struct SeasonsRailView: View {
       .padding(.vertical, Metrics.landscapeFocusPadding)
       .environment(\.mediaCardTitleFont, TypeScale.episodeCardTitle)
     }
-    .horizontalPagingArrows(position: $railPosition)
+    .horizontalPagingArrows(position: $railPosition,
+                            artwork: (top: Metrics.landscapeFocusPadding, height: stillHeight))
     // Content margins, not padding: `scrollTo(anchor: .leading)` would otherwise park
     // the first episode of a season under the page inset instead of beside it.
     .pageContentMargins(fallback: pageInset)
@@ -4061,7 +4062,8 @@ struct VersionsRailView: View {
       }
       .padding(.vertical, Metrics.landscapeFocusPadding)
     }
-    .horizontalPagingArrows()
+    .horizontalPagingArrows(artwork: (top: Metrics.landscapeFocusPadding,
+                                      height: cardWidth / CardAspect.landscape.ratio))
     .pageContentMargins(fallback: pageInset)
   }
 #endif
@@ -4335,7 +4337,8 @@ struct TrailersRailView: View {
       .scrollTargetLayout()
       .padding(.vertical, Metrics.landscapeFocusPadding)
     }
-    .horizontalPagingArrows()
+    .horizontalPagingArrows(artwork: (top: Metrics.landscapeFocusPadding,
+                                      height: cardWidth / CardAspect.landscape.ratio))
     // Content margins, not padding, so a snapped card lands on the page margin.
     .pageContentMargins(fallback: pageInset)
     .scrollTargetBehavior(.viewAligned(limitBehavior: .never))

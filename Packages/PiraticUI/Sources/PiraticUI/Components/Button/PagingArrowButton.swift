@@ -2,8 +2,9 @@
 //  PagingArrowButton.swift
 //  PiraticUI
 //
-//  The hover paging arrows of the home banner and of every horizontal rail (Mac, iPad
-//  with a pointer), as the Apple TV app draws them over its shelves (Sasha, 2026-12-01).
+//  The hover paging arrows of every horizontal rail (Mac, iPad with a pointer), as the
+//  Apple TV app draws them over its shelves: plated, because cards sit under them. The
+//  home banner keeps its own small bare arrows over the picture (Sasha, 2026-12-01).
 //  The system has none: no macOS page control or hover chevrons in SwiftUI or AppKit
 //  (27.2 SDKs, checked 2026-10-30), so this is the one drawn copy.
 //
@@ -36,7 +37,7 @@ public struct PagingArrowButton: View {
     let visible = isShown
     return Button(action: action) {
       Image(systemName: direction == .backward ? "chevron.compact.left" : "chevron.compact.right")
-        .font(.system(size: PagingArrowMetrics.glyph, weight: .medium))
+        .font(.system(size: PagingArrowMetrics.glyph, weight: .regular))
     }
     .buttonStyle(PagingArrowStyle(isHovered: isHovered))
     .frame(width: PagingArrowMetrics.width, height: PagingArrowMetrics.height)
@@ -54,10 +55,11 @@ public struct PagingArrowButton: View {
 }
 
 enum PagingArrowMetrics {
-  /// A size up from the banner's first 32 × 52 pt arrows (Sasha, 2026-12-01).
-  static let width: CGFloat = 36
-  static let height: CGFloat = 60
-  static let glyph: CGFloat = 28
+  /// Near the Apple TV app's own (measured off its Mac shelves, 2026-12-01): a light
+  /// chevron on a capsule a little taller than a finger.
+  static let width: CGFloat = 32
+  static let height: CGFloat = 56
+  static let glyph: CGFloat = 22
   /// From the scroll view's visible edge (the page's, where a sidebar covers it).
   static let edgeInset: CGFloat = 8
 }
@@ -68,12 +70,14 @@ private struct PagingArrowStyle: ButtonStyle {
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .foregroundStyle(isHovered && !configuration.isPressed ? .primary : .secondary)
+      .foregroundStyle(configuration.isPressed ? .secondary : .primary)
       .frame(width: PagingArrowMetrics.width, height: PagingArrowMetrics.height)
       .background {
         Capsule()
-          .fill(.thinMaterial)
-          .overlay(Capsule().fill(Color(white: 0.08).opacity(isHovered ? 0.35 : 0.5)))
+          // Greyish, not black: a light wash over the blur reads on a dark page and on
+          // a bright poster alike, as the Apple TV app's does (Sasha, 2026-12-01).
+          .fill(.ultraThinMaterial)
+          .overlay(Capsule().fill(Color(white: 0.55).opacity(isHovered ? 0.42 : 0.3)))
           .overlay {
             if contrast == .increased {
               Capsule().strokeBorder(.white.opacity(0.6), lineWidth: 1)
@@ -98,14 +102,18 @@ public extension View {
   ///
   /// Pass `position` when the scroll view already has a `scrollPosition` of its own; the
   /// arrows then scroll through it instead of adding a second one.
+  ///
+  /// Pass `artwork` (the card picture's top and height inside the scroll view) on a rail
+  /// whose cards carry captions, so the arrows sit on the picture's middle, not the cell's.
   @ViewBuilder
-  func horizontalPagingArrows(position: Binding<ScrollPosition>? = nil) -> some View {
+  func horizontalPagingArrows(position: Binding<ScrollPosition>? = nil,
+                              artwork: (top: CGFloat, height: CGFloat)? = nil) -> some View {
 #if os(macOS)
-    modifier(HorizontalPagingArrows(external: position))
+    modifier(HorizontalPagingArrows(external: position, artwork: artwork.map { RailArtwork(top: $0.top, height: $0.height) }))
 #elseif os(iOS)
     // Only an iPad takes a pointer; an iPhone rail keeps no scroll position for nothing.
     if UIDevice.current.userInterfaceIdiom == .pad {
-      modifier(HorizontalPagingArrows(external: position))
+      modifier(HorizontalPagingArrows(external: position, artwork: artwork.map { RailArtwork(top: $0.top, height: $0.height) }))
     } else {
       self
     }
@@ -118,6 +126,7 @@ public extension View {
 #if os(macOS) || os(iOS)
 private struct HorizontalPagingArrows: ViewModifier {
   let external: Binding<ScrollPosition>?
+  let artwork: RailArtwork?
 
   @Environment(\.pageMargins) private var pageMargins
   @Environment(\.dynamicTypeSize) private var typeSize
@@ -151,7 +160,20 @@ private struct HorizontalPagingArrows: ViewModifier {
     }
   }
 
+  @ViewBuilder
   private var arrows: some View {
+    if let artwork {
+      VStack(spacing: 0) {
+        arrowRow.frame(height: artwork.height)
+        Spacer(minLength: 0)
+      }
+      .padding(.top, artwork.top)
+    } else {
+      arrowRow
+    }
+  }
+
+  private var arrowRow: some View {
     HStack(spacing: 0) {
       PagingArrowButton(.backward, label: MediaActionCopy.localized("Rail.PreviousPage"),
                         isShown: isHovered && edges.back) { turn(-1) }
@@ -202,6 +224,11 @@ private struct HorizontalPagingArrows: ViewModifier {
   }
 
   private static let turnDuration: Double = 0.45
+}
+
+struct RailArtwork {
+  var top: CGFloat
+  var height: CGFloat
 }
 
 private struct RailEdges: Equatable {

@@ -523,20 +523,22 @@ public struct HomeHeroCarousel: View {
 #if os(macOS) || os(iOS)
   /// Previous / next at the very sides while the pointer is over a wide hero (Mac, iPad
   /// with a pointer). The Apple TV app's own arrows are private (none in SwiftUI or
-  /// AppKit, checked in the 27.2 SDKs), so these are the shared `PagingArrowButton` the
-  /// rails use too (Sasha, 2026-12-01). The banner wraps, so both stay while hovered.
+  /// AppKit, checked in the 27.2 SDKs), so these are drawn to their measures (Sasha,
+  /// 2026-10-30): `chevron.compact`, 6 pt from the edge, no safe area. Over a picture
+  /// they stay small and bare, as Apple's do; the rails' plated `PagingArrowButton` is
+  /// for arrows over cards (Sasha, 2026-12-01: the banner's were not to change).
   @ViewBuilder
   private var pagingArrows: some View {
     if !isCompact, features.count > 1 {
       HStack(spacing: 0) {
-        PagingArrowButton(.backward, label: hero.labels.previous,
-                          isShown: isHovered) { step(-1) }
+        HeroPagingArrow(symbol: "chevron.compact.left", label: hero.labels.previous,
+                        isShown: isHovered) { step(-1) }
         Spacer(minLength: 0)
-        PagingArrowButton(.forward, label: hero.labels.next,
-                          isShown: isHovered) { step(1) }
+        HeroPagingArrow(symbol: "chevron.compact.right", label: hero.labels.next,
+                        isShown: isHovered) { step(1) }
       }
-      .padding(.leading, PagingArrowMetrics.edgeInset + (pageMargins?.coveredLeading ?? 0))
-      .padding(.trailing, PagingArrowMetrics.edgeInset + (pageMargins?.coveredTrailing ?? 0))
+      .padding(.leading, Metrics.arrowEdgeInset + (pageMargins?.coveredLeading ?? 0))
+      .padding(.trailing, Metrics.arrowEdgeInset + (pageMargins?.coveredTrailing ?? 0))
     }
   }
 #endif
@@ -700,6 +702,7 @@ public struct HomeHeroCarousel: View {
     /// The phone hero's height under the bars, in 16:10 stills: the still, and under it
     /// the part of the words that does not sit on the picture.
     static let compactStillsTall: CGFloat = 1.6
+    static let arrowEdgeInset: CGFloat = 6
     static let bottomInset: CGFloat = 28
     /// The dots' own band under the buttons.
     static let dotsBottom: CGFloat = 12
@@ -940,6 +943,56 @@ private struct HeroScrim: View {
     }
   }
 }
+
+#if os(macOS) || os(iOS)
+/// One hover arrow: the glyph shows while the pointer is anywhere on the hero, in the
+/// secondary colour; over the arrow's own 28 × 52 pt box a dark material capsule comes
+/// up 2 pt around the glyph; pressed, the glyph turns primary. The box is what takes the
+/// click and the hover.
+private struct HeroPagingArrow: View {
+  let symbol: String
+  let label: String
+  let isShown: Bool
+  let action: () -> Void
+
+  @State private var isHovered = false
+
+  var body: some View {
+    Button(action: action) {
+      Image(systemName: symbol)
+        .font(.system(size: 26))
+    }
+    .buttonStyle(HeroPagingArrowStyle(isHovered: isHovered))
+    .frame(width: 32, height: 52)
+    .contentShape(Rectangle())
+    .onHover { isHovered = $0 }
+    .opacity(isShown || isHovered ? 1 : 0)
+    .animation(.easeInOut(duration: 0.2), value: isShown || isHovered)
+    // No tooltip: screen readers get the label, the arrow says the rest.
+    .accessibilityLabel(Text(label))
+  }
+}
+
+private struct HeroPagingArrowStyle: ButtonStyle {
+  let isHovered: Bool
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .foregroundStyle(configuration.isPressed ? .primary : .secondary)
+      .padding(3)
+      .background {
+        if isHovered {
+          Capsule()
+            .fill(.thinMaterial)
+            .overlay(Capsule().fill(Color(white: 0.1).opacity(0.5)))
+        }
+      }
+      .frame(width: 32, height: 52)
+      .contentShape(Rectangle())
+      .animation(.easeOut(duration: 0.15), value: isHovered)
+  }
+}
+#endif
 
 // MARK: - Paging dots
 
