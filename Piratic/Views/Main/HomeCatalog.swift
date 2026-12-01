@@ -394,22 +394,18 @@ class HomeCatalog: ObservableObject {
         $0.sort = .recentlyUpdated
       })
     }
-    specs += [
-      spec("week", "Топ недели") { $0.sort = .views; $0.period = .week },
-      spec("month", "Хиты месяца") { $0.sort = .views; $0.period = .month },
-    ]
+    // One «Популярное», no week / month / year cuts: with a genre kino.pub ignores
+    // `period` and answered the same list three times (2026-12-01, checked with curl).
+    specs.append(spec("popular", "Популярное") { $0.sort = .views })
     if mixed {
       specs.append(spec("series", "Сериалы по подписчикам", only: seriesTypes) { $0.sort = .watchers })
-      specs.append(spec("movies", "Фильмы за год", only: movieTypes) {
-        $0.sort = .views; $0.period = .year
-      })
+      specs.append(spec("movies", "Популярные фильмы", only: movieTypes) { $0.sort = .views })
     } else if !seriesTypes.isEmpty {
       specs.append(spec("watchers", "По подписчикам") { $0.sort = .watchers })
     }
     specs += [
       spec("imdb", "Высокий рейтинг IMDb") { $0.sort = .imdbRating },
       spec("community", "Выбор Кинопаба") { $0.sort = .rating; $0.period = .year },
-      spec("year", "Популярное за год") { $0.sort = .views; $0.period = .year },
     ]
     return specs
   }
