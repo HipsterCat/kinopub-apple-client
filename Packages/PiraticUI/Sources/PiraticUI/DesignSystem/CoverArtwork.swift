@@ -77,10 +77,14 @@ public enum CoverArtwork {
   /// created after the edit. The worker supplies its own revision for the image bytes.
   @MainActor
   public static func refreshTitle(_ id: Int) {
-    revisions.withLock {
+    // UserDefaults is written after the lock is let go: a write posts
+    // `UserDefaults.didChangeNotification` synchronously, and nothing that runs observers
+    // may happen while a lock the main thread reads cards through is held.
+    let table = revisions.withLock {
       $0[String(id)] = UUID().uuidString
-      UserDefaults.standard.set($0, forKey: revisionsKey)
+      return $0
     }
+    UserDefaults.standard.set(table, forKey: revisionsKey)
     NotificationCenter.default.post(name: didRefreshTitle, object: id)
   }
 
@@ -123,7 +127,12 @@ public enum CoverArtwork {
       pair.count == 2 ? (Int(pair[0]), pair[1]) : nil
     }
     guard !edits.isEmpty else { return }
-    let changed: [Int] = revisions.withLock { table in
+    // The deadlock behind two launch watchdog kills on the iPhone (0x8BADF00D,
+    // 2026-11-30 and 2026-12-01): this ran `UserDefaults.set` inside the lock, the
+    // write's change notification waited for the main thread, and the main thread was
+    // building Home's card menus through `refreshedURL`, waiting for this lock. Copy the
+    // table out under the lock; write it after.
+    let (changed, table): ([Int], [String: String]) = revisions.withLock { table in
       var changed: [Int] = []
       for (id, at) in edits {
         let token = "w\(at)"
@@ -131,9 +140,9 @@ public enum CoverArtwork {
         table[String(id)] = token
         changed.append(id)
       }
-      if !changed.isEmpty { UserDefaults.standard.set(table, forKey: revisionsKey) }
-      return changed
+      return (changed, table)
     }
+    if !changed.isEmpty { UserDefaults.standard.set(table, forKey: revisionsKey) }
     UserDefaults.standard.set(edits.map(\.1).max() ?? since, forKey: editsSinceKey)
     guard !changed.isEmpty else { return }
     await MainActor.run {

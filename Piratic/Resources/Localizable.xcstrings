@@ -6693,6 +6693,17 @@
         }
       }
     },
+    "Hang & crash reports" : {
+      "comment" : "Settings › Advanced › Diagnostics: share the system's MetricKit hang and crash reports.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отчёты о зависаниях и сбоях"
+          }
+        }
+      }
+    },
     "HD" : {
       "localizations" : {
         "en" : {

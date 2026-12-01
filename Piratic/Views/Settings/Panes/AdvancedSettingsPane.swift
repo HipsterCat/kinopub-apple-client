@@ -8,6 +8,7 @@ import PiraticUI
 import PiraticMetadata
 import KinoPubBackend
 import PiraticMedia
+import PiraticLogging
 
 #if !os(tvOS)
 struct AdvancedSettingsPane: View {
@@ -26,6 +27,7 @@ struct AdvancedSettingsPane: View {
 
       Section {
         NavigationLink("Network log", value: SettingsDetailRoute.networkLog)
+        DiagnosticReportsRow()
         NavigationLink("Feature flags", value: SettingsDetailRoute.featureFlags)
         Toggle("Show in-flight requests", isOn: $showsActivityOverlay)
         Toggle("Stream to Pulse on Mac", isOn: $streamsToPulse)
@@ -80,6 +82,21 @@ struct AdvancedSettingsPane: View {
 #endif
     }
     .formStyle(.grouped)
+  }
+}
+
+/// The system's own hang, crash and launch-time reports (MetricKit), as JSON files for
+/// AirDrop or Mail. A hang comes with the main thread's stack; `xcrun atos` against the
+/// build's dSYM turns its addresses into names.
+private struct DiagnosticReportsRow: View {
+  @State private var files: [URL] = []
+
+  var body: some View {
+    ShareLink(items: files) {
+      LabeledContent("Hang & crash reports", value: files.count, format: .number)
+    }
+    .disabled(files.isEmpty)
+    .task { files = DiagnosticReports.reportFiles() }
   }
 }
 
