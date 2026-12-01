@@ -171,15 +171,24 @@ final class TVSettingsCatalog {
   // MARK: - Pages
 
   private func accountSections() -> [TSKSection] {
-    [TSKSection(rows: [
-      info("User Name", model.userData.username),
-      info("User Subscription", model.userData.subscription.settingsValue),
-      info("Registration Date", model.userData.registrationDateFormatted),
-    ] + watchStatsRows() + [
-      TSKRow(title: "Logout".localized,
-             description: "Settings_Tip_Logout".localized,
-             kind: .action(pushes: false) { [unowned self] in self.onLogout() }),
-    ])]
+    [
+      TSKSection(rows: [
+        info("User Name", model.userData.username),
+        info("User Subscription", model.userData.subscription.settingsValue),
+        info("Registration Date", model.userData.registrationDateFormatted),
+      ] + watchStatsRows()),
+      // Like the Apple Account page: what follows you between devices.
+      TSKSection(title: "iCloud", rows: [
+        TSKRow(title: "Settings_ICloudSync".localized,
+               description: SettingsCloudSync.shared.statusText,
+               kind: .toggle(key: "iCloudSync")),
+      ]),
+      TSKSection(rows: [
+        TSKRow(title: "Logout".localized,
+               description: "Settings_Tip_Logout".localized,
+               kind: .action(pushes: false) { [unowned self] in self.onLogout() }),
+      ]),
+    ]
   }
 
   /// Every device's watch time, and what speed and Skip saved once there is a minute of it.
@@ -2263,6 +2272,9 @@ final class TVSettingsCatalog {
     store.bindBool("continueWatchingBookmarks",
                    get: { ContinueWatchingPreferences.includesBookmarks },
                    set: { ContinueWatchingPreferences.setIncludesBookmarks($0) })
+    store.bindBool("iCloudSync",
+                   get: { SettingsCloudSync.shared.isEnabled },
+                   set: { SettingsCloudSync.shared.setEnabled($0) })
     store.bind("subtitleMode",
                get: { PlaybackLanguagePreferences.subtitleMode.rawValue as NSString },
                set: { value in

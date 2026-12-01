@@ -1747,6 +1747,9 @@ extension PlayerManager {
         }
         self.audioPicks.request(chosen.flatMap { self.audioSignature(for: $0, in: group) })
         self.logAudioMenu(group, chosen: chosen, decision: refreshed.decision)
+        // The subtitles may have been decided before the dub was — the legible group often
+        // loads first — and "with foreign audio" depends on which dub won.
+        self.redecideSubtitlesAfterAudio(on: item)
       }
 #if os(tvOS)
       // The transport-bar checkmarks are tvOS chrome; the selection above is not.
@@ -1974,6 +1977,23 @@ extension PlayerManager {
     recordedAudioSignature = signature
     trackPreferences.recordAudio(signature, in: scopes, picked: true)
     Logger.app.info("tracks · picked audio item=\(self.playItem.id) \(signature.displayLabel, privacy: .public)")
+    // Switching from the dub to the original is when "with foreign audio" should bring
+    // the subtitles up — unless the viewer already chose subtitles in this playback.
+    if let item = player.currentItem {
+      redecideSubtitlesAfterAudio(on: item)
+    }
+  }
+
+  /// Apply the subtitle decision again now that the dub is known, as long as the viewer
+  /// has not picked subtitles themselves in this playback (their pick always stands).
+  private func redecideSubtitlesAfterAudio(on item: AVPlayerItem) {
+    guard watchMode == .media,
+          subtitlePicks.latestPick == nil,
+          let group = legibleGroup else { return }
+#if os(tvOS)
+    if FeatureFlags.tvOSSidecarSubtitles { return }
+#endif
+    applyLegibleGroup(from: item, group: group)
   }
 
   func viewerPicked(subtitle signature: SubtitleChoiceSignature) {
