@@ -133,6 +133,17 @@ public struct EpisodeRef: Sendable, Hashable {
 
 /// One season of a TV title as the source lists it (summary, not the full schedule).
 /// Season 0 is specials — kept out of season counts, surfaced separately.
+/// IMDb by a season's episodes (`TitleMetadata.seasonIMDb`).
+public struct SeasonIMDb: Sendable, Hashable {
+  public let rating: Double
+  public let votes: Int
+
+  public init(rating: Double, votes: Int) {
+    self.rating = rating
+    self.votes = votes
+  }
+}
+
 public struct SeasonSummary: Sendable, Hashable {
   public let seasonNumber: Int
   public var name: String?
@@ -141,10 +152,6 @@ public struct SeasonSummary: Sendable, Hashable {
   public var airDate: Date?
   public var poster: URL?
   public var voteAverage: Double?
-  /// IMDb by episodes: their average weighted by votes, and the votes summed (IMDb rates no
-  /// season itself).
-  public var imdbRating: Double?
-  public var imdbVotes: Int?
 
   public init(seasonNumber: Int, name: String? = nil, overview: String? = nil,
               episodeCount: Int? = nil, airDate: Date? = nil, poster: URL? = nil,
@@ -972,6 +979,10 @@ public struct TitleMetadata: Sendable {
   /// A series' scores per season (season number → one per source), for the Info popup's
   /// «Сезон» tab: Must's viewers so far (worker `rating.seasons`, Sasha 2026-12-01).
   public var seasonRatings: [Int: [ExternalRating]] = [:]
+  /// IMDb rates no season: its episodes' average weighted by votes, with the votes summed,
+  /// season number → score (worker card's imdb_value/imdb_votes). Apart from `seasonSummaries`,
+  /// which may be another source's rows.
+  public var seasonIMDb: [Int: SeasonIMDb] = [:]
   public var nextEpisode: EpisodeRef?
   public var lastEpisode: EpisodeRef?
   public var status: String?
@@ -1147,17 +1158,12 @@ public struct TitleMetadata: Sendable {
     } else if episodeGroupSchedule.isEmpty, !other.episodeGroupSchedule.isEmpty {
       episodeGroupSchedule = other.episodeGroupSchedule
     }
-    // Whichever source's seasons are kept, the card's IMDb-by-episodes and TMDB's season
-    // average fill the gaps of the same season number.
-    for index in seasonSummaries.indices {
-      guard let match = other.seasonSummaries.first(where: { $0.seasonNumber == seasonSummaries[index].seasonNumber })
-      else { continue }
-      if seasonSummaries[index].imdbRating == nil, let rating = match.imdbRating {
-        seasonSummaries[index].imdbRating = rating
-        seasonSummaries[index].imdbVotes = match.imdbVotes
-      }
-      if seasonSummaries[index].voteAverage == nil { seasonSummaries[index].voteAverage = match.voteAverage }
+    // TMDB's season average fills the same season when another source's rows were kept.
+    for index in seasonSummaries.indices where seasonSummaries[index].voteAverage == nil {
+      seasonSummaries[index].voteAverage = other.seasonSummaries
+        .first { $0.seasonNumber == seasonSummaries[index].seasonNumber }?.voteAverage
     }
+    seasonIMDb.merge(other.seasonIMDb) { held, _ in held }
     if numberOfSeasons == nil { numberOfSeasons = other.numberOfSeasons }
     if numberOfEpisodes == nil { numberOfEpisodes = other.numberOfEpisodes }
     if firstAirDate == nil { firstAirDate = other.firstAirDate }

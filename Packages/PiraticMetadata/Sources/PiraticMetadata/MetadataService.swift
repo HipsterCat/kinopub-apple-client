@@ -519,6 +519,12 @@ public actor MetadataService {
       result.parts[configured[index].id] = part
     }
     if let show = result.tvmaze { TVmazeOverlay.apply(show, to: &result) }
+    // IMDb by season (its episodes' average) lives on the worker's card: asked apart when
+    // the page is drawn from TMDB, so the season Info tab has it either way.
+    if identity.isSeries, identity.kinopubId > 0, result.seasonIMDb.isEmpty,
+       let titleCard, titleCard.isConfigured {
+      result.seasonIMDb = await titleCard.seasonIMDb(kinopubID: identity.kinopubId)
+    }
     // Where a slow page's time went: each source's own wait, then the merge (CPU).
     let bySource = sourceMilliseconds.keys.sorted()
       .map { "\(configured[$0].id.rawValue)=\(sourceMilliseconds[$0] ?? -1)" }

@@ -96,6 +96,26 @@ public final class TitleCardSource: MetadataSource, Sendable {
     return card.ids?.myshows?.value.flatMap { $0 > 0 ? $0 : nil }
   }
 
+  /// IMDb by each season's episodes, from the worker's card (its episodes carry the IMDb
+  /// datasets' numbers) — for the season Info tab when the page is not drawn from the card.
+  public func seasonIMDb(kinopubID: Int) async -> [Int: SeasonIMDb] {
+    guard let base = configuration.proxyBaseURL else { return [:] }
+    let url = base.appendingPathComponent("v2/title/by/kinopub/\(kinopubID)")
+    guard let data = try? await client.getData(url: url),
+          let card = try? client.decode(TitleCardSeasonsOnly.self, from: data) else { return [:] }
+    return Self.seasonIMDb(card.seasons ?? [])
+  }
+
+  static func seasonIMDb(_ seasons: [TitleCardSeason]) -> [Int: SeasonIMDb] {
+    var out: [Int: SeasonIMDb] = [:]
+    for season in seasons {
+      guard let number = season.number,
+            case let (rating?, votes?) = imdbByEpisodes(season.episodes ?? []) else { continue }
+      out[number] = SeasonIMDb(rating: rating, votes: votes)
+    }
+    return out
+  }
+
   /// The ids alone: the rest of the card must not be able to fail this lookup.
   static func linkedIDs(from data: Data, client: MetadataHTTPClient) throws -> (imdb: String?, tmdb: String?) {
     let ids = try client.decode(TitleCardIDsOnly.self, from: data).ids
@@ -208,15 +228,14 @@ public final class TitleCardSource: MetadataSource, Sendable {
       guard let number = season.number else { continue }
       let poster = season.poster
         ?? pick(images, kind: "poster", season: number, languages: ["ru", "en", nil])?.url
-      var summary = SeasonSummary(
+      summaries.append(SeasonSummary(
         seasonNumber: number,
         name: nonEmpty(season.name),
         episodeCount: season.episodeCount,
         airDate: TMDBSource.parseDate(season.airDate),
         poster: TMDBImageURL.proxied(poster, proxyBase: proxyBase)
-      )
-      (summary.imdbRating, summary.imdbVotes) = imdbByEpisodes(season.episodes ?? [])
-      summaries.append(summary)
+      ))
+
       let episodes = (season.episodes ?? []).flatMap { episode in
         schedules(episode, season: number, proxyBase: proxyBase)
       }
@@ -226,6 +245,7 @@ public final class TitleCardSource: MetadataSource, Sendable {
       }
     }
     meta.seasonSummaries = summaries
+    meta.seasonIMDb = seasonIMDb(card.seasons ?? [])
     meta.schedule = schedule
     let numbered = summaries.filter { $0.seasonNumber > 0 }
     meta.numberOfSeasons = numbered.isEmpty ? nil : numbered.count
@@ -417,6 +437,11 @@ struct TitleCardDTO: Decodable, Sendable {
 struct TitleCardNames: Decodable, Sendable {
   var ru: String?
   var original: String?
+}
+
+/// The seasons alone (with their episodes' scores), for `seasonIMDb(kinopubID:)`.
+struct TitleCardSeasonsOnly: Decodable, Sendable {
+  var seasons: [TitleCardSeason]?
 }
 
 struct TitleCardIDsOnly: Decodable, Sendable {

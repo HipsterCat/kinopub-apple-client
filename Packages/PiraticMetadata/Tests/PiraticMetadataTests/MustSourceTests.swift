@@ -66,17 +66,16 @@ final class MustSourceTests: XCTestCase {
     XCTAssertNil(meta.seasonRatings[6])
   }
 
-  func testSeasonSummariesFillEachOthersScores() {
+  func testSeasonIMDbSurvivesAnotherSourcesSeasons() {
     var tmdb = TitleMetadata()
     tmdb.seasonSummaries = [SeasonSummary(seasonNumber: 5, voteAverage: 6.5)]
     var card = TitleMetadata()
-    var five = SeasonSummary(seasonNumber: 5)
-    five.imdbRating = 8.0
-    five.imdbVotes = 300_000
-    card.seasonSummaries = [five]
+    card.seasonSummaries = [SeasonSummary(seasonNumber: 5)]
+    card.seasonIMDb[5] = SeasonIMDb(rating: 8.0, votes: 300_000)
     tmdb.merge(card)
-    XCTAssertEqual(tmdb.seasonSummaries.first?.imdbRating, 8.0)
-    XCTAssertEqual(tmdb.seasonSummaries.first?.imdbVotes, 300_000)
+    XCTAssertEqual(tmdb.seasonIMDb[5]?.rating, 8.0)
     XCTAssertEqual(tmdb.seasonSummaries.first?.voteAverage, 6.5)
+    card.merge(tmdb)
+    XCTAssertEqual(card.seasonSummaries.first?.voteAverage, 6.5)
   }
 }

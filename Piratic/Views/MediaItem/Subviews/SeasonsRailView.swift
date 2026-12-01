@@ -940,7 +940,7 @@ struct SeasonsRailView: View {
                           posterURL: worker ?? summary?.poster,
                           fallbackPosterURL: worker == nil ? nil : summary?.poster,
                           scores: Self.seasonScores(tmdb: summary?.voteAverage,
-                                                    imdb: summary?.imdbRating, imdbVotes: summary?.imdbVotes,
+                                                    imdb: externalMetadata.seasonIMDb[number]?.rating, imdbVotes: externalMetadata.seasonIMDb[number]?.votes,
                                                     ratings: externalMetadata.seasonRatings[number] ?? []))
   }
 
@@ -1105,7 +1105,8 @@ struct SeasonsRailView: View {
     var info = info
     let summary = externalMetadata.seasonSummaries.first { $0.seasonNumber == info.number }
     info.scores = Self.seasonScores(tmdb: summary?.voteAverage,
-                                    imdb: summary?.imdbRating, imdbVotes: summary?.imdbVotes,
+                                    imdb: externalMetadata.seasonIMDb[info.number]?.rating,
+                                    imdbVotes: externalMetadata.seasonIMDb[info.number]?.votes,
                                     ratings: externalMetadata.seasonRatings[info.number] ?? [])
     return info
   }
