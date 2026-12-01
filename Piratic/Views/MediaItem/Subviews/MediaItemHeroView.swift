@@ -2653,6 +2653,7 @@ struct MediaItemHeroView: View {
         .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("\(Text("MediaItem_Views")) \(views.formatted())"))
+        .help("Scores.viewsTooltip".localized)
       }
       // The others after them on the first line while they fit, then on the second, in
       // their order by count (Sasha, 2026-12-01). When they do not all fit, the smallest
