@@ -2618,6 +2618,9 @@ struct MediaItemHeroView: View {
     let others = scores.keeping { $0 != .imdb && $0 != .kinopoisk }
     let firstItems = Self.ordered(first.detailLine().filter(\.hasKnownScore), by: order)
     let otherItems = Self.ordered(others.detailLine().filter(\.hasKnownScore), by: order)
+    // One critics' score is kept, the first; a second gives way like an audience
+    // (Sasha, 2026-12-01: «одну из критиков, а не обе сразу»).
+    let keptCritic = otherItems.first { RatingSources.isCritic($0.source) }?.id
     return ScoresTwoLines(spacing: Self.metaSpacing, lineSpacing: Self.scoresLineSpacing,
                           centers: centersColumn, reportsOverflow: probes) {
       // The line's height, kept while nothing has come (`ScoresTwoLines` reads it first).
@@ -2644,14 +2647,14 @@ struct MediaItemHeroView: View {
       }
       // The others after them on the first line while they fit, then on the second, in
       // their order by count (Sasha, 2026-12-01). When they do not all fit, the smallest
-      // audiences go first and the critics stay: «критики/зрители».
+      // go first and one critics' score stays: «критики/зрители».
       ForEach(otherItems) { item in
         MediaScoresView(others.keeping { $0 == item.source }, showsVotes: othersCounted, detailLine: true)
           .fixedSize()
           .help(Self.scoreTooltip(item, withVotes: !othersCounted))
           .accessibilityElement(children: .ignore)
           .accessibilityLabel(Self.scoreAccessibilityLabel(item))
-          .layoutValue(key: ScoreDropPriority.self, value: Self.dropPriority(item))
+          .layoutValue(key: ScoreDropPriority.self, value: Self.dropPriority(item, kept: item.id == keptCritic))
           .transition(.opacity)
       }
       if badge, ratingsTotal > 0, let onShowRatings {
@@ -2678,11 +2681,11 @@ struct MediaItemHeroView: View {
     .transition(.opacity)
   }
 
-  /// Higher goes first when the others do not all fit: any audience before any critic,
-  /// the fewer votes the sooner.
-  private static func dropPriority(_ item: MediaScoreItem) -> Double {
+  /// Higher goes first when the others do not all fit: everything before the one kept
+  /// critics' score, the fewer votes the sooner.
+  private static func dropPriority(_ item: MediaScoreItem, kept: Bool) -> Double {
     let votes = Double(item.votes ?? 0)
-    return (RatingSources.isCritic(item.source) ? 1e12 : 2e12) - votes
+    return (kept ? 1e12 : 2e12) - votes
   }
 
   /// VoiceOver keeps the whole count, «323 456 оценок» (Sasha, 2026-12-01).
