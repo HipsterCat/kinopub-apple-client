@@ -184,7 +184,7 @@ final class LibraryFilterTests: XCTestCase {
     let decoded = try JSONDecoder().decode(ArrayData<MediaGenre>.self, from: json)
 
     XCTAssertEqual(decoded.items.first?.id, 25)
-    XCTAssertEqual(decoded.items.first?.title, "Аниме")
+    XCTAssertEqual(decoded.items.first?.genreID, "anime")
     XCTAssertEqual(decoded.items.first?.kind, .movie)
   }
 
