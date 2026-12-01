@@ -341,11 +341,11 @@ public struct LibraryFilter: Equatable, Hashable, Sendable {
     if kinds.count == 1, let id = kinds.first?.redundantCaptionGenreID {
       return [id]
     }
+    // By our id: «Исторический» picked as 18 + 51 (films + documentaries) is one genre.
     let picked = Set(genreIDs).union(genreID.map { [$0] } ?? [])
-    guard picked.count == 1, let only = picked.first,
-          let id = GenreVocabulary.kinopub(id: only, title: nil, domain: .video)?.id
-    else { return [] }
-    return [id]
+    let ours = Set(picked.compactMap { GenreVocabulary.kinopub(id: $0, title: nil, domain: .video)?.id })
+    guard !picked.isEmpty, ours.count == 1 else { return [] }
+    return ours
   }
 
   /// True when anything other than the default sort is in play.

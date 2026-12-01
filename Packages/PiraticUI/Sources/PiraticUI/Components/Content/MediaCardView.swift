@@ -235,7 +235,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
 
   /// One genre, the primary, in the viewer's language — what a caption has room for (D7).
   public func primaryGenre(language: MediaLanguage = .current) -> String? {
-    genres.first.map { $0.name.value(languageCode: language.rawValue) }
+    genres.first.map { $0.name.short(languageCode: language.rawValue) }
   }
 
   /// «3 сезона» for a series whose season count is known; nil for a film and for a listed
@@ -290,7 +290,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     if let key = kindKey(forGenreID: genre.id) {
       return NSLocalizedString(key, comment: "What the title is, in a card's caption")
     }
-    return genre.name.value(languageCode: language.rawValue)
+    return genre.name.short(languageCode: language.rawValue)
   }
 
   /// The title page's kind key for a genre that names the kind; nil for any other genre.
@@ -356,7 +356,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     let documentary = Set(genres.filter { genre in
       let names = [genre.id, genre.name.ru, genre.name.en].map { $0.lowercased() }
       return Self.documentaryKeywords.contains { key in names.contains { $0.contains(key) } }
-    }.map { $0.name.value(languageCode: language.rawValue) })
+    }.map { $0.name.short(languageCode: language.rawValue) })
     return usefulGenres(limit: limit + documentary.count, language: language)
       .filter { !documentary.contains($0) }
       .prefix(limit)
@@ -372,7 +372,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
       return !genericKeywords.contains { id.contains($0) || ru.contains($0) || en.contains($0) }
     }
     .prefix(limit)
-    .map { $0.name.value(languageCode: language.rawValue) }
+    .map { $0.name.short(languageCode: language.rawValue) }
     .filter { !$0.isEmpty }
     if !useful.isEmpty { return Array(useful) }
     return primaryGenre(language: language).map { [$0] } ?? []

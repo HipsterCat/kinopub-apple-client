@@ -139,7 +139,8 @@ public enum GenreVocabulary {
   }
 
   private static let byAlias: [GenreDomain: [String: Genre]] = table.definitions.reduce(into: [:]) { index, def in
-    let names = [def.genre.name.en, def.genre.name.ru] + def.aliases
+    let names = [def.genre.name.en, def.genre.name.ru, def.genre.name.enShort, def.genre.name.ruShort]
+      .compactMap { $0 } + def.aliases
     for name in names {
       let key = normalize(name)
       if index[def.genre.domain]?[key] == nil {
@@ -168,6 +169,8 @@ public enum GenreVocabulary {
       let domain: GenreDomain
       let en: String
       let ru: String
+      let enShort: String?
+      let ruShort: String?
       let tmdb: [Int]?
       let kinopub: [Int]?
       let aliases: [String]?
@@ -195,7 +198,8 @@ public enum GenreVocabulary {
     }
     let definitions = file.genres.map { row in
       Definition(genre: Genre(id: row.id, domain: row.domain,
-                              name: LocalizedName(en: row.en, ru: row.ru)),
+                              name: LocalizedName(en: row.en, ru: row.ru,
+                                                  enShort: row.enShort, ruShort: row.ruShort)),
                  group: row.group, tmdb: row.tmdb ?? [], kinopub: row.kinopub ?? [],
                  aliases: row.aliases ?? [])
     }

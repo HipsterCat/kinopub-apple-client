@@ -5668,13 +5668,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mystery"
+            "value" : "Fantasy"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Мистика"
+            "value" : "Фэнтези"
           }
         }
       }
