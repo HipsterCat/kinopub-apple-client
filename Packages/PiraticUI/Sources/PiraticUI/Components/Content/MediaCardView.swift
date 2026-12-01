@@ -201,6 +201,9 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     guard let wide else { return self }
     var card = self
     card.landscapeImageURL = wide
+    // Last rung: the title's poster filling the box. A title with no wide art anywhere
+    // (no cover, no backdrop, no kino.pub wide) drew the empty plate (Mac, 2026-12-01).
+    card.fallbackLandscapeURL = coverURL
     card.isWideTitleCard = true
     return card
   }
