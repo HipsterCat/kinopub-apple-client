@@ -1834,6 +1834,8 @@ struct MediaItemHeroView: View {
         } else {
           stackedScores
         }
+      } else if isEpisodeHero {
+        episodeScoresLine
       }
 #endif
     }
@@ -2072,8 +2074,12 @@ struct MediaItemHeroView: View {
   }
 
   private var allLineScores: MediaScores {
-    if isEpisodeHero { return episodeScores }
-    return MediaScores(mediaItem)
+    isEpisodeHero ? episodeScores : seriesScores
+  }
+
+  /// The title's own scores, an episode's hero or not.
+  private var seriesScores: MediaScores {
+    MediaScores(mediaItem)
       .preferringIMDb(externalMetadata.relayedIMDbRating, votes: externalMetadata.relayedIMDbVotes)
       .preferringKinopoisk(externalMetadata.relayedKinopoiskRating, votes: externalMetadata.relayedKinopoiskVotes)
       .adding(tmdb: externalMetadata.tmdbRating,
@@ -2539,7 +2545,7 @@ struct MediaItemHeroView: View {
           .fixedSize(horizontal: false, vertical: true)
       }
 #if !os(tvOS)
-      stackedScores
+      stackedScores(seriesScores.keeping(scoresPreference.isShown), views: mediaItem.views)
         .padding(.top, Self.contentSpacing / 2)
 #endif
     }
@@ -2556,13 +2562,17 @@ struct MediaItemHeroView: View {
   /// IMDb and Kinopoisk with their counts, then the views — there from the first frame;
   /// under it one line kept for the others, empty or not, without counts, as many as fit
   /// on it and never a second line: nothing jumps as they arrive.
-  private var stackedScores: some View {
-    scoresLines(othersCounted: othersShowCounts, probes: false)
+  private var stackedScores: some View { stackedScores(lineScores, views: heroViews, badge: !isEpisodeHero) }
+
+  /// `scores` and `views`: the people column keeps the series' own on an episode's hero,
+  /// so switching to the episode moves nothing there (Sasha, 2026-12-01).
+  private func stackedScores(_ scores: MediaScores, views: Int, badge: Bool = true) -> some View {
+    scoresLines(scores, views: views, badge: badge, othersCounted: othersShowCounts, probes: false)
       // Whether the others fit with their counts: a hidden copy with counts, which
       // reports no height when one of them would be left out (Sasha, 2026-12-01: «если
       // влезают и их немного — сразу с каунтерами»).
       .background {
-        scoresLines(othersCounted: true, probes: true)
+        scoresLines(scores, views: views, badge: badge, othersCounted: true, probes: true)
           .hidden()
           .accessibilityHidden(true)
           .onGeometryChange(for: Bool.self) { $0.size.height > 0 } action: { othersShowCounts = $0 }
@@ -2574,13 +2584,38 @@ struct MediaItemHeroView: View {
       .padding(.vertical, -Self.scoresClipSlop)
       .font(Self.secondaryFont)
       .foregroundStyle(heroMetaForeground)
-      .heroTextArrival(value: lineScores)
+      .heroTextArrival(value: scores)
   }
 
-  private func scoresLines(othersCounted: Bool, probes: Bool) -> some View {
+  /// An episode's own scores under the playback line, while the people column keeps the
+  /// series' (Sasha, 2026-12-01). Its line is kept from the first frame, so the episode's
+  /// score arriving moves nothing.
+  private var episodeScoresLine: some View {
+    let scores = episodeScores.keeping(scoresPreference.isShown)
+    let items = scores.detailLine().filter(\.hasKnownScore)
+    return HStack(spacing: Self.metaSpacing) {
+      Text(verbatim: " ")
+        .hidden()
+        .accessibilityHidden(true)
+        .frame(width: 0)
+      ForEach(items) { item in
+        MediaScoresView(scores.keeping { $0 == item.source }, showsVotes: true, detailLine: true)
+          .fixedSize()
+          .help(Self.scoreTooltip(item, withVotes: false))
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(Self.scoreAccessibilityLabel(item))
+          .transition(.opacity)
+      }
+    }
+    .font(Self.secondaryFont)
+    .foregroundStyle(heroMetaForeground)
+    .heroTextArrival(value: scores)
+  }
+
+  private func scoresLines(_ scores: MediaScores, views: Int, badge: Bool, othersCounted: Bool, probes: Bool) -> some View {
     let order = scoresPreference.sourceOrder
-    let first = lineScores.keeping { $0 == .imdb || $0 == .kinopoisk }
-    let others = lineScores.keeping { $0 != .imdb && $0 != .kinopoisk }
+    let first = scores.keeping { $0 == .imdb || $0 == .kinopoisk }
+    let others = scores.keeping { $0 != .imdb && $0 != .kinopoisk }
     let firstItems = Self.ordered(first.detailLine().filter(\.hasKnownScore), by: order)
     let otherItems = Self.ordered(others.detailLine().filter(\.hasKnownScore), by: order)
     return ScoresTwoLines(spacing: Self.metaSpacing, lineSpacing: Self.scoresLineSpacing,
@@ -2596,16 +2631,16 @@ struct MediaItemHeroView: View {
           .accessibilityElement(children: .ignore)
           .accessibilityLabel(Self.scoreAccessibilityLabel(item))
       }
-      if heroViews > 0 {
+      if views > 0 {
         HStack(spacing: Self.glyphSpacing) {
           Image(systemName: Self.viewsSymbol)
-          Text(verbatim: formattedViewCount(heroViews))
-            .contentTransition(.numericText(value: Double(heroViews)))
+          Text(verbatim: formattedViewCount(views))
+            .contentTransition(.numericText(value: Double(views)))
         }
         .fixedSize()
         .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("\(Text("MediaItem_Views")) \(heroViews.formatted())"))
+        .accessibilityLabel(Text("\(Text("MediaItem_Views")) \(views.formatted())"))
       }
       // The others after them on the first line while they fit, then on the second, in
       // their order by count (Sasha, 2026-12-01). When they do not all fit, the smallest
@@ -2619,7 +2654,7 @@ struct MediaItemHeroView: View {
           .layoutValue(key: ScoreDropPriority.self, value: Self.dropPriority(item))
           .transition(.opacity)
       }
-      if ratingsTotal > 0, let onShowRatings {
+      if badge, ratingsTotal > 0, let onShowRatings {
         ratingsBadge(action: onShowRatings)
       }
     }
