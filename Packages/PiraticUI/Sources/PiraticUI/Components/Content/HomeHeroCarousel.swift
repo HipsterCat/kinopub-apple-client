@@ -1126,9 +1126,15 @@ private struct SystemPageDots: UIViewRepresentable {
       // A new title gets its whole dwell, whoever turned the page.
       timer.currentProgress = 0
     }
-    if advances != context.coordinator.advances {
-      context.coordinator.advances = advances
-      if advances { timer.resumeTimer() } else { timer.pauseTimer() }
+    // By the timer's own state, not by a change of `advances`: a timer whose delegate
+    // refused its page (`shouldAdvanceToPage` → false, the carousel turns instead) stops
+    // at the end of that dwell, while `advances` stays true the whole time. Gated on a
+    // change, nothing ever resumed it and the hero stood on its second title until a
+    // finger flipped `advances` (Sasha, 2026-12-01).
+    if advances, !timer.isRunning {
+      timer.resumeTimer()
+    } else if !advances, timer.isRunning {
+      timer.pauseTimer()
     }
   }
 
@@ -1136,7 +1142,6 @@ private struct SystemPageDots: UIViewRepresentable {
   final class Coordinator: NSObject, @preconcurrency UIPageControlTimerProgressDelegate {
     var onAdvance: () -> Void = {}
     var onSelect: (Int) -> Void = { _ in }
-    var advances = false
     var current = -1
     var dwellReset = 0
 
