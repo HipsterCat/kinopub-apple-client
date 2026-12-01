@@ -104,21 +104,11 @@ public struct MediaActionLabel: View {
         if let title = appearance.title {
           Text(title)
             .fixedSize(horizontal: true, vertical: false)
-#if os(tvOS)
-            // The new words in one frame. Crossfaded, «Смотреть» and «1 сезон, 1 серия»
-            // were both on the capsule while it grew (Sasha's recording, 2026-12-01).
-            .contentTransition(.identity)
-#else
             .contentTransition(.opacity)
-#endif
         }
       }
       .animation(.easeOut(duration: 0.25), value: appearance.systemImage)
-#if os(tvOS)
-      .animation(nil, value: appearance.title)
-#else
       .animation(.easeOut(duration: 0.25), value: appearance.title)
-#endif
     }
   }
 }
