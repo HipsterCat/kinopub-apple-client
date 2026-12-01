@@ -41,7 +41,7 @@ final class NewEpisodesNotifier {
 
   /// Settings › Notifications › New Episodes and Seasons. On by default: the system asks
   /// for permission the first time there is something followed to watch.
-  static let enabledKey = "settings.notifications.newEpisodes"
+  nonisolated static let enabledKey = "settings.notifications.newEpisodes"
   static var isEnabled: Bool {
     UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true
   }
