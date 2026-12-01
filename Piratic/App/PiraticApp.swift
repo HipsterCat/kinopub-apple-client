@@ -287,7 +287,7 @@ struct PiraticApp: App {
         guard let id else { return }
         NotificationRoute.shared.pendingTitleID = nil
         Task {
-          await PlayerExit.leave(navigation)
+          guard await PlayerExit.leave(navigation) else { return }
           navigation.selectBrowseTab(.home)
           navigation.mainRoutes = [.detailsById(id)]
         }
@@ -312,7 +312,7 @@ struct PiraticApp: App {
         guard let link else { return }
         SystemRoute.shared.pending = nil
         Task {
-          await PlayerExit.leave(navigation)
+          guard await PlayerExit.leave(navigation) else { return }
           TopShelfRouter.open(link, navigation: navigation)
         }
       }
@@ -320,7 +320,7 @@ struct PiraticApp: App {
       .onContinueUserActivity(TitleUserActivity.type) { activity in
         guard let id = TitleUserActivity.itemID(of: activity) else { return }
         Task {
-          await PlayerExit.leave(navigation)
+          guard await PlayerExit.leave(navigation) else { return }
           TopShelfRouter.open(.title(id), navigation: navigation)
         }
       }
@@ -329,7 +329,7 @@ struct PiraticApp: App {
       .onContinueUserActivity(PlayMediaDonation.activityType) { activity in
         guard let id = PlayMediaDonation.itemID(of: activity) else { return }
         Task {
-          await PlayerExit.leave(navigation)
+          guard await PlayerExit.leave(navigation) else { return }
           TopShelfRouter.open(.play(id), navigation: navigation)
         }
       }
@@ -344,7 +344,7 @@ struct PiraticApp: App {
         }
         guard let link = TopShelfLink(url: url) else { return }
         Task {
-          await PlayerExit.leave(navigation)
+          guard await PlayerExit.leave(navigation) else { return }
           TopShelfRouter.open(link, navigation: navigation)
         }
       }

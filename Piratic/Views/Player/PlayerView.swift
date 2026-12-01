@@ -1283,10 +1283,20 @@ struct PlayerWindowContent: View {
 /// Apple's TV app does the same: the film is closed, then the page is shown.
 @MainActor
 enum PlayerExit {
-  static func leave(_ navigation: NavigationState) async {
+  /// Bumped per outside route, so only the newest one is applied when two arrive while
+  /// the player is still closing (task resumption order is not guaranteed).
+  private static var generation = 0
+
+  /// Closes the film; `false` when a newer outside route arrived meanwhile and this one
+  /// should be dropped.
+  @discardableResult
+  static func leave(_ navigation: NavigationState) async -> Bool {
+    generation += 1
+    let mine = generation
 #if os(iOS)
     await PlayerPresentationController.closeOnScreenPlayer()
 #endif
+    guard mine == generation else { return false }
     // Picture in Picture keeps playing: its route is already gone, so nothing to take.
     navigation.removePlayerRoutes()
 #if os(iOS) || os(tvOS)
@@ -1299,6 +1309,7 @@ enum PlayerExit {
       _ = session.stop(manager)
     }
 #endif
+    return true
   }
 }
 
