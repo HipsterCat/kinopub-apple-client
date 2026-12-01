@@ -223,37 +223,66 @@ public final class MyShowsSource: MetadataSource, Sendable {
       votes: dto?.rating?.votes.flatMap { $0 > 0 ? $0 : nil },
       distribution: dto?.rating.map { [$0.r1, $0.r2, $0.r3, $0.r4, $0.r5].map { $0 ?? 0 } } ?? [],
       commentsCount: thread?.count ?? dto?.commentsCount ?? 0,
-      comments: Self.reviews(thread?.comments ?? [])
+      // The whole thread: the sheet shows the first few, its comments page all of them.
+      comments: Self.reviews(thread?.comments ?? [], limit: nil),
+      replies: Self.replies(thread?.comments ?? [])
     )
     return info.isEmpty ? nil : info
   }
 
   /// Top-level comments, the most liked first, as reviews from MyShows.
   static func reviews(_ comments: [MyShowsCommentDTO], limit: Int? = commentLimit) -> [Review] {
-    comments
+    let threads = replies(comments)
+    return comments
       .filter { $0.parentId == nil && $0.isDeleted != true && $0.isBad != true && !($0.comment ?? "").isEmpty }
       .sorted { ($0.rating ?? 0) > ($1.rating ?? 0) }
       .prefix(limit ?? .max)
       .map { comment in
-        let replies = comments.filter { $0.parentId == comment.id }.count
-        return Review(
-          author: comment.user?.login ?? "",
-          title: "",
-          body: decodeEntities(comment.comment ?? ""),
-          date: comment.createdAt,
-          postedAt: comment.createdAt.flatMap(commentDate),
-          // MyShows publishes the sum of pluses and minuses only («+16», «−12»): kept
-          // signed across the two counts, so a disliked comment shows its minus (Sasha,
-          // 2026-11-30).
-          helpfulVotes: max(comment.rating ?? 0, 0),
-          unhelpfulVotes: max(-(comment.rating ?? 0), 0),
-          sourceId: comment.id,
-          source: .myShows,
-          language: comment.language,
-          replyCount: replies,
-          authorAvatar: comment.user?.avatar.flatMap { $0.isEmpty ? nil : URL(string: $0) }
-        )
+        review(comment, replyCount: threads[comment.id]?.count ?? 0)
       }
+  }
+
+  /// Each top-level comment's replies, answers to answers included, oldest first, by the
+  /// top-level comment's id (`Review.sourceId`).
+  static func replies(_ comments: [MyShowsCommentDTO]) -> [Int: [Review]] {
+    let live = comments.filter { $0.isDeleted != true && $0.isBad != true && !($0.comment ?? "").isEmpty }
+    let parents = Dictionary(comments.compactMap { c in c.parentId.map { (c.id, $0) } },
+                             uniquingKeysWith: { first, _ in first })
+    func root(of id: Int) -> Int {
+      var current = id
+      var hops = 0
+      while let parent = parents[current], hops < 64 { current = parent; hops += 1 }
+      return current
+    }
+    var result: [Int: [MyShowsCommentDTO]] = [:]
+    for comment in live where comment.parentId != nil {
+      result[root(of: comment.id), default: []].append(comment)
+    }
+    return result.mapValues { replies in
+      replies
+        .sorted { ($0.createdAt ?? "") < ($1.createdAt ?? "") }
+        .map { review($0, replyCount: 0) }
+    }
+  }
+
+  static func review(_ comment: MyShowsCommentDTO, replyCount: Int) -> Review {
+    Review(
+      author: comment.user?.login ?? "",
+      title: "",
+      body: decodeEntities(comment.comment ?? ""),
+      date: comment.createdAt,
+      postedAt: comment.createdAt.flatMap(commentDate),
+      // MyShows publishes the sum of pluses and minuses only («+16», «−12»): kept
+      // signed across the two counts, so a disliked comment shows its minus (Sasha,
+      // 2026-11-30).
+      helpfulVotes: max(comment.rating ?? 0, 0),
+      unhelpfulVotes: max(-(comment.rating ?? 0), 0),
+      sourceId: comment.id,
+      source: .myShows,
+      language: comment.language,
+      replyCount: replyCount,
+      authorAvatar: comment.user?.avatar.flatMap { $0.isEmpty ? nil : URL(string: $0) }
+    )
   }
 
   /// `2014-11-04T16:15:48+0300`.
@@ -446,8 +475,12 @@ public struct MyShowsEpisodeInfo: Sendable, Equatable {
   public let distribution: [Int]
   public let commentsCount: Int
   public let comments: [Review]
+  /// Replies under each comment, by its `sourceId`.
+  public let replies: [Int: [Review]]
 
-  public init(id: Int, rating: Double?, votes: Int?, distribution: [Int], commentsCount: Int, comments: [Review]) {
+  public init(id: Int, rating: Double?, votes: Int?, distribution: [Int], commentsCount: Int, comments: [Review],
+              replies: [Int: [Review]] = [:]) {
+    self.replies = replies
     self.id = id
     self.rating = rating
     self.votes = votes

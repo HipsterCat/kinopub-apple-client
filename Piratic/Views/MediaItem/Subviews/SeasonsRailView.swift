@@ -3347,35 +3347,13 @@ struct EpisodeFramesRow: View {
   }
 }
 
-/// MyShows' most liked comments on the episode (Sasha, 2026-11-29). Each opens whole —
-/// pushed in the sheet on iPhone and iPad, a popover on the Mac; tvOS has no second
-/// layer in its popup, so there they are whole already.
+/// MyShows' viewers on the episode, the most liked first, as MyShows sorts them.
 private struct EpisodeMyShowsComments: View {
   let info: MyShowsEpisodeInfo
   var body: some View {
-    InfoPopupSection(Text(verbatim: commentsTitle)) {
-      VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing * 0.75) {
-        // Every comment fetched (the most liked, `MyShowsSource.commentLimit`); the
-        // rest are on MyShows' page.
-        ForEach(info.comments) { comment in
-          EpisodeCommentRow(comment: comment, page: info.page)
-        }
-#if !os(tvOS)
-        if let page = info.page, info.commentsCount > info.comments.count {
-          Link(destination: page) {
-            Label("MediaItem_MyShowsAllComments", systemImage: "arrow.up.forward")
-              .labelStyle(.titleAndIcon)
-          }
-          .font(InfoPopupMetrics.bodyFont)
-        }
-#endif
-      }
-    }
-  }
-
-  private var commentsTitle: String {
-    let title = String(localized: "MediaItem_MyShowsComments")
-    return info.commentsCount > 0 ? "\(title) · \(info.commentsCount.formatted())" : title
+    EpisodeComments(title: String(localized: "MediaItem_MyShowsComments"),
+                    count: max(info.commentsCount, info.comments.count),
+                    comments: info.comments, replies: info.replies, page: info.page)
   }
 }
 
@@ -3384,26 +3362,151 @@ private struct EpisodeMyShowsComments: View {
 private struct EpisodeSoap4meComments: View {
   let info: Soap4meEpisodeInfo
   var body: some View {
-    InfoPopupSection(Text(verbatim: commentsTitle)) {
-      VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing * 0.75) {
-        ForEach(info.comments) { comment in
-          EpisodeCommentRow(comment: comment, page: nil)
-        }
+    EpisodeComments(title: String(localized: "MediaItem_Soap4meComments"),
+                    count: max(info.commentsCount, info.comments.count),
+                    comments: info.comments, replies: [:], page: nil)
+  }
+}
+
+/// A few comments under the app's own section header — the title, its count, a chevron
+/// (Sasha, 2026-12-01: the header was as big as the episode's name). The header opens all
+/// of them: pushed in the sheet on iPhone and iPad, so ✕ turns into Back and the bar says
+/// what is shown; a sheet of its own on the Mac. tvOS has no second layer: all of them here.
+private struct EpisodeComments: View {
+  let title: String
+  let count: Int
+  let comments: [Review]
+  let replies: [Int: [Review]]
+  let page: URL?
+
+  /// Comments in the episode's sheet itself; the rest behind the header.
+  private static let shownInSheet = 5
+
+#if os(macOS)
+  @State private var showsAll = false
+#endif
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing * 0.75) {
+      header
+      ForEach(shown) { comment in
+        EpisodeCommentRow(comment: comment, replies: replies(of: comment), page: page)
       }
     }
   }
 
-  private var commentsTitle: String {
-    let title = String(localized: "MediaItem_Soap4meComments")
-    return info.commentsCount > 0 ? "\(title) · \(info.commentsCount.formatted())" : title
+  private var shown: [Review] {
+#if os(tvOS)
+    comments
+#else
+    Array(comments.prefix(Self.shownInSheet))
+#endif
+  }
+
+  private func replies(of comment: Review) -> [Review] {
+    comment.sourceId.flatMap { replies[$0] } ?? []
+  }
+
+  private var sectionHeader: SectionHeader {
+    SectionHeader(title: title, count: count > 0 ? count.formatted() : nil, showsChevron: hasMore)
+  }
+
+  /// The header leads somewhere only when there is more than the sheet shows, or a page.
+  private var hasMore: Bool {
+#if os(tvOS)
+    false
+#else
+    comments.count > Self.shownInSheet || page != nil
+#endif
+  }
+
+  @ViewBuilder
+  private var header: some View {
+#if os(iOS)
+    if hasMore {
+      NavigationLink {
+        EpisodeCommentsPage(title: title, comments: comments, replies: replies, page: page)
+      } label: {
+        sectionHeader
+      }
+      .buttonStyle(.plain)
+    } else {
+      sectionHeader
+    }
+#elseif os(macOS)
+    if hasMore {
+      Button { showsAll = true } label: { sectionHeader }
+        .buttonStyle(.plain)
+        .sheet(isPresented: $showsAll) {
+          InfoPopupView(title: Text(verbatim: title)) {
+            EpisodeCommentsList(comments: comments, replies: replies, page: page)
+          }
+          .frame(idealWidth: InfoPopupMetrics.maxWidth)
+        }
+    } else {
+      sectionHeader
+    }
+#else
+    sectionHeader
+#endif
   }
 }
 
-private struct EpisodeCommentRow: View {
-  let comment: Review
+#if !os(tvOS)
+/// Every comment fetched, pushed in the episode's sheet: the bar says whose comments they
+/// are, and Back returns to the episode.
+private struct EpisodeCommentsPage: View {
+  let title: String
+  let comments: [Review]
+  let replies: [Int: [Review]]
   let page: URL?
 
-  @Environment(\.locale) private var locale
+  var body: some View {
+    ScrollView(.vertical) {
+      EpisodeCommentsList(comments: comments, replies: replies, page: page)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, InfoPopupMetrics.padding)
+        .padding(.vertical, InfoPopupMetrics.padding * 0.5)
+    }
+    .navigationTitle(Text(verbatim: title))
+#if os(iOS)
+    .navigationBarTitleDisplayMode(.inline)
+#endif
+  }
+}
+
+private struct EpisodeCommentsList: View {
+  let comments: [Review]
+  let replies: [Int: [Review]]
+  let page: URL?
+
+  var body: some View {
+    LazyVStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
+      ForEach(comments) { comment in
+        EpisodeCommentRow(comment: comment,
+                          replies: comment.sourceId.flatMap { replies[$0] } ?? [],
+                          page: page)
+      }
+      if let page {
+        Link(destination: page) {
+          Label("MediaItem_MyShowsAllComments", systemImage: "arrow.up.forward")
+            .labelStyle(.titleAndIcon)
+        }
+        .font(InfoPopupMetrics.bodyFont)
+      }
+    }
+  }
+}
+#endif
+
+/// One comment as the reviews show it (Sasha, 2026-12-01): the author's picture, name and
+/// date, the text, the votes and the replies. No chevron: the comment itself opens whole,
+/// with its replies under it.
+private struct EpisodeCommentRow: View {
+  let comment: Review
+  var replies: [Review] = []
+  let page: URL?
+
 #if os(macOS)
   @State private var showsWhole = false
 #endif
@@ -3413,7 +3516,7 @@ private struct EpisodeCommentRow: View {
 
   var body: some View {
 #if os(tvOS)
-    preview(lineLimit: nil)
+    EpisodeCommentView(comment: comment, lineLimit: nil)
 #elseif os(iOS)
     NavigationLink {
       ScrollView(.vertical) {
@@ -3421,61 +3524,115 @@ private struct EpisodeCommentRow: View {
           .frame(maxWidth: .infinity, alignment: .leading)
           .padding(InfoPopupMetrics.padding)
       }
-      .navigationTitle(Text(verbatim: comment.author))
+      .navigationTitle(Text("MediaItem_ReviewTitle"))
       .navigationBarTitleDisplayMode(.inline)
     } label: {
-      row
+      EpisodeCommentView(comment: comment, lineLimit: Self.previewLines)
+        .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
 #else
-    Button { showsWhole = true } label: { row }
-      .buttonStyle(.plain)
-      .popover(isPresented: $showsWhole, arrowEdge: .trailing) {
-        ScrollView(.vertical) {
-          whole
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(InfoPopupMetrics.padding)
-        }
-        .frame(width: InfoPopupMetrics.maxWidth * 0.7)
-        .frame(maxHeight: InfoPopupMetrics.maxWidth)
+    Button { showsWhole = true } label: {
+      EpisodeCommentView(comment: comment, lineLimit: Self.previewLines)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .popover(isPresented: $showsWhole, arrowEdge: .trailing) {
+      ScrollView(.vertical) {
+        whole
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(InfoPopupMetrics.padding)
       }
+      .frame(width: InfoPopupMetrics.maxWidth * 0.7)
+      .frame(maxHeight: InfoPopupMetrics.maxWidth)
+    }
 #endif
   }
 
 #if !os(tvOS)
-  private var row: some View {
-    HStack(alignment: .center, spacing: 8) {
-      preview(lineLimit: Self.previewLines)
-      Image(systemName: "chevron.forward")
-        .font(InfoPopupMetrics.captionFont.weight(.semibold))
-        .foregroundStyle(.tertiary)
-    }
-    .contentShape(Rectangle())
-  }
-
+  /// The comment whole, then its replies, answers to answers too, oldest first.
   private var whole: some View {
-    ReviewReadingContent(review: ReviewPresentation(comment, locale: locale), sourceURL: page)
+    VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
+      EpisodeCommentView(comment: comment, lineLimit: nil)
+      if !replies.isEmpty {
+        InfoPopupSection(Text("MediaItem_ReviewReplies")) {
+          VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing * 0.75) {
+            ForEach(replies) { reply in
+              EpisodeCommentView(comment: reply, lineLimit: nil)
+            }
+          }
+        }
+      }
+      if let page {
+        Link(destination: page) {
+          Label("MediaItem_MyShowsAllComments", systemImage: "arrow.up.forward")
+            .labelStyle(.titleAndIcon)
+        }
+        .font(InfoPopupMetrics.captionFont)
+      }
+    }
   }
 #endif
+}
 
-  private func preview(lineLimit: Int?) -> some View {
+/// Picture, name and date, the text, the reactions — the review card's parts, at the
+/// sheet's sizes.
+private struct EpisodeCommentView: View {
+  let comment: Review
+  let lineLimit: Int?
+
+  @Environment(\.locale) private var locale
+  @ScaledMetric(relativeTo: .body) private var avatarDiameter: CGFloat = 36
+
+  var body: some View {
     let presentation = ReviewPresentation(comment, locale: locale)
-    return VStack(alignment: .leading, spacing: 2) {
+    HStack(alignment: .top, spacing: 10) {
+      CastAvatarView(name: comment.author, photoURL: comment.authorAvatar,
+                     style: .circle, diameter: avatarDiameter)
+        .accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 4) {
+        byline
+        // One paragraph, Markdown read: a comment that opens with blank lines left an
+        // empty row, and «~~…~~» showed raw (Sasha, 2026-11-29).
+        Text(lineLimit == nil ? presentation.body : presentation.previewText)
+          .font(InfoPopupMetrics.bodyFont)
+          .foregroundStyle(Color.Piratic.text)
+          .lineLimit(lineLimit)
+          .multilineTextAlignment(.leading)
+          .fixedSize(horizontal: false, vertical: true)
+        if !presentation.counters.isEmpty {
+          ReviewCounters(review: presentation)
+            .font(InfoPopupMetrics.captionFont)
+            .foregroundStyle(.secondary)
+            .padding(.top, 2)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+
+  private var byline: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 8) {
       if !comment.author.isEmpty {
         Text(verbatim: comment.author)
-          .font(InfoPopupMetrics.captionFont)
-          .foregroundStyle(Color.Piratic.subtitle)
+          .font(InfoPopupMetrics.captionFont.weight(.semibold))
+          .foregroundStyle(Color.Piratic.text)
+          .lineLimit(1)
       }
-      // One paragraph, Markdown read: a comment that opens with blank lines left an
-      // empty row, and «~~…~~» showed raw (Sasha, 2026-11-29).
-      Text(lineLimit == nil ? presentation.body : presentation.previewText)
-        .font(InfoPopupMetrics.bodyFont)
-        .foregroundStyle(Color.Piratic.text)
-        .lineLimit(lineLimit)
-        .multilineTextAlignment(.leading)
-        .fixedSize(horizontal: false, vertical: true)
+      if let date {
+        Text(verbatim: date)
+          .font(InfoPopupMetrics.captionFont)
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+      }
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  /// «27 нояб. 2024, 13:53», as MyShows dates its comments.
+  private var date: String? {
+    guard let postedAt = comment.postedAt else { return comment.date.map { String($0.prefix(10)) } }
+    return postedAt.formattedForDisplay(
+      .dateTime.day().month(.abbreviated).year().hour().minute().locale(locale))
   }
 }
 

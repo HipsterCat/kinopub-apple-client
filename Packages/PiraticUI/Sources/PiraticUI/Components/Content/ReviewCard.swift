@@ -579,10 +579,14 @@ private struct ReviewFooter: View {
 }
 
 /// A review's reactions: replies, likes, the signed sum of likes and dislikes.
-private struct ReviewCounters: View {
+public struct ReviewCounters: View {
   let review: ReviewPresentation
 
-  var body: some View {
+  public init(review: ReviewPresentation) {
+    self.review = review
+  }
+
+  public var body: some View {
     HStack(spacing: 10) {
       ForEach(review.counters) { counter in
         HStack(spacing: counter.kind == .votes ? 6 : 4) {
