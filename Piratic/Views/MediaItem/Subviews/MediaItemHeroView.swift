@@ -2256,14 +2256,7 @@ struct MediaItemHeroView: View {
   /// How long what Play offers runs — the episode it opens; for a film the version in focus, else the last one that was,
   /// else the first not yet watched (Sasha, 2026-10-25); the film's own runtime otherwise.
   private var runtimeText: String? {
-    if isSeries {
-      guard let (_, episode) = mediaItem.primaryEpisode, episode.duration > 0 else { return nil }
-      return RuntimeText(seconds: episode.duration).formatted(Self.runtimeLength)
-    }
-    if let version = runtimeVersion, version.duration > 0 {
-      return RuntimeText(seconds: version.duration).formatted(Self.runtimeLength)
-    }
-    return mediaItem.mediaEntity.runtime.flatMap { RuntimeText(seconds: $0).formatted(Self.runtimeLength) }
+    TitlePlaybackFacts.runtime(mediaItem: mediaItem, version: runtimeVersion, length: Self.runtimeLength)
   }
 
   /// The scores and kino.pub's views on one line. When the whole of it does not fit, it
@@ -2438,35 +2431,24 @@ struct MediaItemHeroView: View {
   /// no score for them to follow (`scoresLine`) — on a phone they take the scores' slot.
   @ViewBuilder
   private var playbackLine: some View {
-    let runtime = runtimeText
-    let languages = audioLanguageCodes
-    let voicing = MediaItemDisplayPreferences.showVoicingBadges ? preferredVoicingTag : nil
-    let captions = MediaItemDisplayPreferences.showCaptionsBadge && subtitleSummary != nil
-    let ratings = centersColumn
-      ? MediaItemDisplayPreferences.ageRatingsForInfoStrip(ageRating)
-      : []
+    let facts = TitlePlaybackFacts(
+      mediaItem: mediaItem, metadata: externalMetadata, runtime: runtimeText,
+      ratings: centersColumn ? MediaItemDisplayPreferences.ageRatingsForInfoStrip(ageRating) : [])
     let views = centersColumn || lineScores.hasDisplayableScore ? 0 : mediaItem.views
-    let quality = TitleInfoStripFacts.qualityBadgeAssets(mediaItem: mediaItem)
-    let ageAssets = ratings.compactMap(MediaBadgeImages.ageRatingAssetName)
-    let typedRatings = ratings.filter { MediaBadgeImages.ageRatingAssetName($0) == nil }
     let pictograms = centersColumn ? advisoryPictograms : []
-    if runtime != nil || !languages.isEmpty || !quality.isEmpty || !ageAssets.isEmpty
-        || !typedRatings.isEmpty || views > 0 || voicing != nil || captions {
+    if !facts.isEmpty || views > 0 {
+      // What does not fit gives way: the voicing, then all but the first language,
+      // then the runtime.
+      let noVoicing = facts.trimmed(voicing: true)
+      let oneLanguage = facts.trimmed(voicing: true, languagesAfterFirst: true)
+      let noRuntime = facts.trimmed(voicing: true, languagesAfterFirst: true, runtime: true)
       ViewThatFits(in: .horizontal) {
-        phonePlaybackRow(runtime: runtime, quality: quality, languages: languages, voicing: voicing,
-                         captions: captions, ageAssets: ageAssets, typedRatings: typedRatings, views: views,
-                         pictograms: pictograms)
-        phonePlaybackRow(runtime: runtime, quality: quality, languages: languages, voicing: nil,
-                         captions: captions, ageAssets: ageAssets, typedRatings: typedRatings, views: views,
-                         pictograms: pictograms)
-        phonePlaybackRow(runtime: runtime, quality: quality, languages: languages, voicing: voicing,
-                         captions: captions, ageAssets: ageAssets, typedRatings: typedRatings, views: views)
-        phonePlaybackRow(runtime: runtime, quality: quality, languages: languages, voicing: nil,
-                         captions: captions, ageAssets: ageAssets, typedRatings: typedRatings, views: views)
-        phonePlaybackRow(runtime: runtime, quality: quality, languages: Array(languages.prefix(1)),
-                         voicing: nil, captions: captions, ageAssets: ageAssets, typedRatings: typedRatings, views: 0)
-        phonePlaybackRow(runtime: nil, quality: quality, languages: Array(languages.prefix(1)),
-                         voicing: nil, captions: captions, ageAssets: ageAssets, typedRatings: typedRatings, views: 0)
+        phonePlaybackRow(facts, views: views, pictograms: pictograms)
+        phonePlaybackRow(noVoicing, views: views, pictograms: pictograms)
+        phonePlaybackRow(facts, views: views)
+        phonePlaybackRow(noVoicing, views: views)
+        phonePlaybackRow(oneLanguage, views: 0)
+        phonePlaybackRow(noRuntime, views: 0)
       }
       .font(heroCaptionFont)
       .foregroundStyle(heroMetaForeground)
@@ -2474,41 +2456,10 @@ struct MediaItemHeroView: View {
     }
   }
 
-  private func phonePlaybackRow(runtime: String?, quality: [String], languages: [String],
-                                voicing: String?, captions: Bool, ageAssets: [String],
-                                typedRatings: [String], views: Int,
+  private func phonePlaybackRow(_ facts: TitlePlaybackFacts, views: Int,
                                 pictograms: [AdvisoryPictogram] = []) -> some View {
     HStack(spacing: Self.metaSpacing) {
-      if let runtime {
-        Text(verbatim: runtime)
-      }
-      if !quality.isEmpty {
-        MediaBadgeImages(quality)
-      }
-      if !languages.isEmpty {
-        // The sound's glyph before its languages, as the player's audio menu has it.
-        HStack(spacing: Self.glyphSpacing) {
-          Image(systemName: Self.voicingSymbol)
-          Text(verbatim: languages.joined(separator: ", "))
-        }
-      }
-      if let voicing {
-        // Drawn where `badges/` has the mark («dub»), typed otherwise («MVO», «VO»).
-        if let asset = Self.voicingBadgeAssets[voicing] {
-          MediaBadgeImages([asset])
-        } else {
-          PlaybackTag(voicing)
-        }
-      }
-      if captions {
-        MediaBadgeImages(["CC"])
-      }
-      if !ageAssets.isEmpty {
-        MediaBadgeImages(ageAssets)
-      }
-      ForEach(typedRatings, id: \.self) { rating in
-        PlaybackTag(rating)
-      }
+      TitlePlaybackItems(facts: facts)
       if !pictograms.isEmpty {
         AdvisoryPictogramsView(pictograms: pictograms)
       }
@@ -2525,87 +2476,11 @@ struct MediaItemHeroView: View {
     .fixedSize()
   }
 
-  /// The viewer's languages among the sound tracks, each by the first three letters of
-  /// its own name: «Рус», «Eng», «Укр». An original sound kino.pub left without a language
-  /// is named by TMDB («Tag») or reads «Ориг», never «Неи» (Sasha, 2026-11-28).
-  private var audioLanguageCodes: [String] {
-    let languages = externalMetadata.titleLanguages
-    let unnamedWasOriginal = AudioTracks.unnamedIsOriginal(mediaItem.detailAudioTracks)
-    let tracks = mediaItem.detailAudioTracks(languages: languages).filter { !$0.isAudioDescription }
-    let unnamedIsOriginal = AudioTracks.unnamedIsOriginal(tracks)
-    // The viewer's languages, then the original sound's — «Рус, Eng» — and for a title
-    // with neither (a concert's one track), whatever language its first track is in.
-    let originals = tracks
-      .map { (track: $0, key: SubtitleTracks.languageKey($0.lang)) }
-      .filter { track, key in
-        track.typeId.flatMap(VoiceType.init(rawValue:)) == .original
-          || (unnamedIsOriginal && AudioTracks.isUnnamedLanguage(key))
-          || (unnamedWasOriginal && key == languages.originalKey)
-      }
-      .map(\.key)
-    var seen = Set<String>()
-    var keys = (viewerLanguages + originals).filter { key in
-      !key.isEmpty && tracks.contains { SubtitleTracks.languageKey($0.lang) == key } && seen.insert(key).inserted
-    }
-    if keys.isEmpty, let first = tracks.first.map({ SubtitleTracks.languageKey($0.lang) }), !first.isEmpty {
-      keys = [first]
-    }
-    return keys.prefix(Self.phoneLanguageLimit).compactMap { key -> String? in
-      if unnamedIsOriginal && AudioTracks.isUnnamedLanguage(key) {
-        return AudioTracks.originalLanguageShortName
-      }
-      let own = Locale(identifier: key).localizedString(forLanguageCode: key) ?? languageName(key)
-      guard let own, !own.isEmpty else { return nil }
-      let short = own.prefix(3)
-      return short.prefix(1).uppercased() + short.dropFirst()
-    }
-  }
-
   static let phoneLanguageLimit = 3
 
   /// kino.pub's voicing word → its drawing in `Media.xcassets/badges`.
   static let voicingBadgeAssets: [String: String] = ["DUB": "dub"]
 
-  /// kino.pub's short word for the best voicing in the viewer's first language that is
-  /// voiced at all: «DUB», «MVO», «VO». Nil for the original sound.
-  private var preferredVoicingTag: String? {
-    let tracks = mediaItem.detailAudioTracks.filter { !$0.isAudioDescription }
-    for key in viewerLanguages {
-      let inLanguage = tracks.filter { SubtitleTracks.languageKey($0.lang) == key }
-      guard let best = inLanguage.min(by: { rank($0) < rank($1) }),
-            let voice = best.typeId.flatMap(VoiceType.init(rawValue:)) else { continue }
-      if voice == .original || voice == .undetermined { continue }
-      return voice.shortTitle
-    }
-    return nil
-  }
-
-  /// The viewer's languages among the subtitles: «Русский, Английский».
-  private var subtitleSummary: String? {
-    let keys = Set(mediaItem.subtitleLanguageGroups(preferredLanguages: mediaItemPreferredLanguages()).map(\.key))
-    let names = viewerLanguages.filter(keys.contains).compactMap(languageName)
-    return names.isEmpty ? nil : names.joined(separator: ", ")
-  }
-
-  /// The viewer's languages, as audio and subtitle keys, first-preferred first.
-  private var viewerLanguages: [String] {
-    var seen = Set<String>()
-    return mediaItemPreferredLanguages()
-      .map(SubtitleTracks.languageKey)
-      .filter { seen.insert($0).inserted }
-  }
-
-  private func languageName(_ key: String) -> String? {
-    let groups = mediaItem.audioLanguageGroups(preferredLanguages: mediaItemPreferredLanguages(),
-                                               languages: externalMetadata.titleLanguages)
-      + mediaItem.subtitleLanguageGroups(preferredLanguages: mediaItemPreferredLanguages())
-    guard let name = groups.first(where: { $0.key == key })?.name, !name.isEmpty else { return nil }
-    return name.prefix(1).uppercased() + name.dropFirst()
-  }
-
-  private func rank(_ track: AudioTrackInfo) -> Int {
-    track.typeId.flatMap(VoiceType.init(rawValue:))?.preferenceRank ?? AudioTracks.kindRankUnknown
-  }
 
   /// The column on the right, on every screen but a phone's — never moved under the
   /// synopsis: the synopsis and the column both narrow instead (Sasha, 2026-11-09). Beside
