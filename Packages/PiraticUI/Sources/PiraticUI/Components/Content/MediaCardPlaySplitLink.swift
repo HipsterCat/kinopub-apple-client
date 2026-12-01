@@ -15,6 +15,9 @@ public struct MediaCardPlaySplitLink: View {
   private let caption: MediaCardCaption
   private let detail: any Hashable
   private let onPlay: () -> Void
+  /// Inside a keyboard-focusable rail cell (`railCardKeyboardFocus`): the two links are
+  /// no keyboard stops of their own.
+  private let isRailCell: Bool
 
 #if !os(tvOS)
   @State private var titleHovered = false
@@ -23,11 +26,13 @@ public struct MediaCardPlaySplitLink: View {
   public init(card: MediaCard,
               caption: MediaCardCaption,
               detail: any Hashable,
+              isRailCell: Bool = false,
               onPlay: @escaping () -> Void) {
     self.card = card
     self.caption = caption
     self.detail = detail
     self.onPlay = onPlay
+    self.isRailCell = isRailCell
   }
 
   public var body: some View {
@@ -35,6 +40,7 @@ public struct MediaCardPlaySplitLink: View {
       Button(action: onPlay) {
         MediaCardView(card: card, caption: .none)
       }
+      .railCardInnerControl(isRailCell)
 #if os(tvOS)
       .buttonStyle(.borderless)
 #else
@@ -44,6 +50,7 @@ public struct MediaCardPlaySplitLink: View {
       NavigationLink(value: detail) {
         MediaCardView(card: card, caption: caption, showsArtwork: false)
       }
+      .railCardInnerControl(isRailCell)
 #if os(tvOS)
       .buttonStyle(.borderless)
 #else

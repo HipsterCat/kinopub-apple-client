@@ -49,6 +49,11 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
   @Environment(\.titleImageRoute) private var titleImageRoute
 #endif
   @Environment(\.mediaNavigation) private var mediaNavigation
+#if os(macOS)
+  /// The card holding the keyboard (`railCardKeyboardFocus`), by card id.
+  @FocusState private var keyboardCard: Int?
+  @State private var keyboardOwner = UUID()
+#endif
   @State private var containerWidth: CGFloat = 1920
   /// A bleeding page's margins (`PageMargins`): the columns fit the width nothing covers
   /// and the first card sits clear of the iPad's sidebar or the iPhone's notch.
@@ -314,13 +319,40 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
   }
 #endif
 
+  @ViewBuilder
   private var swiftUIRail: some View {
+#if os(macOS)
+    // The row follows the keyboard: the focused card scrolls in as little as it takes.
+    ScrollViewReader { proxy in
+      swiftUIRailScroll
+        .onChange(of: keyboardCard) { _, id in
+          guard let id, let card = cards.first(where: { $0.id == id }) else {
+            KeyboardRailCard.clear(owner: keyboardOwner)
+            return
+          }
+          KeyboardRailCard.current = .init(owner: keyboardOwner,
+                                           move: { moveKeyboardFocus(from: id, by: $0) },
+                                           activate: { open(card) })
+          withAnimation(.smooth(duration: 0.3)) { proxy.scrollTo(id) }
+        }
+        .onDisappear { KeyboardRailCard.clear(owner: keyboardOwner) }
+    }
+#else
+    swiftUIRailScroll
+#endif
+  }
+
+  private var swiftUIRailScroll: some View {
     ScrollView(.horizontal, showsIndicators: false) {
       // LazyHStack: only on-screen cards decode (Home CW can be 20+ wide stills).
       // Width from `ShelfMetrics`; `scrollClipDisabled` keeps focus lift visible.
       LazyHStack(alignment: .top, spacing: metrics.gutter) {
         ForEach(cards) { card in
           cardLink(card)
+            .railCardKeyboardFocus()
+#if os(macOS)
+            .focused($keyboardCard, equals: card.id)
+#endif
             .mediaZoomSource(id: "media-\(card.id)")
             .frame(width: metrics.cardWidth(in: layoutWidth))
             .modifier(MediaPosterShelfFocusModifier(
@@ -386,6 +418,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
         card: card,
         caption: caption,
         detail: navigationLinkProvider(card),
+        isRailCell: true,
         onPlay: { onPlay(card) }
       )
     } else if card.primaryAction == .play, let onPlay {
@@ -394,6 +427,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
       } label: {
         MediaCardView(card: card, caption: caption)
       }
+      .railCardInnerControl()
 #if os(tvOS)
       .buttonStyle(.borderless)
 #else
@@ -403,6 +437,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
       NavigationLink(value: navigationLinkProvider(card)) {
         MediaCardView(card: card, caption: caption)
       }
+      .railCardInnerControl()
 #if os(tvOS)
       .buttonStyle(.borderless)
 #else
@@ -410,6 +445,15 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
 #endif
     }
   }
+
+#if os(macOS)
+  /// Left / Right on a focused card: the card beside it takes the keyboard.
+  private func moveKeyboardFocus(from id: Int, by step: Int) {
+    guard let index = cards.firstIndex(where: { $0.id == id }),
+          cards.indices.contains(index + step) else { return }
+    keyboardCard = cards[index + step].id
+  }
+#endif
 
   private func open(_ card: MediaCard) {
     if card.primaryAction == .play, let onPlay {
@@ -459,11 +503,16 @@ private struct MediaPosterShelfFocusModifier<FocusKey: Hashable>: ViewModifier {
 
   @ViewBuilder
   func body(content: Content) -> some View {
+#if os(macOS)
+    // The Mac card is bound to the shelf's own `keyboardCard`.
+    content
+#else
     if let focusedCard, let key {
       content.focused(focusedCard, equals: key)
     } else {
       content
     }
+#endif
   }
 }
 
