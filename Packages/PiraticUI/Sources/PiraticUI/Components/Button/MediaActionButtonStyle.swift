@@ -388,7 +388,8 @@ private struct MonochromePlayTint: ViewModifier {
 
 public extension View {
   /// The app's prominent button under its monochrome accent: bordered prominent, solid
-  /// white with a dark label in dark appearance, black with a light one in light. The
+  /// white in dark appearance, black in light. The style keeps its label white, so in
+  /// dark appearance the caller colours the label dark itself (as Play does). The
   /// accent is `.primary` app-wide, and `.glassProminent` tinted with it paints a white
   /// capsule under its own white label — the blank Activate button of the kino.pub
   /// sign-in screen (Sasha, 2026-12-01).
