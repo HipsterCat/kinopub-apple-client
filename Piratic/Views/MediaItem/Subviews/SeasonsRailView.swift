@@ -3524,7 +3524,7 @@ private struct EpisodeCommentRow: View {
           .frame(maxWidth: .infinity, alignment: .leading)
           .padding(InfoPopupMetrics.padding)
       }
-      .navigationTitle(Text("MediaItem_ReviewTitle"))
+      .navigationTitle(Text("MediaItem_CommentTitle"))
       .navigationBarTitleDisplayMode(.inline)
     } label: {
       EpisodeCommentView(comment: comment, lineLimit: Self.previewLines)

@@ -12183,6 +12183,23 @@
         }
       }
     },
+    "MediaItem_CommentTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comment"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Комментарий"
+          }
+        }
+      }
+    },
     "MediaItem_Details" : {
       "extractionState" : "manual",
       "localizations" : {
