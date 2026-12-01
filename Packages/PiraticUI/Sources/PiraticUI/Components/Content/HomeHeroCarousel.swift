@@ -832,15 +832,18 @@ private struct HeroArtworkTransition: View {
     let incoming = desired.card.id == current.card.id ? nil : desired
     ZStack {
       ForEach([current] + (incoming.map { [$0] } ?? []), id: \.card.id) { feature in
-        let waits = feature.card.id != current.card.id && !revealsIncoming
+        let isIncoming = feature.card.id != current.card.id
+        let waits = isIncoming && !revealsIncoming
         HeroPagePicture(feature: feature, width: width, height: height, topBleed: topBleed,
                         isCompact: isCompact, onReady: { present(feature) })
           .opacity(waits ? 0 : 1)
-          // The incoming picture comes in from the side the page turns to, settling
-          // over the old one as it dissolves in: the turn reads as movement, not a
-          // double exposure in place (Sasha, 2026-12-01). The old picture stays put
-          // under it, so no edge opens.
-          .offset(x: waits && !reduceMotion ? Self.drift * width * turnDirection(to: feature, from: current) : 0)
+          // The turn reads as movement, with no edge in the frame: both pictures drift
+          // the way the page turns by scaling from one side, never below 1×, so each
+          // always covers the hero. The incoming one settles from a little larger, the
+          // outgoing one grows a little as it goes under it. An offset left the old
+          // picture's hard edge showing beside the new one (Sasha, 2026-12-01).
+          .scaleEffect(driftScale(for: feature, isIncoming: isIncoming, incoming: incoming, current: current),
+                       anchor: driftAnchor(for: feature, isIncoming: isIncoming, incoming: incoming, current: current))
           .transition(.identity)
       }
       HeroScrim(isCompact: isCompact)
@@ -855,8 +858,26 @@ private struct HeroArtworkTransition: View {
     }
   }
 
-  /// How far the incoming picture starts off, as a share of the hero's width.
+  /// How much larger the incoming picture starts…
   static let drift: CGFloat = 0.06
+  /// …and how much the outgoing one grows as it goes.
+  static let outgoingDrift: CGFloat = 0.04
+
+  private func driftScale(for feature: HomeHeroFeature, isIncoming: Bool,
+                          incoming: HomeHeroFeature?, current: HomeHeroFeature) -> CGFloat {
+    guard !reduceMotion, incoming != nil else { return 1 }
+    if isIncoming { return revealsIncoming ? 1 : 1 + Self.drift }
+    return revealsIncoming ? 1 + Self.outgoingDrift : 1
+  }
+
+  /// Forward, both pictures move toward the leading side: the incoming one shrinks to
+  /// its leading edge, the outgoing one grows from its trailing edge. Back, mirrored.
+  private func driftAnchor(for feature: HomeHeroFeature, isIncoming: Bool,
+                           incoming: HomeHeroFeature?, current: HomeHeroFeature) -> UnitPoint {
+    guard let incoming else { return .center }
+    let forward = turnDirection(to: incoming, from: current) > 0
+    return isIncoming == forward ? .leading : .trailing
+  }
 
   /// +1 when `feature` is the next title (it comes in from the trailing side), −1 when
   /// the previous one — the short way round the loop.
