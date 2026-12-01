@@ -1147,6 +1147,17 @@ public struct TitleMetadata: Sendable {
     } else if episodeGroupSchedule.isEmpty, !other.episodeGroupSchedule.isEmpty {
       episodeGroupSchedule = other.episodeGroupSchedule
     }
+    // Whichever source's seasons are kept, the card's IMDb-by-episodes and TMDB's season
+    // average fill the gaps of the same season number.
+    for index in seasonSummaries.indices {
+      guard let match = other.seasonSummaries.first(where: { $0.seasonNumber == seasonSummaries[index].seasonNumber })
+      else { continue }
+      if seasonSummaries[index].imdbRating == nil, let rating = match.imdbRating {
+        seasonSummaries[index].imdbRating = rating
+        seasonSummaries[index].imdbVotes = match.imdbVotes
+      }
+      if seasonSummaries[index].voteAverage == nil { seasonSummaries[index].voteAverage = match.voteAverage }
+    }
     if numberOfSeasons == nil { numberOfSeasons = other.numberOfSeasons }
     if numberOfEpisodes == nil { numberOfEpisodes = other.numberOfEpisodes }
     if firstAirDate == nil { firstAirDate = other.firstAirDate }
