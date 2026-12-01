@@ -106,6 +106,8 @@ struct AccountSettingsPane: View {
             Text(verbatim: subtitle)
               .font(.callout)
               .foregroundStyle(.secondary)
+            WatchStatsSummaryView()
+              .padding(.top, 14)
           }
           .frame(maxWidth: .infinity)
           .padding(.top, 8)

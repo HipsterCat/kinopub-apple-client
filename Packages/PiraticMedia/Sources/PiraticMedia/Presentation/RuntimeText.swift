@@ -67,6 +67,20 @@ public struct RuntimeText: Hashable, Sendable {
     formatted(.long, language: language)
   }
 
+  /// **A total of time spent**, the profile's «Всего просмотрено»: «23 мин», «5 ч 12 мин»,
+  /// and from a hundred hours whole hours only, «312 ч» — never days, which read as a span
+  /// of calendar time. The system's abbreviated units (plural forms are Foundation's).
+  /// «0 мин» for nothing yet: a total is a number, not an empty slot.
+  public func total(language: MediaLanguage = .current) -> String {
+    let hours = seconds / 3600
+    let units: Set<Swift.Duration.UnitsFormatStyle.Unit> = hours >= 100 ? [.hours] : [.hours, .minutes]
+    let style = Swift.Duration.UnitsFormatStyle(allowedUnits: units, width: .abbreviated,
+                                                maximumUnitCount: 2)
+      .locale(language.locale)
+    let rounded = hours >= 100 ? hours * 3600 : (max(seconds, 0) / 60) * 60
+    return Swift.Duration.seconds(rounded).formatted(style)
+  }
+
   public func text(for surface: MediaSurface, language: MediaLanguage = .current) -> String? {
     formatted(surface.runtimeLength, language: language)
   }
