@@ -423,7 +423,7 @@ struct TitleImagePickerSheet: View {
           TitleImageTile(kind: image.kind, previewURL: image.previewURL, isSelected: false,
                          badge: image.source.map(TitleImageSource.badge)) {
             HStack(spacing: 6) {
-              Text(verbatim: image.language.pickerTitle)
+              Text(verbatim: image.title)
               Text(verbatim: "·")
               if image.isPinned {
                 Label("Pinned", systemImage: "pin.fill")
@@ -441,7 +441,7 @@ struct TitleImagePickerSheet: View {
   private func languageSection(_ section: TitleImagePickerSection) -> some View {
     VStack(alignment: .leading, spacing: TitleImagePickerMetrics.headerSpacing) {
       HStack(alignment: .firstTextBaseline) {
-        Text(section.language.pickerTitle)
+        Text(verbatim: section.title)
           .font(.headline)
         Text(verbatim: "\(section.files.count)")
           .font(.subheadline)
@@ -782,8 +782,13 @@ struct TitleImagePickerCurrent: Identifiable {
   let isPinned: Bool
   /// The source of the matching file in the lists, when it is one of them.
   var source: String? = nil
+  /// A language other than ru / en / none (`uk`, `ja`, …): the worker's automatic logo
+  /// when the title has no Russian or English one.
+  var otherLanguage: String? = nil
 
-  var id: String { "\(kind.rawValue)-\(language.rawValue)" }
+  var id: String { "\(kind.rawValue)-\(otherLanguage ?? language.rawValue)" }
+
+  var title: String { otherLanguage.map(TitleImagePickerSection.languageName) ?? language.pickerTitle }
 
   var previewURL: URL? {
     let width = kind == .logo ? "w500" : "w780"
@@ -793,10 +798,23 @@ struct TitleImagePickerCurrent: Identifiable {
 
 struct TitleImagePickerSection: Identifiable {
   let kind: WorkerImageAdminKind
+  /// The language a pick here is pinned for. A section of another language picks for
+  /// the app's language: a Ukrainian or original-language logo stands in for the Russian.
   let language: WorkerArtworkLanguageTag
   let files: [WorkerImageAdminCandidate]
+  /// The files' own language when it is not ru / en / none (`uk`, `ja`, …).
+  var otherLanguage: String? = nil
 
-  var id: String { "\(kind.rawValue)-\(language.rawValue)" }
+  var id: String { "\(kind.rawValue)-\(otherLanguage ?? language.rawValue)" }
+
+  var title: String { otherLanguage.map(Self.languageName) ?? language.pickerTitle }
+
+  /// The language's name in the app's language; TMDB's `cn` is Cantonese.
+  static func languageName(_ code: String) -> String {
+    let lookup = code == "cn" ? "yue" : code
+    guard let name = Locale.current.localizedString(forLanguageCode: lookup) else { return code.uppercased() }
+    return name.prefix(1).uppercased() + name.dropFirst()
+  }
 }
 
 @Observable
@@ -866,11 +884,22 @@ final class TitleImagePickerModel {
   func sections(for kind: WorkerImageAdminKind) -> [TitleImagePickerSection] {
     guard let catalog = catalogs[kind] else { return [] }
     let filter = sourceFilter(for: kind)
-    return languageOrder(for: kind).compactMap { language in
+    let order = languageOrder(for: kind)
+    let own = order.compactMap { language -> TitleImagePickerSection? in
       let files = Self.ranked(catalog.bucket(language))
         .filter { filter == nil || ($0.source ?? "tmdb") == filter }
       return files.isEmpty ? nil : TitleImagePickerSection(kind: kind, language: language, files: files)
     }
+    // Every other language after them (Sasha 2026-12-01): a pick there is the app
+    // language's file. A backdrop is one per title and only ever textless.
+    guard kind.picksPerLanguage, let slot = order.first else { return own }
+    let others = catalog.extraLanguageSections.compactMap { extra -> TitleImagePickerSection? in
+      let shown = Self.ranked(extra.files).filter { filter == nil || ($0.source ?? "tmdb") == filter }
+      return shown.isEmpty ? nil
+        : TitleImagePickerSection(kind: kind, language: slot, files: shown, otherLanguage: extra.code)
+    }
+    .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    return own + others
   }
 
   func sourceFilter(for kind: WorkerImageAdminKind) -> String? {
@@ -887,6 +916,11 @@ final class TitleImagePickerModel {
     var counts: [String: Int] = [:]
     for language in languageOrder(for: kind) {
       for file in catalog.bucket(language) { counts[file.source ?? "tmdb", default: 0] += 1 }
+    }
+    if kind.picksPerLanguage {
+      for (_, files) in catalog.extra {
+        for file in files { counts[file.source ?? "tmdb", default: 0] += 1 }
+      }
     }
     let order = catalog.sources.map(\.id)
     let ranked = counts.keys.sorted { lhs, rhs in
@@ -983,6 +1017,7 @@ final class TitleImagePickerModel {
           guard let url = selected[language], url != pinned[kind]?[language] else { continue }
           let file = catalogs[kind].flatMap { catalog in
             languageOrder(for: kind).lazy.flatMap { catalog.bucket($0) }.first { $0.url == url }
+              ?? catalog.extra.values.lazy.flatMap { $0 }.first { $0.url == url }
           }
           let pinLanguage: WorkerArtworkLanguageTag? = (kind.picksPerLanguage) ? language : nil
           _ = try await client.pick(kinopubID: target.kinopubID, kind: kind, url: url,
@@ -1049,6 +1084,14 @@ final class TitleImagePickerModel {
         fileFor[Self.fileKey(file.url)] = (language, file.url, file.source ?? "tmdb")
       }
     }
+    // Other languages' files pick for the app's language (see `sections`).
+    if kind.picksPerLanguage, let slot = order.first {
+      for (_, files) in catalog.extra {
+        for file in files where fileFor[Self.fileKey(file.url)] == nil {
+          fileFor[Self.fileKey(file.url)] = (slot, file.url, file.source ?? "tmdb")
+        }
+      }
+    }
     let stored = (catalog.stored ?? []).filter { !Self.isKinopubArt($0.url) }
     func tag(_ lang: String?) -> WorkerArtworkLanguageTag? {
       guard let lang else { return .und }
@@ -1068,6 +1111,12 @@ final class TitleImagePickerModel {
                                              isPinned: asset.pinned == true))
         }
       }
+      // The worker's automatic file in another language (a logo past ru / en / none).
+      for asset in stored where tag(asset.lang) == nil && asset.pinned != true {
+        guard let code = asset.lang, let slot = order.first else { continue }
+        now.append(TitleImagePickerCurrent(kind: kind, language: slot, url: asset.url,
+                                           isPinned: false, otherLanguage: code))
+      }
     } else if let asset = stored.first(where: { $0.pinned == true })
                 ?? stored.first(where: { $0.lang == nil }) {
       now.append(TitleImagePickerCurrent(kind: kind, language: tag(asset.lang) ?? .und,
@@ -1083,7 +1132,7 @@ final class TitleImagePickerModel {
     // Pins and the served files, as TMDB files in the grid.
     var pins: [WorkerArtworkLanguageTag: String] = [:]
     var served: [WorkerArtworkLanguageTag: String] = [:]
-    for item in now {
+    for item in now where item.otherLanguage == nil {
       guard let match = fileFor[Self.fileKey(item.url)] else { continue }
       let language = (kind.picksPerLanguage) ? item.language : match.language
       if item.isPinned { pins[language] = match.url }
