@@ -1584,6 +1584,12 @@ private struct MacToolbarDragStrip: View {
 #endif
 
 #if !os(tvOS)
+/// A list of the page's own beside its content — Genres, a title's Cast & Crew — as
+/// wide as the window's sidebar, so the two read as one family.
+enum InnerSidebar {
+  static let width: CGFloat = 220
+}
+
 /// Genres as the TV app has them. Mac: the list in a column of its own beside the
 /// sidebar, the selected genre's titles beside it. iPad: the list, each genre pushing its
 /// titles.
@@ -1618,7 +1624,7 @@ private struct MacGenresView: View {
       }
       .listStyle(.sidebar)
       .scrollContentBackground(.hidden)
-      .frame(width: 220)
+      .frame(width: InnerSidebar.width)
       Divider()
       RouteStack(tab: .genres) {
         if let selection, let genre = genres.first(where: { $0.id == selection }) {
