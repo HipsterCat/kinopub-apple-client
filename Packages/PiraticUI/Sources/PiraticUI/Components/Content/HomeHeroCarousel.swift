@@ -832,13 +832,20 @@ private struct HeroArtworkTransition: View {
     let incoming = desired.card.id == current.card.id ? nil : desired
     ZStack {
       ForEach([current] + (incoming.map { [$0] } ?? []), id: \.card.id) { feature in
+        let waits = feature.card.id != current.card.id && !revealsIncoming
         HeroPagePicture(feature: feature, width: width, height: height, topBleed: topBleed,
                         isCompact: isCompact, onReady: { present(feature) })
-          .opacity(feature.card.id == current.card.id || revealsIncoming ? 1 : 0)
+          .opacity(waits ? 0 : 1)
+          // The incoming picture comes in from the side the page turns to, settling
+          // over the old one as it dissolves in: the turn reads as movement, not a
+          // double exposure in place (Sasha, 2026-12-01). The old picture stays put
+          // under it, so no edge opens.
+          .offset(x: waits && !reduceMotion ? Self.drift * width * turnDirection(to: feature, from: current) : 0)
           .transition(.identity)
       }
       HeroScrim(isCompact: isCompact)
     }
+    .clipped()
     .onAppear {
       shown = current
       presentedID = current.card.id
@@ -846,6 +853,20 @@ private struct HeroArtworkTransition: View {
     .onChange(of: target) { _, feature in
       if shown?.card.id == feature.card.id { shown = feature }
     }
+  }
+
+  /// How far the incoming picture starts off, as a share of the hero's width.
+  static let drift: CGFloat = 0.06
+
+  /// +1 when `feature` is the next title (it comes in from the trailing side), −1 when
+  /// the previous one — the short way round the loop.
+  private func turnDirection(to feature: HomeHeroFeature, from current: HomeHeroFeature) -> CGFloat {
+    let count = features.count
+    guard count > 1,
+          let to = features.firstIndex(where: { $0.card.id == feature.card.id }),
+          let from = features.firstIndex(where: { $0.card.id == current.card.id }) else { return 1 }
+    let ahead = (to - from + count) % count
+    return ahead <= count / 2 ? 1 : -1
   }
 
   private func present(_ feature: HomeHeroFeature) {

@@ -1158,7 +1158,15 @@ struct MediaItemHeroView: View {
   /// Full-bleed / phone-closed: 16:11. With an overlaying iPad sidebar, the band's
   /// height matches a 4:3 of the content column (Apple TV app shrink) so the subject
   /// stays framed beside the glass (Sasha, 2026-11-26).
+  ///
+  /// Mac: 16:9, the Home banner's own aspect, so the picture opened from the banner
+  /// keeps its framing (and its decode) instead of growing 24 % and losing its sides
+  /// (Sasha, 2026-12-01). Taller only when the words need it.
+#if os(macOS)
+  static let bandAspect: CGFloat = 16 / 9
+#else
   static let bandAspect: CGFloat = 16 / 11
+#endif
   static let sidebarBandAspect: CGFloat = 4 / 3
   static let sidebarOverlayThreshold: CGFloat = 40
 
@@ -1570,6 +1578,9 @@ struct MediaItemHeroView: View {
     }
 #if os(iOS)
     if !phoneHeroGrows { return !backdropCandidates.isEmpty }
+#else
+    // The banner's picture is in hand: it is a picture hero from the first frame.
+    if localCacheEpoch == 0, !openingBackdropURLs.isEmpty { return true }
 #endif
     // A title kino.pub does not have asks the route by its TMDB id, which nearly always has
     // a backdrop: the hero lays out for it from the start, not as a poster that then grows
@@ -1708,11 +1719,12 @@ struct MediaItemHeroView: View {
 
   private var backdropCandidates: [URL] {
     _ = coverLanguage
-#if os(iOS)
+    // Opened from the Home banner: the banner's own picture, so the page opens on the
+    // still that was just on screen instead of waiting for the details to name one
+    // (the Mac opened on a black band, then faded a different decode in — 2026-12-01).
     if !phoneHeroGrows, localCacheEpoch == 0, !openingBackdropURLs.isEmpty {
       return openingBackdropURLs
     }
-#endif
     return Self.backdropCandidates(for: mediaItem, preferredBackdropURL: preferredBackdropURL)
   }
 
@@ -1749,14 +1761,19 @@ struct MediaItemHeroView: View {
   /// what is drawn.
   @ViewBuilder
   private var scrollingBackdrop: some View {
+    // Exactly the band, top-aligned: at 16:9 the same box (and cache entry) as the Home
+    // banner's picture, so the still opened from it paints on the first frame, framed
+    // as it was. The old decode was 24 % wider than the band and centred in it: a
+    // picture wider than its frame, which slid in from the right whenever its frame
+    // was laid out again under an animation (Sasha, 2026-12-01).
     let decode = heroBandSize.width > 1
-      ? CGSize(width: (heroBandSize.width * 1.24).rounded(), height: heroBandSize.height)
+      ? CGSize(width: heroBandSize.width, height: heroBandSize.height.rounded())
       : CGSize.zero
     ZStack {
       MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:))
       if !backdropCandidates.isEmpty {
         FallbackRemoteImage(urls: backdropCandidates, contentMode: .fill, size: decode,
-                            resizeMode: .fillTop,
+                            resizeMode: .fillTop, paintsFromMemory: true, fadesInFetched: true,
                             onLoaded: { noteBackdrop(loaded: true) },
                             onFailed: { noteBackdrop(loaded: false) })
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
