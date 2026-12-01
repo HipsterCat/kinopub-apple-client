@@ -142,6 +142,7 @@ struct TitlePlaybackFacts: Equatable {
 
   /// How long what Play offers runs: the episode it opens; for a film `version`, else
   /// the first version not yet watched; the film's own runtime otherwise.
+  @MainActor
   static func runtime(mediaItem: MediaItem, version: PlaybackVariant? = nil,
                       length: TextLength = MediaItemHeroView.runtimeLength) -> String? {
     if mediaItem.isSeries {
