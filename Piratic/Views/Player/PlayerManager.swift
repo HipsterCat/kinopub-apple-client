@@ -1759,8 +1759,10 @@ extension PlayerManager {
         self.audioPicks.request(chosen.flatMap { self.audioSignature(for: $0, in: group) })
         self.logAudioMenu(group, chosen: chosen, decision: refreshed.decision)
         // The subtitles may have been decided before the dub was — the legible group often
-        // loads first — and "with foreign audio" depends on which dub won.
-        self.redecideSubtitlesAfterAudio(on: item)
+        // loads first — and "with foreign audio" depends on which dub won. This is the
+        // item's first apply (a pick from before a reload is in the ledger, which the plan
+        // reads), so it does not wait on `latestPick`.
+        self.applyPendingLegibleGroup(on: item)
       }
 #if os(tvOS)
       // The transport-bar checkmarks are tvOS chrome; the selection above is not.
@@ -1997,6 +1999,16 @@ extension PlayerManager {
     if let item = player.currentItem {
       redecideSubtitlesAfterAudio(on: item)
     }
+  }
+
+  /// The legible group kept while the item loaded (`pinMediaSelection`), applied now that
+  /// it is ready.
+  private func applyPendingLegibleGroup(on item: AVPlayerItem) {
+    guard watchMode == .media, let group = legibleGroup else { return }
+#if os(tvOS)
+    if FeatureFlags.tvOSSidecarSubtitles { return }
+#endif
+    applyLegibleGroup(from: item, group: group)
   }
 
   /// Apply the subtitle decision again now that the dub is known, as long as the viewer

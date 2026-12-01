@@ -2523,7 +2523,7 @@ final class TVSettingsCatalog {
                })
 
     store.didWrite = { [unowned self] key in
-      if ["subtitlesEnglish", "subtitlesDual", "autoPlayNextEpisode", "libraryPlace"].contains(key)
+      if ["subtitlesEnglish", "subtitlesDual", "autoPlayNextEpisode", "libraryPlace", "iCloudSync"].contains(key)
           || key.hasPrefix("flag_") {
         self.host.reloadPages()
       } else if key.hasPrefix("banner") {

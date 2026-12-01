@@ -234,7 +234,7 @@ final class SettingsCloudSync {
     case nil: break
     }
     guard let lastSync else { return "Settings_ICloudSync_Waiting".localized }
-    let when = lastSync.formatted(.relative(presentation: .named))
+    let when = lastSync.formatted(.relative(presentation: .named).locale(AppLanguage.lookupLocale))
     return String(format: "Settings_ICloudSync_Synced %@".localized, when)
   }
 
@@ -268,6 +268,12 @@ final class SettingsCloudSync {
     }
     if !result.apply.isEmpty {
       Logger.app.info("iCloud settings: took \(result.apply.count) from other devices")
+    }
+    // The Continue Watching row refetches with its rules only when told, as the local
+    // setters do (`ContinueWatchingPreferences`).
+    if result.apply.keys.contains(ContinueWatchingPreferences.weeksKey)
+        || result.apply.keys.contains(ContinueWatchingPreferences.includesBookmarksKey) {
+      NotificationCenter.default.post(name: .contentStoreDidInvalidateWatch, object: nil)
     }
     for (key, value) in result.push {
       if let value { cloud.set(value, forKey: Self.cloudPrefix + key) }
