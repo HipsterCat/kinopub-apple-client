@@ -553,7 +553,7 @@ public struct MediaScoresView: View {
       Text(item.displayScore)
         .fontDesign(.rounded)
         .fontWeight(.semibold)
-        .contentTransition(.numericText())
+        .contentTransition(.numericText(value: item.score ?? 0))
         .foregroundStyle(item.drawsFaint || fadedIcons ? Color.Piratic.subtitle : Color.Piratic.text)
       if phoneLine, let scale = MediaScores.phoneScale(item) {
         Text(verbatim: scale)
@@ -564,7 +564,7 @@ public struct MediaScoresView: View {
     }
     if showsVotes, let votes = item.votesCompact {
       Text(collapsesVotesToFit ? votes : "(\(votes))")
-        .contentTransition(.numericText())
+        .contentTransition(.numericText(value: Double(item.votes ?? 0)))
         .font(.caption2)
         .fontWeight(.regular)
         .foregroundStyle(Color.Piratic.subtitle)

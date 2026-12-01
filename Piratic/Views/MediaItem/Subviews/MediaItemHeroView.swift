@@ -2212,6 +2212,8 @@ struct MediaItemHeroView: View {
   /// column after a fold — not a stale full-window width under a vertical tab bar.
   private var scoresLine: some View {
     scoresLineBody
+      // A score or a count that updates rolls to its new number (numericText).
+      .heroTextArrival(value: lineScores)
       // Swapped whole only when the set of sources changes; a count or a score that
       // updates changes in place — keyed on the scores, the whole line blinked when
       // Kinopoisk's count moved by a thousand (Sasha, 2026-12-01).
