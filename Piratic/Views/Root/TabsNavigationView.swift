@@ -1927,7 +1927,16 @@ private struct PhoneSectionMenuButton: View {
               Label(place.title, systemImage: place.systemImage).tag(Optional(place))
             }
           } label: {
-            Label("SectionMenuMore", systemImage: "ellipsis.circle")
+            // The kind picked in it under its name, as a menu picker's value: the top
+            // level ticks nothing while it is the one shown.
+            Label {
+              Text("SectionMenuMore")
+              if let place = section.place, kinds.contains(place) {
+                Text(place.title)
+              }
+            } icon: {
+              Image(systemName: "ellipsis.circle")
+            }
           }
           .pickerStyle(.menu)
         }
