@@ -1818,8 +1818,8 @@ struct MediaItemHeroView: View {
   /// Dark enough that the white Play stands off any picture, as the Apple TV app's
   /// does (Sasha, 2026-12-01: was 0.25 / 0.5 from 40%).
   static let bottomShadeTop: CGFloat = 0.3
-  static let bottomShadeStill: Double = 0.55
-  static let bottomShadeTrailer: Double = 0.7
+  static let bottomShadeStill: Double = 0.7
+  static let bottomShadeTrailer: Double = 0.8
 #endif
 
   // MARK: - Foreground
