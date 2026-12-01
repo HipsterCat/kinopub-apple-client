@@ -67,6 +67,7 @@ struct DeviceCodeSignInView<Logo: View>: View {
   @ViewBuilder let logo: () -> Logo
 
   @State private var isCodeHovered = false
+  @Environment(\.colorScheme) private var colorScheme
   @FocusState private var primaryFocused: Bool
 
   var body: some View {
@@ -293,6 +294,9 @@ struct DeviceCodeSignInView<Logo: View>: View {
       Text(verbatim: title)
 #if !os(tvOS)
         .font(TypeScale.largeActionLabel)
+        // The style paints a white label whatever the tint: on the white capsule of the
+        // dark appearance it has to be told to go dark (as the title page's Play does).
+        .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
 #endif
         .frame(maxWidth: .infinity)
     }
