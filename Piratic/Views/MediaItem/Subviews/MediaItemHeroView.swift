@@ -2518,19 +2518,43 @@ struct MediaItemHeroView: View {
   }
 
 #if !os(tvOS)
-  /// The scores under the cast and the director, every one of them, wrapping onto as many
-  /// lines as they need — the column has the room the row under the playback line has
-  /// not (Sasha, 2026-12-01).
+  /// The scores in the people's column, over the cast (Sasha, 2026-12-01). First what
+  /// kino.pub's own card carries — IMDb and Kinopoisk with their counts, then the views —
+  /// so the line is there from the first frame; under it a line always kept for the
+  /// others, which arrive later, without counts, wrapping as they need.
   private var columnScores: some View {
-    Group {
-      if lineScores.hasDisplayableScore || heroViews > 0 {
-        // No counts: the scores alone (Sasha, 2026-12-01).
-        scoresRow(votes: false, views: true, wraps: true)
-          .font(Self.secondaryFont)
-          .foregroundStyle(heroMetaForeground)
+    let order = scoresPreference.sourceOrder
+    let first = lineScores.keeping { $0 == .imdb || $0 == .kinopoisk }
+    let others = lineScores.keeping { $0 != .imdb && $0 != .kinopoisk }
+    return VStack(alignment: .leading, spacing: Self.contentSpacing / 2) {
+      HStack(spacing: Self.metaSpacing) {
+        MediaScoresView(first, showsVotes: true, detailLine: true, sourceOrder: order)
+        if heroViews > 0 {
+          HStack(spacing: Self.glyphSpacing) {
+            Image(systemName: Self.viewsSymbol)
+            Text(verbatim: formattedViewCount(heroViews))
+          }
+          .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(Text("\(Text("MediaItem_Views")) \(heroViews.formatted())"))
+        }
       }
+      .fixedSize()
+      .heroTextCrossfade(value: [first.imdb, first.kinopoisk, Double(heroViews)], alignment: .leading)
+
+      // At least one line, kept whether or not anything has come yet; more as they wrap.
+      ZStack(alignment: .topLeading) {
+        Text(verbatim: " ")
+          .hidden()
+          .accessibilityHidden(true)
+        MediaScoresView(others, showsVotes: false, detailLine: true, sourceOrder: order, wraps: true)
+          .fixedSize(horizontal: false, vertical: true)
+          .heroTextCrossfade(value: others, alignment: .topLeading)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .heroTextCrossfade(value: lineScores, alignment: .topLeading)
+    .font(Self.secondaryFont)
+    .foregroundStyle(heroMetaForeground)
   }
 #endif
 
