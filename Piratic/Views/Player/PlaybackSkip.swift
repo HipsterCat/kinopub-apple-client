@@ -530,9 +530,13 @@ extension PlayerManager {
     skipOffer = nil
     showSkip(nil)
     if finishes {
+      // The credits to the end were not sat through: that is the time saved.
+      let now = player.currentTime().seconds
+      watchMeter.addSkipped(seconds: skipDurationSeconds - (now.isFinite ? now : skipDurationSeconds))
       finishTitleFromSkip()
       return
     }
+    watchMeter.noteSkip()
     player.seek(to: CMTime(seconds: offer.targetSeconds, preferredTimescale: 600),
                 toleranceBefore: .zero, toleranceAfter: .positiveInfinity)
   }
