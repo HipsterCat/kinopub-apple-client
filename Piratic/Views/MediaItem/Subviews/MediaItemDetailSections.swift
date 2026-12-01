@@ -376,6 +376,12 @@ enum RatingSources {
     }
   }
 
+  /// Scores for the row of sites: the critics' card keeps Roger Ebert and Kinopoisk's critics
+  /// (Sasha, 2026-11-29, 2026-12-01).
+  static func belongsInStrip(_ score: Score) -> Bool {
+    ![.rogerEbert, .kinopoiskCritics, .kinopoiskCriticsRussia].contains(score.logo)
+  }
+
   /// The same relayed scores for the synopsis line: mark (with its state) and number.
   static func lineExtras(_ metadata: TitleMetadata) -> [MediaScores.Extra] {
     // Kinopoisk's critics stay on the cards: a second and third Kinopoisk mark on the
@@ -730,13 +736,14 @@ struct MediaItemRatingsSection: View {
   }
 
   /// Without Roger Ebert: one critic's stars read oddly among the sites' scores; he stays on
-  /// the critics' card (Sasha, 2026-11-29).
+  /// the critics' card (Sasha, 2026-11-29). Kinopoisk's critics stay there too: under the
+  /// Kinopoisk mark «86% · 14 оценок» read as Kinopoisk's own score (Sasha, 2026-12-01).
   private var scores: [RatingSources.Score] {
     RatingSources.scores(for: mediaItem,
                          metadata: externalMetadata,
                          likeCount: likeCount,
                          dislikeCount: dislikeCount)
-      .filter { $0.logo != .rogerEbert }
+      .filter(RatingSources.belongsInStrip)
   }
 
   private var hasContent: Bool {
