@@ -41,6 +41,7 @@ struct RouteStack<Content: View>: View {
         // The iPhone's section menu on the first tab's root page alone: its pages, and
         // any stack inside them, don't see it.
         .environment(\.phoneSection, nil)
+        .environment(\.barTitleReplaced, phoneSection != nil)
         .modifier(PhoneSectionMenuChrome(section: phoneSection))
 #endif
         .environment(\.scrollToTopRequest, navigationState.scrollToTopRequests[tab] ?? 0)
@@ -49,7 +50,14 @@ struct RouteStack<Content: View>: View {
         // on every catalog change, several times in a launch frame) leaves it alone. On
         // the root, every pass re-registered the destinations and SwiftUI warned
         // `Update NavigationRequestObserver tried to update multiple times per frame`.
-        .background { RouteDestinationRegistry(zoom: zoom ? zoomNamespace : nil) }
+        .background {
+          RouteDestinationRegistry(zoom: zoom ? zoomNamespace : nil)
+#if os(iOS)
+            // Pushed pages keep their own titles and no section menu.
+            .environment(\.phoneSection, nil)
+            .environment(\.barTitleReplaced, false)
+#endif
+        }
 #if os(tvOS)
         .tvNavigationZoom()
 #endif

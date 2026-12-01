@@ -1825,6 +1825,9 @@ private struct PhoneTitlePageBar: ViewModifier {
       // The tab bar too: light glass with dark labels under a dark page read as a hole
       // in it. Only while the page asks for it; otherwise the bar is left alone.
       .toolbarColorScheme(forcesDark ? .dark : nil, for: .tabBar)
+      // Soft, said outright: left to `.automatic` the page got the hard edge, an opaque
+      // band with a hairline under the bar (2026-12-01, iOS 27.3 simulator).
+      .scrollEdgeEffectStyle(.soft, for: .top)
       .scrollEdgeEffectHidden(!past, for: .top)
   }
 }

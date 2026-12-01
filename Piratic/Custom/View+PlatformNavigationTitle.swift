@@ -19,7 +19,7 @@ public extension View {
     // Inline large on every page: the large title sits in the bar, beside its buttons,
     // not on a line of its own under them (Sasha, 2026-10-30).
     navigationTitle(title)
-      .toolbarTitleDisplayMode(.inlineLarge)
+      .modifier(PhoneBarTitleMode())
 #else
     macPageTitle(Text(title))
 #endif
@@ -37,7 +37,7 @@ public extension View {
     // Inline large on every page: the large title sits in the bar, beside its buttons,
     // not on a line of its own under them (Sasha, 2026-10-30).
     navigationTitle(title)
-      .toolbarTitleDisplayMode(.inlineLarge)
+      .modifier(PhoneBarTitleMode())
 #else
     macPageTitle(Text(title), isBlank: title.isEmpty)
 #endif
@@ -223,3 +223,25 @@ public extension View {
 #endif
   }
 }
+
+#if os(iOS)
+extension EnvironmentValues {
+  /// The page is the iPhone's first tab's root, named by the glass section menu
+  /// (`PhoneSectionMenuChrome`): its title is kept (the Back menu lists it) but not drawn,
+  /// and the bar is inline so the menu has the leading end to itself. Set by `RouteStack`
+  /// on its root alone. An environment value because the page's own title modifiers sit
+  /// inside the stack's, and the innermost one wins.
+  @Entry var barTitleReplaced = false
+}
+
+/// The iOS page title's display mode: inline large, or the section menu's.
+struct PhoneBarTitleMode: ViewModifier {
+  @Environment(\.barTitleReplaced) private var replaced
+
+  func body(content: Content) -> some View {
+    content
+      .toolbarTitleDisplayMode(replaced ? .inline : .inlineLarge)
+      .toolbar(removing: replaced ? .title : nil)
+  }
+}
+#endif
