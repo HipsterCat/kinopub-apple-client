@@ -276,6 +276,7 @@ struct HistoryView: View {
         )
       }
     }
+    .environment(\.mediaCardWatchedTimeOnly, sectioning == .day)
     .pullToRefresh { await refresh() }
     .platformNavigationTitle("Recently Watched")
     .focusedSceneValue(\.showsListArrangement, true)
