@@ -1419,6 +1419,13 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     } else if let item {
       loadFocusArtwork(for: item)
     }
+    // Focus moves the overlay into an overscanned layer; keep the pills off the visible
+    // still's edges by the same amount on both axes, in the focus animation.
+    coordinator.addCoordinatedAnimations { [weak self] in
+      guard let self else { return }
+      self.overlay.alignCornerChromeToVisibleStill()
+      self.overlay.layoutIfNeeded()
+    }
     guard item?.isNowPlaying == true else { return }
     // The ring grows and shrinks with the still, in the same animation.
     coordinator.addCoordinatedAnimations { [weak self] in
@@ -1628,6 +1635,12 @@ final class TVUIKitMediaItemOverlayView: UIView {
   private var badgeIconLeading: NSLayoutConstraint!
   private var badgeLabelLeading: NSLayoutConstraint!
   private var badgeLabelTrailing: NSLayoutConstraint!
+  /// The pills' corner pins, kept `badgeInset` in from the *visible* still
+  /// (`alignCornerChromeToVisibleStill`), not from our bounds.
+  private var runtimeBadgeTrailing: NSLayoutConstraint!
+  private var runtimeBadgeBottom: NSLayoutConstraint!
+  private var badgeLeading: NSLayoutConstraint!
+  private var badgeTop: NSLayoutConstraint!
   /// Ours, not the configuration's. `playbackProgress` only paints on the focused tile,
   /// and "started, not finished" is precisely what an idle rail has to say — so the bar
   /// moved here, where it is on whenever there is progress.
@@ -1778,6 +1791,10 @@ final class TVUIKitMediaItemOverlayView: UIView {
     badgeLabelLeading = badgeLabel.leadingAnchor.constraint(equalTo: badgeIcon.trailingAnchor, constant: 5)
     badgeLabelTrailing = badgeLabel.trailingAnchor.constraint(equalTo: badge.trailingAnchor, constant: -10)
     progressFillWidth = progressFill.widthAnchor.constraint(equalToConstant: 0)
+    runtimeBadgeTrailing = runtimeBadge.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.badgeInset)
+    runtimeBadgeBottom = runtimeBadge.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Self.badgeInset)
+    badgeLeading = badge.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.badgeInset)
+    badgeTop = badge.topAnchor.constraint(equalTo: topAnchor, constant: Self.badgeInset)
 
     NSLayoutConstraint.activate([
       nowPlayingDim.topAnchor.constraint(equalTo: topAnchor),
@@ -1805,15 +1822,15 @@ final class TVUIKitMediaItemOverlayView: UIView {
       glyphView.widthAnchor.constraint(equalToConstant: Self.glyphSize),
       glyphView.heightAnchor.constraint(equalToConstant: Self.glyphSize),
 
-      runtimeBadge.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.badgeInset),
-      runtimeBadge.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Self.badgeInset),
+      runtimeBadgeTrailing,
+      runtimeBadgeBottom,
       runtimeBadge.heightAnchor.constraint(equalToConstant: Self.badgeHeight),
       runtimeLabel.leadingAnchor.constraint(equalTo: runtimeBadge.leadingAnchor, constant: 10),
       runtimeLabel.trailingAnchor.constraint(equalTo: runtimeBadge.trailingAnchor, constant: -10),
       runtimeLabel.centerYAnchor.constraint(equalTo: runtimeBadge.centerYAnchor),
 
-      badge.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.badgeInset),
-      badge.topAnchor.constraint(equalTo: topAnchor, constant: Self.badgeInset),
+      badgeLeading,
+      badgeTop,
       badge.heightAnchor.constraint(equalToConstant: Self.badgeHeight),
 
       badgeIconLeading,
@@ -1828,7 +1845,36 @@ final class TVUIKitMediaItemOverlayView: UIView {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+  /// Pins the corner pills `badgeInset` in from the part of the still that is actually on
+  /// screen.
+  ///
+  /// At rest that is our bounds. Focused, the system moves the overlay into the image
+  /// stack's top parallax layer, which overscans the clipped still by one *fraction* on
+  /// both axes (×1.036 on tvOS 26.5) — so more points at the sides than at the top and
+  /// bottom of a wide still (5.5 vs 3.1 pt on a 316×178 tile). Pinned to our bounds, the
+  /// runtime pill sat 3 px from the still's right edge but 6 px from its bottom (2026-12-01).
+  /// The clip is read off the nearest clipping ancestor, so this follows whatever overscan
+  /// the system applies instead of hard-coding it.
+  func alignCornerChromeToVisibleStill() {
+    var visible = bounds
+    var ancestor = superview
+    while let view = ancestor {
+      if view.clipsToBounds {
+        visible = view.convert(view.bounds, to: self).intersection(bounds)
+        break
+      }
+      if view is TVMediaItemContentView { break }
+      ancestor = view.superview
+    }
+    guard !visible.isNull, visible.width > 1, visible.height > 1 else { return }
+    runtimeBadgeTrailing.constant = -(Self.badgeInset + bounds.maxX - visible.maxX)
+    runtimeBadgeBottom.constant = -(Self.badgeInset + bounds.maxY - visible.maxY)
+    badgeLeading.constant = Self.badgeInset + visible.minX - bounds.minX
+    badgeTop.constant = Self.badgeInset + visible.minY - bounds.minY
+  }
+
   override func layoutSubviews() {
+    alignCornerChromeToVisibleStill()
     super.layoutSubviews()
     CATransaction.begin()
     CATransaction.setDisableActions(true)
