@@ -52,6 +52,10 @@ enum FeatureFlags {
   /// catalog is not fetched.
   static var allBookmarksEnabled: Bool { FeatureFlag.allBookmarks.isEnabled }
   static var macSidebarEnabled: Bool { FeatureFlag.macSidebar.isEnabled }
+  /// iPhone: the first tab's page is named by a glass «Главная ⌄» menu at the top, which
+  /// switches the tab to another section (Series, Movies, TV, Genres…) and ticks which
+  /// sections it lists, as UHF's (Sasha, 2026-12-01). Off: Home's own title.
+  static var phoneSectionMenuEnabled: Bool { FeatureFlag.phoneSectionMenu.isEnabled }
   /// Mac: the search field in the toolbar and sort / filters as a row of icon menus — the
   /// layout before the field moved to the sidebar (Sasha, 2026-11-05).
   static var macLegacySearchChrome: Bool { FeatureFlag.macLegacySearchChrome.isEnabled }
@@ -267,6 +271,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
   case advisoryPictograms
   case macSidebar
   case macLegacySearchChrome
+  case phoneSectionMenu
   case youTubeInAppPlayer
 #if DEBUG
   case fakeSeasonsOnMovies
@@ -307,6 +312,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .advisoryPictograms: true
     case .macSidebar: true
     case .macLegacySearchChrome: false
+    case .phoneSectionMenu: true
     case .youTubeInAppPlayer: false
 #if DEBUG
     case .fakeSeasonsOnMovies: false
@@ -342,6 +348,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .advisoryPictograms: "Content pictograms after the age badge"
     case .macSidebar: "Sidebar navigation (Mac)"
     case .macLegacySearchChrome: "Toolbar search field and icon filters (Mac)"
+    case .phoneSectionMenu: "Section menu on Home (iPhone)"
     case .youTubeInAppPlayer: "YouTube trailers in our player"
 #if DEBUG
     case .fakeSeasonsOnMovies: "Fake seasons on movies"
@@ -377,6 +384,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .advisoryPictograms: "Title page: Finnish-style icons for violence, sex, fear, drugs and language after the age badge, from Common Sense and IMDb Parents Guide. Off: the age badge alone."
     case .macSidebar: "The Apple TV app's sidebar: Search, Home, the catalog, the Library and every bookmark folder. Off is the tab bar."
     case .macLegacySearchChrome: "The search field in the toolbar on the Search page, and sort / type / genre / country / years as a row of icon menus. Off: the field at the top of the sidebar, one Filters menu and Sort on its own."
+    case .phoneSectionMenu: "A glass «Главная ⌄» button at the top of the first tab switches it to another section and lists which sections it offers. Off: Home's own title."
     case .youTubeInAppPlayer: "A YouTube card resolves the video's HLS on the device and opens it in the system player, a spinner in a glass Play meanwhile. Off, or when that fails: the YouTube app or site."
 #if DEBUG
     case .fakeSeasonsOnMovies: "A fake, unplayable season rail on movies. Layout probe."
@@ -408,6 +416,12 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
 #else
       false
 #endif
+    case .phoneSectionMenu:
+#if os(iOS)
+      true
+#else
+      false
+#endif
     default:
       true
     }
@@ -419,7 +433,8 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
   var appliesAtLaunch: Bool {
     switch self {
     case .homeHeroCarousel, .homeHeroTrending, .downloads, .allBookmarks, .tvUIKitPosters, .tvPageSections,
-         .tvUIKitSearch, .gridKeyboardAlwaysVisible, .combinedRating, .macSidebar, .macLegacySearchChrome:
+         .tvUIKitSearch, .gridKeyboardAlwaysVisible, .combinedRating, .macSidebar, .macLegacySearchChrome,
+         .phoneSectionMenu:
       true
     default:
       false

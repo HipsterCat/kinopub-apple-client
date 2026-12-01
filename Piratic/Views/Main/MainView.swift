@@ -728,6 +728,7 @@ struct MainView_Previews: PreviewProvider {
 /// picture under it. The Settings button is `MediaRowsView`'s, which
 /// knows when the picture is under the bar.
 private struct HeroNavigationChrome: ViewModifier {
+  @Environment(\.barTitleReplaced) private var titleReplaced
   let isActive: Bool
   /// Pushed from More over a hero: the title inline, where the bar's dark scheme over
   /// the picture reaches it — a large title stayed black on the picture.
@@ -737,7 +738,7 @@ private struct HeroNavigationChrome: ViewModifier {
     // Never `.automatic`: on a tab's root that is the big large title, which Home never
     // has — with the banner off, or a failed load, the page's title is inline-large like
     // every other page's (Sasha, 2026-11-30).
-    content.toolbarTitleDisplayMode(!isActive && isPushedOverHero ? .inline : .inlineLarge)
+    content.toolbarTitleDisplayMode(titleReplaced || (!isActive && isPushedOverHero) ? .inline : .inlineLarge)
   }
 }
 #endif
@@ -756,6 +757,10 @@ private struct PageTitle: ViewModifier {
   let title: LocalizedStringKey
   let isBlank: Bool
   let heroPhase: HomeHeroPhase
+#if os(iOS)
+  /// The section menu names the page (`PhoneSectionMenuChrome`).
+  @Environment(\.barTitleReplaced) private var titleReplaced
+#endif
 
   func body(content: Content) -> some View {
 #if os(tvOS)
@@ -773,7 +778,7 @@ private struct PageTitle: ViewModifier {
     // left an empty row for Home in the Back button's long-press menu (Sasha, 2026-11-30).
     content
       .navigationTitle(Text(title))
-      .toolbar(removing: isBlank ? .title : nil)
+      .toolbar(removing: isBlank || titleReplaced ? .title : nil)
 #endif
 #endif
   }

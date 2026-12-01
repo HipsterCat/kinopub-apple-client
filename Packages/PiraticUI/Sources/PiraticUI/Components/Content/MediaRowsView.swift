@@ -523,9 +523,12 @@ private struct HeroUnderChrome: ViewModifier {
           }
         }
       }
-      .toolbarBackground(showsArtworkUnderBar ? AnyShapeStyle(Color.clear) : AnyShapeStyle(.bar),
-                         for: .navigationBar)
-      .toolbarBackground(showsArtworkUnderBar ? .visible : .automatic, for: .navigationBar)
+      // No bar backing of our own, ever: the bar's glass buttons float over the page, and
+      // once rows are under them only the system's soft scroll edge sits there, as in
+      // Apple's own apps. A `.bar` backing drew a hard grey band across the top of Home
+      // and, under a title page being swiped back, across both (Sasha, 2026-12-01).
+      // Over the picture not even the edge.
+      .scrollEdgeEffectHidden(showsArtworkUnderBar, for: .top)
       .toolbarColorScheme(showsArtworkUnderBar ? .dark : (isActive ? colorScheme : nil),
                           for: .navigationBar)
 #else

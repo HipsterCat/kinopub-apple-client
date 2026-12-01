@@ -1817,14 +1817,17 @@ private struct PhoneTitlePageBar: ViewModifier {
             .accessibilityHidden(!past)
         }
       }
-      .toolbarBackground(past ? AnyShapeStyle(.bar) : AnyShapeStyle(Color.clear), for: .navigationBar)
-      // Always visible, only its style changes: switching the visibility too reset the
-      // bar's backing and the scroll view's edge in the frame the title crossed.
-      .toolbarBackground(.visible, for: .navigationBar)
+      // No bar backing of our own: past the hero the system's soft scroll edge is all
+      // there is under the bar's glass, as on Home. A `.bar` backing here (and Home's)
+      // was a grey band across the top that slid with the page on a swipe back
+      // (Sasha, 2026-12-01).
       .toolbarColorScheme(forcesDark || (!past && phase.showsPicture) ? .dark : colorScheme, for: .navigationBar)
       // The tab bar too: light glass with dark labels under a dark page read as a hole
       // in it. Only while the page asks for it; otherwise the bar is left alone.
       .toolbarColorScheme(forcesDark ? .dark : nil, for: .tabBar)
+      // Soft, said outright: left to `.automatic` the page got the hard edge, an opaque
+      // band with a hairline under the bar (2026-12-01, iOS 27.3 simulator).
+      .scrollEdgeEffectStyle(.soft, for: .top)
       .scrollEdgeEffectHidden(!past, for: .top)
   }
 }
