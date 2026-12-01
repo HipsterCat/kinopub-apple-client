@@ -259,13 +259,6 @@ final class SettingsCloudSync {
     let base = (defaults.dictionary(forKey: Self.baseKey) ?? [:]).filter { SyncedSettings.includes($0.key) }
 
     var result = SettingsMerge.merge(local: local, cloud: remote, base: base)
-    // A full store drops writes without saying so; until it has room, what this device
-    // sends is not agreed on, so it is sent again on the next look.
-    if problem == .quotaExceeded {
-      for key in result.push.keys {
-        result.base[key] = base[key]
-      }
-    }
 
     // Our own writes post the same change notification a setting does; they are not news.
     isApplying = true
@@ -282,6 +275,7 @@ final class SettingsCloudSync {
         || result.apply.keys.contains(ContinueWatchingPreferences.includesBookmarksKey) {
       NotificationCenter.default.post(name: .contentStoreDidInvalidateWatch, object: nil)
     }
+    var droppedWrite = false
     for (key, value) in result.push {
       let cloudKey = Self.cloudPrefix + key
       if let value { cloud.set(value, forKey: cloudKey) } else { cloud.removeObject(forKey: cloudKey) }
@@ -290,8 +284,11 @@ final class SettingsCloudSync {
       // otherwise the missing cloud value would later read as "removed elsewhere".
       if !SettingsMerge.same(cloud.object(forKey: cloudKey), value) {
         result.base[key] = base[key]
+        droppedWrite = true
       }
     }
+    // Every write landed: the store has room again.
+    if !result.push.isEmpty, !droppedWrite, problem == .quotaExceeded { problem = nil }
     if !result.push.isEmpty {
       Logger.app.info("iCloud settings: sent \(result.push.count)")
     }

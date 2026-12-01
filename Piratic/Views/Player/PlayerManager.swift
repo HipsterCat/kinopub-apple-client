@@ -909,6 +909,11 @@ class PlayerManager: ObservableObject {
     tearDownForReplacement()
     didPreparePlayback = false
     didFetchWatchMark = false
+    // The new item settles its own selection before anything counts as a pick; a stale
+    // settled watch would read its brief "nothing selected" as the viewer turning subtitles
+    // off. Picks made earlier are already in the ledger, so the decision still honours them.
+    audioPicks = PickWatch<AudioTrackSignature>()
+    subtitlePicks = PickWatch<SubtitleChoiceSignature>()
     Task { await preparePlayback() }
   }
 
@@ -1732,10 +1737,13 @@ extension PlayerManager {
       return
     }
     audioReadyObservation?.invalidate()
+    let generation = selectionGeneration
     audioReadyObservation = item.observe(\.status, options: [.new]) { @Sendable [weak self] item, _ in
       guard item.status == .readyToPlay else { return }
       DispatchQueue.main.async {
-        self?.applyAudibleGroup(from: item)
+        // Invalidating the observation does not cancel a block already queued.
+        guard let self, self.selectionGeneration == generation else { return }
+        self.applyAudibleGroup(from: item)
       }
     }
   }
