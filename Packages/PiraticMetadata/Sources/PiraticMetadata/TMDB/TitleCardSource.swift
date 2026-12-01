@@ -311,7 +311,7 @@ public final class TitleCardSource: MetadataSource, Sendable {
         still: still,
         voteAverage: rating,
         voteCount: votes,
-        isSeasonFinale: episode.seasonFinale == true
+        isSeasonFinale: episode.seasonFinale?.value == true
       )
     }
     var rows = [row(episode.nameRu)]
@@ -397,6 +397,20 @@ public final class TitleCardSource: MetadataSource, Sendable {
 // MARK: - Wire
 
 /// A JSON number that arrives as `9` or `8.356`. `JSONDecoder` will not coerce one into the other.
+/// true / false, or 1 / 0 as D1 stores a flag.
+struct FlexibleBool: Decodable, Sendable {
+  let value: Bool
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    if let bool = try? container.decode(Bool.self) {
+      value = bool
+      return
+    }
+    value = try container.decode(Int.self) != 0
+  }
+}
+
 struct FlexibleDouble: Decodable {
   let value: Double
 
@@ -560,7 +574,8 @@ struct TitleCardEpisode: Decodable, Sendable {
   /// IMDb's datasets in D1 (worker src/card.js `withScores`): for the season's IMDb line.
   var imdbValue: FlexibleDouble?
   var imdbVotes: Int?
-  var seasonFinale: Bool?
+  /// The worker sends 0 / 1 (D1 integer), not a JSON bool: one strict field failed the card.
+  var seasonFinale: FlexibleBool?
 
   enum CodingKeys: String, CodingKey {
     case number, still

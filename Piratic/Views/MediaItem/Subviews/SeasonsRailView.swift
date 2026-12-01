@@ -3233,7 +3233,14 @@ private struct SeasonInfoPopupContent: View {
       InfoPopupHeading(title: info.title, subtitle: SeasonsRailView.detailsSubtitle(info))
       if info.scores.hasDisplayableScore {
         VStack(alignment: .leading, spacing: 4) {
-          MediaScoresView(info.scores, showsVotes: true, phoneLine: true, phoneLineAllCounts: true)
+          // Four scores with their counts can be wider than the sheet, and a wider row pushed
+          // the whole tab's inset in: the counts go first, then the row is cut at the edge.
+          ViewThatFits(in: .horizontal) {
+            MediaScoresView(info.scores, showsVotes: true, phoneLine: true, phoneLineAllCounts: true)
+            MediaScoresView(info.scores, showsVotes: false, phoneLine: true)
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .clipped()
           if info.scores.imdb != nil {
             Text("MediaItem_SeasonIMDbByEpisodes")
               .font(.caption)

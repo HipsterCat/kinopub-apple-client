@@ -59,7 +59,8 @@ public final class MustSource: MetadataSource, Sendable {
     }
     let entry = await cache.deduped(key: key, ttl: ttl) { [client] in
       do {
-        return MetadataCache.Entry(payload: try await client.getData(url: url))
+        // Its own cache above (12 h, a pending answer 10 min): not URLSession's hour on top.
+        return MetadataCache.Entry(payload: try await client.getData(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
       } catch MetadataError.httpStatus(404) {
         return MetadataCache.Entry(payload: Data(), isNegative: true)
       } catch {
