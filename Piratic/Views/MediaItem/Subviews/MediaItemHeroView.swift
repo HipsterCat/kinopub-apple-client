@@ -2689,7 +2689,13 @@ struct MediaItemHeroView: View {
   private static func scoreAccessibilityLabel(_ item: MediaScoreItem) -> String {
     let name = TitleScoreFamily.family(of: item.source)?.title ?? item.source.rawValue
     guard let votes = item.votes, votes > 0 else { return "\(name) \(item.displayScore)" }
-    return "\(name) \(item.displayScore), \(votes.formatted()) \("Scores.votes".localized)"
+    return "\(name) \(item.displayScore), \(votes.formatted()) \(votesUnit(votes, compact: false))"
+  }
+
+  /// «63 оценки», «1 оценка», «262K оценок»: the word agrees with the number written, and
+  /// a «K» / «M» reads as «тысяч» / «миллионов» (Sasha, 2026-12-01: «63 оценок»).
+  private static func votesUnit(_ votes: Int, compact: Bool) -> String {
+    TraktDistributionCard.unit(compact && votes >= 1000 ? 1000 : votes)
   }
 
   /// On hover: the service, and its count where the line does not show it (Sasha,
@@ -2697,8 +2703,8 @@ struct MediaItemHeroView: View {
   static func scoreTooltip(_ item: MediaScoreItem, withVotes: Bool) -> String {
     let name = TitleScoreFamily.family(of: item.source)?.title ?? item.source.rawValue
     // The brackets' own form, «323K», not «323 тыс.» (Sasha, 2026-12-01).
-    guard withVotes, let count = item.votesCompact else { return name }
-    return "\(name) · \(count) \("Scores.votes".localized)"
+    guard withVotes, let votes = item.votes, let count = item.votesCompact else { return name }
+    return "\(name) · \(count) \(votesUnit(votes, compact: true))"
   }
 
   /// Between the two scores lines: more than the text's own leading — the marks are
