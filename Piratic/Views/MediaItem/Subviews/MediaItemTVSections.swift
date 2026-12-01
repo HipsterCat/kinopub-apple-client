@@ -130,7 +130,7 @@ enum MediaItemTVSections {
   static func whereToWatch(_ input: Input) -> [TVPageSection] {
     guard let offers = input.watchOffers, !offers.isEmpty else { return [] }
     let items: [TVPageItem] = offers.map { offer in
-      let lines = [WatchOfferText.line(offer), WatchOfferText.countries(offer, country: input.watchCountry)]
+      let lines = [WatchOfferText.line(offer, country: input.watchCountry)]
         .compactMap { $0 }.filter { !$0.isEmpty }
       return .info(.track(TVPageInfoCard.Track(
         id: ID.watchPrefix + offer.provider.id,

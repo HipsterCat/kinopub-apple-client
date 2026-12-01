@@ -187,9 +187,9 @@ public final class WhereToWatchClient: Sendable {
     func logo(_ key: String) -> URL? { url("v1/watch/logo/\(key).png", []) }
     return [
       WatchOffer(provider: WatchProvider(id: "rutube", name: "Rutube", logo: logo("rutube")),
-                 kinds: [.search], countries: ["RU"], url: link("https://rutube.ru/search/", "query")),
+                 kinds: [.search], countries: [], url: link("https://rutube.ru/search/", "query")),
       WatchOffer(provider: WatchProvider(id: "vkvideo", name: "VK Видео", logo: logo("vkvideo")),
-                 kinds: [.search], countries: ["RU"], url: link("https://vk.com/video", "q")),
+                 kinds: [.search], countries: [], url: link("https://vk.com/video", "q")),
     ]
   }
 

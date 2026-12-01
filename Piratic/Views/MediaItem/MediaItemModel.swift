@@ -875,6 +875,18 @@ class MediaItemModel: ObservableObject {
 
   /// Whether «Где смотреть»'s soap4.me card plays this film here: soap4.me carries it (its
   /// offer is listed) and this device holds the worker's admin token.
+  /// kino.pub's card on «Где смотреть»: the hero's Play target, where the title has videos here.
+  var kinoPubWatchEntry: KinoPubWatchEntry? {
+    guard !isExternal, !(mediaItem.videos ?? []).isEmpty || !(mediaItem.seasons ?? []).isEmpty else { return nil }
+    let target: any PlayableItem
+    if let (season, episode) = mediaItem.primaryEpisode {
+      target = episode.stamped(season: season.number, mediaId: season.mediaId, seriesTitle: mediaItem.displayTitle)
+    } else {
+      target = mediaItem
+    }
+    return KinoPubWatchEntry(route: linkProvider.player(for: target), item: target)
+  }
+
   func playsSoap4meInApp(_ offer: WatchOffer) -> Bool {
     offer.provider.id == "soap4me" && !mediaItem.isSeries && WorkerImageAdminTokenStore.isConfigured
   }
@@ -1218,9 +1230,8 @@ class MediaItemModel: ObservableObject {
     #if os(tvOS)
     return []
     #else
-    guard let client = metadataService.whereToWatch,
-          country == WhereToWatchPreferences.defaultCountry || country == WhereToWatchPreferences.allCountries
-    else { return [] }
+    // Every country: they open from abroad too (Sasha, 2026-12-01: «доступны и из ОАЭ»).
+    guard let client = metadataService.whereToWatch else { return [] }
     let title = mediaItem.localizedTitle.isEmpty ? mediaItem.title : mediaItem.localizedTitle
     return client.searchOffers(title: title, year: mediaItem.year > 0 ? mediaItem.year : nil)
       .excluding(WhereToWatchPreferences.hiddenProviders)
