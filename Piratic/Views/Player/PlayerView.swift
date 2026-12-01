@@ -702,16 +702,18 @@ final class PlayerPresentationController: UIViewController {
 
   /// The stage whose player is up, for `PlayerExit`: the only one there can be.
   private(set) static weak var onScreen: PlayerPresentationController?
-  /// `PlayerExit` waiting for the player to be gone, and the route left with it.
-  private var closeWaiter: CheckedContinuation<Void, Never>?
+  /// `PlayerExit` callers waiting for the player to be gone, in arrival order: two
+  /// outside routes in quick succession both wait, and the newer one lands last.
+  private var closeWaiters: [CheckedContinuation<Void, Never>] = []
 
   /// Takes the presented player down the way Done does, and returns once this stage is on
   /// screen again — after `onPlayerDismissed` has ended the film and left the route.
   static func closeOnScreenPlayer() async {
-    guard let stage = onScreen, stage.playerController.presentingViewController != nil,
-          stage.closeWaiter == nil else { return }
+    guard let stage = onScreen, stage.playerController.presentingViewController != nil else { return }
+    let alreadyClosing = !stage.closeWaiters.isEmpty
     await withCheckedContinuation { continuation in
-      stage.closeWaiter = continuation
+      stage.closeWaiters.append(continuation)
+      guard !alreadyClosing else { return }
       // The stage does not always get `viewDidAppear` back from this dismissal (iOS 27.3
       // sim), so the dismissal's own completion is the signal too; `PlayerExit` then
       // stops the film itself. The timer covers a dismissal that never completes — and
@@ -728,8 +730,9 @@ final class PlayerPresentationController: UIViewController {
   }
 
   private func resumeCloseWaiter() {
-    closeWaiter?.resume()
-    closeWaiter = nil
+    let waiters = closeWaiters
+    closeWaiters = []
+    waiters.forEach { $0.resume() }
   }
 
   init(playerController: AVPlayerViewController) {
