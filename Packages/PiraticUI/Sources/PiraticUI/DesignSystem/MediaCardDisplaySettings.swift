@@ -52,10 +52,16 @@ public final class MediaCardDisplaySettings {
 
   private init() {
     snapshot = Self.read()
+    // Every UserDefaults write posts this on the writing thread, at once. With
+    // `queue: .main` a background writer waited (`NSOperation waitUntilFinished`) for the
+    // main thread; when that writer held a lock the main thread wanted next, neither
+    // moved. The iPhone was killed by the watchdog (0x8BADF00D) twice on launch that way
+    // (CoverArtwork's edit sync, 2026-11-30 and 2026-12-01). The writer never waits now:
+    // the re-read is queued on main and runs when main is free.
     observer = NotificationCenter.default.addObserver(
-      forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+      forName: UserDefaults.didChangeNotification, object: nil, queue: nil
     ) { [weak self] _ in
-      MainActor.assumeIsolated { self?.refresh() }
+      Task { @MainActor in self?.refresh() }
     }
   }
 
