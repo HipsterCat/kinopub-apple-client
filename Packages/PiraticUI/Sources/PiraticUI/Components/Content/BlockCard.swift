@@ -178,6 +178,7 @@ public struct CardPressReader<Content: View>: View {
 /// the system `.card` style already draws focus.
 public struct CardFocusReader<Content: View>: View {
   @Environment(\.isFocused) private var isFocused
+  @Environment(\.pageHoldsKeyboardFocus) private var pageHoldsKeyboardFocus
   private let content: (Bool) -> Content
 
   public init(@ViewBuilder content: @escaping (Bool) -> Content) {
@@ -188,9 +189,18 @@ public struct CardFocusReader<Content: View>: View {
 #if os(tvOS)
     content(false)
 #else
-    content(isFocused)
+    // The page's own focus reaches every card as `isFocused`: not the card's.
+    content(isFocused && !pageHoldsKeyboardFocus)
 #endif
   }
+}
+
+public extension EnvironmentValues {
+  /// True while a page container itself holds the keyboard (the Mac shell's focusable
+  /// page, for Left / Right and scrolling keys). Every view inside then reads
+  /// `isFocused == true`, so a card must not take that for its own focus: all of
+  /// «Продолжить» lit up with Play at once (Sasha, 2026-12-01).
+  @Entry var pageHoldsKeyboardFocus: Bool = false
 }
 
 /// Press feedback for every card-shaped control on the pointer platforms (`BlockCard`,

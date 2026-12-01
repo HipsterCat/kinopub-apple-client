@@ -383,6 +383,10 @@ public struct HomeHeroCarousel: View {
     }
     // Left / Right from the keyboard while the page holds focus (Mac sidebar shell).
     .onChange(of: heroStepRequest) { _, request in
+      // A rail under the pointer pages itself instead (`PointerRail`).
+#if os(macOS) || os(iOS)
+      guard PointerRail.current == nil else { return }
+#endif
       if let request { step(request.delta) }
     }
     .onChange(of: displayedIndex) { _, index in
