@@ -894,7 +894,9 @@ struct MediaItemView: View {
                             watchCountry: itemModel.watchCountry,
                             isUnreleasedTitle: itemModel.isUnreleased,
                             externalPageURL: itemModel.external?.tmdbPageURL,
-                            externalTrailer: itemModel.isExternal ? externalTrailer : nil)
+                            externalTrailer: itemModel.isExternal ? externalTrailer : nil,
+                            ratingsTotal: heroRatingsTotal,
+                            onShowRatings: showRatingsAction)
             .id(Self.heroAnchor)
 #if os(tvOS)
             // Screen height minus a peek strip: the slice of the first section showing
@@ -997,6 +999,29 @@ struct MediaItemView: View {
 
   private static let heroAnchor = "media-item-hero"
   private static let whereToWatchAnchor = "media-item-where-to-watch"
+  private static let ratingsAnchor = "media-item-ratings"
+
+  /// The «Оценки и рецензии» header's count, for the hero's badge after the scores.
+  private var heroRatingsTotal: Int {
+#if os(tvOS)
+    0
+#else
+    guard !itemModel.isUnreleased else { return 0 }
+    return RatingSources.summaries(for: itemModel.mediaItem,
+                                   metadata: itemModel.externalMetadata,
+                                   likeCount: itemModel.likeCount,
+                                   dislikeCount: itemModel.dislikeCount).total
+#endif
+  }
+
+  /// The hero's «323K» scrolls down to «Оценки и рецензии» (Sasha, 2026-12-01).
+  private var showRatingsAction: (() -> Void)? {
+#if os(tvOS)
+    nil
+#else
+    itemModel.isUnreleased ? nil : { scrollRequest = Self.ratingsAnchor }
+#endif
+  }
 
 #if os(tvOS)
   /// Menu below the hero scrolls back to it and asks the button-row guide for the
@@ -1273,6 +1298,7 @@ struct MediaItemView: View {
                                           dislikeCount: itemModel.dislikeCount,
                                           destination: ratingsAndReviewsDestination,
                                           tabDestination: { ratingsAndReviewsDestination(tab: $0) })
+          .id(Self.ratingsAnchor)
 #endif
       }
 #if !os(tvOS)

@@ -660,6 +660,10 @@ struct MediaItemHeroView: View {
   var externalPageURL: URL? = nil
   /// Such a title's Trailer: TMDB's first video for the title page (it has no kino.pub one).
   var externalTrailer: TrailerRef? = nil
+  /// Every vote and review behind «Оценки и рецензии» (that section's header count): the
+  /// badge after the scores, which scrolls down to it (Sasha, 2026-12-01).
+  var ratingsTotal: Int = 0
+  var onShowRatings: (() -> Void)? = nil
 
   /// tvOS only: the Up gesture lifts the muted inline preview into a real full-screen
   /// player. Kept here so the same view that owns the preview owns its promotion.
@@ -2589,6 +2593,8 @@ struct MediaItemHeroView: View {
         MediaScoresView(first.keeping { $0 == item.source }, showsVotes: true, detailLine: true)
           .fixedSize()
           .help(Self.scoreTooltip(item, withVotes: false))
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(Self.scoreAccessibilityLabel(item))
       }
       if heroViews > 0 {
         HStack(spacing: Self.glyphSpacing) {
@@ -2601,23 +2607,62 @@ struct MediaItemHeroView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("\(Text("MediaItem_Views")) \(heroViews.formatted())"))
       }
-      // The others after them on the first line while they fit, then on the second
-      // (Sasha, 2026-12-01); what fits on neither is left out.
+      // The others after them on the first line while they fit, then on the second, in
+      // their order by count (Sasha, 2026-12-01). When they do not all fit, the smallest
+      // audiences go first and the critics stay: «критики/зрители».
       ForEach(otherItems) { item in
         MediaScoresView(others.keeping { $0 == item.source }, showsVotes: othersCounted, detailLine: true)
           .fixedSize()
           .help(Self.scoreTooltip(item, withVotes: !othersCounted))
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(Self.scoreAccessibilityLabel(item))
+          .layoutValue(key: ScoreDropPriority.self, value: Self.dropPriority(item))
           .transition(.opacity)
       }
+      if ratingsTotal > 0, let onShowRatings {
+        ratingsBadge(action: onShowRatings)
+      }
     }
+  }
+
+  /// «323K» after the scores, the section header's count: a click scrolls down to
+  /// «Оценки и рецензии» (Sasha, 2026-12-01).
+  private func ratingsBadge(action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Text(verbatim: CompactCountFormat.string(ratingsTotal))
+        .contentTransition(.numericText(value: Double(ratingsTotal)))
+        .padding(.horizontal, 7)
+        .padding(.vertical, 1)
+        .background { Capsule().fill(.fill.secondary) }
+        .contentShape(Capsule())
+    }
+    .buttonStyle(.plain)
+    .fixedSize()
+    .help("MediaItem_RatingsAndReviews".localized)
+    .accessibilityLabel(Text(verbatim: "\("MediaItem_RatingsAndReviews".localized), \(ratingsTotal.formatted())"))
+    .transition(.opacity)
+  }
+
+  /// Higher goes first when the others do not all fit: any audience before any critic,
+  /// the fewer votes the sooner.
+  private static func dropPriority(_ item: MediaScoreItem) -> Double {
+    let votes = Double(item.votes ?? 0)
+    return (RatingSources.isCritic(item.source) ? 1e12 : 2e12) - votes
+  }
+
+  /// VoiceOver keeps the whole count, «323 456 оценок» (Sasha, 2026-12-01).
+  private static func scoreAccessibilityLabel(_ item: MediaScoreItem) -> String {
+    let name = TitleScoreFamily.family(of: item.source)?.title ?? item.source.rawValue
+    guard let votes = item.votes, votes > 0 else { return "\(name) \(item.displayScore)" }
+    return "\(name) \(item.displayScore), \(votes.formatted()) \("Scores.votes".localized)"
   }
 
   /// On hover: the service, and its count where the line does not show it (Sasha,
   /// 2026-12-01).
   static func scoreTooltip(_ item: MediaScoreItem, withVotes: Bool) -> String {
     let name = TitleScoreFamily.family(of: item.source)?.title ?? item.source.rawValue
-    guard withVotes, let votes = item.votes, votes > 0 else { return name }
-    let count = votes.formatted(.number.notation(.compactName))
+    // The brackets' own form, «323K», not «323 тыс.» (Sasha, 2026-12-01).
+    guard withVotes, let count = item.votesCompact else { return name }
     return "\(name) · \(count) \("Scores.votes".localized)"
   }
 
@@ -3886,7 +3931,8 @@ private struct NewFolderAlert: ViewModifier {
 /// The title hero's scores on two lines, the second kept from the first frame: the
 /// first subview gives a line's height, then the scores in order — each on the first
 /// line while it fits, then on the second; what fits on neither goes past the trailing
-/// edge, where the caller's clip hides it.
+/// edge, where the caller's clip hides it. When something would be left out, the
+/// subview with the highest `ScoreDropPriority` goes instead, until the rest fit.
 private struct ScoresTwoLines: Layout {
   var spacing: CGFloat
   var lineSpacing: CGFloat
@@ -3901,12 +3947,29 @@ private struct ScoresTwoLines: Layout {
   }
 
   private func plan(_ subviews: Subviews, width: CGFloat) -> Plan {
+    var dropped: [Int] = []
+    var plan = greedy(subviews, width: width, skipping: [])
+    while !plan.hidden.isEmpty {
+      let candidates = subviews.indices.dropFirst().filter {
+        !dropped.contains($0) && subviews[$0][ScoreDropPriority.self] != nil
+      }
+      guard let next = candidates.max(by: {
+        (subviews[$0][ScoreDropPriority.self] ?? 0, $0) < (subviews[$1][ScoreDropPriority.self] ?? 0, $1)
+      }) else { break }
+      dropped.append(next)
+      plan = greedy(subviews, width: width, skipping: Set(dropped))
+    }
+    plan.hidden += dropped
+    return plan
+  }
+
+  private func greedy(_ subviews: Subviews, width: CGFloat, skipping: Set<Int>) -> Plan {
     var plan = Plan()
     guard let strut = subviews.first else { return plan }
     plan.lineHeight = strut.sizeThatFits(.unspecified).height
     var line = 0
     var x: CGFloat = 0
-    for index in subviews.indices.dropFirst() {
+    for index in subviews.indices.dropFirst() where !skipping.contains(index) {
       let size = subviews[index].sizeThatFits(.unspecified)
       plan.lineHeight = max(plan.lineHeight, size.height)
       while line < 2 {
@@ -3954,4 +4017,10 @@ private struct ScoresTwoLines: Layout {
                             proposal: .unspecified)
     }
   }
+}
+
+/// Which of the title hero's scores leaves first when they do not all fit
+/// (`ScoresTwoLines`); `nil` never leaves.
+private struct ScoreDropPriority: LayoutValueKey {
+  static let defaultValue: Double? = nil
 }
