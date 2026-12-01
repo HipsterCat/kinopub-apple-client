@@ -492,20 +492,28 @@ class HomeCatalog: ObservableObject {
   @Published public private(set) var visibleSectionLimit: Int = HomeCatalog.sectionBatch.first
   @Published public private(set) var liveChannels: [TVChannel] = []
   private var isRevealingSections = false
+  private var revealAskedAgain = false
 
   /// The next few shelves. A batch whose shelves all came back empty adds no row, so
-  /// nothing on screen would ask again: the next batch follows straight away.
+  /// nothing on screen would ask again: the next batch follows straight away. The new
+  /// rows remake the foot, which asks again while this batch is still finishing: that
+  /// ask is kept and served next, not dropped (the foot spun forever, 2026-12-01).
   func loadMoreSections() {
-    guard !isRevealingSections, hasMoreSections else { return }
+    guard hasMoreSections else { return }
+    guard !isRevealingSections else {
+      revealAskedAgain = true
+      return
+    }
     isRevealingSections = true
     Task {
-      defer { isRevealingSections = false }
       repeat {
+        revealAskedAgain = false
         let before = rows.count
         visibleSectionLimit += Self.sectionBatch.next
         await fetch()
-        if rows.count > before { break }
+        if rows.count > before, !revealAskedAgain { break }
       } while hasMoreSections && !Task.isCancelled
+      isRevealingSections = false
     }
   }
 
