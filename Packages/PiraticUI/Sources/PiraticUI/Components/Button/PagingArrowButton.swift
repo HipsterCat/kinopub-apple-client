@@ -181,7 +181,7 @@ private struct HorizontalPagingArrows: ViewModifier {
     // counts from the content's own origin. Measured on Home, Mac, 2026-12-01.
     let inset = geo.contentInsets.leading
     // No clamp at the end: a lazy rail's content size is an estimate until its last
-    // cards are laid out (2553 pt for a 3000 pt Home row), and the scroll view stops at
+    // cards are laid out (a Home row clamped two cards short), and the scroll view stops at
     // its real end by itself.
     let offset = max(geo.contentOffset.x + direction * page, -inset)
     let target = offset + inset
