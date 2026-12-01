@@ -266,6 +266,13 @@ public extension MediaItem {
     }
   }
 
+  /// A series from the first frame: the details' seasons, or the listing's type before
+  /// they come. The page painted a series opened from a list as a film — no bell, «2022»
+  /// for «с 2022» — and changed when the details came (Sasha, 2026-12-01).
+  var isEpisodic: Bool {
+    isSeries || isEpisodicType
+  }
+
   /// What the primary button should offer, based on how far the user already got.
   ///
   /// For a series, only episodes **on service** count: an unreleased placeholder (no

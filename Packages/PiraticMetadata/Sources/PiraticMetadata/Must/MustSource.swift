@@ -20,6 +20,7 @@ public final class MustSource: MetadataSource, Sendable {
   private let cache: MetadataCache
 
   private static let ttl: TimeInterval = 60 * 60 * 12
+  private static let pendingTTL: TimeInterval = 60 * 10
 
   public init(configuration: MetadataConfiguration,
               access: MustAccessProviding,
@@ -48,10 +49,18 @@ public final class MustSource: MetadataSource, Sendable {
     components?.queryItems = items
     guard let url = components?.url else { return meta }
     let start = ContinuousClock().now
-    let entry = await cache.deduped(key: "must/\(identity.kinopubId)/\(identity.imdb ?? identity.originalTitle)",
-                                    ttl: Self.ttl) { [client] in
+    // v2: the worker's own score (2026-12-01). An answer whose rates the worker is still
+    // reading (score null, count known) is asked again after PENDING_TTL, not half a day.
+    let key = "must/v2/\(identity.kinopubId)/\(identity.imdb ?? identity.originalTitle)"
+    var ttl = Self.ttl
+    if let held = await cache.entry(for: key, ttl: Self.ttl), !held.isNegative,
+       let dto = try? client.decode(MustTitleDTO.self, from: held.payload), dto.isPending {
+      ttl = Self.pendingTTL
+    }
+    let entry = await cache.deduped(key: key, ttl: ttl) { [client] in
       do {
-        return MetadataCache.Entry(payload: try await client.getData(url: url))
+        // Its own cache above (12 h, a pending answer 10 min): not URLSession's hour on top.
+        return MetadataCache.Entry(payload: try await client.getData(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
       } catch MetadataError.httpStatus(404) {
         return MetadataCache.Entry(payload: Data(), isNegative: true)
       } catch {
@@ -160,4 +169,7 @@ struct MustTitleDTO: Decodable {
   let rating: Rating?
   let reviewsCount: Int?
   let reviews: [Review]?
+
+  /// The worker is still reading the rates: a count without a score.
+  var isPending: Bool { rating?.must == nil && (rating?.votes ?? 0) > 0 }
 }

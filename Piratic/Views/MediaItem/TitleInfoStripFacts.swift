@@ -27,7 +27,7 @@ enum TitleInfoStripFacts {
   ) -> [String] {
     let card = MediaCard(mediaItem)
     let profile = mediaItem.presentation
-    let isSeries = mediaItem.isSeries
+    let isSeries = mediaItem.isEpisodic
     var blocks: [String] = []
 
     let kindKey = profile.kindTitleKey(isSeries: isSeries)
@@ -79,7 +79,7 @@ enum TitleInfoStripFacts {
   static func usefulGenreCount(mediaItem: MediaItem) -> Int {
     let card = MediaCard(mediaItem)
     let profile = mediaItem.presentation
-    let kindKey = profile.kindTitleKey(isSeries: mediaItem.isSeries)
+    let kindKey = profile.kindTitleKey(isSeries: mediaItem.isEpisodic)
     let dropsKind = kindKey == "Kind_movies_One"
     let kind = dropsKind ? nil : kindKey.localized
     let restated = kind == nil ? [] : Set(card.genres.filter { profile.kindGenreIDs.contains($0.id) }
@@ -145,7 +145,7 @@ struct TitlePlaybackFacts: Equatable {
   @MainActor
   static func runtime(mediaItem: MediaItem, version: PlaybackVariant? = nil,
                       length: TextLength = MediaItemHeroView.runtimeLength) -> String? {
-    if mediaItem.isSeries {
+    if mediaItem.isEpisodic {
       guard let (_, episode) = mediaItem.primaryEpisode, episode.duration > 0 else { return nil }
       return RuntimeText(seconds: episode.duration).formatted(length)
     }

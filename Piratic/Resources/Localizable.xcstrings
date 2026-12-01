@@ -14419,6 +14419,23 @@
         }
       }
     },
+    "MediaItem_SeasonIMDbByEpisodes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IMDb: average of the episodes, weighted by votes"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IMDb: среднее по сериям с учётом числа голосов"
+          }
+        }
+      }
+    },
     "MediaItem_SeasonPremiere" : {
       "extractionState" : "manual",
       "localizations" : {

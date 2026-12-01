@@ -658,6 +658,12 @@ struct SeasonsRailView: View {
     ?? entries.first
   }
 
+  /// The kino.pub season holding the episode the hero's Play opens.
+  private var openingEpisodeSeasonID: Int? {
+    guard let openingEpisodeID else { return nil }
+    return seasons.first { season in season.episodes.contains { $0.id == openingEpisodeID } }?.id
+  }
+
   /// Tab to open on without materialising every season's rail entries.
   private static func preferredOpeningTabID(seasons: [Season]) -> Int? {
     for season in seasons {
@@ -737,8 +743,12 @@ struct SeasonsRailView: View {
       }
       .onAppear {
         if selectedTabID == nil {
-          // Cheap opener: do not build every season's rail just to pick a tab.
-          selectedTabID = Self.preferredOpeningTabID(seasons: seasons) ?? tabs.first?.id
+          // Cheap opener: do not build every season's rail just to pick a tab. The season
+          // of the episode Play opens first — that is where the rail is scrolled to, and a
+          // pill picked otherwise slid over to it a moment later, «1 се2н 3» on the way
+          // (Sasha, 2026-12-01).
+          selectedTabID = openingEpisodeSeasonID
+            ?? Self.preferredOpeningTabID(seasons: seasons) ?? tabs.first?.id
         }
         if let seed = selectedTabID ?? seasons.first?.id {
           hydrate(around: seed)
@@ -940,12 +950,15 @@ struct SeasonsRailView: View {
                           posterURL: worker ?? summary?.poster,
                           fallbackPosterURL: worker == nil ? nil : summary?.poster,
                           scores: Self.seasonScores(tmdb: summary?.voteAverage,
+                                                    imdb: externalMetadata.seasonIMDb[number]?.rating, imdbVotes: externalMetadata.seasonIMDb[number]?.votes,
                                                     ratings: externalMetadata.seasonRatings[number] ?? []))
   }
 
-  /// A season's scores: TMDB's average (no count on the season), then the sources that rate
-  /// seasons themselves, each on 0…10 with its votes (Sasha, 2026-12-01: Must's per season).
-  static func seasonScores(tmdb: Double?, ratings: [ExternalRating]) -> MediaScores {
+  /// A season's scores: IMDb by its episodes (weighted by votes), TMDB's average (no count on
+  /// the season), then the sources that rate seasons themselves, MyShows and Must, each on
+  /// 0…10 with its votes (Sasha, 2026-12-01).
+  static func seasonScores(tmdb: Double?, imdb: Double? = nil, imdbVotes: Int? = nil,
+                           ratings: [ExternalRating]) -> MediaScores {
     let extras: [MediaScores.Extra] = ratings.compactMap { rating in
       let source: MediaScoreLogo.Source
       switch rating.kind {
@@ -956,7 +969,8 @@ struct SeasonsRailView: View {
       }
       return MediaScores.Extra(source: source, score: rating.score10, votes: rating.votes)
     }
-    return MediaScores(tmdb: tmdb.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }, extras: extras)
+    return MediaScores(imdb: imdb, imdbVotes: imdb == nil ? nil : imdbVotes,
+                       tmdb: tmdb.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }, extras: extras)
   }
 
   /// TMDB's name for the season when it is one («Книга первая: Вода»); «Сезон N» when it is
@@ -1077,7 +1091,7 @@ struct SeasonsRailView: View {
     case .series:
       if let seriesInfo { SeriesInfoPopupContent(model: seriesInfo) }
     case .season:
-      if let infoSeason { SeasonInfoPopupContent(info: infoSeason) }
+      if let infoSeason { SeasonInfoPopupContent(info: withCurrentScores(infoSeason)) }
     case .episode:
       if let content = episodeInfoContent { EpisodeInfoPopupContent(content: content) }
     }
@@ -1095,6 +1109,18 @@ struct SeasonsRailView: View {
   }
 
   /// The season tab of an episode's popup.
+  /// The tab keeps the season it was opened on, but its scores follow the metadata: MyShows,
+  /// Must and the card's IMDb numbers arrive after an early open (the rail's first frames).
+  private func withCurrentScores(_ info: SeasonCardInfo) -> SeasonCardInfo {
+    var info = info
+    let summary = externalMetadata.seasonSummaries.first { $0.seasonNumber == info.number }
+    info.scores = Self.seasonScores(tmdb: summary?.voteAverage,
+                                    imdb: externalMetadata.seasonIMDb[info.number]?.rating,
+                                    imdbVotes: externalMetadata.seasonIMDb[info.number]?.votes,
+                                    ratings: externalMetadata.seasonRatings[info.number] ?? [])
+    return info
+  }
+
   private func infoSeason(for season: Season, number: Int) -> SeasonCardInfo {
     var info = seasonCardInfo(seasonID: season.id, number: number,
                               entries: entries.filter { $0.season?.id == season.id }, posterWidth: 0)
@@ -2724,6 +2750,52 @@ struct SeasonsRailView: View {
 #endif
 }
 
+#if !os(tvOS)
+extension SeasonsRailView {
+  /// Where the seasons go, while the details that list them are on the way: a series is
+  /// known from its card, the number of seasons is not. The season line's height kept
+  /// empty and a rail of episode cards with nothing in them yet, on the rail's own grid —
+  /// so the real one takes their place instead of pushing everything under it down
+  /// (Sasha, 2026-12-01).
+  struct Placeholder: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.pageMargins) private var pageMargins
+    @State private var railWidth: CGFloat = SeasonsRailView.referenceWidth
+
+    private var layoutWidth: CGFloat { pageMargins?.contentWidth ?? railWidth }
+    private var metrics: ShelfMetrics { .landscape(width: layoutWidth, typeSize: typeSize) }
+    private var pageInset: CGFloat { pageMargins?.leading ?? MediaItemLayout.horizontalInset }
+
+    var body: some View {
+      VStack(alignment: .leading, spacing: SeasonsRailView.stripToRailSpacing) {
+        // The season line's height, with nothing in it: how many seasons is not known.
+        SeasonTabStrip(tabs: [], selectedID: nil, inset: pageInset, title: " ", onSelect: { _ in })
+          .hidden()
+        ScrollView(.horizontal, showsIndicators: false) {
+          HStack(alignment: .top, spacing: metrics.gutter) {
+            ForEach(0..<max(metrics.columns, 1) + 1, id: \.self) { _ in
+              MediaCardView(card: SeasonsRailView.captionTemplate, caption: .always)
+                .frame(width: metrics.cardWidth(in: layoutWidth))
+            }
+          }
+          .padding(.vertical, Metrics.landscapeFocusPadding)
+          .environment(\.mediaCardTitleFont, TypeScale.episodeCardTitle)
+        }
+        .pageContentMargins(fallback: pageInset)
+        .scrollDisabled(true)
+      }
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
+      .onGeometryChange(for: CGFloat.self) { proxy in
+        proxy.size.width
+      } action: { width in
+        if width > 0 { railWidth = width }
+      }
+    }
+  }
+}
+#endif
+
 // MARK: - Episodes kino.pub does not have
 
 /// Where an episode TMDB lists and kino.pub does not have stands, by its air date in
@@ -3216,7 +3288,21 @@ private struct SeasonInfoPopupContent: View {
     VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
       InfoPopupHeading(title: info.title, subtitle: SeasonsRailView.detailsSubtitle(info))
       if info.scores.hasDisplayableScore {
-        MediaScoresView(info.scores, showsVotes: true, phoneLine: true, phoneLineAllCounts: true)
+        VStack(alignment: .leading, spacing: 4) {
+          // Four scores with their counts can be wider than the sheet, and a wider row pushed
+          // the whole tab's inset in: the counts go first, then the row is cut at the edge.
+          ViewThatFits(in: .horizontal) {
+            MediaScoresView(info.scores, showsVotes: true, phoneLine: true, phoneLineAllCounts: true)
+            MediaScoresView(info.scores, showsVotes: false, phoneLine: true)
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .clipped()
+          if info.scores.imdb != nil {
+            Text("MediaItem_SeasonIMDbByEpisodes")
+              .font(.caption)
+              .foregroundStyle(Color.Piratic.subtitle)
+          }
+        }
       }
       if let overview = info.overview {
         InfoPopupDescription(text: overview, source: "TMDB")
@@ -3795,11 +3881,16 @@ enum SeasonLinks {
 /// A title's pages elsewhere, for «Перейти в» in its «…» menu: TMDB, IMDb, Trakt,
 /// Кинопоиск, TVmaze, then every other site the metadata links.
 enum TitleLinks {
-  static func links(metadata: TitleMetadata, isSeries: Bool, imdbID: Int?) -> [SeasonLinks.Link] {
+  /// - Parameter kinopubID: the title's kino.pub id, first in the list: its page there.
+  static func links(metadata: TitleMetadata, isSeries: Bool, imdbID: Int?,
+                    kinopubID: Int? = nil) -> [SeasonLinks.Link] {
     var links: [SeasonLinks.Link] = []
     func add(_ name: String, _ url: URL?) {
       guard let url, !links.contains(where: { $0.name == name }) else { return }
       links.append(SeasonLinks.Link(name: name, url: url))
+    }
+    if let kinopubID, kinopubID > 0 {
+      add("kino.pub", URL(string: "https://kino.watch/item/view/\(kinopubID)"))
     }
     if let tmdb = metadata.tmdbId {
       add("TMDB", URL(string: "https://www.themoviedb.org/\(isSeries ? "tv" : "movie")/\(tmdb)"))
