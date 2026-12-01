@@ -1965,13 +1965,18 @@ final class SizeClassSwap {
 @MainActor
 final class PhoneSection {
   private static let storageKey = "phoneSectionPlace"
+  /// Open on the section picked last time instead of Главная. Off by default (Sasha,
+  /// 2026-12-01: a setting, in Settings › Sections).
+  static let remembersKey = "phoneSectionRemembers"
 
   var place: SidebarPlace? {
     didSet { UserDefaults.standard.set(place?.rawValue, forKey: Self.storageKey) }
   }
 
   init() {
-    place = UserDefaults.standard.string(forKey: Self.storageKey).flatMap(SidebarPlace.init(rawValue:))
+    place = UserDefaults.standard.bool(forKey: Self.remembersKey)
+      ? UserDefaults.standard.string(forKey: Self.storageKey).flatMap(SidebarPlace.init(rawValue:))
+      : nil
   }
 
   /// The tab value, and the stack, of what the first tab shows.
