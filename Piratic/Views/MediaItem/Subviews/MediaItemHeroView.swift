@@ -1711,17 +1711,10 @@ struct MediaItemHeroView: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: centersColumn ? .top : .topLeading)
   }
 
-  /// tvOS: the people end level with the buttons, as the Apple TV app sets them. The Mac
-  /// and the iPad: they start level with the facts line, so the scores arriving under
-  /// them grow the column downward — bottom-aligned, the cast and the IMDb line jumped up
-  /// as the other scores came (Sasha, 2026-12-01).
-  private var peopleColumnAlignment: VerticalAlignment {
-#if os(tvOS)
-    .bottom
-#else
-    .top
-#endif
-  }
+  /// The people end level with the buttons, as the Apple TV app sets them. Their scores'
+  /// two lines are kept from the first frame (`stackedScores`), so the cast arriving
+  /// above them moves nothing under it.
+  private var peopleColumnAlignment: VerticalAlignment { .bottom }
 
   /// The written column and the buttons under it, with the people in a column of their
   /// own on the right once the hero is wide enough for one (Sasha, 2026-11-08) — bottom
@@ -1826,7 +1819,11 @@ struct MediaItemHeroView: View {
       // After the age, under the playback line — or in the people's column, under the
       // director, when the hero is wide enough for one (Sasha, 2026-12-01).
       if !showsCreditsColumn {
-        scoresLine
+        if centersColumn {
+          scoresLine
+        } else {
+          stackedScores
+        }
       }
 #endif
     }
@@ -2524,7 +2521,7 @@ struct MediaItemHeroView: View {
           .fixedSize(horizontal: false, vertical: true)
       }
 #if !os(tvOS)
-      columnScores
+      stackedScores
         .padding(.top, Self.contentSpacing / 2)
 #endif
     }
@@ -2537,36 +2534,52 @@ struct MediaItemHeroView: View {
   /// kino.pub's own card carries — IMDb and Kinopoisk with their counts, then the views —
   /// so the line is there from the first frame; under it a line always kept for the
   /// others, which arrive later, without counts, wrapping as they need.
-  /// The scores under the cast and the director, one wrapping flow (Sasha, 2026-12-01):
-  /// first what kino.pub's own card carries — IMDb and Kinopoisk with their counts, then
-  /// the views — so they are there from the first frame; the others follow as they
-  /// arrive, without counts.
-  private var columnScores: some View {
+  /// The scores in two lines (Sasha, 2026-12-01): first what kino.pub's own card carries —
+  /// IMDb and Kinopoisk with their counts, then the views — there from the first frame;
+  /// under it one line kept for the others, empty or not, without counts, as many as fit
+  /// on it and never a second line: nothing jumps as they arrive.
+  private var stackedScores: some View {
     let order = scoresPreference.sourceOrder
     let first = lineScores.keeping { $0 == .imdb || $0 == .kinopoisk }
     let others = lineScores.keeping { $0 != .imdb && $0 != .kinopoisk }
     let firstItems = Self.ordered(first.detailLine().filter(\.hasKnownScore), by: order)
     let otherItems = Self.ordered(others.detailLine().filter(\.hasKnownScore), by: order)
-    return AboutFlowLayout(spacing: Self.metaSpacing, lineSpacing: Self.contentSpacing / 2) {
-      ForEach(firstItems) { item in
-        MediaScoresView(first.keeping { $0 == item.source }, showsVotes: true, detailLine: true)
-          .fixedSize()
-      }
-      if heroViews > 0 {
-        HStack(spacing: Self.glyphSpacing) {
-          Image(systemName: Self.viewsSymbol)
-          Text(verbatim: formattedViewCount(heroViews))
+    let alignment: Alignment = centersColumn ? .center : .leading
+    return VStack(alignment: centersColumn ? .center : .leading, spacing: Self.contentSpacing / 2) {
+      HStack(spacing: Self.metaSpacing) {
+        ForEach(firstItems) { item in
+          MediaScoresView(first.keeping { $0 == item.source }, showsVotes: true, detailLine: true)
         }
-        .fixedSize()
-        .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("\(Text("MediaItem_Views")) \(heroViews.formatted())"))
+        if heroViews > 0 {
+          HStack(spacing: Self.glyphSpacing) {
+            Image(systemName: Self.viewsSymbol)
+            Text(verbatim: formattedViewCount(heroViews))
+              .contentTransition(.numericText(value: Double(heroViews)))
+          }
+          .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(Text("\(Text("MediaItem_Views")) \(heroViews.formatted())"))
+        }
       }
-      ForEach(otherItems) { item in
-        MediaScoresView(others.keeping { $0 == item.source }, showsVotes: false, detailLine: true)
-          .fixedSize()
-          .transition(.opacity)
+      .fixedSize()
+      ZStack(alignment: alignment) {
+        // The line's height, kept while nothing has come.
+        Text(verbatim: " ")
+          .hidden()
+          .accessibilityHidden(true)
+        ViewThatFits(in: .horizontal) {
+          ForEach(Array((0...otherItems.count).reversed()), id: \.self) { shown in
+            HStack(spacing: Self.metaSpacing) {
+              ForEach(otherItems.prefix(shown)) { item in
+                MediaScoresView(others.keeping { $0 == item.source }, showsVotes: false, detailLine: true)
+              }
+            }
+            .fixedSize()
+          }
+        }
+        .heroTextCrossfade(value: otherItems.map(\.source), alignment: alignment)
       }
+      .frame(maxWidth: .infinity, alignment: alignment)
     }
     .font(Self.secondaryFont)
     .foregroundStyle(heroMetaForeground)
