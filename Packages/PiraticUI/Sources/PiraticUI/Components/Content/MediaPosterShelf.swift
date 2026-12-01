@@ -8,6 +8,7 @@
 
 import SwiftUI
 import KinoPubBackend
+import PiraticMetadata
 
 /// Horizontal poster (or landscape) shelf. Home Hot Movies and detail "More from
 /// director" are the same component; only title / destination / data differ.
@@ -43,6 +44,10 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
 
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.usesTVUIKitPosters) private var usesTVUIKitPosters
+#if os(tvOS)
+  /// The worker route the focused still comes from — the Mac card's hover picture.
+  @Environment(\.titleImageRoute) private var titleImageRoute
+#endif
   @Environment(\.mediaNavigation) private var mediaNavigation
   @State private var containerWidth: CGFloat = 1920
   /// A bleeding page's margins (`PageMargins`): the columns fit the width nothing covers
@@ -264,7 +269,8 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
   private var tvUIKitRail: some View {
     if isLandscape {
       TVUIKitMediaItemRail(
-        items: cards.map(TVUIKitMediaItem.init(card:)),
+        // Focus = hover (Sasha, 2026-12-01): the focused still shows the episode.
+        items: cards.map { TVUIKitMediaItem(card: $0).focusingStill(of: $0, images: titleImageRoute) },
         contentInset: leadingInset,
         onSelect: { id in
           if let card = cards.first(where: { $0.id == id }) { open(card) }
