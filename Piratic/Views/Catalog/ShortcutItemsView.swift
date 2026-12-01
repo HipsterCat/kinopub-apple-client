@@ -113,17 +113,29 @@ struct FilteredShelfView: View {
   @Environment(\.openURL) private var openURL
   @StateObject private var catalog: FilteredShelfCatalog
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
+#if os(macOS)
+  /// Off where the page is a column beside its own list (Genres): the name is the
+  /// column's heading, with a hairline under it, as Music's Artists (Sasha, 2026-12-01).
+  @Environment(\.macLargePageTitleInToolbar) private var titleInToolbar
+#endif
 
   init(title: String, catalog: @autoclosure @escaping () -> FilteredShelfCatalog) {
     self.title = title
     _catalog = StateObject(wrappedValue: catalog())
   }
 
+  /// The page names itself in its column, not in the window toolbar.
+  private var headsColumn: Bool {
+#if os(macOS)
+    !titleInToolbar
+#else
+    false
+#endif
+  }
+
   var body: some View {
     @Bindable var errorHandler = errorHandler
-    content
-      .pullToRefresh { await catalog.reload() }
-      .platformNavigationTitle(title)
+    titled(content.pullToRefresh { await catalog.reload() })
       .background(Color.Piratic.background)
       .task {
         cardMenu.bind(errorHandler: errorHandler)
@@ -165,7 +177,22 @@ struct FilteredShelfView: View {
         },
         pagination: catalog.paginationState,
         onRetryPagination: { catalog.retryPagination() }
-      )
+      ) {
+        if headsColumn {
+          PaneHeading(Text(verbatim: title))
+        }
+      }
+    }
+  }
+
+  /// The toolbar's title sits at the window's leading edge, over the genre list beside
+  /// this column: a column page leaves it blank and heads itself.
+  @ViewBuilder
+  private func titled<Content: View>(_ content: Content) -> some View {
+    if headsColumn {
+      content.navigationTitle(Text(verbatim: ""))
+    } else {
+      content.platformNavigationTitle(title)
     }
   }
 

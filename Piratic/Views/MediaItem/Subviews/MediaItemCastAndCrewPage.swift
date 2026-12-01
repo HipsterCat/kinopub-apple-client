@@ -6,6 +6,10 @@
 //  macOS. Local filter + All / Cast / Crew, round avatars, no generic «Актёр» labels.
 //  Nothing here fetches: the company travelled in the route.
 //
+//  Mac and iPad (regular width): Music's Artists — the people in a sidebar of the page's
+//  own, sectioned as the list is, and the chosen one's heading, facts and filmography
+//  beside it (`PersonItemsView` as a pane) (Sasha, 2026-12-01).
+//
 //  macOS must not use `.searchable` — the split view already owns that field for app
 //  Search (`macSidebarSearch`), and a nested one steals the prompt («Поиск по составу»)
 //  while still routing typing into catalog Search.
@@ -23,11 +27,35 @@ struct MediaItemCastAndCrewPage: View {
 
   @State private var tab: CastAndCrewTab
   @State private var query = ""
+  /// The person shown beside the list (split layout).
+  @State private var selectedID: CastAndCrew.Entry.ID?
+  /// Everyone's sections, worked out once: the ranking is not redone on every pick.
+  private let allSections: [CastAndCrew.Section]
+  @Environment(\.appContext) private var appContext
+  @EnvironmentObject private var authState: AuthState
+  @Environment(ErrorHandler.self) private var errorHandler
+#if os(iOS)
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+#endif
 
   init(payload: CastAndCrew, linkProvider: NavigationLinkProvider) {
     self.payload = payload
     self.linkProvider = linkProvider
     _tab = State(initialValue: payload.tab)
+    let sections = payload.sections(for: .all)
+    allSections = sections
+    // The header that opened the page picks its first person: crew from «Режиссёр».
+    let first = payload.sections(for: payload.tab).first?.rows.first
+    _selectedID = State(initialValue: (first ?? sections.first?.rows.first)?.id)
+  }
+
+  /// People on the left, the chosen one on the right: the Mac, and an iPad wide enough.
+  private var isSplit: Bool {
+#if os(macOS)
+    true
+#else
+    horizontalSizeClass == .regular
+#endif
   }
 
   private var visibleTabs: [CastAndCrewTab] {
@@ -44,6 +72,100 @@ struct MediaItemCastAndCrewPage: View {
   }
 
   var body: some View {
+    Group {
+      if isSplit {
+        splitBody
+      } else {
+        listBody
+      }
+    }
+#if os(iOS)
+    // iOS: page-local filter. The Search tab owns its own `.searchable`; this one
+    // stays on the cast sheet and does not open catalog Search.
+    .searchable(text: $query, prompt: Text("MediaItem_CastAndCrewSearch"))
+#endif
+    .platformNavigationTitle(payload.item.displayTitle)
+#if os(iOS) || os(macOS)
+    .navigationSubtitle("MediaItem_CastSection".localized)
+#endif
+    .background(Color.Piratic.background.ignoresSafeArea())
+    .onAppear {
+      if !visibleTabs.contains(tab), let first = visibleTabs.first {
+        tab = first
+      }
+    }
+  }
+
+  // MARK: - Split (Mac, iPad)
+
+  /// The sidebar's sections, narrowed by the filter. All of them: the sections already
+  /// say cast or crew, as Music's sidebar has no tabs over it.
+  private var splitSections: [CastAndCrew.Section] {
+    query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      ? allSections
+      : payload.sections(for: .all, matching: query)
+  }
+
+  private var selectedEntry: CastAndCrew.Entry? {
+    guard let selectedID else { return nil }
+    for section in allSections {
+      if let entry = section.rows.first(where: { $0.id == selectedID }) { return entry }
+    }
+    return nil
+  }
+
+  private var splitBody: some View {
+    HStack(spacing: 0) {
+      peopleColumn
+      Divider()
+        .ignoresSafeArea(edges: .vertical)
+      personPane
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+  }
+
+  private var peopleColumn: some View {
+    List(selection: $selectedID) {
+      ForEach(splitSections) { section in
+        Section(section.titleWithCount) {
+          ForEach(section.rows) { entry in
+            CastAndCrewSidebarRow(entry: entry)
+              .tag(entry.id)
+          }
+        }
+      }
+    }
+    .listStyle(.sidebar)
+    .scrollContentBackground(.hidden)
+#if os(macOS)
+    .safeAreaInset(edge: .top, spacing: 0) {
+      macFilterField
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+    }
+#endif
+    .frame(width: InnerSidebar.width)
+  }
+
+  @ViewBuilder
+  private var personPane: some View {
+    if let entry = selectedEntry {
+      PersonItemsView.make(person: entry.person,
+                           linkProvider: linkProvider,
+                           context: appContext,
+                           authState: authState,
+                           errorHandler: errorHandler,
+                           presentation: .pane)
+        // A new person is a new page: their own listing, metadata and scroll.
+        .id(entry.id)
+    } else {
+      Color.clear
+    }
+  }
+
+  // MARK: - List (iPhone)
+
+  private var listBody: some View {
     List {
       if visibleTabs.count > 1 {
         Section {
@@ -92,20 +214,7 @@ struct MediaItemCastAndCrewPage: View {
     .listStyle(.plain)
 #if os(iOS)
     .listSectionSpacing(12)
-    // iOS: page-local filter. The Search tab owns its own `.searchable`; this one
-    // stays on the cast sheet and does not open catalog Search.
-    .searchable(text: $query, prompt: Text("MediaItem_CastAndCrewSearch"))
 #endif
-    .platformNavigationTitle(payload.item.displayTitle)
-#if os(iOS) || os(macOS)
-    .navigationSubtitle("MediaItem_CastSection".localized)
-#endif
-    .background(Color.Piratic.background.ignoresSafeArea())
-    .onAppear {
-      if !visibleTabs.contains(tab), let first = visibleTabs.first {
-        tab = first
-      }
-    }
   }
 
 #if os(macOS)
@@ -123,6 +232,31 @@ struct MediaItemCastAndCrewPage: View {
     .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
   }
 #endif
+}
+
+/// A person in the split layout's sidebar: a small round face, the name, the part.
+private struct CastAndCrewSidebarRow: View {
+  let entry: CastAndCrew.Entry
+  /// The face grows with the type, as a sidebar row does.
+  @ScaledMetric(relativeTo: .body) private var diameter: CGFloat = 32
+
+  var body: some View {
+    HStack(spacing: 10) {
+      CastAvatarView(name: entry.person.name, photoURL: entry.person.photoURL,
+                     style: .circle, diameter: diameter)
+      VStack(alignment: .leading, spacing: 1) {
+        Text(entry.person.name)
+          .lineLimit(1)
+        if let role = entry.roleLine, !role.isEmpty {
+          Text(role)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
+      }
+    }
+    .padding(.vertical, 2)
+  }
 }
 
 private struct CastAndCrewRow: View {
