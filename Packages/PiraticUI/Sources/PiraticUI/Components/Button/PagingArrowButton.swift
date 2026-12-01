@@ -2,8 +2,9 @@
 //  PagingArrowButton.swift
 //  PiraticUI
 //
-//  The hover paging arrows of the home banner and of every horizontal rail (Mac, iPad
-//  with a pointer), as the Apple TV app draws them over its shelves (Sasha, 2026-12-01).
+//  The hover paging arrows of every horizontal rail (Mac, iPad with a pointer), as the
+//  Apple TV app draws them over its shelves: plated, because cards sit under them. The
+//  home banner keeps its own small bare arrows over the picture (Sasha, 2026-12-01).
 //  The system has none: no macOS page control or hover chevrons in SwiftUI or AppKit
 //  (27.2 SDKs, checked 2026-10-30), so this is the one drawn copy.
 //
@@ -54,7 +55,7 @@ public struct PagingArrowButton: View {
 }
 
 enum PagingArrowMetrics {
-  /// A size up from the banner's first 32 × 52 pt arrows (Sasha, 2026-12-01).
+  /// A size up from the banner's 32 × 52 pt arrows (Sasha, 2026-12-01).
   static let width: CGFloat = 36
   static let height: CGFloat = 60
   static let glyph: CGFloat = 28
