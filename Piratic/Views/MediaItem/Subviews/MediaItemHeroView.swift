@@ -2506,8 +2506,9 @@ struct MediaItemHeroView: View {
     return widest
 #else
     guard let available = creditsRoom, available > 0 else { return widest }
-    // Never wider than 360 pt: wider, the people crowded the synopsis (Sasha, 2026-12-01).
-    return min(Self.creditsColumnMaxWidth, widest, (available * Self.creditsColumnShare).rounded())
+    // 360 pt wherever the window has the room — a third of it left them at 280; never
+    // wider, or the people crowd the synopsis (Sasha, 2026-12-01).
+    return min(Self.creditsColumnMaxWidth, (available * Self.creditsColumnRoomShare).rounded())
 #endif
   }
 
@@ -3450,6 +3451,8 @@ struct MediaItemHeroView: View {
   /// is too narrow for both measures at full width.
   static let creditsColumnShare: CGFloat = 0.34
   static let creditsColumnMaxWidth: CGFloat = 360
+  /// The most of the room the people's column takes in a narrower window.
+  static let creditsColumnRoomShare: CGFloat = 0.4
   /// Extra room between the lines of one role: «В ролях» with five names was tight
   /// (Sasha, 2026-11-09).
 #if os(tvOS)
