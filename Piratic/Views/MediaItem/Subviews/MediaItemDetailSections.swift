@@ -802,6 +802,7 @@ struct MediaItemRatingsSection: View {
           .padding(.vertical, DetailTileStyle.focusPadding)
 #endif
         }
+        .horizontalPagingArrows()
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         // `showsIndicators: false` is `.hidden`, which macOS ignores with a mouse or
         // "Always show scroll bars": a grey scroller then ran across the thumbs.
@@ -1322,6 +1323,7 @@ struct MediaItemCastSection: View {
       .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
       .padding(.vertical, Self.focusPadding)
     }
+    .horizontalPagingArrows()
   }
 #endif
 
@@ -1375,6 +1377,7 @@ struct MediaItemCharactersSection: View {
           .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
           .padding(.vertical, MediaItemCastSection.focusPadding)
         }
+        .horizontalPagingArrows()
       }
     }
   }
@@ -1985,6 +1988,7 @@ struct MediaItemSetlistSection: View {
           .pageSafeAreaPadding(fallback: MediaItemLayout.horizontalInset)
           .padding(.vertical, MediaItemLayout.railPadding)
         }
+        .horizontalPagingArrows()
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .scrollTargetBehavior(.viewAligned)
       }
@@ -2576,6 +2580,7 @@ struct MediaItemPhotosSection: View {
             .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
             .padding(.vertical, Self.focusPadding)
           }
+          .horizontalPagingArrows()
 #if !os(tvOS)
           // The picture the gallery is on stays in view, so it closes back into it.
           .onChange(of: galleryIndex) { _, now in

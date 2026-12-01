@@ -431,6 +431,7 @@ public struct MediaRowsView: View {
       .safeAreaPadding(.trailing, metrics.inset + (pageMargins?.coveredTrailing ?? 0))
       .padding(.vertical, Metrics.focusPadding)
     }
+    .horizontalPagingArrows()
     .scrollTargetBehavior(.viewAligned)
 #if os(tvOS)
     .buttonStyle(.borderless)
