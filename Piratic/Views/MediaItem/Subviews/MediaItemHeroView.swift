@@ -2700,8 +2700,8 @@ struct MediaItemHeroView: View {
   }
 
   /// Between the two scores lines: more than the text's own leading — the marks are
-  /// taller than the words; 12 was too much (Sasha, 2026-12-01).
-  static let scoresLineSpacing: CGFloat = 10
+  /// taller than the words; 12, then 10 read as two groups (Sasha, 2026-12-01).
+  static let scoresLineSpacing: CGFloat = 6
   static let scoresClipSlop: CGFloat = 6
 
   /// `items` in the viewer's order when there is one, else as they come (by votes).
