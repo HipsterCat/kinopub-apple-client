@@ -136,9 +136,6 @@ private struct HorizontalPagingArrows: ViewModifier {
         geometry.value = geo
         return RailEdges(geo)
       } action: { _, new in
-#if DEBUG
-        if let g = geometry.value { print("[PagingArrows] edges \(new) offset \(g.contentOffset.x) container \(g.containerSize.width) content \(g.contentSize.width) insets \(g.contentInsets.leading)/\(g.contentInsets.trailing) visible \(g.visibleRect.minX)...\(g.visibleRect.maxX)") }
-#endif
         edges = new
       }
       .overlay { arrows }
@@ -188,9 +185,6 @@ private struct HorizontalPagingArrows: ViewModifier {
     // its real end by itself.
     let offset = max(geo.contentOffset.x + direction * page, -inset)
     let target = offset + inset
-#if DEBUG
-    print("[PagingArrows] turn from \(geo.contentOffset.x) content \(geo.contentSize.width) page \(page) target \(target)")
-#endif
     withAnimation(.smooth(duration: Self.turnDuration)) {
       position.wrappedValue.scrollTo(x: target)
     }
