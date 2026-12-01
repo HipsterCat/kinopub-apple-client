@@ -4095,7 +4095,9 @@ private struct HeroRatingsBadge: View {
     }
     .buttonStyle(.plain)
     .fixedSize()
+#if !os(tvOS)
     .onHover { isHovered = $0 }
+#endif
     .animation(.easeOut(duration: 0.15), value: isHovered)
     .help("MediaItem_RatingsAndReviews".localized)
     .accessibilityLabel(Text(verbatim: "\("MediaItem_RatingsAndReviews".localized), \(total.formatted())"))
