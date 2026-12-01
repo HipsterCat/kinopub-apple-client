@@ -2442,7 +2442,8 @@ struct MediaItemHeroView: View {
   private func playbackLine(_ allFacts: TitlePlaybackFacts) -> some View {
     // An episode's scores go before the age marks, which close the line (Sasha, 2026-12-01).
     let agesAfterScores = isEpisodeHero && !allFacts.ratings.isEmpty
-    let facts = agesAfterScores ? Self.withoutAges(allFacts) : allFacts
+    var facts = allFacts
+    if agesAfterScores { facts.ratings = [] }
     let views = centersColumn || lineScores.hasDisplayableScore ? 0 : heroViews
     let pictograms = centersColumn ? advisoryPictograms : []
     if !allFacts.isEmpty || views > 0 {
@@ -2505,13 +2506,6 @@ struct MediaItemHeroView: View {
   }
 
   static let phoneLanguageLimit = 3
-
-  /// `facts` without its age marks.
-  static func withoutAges(_ facts: TitlePlaybackFacts) -> TitlePlaybackFacts {
-    var rest = facts
-    rest.ratings = []
-    return rest
-  }
 
   /// `facts` with only the age marks left.
   static func agesOnly(_ facts: TitlePlaybackFacts) -> TitlePlaybackFacts {
