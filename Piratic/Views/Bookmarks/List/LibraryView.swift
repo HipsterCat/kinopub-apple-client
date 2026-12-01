@@ -292,7 +292,8 @@ struct BookmarkFoldersView: View {
 /// A table cell's press: the system fill behind the whole row while it is held, and the
 /// pointer's highlight on iPad.
 private struct PlaceRowButtonStyle: ButtonStyle {
-  func makeBody(configuration: Configuration) -> some View {
+  // Spelled out: the app's own `Configuration` protocol shadows the style's.
+  func makeBody(configuration: ButtonStyleConfiguration) -> some View {
     configuration.label
       .foregroundStyle(Color.Piratic.text)
       .background(configuration.isPressed ? AnyShapeStyle(.fill) : AnyShapeStyle(.clear))
