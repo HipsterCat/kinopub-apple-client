@@ -2439,14 +2439,10 @@ struct MediaItemHeroView: View {
   }
 
   @ViewBuilder
-  private func playbackLine(_ allFacts: TitlePlaybackFacts) -> some View {
-    // An episode's scores go before the age marks, which close the line (Sasha, 2026-12-01).
-    let agesAfterScores = isEpisodeHero && !allFacts.ratings.isEmpty
-    var facts = allFacts
-    if agesAfterScores { facts.ratings = [] }
+  private func playbackLine(_ facts: TitlePlaybackFacts) -> some View {
     let views = centersColumn || lineScores.hasDisplayableScore ? 0 : heroViews
     let pictograms = centersColumn ? advisoryPictograms : []
-    if !allFacts.isEmpty || views > 0 {
+    if !facts.isEmpty || views > 0 {
       // What does not fit gives way: the voicing, then all but the first language,
       // then the runtime.
       let noVoicing = facts.trimmed(voicing: true)
@@ -2472,15 +2468,6 @@ struct MediaItemHeroView: View {
             .layoutPriority(1)
         }
 #endif
-        if agesAfterScores {
-          TitlePlaybackItems(facts: Self.agesOnly(allFacts))
-            .lineLimit(1)
-            .fixedSize()
-            .font(heroCaptionFont)
-            .foregroundStyle(heroMetaForeground)
-            .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
-            .layoutPriority(1)
-        }
       }
     }
   }
@@ -2506,17 +2493,6 @@ struct MediaItemHeroView: View {
   }
 
   static let phoneLanguageLimit = 3
-
-  /// `facts` with only the age marks left.
-  static func agesOnly(_ facts: TitlePlaybackFacts) -> TitlePlaybackFacts {
-    var ages = facts
-    ages.runtime = nil
-    ages.quality = []
-    ages.languages = []
-    ages.voicing = nil
-    ages.captions = false
-    return ages
-  }
 
   /// kino.pub's voicing word → its drawing in `Media.xcassets/badges`.
   static let voicingBadgeAssets: [String: String] = ["DUB": "dub"]
