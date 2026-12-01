@@ -94,7 +94,7 @@ public enum DiagnosticReports {
   public static func beginLaunchToContent() {
 #if os(iOS)
     do {
-      try MXMetricManager.extendLaunchMeasurement(forTaskID: launchTaskID)
+      try MXMetricManager.extendLaunchMeasurement(forTaskID: MXLaunchTaskID(rawValue: launchTaskID))
       launchExtended = true
     } catch {
       log.info("Extended launch not measured: \(error.localizedDescription)")
@@ -108,7 +108,7 @@ public enum DiagnosticReports {
 #if os(iOS)
     guard launchExtended else { return }
     launchExtended = false
-    try? MXMetricManager.finishExtendedLaunchMeasurement(forTaskID: launchTaskID)
+    try? MXMetricManager.finishExtendedLaunchMeasurement(forTaskID: MXLaunchTaskID(rawValue: launchTaskID))
 #endif
   }
 }
