@@ -2212,7 +2212,11 @@ struct MediaItemHeroView: View {
   /// column after a fold — not a stale full-window width under a vertical tab bar.
   private var scoresLine: some View {
     scoresLineBody
-      .heroTextCrossfade(value: lineScores, alignment: centersColumn ? .center : .leading)
+      // Swapped whole only when the set of sources changes; a count or a score that
+      // updates changes in place — keyed on the scores, the whole line blinked when
+      // Kinopoisk's count moved by a thousand (Sasha, 2026-12-01).
+      .heroTextCrossfade(value: lineScores.allItems.map(\.source) + lineScores.extras.map(\.source),
+                         alignment: centersColumn ? .center : .leading)
   }
 
   @ViewBuilder
