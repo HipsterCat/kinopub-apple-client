@@ -225,11 +225,43 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     if updated.sort != filter.sort { userSorted = true }
     filter = updated
     publishCards()
+    loadRemainingPagesForFilter()
   }
 
   func clearFilters() {
     filter = LibraryFilter(sort: filter.sort)
     publishCards()
+  }
+
+  // MARK: - What the chips offer
+
+  /// Bookmarks are sorted on the device: by the facts a card carries, or kino.pub's
+  /// order (`recentlyAdded`, the folders as listed). Views, watchers, kino.pub's rating
+  /// and «updated» are not on a card, so they are not offered.
+  var sortOrders: [MediaSortOrder] { [.recentlyAdded, .title, .year, .kinopoiskRating, .imdbRating] }
+  /// A card tells films from series and nothing finer.
+  var filterTypes: [MediaType] { [.movie, .serial] }
+  /// A card keeps its first country's name only, so a country pick would miss
+  /// co-productions: not offered.
+  var offersCountryFilter: Bool { false }
+
+  /// Filters and sorts apply to what is loaded. A bookmark list is a few pages, so with
+  /// a pick on, the rest is fetched: a narrowed grid would otherwise show page 1's
+  /// matches and never reach the card that asks for page 2.
+  private func loadRemainingPagesForFilter() {
+    guard section.isPaginated, section != .history,
+          filter.hasActiveFilters || userSorted,
+          !isFetchingPage, !paginationFailed else { return }
+    Task {
+      while filter.hasActiveFilters || userSorted, !paginationFailed {
+        if let pagination, pagination.current >= pagination.total { return }
+        let before = pagination?.current
+        let next = before.map { $0 + 1 } ?? 2
+        await loadPage(next)
+        // Nothing moved (another fetch running, or the section changed): stop.
+        guard let after = pagination?.current, after != before else { return }
+      }
+    }
   }
 
   private func loadPickerDataIfNeeded() async {
@@ -245,22 +277,28 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
                                 to cards: [MediaCard],
                                 sorted: Bool) -> [MediaCard] {
     var result = cards
-    if !filter.kinds.isEmpty {
-      let episodic = filter.kinds.contains(where: \.isEpisodic)
-      let films = filter.kinds.contains { !$0.isEpisodic }
+    // A card knows films from series and nothing finer, so the Type chip offers those
+    // two (`filterTypes`). The chips set `contentTypes`; the Mac sections set `kinds`.
+    let types = filter.contentTypes.union(filter.contentType.map { [$0] } ?? [])
+    if !filter.kinds.isEmpty || !types.isEmpty {
+      let episodicTypes: Set<MediaType> = [.serial, .docuserial, .tvshow]
+      let episodic = filter.kinds.contains(where: \.isEpisodic) || !types.isDisjoint(with: episodicTypes)
+      let films = filter.kinds.contains { !$0.isEpisodic } || !types.subtracting(episodicTypes).isEmpty
       if episodic != films {
         result = result.filter { $0.isSeries == episodic }
       }
     }
-    if let from = filter.yearFrom {
+    // The Years chip sets a decade (`years`); `yearFrom`/`yearTo` win as on the wire.
+    if let from = filter.yearFrom ?? filter.years?.from {
       result = result.filter { ($0.year ?? 0) >= from }
     }
-    if let to = filter.yearTo {
-      result = result.filter { let year = $0.year ?? $0.yearEnd ?? 0; return year <= to }
+    if let to = filter.yearTo ?? filter.years?.to {
+      result = result.filter { ($0.year ?? Int.max) <= to }
     }
-    if !filter.genreIDs.isEmpty {
+    let genreIDs = Set(filter.genreIDs).union(filter.genreID.map { [$0] } ?? [])
+    if !genreIDs.isEmpty {
       // By the model's genre ids: kino.pub's ids for each of the card's genres.
-      let wanted = Set(filter.genreIDs)
+      let wanted = genreIDs
       result = result.filter { card in
         card.genres.contains { !wanted.isDisjoint(with: GenreVocabulary.kinopubIDs(ofGenre: $0.id)) }
       }

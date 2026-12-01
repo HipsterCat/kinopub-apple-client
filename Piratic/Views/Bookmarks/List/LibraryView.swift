@@ -111,42 +111,42 @@ struct LibraryView: View {
     catalog.folders.filter { $0.count != "0" }
   }
 
+  // The page is not a `List` (tried 2026-12-01): its rail and poster grid would be List
+  // rows, and a row takes every link and context menu inside it as its own — one tap
+  // pushed a whole grid row, every card's menu was the row's first card (simulator).
   private var places: some View {
     VStack(spacing: 0) {
       placeRow(title: "History".localized, systemImage: "clock.arrow.circlepath",
                count: nil, route: .history)
       if folders.count > 1 {
-        Divider().padding(.leading, metrics.inset + 40)
+        Divider().padding(.leading, metrics.inset)
         placeRow(title: "BookmarkCollections".localized, systemImage: "square.stack",
                  count: "\(folders.count)", route: .bookmarkFolders(folders))
       }
     }
   }
 
+  /// A navigation cell: `Label` in front, the count as the trailing value, the system
+  /// disclosure glyph. The whole row is the hit target and highlights while pressed,
+  /// as a table cell does (Sasha, 2026-12-01).
   private func placeRow(title: String, systemImage: String, count: String?, route: Route) -> some View {
     NavigationLink(value: route) {
-      HStack(spacing: 16) {
-        Image(systemName: systemImage)
-          .font(.title3)
-          .foregroundStyle(.tint)
-          .frame(width: 24)
-        Text(title)
-          .foregroundStyle(Color.Piratic.text)
-        Spacer()
-        if let count {
-          Text(count)
-            .foregroundStyle(Color.Piratic.subtitle)
+      HStack {
+        LabeledContent {
+          if let count { Text(count) }
+        } label: {
+          Label(title, systemImage: systemImage)
         }
         Image(systemName: "chevron.forward")
           .font(.footnote.weight(.semibold))
           .foregroundStyle(.tertiary)
       }
-      .font(.body)
-      .padding(.vertical, 12)
+      .padding(.vertical, 11)
       .padding(.horizontal, metrics.inset)
-      .contentShape(Rectangle())
+      .frame(maxWidth: .infinity, minHeight: 44)
+      .contentShape(.rect)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(PlaceRowButtonStyle())
   }
 
   private var continueRow: MediaRow? {
@@ -158,15 +158,25 @@ struct LibraryView: View {
   private var allBookmarks: some View {
     VStack(alignment: .leading, spacing: 6) {
       SectionHeader(title: "Library_AllBookmarks".localized, leadingInset: metrics.inset)
-      HStack(spacing: 8) {
+      filterRow
+      bookmarksGrid
+    }
+  }
+
+  /// The folder picker and the filter chips in one row that scrolls edge to edge: the
+  /// page margin is the scroll content's inset, not a clip (Sasha, 2026-12-01).
+  private var filterRow: some View {
+    ScrollView(.horizontal, showsIndicators: false) {
+      HStack(spacing: LibraryFilterMetrics.spacing) {
         if folders.count > 1 {
           folderMenu
         }
-        LibraryFiltersBar(catalog: bookmarks)
+        LibraryFiltersBar(catalog: bookmarks).menus
       }
-      .padding(.leading, metrics.inset)
-      bookmarksGrid
+      .padding(.vertical, LibraryFilterMetrics.verticalPadding)
     }
+    .contentMargins(.horizontal, metrics.inset, for: .scrollContent)
+    .accessibilityIdentifier("piratic.filter-bar")
   }
 
   /// All Bookmarks or one folder — the grid's source, as the Mac sidebar picks it.
@@ -276,5 +286,19 @@ struct BookmarkFoldersView: View {
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
     .platformNavigationTitle("BookmarkCollections".localized)
     .background(Color.Piratic.background)
+  }
+}
+
+/// A table cell's press: the system fill behind the whole row while it is held, and the
+/// pointer's highlight on iPad.
+private struct PlaceRowButtonStyle: ButtonStyle {
+  // Spelled out: the app's own `Configuration` protocol shadows the style's.
+  func makeBody(configuration: ButtonStyleConfiguration) -> some View {
+    configuration.label
+      .foregroundStyle(Color.Piratic.text)
+      .background(configuration.isPressed ? AnyShapeStyle(.fill) : AnyShapeStyle(.clear))
+#if os(iOS)
+      .hoverEffect(.highlight)
+#endif
   }
 }

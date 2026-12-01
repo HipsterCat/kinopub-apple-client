@@ -25,6 +25,14 @@ final class VideoContentServiceImpl: VideoContentService, Sendable {
     return response
   }
 
+  func fetch(shortcut: MediaShortcut, filter: LibraryFilter, page: Int?, perPage: Int?) async throws -> PaginatedData<MediaItem> {
+    let request = ShortcutItemsRequest(shortcut: shortcut, filter: filter, page: page, perPage: perPage)
+    let response = try await apiClient.performRequest(with: request,
+                                                      decodingType: PaginatedData<MediaItem>.self)
+    ListedItemCache.shared.remember(response.items)
+    return response
+  }
+
   func search(query: String?, filter: LibraryFilter?, sort: MediaSortOrder?,
               field: SearchItemsRequest.Field?,
               page: Int?, perPage: Int?) async throws -> PaginatedData<MediaItem> {
