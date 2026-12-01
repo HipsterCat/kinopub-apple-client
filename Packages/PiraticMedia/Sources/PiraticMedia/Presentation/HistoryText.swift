@@ -19,6 +19,12 @@ public struct HistoryEventText: Hashable, Sendable {
     }
   }
 
+  /// The time alone, local and 24-hour — «20:39». For a card under a day heading.
+  public func time(language: MediaLanguage = .current,
+                   timeZone: TimeZone = .current) -> String {
+    Self.clock(from: date, language: language, timeZone: timeZone)
+  }
+
   private static func clock(from date: Date, language: MediaLanguage, timeZone: TimeZone) -> String {
     let formatter = DateFormatter()
     formatter.locale = language.locale
