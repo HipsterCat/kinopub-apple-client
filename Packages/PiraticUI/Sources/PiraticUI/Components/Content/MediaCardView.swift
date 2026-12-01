@@ -887,7 +887,7 @@ public struct MediaCardView: View {
   private var watchedArtworkOpacity: Double {
     guard dimsWatchedArtwork else { return 1 }
 #if os(macOS)
-    return isHovered ? 1 : 0.5
+    return isEngaged ? 1 : 0.5
 #else
     return 0.5
 #endif
@@ -1085,7 +1085,7 @@ public struct MediaCardView: View {
 #if os(tvOS)
     return cardFocused
 #elseif os(macOS)
-    return isHovered
+    return isEngaged
 #else
     // Touch: the time chip's play glyph already says "this resumes". A second glyph
     // parked in the middle of every still only covers the picture.
@@ -1097,9 +1097,20 @@ public struct MediaCardView: View {
     card.isWatched && watchedStyle.dimsArtwork
   }
 
+  /// Focus = hover (Sasha, 2026-12-01): a card the keyboard or remote focuses is in the
+  /// same state as a card under the pointer — episode still, play glyph, full opacity.
+  /// Every hover-driven look reads this, never `isHovered` alone.
+  private var isEngaged: Bool {
+#if os(tvOS)
+    cardFocused
+#else
+    isHovered || cardFocused
+#endif
+  }
+
   private var isPointerActive: Bool {
 #if os(macOS)
-    isHovered
+    isEngaged
 #elseif os(tvOS)
     cardFocused
 #else
@@ -1285,8 +1296,8 @@ public struct MediaCardView: View {
         // Not on a landscape card with nothing to play (an episode not out, or not on
         // kino.pub): the dim is the play affordance there (Sasha, 2026-10-30).
         Color.black.opacity(card.usesStillChrome && !playsOnSelect ? 0
-                            : (isHovered && !card.isWatched && dimsWatchedArtwork) ? 0.1
-                            : (isHovered && !dimsWatchedArtwork) ? 0.1 : 0)
+                            : (isEngaged && !card.isWatched && dimsWatchedArtwork) ? 0.1
+                            : (isEngaged && !dimsWatchedArtwork) ? 0.1 : 0)
         .allowsHitTesting(false)
 #endif
 
@@ -1332,7 +1343,7 @@ public struct MediaCardView: View {
     .piraticGlassRim(in: Self.artworkShape)
 //#if os(macOS)
     .onHover { isHovered = $0 }
-    .animation(.easeOut(duration: 0.15), value: isHovered)
+    .animation(.easeOut(duration: 0.15), value: isEngaged)
 //    .pointingHandCursorOnHover()
 //#endif
 #endif
@@ -1413,7 +1424,7 @@ public struct MediaCardView: View {
 #else
       // Pointer platforms (Mac, iPad + trackpad): hide while the still is hovered.
       // Pure touch leaves `isHovered` false, so the chip stays.
-      if isHovered && !badgeHovered { return false }
+      if isEngaged && !badgeHovered { return false }
 #endif
     }
     return true
@@ -1656,8 +1667,8 @@ public struct MediaCardView: View {
   }
 
   private var showsHoverStill: Bool {
-#if os(macOS)
-    card.usesStillChrome && isPointerActive && card.hoverStillURL?.isEmpty == false
+#if os(macOS) || os(tvOS)
+    card.usesStillChrome && isEngaged && card.hoverStillURL?.isEmpty == false
 #else
     false
 #endif
