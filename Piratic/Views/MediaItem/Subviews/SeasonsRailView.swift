@@ -910,6 +910,8 @@ struct SeasonsRailView: View {
     let fallbackPosterURL: URL?
     /// The season's episodes, for the Info popup's «Сезон» tab.
     var episodeLines: [SeasonEpisodeLine] = []
+    /// The season's own scores for that tab: TMDB's, then each source's per-season one (Must).
+    var scores: MediaScores = .empty
 
     var id: Int { seasonID }
     /// «2 сезон»: what the plate of a season not in view says first.
@@ -936,7 +938,25 @@ struct SeasonsRailView: View {
                             : "\(entries.count) \("MediaItem_EpisodesShort".localized)",
                           years: Self.yearsText(first: dates.min() ?? summary?.airDate, last: dates.max()),
                           posterURL: worker ?? summary?.poster,
-                          fallbackPosterURL: worker == nil ? nil : summary?.poster)
+                          fallbackPosterURL: worker == nil ? nil : summary?.poster,
+                          scores: Self.seasonScores(tmdb: summary?.voteAverage,
+                                                    ratings: externalMetadata.seasonRatings[number] ?? []))
+  }
+
+  /// A season's scores: TMDB's average (no count on the season), then the sources that rate
+  /// seasons themselves, each on 0…10 with its votes (Sasha, 2026-12-01: Must's per season).
+  static func seasonScores(tmdb: Double?, ratings: [ExternalRating]) -> MediaScores {
+    let extras: [MediaScores.Extra] = ratings.compactMap { rating in
+      let source: MediaScoreLogo.Source
+      switch rating.kind {
+      case .must: source = .must
+      case .myShows: source = .myShows
+      case .soap4me: source = .soap4me
+      default: return nil
+      }
+      return MediaScores.Extra(source: source, score: rating.score10, votes: rating.votes)
+    }
+    return MediaScores(tmdb: tmdb.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }, extras: extras)
   }
 
   /// TMDB's name for the season when it is one («Книга первая: Вода»); «Сезон N» when it is
@@ -3188,13 +3208,16 @@ private struct EpisodeInfoPopupContent: View {
   }
 }
 
-/// The season's tab: its name large, «10 серий · 2020–2021», TMDB's description.
+/// The season's tab: its name large, «10 серий · 2020–2021», the season's scores, TMDB's description.
 private struct SeasonInfoPopupContent: View {
   let info: SeasonsRailView.SeasonCardInfo
 
   var body: some View {
     VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
       InfoPopupHeading(title: info.title, subtitle: SeasonsRailView.detailsSubtitle(info))
+      if info.scores.hasDisplayableScore {
+        MediaScoresView(info.scores, showsVotes: true, phoneLine: true, phoneLineAllCounts: true)
+      }
       if let overview = info.overview {
         InfoPopupDescription(text: overview, source: "TMDB")
       }

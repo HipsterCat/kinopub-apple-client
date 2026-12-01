@@ -21,7 +21,8 @@ Social watch-list app, strong in Russia. Unofficial: the JSON API its web site c
 | `POST /products {ids:[…]}` | short titles (no `rate`, no counts) in one call |
 | `POST /search {query, types:["products"]}` | ids only (`products`, also `persons`, `users`… when asked) |
 | `GET /products/{id}/watches?limit=&offset=&with_reviews=true` | films: `{total, watches:[{watched_at, rate 1–10, review {body, reviewed_at}, user {id, uri, name, is_private}, discussion {likes_count, replies_count}}]}`, newest first |
-| `… &with_rates=true` | the same, rated ones: `total` = number of rates |
+| `… &with_rates=true` | the same, rated ones: `total` = number of rates. `limit` 100 at most (more is a 400). For a show this is only the whole-show rates (The Boys: 210) |
+| `GET /products/{id}/seasons/watches?…&with_rates=true` | a show's rates per season (`season.number`): the bulk (The Boys: 19 855 from 8 597 people) |
 | `GET /products/{id}/seasons/watches?…` | the series form, each item adds `season {id, number}` |
 | `GET /products/{id}/streamings` | `[{name, type (itunes, google_play, netflix…), subscription_required, coming_soon, link, links [web/ios/android], price {min, max, currency_code}}]` for the **caller's IP country** (no parameter changes it) |
 | `GET /users/uri/{name}` | profile by handle |
@@ -50,7 +51,7 @@ are read again after 30 days, misses after 60. A 403/429 pauses the crawl for an
 
 ## Worth it for us
 
-- Must score with the number of rates, IMDb, RT (relayed). `rate.mustapp` is null on many titles that have rates (Anora: 10 498 rates, no score).
+- Must score: OURS, not `rate.mustapp` (2026-12-01). `rate.mustapp` is neither the plain mean nor a fixed Bayesian average (Tough Kids: 238 rates, mean 8.12 → 7.97; Kids (101): 7.71 → 7.36; Kids (1196): 7.14 → 7.36), is null on small titles (Пацаны с Дыбенко: 27 rates, mean 8.67) and on many big ones (Anora: 10 498 rates), and Must's app does not show it (it shows a personal «Must Match», not in the public API). The worker reads every rate (films; shows: show + seasons) and scores with IMDb's published weighted formula WR = (v·R + m·C)/(v+m), m = 50, C = mean of all rates read (piratic-watch `src/mustrates.js`); per-season scores the same way. IMDb's own weighting is undisclosed: this is the public approximation.
 - Reviews from viewers, many in Russian: belong under «Зрители».
 - Streamings: thinner than JustWatch and tied to the worker's colo country; adds the store ids
   (iTunes `id528188765`, Netflix title id) in direct links.

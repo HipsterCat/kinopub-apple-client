@@ -49,4 +49,20 @@ final class MustSourceTests: XCTestCase {
     XCTAssertTrue(meta.externalRatings.isEmpty)
     XCTAssertEqual(meta.reviews.count, 1)
   }
+
+  func testSeasonScoresGoUnderTheirSeason() throws {
+    let json = #"""
+    {"id": 5289419, "type": "show", "rating": {"must": 8.4, "votes": 20065, "average": 8.41,
+     "seasons": [{"season": 1, "value": 8.6, "average": 8.66, "votes": 6836},
+                 {"season": 5, "value": 7.7, "average": 7.68, "votes": 2073},
+                 {"season": 6, "value": null, "average": null, "votes": 0}]}}
+    """#
+    let dto = try JSONDecoder().decode(MustTitleDTO.self, from: Data(json.utf8))
+    var meta = TitleMetadata()
+    MustSource.apply(dto, to: &meta)
+    XCTAssertEqual(meta.externalRatings.first?.votes, 20_065)
+    XCTAssertEqual(meta.seasonRatings[1]?.first?.score10, 8.6)
+    XCTAssertEqual(meta.seasonRatings[5]?.first?.votes, 2073)
+    XCTAssertNil(meta.seasonRatings[6])
+  }
 }

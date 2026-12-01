@@ -82,6 +82,11 @@ public final class MustSource: MetadataSource, Sendable {
     meta.mustID = dto.id
     meta.mustIsShow = dto.type == "show"
     if let total = dto.reviewsCount, total > 0 { meta.reviewTotals[.must] = total }
+    for season in dto.rating?.seasons ?? [] {
+      guard let value = season.value, value > 0 else { continue }
+      meta.seasonRatings[season.season, default: []].append(
+        ExternalRating(kind: .must, value: value, votes: season.votes, url: page))
+    }
   }
 
   /// The reviews after `offset` watches (Must counts watches, not reviews), from the worker's
@@ -123,8 +128,16 @@ struct MustReviewsPageDTO: Decodable {
 
 /// The worker's answer (`workers/tmdb-proxy/src/must.js`, `compactTitle`).
 struct MustTitleDTO: Decodable {
+  /// `must` is the worker's own score from every rate (IMDb's published weighted formula),
+  /// `votes` the number of rates, films and every season (src/mustrates.js in piratic-watch).
   struct Rating: Decodable {
     let must: Double?
+    let votes: Int?
+    let seasons: [Season]?
+  }
+  struct Season: Decodable {
+    let season: Int
+    let value: Double?
     let votes: Int?
   }
   struct User: Decodable {
