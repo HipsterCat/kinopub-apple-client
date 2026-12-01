@@ -181,8 +181,18 @@ public struct ShelfMetrics: Equatable, Sendable {
   /// made the gap between two posters on a phone as wide as the page margin itself, and
   /// then a different width again on every breakpoint.
   private static func page(inset: CGFloat, columns: Int) -> Self {
-    .init(inset: inset, gutter: inset / 2, columns: columns)
+    .init(inset: inset, gutter: inset / 2 - macGutterTrim, columns: columns)
   }
+
+  /// On the Mac the pointer-sized cards sit close under their section header, so a
+  /// half-inset gap between two cards read wider than the header→row gap and the row
+  /// looked loose (Sasha, 2026-12-01). Trimmed here, once, so every rail and grid on the
+  /// Mac keeps one gap instead of per-screen spacing.
+#if os(macOS)
+  private static let macGutterTrim: CGFloat = 4
+#else
+  private static let macGutterTrim: CGFloat = 0
+#endif
 
   /// Landscape shelves (Continue Watching, episode rail): one fewer column so
   /// the wider card still fits the same inset/gutter grid.
