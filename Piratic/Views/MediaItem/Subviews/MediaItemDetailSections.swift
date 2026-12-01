@@ -6554,6 +6554,12 @@ struct MetadataPathSwitch {
 
 // MARK: - Where to watch
 
+/// What the kino.pub card plays: the page's own Play target.
+struct KinoPubWatchEntry {
+  let route: any Hashable
+  let item: any PlayableItem
+}
+
 /// The words under a service on «Где смотреть», one wording for every platform: how it has
 /// the title («Подписка», «Аренда, покупка · 299 ₽») and, with «Все страны», where.
 enum WatchOfferText {
@@ -6930,12 +6936,6 @@ private struct WatchOfferCard: View {
     }
 #endif
   }
-}
-
-/// What the kino.pub card plays: the page's own Play target.
-struct KinoPubWatchEntry {
-  let route: any Hashable
-  let item: any PlayableItem
 }
 
 /// kino.pub on «Где смотреть», first: it plays here, like Play in the hero.
