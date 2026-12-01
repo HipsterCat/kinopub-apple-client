@@ -191,10 +191,23 @@ private struct HorizontalPagingArrows: ViewModifier {
 #if DEBUG
     print("[PagingArrows] turn from \(geo.contentOffset.x) content \(geo.contentSize.width) page \(page) target \(target)")
 #endif
-    withAnimation(.smooth(duration: 0.45)) {
+    withAnimation(.smooth(duration: Self.turnDuration)) {
       position.wrappedValue.scrollTo(x: target)
     }
+    guard external == nil else { return }
+    // Forget the point once the turn is over. A kept point is applied again whenever the
+    // rail's content changes, and read as a raw content offset then: Continue Watching
+    // reordered after a play came back 260 pt off its margin, half a card under the Mac
+    // sidebar (2026-12-01). The completion of an animated `scrollTo` fires early, so this
+    // waits for the turn itself; a user scroll in between already cleared the point.
+    let turned = own
+    Task { @MainActor in
+      try? await Task.sleep(for: .seconds(Self.turnDuration + 0.15))
+      if own == turned { own = ScrollPosition() }
+    }
   }
+
+  private static let turnDuration: Double = 0.45
 }
 
 private struct RailEdges: Equatable {
