@@ -124,10 +124,8 @@ public struct CollectionTileArt: View {
   private static let shape = RoundedRectangle(cornerRadius: Metrics.cardCornerRadius, style: .continuous)
 
   public var body: some View {
-    // The page's own system background with a hairline edge, not a grey plate (Sasha,
-    // 2026-12-03): the covers and the placeholder fan are what has colour.
     Self.shape
-      .fill(.background)
+      .fill(.fill.quaternary)
       .aspectRatio(16 / 9, contentMode: .fit)
       .overlay {
         if let cover {
@@ -139,7 +137,7 @@ public struct CollectionTileArt: View {
         }
       }
       .clipShape(Self.shape)
-      .overlay { Self.shape.strokeBorder(.separator, lineWidth: 1) }
+      .piraticGlassRim(in: Self.shape)
   }
 
   @ViewBuilder
