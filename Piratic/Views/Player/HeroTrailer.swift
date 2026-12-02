@@ -152,6 +152,13 @@ final class HomeHeroTrailer: HeroVideoSource {
 /// shows (`HeroTrailerButtons`). Its own modifier, reading the banner's trailer, so the
 /// page never re-runs for it.
 struct HomeHeroTrailerToolbar: ViewModifier {
+  /// iOS: the gear's own placement, so the pair sits to its left and the gear keeps the
+  /// trailing end.
+#if os(iOS)
+  static var placement: ToolbarItemPlacement { .topBarTrailing }
+#else
+  static var placement: ToolbarItemPlacement { .primaryAction }
+#endif
   let source: HomeHeroTrailer?
   var showsSound: Bool
 #if os(iOS)
@@ -164,7 +171,7 @@ struct HomeHeroTrailerToolbar: ViewModifier {
 #endif
     return content.toolbar {
       if let source, source.playing != nil {
-        HeroTrailerButtons(trailer: source.model, showsSound: showsSound)
+        HeroTrailerButtons(trailer: source.model, showsSound: showsSound, placement: Self.placement)
       }
     }
   }

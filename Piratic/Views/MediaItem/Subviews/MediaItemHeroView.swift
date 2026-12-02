@@ -521,9 +521,12 @@ struct HeroTrailerToolbar: ViewModifier {
 struct HeroTrailerButtons: ToolbarContent {
   @ObservedObject var trailer: TrailerPreviewModel
   var showsSound: Bool
+  /// Home on iOS: beside the hero's Settings gear (`.topBarTrailing`), which stays the
+  /// last item in every case (Sasha, 2026-12-02); `.primaryAction` went to its right.
+  var placement: ToolbarItemPlacement = .primaryAction
 
   var body: some ToolbarContent {
-    ToolbarItemGroup(placement: .primaryAction) {
+    ToolbarItemGroup(placement: placement) {
       if showsSound {
         Button {
           trailer.setMuted(!trailer.isMuted)
@@ -540,7 +543,7 @@ struct HeroTrailerButtons: ToolbarContent {
       }
       .help("Full Screen")
     }
-    ToolbarSpacer(.fixed, placement: .primaryAction)
+    ToolbarSpacer(.fixed, placement: placement)
   }
 }
 #endif
