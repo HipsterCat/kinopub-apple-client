@@ -151,6 +151,7 @@ struct TVChannelsView: View {
               } label: {
                 ChannelTile(channel: channel,
                             onAir: model.nowPlaying(channelID: channel.id, at: timeline.date),
+                            now: timeline.date,
                             playable: play != nil)
               }
               .railCardInnerControl()
@@ -208,6 +209,8 @@ struct TVChannelsView: View {
 private struct ChannelTile: View {
   let channel: TVChannel
   let onAir: EPGProgram?
+  /// The minute the grid was drawn for: how far into the programme it is.
+  let now: Date
   let playable: Bool
 
   @Environment(\.keyboardCardFocused) private var keyboardCardFocused
@@ -252,6 +255,21 @@ private struct ChannelTile: View {
           .allowsHitTesting(false)
       }
 #if os(macOS)
+      .overlay(alignment: .bottomLeading) {
+        // Hover / focus: how far the programme is, as «Продолжить» shows how far a film is
+        // — the bar along the bottom and «Ещё 14 мин» (Sasha, 2026-12-02).
+        if isEngaged, let elapsed {
+          ZStack(alignment: .bottomLeading) {
+            ProgressBar(fraction: elapsed.fraction)
+              .frame(maxHeight: .infinity, alignment: .bottom)
+            LandscapeTimeBadge(durationSeconds: elapsed.duration, progress: elapsed.fraction,
+                               isWatched: false)
+              .padding(6)
+          }
+          .transition(.opacity)
+          .allowsHitTesting(false)
+        }
+      }
       .overlay {
         if isEngaged {
           LandscapePlayChromeView(glyph: .play)
@@ -263,6 +281,16 @@ private struct ChannelTile: View {
       .clipShape(Self.shape)
       .onHover { isHovered = $0 }
       .animation(.easeOut(duration: 0.15), value: isEngaged)
+  }
+
+  /// The programme's length and how much of it has gone, when the guide knows it.
+  private var elapsed: (duration: Int, fraction: Double)? {
+    guard let onAir else { return nil }
+    let length = onAir.stop.timeIntervalSince(onAir.start)
+    guard length >= 60 else { return nil }
+    let fraction = now.timeIntervalSince(onAir.start) / length
+    guard fraction > 0, fraction < 1 else { return nil }
+    return (Int(length), fraction)
   }
 
   @ViewBuilder
@@ -289,6 +317,25 @@ private struct ChannelTile: View {
                  blue: Double(hex & 0xFF) / 255)
   }
 }
+/// The progress line along a still's bottom edge, drawn as the horizontal cards draw it
+/// (`MediaCardView.progressBar`): white on a translucent track, over the picture.
+private struct ProgressBar: View {
+  let fraction: Double
+
+  var body: some View {
+    GeometryReader { geometry in
+      ZStack(alignment: .leading) {
+        Capsule().fill(Color.white.opacity(0.35))
+        Capsule()
+          .fill(Color.white)
+          .frame(width: geometry.size.width * min(max(fraction, 0), 1))
+      }
+    }
+    .frame(height: 3)
+    .padding(.horizontal, 1)
+  }
+}
+
 /// The red LIVE badge of the TV app's live tiles, for a programme the guide marks live.
 private struct LiveBadge: View {
   var body: some View {
