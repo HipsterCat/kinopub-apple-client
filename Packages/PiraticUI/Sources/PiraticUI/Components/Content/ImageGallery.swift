@@ -76,8 +76,6 @@ public struct ImageGalleryViewer: View {
   @State private var chromeHidden = false
   /// Zoomed into the picture: a drag down pans it instead of closing the gallery.
   @State private var zoomed = false
-  /// The bars' safe area, followed so the pager is told when it changes.
-  @State private var pagerSafeArea = EdgeInsets()
   /// The preview shown square in the strip: the current picture once paging and
   /// scrubbing have stopped, none while they go on (Photos).
   @State private var settled: Int?
@@ -87,7 +85,7 @@ public struct ImageGalleryViewer: View {
   @State private var stripWidth: CGFloat = 0
   @Environment(\.dismiss) private var dismiss
   /// The previews follow the text size, like the bar above them.
-  @ScaledMetric(relativeTo: .body) private var thumbnailHeight: CGFloat = 34
+  @ScaledMetric(relativeTo: .body) private var thumbnailHeight: CGFloat = 30
 
   public init(images: [GalleryImage], index: Binding<Int>, title: String?, subtitle: String?) {
     self.images = images
@@ -152,12 +150,7 @@ public struct ImageGalleryViewer: View {
 
 #if os(iOS)
   private var pager: some View {
-    // Read so the pager is handed its new safe area: LazyPager cancels the safe area
-    // with a content inset it only recomputes on an update or a size change, so hiding
-    // the bars left the picture shifted up, and showing them left it low (Sasha's iPad,
-    // 2026-12-02).
-    let _ = pagerSafeArea
-    return LazyPager(data: images, page: $index) { image in
+    LazyPager(data: images, page: $index) { image in
       page(image)
         // The picture sits in the middle of the whole screen, under the bars like in
         // Photos, so hiding them does not move it.
@@ -172,11 +165,7 @@ public struct ImageGalleryViewer: View {
       withAnimation(.easeInOut(duration: 0.2)) { chromeHidden.toggle() }
     }
     .pageSpacing(16)
-    .background {
-      Color.clear.onGeometryChange(for: EdgeInsets.self, of: \.safeAreaInsets) { now in
-        pagerSafeArea = now
-      }
-    }
+    .background { PagerInsetKeeper() }
     .ignoresSafeArea()
   }
 #else
@@ -265,7 +254,6 @@ public struct ImageGalleryViewer: View {
       .scrollClipDisabled()
       // Any preview can sit in the middle, the first and the last too.
       .contentMargins(.horizontal, max(0, (stripWidth - narrowWidth) / 2), for: .scrollContent)
-      .scrollTargetBehavior(.viewAligned(limitBehavior: .never))
       .scrollPosition($stripPosition, anchor: .center)
       .frame(height: thumbnailHeight)
       .onGeometryChange(for: CGFloat.self, of: \.size.width) { stripWidth = $0 }
@@ -296,7 +284,7 @@ public struct ImageGalleryViewer: View {
       }
       .task(id: index) {
         // Grows back once paging has stopped for a moment.
-        try? await Task.sleep(for: .milliseconds(350))
+        try? await Task.sleep(for: .milliseconds(450))
         guard !Task.isCancelled, !scrubbing, settled != index else { return }
         settle()
       }
@@ -305,11 +293,11 @@ public struct ImageGalleryViewer: View {
     }
   }
 
-  private static let previewSpacing: CGFloat = 2
+  private static let previewSpacing: CGFloat = 3
   private static let stripAnimation = Animation.smooth(duration: 0.3)
 
   /// Upright like Photos' previews.
-  private var narrowWidth: CGFloat { (thumbnailHeight * 0.64).rounded() }
+  private var narrowWidth: CGFloat { (thumbnailHeight * 2 / 3).rounded() }
 
   private func settle() {
     withAnimation(Self.stripAnimation) {
@@ -331,7 +319,7 @@ public struct ImageGalleryViewer: View {
         .frame(width: square ? thumbnailHeight : narrowWidth, height: thumbnailHeight)
         .background(Color(white: 0.15))
         .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
-        .padding(.horizontal, square ? 8 : 0)
+        .padding(.horizontal, square ? 10 : 0)
     }
     .buttonStyle(.plain)
     .id(position)
@@ -340,6 +328,76 @@ public struct ImageGalleryViewer: View {
   }
 }
 #if os(iOS)
+/// Keeps LazyPager's pages where they belong when the bars hide or come back.
+/// LazyPager cancels its safe area with a content inset that it only recomputes on a
+/// page change or a size change, so hiding the bars left the picture 86 pt up on the
+/// iPad and showing them left it as far down (iOS 27.3 simulator, 2026-12-02). This
+/// view lies under the pager with the same frame, so it hears the same safe-area
+/// change, and redoes LazyPager's own inset arithmetic at that moment, inside the
+/// bars' animation.
+private struct PagerInsetKeeper: UIViewRepresentable {
+  func makeUIView(context: Context) -> Probe { Probe() }
+  func updateUIView(_ view: Probe, context: Context) {}
+
+  final class Probe: UIView {
+    private weak var pager: UIScrollView?
+
+    override init(frame: CGRect) {
+      super.init(frame: frame)
+      isUserInteractionEnabled = false
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func safeAreaInsetsDidChange() {
+      super.safeAreaInsetsDidChange()
+      refit()
+      // The pager hears the change in the same pass, maybe after this view.
+      DispatchQueue.main.async { [weak self] in self?.refit() }
+    }
+
+    override func didMoveToWindow() {
+      super.didMoveToWindow()
+      if window != nil { DispatchQueue.main.async { [weak self] in self?.refit() } }
+    }
+
+    private func refit() {
+      guard let pager = pager ?? findPager() else { return }
+      self.pager = pager
+      let safe = pager.safeAreaInsets
+      let inset = UIEdgeInsets(top: -safe.top, left: -safe.left,
+                               bottom: -safe.bottom, right: -safe.right)
+      guard pager.contentInset != inset else { return }
+      pager.contentInset = inset
+      // A sideways pager rests at the top of its content.
+      if !pager.isTracking, !pager.isDecelerating {
+        pager.contentOffset.y = -pager.adjustedContentInset.top
+      }
+    }
+
+    /// LazyPager's scroll view: the view of its `ViewDataProvider` controller, found
+    /// near this probe.
+    private func findPager() -> UIScrollView? {
+      var ancestor = superview
+      for _ in 0..<6 {
+        guard let root = ancestor else { return nil }
+        var queue: [UIView] = [root]
+        while !queue.isEmpty {
+          let view = queue.removeFirst()
+          if let scroll = view as? UIScrollView,
+             let owner = scroll.next as? UIViewController,
+             String(describing: type(of: owner)).hasPrefix("ViewDataProvider") {
+            return scroll
+          }
+          queue.append(contentsOf: view.subviews)
+        }
+        ancestor = root.superview
+      }
+      return nil
+    }
+  }
+}
+
 /// Turns the presentation's own pan (the zoom transition's swipe down) off and on: the
 /// pan recognizers on the views above the gallery, not any scroll view's.
 /// `interactiveDismissDisabled` is the public switch; this covers a system that ignores
