@@ -54,9 +54,6 @@ final class MacLiveChrome: NSObject, ObservableObject {
   @Published var panelOpen = false {
     didSet { panelOpen ? show() : scheduleHide() }
   }
-  /// The player's sidebar (`PlayerSidebar`) is out, for a film as for a channel. Lives
-  /// here, with the window's other chrome, so Esc closes it first.
-  @Published var sidebarShown = false
 
   /// The channel's player, for the keyboard.
   weak var player: AVPlayer?
@@ -236,9 +233,7 @@ final class MacLiveChrome: NSObject, ObservableObject {
       player.isMuted.toggle()
     case (3, false): // F
       window.toggleFullScreen(nil)
-    case (53, false) where sidebarShown: // Esc closes the sidebar first,
-      withAnimation(PlayerSidebarMetrics.animation) { sidebarShown = false }
-    case (53, false): // then Info; with both closed, Esc is the window's.
+    case (53, false): // Esc closes Info first; with it closed, Esc is the window's.
       guard panelOpen else { return false }
       panelOpen = false
     default:
@@ -404,7 +399,6 @@ struct MacLiveControls: View {
   @LiveTuned(.topScrimOpacity) private var topScrimOpacity
   @LiveTuned(.bottomScrimOpacity) private var bottomScrimOpacity
   @LiveTuned(.pictureDim) private var pictureDim
-  @AppStorage(PlayerSidebarMetrics.widthKey) private var sidebarWidth = PlayerSidebarMetrics.defaultWidth
 
   /// The open panel (iPad tabs) or popover (Mac buttons).
   @State private var panel: LivePanel?
@@ -452,8 +446,6 @@ struct MacLiveControls: View {
             .transition(.opacity)
         }
       }
-      // The sidebar takes the right of the picture: the controls keep to what is left.
-      .padding(.trailing, chrome.sidebarShown ? sidebarWidth : 0)
       .opacity(chrome.visible ? 1 : 0)
       .allowsHitTesting(chrome.visible)
       .animation(.easeInOut(duration: 0.25), value: chrome.visible)
@@ -572,7 +564,6 @@ struct MacLiveControls: View {
       .liveGlass(in: Capsule())
       Spacer(minLength: 16)
       MacLiveVolume(player: manager.player)
-      sidebarButton
     }
     .padding(.horizontal, 20)
     // Under the title bar's traffic lights in a window; at the top edge in full screen.
@@ -580,24 +571,6 @@ struct MacLiveControls: View {
     .onHover { chrome.pointerOnControls = $0 }
     .opacity(panelShown ? 0 : 1)
     .animation(.smooth(duration: 0.3), value: panelShown)
-  }
-
-  /// The list beside the picture, as Apple Music's Playing Next button: lit while it is out.
-  private var sidebarButton: some View {
-    Button {
-      withAnimation(PlayerSidebarMetrics.animation) { chrome.sidebarShown.toggle() }
-    } label: {
-      Image(systemName: "list.bullet")
-        .font(.system(size: iconSize, weight: .medium))
-        .foregroundStyle(chrome.sidebarShown ? Color.black : Color.white)
-        .frame(width: topCapsuleHeight, height: topCapsuleHeight)
-        .background(Circle().fill(.white.opacity(chrome.sidebarShown ? 1 : 0)))
-        .contentShape(Circle())
-    }
-    .buttonStyle(.plain)
-    .liveGlass(in: Circle(), interactive: true)
-    .help(chrome.sidebarShown ? "Hide Sidebar".localized : "Show Sidebar".localized)
-    .accessibilityLabel(chrome.sidebarShown ? "Hide Sidebar".localized : "Show Sidebar".localized)
   }
 
   @ViewBuilder

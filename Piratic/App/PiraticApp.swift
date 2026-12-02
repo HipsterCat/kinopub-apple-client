@@ -494,19 +494,11 @@ private struct LiveControlsStyleCommands: Commands {
   @AppStorage(MacLiveControlsStyle.timeBackingKey) private var timeBacking = false
   @AppStorage(MacLiveInfoStyle.storageKey) private var infoStyle = MacLiveInfoStyle.standard
   @Environment(\.openWindow) private var openWindow
-  @FocusedValue(\.playerSidebarShown) private var sidebarShown
 
   /// Player: how a channel's controls look, and the window that tunes their numbers
   /// over a playing channel (Sasha, 2026-12-02).
   var body: some Commands {
     CommandMenu("Player".localized) {
-      // The list beside the picture (`PlayerSidebar`); ⌃⌘S is the system's Show Sidebar.
-      Button(sidebarShown?.wrappedValue == true ? "Hide Sidebar".localized : "Show Sidebar".localized) {
-        withAnimation(PlayerSidebarMetrics.animation) { sidebarShown?.wrappedValue.toggle() }
-      }
-      .keyboardShortcut("s", modifiers: [.control, .command])
-      .disabled(sidebarShown == nil)
-      Divider()
       Picker("Live Channel Controls".localized, selection: $style) {
         ForEach(MacLiveControlsStyle.allCases) { Text($0.title).tag($0) }
       }
