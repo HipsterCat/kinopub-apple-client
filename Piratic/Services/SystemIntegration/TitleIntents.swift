@@ -8,7 +8,13 @@
 
 import AppIntents
 import Foundation
+#if os(iOS)
+import Intents
+#endif
 import KinoPubBackend
+import OSLog
+import PiraticLogging
+import PiraticMedia
 import SwiftUI
 
 /// Opens a title's page. Spotlight runs it when a `TitleEntity` result is tapped — the
@@ -119,6 +125,9 @@ enum TitleIntentDonation {
     Task.detached(priority: .utility) {
       _ = try? await IntentDonationManager.shared.donate(intent: ResumeTitleIntent(title: entity))
     }
+#if os(iOS)
+    PlayMediaDonation.donate(item, title: entity)
+#endif
   }
 
   /// Signed out: the next account must not be offered this one's titles.
@@ -126,8 +135,81 @@ enum TitleIntentDonation {
     Task.detached(priority: .utility) {
       try? await IntentDonationManager.shared.deleteDonations(matching: .intentType(ResumeTitleIntent.self))
     }
+#if os(iOS)
+    INInteraction.deleteAll()
+#endif
   }
 }
+
+#if os(iOS)
+/// **The Lock Screen's «Resume …» comes from SiriKit, not App Intents.** The podcast apps'
+/// «Resume The Vergecast — <episode>» Siri Suggestion is a donated `INPlayMediaIntent`
+/// with `resumePlayback`; an `AppIntent` donation (`ResumeTitleIntent`) feeds Spotlight
+/// and Shortcuts but never got us that card (Sasha, 2026-12-01). So a play the viewer
+/// started is donated a second time, the SiriKit way: the series (or film) as the
+/// container, the episode as the item, the poster as artwork — the same shape Apple's
+/// «Improving Siri Media Interactions and App Selection» asks for. Tapping it runs
+/// `PlayMediaIntentHandler`, which hands the app `.play(<title>)`, the Continue Watching
+/// route `ResumeTitleIntent` takes too.
+enum PlayMediaDonation {
+  static let activityType = "INPlayMediaIntent"
+
+  @MainActor
+  static func donate(_ item: any PlayableItem, title: TitleEntity) {
+    let artwork = title.posterData.map { INImage(imageData: $0) }
+    let container: INMediaItem?
+    let played: INMediaItem
+    if let episode = item as? Episode {
+      container = INMediaItem(identifier: title.id, title: title.name, type: .tvShow, artwork: artwork)
+      let line = EpisodeText(season: episode.seasonNumber,
+                             number: episode.number,
+                             name: EpisodeTitle.meaningful(episode.title))
+        .formatted(.medium)
+      played = INMediaItem(identifier: "\(title.id)/\(episode.id)",
+                           title: line.isEmpty ? title.name : line,
+                           type: .tvShowEpisode, artwork: artwork)
+    } else {
+      container = nil
+      played = INMediaItem(identifier: title.id, title: title.name,
+                           type: title.isSeries ? .tvShow : .movie, artwork: artwork)
+    }
+    let intent = INPlayMediaIntent(mediaItems: [played], mediaContainer: container,
+                                   playShuffled: false, playbackRepeatMode: .none,
+                                   resumePlayback: true, playbackQueueLocation: .now,
+                                   playbackSpeed: nil, mediaSearch: nil)
+    let interaction = INInteraction(intent: intent, response: nil)
+    // Each title one suggestion: a newer episode of the same series replaces the last.
+    interaction.groupIdentifier = title.id
+    interaction.donate { error in
+      if let error { Logger.app.error("Siri: play donation failed: \(error.localizedDescription)") }
+    }
+  }
+
+  /// The title a tapped suggestion (or Siri) asks to resume: the container's id for an
+  /// episode, the item's own for a film.
+  static func itemID(of intent: INPlayMediaIntent) -> Int? {
+    let raw = intent.mediaContainer?.identifier ?? intent.mediaItems?.first?.identifier
+    return raw.flatMap { Int($0.split(separator: "/").first ?? "") }
+  }
+
+  static func itemID(of activity: NSUserActivity) -> Int? {
+    (activity.interaction?.intent as? INPlayMediaIntent).flatMap(itemID(of:))
+  }
+}
+
+/// Runs a tapped «Resume …» suggestion: a video plays in the app, so the answer is
+/// `.continueInApp` — the system brings the app forward with this intent as its user
+/// activity (`PlayMediaDonation.activityType`) and `PiraticApp` routes it.
+final class PlayMediaIntentHandler: NSObject, INPlayMediaIntentHandling {
+  func handle(intent: INPlayMediaIntent, completion: @escaping (INPlayMediaIntentResponse) -> Void) {
+    guard PlayMediaDonation.itemID(of: intent) != nil else {
+      completion(INPlayMediaIntentResponse(code: .failure, userActivity: nil))
+      return
+    }
+    completion(INPlayMediaIntentResponse(code: .continueInApp, userActivity: nil))
+  }
+}
+#endif
 
 // MARK: - The title on screen
 

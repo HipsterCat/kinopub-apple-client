@@ -4,6 +4,9 @@
 
 import Foundation
 import SwiftUI
+#if os(iOS)
+import Intents
+#endif
 #if os(tvOS)
 import PiraticUI
 #endif
@@ -18,6 +21,12 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     // Must be registered before launch ends, or the system drops the task.
     NewEpisodesBackgroundRefresh.register()
     return true
+  }
+
+  /// A tapped Lock Screen «Resume …» Siri Suggestion (`PlayMediaDonation`). In-app intent
+  /// handling: the intent is listed under `INIntentsSupported` in Info.plist.
+  func application(_ application: UIApplication, handlerFor intent: INIntent) -> Any? {
+    intent is INPlayMediaIntent ? PlayMediaIntentHandler() : nil
   }
 
   /// Woken (or relaunched) in the background for a download session's events. The handler
