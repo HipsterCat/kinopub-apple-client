@@ -1,0 +1,59 @@
+# Codemagic: a second CI next to GitHub Actions, for when the hosted macos-latest queue
+# stalls (2026-12-02: every Actions run sat queued for 40+ minutes, status page green).
+#
+# Same checks as `.github/workflows/ci.yml` `build` + `test-app` + `test-packages`, minus
+# UI tests, screenshots, signing and TestFlight: those stay on Actions. The free tier is
+# about 500 Mac minutes a month, so this runs on pull requests only, not on every push.
+#
+# Unit tests run with the kino.pub API hosts blocked (`-KINOPUBFailAPIHost`): the unit-test
+# host is the real app, and without the block it calls the live API (AuthFlow tests flake
+# on its 401s).
+
+workflows:
+  pr-check:
+    name: PR check (build + unit tests)
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      # Newest stable Xcode, never a beta: packages need Swift 6.2 (Xcode 26+), and
+      # App Store Connect rejects betas (see .github/scripts/select-xcode-26.sh).
+      xcode: latest
+    triggering:
+      events:
+        - pull_request
+      cancel_previous_builds: true
+    scripts:
+      - name: Toolchain
+        script: |
+          xcodebuild -version
+          swift --version
+          xcodebuild -downloadComponent MetalToolchain || echo "bundled with this Xcode"
+
+      - name: Build macOS
+        script: |
+          set -o pipefail
+          xcodebuild -project Piratic.xcodeproj -scheme Piratic \
+            -destination 'generic/platform=macOS' \
+            -skipMacroValidation CODE_SIGNING_ALLOWED=NO build | tail -40
+
+      - name: Unit tests tvOS
+        script: |
+          set -o pipefail
+          .codemagic/unit-tests.sh tvOS
+
+      - name: Unit tests iOS
+        script: |
+          set -o pipefail
+          .codemagic/unit-tests.sh iOS
+
+      - name: Package tests
+        script: |
+          set -o pipefail
+          status=0
+          for package in PiraticKit PiraticUI KinoPubBackend PiraticLogging PiraticMedia PiraticMetadata; do
+            echo "== swift test --package-path Packages/${package}"
+            swift test --package-path "Packages/${package}" 2>&1 | tail -30 || status=1
+          done
+          exit "$status"
+    artifacts:
+      - build/*.log
