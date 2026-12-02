@@ -2159,9 +2159,10 @@ class MediaItemModel: ObservableObject {
     var meta = DownloadMeta.make(from: item, quality: quality.isEmpty ? file.quality : quality)
     guard !center.isDownloadedOrActive(meta) else { return false }
     let duration = Self.durationSeconds(of: item)
-    async let skip = Self.fetchSkipSegmentsForDownload(item: item, service: service)
+    // The size check runs beside the skip-timings fetch (`DownloadableMediaItem` is not
+    // Sendable, so the fetch stays on the main actor and the estimate goes off it).
     async let estimate = DownloadSpace.estimatedBytes(of: file, durationSeconds: duration)
-    let (segments, resolved) = await skip
+    let (segments, resolved) = await Self.fetchSkipSegmentsForDownload(item: item, service: service)
     let bytes = await estimate
     meta.skipSegments = segments
     meta.skipSegmentsResolved = resolved
