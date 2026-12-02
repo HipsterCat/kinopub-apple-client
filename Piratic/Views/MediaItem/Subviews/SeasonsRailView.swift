@@ -252,8 +252,10 @@ struct SeasonsRailView: View {
   /// worker fetch; a 404 is the confirmed miss, not a blank while metadata is cold.
   /// `kinopubThumb` is the episode's staticpop URL when the payload has one — the worker
   /// seeds and resizes it when TMDB has no still yet (`?src=`).
+  /// `tmdbStill` is the still TMDB's episode list shows for it (see
+  /// `TitleImageRoute.episodeStill`).
   var episodeStillURL: ((_ seasonNumber: Int, _ episodeNumber: Int, _ pixelWidth: Int,
-                         _ kinopubThumb: String?) -> URL?)? = nil
+                         _ kinopubThumb: String?, _ tmdbStill: URL?) -> URL?)? = nil
   /// The season menu (a season card, a season tab), iOS / macOS: watched for all of it, or
   /// none of it when it is all watched already.
   var onToggleSeasonWatched: ((Season) -> Void)? = nil
@@ -273,6 +275,9 @@ struct SeasonsRailView: View {
   var soap4meFiles: [String: [Soap4mePlayback.File]] = [:]
   /// TMDB's frames of an episode (TMDB / TVmaze numbering), for its Info.
   var episodeStills: ((_ season: Int, _ episode: Int) async -> [URL])? = nil
+  /// TMDB's page of a season (its number on TMDB): description, date, networks and people,
+  /// for the «Сезон» tab.
+  var seasonDetails: ((_ seasonNumber: Int) async -> SeasonDetails?)? = nil
   /// The series' own Info: the «Сериал» tab of the episode and season popups.
   var seriesInfo: SeriesInfoPopupContent.Model? = nil
   /// The series' IMDb number, for the season's page there in «Открыть в».
@@ -333,6 +338,9 @@ struct SeasonsRailView: View {
   /// The season the «Сезон» tab shows.
   @State private var infoSeason: SeasonCardInfo? = nil
   @State private var infoTab: InfoTab = .episode
+  /// What the «Сезон» tab fetched for each season (TMDB number): its page and posters,
+  /// loaded when the tab is first shown.
+  @State private var seasonExtras: [Int: SeasonInfoExtras] = [:]
 #if DEBUG
   @State private var debugOpenedEpisodeInfo = false
 #endif
@@ -784,6 +792,7 @@ struct SeasonsRailView: View {
       infoPopupBody
     }
     .task(id: rail.episodeInfoRequest) { answerEpisodeInfoRequest() }
+    .task(id: seasonExtrasRequest) { await loadSeasonExtras() }
       .task {
         cardMenu.bind(errorHandler: errorHandler)
         await cardMenu.refreshFolders()
@@ -850,6 +859,7 @@ struct SeasonsRailView: View {
         infoPopupBody
       }
       .task(id: rail.episodeInfoRequest) { answerEpisodeInfoRequest() }
+    .task(id: seasonExtrasRequest) { await loadSeasonExtras() }
 #if DEBUG
       .task(id: entries.count) { await debugOpenEpisodeInfo() }
 #endif
@@ -915,12 +925,8 @@ struct SeasonsRailView: View {
       return seasonCardInfo(seasonID: season.id, number: number, entries: inSeason,
                             posterWidth: seasonCardWidth)
     }
-    if externalMetadata.seasonSummaries.contains(where: {
-      $0.seasonNumber == number && !($0.overview ?? "").isEmpty
-    }) {
-      Button { presentSeasonInfo(info()) } label: {
-        Label("Season Details", systemImage: "info.circle")
-      }
+    Button { presentSeasonInfo(info()) } label: {
+      Label("Season Details", systemImage: "info.circle")
     }
     if seasons.count > 1 {
       let collapsed = rail.collapsedSeasonIDs.contains(season.id)
@@ -1003,6 +1009,12 @@ struct SeasonsRailView: View {
     var episodeLines: [SeasonEpisodeLine] = []
     /// The season's own scores for that tab: TMDB's, then each source's per-season one (Must).
     var scores: MediaScores = .empty
+    /// TMDB's page of the season, once the tab has fetched it.
+    var details: SeasonDetails? = nil
+    /// The season's TMDB posters, the app's language first.
+    var posters: [URL] = []
+    /// Who aired it: the season's networks, else the series'.
+    var networks: [ProductionCompany] = []
 
     var id: Int { seasonID }
     /// «2 сезон»: what the plate of a season not in view says first.
@@ -1101,6 +1113,8 @@ struct SeasonsRailView: View {
     guard let match else { return }
     debugOpenedEpisodeInfo = true
     presentEpisodeInfo(entryID: match.id)
+    // `-PIRATICOpenInfoTab season`: on the «Сезон» tab.
+    if UserDefaults.standard.string(forKey: "PIRATICOpenInfoTab") == "season" { infoTab = .season }
   }
 
 #endif
@@ -1158,10 +1172,40 @@ struct SeasonsRailView: View {
     var content: EpisodeInfoContent?
     var season: SeasonCardInfo?
     var tab: InfoTab
+    var seasonExtras: SeasonInfoExtras?
   }
 
   private var infoPopupKey: InfoPopupKey {
-    InfoPopupKey(content: episodeInfoContent, season: infoSeason, tab: shownInfoTab)
+    InfoPopupKey(content: episodeInfoContent, season: infoSeason, tab: shownInfoTab,
+                 seasonExtras: infoSeason.flatMap { seasonExtras[$0.number] })
+  }
+
+  /// What the «Сезон» tab fetched for one season.
+  struct SeasonInfoExtras: Equatable {
+    var details: SeasonDetails?
+    var posters: [URL]
+  }
+
+  /// The season whose page the popup needs now: only while its «Сезон» tab is on screen,
+  /// and until TMDB has answered. A failed fetch is tried again on the next open, not in a
+  /// loop: the request stays the same while the popup is up.
+  private var seasonExtrasRequest: Int? {
+    guard showsEpisodeInfo, shownInfoTab == .season, let number = infoSeason?.number,
+          seasonExtras[number]?.details == nil else { return nil }
+    return number
+  }
+
+  /// TMDB's page of the season and its posters; kept for the next open.
+  private func loadSeasonExtras() async {
+    guard let number = seasonExtrasRequest else { return }
+    // One after the other on the main actor: the closures are not Sendable, and both
+    // answers come from the metadata cache after the first open.
+    let details = await seasonDetails?(number)
+    var posters = await seasonPosters?(number) ?? []
+    if posters.isEmpty { posters = seasonExtras[number]?.posters ?? [] }
+    let extras = SeasonInfoExtras(details: details, posters: posters)
+    guard !Task.isCancelled else { return }
+    seasonExtras[number] = extras
   }
 
   /// Only the selected tab is built: the series' facts and the season's text wait until
@@ -1199,6 +1243,12 @@ struct SeasonsRailView: View {
                                     imdb: externalMetadata.seasonIMDb[info.number]?.rating,
                                     imdbVotes: externalMetadata.seasonIMDb[info.number]?.votes,
                                     ratings: externalMetadata.seasonRatings[info.number] ?? [])
+    if let extras = seasonExtras[info.number] {
+      info.details = extras.details
+      info.posters = extras.posters
+    }
+    let own = info.details?.networks ?? []
+    info.networks = own.isEmpty ? externalMetadata.productionCompanies : own
     return info
   }
 
@@ -1274,7 +1324,8 @@ struct SeasonsRailView: View {
       date = [date, "MediaItem_SeasonFinale".localized].compactMap { $0 }.joined(separator: " · ")
     }
     let runtime = schedule.runtime.flatMap { $0 > 0 ? $0 * 60 : nil }
-    let still = schedule.still ?? seriesBackdropURL
+    // The episode's own frame or none: the show's key art is not this episode (Sasha 2026-12-02).
+    let still = schedule.still
     let tmdbScore = schedule.voteAverage.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }
     episodeInfoContent = EpisodeInfoContent(
       episodeID: entryID,
@@ -1321,7 +1372,6 @@ struct SeasonsRailView: View {
     let still = schedule?.still
       ?? stillURL(episode: episode, schedule: schedule, seasonNumber: season.number)
       ?? (episode.thumbnail.isEmpty ? nil : URL(string: episode.thumbnail))
-      ?? seriesBackdropURL
     let synopsis = schedule?.overview?
       .trimmingCharacters(in: .whitespacesAndNewlines)
       .nilIfEmpty
@@ -1351,6 +1401,7 @@ struct SeasonsRailView: View {
         ?? (episode.isWatched ? .watched(total: "") : nil),
       stills: still.map { [$0] } ?? [],
       stillNames: Set([still, schedule?.still].compactMap { $0?.lastPathComponent }),
+      kinopubStill: episode.thumbnail.isEmpty ? nil : URL(string: episode.thumbnail),
       synopsis: synopsis,
       synopsisSource: synopsis == nil ? nil : (schedule?.overviewSource ?? "TMDB"),
       tmdbScore: tmdbScore,
@@ -1439,7 +1490,16 @@ struct SeasonsRailView: View {
     }
     guard let full = matching.first else { return seed }
     var merged = seed
-    if merged.overview == nil || merged.overview?.isEmpty == true { merged.overview = full.overview }
+    if merged.overview?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false {
+      // The viewer's language first; TMDB often has only the English synopsis of a new
+      // episode for days (Sasha 2026-12-02), and English beats an empty sheet.
+      if let row = matching.first(where: {
+        $0.overview?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+      }) {
+        merged.overview = row.overview
+        merged.overviewSource = row.overviewSource
+      }
+    }
     if merged.still == nil { merged.still = full.still }
     if merged.airDate == nil { merged.airDate = full.airDate }
     if full.hasAirTime, !merged.hasAirTime, let air = full.airDate {
@@ -1578,12 +1638,10 @@ struct SeasonsRailView: View {
     var result: [MediaCardContextEntry] = []
     let info = seasonCardInfo(seasonID: season.id, number: number,
                               entries: entries.filter { $0.season?.id == season.id }, posterWidth: 0)
-    if info.overview != nil {
-      result.append(.action(.init(id: "season.details", title: "Season Details".localized,
-                                  systemImage: "info.circle") { [self] in
-        presentSeasonInfo(info)
-      }))
-    }
+    result.append(.action(.init(id: "season.details", title: "Season Details".localized,
+                                systemImage: "info.circle") { [self] in
+      presentSeasonInfo(info)
+    }))
     let collapsed = rail.collapsedSeasonIDs.contains(season.id)
     result.append(.action(.init(id: "season.fold",
                                 title: (collapsed ? "Expand Episodes" : "Collapse Episodes").localized,
@@ -2775,7 +2833,7 @@ struct SeasonsRailView: View {
     // iPhone tile and oversize staticpop masters when the worker missed.
     let pixels = Self.stillPixelWidth(cardWidth: cardWidth, scale: displayScale)
     let thumb = episode.thumbnail.isEmpty ? nil : episode.thumbnail
-    if let worker = episodeStillURL?(seasonNumber, episode.number, pixels, thumb) {
+    if let worker = episodeStillURL?(seasonNumber, episode.number, pixels, thumb, schedule?.still) {
       return worker
     }
     return schedule?.still
@@ -3177,6 +3235,10 @@ struct EpisodeInfoContent: Equatable {
   /// File names already in `stills` — the worker's still is usually TMDB's first frame
   /// under another URL.
   var stillNames: Set<String> = []
+  /// kino.pub's own frame of the episode. It joins the row after TMDB's frames, so both
+  /// are there to look at (Sasha 2026-12-02); before they come the worker's still stands
+  /// in, and that may be this very frame.
+  var kinopubStill: URL? = nil
   var synopsis: String?
   /// Who wrote the synopsis: «TMDB», «TVmaze».
   var synopsisSource: String? = nil
@@ -3199,6 +3261,9 @@ struct EpisodeInfoContent: Equatable {
     stills.removeAll { $0.path.contains("/img/thumbnail/") }
     for frame in frames where stillNames.insert(frame.lastPathComponent).inserted {
       stills.append(frame)
+    }
+    if let kinopubStill, !stills.contains(kinopubStill) {
+      stills.append(kinopubStill)
     }
   }
 
@@ -3431,7 +3496,9 @@ private struct EpisodeInfoPopupContent: View {
   }
 }
 
-/// The season's tab: its name large, «10 серий · 2020–2021», the season's scores, TMDB's description.
+/// The season's tab, as TMDB's page of the season (Sasha, 2026-12-02): its name large,
+/// «10 серий · 2020–2021», the season's scores, its description, its posters, when and where
+/// it aired, the people who made it, then its episodes.
 private struct SeasonInfoPopupContent: View {
   let info: SeasonsRailView.SeasonCardInfo
 
@@ -3455,8 +3522,27 @@ private struct SeasonInfoPopupContent: View {
           }
         }
       }
-      if let overview = info.overview {
+      if let overview = info.overview ?? info.details?.overview {
         InfoPopupDescription(text: overview, source: "TMDB")
+      }
+      if !info.posters.isEmpty {
+        EpisodeFramesRow(stills: info.posters, title: info.title, subtitle: "TMDB", aspect: .poster)
+      }
+      let facts = Self.facts(info)
+      if !facts.isEmpty {
+        InfoPopupSection(Text("Information")) {
+          ForEach(facts, id: \.label) { fact in
+            InfoPopupFact(Text(verbatim: fact.label), value: fact.value)
+          }
+        }
+      }
+      let people = info.details.map(Self.people) ?? []
+      if !people.isEmpty {
+        InfoPopupSection(Text("MediaItem_CastAndCrew")) {
+          ForEach(people, id: \.label) { fact in
+            InfoPopupFact(Text(verbatim: fact.label), value: fact.value)
+          }
+        }
       }
       if !info.episodeLines.isEmpty {
         InfoPopupSection(Text("Episodes")) {
@@ -3469,6 +3555,54 @@ private struct SeasonInfoPopupContent: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  typealias Fact = (label: String, value: String)
+
+  /// «Дата выхода · 30 ноября 2026», «Телесеть · Prime Video».
+  static func facts(_ info: SeasonsRailView.SeasonCardInfo) -> [Fact] {
+    var rows: [Fact] = []
+    if let date = info.details?.airDate {
+      rows.append(("Air Date".localized, SeasonsRailView.absoluteAirDate(date, fullMonth: true)))
+    }
+    let networks = info.networks.map(\.name)
+    if !networks.isEmpty {
+      rows.append(((networks.count == 1 ? "SeasonInfo_Network" : "SeasonInfo_Networks").localized,
+                   networks.joined(separator: ", ")))
+    }
+    return rows
+  }
+
+  /// The season's key people as TMDB credits them for the season itself, the most episodes
+  /// first: «В ролях», then directing, writing, producing, camera, editing, music.
+  static func people(_ details: SeasonDetails) -> [Fact] {
+    let shown = 6
+    func names(_ credits: [SeasonDetails.Credit]) -> [String] {
+      var seen = Set<String>()
+      return credits.compactMap { seen.insert($0.name).inserted ? $0.name : nil }
+    }
+    var rows: [Fact] = []
+    let cast = names(details.cast)
+    if !cast.isEmpty {
+      rows.append(("Starring.short".localized, cast.prefix(shown).joined(separator: ", ")))
+    }
+    let groups: [(jobs: Set<String>, one: String, many: String)] = [
+      (["Director", "Co-Director", "Series Director"], "Person_Role_Director", "MediaItem_Directors"),
+      (["Writer", "Screenplay", "Teleplay", "Story", "Novel", "Author", "Head Writer"],
+       "Person_Role_Writer", "SeasonInfo_Writers"),
+      (["Executive Producer"], "SeasonInfo_ExecutiveProducer", "SeasonInfo_ExecutiveProducers"),
+      (["Producer", "Co-Producer", "Series Producer"], "Person_Role_Producer", "SeasonInfo_Producers"),
+      (["Director of Photography", "Cinematography"], "Person_Role_Cinematographer", "SeasonInfo_Cinematographers"),
+      (["Editor"], "Person_Role_Editor", "SeasonInfo_Editors"),
+      (["Original Music Composer", "Composer", "Music"], "Person_Role_Composer", "SeasonInfo_Composers"),
+    ]
+    for group in groups {
+      let people = names(details.crew.filter { group.jobs.contains($0.part ?? "") })
+      guard !people.isEmpty else { continue }
+      rows.append(((people.count == 1 ? group.one : group.many).localized,
+                   people.prefix(shown).joined(separator: ", ")))
+    }
+    return rows
   }
 
   /// «3  Название             16 нояб. ✓»; dimmed when kino.pub does not have it.

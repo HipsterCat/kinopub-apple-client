@@ -144,6 +144,51 @@ public struct SeasonIMDb: Sendable, Hashable {
   }
 }
 
+/// What TMDB's own page of one season has beyond the series' list of seasons: its
+/// networks and the people who made it, each with the episodes they are in.
+public struct SeasonDetails: Sendable, Hashable {
+  /// One person's part in the season: a role («Self») or a job («Editor»).
+  public struct Credit: Sendable, Hashable, Identifiable {
+    public var id: String { "\(personID.map(String.init) ?? name):\(part ?? "")" }
+    public let personID: Int?
+    public let name: String
+    /// The character, or the crew job as TMDB names it.
+    public let part: String?
+    public let department: String?
+    public let episodeCount: Int?
+    public let photo: URL?
+
+    public init(personID: Int?, name: String, part: String?, department: String?,
+                episodeCount: Int?, photo: URL?) {
+      self.personID = personID
+      self.name = name
+      self.part = part
+      self.department = department
+      self.episodeCount = episodeCount
+      self.photo = photo
+    }
+  }
+
+  public var name: String?
+  public var overview: String?
+  public var airDate: Date?
+  public var networks: [ProductionCompany]
+  /// Billing order.
+  public var cast: [Credit]
+  /// One row per job, the most episodes first.
+  public var crew: [Credit]
+
+  public init(name: String? = nil, overview: String? = nil, airDate: Date? = nil,
+              networks: [ProductionCompany] = [], cast: [Credit] = [], crew: [Credit] = []) {
+    self.name = name
+    self.overview = overview
+    self.airDate = airDate
+    self.networks = networks
+    self.cast = cast
+    self.crew = crew
+  }
+}
+
 public struct SeasonSummary: Sendable, Hashable {
   public let seasonNumber: Int
   public var name: String?
