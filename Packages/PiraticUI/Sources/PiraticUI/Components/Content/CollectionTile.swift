@@ -247,8 +247,12 @@ private struct CollectionFan: View {
     return ZStack {
       ForEach([2, 1, 0], id: \.self) { index in
         let slot = Self.slot(index: index, count: 3, engaged: false)
+        // Opaque: the system background under a quiet tint, with the covers' hairline
+        // edge, so the cards behind do not show through the one in front (Sasha).
         shape
-          .fill(.fill.tertiary)
+          .fill(.background)
+          .overlay { shape.fill(.fill.quaternary) }
+          .overlay { shape.strokeBorder(.separator, lineWidth: 0.5) }
           .frame(width: posterSize.width, height: posterSize.height)
           .rotationEffect(.degrees(slot.angle), anchor: .bottom)
           .scaleEffect(slot.scale)
