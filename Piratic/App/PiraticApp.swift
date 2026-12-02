@@ -1,9 +1,6 @@
 //
 //  PiraticApp.swift
 //  Piratic
-//
-//  Created by Kirill Kunst on 17.07.2023.
-//
 
 import SwiftUI
 import PiraticKit

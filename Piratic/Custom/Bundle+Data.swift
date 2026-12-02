@@ -1,9 +1,6 @@
 //
 //  Bundle+Data.swift
 //  Piratic
-//
-//  Created by Kirill Kunst on 10.08.2023.
-//
 
 import Foundation
 
