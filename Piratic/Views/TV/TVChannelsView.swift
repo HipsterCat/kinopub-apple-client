@@ -221,18 +221,25 @@ private struct ChannelTile: View {
   private static let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(spacing: 6) {
       artwork
-      Text(onAir?.displayTitle ?? channel.title)
-        .font(.callout)
-        .lineLimit(1)
-        .contentTransition(.opacity)
-      Text(channel.title)
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
-        .opacity(onAir == nil ? 0 : 1)
-        .accessibilityHidden(onAir == nil)
+      // The episode card's caption (Continue Watching, History): centred, its title and
+      // the line under it in the same type (Sasha, 2026-12-02).
+      VStack(spacing: 4) {
+        Text(onAir?.displayTitle ?? channel.title)
+          .font(TypeScale.episodeCardTitle)
+          .lineLimit(1)
+          .contentTransition(.opacity)
+          .help(onAir?.displayTitle ?? channel.title)
+        Text(channel.title)
+          .font(TypeScale.cardMeta)
+          .foregroundStyle(Color.Piratic.subtitle)
+          .lineLimit(1)
+          .opacity(onAir == nil ? 0 : 1)
+          .accessibilityHidden(onAir == nil)
+      }
+      .multilineTextAlignment(.center)
+      .frame(maxWidth: .infinity)
     }
     .animation(.easeInOut(duration: 0.3), value: onAir?.title)
     .contentShape(Rectangle())
