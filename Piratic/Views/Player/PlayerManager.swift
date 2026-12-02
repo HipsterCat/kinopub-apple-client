@@ -822,6 +822,9 @@ class PlayerManager: ObservableObject {
     player.pause()
     if clearItem {
       player.replaceCurrentItem(with: nil)
+      // Leaving the player: the guide has nobody to tell.
+      liveGuideTask?.cancel()
+      liveGuideTask = nil
     }
     isPictureInPictureActive = false
     statusObservation?.invalidate()
