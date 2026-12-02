@@ -28,6 +28,19 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   the pre-Pulse `resume` for those classes and does not enter the swizzle. Re-probe on the
   next Pulse version.
 
+- **`SidebarEditCheckmarkContrast`** (iPad sidebar Edit) — UIKit draws a shown row's circle
+  as `checkmark.circle.fill` with the palette `[accessoryTintColor ?? white, accessoryBackgroundColor ?? tint]`
+  (`UITableConstants_IOS defaultMultiSelectSelectedImage…`, iOS 27.3). Under our monochrome
+  `.tint(.primary)` that is a white check on a white circle in Dark. No public way in: SwiftUI
+  has no hook, `UICellAccessory.MultiselectOptions` from the sidebar delegate is ignored for the
+  system edit accessory, and `UITabBarController.isEditing` stays false. The adapter swizzles
+  the private `-[_UICollectionViewListAccessoryControl _updateImageViewIfNeeded]` and, only for
+  a selected type-2 (multiselect) control inside a `_UITabSidebarCell`, sets its private
+  `accessoryTintColor` = `.systemBackground` (the check) and `accessoryBackgroundColor` =
+  `.label` (the circle). That is Music's look in Light, Dark and Increase Contrast. Unselected
+  rings and every other list keep UIKit's drawing. Setters run only on a change, because each
+  one schedules another update. If a class or selector is missing, `install()` returns and the
+  circles stay as UIKit draws them. Re-probe on the next SDK.
 - **`UISearchController+GridKeyboard.swift`** (tvOS Search) — the grid keyboard (Settings →
   General → Keyboard) hides while focus is in the results and the results take the full width,
   through UIKit's private `_shouldHideGridKeyboardUnfocused` (NO by default, no public switch;
