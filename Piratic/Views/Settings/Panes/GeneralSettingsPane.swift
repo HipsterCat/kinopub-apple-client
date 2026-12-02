@@ -118,6 +118,7 @@ struct AccountSettingsPane: View {
           LabeledContent("User Subscription", value: model.userData.subscription.settingsValue)
           LabeledContent("Registration Date", value: model.userData.registrationDateFormatted)
         }
+        ICloudSyncSection()
 #if os(iOS)
         Section {
           Button("Logout", role: .destructive) {
@@ -140,6 +141,23 @@ struct AccountSettingsPane: View {
       .padding(.horizontal, 20)
       .padding(.bottom, 16)
 #endif
+    }
+  }
+}
+
+/// System Settings' Apple Account › iCloud, in one row: whether this app's settings follow
+/// the viewer to their other devices, and how that stands.
+private struct ICloudSyncSection: View {
+  @State private var sync = SettingsCloudSync.shared
+
+  var body: some View {
+    Section {
+      Toggle("Settings_ICloudSync", isOn: Binding(get: { sync.isEnabled },
+                                                  set: { sync.setEnabled($0) }))
+    } header: {
+      Text(verbatim: "iCloud")
+    } footer: {
+      Text(verbatim: sync.statusText)
     }
   }
 }

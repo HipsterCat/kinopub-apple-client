@@ -118,7 +118,8 @@ public enum SubtitleSelectionReason: String, Equatable, Sendable {
   case remembered
   /// `SubtitleMode.always`.
   case alwaysOn
-  /// `SubtitleMode.foreignAudio`, and the audio that won is in none of the audio languages.
+  /// `SubtitleMode.foreignAudio`, and the audio that won is in none of the viewer's audio
+  /// languages (`PlaybackLanguagePreferences.homeAudioLanguages`).
   case foreignAudio
   case off
   case none
@@ -323,7 +324,7 @@ public enum TrackResolver {
       }
     case .foreignAudio:
       if let chosen,
-         !settings.resolvedAudioLanguages(system: systemLanguages).contains(chosen.languageKey),
+         !settings.homeAudioLanguages(system: systemLanguages).contains(chosen.languageKey),
          let track = firstAvailable(in: subtitles, settings: settings, systemLanguages: systemLanguages) {
         return (track, .foreignAudio, nil)
       }

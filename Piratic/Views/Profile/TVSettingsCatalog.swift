@@ -171,15 +171,24 @@ final class TVSettingsCatalog {
   // MARK: - Pages
 
   private func accountSections() -> [TSKSection] {
-    [TSKSection(rows: [
-      info("User Name", model.userData.username),
-      info("User Subscription", model.userData.subscription.settingsValue),
-      info("Registration Date", model.userData.registrationDateFormatted),
-    ] + watchStatsRows() + [
-      TSKRow(title: "Logout".localized,
-             description: "Settings_Tip_Logout".localized,
-             kind: .action(pushes: false) { [unowned self] in self.onLogout() }),
-    ])]
+    [
+      TSKSection(rows: [
+        info("User Name", model.userData.username),
+        info("User Subscription", model.userData.subscription.settingsValue),
+        info("Registration Date", model.userData.registrationDateFormatted),
+      ] + watchStatsRows()),
+      // Like the Apple Account page: what follows you between devices.
+      TSKSection(title: "iCloud", rows: [
+        TSKRow(title: "Settings_ICloudSync".localized,
+               description: SettingsCloudSync.shared.statusText,
+               kind: .toggle(key: "iCloudSync")),
+      ]),
+      TSKSection(rows: [
+        TSKRow(title: "Logout".localized,
+               description: "Settings_Tip_Logout".localized,
+               kind: .action(pushes: false) { [unowned self] in self.onLogout() }),
+      ]),
+    ]
   }
 
   /// Every device's watch time, and what speed and Skip saved once there is a minute of it.
@@ -2263,6 +2272,9 @@ final class TVSettingsCatalog {
     store.bindBool("continueWatchingBookmarks",
                    get: { ContinueWatchingPreferences.includesBookmarks },
                    set: { ContinueWatchingPreferences.setIncludesBookmarks($0) })
+    store.bindBool("iCloudSync",
+                   get: { SettingsCloudSync.shared.isEnabled },
+                   set: { SettingsCloudSync.shared.setEnabled($0) })
     store.bind("subtitleMode",
                get: { PlaybackLanguagePreferences.subtitleMode.rawValue as NSString },
                set: { value in
@@ -2510,11 +2522,26 @@ final class TVSettingsCatalog {
                })
 
     store.didWrite = { [unowned self] key in
-      if ["subtitlesEnglish", "subtitlesDual", "autoPlayNextEpisode", "libraryPlace"].contains(key)
+      if ["subtitlesEnglish", "subtitlesDual", "autoPlayNextEpisode", "libraryPlace", "iCloudSync"].contains(key)
           || key.hasPrefix("flag_") {
         self.host.reloadPages()
       } else if key.hasPrefix("banner") {
         self.updateBannerState()
+      }
+    }
+    watchCloudSyncStatus()
+  }
+
+  /// The iCloud row's description is read when the page is built; a sync that finishes
+  /// (or a full store reported) later must rebuild it.
+  private func watchCloudSyncStatus() {
+    withObservationTracking {
+      _ = SettingsCloudSync.shared.statusText
+    } onChange: { [weak self] in
+      Task { @MainActor in
+        guard let self else { return }
+        self.host.reloadPages()
+        self.watchCloudSyncStatus()
       }
     }
   }

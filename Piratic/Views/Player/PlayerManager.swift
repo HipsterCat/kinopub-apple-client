@@ -216,6 +216,10 @@ class PlayerManager: ObservableObject {
   /// resolver's subtitle decision is applied, and where a pick made in the system player's
   /// own menu is read back from.
   private var legibleGroup: AVMediaSelectionGroup?
+  /// Bumped when a playback is torn down. `retarget` keeps the old item attached until the
+  /// new one is ready (no black flash), so `player.currentItem === item` alone cannot tell
+  /// a track-selection task of the old playback from one of the new; this can.
+  private var selectionGeneration = 0
   /// The renditions the subtitles are chosen among: the group's, or only those on disk
   /// when the stream is a download (`playableOptions`).
   private var legibleOptions: [AVMediaSelectionOption] = []
@@ -837,6 +841,7 @@ class PlayerManager: ObservableObject {
     audioReadyObservation = nil
     legibleGroup = nil
     legibleOptions = []
+    selectionGeneration &+= 1
     prepareWatchdog?.cancel()
     prepareWatchdog = nil
 #if os(tvOS)
@@ -897,6 +902,11 @@ class PlayerManager: ObservableObject {
     tearDownForReplacement()
     didPreparePlayback = false
     didFetchWatchMark = false
+    // The new item settles its own selection before anything counts as a pick; a stale
+    // settled watch would read its brief "nothing selected" as the viewer turning subtitles
+    // off. Picks made earlier are already in the ledger, so the decision still honours them.
+    audioPicks = PickWatch<AudioTrackSignature>()
+    subtitlePicks = PickWatch<SubtitleChoiceSignature>()
     Task { await preparePlayback() }
   }
 
@@ -1137,11 +1147,23 @@ class PlayerManager: ObservableObject {
   /// Only the legible half is here: the dub is chosen by `applyAudibleGroup`, which runs on
   /// every platform now and knows the ledger.
   private func pinMediaSelection(on item: AVPlayerItem) {
+    let generation = selectionGeneration
     Task { @MainActor in
       guard let legible = try? await item.asset.loadMediaSelectionGroup(for: .legible) else { return }
       await RenditionNames.load(legible)
       // The await outlives a stream that was left in the meantime.
-      guard self.player.currentItem === item else { return }
+      guard self.player.currentItem === item, self.selectionGeneration == generation else { return }
+      // **Not before `readyToPlay`.** A selection made while the item loads does not
+      // survive it: AVFoundation drops it to nothing when the item becomes ready (probe on
+      // Sasha's Mac, 2026-12-01), so subtitles decided "on" opened off — and the drop then
+      // read as the viewer turning them off, which was remembered for the whole title.
+      // Until then the group is only kept; the audio step, which runs at `readyToPlay`,
+      // applies it (`redecideSubtitlesAfterAudio`).
+      guard item.status == .readyToPlay else {
+        self.legibleGroup = legible
+        self.legibleOptions = self.playableOptions(in: legible, of: item)
+        return
+      }
       self.applyLegibleGroup(from: item, group: legible)
     }
   }
@@ -1708,21 +1730,35 @@ extension PlayerManager {
       return
     }
     audioReadyObservation?.invalidate()
+    let generation = selectionGeneration
     audioReadyObservation = item.observe(\.status, options: [.new]) { @Sendable [weak self] item, _ in
       guard item.status == .readyToPlay else { return }
       DispatchQueue.main.async {
-        self?.applyAudibleGroup(from: item)
+        // Invalidating the observation does not cancel a block already queued.
+        guard let self, self.selectionGeneration == generation else { return }
+        self.applyAudibleGroup(from: item)
       }
     }
   }
 
   private func applyAudibleGroup(from item: AVPlayerItem) {
     guard audibleGroup == nil else { return }
+    let generation = selectionGeneration
     Task { @MainActor in
-      guard self.audibleGroup == nil,
-            let group = try? await item.asset.loadMediaSelectionGroup(for: .audible) else { return }
+      guard self.audibleGroup == nil else { return }
+      guard let group = try? await item.asset.loadMediaSelectionGroup(for: .audible) else {
+        // No audio renditions to choose among: the subtitles kept while the item loaded
+        // still have to be applied now that it is ready.
+        guard self.selectionGeneration == generation else { return }
+        self.applyPendingLegibleGroup(on: item)
+        return
+      }
       // Before anything ranks or logs a dub by name.
       await RenditionNames.load(group)
+      // The awaits outlive a stream that was replaced meanwhile.
+      guard self.player.currentItem === item,
+            self.selectionGeneration == generation,
+            self.audibleGroup == nil else { return }
       self.audibleGroup = group
 
       if !self.didChooseDefaultAudio {
@@ -1740,6 +1776,11 @@ extension PlayerManager {
         }
         self.audioPicks.request(chosen.flatMap { self.audioSignature(for: $0, in: group) })
         self.logAudioMenu(group, chosen: chosen, decision: refreshed.decision)
+        // The subtitles may have been decided before the dub was — the legible group often
+        // loads first — and "with foreign audio" depends on which dub won. This is the
+        // item's first apply (a pick from before a reload is in the ledger, which the plan
+        // reads), so it does not wait on `latestPick`.
+        self.applyPendingLegibleGroup(on: item)
       }
 #if os(tvOS)
       // The transport-bar checkmarks are tvOS chrome; the selection above is not.
@@ -1770,7 +1811,7 @@ extension PlayerManager {
 
   private func audioSignature(for option: AVMediaSelectionOption,
                               in group: AVMediaSelectionGroup) -> AudioTrackSignature? {
-    guard let index = group.options.firstIndex(where: { $0 === option }) else { return nil }
+    guard let index = group.options.firstIndex(where: { $0 == option }) else { return nil }
     return AudioRenditions.signature(forRenditionAt: index, in: group.options,
                                      apiTracks: playItem.audioTracks, naming: renditionNaming)
   }
@@ -1920,7 +1961,9 @@ extension PlayerManager {
     guard let selected = item.currentMediaSelection.selectedMediaOption(in: group) else {
       return .off
     }
-    guard let index = options.firstIndex(where: { $0 === selected }),
+    // `==` (isEqual), not identity: each load of the group hands out new option objects,
+    // and a download's options come from its asset cache.
+    guard let index = options.firstIndex(where: { $0 == selected }),
           let track = SubtitleRenditions.track(forRenditionAt: index,
                                                among: options,
                                                in: subtitleTracks) else { return nil }
@@ -1949,7 +1992,9 @@ extension PlayerManager {
   /// Called from the selection-change notification, from the tick as a fallback, and on
   /// tear-down, so a pick made seconds before *Episodes* or Up Next still counts.
   func noteViewerPicks(settling: Bool = false) {
-    guard watchMode == .media else { return }
+    // While the item loads, AVFoundation selects and drops renditions by itself, with
+    // automatic criteria off or not; none of that is the viewer.
+    guard watchMode == .media, player.currentItem?.status == .readyToPlay else { return }
     if let pick = audioPicks.observe(currentAudioSignature, settling: settling) {
       viewerPicked(audio: pick)
     }
@@ -1967,6 +2012,34 @@ extension PlayerManager {
     recordedAudioSignature = signature
     trackPreferences.recordAudio(signature, in: scopes, picked: true)
     Logger.app.info("tracks · picked audio item=\(self.playItem.id) \(signature.displayLabel, privacy: .public)")
+    // Switching from the dub to the original is when "with foreign audio" should bring
+    // the subtitles up — unless the viewer already chose subtitles in this playback.
+    if let item = player.currentItem {
+      redecideSubtitlesAfterAudio(on: item)
+    }
+  }
+
+  /// The legible group kept while the item loaded (`pinMediaSelection`), applied now that
+  /// it is ready.
+  private func applyPendingLegibleGroup(on item: AVPlayerItem) {
+    guard watchMode == .media, player.currentItem === item, let group = legibleGroup else { return }
+#if os(tvOS)
+    if FeatureFlags.tvOSSidecarSubtitles { return }
+#endif
+    applyLegibleGroup(from: item, group: group)
+  }
+
+  /// Apply the subtitle decision again now that the dub is known, as long as the viewer
+  /// has not picked subtitles themselves in this playback (their pick always stands).
+  private func redecideSubtitlesAfterAudio(on item: AVPlayerItem) {
+    guard watchMode == .media,
+          player.currentItem === item,
+          subtitlePicks.latestPick == nil,
+          let group = legibleGroup else { return }
+#if os(tvOS)
+    if FeatureFlags.tvOSSidecarSubtitles { return }
+#endif
+    applyLegibleGroup(from: item, group: group)
   }
 
   func viewerPicked(subtitle signature: SubtitleChoiceSignature) {

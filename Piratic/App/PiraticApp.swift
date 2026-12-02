@@ -81,6 +81,8 @@ struct PiraticApp: App {
       Artwork.startRememberingDisplayScale()
       // Align AppleLanguages with selectedLanguage before any string lookup.
       _ = AppLanguage.shared
+      // Before the first screen reads a setting another device changed meanwhile.
+      SettingsCloudSync.shared.start()
     }
     // First thing: the proxy only records requests made after it is installed, and the
     // launch traffic is the whole reason it exists.
