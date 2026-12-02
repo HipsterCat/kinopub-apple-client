@@ -70,7 +70,9 @@ class CollectionsModel: ObservableObject {
     pagination = nil
     collections = []
     paginationError = false
+    generation += 1
     await loadFirstPage()
+    if wantsAllPages { await loadAllPages() }
   }
 
   /// Fires from the list's last row appearing — pages in more collections.
@@ -87,15 +89,19 @@ class CollectionsModel: ObservableObject {
   }
 
   private func loadFirstPage() async {
+    let requested = generation
     do {
       let data = try await collectionsService.fetchCollections(page: nil, sort: filter.sortAPIValue,
                                                                perpage: Self.pageSize)
+      // A newer sort or refresh started meanwhile: its answer wins, not this one.
+      guard requested == generation else { return }
       pagination = data.pagination
       collections = data.collections
       loadFailed = false
       loadError = nil
       paginationError = false
     } catch {
+      guard requested == generation else { return }
       Logger.app.debug("fetch collections error: \(error)")
       loadFailed = true
       loadError = error
@@ -113,16 +119,32 @@ class CollectionsModel: ObservableObject {
     filter.sort = updated.sort
     filter.sortDescending = updated.sortDescending
     // The cards stay until the reordered first page replaces them: no empty page between.
-    Task {
+    generation += 1
+    sortTask?.cancel()
+    sortTask = Task {
       pagination = nil
       paginationError = false
       await loadFirstPage()
-      if wantsAllPages { await loadAllPages() }
+      if wantsAllPages, !Task.isCancelled { await loadAllPages() }
     }
   }
 
-  /// The category sections asked for the whole list; a re-sort fetches it again.
+  /// The category sections want the whole list; a re-sort or refresh fetches it again.
+  /// Follows the grouping toggle, so the ungrouped page goes back to paging on scroll.
   private var wantsAllPages = false
+
+  /// Bumped by every re-sort and refresh; a page answer from an older one is dropped,
+  /// so a slow response can't put the previous order back or append to the new one.
+  private var generation = 0
+  private var sortTask: Task<Void, Never>?
+
+  /// The grouping toggle: category sections need every collection.
+  func setGroupsByCategory(_ grouped: Bool) async {
+    wantsAllPages = grouped
+    guard grouped else { return }
+    await fetch()
+    await loadAllPages()
+  }
 
   func clearFilters() {
     update {
@@ -138,10 +160,15 @@ class CollectionsModel: ObservableObject {
   /// by popularity the grid pages in as it scrolls, and opening the page costs one
   /// request, not six (Sasha, 2026-12-03: lag at the start). Stops at the first error;
   /// the footer's Retry picks up from there.
-  func loadAllPages() async {
-    wantsAllPages = true
+  private func loadAllPages() async {
     while let pagination, pagination.current < pagination.total, !paginationError,
           !Task.isCancelled {
+      // A page already in flight (scroll paging, an older sort): wait for it, don't spin —
+      // `fetchNextPage` returns at once then, and the loop would hold the main actor.
+      if isFetchingMore {
+        try? await Task.sleep(for: .milliseconds(100))
+        continue
+      }
       await fetchNextPage()
     }
   }
@@ -173,14 +200,17 @@ class CollectionsModel: ObservableObject {
     isLoadingMore = true
     defer { isLoadingMore = false }
     defer { isFetchingMore = false }
+    let requested = generation
     do {
       let data = try await collectionsService.fetchCollections(page: pagination.current + 1,
                                                                sort: filter.sortAPIValue,
                                                                perpage: Self.pageSize)
+      guard requested == generation else { return }
       self.pagination = data.pagination
       collections.append(contentsOf: data.collections)
       paginationError = false
     } catch {
+      guard requested == generation else { return }
       Logger.app.debug("fetch more collections error: \(error)")
       paginationError = true
       errorHandler.setError(error)
