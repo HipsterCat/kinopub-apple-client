@@ -117,7 +117,7 @@ struct PlayerView: View {
     .onExitCommand {
       // The slide-out list goes first (`PlayerSidebar`).
       let defaults = UserDefaults.standard
-      if FeatureFlags.playerSidebar, defaults.bool(forKey: PlayerSidebarPreferences.shownKey) {
+      if PlayerSidebarPreferences.isVisible {
         defaults.set(false, forKey: PlayerSidebarPreferences.shownKey)
         return
       }

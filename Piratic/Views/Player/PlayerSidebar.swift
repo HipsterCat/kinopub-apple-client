@@ -83,6 +83,9 @@ final class PlayerSidebarModel {
   private(set) var upNext: [Row] = []
   private(set) var history: [Row] = []
   private(set) var playingID: Int?
+  /// The version row marked as playing — a film opened from its card plays the
+  /// `MediaItem`, whose id is not a video's.
+  var playingVersionID: Int? { versions.first(where: \.isNowPlaying)?.id }
 
   private var episodeByID: [Int: Episode] = [:]
   private var variantByID: [Int: PlaybackVariant] = [:]
@@ -125,45 +128,45 @@ final class PlayerSidebarModel {
     let store = AppContext.shared.localProgressStore
     var title = (item as? MediaItem) ?? store.snapshot(for: ownerID)
     rebuild(playing: item, title: title, manager: manager)
-    defer {
-      if item is Episode, let series = title, series.seasons?.isEmpty == false {
-        Task { [weak self] in
-          await self?.loadSchedules(for: series)
-          guard let self, manager.playItem.id == item.id else { return }
-          self.rebuild(playing: item, title: series, manager: manager)
-        }
-      }
-    }
 
     let needsSeasons = item is Episode && title?.seasons?.isEmpty != false
     let needsTitle = item is PlaybackVariant && title == nil
-    guard needsSeasons || needsTitle, askedSeriesID != ownerID else { return }
-    askedSeriesID = ownerID
-    do {
-      var fetched = try await manager.contentService.fetchDetails(
-        for: String(ownerID), excludeLinks: FeatureFlags.seriesDetailsWithoutLinks).item
-      fetched.stampSeasons()
-      store.cacheItem(fetched)
-      title = fetched
-      guard manager.playItem.id == item.id else { return }
-      rebuild(playing: item, title: title, manager: manager)
-    } catch {
-      Logger.app.error("Player sidebar: no title \(ownerID) — \(error.localizedDescription, privacy: .public)")
+    if needsSeasons || needsTitle, askedSeriesID != ownerID {
+      askedSeriesID = ownerID
+      do {
+        var fetched = try await manager.contentService.fetchDetails(
+          for: String(ownerID), excludeLinks: FeatureFlags.seriesDetailsWithoutLinks).item
+        fetched.stampSeasons()
+        store.cacheItem(fetched)
+        title = fetched
+        guard !Task.isCancelled, manager.playItem.id == item.id else { return }
+        rebuild(playing: item, title: title, manager: manager)
+      } catch {
+        Logger.app.error("Player sidebar: no title \(ownerID) — \(error.localizedDescription, privacy: .public)")
+      }
     }
+
+    // Inside the host's task, so closing the player (or the next episode) cancels it.
+    guard item is Episode, let series = title, series.seasons?.isEmpty == false,
+          await loadSchedules(for: series),
+          !Task.isCancelled, manager.playItem.id == item.id else { return }
+    rebuild(playing: item, title: series, manager: manager)
   }
 
   /// Names, synopses, air dates and the missing episodes from TMDB's grid, aligned with
   /// kino.pub's seasons as the title page aligns them — once per series.
-  private func loadSchedules(for series: MediaItem) async {
-    guard scheduledSeriesID != series.id else { return }
-    scheduledSeriesID = series.id
+  /// True when new schedules arrived.
+  private func loadSchedules(for series: MediaItem) async -> Bool {
+    guard scheduledSeriesID != series.id else { return false }
     let service = AppContext.shared.metadataService
     let identity = MediaIdentity(mediaItem: series)
     let meta = await service.metadata(for: identity)
     let numbers = meta.seasonSummaries.map(\.seasonNumber)
-    guard !numbers.isEmpty else { return }
+    guard !numbers.isEmpty, !Task.isCancelled else { return false }
     let grid = await service.episodeGrid(for: identity, seasons: numbers)
-    guard !grid.isEmpty else { return }
+    guard !grid.isEmpty, !Task.isCancelled else { return false }
+    // Marked only once it is in: a load cancelled halfway is asked again next time.
+    scheduledSeriesID = series.id
     let kinoSeasons = series.seasons ?? []
     let alignment = KinoEpisodeGrid.alignment(seasons: kinoSeasons, official: grid)
     var schedules: [Int: EpisodeSchedule] = [:]
@@ -184,7 +187,17 @@ final class PlayerSidebarModel {
     }
     self.schedules = schedules
     self.holes = holes
+    return true
   }
+
+  /// Every pick from the list, and every new item on screen, takes a new number; an
+  /// async pick plays only while its number is still the latest.
+  private var pickCounter = 0
+  func nextPick() -> Int {
+    pickCounter += 1
+    return pickCounter
+  }
+  func isLatestPick(_ pick: Int) -> Bool { pick == pickCounter }
 
   func episode(_ id: Int) -> Episode? { episodeByID[id] }
   func variant(_ id: Int) -> PlaybackVariant? { variantByID[id] }
@@ -206,6 +219,7 @@ final class PlayerSidebarModel {
   }
 
   private func rebuild(playing item: any PlayableItem, title: MediaItem?, manager: PlayerManager) {
+    if playingID != item.id { pickCounter += 1 }
     playingID = item.id
     buildSeasons(playing: item, title: title)
     buildVersions(playing: item, title: title)
@@ -331,6 +345,9 @@ final class PlayerSidebarModel {
     if !episode.thumbnail.isEmpty, episode.thumbnail != still {
       card.fallbackLandscapeURL = episode.thumbnail
     }
+    // An episode kino.pub has no file for, dated ahead by TMDB, is blocked as on the
+    // title page (`SeasonsRailView.clocksOut`).
+    let isPlayable = !SeasonsRailView.clocksOut(episode, schedule)
     let date = SeasonsRailView.dateLabel(episode: episode, schedule: schedule,
                                          isSeasonFinale: schedule?.isSeasonFinale == true)
     let meta = [Self.meta(duration: duration, progress: progress), date]
@@ -338,7 +355,8 @@ final class PlayerSidebarModel {
     return Row(id: episode.id, card: card, title: title,
                meta: meta.isEmpty ? nil : meta,
                isNowPlaying: isNowPlaying,
-               overview: Self.overview(schedule?.overview))
+               overview: Self.overview(schedule?.overview),
+               isPlayable: isPlayable)
   }
 
   /// An episode only TMDB has: its number and name, the day it airs or that kino.pub
@@ -393,6 +411,8 @@ enum PlayerSidebarPreferences {
   /// History over Playing Next (Sasha, 2026-12-02: «попробуй как у эпла… свитчем»).
   /// Off (default): a History tab.
   static let historyAboveKey = "PlayerSidebar.historyAbove"
+  /// Whether the front player window shows its list now — what Escape closes first.
+  @MainActor static var isVisible = false
   static let defaultWidth: Double = 360
   /// IINA's range (`SidebarViewController.widthRange`).
   static let widthRange: ClosedRange<Double> = 300...500
@@ -447,6 +467,7 @@ extension View {
 private struct PlayerSidebarHost: ViewModifier {
   @ObservedObject var manager: PlayerManager
   @Environment(NavigationState.self) private var navigationState
+  @Environment(ErrorHandler.self) private var errorHandler
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @AppStorage(PlayerSidebarPreferences.shownKey) private var shown = false
   @AppStorage(PlayerSidebarPreferences.overlayKey) private var overlay = false
@@ -462,22 +483,36 @@ private struct PlayerSidebarHost: ViewModifier {
   }
 
   func body(content: Content) -> some View {
-    HStack(spacing: 0) {
-      content
-        .overlay(alignment: .trailing) {
-          if visible && overlay {
-            panel(docked: false)
-              .transition(transition)
+    // The window's width, read once here: the docked slot takes exactly the panel's width
+    // and the picture the rest (a flexible reader in the slot split the row with it).
+    GeometryReader { proxy in
+      HStack(spacing: 0) {
+        content
+          .overlay(alignment: .trailing) {
+            if visible && overlay {
+              panel(docked: false, container: proxy.size.width)
+                .transition(transition)
+            }
           }
+        if visible && !overlay {
+          panel(docked: true, container: proxy.size.width)
+            .transition(transition)
         }
-      if visible && !overlay {
-        panel(docked: true)
-          .transition(transition)
       }
     }
     .animation(.easeInOut(duration: 0.24), value: visible)
     .animation(.easeInOut(duration: 0.24), value: overlay)
-    .task(id: manager.playItem.id) { await model.load(for: manager) }
+    // An off flag skips the work, not only the UI: no title fetch, no TMDB grid.
+    .task(id: manager.playItem.id) {
+      guard FeatureFlags.playerSidebar else { return }
+      await model.load(for: manager)
+    }
+    // Escape asks this, not the stored preference: a channel has no list even while
+    // `shown` stays on from the episode before it.
+    .onChange(of: visible, initial: true) { _, visible in
+      PlayerSidebarPreferences.isVisible = visible
+    }
+    .onDisappear { PlayerSidebarPreferences.isVisible = false }
     .onChange(of: historyAbove, initial: true) { _, above in
       model.historyAbove = above
       if !model.tabs.contains(model.tab), let first = model.tabs.first { model.tab = first }
@@ -507,22 +542,23 @@ private struct PlayerSidebarHost: ViewModifier {
 #endif
   }
 
-  private func panel(docked: Bool) -> some View {
+  private func panel(docked: Bool, container: CGFloat) -> some View {
     PlayerSidebarPanel(model: model,
                        isPlaying: manager.isPlaying,
                        docked: docked,
+                       container: container,
                        onClose: { shown = false },
                        onPlay: play)
   }
 
   private func play(_ tab: PlayerSidebarModel.Tab, _ id: Int) {
-    guard id != model.playingID || tab == .upNext || tab == .history else { return }
+    _ = model.nextPick()
     switch tab {
     case .episodes:
-      guard let episode = model.episode(id) else { return }
+      guard id != model.playingID, let episode = model.episode(id) else { return }
       PlaybackWindowState.shared.show(item: episode, mode: .media, from: navigationState)
     case .versions:
-      guard let variant = model.variant(id) else { return }
+      guard id != model.playingVersionID, let variant = model.variant(id) else { return }
       PlaybackWindowState.shared.show(item: variant, mode: .media, from: navigationState)
     case .history:
       guard let entry = model.recent(id) else { return }
@@ -530,12 +566,17 @@ private struct PlayerSidebarHost: ViewModifier {
     case .upNext:
       guard let card = model.card(id) else { return }
       let service = manager.contentService
+      let pick = model.nextPick()
       Task { @MainActor in
         do {
           let resolved = try await MediaCardMenuCoordinator.resolve(card, using: service)
+          // A later click (or the film moving on) wins over a slow resolve.
+          guard model.isLatestPick(pick) else { return }
           PlaybackWindowState.shared.show(item: resolved.playable, mode: .media, from: navigationState)
         } catch {
+          guard model.isLatestPick(pick), !(error is CancellationError) else { return }
           Logger.app.error("Player sidebar: could not open \(card.itemID) — \(error.localizedDescription, privacy: .public)")
+          errorHandler.setMessage(error.userFacingMessage)
         }
       }
     }
@@ -548,22 +589,20 @@ private struct PlayerSidebarPanel: View {
   @Bindable var model: PlayerSidebarModel
   let isPlaying: Bool
   let docked: Bool
+  /// The window's width, for the 60% cap.
+  let container: CGFloat
   let onClose: () -> Void
   let onPlay: (PlayerSidebarModel.Tab, Int) -> Void
 
   @AppStorage(PlayerSidebarPreferences.widthKey) private var storedWidth = PlayerSidebarPreferences.defaultWidth
+  /// The width while the edge is dragged; written to defaults once, on release.
+  @State private var dragWidth: Double?
   @State private var dragStartWidth: Double?
 
   var body: some View {
-    GeometryReader { proxy in
-      let width = clampedWidth(in: proxy.size.width)
-      HStack(spacing: 0) {
-        Spacer(minLength: 0)
-        content
-          .frame(width: width)
-          .overlay(alignment: .leading) { resizeHandle(container: proxy.size.width) }
-      }
-    }
+    content
+      .frame(width: clampedWidth(dragWidth ?? storedWidth))
+      .overlay(alignment: .leading) { resizeHandle }
   }
 
   private var content: some View {
@@ -644,7 +683,7 @@ private struct PlayerSidebarPanel: View {
     case .versions:
       PlayerSidebarList(sections: [.init(id: 0, title: "", rows: model.versions)],
                         history: historyAbove,
-                        playingID: model.playingID, isPlaying: isPlaying, onPlay: play)
+                        playingID: model.playingVersionID, isPlaying: isPlaying, onPlay: play)
     case .upNext:
       PlayerSidebarList(sections: [.init(id: 0, title: "", rows: model.upNext)],
                         history: historyAbove,
@@ -670,14 +709,14 @@ private struct PlayerSidebarPanel: View {
     }
   }
 
-  private func clampedWidth(in container: CGFloat) -> CGFloat {
+  private func clampedWidth(_ width: Double) -> CGFloat {
     let range = PlayerSidebarPreferences.widthRange
     let upper = max(range.lowerBound, min(range.upperBound, Double(container) * 0.6))
-    return CGFloat(min(max(storedWidth, range.lowerBound), upper))
+    return CGFloat(min(max(width, range.lowerBound), upper))
   }
 
   /// IINA's 4 pt strip on the inner edge: drag to widen, the width remembered.
-  private func resizeHandle(container: CGFloat) -> some View {
+  private var resizeHandle: some View {
     Color.clear
       .frame(width: 6)
       .contentShape(Rectangle())
@@ -685,12 +724,13 @@ private struct PlayerSidebarPanel: View {
       .gesture(
         DragGesture(minimumDistance: 1, coordinateSpace: .global)
           .onChanged { value in
-            let start = dragStartWidth ?? Double(clampedWidth(in: container))
+            let start = dragStartWidth ?? Double(clampedWidth(storedWidth))
             dragStartWidth = start
-            storedWidth = start - Double(value.translation.width)
+            dragWidth = start - Double(value.translation.width)
           }
           .onEnded { _ in
-            storedWidth = Double(clampedWidth(in: container))
+            if let dragWidth { storedWidth = Double(clampedWidth(dragWidth)) }
+            dragWidth = nil
             dragStartWidth = nil
           }
       )

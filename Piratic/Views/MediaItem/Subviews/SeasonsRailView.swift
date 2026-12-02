@@ -2865,7 +2865,7 @@ struct SeasonsRailView: View {
   /// A kino.pub episode with a file or a runtime stays interactive. A future premiere
   /// only blocks an episode the service does not have. «Премьера» is the early-drop
   /// badge, past the lag window — Dexter's "tomorrow" is inside it.
-  private static func clocksOut(_ episode: Episode, _ schedule: EpisodeSchedule?) -> Bool {
+  static func clocksOut(_ episode: Episode, _ schedule: EpisodeSchedule?) -> Bool {
     guard let schedule, schedule.isUpcoming else { return false }
     return !EpisodePlayability.onService(fileCount: episode.files.count, durationSeconds: episode.duration)
   }
