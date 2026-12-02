@@ -16,7 +16,7 @@ import KinoPubBackend
 /// - **shelves**: each collection a shelf of its titles;
 /// - **list**: the rows the page had before (title + counts), kept as a mode.
 ///
-/// Sort is the catalog's Sort menu (views, subscribers, updated, created, name). «По
+/// Sort sits in the same View menu (views, subscribers, updated, created, name). «По
 /// категориям» (one checkmark) cuts the page into a section per kpapp category
 /// (`CollectionCategory`, the snapshot of kpapp's `categories.html`) — in the cards look
 /// a rail of cards per category.
@@ -38,10 +38,7 @@ struct CollectionsView: View {
       .background(Color.Piratic.background)
 #if !os(tvOS)
       .toolbar {
-        // The catalog's order: View Options, then Sort (`LibraryFiltersToolbar`).
         ToolbarItem(placement: .primaryAction) { viewOptions }
-        ToolbarSpacer(.fixed, placement: .primaryAction)
-        ToolbarItem(placement: .primaryAction) { LibrarySortMenu(catalog: model, showsTitle: false) }
       }
 #endif
       .task { await model.fetch() }
@@ -95,12 +92,47 @@ struct CollectionsView: View {
       Toggle(isOn: $groupsByCategory) {
         Text("Collections_GroupCategories")
       }
+      // Sort in the same menu, not a button of its own (Sasha, 2026-12-03): the order
+      // first, then the field, as the catalog's Sort menu lists them.
+      Picker(selection: sortDescending) {
+        ForEach(model.filter.sort.prefersDescending ? [true, false] : [false, true], id: \.self) { descending in
+          Text(LocalizedStringKey(descending ? model.filter.sort.descendingTitleKey
+                                             : model.filter.sort.ascendingTitleKey))
+            .tag(descending)
+        }
+      } label: {
+        Text("Sort_Order")
+      }
+      .pickerStyle(.inline)
+      Picker(selection: sortOrder) {
+        ForEach(model.sortOrders) { order in
+          Text(LocalizedStringKey(order.titleKey)).tag(order)
+        }
+      } label: {
+        Text("Sort_By")
+      }
+      .pickerStyle(.inline)
     } label: {
       Label(layout.titleKey, systemImage: layout.systemImage)
         .labelStyle(.iconOnly)
     }
     .help(Text(layout.titleKey))
     .accessibilityLabel(Text("View Options"))
+  }
+
+  private var sortDescending: Binding<Bool> {
+    Binding(get: { model.filter.sortDescending },
+            set: { descending in model.update { $0.sortDescending = descending } })
+  }
+
+  private var sortOrder: Binding<MediaSortOrder> {
+    Binding(get: { model.filter.sort },
+            set: { order in
+              model.update {
+                $0.sort = order
+                $0.sortDescending = order.prefersDescending
+              }
+            })
   }
 
   /// tvOS has no toolbar: the same menu heads the page.
