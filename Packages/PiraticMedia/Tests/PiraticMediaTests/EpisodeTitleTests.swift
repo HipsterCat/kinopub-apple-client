@@ -28,6 +28,14 @@ final class EpisodeTitleTests: XCTestCase {
     XCTAssertNil(EpisodeTitle.meaningful(nil))
   }
 
+  /// kino.pub's English-only name loses to TMDB's Russian one in Russian, not in English.
+  func testRussianMetadataNameBeatsKinopubEnglishOnlyName() {
+    XCTAssertEqual(EpisodeTitle.preferred(kinopub: "Young Blood", metadata: "Свежая кровь", language: .ru), "Свежая кровь")
+    XCTAssertEqual(EpisodeTitle.preferred(kinopub: "Young Blood", metadata: "Эпизод 4", language: .ru), "Young Blood")
+    XCTAssertEqual(EpisodeTitle.preferred(kinopub: "Молодая кровь", metadata: "Свежая кровь", language: .ru), "Молодая кровь")
+    XCTAssertEqual(EpisodeTitle.preferred(kinopub: "Young Blood", metadata: "Свежая кровь", language: .en), "Свежая кровь")
+  }
+
   /// kino.pub's placeholder loses to TMDB's real name.
   func testAPlaceholderLosesToARealName() throws {
     let kinopub = MediaFragment(.kinopub, .episode) { $0.title = "Эпизод 1"; $0.episodeNumber = 1 }

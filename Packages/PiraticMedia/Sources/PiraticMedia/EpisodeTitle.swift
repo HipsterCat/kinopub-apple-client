@@ -49,6 +49,14 @@ public enum EpisodeTitle {
                                language: MediaLanguage = .current) -> String? {
     let supplied = localized(kinopub, language: language)
     let scheduled = meaningful(metadata)
-    return language == .en ? scheduled ?? supplied : supplied ?? scheduled
+    if language == .en { return scheduled ?? supplied }
+    // kino.pub often names a fresh episode in English only («Young Blood»); TMDB's Russian
+    // name («Свежая кровь») wins over that (Sasha 2026-12-02, Dexter: Resurrection S2).
+    if let supplied, let scheduled, !hasCyrillic(supplied), hasCyrillic(scheduled) { return scheduled }
+    return supplied ?? scheduled
+  }
+
+  static func hasCyrillic(_ text: String) -> Bool {
+    text.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
   }
 }
