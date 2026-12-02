@@ -450,20 +450,16 @@ struct MediaItemView: View {
         guard FeatureFlags.heroAmbientTrailerEnabled, itemModel.itemLoaded else { return }
         let item = itemModel.mediaItem
         let start = ContinuousClock.now
-        let resolved: URL?
 #if os(iOS)
         // Autoplay held (Low Power, previews off, Low Data): no TVOE lookup for a preview
-        // that may never play; kino.pub's own URL is already on the item.
+        // that may not play — wait for the hold to end, then resolve.
         if !AmbientVideoPolicy.shared.allowsAutoplay {
-          resolved = item.trailerURL
-        } else {
-          resolved = await HeroTrailerSource.url(kinopubID: item.id, kinopubTrailer: item.trailerURL,
-                                                 metadata: appContext.metadataService)
+          for await allowed in AmbientVideoPolicy.shared.$allowsAutoplay.values where allowed { break }
+          guard !Task.isCancelled else { return }
         }
-#else
-        resolved = await HeroTrailerSource.url(kinopubID: item.id, kinopubTrailer: item.trailerURL,
-                                               metadata: appContext.metadataService)
 #endif
+        let resolved = await HeroTrailerSource.url(kinopubID: item.id, kinopubTrailer: item.trailerURL,
+                                                   metadata: appContext.metadataService)
         try? await Task.sleep(until: start + .seconds(MediaItemHeroView.trailerLeadIn))
         guard let url = resolved, !Task.isCancelled else { return }
         trailer.displayTitle = item.title
