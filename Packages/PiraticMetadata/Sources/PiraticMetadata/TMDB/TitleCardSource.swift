@@ -285,7 +285,7 @@ public final class TitleCardSource: MetadataSource, Sendable {
     var weighted = 0.0
     for episode in episodes {
       guard let value = episode.imdbValue?.value, value > 0, value <= 10,
-            let count = episode.imdbVotes, count > 0 else { continue }
+            let count = episode.imdbVotes?.int, count > 0 else { continue }
       votes += count
       weighted += value * Double(count)
     }
@@ -301,8 +301,10 @@ public final class TitleCardSource: MetadataSource, Sendable {
     let still = TMDBImageURL.proxied(episode.still, proxyBase: proxyBase)
     let votes = (episode.tmdbVotes ?? 0) > 0 ? episode.tmdbVotes : nil
     let rating = (episode.tmdbValue?.value ?? 0) > 0 ? episode.tmdbValue?.value : nil
+    func positive(_ value: Double?) -> Double? { value.flatMap { $0 > 0 ? $0 : nil } }
+    func positiveCount(_ value: Int?) -> Int? { value.flatMap { $0 > 0 ? $0 : nil } }
     func row(_ name: String?) -> EpisodeSchedule {
-      EpisodeSchedule(
+      var row = EpisodeSchedule(
         episodeNumber: number,
         seasonNumber: season,
         name: nonEmpty(name),
@@ -313,6 +315,12 @@ public final class TitleCardSource: MetadataSource, Sendable {
         voteCount: votes,
         isSeasonFinale: episode.seasonFinale?.value == true
       )
+      row.imdbRating = positive(episode.imdbValue?.value)
+      row.imdbVotes = row.imdbRating == nil ? nil : positiveCount(episode.imdbVotes?.int)
+      row.soapRating = positive(episode.soapValue?.value)
+      row.soapVotes = row.soapRating == nil ? nil : positiveCount(episode.soapVotes?.int)
+      row.soapComments = positiveCount(episode.soapComments?.int)
+      return row
     }
     var rows = [row(episode.nameRu)]
     if let en = nonEmpty(episode.nameEn), en != nonEmpty(episode.nameRu) {
@@ -408,6 +416,25 @@ struct FlexibleBool: Decodable, Sendable {
       return
     }
     value = try container.decode(Int.self) != 0
+  }
+}
+
+/// An optional score or count from the worker: a number, a numeric string, or anything
+/// else as nil. Never throws, so one odd field cannot fail the whole title card.
+struct LenientNumber: Decodable, Sendable {
+  let double: Double?
+  var int: Int? { double.flatMap { $0.isFinite ? Int(exactly: $0.rounded()) : nil } }
+  var value: Double? { double }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    if let number = try? container.decode(Double.self) {
+      double = number
+    } else if let string = try? container.decode(String.self) {
+      double = Double(string.trimmingCharacters(in: .whitespaces))
+    } else {
+      double = nil
+    }
   }
 }
 
@@ -571,9 +598,13 @@ struct TitleCardEpisode: Decodable, Sendable {
   var still: String?
   var tmdbValue: FlexibleDouble?
   var tmdbVotes: Int?
-  /// IMDb's datasets in D1 (worker src/card.js `withScores`): for the season's IMDb line.
-  var imdbValue: FlexibleDouble?
-  var imdbVotes: Int?
+  /// IMDb's datasets in D1 (worker src/card.js `withScores`) and soap4.me's stored list
+  /// (`soap4me_episode`). Lenient: a score of the wrong type is dropped, not the card.
+  var imdbValue: LenientNumber?
+  var imdbVotes: LenientNumber?
+  var soapValue: LenientNumber?
+  var soapVotes: LenientNumber?
+  var soapComments: LenientNumber?
   /// The worker sends 0 / 1 (D1 integer), not a JSON bool: one strict field failed the card.
   var seasonFinale: FlexibleBool?
 
@@ -587,6 +618,9 @@ struct TitleCardEpisode: Decodable, Sendable {
     case tmdbVotes = "tmdb_votes"
     case imdbValue = "imdb_value"
     case imdbVotes = "imdb_votes"
+    case soapValue = "soap_value"
+    case soapVotes = "soap_votes"
+    case soapComments = "soap_comments"
     case seasonFinale = "season_finale"
   }
 }
