@@ -906,6 +906,12 @@ class MediaItemModel: ObservableObject {
     return await metadataService.seasonPosters(for: identity, season: seasonNumber)
   }
 
+  /// TMDB's page of one season (its number on TMDB), for the Info popup's «Сезон» tab.
+  func seasonDetails(_ seasonNumber: Int) async -> SeasonDetails? {
+    guard let identity else { return nil }
+    return await metadataService.seasonDetails(for: identity, season: seasonNumber)
+  }
+
   /// TMDB's frames of one episode (TMDB / TVmaze numbering), for its Info sheet.
   func episodeStills(season: Int, episode: Int) async -> [URL] {
     guard let identity else { return [] }
