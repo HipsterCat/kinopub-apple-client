@@ -189,6 +189,14 @@ final class TrailerPreviewModel: ObservableObject {
     }
 #endif
     guard startedURL != url else { return }
+    // A trailer someone expanded keeps the player: this one waits to take it back.
+    if let other = Self.holder, other !== self, other.isExpanded {
+      teardown()
+      startedURL = nil
+      yieldedURL = url
+      yieldedTime = resumeAt
+      return
+    }
     teardown()
     yieldedURL = nil
     yieldedTime = nil

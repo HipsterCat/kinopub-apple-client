@@ -1399,13 +1399,13 @@ final class PlaybackWindowState: ObservableObject {
   /// frame it was on.
   func openTrailer(_ trailer: TrailerPreviewModel) {
     guard manager == nil, trailer.player != nil else { return }
-    if let shown = self.trailer, shown !== trailer { closeTrailer(shown) }
-    trailer.setFullScreen(true)
-    self.trailer = trailer
     guard let opener else {
       Logger.app.error("Player window: no window opener yet")
       return
     }
+    if let shown = self.trailer, shown !== trailer { closeTrailer(shown) }
+    trailer.setFullScreen(true)
+    self.trailer = trailer
     opener(id: Self.windowID)
   }
 
