@@ -18,6 +18,8 @@ struct EPGProgram: Hashable, Codable, Sendable {
   var image: URL? = nil
   /// The guide says it is broadcast live (Yandex TV's own flag).
   var live: Bool? = nil
+  /// What the programme is about, when the guide says (`desc`).
+  var summary: String? = nil
 
   /// Yandex's picture at a size alias it serves («640x360», «1280x720», «orig»).
   func image(alias: String) -> URL? {

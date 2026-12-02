@@ -1602,6 +1602,10 @@ extension PlayerManager {
     // The programme is the title, the channel and its hours the line under it.
     var items = [item(.commonIdentifierTitle, program.displayTitle),
                  item(.iTunesMetadataTrackSubTitle, liveSubtitle ?? name)]
+    // The guide's synopsis fills Info's description, as a film's plot does.
+    if let summary = program.summary {
+      items.append(item(.commonIdentifierDescription, summary))
+    }
 #if os(tvOS)
     // The transport bar's live time span. Without it tvOS guesses the span from the
     // stream's own clock, and the times jump as the window slides. Public AVKit, tvOS only:

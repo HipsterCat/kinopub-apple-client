@@ -154,6 +154,7 @@ actor EPGServiceImpl: EPGService {
         let stop_date: String?
         let image: String?
         let live: Bool?
+        let desc: String?
       }
       let epg_list: [Entry]
     }
@@ -171,8 +172,10 @@ actor EPGServiceImpl: EPGService {
       let stop = ownStop
         ?? (index + 1 < starts.count ? starts[index + 1].1 : start.addingTimeInterval(lastProgrammeLength))
       guard !title.isEmpty, stop > start else { return nil }
+      let summary = entry.desc?.trimmingCharacters(in: .whitespacesAndNewlines)
       return EPGProgram(title: title, start: start, stop: stop,
-                        image: entry.image.flatMap(programmeImage), live: entry.live)
+                        image: entry.image.flatMap(programmeImage), live: entry.live,
+                        summary: summary?.isEmpty == false ? summary : nil)
     }
   }
 
