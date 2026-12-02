@@ -4,6 +4,7 @@ Symptoms seen in this repo and what caused them. Measured evidence, linked from 
 
 | Symptom | Likely cause |
 | --- | --- |
+| iPad sidebar: a section's chevron does nothing, or the section folds and opens again by itself, mostly in the first seconds after launch | `@AppStorage` of a `TabViewCustomization` with nothing stored hands back a new value (new `identifier`) on every read, so each evaluation of the shell (badge, folders, the chevron tap itself) gave the sidebar a "new" customization and it laid the sections out again, expanded. The shell keeps it in `@State`, read once and saved on change (`PadSidebarCustomization`). Fixed 2026-12-02 |
 | `Update NavigationAuthority bound path tried to update multiple times per frame` | Several mounted `RouteStack`s each rebuilt a `Binding` from `path(for:)`. Guards live in `NavigationState.path(for:)` (equal / unselected-empty); `TVPage` skips no-op `belowTop`. Repro still needed if the warning returns |
 | `Adding '_UIReplicantView' as a subview of UIHostingController.view` | Was `_TVNavigationZoomAnimator` (and earlier `snapshotView`) under SwiftUI hosting. Zoom is now our `UIImageView` scale/fade on the navigation controller's view — never the private animator, never a replicant under a hosting controller |
 | `drawing with afterScreenUpdates:YES inside CoreAnimation commit` on `UITabBar` / SwiftUI hosting during push | Zoom snapshot used `drawHierarchy(…, afterScreenUpdates: true)`. Snapshots now use `afterScreenUpdates: false` from `willShow` / the swap animator |
