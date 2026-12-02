@@ -87,12 +87,13 @@ struct TVChannelsView: View {
   /// focused and at rest — no channel-name swap. Long programmes marquee while
   /// focused (`TVMediaItemContentConfiguration` / system focus marquee).
   static func tile(for channel: TVChannel, onAir: EPGProgram? = nil) -> TVPageTile {
-    let program = onAir?.title
+    let program = onAir?.displayTitle
     return TVPageTile(id: String(channel.id),
                       title: program ?? channel.title,
                       tint: Self.plate(for: channel.id),
                       style: .flat,
-                      logo: Self.logo(for: channel))
+                      logo: Self.logo(for: channel),
+                      liveBadge: onAir?.isLiveBroadcast == true ? String(localized: "LIVE") : nil)
   }
 
   /// Bundled asset when the catalog has one; otherwise the CDN / payload URL.
@@ -219,7 +220,7 @@ private struct ChannelTile: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       artwork
-      Text(onAir?.title ?? channel.title)
+      Text(onAir?.displayTitle ?? channel.title)
         .font(.callout)
         .lineLimit(1)
         .contentTransition(.opacity)
@@ -240,6 +241,11 @@ private struct ChannelTile: View {
       .fill(plate)
       .aspectRatio(16 / 9, contentMode: .fit)
       .overlay { logo }
+      .overlay(alignment: .topLeading) {
+        if onAir?.isLiveBroadcast == true {
+          LiveBadge().padding(8).transition(.opacity)
+        }
+      }
       .overlay {
         // The horizontal cards' pointer affordance (`MediaCardView.artworkBox`).
         Color.black.opacity(isEngaged ? 0.1 : 0)
@@ -281,6 +287,17 @@ private struct ChannelTile: View {
     return Color(red: Double((hex >> 16) & 0xFF) / 255,
                  green: Double((hex >> 8) & 0xFF) / 255,
                  blue: Double(hex & 0xFF) / 255)
+  }
+}
+/// The red LIVE badge of the TV app's live tiles, for a programme the guide marks live.
+private struct LiveBadge: View {
+  var body: some View {
+    Text("LIVE")
+      .font(.caption2.weight(.bold))
+      .foregroundStyle(.white)
+      .padding(.horizontal, 6)
+      .padding(.vertical, 2)
+      .background(Color.red, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
   }
 }
 #endif

@@ -1513,7 +1513,7 @@ class PlayerManager: ObservableObject {
       return download.localizedTitle.isEmpty ? nil : download.localizedTitle
     }
     if let channel = playItem as? TVChannel {
-      return liveProgram?.title ?? (channel.title.isEmpty ? nil : channel.title)
+      return liveProgram?.displayTitle ?? (channel.title.isEmpty ? nil : channel.title)
     }
     if let episode = playItem as? Episode {
       // macOS window title / transport: S/E + name, not the bare series title (KP-35).
@@ -1592,7 +1592,7 @@ extension PlayerManager {
     }
     guard let program = liveProgram else { return [item(.commonIdentifierTitle, name)] }
     // The programme is the title, the channel and its hours the line under it.
-    return [item(.commonIdentifierTitle, program.title),
+    return [item(.commonIdentifierTitle, program.displayTitle),
             item(.iTunesMetadataTrackSubTitle, liveSubtitle ?? name)]
   }
 

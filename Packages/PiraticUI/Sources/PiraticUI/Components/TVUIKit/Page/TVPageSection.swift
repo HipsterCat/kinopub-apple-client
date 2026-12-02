@@ -247,12 +247,16 @@ public struct TVPageTile: Identifiable, Hashable {
   public let subtitle: String?
   /// When true, `subtitle` is drawn only while the tile is focused.
   public let subtitleOnFocus: Bool
+  /// The system's red live badge on the art (`badgeProperties = .liveContent()`), with
+  /// this text — a channel whose programme is broadcast live.
+  public let liveBadge: String?
 
   public init(id: String, title: String, symbol: String? = nil, tint: UIColor? = nil,
               style: TVUIKitTileArtwork.Style = .gradient, logo: TVPageLogo? = nil,
               focusedTitle: String? = nil, subtitle: String? = nil,
-              subtitleOnFocus: Bool = false) {
+              subtitleOnFocus: Bool = false, liveBadge: String? = nil) {
     self.id = id
+    self.liveBadge = liveBadge
     self.title = title
     self.focusedTitle = focusedTitle
     self.subtitle = subtitle
@@ -316,6 +320,8 @@ public extension TVUIKitMediaItem {
               focusedCaption: tile.focusedTitle,
               detail: tile.subtitle,
               status: .unavailable,
+              badgeText: tile.liveBadge,
+              badgeIsLive: tile.liveBadge != nil,
               artworkFit: .letterbox,
               bundledImageName: bundledImageName,
               focusBackgroundName: focusBackgroundName,

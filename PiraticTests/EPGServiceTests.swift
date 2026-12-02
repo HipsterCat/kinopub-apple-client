@@ -90,6 +90,18 @@ final class EPGServiceTests: XCTestCase {
     let shared = Dictionary(grouping: EPGChannelTable.epgPW, by: \.value).filter { $0.value.count > 1 }
     XCTAssertEqual(Set(shared.keys), ["6317", "7673"])
   }
+
+  func testLiveMarkBecomesBadge() {
+    let now = Date()
+    func program(_ title: String) -> EPGProgram { EPGProgram(title: title, start: now, stop: now) }
+    XCTAssertTrue(program("Live: SportsCenter").isLiveBroadcast)
+    XCTAssertEqual(program("Live: SportsCenter").displayTitle, "SportsCenter")
+    XCTAssertEqual(program("LIVE - NHL Hockey").displayTitle, "NHL Hockey")
+    XCTAssertEqual(program("Прямой эфир. Футбол").displayTitle, "Футбол")
+    XCTAssertFalse(program("Live and Let Die").isLiveBroadcast)
+    XCTAssertEqual(program("Live and Let Die").displayTitle, "Live and Let Die")
+    XCTAssertFalse(program("Snooker").isLiveBroadcast)
+  }
 }
 
 /// Answers every request with `answer` (or a network failure when nil) and records the URLs.
