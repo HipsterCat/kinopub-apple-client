@@ -654,6 +654,7 @@ private struct SystemVideoPlayer: UIViewControllerRepresentable {
                               failedToStartPictureInPictureWithError error: any Error) {
       Logger.app.error("PiP: failed to start: \(error.localizedDescription)")
       manager.setPictureInPictureActive(false)
+      host?.pictureInPictureDidNotStart()
     }
 
     func playerViewController(
@@ -720,6 +721,60 @@ final class PlayerPresentationController: UIViewController {
         stage?.resumeCloseWaiter()
       }
     }
+  }
+
+  /// **Into Picture in Picture instead of closed** (Sasha, 2026-12-02: «необязательно
+  /// закрывать плеер — можно его переводить в ин апп»): an outside route shrinks the film
+  /// into the floating window, as the Home button does, and the page opens under it. The
+  /// ordinary PiP path then runs — AVKit dismisses the player
+  /// (`…ShouldAutomaticallyDismissAtPictureInPictureStart`), this stage appears again and
+  /// leaves the route, the session is kept, and the window's ↗ brings the player back
+  /// (`PictureInPictureKeeper`). Returns once the stage is on screen again, PiP failed, or
+  /// 2 s passed; the caller checks `isPictureInPictureActive` and closes the film otherwise.
+  ///
+  /// Apple API limitation: `AVPlayerViewController` has no public way to start PiP (the
+  /// iOS 27.3 SDK declares only `allowsPictureInPicturePlayback`,
+  /// `canStartPictureInPictureAutomaticallyFromInline` and delegate callbacks). At runtime
+  /// it answers `isPictureInPicturePossible` and `startPictureInPicture` — the PiP button's
+  /// own path — so those are called, each behind `responds(to:)`. A runtime without them
+  /// falls back to closing the film. Re-probe the SDK for a public start.
+  static func moveOnScreenPlayerToPictureInPicture() async {
+    guard let stage = onScreen,
+          stage.playerController.presentingViewController != nil,
+          !stage.playerController.isBeingDismissed,
+          stage.closeWaiters.isEmpty,
+          stage.playerController.player?.currentItem != nil,
+          stage.playerController.allowsPictureInPicturePlayback,
+          let start = stage.systemPictureInPictureStart() else { return }
+    await withCheckedContinuation { continuation in
+      stage.closeWaiters.append(continuation)
+      Logger.app.info("PiP: outside route — moving the player into the window")
+      start()
+      DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak stage] in
+        stage?.resumeCloseWaiter()
+      }
+    }
+  }
+
+  /// AVKit's own PiP start for the presented player, when this runtime has it and PiP is
+  /// possible right now (a stream that is still loading is not).
+  private func systemPictureInPictureStart() -> (() -> Void)? {
+    let possible = NSSelectorFromString("isPictureInPicturePossible")
+    let start = NSSelectorFromString("startPictureInPicture")
+    guard playerController.responds(to: possible), playerController.responds(to: start),
+          (playerController.value(forKey: "pictureInPicturePossible") as? Bool) == true else {
+      Logger.app.info("PiP: not possible for the presented player — closing it instead")
+      return nil
+    }
+    return { [weak playerController] in
+      _ = playerController?.perform(start)
+    }
+  }
+
+  /// PiP did not start: whoever waits on `moveOnScreenPlayerToPictureInPicture` closes
+  /// the film instead.
+  func pictureInPictureDidNotStart() {
+    resumeCloseWaiter()
   }
 
   private func resumeCloseWaiter() {
@@ -1334,11 +1389,12 @@ struct PlayerWindowContent: View {
 
 #endif
 
-/// **A page asked for from outside the app closes the film first.** A notification, a
-/// Spotlight result, a Siri Suggestion or a link can arrive while the player is up; the
-/// page used to be pushed *under* the presented player, and closing the player afterwards
-/// left the tab bar hidden (Sasha, 2026-12-01: «Уэнсдэй» opened behind the episode).
-/// Apple's TV app does the same: the film is closed, then the page is shown.
+/// **A page asked for from outside the app takes the film off the screen first.** A
+/// notification, a Spotlight result, a Siri Suggestion or a link can arrive while the
+/// player is up; the page used to be pushed *under* the presented player, and closing the
+/// player afterwards left the tab bar hidden (Sasha, 2026-12-01: «Уэнсдэй» opened behind
+/// the episode). On iPhone and iPad the film moves into Picture in Picture and plays on
+/// over the page (Sasha, 2026-12-02); it is closed only where PiP cannot start, and on tvOS.
 @MainActor
 enum PlayerExit {
   /// Bumped per outside route, so only the newest one is applied when two arrive while
@@ -1358,6 +1414,10 @@ enum PlayerExit {
   static func leave(_ navigation: NavigationState, ticket mine: Int) async -> Bool {
     guard mine == generation else { return false }
 #if os(iOS)
+    // Playing on in Picture in Picture, as the Home button would; closed only when PiP
+    // cannot start (`moveOnScreenPlayerToPictureInPicture`).
+    await PlayerPresentationController.moveOnScreenPlayerToPictureInPicture()
+    guard mine == generation else { return false }
     await PlayerPresentationController.closeOnScreenPlayer()
 #endif
     guard mine == generation else { return false }
