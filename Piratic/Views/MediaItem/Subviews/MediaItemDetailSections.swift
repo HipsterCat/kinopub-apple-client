@@ -1241,11 +1241,10 @@ struct MediaItemCastSection: View {
   /// Full cast & crew page. `nil` leaves the header plain — see `MediaItemSectionHeader`.
   var destination: (any Hashable)? = nil
 
-#if os(tvOS)
   /// The UIKit rail can't use a SwiftUI `NavigationLink`, so selection is pushed
-  /// through the same environment hook `MediaPosterShelf`'s TVUIKit rails use.
+  /// through the same environment hook `MediaPosterShelf`'s TVUIKit rails use; on the
+  /// Mac, Return on a keyboard-focused portrait.
   @Environment(\.mediaNavigation) private var mediaNavigation
-#endif
 
   /// Full company size for the header badge — rail may show a shorter ranked list.
   private var companyCount: String? {
@@ -1317,6 +1316,10 @@ struct MediaItemCastSection: View {
           NavigationLink(value: linkProvider.person(for: entry.person)) {
             CastPortraitView(person: entry.person, member: entry.member)
           }
+          .railCardInnerControl()
+          .keyboardFocusCard(entry.person.id) {
+            mediaNavigation?(linkProvider.person(for: entry.person))
+          }
           .mediaZoomSource(id: "person-\(entry.person.id)")
           .buttonStyle(PortraitButtonStyle())
         }
@@ -1324,6 +1327,7 @@ struct MediaItemCastSection: View {
       .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
       .padding(.vertical, Self.focusPadding)
     }
+    .keyboardFocusRail()
     .horizontalPagingArrows()
   }
 #endif
@@ -1364,6 +1368,7 @@ struct MediaItemCharactersSection: View {
   let characters: [TitleCharacter]
   let mediaItemID: Int
   let linkProvider: NavigationLinkProvider
+  @Environment(\.mediaNavigation) private var mediaNavigation
 
   var body: some View {
     if !characters.isEmpty {
@@ -1378,6 +1383,7 @@ struct MediaItemCharactersSection: View {
           .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
           .padding(.vertical, MediaItemCastSection.focusPadding)
         }
+        .keyboardFocusRail()
         .horizontalPagingArrows()
       }
     }
@@ -1391,7 +1397,10 @@ struct MediaItemCharactersSection: View {
     let line = CastMember(name: name, character: character.voice?.displayName)
     let card = CastPortraitView(person: shown, member: line)
     if let voice = character.voice {
-      NavigationLink(value: linkProvider.person(for: voice.person(sourceItemID: mediaItemID))) { card }
+      let route = linkProvider.person(for: voice.person(sourceItemID: mediaItemID))
+      NavigationLink(value: route) { card }
+        .railCardInnerControl()
+        .keyboardFocusCard(character.id) { mediaNavigation?(route) }
         .buttonStyle(PortraitButtonStyle())
     } else {
       card
@@ -1679,7 +1688,13 @@ private struct PortraitButtonStyle: ButtonStyle {
 
   private struct Portrait: View {
     let configuration: ButtonStyleConfiguration
-    @Environment(\.isFocused) private var isFocused
+    @Environment(\.isFocused) private var isFocusedInPage
+    /// The page's own focus reaches every portrait as `isFocused`: not the portrait's.
+    @Environment(\.pageHoldsKeyboardFocus) private var pageHoldsKeyboardFocus
+    @Environment(\.keyboardCardFocused) private var keyboardCardFocused
+    private var isFocused: Bool {
+      keyboardCardFocused || (isFocusedInPage && !pageHoldsKeyboardFocus)
+    }
     @State private var isHovered = false
 
     var body: some View {

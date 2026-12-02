@@ -884,7 +884,10 @@ public struct MediaCardView: View {
   @Environment(\.isFocused) private var isFocusedInPage
   @Environment(\.pageHoldsKeyboardFocus) private var pageHoldsKeyboardFocus
   /// The card's own focus, not the page's (`pageHoldsKeyboardFocus`).
-  private var cardFocused: Bool { isFocusedInPage && !pageHoldsKeyboardFocus }
+  private var cardFocused: Bool {
+    keyboardCardFocused || (isFocusedInPage && !pageHoldsKeyboardFocus)
+  }
+  @Environment(\.keyboardCardFocused) private var keyboardCardFocused
 #if !os(tvOS)
   @State private var isHovered = false
   /// Pointer over the unwatched count chip — expands «2» → «2 серии» without hiding it.
