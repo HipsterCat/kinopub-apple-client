@@ -504,6 +504,11 @@ private struct PlayerSidebarHost: ViewModifier {
         shown = true
       }
     }
+extension EnvironmentValues {
+  /// The sidebar sits beside the picture (black) rather than over it (glass).
+  @Entry var playerSidebarDocked = false
+}
+
 #endif
   }
 
@@ -568,6 +573,15 @@ private struct PlayerSidebarPanel: View {
 
   private var content: some View {
     list
+      .environment(\.playerSidebarDocked, docked)
+      // Docked, the panel runs up beside the title bar, and the scroll view draws its rows
+      // up there too (under the edge effect, a smear of stills). The title bar's strip is
+      // the panel's black instead.
+      .overlay(alignment: .top) {
+        if docked {
+          Color.black.frame(height: 0).ignoresSafeArea(.container, edges: .top)
+        }
+      }
       // The tabs are the list's top bar, as the episode Info sheet's are: the rows scroll
       // under them behind the system edge effect.
       .safeAreaBar(edge: .top) { header }
@@ -807,6 +821,7 @@ private struct PlayerSidebarList: View {
 /// A season's name (or History / Up Next) over its rows, pinned while they scroll.
 private struct PlayerSidebarHeader: View {
   let title: String
+  @Environment(\.playerSidebarDocked) private var docked
 
   var body: some View {
     Text(title)
@@ -815,8 +830,11 @@ private struct PlayerSidebarHeader: View {
       .padding(.horizontal, 10)
       .padding(.top, 12)
       .padding(.bottom, 6)
-      // The panel's own black: `.bar` took the wallpaper-tinted window colour (olive).
-      .background(Color.black)
+      // Docked: the panel's own black (`.bar` took the wallpaper-tinted window colour,
+      // olive). Floating: a material inside the glass — black read as a band there.
+      .background {
+        if docked { Color.black } else { Rectangle().fill(.thinMaterial) }
+      }
       .accessibilityAddTraits(.isHeader)
   }
 }
@@ -888,6 +906,11 @@ private struct PlayerSidebarRowLabel: View {
     .contentShape(.rect(cornerRadius: 10, style: .continuous))
     .onHover { isHovered = $0 }
   }
+}
+
+extension EnvironmentValues {
+  /// The sidebar sits beside the picture (black) rather than over it (glass).
+  @Entry var playerSidebarDocked = false
 }
 
 #endif
