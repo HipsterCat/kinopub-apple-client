@@ -51,6 +51,23 @@ final class TMDBDTODecodingTests: XCTestCase {
     XCTAssertEqual(details.lastEpisodeToAir?.episodeNumber, 6)
   }
 
+  func testSeasonWithAggregateCredits() throws {
+    let json = """
+    {"name":"Season 1","overview":"","air_date":"2026-11-30",
+     "networks":[{"id":1024,"name":"Prime Video","logo_path":"/pv.png","origin_country":""}],
+     "aggregate_credits":{
+       "cast":[{"id":1,"name":"Sam Bankman-Fried","order":0,"total_episode_count":3,
+                "roles":[{"character":"Self","episode_count":3}]}],
+       "crew":[{"id":2,"name":"Richard Hankin","department":"Editing","total_episode_count":3,
+                "jobs":[{"job":"Consulting Editor","episode_count":3},{"job":"Editor","episode_count":1}]}]}}
+    """
+    let season = try client.decode(TMDBSeasonFull.self, from: Data(json.utf8))
+    XCTAssertEqual(season.networks?.first?.name, "Prime Video")
+    XCTAssertEqual(season.airDate, "2026-11-30")
+    XCTAssertEqual(season.aggregateCredits?.cast?.first?.roles?.first?.character, "Self")
+    XCTAssertEqual(season.aggregateCredits?.crew?.first?.jobs?.map(\.job), ["Consulting Editor", "Editor"])
+  }
+
   func testSeasonScheduleAndUpcoming() throws {
     let data = try fixture("season_1")
     let season = try client.decode(TMDBSeasonDetails.self, from: data)
