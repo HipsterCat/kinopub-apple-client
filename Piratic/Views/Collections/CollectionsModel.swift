@@ -60,9 +60,18 @@ class CollectionsModel: ObservableObject {
       subscribeForAuth()
       return
     }
+    // The page's own `.task` and the grouping task both call this at launch: the second
+    // joins the first request, so a late duplicate first page can't land after the
+    // all-pages loop and cut the list back to page one.
+    if let firstPageTask { return await firstPageTask.value }
     guard !isLoaded else { return }
-    await loadFirstPage()
+    let task = Task { await loadFirstPage() }
+    firstPageTask = task
+    await task.value
+    firstPageTask = nil
   }
+
+  private var firstPageTask: Task<Void, Never>?
 
   func refresh() async {
     errorHandler.reset()
@@ -352,7 +361,9 @@ final class CollectionPreviewStore {
   private static let maxConcurrent = 4
 
   private var previews: [Int: CollectionPreview] = [:]
-  private var inFlight: [Int: Task<CollectionPreview?, Never>] = [:]
+  /// A request for an older revision of the collection is not joined by a newer one.
+  private struct InFlightKey: Hashable { let id: Int; let updated: Int? }
+  private var inFlight: [InFlightKey: Task<CollectionPreview?, Never>] = [:]
   private var running = 0
   private var waiters: [CheckedContinuation<Void, Never>] = []
   private var loadedFromDisk = false
@@ -389,7 +400,8 @@ final class CollectionPreviewStore {
                service: CollectionsService) async -> CollectionPreview? {
     await loadFromDiskIfNeeded()
     if let cached = cached(collection) { return cached }
-    if let task = inFlight[collection.id] { return await task.value }
+    let key = InFlightKey(id: collection.id, updated: collection.updated)
+    if let task = inFlight[key] { return await task.value }
     let task = Task<CollectionPreview?, Never> { [weak self] in
       guard let self else { return nil }
       await self.acquire()
@@ -407,9 +419,9 @@ final class CollectionPreviewStore {
         return nil
       }
     }
-    inFlight[collection.id] = task
+    inFlight[key] = task
     let result = await task.value
-    inFlight[collection.id] = nil
+    inFlight[key] = nil
     return result
   }
 

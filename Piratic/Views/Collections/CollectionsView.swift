@@ -401,21 +401,44 @@ private struct CollectionCardLink: View {
 #if os(tvOS)
     Button(action: open) { tile }
       .buttonStyle(.borderless)
-      .task(id: collection.id) { await load() }
+      .task(id: CollectionRevision(collection)) { await load() }
 #else
     NavigationLink(value: Route.collection(collection)) { tile }
       .railCardInnerControl()
       .buttonStyle(MediaCardButtonStyle())
       // One keyboard stop per collection; its focus wears the hover look (focus = hover).
       .keyboardFocusCard(collection.id, action: open)
-      .task(id: collection.id) { await load() }
+      .task(id: CollectionRevision(collection)) { await load() }
 #endif
   }
 
   private func load() async {
-    guard preview == nil else { return }
+    if let loaded = await CollectionRevision.loadPreview(preview, for: collection, service: service) {
+      preview = loaded
+    }
+  }
+}
+
+/// A collection's id and `updated`: the preview tasks rerun when the curator edits it,
+/// and a preview of an older revision is fetched again instead of kept.
+private struct CollectionRevision: Hashable {
+  let id: Int
+  let updated: Int?
+
+  init(_ collection: Collection) {
+    id = collection.id
+    updated = collection.updated
+  }
+
+  /// Nil when `current` already matches the collection, or the fetch finished for a
+  /// revision that is no longer current.
+  @MainActor
+  static func loadPreview(_ current: CollectionPreview?, for collection: Collection,
+                          service: CollectionsService) async -> CollectionPreview? {
+    if let current, collection.updated == nil || current.updated == collection.updated { return nil }
     let loaded = await CollectionPreviewStore.shared.preview(for: collection, service: service)
-    if let loaded { preview = loaded }
+    guard !Task.isCancelled else { return nil }
+    return loaded
   }
 }
 
@@ -451,9 +474,8 @@ private struct CollectionShelf: View {
           .foregroundStyle(Color.Piratic.subtitle)
       )
     )
-    .task(id: collection.id) {
-      guard preview == nil else { return }
-      if let loaded = await CollectionPreviewStore.shared.preview(for: collection, service: service) {
+    .task(id: CollectionRevision(collection)) {
+      if let loaded = await CollectionRevision.loadPreview(preview, for: collection, service: service) {
         preview = loaded
       }
     }
