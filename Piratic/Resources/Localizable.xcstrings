@@ -23488,6 +23488,24 @@
         }
       }
     },
+    "Sort_ItemCount" : {
+      "comment" : "iPad sidebar: order of the bookmark folders by how many titles each holds",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Number of Titles"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По количеству тайтлов"
+          }
+        }
+      }
+    },
     "Sort_KinopoiskRating" : {
       "extractionState" : "manual",
       "localizations" : {

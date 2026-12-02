@@ -101,9 +101,12 @@ struct TabsNavigationView: View {
   @State private var phoneSection = PhoneSection()
   /// The iPad sidebar's own Edit: which places are ticked and in what order, kept by the
   /// system's type. Place ticks mirror Settings › Боковое меню (`padTickedPlaces`).
-  // «.v2»: the bar changed to Home / Watching / Library / Search (2026-11-30); a layout
-  // saved for the old Series / Movies / All Titles bar would keep that bar.
-  @AppStorage("padSidebarCustomization.v2") private var padCustomization: TabViewCustomization
+  // «.v3»: Watching and Library left the top level for the «Моё» section (2026-12-02); a
+  // layout saved for the old tabs would keep ids that no longer exist.
+  @AppStorage("padSidebarCustomization.v3") private var padCustomization: TabViewCustomization
+  /// How the sidebar orders the bookmark folders, as Music's Playlists sort. This device
+  /// only: the key is not in `SyncedSettings` (Sasha, 2026-12-02).
+  @AppStorage(BookmarkFolderSort.storageKey) private var padFolderSort = BookmarkFolderSort.recentlyUpdated
 #endif
 
   var body: some View {
@@ -231,7 +234,7 @@ struct TabsNavigationView: View {
   static func tab(forStorageKey key: String) -> NavigationTabs? {
     if key.hasPrefix("bookmark:"), let id = Int(key.dropFirst("bookmark:".count)) { return .bookmark(id) }
     let all: [NavigationTabs] = [.home, .catalog, .movies, .series, .collections, .tv, .library, .watchlist,
-                                 .recentlyWatched, .continueWatching, .genres, .downloads]
+                                 .recentlyWatched, .continueWatching, .genres, .downloads, .bookmarks]
       + MediaKindFilter.kinds.map { .continueWatchingKind($0) }
       + SidebarPlace.available.compactMap { $0.shelf.map { .shelf($0) } }
     return all.first { storageKey(for: $0) == key }
@@ -248,6 +251,11 @@ struct TabsNavigationView: View {
           return navigationState.searchReturnTab ?? .home
         }
         return tab
+#elseif os(iOS)
+        // The iPad sidebar has no «Моё» page, only the section (2026-12-02): the iPhone
+        // bar's Library, or a stored one, opens the section's first row.
+        let tab = navigationState.selectedTab
+        return usesPadShell && tab == .library ? .watchlist : tab
 #else
         navigationState.selectedTab
 #endif
@@ -976,49 +984,51 @@ struct TabsNavigationView: View {
       .customizationID("place.home")
       .customizationBehavior(.disabled, for: .sidebar, .tabBar)
 
-      // The tab bar is the iPhone's: Home, Watching, Library, Search — what Apple's own iPad
-      // apps keep there (Music: Home, New, Radio, Library). The catalogue's places are the
-      // sidebar's, ticked on or off in its Edit, never the bar's unless the viewer drags one
-      // there (Sasha, 2026-11-30: «где моё? где смотрю?»).
-      Tab("TabWatching", systemImage: "heart.fill", value: NavigationTabs.watchlist) {
-        padPlaceContent(.subscriptions)
-      }
-      .badge(unwatchedEpisodesCount)
-      .customizationID("tab.watching")
-
-      Tab("TabLibrary", systemImage: "rectangle.stack", value: NavigationTabs.library) {
-        libraryContent
-      }
-      .customizationID("tab.library")
-
-      // What kino.pub has, under the main tabs as on the Mac. Top-level tabs, not a
-      // `TabSection`, so the viewer can still drag one into the bar; by default they are
-      // sidebar rows only, and the optional ones wait unticked in its Edit.
+      // What kino.pub has, under Home as on the Mac. Top-level tabs, not a `TabSection`,
+      // so the viewer can still drag one into the bar; by default they are sidebar rows
+      // only, and the optional ones wait unticked in its Edit.
       ForEach(SidebarPlace.places(in: .browse)) { place in
         Tab(place.title, systemImage: place.systemImage, value: place.tab) {
           padPlaceContent(place)
         }
-        .customizationID("place.\(place.rawValue)")
+        .customizationID(Self.padCustomizationID(place))
         .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
         .defaultVisibility(.hidden, for: .tabBar)
       }
 
-      // The rest of the viewer's places; Watching and Library are the tabs above.
-      TabSection("Library") {
-        ForEach(SidebarPlace.places(in: .library).filter { $0 != .subscriptions }) { place in
+      // «Моё» is the viewer's places, as Music's Library is a section of the sidebar and one
+      // tab of the bar (Sasha, 2026-12-02: «Смотрю» is Подписки, and «Моё» is the umbrella
+      // of Недосмотрено / История / Загружено, not a row of its own).
+      //
+      // In the bar (sidebar hidden) the section is one item that opens its selected row,
+      // Подписки at first. «Смотрю» cannot stay a bar item beside it: a tab hidden in the
+      // sidebar is hidden in the bar too, even `.tabPlacement(.pinned)`, and SwiftUI gives
+      // a section no page of its own (UIKit's `UITabGroup.managingNavigationController`
+      // root has no SwiftUI counterpart) — probed on the iPadOS 27.3 simulator,
+      // 2026-12-02. Compact width is the iPhone's bar (`usesPadShell`), which keeps
+      // Главная / Смотрю / Моё / Поиск.
+      TabSection("TabLibrary".localized) {
+        ForEach(SidebarPlace.places(in: .library)) { place in
           Tab(place.title, systemImage: place.systemImage, value: place.tab) {
             padPlaceContent(place)
           }
-          .customizationID("place.\(place.rawValue)")
+          .badge(place == .subscriptions ? unwatchedEpisodesCount : 0)
+          .customizationID(Self.padCustomizationID(place))
           .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
         }
       }
       .customizationID("section.library")
-      .defaultVisibility(.hidden, for: .tabBar)
 
-      // Always there, so the header's «New Folder» is too — Music's «+» on Playlists.
+      // Music's Playlists: «All Playlists» first, the folders in the chosen order, and
+      // «New Playlist» last. Always there, so «New Folder» is too.
       TabSection("BookmarkCollections".localized) {
-        ForEach(sidebarFolders, id: \.id) { folder in
+        Tab("Library_AllBookmarks".localized, systemImage: "bookmark", value: NavigationTabs.bookmarks) {
+          BookmarksView(catalog: BookmarksCatalog(itemsService: appContext.contentService,
+                                                  authState: authState,
+                                                  errorHandler: errorHandler))
+        }
+        .customizationID("bookmarks.all")
+        ForEach(padFolderSort.sorted(sidebarFolders), id: \.id) { folder in
           Tab(folder.title, systemImage: "bookmark", value: NavigationTabs.bookmark(folder.id)) {
             RouteStack(tab: .bookmark(folder.id)) {
               BookmarkView(model: BookmarkModel(bookmark: folder,
@@ -1027,10 +1037,26 @@ struct TabsNavigationView: View {
             }
           }
           .customizationID("folder.\(folder.id)")
+          // Their order is the sort's: an order dragged in Edit would be kept by the
+          // customization and outrank every later choice in the menu.
+          .customizationBehavior(.disabled, for: .sidebar, .tabBar)
         }
       }
       .customizationID("section.folders")
       .defaultVisibility(.hidden, for: .tabBar)
+      // The order is the header's menu: touch and hold «Коллекции». SwiftUI has no header
+      // accessory for a sidebar section (a view passed as `TabSection`'s header is drawn
+      // as its text alone), and a `Menu` among `sectionActions` is a row that does
+      // nothing (`UITabGroup.sidebarActions` takes plain `UIAction`s) — so not Music's
+      // ↑↓ button, but the section's own context menu (iPadOS 27.3 SDK, 2026-12-02).
+      .contextMenu {
+        Picker("Sort_By".localized, systemImage: "arrow.up.arrow.down", selection: $padFolderSort) {
+          ForEach(BookmarkFolderSort.allCases) { sort in
+            Text(sort.title).tag(sort)
+          }
+        }
+        .pickerStyle(.inline)
+      }
       .sectionActions {
         Button("New Folder", systemImage: "folder.badge.plus") {
           newFolderName = ""
@@ -1055,10 +1081,10 @@ struct TabsNavigationView: View {
     .tabBarMinimizeBehavior(.never)
   }
 
-  /// The places both the iPad sidebar's Edit and Settings tick. Watching is the bar's own
-  /// tab (`tab.watching`), not a place row.
+  /// The places both the iPad sidebar's Edit and Settings tick — Подписки too, a row of
+  /// «Моё» since 2026-12-02.
   private static var padTickedPlaces: [SidebarPlace] {
-    SidebarPlace.places(in: .browse) + SidebarPlace.places(in: .library).filter { $0 != .subscriptions }
+    SidebarPlace.places(in: .browse) + SidebarPlace.places(in: .library)
   }
 
   private static func padCustomizationID(_ place: SidebarPlace) -> String { "place.\(place.rawValue)" }
@@ -2264,3 +2290,51 @@ private struct PhoneSectionMenuButton: View {
   }
 }
 #endif
+
+/// The orders the iPad sidebar offers for the bookmark folders — what a `Bookmark` knows
+/// about itself: when it changed, when it was made, its name, how many titles it holds.
+/// «Date Updated» is the order every other folder list keeps (`recentlyUpdatedFirst`).
+enum BookmarkFolderSort: String, CaseIterable, Identifiable {
+  case recentlyUpdated, recentlyAdded, title, itemCount
+
+  static let storageKey = "sidebarBookmarkFolderSort"
+
+  var id: String { rawValue }
+
+  var title: String {
+    switch self {
+    case .recentlyUpdated: "Sort_RecentlyUpdated".localized
+    case .recentlyAdded: "Sort_RecentlyAdded".localized
+    case .title: "Sort_Title".localized
+    case .itemCount: "Sort_ItemCount".localized
+    }
+  }
+
+  /// Ties fall back to the shared order, so equal names or counts never shuffle.
+  func sorted(_ folders: [Bookmark]) -> [Bookmark] {
+    let base = folders.recentlyUpdatedFirst()
+    switch self {
+    case .recentlyUpdated:
+      return base
+    case .recentlyAdded:
+      return base.enumerated()
+        .sorted { ($0.element.created, -$0.offset) > ($1.element.created, -$1.offset) }
+        .map(\.element)
+    case .title:
+      return base.enumerated()
+        .sorted {
+          switch $0.element.title.localizedStandardCompare($1.element.title) {
+          case .orderedAscending: true
+          case .orderedDescending: false
+          case .orderedSame: $0.offset < $1.offset
+          }
+        }
+        .map(\.element)
+    case .itemCount:
+      // kino.pub sends the count as a string.
+      return base.enumerated()
+        .sorted { (Int($0.element.count) ?? 0, -$0.offset) > (Int($1.element.count) ?? 0, -$1.offset) }
+        .map(\.element)
+    }
+  }
+}
