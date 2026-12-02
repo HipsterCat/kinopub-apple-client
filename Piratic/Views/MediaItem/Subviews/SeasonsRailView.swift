@@ -9,6 +9,8 @@ import PiraticUI
 import KinoPubBackend
 import PiraticMetadata
 import PiraticMedia
+import OSLog
+import PiraticLogging
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -1440,8 +1442,11 @@ struct SeasonsRailView: View {
   private func loadEpisodeInfoExtras(season tmdbSeason: Int, episode tmdbEpisode: Int, shownID: Int) {
     if let myShowsEpisode {
       Task { @MainActor in
-        guard let info = await myShowsEpisode(tmdbSeason, tmdbEpisode),
-              showsEpisodeInfo, episodeInfoContent?.episodeID == shownID else { return }
+        let info = await myShowsEpisode(tmdbSeason, tmdbEpisode)
+        guard let info, showsEpisodeInfo, episodeInfoContent?.episodeID == shownID else {
+          Logger.app.info("episode Info MyShows s\(tmdbSeason)e\(tmdbEpisode) dropped: info=\(info != nil) shown=\(showsEpisodeInfo) same=\(episodeInfoContent?.episodeID == shownID)")
+          return
+        }
         episodeInfoContent?.myShows = info
       }
     }

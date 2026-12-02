@@ -811,8 +811,13 @@ class MediaItemModel: ObservableObject {
 
   /// MyShows' score and comments for one episode, numbered as TMDB / TVmaze number it.
   func myShowsEpisode(season: Int, episode: Int) async -> MyShowsEpisodeInfo? {
-    guard let showID = externalMetadata.myShowsID, !externalMetadata.myShowsIsMovie else { return nil }
-    return await metadataService.myShowsEpisode(showID: showID, season: season, episode: episode)
+    guard let showID = externalMetadata.myShowsID, !externalMetadata.myShowsIsMovie else {
+      Logger.app.info("myShowsEpisode s\(season)e\(episode): no MyShows id")
+      return nil
+    }
+    let info = await metadataService.myShowsEpisode(showID: showID, season: season, episode: episode)
+    Logger.app.info("myShowsEpisode show=\(showID) s\(season)e\(episode): \(info.map { "rating \($0.rating ?? 0)" } ?? "nil")")
+    return info
   }
 
   /// soap4.me's score for one episode, numbered as TMDB / TVmaze number it.
