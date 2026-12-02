@@ -105,6 +105,10 @@ struct PlayerView: View {
     .navigationTitle(playerManager.displayTitle ?? "")
     // Transparent title bar over the video — drop the opaque underlay strip (KP-35).
     .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+    // A channel names its programme over the picture (`MacLiveControls`): the title bar
+    // shows only the window's buttons then, as the system player's (Sasha, 2026-12-02).
+    // The window keeps its title for Window › and the Dock.
+    .toolbar(removing: playerManager.watchMode == .live && FeatureFlags.macLiveControls ? .title : nil)
     .background(MacPlayerTitlebarChrome(title: playerManager.displayTitle ?? "",
                                         subtitle: playerManager.liveSubtitle ?? ""))
     // Escape leaves, the way it does out of full-screen video everywhere else. ⌘W still
@@ -891,10 +895,7 @@ private struct MacVideoPlayer: NSViewRepresentable {
     context.coordinator.skip.install(on: view, manager: manager)
     context.coordinator.idleControls.attach(to: view)
     liveChrome.attach(to: view)
-    liveChrome.onTogglePlayback = { [weak coordinator = context.coordinator] in
-      guard let player = coordinator?.manager?.player else { return }
-      player.timeControlStatus == .paused ? player.play() : player.pause()
-    }
+    liveChrome.player = manager.player
     // The title bar comes and goes with whichever controls are the player's: AVKit's for
     // a film, ours for a channel.
     let controlsVisible = context.coordinator.skip.chrome.$controlsVisible
@@ -903,7 +904,7 @@ private struct MacVideoPlayer: NSViewRepresentable {
       .eraseToAnyPublisher()
     context.coordinator.windowChrome.attach(to: view, manager: manager,
                                             controlsVisible: controlsVisible)
-    applyControls(to: view)
+    applyControls(to: view, coordinator: context.coordinator)
     context.coordinator.windowChrome.onEnterFullScreen = { [weak coordinator = context.coordinator, weak view] in
       guard let coordinator, let view else { return }
       coordinator.skip.bringToFront()
@@ -911,6 +912,7 @@ private struct MacVideoPlayer: NSViewRepresentable {
     }
     view.onWindowChange = { [weak coordinator = context.coordinator] window in
       coordinator?.windowChrome.adopt(window)
+      coordinator?.liveChrome?.windowChanged()
     }
     return view
   }
@@ -923,14 +925,18 @@ private struct MacVideoPlayer: NSViewRepresentable {
     context.coordinator.skip.install(on: nsView, manager: manager)
     context.coordinator.skip.bringToFront()
     context.coordinator.windowChrome.follow(manager)
-    applyControls(to: nsView)
+    applyControls(to: nsView, coordinator: context.coordinator)
   }
 
   /// A channel plays under `MacLiveControls`, a film under AVKit's — the same window swaps
   /// between them when a channel follows a film (`retarget`).
-  private func applyControls(to view: AVPlayerView) {
+  private func applyControls(to view: AVPlayerView, coordinator: Coordinator) {
     let ours = manager.watchMode == .live && FeatureFlags.macLiveControls
+    if liveChrome.player !== manager.player { liveChrome.player = manager.player }
     if liveChrome.active != ours { liveChrome.active = ours }
+    if coordinator.windowChrome.bareTitlebar != ours {
+      coordinator.windowChrome.bareTitlebar = ours
+    }
     let style: AVPlayerViewControlsStyle = ours ? .none : .default
     if view.controlsStyle != style { view.controlsStyle = style }
     if ours { liveChrome.show() }
