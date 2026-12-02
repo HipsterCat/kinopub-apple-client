@@ -472,6 +472,7 @@ struct SeasonsRailView: View {
       selectedTabID: selectedTabID,
       alignment: gridAlignment,
       officialEpisodeCounts: officialEpisodeCounts,
+      awaitsEpisodeGrid: awaitsEpisodeGrid,
       trailingCards: trailingCards)
   }
 
@@ -498,6 +499,7 @@ struct SeasonsRailView: View {
     selectedTabID: Int?,
     alignment: EpisodeGridMatch.Result,
     officialEpisodeCounts: [Int: Int] = [:],
+    awaitsEpisodeGrid: Bool = false,
     trailingCards: [RailEntry]
   ) -> [RailEntry] {
     let hydrated = effectiveHydratedIDs(
@@ -511,7 +513,11 @@ struct SeasonsRailView: View {
         let built = materialize(season, alignment: alignment)
         episodeEntries.append(contentsOf: built)
         episodeEntries.append(contentsOf: pendingPlaceholders(
-          season, after: built, officialCount: officialEpisodeCounts[season.number]))
+          season, after: built,
+          officialCount: officialEpisodeCounts[season.number]
+            ?? provisionalEpisodeCount(for: season, in: seasons,
+                                       officialCounts: officialEpisodeCounts,
+                                       awaitsEpisodeGrid: awaitsEpisodeGrid)))
       } else {
         // Totals come from the item payload — no prefetch, no empty gap.
         episodeEntries.append(contentsOf: season.episodes.map {
@@ -528,6 +534,25 @@ struct SeasonsRailView: View {
   /// the next episode on the page margin: with only S2E1–E6 built, the jump to S2E5 ran
   /// out of rail (Sasha, 2026-12-02: «пусть рисует плейсхолдеры»). Each one has the id of
   /// the `.unavailable` card that replaces it, so the cell fills in place.
+  /// While the episode grid is loading and TMDB's count for the last season is not known
+  /// yet: as many episodes as the season before it had, and at least 8 — a season still
+  /// airing usually runs that long (Sasha, 2026-12-02: «до того же количества что и у
+  /// первого сезона… минимальное чтобы 8»). The grid's answer replaces the guess.
+  static func provisionalEpisodeCount(for season: Season, in seasons: [Season],
+                                      officialCounts: [Int: Int],
+                                      awaitsEpisodeGrid: Bool) -> Int? {
+#if os(tvOS)
+    // tvOS's rail owns its own cells.
+    return nil
+#else
+    guard awaitsEpisodeGrid, season.id == seasons.last?.id else { return nil }
+    let index = seasons.count - 1
+    let previous = index > 0 ? seasons[index - 1] : nil
+    let previousCount = previous.map { officialCounts[$0.number] ?? $0.episodes.count } ?? 0
+    return max(previousCount, 8)
+#endif
+  }
+
   private static func pendingPlaceholders(
     _ season: Season,
     after built: [RailEntry],
