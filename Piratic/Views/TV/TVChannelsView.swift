@@ -246,7 +246,7 @@ private struct ChannelTile: View {
     Self.shape
       .fill(plate)
       .aspectRatio(16 / 9, contentMode: .fit)
-      .overlay { logo }
+      .overlay { picture }
       .overlay(alignment: .topLeading) {
         if onAir?.isLiveBroadcast == true {
           LiveBadge().padding(8).transition(.opacity)
@@ -293,6 +293,17 @@ private struct ChannelTile: View {
     let fraction = now.timeIntervalSince(onAir.start) / length
     guard fraction > 0, fraction < 1 else { return nil }
     return (Int(length), fraction)
+  }
+
+  /// The programme's own picture when the guide has one (Yandex TV), over the logo, which
+  /// stays while it loads and if it fails (Sasha, 2026-12-02).
+  @ViewBuilder
+  private var picture: some View {
+    if let url = onAir?.image(alias: "960x540") {
+      CachedRemoteImage(url: url, contentMode: .fill) { logo } failure: { logo }
+    } else {
+      logo
+    }
   }
 
   @ViewBuilder

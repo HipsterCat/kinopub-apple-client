@@ -62,7 +62,7 @@ actor EPGServiceImpl: EPGService {
         guard next < guideIDs.count else { return }
         let id = guideIDs[next]
         next += 1
-        group.addTask { (id, await self.schedule(guideID: id)) }
+        group.addTask { (id, await self.schedule(firstOf: id)) }
       }
       for _ in 0..<Self.parallelism { enqueue() }
       for await (id, programs) in group {
@@ -79,6 +79,15 @@ actor EPGServiceImpl: EPGService {
   }
 
   // MARK: - One channel
+
+  /// `yandex:match-tv-49|5755`: the first guide that answers with programmes — Yandex has
+  /// pictures, epg.pw stands in when the page cannot be read.
+  private func schedule(firstOf guideIDs: String) async -> [EPGProgram]? {
+    for id in guideIDs.split(separator: "|").map(String.init) {
+      if let programs = await schedule(guideID: id), !programs.isEmpty { return programs }
+    }
+    return nil
+  }
 
   private func schedule(guideID: String, now: Date = Date()) async -> [EPGProgram]? {
     let cached = memory[guideID] ?? loadFromDisk(guideID)
@@ -106,9 +115,17 @@ actor EPGServiceImpl: EPGService {
     }
   }
 
-  /// An epg.pw channel id, or `iptvonline:<xmltv id>` — iptv.online's feed, cut per channel
-  /// by our worker into the same answer (piratic-watch `src/epg.js`).
+  /// An epg.pw channel id, `iptvonline:<xmltv id>` (iptv.online's feed, cut per channel by
+  /// our worker into the same answer) or `yandex:<slug-familyId>` (Yandex TV's channel page,
+  /// read by the worker, with pictures) — piratic-watch `src/epg.js`.
   static func url(guideID: String) -> URL? {
+    if guideID.hasPrefix("yandex:") {
+      let channel = guideID.dropFirst("yandex:".count)
+      var parts = URLComponents(string: "https://api.piratic.app/v1/epg")
+      parts?.queryItems = [URLQueryItem(name: "source", value: "yandex"),
+                           URLQueryItem(name: "channel", value: String(channel))]
+      return parts?.url
+    }
     if guideID.hasPrefix("iptvonline:") {
       let channel = guideID.dropFirst("iptvonline:".count)
       var parts = URLComponents(string: "https://api.piratic.app/v1/epg")
@@ -127,24 +144,27 @@ actor EPGServiceImpl: EPGService {
         let title: String?
         let start_date: String
         let stop_date: String?
+        let image: String?
+        let live: Bool?
       }
       let epg_list: [Entry]
     }
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime]
     let starts = try JSONDecoder().decode(Answer.self, from: data).epg_list
-      .compactMap { entry -> (String, Date, Date?)? in
+      .compactMap { entry -> (String, Date, Date?, Answer.Entry)? in
         guard let start = formatter.date(from: entry.start_date) else { return nil }
         let title = (entry.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return (title, start, entry.stop_date.flatMap(formatter.date(from:)))
+        return (title, start, entry.stop_date.flatMap(formatter.date(from:)), entry)
       }
       .sorted { $0.1 < $1.1 }
     return starts.indices.compactMap { index in
-      let (title, start, ownStop) = starts[index]
+      let (title, start, ownStop, entry) = starts[index]
       let stop = ownStop
         ?? (index + 1 < starts.count ? starts[index + 1].1 : start.addingTimeInterval(lastProgrammeLength))
       guard !title.isEmpty, stop > start else { return nil }
-      return EPGProgram(title: title, start: start, stop: stop)
+      return EPGProgram(title: title, start: start, stop: stop,
+                        image: entry.image.flatMap(URL.init(string:)), live: entry.live)
     }
   }
 

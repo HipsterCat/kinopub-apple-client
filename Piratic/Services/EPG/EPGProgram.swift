@@ -13,13 +13,23 @@ struct EPGProgram: Hashable, Codable, Sendable {
   let title: String
   let start: Date
   let stop: Date
+  /// The programme's picture, when the guide has one (Yandex TV): a base URL that takes a
+  /// size alias — `image(width:)`.
+  var image: URL? = nil
+  /// The guide says it is broadcast live (Yandex TV's own flag).
+  var live: Bool? = nil
+
+  /// Yandex's picture at a size alias it serves («640x360», «1280x720», «orig»).
+  func image(alias: String) -> URL? {
+    image?.appendingPathComponent(alias)
+  }
 
   /// On air at `date`.
   func isLive(at date: Date) -> Bool { start.isOnOrBefore(date) && date < stop }
 
   /// A live broadcast, as the guide marks it in the title: «Live: SportsCenter». The mark
   /// is drawn as the red LIVE badge instead (Sasha, 2026-12-02).
-  var isLiveBroadcast: Bool { Self.liveMark(in: title) != nil }
+  var isLiveBroadcast: Bool { live == true || Self.liveMark(in: title) != nil }
 
   /// The title without the guide's «Live: » mark.
   var displayTitle: String {
