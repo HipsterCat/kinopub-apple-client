@@ -1,0 +1,6 @@
+{
+  "version": "1.0",
+  "date": "2026-12-02",
+  "ru": ["В плеере на Mac справа выдвигается список, как очередь в Музыке: серии по сезонам с кадром, прогрессом, датой и описанием, версии фильма, «Продолжить» и «История». Один клик по строке включает серию в том же окне. Открывается кнопкой в заголовке окна или Вид › «Показать плейлист» (⌃⌘S), ширину можно тянуть за край, Esc закрывает список."],
+  "en": ["The Mac player now has a list that slides out on the right, like Music's queue: episodes by season with a still, progress, date and synopsis, a film's versions, Continue Watching and History. One click on a row plays it in the same window. Open it with the title bar button or View › Show Playlist (⌃⌘S), drag its edge to resize, and press Esc to close it."]
+}
