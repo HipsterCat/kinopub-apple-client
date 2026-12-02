@@ -2652,7 +2652,11 @@ struct SeasonsRailView: View {
       didRestorePosition = true
       let anchor = rail.leadingAnchor ?? Self.episodeAnchor(id)
       railVisibility.landing = anchor
-      railPosition = ScrollPosition(id: anchor, anchor: .leading)
+      if railVisibility.hasFinalInsets {
+        railPosition = ScrollPosition(id: anchor, anchor: .leading)
+      } else {
+        pendingLanding = anchor
+      }
       return
     }
     let shown = entries
