@@ -236,6 +236,9 @@ private struct ChannelTile: View {
     }
     .animation(.easeInOut(duration: 0.3), value: onAir?.title)
     .contentShape(Rectangle())
+    // Hover = click: the caption plays too, so the pointer over it lights the picture
+    // as well (Sasha, 2026-12-02) — the whole card is one hover target.
+    .onHover { isHovered = $0 }
     .accessibilityElement(children: .combine)
   }
 
@@ -279,7 +282,6 @@ private struct ChannelTile: View {
       }
 #endif
       .clipShape(Self.shape)
-      .onHover { isHovered = $0 }
       .animation(.easeOut(duration: 0.15), value: isEngaged)
   }
 
