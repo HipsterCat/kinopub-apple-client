@@ -96,7 +96,10 @@ public final class TrailerLayerHostView: NSView {
     layerContentsRedrawPolicy = .duringViewResize
     playerLayer.player = player
     playerLayer.videoGravity = gravity
+    readiness.attach(to: playerLayer)
   }
+
+  private let readiness = TrailerLayerReadiness()
 
   // Clicks go to whatever is under the video (the hero's page, its tap to open).
   public override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -128,10 +131,47 @@ public final class TrailerLayerHostView: UIView {
     playerLayer.player = player
     playerLayer.videoGravity = gravity
     isUserInteractionEnabled = false
+    readiness.attach(to: playerLayer)
   }
+
+  private let readiness = TrailerLayerReadiness()
 
   required init?(coder: NSCoder) {
     fatalError("init(coder:) has not been implemented")
   }
 }
 #endif
+
+/// The layer stays transparent until it has a frame to draw (`isReadyForDisplay`), then
+/// fades in. The model calls a trailer ready once its item is ready and any seek back to
+/// where it was left is done; the layer itself can still be a couple of frames behind
+/// that on the Mac, which showed as black over the picture. Seen again after a new
+/// player is attached (a trailer taken back), it waits again.
+final class TrailerLayerReadiness: NSObject {
+  private var observation: NSKeyValueObservation?
+  private var playerObservation: NSKeyValueObservation?
+
+  func attach(to layer: AVPlayerLayer) {
+    layer.opacity = layer.isReadyForDisplay ? 1 : 0
+    observation = layer.observe(\.isReadyForDisplay, options: [.new]) { layer, _ in
+      DispatchQueue.main.async { Self.apply(layer) }
+    }
+    playerObservation = layer.observe(\.player, options: [.new]) { layer, _ in
+      DispatchQueue.main.async { Self.apply(layer) }
+    }
+  }
+
+  private static func apply(_ layer: AVPlayerLayer) {
+    let target: Float = layer.isReadyForDisplay ? 1 : 0
+    guard layer.opacity != target else { return }
+    CATransaction.begin()
+    CATransaction.setAnimationDuration(target == 1 ? 0.25 : 0)
+    layer.opacity = target
+    CATransaction.commit()
+  }
+
+  deinit {
+    observation?.invalidate()
+    playerObservation?.invalidate()
+  }
+}
