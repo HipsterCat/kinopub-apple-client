@@ -959,8 +959,21 @@ struct SeasonsRailView: View {
   /// count. Several seasons: the tabs are the line.
   private var stripCount: String? {
     guard tabs.count == 1 else { return nil }
-    let count = entries.filter { $0.season != nil }.count
+    let count = knownEpisodeCount(entries.filter { $0.season != nil })
     return count > 0 ? "\(count)" : nil
+  }
+
+  /// Episodes the counts may name: the provisional skeletons stand in for a season length
+  /// nobody has told us yet, so they hold room on the rail but are not counted.
+  private func knownEpisodeCount(_ entries: [RailEntry]) -> Int {
+    let official = officialEpisodeCounts
+    return entries.reduce(0) { total, entry in
+      if case .placeholder(let season, let episode) = entry,
+         episode.id < 0, official[season.number] == nil {
+        return total
+      }
+      return total + 1
+    }
   }
 
   /// A season tab's menu: the season card's own. Only seasons kino.pub has get one.
@@ -1082,6 +1095,7 @@ struct SeasonsRailView: View {
     let summary = externalMetadata.seasonSummaries.first { $0.seasonNumber == number }
     let title = Self.seasonName(summary?.name, number: number)
     let dates = entries.compactMap { $0.schedule?.airDate }
+    let episodeCount = knownEpisodeCount(entries)
     // A width that follows the window would ask the worker for a new file on every
     // resize: rounded up to whole hundreds of pixels.
     let pixels = Int((posterWidth * displayScale / 100).rounded(.up)) * 100
@@ -1091,9 +1105,9 @@ struct SeasonsRailView: View {
                           title: title,
                           overview: (summary?.overview?.trimmingCharacters(in: .whitespacesAndNewlines))
                             .flatMap { $0.isEmpty ? nil : $0 },
-                          episodes: EpisodesLeftText(entries.count)?.formatted(),
-                          episodesShort: entries.isEmpty ? nil
-                            : "\(entries.count) \("MediaItem_EpisodesShort".localized)",
+                          episodes: EpisodesLeftText(episodeCount)?.formatted(),
+                          episodesShort: episodeCount == 0 ? nil
+                            : "\(episodeCount) \("MediaItem_EpisodesShort".localized)",
                           years: Self.yearsText(first: dates.min() ?? summary?.airDate, last: dates.max()),
                           posterURL: worker ?? summary?.poster,
                           fallbackPosterURL: worker == nil ? nil : summary?.poster,
