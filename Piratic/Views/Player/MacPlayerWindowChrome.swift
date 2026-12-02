@@ -48,6 +48,7 @@ final class MacPlayerWindowChrome: NSObject, NSGestureRecognizerDelegate {
   private var hoverRecheck: Timer?
   private var doubleClick: NSClickGestureRecognizer?
   private var appearanceObservation: NSKeyValueObservation?
+  private var behaviorObservation: NSKeyValueObservation?
   private weak var titlebarBacking: NSVisualEffectView?
 
   // MARK: Attach
@@ -82,6 +83,7 @@ final class MacPlayerWindowChrome: NSObject, NSGestureRecognizerDelegate {
   func detach() {
     controlsCancellable = nil
     appearanceObservation = nil
+    behaviorObservation = nil
     sizeObservation = nil
     itemObservation = nil
     hoverRecheck?.invalidate()
@@ -119,6 +121,12 @@ final class MacPlayerWindowChrome: NSObject, NSGestureRecognizerDelegate {
     }
     appearanceObservation = window.observe(\.appearance, options: [.new]) { [weak self] _, _ in
       MainActor.assumeIsolated { self?.redress() }
+    }
+    // SwiftUI puts the scene's `.auxiliary | .fullScreenAuxiliary` back on its own later
+    // updates (a channel's title leaving the title bar is one, 2026-12-02) — and the
+    // green button turns into a «+» zoom again until the window is next keyed or resized.
+    behaviorObservation = window.observe(\.collectionBehavior, options: [.new]) { [weak self] _, _ in
+      DispatchQueue.main.async { MainActor.assumeIsolated { self?.redress() } }
     }
 
     windowTokens.forEach(NotificationCenter.default.removeObserver)

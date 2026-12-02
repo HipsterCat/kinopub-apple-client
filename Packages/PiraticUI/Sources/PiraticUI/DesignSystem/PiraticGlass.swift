@@ -44,6 +44,30 @@ public extension View {
                               interactive: false,
                               overVideo: true))
   }
+
+  /// Glass for **playback controls** over video, in the system player's recipe: clear
+  /// glass, so the picture shows through it, over a black `dim` that keeps white glyphs
+  /// legible on any frame, with a thin white rim (`hairline` opacity, `hairlineWidth`
+  /// points) — the regular frost read as a flat grey shape over footage. The same
+  /// fallbacks as `piraticPlayerGlass` when the backdrop must not be sampled.
+  func piraticVideoControlGlass(in shape: some InsettableShape,
+                                dim: Double = 0.3,
+                                hairline: Double = 0.2,
+                                hairlineWidth: CGFloat = 1,
+                                interactive: Bool = false) -> some View {
+    modifier(PiraticGlassModifier(shape: shape,
+                              tint: nil,
+                              interactive: interactive,
+                              overVideo: true,
+                              clear: true))
+      .background(.black.opacity(dim), in: shape)
+      .overlay {
+        if hairline > 0, hairlineWidth > 0 {
+          shape.strokeBorder(.white.opacity(hairline), lineWidth: hairlineWidth)
+            .allowsHitTesting(false)
+        }
+      }
+  }
 }
 
 /// Groups sibling `piraticGlass` / `piraticPlayerGlass` surfaces into one `GlassEffectContainer`
@@ -67,6 +91,8 @@ private struct PiraticGlassModifier<S: Shape>: ViewModifier {
   let tint: Color?
   let interactive: Bool
   let overVideo: Bool
+  /// `.clear` rather than `.regular`: the picture refracts through (`piraticVideoControlGlass`).
+  var clear = false
 
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @Environment(\.colorSchemeContrast) private var contrast
@@ -79,7 +105,7 @@ private struct PiraticGlassModifier<S: Shape>: ViewModifier {
   }
 
   private var glass: Glass {
-    var glass = Glass.regular
+    var glass = clear ? Glass.clear : Glass.regular
     if let tint { glass = glass.tint(tint) }
     if interactive { glass = glass.interactive() }
     return glass

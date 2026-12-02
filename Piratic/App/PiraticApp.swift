@@ -173,6 +173,15 @@ struct PiraticApp: App {
     // the stock TV app lifts a film out of the page it was on. That window's title bar is
     // where the film's name and the close button come from — a pushed player screen had
     // neither, and no way out once playback began.
+    // Player › Customize Controls…: sliders over a playing channel.
+    Window("Live Controls Tuning".localized, id: MacLiveTuningView.windowID) {
+      MacLiveTuningView()
+    }
+    .windowResizability(.contentSize)
+    .windowLevel(.floating)
+    .defaultPosition(.topTrailing)
+    .restorationBehavior(.disabled)
+
     Window("Player", id: PlaybackWindowState.windowID) {
       PlayerWindowContent(fallbackNavigation: navigationState)
         .listedInWindowMenu(disallowTabbing: true)
@@ -481,11 +490,20 @@ private struct ListArrangementCommands: Commands {
 /// to switch while a channel plays and compare (Sasha, 2026-12-02).
 private struct LiveControlsStyleCommands: Commands {
   @AppStorage(MacLiveControlsStyle.storageKey) private var style = MacLiveControlsStyle.standard
+  @AppStorage(MacLiveControlsStyle.splitBarKey) private var splitBar = false
+  @Environment(\.openWindow) private var openWindow
 
+  /// Player: how a channel's controls look, and the window that tunes their numbers
+  /// over a playing channel (Sasha, 2026-12-02).
   var body: some Commands {
-    CommandGroup(after: .toolbar) {
+    CommandMenu("Player".localized) {
       Picker("Live Channel Controls".localized, selection: $style) {
         ForEach(MacLiveControlsStyle.allCases) { Text($0.title).tag($0) }
+      }
+      Toggle("Split Bar by Programme".localized, isOn: $splitBar)
+      Divider()
+      Button("Customize Controls…".localized) {
+        openWindow(id: MacLiveTuningView.windowID)
       }
     }
   }

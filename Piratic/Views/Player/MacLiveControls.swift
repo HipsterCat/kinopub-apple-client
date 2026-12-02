@@ -6,10 +6,13 @@
 //  macOS has no way to be told what a channel is showing: `AVPlayerView` takes no
 //  `externalMetadata` and no programme dates (tvOS's `AVKitMetadataIdentifierExactStartDate`
 //  is tvOS-only), so its bar is the stream's seekable window and its title is empty. A
-//  channel therefore plays with `controlsStyle = .none` and these over the picture, the way
-//  UHF and Apple's own TV app draw theirs (Sasha, 2026-12-02): the logo, the channel, the
-//  programme, a bar from the programme's start to its end with LIVE where the picture is,
-//  and what is on next. Films and series keep AVKit's controls.
+//  channel therefore plays with `controlsStyle = .none` and these over the picture.
+//
+//  Laid out as the system player on macOS 26 (Sasha, 2026-12-02, «делаем эпл же»):
+//  Picture in Picture and AirPlay in a capsule at the top left, volume at the top right,
+//  −10 / play-pause / +10 in the middle, the channel and programme over a bar in a glass
+//  capsule at the bottom, and subtitles, audio and the guide in one capsule to its right.
+//  Films and series keep AVKit's controls.
 //
 
 #if os(macOS)
@@ -20,19 +23,24 @@ import SwiftUI
 import KinoPubBackend
 import PiraticUI
 
-/// When the live controls show: on pointer movement over the player, for a few seconds,
-/// and for as long as the pointer rests on them or playback is paused — AVKit's own rule.
-/// The window's title bar follows this, as it follows AVKit's panel for a film
-/// (`MacPlayerWindowChrome`).
+/// When the live controls show: on pointer movement over the player or any key, for a
+/// few seconds, and for as long as the pointer rests on them or playback is paused —
+/// AVKit's own rule. The window's title bar follows this, as it follows AVKit's panel for
+/// a film (`MacPlayerWindowChrome`). The keyboard is the system player's
+/// (`handleKey`).
 @MainActor
 final class MacLiveChrome: NSObject, ObservableObject {
   /// The live controls are the player's controls now (a channel, flag on).
   @Published var active = false {
     // Live → film → live in one window: no panel or hold carried over, so the first Esc
     // is not eaten by a panel that is no longer there.
-    didSet { if !active, oldValue { reset() } }
+    didSet {
+      if !active, oldValue { reset() }
+    }
   }
   @Published private(set) var visible = true
+  /// The window is in full screen: no title bar over the top row, which moves up.
+  @Published private(set) var isFullScreen = false
 
   /// The pointer is over the controls themselves: they stay.
   var pointerOnControls = false {
@@ -47,19 +55,21 @@ final class MacLiveChrome: NSObject, ObservableObject {
     didSet { panelOpen ? show() : scheduleHide() }
   }
 
+  /// The channel's player, for the keyboard.
+  weak var player: AVPlayer?
+
   /// Nothing may hide the controls now.
   private var held: Bool { pointerOnControls || isPaused || panelOpen }
 
   static let hideDelay: TimeInterval = 3
 
-  private weak var view: NSView?
+  private weak var view: AVPlayerView?
   private var trackingArea: NSTrackingArea?
   private var hideTimer: Timer?
   private var keyMonitor: Any?
-  /// Space toggles playback, as it does in AVKit's own controls.
-  var onTogglePlayback: (() -> Void)?
+  private var fullScreenObservers: [NSObjectProtocol] = []
 
-  func attach(to view: NSView) {
+  func attach(to view: AVPlayerView) {
     guard self.view !== view else { return }
     detach()
     self.view = view
@@ -69,38 +79,86 @@ final class MacLiveChrome: NSObject, ObservableObject {
     view.addTrackingArea(area)
     trackingArea = area
     keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-      let bare = event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty
-      let isSpace = event.keyCode == 49 && bare
-      let isEscape = event.keyCode == 53 && bare
       let windowNumber = event.windowNumber
-      let handled = (isSpace || isEscape) && MainActor.assumeIsolated { () -> Bool in
+      let handled = MainActor.assumeIsolated { () -> Bool in
         guard let self, self.active, let window = self.view?.window,
               window.windowNumber == windowNumber,
               !(window.firstResponder is NSText) else { return false }
-        if isEscape {
-          // Esc closes Info first; with it closed, Esc is the window's (full screen).
-          guard self.panelOpen else { return false }
-          self.panelOpen = false
-          return true
-        }
-        self.onTogglePlayback?()
-        self.show()
-        return true
+        return self.handleKey(event, in: window)
       }
       return handled ? nil : event
+    }
+    for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
+      fullScreenObservers.append(NotificationCenter.default.addObserver(
+        forName: name, object: nil, queue: .main) { [weak self] note in
+          let window = note.object as? NSWindow
+          MainActor.assumeIsolated {
+            guard let self, let window, window === self.view?.window else { return }
+            self.isFullScreen = window.styleMask.contains(.fullScreen)
+          }
+        })
     }
 #if DEBUG
     // `-PIRATICLivePanel info|guide`: that panel opens with the player, for screenshots.
     if UserDefaults.standard.string(forKey: "PIRATICLivePanel") != nil { panelOpen = true }
+    runKeyScript()
 #endif
     show()
   }
+
+#if DEBUG
+  /// `-PIRATICLiveKeyScript "space,left,up,m,f"`: posts those keys to the player window
+  /// through the app's own event queue (no HID, the pointer and keyboard stay the
+  /// viewer's) and writes what each did to stderr — every key checked on a real channel.
+  private func runKeyScript() {
+    guard let script = UserDefaults.standard.string(forKey: "PIRATICLiveKeyScript") else { return }
+    let keys: [String: (UInt16, String, NSEvent.ModifierFlags)] = [
+      "space": (49, " ", []), "k": (40, "k", []), "j": (38, "j", []), "l": (37, "l", []),
+      "left": (123, String(UnicodeScalar(NSLeftArrowFunctionKey)!), [.function, .numericPad]),
+      "right": (124, String(UnicodeScalar(NSRightArrowFunctionKey)!), [.function, .numericPad]),
+      "up": (126, String(UnicodeScalar(NSUpArrowFunctionKey)!), [.function, .numericPad]),
+      "down": (125, String(UnicodeScalar(NSDownArrowFunctionKey)!), [.function, .numericPad]),
+      "optleft": (123, String(UnicodeScalar(NSLeftArrowFunctionKey)!), [.function, .numericPad, .option]),
+      "optright": (124, String(UnicodeScalar(NSRightArrowFunctionKey)!), [.function, .numericPad, .option]),
+      "m": (46, "m", []), "f": (3, "f", []), "esc": (53, "\u{1b}", []), "tab": (48, "\t", []),
+    ]
+    Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .seconds(8))
+      for name in script.split(separator: ",").map(String.init) {
+        guard let self, let window = self.view?.window, let (code, chars, flags) = keys[name] else { continue }
+        self.logState("before \(name)")
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+          if let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags,
+                                          timestamp: ProcessInfo.processInfo.systemUptime,
+                                          windowNumber: window.windowNumber, context: nil,
+                                          characters: chars, charactersIgnoringModifiers: chars,
+                                          isARepeat: false, keyCode: code) {
+            NSApp.sendEvent(event)
+          }
+        }
+        try? await Task.sleep(for: .seconds(name == "f" ? 3 : 1.5))
+        self.logState("after \(name)")
+      }
+    }
+  }
+
+  private func logState(_ tag: String) {
+    guard let player, let item = player.currentItem else { return }
+    let behind = MacLivePlayback.behindLive(player).map { String(format: "%.1f", $0) } ?? "-"
+    let line = "KEYTEST \(tag): rate=\(player.rate) behind=\(behind) vol=\(player.volume) "
+      + "muted=\(player.isMuted) fullScreen=\(isFullScreen)/\(view?.window?.styleMask.contains(.fullScreen) == true) key=\(view?.window?.isKeyWindow == true) active=\(NSApp.isActive) behavior=\(view?.window?.collectionBehavior.rawValue ?? 0) mask=\(view?.window?.styleMask.rawValue ?? 0) panel=\(panelOpen) visible=\(visible) "
+      + "t=\(String(format: "%.1f", item.currentTime().seconds))\n"
+    FileHandle.standardError.write(Data(line.utf8))
+  }
+#endif
 
   func detach() {
     if let trackingArea { view?.removeTrackingArea(trackingArea) }
     trackingArea = nil
     if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
     keyMonitor = nil
+    fullScreenObservers.forEach(NotificationCenter.default.removeObserver)
+    fullScreenObservers = []
     hideTimer?.invalidate()
     hideTimer = nil
     view = nil
@@ -114,6 +172,76 @@ final class MacLiveChrome: NSObject, ObservableObject {
     hideTimer = nil
   }
 
+  // MARK: Keyboard
+
+  /// The system player's keys, measured on `AVPlayerView` on macOS 27.3 (2026-12-02) and
+  /// bent where a channel needs it: Space plays and pauses; ↑ / ↓ step the volume by
+  /// 1/16; ⌥← / ⌥→ go to the start / end. AVKit's ← / → step a frame and pause, which on
+  /// a channel is a stall, so they skip 10 seconds as the buttons do (TV app, iPad); J / L
+  /// the same, K plays and pauses. M mutes and F toggles full screen, as in TV and QuickTime.
+  /// Esc closes an open panel first; with none, it is the window's (full screen). Any
+  /// other key shows the controls and goes on its way (Tab still walks the buttons).
+  private func handleKey(_ event: NSEvent, in window: NSWindow) -> Bool {
+    let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+    show()
+    guard mods.isEmpty || mods == .option, let player else { return false }
+    let option = mods == .option
+    switch (event.keyCode, option) {
+    case (49, false), (40, false): // Space, K
+      MacLivePlayback.togglePlayback(player)
+    case (123, false), (38, false): // ←, J
+      MacLivePlayback.skip(player, by: -MacLivePlayback.skipInterval)
+    case (124, false), (37, false): // →, L
+      MacLivePlayback.skip(player, by: MacLivePlayback.skipInterval)
+    case (123, true): // ⌥←: as far back as the stream keeps
+      MacLivePlayback.seekToStart(player)
+    case (124, true): // ⌥→: live
+      MacLivePlayback.goLive(player)
+    case (126, false): // ↑
+      MacLivePlayback.stepVolume(player, by: 1)
+    case (125, false): // ↓
+      MacLivePlayback.stepVolume(player, by: -1)
+    case (46, false): // M
+      player.isMuted.toggle()
+    case (3, false): // F
+      window.toggleFullScreen(nil)
+    case (53, false): // Esc closes Info first; with it closed, Esc is the window's.
+      guard panelOpen else { return false }
+      panelOpen = false
+    default:
+      return false
+    }
+    return true
+  }
+
+  // MARK: Window
+
+  /// The player view moved into a window (or out): the full-screen state follows it.
+  func windowChanged() {
+    if let window = view?.window { isFullScreen = window.styleMask.contains(.fullScreen) }
+  }
+
+  /// AVKit's own Picture in Picture, as its button in the film controls starts it: the
+  /// `AVPlayerView` delegate hooks (`MacVideoPlayer.Coordinator`) then step the window
+  /// aside and back exactly as for a film. Apple API limitation: `AVPlayerView` has no
+  /// public call to start it, only its button, which `controlsStyle = .none` hides.
+  var canPictureInPicture: Bool {
+    view?.responds(to: Self.pictureInPictureAction) == true
+  }
+
+  func togglePictureInPicture() {
+    guard let view, view.responds(to: Self.pictureInPictureAction) else { return }
+    view.perform(Self.pictureInPictureAction, with: nil)
+  }
+
+  private static let pictureInPictureAction = NSSelectorFromString("pictureInPictureButtonTapped:")
+
+  func toggleFullScreen() {
+    view?.window?.toggleFullScreen(nil)
+  }
+
+  // MARK: Showing and hiding
+
   @objc func mouseMoved(with event: NSEvent) { show() }
   @objc func mouseEntered(with event: NSEvent) { show() }
   @objc func mouseExited(with event: NSEvent) {
@@ -125,6 +253,9 @@ final class MacLiveChrome: NSObject, ObservableObject {
   }
 
   func show() {
+    if let window = view?.window, isFullScreen != window.styleMask.contains(.fullScreen) {
+      isFullScreen = window.styleMask.contains(.fullScreen)
+    }
     if !visible { visible = true }
     scheduleHide()
   }
@@ -149,19 +280,24 @@ final class MacLiveChrome: NSObject, ObservableObject {
   }
 }
 
-/// How the live controls lay out what the channel is showing — a choice in View › Live
+/// How the live controls show what else the channel has — a choice in View › Live
 /// Channel Controls, so the three can be compared on real channels (Sasha, 2026-12-02).
+/// The transport is the same in all three.
 enum MacLiveControlsStyle: String, CaseIterable, Identifiable {
-  /// UHF's: the programme's description right over the bar, no Info button.
+  /// UHF's: the programme's description right over the bar; the guide from its button.
   case uhf
-  /// The Mac player's: Info and the guide as popovers from buttons in the right capsule,
-  /// as AVKit's chapter list.
+  /// The Mac player's: Info and the guide as popovers from their buttons, as AVKit's
+  /// chapter list.
   case mac
   /// The iPad player's: Info / TV Guide tabs under the bar; a tab swaps the bar for its panel.
   case ipad
 
   static let storageKey = "macLiveControlsStyle"
   static let standard = MacLiveControlsStyle.uhf
+  /// View › Live Channel Controls › Split Bar by Programme: the bar ends with the
+  /// programme and the next one gets a short stretch of its own, as UHF draws it. Off by
+  /// default — the system player has one bar (Sasha, 2026-12-02).
+  static let splitBarKey = "macLiveSplitBar"
 
   var id: String { rawValue }
 
@@ -185,6 +321,18 @@ struct MacLiveControls: View {
   @ObservedObject var manager: PlayerManager
   @ObservedObject var chrome: MacLiveChrome
   @AppStorage(MacLiveControlsStyle.storageKey) private var style = MacLiveControlsStyle.standard
+  @AppStorage(MacLiveControlsStyle.splitBarKey) private var splitBar = false
+#if DEBUG
+  @Environment(\.openWindow) private var openWindow
+#endif
+  @LiveTuned(.iconSize) private var iconSize
+  @LiveTuned(.iconSide) private var iconSide
+  @LiveTuned(.barHeight) private var barHeight
+  @LiveTuned(.topCapsuleHeight) private var topCapsuleHeight
+  @LiveTuned(.topScrimHeight) private var topScrimHeight
+  @LiveTuned(.topScrimOpacity) private var topScrimOpacity
+  @LiveTuned(.bottomScrimOpacity) private var bottomScrimOpacity
+  @LiveTuned(.pictureDim) private var pictureDim
 
   /// The open panel (iPad tabs) or popover (Mac buttons).
   @State private var panel: LivePanel?
@@ -194,27 +342,42 @@ struct MacLiveControls: View {
 
   var body: some View {
     if chrome.active, let channel = manager.playItem as? TVChannel {
-      ZStack(alignment: .bottom) {
-        // The whole picture dims while the controls show, as under AVKit's own.
-        Color.black.opacity(0.22)
+      ZStack {
+        // The picture dims a touch (tunable, off by default) and darkens towards the top
+        // and bottom edges, under the capsules, so white glyphs read on any frame.
+        Color.black.opacity(pictureDim)
           .allowsHitTesting(false)
+        VStack {
+          LinearGradient(colors: [.black.opacity(topScrimOpacity), .clear],
+                         startPoint: .top, endPoint: .bottom)
+            .frame(height: topScrimHeight)
+          Spacer(minLength: 0)
+        }
+        .allowsHitTesting(false)
         VStack(spacing: 0) {
+          topRow
           Spacer(minLength: 0)
           content(channel)
             .padding(.horizontal, 20)
-            .padding(.bottom, 24)
+            .padding(.bottom, 20)
             .padding(.top, 120)
             .background(alignment: .bottom) {
               // Deeper under a panel: its text runs over the picture.
               LinearGradient(stops: [.init(color: .clear, location: 0),
-                                     .init(color: .black.opacity(panelShown ? 0.7 : 0.45),
+                                     .init(color: .black.opacity(panelShown ? max(0.7, bottomScrimOpacity) : bottomScrimOpacity * 0.6),
                                            location: 0.45),
-                                     .init(color: .black.opacity(panelShown ? 0.9 : 0.8),
+                                     .init(color: .black.opacity(panelShown ? max(0.9, bottomScrimOpacity) : bottomScrimOpacity),
                                            location: 1)],
                              startPoint: .top, endPoint: .bottom)
                 .allowsHitTesting(false)
             }
             .onHover { chrome.pointerOnControls = $0 }
+        }
+        // The transport in the middle of the picture, as the system player's.
+        if !panelShown {
+          MacLiveTransport(manager: manager)
+            .onHover { chrome.pointerOnControls = $0 }
+            .transition(.opacity)
         }
       }
       .opacity(chrome.visible ? 1 : 0)
@@ -251,6 +414,10 @@ struct MacLiveControls: View {
       }
 #if DEBUG
       .onAppear {
+        // `-PIRATICOpenLiveTuning YES`: Player › Customize Controls… with the channel.
+        if UserDefaults.standard.bool(forKey: "PIRATICOpenLiveTuning") {
+          openWindow(id: MacLiveTuningView.windowID)
+        }
         if let raw = UserDefaults.standard.string(forKey: "PIRATICLivePanel") {
           panel = LivePanel(rawValue: raw)
         }
@@ -271,6 +438,42 @@ struct MacLiveControls: View {
   /// An iPad-style panel replaces the bar.
   private var panelShown: Bool { style == .ipad && panel != nil }
 
+  /// Picture in Picture and AirPlay at the top left, under the window's buttons; the
+  /// volume at the top right — the system player's top row.
+  private var topRow: some View {
+    HStack(alignment: .top) {
+      HStack(spacing: 0) {
+        if chrome.canPictureInPicture {
+          Button {
+            chrome.togglePictureInPicture()
+          } label: {
+            Image(systemName: "pip.enter")
+              .frame(width: iconSide, height: iconSide)
+              .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .help("Picture in Picture".localized)
+          .accessibilityLabel("Picture in Picture".localized)
+        }
+        MacRoutePicker(player: manager.player)
+          .frame(width: iconSide, height: iconSide)
+          .help("AirPlay")
+      }
+      .font(.system(size: iconSize, weight: .medium))
+      .padding(.horizontal, 6)
+      .frame(height: topCapsuleHeight)
+      .liveGlass(in: Capsule())
+      Spacer(minLength: 16)
+      MacLiveVolume(player: manager.player)
+    }
+    .padding(.horizontal, 20)
+    // Under the title bar's traffic lights in a window; at the top edge in full screen.
+    .padding(.top, chrome.isFullScreen ? 20 : 40)
+    .onHover { chrome.pointerOnControls = $0 }
+    .opacity(panelShown ? 0 : 1)
+    .animation(.smooth(duration: 0.3), value: panelShown)
+  }
+
   @ViewBuilder
   private func content(_ channel: TVChannel) -> some View {
     // One stack, pinned to the bottom. Opening a tab adds its panel under the tabs, so
@@ -279,14 +482,13 @@ struct MacLiveControls: View {
     // Sasha's recording (2026-12-02): the pill turns white, then within ~0.3 s the
     // whole stack rises with the panel coming up from under the edge.
     VStack(alignment: .leading, spacing: 12) {
-      VStack(alignment: .leading, spacing: 12) {
-        HStack(alignment: .bottom, spacing: 16) {
-          header(channel)
-          Spacer(minLength: 16)
+      VStack(alignment: .leading, spacing: 14) {
+        header(channel)
+        HStack(spacing: 12) {
+          MacLiveTimeline(program: manager.liveProgram, next: manager.liveNextProgram,
+                          player: manager.player, split: splitBar)
           buttons(channel)
         }
-        MacLiveTimeline(program: manager.liveProgram, next: manager.liveNextProgram,
-                        player: manager.player)
       }
       .opacity(panelShown ? 0 : 1)
       .allowsHitTesting(!panelShown)
@@ -329,20 +531,19 @@ struct MacLiveControls: View {
     }
   }
 
-  /// The logo, the channel, the programme — and under UHF, what it is about.
+  /// «Канал · 19:50–22:05» with «Прямой эфир», the programme — and under UHF, what it is
+  /// about. No logo: the line names the channel, as the system player's names the show.
   private func header(_ channel: TVChannel) -> some View {
-    VStack(alignment: .leading, spacing: 6) {
-      MacLiveChannelLogo(channel: channel)
-        .frame(width: 96, height: 54)
+    VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: 8) {
-        // «Прямой эфир» is about the programme, so it sits with it, never on the bar.
-        if manager.liveProgram?.isLiveBroadcast == true {
-          TVLiveBadge()
-        }
-        if style == .uhf, let program = manager.liveProgram {
+        if let program = manager.liveProgram {
           Text(verbatim: "\(channel.title) · \(TVProgrammeInfoView.hours(program))")
         } else {
           Text(channel.title)
+        }
+        // «Прямой эфир» is about the programme, so it sits with it, never on the bar.
+        if manager.liveProgram?.isLiveBroadcast == true {
+          TVLiveBadge()
         }
       }
       .font(.headline)
@@ -356,48 +557,33 @@ struct MacLiveControls: View {
           .foregroundStyle(.secondary)
           .lineLimit(2)
           .frame(maxWidth: 760, alignment: .leading)
+          .padding(.top, 2)
       }
     }
   }
 
+  /// The capsule to the right of the bar: subtitles and audio, then the guide (and Info
+  /// in the Mac style) — the system player's, where it keeps its subtitle and audio menus.
   private func buttons(_ channel: TVChannel) -> some View {
-    HStack(spacing: 10) {
+    HStack(spacing: 0) {
+      MacLiveMediaMenus(item: manager.player.currentItem)
       if style != .ipad {
-        // The Mac player's right capsule: the guide (and Info), each a popover over its
-        // button, as AVKit's chapter list.
-        HStack(spacing: 2) {
-          capsuleButton(.guide, symbol: "list.bullet", help: "TV Guide".localized) {
-            LiveGuideList(channel: channel, schedule: manager.liveSchedule)
-          }
-          if style == .mac, let program = manager.liveProgram {
-            capsuleButton(.info, symbol: "info.circle", help: "Info".localized) {
-              TVProgrammeInfoView(channel: channel, program: program, artworkWidth: 220)
-                .padding(16)
-                .frame(width: 560)
-            }
+        capsuleButton(.guide, symbol: "list.bullet", help: "TV Guide".localized) {
+          LiveGuideList(channel: channel, schedule: manager.liveSchedule)
+        }
+        if style == .mac, let program = manager.liveProgram {
+          capsuleButton(.info, symbol: "info.circle", help: "Info".localized) {
+            TVProgrammeInfoView(channel: channel, program: program, artworkWidth: 220)
+              .padding(16)
+              .frame(width: 560)
           }
         }
-        .padding(.horizontal, 6)
-        .piraticPlayerGlass(in: .capsule)
       }
-      Button {
-        manager.isPlaying ? manager.player.pause() : manager.player.play()
-      } label: {
-        Image(systemName: manager.isPlaying ? "pause.fill" : "play.fill")
-          .font(.title)
-          .frame(width: 36, height: 36)
-      }
-      .buttonStyle(.glass)
-      .buttonBorderShape(.circle)
-      .help(manager.isPlaying ? "Pause" : "Play")
-      MacLiveVolume(player: manager.player)
-      MacRoutePicker(player: manager.player)
-        .frame(width: 32, height: 32)
-        .padding(8)
-        .piraticPlayerGlass(in: .circle)
-        .help("AirPlay")
     }
-    .controlSize(.extraLarge)
+    .font(.system(size: iconSize, weight: .medium))
+    .padding(.horizontal, 6)
+    .frame(minHeight: barHeight)
+    .liveGlass(in: Capsule())
   }
 
   /// A plain icon in the right capsule that opens its popover above itself.
@@ -407,12 +593,12 @@ struct MacLiveControls: View {
       panel = panel == which ? nil : which
     } label: {
       Image(systemName: symbol)
-        .font(.title2)
-        .frame(width: 40, height: 40)
+        .frame(width: iconSide, height: iconSide)
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .help(help)
+    .accessibilityLabel(help)
     .popover(isPresented: Binding(get: { panel == which },
                                   set: { if !$0, panel == which { panel = nil } }),
              arrowEdge: .top) {
@@ -451,8 +637,203 @@ struct MacLiveControls: View {
         .contentShape(Capsule())
     }
     .buttonStyle(.plain)
-    .piraticPlayerGlass(in: .capsule)
+    .liveGlass(in: Capsule())
     .accessibilityAddTraits(selected ? .isSelected : [])
+  }
+}
+
+/// The numbers the live controls are drawn with, tunable live from Player › Customize
+/// Controls… (`MacLiveTuningView`) over a playing channel (Sasha, 2026-12-02: «я
+/// понастраиваю сам»). Defaults: the system player on macOS 26 for the centre (about
+/// 90 / 60 pt on Sasha's screenshot of it), 17 pt symbols in 32 pt hit areas and a 44 pt
+/// bar for the capsules; the over-video glass recipe — clear glass on a 0.3 black with a
+/// 0.2 white 1 pt rim — and a 0.6 scrim at the top and bottom edges, as the macOS 26
+/// players in Sasha's GitHub folder have them (Parallax, Lumen).
+enum MacLiveTuning: String, CaseIterable, Identifiable {
+  case playSize, skipSize, centerIconScale, centerSpacing
+  case iconSize, iconSide, barHeight, topCapsuleHeight
+  case knob, trackHeight
+  case glassDim, hairline, hairlineWidth
+  case topScrimHeight, topScrimOpacity, bottomScrimOpacity, pictureDim
+
+  var id: String { rawValue }
+  var key: String { "macLiveTuning.\(rawValue)" }
+
+  var standard: Double {
+    switch self {
+    case .playSize: 90
+    case .skipSize: 60
+    case .centerIconScale: 0.42
+    case .centerSpacing: 36
+    case .iconSize: 17
+    case .iconSide: 32
+    case .barHeight: 44
+    case .topCapsuleHeight: 40
+    case .knob: 15
+    case .trackHeight: 5
+    case .glassDim: 0.3
+    case .hairline: 0.2
+    case .hairlineWidth: 1
+    case .topScrimHeight: 130
+    case .topScrimOpacity: 0.6
+    case .bottomScrimOpacity: 0.6
+    case .pictureDim: 0
+    }
+  }
+
+  var range: ClosedRange<Double> {
+    switch self {
+    case .playSize: 40...160
+    case .skipSize: 28...120
+    case .centerIconScale: 0.25...0.7
+    case .centerSpacing: 0...120
+    case .iconSize: 11...30
+    case .iconSide: 20...56
+    case .barHeight: 28...72
+    case .topCapsuleHeight: 24...64
+    case .knob: 0...28
+    case .trackHeight: 2...12
+    case .glassDim, .hairline: 0...1
+    case .hairlineWidth: 0...4
+    case .topScrimHeight: 0...400
+    case .topScrimOpacity, .bottomScrimOpacity: 0...1
+    case .pictureDim: 0...0.6
+    }
+  }
+
+  /// Points step by whole points (half for thin lines); opacities and ratios by 0.01.
+  var step: Double {
+    switch self {
+    case .centerIconScale, .glassDim, .hairline, .topScrimOpacity, .bottomScrimOpacity, .pictureDim: 0.01
+    case .hairlineWidth, .trackHeight: 0.5
+    default: 1
+    }
+  }
+
+  var isFraction: Bool { step < 0.5 }
+
+  var title: String {
+    switch self {
+    case .playSize: "Play button"
+    case .skipSize: "Skip buttons"
+    case .centerIconScale: "Centre symbol scale"
+    case .centerSpacing: "Centre spacing"
+    case .iconSize: "Capsule symbols"
+    case .iconSide: "Capsule button"
+    case .barHeight: "Bar height"
+    case .topCapsuleHeight: "Top capsules height"
+    case .knob: "Knob"
+    case .trackHeight: "Track"
+    case .glassDim: "Glass dim"
+    case .hairline: "Rim opacity"
+    case .hairlineWidth: "Rim width"
+    case .topScrimHeight: "Top scrim height"
+    case .topScrimOpacity: "Top scrim"
+    case .bottomScrimOpacity: "Bottom scrim"
+    case .pictureDim: "Whole picture dim"
+    }
+  }
+
+  /// The group in the tuning window.
+  var group: String {
+    switch self {
+    case .playSize, .skipSize, .centerIconScale, .centerSpacing: "Centre"
+    case .iconSize, .iconSide, .barHeight, .topCapsuleHeight, .knob, .trackHeight: "Capsules and bar"
+    case .glassDim, .hairline, .hairlineWidth: "Glass"
+    case .topScrimHeight, .topScrimOpacity, .bottomScrimOpacity, .pictureDim: "Scrims"
+    }
+  }
+
+  static func reset() {
+    allCases.forEach { UserDefaults.standard.removeObject(forKey: $0.key) }
+  }
+}
+
+/// One tuned number, read live: a view that declares it redraws when the slider moves.
+@propertyWrapper
+struct LiveTuned: DynamicProperty {
+  @AppStorage private var value: Double
+
+  init(_ tuning: MacLiveTuning) {
+    _value = AppStorage(wrappedValue: tuning.standard, tuning.key)
+  }
+
+  var wrappedValue: Double { value }
+}
+
+/// The over-video glass of every live capsule and button, with the tuned dim and rim.
+private struct MacLiveGlass<S: InsettableShape>: ViewModifier {
+  let shape: S
+  var interactive = false
+  @LiveTuned(.glassDim) private var dim
+  @LiveTuned(.hairline) private var hairline
+  @LiveTuned(.hairlineWidth) private var hairlineWidth
+
+  func body(content: Content) -> some View {
+    content.piraticVideoControlGlass(in: shape, dim: dim, hairline: hairline,
+                                     hairlineWidth: hairlineWidth, interactive: interactive)
+  }
+}
+
+private extension View {
+  func liveGlass(in shape: some InsettableShape, interactive: Bool = false) -> some View {
+    modifier(MacLiveGlass(shape: shape, interactive: interactive))
+  }
+}
+
+/// −10, play / pause, +10 in the middle of the picture, as the system player's. +10 is
+/// off at the live edge: there is nothing later to go to.
+private struct MacLiveTransport: View {
+  @ObservedObject var manager: PlayerManager
+  @LiveTuned(.playSize) private var playSize
+  @LiveTuned(.skipSize) private var skipSize
+  @LiveTuned(.centerIconScale) private var iconScale
+  @LiveTuned(.centerSpacing) private var spacing
+
+  var body: some View {
+    TimelineView(.periodic(from: .now, by: 1)) { _ in
+      let player = manager.player
+      HStack(spacing: spacing) {
+        skipButton(-1, enabled: MacLivePlayback.canSkipBack(player))
+        let title = manager.isPlaying ? "Pause".localized : "Play".localized
+        Button {
+          MacLivePlayback.togglePlayback(player)
+        } label: {
+          Image(systemName: manager.isPlaying ? "pause.fill" : "play.fill")
+            .font(.system(size: playSize * iconScale, weight: .semibold))
+            .contentTransition(.symbolEffect(.replace))
+            // `play.fill` sits right of its box's centre; nudge it back onto the disc's.
+            .offset(x: manager.isPlaying ? 0 : -playSize * iconScale * 0.05)
+            .frame(width: playSize, height: playSize)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .liveGlass(in: Circle(), interactive: true)
+        .help(title)
+        .accessibilityLabel(title)
+        skipButton(1, enabled: MacLivePlayback.canSkipForward(player))
+      }
+      .foregroundStyle(.white)
+    }
+  }
+
+  private func skipButton(_ direction: Double, enabled: Bool) -> some View {
+    let back = direction < 0
+    let label = back ? "Skip Back 10 Seconds".localized : "Skip Forward 10 Seconds".localized
+    return Button {
+      MacLivePlayback.skip(manager.player, by: direction * MacLivePlayback.skipInterval)
+    } label: {
+      Image(systemName: back ? "gobackward.10" : "goforward.10")
+        .font(.system(size: skipSize * iconScale * 1.1, weight: .semibold))
+        .opacity(enabled ? 1 : 0.4)
+        .frame(width: skipSize, height: skipSize)
+        .contentShape(Circle())
+    }
+    .buttonStyle(.plain)
+    .liveGlass(in: Circle(), interactive: true)
+    .disabled(!enabled)
+    .help(label)
+    .accessibilityLabel(label)
   }
 }
 
@@ -513,7 +894,10 @@ private struct LiveGuideList: View {
       Text(program.start.formatted(date: .omitted, time: .shortened))
         .monospacedDigit()
         .fontWeight(live ? .semibold : .regular)
-        .frame(width: 48, alignment: .leading)
+        // Never «19:5 / 0»: the time keeps its one line, the title gives way.
+        .lineLimit(1)
+        .fixedSize()
+        .frame(minWidth: 48, alignment: .leading)
       VStack(alignment: .leading, spacing: 4) {
         if live {
           HStack(spacing: 5) {
@@ -593,86 +977,262 @@ private struct LiveGuideRow: View {
   }
 }
 
-/// The bar: the programme from its start to its end, filled to where the picture is (the
-/// stream's own clock when it carries one, else now), and what is on next at the end.
-/// LIVE stays in one place at the bar's right end, where a film shows its time left — as
-/// the system player does for a live stream, never riding along the bar (Sasha,
-/// 2026-12-02). No programme known: LIVE alone.
+/// Where a channel's picture is and where it can go: the stream's seekable window (the
+/// DVR), read off `AVPlayerItem`, in its own time and in wall-clock dates for the bar.
+@MainActor
+enum MacLivePlayback {
+  /// The skip of the middle buttons, ← / → and J / L.
+  static let skipInterval: Double = 10
+  /// How far under the seekable end still counts as live. Measured on a kino.pub channel
+  /// (2026-12-02): AVPlayer already holds the seekable end at its own distance from live
+  /// (18 s, three segments), and playing at the edge reads within a segment of it.
+  static let liveTolerance: Double = 10
+
+  static func seekable(_ player: AVPlayer) -> CMTimeRange? {
+    guard let range = player.currentItem?.seekableTimeRanges.last?.timeRangeValue,
+          range.start.isNumeric, range.end.isNumeric, range.duration.seconds > 0 else { return nil }
+    return range
+  }
+
+  /// Seconds behind the live edge; nil with no seekable window.
+  static func behindLive(_ player: AVPlayer) -> Double? {
+    guard let range = seekable(player), let item = player.currentItem else { return nil }
+    return max(range.end.seconds - item.currentTime().seconds, 0)
+  }
+
+  /// Playing, and at the edge: LIVE is red.
+  static func isAtLiveEdge(_ player: AVPlayer) -> Bool {
+    guard player.rate != 0 else { return false }
+    return (behindLive(player) ?? 0) <= liveTolerance
+  }
+
+  static func canSkipForward(_ player: AVPlayer) -> Bool {
+    (behindLive(player) ?? 0) > liveTolerance
+  }
+
+  static func canSkipBack(_ player: AVPlayer) -> Bool {
+    guard let range = seekable(player), let item = player.currentItem else { return false }
+    return item.currentTime().seconds - range.start.seconds > 1
+  }
+
+  static func togglePlayback(_ player: AVPlayer) {
+    player.timeControlStatus == .paused ? player.play() : player.pause()
+  }
+
+  /// Within the seekable window; reaching its end is going live.
+  static func skip(_ player: AVPlayer, by seconds: Double) {
+    guard let range = seekable(player), let item = player.currentItem else { return }
+    let target = item.currentTime().seconds + seconds
+    if target >= range.end.seconds - liveTolerance {
+      goLive(player)
+      return
+    }
+    let time = CMTime(seconds: max(target, range.start.seconds), preferredTimescale: 600)
+    let tolerance = CMTime(seconds: 0.5, preferredTimescale: 600)
+    player.seek(to: time, toleranceBefore: tolerance, toleranceAfter: tolerance)
+  }
+
+  static func goLive(_ player: AVPlayer) {
+    guard let range = seekable(player) else { return }
+    player.seek(to: range.end, toleranceBefore: .positiveInfinity, toleranceAfter: .zero) { _ in
+      player.play()
+    }
+  }
+
+  static func seekToStart(_ player: AVPlayer) {
+    guard let range = seekable(player) else { return }
+    player.seek(to: range.start, toleranceBefore: .zero, toleranceAfter: .positiveInfinity)
+  }
+
+  /// The system player's step: 1/16 of the range a press.
+  static func stepVolume(_ player: AVPlayer, by steps: Float) {
+    player.volume = min(max(player.volume + steps / 16, 0), 1)
+    if steps > 0, player.isMuted { player.isMuted = false }
+  }
+
+  /// The wall-clock moment on screen: the stream's own clock (`EXT-X-PROGRAM-DATE-TIME`)
+  /// when it carries one, else now less how far behind live the picture is.
+  static func pictureDate(_ player: AVPlayer, now: Date) -> Date {
+    if let date = player.currentItem?.currentDate() { return date }
+    return now.addingTimeInterval(-(behindLive(player) ?? 0))
+  }
+
+  /// The seekable window as dates, around `pictureDate`.
+  static func window(_ player: AVPlayer, at picture: Date) -> ClosedRange<Date>? {
+    guard let range = seekable(player), let item = player.currentItem else { return nil }
+    let current = item.currentTime().seconds
+    let start = picture.addingTimeInterval(range.start.seconds - current)
+    let end = picture.addingTimeInterval(range.end.seconds - current)
+    return start < end ? start...end : nil
+  }
+
+  static func seek(_ player: AVPlayer, to date: Date, from picture: Date) {
+    skip(player, by: date.timeIntervalSince(picture))
+  }
+}
+
+/// The bar, in a glass capsule as the system player's: the programme from its start to
+/// its end, with a knob where the picture is that drags within what the stream keeps;
+/// what is on next after its end time; LIVE at the right end, where a film shows its time
+/// left — never riding along the bar (Sasha, 2026-12-02). No programme known: the bar is
+/// the seekable window itself.
 private struct MacLiveTimeline: View {
   let program: EPGProgram?
   let next: EPGProgram?
   let player: AVPlayer
+  /// UHF's split: the next programme as a short stretch of its own after this one's.
+  let split: Bool
+
+  @State private var width: CGFloat = 800
+  @LiveTuned(.barHeight) private var barHeight
 
   var body: some View {
     TimelineView(.periodic(from: .now, by: 1)) { context in
-      let at = player.currentItem?.currentDate() ?? context.date
+      let picture = MacLivePlayback.pictureDate(player, now: context.date)
+      let window = MacLivePlayback.window(player, at: picture)
       HStack(spacing: 12) {
         if let program {
-          Text(program.start.formatted(date: .omitted, time: .shortened))
-            .monospacedDigit()
-          bar(fraction: fraction(of: program, at: at))
-          Text(endLabel(program))
-            .lineLimit(1)
-            .monospacedDigit()
+          Text(Self.time(program.start))
+          MacLiveBar(span: program.start...program.stop, position: picture, seekable: window) {
+            MacLivePlayback.seek(player, to: $0, from: picture)
+          }
+          Text(Self.time(program.stop))
+          if let next, abs(next.start.timeIntervalSince(program.stop)) < 60 {
+            nextProgramme(next)
+          }
+        } else if let window {
+          MacLiveBar(span: window, position: picture, seekable: window) {
+            MacLivePlayback.seek(player, to: $0, from: picture)
+          }
         } else {
           Spacer(minLength: 0)
         }
         // Read here, every tick: the button alone, with the same player, is not re-run.
-        MacLiveEdgeButton(player: player, atEdge: MacLiveEdgeButton.isAtLiveEdge(player))
+        MacLiveEdgeButton(player: player, atEdge: MacLivePlayback.isAtLiveEdge(player))
       }
+      .monospacedDigit()
       .font(.callout.weight(.medium))
       .padding(.horizontal, 18)
-      .padding(.vertical, 10)
-      .piraticPlayerGlass(in: .capsule)
+      .frame(height: barHeight)
+      .liveGlass(in: Capsule())
     }
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
   }
 
-  private func bar(fraction: Double) -> some View {
-    GeometryReader { proxy in
-      ZStack(alignment: .leading) {
-        Capsule().fill(.white.opacity(0.25))
-        Capsule().fill(.white).frame(width: max(6, proxy.size.width * fraction))
+  /// One line, at most 30% of the bar: a long name is cut, never pushes the bar away.
+  private func nextProgramme(_ next: EPGProgram) -> some View {
+    HStack(spacing: 8) {
+      if split {
+        Capsule()
+          .fill(.white.opacity(0.25))
+          .frame(width: max(32, width * 0.08), height: 5)
       }
-      .frame(height: 6)
-      .frame(maxHeight: .infinity)
+      Text(next.displayTitle)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .truncationMode(.tail)
     }
-    .frame(height: 16)
+    .frame(maxWidth: width * 0.3, alignment: .leading)
+    .fixedSize(horizontal: false, vertical: true)
+    .help(next.displayTitle)
+    .accessibilityElement(children: .combine)
+    .accessibilityLabel(Text(verbatim: "\("Up Next".localized): \(next.displayTitle)"))
+  }
+
+  private static func time(_ date: Date) -> String {
+    date.formatted(date: .omitted, time: .shortened)
+  }
+}
+
+/// A span of time as a track with a knob: filled to `position`, the stretch the stream
+/// keeps (`seekable`) a shade lighter, and a drag on it seeks — within that stretch only.
+private struct MacLiveBar: View {
+  let span: ClosedRange<Date>
+  let position: Date
+  let seekable: ClosedRange<Date>?
+  let onSeek: (Date) -> Void
+
+  /// The knob while dragged, and until the seek lands.
+  @State private var dragged: Double?
+  @State private var settle: Task<Void, Never>?
+
+  @LiveTuned(.knob) private var knob
+  @LiveTuned(.trackHeight) private var trackHeight
+
+  var body: some View {
+    let shown = dragged ?? fraction(position)
+    let reach = seekable.map { fraction($0.lowerBound)...fraction($0.upperBound) }
+    GeometryReader { proxy in
+      let width = proxy.size.width
+      ZStack(alignment: .leading) {
+        Capsule().fill(.white.opacity(0.2))
+        if let reach {
+          Capsule()
+            .fill(.white.opacity(0.2))
+            .frame(width: width * (reach.upperBound - reach.lowerBound))
+            .offset(x: width * reach.lowerBound)
+        }
+        Capsule().fill(.white).frame(width: max(trackHeight, width * shown))
+      }
+      .frame(height: trackHeight)
+      .overlay(alignment: .leading) {
+        Circle()
+          .fill(.white)
+          .shadow(color: .black.opacity(0.3), radius: 2)
+          .frame(width: knob, height: knob)
+          .offset(x: width * shown - knob / 2)
+          .opacity(knob > 0 ? 1 : 0)
+      }
+      .frame(maxHeight: .infinity)
+      .contentShape(Rectangle())
+      .gesture(DragGesture(minimumDistance: 0)
+        .onChanged { value in
+          guard let reach, width > 0 else { return }
+          settle?.cancel()
+          dragged = min(max(value.location.x / width, reach.lowerBound), reach.upperBound)
+        }
+        .onEnded { _ in
+          guard let target = dragged else { return }
+          onSeek(date(at: target))
+          // The picture takes a moment to get there; the knob waits for it.
+          settle = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.2))
+            if !Task.isCancelled { dragged = nil }
+          }
+        })
+    }
+    .frame(height: max(20, knob + 4))
     .accessibilityElement()
     .accessibilityLabel("Programme progress")
-    .accessibilityValue(Text(fraction, format: .percent.precision(.fractionLength(0))))
+    .accessibilityValue(Text(shown, format: .percent.precision(.fractionLength(0))))
+    .accessibilityAdjustableAction { direction in
+      let step = direction == .increment ? MacLivePlayback.skipInterval : -MacLivePlayback.skipInterval
+      onSeek(position.addingTimeInterval(step))
+    }
   }
 
-  private func fraction(of program: EPGProgram, at date: Date) -> Double {
-    let length = program.stop.timeIntervalSince(program.start)
+  private var length: TimeInterval { span.upperBound.timeIntervalSince(span.lowerBound) }
+
+  private func fraction(_ date: Date) -> Double {
     guard length > 0 else { return 1 }
-    return min(max(date.timeIntervalSince(program.start) / length, 0), 1)
+    return min(max(date.timeIntervalSince(span.lowerBound) / length, 0), 1)
   }
 
-  private func endLabel(_ program: EPGProgram) -> String {
-    let end = program.stop.formatted(date: .omitted, time: .shortened)
-    guard let next, abs(next.start.timeIntervalSince(program.stop)) < 60 else { return end }
-    return "\(end) – \(next.displayTitle)"
+  private func date(at fraction: Double) -> Date {
+    span.lowerBound.addingTimeInterval(length * fraction)
   }
 }
 
 /// LIVE: red while the picture is at the stream's live edge; grey once it has fallen
-/// behind (paused, or a stall), and then a click jumps back to the edge — the system
-/// player's live indicator. Re-read every second by the timeline around it.
+/// behind (paused, a skip back, a stall), and then a click jumps back to the edge — the
+/// system player's live indicator. Re-read every second by the timeline around it.
 private struct MacLiveEdgeButton: View {
   let player: AVPlayer
   let atEdge: Bool
 
-  /// How far under the seekable end still counts as live. Measured on a kino.pub channel
-  /// (2026-12-02): AVPlayer already holds the seekable end at its own distance from live
-  /// (18 s, three segments), and playing at the edge reads within a segment of it.
-  private static let tolerance: Double = 10
-
   var body: some View {
     Button {
-      guard let end = Self.liveEdge(player) else { return }
-      player.seek(to: end, toleranceBefore: .positiveInfinity, toleranceAfter: .zero) { _ in
-        player.play()
-      }
+      MacLivePlayback.goLive(player)
     } label: {
       HStack(spacing: 5) {
         Circle().frame(width: 8, height: 8)
@@ -680,7 +1240,7 @@ private struct MacLiveEdgeButton: View {
       }
       .font(.caption.weight(.bold))
       .foregroundStyle(atEdge ? Color.red : Color.secondary)
-      .padding(.horizontal, 8)
+      .padding(.horizontal, 6)
       .padding(.vertical, 4)
       .contentShape(Capsule())
     }
@@ -689,50 +1249,116 @@ private struct MacLiveEdgeButton: View {
     .help(atEdge ? "" : "Go to Live".localized)
     .accessibilityLabel(atEdge ? "LIVE" : "Go to Live".localized)
   }
-
-  private static func liveEdge(_ player: AVPlayer) -> CMTime? {
-    guard let range = player.currentItem?.seekableTimeRanges.last?.timeRangeValue,
-          range.end.isNumeric else { return nil }
-    return range.end
-  }
-
-  static func isAtLiveEdge(_ player: AVPlayer) -> Bool {
-    guard player.rate != 0 else { return false }
-    guard let end = liveEdge(player), let item = player.currentItem else { return true }
-    return end.seconds - item.currentTime().seconds <= tolerance
-  }
 }
 
-/// Mute and a short volume slider, the player's own volume (not the system's), as AVKit's.
+/// The volume capsule at the top right: the speaker mutes, the slider is the player's own
+/// volume (not the system's), as AVKit's. Follows ↑ / ↓ / M from the keyboard.
 private struct MacLiveVolume: View {
   let player: AVPlayer
+  @LiveTuned(.iconSize) private var iconSize
+  @LiveTuned(.iconSide) private var iconSide
+  @LiveTuned(.topCapsuleHeight) private var height
   @State private var volume: Float = 1
   @State private var muted = false
 
   var body: some View {
-    HStack(spacing: 8) {
+    HStack(spacing: 6) {
       Button {
-        muted.toggle()
-        player.isMuted = muted
+        player.isMuted.toggle()
       } label: {
-        Image(systemName: muted || volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
-          .font(.title3)
-          .frame(width: 28, height: 28)
+        Image(systemName: symbol)
+          .contentTransition(.symbolEffect(.replace))
+          .frame(width: iconSide, height: iconSide)
+          .contentShape(Rectangle())
       }
-      .help(muted ? "Unmute" : "Mute")
-      Slider(value: $volume, in: 0...1)
-        .frame(width: 90)
+      .buttonStyle(.plain)
+      .help(muted ? "Unmute".localized : "Mute".localized)
+      .accessibilityLabel(muted ? "Unmute".localized : "Mute".localized)
+      Slider(value: Binding(get: { muted ? 0 : volume }, set: { value in
+        volume = value
+        player.volume = value
+        if value > 0, player.isMuted { player.isMuted = false }
+      }), in: 0...1)
+        .frame(width: 96)
         .controlSize(.small)
         .tint(.white)
-        .onChange(of: volume) { _, value in
-          player.volume = value
-          if muted, value > 0 { muted = false; player.isMuted = false }
+        .accessibilityLabel("Volume".localized)
+    }
+    .font(.system(size: iconSize, weight: .medium))
+    .padding(.leading, 6)
+    .padding(.trailing, 14)
+    .frame(height: height)
+    .liveGlass(in: Capsule())
+    .onReceive(player.publisher(for: \.volume)) { volume = $0 }
+    .onReceive(player.publisher(for: \.isMuted)) { muted = $0 }
+  }
+
+  private var symbol: String {
+    if muted || volume == 0 { return "speaker.slash.fill" }
+    if volume < 0.34 { return "speaker.wave.1.fill" }
+    if volume < 0.67 { return "speaker.wave.2.fill" }
+    return "speaker.wave.3.fill"
+  }
+}
+
+/// Subtitles and audio, the stream's own HLS renditions, as menus with the selected one
+/// checked — AVKit's. Each shows only when there is a choice to make.
+private struct MacLiveMediaMenus: View {
+  let item: AVPlayerItem?
+  @LiveTuned(.iconSide) private var iconSide
+  @State private var legible: AVMediaSelectionGroup?
+  @State private var audible: AVMediaSelectionGroup?
+  /// Bumped on a pick, so the check marks follow.
+  @State private var revision = 0
+
+  var body: some View {
+    HStack(spacing: 0) {
+      if let legible, !legible.options.isEmpty {
+        menu(legible, symbol: "captions.bubble", title: "Subtitles".localized, allowsOff: true)
+      }
+      if let audible, audible.options.count > 1 {
+        menu(audible, symbol: "speaker.wave.2.bubble", title: "Audio".localized, allowsOff: false)
+      }
+    }
+    .task(id: item.map(ObjectIdentifier.init)) {
+      legible = nil
+      audible = nil
+      guard let asset = item?.asset else { return }
+      legible = try? await asset.loadMediaSelectionGroup(for: .legible)
+      audible = try? await asset.loadMediaSelectionGroup(for: .audible)
+    }
+  }
+
+  private func menu(_ group: AVMediaSelectionGroup, symbol: String, title: String,
+                    allowsOff: Bool) -> some View {
+    let selected = item?.currentMediaSelection.selectedMediaOption(in: group)
+    return Menu {
+      Section(title) {
+        if allowsOff {
+          Toggle("Off".localized, isOn: Binding(get: { selected == nil }, set: { _ in
+            item?.select(nil, in: group)
+            revision += 1
+          }))
         }
+        ForEach(group.options, id: \.self) { option in
+          Toggle(option.displayName, isOn: Binding(get: { selected == option }, set: { _ in
+            item?.select(option, in: group)
+            revision += 1
+          }))
+        }
+      }
+    } label: {
+      Image(systemName: symbol)
+        .frame(width: iconSide, height: iconSide)
+        .contentShape(Rectangle())
     }
-    .onAppear {
-      volume = player.volume
-      muted = player.isMuted
-    }
+    .menuStyle(.button)
+    .buttonStyle(.plain)
+    .menuIndicator(.hidden)
+    .fixedSize()
+    .help(title)
+    .accessibilityLabel(title)
+    .id(revision)
   }
 }
 
@@ -752,20 +1378,67 @@ private struct MacRoutePicker: NSViewRepresentable {
   }
 }
 
-/// The channel's logo on its plate, as its tile on the TV page has it.
-private struct MacLiveChannelLogo: View {
-  let channel: TVChannel
+/// Player › Customize Controls…: a slider for every number of `MacLiveTuning`, applied
+/// live to the controls over a playing channel, and Reset back to the defaults.
+struct MacLiveTuningView: View {
+  static let windowID = "live-controls-tuning"
 
   var body: some View {
-    ZStack {
-      plate
-      logo
+    Form {
+      ForEach(groups, id: \.self) { group in
+        Section(group) {
+          ForEach(MacLiveTuning.allCases.filter { $0.group == group }) { tuning in
+            MacLiveTuningRow(tuning: tuning)
+          }
+        }
+      }
+      Section {
+        HStack {
+          Text("Pin the controls with the pointer on them to watch changes land.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+          Spacer()
+          Button("Reset".localized) { MacLiveTuning.reset() }
+        }
+      }
     }
-    .clipShape(.rect(cornerRadius: 8))
+    .formStyle(.grouped)
+    .frame(width: 470)
+    .fixedSize(horizontal: false, vertical: true)
   }
 
-  private var logo: some View { TVChannelLogoPlate.logo(for: channel) }
+  private var groups: [String] {
+    MacLiveTuning.allCases.reduce(into: []) { if !$0.contains($1.group) { $0.append($1.group) } }
+  }
+}
 
-  private var plate: Color { TVChannelLogoPlate.plate(for: channel) }
+private struct MacLiveTuningRow: View {
+  let tuning: MacLiveTuning
+  @AppStorage private var value: Double
+
+  init(tuning: MacLiveTuning) {
+    self.tuning = tuning
+    _value = AppStorage(wrappedValue: tuning.standard, tuning.key)
+  }
+
+  var body: some View {
+    LabeledContent {
+      HStack {
+        // No step: a stepped macOS slider draws a tick per step.
+        Slider(value: Binding(get: { value }, set: { value = ($0 / tuning.step).rounded() * tuning.step }),
+               in: tuning.range)
+          .frame(width: 170)
+        Text(value, format: .number.precision(.fractionLength(tuning.isFraction ? 2 : (tuning.step < 1 ? 1 : 0))))
+          .monospacedDigit()
+          .frame(width: 40, alignment: .trailing)
+      }
+    } label: {
+      Text(verbatim: tuning.title)
+        .foregroundStyle(value == tuning.standard ? .primary : Color.accentColor)
+    }
+    .contextMenu {
+      Button("Reset".localized) { value = tuning.standard }
+    }
+  }
 }
 #endif
