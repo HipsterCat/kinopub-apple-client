@@ -21,7 +21,9 @@ import OSLog
 @MainActor
 final class TVChannelsModel: ObservableObject {
 
-  @Published private(set) var channels: [TVChannel]
+  @Published private(set) var channels: [TVChannel] {
+    didSet { Self.lastPlayable = channels.filter { !$0.stream.isEmpty } }
+  }
   @Published private(set) var isLoading: Bool
   @Published private(set) var loadError: Error?
   /// Each channel's schedule, by channel id — filled alongside the list, never blocking it.
@@ -48,6 +50,20 @@ final class TVChannelsModel: ObservableObject {
     self.diskCacheURL = diskCacheURL
     self.channels = initialChannels
     self.isLoading = initialChannels.isEmpty
+  }
+
+  /// The last list a grid had with streams in it — the live player's Channels tab reads
+  /// it (`playableChannels`), so it offers what the grid offered.
+  private static var lastPlayable: [TVChannel] = []
+
+  /// Channels the player can switch to: the grid's list, or the last one saved under
+  /// Caches when the player was opened without the grid (Top Shelf, a relaunch).
+  static func playableChannels() -> [TVChannel] {
+    if !lastPlayable.isEmpty { return lastPlayable }
+    guard let url = defaultDiskCacheURL, let data = try? Data(contentsOf: url),
+          let cached = try? JSONDecoder().decode(CachedList.self, from: data) else { return [] }
+    lastPlayable = cached.channels.filter { !$0.stream.isEmpty && !isLegacyFixtureHost($0.stream) }
+    return lastPlayable
   }
 
   /// Default on-disk path under Caches. Tests pass a temp file instead.

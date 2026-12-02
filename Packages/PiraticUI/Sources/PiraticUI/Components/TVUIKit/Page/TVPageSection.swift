@@ -288,8 +288,9 @@ public struct TVPageTile: Identifiable, Hashable {
 
 public extension TVUIKitMediaItem {
   /// A drawn tile in the still cell: the tint is the artwork (until a logo, if there is
-  /// one, loads over it), and the name is the caption line.
-  init(tile: TVPageTile) {
+  /// one, loads over it), and the name is the caption line. `isNowPlaying`: the player's
+  /// Channels tab marks the channel on screen, as its Season tab marks the episode.
+  init(tile: TVPageTile, isNowPlaying: Bool = false) {
     let imageURL: URL?
     let bundledImageName: String?
     let focusBackgroundName: String?
@@ -323,6 +324,7 @@ public extension TVUIKitMediaItem {
               badgeText: tile.liveBadge,
               badgeIsLive: tile.liveBadge != nil,
               artworkFit: .letterbox,
+              isNowPlaying: isNowPlaying,
               bundledImageName: bundledImageName,
               focusBackgroundName: focusBackgroundName,
               detailOnFocus: tile.subtitleOnFocus,

@@ -46,6 +46,9 @@ class PlayerManager: ObservableObject {
   /// Live: what the channel has on air now, from the guide (`EPGService`) — the Mac
   /// window's title and the info panel's (Sasha, 2026-12-02: no channel, no programme).
   @Published private(set) var liveProgram: EPGProgram?
+  /// Live: what follows `liveProgram` in the guide — the Mac's own live controls show it
+  /// at the end of the bar.
+  @Published private(set) var liveNextProgram: EPGProgram?
   private var liveGuideTask: Task<Void, Never>?
   /// True while the system is showing this stream in Picture in Picture. Leaving the
   /// player screen ends playback — except this: a PiP window is the viewer deliberately
@@ -276,6 +279,16 @@ class PlayerManager: ObservableObject {
   /// The model's facts per upcoming episode once the enrichment sources answered.
   private var upNextEnriched: [Int: MediaContext] = [:]
   private var upNextAsked: Set<Int> = []
+  /// The live player's tabs (`rebuildLiveTabs`) — Schedule and Channels — and what each
+  /// was last built from, so a rebuild with the same facts keeps the tab under the remote.
+  private var scheduleTab: UIViewController?
+  private var channelsTab: UIViewController?
+  private var scheduleSignature: [String] = []
+  private var channelsSignature: [String] = []
+  /// Every channel's guide, for both live tabs: asked once per player, kept across
+  /// channel switches (it is keyed by channel).
+  private var liveTabsGuide: [Int: [EPGProgram]] = [:]
+  private var liveTabsGuideAsked = false
 #endif
   /// After the stream reaches the end: dismiss, or play the next episode in place.
   var onPlaybackEnded: ((PlaybackEndAction) -> Void)?
@@ -777,6 +790,7 @@ class PlayerManager: ObservableObject {
     liveGuideTask?.cancel()
     liveGuideTask = nil
     liveProgram = nil
+    liveNextProgram = nil
     self.playItem = playItem
     self.watchMode = watchMode
     self.trackProfile = trackProfile
@@ -1572,6 +1586,9 @@ extension PlayerManager {
     // title sources (or the progress store) about it would describe some other item.
     if watchMode == .live {
       item.externalMetadata = liveChannelMetadata()
+#if os(tvOS)
+      releaseContentTabs()
+#endif
       return
     }
     let title = titleContext
@@ -2438,9 +2455,15 @@ extension PlayerManager {
       upNextSignature = []
       episodesTab = nil
       upNextTab = nil
-      controller.customInfoViewControllers = []
+      if watchMode == .live {
+        rebuildLiveTabs(on: controller)
+      } else {
+        clearLiveTabs()
+        controller.customInfoViewControllers = []
+      }
       return
     }
+    clearLiveTabs()
     // **Apple API limitation:** AVKit decides whether there is an Info tab when the custom
     // tabs are handed over, and does not look again later. It needs two things then: the
     // item's `externalMetadata`, and an item that is ready to play. Tabs handed over earlier
@@ -2699,6 +2722,131 @@ extension PlayerManager {
     }
     tab.title = "Up Next".localized
     upNextTab = tab
+    return tab
+  }
+
+  // MARK: Live tabs
+
+  /// A channel's Info strip: **Schedule** — what this channel has on now and next — then
+  /// **Channels** — every channel, as the TV grid draws it, to switch to without leaving
+  /// the player (Asana › TV player: «программа для канала из плеера», «другие каналы таб
+  /// как up next»). Same rail and platter as Season and Up Next (`railTab`), same wait
+  /// for the Info tab (`hasStampedInfo`, `readyToPlay`).
+  private func rebuildLiveTabs(on controller: AVPlayerViewController) {
+    guard hasStampedInfo, player.currentItem?.status == .readyToPlay,
+          let channel = playItem as? TVChannel else { return }
+    askLiveTabsGuide(playing: channel)
+    let now = Date()
+    let tabs = MainActor.assumeIsolated {
+      [makeScheduleTab(for: channel, now: now), makeChannelsTab(playing: channel, now: now)]
+    }
+    controller.customInfoViewControllers = tabs.compactMap { $0 }
+  }
+
+  private func clearLiveTabs() {
+    scheduleTab = nil
+    channelsTab = nil
+    scheduleSignature = []
+    channelsSignature = []
+  }
+
+  /// One guide call for every channel the Channels tab offers (`EPGServiceImpl` caches
+  /// it; the TV grid has usually asked already), then the tabs again.
+  private func askLiveTabsGuide(playing: TVChannel) {
+    guard !liveTabsGuideAsked else { return }
+    liveTabsGuideAsked = true
+    var channels = MainActor.assumeIsolated { TVChannelsModel.playableChannels() }
+    if !channels.contains(where: { $0.id == playing.id }) { channels.append(playing) }
+    Task { @MainActor [weak self] in
+      let guide = await EPGServiceImpl.shared.schedules(for: channels)
+      guard let self else { return }
+      self.liveTabsGuide.merge(guide) { _, new in new }
+      self.rebuildContentTabs()
+    }
+  }
+
+  /// What the channel has on now and after it, a tile each: the programme's picture
+  /// when the guide has one (Yandex), otherwise the channel's own tile; the start time
+  /// hours on its chip; the programme on air marked as the one on screen. Nothing to
+  /// select — a channel plays what is on air, there is no archive to open.
+  @MainActor
+  private func makeScheduleTab(for channel: TVChannel, now: Date) -> UIViewController? {
+    let programmes = (liveTabsGuide[channel.id] ?? [])
+      .filter { $0.stop > now }
+      .sorted { $0.start < $1.start }
+      .prefix(Self.scheduleTabLength)
+    guard !programmes.isEmpty else {
+      scheduleSignature = []
+      scheduleTab = nil
+      return nil
+    }
+    let channelTile = TVUIKitMediaItem(tile: TVChannelsView.tile(for: channel))
+    let items = programmes.map { programme -> TVUIKitMediaItem in
+      let picture = programme.image(alias: "960x540")
+      let start = programme.start.formatted(date: .omitted, time: .shortened)
+      let hours = start + "–" + programme.stop.formatted(date: .omitted, time: .shortened)
+      return TVUIKitMediaItem(
+        id: Int(programme.start.timeIntervalSince1970),
+        imageURL: picture ?? channelTile.imageURL,
+        tint: channelTile.tint,
+        tileStyle: channelTile.tileStyle,
+        caption: "\(start) · \(programme.displayTitle)",
+        status: .unavailable,
+        // The player's rails draw no caption (`railTab`): the hours ride on the tile's
+        // own chip, where Up Next puts a runtime.
+        timeLabel: hours,
+        badgeText: programme.isLiveBroadcast ? String(localized: "LIVE") : nil,
+        badgeIsLive: programme.isLiveBroadcast,
+        artworkFit: picture == nil ? .letterbox : .fill,
+        isNowPlaying: programme.isLive(at: now),
+        bundledImageName: picture == nil ? channelTile.bundledImageName : nil,
+        focusBackgroundName: picture == nil ? channelTile.focusBackgroundName : nil)
+    }
+    let signature = [String(channel.id)] + items.map {
+      "\($0.id)|\($0.caption ?? "")|\($0.timeLabel ?? "")|\($0.imageURL?.absoluteString ?? "")|\($0.isNowPlaying)"
+    }
+    if signature == scheduleSignature, let scheduleTab { return scheduleTab }
+    scheduleSignature = signature
+    // Down lands on what is on air.
+    let tab = Self.railTab(items: items,
+                           entryItemID: items.first(where: \.isNowPlaying)?.id ?? items.first?.id,
+                           onSelect: { _ in })
+    tab.title = "Schedule".localized
+    scheduleTab = tab
+    return tab
+  }
+
+  /// How far ahead the Schedule tab reaches: about a day of a sports channel.
+  private static let scheduleTabLength = 24
+
+  /// Every channel the TV grid offers, its tile as the grid draws it — logo, what is on
+  /// air, LIVE — the one playing marked. Selecting another switches the stream in place
+  /// (`onPlay`, live), as an Up Next tile does.
+  @MainActor
+  private func makeChannelsTab(playing: TVChannel, now: Date) -> UIViewController? {
+    var channels = TVChannelsModel.playableChannels()
+    if !channels.contains(where: { $0.id == playing.id }) { channels.insert(playing, at: 0) }
+    guard channels.count > 1 else {
+      channelsSignature = []
+      channelsTab = nil
+      return nil
+    }
+    let items = channels.map { channel in
+      TVUIKitMediaItem(tile: TVChannelsView.tile(for: channel,
+                                                 onAir: liveTabsGuide[channel.id]?.live(at: now)),
+                       isNowPlaying: channel.id == playing.id)
+    }
+    let signature = items.map { "\($0.id)|\($0.caption ?? "")|\($0.badgeText ?? "")|\($0.isNowPlaying)" }
+    if signature == channelsSignature, let channelsTab { return channelsTab }
+    channelsSignature = signature
+    let byID = Dictionary(channels.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    let playingID = playing.id
+    let tab = Self.railTab(items: items, entryItemID: playingID) { [weak self] id in
+      guard id != playingID, let channel = byID[id] else { return }
+      self?.onPlay?(channel)
+    }
+    tab.title = "Channels".localized
+    channelsTab = tab
     return tab
   }
 
@@ -2970,11 +3118,19 @@ extension PlayerManager {
       while !Task.isCancelled {
         if schedule.live(at: Date()) == nil {
           schedule = await EPGServiceImpl.shared.schedules(for: [channel])[channel.id] ?? []
+#if os(tvOS)
+          // The Schedule tab need not wait for every channel's guide (`askLiveTabsGuide`).
+          if !schedule.isEmpty { self?.liveTabsGuide[channel.id] = schedule }
+#endif
         }
         // Retargeted while the guide answered: this channel's programme is no longer wanted.
         guard !Task.isCancelled else { return }
         let now = Date()
         let program = schedule.live(at: now)
+        let next = program.flatMap { onAir in
+          schedule.filter { $0.start >= onAir.stop }.min { $0.start < $1.start }
+        }
+        if let self, self.liveNextProgram != next { self.liveNextProgram = next }
         guard self?.setLiveProgram(program) == true else { return }
         let wait = program.map { $0.stop.timeIntervalSince(now) } ?? 300
         try? await Task.sleep(for: .seconds(min(max(wait, 5), 300)))
@@ -2988,6 +3144,10 @@ extension PlayerManager {
     liveProgram = program
 #if os(iOS) || os(tvOS)
     player.currentItem?.externalMetadata = liveChannelMetadata()
+#endif
+#if os(tvOS)
+    // The programme that ended leaves the Schedule tab; the Channels tab's lines move on.
+    rebuildContentTabs()
 #endif
     return true
   }
