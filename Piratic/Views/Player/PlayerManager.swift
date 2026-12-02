@@ -393,6 +393,11 @@ class PlayerManager: ObservableObject {
     self.trackProfile = trackProfile
     self.trackPreferences = trackPreferences
     self.preflight = preflight
+#if DEBUG
+    // `-PIRATICMuted YES`: a probe run (screenshots, `-PIRATICPlayEpisode`) makes no sound
+    // on a Mac someone is using.
+    if UserDefaults.standard.bool(forKey: "PIRATICMuted") { player.isMuted = true }
+#endif
     // KVO handlers here are `@Sendable`: a change may be reported from any thread, so they
     // touch nothing of the main actor's and go to the main queue, in order.
     rateObservation = player.observe(\.rate, options: [.new]) { @Sendable [weak self] player, _ in
