@@ -739,6 +739,12 @@ final class PlayerPresentationController: UIViewController {
   /// own path — so those are called, each behind `responds(to:)`. A runtime without them
   /// falls back to closing the film. Re-probe the SDK for a public start.
   static func moveOnScreenPlayerToPictureInPicture() async {
+    // A link or a Spotlight result is applied while the scene is still foreground-inactive,
+    // and AVKit refuses then («_sceneActivationState == 1 for start pictureinpicture»,
+    // iPad 27.3 sim): wait for the scene to become active first.
+    if let scene = onScreen?.view.window?.windowScene {
+      await waitUntilActive(scene)
+    }
     guard let stage = onScreen,
           stage.playerController.presentingViewController != nil,
           !stage.playerController.isBeingDismissed,
@@ -754,6 +760,25 @@ final class PlayerPresentationController: UIViewController {
         stage?.resumeCloseWaiter()
       }
     }
+  }
+
+  /// Returns at once for an active scene, else on its activation or after 1.5 s.
+  private static func waitUntilActive(_ scene: UIWindowScene) async {
+    guard scene.activationState != .foregroundActive else { return }
+    var observer: NSObjectProtocol?
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+      var resumed = false
+      let finish = {
+        guard !resumed else { return }
+        resumed = true
+        continuation.resume()
+      }
+      observer = NotificationCenter.default.addObserver(
+        forName: UIScene.didActivateNotification, object: scene, queue: .main
+      ) { _ in MainActor.assumeIsolated { finish() } }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { finish() }
+    }
+    if let observer { NotificationCenter.default.removeObserver(observer) }
   }
 
   /// AVKit's own PiP start for the presented player, when this runtime has it and PiP is
