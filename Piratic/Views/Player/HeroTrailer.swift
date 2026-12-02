@@ -50,9 +50,9 @@ final class HomeHeroTrailer: HeroVideoSource {
   private(set) var holdingID: Int?
 
   /// The stream for a banner title, nil when it has none (set by the page).
-  @ObservationIgnored var resolve: (Int) async -> URL? = { _ in nil }
+  @ObservationIgnored var resolve: @MainActor (Int) async -> URL? = { _ in nil }
   /// The banner title's name, for the Mac player window.
-  @ObservationIgnored var titleFor: (Int) -> String = { _ in "" }
+  @ObservationIgnored var titleFor: @MainActor (Int) -> String = { _ in "" }
 
   /// What the banner last asked for.
   @ObservationIgnored private var wantedID: Int?
@@ -176,6 +176,7 @@ struct HomeHeroTrailerToolbar: ViewModifier {
 /// `AVPlayer` and from the same frame, under `AVPlayerView`'s own controls — what the
 /// player window has by default — with its sound. The window's green button takes it to
 /// real full screen. Closing the window hands it back to the hero, muted, where it was.
+@MainActor
 enum TrailerFullScreenPresenter {
   static func present(_ trailer: TrailerPreviewModel) {
     PlaybackWindowState.shared.openTrailer(trailer)
