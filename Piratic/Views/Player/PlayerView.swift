@@ -742,7 +742,9 @@ final class PlayerPresentationController: UIViewController {
     // A link or a Spotlight result is applied while the scene is still foreground-inactive,
     // and AVKit refuses then («_sceneActivationState == 1 for start pictureinpicture»,
     // iPad 27.3 sim): wait for the scene to become active first.
-    if let scene = onScreen?.view.window?.windowScene {
+    // The stage's own view has no window while the player covers it full screen.
+    if let scene = onScreen?.playerController.view.window?.windowScene
+        ?? onScreen?.view.window?.windowScene {
       await waitUntilActive(scene)
     }
     guard let stage = onScreen,
