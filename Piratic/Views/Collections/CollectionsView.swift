@@ -16,7 +16,8 @@ import KinoPubBackend
 /// - **shelves**: each collection a shelf of its titles;
 /// - **list**: the rows the page had before (title + counts), kept as a mode.
 ///
-/// Grouping (`CollectionsGrouping`) is one run by views, or a section per kpapp category
+/// Sort is the catalog's Sort menu (views, subscribers, updated, created, name). «По
+/// категориям» (one checkmark) cuts the page into a section per kpapp category
 /// (`CollectionCategory`, the snapshot of kpapp's `categories.html`) — in the cards look
 /// a rail of cards per category.
 struct CollectionsView: View {
@@ -24,7 +25,7 @@ struct CollectionsView: View {
   @Environment(\.mediaNavigation) private var mediaNavigation
   @StateObject private var model: CollectionsModel
   @AppStorage(CollectionsLayout.storageKey) private var layout = CollectionsLayout.cards
-  @AppStorage(CollectionsGrouping.storageKey) private var grouping = CollectionsGrouping.popular
+  @AppStorage(CollectionsGrouping.storageKey) private var groupsByCategory = false
 
   init(model: @autoclosure @escaping () -> CollectionsModel) {
     _model = StateObject(wrappedValue: model())
@@ -37,13 +38,16 @@ struct CollectionsView: View {
       .background(Color.Piratic.background)
 #if !os(tvOS)
       .toolbar {
+        // The catalog's order: View Options, then Sort (`LibraryFiltersToolbar`).
         ToolbarItem(placement: .primaryAction) { viewOptions }
+        ToolbarSpacer(.fixed, placement: .primaryAction)
+        ToolbarItem(placement: .primaryAction) { LibrarySortMenu(catalog: model, showsTitle: false) }
       }
 #endif
       .task { await model.fetch() }
       // Category sections want every collection; by popularity the grid pages as it scrolls.
-      .task(id: grouping) {
-        guard grouping == .categories else { return }
+      .task(id: groupsByCategory) {
+        guard groupsByCategory else { return }
         await model.fetch()
         await model.loadAllPages()
       }
@@ -87,14 +91,10 @@ struct CollectionsView: View {
         Text("View Options")
       }
       .pickerStyle(.inline)
-      Picker(selection: $grouping) {
-        ForEach(CollectionsGrouping.allCases) { grouping in
-          Text(grouping.titleKey).tag(grouping)
-        }
-      } label: {
-        Text("Collections_Grouping")
+      Divider()
+      Toggle(isOn: $groupsByCategory) {
+        Text("Collections_GroupCategories")
       }
-      .pickerStyle(.inline)
     } label: {
       Label(layout.titleKey, systemImage: layout.systemImage)
         .labelStyle(.iconOnly)
@@ -117,12 +117,8 @@ struct CollectionsView: View {
 
   /// Sections in page order: one untitled run, or a section per category.
   private var sections: [(id: String, title: String?, collections: [Collection])] {
-    switch grouping {
-    case .popular:
-      return [("all", nil, model.collections)]
-    case .categories:
-      return model.categorySections.map { ($0.category.id, $0.category.title, $0.collections) }
-    }
+    guard groupsByCategory else { return [("all", nil, model.collections)] }
+    return model.categorySections.map { ($0.category.id, $0.category.title, $0.collections) }
   }
 
   // MARK: - Cards
@@ -133,7 +129,7 @@ struct CollectionsView: View {
       LazyVStack(alignment: .leading, spacing: Self.sectionSpacing) {
         pageHeader
           .padding(.horizontal, Self.horizontalInset)
-        if grouping == .popular {
+        if !groupsByCategory {
           LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.cardMinimumWidth),
                                        spacing: Self.cardSpacing, alignment: .top)],
                     alignment: .leading, spacing: Self.cardRowSpacing) {

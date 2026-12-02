@@ -27,6 +27,9 @@ class CollectionsModel: ObservableObject {
   /// A page past the first is in flight. Published so the list footer can say so —
   /// `isFetchingMore` below is the reentrancy guard and stays private.
   @Published public private(set) var isLoadingMore: Bool = false
+  /// Sort only (the catalog's Sort menu, `LibrarySortMenu`): the fields `/v1/collections`
+  /// sorts on. Most viewed first, as the page always opened.
+  @Published public private(set) var filter = LibraryFilter(sort: .views)
 
   /// What the list footer should say.
   var paginationState: PaginationState {
@@ -85,7 +88,7 @@ class CollectionsModel: ObservableObject {
 
   private func loadFirstPage() async {
     do {
-      let data = try await collectionsService.fetchCollections(page: nil, sort: "views-",
+      let data = try await collectionsService.fetchCollections(page: nil, sort: filter.sortAPIValue,
                                                                perpage: Self.pageSize)
       pagination = data.pagination
       collections = data.collections
@@ -100,6 +103,34 @@ class CollectionsModel: ObservableObject {
     isLoaded = true
   }
 
+  // MARK: - Sort
+
+  /// A new order is a new list from the server, from its first page.
+  func update(_ transform: (inout LibraryFilter) -> Void) {
+    var updated = filter
+    transform(&updated)
+    guard updated.sort != filter.sort || updated.sortDescending != filter.sortDescending else { return }
+    filter.sort = updated.sort
+    filter.sortDescending = updated.sortDescending
+    // The cards stay until the reordered first page replaces them: no empty page between.
+    Task {
+      pagination = nil
+      paginationError = false
+      await loadFirstPage()
+      if wantsAllPages { await loadAllPages() }
+    }
+  }
+
+  /// The category sections asked for the whole list; a re-sort fetches it again.
+  private var wantsAllPages = false
+
+  func clearFilters() {
+    update {
+      $0.sort = .views
+      $0.sortDescending = true
+    }
+  }
+
   /// ~600 collections at 100 a page: a handful of requests, one after another.
   private static let pageSize = 100
 
@@ -108,6 +139,7 @@ class CollectionsModel: ObservableObject {
   /// request, not six (Sasha, 2026-12-03: lag at the start). Stops at the first error;
   /// the footer's Retry picks up from there.
   func loadAllPages() async {
+    wantsAllPages = true
     while let pagination, pagination.current < pagination.total, !paginationError,
           !Task.isCancelled {
       await fetchNextPage()
@@ -143,7 +175,7 @@ class CollectionsModel: ObservableObject {
     defer { isFetchingMore = false }
     do {
       let data = try await collectionsService.fetchCollections(page: pagination.current + 1,
-                                                               sort: "views-",
+                                                               sort: filter.sortAPIValue,
                                                                perpage: Self.pageSize)
       self.pagination = data.pagination
       collections.append(contentsOf: data.collections)
@@ -216,6 +248,13 @@ enum CollectionMediaCard {
   }
 }
 
+extension CollectionsModel: FilterBarDriver {
+  var genres: [MediaGenre] { [] }
+  var countries: [Country] { [] }
+  /// What `/v1/collections` sorts on.
+  var sortOrders: [MediaSortOrder] { [.views, .watchers, .recentlyUpdated, .recentlyAdded, .title] }
+}
+
 // MARK: - Layout
 
 /// How the Collections page draws the collections (Sasha, 2026-12-03). The cards are the
@@ -249,20 +288,10 @@ enum CollectionsLayout: String, CaseIterable, Identifiable {
   }
 }
 
-/// One run of collections by popularity, or a section per kpapp category.
-enum CollectionsGrouping: String, CaseIterable, Identifiable {
-  case popular
-  case categories
-
-  var id: String { rawValue }
-  static let storageKey = "collections.grouping"
-
-  var titleKey: LocalizedStringKey {
-    switch self {
-    case .popular: return "Collections_GroupPopular"
-    case .categories: return "Collections_GroupCategories"
-    }
-  }
+/// Whether the page is cut into a section per kpapp category (one checkmark item in the
+/// View menu, Sasha 2026-12-03); off, the collections run in the chosen sort.
+enum CollectionsGrouping {
+  static let storageKey = "collections.groupsByCategory"
 }
 
 // MARK: - What a collection holds
