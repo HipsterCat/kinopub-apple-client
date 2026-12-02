@@ -353,15 +353,6 @@ enum CollectionCounts {
                                    few: "Collections_SubscriberFew", many: "Collections_SubscriberMany")
   }
 
-  /// «Всего 48 · 1 204 подписчика»: the size once it is known, the subscribers when
-  /// there are any.
-  static func line(count: Int?, watchers: Int?) -> String? {
-    var parts: [String] = []
-    if let count, count > 0 { parts.append(titles(count)) }
-    if let watchers, watchers > 0 { parts.append(subscribers(watchers)) }
-    return parts.isEmpty ? nil : parts.joined(separator: " · ")
-  }
-
   /// Subscribers with `person.2.fill`, views with the hero's eyes (Sasha, 2026-12-03).
   static func stats(watchers: Int?, views: Int?) -> [CollectionTileStat] {
     var stats: [CollectionTileStat] = []
@@ -450,12 +441,19 @@ private struct CollectionShelf: View {
   var body: some View {
     MediaPosterShelf<Int>(
       title: collection.displayTitle,
-      count: CollectionCounts.line(count: preview?.count ?? collection.itemsCount,
-                                   watchers: collection.watchers),
+      // The row's size as a bare number in the header's capsule, as every shelf has it;
+      // subscribers and views at the header's trailing end (Sasha, 2026-12-03).
+      count: (preview?.count ?? collection.itemsCount).flatMap { $0 > 0 ? $0.formatted() : nil },
       // Placeholder posters until the titles come, so the shelf keeps its height.
       cards: preview?.cards ?? (0..<8).map { MediaCard.placeholder(id: -1 - $0) },
       destination: Route.collection(collection),
-      navigationLinkProvider: { card in Route.detailsById(card.itemID) }
+      navigationLinkProvider: { card in Route.detailsById(card.itemID) },
+      headerTrailing: AnyView(
+        CollectionStatsLine(stats: CollectionCounts.stats(watchers: collection.watchers,
+                                                          views: collection.views))
+          .font(TypeScale.cardMeta)
+          .foregroundStyle(Color.Piratic.subtitle)
+      )
     )
     .task(id: collection.id) {
       guard preview == nil else { return }

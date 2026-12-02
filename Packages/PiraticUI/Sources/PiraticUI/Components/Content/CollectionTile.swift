@@ -39,6 +39,33 @@ public struct CollectionTileStat: Hashable, Sendable {
   }
 }
 
+/// Subscribers and views with their glyphs, in a row: under a card's name, and at the
+/// trailing end of a collection's shelf header.
+public struct CollectionStatsLine: View {
+  private let stats: [CollectionTileStat]
+
+  public init(stats: [CollectionTileStat]) {
+    self.stats = stats
+  }
+
+  public var body: some View {
+    HStack(spacing: 10) {
+      ForEach(stats, id: \.systemImage) { stat in
+        HStack(spacing: 4) {
+          Image(systemName: stat.systemImage)
+            .imageScale(.small)
+          Text(stat.value)
+        }
+#if os(macOS)
+        .help(stat.help)
+#endif
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "\(stat.help) \(stat.value)"))
+      }
+    }
+  }
+}
+
 /// A collection as a horizontal card.
 ///
 /// The fan is the collection's first titles' covers, the first one in front. Hover,
@@ -112,18 +139,7 @@ public struct CollectionTile: View {
           Text(total)
             .contentTransition(.opacity)
         }
-        ForEach(stats, id: \.systemImage) { stat in
-          HStack(spacing: 4) {
-            Image(systemName: stat.systemImage)
-              .imageScale(.small)
-            Text(stat.value)
-          }
-#if os(macOS)
-          .help(stat.help)
-#endif
-          .accessibilityElement(children: .ignore)
-          .accessibilityLabel(Text(verbatim: "\(stat.help) \(stat.value)"))
-        }
+        CollectionStatsLine(stats: stats)
         if total == nil && stats.isEmpty {
           Text(verbatim: " ")
         }
