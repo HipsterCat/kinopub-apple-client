@@ -26,6 +26,11 @@ public final class TMDBSource: MetadataSource, Sendable {
   private static let idTTL: TimeInterval = 60 * 60 * 24 * 365 * 50 // ~forever
   private static let detailsTTL: TimeInterval = 60 * 60 * 24 * 30
   private static let seasonTTL: TimeInterval = 60 * 60 * 12
+  /// A season that aired lately and is still being filled in on TMDB (no stills, no
+  /// synopsis, «Episode 1» names): asked again after this, not after half a day (Sasha
+  /// 2026-12-02: a premiere kept kino.pub's frames and no synopsis long after TMDB had them).
+  static let unfinishedSeasonTTL: TimeInterval = 60 * 20
+  static let recentAirWindow: TimeInterval = 60 * 60 * 24 * 60
 
   public init(
     configuration: MetadataConfiguration,
@@ -345,7 +350,10 @@ public final class TMDBSource: MetadataSource, Sendable {
     guard let resolved, resolved.type == .tv else { return [] }
     let tmdbId = resolved.tmdbId
     let key = "tmdb/episode-images/\(tmdbId)/\(season)/\(episode)"
-    let entry = await cache.deduped(key: key, ttl: Self.seasonTTL) { [self] in
+    let held = await cache.entry(for: key, ttl: Self.seasonTTL)
+    // No frames yet: TMDB usually gains them within hours of an episode's release.
+    let empty = held.flatMap { try? client.decode(TMDBImages.self, from: $0.payload) }?.stills.isEmpty == true
+    let fetched = await cache.deduped(key: key, ttl: empty ? Self.unfinishedSeasonTTL : Self.seasonTTL) { [self] in
       do {
         let url = try makeURL(path: "/3/tv/\(tmdbId)/season/\(season)/episode/\(episode)/images", query: [])
         let data = try await fetch(url)
@@ -355,7 +363,8 @@ public final class TMDBSource: MetadataSource, Sendable {
         return nil
       }
     }
-    guard let entry, let images = try? client.decode(TMDBImages.self, from: entry.payload) else { return [] }
+    guard let entry = fetched ?? held,
+          let images = try? client.decode(TMDBImages.self, from: entry.payload) else { return [] }
     return images.stills
       .filter { !($0.filePath ?? "").isEmpty }
       .sorted { ($0.voteAverage ?? 0) > ($1.voteAverage ?? 0) }
@@ -489,6 +498,22 @@ public final class TMDBSource: MetadataSource, Sendable {
     return result.isEmpty ? nil : result
   }
 
+  /// True when a season payload aired in the last two months (or not yet) and an episode
+  /// still lacks a still or a synopsis, or carries TMDB's placeholder name («Episode 3»).
+  static func seasonLooksUnfinished(_ payload: Data, client: MetadataHTTPClient,
+                                    now: Date = Date()) -> Bool {
+    guard let details = try? client.decode(TMDBSeasonDetails.self, from: payload) else { return false }
+    return (details.episodes ?? []).contains { episode in
+      if let aired = parseDate(episode.airDate), now.timeIntervalSince(aired) > recentAirWindow { return false }
+      let name = (episode.name ?? "").trimmingCharacters(in: .whitespaces)
+      let placeholder = name.range(of: #"^(episode|эпизод|серия)\s*\d+$"#,
+                                   options: [.regularExpression, .caseInsensitive]) != nil
+      return (episode.stillPath ?? "").isEmpty
+        || (episode.overview ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        || placeholder
+    }
+  }
+
   private func fetchSeason(tmdbId: Int, season: Int, language: String?) async throws -> [EpisodeSchedule] {
     let lang = language ?? configuration.language
     // The unscoped key is the configured language, so a cache filled before the
@@ -496,7 +521,10 @@ public final class TMDBSource: MetadataSource, Sendable {
     let key = language == nil
       ? "tmdb/season/\(tmdbId)/\(season)"
       : "tmdb/season/\(tmdbId)/\(season)/\(lang)"
-    let entry = await cache.deduped(key: key, ttl: Self.seasonTTL) { [self] in
+    let held = await cache.entry(for: key, ttl: Self.seasonTTL)
+    let ttl = held.map { Self.seasonLooksUnfinished($0.payload, client: client) } == true
+      ? Self.unfinishedSeasonTTL : Self.seasonTTL
+    let fetched = await cache.deduped(key: key, ttl: ttl) { [self] in
       do {
         let url = try makeURL(path: "/3/tv/\(tmdbId)/season/\(season)", query: [
           URLQueryItem(name: "language", value: lang),
@@ -508,7 +536,8 @@ public final class TMDBSource: MetadataSource, Sendable {
         return nil
       }
     }
-    guard let entry else { return [] }
+    // A failed early re-ask keeps the list already held.
+    guard let entry = fetched ?? held else { return [] }
     let details = try client.decode(TMDBSeasonDetails.self, from: entry.payload)
     let seasonNumber = details.seasonNumber ?? season
     return (details.episodes ?? []).compactMap { ep in

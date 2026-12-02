@@ -218,8 +218,10 @@ struct SeasonsRailView: View {
   /// worker fetch; a 404 is the confirmed miss, not a blank while metadata is cold.
   /// `kinopubThumb` is the episode's staticpop URL when the payload has one — the worker
   /// seeds and resizes it when TMDB has no still yet (`?src=`).
+  /// `tmdbStill` is the still TMDB's episode list shows for it (see
+  /// `TitleImageRoute.episodeStill`).
   var episodeStillURL: ((_ seasonNumber: Int, _ episodeNumber: Int, _ pixelWidth: Int,
-                         _ kinopubThumb: String?) -> URL?)? = nil
+                         _ kinopubThumb: String?, _ tmdbStill: URL?) -> URL?)? = nil
   /// The season menu (a season card, a season tab), iOS / macOS: watched for all of it, or
   /// none of it when it is all watched already.
   var onToggleSeasonWatched: ((Season) -> Void)? = nil
@@ -1270,6 +1272,7 @@ struct SeasonsRailView: View {
         ?? (episode.isWatched ? .watched(total: "") : nil),
       stills: still.map { [$0] } ?? [],
       stillNames: Set([still, schedule?.still].compactMap { $0?.lastPathComponent }),
+      kinopubStill: episode.thumbnail.isEmpty ? nil : URL(string: episode.thumbnail),
       synopsis: synopsis,
       synopsisSource: synopsis == nil ? nil : (schedule?.overviewSource ?? "TMDB"),
       tmdbScore: tmdbScore,
@@ -1358,7 +1361,16 @@ struct SeasonsRailView: View {
     }
     guard let full = matching.first else { return seed }
     var merged = seed
-    if merged.overview == nil || merged.overview?.isEmpty == true { merged.overview = full.overview }
+    if merged.overview?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false {
+      // The viewer's language first; TMDB often has only the English synopsis of a new
+      // episode for days (Sasha 2026-12-02), and English beats an empty sheet.
+      if let row = matching.first(where: {
+        $0.overview?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+      }) {
+        merged.overview = row.overview
+        merged.overviewSource = row.overviewSource
+      }
+    }
     if merged.still == nil { merged.still = full.still }
     if merged.airDate == nil { merged.airDate = full.airDate }
     if full.hasAirTime, !merged.hasAirTime, let air = full.airDate {
@@ -2641,7 +2653,7 @@ struct SeasonsRailView: View {
     // iPhone tile and oversize staticpop masters when the worker missed.
     let pixels = Self.stillPixelWidth(cardWidth: cardWidth, scale: displayScale)
     let thumb = episode.thumbnail.isEmpty ? nil : episode.thumbnail
-    if let worker = episodeStillURL?(seasonNumber, episode.number, pixels, thumb) {
+    if let worker = episodeStillURL?(seasonNumber, episode.number, pixels, thumb, schedule?.still) {
       return worker
     }
     return schedule?.still
@@ -3043,6 +3055,10 @@ struct EpisodeInfoContent: Equatable {
   /// File names already in `stills` — the worker's still is usually TMDB's first frame
   /// under another URL.
   var stillNames: Set<String> = []
+  /// kino.pub's own frame of the episode. It joins the row after TMDB's frames, so both
+  /// are there to look at (Sasha 2026-12-02); before they come the worker's still stands
+  /// in, and that may be this very frame.
+  var kinopubStill: URL? = nil
   var synopsis: String?
   /// Who wrote the synopsis: «TMDB», «TVmaze».
   var synopsisSource: String? = nil
@@ -3065,6 +3081,9 @@ struct EpisodeInfoContent: Equatable {
     stills.removeAll { $0.path.contains("/img/thumbnail/") }
     for frame in frames where stillNames.insert(frame.lastPathComponent).inserted {
       stills.append(frame)
+    }
+    if let kinopubStill, !stills.contains(kinopubStill) {
+      stills.append(kinopubStill)
     }
   }
 
