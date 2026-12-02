@@ -386,8 +386,22 @@ public struct InfoPopupView<Content: View>: View {
     content()
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.horizontal, InfoPopupMetrics.padding)
-      .padding(.top, InfoPopupMetrics.padding * 0.5)
+      .padding(.top, panelBodyTopPadding)
       .padding(.bottom, InfoPopupMetrics.padding)
+  }
+
+  /// The gap under the header, to the first line's capitals. On the Mac the header's
+  /// 14 pt above the close button is measured to a drawn edge, and a text line starts
+  /// above its capitals by the font's ascender less its cap height (~3 pt at 13 pt), so
+  /// the same 14 pt below read 17–18 (Sasha, 2026-12-02: «снизу отступ больше, чем
+  /// сверху»). The body text style's own metrics take that back out.
+  private var panelBodyTopPadding: CGFloat {
+#if os(macOS)
+    let font = NSFont.preferredFont(forTextStyle: .body)
+    return InfoPopupMetrics.padding * 0.5 - (font.ascender - font.capHeight).rounded()
+#else
+    InfoPopupMetrics.padding * 0.5
+#endif
   }
 
   /// The system's prominent button in the monochrome tint the app's main Play wears:
