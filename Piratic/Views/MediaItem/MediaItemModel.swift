@@ -210,6 +210,10 @@ class MediaItemModel: ObservableObject {
   /// season. Absent means the title's own number still stands.
   @Published public var seasonLabels: [Int: Int] = [:]
   private var didLoadEpisodeGrid = false
+  /// The first pass at the official episode grid has answered — found, empty or failed.
+  /// Until then the episode rail keeps room after its last card for the episodes the
+  /// grid adds, so the opening episode stands on the page margin from the first frame.
+  @Published public private(set) var episodeGridSettled = false
   /// TMDB season numbers already merged into `officialEpisodes` (lazy grid).
   private var loadedOfficialSeasonNumbers = Set<Int>()
 
@@ -740,6 +744,7 @@ class MediaItemModel: ObservableObject {
         if let lastSeason = mediaItem.seasons?.last?.number {
           await ensureSeasonSchedule(lastSeason)
         }
+        episodeGridSettled = true
       } catch {
         Logger.app.error("Failed to load item \(self.mediaItemId): \(error)")
         loadError = error
@@ -747,6 +752,7 @@ class MediaItemModel: ObservableObject {
         loadFailed = true
         isRetrying = false
         externalMetadataLoaded = true
+        episodeGridSettled = true
         moreFromDirectorLoaded = true
         moreWithActorLoaded = true
         collectionsLoaded = true

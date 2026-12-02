@@ -222,6 +222,12 @@ struct SeasonsRailView: View {
   /// last episode watched, not on the first one Replay would play (Sasha, 2026-10-11).
   /// Read on tvOS.
   var awaitsNextEpisode: Bool = false
+  /// The official episode grid has not answered yet: episodes after the last one kino.pub
+  /// has (S2E6–E10 of a show on S2E5) are still to come. The rail keeps a viewport of room
+  /// after its last card meanwhile, so the opening episode can stand on the page margin
+  /// from the first frame instead of the rail stopping short and moving once they land
+  /// (Sasha, 2026-12-02).
+  var awaitsEpisodeGrid: Bool = false
   /// Pressing an episode there is nothing to play for — the page turns the message and
   /// its glyph (a clock for "not out yet", a lock for "not on kino.pub") into a toast.
   var onUnavailableSelected: ((_ message: String, _ systemImage: String) -> Void)? = nil
@@ -848,6 +854,9 @@ struct SeasonsRailView: View {
         if let seed = selectedTabID ?? seasons.first?.id {
           hydrate(around: seed)
         }
+#if !os(tvOS)
+        placeOpeningPosition()
+#endif
       }
       // Keyed on the rail's contents, not fired once on appear: the detail payload and
       // the TMDB schedules land *after* this view first renders, so a plain `.task` ran
@@ -2077,6 +2086,12 @@ struct SeasonsRailView: View {
               .id(cell.anchor)
           }
         }
+        if awaitsEpisodeGrid {
+          // Room for the episodes the grid is about to add (see `awaitsEpisodeGrid`).
+          Color.clear
+            .frame(width: max(0, railWidth - cardWidth), height: 1)
+            .accessibilityHidden(true)
+        }
       }
       .scrollTargetLayout()
       .padding(.vertical, Metrics.landscapeFocusPadding)
@@ -2396,12 +2411,18 @@ struct SeasonsRailView: View {
       UpcomingSeasonCard(number: number, date: date, poster: poster, stillHeight: stillHeight)
 
     case .placeholder(let season, let episode):
-      // Skeleton while the season window expands — same footprint as a real episode card.
-      Color.clear
-        .frame(width: cardWidth, height: stillHeight)
-        .overlay {
-          MediaCardView(card: .placeholder(id: episode.id), caption: .always)
-        }
+      // While the season window expands, or TMDB counts an episode its schedule has not
+      // brought yet: an episode card with its number and nothing else, the size of the
+      // real one — the still, the corners, the caption lines. A still-high plate with a
+      // whole card drawn over it overflowed both ways: the grey boxes Sasha saw
+      // (2026-12-02). The real card fills it in place (same id).
+      MediaCardView(card: MediaCard(unavailableEpisodeID: episode.id,
+                                    number: episode.number,
+                                    title: nil,
+                                    episodeLabel: Self.episodeLabel(number: episode.number),
+                                    dateLabel: nil,
+                                    stillURL: nil),
+                    caption: .always)
         .onAppear {
           // A jump past the viewport can still materialise the placeholders it
           // crosses. Hydrating those opens every season in between. The destination
@@ -2583,6 +2604,40 @@ struct SeasonsRailView: View {
     }
     return firstUnseen
   }
+
+#if !os(tvOS)
+  /// The rail's opening position, set before its first frame: the season of the episode
+  /// Play opens, and that episode on the page margin. The jump used to come from a task a
+  /// beat after the rail was drawn — first «1 сезон» at the start of the rail, then the
+  /// strip morphing to «2 сезон», then the rail jumping (Sasha, 2026-12-02). A page
+  /// rebuilt on coming back stands where it stood, the same way.
+  private func placeOpeningPosition() {
+    if didScrollToUnseen {
+      guard !didRestorePosition,
+            let id = rail.leadingEntryID, entries.contains(where: { $0.id == id }) else { return }
+      didRestorePosition = true
+      let anchor = rail.leadingAnchor ?? Self.episodeAnchor(id)
+      railVisibility.landing = anchor
+      railPosition = ScrollPosition(id: anchor, anchor: .leading)
+      return
+    }
+    let shown = entries
+    guard let target = openingEntry(in: shown) else { return }
+    didScrollToUnseen = true
+    didRestorePosition = true
+    selectedTabID = target.tabID
+    seasonEntryEpisodeID = target.id
+    if let season = seasons.first(where: { $0.id == target.tabID }) {
+      onSeasonVisible?(season.number)
+    }
+    guard target.id != shown.first?.id else { return }
+    let anchor = Self.episodeAnchor(target.id)
+    rail.leadingEntryID = target.id
+    rail.leadingAnchor = anchor
+    railVisibility.landing = anchor
+    railPosition = ScrollPosition(id: anchor, anchor: .leading)
+  }
+#endif
 
   private func scrollToFirstUnseen(proxy: ScrollViewProxy) async {
 #if !os(tvOS)

@@ -1201,6 +1201,7 @@ struct MediaItemView: View {
                         showsChrome: true,
                         openingEpisodeID: itemModel.mediaItem.primaryEpisode?.episode.id,
                         awaitsNextEpisode: itemModel.awaitedEpisodeAirDate != nil,
+                        awaitsEpisodeGrid: !itemModel.episodeGridSettled,
                         onUnavailableSelected: { message, systemImage in
                           itemModel.hudToast = HudToast(systemImage: systemImage, title: message)
                         },
