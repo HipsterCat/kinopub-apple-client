@@ -172,6 +172,17 @@ public struct MediaScores: Hashable, Codable, Sendable {
                 kinopubDislikes: kinopubDislikes, extras: self.extras + extras)
   }
 
+  /// Only the sources `isShown` lets through — the viewer's choice of which scores the
+  /// title page shows (Settings › Details).
+  public func keeping(_ isShown: (MediaScoreLogo.Source) -> Bool) -> MediaScores {
+    MediaScores(imdb: isShown(.imdb) ? imdb : nil, imdbVotes: isShown(.imdb) ? imdbVotes : nil,
+                kinopoisk: isShown(.kinopoisk) ? kinopoisk : nil,
+                kinopoiskVotes: isShown(.kinopoisk) ? kinopoiskVotes : nil,
+                tmdb: isShown(.tmdb) ? tmdb : nil, tmdbVotes: isShown(.tmdb) ? tmdbVotes : nil,
+                kinopubLikes: kinopubLikes, kinopubDislikes: kinopubDislikes,
+                extras: extras.filter { isShown($0.source) })
+  }
+
   /// The API sends 0 for "not rated".
   public var imdbScore: Double? { Self.rated(imdb) }
   public var kinopoiskScore: Double? { Self.rated(kinopoisk) }
@@ -429,7 +440,13 @@ public extension MediaScores {
     let line = detailLine(deduplicateAgainstAggregate: deduplicateAgainstAggregate)
     let voted = line.filter { $0.hasKnownScore && ($0.votes ?? 0) > 0 }
     let total = voted.reduce(0) { $0 + ($1.votes ?? 0) }
-    let major = voted.filter { Double($0.votes ?? 0) >= Double(total) * Self.compactShare }
+    // IMDb and Kinopoisk always count: the app's two from the start. Letterboxd's logs of
+    // an awaited film outnumbered both tenfold and left it alone on the line (Sasha,
+    // 2026-12-01, «Одиссея»: one 4.3 where twelve scores were).
+    let major = voted.filter {
+      $0.source == .imdb || $0.source == .kinopoisk
+        || Double($0.votes ?? 0) >= Double(total) * Self.compactShare
+    }
     let critics = line.filter { $0.hasKnownScore && ($0.votes ?? 0) == 0 && $0.source.isCriticsScore }
     return Array(major.prefix(limit ?? major.count)) + critics
   }

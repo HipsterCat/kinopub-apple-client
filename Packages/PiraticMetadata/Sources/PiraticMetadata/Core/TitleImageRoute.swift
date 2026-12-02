@@ -175,10 +175,28 @@ public struct TitleImageRoute: Sendable, Hashable {
   /// pointer. The worker answers with the best still it has (tvoe, TMDB, then kino.pub's
   /// own frame via `src=`, resized to WebP), so the same episode is the same picture
   /// everywhere. `season` is kino.pub's season number, never a year from the title.
+  ///
+  /// `tmdbStill` is the still TMDB's episode list already shows for it. Its file name rides
+  /// on the route (`tmdb=`): the URL, and so the cached picture, changes the moment TMDB
+  /// gains a still, and the worker swaps kino.pub's frame for it at once instead of after
+  /// its recheck window (Sasha 2026-12-02: a premiere kept kino.pub's frames).
   public func episodeStill(kinopubID: Int, imdb: Int?, season: Int, episode: Int,
-                           pixelWidth: Int, kinopubThumb: String?) -> URL? {
-    url(.thumbnail, kinopubID: kinopubID, imdb: imdb, width: pixelWidth,
-        season: season, episode: episode, kinopubThumb: kinopubThumb)
+                           pixelWidth: Int, kinopubThumb: String?, tmdbStill: URL? = nil) -> URL? {
+    guard let route = url(.thumbnail, kinopubID: kinopubID, imdb: imdb, width: pixelWidth,
+                          season: season, episode: episode, kinopubThumb: kinopubThumb) else { return nil }
+    guard let file = Self.tmdbStillFile(tmdbStill),
+          var components = URLComponents(url: route, resolvingAgainstBaseURL: false) else { return route }
+    components.queryItems = (components.queryItems ?? []) + [URLQueryItem(name: "tmdb", value: file)]
+    return components.url ?? route
+  }
+
+  /// The file name of a TMDB image (`…/t/p/w300/abc.jpg` → `abc.jpg`), direct or through
+  /// the worker's `/t/p/` proxy. Nil for anything else.
+  static func tmdbStillFile(_ url: URL?) -> String? {
+    guard let url, url.path.contains("/t/p/") else { return nil }
+    let file = url.lastPathComponent
+    return file.range(of: #"^[A-Za-z0-9_-]{8,64}\.(jpg|jpeg|png|webp)$"#, options: [.regularExpression, .caseInsensitive])
+      == nil ? nil : file
   }
 
   /// Pixel width for `/img/thumbnail?w=`: the slot's own pixels, capped at the worker's

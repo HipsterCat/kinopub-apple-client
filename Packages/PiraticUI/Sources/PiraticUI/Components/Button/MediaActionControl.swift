@@ -126,7 +126,7 @@ extension EnvironmentValues {
 /// black on the white pill over a picture or in dark, white on the black one in light.
 /// Not `.background`: inside a button label it resolves to the button's own fill, and
 /// the label vanished into the pill (white on white on iOS, black on black on a Mac).
-/// In an inactive Mac window the system greys the fill, and the label greys with it.
+/// In an inactive Mac window the system greys the fill; the label is then the row's own.
 private struct PlayPillLabelColor: ViewModifier {
   let isPlayPill: Bool
 
@@ -152,7 +152,9 @@ private struct PlayPillLabelColor: ViewModifier {
           .foregroundStyle(label)
           .environment(\.mediaActionLabelColor, label)
       } else {
-        content.foregroundStyle(.secondary)
+        // An inactive window greys the white fill like any button's, and the label
+        // reads as every other button's in the row does (`.primary`), not dimmed.
+        content.foregroundStyle(.primary)
       }
     } else {
       content

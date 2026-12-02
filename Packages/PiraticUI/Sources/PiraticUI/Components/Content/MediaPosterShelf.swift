@@ -321,6 +321,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
       LazyHStack(alignment: .top, spacing: metrics.gutter) {
         ForEach(cards) { card in
           cardLink(card)
+            .keyboardFocusCard(card.id) { open(card) }
             .mediaZoomSource(id: "media-\(card.id)")
             .frame(width: metrics.cardWidth(in: layoutWidth))
             .modifier(MediaPosterShelfFocusModifier(
@@ -366,6 +367,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
       .padding(.vertical, railFocusPadding)
 #endif
     }
+    .keyboardFocusRail()
     .horizontalPagingArrows(artwork: (top: railFocusPadding, height: tailTileHeight))
 #if os(tvOS)
     .buttonStyle(.borderless)
@@ -386,6 +388,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
         card: card,
         caption: caption,
         detail: navigationLinkProvider(card),
+        isRailCell: true,
         onPlay: { onPlay(card) }
       )
     } else if card.primaryAction == .play, let onPlay {
@@ -394,6 +397,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
       } label: {
         MediaCardView(card: card, caption: caption)
       }
+      .railCardInnerControl()
 #if os(tvOS)
       .buttonStyle(.borderless)
 #else
@@ -403,6 +407,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
       NavigationLink(value: navigationLinkProvider(card)) {
         MediaCardView(card: card, caption: caption)
       }
+      .railCardInnerControl()
 #if os(tvOS)
       .buttonStyle(.borderless)
 #else
@@ -459,11 +464,16 @@ private struct MediaPosterShelfFocusModifier<FocusKey: Hashable>: ViewModifier {
 
   @ViewBuilder
   func body(content: Content) -> some View {
+#if os(macOS)
+    // The Mac card is bound to the shelf's own `keyboardCard`.
+    content
+#else
     if let focusedCard, let key {
       content.focused(focusedCard, equals: key)
     } else {
       content
     }
+#endif
   }
 }
 

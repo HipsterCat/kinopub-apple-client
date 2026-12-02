@@ -12,6 +12,7 @@
 //
 
 import SwiftUI
+import PiraticUI
 
 #if !os(tvOS)
 struct IntegrationsSettingsPane: View {
@@ -60,7 +61,7 @@ struct IntegrationsSettingsPane: View {
       Section {
         ForEach(Integration.available) { integration in
           NavigationLink(value: SettingsDetailRoute.integration(integration)) {
-            IntegrationRowLabel(integration: integration)
+            IntegrationRowLabel(integration: integration, status: integration.status)
           }
         }
       } header: {
@@ -71,7 +72,7 @@ struct IntegrationsSettingsPane: View {
         ForEach(Integration.additional) { integration in
           // A source that cannot be connected yet: the row is there, disabled.
           NavigationLink(value: SettingsDetailRoute.integration(integration)) {
-            IntegrationRowLabel(integration: integration)
+            IntegrationRowLabel(integration: integration, status: integration.status)
           }
           .disabled(!integration.isSupported)
         }
@@ -87,14 +88,17 @@ struct IntegrationsSettingsPane: View {
 /// Settings sidebar's size, as System Settings' own lists are (Sasha, 2026-11-09).
 private struct IntegrationRowLabel: View {
   let integration: Integration
+  /// Read by the list, which observes the stored flags: `Integration.status` reads storage
+  /// directly, so a row handed only the (unchanged) integration would keep its old status.
+  let status: Integration.Status
 
   var body: some View {
     HStack(spacing: 10) {
       IntegrationIconView(integration: integration)
       Text(verbatim: integration.name)
       Spacer(minLength: 8)
-      if integration.status.isShownInList {
-        Text(verbatim: integration.status.title)
+      if status.isShownInList {
+        Text(verbatim: status.title)
           .foregroundStyle(.secondary)
       }
     }
@@ -349,16 +353,9 @@ struct IntegrationDetailView: View {
         }
         .foregroundStyle(.secondary)
         Button("Learn More…") { openURL(integration.website) }
-#if os(macOS)
-          .buttonStyle(.link)
-#else
-          .buttonStyle(.borderless)
-#endif
-#if os(iOS)
-          // The app tint is monochrome on iOS (.tint(.primary), 2026-10-30); a link
-          // still reads as a link, so this one takes the system link colour.
-          .tint(Color(uiColor: .link))
-#endif
+          // System accent, link pointer, dims on hover / focus (Sasha, 2026-12-02):
+          // `.link` drew AppKit's darker linkColor with no hover feedback.
+          .buttonStyle(.systemLink)
           .help(integration.website.absoluteString)
       }
       .font(.callout)
@@ -435,6 +432,7 @@ struct IntegrationDetailView: View {
       }
       Link(integration.host, destination: integration.website)
     }
+    .buttonStyle(.systemLink)
     .padding()
     .frame(idealWidth: 340, maxWidth: 380, alignment: .leading)
   }

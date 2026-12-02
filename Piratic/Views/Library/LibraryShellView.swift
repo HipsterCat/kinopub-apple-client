@@ -89,8 +89,8 @@ struct LibraryShellView: View {
       guard atRoot else { return }
       Task { await catalog.activate(model.selection) }
     }
-    // Only Recently Watched has anything to arrange, so the View menu's items go dim
-    // on every other section rather than staying live and doing nothing.
+    // Only Recently Watched has anything to arrange, so the View menu's items only
+    // appear there.
     .focusedSceneValue(\.showsListArrangement, model.selection == .history)
 #if os(iOS)
     // Only Recently Watched has anything to arrange, so the control only appears there.
@@ -99,24 +99,10 @@ struct LibraryShellView: View {
       if model.selection == .history {
         ToolbarItem(placement: .topBarTrailing) {
           Menu {
-          Menu {
-              Picker("Group By", selection: $historyGrouping) {
-                ForEach(HistoryGrouping.allCases) { option in
-                  Text(LocalizedStringKey(option.titleKey)).tag(option.rawValue)
-                }
-              }
-            } label: {
-              Label("Group By", systemImage: "rectangle.stack")
-            }
-            Menu {
-              Picker("Group By Date", selection: $historySectioning) {
-                ForEach(HistorySectioning.allCases) { option in
-                  Text(LocalizedStringKey(option.titleKey)).tag(option.rawValue)
-                }
-              }
-            } label: {
-              Label("Group By Date", systemImage: "calendar")
-            }
+            Toggle("Combine Shows", systemImage: "rectangle.stack",
+                   isOn: HistoryGrouping.combinesShows($historyGrouping))
+            Toggle("Group By Date", systemImage: "calendar",
+                   isOn: HistorySectioning.groupsByDate($historySectioning))
           } label: {
             Label("View Options", systemImage: "line.3.horizontal.decrease.circle")
           }

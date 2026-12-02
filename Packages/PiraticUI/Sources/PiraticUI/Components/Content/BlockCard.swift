@@ -58,6 +58,9 @@ public struct BlockCard<Content: View>: View {
 
   @State private var isHovered = false
   @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+  @Environment(\.mediaNavigation) private var mediaNavigation
+  /// One keyboard stop per control card on the Mac (`keyboardFocusCard`).
+  @State private var keyboardID = UUID()
 
   public init(
     _ kind: Kind = .flat,
@@ -81,8 +84,10 @@ public struct BlockCard<Content: View>: View {
       surface
     case .interactive(let action):
       control { Button(action: action) { surface } }
+        .keyboardFocusCard(keyboardID, action: action)
     case .link(let value):
       control { NavigationLink(value: value) { surface } }
+        .keyboardFocusCard(keyboardID) { mediaNavigation?(value) }
     }
   }
 
@@ -91,6 +96,7 @@ public struct BlockCard<Content: View>: View {
   @ViewBuilder
   private func control(@ViewBuilder _ content: () -> some View) -> some View {
     content()
+      .railCardInnerControl()
 #if os(tvOS)
       // The system card style: focus scale, highlight and parallax are Apple's.
       .buttonStyle(.card)
@@ -178,6 +184,8 @@ public struct CardPressReader<Content: View>: View {
 /// the system `.card` style already draws focus.
 public struct CardFocusReader<Content: View>: View {
   @Environment(\.isFocused) private var isFocused
+  @Environment(\.pageHoldsKeyboardFocus) private var pageHoldsKeyboardFocus
+  @Environment(\.keyboardCardFocused) private var keyboardCardFocused
   private let content: (Bool) -> Content
 
   public init(@ViewBuilder content: @escaping (Bool) -> Content) {
@@ -188,9 +196,24 @@ public struct CardFocusReader<Content: View>: View {
 #if os(tvOS)
     content(false)
 #else
-    content(isFocused)
+    // The page's own focus reaches every card as `isFocused`: not the card's.
+    content(keyboardCardFocused || (isFocused && !pageHoldsKeyboardFocus))
 #endif
   }
+}
+
+public extension EnvironmentValues {
+  /// True while a page container itself holds the keyboard (the Mac shell's focusable
+  /// page, for Left / Right and scrolling keys). Every view inside then reads
+  /// `isFocused == true`, so a card must not take that for its own focus: all of
+  /// «Продолжить» lit up with Play at once (Sasha, 2026-12-01).
+  @Entry var pageHoldsKeyboardFocus: Bool = false
+
+  /// The card around this view holds the keyboard (`keyboardFocusCard`, Mac): set by the
+  /// card itself, since `isFocused` does not reach every label inside it (the episode
+  /// cards' `PlayerLink` never saw it, measured 2026-12-02). Inside such a card
+  /// `pageHoldsKeyboardFocus` is true, so this is the only focus a card there reads.
+  @Entry var keyboardCardFocused: Bool = false
 }
 
 /// Press feedback for every card-shaped control on the pointer platforms (`BlockCard`,
@@ -264,6 +287,8 @@ public struct BlockRail<Content: View>: View {
     // Cards are all one width, so aligning to them lands a card edge at the inset
     // instead of stopping mid-card. The system owns the deceleration.
     .scrollTargetBehavior(.viewAligned)
+    // Left / Right card by card when a card in it holds the keyboard (Mac).
+    .keyboardFocusRail()
   }
 }
 

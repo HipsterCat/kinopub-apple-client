@@ -1,10 +1,3 @@
-//
-//  MediaItemView.swift
-//  Piratic
-//
-//  Created by Kirill Kunst on 28.07.2023.
-//
-
 import Foundation
 import SwiftUI
 #if canImport(UIKit)
@@ -227,6 +220,10 @@ struct MediaItemView: View {
   /// A section the page is asked to scroll to: «Где смотреть», from the magnifying glass
   /// on an episode kino.pub does not have. Cleared once the scroll has run.
   @State private var scrollRequest: String?
+  /// `loadHeroEpisodeExtras`.
+  @State private var heroEpisodeExtras: [MediaScores.Extra] = []
+  /// The page's visible height (non-tvOS).
+  @State private var pageHeight: CGFloat = 0
   @Environment(\.dismiss) private var dismiss
 #if os(macOS)
   /// `.key` when this page's window is the key window again — back from the player
@@ -527,6 +524,9 @@ struct MediaItemView: View {
     if let wikidata = metadata.wikidataID, !wikidata.isEmpty { ids["wikidata"] = wikidata }
     if let tvmaze = metadata.tvmaze?.id { ids["tvmaze"] = String(tvmaze) }
     if let plex = metadata.plexID, !plex.isEmpty { ids["plex"] = plex }
+    if let plexSlug = metadata.plexSlug, !plexSlug.isEmpty { ids["plex_slug"] = plexSlug }
+    if let trakt = metadata.traktID, trakt > 0 { ids["trakt"] = String(trakt) }
+    if let traktSlug = metadata.traktSlug, !traktSlug.isEmpty { ids["trakt_slug"] = traktSlug }
     return ids
   }
 
@@ -894,8 +894,15 @@ struct MediaItemView: View {
                             watchCountry: itemModel.watchCountry,
                             isUnreleasedTitle: itemModel.isUnreleased,
                             externalPageURL: itemModel.external?.tmdbPageURL,
-                            externalTrailer: itemModel.isExternal ? externalTrailer : nil)
+                            externalTrailer: itemModel.isExternal ? externalTrailer : nil,
+                            ratingsTotal: heroRatingsTotal,
+                            onShowRatings: showRatingsAction,
+                            episodeExtras: heroEpisodeExtras,
+                            pageHeight: pageHeight)
             .id(Self.heroAnchor)
+#if !os(tvOS)
+            .task(id: heroEpisodeKey) { await loadHeroEpisodeExtras() }
+#endif
 #if os(tvOS)
             // Screen height minus a peek strip: the slice of the first section showing
             // under the hero at rest is what says there is more below.
@@ -943,6 +950,10 @@ struct MediaItemView: View {
       // Clear over the blurred picture, which then stays put behind the scrolling page.
       .background(usesBlurredBackdrop ? Color.clear : Color.Piratic.background)
       .coordinateSpace(name: MediaItemLayout.scrollSpace)
+#if !os(tvOS)
+      // The window's height, for the hero's synopsis lines (`pageHeight`).
+      .onGeometryChange(for: CGFloat.self, of: { $0.size.height.rounded() }) { pageHeight = $0 }
+#endif
 #if os(tvOS)
       .onPreferenceChange(PageScrollOffsetKey.self) { pageScrollMinY = $0 }
       .onExitCommand {
@@ -997,6 +1008,67 @@ struct MediaItemView: View {
 
   private static let heroAnchor = "media-item-hero"
   private static let whereToWatchAnchor = "media-item-where-to-watch"
+  private static let ratingsAnchor = "media-item-ratings"
+  private static let ratingsAnchorMargin: CGFloat = 96
+
+  /// The hero's episode and whether the title's ids are in: its MyShows' and soap4.me's
+  /// scores are asked for again when either changes.
+  private var heroEpisodeKey: String {
+    guard let schedule = itemModel.primaryEpisodeSchedule else { return "" }
+    return "\(schedule.seasonNumber)x\(schedule.episodeNumber)-\(itemModel.heroLogoResolved)"
+  }
+
+  /// MyShows' and soap4.me's scores of the hero's episode, as its Info shows them
+  /// (Sasha, 2026-12-02).
+  private func loadHeroEpisodeExtras() async {
+    guard let schedule = itemModel.primaryEpisodeSchedule else {
+      heroEpisodeExtras = []
+      return
+    }
+    async let myShows = itemModel.myShowsEpisode(season: schedule.seasonNumber, episode: schedule.episodeNumber)
+    async let soap = itemModel.soap4meEpisode(season: schedule.seasonNumber, episode: schedule.episodeNumber)
+    var extras: [MediaScores.Extra] = []
+    if let info = await myShows, let rating = info.rating, rating > 0 {
+      extras.append(.init(source: .myShows, score: rating * 2, votes: info.votes))
+    }
+    if let info = await soap, let rating = info.rating, rating > 0 {
+      extras.append(.init(source: .soap4me, score: rating, votes: info.votes))
+    }
+    guard !Task.isCancelled else { return }
+    heroEpisodeExtras = extras
+  }
+
+  private var ratingsSection: some View {
+    MediaItemRatingsSection(mediaItem: itemModel.mediaItem,
+                            externalMetadata: itemModel.externalMetadata,
+                            likeCount: itemModel.likeCount,
+                            dislikeCount: itemModel.dislikeCount,
+                            myVote: itemModel.myVote,
+                            onVote: { itemModel.askToConfirmVote(up: $0) },
+                            showsHeader: true)
+  }
+
+  /// The «Оценки и рецензии» header's count, for the hero's badge after the scores.
+  private var heroRatingsTotal: Int {
+#if os(tvOS)
+    0
+#else
+    guard !itemModel.isUnreleased else { return 0 }
+    return RatingSources.summaries(for: itemModel.mediaItem,
+                                   metadata: itemModel.externalMetadata,
+                                   likeCount: itemModel.likeCount,
+                                   dislikeCount: itemModel.dislikeCount).total
+#endif
+  }
+
+  /// The hero's «323K» scrolls down to «Оценки и рецензии» (Sasha, 2026-12-01).
+  private var showRatingsAction: (() -> Void)? {
+#if os(tvOS)
+    nil
+#else
+    itemModel.isUnreleased ? nil : { scrollRequest = Self.ratingsAnchor }
+#endif
+  }
 
 #if os(tvOS)
   /// Menu below the hero scrolls back to it and asks the button-row guide for the
@@ -1155,10 +1227,10 @@ struct MediaItemView: View {
                                      width: pixels, season: season)
                         },
                         episodeStillURL: { [images = appContext.metadataService.images,
-                                            item = itemModel.mediaItem] season, episode, pixels, thumb in
+                                            item = itemModel.mediaItem] season, episode, pixels, thumb, tmdbStill in
                           images.episodeStill(kinopubID: item.id, imdb: item.imdb,
                                               season: season, episode: episode,
-                                              pixelWidth: pixels, kinopubThumb: thumb)
+                                              pixelWidth: pixels, kinopubThumb: thumb, tmdbStill: tmdbStill)
                         },
                         onToggleSeasonWatched: { season in
                           itemModel.toggleWatched(season: season)
@@ -1181,6 +1253,9 @@ struct MediaItemView: View {
                         soap4meFiles: itemModel.soap4meFiles,
                         episodeStills: { [itemModel] season, episode in
                           await itemModel.episodeStills(season: season, episode: episode)
+                        },
+                        seasonDetails: { [itemModel] number in
+                          await itemModel.seasonDetails(number)
                         },
                         seriesInfo: SeriesInfoPopupContent.Model(
                           title: itemModel.mediaItem.displayTitle,
@@ -1257,13 +1332,22 @@ struct MediaItemView: View {
       if !itemModel.isUnreleased {
         // The shipped ratings row, on every platform. It is the validated one; the
         // block experiment below runs beside it, not instead of it.
-        MediaItemRatingsSection(mediaItem: itemModel.mediaItem,
-                                externalMetadata: itemModel.externalMetadata,
-                                likeCount: itemModel.likeCount,
-                                dislikeCount: itemModel.dislikeCount,
-                                myVote: itemModel.myVote,
-                                onVote: { itemModel.askToConfirmVote(up: $0) },
-                                showsHeader: true)
+#if !os(tvOS)
+        // The hero's «323K» lands on this header — the scores', not the reviews' — with
+        // room above it, under the bar (Sasha, 2026-12-01). The anchor is a real box laid
+        // out above the header and pulled back over the section before it, so it moves
+        // nothing; a box in a background was not found where it was drawn.
+        VStack(alignment: .leading, spacing: 0) {
+          Color.clear
+            .frame(height: Self.ratingsAnchorMargin)
+            .accessibilityHidden(true)
+            .id(Self.ratingsAnchor)
+          ratingsSection
+        }
+        .padding(.top, -Self.ratingsAnchorMargin)
+#else
+        ratingsSection
+#endif
 #if !os(tvOS)
         // Experiment: scores and opinions as one block section.
         MediaItemRatingsAndReviewsSection(mediaItem: itemModel.mediaItem,

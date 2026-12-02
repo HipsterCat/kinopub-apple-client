@@ -1,10 +1,3 @@
-//
-//  BookmarkModel.swift
-//  Piratic
-//
-//  Created by Kirill Kunst on 6.08.2023.
-//
-
 import Foundation
 import KinoPubBackend
 import PiraticUI

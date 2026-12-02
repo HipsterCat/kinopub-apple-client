@@ -324,6 +324,11 @@ public struct MediaScoresView: View {
   public var phoneLine: Bool
   /// On the phone's line, the audiences after Letterboxd (Douban, MyShows, Trakt…).
   public var phoneLineOthers: Bool
+  /// The viewer's own order of the sources (Settings › Details); nil keeps the line's.
+  public var sourceOrder: [MediaScoreLogo.Source]?
+  /// The scores wrap onto more lines instead of running off the edge — the Mac hero's
+  /// people column, under the cast and the director.
+  public var wraps: Bool
   /// On the phone's line, one total of the votes instead of IMDb's and Kinopoisk's own
   /// counts — the fallback when those do not fit.
   public var phoneLineTotalVotes: Bool
@@ -345,9 +350,13 @@ public struct MediaScoresView: View {
     phoneLine: Bool = false,
     phoneLineOthers: Bool = true,
     phoneLineTotalVotes: Bool = false,
-    phoneLineAllCounts: Bool = false
+    phoneLineAllCounts: Bool = false,
+    sourceOrder: [MediaScoreLogo.Source]? = nil,
+    wraps: Bool = false
   ) {
     self.scores = scores
+    self.sourceOrder = sourceOrder
+    self.wraps = wraps
     self.phoneLineAllCounts = phoneLineAllCounts
     self.phoneLine = phoneLine
     self.phoneLineOthers = phoneLineOthers
@@ -382,6 +391,18 @@ public struct MediaScoresView: View {
   }
 
   private var items: [MediaScoreItem] {
+    guard let sourceOrder else { return lineItems }
+    let rank = Dictionary(sourceOrder.enumerated().map { ($0.element, $0.offset) },
+                          uniquingKeysWith: { first, _ in first })
+    return lineItems.enumerated()
+      .sorted { lhs, rhs in
+        let l = rank[lhs.element.source] ?? .max, r = rank[rhs.element.source] ?? .max
+        return l != r ? l < r : lhs.offset < rhs.offset
+      }
+      .map(\.element)
+  }
+
+  private var lineItems: [MediaScoreItem] {
     if phoneLine {
       return scores.phoneLine(deduplicateAgainstAggregate: deduplicateAgainstAggregate,
                               includesOthers: phoneLineOthers)
@@ -450,6 +471,12 @@ public struct MediaScoresView: View {
     let total = slice.compactMap(\.votes).filter { $0 > 0 }.reduce(0, +)
     if phoneLine {
       phoneRow(slice, votes: votes != .none)
+    } else if wraps {
+      ScoresWrapLayout(spacing: rowSpacing, lineSpacing: Self.wrapLineSpacing) {
+        ForEach(slice) { item in
+          score(item: item, showsVotes: votes == .each)
+        }
+      }
     } else {
     HStack(spacing: rowSpacing) {
       ForEach(slice) { item in
@@ -526,6 +553,7 @@ public struct MediaScoresView: View {
       Text(item.displayScore)
         .fontDesign(.rounded)
         .fontWeight(.semibold)
+        .contentTransition(.numericText(value: item.score ?? 0))
         .foregroundStyle(item.drawsFaint || fadedIcons ? Color.Piratic.subtitle : Color.Piratic.text)
       if phoneLine, let scale = MediaScores.phoneScale(item) {
         Text(verbatim: scale)
@@ -536,6 +564,7 @@ public struct MediaScoresView: View {
     }
     if showsVotes, let votes = item.votesCompact {
       Text(collapsesVotesToFit ? votes : "(\(votes))")
+        .contentTransition(.numericText(value: Double(item.votes ?? 0)))
         .font(.caption2)
         .fontWeight(.regular)
         .foregroundStyle(Color.Piratic.subtitle)
@@ -556,6 +585,7 @@ public struct MediaScoresView: View {
   }
 
   nonisolated private static let markSpacing: CGFloat = 3
+  nonisolated private static let wrapLineSpacing: CGFloat = 6
 
   /// The synopsis-line marks. The PNGs are this tall; the view draws them at
   /// their own width.
@@ -615,4 +645,50 @@ private struct MarkFillsLineHeight: Layout {
   .font(.body)
   .foregroundStyle(Color.Piratic.text)
   .padding()
+}
+
+/// Leading-aligned rows that wrap whole scores — mark, number and count never split.
+private struct ScoresWrapLayout: Layout {
+  var spacing: CGFloat
+  var lineSpacing: CGFloat
+
+  private func rows(_ subviews: Subviews, width: CGFloat) -> [[(Int, CGSize)]] {
+    var rows: [[(Int, CGSize)]] = [[]]
+    var x: CGFloat = 0
+    for (index, subview) in subviews.enumerated() {
+      let size = subview.sizeThatFits(.unspecified)
+      if !rows[rows.count - 1].isEmpty, x + spacing + size.width > width {
+        rows.append([])
+        x = 0
+      }
+      x += (rows[rows.count - 1].isEmpty ? 0 : spacing) + size.width
+      rows[rows.count - 1].append((index, size))
+    }
+    return rows
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let width = proposal.width ?? .infinity
+    let rows = rows(subviews, width: width)
+    let widest = rows.map { row in
+      row.reduce(0) { $0 + $1.1.width } + spacing * CGFloat(max(row.count - 1, 0))
+    }.max() ?? 0
+    let height = rows.map { $0.map(\.1.height).max() ?? 0 }.reduce(0, +)
+      + lineSpacing * CGFloat(max(rows.count - 1, 0))
+    return CGSize(width: proposal.width.map { min($0, widest) } ?? widest, height: height)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    var y = bounds.minY
+    for row in rows(subviews, width: bounds.width) {
+      let height = row.map(\.1.height).max() ?? 0
+      var x = bounds.minX
+      for (index, size) in row {
+        subviews[index].place(at: CGPoint(x: x, y: y + height / 2), anchor: .leading,
+                              proposal: ProposedViewSize(size))
+        x += size.width + spacing
+      }
+      y += height + lineSpacing
+    }
+  }
 }

@@ -1,10 +1,3 @@
-//
-//  StreamSurveyView.swift
-//  Piratic
-//
-//  Created by Sasha Romanov on 24.07.2026.
-//
-
 import SwiftUI
 
 /// Answers "what does kino.pub actually send us?" — the question behind

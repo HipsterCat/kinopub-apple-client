@@ -1,10 +1,3 @@
-//
-//  RootView.swift
-//  Piratic
-//
-//  Created by Kirill Kunst on 17.07.2023.
-//
-
 import SwiftUI
 import PiraticUI
 import KinoPubBackend

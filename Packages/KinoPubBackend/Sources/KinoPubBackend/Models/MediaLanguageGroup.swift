@@ -5,7 +5,7 @@
 import Foundation
 
 /// One language on the detail page: a semibold title and the kind/studio lines under it.
-public struct MediaLanguageGroup: Hashable, Identifiable {
+public struct MediaLanguageGroup: Hashable, Identifiable, Sendable {
   public var id: String { key }
   public let key: String
   public let name: String

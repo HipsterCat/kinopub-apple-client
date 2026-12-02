@@ -104,6 +104,7 @@ public extension MediaCard {
                      captionStats: captionStats, imdbID: imdbID, kinopoiskID: kinopoiskID,
                      originalTitle: originalTitle)
     card.continuePeekHint = continuePeekHint
+    card.overlayNamesVideo = overlayNamesVideo
     card.continueWatchingActivityDate = continueWatchingActivityDate
     return card
   }
@@ -140,6 +141,7 @@ public extension MediaCard {
                      captionStats: captionStats, imdbID: imdbID, kinopoiskID: kinopoiskID,
                      originalTitle: originalTitle)
     card.continuePeekHint = continuePeekHint
+    card.overlayNamesVideo = overlayNamesVideo
     card.continueWatchingActivityDate = continueWatchingActivityDate
     return card
   }

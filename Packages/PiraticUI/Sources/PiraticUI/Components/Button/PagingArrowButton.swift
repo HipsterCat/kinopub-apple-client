@@ -133,6 +133,10 @@ private struct HorizontalPagingArrows: ViewModifier {
   @State private var own = ScrollPosition()
   @State private var edges = RailEdges(back: false, forward: false)
   @State private var isHovered = false
+  @State private var railID = UUID()
+  /// Left / Right from the page's keyboard focus (Mac): this rail turns when the pointer
+  /// is over it, as its arrows say it would; the banner takes them otherwise.
+  @Environment(\.heroStepRequest) private var stepRequest
   /// Last geometry, kept out of view state: written on every scrolled frame, read only
   /// when an arrow is clicked, so scrolling never re-evaluates this view.
   @State private var geometry = RailGeometryBox()
@@ -148,7 +152,21 @@ private struct HorizontalPagingArrows: ViewModifier {
         edges = new
       }
       .overlay { arrows }
-      .onHover { isHovered = $0 }
+      .onHover { inside in
+        isHovered = inside
+        if inside {
+          PointerRail.current = railID
+        } else if PointerRail.current == railID {
+          PointerRail.current = nil
+        }
+      }
+      .onDisappear {
+        if PointerRail.current == railID { PointerRail.current = nil }
+      }
+      .onChange(of: stepRequest) { _, request in
+        guard let request, isHovered else { return }
+        if request.delta < 0 ? edges.back : edges.forward { turn(CGFloat(request.delta)) }
+      }
   }
 
   @ViewBuilder
@@ -224,6 +242,14 @@ private struct HorizontalPagingArrows: ViewModifier {
   }
 
   private static let turnDuration: Double = 0.45
+}
+
+/// The rail under the pointer, if any: it takes Left / Right from the keyboard, and the
+/// Home banner steps only when no rail does (Sasha, 2026-12-01: arrows paged the banner
+/// while the pointer sat on «Продолжить» with its arrows showing).
+@MainActor
+public enum PointerRail {
+  public static var current: UUID?
 }
 
 struct RailArtwork {

@@ -1,10 +1,3 @@
-//
-//  StreamSurvey.swift
-//  Piratic
-//
-//  Created by Sasha Romanov on 24.07.2026.
-//
-
 import Foundation
 import KinoPubBackend
 import PiraticLogging

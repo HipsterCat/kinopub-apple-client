@@ -1,10 +1,3 @@
-//
-//  MenuTypeSelectSuppression.swift
-//  Piratic
-//
-//  Created by AI on 02.09.2026.
-//
-
 #if os(iOS)
 import GameController
 import UIKit

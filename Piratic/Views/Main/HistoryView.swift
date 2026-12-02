@@ -50,6 +50,14 @@ enum HistoryGrouping: String, CaseIterable, Identifiable {
     UserDefaults.standard.string(forKey: storageKey).flatMap(HistoryGrouping.init(rawValue:)) ?? .none
   }
 
+  /// The "Combine Shows" check item, over the stored raw value.
+  static func combinesShows(_ raw: Binding<String>) -> Binding<Bool> {
+    Binding(
+      get: { raw.wrappedValue == HistoryGrouping.byShow.rawValue },
+      set: { raw.wrappedValue = ($0 ? HistoryGrouping.byShow : .none).rawValue }
+    )
+  }
+
   var titleKey: String {
     switch self {
     case .none: return "History_Group_None"
@@ -70,6 +78,15 @@ enum HistorySectioning: String, CaseIterable, Identifiable {
 
   static var current: HistorySectioning {
     UserDefaults.standard.string(forKey: storageKey).flatMap(HistorySectioning.init(rawValue:)) ?? .day
+  }
+
+  /// The "Group By Date" check item: on is day sections, off is none. A stored
+  /// `.month` (from the old submenu) still reads as on and stays until unticked.
+  static func groupsByDate(_ raw: Binding<String>) -> Binding<Bool> {
+    Binding(
+      get: { (HistorySectioning(rawValue: raw.wrappedValue) ?? .day) != .none },
+      set: { raw.wrappedValue = ($0 ? HistorySectioning.day : .none).rawValue }
+    )
   }
 
   var titleKey: String {
@@ -276,6 +293,7 @@ struct HistoryView: View {
         )
       }
     }
+    .environment(\.mediaCardWatchedTimeOnly, sectioning == .day)
     .pullToRefresh { await refresh() }
     .platformNavigationTitle("Recently Watched")
     .focusedSceneValue(\.showsListArrangement, true)
@@ -285,24 +303,10 @@ struct HistoryView: View {
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
         Menu {
-          Menu {
-            Picker("Group By", selection: $groupingRaw) {
-              ForEach(HistoryGrouping.allCases) { option in
-                Text(LocalizedStringKey(option.titleKey)).tag(option.rawValue)
-              }
-            }
-          } label: {
-            Label("Group By", systemImage: "rectangle.stack")
-          }
-          Menu {
-            Picker("Group By Date", selection: $sectioningRaw) {
-              ForEach(HistorySectioning.allCases) { option in
-                Text(LocalizedStringKey(option.titleKey)).tag(option.rawValue)
-              }
-            }
-          } label: {
-            Label("Group By Date", systemImage: "calendar")
-          }
+          Toggle("Combine Shows", systemImage: "rectangle.stack",
+                 isOn: HistoryGrouping.combinesShows($groupingRaw))
+          Toggle("Group By Date", systemImage: "calendar",
+                 isOn: HistorySectioning.groupsByDate($sectioningRaw))
         } label: {
           Label("View Options", systemImage: "line.3.horizontal.decrease.circle")
         }

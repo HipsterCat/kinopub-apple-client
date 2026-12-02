@@ -119,6 +119,17 @@ final class RatingTests: XCTestCase {
                    [.kinopoisk, .imdb, .metacriticFavorable, .rottenTomatoesCertified])
   }
 
+  /// «Одиссея» (Sasha, 2026-12-01): Letterboxd's logs dwarf everyone; IMDb and Kinopoisk
+  /// stay on the compact line anyway.
+  func testCompactDetailLineKeepsIMDbAndKinopoiskBesideAHugeLetterboxd() {
+    let scores = MediaScores(imdb: 8.3, imdbVotes: 40_000, kinopoisk: 8.0, kinopoiskVotes: 20_000,
+                             tmdb: 8.0, tmdbVotes: 900)
+      .adding(extras: [.init(source: .letterboxd, score: 8.6, votes: 1_500_000),
+                       .init(source: .rottenTomatoesFresh, score: 8.7)])
+    XCTAssertEqual(scores.compactDetailLine().map(\.source),
+                   [.letterboxd, .imdb, .kinopoisk, .rottenTomatoesFresh])
+  }
+
   func testKinopubThumbsDoNotMoveTheAggregate() {
     let without = MediaScores(imdb: 8.0, imdbVotes: 1000)
     let withThumbs = MediaScores(imdb: 8.0, imdbVotes: 1000, kinopubLikes: 10, kinopubDislikes: 0)

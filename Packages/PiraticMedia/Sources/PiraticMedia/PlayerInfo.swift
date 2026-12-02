@@ -55,7 +55,7 @@ public struct PlayerInfo: Hashable, Sendable {
     self.init(title: title,
               subtitle: Self.subtitle(context: context, title: title, language: language),
               description: context.synopsis,
-              genre: context.primaryGenre?.name.value(languageCode: language.rawValue),
+              genre: context.primaryGenre?.name.short(languageCode: language.rawValue),
               contentRating: context.contentRating?.value,
               creationDate: Self.creationDate(context: context),
               artworkCandidates: context.artworkCandidates)

@@ -172,6 +172,22 @@ public struct HomeHeroCarousel: View {
     return max(picture - topBleed, 0).rounded()
   }
 
+#if os(macOS)
+  /// The Mac banner's picture box, toolbar strip included — the size its picture is
+  /// decoded at. The title page decodes its backdrop at the same box, so a title opened
+  /// from the banner paints the banner's own decode from the first frame (2026-12-01).
+  public static func macPictureSize(width: CGFloat, topBleed: CGFloat) -> CGSize {
+    CGSize(width: width,
+           height: height(width: width, topBleed: topBleed, screen: 0, isCompact: false) + topBleed)
+  }
+#endif
+
+  /// The wide banner's logo box: 40 % × 8.5 % of the hero's width. The Mac title page
+  /// uses the same box, so a logo opened from the banner keeps its size (2026-12-01).
+  public static func wideLogoBox(width: CGFloat) -> CGSize {
+    CGSize(width: (width * 0.4).rounded(), height: (width * 0.085).rounded())
+  }
+
   /// The phone's still: 16:10 of the width.
   static func stillHeight(width: CGFloat) -> CGFloat { (width * 10 / 16).rounded() }
 
@@ -367,6 +383,10 @@ public struct HomeHeroCarousel: View {
     }
     // Left / Right from the keyboard while the page holds focus (Mac sidebar shell).
     .onChange(of: heroStepRequest) { _, request in
+      // A rail under the pointer pages itself instead (`PointerRail`).
+#if os(macOS) || os(iOS)
+      guard PointerRail.current == nil else { return }
+#endif
       if let request { step(request.delta) }
     }
     .onChange(of: displayedIndex) { _, index in
@@ -574,8 +594,9 @@ public struct HomeHeroCarousel: View {
   /// the name in its place after a confirmed miss. Its slot keeps its height while the
   /// logo loads, so the words under it do not jump.
   private func mark(_ feature: HomeHeroFeature) -> some View {
-    let maxWidth = (size.width * (isCompact ? CompactHeroLogo.widthShare : 0.4)).rounded()
-    let maxHeight = (size.width * (isCompact ? CompactHeroLogo.heightShare : 0.085)).rounded()
+    let wide = Self.wideLogoBox(width: size.width)
+    let maxWidth = isCompact ? (size.width * CompactHeroLogo.widthShare).rounded() : wide.width
+    let maxHeight = isCompact ? (size.width * CompactHeroLogo.heightShare).rounded() : wide.height
     // Lettered names get more room than a logo: two lines of the hero's type in a logo's
     // width broke short names (Sasha's TODO, 2026-11-04).
     let textMaxWidth = (size.width * (isCompact ? 0.9 : 0.5)).rounded()
@@ -636,6 +657,11 @@ public struct HomeHeroCarousel: View {
     // Phone: «Смотреть» / «Продолжить» / «Пересмотреть», as the title page's (Sasha, 2026-11-10).
     if isCompact { appearance = MediaActionCatalog.compactPlay(appearance) }
     return MediaActionButton(appearance) { onPlay(feature.card) }
+      // A keyboard stop on the Mac, as the rails' cards are (Sasha, 2026-12-01): Tab
+      // reaches the banner, Return plays, Left / Right still turn it (no rail around it).
+      // The pill has no hover look, so the system ring shows the keyboard's focus.
+      .railCardInnerControl()
+      .keyboardFocusCard("hero-play", look: .ring, shape: Capsule()) { onPlay(feature.card) }
       .accessibilityIdentifier("piratic.hero.play")
   }
 
@@ -832,15 +858,23 @@ private struct HeroArtworkTransition: View {
     let incoming = desired.card.id == current.card.id ? nil : desired
     ZStack {
       ForEach([current] + (incoming.map { [$0] } ?? []), id: \.card.id) { feature in
-        let waits = feature.card.id != current.card.id && !revealsIncoming
+        let isIncoming = feature.card.id != current.card.id
+        let waits = isIncoming && !revealsIncoming
         HeroPagePicture(feature: feature, width: width, height: height, topBleed: topBleed,
                         isCompact: isCompact, onReady: { present(feature) })
           .opacity(waits ? 0 : 1)
-          // The incoming picture comes in from the side the page turns to, settling
-          // over the old one as it dissolves in: the turn reads as movement, not a
-          // double exposure in place (Sasha, 2026-12-01). The old picture stays put
-          // under it, so no edge opens.
-          .offset(x: waits && !reduceMotion ? Self.drift * width * turnDirection(to: feature, from: current) : 0)
+          // The turn reads as movement, with no edge in the frame: both pictures drift
+          // the way the page turns by scaling from one side, never below 1×, so each
+          // always covers the hero. The incoming one settles from a little larger, the
+          // outgoing one grows a little as it goes under it. An offset left the old
+          // picture's hard edge showing beside the new one (Sasha, 2026-12-01).
+          // Longer than the dissolve and easing out, so the travel is still seen once
+          // the new picture is fully in (at the dissolve's own pace it was over before
+          // it could be seen — about 1 % on the Mac, 2026-12-01).
+          .animation(reduceMotion ? nil : driftMotion) {
+            $0.scaleEffect(driftScale(for: feature, isIncoming: isIncoming, incoming: incoming, current: current),
+                           anchor: driftAnchor(for: feature, isIncoming: isIncoming, incoming: incoming, current: current))
+          }
           .transition(.identity)
       }
       HeroScrim(isCompact: isCompact)
@@ -855,8 +889,31 @@ private struct HeroArtworkTransition: View {
     }
   }
 
-  /// How far the incoming picture starts off, as a share of the hero's width.
-  static let drift: CGFloat = 0.06
+  /// How much larger the incoming picture starts…
+  static let drift: CGFloat = 0.1
+  /// …and how much the outgoing one grows as it goes.
+  static let outgoingDrift: CGFloat = 0.06
+
+  private var driftMotion: Animation {
+    let motion = Animation.easeOut(duration: 1.1)
+    return isPaging ? motion : motion.delay(HomeHeroCarousel.wordsOutDuration)
+  }
+
+  private func driftScale(for feature: HomeHeroFeature, isIncoming: Bool,
+                          incoming: HomeHeroFeature?, current: HomeHeroFeature) -> CGFloat {
+    guard !reduceMotion, incoming != nil else { return 1 }
+    if isIncoming { return revealsIncoming ? 1 : 1 + Self.drift }
+    return revealsIncoming ? 1 + Self.outgoingDrift : 1
+  }
+
+  /// Forward, both pictures move toward the leading side: the incoming one shrinks to
+  /// its leading edge, the outgoing one grows from its trailing edge. Back, mirrored.
+  private func driftAnchor(for feature: HomeHeroFeature, isIncoming: Bool,
+                           incoming: HomeHeroFeature?, current: HomeHeroFeature) -> UnitPoint {
+    guard let incoming else { return .center }
+    let forward = turnDirection(to: incoming, from: current) > 0
+    return isIncoming == forward ? .leading : .trailing
+  }
 
   /// +1 when `feature` is the next title (it comes in from the trailing side), −1 when
   /// the previous one — the short way round the loop.

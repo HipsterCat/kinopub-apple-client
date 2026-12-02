@@ -209,7 +209,7 @@ public struct TitleMetaLine: Hashable, Sendable {
   public func formatted(genreCount: Int = 1, language: MediaLanguage = .current) -> String {
     var parts = releaseParts(language: language)
     let genres = entity.genres.prefix(genreCount)
-      .map { $0.name.value(languageCode: language.rawValue) }
+      .map { $0.name.short(languageCode: language.rawValue) }
     if !genres.isEmpty { parts.append(genres.joined(separator: ", ")) }
     if let country = entity.countries.first { parts.append(country) }
     return parts.joined(separator: "   ")

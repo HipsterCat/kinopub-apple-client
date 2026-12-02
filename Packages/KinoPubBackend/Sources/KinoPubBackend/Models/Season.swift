@@ -1,10 +1,3 @@
-//
-//  Season.swift
-//
-//
-//  Created by Kirill Kunst on 21.07.2023.
-//
-
 import Foundation
 
 /// A value, like `Episode`. Hashed by id and compared whole, for the same reason.

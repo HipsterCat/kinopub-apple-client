@@ -1,10 +1,3 @@
-//
-//  AuthState.swift
-//  Piratic
-//
-//  Created by Kirill Kunst on 3.08.2023.
-//
-
 import Foundation
 import KinoPubBackend
 import PiraticLogging

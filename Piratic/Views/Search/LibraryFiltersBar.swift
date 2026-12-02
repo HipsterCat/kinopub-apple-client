@@ -423,6 +423,9 @@ enum LibraryFilterMetrics {
   static let verticalPadding: CGFloat = 4
   static let controlSize: ControlSize = .regular
   static let font: Font = TypeScale.filterControl
+  /// Around a chip's label inside its glass capsule — the toolbar items' proportions.
+  static let chipHorizontalPadding: CGFloat = 12
+  static let chipVerticalPadding: CGFloat = 10
 #else
   static let spacing: CGFloat = 10
   static let horizontalInset: CGFloat = 16
@@ -457,14 +460,31 @@ struct LibraryFilterGlassStyle: ViewModifier {
 //          .tint(Color.Piratic.accent)
 //          .piraticGlass(in: .capsule, tint: Color.Piratic.accent, interactive: true)
       } else {
+#if os(macOS)
+        // On the Mac `.buttonStyle(.glass)` over a page draws a solid light-grey slab, not
+        // the dark rimmed glass the toolbar gives its Sort beside it (Sasha, 2026-12-02):
+        // the glass surface itself, under a plain button.
+        content
+          // Borderless keeps the pop-up's ⌄ that the toolbar's Sort shows; plain lost it.
+          .buttonStyle(.borderless)
+          .menuIndicator(.visible)
+          .padding(.horizontal, LibraryFilterMetrics.chipHorizontalPadding)
+          .padding(.vertical, LibraryFilterMetrics.chipVerticalPadding)
+          .contentShape(.capsule)
+          .piraticGlass(in: .capsule, interactive: true)
+#else
         content
           // System glass — required for accessory-bar filter chips (UI Lab path).
-//              .piraticGlass(in: .capsule, interactive: true)
           .buttonStyle(.glass)
+#endif
       }
     }
     .buttonBorderShape(.capsule)
     .controlSize(controlSize)
+#if os(macOS)
+    // A Mac `Menu` is its own bordered pop-up until it is told to be a button.
+    .menuStyle(.button)
+#endif
   }
 }
 
