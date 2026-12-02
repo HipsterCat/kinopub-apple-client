@@ -1543,6 +1543,7 @@ class PlayerManager: ObservableObject {
 /// `MediaAggregator` merges them, `MediaContext` decides what an episode borrows from its
 /// show, `PlayerInfo` projects that onto Apple's fields. This only stamps the result:
 /// first with what kino.pub already told us, again as each enrichment answers.
+@MainActor
 extension PlayerManager {
 
   func configureExternalMetadata() {
@@ -1593,44 +1594,6 @@ extension PlayerManager {
     // The programme is the title, the channel and its hours the line under it.
     return [item(.commonIdentifierTitle, program.title),
             item(.iTunesMetadataTrackSubTitle, liveSubtitle ?? name)]
-  }
-
-  /// Live, with the guide's programme: «Setanta 1 · 16:00–18:00» under its title.
-  var liveSubtitle: String? {
-    guard let channel = playItem as? TVChannel else { return nil }
-    guard let program = liveProgram else { return nil }
-    let hours = program.start.formatted(date: .omitted, time: .shortened)
-      + "–" + program.stop.formatted(date: .omitted, time: .shortened)
-    return channel.title.isEmpty ? hours : "\(channel.title) · \(hours)"
-  }
-
-  /// Keeps `liveProgram` on what is on air: asks the guide (cached by `EPGServiceImpl`),
-  /// then wakes as the programme ends, or every 5 min with nothing known.
-  private func followLiveGuide() {
-    guard watchMode == .live, let channel = playItem as? TVChannel else { return }
-    liveGuideTask = Task { @MainActor [weak self] in
-      var schedule: [EPGProgram] = []
-      while !Task.isCancelled {
-        if schedule.live(at: Date()) == nil {
-          schedule = await EPGServiceImpl.shared.schedules(for: [channel])[channel.id] ?? []
-        }
-        let now = Date()
-        let program = schedule.live(at: now)
-        guard self?.setLiveProgram(program) == true else { return }
-        let wait = program.map { $0.stop.timeIntervalSince(now) } ?? 300
-        try? await Task.sleep(for: .seconds(min(max(wait, 5), 300)))
-      }
-    }
-  }
-
-  /// False once the manager is gone, so the guide loop ends.
-  private func setLiveProgram(_ program: EPGProgram?) -> Bool {
-    guard liveProgram != program else { return true }
-    liveProgram = program
-#if os(iOS) || os(tvOS)
-    player.currentItem?.externalMetadata = liveChannelMetadata()
-#endif
-    return true
   }
 
   private func stamp(_ draft: MediaContextDraft, on item: AVPlayerItem) {
@@ -1766,6 +1729,7 @@ extension PlayerManager {
 /// player on every platform too. tvOS keeps its sidecar overlay and transport-bar menu
 /// compiled — parked behind `FeatureFlags.tvOSSidecarSubtitles` for the dual-subtitle
 /// stage they were built for.
+@MainActor
 extension PlayerManager {
 
   // MARK: Audio
@@ -2109,6 +2073,7 @@ extension PlayerManager {
 
 // MARK: - tvOS transport bar
 
+@MainActor
 extension PlayerManager {
 
   /// Hand the system player screen everything it needs: the title/subtitle for the info
@@ -2202,6 +2167,7 @@ extension PlayerManager {
 
 // MARK: - Up Next (system content proposal)
 
+@MainActor
 extension PlayerManager {
 
   /// System Up Next: near the credits AVKit presents its own panel offering the next
@@ -2946,5 +2912,48 @@ struct PickWatch<Signature: Equatable> {
     guard current != (latestPick ?? requested) else { return nil }
     latestPick = current
     return current
+  }
+}
+
+// MARK: - Live guide (every platform)
+
+@MainActor
+extension PlayerManager {
+  /// Live, with the guide's programme: «Setanta 1 · 16:00–18:00» under its title.
+  var liveSubtitle: String? {
+    guard let channel = playItem as? TVChannel else { return nil }
+    guard let program = liveProgram else { return nil }
+    let hours = program.start.formatted(date: .omitted, time: .shortened)
+      + "–" + program.stop.formatted(date: .omitted, time: .shortened)
+    return channel.title.isEmpty ? hours : "\(channel.title) · \(hours)"
+  }
+
+  /// Keeps `liveProgram` on what is on air: asks the guide (cached by `EPGServiceImpl`),
+  /// then wakes as the programme ends, or every 5 min with nothing known.
+  private func followLiveGuide() {
+    guard watchMode == .live, let channel = playItem as? TVChannel else { return }
+    liveGuideTask = Task { @MainActor [weak self] in
+      var schedule: [EPGProgram] = []
+      while !Task.isCancelled {
+        if schedule.live(at: Date()) == nil {
+          schedule = await EPGServiceImpl.shared.schedules(for: [channel])[channel.id] ?? []
+        }
+        let now = Date()
+        let program = schedule.live(at: now)
+        guard self?.setLiveProgram(program) == true else { return }
+        let wait = program.map { $0.stop.timeIntervalSince(now) } ?? 300
+        try? await Task.sleep(for: .seconds(min(max(wait, 5), 300)))
+      }
+    }
+  }
+
+  /// False once the manager is gone, so the guide loop ends.
+  private func setLiveProgram(_ program: EPGProgram?) -> Bool {
+    guard liveProgram != program else { return true }
+    liveProgram = program
+#if os(iOS) || os(tvOS)
+    player.currentItem?.externalMetadata = liveChannelMetadata()
+#endif
+    return true
   }
 }
