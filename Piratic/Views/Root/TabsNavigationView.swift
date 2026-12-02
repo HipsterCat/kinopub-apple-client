@@ -1832,18 +1832,27 @@ private struct MacGenresView: View {
     .task { await loadGenres() }
 #else
     HStack(spacing: 0) {
-      List(selection: $selection) {
-        ForEach(sections) { section in
-          Section(section.kind.title) {
-            ForEach(section.genres) { genre in
-              Label(genre.title, systemImage: MacGenreSymbol.name(for: genre))
-                .tag(Optional(genre.id))
+      ScrollViewReader { proxy in
+        List(selection: $selection) {
+          ForEach(sections) { section in
+            Section(section.kind.title) {
+              ForEach(section.genres) { genre in
+                Label(genre.title, systemImage: MacGenreSymbol.name(for: genre))
+                  .tag(Optional(genre.id))
+                  .id(genre.id)
+              }
             }
           }
         }
+        .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
+        // The remembered genre is in view when the list opens, as Finder and Mail
+        // reveal their selection; a click later does not move the list.
+        .onChange(of: sections.isEmpty, initial: true) { _, empty in
+          guard !empty, let selection else { return }
+          proxy.scrollTo(selection, anchor: .center)
+        }
       }
-      .listStyle(.sidebar)
-      .scrollContentBackground(.hidden)
       .frame(width: InnerSidebar.width)
       Divider()
       RouteStack(tab: .genres) {
