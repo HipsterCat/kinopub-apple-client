@@ -1757,6 +1757,18 @@ private struct MacToolbarDragStrip: View {
 }
 #endif
 
+extension GenreKind {
+  /// The set's heading in genre lists, as the sidebar heads its sections.
+  var title: String {
+    switch self {
+    case .movie: "Movies & Series".localized
+    case .docu: "Documentary".localized
+    case .tvshow: "Kind_tvShows".localized
+    case .music: "GenreKind_Music".localized
+    }
+  }
+}
+
 #if !os(tvOS)
 /// A list of the page's own beside its content — Genres, a title's Cast & Crew — as
 /// wide as the window's sidebar, so the two read as one family.
@@ -1771,8 +1783,18 @@ private struct MacGenresView: View {
   @Environment(\.appContext) private var appContext
   @EnvironmentObject private var authState: AuthState
   @Environment(ErrorHandler.self) private var errorHandler
-  @State private var genres: [MediaGenre] = []
+  /// kino.pub's genre sets, each under its heading: films and series, documentaries,
+  /// TV shows, music — not one alphabet of Боевик, Флот and Хаус (Sasha, 2026-12-02).
+  @State private var sections: [GenreSection] = []
   @AppStorage("genreSelection") private var selection: Int?
+
+  private struct GenreSection: Identifiable {
+    let kind: GenreKind
+    let genres: [MediaGenre]
+    var id: GenreKind { kind }
+  }
+
+  private var genres: [MediaGenre] { sections.flatMap(\.genres) }
 #if os(macOS)
   @FocusState private var gridFocused: Bool
 #endif
@@ -1780,9 +1802,13 @@ private struct MacGenresView: View {
   var body: some View {
 #if os(iOS)
     RouteStack(tab: .genres) {
-      List(genres) { genre in
-        NavigationLink(value: Route.filteredShelf(filter(for: genre), title: genre.title)) {
-          Label(genre.title, systemImage: MacGenreSymbol.name(for: genre))
+      List(sections) { section in
+        Section(section.kind.title) {
+          ForEach(section.genres) { genre in
+            NavigationLink(value: Route.filteredShelf(filter(for: genre), title: genre.title)) {
+              Label(genre.title, systemImage: MacGenreSymbol.name(for: genre))
+            }
+          }
         }
       }
       .platformNavigationTitle("SidebarGenres".localized)
@@ -1791,9 +1817,13 @@ private struct MacGenresView: View {
 #else
     HStack(spacing: 0) {
       List(selection: $selection) {
-        ForEach(genres) { genre in
-          Label(genre.title, systemImage: MacGenreSymbol.name(for: genre))
-            .tag(Optional(genre.id))
+        ForEach(sections) { section in
+          Section(section.kind.title) {
+            ForEach(section.genres) { genre in
+              Label(genre.title, systemImage: MacGenreSymbol.name(for: genre))
+                .tag(Optional(genre.id))
+            }
+          }
         }
       }
       .listStyle(.sidebar)
@@ -1826,20 +1856,24 @@ private struct MacGenresView: View {
 #endif
   }
 
-  /// A row of ours can stand for several kino.pub ids — «Исторический» is 18 among films
-  /// and 51 among documentaries — and its titles are all of them.
+  /// One kino.pub id per row: a genre in two sets is a row in each — «Исторический» is
+  /// 18 among films and 51 among documentaries — so a section shows its own kind of titles.
   private func filter(for genre: MediaGenre) -> LibraryFilter {
-    let ids = genre.genreID.map(GenreVocabulary.kinopubIDs(ofGenre:)) ?? []
-    return ids.count > 1 ? LibraryFilter(genreIDs: ids) : LibraryFilter(genreID: genre.id)
+    LibraryFilter(genreID: genre.id)
   }
 
   private func loadGenres() async {
-    guard genres.isEmpty, let all = try? await appContext.contentService.fetchGenres(for: nil).items
+    guard sections.isEmpty, let all = try? await appContext.contentService.fetchGenres(for: nil).items
     else { return }
-    // One row per genre of ours: Биография 3 (films) and 78 (documentaries) are one.
-    var seen = Set<String>()
-    genres = all.filter { seen.insert($0.genreID ?? $0.title.lowercased()).inserted }
-      .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+    // kino.pub's sets in their order (GenreKind); a set it does not name joins the films.
+    sections = GenreKind.allCases.compactMap { kind in
+      // One row per genre of ours within a set.
+      var seen = Set<String>()
+      let rows = all.filter { ($0.kind ?? .movie) == kind }
+        .filter { seen.insert($0.genreID ?? $0.title.lowercased()).inserted }
+        .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+      return rows.isEmpty ? nil : GenreSection(kind: kind, genres: rows)
+    }
     // A remembered genre that is gone falls back to the first.
     if selection == nil || !genres.contains(where: { $0.id == selection }) {
       selection = genres.first?.id

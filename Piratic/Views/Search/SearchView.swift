@@ -1151,16 +1151,6 @@ enum TVSearchFilters {
   }
 }
 
-extension GenreKind {
-  var title: String {
-    switch self {
-    case .movie: "Movies & Series".localized
-    case .docu: "Documentary".localized
-    case .tvshow: "TV Show".localized
-    case .music: "Concert".localized
-    }
-  }
-}
 #endif
 
 /// Recent queries, newest first, on this device only. The system keeps no search

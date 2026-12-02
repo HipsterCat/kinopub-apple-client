@@ -5368,6 +5368,24 @@
         }
       }
     },
+    "GenreKind_Music" : {
+      "comment" : "Genres list: section heading of music (concert) genres",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Music"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Музыка"
+          }
+        }
+      }
+    },
     "Genre_1" : {
       "comment" : "Film/series genre, plural, as a filter lists it",
       "extractionState" : "manual",
