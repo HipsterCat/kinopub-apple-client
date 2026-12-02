@@ -132,8 +132,10 @@ final class TrailerPreviewModel: ObservableObject {
 
   private func updateHold() {
     if isHeld {
-      if let startedURL { deferredURL = startedURL }
+      // `stop()` forgets an abandoned start; a held trailer keeps its URL to come back.
+      let resume = startedURL ?? deferredURL
       if player != nil { stop() }
+      deferredURL = resume
     } else if let url = deferredURL {
       deferredURL = nil
       start(url: url)
