@@ -70,6 +70,8 @@ final class RailVisibility {
   /// The rail grew while a pill's jump was still in flight; its correction runs when the
   /// jump ends.
   var grewDuringJump = false
+  /// The scroll view has its real content insets (the page margin, the sidebar under it).
+  var hasFinalInsets = false
 }
 
 /// The episode rail's scroll geometry, in the terms the rail asks about.
@@ -224,6 +226,12 @@ struct SeasonsRailView: View {
   /// last episode watched, not on the first one Replay would play (Sasha, 2026-10-11).
   /// Read on tvOS.
   var awaitsNextEpisode: Bool = false
+  /// The official episode grid has not answered yet: episodes after the last one kino.pub
+  /// has (S2E6–E10 of a show on S2E5) are still to come. The rail keeps a viewport of room
+  /// after its last card meanwhile, so the opening episode can stand on the page margin
+  /// from the first frame instead of the rail stopping short and moving once they land
+  /// (Sasha, 2026-12-02).
+  var awaitsEpisodeGrid: Bool = false
   /// Pressing an episode there is nothing to play for — the page turns the message and
   /// its glyph (a clock for "not out yet", a lock for "not on kino.pub") into a toast.
   var onUnavailableSelected: ((_ message: String, _ systemImage: String) -> Void)? = nil
@@ -371,6 +379,9 @@ struct SeasonsRailView: View {
   /// every visibility change (the rail scrolling, or the page scrolling it into and out
   /// of view) re-ran this body and rebuilt every episode card (Sasha's trace, 2026-11-28).
   @State private var railVisibility = RailVisibility()
+  /// The opening card, waiting for the rail's real insets before the rail is scrolled to it
+  /// (see `placeOpeningPosition`). The cards stay transparent meanwhile.
+  @State private var pendingLanding: String?
   /// Bumps on every pill scroll so an older jump cannot scroll back over a newer one.
   @State private var tabScrollGeneration = 0
   /// The season whose TMDB posters are being looked through.
@@ -711,7 +722,11 @@ struct SeasonsRailView: View {
   }
 
   private var selectedTab: SeasonTab? {
-    tabs.first { $0.id == selectedTabID } ?? tabs.first
+    // Before onAppear picks the tab, the season it is about to pick: the strip is drawn
+    // a few times before that, and falling back to the first tab drew «1 сезон» and then
+    // morphed to «2 сезон» for a page opened on S2E5 (measured on the Mac, 2026-12-02).
+    let id = selectedTabID ?? openingEpisodeSeasonID ?? Self.preferredOpeningTabID(seasons: seasons)
+    return tabs.first { $0.id == id } ?? tabs.first
   }
 
   // MARK: - Metrics (shared with every other landscape shelf)
@@ -850,6 +865,9 @@ struct SeasonsRailView: View {
         if let seed = selectedTabID ?? seasons.first?.id {
           hydrate(around: seed)
         }
+#if !os(tvOS)
+        placeOpeningPosition()
+#endif
       }
       // Keyed on the rail's contents, not fired once on appear: the detail payload and
       // the TMDB schedules land *after* this view first renders, so a plain `.task` ran
@@ -2093,8 +2111,15 @@ struct SeasonsRailView: View {
               .id(cell.anchor)
           }
         }
+        if awaitsEpisodeGrid {
+          // Room for the episodes the grid is about to add (see `awaitsEpisodeGrid`).
+          Color.clear
+            .frame(width: max(0, railWidth - cardWidth), height: 1)
+            .accessibilityHidden(true)
+        }
       }
       .scrollTargetLayout()
+      .opacity(pendingLanding == nil ? 1 : 0)
       .padding(.vertical, Metrics.landscapeFocusPadding)
       .environment(\.mediaCardTitleFont, TypeScale.episodeCardTitle)
     }
@@ -2106,10 +2131,18 @@ struct SeasonsRailView: View {
     .pageContentMargins(fallback: pageInset)
     .scrollTargetBehavior(.viewAligned(limitBehavior: .never))
     .scrollPosition($railPosition, anchor: .leading)
+    .onScrollGeometryChange(for: Bool.self) { geometry in
+      let ready = geometry.contentInsets.leading > 0 || geometry.contentInsets.trailing > 0
+      railVisibility.hasFinalInsets = ready
+      return ready
+    } action: { _, ready in
+      if ready { applyPendingLanding() }
+    }
     .onScrollGeometryChange(for: RailScrollReading.self) { geometry in
       RailScrollReading(geometry)
     } action: { old, new in
       railVisibility.scroll = new
+      if railVisibility.hasFinalInsets { applyPendingLanding() }
       // A jump to an episode near the end of what was built stopped at the rail's end:
       // the opening S2E5 with only S2E1–E6 there yet, the strip on «1 сезон» and the
       // season dimmed (Sasha, 2026-12-02). Once the TMDB schedule adds the episodes after
@@ -2412,12 +2445,18 @@ struct SeasonsRailView: View {
       UpcomingSeasonCard(number: number, date: date, poster: poster, stillHeight: stillHeight)
 
     case .placeholder(let season, let episode):
-      // Skeleton while the season window expands — same footprint as a real episode card.
-      Color.clear
-        .frame(width: cardWidth, height: stillHeight)
-        .overlay {
-          MediaCardView(card: .placeholder(id: episode.id), caption: .always)
-        }
+      // While the season window expands, or TMDB counts an episode its schedule has not
+      // brought yet: an episode card with its number and nothing else, the size of the
+      // real one — the still, the corners, the caption lines. A still-high plate with a
+      // whole card drawn over it overflowed both ways: the grey boxes Sasha saw
+      // (2026-12-02). The real card fills it in place (same id).
+      MediaCardView(card: MediaCard(unavailableEpisodeID: episode.id,
+                                    number: episode.number,
+                                    title: nil,
+                                    episodeLabel: Self.episodeLabel(number: episode.number),
+                                    dateLabel: nil,
+                                    stillURL: nil),
+                    caption: .always)
         .onAppear {
           // A jump past the viewport can still materialise the placeholders it
           // crosses. Hydrating those opens every season in between. The destination
@@ -2599,6 +2638,60 @@ struct SeasonsRailView: View {
     }
     return firstUnseen
   }
+
+#if !os(tvOS)
+  /// The rail's opening position, set before its first frame: the season of the episode
+  /// Play opens, and that episode on the page margin. The jump used to come from a task a
+  /// beat after the rail was drawn — first «1 сезон» at the start of the rail, then the
+  /// strip morphing to «2 сезон», then the rail jumping (Sasha, 2026-12-02). A page
+  /// rebuilt on coming back stands where it stood, the same way.
+  private func placeOpeningPosition() {
+    if didScrollToUnseen {
+      guard !didRestorePosition,
+            let id = rail.leadingEntryID, entries.contains(where: { $0.id == id }) else { return }
+      didRestorePosition = true
+      let anchor = rail.leadingAnchor ?? Self.episodeAnchor(id)
+      railVisibility.landing = anchor
+      if railVisibility.hasFinalInsets {
+        railPosition = ScrollPosition(id: anchor, anchor: .leading)
+      } else {
+        pendingLanding = anchor
+      }
+      return
+    }
+    let shown = entries
+    guard let target = openingEntry(in: shown) else { return }
+    didScrollToUnseen = true
+    didRestorePosition = true
+    selectedTabID = target.tabID
+    seasonEntryEpisodeID = target.id
+    if let season = seasons.first(where: { $0.id == target.tabID }) {
+      onSeasonVisible?(season.number)
+    }
+    guard target.id != shown.first?.id else { return }
+    let anchor = Self.episodeAnchor(target.id)
+    rail.leadingEntryID = target.id
+    rail.leadingAnchor = anchor
+    railVisibility.landing = anchor
+    // The rail's first layout passes run before the scroll view has its real insets
+    // (measured on the Mac, 2026-12-02: 0 / 0 in a 1200 pt frame, then 260 / 40 in 1500).
+    // A position resolved in those passes is put back by the lazy row one pass after the
+    // right one: S2E5 stood at the margin, then two cards to the right of it for a
+    // quarter of a second (the jump Sasha saw). Resolved once the insets are real, the
+    // row lands on the card in one pass and stays; the cards are transparent until then.
+    if railVisibility.hasFinalInsets {
+      railPosition = ScrollPosition(id: anchor, anchor: .leading)
+    } else {
+      pendingLanding = anchor
+    }
+  }
+
+  private func applyPendingLanding() {
+    guard let anchor = pendingLanding else { return }
+    pendingLanding = nil
+    railPosition = ScrollPosition(id: anchor, anchor: .leading)
+  }
+#endif
 
   private func scrollToFirstUnseen(proxy: ScrollViewProxy) async {
 #if !os(tvOS)
