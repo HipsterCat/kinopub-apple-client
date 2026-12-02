@@ -4083,9 +4083,10 @@ private struct ScoresTwoLines: Layout {
     var x: CGFloat = 0
     for index in subviews.indices.dropFirst() where !skipping.contains(index) {
       let size = subviews[index].sizeThatFits(.unspecified)
-      // Not the «ВСЕ»'s: its capsule is taller than a score, and the lines grew when it
-      // came, moving the people above (Sasha, 2026-12-02: «прыгает из-за все»).
-      if !subviews[index][ScoreOnSecondLine.self] {
+      // Only what is there from the first frame (IMDb, Kinopoisk, the views): the «ВСЕ»
+      // capsule and the later marks are taller, and the lines grew when they came,
+      // moving the people above (Sasha, 2026-12-02: «прыгает из-за все»).
+      if !subviews[index][ScoreOnSecondLine.self], subviews[index][ScoreDropPriority.self] == nil {
         plan.lineHeight = max(plan.lineHeight, size.height)
       }
       if lineCount > 1, subviews[index][ScoreOnSecondLine.self], line == 0 {
