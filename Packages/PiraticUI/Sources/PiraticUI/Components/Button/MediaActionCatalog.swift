@@ -37,6 +37,9 @@ public enum MediaActionChrome: Hashable, Sendable {
 /// Download control phase. `downloaded` means the circle is absent — Delete lives in More.
 public enum MediaActionDownloadPhase: Equatable, Sendable {
   case idle
+  /// Pressed, not running yet: links, skip timings and the size are being fetched. The
+  /// circle spins at once, so the press is answered before the network is.
+  case preparing
   case downloading(progress: Double)
   case downloaded
 }
@@ -47,7 +50,8 @@ public struct MediaActionAppearance: Hashable, Identifiable, Sendable {
   public var systemImage: String
   public var title: String?
   public var progress: Double?
-  /// Circle download: ring progress with a pause glyph in the middle.
+  /// Circle download: a thin ring round the circle with a small pause glyph in the
+  /// middle, as the App Store and Music draw one.
   public var circularProgress: Double?
   public var accessibilityLabel: String
   public var isLoading: Bool
@@ -168,7 +172,7 @@ public struct MediaActionContext: Equatable, Sendable {
   public var showsDownload: Bool {
     get {
       switch download {
-      case .idle, .downloading: return true
+      case .idle, .preparing, .downloading: return true
       case .downloaded, .none: return false
       }
     }
@@ -483,6 +487,14 @@ public enum MediaActionCatalog {
         systemImage: "arrow.down.to.line",
         accessibilityLabel: MediaActionCopy.localized("Download"),
         isLoading: context.loading.contains(.download)
+      )
+    case .preparing:
+      return MediaActionAppearance(
+        id: .download,
+        chrome: .circle,
+        systemImage: "arrow.down.to.line",
+        accessibilityLabel: MediaActionCopy.localized("Download"),
+        isLoading: true
       )
     case .downloading(let progress):
       return MediaActionAppearance(

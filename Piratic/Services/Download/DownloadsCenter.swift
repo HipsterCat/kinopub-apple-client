@@ -81,11 +81,28 @@ struct DownloadedTitle: Identifiable {
   }
 }
 
+/// How many downloads there are, finished and in flight — the sidebar's «Загружено»
+/// count, as «Подписки» has its own (Sasha, 2026-12-02). Its own object so the sidebar
+/// redraws when the number changes, not on every progress tick of the center.
+@MainActor
+final class DownloadsBadge: ObservableObject {
+  @Published private(set) var count = 0
+
+  func update(_ value: Int) {
+    if value != count { count = value }
+  }
+}
+
 @MainActor
 final class DownloadsCenter: ObservableObject {
 
-  @Published private(set) var activities: [DownloadActivity] = []
-  @Published private(set) var downloaded: [DownloadedTitle] = []
+  @Published private(set) var activities: [DownloadActivity] = [] {
+    didSet { badge.update(activities.count + downloaded.count) }
+  }
+  @Published private(set) var downloaded: [DownloadedTitle] = [] {
+    didSet { badge.update(activities.count + downloaded.count) }
+  }
+  let badge = DownloadsBadge()
 
   /// The Activity window's checkbox, as the TV app has it; on by default, as there.
   @Published var simultaneous: Bool {
@@ -241,13 +258,15 @@ final class DownloadsCenter: ObservableObject {
   /// Sidecar SRTs are fetched while online and rewritten onto `meta` before the transfer.
   /// `estimatedBytes` (from `DownloadSpace`) is held against free space until the
   /// download ends; the caller has checked it fits.
-  func start(meta: DownloadMeta, file: FileInfo, estimatedBytes: Int64 = 0) {
-    guard FeatureFlags.downloadsEnabled else { return }
+  /// The returned task ends once the transfer has been handed to its engine.
+  @discardableResult
+  func start(meta: DownloadMeta, file: FileInfo, estimatedBytes: Int64 = 0) -> Task<Void, Never> {
+    guard FeatureFlags.downloadsEnabled else { return Task {} }
     if estimatedBytes > 0 {
       reservations[HLSDownloadKey.make(for: meta)] = Reservation(bytes: estimatedBytes, since: Date())
     }
     let waits = !simultaneous && isAnyActive
-    Task { @MainActor in
+    return Task { @MainActor in
       let ready = await SubtitleSidecarStore.localize(meta)
 #if os(iOS)
       if let hls = URL(string: file.url.hls4), !file.url.hls4.isEmpty {

@@ -138,6 +138,9 @@ class MediaItemModel: ObservableObject {
   @Published var showsVoteConfirm = false
   /// A download asked for that the device has no room for; the page shows it as an alert.
   @Published var downloadShortage: DownloadSpaceShortage?
+  /// The hero's download was pressed and is being got ready (links, skip timings, size):
+  /// the circle spins from the press, not from when the network answers.
+  @Published private(set) var isPreparingDownload = false
   /// Direction waiting on `showsVoteConfirm` (`true` = like).
   @Published var pendingVoteUp = true
   /// Said again after the vote, once the chooser has gone.
@@ -2145,28 +2148,32 @@ class MediaItemModel: ObservableObject {
   /// Hands one playable to `DownloadsCenter` (HLS where the platform has it, else mp4).
   /// Quality is labelled from pixel height (and Stream Quality cap for HLS), not a
   /// possibly-inflated `FileInfo.quality` string. Skip timings are fetched while online.
-  func startDownload(item: DownloadableMediaItem, file: FileInfo) {
-    guard FeatureFlags.downloadsEnabled else { return }
+  /// Skip timings and the size check run side by side (they were one after the other,
+  /// each a network round trip, and the press seemed to do nothing for seconds — Sasha,
+  /// 2026-12-02). Returns whether the download was handed to the center.
+  private func prepareAndStartDownload(item: DownloadableMediaItem, file: FileInfo) async -> Bool {
+    guard FeatureFlags.downloadsEnabled else { return false }
     let quality = file.honestQualityLabel(cappedTo: StreamQuality.current.maxHeight)
     let center = AppContext.shared.downloadsCenter
     let service = AppContext.shared.metadataService
-    Task { @MainActor in
-      var meta = DownloadMeta.make(from: item, quality: quality.isEmpty ? file.quality : quality)
-      let (segments, resolved) = await Self.fetchSkipSegmentsForDownload(
-        item: item, service: service)
-      meta.skipSegments = segments
-      meta.skipSegmentsResolved = resolved
-      guard !center.isDownloadedOrActive(meta) else { return }
-      let duration = Self.durationSeconds(of: item)
-      let bytes = await DownloadSpace.estimatedBytes(of: file, durationSeconds: duration)
-      let free = center.freeBytesForNewDownloads
-      guard bytes <= free else {
-        self.downloadShortage = DownloadSpaceShortage(
-          neededBytes: bytes, freeBytes: free, total: 1, fitting: 0, startFitting: {})
-        return
-      }
-      center.start(meta: meta, file: file, estimatedBytes: bytes)
+    var meta = DownloadMeta.make(from: item, quality: quality.isEmpty ? file.quality : quality)
+    guard !center.isDownloadedOrActive(meta) else { return false }
+    let duration = Self.durationSeconds(of: item)
+    async let skip = Self.fetchSkipSegmentsForDownload(item: item, service: service)
+    async let estimate = DownloadSpace.estimatedBytes(of: file, durationSeconds: duration)
+    let (segments, resolved) = await skip
+    let bytes = await estimate
+    meta.skipSegments = segments
+    meta.skipSegmentsResolved = resolved
+    guard !center.isDownloadedOrActive(meta) else { return false }
+    let free = center.freeBytesForNewDownloads
+    guard bytes <= free else {
+      self.downloadShortage = DownloadSpaceShortage(
+        neededBytes: bytes, freeBytes: free, total: 1, fitting: 0, startFitting: {})
+      return false
     }
+    await center.start(meta: meta, file: file, estimatedBytes: bytes).value
+    return true
   }
 
   /// Runtime of what `item` downloads: the episode's, else the film's.
@@ -2259,7 +2266,7 @@ class MediaItemModel: ObservableObject {
       video: target.video,
       season: target.season
     ) {
-    case .none: return .idle
+    case .none: return isPreparingDownload ? .preparing : .idle
     case .downloading(let progress): return .downloading(progress: progress)
     case .downloaded: return .downloaded
     }
@@ -2315,43 +2322,48 @@ class MediaItemModel: ObservableObject {
     return nil
   }
 
-  /// Start the current title / episode at the best available file.
+  /// Start the current title / episode at the best available file. The circle spins
+  /// from the press until the transfer is running, and a toast says it has started.
   func startCurrentDownload() {
     guard external == nil else { return }  // nothing of kino.pub's on that page
 #if os(tvOS)
     return
 #else
-    guard FeatureFlags.downloadsEnabled else { return }
-    if let (season, episode) = mediaItem.primaryEpisode {
-      // A series page comes without links (`nolinks=1`): this used to find no link in
-      // the episode and quietly do nothing.
-      let service = itemsService
-      Task { @MainActor in
+    guard FeatureFlags.downloadsEnabled, !isPreparingDownload else { return }
+    isPreparingDownload = true
+    let primaryEpisode = mediaItem.primaryEpisode
+    let primaryVideo = mediaItem.primaryVideo
+    let service = itemsService
+    Task { @MainActor in
+      defer { self.isPreparingDownload = false }
+      let item: DownloadableMediaItem
+      let file: FileInfo
+      if let (season, episode) = primaryEpisode {
+        // A series page comes without links (`nolinks=1`): this used to find no link in
+        // the episode and quietly do nothing.
         let episode = await MediaLinksResolver.shared.filled(episode, using: service)
-        let item = DownloadableMediaItem(
+        guard let best = Self.preferredDownloadFile(in: episode.files) else { return }
+        item = DownloadableMediaItem(
           name: "S\(season.number)E\(episode.number)",
           files: episode.files,
           mediaItem: self.mediaItem,
-          watchingMetadata: WatchingMetadata(
-            id: self.mediaItemId,
-            video: episode.number,
-            season: season.number
-          )
+          watchingMetadata: WatchingMetadata(id: self.mediaItemId, video: episode.number, season: season.number)
         )
-        guard let file = Self.preferredDownloadFile(in: episode.files) else { return }
-        self.startDownload(item: item, file: file)
+        file = best
+      } else {
+        guard let video = primaryVideo, let best = Self.preferredDownloadFile(in: video.files) else { return }
+        item = DownloadableMediaItem(
+          name: self.mediaItem.localizedTitle,
+          files: video.files,
+          mediaItem: self.mediaItem,
+          watchingMetadata: WatchingMetadata(id: self.mediaItemId, video: video.number, season: nil)
+        )
+        file = best
       }
-      return
+      if await self.prepareAndStartDownload(item: item, file: file) {
+        self.presentHud(systemImage: "arrow.down.circle", title: "Downloading")
+      }
     }
-    guard let video = mediaItem.primaryVideo,
-          let file = Self.preferredDownloadFile(in: video.files) else { return }
-    let item = DownloadableMediaItem(
-      name: mediaItem.localizedTitle,
-      files: video.files,
-      mediaItem: mediaItem,
-      watchingMetadata: WatchingMetadata(id: mediaItemId, video: video.number, season: nil)
-    )
-    startDownload(item: item, file: file)
 #endif
   }
 

@@ -71,15 +71,16 @@ public struct MediaActionLabel: View {
     switch appearance.chrome {
     case .circle:
       if let circular = appearance.circularProgress {
+        // The App Store / Music download control: a thin ring, a small glyph inside it.
+        // It was a 4 pt ring the size of the glyph with a full-size pause over it, and the
+        // two ran into one another (a mangled «D», Sasha 2026-12-02).
         MediaActionGlyphSlot {
           ZStack {
-            Circle()
-              .stroke(.tertiary, lineWidth: 4)
-            Circle()
-              .trim(from: 0, to: min(max(circular, 0), 1))
-              .stroke(.primary, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-              .rotationEffect(.degrees(-90))
+            CircularProgressRing(progress: circular, lineWidth: MediaActionMetrics.downloadRingWidth)
+              .padding(-MediaActionMetrics.downloadRingOutset)
+              .animation(.linear(duration: 0.25), value: circular)
             Image(systemName: appearance.systemImage)
+              .scaleEffect(0.5)
           }
         }
       } else {

@@ -66,6 +66,15 @@ public enum MediaActionMetrics {
   public static let compactProgressWidth: CGFloat = 24
      #endif
 #endif
+  /// The download circle's ring: hairline-thin like the App Store's, and a little wider
+  /// than the glyph box so the small pause inside it has air.
+#if os(tvOS)
+  public static let downloadRingWidth: CGFloat = 3
+  public static let downloadRingOutset: CGFloat = 6
+#else
+  public static let downloadRingWidth: CGFloat = 2
+  public static let downloadRingOutset: CGFloat = 4
+#endif
 }
 
 #if !os(tvOS)

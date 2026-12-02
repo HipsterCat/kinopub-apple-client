@@ -48,7 +48,15 @@ struct DownloadsView: View {
       if !center.activities.isEmpty {
         Section("Downloading") {
           ForEach(center.activities) { activity in
-            DownloadActivityRow(activity: activity, center: center, showsArtwork: true)
+            // A click opens the title, as a finished row plays it; the ring in the row
+            // stays its own button (Sasha, 2026-12-02: «из загрузок не перейти на айтем»).
+            NavigationLink(value: Route.detailsById(activity.meta.id)) {
+              DownloadActivityRow(activity: activity, center: center, showsArtwork: true)
+                .contentShape(Rectangle())
+            }
+#if os(macOS)
+            .buttonStyle(.plain)
+#endif
 #if !os(tvOS)
               .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                 Button { center.cancel(activity) } label: {
@@ -68,7 +76,13 @@ struct DownloadsView: View {
                 }
               }
 #endif
-              .contextMenu { DownloadActivityMenuItems(activity: activity, center: center) }
+              .contextMenu {
+                DownloadActivityMenuItems(activity: activity, center: center)
+                Divider()
+                NavigationLink(value: Route.detailsById(activity.meta.id)) {
+                  Label("Downloads_OpenTitle", systemImage: "info.circle")
+                }
+              }
           }
         }
       }
@@ -90,6 +104,9 @@ struct DownloadsView: View {
             }
 #endif
             .contextMenu {
+              NavigationLink(value: Route.detailsById(title.meta.id)) {
+                Label("Downloads_OpenTitle", systemImage: "info.circle")
+              }
               Button(role: .destructive) { center.delete(title) } label: {
                 Label("Delete Download", systemImage: "trash")
               }
