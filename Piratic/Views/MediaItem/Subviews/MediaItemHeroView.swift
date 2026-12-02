@@ -663,9 +663,9 @@ struct MediaItemHeroView: View {
   /// Every vote and review behind «Оценки и рецензии» (that section's header count): the
   /// badge after the scores, which scrolls down to it (Sasha, 2026-12-01).
   var ratingsTotal: Int = 0
+  var onShowRatings: (() -> Void)? = nil
   /// MyShows' and soap4.me's scores of the episode the hero shows, as its Info has them.
   var episodeExtras: [MediaScores.Extra] = []
-  var onShowRatings: (() -> Void)? = nil
 
   /// tvOS only: the Up gesture lifts the muted inline preview into a real full-screen
   /// player. Kept here so the same view that owns the preview owns its promotion.
