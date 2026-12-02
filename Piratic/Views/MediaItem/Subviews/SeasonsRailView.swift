@@ -2216,33 +2216,52 @@ struct SeasonsRailView: View {
   /// A focusable card for something that has not aired. Not dimmed: the date or the lock
   /// on it says so, and a half-transparent card read as broken (Sasha, 2026-10-30). Uses
   /// the stock card style so the focus treatment is the platform's, not ours.
-  private func unavailableCard<Content: View>(
+  ///
+  /// Off tvOS it splits like a playable episode's (`PlayerSplitCard`): the still does the
+  /// waiting press (bell, «Где смотреть», the toast), the caption opens the episode's Info
+  /// and fades under the pointer on its own (Sasha, 2026-12-02: the caption did what the
+  /// still did, with no hover of its own).
+  @ViewBuilder
+  private func unavailableCard(
     entry: RailEntry,
     message: String,
     systemImage: String = "clock",
     help: String? = nil,
-    previewCard: MediaCard,
-    @ViewBuilder content: () -> Content
+    card: MediaCard
   ) -> some View {
-    Button {
-      pressWaiting(entry, message: message, systemImage: systemImage)
-    } label: {
-      content()
-    }
-    .railCardInnerControl()
-    .keyboardFocusCard(Self.episodeAnchor(entry.id)) {
-      pressWaiting(entry, message: message, systemImage: systemImage)
+    let glyph = waitingGlyph(for: entry) ?? .play
+    let press = { pressWaiting(entry, message: message, systemImage: systemImage) }
+#if os(tvOS)
+    Button(action: press) {
+      MediaCardView(card: card, caption: .always, playGlyph: glyph)
     }
     .buttonStyle(DetailTileStyle.buttonStyle)
-#if !os(tvOS)
-    .help(help ?? "")
-#endif
     .modifier(MediaCardContextMenuModifier(
       isEnabled: true,
       entriesProvider: { waitingContextEntries(for: entry) },
-      previewCard: previewCard,
+      previewCard: card,
       previewSurface: .episodeRail
     ))
+#else
+    VStack(alignment: .center, spacing: Metrics.cardCaptionSpacing) {
+      Button(action: press) {
+        MediaCardView(card: card, caption: .none, playGlyph: glyph)
+      }
+      .railCardInnerControl()
+      .buttonStyle(DetailTileStyle.buttonStyle)
+      MediaCardCaptionLink(card: card, caption: .always, isRailCell: true) {
+        presentEpisodeInfo(entryID: entry.id)
+      }
+    }
+    .keyboardFocusCard(Self.episodeAnchor(entry.id), action: press)
+    .help(help ?? "")
+    .modifier(MediaCardContextMenuModifier(
+      isEnabled: true,
+      entriesProvider: { waitingContextEntries(for: entry) },
+      previewCard: card,
+      previewSurface: .episodeRail
+    ))
+#endif
   }
 
   /// Where the date under an episode comes from, on hover (Sasha, 2026-11-29): TVmaze's
@@ -2405,10 +2424,8 @@ struct SeasonsRailView: View {
         entry: entry,
         message: Self.unavailableMessage(date: timed?.airDate, withTime: timed?.hasAirTime == true),
         help: airDateHelp(timed),
-        previewCard: card
-      ) {
-        MediaCardView(card: card, caption: .always, playGlyph: waitingGlyph(for: entry) ?? .play)
-      }
+        card: card
+      )
 
     case .unavailable(_, let schedule):
       let state = MissingEpisodeAirState(airDate: schedule.airDate)
@@ -2428,10 +2445,8 @@ struct SeasonsRailView: View {
         message: message.text,
         systemImage: message.systemImage,
         help: airDateHelp(schedule),
-        previewCard: card
-      ) {
-        MediaCardView(card: card, caption: .always, playGlyph: waitingGlyph(for: entry) ?? .play)
-      }
+        card: card
+      )
 
     case .missingSeasons(let from, let to, let episodes, let firstAir, let lastAir):
       MissingSeasonsCard(from: from,
