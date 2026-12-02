@@ -101,9 +101,15 @@ struct TabsNavigationView: View {
   @State private var phoneSection = PhoneSection()
   /// The iPad sidebar's own Edit: which places are ticked and in what order, kept by the
   /// system's type. Place ticks mirror Settings › Боковое меню (`padTickedPlaces`).
-  // «.v3»: Watching and Library left the top level for the «Моё» section (2026-12-02); a
-  // layout saved for the old tabs would keep ids that no longer exist.
-  @AppStorage("padSidebarCustomization.v3") private var padCustomization: TabViewCustomization
+  ///
+  /// Read once into `@State` and written back on change — not `@AppStorage`. With nothing
+  /// stored yet, `@AppStorage` answers every read with a new `TabViewCustomization` (a new
+  /// `identifier` each time), so each evaluation of this view — the badge or the folders
+  /// arriving, a section's chevron itself — handed the sidebar a "different" customization
+  /// and it laid its sections out again, expanded: the chevron did nothing for the first
+  /// seconds after launch (logged on the iPadOS 27.3 simulator, 2026-12-02).
+  @State private var padCustomization = PadSidebarCustomization.load()
+
   /// How the sidebar orders the bookmark folders, as Music's Playlists sort. This device
   /// only: the key is not in `SyncedSettings` (Sasha, 2026-12-02).
   @AppStorage(BookmarkFolderSort.storageKey) private var padFolderSort = BookmarkFolderSort.recentlyUpdated
@@ -252,8 +258,8 @@ struct TabsNavigationView: View {
         }
         return tab
 #elseif os(iOS)
-        // The iPad sidebar has no «Моё» page, only the section (2026-12-02): the iPhone
-        // bar's Library, or a stored one, opens the section's first row.
+        // The iPad shell has no «Моё» page, only the sidebar section (2026-12-02): the
+        // iPhone bar's Library, or a stored one, opens Подписки.
         let tab = navigationState.selectedTab
         return usesPadShell && tab == .library ? .watchlist : tab
 #else
@@ -984,9 +990,28 @@ struct TabsNavigationView: View {
       .customizationID("place.home")
       .customizationBehavior(.disabled, for: .sidebar, .tabBar)
 
-      // What kino.pub has, under Home as on the Mac. Top-level tabs, not a `TabSection`,
-      // so the viewer can still drag one into the bar; by default they are sidebar rows
-      // only, and the optional ones wait unticked in its Edit.
+      // Подписки and Закладки are the viewer's two lists, top-level beside Home in the
+      // sidebar and the bar alike (Sasha, 2026-12-02: «подписки видеть вверху как минимум
+      // и закладки»). Always there: Edit neither hides nor moves them.
+      Tab("Library_Subscriptions".localized, systemImage: SidebarPlace.subscriptions.systemImage,
+          value: NavigationTabs.watchlist) {
+        padPlaceContent(.subscriptions)
+      }
+      .badge(unwatchedEpisodesCount)
+      .customizationID("tab.subscriptions")
+      .customizationBehavior(.disabled, for: .sidebar, .tabBar)
+
+      Tab("Bookmarks".localized, systemImage: "bookmark", value: NavigationTabs.bookmarks) {
+        BookmarksView(catalog: BookmarksCatalog(itemsService: appContext.contentService,
+                                                authState: authState,
+                                                errorHandler: errorHandler))
+      }
+      .customizationID("tab.bookmarks")
+      .customizationBehavior(.disabled, for: .sidebar, .tabBar)
+
+      // What kino.pub has, under the lists as on the Mac. Top-level tabs, not a
+      // `TabSection`, so the viewer can still drag one into the bar; by default they are
+      // sidebar rows only, and the optional ones wait unticked in its Edit.
       ForEach(SidebarPlace.places(in: .browse)) { place in
         Tab(place.title, systemImage: place.systemImage, value: place.tab) {
           padPlaceContent(place)
@@ -996,38 +1021,23 @@ struct TabsNavigationView: View {
         .defaultVisibility(.hidden, for: .tabBar)
       }
 
-      // «Моё» is the viewer's places, as Music's Library is a section of the sidebar and one
-      // tab of the bar (Sasha, 2026-12-02: «Смотрю» is Подписки, and «Моё» is the umbrella
-      // of Недосмотрено / История / Загружено, not a row of its own).
-      //
-      // In the bar (sidebar hidden) the section is one item that opens its selected row,
-      // Подписки at first. «Смотрю» cannot stay a bar item beside it: a tab hidden in the
-      // sidebar is hidden in the bar too, even `.tabPlacement(.pinned)`, and SwiftUI gives
-      // a section no page of its own (UIKit's `UITabGroup.managingNavigationController`
-      // root has no SwiftUI counterpart) — probed on the iPadOS 27.3 simulator,
-      // 2026-12-02. Compact width is the iPhone's bar (`usesPadShell`), which keeps
-      // Главная / Смотрю / Моё / Поиск.
+      // «Моё»: the rest of the viewer's places, a plain section the system collapses with
+      // its own chevron. Sidebar only — the bar keeps Главная · Подписки · Закладки · Поиск.
       TabSection("TabLibrary".localized) {
-        ForEach(SidebarPlace.places(in: .library)) { place in
+        ForEach(Self.padMinePlaces) { place in
           Tab(place.title, systemImage: place.systemImage, value: place.tab) {
             padPlaceContent(place)
           }
-          .badge(place == .subscriptions ? unwatchedEpisodesCount : 0)
           .customizationID(Self.padCustomizationID(place))
           .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
         }
       }
-      .customizationID("section.library")
+      .customizationID("section.mine")
+      .defaultVisibility(.hidden, for: .tabBar)
 
-      // Music's Playlists: «All Playlists» first, the folders in the chosen order, and
-      // «New Playlist» last. Always there, so «New Folder» is too.
+      // The folders in the chosen order, «New Folder» last (Music's Playlists). Always
+      // there, so «New Folder» is too; every folder at once is Закладки above.
       TabSection("BookmarkCollections".localized) {
-        Tab("Library_AllBookmarks".localized, systemImage: "bookmark", value: NavigationTabs.bookmarks) {
-          BookmarksView(catalog: BookmarksCatalog(itemsService: appContext.contentService,
-                                                  authState: authState,
-                                                  errorHandler: errorHandler))
-        }
-        .customizationID("bookmarks.all")
         ForEach(padFolderSort.sorted(sidebarFolders), id: \.id) { folder in
           Tab(folder.title, systemImage: "bookmark", value: NavigationTabs.bookmark(folder.id)) {
             RouteStack(tab: .bookmark(folder.id)) {
@@ -1068,6 +1078,7 @@ struct TabsNavigationView: View {
     }
     .tabViewStyle(.sidebarAdaptable)
     .tabViewCustomization($padCustomization)
+    .onChange(of: padCustomization) { _, value in PadSidebarCustomization.save(value) }
     // One tick per place: Settings › Боковое меню and the sidebar's own Edit write the
     // same `SectionVisibilityStore` value. Settings leads when the shell appears; after
     // that whichever side changed is copied to the other (equal values write nothing).
@@ -1081,10 +1092,15 @@ struct TabsNavigationView: View {
     .tabBarMinimizeBehavior(.never)
   }
 
-  /// The places both the iPad sidebar's Edit and Settings tick — Подписки too, a row of
-  /// «Моё» since 2026-12-02.
+  /// «Моё»'s rows: the viewer's places but Подписки, a top-level tab here.
+  private static var padMinePlaces: [SidebarPlace] {
+    SidebarPlace.places(in: .library).filter { $0 != .subscriptions }
+  }
+
+  /// The places both the iPad sidebar's Edit and Settings tick. Подписки is not one: it is
+  /// a tab of its own, always there.
   private static var padTickedPlaces: [SidebarPlace] {
-    SidebarPlace.places(in: .browse) + SidebarPlace.places(in: .library)
+    SidebarPlace.places(in: .browse) + padMinePlaces
   }
 
   private static func padCustomizationID(_ place: SidebarPlace) -> String { "place.\(place.rawValue)" }
@@ -2372,3 +2388,26 @@ enum BookmarkFolderSort: String, CaseIterable, Identifiable {
     }
   }
 }
+
+#if os(iOS)
+/// Where the iPad sidebar's own Edit is kept between launches (`TabsNavigationView`'s
+/// `padCustomization`): read once, written back on every change.
+enum PadSidebarCustomization {
+  // «.v4»: Подписки and Закладки are tabs of their own and «Моё» a sidebar-only section
+  // (2026-12-02); a v3 layout kept «Моё» in the bar and its rows under other ids.
+  static let storageKey = "padSidebarCustomization.v4"
+
+  static func load() -> TabViewCustomization {
+    guard let data = UserDefaults.standard.data(forKey: storageKey),
+          let stored = try? JSONDecoder().decode(TabViewCustomization.self, from: data) else {
+      return TabViewCustomization()
+    }
+    return stored
+  }
+
+  static func save(_ customization: TabViewCustomization) {
+    guard let data = try? JSONEncoder().encode(customization) else { return }
+    UserDefaults.standard.set(data, forKey: storageKey)
+  }
+}
+#endif
