@@ -87,12 +87,13 @@ struct TVChannelsView: View {
   /// focused and at rest — no channel-name swap. Long programmes marquee while
   /// focused (`TVMediaItemContentConfiguration` / system focus marquee).
   static func tile(for channel: TVChannel, onAir: EPGProgram? = nil) -> TVPageTile {
-    let program = onAir?.title
+    let program = onAir?.displayTitle
     return TVPageTile(id: String(channel.id),
                       title: program ?? channel.title,
                       tint: Self.plate(for: channel.id),
                       style: .flat,
-                      logo: Self.logo(for: channel))
+                      logo: Self.logo(for: channel),
+                      liveBadge: onAir?.isLiveBroadcast == true ? String(localized: "LIVE") : nil)
   }
 
   /// Bundled asset when the catalog has one; otherwise the CDN / payload URL.
@@ -142,14 +143,22 @@ struct TVChannelsView: View {
           LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 20, alignment: .top)],
                     alignment: .leading, spacing: 24) {
             ForEach(model.channels) { channel in
-              Button {
+              let play: (() -> Void)? = channel.stream.isEmpty ? nil : {
                 navigationState.push(.livePlayer(channel, token: UUID()))
+              }
+              Button {
+                play?()
               } label: {
                 ChannelTile(channel: channel,
-                            onAir: model.nowPlaying(channelID: channel.id, at: timeline.date))
+                            onAir: model.nowPlaying(channelID: channel.id, at: timeline.date),
+                            now: timeline.date,
+                            playable: play != nil)
               }
-              .buttonStyle(.plain)
-              .disabled(channel.stream.isEmpty)
+              .railCardInnerControl()
+              .buttonStyle(MediaCardButtonStyle())
+              .disabled(play == nil)
+              // One keyboard stop per channel; its focus wears the hover look.
+              .keyboardFocusCard(channel.id, action: play)
             }
           }
           .scenePadding()
@@ -192,29 +201,109 @@ struct TVChannelsView: View {
 }
 
 /// One channel: its logo on its plate at 16:9, the programme on air (or the name) under it.
+///
+/// The caption always takes two lines, so the grid does not jump when the guide arrives:
+/// the programme fades in over the channel's name, which then moves to the second line —
+/// held empty until then (Sasha, 2026-12-02). Hover and keyboard focus wear the horizontal
+/// cards' look: the plate dims and the glass Play comes up (focus = hover).
 private struct ChannelTile: View {
   let channel: TVChannel
   let onAir: EPGProgram?
+  /// The minute the grid was drawn for: how far into the programme it is.
+  let now: Date
+  let playable: Bool
+
+  @Environment(\.keyboardCardFocused) private var keyboardCardFocused
+  @State private var isHovered = false
+
+  private var isEngaged: Bool { playable && (isHovered || keyboardCardFocused) }
+
+  private static let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      RoundedRectangle(cornerRadius: 10, style: .continuous)
-        .fill(plate)
-        .aspectRatio(16 / 9, contentMode: .fit)
-        .overlay { logo }
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-      Text(onAir?.title ?? channel.title)
+      artwork
+      Text(onAir?.displayTitle ?? channel.title)
         .font(.callout)
         .lineLimit(1)
-      if onAir != nil {
-        Text(channel.title)
-          .font(.caption)
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-      }
+        .contentTransition(.opacity)
+      Text(channel.title)
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .opacity(onAir == nil ? 0 : 1)
+        .accessibilityHidden(onAir == nil)
     }
+    .animation(.easeInOut(duration: 0.3), value: onAir?.title)
     .contentShape(Rectangle())
+    // Hover = click: the caption plays too, so the pointer over it lights the picture
+    // as well (Sasha, 2026-12-02) — the whole card is one hover target.
+    .onHover { isHovered = $0 }
     .accessibilityElement(children: .combine)
+  }
+
+  private var artwork: some View {
+    Self.shape
+      .fill(plate)
+      .aspectRatio(16 / 9, contentMode: .fit)
+      .overlay { picture }
+      .overlay(alignment: .topLeading) {
+        if onAir?.isLiveBroadcast == true {
+          LiveBadge().padding(8).transition(.opacity)
+        }
+      }
+      .overlay {
+        // The horizontal cards' pointer affordance (`MediaCardView.artworkBox`).
+        Color.black.opacity(isEngaged ? 0.1 : 0)
+          .allowsHitTesting(false)
+      }
+#if os(macOS)
+      .overlay(alignment: .bottomLeading) {
+        // Hover / focus: how far the programme is, as «Продолжить» shows how far a film is
+        // — the bar along the bottom and «Ещё 14 мин» (Sasha, 2026-12-02).
+        if isEngaged, let elapsed {
+          ZStack(alignment: .bottomLeading) {
+            ProgressBar(fraction: elapsed.fraction)
+              .frame(maxHeight: .infinity, alignment: .bottom)
+            LandscapeTimeBadge(durationSeconds: elapsed.duration, progress: elapsed.fraction,
+                               isWatched: false)
+              .padding(6)
+          }
+          .transition(.opacity)
+          .allowsHitTesting(false)
+        }
+      }
+      .overlay {
+        if isEngaged {
+          LandscapePlayChromeView(glyph: .play)
+            .transition(.opacity.combined(with: .scale(scale: 0.92)))
+            .allowsHitTesting(false)
+        }
+      }
+#endif
+      .clipShape(Self.shape)
+      .animation(.easeOut(duration: 0.15), value: isEngaged)
+  }
+
+  /// The programme's length and how much of it has gone, when the guide knows it.
+  private var elapsed: (duration: Int, fraction: Double)? {
+    guard let onAir else { return nil }
+    let length = onAir.stop.timeIntervalSince(onAir.start)
+    guard length >= 60 else { return nil }
+    let fraction = now.timeIntervalSince(onAir.start) / length
+    guard fraction > 0, fraction < 1 else { return nil }
+    return (Int(length), fraction)
+  }
+
+  /// The programme's own picture when the guide has one (Yandex TV), over the logo, which
+  /// stays while it loads and if it fails (Sasha, 2026-12-02).
+  @ViewBuilder
+  private var picture: some View {
+    if let url = onAir?.image(alias: "960x540") {
+      CachedRemoteImage(url: url, contentMode: .fill) { logo } failure: { logo }
+    } else {
+      logo
+    }
   }
 
   @ViewBuilder
@@ -239,6 +328,36 @@ private struct ChannelTile: View {
     return Color(red: Double((hex >> 16) & 0xFF) / 255,
                  green: Double((hex >> 8) & 0xFF) / 255,
                  blue: Double(hex & 0xFF) / 255)
+  }
+}
+/// The progress line along a still's bottom edge, drawn as the horizontal cards draw it
+/// (`MediaCardView.progressBar`): white on a translucent track, over the picture.
+private struct ProgressBar: View {
+  let fraction: Double
+
+  var body: some View {
+    GeometryReader { geometry in
+      ZStack(alignment: .leading) {
+        Capsule().fill(Color.white.opacity(0.35))
+        Capsule()
+          .fill(Color.white)
+          .frame(width: geometry.size.width * min(max(fraction, 0), 1))
+      }
+    }
+    .frame(height: 3)
+    .padding(.horizontal, 1)
+  }
+}
+
+/// The red LIVE badge of the TV app's live tiles, for a programme the guide marks live.
+private struct LiveBadge: View {
+  var body: some View {
+    Text("LIVE")
+      .font(.caption2.weight(.bold))
+      .foregroundStyle(.white)
+      .padding(.horizontal, 6)
+      .padding(.vertical, 2)
+      .background(Color.red, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
   }
 }
 #endif

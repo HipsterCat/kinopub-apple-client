@@ -99,7 +99,8 @@ struct PlayerView: View {
     .navigationTitle(playerManager.displayTitle ?? "")
     // Transparent title bar over the video — drop the opaque underlay strip (KP-35).
     .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-    .background(MacPlayerTitlebarChrome(title: playerManager.displayTitle ?? ""))
+    .background(MacPlayerTitlebarChrome(title: playerManager.displayTitle ?? "",
+                                        subtitle: playerManager.liveSubtitle ?? ""))
     // Escape leaves, the way it does out of full-screen video everywhere else. ⌘W still
     // works too, and now closes the film rather than the app's window.
     .onExitCommand {
@@ -1180,6 +1181,8 @@ final class MacIdleControlsHider {
 /// The window's title. The rest of the window's dress is `MacPlayerWindowChrome`'s.
 private struct MacPlayerTitlebarChrome: NSViewRepresentable {
   var title: String
+  /// Live: the channel and the programme's hours, under the programme.
+  var subtitle: String = ""
 
   func makeNSView(context: Context) -> NSView {
     let view = NSView()
@@ -1190,6 +1193,7 @@ private struct MacPlayerTitlebarChrome: NSViewRepresentable {
   func updateNSView(_ nsView: NSView, context: Context) {
     DispatchQueue.main.async {
       nsView.window?.title = title
+      nsView.window?.subtitle = subtitle
     }
   }
 }
