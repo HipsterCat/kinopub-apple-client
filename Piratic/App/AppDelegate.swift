@@ -14,6 +14,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
   func application(_ application: UIApplication,
                    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
     MenuTypeSelectSuppression.install()
+    SidebarEditCheckmarkContrast.install()
     // Must be registered before launch ends, or the system drops the task.
     NewEpisodesBackgroundRefresh.register()
     return true

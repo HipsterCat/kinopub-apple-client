@@ -465,6 +465,12 @@ struct LibraryFilterGlassStyle: ViewModifier {
     }
     .buttonBorderShape(.capsule)
     .controlSize(controlSize)
+#if os(macOS)
+    // A Mac `Menu` draws its own bordered pop-up and ignores the button style until it
+    // is told to be a button: without this the chips were grey slabs, not glass, beside
+    // the toolbar's glass Sort (Sasha, 2026-12-02).
+    .menuStyle(.button)
+#endif
   }
 }
 

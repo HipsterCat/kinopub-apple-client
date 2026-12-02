@@ -7,6 +7,14 @@
 //  but each attempt goes through the shared `Artwork` pipeline, so a candidate that
 //  already failed or already loaded is answered from cache instead of refetched.
 //
+//  A lower rung on screen is never final. The rungs above it are asked again — at
+//  once when the view comes back with a remembered lower winner, then a few times while
+//  it stays up — and the first that loads crossfades in. Only a 404 / 410 counts as
+//  "not there" (and is not asked again for two minutes); a timeout or a dropped
+//  transfer does not. A worker still that failed once used to leave the series backdrop
+//  on every episode card, and kino.pub's wide on the hero, until a picture edit changed
+//  the URLs (Sasha, 2026-12-02, Майор Мырза).
+//
 
 import SwiftUI
 import OSLog
@@ -30,6 +38,9 @@ public struct FallbackRemoteImage: View {
   private let onLoaded: (() -> Void)?
   private let onFailed: (() -> Void)?
   @State private var image: Image?
+  /// The candidate `image` came from. Keyed on, so a better rung replacing a lower one
+  /// crossfades instead of cutting.
+  @State private var shownURL: URL?
   @State private var measured: CGSize = .zero
 
   /// `paintsFromMemory` draws the cached candidate immediately and swaps later decodes atomically.
@@ -55,12 +66,13 @@ public struct FallbackRemoteImage: View {
   }
 
   public var body: some View {
-    Group {
+    ZStack {
       if let image = image ?? (paintsFromMemory ? cachedImage : nil) {
         image
           .resizable()
           .aspectRatio(contentMode: contentMode)
           .transition(.opacity)
+          .id(shownURL)
       } else {
           Color.clear
       }
@@ -120,7 +132,11 @@ public struct FallbackRemoteImage: View {
     if let known = cachedURL, let cached = Artwork.cachedImage(for: known, size: box, mode: resizeMode) {
       Artwork.noteDisplayed(cached, url: known, size: box)
       image = Image(platformImage: cached)
+      shownURL = known
       onLoaded?()
+      // A remembered lower rung paints at once; the ones above it are asked again now.
+      let rung = urls.firstIndex(of: known) ?? 0
+      if rung > 0 { await upgrade(below: rung, key: key, box: box, retryNow: true) }
       return
     }
     if !keepsImageWhileReloading && !paintsFromMemory { image = nil }
@@ -131,7 +147,7 @@ public struct FallbackRemoteImage: View {
       return
     }
 
-    for url in urls {
+    for (rung, url) in urls.enumerated() {
       if Task.isCancelled { return }
       do {
         let loaded = try await Artwork.image(for: url, size: box, mode: resizeMode)
@@ -141,8 +157,12 @@ public struct FallbackRemoteImage: View {
           && (!paintsFromMemory || (fadesInFetched && image == nil && cachedImage == nil))
         if !fades {
           image = Image(platformImage: loaded)
+          shownURL = url
         } else {
-          withAnimation(Self.fadeIn) { image = Image(platformImage: loaded) }
+          withAnimation(Self.fadeIn) {
+            image = Image(platformImage: loaded)
+            shownURL = url
+          }
         }
         Self.winners.setObject(url as NSURL, forKey: key)
         onLoaded?()
@@ -150,8 +170,11 @@ public struct FallbackRemoteImage: View {
         #if DEBUG
         print("[Artwork] OK \(url.absoluteString)")
         #endif
+        if rung > 0 { await upgrade(below: rung, key: key, box: box, retryNow: false) }
         return
       } catch {
+        if Task.isCancelled { return }
+        if Artwork.isDefinitiveMiss(error) { Self.noteMiss(url) }
         // A 404 on a `/wide/` derivation is the normal case this view exists for, not
         // an incident — the next candidate usually paints.
         artLog.debug("art error \(url.absoluteString, privacy: .public): \(error.localizedDescription, privacy: .public)")
@@ -167,5 +190,66 @@ public struct FallbackRemoteImage: View {
     #if DEBUG
     print("[Artwork] exhausted \(urls.count) candidates")
     #endif
+    await upgrade(below: urls.count, key: key, box: box, retryNow: false)
+  }
+
+  /// Seconds between the later asks for rungs above the one on screen, while the view
+  /// stays up. Three asks over about forty seconds: enough for a cold worker answer or
+  /// a slow CDN, few enough that a rail of cards does not keep the network busy.
+  static let retryDelays: [Double] = [3, 10, 30]
+
+  /// Asks the candidates above `rung` again and crossfades the first that loads over the
+  /// lower one (or over nothing, when every candidate failed). Skips one that answered
+  /// 404 / 410 a moment ago.
+  @MainActor
+  private func upgrade(below rung: Int, key: NSString, box: CGSize, retryNow: Bool) async {
+    let delays = (retryNow ? [0] : []) + Self.retryDelays
+    for delay in delays {
+      if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+      if Task.isCancelled { return }
+      let better = urls.prefix(rung).filter { !Self.missedRecently($0) }
+      guard !better.isEmpty else { return }
+      for url in better {
+        if Task.isCancelled { return }
+        do {
+          let loaded = try await Artwork.image(for: url, size: box, mode: resizeMode)
+          guard !Task.isCancelled else { return }
+          Artwork.noteDisplayed(loaded, url: url, size: box)
+          withAnimation(Self.fadeIn) {
+            image = Image(platformImage: loaded)
+            shownURL = url
+          }
+          Self.winners.setObject(url as NSURL, forKey: key)
+          onLoaded?()
+          artLog.debug("art upgraded \(url.absoluteString, privacy: .public)")
+          #if DEBUG
+          print("[Artwork] upgraded \(url.absoluteString)")
+          #endif
+          return
+        } catch {
+          if Task.isCancelled { return }
+          if Artwork.isDefinitiveMiss(error) { Self.noteMiss(url) }
+        }
+      }
+    }
+  }
+
+  /// How long a 404 / 410 keeps a candidate from being asked again by a view that
+  /// already shows a lower rung. Short: the worker also answers 404 while a cold title
+  /// is still resolving, and a new episode's still appears on TMDB within the hour.
+  static let missMemory: TimeInterval = 2 * 60
+
+  @MainActor private static var misses: [URL: Date] = [:]
+
+  @MainActor
+  private static func noteMiss(_ url: URL) {
+    if misses.count > 2_000 { misses.removeAll(keepingCapacity: true) }
+    misses[url] = Date()
+  }
+
+  @MainActor
+  private static func missedRecently(_ url: URL) -> Bool {
+    guard let at = misses[url] else { return false }
+    return Date().timeIntervalSince(at) < missMemory
   }
 }

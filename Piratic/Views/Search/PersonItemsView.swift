@@ -575,7 +575,8 @@ struct PersonItemsView: View {
       )
 
       HStack(spacing: 8) {
-        LibraryFiltersBar(catalog: catalog, chrome: .sort).sort
+        // The catalog toolbar's Sort, the same items and glass (Sasha, 2026-12-02).
+        LibrarySortMenu(catalog: catalog, inPage: true)
         filterMenu
         Spacer(minLength: 0)
         Picker("Layout", selection: $layoutRaw) {
@@ -625,10 +626,11 @@ struct PersonItemsView: View {
     } label: {
       Label(filterLabel, systemImage: "line.3.horizontal.decrease")
         .labelStyle(.titleAndIcon)
+        .lineLimit(1)
     }
-    .buttonStyle(.bordered)
-    .buttonBorderShape(.capsule)
     .fixedSize()
+    // The Sort beside it is glass; this one was a grey bordered capsule.
+    .modifier(LibraryFilterGlassStyle(isProminent: false))
   }
 
   /// The parts this person has, most titles first.

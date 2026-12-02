@@ -1,0 +1,6 @@
+{
+  "version": "1.0",
+  "date": "2026-12-02",
+  "ru": ["Боковое меню iPad устроено как в Музыке: раздел «Моё» — это Подписки (с числом новых серий), Недосмотрено, История и Загружено. В «Коллекциях» первой строкой «Все закладки», последней — «Новая папка», а порядок папок (по обновлению, добавлению, названию или числу тайтлов) выбирается долгим нажатием на заголовок «Коллекции» и запоминается на этом iPad."],
+  "en": ["The iPad sidebar is now laid out like Music's: the Library section holds Subscriptions (with the new-episode count), Unfinished, History and Downloaded. Collections starts with All Bookmarks and ends with New Folder, and you can sort the folders by date updated, date added, name or number of titles by touching and holding the Collections header. This iPad remembers your choice."]
+}

@@ -11,15 +11,14 @@ import PiraticMedia
 
 public enum MediaActionCopy {
 
-  /// Fresh Play on an unwatched episode — EN includes the verb (`Play S1, E1`);
-  /// RU is the full episode phrase alone (`1 сезон, 1 серия`). Compact `S1, E1`
-  /// without a verb is only for the resume capsule (progress bar).
+  /// Fresh Play on an episode, spoken: `Play S1, E1` / `1 сезон, 1 серия`. The capsule
+  /// itself says only the verb (`playCaption`).
   public static func playEpisodeTitle(season: Int, episode: Int, seasonCount: Int? = nil) -> String {
     let format = localizedFormat("MediaAction_PlayEpisodeRef", fallback: "Play %@")
     return String(format: format, reference(season, episode, seasonCount))
   }
 
-  /// Replay capsule title — EN `Replay S1, E1`; RU keeps the episode phrase (↻ is the glyph).
+  /// Replay, spoken — EN `Replay S1, E1`; RU the episode phrase. The capsule says the verb.
   public static func replayEpisodeTitle(season: Int, episode: Int, seasonCount: Int? = nil) -> String {
     let format = localizedFormat("MediaAction_ReplayEpisodeRef", fallback: "Replay %@")
     return String(format: format, reference(season, episode, seasonCount))
@@ -89,8 +88,12 @@ public enum MediaActionCopy {
     switch playback {
     case .play(let season, let episode):
       if let season, let episode {
-        let title = playEpisodeTitle(season: season, episode: episode, seasonCount: seasonCount)
-        return (title, nil, title)
+        // The verb alone, as the Apple TV app on iPhone: «Смотреть», never the episode —
+        // so Play is one width before and after seasons arrive and doesn't jump on tvOS
+        // (Sasha, 2026-12-02). Which episode is in the synopsis' lead
+        // («1 сезон, 8 серия: Название.») and in VoiceOver's label.
+        let spoken = playEpisodeTitle(season: season, episode: episode, seasonCount: seasonCount)
+        return (localized("Play"), nil, spoken)
       }
       if isSeries {
         let title = localized("Play")
@@ -101,11 +104,10 @@ public enum MediaActionCopy {
 
     case .resume(let progress, let season, let episode, let durationSeconds):
       if let season, let episode {
-        // Progress bar is showing — compact episode only, no Play/Resume verb.
+        // «Продолжить» over its bar; the episode is in the synopsis' lead.
         let text = EpisodeText(season: season, number: episode, seasonCount: seasonCount)
-        let title = text.text(for: .heroAction)
         let spoken = text.accessibilityLabel()
-        return (title, progress, localized("Resume") + " " + spoken)
+        return (localized("Resume"), progress, localized("Resume") + " " + spoken)
       }
       let remaining = RemainingText(progress: progress, durationSeconds: durationSeconds)
       return (remaining.formatted(MediaSurface.heroAction.runtimeLength), progress,
@@ -113,8 +115,8 @@ public enum MediaActionCopy {
 
     case .playAgain(let season, let episode):
       if let season, let episode {
-        let title = replayEpisodeTitle(season: season, episode: episode, seasonCount: seasonCount)
-        return (title, nil, title)
+        let spoken = replayEpisodeTitle(season: season, episode: episode, seasonCount: seasonCount)
+        return (localized("Play Again"), nil, spoken)
       }
       let title = localized("Play Again")
       return (title, nil, title)
