@@ -37,13 +37,14 @@ final class MacLiveChrome: NSObject, ObservableObject {
   var isPaused = false {
     didSet { isPaused ? show() : scheduleHide() }
   }
-  /// The Info panel is open: the controls stay until it closes (Esc, or Info again).
-  @Published var infoOpen = false {
-    didSet { infoOpen ? show() : scheduleHide() }
+  /// A panel or popover is open (Info, the guide): the controls stay until it closes
+  /// (Esc, or its button again).
+  @Published var panelOpen = false {
+    didSet { panelOpen ? show() : scheduleHide() }
   }
 
   /// Nothing may hide the controls now.
-  private var held: Bool { pointerOnControls || isPaused || infoOpen }
+  private var held: Bool { pointerOnControls || isPaused || panelOpen }
 
   static let hideDelay: TimeInterval = 3
 
@@ -74,8 +75,8 @@ final class MacLiveChrome: NSObject, ObservableObject {
               !(window.firstResponder is NSText) else { return false }
         if isEscape {
           // Esc closes Info first; with it closed, Esc is the window's (full screen).
-          guard self.infoOpen else { return false }
-          self.infoOpen = false
+          guard self.panelOpen else { return false }
+          self.panelOpen = false
           return true
         }
         self.onTogglePlayback?()
@@ -85,8 +86,8 @@ final class MacLiveChrome: NSObject, ObservableObject {
       return handled ? nil : event
     }
 #if DEBUG
-    // `-PIRATICLiveInfoOpen YES`: Info opens with the player, for screenshots.
-    if UserDefaults.standard.bool(forKey: "PIRATICLiveInfoOpen") { infoOpen = true }
+    // `-PIRATICLivePanel info|guide`: that panel opens with the player, for screenshots.
+    if UserDefaults.standard.string(forKey: "PIRATICLivePanel") != nil { panelOpen = true }
 #endif
     show()
   }
@@ -136,31 +137,70 @@ final class MacLiveChrome: NSObject, ObservableObject {
   }
 }
 
-/// The controls themselves, over the bottom of the picture.
+/// How the live controls lay out what the channel is showing — a choice in View › Live
+/// Channel Controls, so the three can be compared on real channels (Sasha, 2026-12-02).
+enum MacLiveControlsStyle: String, CaseIterable, Identifiable {
+  /// UHF's: the programme's description right over the bar, no Info button.
+  case uhf
+  /// The Mac player's: Info and the guide as popovers from buttons in the right capsule,
+  /// as AVKit's chapter list.
+  case mac
+  /// The iPad player's: Info / TV Guide tabs under the bar; a tab swaps the bar for its panel.
+  case ipad
+
+  static let storageKey = "macLiveControlsStyle"
+  static let standard = MacLiveControlsStyle.uhf
+
+  var id: String { rawValue }
+
+  var title: String {
+    switch self {
+    case .uhf: "Live_Style_UHF".localized
+    case .mac: "Live_Style_Mac".localized
+    case .ipad: "Live_Style_iPad".localized
+    }
+  }
+}
+
+/// A panel of the live controls: what is on, and the channel's guide.
+private enum LivePanel: String, Hashable {
+  case info
+  case guide
+}
+
+/// The controls themselves, over the picture.
 struct MacLiveControls: View {
   @ObservedObject var manager: PlayerManager
   @ObservedObject var chrome: MacLiveChrome
+  @AppStorage(MacLiveControlsStyle.storageKey) private var style = MacLiveControlsStyle.standard
+
+  /// The open panel (iPad tabs) or popover (Mac buttons).
+  @State private var panel: LivePanel?
 
   var body: some View {
     if chrome.active, let channel = manager.playItem as? TVChannel {
-      VStack(spacing: 0) {
-        Spacer(minLength: 0)
-        panel(channel)
-          .padding(.horizontal, 20)
-          .padding(.bottom, 24)
-          .padding(.top, 120)
-          .background(alignment: .bottom) {
-            // The picture darkens under the text, as under AVKit's own title.
-            // Deeper under Info: its text runs over the picture.
-            LinearGradient(stops: [.init(color: .clear, location: 0),
-                                   .init(color: .black.opacity(chrome.infoOpen ? 0.7 : 0.45),
-                                         location: 0.45),
-                                   .init(color: .black.opacity(chrome.infoOpen ? 0.9 : 0.8),
-                                         location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-              .allowsHitTesting(false)
-          }
-          .onHover { chrome.pointerOnControls = $0 }
+      ZStack(alignment: .bottom) {
+        // The whole picture dims while the controls show, as under AVKit's own.
+        Color.black.opacity(0.22)
+          .allowsHitTesting(false)
+        VStack(spacing: 0) {
+          Spacer(minLength: 0)
+          content(channel)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 24)
+            .padding(.top, 120)
+            .background(alignment: .bottom) {
+              // Deeper under a panel: its text runs over the picture.
+              LinearGradient(stops: [.init(color: .clear, location: 0),
+                                     .init(color: .black.opacity(panelShown ? 0.7 : 0.45),
+                                           location: 0.45),
+                                     .init(color: .black.opacity(panelShown ? 0.9 : 0.8),
+                                           location: 1)],
+                             startPoint: .top, endPoint: .bottom)
+                .allowsHitTesting(false)
+            }
+            .onHover { chrome.pointerOnControls = $0 }
+        }
       }
       .opacity(chrome.visible ? 1 : 0)
       .allowsHitTesting(chrome.visible)
@@ -169,66 +209,174 @@ struct MacLiveControls: View {
       .onChange(of: manager.isPlaying, initial: true) { _, playing in
         chrome.isPaused = !playing
       }
+      .onChange(of: panel) { _, open in chrome.panelOpen = open != nil }
+      // Esc (the chrome's) closes whatever is open.
+      .onChange(of: chrome.panelOpen) { _, open in if !open { panel = nil } }
+      .onChange(of: style) { panel = nil }
+      // A channel change, or a guide that lost its programme, closes Info.
+      .onChange(of: manager.liveProgram == nil) { _, none in
+        if none, panel == .info { panel = nil }
+      }
+#if DEBUG
+      .onAppear {
+        if let raw = UserDefaults.standard.string(forKey: "PIRATICLivePanel") {
+          panel = LivePanel(rawValue: raw)
+        }
+      }
+#endif
     }
   }
 
-  private func panel(_ channel: TVChannel) -> some View {
+  /// An iPad-style panel replaces the bar.
+  private var panelShown: Bool { style == .ipad && panel != nil }
+
+  @ViewBuilder
+  private func content(_ channel: TVChannel) -> some View {
     VStack(alignment: .leading, spacing: 12) {
-      if chrome.infoOpen, let program = manager.liveProgram {
-        // As the system player's Info on iPad: the bar and the title give way to the
-        // panel, the tabs stay above it (Sasha, 2026-12-02).
+      if style == .ipad, let panel {
+        // As the system player's Info on iPad: the title and the bar give way to the
+        // panel, the tabs ride up over it (Sasha, 2026-12-02).
         tabs
-        TVProgrammeInfoView(channel: channel, program: program, artworkWidth: 280,
-                            summaryLineLimit: 5, large: true)
-          .transition(.move(edge: .bottom).combined(with: .opacity))
+        Group {
+          switch panel {
+          case .info:
+            if let program = manager.liveProgram {
+              TVProgrammeInfoView(channel: channel, program: program, artworkWidth: 280,
+                                  summaryLineLimit: 5, large: true)
+            }
+          case .guide:
+            LiveGuideRow(channel: channel, schedule: manager.liveSchedule)
+          }
+        }
+        .id(panel)
+        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
+                                removal: .move(edge: .leading).combined(with: .opacity)))
       } else {
-        transport(channel)
-        if manager.liveProgram != nil {
+        HStack(alignment: .bottom, spacing: 16) {
+          header(channel)
+          Spacer(minLength: 16)
+          buttons(channel)
+        }
+        MacLiveTimeline(program: manager.liveProgram, next: manager.liveNextProgram,
+                        player: manager.player)
+        if style == .ipad {
           tabs
         }
       }
     }
     .foregroundStyle(.primary)
-    .animation(.smooth(duration: 0.3), value: chrome.infoOpen)
-    // A channel change (or a guide that lost its programme) closes Info.
-    .onChange(of: manager.liveProgram == nil) { _, none in
-      if none { chrome.infoOpen = false }
-    }
+    .animation(.smooth(duration: 0.3), value: panel)
+    .animation(.smooth(duration: 0.3), value: style)
   }
 
-  /// The logo, the channel, the programme, the buttons and the bar.
-  @ViewBuilder
-  private func transport(_ channel: TVChannel) -> some View {
-    HStack(alignment: .bottom, spacing: 16) {
-      VStack(alignment: .leading, spacing: 6) {
-        MacLiveChannelLogo(channel: channel)
-          .frame(width: 96, height: 54)
-        Text(channel.title)
-          .font(.headline)
-          .foregroundStyle(.secondary)
-        Text(manager.liveProgram?.displayTitle ?? channel.title)
-          .font(.title.bold())
-          .lineLimit(2)
+  /// The logo, the channel, the programme — and under UHF, what it is about.
+  private func header(_ channel: TVChannel) -> some View {
+    VStack(alignment: .leading, spacing: 6) {
+      MacLiveChannelLogo(channel: channel)
+        .frame(width: 96, height: 54)
+      HStack(spacing: 8) {
+        if style == .uhf, manager.liveProgram?.isLiveBroadcast == true {
+          TVLiveBadge()
+        }
+        if style == .uhf, let program = manager.liveProgram {
+          Text(verbatim: "\(channel.title) · \(TVProgrammeInfoView.hours(program))")
+        } else {
+          Text(channel.title)
+        }
       }
-      Spacer(minLength: 16)
-      buttons
+      .font(.headline)
+      .foregroundStyle(.secondary)
+      Text(manager.liveProgram?.displayTitle ?? channel.title)
+        .font(.title.bold())
+        .lineLimit(2)
+      if style == .uhf, let summary = manager.liveProgram?.summary {
+        Text(summary)
+          .font(.title3)
+          .foregroundStyle(.secondary)
+          .lineLimit(2)
+          .frame(maxWidth: 760, alignment: .leading)
+      }
     }
-    MacLiveTimeline(program: manager.liveProgram, next: manager.liveNextProgram,
-                    player: manager.player)
   }
 
-  /// The tab row under the bar — Info alone for now, as the system player's «Info».
+  private func buttons(_ channel: TVChannel) -> some View {
+    HStack(spacing: 10) {
+      if style != .ipad {
+        // The Mac player's right capsule: the guide (and Info), each a popover over its
+        // button, as AVKit's chapter list.
+        HStack(spacing: 2) {
+          capsuleButton(.guide, symbol: "list.bullet", help: "TV Guide".localized) {
+            LiveGuideList(channel: channel, schedule: manager.liveSchedule)
+          }
+          if style == .mac, let program = manager.liveProgram {
+            capsuleButton(.info, symbol: "info.circle", help: "Info".localized) {
+              TVProgrammeInfoView(channel: channel, program: program, artworkWidth: 220)
+                .padding(16)
+                .frame(width: 560)
+            }
+          }
+        }
+        .padding(.horizontal, 6)
+        .glassEffect(.regular, in: .capsule)
+      }
+      Button {
+        manager.isPlaying ? manager.player.pause() : manager.player.play()
+      } label: {
+        Image(systemName: manager.isPlaying ? "pause.fill" : "play.fill")
+          .font(.title)
+          .frame(width: 36, height: 36)
+      }
+      .buttonStyle(.glass)
+      .buttonBorderShape(.circle)
+      .help(manager.isPlaying ? "Pause" : "Play")
+      MacLiveVolume(player: manager.player)
+      MacRoutePicker(player: manager.player)
+        .frame(width: 32, height: 32)
+        .padding(8)
+        .glassEffect(.regular, in: .circle)
+        .help("AirPlay")
+    }
+    .controlSize(.extraLarge)
+  }
+
+  /// A plain icon in the right capsule that opens its popover above itself.
+  private func capsuleButton<Content: View>(_ which: LivePanel, symbol: String, help: String,
+                                            @ViewBuilder popover: @escaping () -> Content) -> some View {
+    Button {
+      panel = panel == which ? nil : which
+    } label: {
+      Image(systemName: symbol)
+        .font(.title2)
+        .frame(width: 40, height: 40)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .help(help)
+    .popover(isPresented: Binding(get: { panel == which },
+                                  set: { if !$0, panel == which { panel = nil } }),
+             arrowEdge: .top) {
+      popover()
+        .environment(\.colorScheme, .dark)
+    }
+  }
+
+  /// The iPad player's tabs under the bar: Info and the guide.
   private var tabs: some View {
     HStack(spacing: 10) {
-      tab("Info".localized, selected: chrome.infoOpen) { chrome.infoOpen.toggle() }
+      if manager.liveProgram != nil {
+        tab("Info".localized, .info)
+      }
+      tab("TV Guide".localized, .guide)
     }
   }
 
   @ViewBuilder
-  private func tab(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+  private func tab(_ title: String, _ which: LivePanel) -> some View {
+    let selected = panel == which
     let label = Text(title)
       .font(.headline)
       .padding(.horizontal, 6)
+    let action = { panel = selected ? nil : which }
     if selected {
       Button(action: action) { label.foregroundStyle(.black) }
         .buttonStyle(.glassProminent)
@@ -242,27 +390,127 @@ struct MacLiveControls: View {
         .controlSize(.large)
     }
   }
+}
 
-  private var buttons: some View {
-    HStack(spacing: 10) {
-      Button {
-        manager.isPlaying ? manager.player.pause() : manager.player.play()
-      } label: {
-        Image(systemName: manager.isPlaying ? "pause.fill" : "play.fill")
-          .font(.title2)
-          .frame(width: 28, height: 28)
+/// Today's programmes from the guide, with the one on air (and any later today).
+private func todaysProgrammes(_ schedule: [EPGProgram], now: Date) -> [EPGProgram] {
+  let calendar = Calendar.current
+  return schedule
+    .filter { calendar.isDateInToday($0.start) || $0.isLive(at: now) }
+    .sorted { $0.start < $1.start }
+}
+
+/// The guide as a list in a popover, as Kinopoisk's «Телепрограмма»: the time, the
+/// programme; the one on now marked, with its picture and how much is left; those gone
+/// greyed. Scrolled to now.
+private struct LiveGuideList: View {
+  let channel: TVChannel
+  let schedule: [EPGProgram]
+
+  var body: some View {
+    let now = Date()
+    let programmes = todaysProgrammes(schedule, now: now)
+    ScrollViewReader { proxy in
+      ScrollView {
+        LazyVStack(alignment: .leading, spacing: 0) {
+          ForEach(programmes, id: \.start) { program in
+            row(program, now: now)
+              .id(program.start)
+            Divider().padding(.leading, 76)
+          }
+        }
+        .padding(.vertical, 6)
       }
-      .help(manager.isPlaying ? "Pause" : "Play")
-      MacLiveVolume(player: manager.player)
-      MacRoutePicker(player: manager.player)
-        .frame(width: 28, height: 28)
-        .padding(6)
-        .glassEffect(.regular, in: .circle)
-        .help("AirPlay")
+      .onAppear {
+        if let live = programmes.first(where: { $0.isLive(at: now) }) {
+          proxy.scrollTo(live.start, anchor: .center)
+        }
+      }
     }
-    .buttonStyle(.glass)
-    .buttonBorderShape(.circle)
-    .controlSize(.large)
+    .frame(width: 440, height: 460)
+    .overlay {
+      if programmes.isEmpty {
+        ContentUnavailableView("No programme guide".localized, systemImage: "list.bullet")
+      }
+    }
+  }
+
+  private func row(_ program: EPGProgram, now: Date) -> some View {
+    let live = program.isLive(at: now)
+    let past = program.stop <= now
+    return HStack(alignment: .top, spacing: 14) {
+      Text(program.start.formatted(date: .omitted, time: .shortened))
+        .monospacedDigit()
+        .fontWeight(live ? .semibold : .regular)
+        .frame(width: 48, alignment: .leading)
+      VStack(alignment: .leading, spacing: 4) {
+        if live {
+          HStack(spacing: 5) {
+            Circle().fill(.red).frame(width: 6, height: 6)
+            Text("On Now".localized)
+          }
+          .font(.caption)
+          .foregroundStyle(.secondary)
+        }
+        Text(program.displayTitle)
+          .fontWeight(live ? .semibold : .regular)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      if live {
+        TVProgrammeArtwork(channel: channel, program: program)
+          .overlay(alignment: .bottom) { TVProgrammeProgress(program: program, now: now) }
+          .frame(width: 128)
+      }
+    }
+    .foregroundStyle(past ? .secondary : .primary)
+    .padding(.horizontal, 14)
+    .padding(.vertical, 10)
+    .background(live ? Color.white.opacity(0.08) : .clear)
+  }
+}
+
+/// The guide as a row of programmes, as the iPad player's «Continue Watching» row.
+private struct LiveGuideRow: View {
+  let channel: TVChannel
+  let schedule: [EPGProgram]
+
+  var body: some View {
+    let now = Date()
+    let programmes = todaysProgrammes(schedule, now: now).filter { $0.stop > now }
+    ScrollViewReader { proxy in
+      ScrollView(.horizontal) {
+        LazyHStack(alignment: .top, spacing: 16) {
+          ForEach(programmes, id: \.start) { program in
+            card(program, now: now).id(program.start)
+          }
+        }
+        .scrollTargetLayout()
+      }
+      .scrollIndicators(.hidden)
+      .scrollTargetBehavior(.viewAligned)
+      .onAppear {
+        if let first = programmes.first { proxy.scrollTo(first.start, anchor: .leading) }
+      }
+    }
+    .frame(height: 190)
+  }
+
+  private func card(_ program: EPGProgram, now: Date) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      TVProgrammeArtwork(channel: channel, program: program)
+        .overlay(alignment: .bottom) {
+          if program.isLive(at: now) { TVProgrammeProgress(program: program, now: now) }
+        }
+      Text(program.displayTitle)
+        .font(.headline)
+        .lineLimit(1)
+      Text(program.isLive(at: now) ? "On Now".localized
+                                    : program.start.formatted(date: .omitted, time: .shortened))
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+    }
+    .frame(width: 220)
   }
 }
 

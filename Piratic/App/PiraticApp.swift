@@ -161,6 +161,8 @@ struct PiraticApp: App {
       CommandGroup(replacing: .sidebar) { }
       // Into the system View menu — `CommandMenu("View")` would add a second View.
       ListArrangementCommands()
+      // The live player's controls, three ways to compare (Sasha, 2026-12-02).
+      LiveControlsStyleCommands()
       // Back / Forward for the front window, Finder's Go menu.
       MacNavigationCommands()
     }
@@ -469,6 +471,21 @@ private struct ListArrangementCommands: Commands {
       if showsArrangement == true {
         Toggle("Combine Shows", isOn: HistoryGrouping.combinesShows($grouping))
         Toggle("Group By Date", isOn: HistorySectioning.groupsByDate($sectioning))
+      }
+    }
+  }
+}
+
+/// View › Live Channel Controls: how the Mac's own live controls show what is on — UHF's
+/// description over the bar, the Mac player's popovers, or the iPad player's tabs. A choice
+/// to switch while a channel plays and compare (Sasha, 2026-12-02).
+private struct LiveControlsStyleCommands: Commands {
+  @AppStorage(MacLiveControlsStyle.storageKey) private var style = MacLiveControlsStyle.standard
+
+  var body: some Commands {
+    CommandGroup(after: .toolbar) {
+      Picker("Live Channel Controls".localized, selection: $style) {
+        ForEach(MacLiveControlsStyle.allCases) { Text($0.title).tag($0) }
       }
     }
   }

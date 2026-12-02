@@ -117,6 +117,34 @@ enum TVChannelLogoPlate {
   }
 }
 
+/// Over the bottom of a programme's picture while it is on: «Ещё N мин» and how far in it
+/// is — the badge and bar a half-watched episode's still wears (Sasha, 2026-12-02).
+struct TVProgrammeProgress: View {
+  let program: EPGProgram
+  let now: Date
+
+  var body: some View {
+    let length = program.stop.timeIntervalSince(program.start)
+    let fraction = length > 0 ? min(max(now.timeIntervalSince(program.start) / length, 0), 1) : 0
+    VStack(alignment: .leading, spacing: 4) {
+      if let badge = LandscapeTimeBadge(durationSeconds: Int(length), progress: fraction,
+                                        isWatched: false) {
+        badge
+      }
+      GeometryReader { proxy in
+        Capsule()
+          .fill(.white.opacity(0.3))
+          .overlay(alignment: .leading) {
+            Capsule().fill(.white).frame(width: proxy.size.width * fraction)
+          }
+      }
+      .frame(height: 3)
+    }
+    .padding(6)
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
 /// The red LIVE mark a live broadcast wears on its tile.
 struct TVLiveBadge: View {
   var body: some View {
