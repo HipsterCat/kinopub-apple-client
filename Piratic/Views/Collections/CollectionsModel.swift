@@ -177,7 +177,7 @@ enum CollectionMediaCard {
         ?? collection.posters?.big
         ?? collection.posters?.small
         ?? "",
-      title: collection.title,
+      title: collection.displayTitle,
       subtitle: updatedSubtitle(from: collection.updated),
       opensCollection: true,
       captionStats: captionStats(for: collection)

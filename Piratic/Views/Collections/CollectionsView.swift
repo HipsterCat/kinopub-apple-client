@@ -220,7 +220,7 @@ struct CollectionsView: View {
   @ViewBuilder
   private func row(for collection: Collection) -> some View {
     let label = MediaListRowView(
-      title: collection.title,
+      title: collection.displayTitle,
       meta: meta(for: collection)
       // `backgroundArtURL:` stays nil on purpose — the hook for the collection's own
       // cover (`posters.big`) behind the row, when that design lands.
@@ -352,7 +352,7 @@ private struct CollectionCardLink: View {
   }
 
   var body: some View {
-    let tile = CollectionTile(title: collection.title,
+    let tile = CollectionTile(title: collection.displayTitle,
                               meta: CollectionCounts.line(count: preview?.count ?? collection.itemsCount,
                                                           watchers: collection.watchers),
                               posters: preview?.cards ?? [],
@@ -395,7 +395,7 @@ private struct CollectionShelf: View {
 
   var body: some View {
     MediaPosterShelf<Int>(
-      title: collection.title,
+      title: collection.displayTitle,
       count: CollectionCounts.line(count: preview?.count ?? collection.itemsCount,
                                    watchers: collection.watchers),
       // Placeholder posters until the titles come, so the shelf keeps its height.
