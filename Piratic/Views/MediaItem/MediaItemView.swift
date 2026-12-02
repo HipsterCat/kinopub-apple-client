@@ -1214,6 +1214,9 @@ struct MediaItemView: View {
                         episodeStills: { [itemModel] season, episode in
                           await itemModel.episodeStills(season: season, episode: episode)
                         },
+                        seasonDetails: { [itemModel] number in
+                          await itemModel.seasonDetails(number)
+                        },
                         seriesInfo: SeriesInfoPopupContent.Model(
                           title: itemModel.mediaItem.displayTitle,
                           originalTitle: itemModel.mediaItem.originalTitle != itemModel.mediaItem.displayTitle

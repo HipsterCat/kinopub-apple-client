@@ -341,6 +341,78 @@ public final class TMDBSource: MetadataSource, Sendable {
       .compactMap { imageURL(path: $0.filePath, size: .posterW780) }
   }
 
+  /// TMDB's page of one season (`/3/tv/{id}/season/{n}` with `aggregate_credits`): its
+  /// name, description, date, networks and people, for the Info popup's «Сезон» tab.
+  /// The description falls back to English when the app's language has none.
+  public func seasonDetails(for identity: MediaIdentity, season: Int) async -> SeasonDetails? {
+    guard isConfigured else { return nil }
+    let (resolved, _) = await resolveID(for: identity)
+    guard let resolved, resolved.type == .tv else { return nil }
+    let tmdbId = resolved.tmdbId
+    guard let primary = await fetchSeasonFull(tmdbId: tmdbId, season: season,
+                                              language: configuration.language) else { return nil }
+    var overview = primary.overview?.trimmingCharacters(in: .whitespacesAndNewlines)
+    if (overview ?? "").isEmpty, !configuration.language.hasPrefix("en") {
+      overview = await fetchSeasonFull(tmdbId: tmdbId, season: season, language: "en-US")?
+        .overview?.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    let networks: [ProductionCompany] = (primary.networks ?? []).compactMap { company in
+      guard let name = company.name, !name.isEmpty else { return nil }
+      return ProductionCompany(name: name, logoURL: imageURL(path: company.logoPath, size: .logoW500),
+                               originCountry: company.originCountry)
+    }
+    let people = primary.aggregateCredits
+    let cast: [SeasonDetails.Credit] = (people?.cast ?? [])
+      .sorted { ($0.order ?? .max) < ($1.order ?? .max) }
+      .compactMap { person in
+        guard let name = person.name, !name.isEmpty else { return nil }
+        let role = person.roles?.max { ($0.episodeCount ?? 0) < ($1.episodeCount ?? 0) }
+        return SeasonDetails.Credit(personID: person.id, name: name,
+                                    part: role?.character.flatMap { $0.isEmpty ? nil : $0 },
+                                    department: "Acting",
+                                    episodeCount: person.totalEpisodeCount ?? role?.episodeCount,
+                                    photo: imageURL(path: person.profilePath, size: .profileW185))
+      }
+    let crew: [SeasonDetails.Credit] = (people?.crew ?? []).flatMap { person -> [SeasonDetails.Credit] in
+      guard let name = person.name, !name.isEmpty else { return [] }
+      return (person.jobs ?? []).compactMap { job in
+        guard let title = job.job, !title.isEmpty else { return nil }
+        return SeasonDetails.Credit(personID: person.id, name: name, part: title,
+                                    department: person.department,
+                                    episodeCount: job.episodeCount ?? person.totalEpisodeCount,
+                                    photo: imageURL(path: person.profilePath, size: .profileW185))
+      }
+    }
+    .enumerated()
+    .sorted { lhs, rhs in
+      let (l, r) = (lhs.element.episodeCount ?? 0, rhs.element.episodeCount ?? 0)
+      return l != r ? l > r : lhs.offset < rhs.offset
+    }
+    .map(\.element)
+    return SeasonDetails(name: primary.name, overview: (overview ?? "").isEmpty ? nil : overview,
+                         airDate: Self.parseDate(primary.airDate),
+                         networks: networks, cast: cast, crew: crew)
+  }
+
+  private func fetchSeasonFull(tmdbId: Int, season: Int, language: String) async -> TMDBSeasonFull? {
+    let key = "tmdb/season-full/\(tmdbId)/\(season)/\(language)"
+    let entry = await cache.deduped(key: key, ttl: Self.seasonTTL) { [self] in
+      do {
+        let url = try makeURL(path: "/3/tv/\(tmdbId)/season/\(season)", query: [
+          URLQueryItem(name: "language", value: language),
+          URLQueryItem(name: "append_to_response", value: "aggregate_credits"),
+        ])
+        let data = try await fetch(url)
+        _ = try client.decode(TMDBSeasonFull.self, from: data)
+        return MetadataCache.Entry(payload: data)
+      } catch {
+        return nil
+      }
+    }
+    guard let entry else { return nil }
+    return try? client.decode(TMDBSeasonFull.self, from: entry.payload)
+  }
+
   /// Every frame TMDB has for one episode (`/3/tv/{id}/season/{n}/episode/{e}/images`),
   /// the most-voted first: the episode Info sheet's row of frames. Stills carry no
   /// language, so none is asked for.
