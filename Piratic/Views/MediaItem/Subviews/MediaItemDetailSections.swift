@@ -4888,7 +4888,10 @@ struct MediaItemInfoColumns: View {
       ? String(format: "MediaItem_SeasonPremiere".localized, next.seasonNumber)
       : "MediaItem_NextEpisode".localized
 
-    var values = [InfoValue(id: "next", title: Self.longDate(date, withTime: next.hasAirTime))]
+    // With its weekday, like the episode Info: «4 декабря 2026, пт» (Sasha 2026-12-02).
+    var values = [InfoValue(id: "next",
+                            title: SeasonsRailView.fullAirDate(date, withTime: next.hasAirTime,
+                                                               locale: AppLanguage.lookupLocale))]
     let countdown = Self.relativeCountdown(to: date)
     if !countdown.isEmpty {
       values.append(InfoValue(id: "next-in", title: countdown, style: .note))

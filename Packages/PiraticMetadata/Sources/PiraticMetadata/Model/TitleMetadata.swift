@@ -81,6 +81,11 @@ public struct EpisodeSchedule: Sendable, Hashable, Identifiable {
   /// Who wrote `overview` when it is not TMDB («TVmaze» fills TMDB's gaps): the episode
   /// Info names the source under the synopsis.
   public var overviewSource: String? = nil
+  /// The day each source gives, when more than one was asked: TMDB's and TVmaze's, laid
+  /// side by side by `TVmazeOverlay`. The episode Info lists them when they disagree
+  /// (Sasha 2026-12-02: Dexter: Resurrection 2x06 — TVmaze and MyShows say Friday, the
+  /// Paramount+ drop; TMDB says Sunday, the Showtime broadcast).
+  public var airDates: [EpisodeAirDate] = []
 
   public init(
     episodeNumber: Int,
@@ -110,6 +115,42 @@ public struct EpisodeSchedule: Sendable, Hashable, Identifiable {
   public var isUpcoming: Bool {
     guard let airDate else { return false }
     return Calendar.current.startOfDay(for: airDate) > Calendar.current.startOfDay(for: Date())
+  }
+}
+
+/// One source's word on when an episode airs.
+public struct EpisodeAirDate: Sendable, Hashable {
+  /// «TMDB», «TVmaze», «MyShows».
+  public let source: String
+  /// Where it airs by that source, when it says: «Paramount+».
+  public var network: String?
+  public let date: Date
+  /// `date` is the minute, not a bare day.
+  public let hasTime: Bool
+
+  public init(source: String, network: String? = nil, date: Date, hasTime: Bool = false) {
+    self.source = source
+    self.network = network
+    self.date = date
+    self.hasTime = hasTime
+  }
+}
+
+public extension Array where Element == EpisodeAirDate {
+  /// The sources grouped by the local calendar day they give, earliest first — only when
+  /// they name more than one day. Empty when they agree (or only one source spoke).
+  func disagreeingDays(calendar: Calendar = .current) -> [(day: Date, entries: [EpisodeAirDate])] {
+    var order: [Date] = []
+    var byDay: [Date: [EpisodeAirDate]] = [:]
+    for entry in self {
+      let day = calendar.startOfDay(for: entry.date)
+      if byDay[day] == nil { order.append(day) }
+      if byDay[day]?.contains(where: { $0.source == entry.source }) != true {
+        byDay[day, default: []].append(entry)
+      }
+    }
+    guard order.count > 1 else { return [] }
+    return order.sorted().map { ($0, byDay[$0] ?? []) }
   }
 }
 
