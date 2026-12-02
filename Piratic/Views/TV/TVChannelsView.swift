@@ -19,6 +19,10 @@ import KinoPubBackend
 struct TVChannelsView: View {
   @Environment(NavigationState.self) private var navigationState
   @StateObject private var model: TVChannelsModel
+  @AppStorage(TVChannelSort.storageKey) private var sort = TVChannelSort.standard
+  /// Read when the page appears and when the order changes: a play from this page is
+  /// counted once the player opens, and the grid must not reshuffle under the viewer.
+  @State private var history = TVChannelHistory.ledger()
 
   init(model: @autoclosure @escaping () -> TVChannelsModel) {
     _model = StateObject(wrappedValue: model())
@@ -131,6 +135,10 @@ import KinoPubBackend
 struct TVChannelsView: View {
   @Environment(NavigationState.self) private var navigationState
   @StateObject private var model: TVChannelsModel
+  @AppStorage(TVChannelSort.storageKey) private var sort = TVChannelSort.standard
+  /// Read when the page appears and when the order changes: a play from this page is
+  /// counted once the player opens, and the grid must not reshuffle under the viewer.
+  @State private var history = TVChannelHistory.ledger()
 
   init(model: @autoclosure @escaping () -> TVChannelsModel) {
     _model = StateObject(wrappedValue: model())
@@ -142,7 +150,7 @@ struct TVChannelsView: View {
         TimelineView(.everyMinute) { timeline in
           LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 20, alignment: .top)],
                     alignment: .leading, spacing: 24) {
-            ForEach(model.channels) { channel in
+            ForEach(sort.sorted(model.channels, history: history)) { channel in
               let play: (() -> Void)? = channel.stream.isEmpty ? nil : {
                 navigationState.push(.livePlayer(channel, token: UUID()))
               }
@@ -166,6 +174,21 @@ struct TVChannelsView: View {
       }
       .overlay { statusView }
       .platformNavigationTitle("TV".localized)
+      .toolbar {
+        ToolbarItem(placement: .primaryAction) {
+          Menu {
+            Picker("Sort_By".localized, selection: $sort) {
+              ForEach(TVChannelSort.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.inline)
+          } label: {
+            Label("Sort_By".localized, systemImage: "arrow.up.arrow.down")
+          }
+          .help(Text("Sort_By"))
+        }
+      }
+      .onAppear { history = TVChannelHistory.ledger() }
+      .onChange(of: sort) { history = TVChannelHistory.ledger() }
       .task { await model.load() }
     }
   }

@@ -2964,6 +2964,7 @@ extension PlayerManager {
   /// then wakes as the programme ends, or every 5 min with nothing known.
   private func followLiveGuide() {
     guard watchMode == .live, let channel = playItem as? TVChannel else { return }
+    TVChannelHistory.record(channel.id)
     liveGuideTask = Task { @MainActor [weak self] in
       var schedule: [EPGProgram] = []
       while !Task.isCancelled {
