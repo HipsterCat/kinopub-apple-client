@@ -135,6 +135,10 @@ final class HomeHeroTrailer: HeroVideoSource {
     loadedID = nil
     holdingID = nil
     refresh()
+#if os(iOS)
+    // Low Power, Low Data / cellular, Auto-Play Previews off: not even the lookup.
+    guard AmbientVideoPolicy.shared.allowsAutoplay else { return }
+#endif
     holdingID = cardID
     // One patience budget from here, the lookup and the player's start together.
     letGoIfLate(cardID)
