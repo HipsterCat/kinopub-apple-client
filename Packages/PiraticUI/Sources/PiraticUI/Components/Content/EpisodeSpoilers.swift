@@ -28,7 +28,7 @@ public enum EpisodeSpoilers {
   public static func hidesDescription(of episode: Episode) -> Bool { hidesDescriptions && isAhead(episode) }
   public static func blursStill(of episode: Episode) -> Bool { blursPreviews && isAhead(episode) }
 
-  /// The still's URL marked for a blurred decode (`ArtworkPipeline` reads the mark, drops it
+  /// The still's URL marked for a blurred decode (`Artwork` reads the mark, drops it
   /// and blurs). A mark rather than a flag on every view: the SwiftUI cards, the TVUIKit
   /// cells and the Info sheet all load through the pipeline by URL.
   public static func blurred(_ url: String) -> String {
