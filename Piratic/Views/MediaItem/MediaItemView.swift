@@ -1187,10 +1187,10 @@ struct MediaItemView: View {
                                      width: pixels, season: season)
                         },
                         episodeStillURL: { [images = appContext.metadataService.images,
-                                            item = itemModel.mediaItem] season, episode, pixels, thumb in
+                                            item = itemModel.mediaItem] season, episode, pixels, thumb, tmdbStill in
                           images.episodeStill(kinopubID: item.id, imdb: item.imdb,
                                               season: season, episode: episode,
-                                              pixelWidth: pixels, kinopubThumb: thumb)
+                                              pixelWidth: pixels, kinopubThumb: thumb, tmdbStill: tmdbStill)
                         },
                         onToggleSeasonWatched: { season in
                           itemModel.toggleWatched(season: season)
