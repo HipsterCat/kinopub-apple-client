@@ -585,7 +585,19 @@ private struct PlayerSidebarHost: ViewModifier {
       PlaybackWindowState.shared.show(item: variant, mode: .media, from: navigationState)
     case .history:
       guard let entry = model.recent(id) else { return }
-      RecentPlaybacks.shared.open(entry)
+      let pick = model.nextPick()
+      Task { @MainActor in
+        do {
+          let playable = try await RecentPlaybacks.shared.resolve(entry)
+          // Same rule as Continue Watching: a later pick or a closed player wins.
+          guard model.isLatestPick(pick) else { return }
+          PlaybackWindowState.shared.show(item: playable, mode: .media, from: navigationState)
+        } catch {
+          guard model.isLatestPick(pick), !(error is CancellationError) else { return }
+          Logger.app.error("Player sidebar: could not open recent \(entry.titleID) — \(error.localizedDescription, privacy: .public)")
+          errorHandler.setMessage(error.userFacingMessage)
+        }
+      }
     case .upNext:
       guard let card = model.card(id) else { return }
       let service = manager.contentService
