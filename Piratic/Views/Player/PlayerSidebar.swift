@@ -716,6 +716,7 @@ private struct PlayerSidebarList: View {
   enum RowID: Hashable {
     case history(Int)
     case row(Int)
+    case header(Int)
   }
 
   let sections: [PlayerSidebarModel.Section]
@@ -749,6 +750,7 @@ private struct PlayerSidebarList: View {
                 PlayerSidebarHeader(title: section.title.isEmpty
                                     ? String(localized: "PlayerSidebar_UpNextHeader")
                                     : section.title)
+                  .id(RowID.header(section.id))
               }
             }
           }
@@ -757,6 +759,8 @@ private struct PlayerSidebarList: View {
         .padding(.bottom, 12)
       }
       .scrollContentBackground(.hidden)
+      // Rows going up under the glass tabs fade out behind the system edge effect.
+      .scrollEdgeEffectStyle(.hard, for: .top)
       .onAppear { reveal(proxy, animated: false) }
       .onChange(of: playingID) { _, _ in reveal(proxy, animated: true) }
     }
@@ -770,19 +774,23 @@ private struct PlayerSidebarList: View {
   }
 
   /// The row on screen in view when the list opens or the film moves on. With History
-  /// above, the playing (or first) row goes to the top so History waits above it.
+  /// above, the list opens at its own first heading so History waits above, out of
+  /// sight — unless the playing row is further down, which is then centred (anchoring it
+  /// at the top left it under the pinned season heading).
   private func reveal(_ proxy: ScrollViewProxy, animated: Bool) {
-    let target: RowID
-    let anchor: UnitPoint
-    if let playingID {
-      target = .row(playingID)
-      anchor = history.isEmpty ? .center : .top
-    } else if !history.isEmpty, let first = sections.first?.rows.first {
-      target = .row(first.id)
-      anchor = .top
-    } else {
-      return
+    var target: RowID?
+    var anchor = UnitPoint.center
+    if let playingID { target = .row(playingID) }
+    if !history.isEmpty, let first = sections.first {
+      let nearTop = playingID.map { id in
+        first.rows.prefix(3).contains { $0.id == id }
+      } ?? true
+      if nearTop {
+        target = .header(first.id)
+        anchor = .top
+      }
     }
+    guard let target else { return }
     // After the first layout: a list asked to scroll before it has rows stays at the top.
     Task { @MainActor in
       if animated {
@@ -805,7 +813,8 @@ private struct PlayerSidebarHeader: View {
       .padding(.horizontal, 10)
       .padding(.top, 12)
       .padding(.bottom, 6)
-      .background(.bar)
+      // The panel's own black: `.bar` took the wallpaper-tinted window colour (olive).
+      .background(Color.black)
       .accessibilityAddTraits(.isHeader)
   }
 }
