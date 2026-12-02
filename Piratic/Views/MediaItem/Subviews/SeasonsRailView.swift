@@ -1110,12 +1110,14 @@ struct SeasonsRailView: View {
     return number
   }
 
-  /// TMDB's page of the season and its posters, side by side; kept for the next open.
+  /// TMDB's page of the season and its posters; kept for the next open.
   private func loadSeasonExtras() async {
     guard let number = seasonExtrasRequest else { return }
-    async let details = seasonDetails?(number)
-    async let posters = seasonPosters?(number)
-    let extras = SeasonInfoExtras(details: await details, posters: await posters ?? [])
+    // One after the other on the main actor: the closures are not Sendable, and both
+    // answers come from the metadata cache after the first open.
+    let details = await seasonDetails?(number)
+    let posters = await seasonPosters?(number) ?? []
+    let extras = SeasonInfoExtras(details: details, posters: posters)
     guard !Task.isCancelled else { return }
     seasonExtras[number] = extras
   }
