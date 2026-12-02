@@ -134,9 +134,11 @@ class CollectionsModel: ObservableObject {
     // The cards stay until the reordered first page replaces them: no empty page between.
     generation += 1
     sortTask?.cancel()
+    // Cleared now, not in the task: a queued next-page fetch must not pair the old
+    // cursor with the new order.
+    pagination = nil
+    paginationError = false
     sortTask = Task {
-      pagination = nil
-      paginationError = false
       await loadFirstPage()
       if wantsAllPages, !Task.isCancelled { await loadAllPages() }
     }
@@ -219,6 +221,11 @@ class CollectionsModel: ObservableObject {
                                                                sort: filter.sortAPIValue,
                                                                perpage: Self.pageSize)
       guard requested == generation else { return }
+      // A page that doesn't move the cursor would have the all-pages loop ask for it forever.
+      if let next = data.pagination, next.current <= pagination.current {
+        paginationError = true
+        return
+      }
       self.pagination = data.pagination
       collections.append(contentsOf: data.collections)
       paginationError = false
