@@ -69,7 +69,11 @@ final class PlayerSidebarModel {
 
   var tab: Tab = .episodes
   /// The tab asked for before the lists are known (DEBUG `-PIRATICPlayerSidebar <tab>`).
-  var preferredTab: Tab?
+  /// Applied as soon as that tab has rows: set before or after the first `rebuild`,
+  /// whichever comes first — `onAppear` and the load task don't promise an order.
+  var preferredTab: Tab? {
+    didSet { applyPreferredTab() }
+  }
   private(set) var seasons: [Section] = []
   private(set) var versions: [Row] = []
   private(set) var upNext: [Row] = []
@@ -129,6 +133,12 @@ final class PlayerSidebarModel {
   func card(_ id: Int) -> MediaCard? { cardByID[id] }
   func recent(_ id: Int) -> RecentPlaybacks.Entry? { recentByID[id] }
 
+  private func applyPreferredTab() {
+    guard let preferredTab, tabs.contains(preferredTab) else { return }
+    tab = preferredTab
+    self.preferredTab = nil
+  }
+
   private func clear() {
     seasons = []
     versions = []
@@ -143,10 +153,7 @@ final class PlayerSidebarModel {
     buildVersions(playing: item, title: title)
     buildUpNext(ownerID: item.metadata.id)
     buildHistory(ownerID: item.metadata.id)
-    if let preferredTab, tabs.contains(preferredTab) {
-      tab = preferredTab
-      self.preferredTab = nil
-    }
+    applyPreferredTab()
     if !tabs.contains(tab), let first = tabs.first { tab = first }
   }
 
@@ -452,7 +459,11 @@ private struct PlayerSidebarPanel: View {
         // The player's own black, with the separator IINA draws when docked: the window
         // colour took the desktop's wallpaper tint (olive) next to the picture.
         Rectangle().fill(Color.black).ignoresSafeArea()
-          .overlay(alignment: .leading) { Divider().ignoresSafeArea() }
+          .overlay(alignment: .leading) {
+            // In an HStack so it stands upright: a bare Divider in an overlay is a
+            // horizontal hairline across the middle of the list.
+            HStack(spacing: 0) { Divider() }.ignoresSafeArea()
+          }
       }
     }
     .modifier(FloatingGlass(enabled: !docked))
