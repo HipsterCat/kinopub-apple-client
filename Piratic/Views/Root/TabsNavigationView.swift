@@ -1911,7 +1911,7 @@ enum MacGenreSymbol {
     "documentary": SidebarShelf.documentaries.systemImage,
     "dorama": "heart.text.square",
     "drama": "theatermasks",
-    "erotic": "flame.fill",
+    "erotic": "18.circle.fill",
     "family": "figure.2.and.child.holdinghands",
     "fantasy": "wand.and.rays",
     "history": "building.columns",

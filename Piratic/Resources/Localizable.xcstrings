@@ -5368,24 +5368,6 @@
         }
       }
     },
-    "GenreKind_Music" : {
-      "comment" : "Genres list: section heading of music (concert) genres",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Music"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Музыка"
-          }
-        }
-      }
-    },
     "Genre_1" : {
       "comment" : "Film/series genre, plural, as a filter lists it",
       "extractionState" : "manual",
@@ -5926,6 +5908,24 @@
         }
       }
     },
+    "GenreKind_Music" : {
+      "comment" : "Genres list: section heading of music (concert) genres",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Music"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Музыка"
+          }
+        }
+      }
+    },
     "Get a key at %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6272,6 +6272,7 @@
     },
     "History Tiles (experiment)" : {
       "comment" : "History list view options",
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -21627,6 +21628,125 @@
         }
       }
     },
+    "Settings_ICloudSync" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync with iCloud"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизировать через iCloud"
+          }
+        }
+      }
+    },
+    "Settings_ICloudSync_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings, and the dub and subtitles each title remembers, are the same on every device signed in to your Apple Account."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройки и запомненные для каждого тайтла озвучка и субтитры одинаковы на всех устройствах с вашим Apple Account."
+          }
+        }
+      }
+    },
+    "Settings_ICloudSync_NoAccount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in to iCloud in system Settings to sync."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтобы синхронизировать, войдите в iCloud в Настройках системы."
+          }
+        }
+      }
+    },
+    "Settings_ICloudSync_Off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off: settings stay on this device."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выключено: настройки остаются только на этом устройстве."
+          }
+        }
+      }
+    },
+    "Settings_ICloudSync_Quota" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud has no room left for app settings."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В iCloud закончилось место для настроек приложения."
+          }
+        }
+      }
+    },
+    "Settings_ICloudSync_Synced %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synced %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизировано %@."
+          }
+        }
+      }
+    },
+    "Settings_ICloudSync_Waiting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for iCloud…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ждём iCloud…"
+          }
+        }
+      }
+    },
     "Settings_SensitiveTopics_Clear" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22421,125 +22541,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "В порядке предпочтения. Берётся из системы, пока вы его не измените: добавьте язык, поднимите, опустите или уберите."
-          }
-        }
-      }
-    },
-    "Settings_ICloudSync" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sync with iCloud"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Синхронизировать через iCloud"
-          }
-        }
-      }
-    },
-    "Settings_ICloudSync_About" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Settings, and the dub and subtitles each title remembers, are the same on every device signed in to your Apple Account."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Настройки и запомненные для каждого тайтла озвучка и субтитры одинаковы на всех устройствах с вашим Apple Account."
-          }
-        }
-      }
-    },
-    "Settings_ICloudSync_Off" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Off: settings stay on this device."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Выключено: настройки остаются только на этом устройстве."
-          }
-        }
-      }
-    },
-    "Settings_ICloudSync_NoAccount" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign in to iCloud in system Settings to sync."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Чтобы синхронизировать, войдите в iCloud в Настройках системы."
-          }
-        }
-      }
-    },
-    "Settings_ICloudSync_Quota" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud has no room left for app settings."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "В iCloud закончилось место для настроек приложения."
-          }
-        }
-      }
-    },
-    "Settings_ICloudSync_Waiting" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Waiting for iCloud…"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ждём iCloud…"
-          }
-        }
-      }
-    },
-    "Settings_ICloudSync_Synced %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Synced %@."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Синхронизировано %@."
           }
         }
       }
@@ -25630,12 +25631,6 @@
         }
       }
     },
-    "UI Lab" : {
-
-    },
-    "UI Lab — Adaptable Sidebar" : {
-
-    },
     "Under the title" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -27055,7 +27050,13 @@
     "Добавлять закладки" : {
 
     },
+    "Запоминать раздел" : {
+
+    },
     "Настройка видимости и порядка вкладок верхнего меню и секций Главной страницы." : {
+
+    },
+    "Открывать приложение на разделе, выбранном в меню «Главная» в прошлый раз. Выключено — всегда на Главной." : {
 
     },
     "Продолжить просмотр" : {
