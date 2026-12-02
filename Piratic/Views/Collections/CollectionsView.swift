@@ -324,6 +324,20 @@ enum CollectionCounts {
     return parts.isEmpty ? nil : parts.joined(separator: " · ")
   }
 
+  /// Subscribers with `person.2.fill`, views with the hero's eyes (Sasha, 2026-12-03).
+  static func stats(watchers: Int?, views: Int?) -> [CollectionTileStat] {
+    var stats: [CollectionTileStat] = []
+    if let watchers, watchers > 0 {
+      stats.append(.init(systemImage: "person.2.fill", value: watchers.formatted(),
+                         help: "Collections_Subscribers".localized))
+    }
+    if let views, views > 0 {
+      stats.append(.init(systemImage: "eyes", value: CompactCountFormat.views(views),
+                         help: "Scores.viewsTooltip".localized))
+    }
+    return stats
+  }
+
   private static func unit(_ count: Int, one: String, few: String, many: String) -> String {
     switch localizedPluralForm(count) {
     case 0: return one.localized
@@ -352,9 +366,11 @@ private struct CollectionCardLink: View {
   }
 
   var body: some View {
+    let count = preview?.count ?? collection.itemsCount
     let tile = CollectionTile(title: collection.displayTitle,
-                              meta: CollectionCounts.line(count: preview?.count ?? collection.itemsCount,
-                                                          watchers: collection.watchers),
+                              total: count.flatMap { $0 > 0 ? CollectionCounts.titles($0) : nil },
+                              stats: CollectionCounts.stats(watchers: collection.watchers,
+                                                            views: collection.views),
                               posters: preview?.cards ?? [],
                               cover: CollectionCoverArt.cover(for: collection.id))
 #if os(tvOS)

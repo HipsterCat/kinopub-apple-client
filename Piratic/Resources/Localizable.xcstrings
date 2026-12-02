@@ -170,6 +170,23 @@
         }
       }
     },
+    "Collections_Subscribers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subscribers"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписчики"
+          }
+        }
+      }
+    },
     "Collections_Total" : {
       "extractionState" : "manual",
       "localizations" : {

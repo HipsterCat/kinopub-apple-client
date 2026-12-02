@@ -25,6 +25,20 @@ public enum CollectionCover: Equatable {
   }
 }
 
+/// A count under a collection's name with its glyph: subscribers (`person.2.fill`), views
+/// (the hero's `eyes`). `help` is the pointer's tooltip and VoiceOver's name.
+public struct CollectionTileStat: Hashable, Sendable {
+  public let systemImage: String
+  public let value: String
+  public let help: String
+
+  public init(systemImage: String, value: String, help: String) {
+    self.systemImage = systemImage
+    self.value = value
+    self.help = help
+  }
+}
+
 /// A collection as a horizontal card.
 ///
 /// The fan is the collection's first titles' covers, the first one in front. Hover,
@@ -33,8 +47,10 @@ public enum CollectionCover: Equatable {
 /// holds the stack glyph until they come.
 public struct CollectionTile: View {
   private let title: String
-  /// The line under the name: «Всего 48 · 1 204 подписчика». Nil keeps the line's room.
-  private let meta: String?
+  /// «Всего 48» at the head of the line under the name, once the size is known.
+  private let total: String?
+  /// After it: subscribers and views with their glyphs (Sasha, 2026-12-03).
+  private let stats: [CollectionTileStat]
   private let posters: [MediaCard]
   private let cover: CollectionCover?
 
@@ -45,9 +61,11 @@ public struct CollectionTile: View {
   @State private var isHovered = false
 #endif
 
-  public init(title: String, meta: String?, posters: [MediaCard], cover: CollectionCover? = nil) {
+  public init(title: String, total: String?, stats: [CollectionTileStat] = [],
+              posters: [MediaCard], cover: CollectionCover? = nil) {
     self.title = title
-    self.meta = meta
+    self.total = total
+    self.stats = stats
     self.posters = Array(posters.prefix(3))
     self.cover = cover
   }
@@ -88,16 +106,35 @@ public struct CollectionTile: View {
 #if os(macOS)
         .help(title)
 #endif
-      Text(meta ?? " ")
-        .font(TypeScale.cardMeta)
-        .foregroundStyle(Color.Piratic.subtitle)
-        .lineLimit(1)
-        .contentTransition(.opacity)
-        .accessibilityHidden(meta == nil)
+      // The hero's scores line: plain counts, glyphs before them (`MediaItemHeroView`).
+      HStack(spacing: 10) {
+        if let total {
+          Text(total)
+            .contentTransition(.opacity)
+        }
+        ForEach(stats, id: \.systemImage) { stat in
+          HStack(spacing: 4) {
+            Image(systemName: stat.systemImage)
+              .imageScale(.small)
+            Text(stat.value)
+          }
+#if os(macOS)
+          .help(stat.help)
+#endif
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(Text(verbatim: "\(stat.help) \(stat.value)"))
+        }
+        if total == nil && stats.isEmpty {
+          Text(verbatim: " ")
+        }
+      }
+      .font(TypeScale.cardMeta)
+      .foregroundStyle(Color.Piratic.subtitle)
+      .lineLimit(1)
     }
     .multilineTextAlignment(.center)
     .frame(maxWidth: .infinity)
-    .animation(.easeInOut(duration: 0.3), value: meta)
+    .animation(.easeInOut(duration: 0.3), value: total)
   }
 
 #if os(tvOS)
@@ -338,10 +375,13 @@ private struct CollectionFanCover: View {
     MediaCard(id: $0, posterURL: "https://m.staticpop.net/poster/item/big/\($0).jpg", title: "\($0)")
   }
   return LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 20)], spacing: 24) {
-    CollectionTile(title: "MARVEL", meta: "Всего 48 · 1 204 подписчика", posters: cards)
-    CollectionTile(title: "Две", meta: "Всего 2", posters: Array(cards.prefix(2)))
-    CollectionTile(title: "Одна", meta: nil, posters: Array(cards.prefix(1)))
-    CollectionTile(title: "Пусто", meta: nil, posters: [])
+    CollectionTile(title: "MARVEL", total: "Всего 48",
+                   stats: [.init(systemImage: "person.2.fill", value: "1 204", help: "Подписчики"),
+                           .init(systemImage: "eyes", value: "173K", help: "Просмотры")],
+                   posters: cards)
+    CollectionTile(title: "Две", total: "Всего 2", posters: Array(cards.prefix(2)))
+    CollectionTile(title: "Одна", total: nil, posters: Array(cards.prefix(1)))
+    CollectionTile(title: "Пусто", total: nil, posters: [])
   }
   .padding()
 }
