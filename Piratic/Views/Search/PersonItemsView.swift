@@ -22,7 +22,15 @@ import PiraticMetadata
 /// `MediaPerson.catalogNames` / `also_known_as`, not display localization alone.
 struct PersonItemsView: View {
 
+  /// Where the person is shown: a page of their own, or the pane beside a title's Cast &
+  /// Crew list (Mac, iPad), which heads itself and leaves the bar to the title.
+  enum Presentation {
+    case page
+    case pane
+  }
+
   private let person: MediaPerson
+  private let presentation: Presentation
   private let linkProvider: NavigationLinkProvider
   private let metadataService: MetadataService
 
@@ -80,8 +88,10 @@ struct PersonItemsView: View {
   init(person: MediaPerson,
        linkProvider: NavigationLinkProvider,
        metadataService: MetadataService,
+       presentation: Presentation = .page,
        catalog: @autoclosure @escaping () -> LibraryCatalog) {
     self.person = person
+    self.presentation = presentation
     self.linkProvider = linkProvider
     self.metadataService = metadataService
     _catalog = StateObject(wrappedValue: catalog())
@@ -89,35 +99,8 @@ struct PersonItemsView: View {
   }
 
   var body: some View {
-    catalogBody
-    .background(Color.Piratic.background)
-#if os(macOS)
-    // The header spells the name out in large type already: no second large title.
-    .macPageTitle(Text(resolvedPerson.name), isBlank: true)
-#elseif os(iOS)
-    // Named in the bar for Back's history, drawn there only once the header's name has
-    // scrolled away (as the title page does).
-    .navigationTitle(resolvedPerson.name)
-    .toolbarTitleDisplayMode(.inline)
-    .toolbar {
-      ToolbarItem(placement: .principal) {
-        Text(verbatim: resolvedPerson.name)
-          .font(.headline)
-          .lineLimit(1)
-          .opacity(headerScrolledAway ? 1 : 0)
-          .animation(.easeInOut(duration: 0.2), value: headerScrolledAway)
-      }
-    }
-#else
-    .platformNavigationTitle(resolvedPerson.name)
-#endif
+    barChrome(catalogBody.background(Color.Piratic.background))
 #if !os(tvOS)
-    .toolbar {
-      ToolbarItem(placement: .primaryAction) {
-        personOverflowMenu
-      }
-      // Sort and posters / list live over the filmography, not in the bar (Sasha, 2026-11-30).
-    }
     .catalogGridChrome()
 #endif
 #if !os(tvOS)
@@ -185,6 +168,45 @@ struct PersonItemsView: View {
     cardRoles = PersonFilmography.rolesByCardID(
       cards: cards, credits: personMetadata.credits, byKinopubID: byKinopub,
       fallback: resolvedPerson.role == .actor ? .acting : .directing)
+  }
+
+  /// The bar's title and «…». A pane has neither: the bar belongs to the title whose
+  /// cast it is, and the pane's heading carries the name and «…».
+  @ViewBuilder
+  private func barChrome<Content: View>(_ content: Content) -> some View {
+#if os(tvOS)
+    content.platformNavigationTitle(resolvedPerson.name)
+#else
+    if presentation == .pane {
+      content
+    } else {
+      content
+#if os(macOS)
+        // The header spells the name out in large type already: no second large title.
+        .macPageTitle(Text(resolvedPerson.name), isBlank: true)
+#else
+        // Named in the bar for Back's history, drawn there only once the header's name has
+        // scrolled away (as the title page does).
+        .navigationTitle(resolvedPerson.name)
+        .toolbarTitleDisplayMode(.inline)
+        .toolbar {
+          ToolbarItem(placement: .principal) {
+            Text(verbatim: resolvedPerson.name)
+              .font(.headline)
+              .lineLimit(1)
+              .opacity(headerScrolledAway ? 1 : 0)
+              .animation(.easeInOut(duration: 0.2), value: headerScrolledAway)
+          }
+        }
+#endif
+        .toolbar {
+          ToolbarItem(placement: .primaryAction) {
+            personOverflowMenu
+          }
+          // Sort and posters / list live over the filmography, not in the bar (Sasha, 2026-11-30).
+        }
+    }
+#endif
   }
 
   @ViewBuilder
@@ -457,6 +479,22 @@ struct PersonItemsView: View {
   private var pageInset: CGFloat { shelfMetrics.gridInset(in: containerWidth) }
 
   private var hero: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      if presentation == .pane {
+        // Music's artist heading: the name, «…» at its end, a hairline under both.
+        PaneHeading(Text(verbatim: resolvedPerson.name)) {
+          personOverflowMenu
+            .labelStyle(.iconOnly)
+            .menuStyle(.button)
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.circle)
+        }
+      }
+      heroBody
+    }
+  }
+
+  private var heroBody: some View {
     VStack(alignment: .leading, spacing: Self.heroSpacing) {
       HStack(alignment: .center, spacing: Self.heroSpacing) {
         // Prefer the rail URL already on screen — upgrading w185 → w342 only
@@ -468,11 +506,13 @@ struct PersonItemsView: View {
 
         VStack(alignment: .leading, spacing: 6) {
           // Beside the photo; the bar names them only once this is scrolled away
-          // (Sasha, 2026-11-30).
-          Text(resolvedPerson.name)
-            .font(Self.nameFont)
-            .foregroundStyle(Color.Piratic.text)
-            .fixedSize(horizontal: false, vertical: true)
+          // (Sasha, 2026-11-30). A pane's heading has the name already.
+          if presentation == .page {
+            Text(resolvedPerson.name)
+              .font(Self.nameFont)
+              .foregroundStyle(Color.Piratic.text)
+              .fixedSize(horizontal: false, vertical: true)
+          }
           if !roleTitle.isEmpty {
             Text(roleTitle)
               .font(Self.roleFont)
@@ -535,7 +575,8 @@ struct PersonItemsView: View {
       )
 
       HStack(spacing: 8) {
-        LibraryFiltersBar(catalog: catalog, chrome: .sort).sort
+        // The catalog toolbar's Sort, the same items and glass (Sasha, 2026-12-02).
+        LibrarySortMenu(catalog: catalog, inPage: true)
         filterMenu
         Spacer(minLength: 0)
         Picker("Layout", selection: $layoutRaw) {
@@ -585,10 +626,11 @@ struct PersonItemsView: View {
     } label: {
       Label(filterLabel, systemImage: "line.3.horizontal.decrease")
         .labelStyle(.titleAndIcon)
+        .lineLimit(1)
     }
-    .buttonStyle(.bordered)
-    .buttonBorderShape(.capsule)
     .fixedSize()
+    // The Sort beside it is glass; this one was a grey bordered capsule.
+    .modifier(LibraryFilterGlassStyle(isProminent: false))
   }
 
   /// The parts this person has, most titles first.
@@ -811,10 +853,12 @@ struct PersonItemsView: View {
                    linkProvider: NavigationLinkProvider,
                    context: AppContextProtocol,
                    authState: AuthState,
-                   errorHandler: ErrorHandler) -> PersonItemsView {
+                   errorHandler: ErrorHandler,
+                   presentation: Presentation = .page) -> PersonItemsView {
     PersonItemsView(person: person,
                     linkProvider: linkProvider,
                     metadataService: context.metadataService,
+                    presentation: presentation,
                     catalog: LibraryCatalog(itemsService: context.contentService,
                                             authState: authState,
                                             errorHandler: errorHandler,

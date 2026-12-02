@@ -1,15 +1,12 @@
 //
 //  AccessTokenServiceImpl.swift
 //  Piratic
-//
-//  Created by Kirill Kunst on 27.07.2023.
-//
 
 import Foundation
 import Synchronization
+import CryptoKit
 import KinoPubBackend
 #if DEBUG && (targetEnvironment(simulator) || os(macOS))
-import CryptoKit
 import PiraticLogging
 import OSLog
 #endif
@@ -174,7 +171,43 @@ public final class AccessTokenServiceImpl: AccessTokenService {
     self.storage = storage
   }
 
+  // MARK: - Refused tokens
+
+  /// This device's record of the session kino.pub refused, as a fingerprint of its
+  /// refresh token. **Local, never synced** — `UserDefaults`, not the Keychain.
+  ///
+  /// The token itself lives in iCloud Keychain and is shared by every Apple device on
+  /// the account, and kino.pub rotates the refresh token on every refresh. So when the
+  /// Mac refreshes, the iPad still holds the retired token until iCloud delivers the new
+  /// one — minutes, sometimes longer — and its own refresh in that window gets a 400.
+  /// Deleting the Keychain items over that 400 deleted them *for every device*, and the
+  /// fresh token on its way in was lost with them: nothing left to pick up (Sasha,
+  /// 2026-12-01: the iPad asked for a code while the Mac and iPhone were signed in).
+  ///
+  /// So a refusal only marks the token dead *here*. `token()` ignores it, the device
+  /// shows activation, and the moment another device's token syncs in — a different
+  /// refresh token — `token()` returns it and the activation screen adopts it.
+  private static let refusedTokenKey = "KinoPub.refusedRefreshTokenFingerprint"
+
+  private static func fingerprint(_ refreshToken: String) -> String {
+    SHA256.hash(data: Data(refreshToken.utf8)).map { String(format: "%02x", $0) }.joined()
+  }
+
+  private static func isRefused(_ token: any Token) -> Bool {
+    guard let refused = UserDefaults.standard.string(forKey: refusedTokenKey) else { return false }
+    return refused == fingerprint(token.refreshToken)
+  }
+
+  private static func markRefused(_ token: any Token) {
+    UserDefaults.standard.set(fingerprint(token.refreshToken), forKey: refusedTokenKey)
+  }
+
+  private static func forgetRefused() {
+    UserDefaults.standard.removeObject(forKey: refusedTokenKey)
+  }
+
   func set<T>(token: T) where T: Token {
+    Self.forgetRefused()
     storage.setObject(token, for: .token)
     // kino.pub gives `expires_in` as seconds from *now* on every grant/refresh.
     let expiresAt = Date().addingTimeInterval(TimeInterval(max(token.expiresIn, 0)))
@@ -192,7 +225,7 @@ public final class AccessTokenServiceImpl: AccessTokenService {
   }
 
   func token<T>() -> T? where T: Token {
-    if let stored: T = storage.object(for: .token) {
+    if let stored: T = storage.object(for: .token), !Self.isRefused(stored) {
       lastObservedToken.withLock {
         if $0 == nil {
           $0 = AccessToken(
@@ -216,7 +249,7 @@ public final class AccessTokenServiceImpl: AccessTokenService {
     // Keychain came back empty (fresh install/reinstall lost it) — fall back to
     // the mirrored dev session and reseed the real Keychain from it, so this
     // fallback only ever fires once per reinstall.
-    if let dev = DevSessionMirror.load(), let seeded = dev as? T {
+    if let dev = DevSessionMirror.load(), !Self.isRefused(dev), let seeded = dev as? T {
       // `set` also writes expiresAt from expiresIn relative to now — the mirror
       // file has no absolute clock, so "now + expires_in" is the best we can do.
       set(token: dev)
@@ -275,17 +308,22 @@ public final class AccessTokenServiceImpl: AccessTokenService {
       if reloaded.didChangeExternally {
         return
       }
+      // Refused by kino.pub: dead *on this device*. The shared items stay — see
+      // `refusedTokenKey` for why deleting them signed every device out.
+      if let refused = reloaded.token {
+        Self.markRefused(refused)
+      }
+      lastObservedToken.withLock { $0 = nil }
+#if DEBUG && (targetEnvironment(simulator) || os(macOS))
+      DevSessionMirror.record("session refused here; shared keychain kept", reloaded.token)
+#endif
+      return
     }
+    Self.forgetRefused()
     lastObservedToken.withLock { $0 = nil }
     storage.clear()
 #if DEBUG && (targetEnvironment(simulator) || os(macOS))
-    if userInitiated {
-      DevSessionMirror.delete(reason: "user signed out")
-    } else {
-      DevSessionMirror.record(DevSessionMirror.exists
-                              ? "keychain cleared (session rejected); file kept"
-                              : "keychain cleared (session rejected); no file")
-    }
+    DevSessionMirror.delete(reason: "user signed out")
 #endif
   }
 

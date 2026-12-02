@@ -83,7 +83,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
 
   /// When set the card renders wide instead of as a poster — used by Continue
   /// Watching, where the artwork is an episode still.
-  public let landscapeImageURL: String?
+  public private(set) var landscapeImageURL: String?
   /// Overlaid on a landscape card, e.g. "S2, E5 · 42 min".
   public let overlayLabel: String?
   /// The name of the video Play opens, for a title in several — a concert's next set. Continue
@@ -152,9 +152,18 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// Episode still ladder (KP-23): tried when `landscapeImageURL` 404s — usually kino.pub's
   /// own thumbnail. Not encoded; the rail sets it every time.
   public var fallbackLandscapeURL: String? = nil
+  /// A catalogue title drawn as its 16:9 cover instead of its poster (`asWideTitleCard`,
+  /// the rails' «Горизонтальные» view). It keeps the poster's caption and chrome — title,
+  /// year · genre, rating plaque — and only the picture changes shape. Not encoded.
+  public internal(set) var isWideTitleCard = false
   /// Continue Watching sneak-peek secondary line when genre is not the right answer —
   /// «В закладках» / «Недосмотрено». Not encoded; set when the card is drawn.
   public var continuePeekHint: String? = nil
+  /// `overlayLabel` names what Play opens — the episode («8: Раздели фантазию») or a
+  /// film's version — so a cover with the name lettered on it makes « ∙ Title» redundant.
+  /// False for a reason («В закладках» / «Недосмотрено») or a concert's show half: those
+  /// say nothing without the title (Sasha, 2026-12-01).
+  public var overlayNamesVideo = false
   /// Newest interaction used to rank this card in Continue Watching.
   public var continueWatchingActivityDate: Date? = nil
   /// When true, Select opens a curated collection rather than a media title — Home /
@@ -175,6 +184,34 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   }
 
   public var isLandscape: Bool { landscapeImageURL != nil }
+
+  /// A wide still (Continue Watching, History, episodes): the landscape caption — title
+  /// and one episode/date line — and the play chrome. A wide *title* card is not one.
+  var usesStillChrome: Bool { isLandscape && !isWideTitleCard }
+
+  /// This poster card as its title's wide cover: kino.pub's `/item/wide/` file, which the
+  /// worker turns into the cover in the cover language › textless backdrop › kino.pub
+  /// wide (`CoverArtwork.workerWideURL`). Cards already wide, collections and cards
+  /// without a kino.pub picture to derive from come back unchanged.
+  public func asWideTitleCard() -> MediaCard {
+    guard !isLandscape, !opensCollection, itemID > 0 else { return self }
+    let wide: String? = {
+      for size in ["/item/big/", "/item/medium/", "/item/small/"] where posterURL.contains(size) {
+        return posterURL.replacingOccurrences(of: size, with: "/item/wide/")
+      }
+      // No kino.pub file to derive from: the backdrop, else the poster filling the box,
+      // so the rail keeps one shape.
+      return [backdropURL, posterURL].compactMap { $0 }.first { !$0.isEmpty }
+    }()
+    guard let wide else { return self }
+    var card = self
+    card.landscapeImageURL = wide
+    // Last rung: the title's poster filling the box. A title with no wide art anywhere
+    // (no cover, no backdrop, no kino.pub wide) drew the empty plate (Mac, 2026-12-01).
+    card.fallbackLandscapeURL = coverURL
+    card.isWideTitleCard = true
+    return card
+  }
 
   /// What the focus backdrop draws: the wide artwork where the payload carried one,
   /// the card's own image otherwise.
@@ -203,7 +240,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
 
   /// One genre, the primary, in the viewer's language — what a caption has room for (D7).
   public func primaryGenre(language: MediaLanguage = .current) -> String? {
-    genres.first.map { $0.name.value(languageCode: language.rawValue) }
+    genres.first.map { $0.name.short(languageCode: language.rawValue) }
   }
 
   /// «3 сезона» for a series whose season count is known; nil for a film and for a listed
@@ -258,7 +295,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     if let key = kindKey(forGenreID: genre.id) {
       return NSLocalizedString(key, comment: "What the title is, in a card's caption")
     }
-    return genre.name.value(languageCode: language.rawValue)
+    return genre.name.short(languageCode: language.rawValue)
   }
 
   /// The title page's kind key for a genre that names the kind; nil for any other genre.
@@ -324,7 +361,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     let documentary = Set(genres.filter { genre in
       let names = [genre.id, genre.name.ru, genre.name.en].map { $0.lowercased() }
       return Self.documentaryKeywords.contains { key in names.contains { $0.contains(key) } }
-    }.map { $0.name.value(languageCode: language.rawValue) })
+    }.map { $0.name.short(languageCode: language.rawValue) })
     return usefulGenres(limit: limit + documentary.count, language: language)
       .filter { !documentary.contains($0) }
       .prefix(limit)
@@ -340,7 +377,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
       return !genericKeywords.contains { id.contains($0) || ru.contains($0) || en.contains($0) }
     }
     .prefix(limit)
-    .map { $0.name.value(languageCode: language.rawValue) }
+    .map { $0.name.short(languageCode: language.rawValue) }
     .filter { !$0.isEmpty }
     if !useful.isEmpty { return Array(useful) }
     return primaryGenre(language: language).map { [$0] } ?? []
@@ -533,6 +570,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
               imdbID: imdbID,
               kinopoiskID: kinopoiskID, originalTitle: originalTitle)
     card.continuePeekHint = continuePeekHint
+    card.overlayNamesVideo = overlayNamesVideo
     card.continueWatchingActivityDate = continueWatchingActivityDate
     card.fallbackLandscapeURL = fallbackLandscapeURL
     card.unavailableNotice = unavailableNotice
@@ -628,6 +666,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
               imdbID: imdbID,
               kinopoiskID: kinopoiskID, originalTitle: originalTitle)
     card.continuePeekHint = continuePeekHint
+    card.overlayNamesVideo = overlayNamesVideo
     card.continueWatchingActivityDate = continueWatchingActivityDate
     card.fallbackLandscapeURL = fallbackLandscapeURL
     card.unavailableNotice = unavailableNotice
@@ -656,6 +695,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     landscapeImageURL = try c.decodeIfPresent(String.self, forKey: .landscapeImageURL)
     overlayLabel = try c.decodeIfPresent(String.self, forKey: .overlayLabel)
     continuePeekHint = try c.decodeIfPresent(String.self, forKey: .continuePeekHint)
+    overlayNamesVideo = try c.decodeIfPresent(Bool.self, forKey: .overlayNamesVideo) ?? false
     continueWatchingActivityDate = try c.decodeIfPresent(Date.self, forKey: .continueWatchingActivityDate)
     offeredName = try c.decodeIfPresent(String.self, forKey: .offeredName)
     hoverStillURL = try c.decodeIfPresent(String.self, forKey: .hoverStillURL)
@@ -726,6 +766,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     try c.encodeIfPresent(landscapeImageURL, forKey: .landscapeImageURL)
     try c.encodeIfPresent(overlayLabel, forKey: .overlayLabel)
     try c.encodeIfPresent(continuePeekHint, forKey: .continuePeekHint)
+    try c.encode(overlayNamesVideo, forKey: .overlayNamesVideo)
     try c.encodeIfPresent(continueWatchingActivityDate, forKey: .continueWatchingActivityDate)
     try c.encodeIfPresent(offeredName, forKey: .offeredName)
     try c.encodeIfPresent(hoverStillURL, forKey: .hoverStillURL)
@@ -761,7 +802,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     case id, posterURL, title, originalTitle, subtitle, watchedAt, imdbRating, imdbVotes, kinopoiskRating, kinopoiskVotes
     case progress, badge, backdropURL, hasSpecifiedWideArtwork, overview
     case landscapeImageURL, overlayLabel, offeredName, hoverStillURL, itemID, video, season, seasonCount, episodeCount, mediaID
-    case continuePeekHint, continueWatchingActivityDate
+    case continuePeekHint, overlayNamesVideo, continueWatchingActivityDate
     case isWatched, isSeries, isInHistory, viewerState, is4K, isHDR
     case isHD, is3D, hasClosedCaptions, year, yearEnd, unwatchedEpisodes, durationSeconds
     case genres, country, primaryAction
@@ -840,7 +881,13 @@ public struct MediaCardView: View {
     self.playGlyph = playGlyph
   }
 
-  @Environment(\.isFocused) private var cardFocused
+  @Environment(\.isFocused) private var isFocusedInPage
+  @Environment(\.pageHoldsKeyboardFocus) private var pageHoldsKeyboardFocus
+  /// The card's own focus, not the page's (`pageHoldsKeyboardFocus`).
+  private var cardFocused: Bool {
+    keyboardCardFocused || (isFocusedInPage && !pageHoldsKeyboardFocus)
+  }
+  @Environment(\.keyboardCardFocused) private var keyboardCardFocused
 #if !os(tvOS)
   @State private var isHovered = false
   /// Pointer over the unwatched count chip — expands «2» → «2 серии» without hiding it.
@@ -855,7 +902,7 @@ public struct MediaCardView: View {
   private var watchedArtworkOpacity: Double {
     guard dimsWatchedArtwork else { return 1 }
 #if os(macOS)
-    return isHovered ? 1 : 0.5
+    return isEngaged ? 1 : 0.5
 #else
     return 0.5
 #endif
@@ -881,12 +928,18 @@ public struct MediaCardView: View {
   private var showCC: Bool { displaySettings.showCC }
   private var editorialPlacementRaw: String { displaySettings.editorialPlacementRaw }
   private var showOriginalTitle: Bool { displaySettings.showOriginalTitle }
+  private var showTitle: Bool { displaySettings.showTitle }
+  /// The «Название» switch hides the localized title under posters and wide title cards,
+  /// never on a still (its title says what plays) or a collection (its name is all it has).
+  private var showsTitleLine: Bool {
+    showTitle || card.usesStillChrome || card.opensCollection
+  }
   private var showYear: Bool { displaySettings.showYear }
   private var showDuration: Bool { displaySettings.showDuration }
   private var showGenre: Bool { displaySettings.showGenre }
   @Environment(\.catalogCaptionOmittedGenreIDs) private var omittedGenreIDs
   @Environment(\.mediaCardTitleFont) private var titleFont
-  @Environment(\.locale) private var locale
+  @Environment(\.mediaCardWatchedTimeOnly) private var watchedTimeOnly
 #if os(iOS)
   @Environment(\.horizontalSizeClass) private var sizeClass
 #endif
@@ -987,7 +1040,7 @@ public struct MediaCardView: View {
 
   /// The person's part in it, where a score would go when there is none.
   private var showsCreditRoleLine: Bool {
-    !card.isLandscape && !showsCaptionScores && !(card.creditRole ?? "").isEmpty
+    !card.usesStillChrome && !showsCaptionScores && !(card.creditRole ?? "").isEmpty
   }
 
   private var captionScores: MediaScores {
@@ -1016,7 +1069,7 @@ public struct MediaCardView: View {
   }
 
   private var showsCaptionScores: Bool {
-    guard !card.isLandscape else { return false }
+    guard !card.usesStillChrome else { return false }
     guard captionScores.hasDisplayableScore else { return false }
     // Labelled scores are the only rating a card has while the aggregate is off —
     // they are not the "Under title" branch of a setting that is no longer shown.
@@ -1047,7 +1100,7 @@ public struct MediaCardView: View {
 #if os(tvOS)
     return cardFocused
 #elseif os(macOS)
-    return isHovered
+    return isEngaged
 #else
     // Touch: the time chip's play glyph already says "this resumes". A second glyph
     // parked in the middle of every still only covers the picture.
@@ -1059,9 +1112,20 @@ public struct MediaCardView: View {
     card.isWatched && watchedStyle.dimsArtwork
   }
 
+  /// Focus = hover (Sasha, 2026-12-01): a card the keyboard or remote focuses is in the
+  /// same state as a card under the pointer — episode still, play glyph, full opacity.
+  /// Every hover-driven look reads this, never `isHovered` alone.
+  private var isEngaged: Bool {
+#if os(tvOS)
+    cardFocused
+#else
+    isHovered || cardFocused
+#endif
+  }
+
   private var isPointerActive: Bool {
 #if os(macOS)
-    isHovered
+    isEngaged
 #elseif os(tvOS)
     cardFocused
 #else
@@ -1094,15 +1158,21 @@ public struct MediaCardView: View {
   }
 
   private var landscapeTimeBadge: LandscapeTimeBadge? {
-    guard showDuration, card.isLandscape else { return nil }
+    guard showDuration, card.usesStillChrome else { return nil }
 #if os(macOS)
-    // Duration only on hover/focus; watched check stays at rest so it does not fight
-    // the hover chip.
+    // Duration only on hover/focus. The watched check lives in the top-leading corner
+    // (`WatchedCornerBadge`), so a watched card's chip is its duration alone.
     return LandscapeTimeBadge(
       durationSeconds: card.durationSeconds,
-      progress: card.progress,
-      isWatched: card.isWatched,
+      progress: card.isWatched ? nil : card.progress,
+      isWatched: false,
       includeDuration: isPointerActive
+    )
+#elseif os(iOS)
+    return LandscapeTimeBadge(
+      durationSeconds: card.durationSeconds,
+      progress: card.isWatched ? nil : card.progress,
+      isWatched: false
     )
 #else
     return LandscapeTimeBadge(
@@ -1123,7 +1193,7 @@ public struct MediaCardView: View {
   /// The single subtitle line under a landscape card (`title` + this line = 2 lines max).
   /// Continue Watching / episode rails use `overlayLabel` unless History sets `watchedAt`.
   static func landscapeSubtitleLine(for card: MediaCard) -> String? {
-    guard card.isLandscape, card.watchedAt == nil else { return nil }
+    guard card.usesStillChrome, card.watchedAt == nil else { return nil }
     let episode = card.overlayLabel.flatMap { $0.isEmpty ? nil : $0 }
     let moreCount: Int? = {
       guard let badge = card.badge else { return nil }
@@ -1225,10 +1295,10 @@ public struct MediaCardView: View {
     ZStack {
       stillImage
 
-      if card.isLandscape {
+      if card.usesStillChrome {
         landscapeOverlays
           .frame(maxWidth: .infinity, maxHeight: .infinity)
-      } else if showsProgressBarNow, card.isLandscape, let progress = inProgressFraction {
+      } else if showsProgressBarNow, card.usesStillChrome, let progress = inProgressFraction {
         progressBar(progress)
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
       }
@@ -1237,7 +1307,7 @@ public struct MediaCardView: View {
       artworkTopTrailing
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
 
-      if !card.isLandscape {
+      if !card.usesStillChrome {
         posterOverlays
           .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
@@ -1246,9 +1316,9 @@ public struct MediaCardView: View {
       // Cheap pointer affordance — dim the still, keep the glass rim on top.
         // Not on a landscape card with nothing to play (an episode not out, or not on
         // kino.pub): the dim is the play affordance there (Sasha, 2026-10-30).
-        Color.black.opacity(card.isLandscape && !playsOnSelect ? 0
-                            : (isHovered && !card.isWatched && dimsWatchedArtwork) ? 0.1
-                            : (isHovered && !dimsWatchedArtwork) ? 0.1 : 0)
+        Color.black.opacity(card.usesStillChrome && !playsOnSelect ? 0
+                            : (isEngaged && !card.isWatched && dimsWatchedArtwork) ? 0.1
+                            : (isEngaged && !dimsWatchedArtwork) ? 0.1 : 0)
         .allowsHitTesting(false)
 #endif
 
@@ -1294,7 +1364,7 @@ public struct MediaCardView: View {
     .piraticGlassRim(in: Self.artworkShape)
 //#if os(macOS)
     .onHover { isHovered = $0 }
-    .animation(.easeOut(duration: 0.15), value: isHovered)
+    .animation(.easeOut(duration: 0.15), value: isEngaged)
 //    .pointingHandCursorOnHover()
 //#endif
 #endif
@@ -1339,7 +1409,7 @@ public struct MediaCardView: View {
       }
     }
     .overlay(alignment: .topTrailing) {
-      if !card.isLandscape, card.isWatched, watchedStyle.showsCheckmark {
+      if !card.usesStillChrome, card.isWatched, watchedStyle.showsCheckmark {
         Image(systemName: "checkmark.circle.fill")
           .font(.caption.weight(.bold))
           .foregroundStyle(.white)
@@ -1368,14 +1438,14 @@ public struct MediaCardView: View {
     // On Mac hover / tvOS focus the play affordance owns the still; hide unless the
     // pointer is on the chip itself (optional expand «2» → «2 серии»). iPhone has no
     // persistent hover — `isPointerActive` is always true there, so do not use it.
-    if card.isLandscape {
+    if card.usesStillChrome {
       guard count > 1 else { return false }
 #if os(tvOS)
       if cardFocused { return false }
 #else
       // Pointer platforms (Mac, iPad + trackpad): hide while the still is hovered.
       // Pure touch leaves `isHovered` false, so the chip stays.
-      if isHovered && !badgeHovered { return false }
+      if isEngaged && !badgeHovered { return false }
 #endif
     }
     return true
@@ -1384,7 +1454,7 @@ public struct MediaCardView: View {
   private var showsUnwatchedUnderTitle: Bool {
     // Landscape play cards: count is the still chip only — never a second «N серий»
     // line under Continue Watching (Sasha, 2026-11-26).
-    guard !card.isLandscape else { return false }
+    guard !card.usesStillChrome else { return false }
     return editorialPlacement == .inCaption && unwatchedEpisodeCount != nil
   }
 
@@ -1392,7 +1462,7 @@ public struct MediaCardView: View {
   private var unwatchedArtworkBadgeText: String {
     guard let count = unwatchedEpisodeCount else { return "" }
 #if !os(tvOS)
-    if card.isLandscape, badgeHovered,
+    if card.usesStillChrome, badgeHovered,
        let expanded = EpisodesLeftText(count)?.formatted() {
       return expanded
     }
@@ -1618,8 +1688,8 @@ public struct MediaCardView: View {
   }
 
   private var showsHoverStill: Bool {
-#if os(macOS)
-    card.isLandscape && isPointerActive && card.hoverStillURL?.isEmpty == false
+#if os(macOS) || os(tvOS)
+    card.usesStillChrome && isEngaged && card.hoverStillURL?.isEmpty == false
 #else
     false
 #endif
@@ -1629,7 +1699,7 @@ public struct MediaCardView: View {
   @ViewBuilder
   private var landscapeOverlays: some View {
     ZStack(alignment: .bottomLeading) {
-      if showsProgressBarNow, card.isLandscape, let progress = inProgressFraction {
+      if showsProgressBarNow, card.usesStillChrome, let progress = inProgressFraction {
         progressBar(progress)
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
       }
@@ -1646,6 +1716,13 @@ public struct MediaCardView: View {
         unavailableBadge(notice)
           .padding(6)
       }
+#if !os(tvOS)
+      if card.unavailableNotice == nil, card.isWatched {
+        // Opens into «✓ Просмотрено» on hover / focus; the duration stays bottom-leading.
+        WatchedCornerBadge(expanded: isEngaged)
+          .padding(6)
+      }
+#endif
     }
   }
 
@@ -1686,7 +1763,7 @@ public struct MediaCardView: View {
   /// rail and the Continue Watching page alike (Sasha, 2026-11-28).
   private var captionLineSpacing: CGFloat {
 #if os(iOS)
-    card.isLandscape && sizeClass == .compact ? 1 : 4
+    card.usesStillChrome && sizeClass == .compact ? 1 : 4
 #else
     4
 #endif
@@ -1694,13 +1771,15 @@ public struct MediaCardView: View {
 
   private var captionBlock: some View {
     VStack(alignment: .center, spacing: captionLineSpacing) {
-      titleRow
+      if showsTitleLine {
+        titleRow
+      }
 
       // History's "when did I watch this" line. Shown on landscape cards too, which
       // the original-title rule below deliberately excludes — a history row without a
       // date is the one thing this caption exists to say.
-      if let watchedAt = card.watchedAt {
-        Text(watchedAt.formattedForDisplay(.init(date: .abbreviated, time: .shortened, locale: locale)))
+      if let watched = HistoryEventText(card.watchedAt) {
+        Text(watchedTimeOnly ? watched.time() : watched.formatted())
           .font(TypeScale.cardMeta)
           .foregroundStyle(Color.Piratic.subtitle)
           .lineLimit(1)
@@ -1710,7 +1789,7 @@ public struct MediaCardView: View {
       // Original title is poster-only — landscape captions stay a single title line.
       // Collection covers reuse `subtitle` for the updated date; always show it
       // (independent of the "Original title" appearance toggle).
-      if !card.isLandscape,
+      if !card.usesStillChrome,
          (showOriginalTitle || card.opensCollection),
          let subtitle = card.subtitle,
          !subtitle.isEmpty,
@@ -1735,7 +1814,7 @@ public struct MediaCardView: View {
           .frame(maxWidth: .infinity, alignment: .center)
       }
 
-      if card.isLandscape, let line = landscapeEpisodeLine {
+      if card.usesStillChrome, let line = landscapeEpisodeLine {
         Text(line)
           .font(TypeScale.cardMeta)
           .foregroundStyle(Color.Piratic.subtitle)
@@ -1765,7 +1844,7 @@ public struct MediaCardView: View {
           .foregroundStyle(Color.Piratic.subtitle)
       }
 
-      if !card.isLandscape, !card.captionStats.isEmpty {
+      if !card.usesStillChrome, !card.captionStats.isEmpty {
         HStack(spacing: 10) {
           ForEach(Array(card.captionStats.enumerated()), id: \.offset) { _, stat in
             HStack(spacing: 4) {
@@ -1788,7 +1867,7 @@ public struct MediaCardView: View {
       // or `watchedAt`), even when `year` and `genres` are populated for sneak peek.
       // Always one line: year is fixed, genre (and country) truncate — a long
       // «Документальный» must not wrap under the year onto a second line.
-      if !card.isLandscape, !showsUnwatchedUnderTitle, !captionMetaParts.isEmpty {
+      if !card.usesStillChrome, !showsUnwatchedUnderTitle, !captionMetaParts.isEmpty {
         captionMetaLine
       }
 
@@ -1869,10 +1948,10 @@ public struct MediaCardView: View {
 
   /// How many lines this card's caption actually draws.
   private var captionLineCount: Int {
-    if card.isLandscape {
+    if card.usesStillChrome {
       return Self.landscapeCaptionLineCount(for: card)
     }
-    var lines = 1 // title
+    var lines = showsTitleLine ? 1 : 0
     if card.watchedAt != nil { lines += 1 }
     if showOriginalTitle || card.opensCollection,
        let subtitle = card.subtitle, !subtitle.isEmpty, subtitle != card.title {
@@ -1902,14 +1981,24 @@ public struct MediaCardView: View {
   /// adds a third line. Posters: title + meta, plus a scores line when «Under title»
   /// ratings are on — so a card without a score does not shrink beside one that has it.
   private var reservedCaptionLines: Int {
-    if card.isLandscape { return Self.landscapeReservedCaptionLines }
-    var lines = 2
+    if card.usesStillChrome { return Self.landscapeReservedCaptionLines }
+    // Title + meta; one fewer when titles are off, so the row loses that blank line too.
+    var lines = showTitle ? 2 : 1
     if RatingFeature.combinedEnabled, ratingPlacement == .inCaption, showsRatingChrome {
       lines += 1
     } else if !RatingFeature.combinedEnabled, showsRatingChrome {
       lines += 1
     }
     return lines
+  }
+
+  /// A history still names the show on its cover, so the caption is only which
+  /// episode: «5 сезон, 3 серия», as tvOS does over a lettered cover (Sasha,
+  /// 2026-12-02). Films and posters keep the title; the hover help keeps it too.
+  private var captionTitle: String {
+    guard card.usesStillChrome, card.watchedAt != nil,
+          let season = card.season, let episode = card.video else { return card.title }
+    return EpisodeText(season: season, number: episode).text(for: .historyRow)
   }
 
   /// Title + optional quality chips hug as one group, then the group is centered.
@@ -1920,10 +2009,10 @@ public struct MediaCardView: View {
       Spacer(minLength: 0)
       HStack(spacing: 6) {
         MarqueeText(
-          card.title,
+          captionTitle,
           // A landscape card is the title page's episode card, title and all (Sasha,
           // 2026-10-30): Continue Watching and History use the same step-up type.
-          font: titleFont ?? (card.isLandscape ? TypeScale.episodeCardTitle : TypeScale.cardTitle),
+          font: titleFont ?? (card.usesStillChrome ? TypeScale.episodeCardTitle : TypeScale.cardTitle),
           alignment: .center,
           fillsWidth: true,
           style: .title
@@ -2224,6 +2313,9 @@ public extension EnvironmentValues {
   /// The caption title's style for the cards under it; nil is `TypeScale.cardTitle`.
   /// The title page's episodes are a step up (`TypeScale.episodeCardTitle`).
   @Entry var mediaCardTitleFont: Font? = nil
+  /// History grouped by day: the section header already names the day, so a card's
+  /// watched line is the time alone («20:39»), not the date again (Sasha, 2026-12-02).
+  @Entry var mediaCardWatchedTimeOnly: Bool = false
   /// The worker's image route, so a card's hover picture comes from the same place the
   /// title page takes it (`MediaCardView.hoverArtwork`). Unconfigured: kino.pub's own.
   @Entry var titleImageRoute: TitleImageRoute = TitleImageRoute(baseURL: nil, language: nil)

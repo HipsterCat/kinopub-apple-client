@@ -1,10 +1,3 @@
-//
-//  GenresRequest.swift
-//  
-//
-//  Created by Kirill Kunst on 14.08.2023.
-//
-
 import Foundation
 
 public struct GenresRequest: Endpoint, CacheableRequest {

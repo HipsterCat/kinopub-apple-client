@@ -41,7 +41,7 @@ struct BrowseTabSpec: Identifiable, Hashable {
   func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
-/// A place the Mac and iPad sidebars can show, ticked on or off in the sidebar's own Edit
+/// A place the Mac, iPad and (optional) Apple TV sidebars can show, ticked on or off in the sidebar's own Edit
 /// mode — the TV app's «Library › Edit» (Sasha, 2026-11-30). Home is not one: it is
 /// always there, above the sections.
 enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
@@ -127,6 +127,10 @@ enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
   var defaultVisible: Bool {
     switch self {
     case .series, .movies, .catalog, .genres, .subscriptions, .unfinished, .history, .downloads: true
+#if os(tvOS)
+    // A tab of the TV's top bar from the start, so a row of its sidebar too.
+    case .tv: true
+#endif
     default: false
     }
   }
@@ -135,7 +139,24 @@ enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
   /// No Shorts: not a place anyone goes to, on any platform (Sasha, 2026-12-01). The
   /// kind stays a catalogue filter.
   static var available: [SidebarPlace] {
-    allCases.filter { $0 != .shorts && ($0 != .downloads || FeatureFlags.downloadsEnabled) }
+    allCases.filter {
+#if os(tvOS)
+      // The TV has no Genres page of its own: genres are the catalogue's filter there.
+      if $0 == .genres { return false }
+#endif
+      return $0 != .shorts && ($0 != .downloads || FeatureFlags.downloadsEnabled)
+    }
+  }
+
+  /// The Library section a TV sidebar row opens; `nil` for what kino.pub has.
+  var librarySection: LibrarySection? {
+    switch self {
+    case .subscriptions: .watchlist
+    case .unfinished: .unwatched
+    case .history: .history
+    case .downloads: .downloads
+    default: nil
+    }
   }
 
   static func places(in group: Group) -> [SidebarPlace] {
@@ -237,63 +258,79 @@ final class SectionVisibilityStore: ObservableObject {
   /// once (2: iPhone's Home / Watching / Library, 2026-10-30).
   private static let tabLayoutVersion = 2
   private let tabLayoutVersionKey = "browseTabLayoutVersion"
+  /// Bumped when the default shelf sets change enough that a saved order should give way
+  /// once (1: Sasha's curator draft of 2026-10-25, applied 2026-12-01).
+  private static let sectionLayoutVersion = 1
+  private let sectionLayoutVersionKey = "homeSectionLayoutVersion"
 
-  /// Configurable sections on Watch Now (`HomeCatalog`).
+  /// Configurable sections on Watch Now (`HomeCatalog`), as picked in the curator (2026-10-25).
   static let allHomeSections: [HomeSectionMeta] = [
     HomeSectionMeta(id: "new-arrivals",
-                    title: "Новинки Кинопаба",
-                    subtitle: "Свежие релизы по дате добавления (-created)",
+                    title: "Последние добавленные на Кинопаб",
+                    subtitle: "Всё по дате добавления (-created)",
+                    defaultVisible: true),
+    HomeSectionMeta(id: "hot",
+                    title: "Горячие сериалы по мнению Кинопаба",
+                    subtitle: "Подборка Кинопаба «горячее» (/items/hot, сериалы и шоу)",
+                    defaultVisible: true),
+    HomeSectionMeta(id: "fresh",
+                    title: "Новинки по мнению Кинопаба",
+                    subtitle: "Кинопаб «новое» (/items/fresh)",
+                    defaultVisible: true),
+    HomeSectionMeta(id: "popular",
+                    title: "Популярные фильмы и сериалы",
+                    subtitle: "Недавние релизы по просмотрам (/items/popular)",
                     defaultVisible: true),
     HomeSectionMeta(id: "recently-updated",
-                    title: "Недавно обновлённые",
-                    subtitle: "Новые серии, сезоны и обновления качества (-updated)",
+                    title: "Новые серии",
+                    subtitle: "Свежие эпизоды и сезоны (-updated)",
                     defaultVisible: true),
     HomeSectionMeta(id: "weekly-top",
-                    title: "Топ недели",
-                    subtitle: "Лидеры просмотров за 7 дней (-views, period=week)",
+                    title: "Топ сериалов по подпискам",
+                    subtitle: "Самые отслеживаемые (-watchers)",
                     defaultVisible: true),
     HomeSectionMeta(id: "must-see-hits",
-                    title: "Главные хиты месяца",
-                    subtitle: "Самые просматриваемые за месяц (-views, period=month)",
+                    title: "Хиты по просмотрам",
+                    subtitle: "Самое смотримое за последние два года (-views, year≥прошлый)",
                     defaultVisible: true),
     HomeSectionMeta(id: "binge-worthy",
-                    title: "Сериалы по подписчикам",
-                    subtitle: "Самые отслеживаемые сериалы (-watchers)",
+                    title: "Топ IMDb в 4K",
+                    subtitle: "Лучшие по IMDb в 4K (-imdb_rating, quality=4)",
                     defaultVisible: true),
     HomeSectionMeta(id: "top-rated",
-                    title: "Высокий рейтинг IMDb",
-                    subtitle: "Лучшие релизы последних лет по IMDb (-imdb_rating)",
+                    title: "Топ Кинопоиска в 4K",
+                    subtitle: "Лучшие по Кинопоиску в 4K (-kinopoisk_rating, quality=4)",
                     defaultVisible: true),
     HomeSectionMeta(id: "community-top",
-                    title: "Выбор зрителей Кинопаба",
-                    subtitle: "Топ по рейтингу аудитории Кинопаба (-rating)",
+                    title: "Топ фильмов по просмотрам с 2020",
+                    subtitle: "Фильмы с 2020 по просмотрам (-views, year≥2020)",
                     defaultVisible: true),
     HomeSectionMeta(id: "latest-4k",
-                    title: "Последние 4K релизы",
-                    subtitle: "Новые фильмы и сериалы в 4K UHD (quality=4, -created)",
+                    title: "Новинки в 4K",
+                    subtitle: "Последние 4K-релизы (-created, quality=4)",
                     defaultVisible: true),
     HomeSectionMeta(id: "top-bookmarks",
                     title: "Топовые закладки",
-                    subtitle: "Лучшее непросмотренное из ваших закладок",
-                    defaultVisible: true),
+                    subtitle: "Из ваших папок закладок",
+                    defaultVisible: false),
     HomeSectionMeta(id: "live-tv",
-                    title: "Спортивные и ТВ-каналы",
-                    subtitle: "Прямой эфир и спорт (/v1/tv)",
+                    title: "Спортивные трансляции",
+                    subtitle: "Каналы /v1/tv",
                     defaultVisible: true),
     HomeSectionMeta(id: "tv-shows",
-                    title: "Передачи и Стендап",
-                    subtitle: "Развлекательные шоу и стендап-концерты (-updated)",
+                    title: "Реалити-шоу и ТВ передачи",
+                    subtitle: "type=tvshow, -updated",
                     defaultVisible: true),
     HomeSectionMeta(id: "anime-hits",
-                    title: "Аниме: Популярное",
-                    subtitle: "Главные хиты аниме по подписчикам (-watchers)",
+                    title: "Аниме-хиты",
+                    subtitle: "Аниме по подписчикам (genre=25, -watchers)",
                     defaultVisible: true),
     HomeSectionMeta(id: "docu-picks",
-                    title: "Документальные",
-                    subtitle: "Наука, биографии, тру-крайм (-views)",
+                    title: "Самые просматриваемые документалки с 2020",
+                    subtitle: "Документальное с 2020 (-views, year≥2020)",
                     defaultVisible: true),
     HomeSectionMeta(id: "collections",
-                    title: "Подборки и Коллекции",
+                    title: "Подборки",
                     subtitle: "Кураторские подборки Кинопаба",
                     defaultVisible: true),
   ]
@@ -302,63 +339,75 @@ final class SectionVisibilityStore: ObservableObject {
   static let allMovieSections: [HomeSectionMeta] = [
     HomeSectionMeta(id: "movies-new",
                     title: "Новинки кино",
-                    subtitle: "Свежие фильмы на Кинопабе (-created)",
+                    subtitle: "Свежие фильмы (-created)",
+                    defaultVisible: true),
+    HomeSectionMeta(id: "movies-hot",
+                    title: "Горячие",
+                    subtitle: "Кинопаб «горячее» (/items/hot)",
+                    defaultVisible: true),
+    HomeSectionMeta(id: "movies-fresh",
+                    title: "Новые",
+                    subtitle: "Кинопаб «новое» (/items/fresh)",
+                    defaultVisible: true),
+    HomeSectionMeta(id: "movies-popular",
+                    title: "Популярные",
+                    subtitle: "Недавние релизы по просмотрам (/items/popular)",
                     defaultVisible: true),
     HomeSectionMeta(id: "movies-weekly-top",
                     title: "Топ фильмов недели",
-                    subtitle: "Лидеры просмотров за 7 дней (-views, period=week)",
+                    subtitle: "Добавлены за 30 дней, по просмотрам (created, -views)",
                     defaultVisible: true),
     HomeSectionMeta(id: "movies-monthly-hits",
                     title: "Главные хиты месяца",
-                    subtitle: "Самые просматриваемые фильмы за месяц (-views, period=month)",
+                    subtitle: "Добавлены за 90 дней, по просмотрам (created, -views)",
                     defaultVisible: true),
     HomeSectionMeta(id: "movies-4k",
                     title: "Новые релизы в 4K UHD",
-                    subtitle: "Фильмы в максимальном качестве (quality=4, -created)",
+                    subtitle: "4K по дате добавления (quality=4)",
                     defaultVisible: true),
     HomeSectionMeta(id: "movies-top-imdb",
                     title: "Высокий рейтинг IMDb",
-                    subtitle: "Лучшие современные фильмы по IMDb (-imdb_rating, 2020+)",
+                    subtitle: "С 2020 (-imdb_rating, year≥2020)",
                     defaultVisible: true),
     HomeSectionMeta(id: "movies-community",
                     title: "Выбор зрителей Кинопаба",
-                    subtitle: "Топ фильмов по рейтингу Кинопаба (-rating, period=year)",
+                    subtitle: "Рейтинг Кинопаба за два года (-rating, year≥прошлый)",
                     defaultVisible: true),
     HomeSectionMeta(id: "movies-scifi",
                     title: "Фантастика и Фэнтези",
-                    subtitle: "Миры будущего, космос и магия (genre=4,5, -views)",
+                    subtitle: "За два года по просмотрам (genre=4,5)",
                     defaultVisible: true),
     HomeSectionMeta(id: "movies-thriller",
                     title: "Остросюжетные триллеры и детективы",
-                    subtitle: "Напряжённые триллеры, криминал и тайны (genre=7,13,17, -views)",
+                    subtitle: "За два года по просмотрам (genre=7,13,17)",
                     defaultVisible: true),
     HomeSectionMeta(id: "movies-action",
                     title: "Экшен и Приключения",
-                    subtitle: "Масштабные боевики и блокбастеры (genre=2,8, -views)",
+                    subtitle: "За два года по просмотрам (genre=2,8)",
                     defaultVisible: true),
     HomeSectionMeta(id: "movies-comedy",
                     title: "Комедии для хорошего вечера",
-                    subtitle: "Популярные комедии за год (genre=1, -views, period=year)",
+                    subtitle: "За два года по просмотрам (genre=1)",
                     defaultVisible: true),
     HomeSectionMeta(id: "movies-drama",
                     title: "Сильные драмы и биографии",
-                    subtitle: "Драматическое кино с высоким рейтингом (genre=9,3, -imdb_rating)",
+                    subtitle: "С 2018 по IMDb (genre=9,3)",
                     defaultVisible: true),
     HomeSectionMeta(id: "movies-horror",
                     title: "Хорроры и Мистика",
-                    subtitle: "Ужасы и сверхъестественное (genre=12,11, -views, period=year)",
+                    subtitle: "За два года по просмотрам (genre=12,11)",
                     defaultVisible: true),
     HomeSectionMeta(id: "movies-family",
                     title: "Мультфильмы и Семейное кино",
-                    subtitle: "Анимация и фильмы для всей семьи (genre=23,6, -views)",
+                    subtitle: "За два года по просмотрам (genre=23,6)",
                     defaultVisible: true),
     HomeSectionMeta(id: "movies-docu",
                     title: "Документальные фильмы",
-                    subtitle: "Полнометражная документалистика (type=documovie, -views)",
+                    subtitle: "За два года по просмотрам (type=documovie)",
                     defaultVisible: true),
     HomeSectionMeta(id: "movies-standup",
                     title: "Стендап-спешлы",
-                    subtitle: "Сольные стендап-концерты (genre=101, -created)",
+                    subtitle: "genre=101, -created",
                     defaultVisible: true),
   ]
 
@@ -366,63 +415,75 @@ final class SectionVisibilityStore: ObservableObject {
   static let allSeriesSections: [HomeSectionMeta] = [
     HomeSectionMeta(id: "series-updated",
                     title: "Новые серии на этой неделе",
-                    subtitle: "Свежие эпизоды и обновления сериалов (-updated)",
+                    subtitle: "Свежие эпизоды (-updated)",
                     defaultVisible: true),
     HomeSectionMeta(id: "series-new",
                     title: "Новые сериалы и премьеры",
-                    subtitle: "Недавно стартовавшие сериалы (-created)",
+                    subtitle: "Недавно добавленные (-created)",
+                    defaultVisible: true),
+    HomeSectionMeta(id: "series-hot",
+                    title: "Горячие",
+                    subtitle: "Кинопаб «горячее» (/items/hot)",
+                    defaultVisible: true),
+    HomeSectionMeta(id: "series-fresh",
+                    title: "Новые",
+                    subtitle: "Кинопаб «новое» (/items/fresh)",
+                    defaultVisible: true),
+    HomeSectionMeta(id: "series-popular",
+                    title: "Популярные",
+                    subtitle: "Недавние сериалы по просмотрам (/items/popular)",
                     defaultVisible: true),
     HomeSectionMeta(id: "series-watchers",
                     title: "Главные сериалы по подписчикам",
-                    subtitle: "Самые отслеживаемые сериалы Кинопаба (-watchers)",
+                    subtitle: "-watchers",
                     defaultVisible: true),
     HomeSectionMeta(id: "series-weekly-top",
                     title: "Топ сериалов недели",
-                    subtitle: "Лидеры просмотров за 7 дней (-views, period=week)",
+                    subtitle: "За два года по просмотрам (-views, year≥прошлый)",
                     defaultVisible: true),
     HomeSectionMeta(id: "series-finished",
                     title: "Завершённые сериалы целиком",
-                    subtitle: "Полностью вышедшие сериалы для марафона (finished=1, -watchers)",
+                    subtitle: "Завершённые по подписчикам (finished)",
                     defaultVisible: true),
     HomeSectionMeta(id: "series-top-imdb",
                     title: "Золотой фонд IMDb",
-                    subtitle: "Высший рейтинг IMDb среди сериалов (-imdb_rating)",
+                    subtitle: "С 2015 (-imdb_rating)",
                     defaultVisible: true),
     HomeSectionMeta(id: "series-4k",
                     title: "Сериалы в 4K UHD",
-                    subtitle: "Релизы сериалов в 4K UHD (quality=4, -updated)",
+                    subtitle: "4K по обновлению (quality=4)",
                     defaultVisible: true),
     HomeSectionMeta(id: "series-crime",
                     title: "Детективы, Триллеры и Криминал",
-                    subtitle: "Расследования, нуар и триллеры (genre=13,7,17, -watchers)",
+                    subtitle: "genre=13,7,17, -watchers",
                     defaultVisible: true),
     HomeSectionMeta(id: "series-scifi",
                     title: "Фантастика и Фэнтези",
-                    subtitle: "Научная фантастика и эпическое фэнтези (genre=4,5, -watchers)",
+                    subtitle: "genre=4,5, -watchers",
                     defaultVisible: true),
     HomeSectionMeta(id: "series-drama",
                     title: "Престижные драмы",
-                    subtitle: "Лучшие драматические сериалы (genre=9, -watchers)",
+                    subtitle: "genre=9, -watchers",
                     defaultVisible: true),
     HomeSectionMeta(id: "series-comedy",
                     title: "Комедийные сериалы и ситкомы",
-                    subtitle: "Лёгкие и смешные сериалы (genre=1, -watchers)",
+                    subtitle: "genre=1, -watchers",
                     defaultVisible: true),
     HomeSectionMeta(id: "series-anime",
                     title: "Аниме-сериалы",
-                    subtitle: "Популярные аниме-сериалы по подписчикам (genre=25, -watchers)",
+                    subtitle: "genre=25, -watchers",
                     defaultVisible: true),
     HomeSectionMeta(id: "series-dorama",
                     title: "Дорамы",
-                    subtitle: "Корейские и азиатские сериалы (genre=107, -watchers)",
+                    subtitle: "genre=107, -watchers",
                     defaultVisible: true),
     HomeSectionMeta(id: "series-docu",
                     title: "Документальные сериалы",
-                    subtitle: "Тру-крайм, история и наука (type=docuserial, -views)",
+                    subtitle: "За два года по просмотрам (type=docuserial)",
                     defaultVisible: true),
     HomeSectionMeta(id: "series-tvshows",
                     title: "Телешоу и Передачи",
-                    subtitle: "Развлекательные шоу и проекты (type=tvshow, -updated)",
+                    subtitle: "type=tvshow, -updated",
                     defaultVisible: true),
   ]
 
@@ -432,6 +493,14 @@ final class SectionVisibilityStore: ObservableObject {
       UserDefaults.standard.removeObject(forKey: hiddenTabsKey)
       UserDefaults.standard.removeObject(forKey: orderedTabsKey)
       UserDefaults.standard.set(Self.tabLayoutVersion, forKey: tabLayoutVersionKey)
+    }
+    if UserDefaults.standard.integer(forKey: sectionLayoutVersionKey) < Self.sectionLayoutVersion {
+      for key in [hiddenHomeSectionsKey, orderedHomeSectionsKey,
+                  hiddenMovieSectionsKey, orderedMovieSectionsKey,
+                  hiddenSeriesSectionsKey, orderedSeriesSectionsKey] {
+        UserDefaults.standard.removeObject(forKey: key)
+      }
+      UserDefaults.standard.set(Self.sectionLayoutVersion, forKey: sectionLayoutVersionKey)
     }
     if let savedHidden = UserDefaults.standard.stringArray(forKey: hiddenTabsKey) {
       hiddenIDs = Set(savedHidden)

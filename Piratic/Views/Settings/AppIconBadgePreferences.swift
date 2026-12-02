@@ -15,9 +15,12 @@ enum AppIconBadgePreferences {
   static let enabledKey = "settings.appIconBadge.enabled"
   static let modeKey = "settings.appIconBadge.mode"
 
-  /// Off by default — a Home Screen number is opt-in.
+  /// On by default (Sasha, 2026-12-01). Only an explicit Off in Settings is stored,
+  /// so viewers who never touched the toggle get the default too.
+  static let enabledByDefault = true
+
   static var isEnabled: Bool {
-    UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? false
+    UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? enabledByDefault
   }
 
   static var mode: Mode {
@@ -59,6 +62,9 @@ enum AppIconBadgeController {
     case .showsWithNewEpisodes:
       count = serials.filter { ($0.unwatchedCount ?? 0) > 0 }.count
     }
+    // The badge is on by default, so permission is asked the first time there is a
+    // number to show rather than only from the Settings toggle.
+    if count > 0 { requestAuthorizationIfNeeded() }
     setBadge(count)
   }
 
@@ -70,11 +76,19 @@ enum AppIconBadgeController {
     }
   }
 
+  /// Asks once. The system prompts only on the first request, so iOS/Mac ask for
+  /// alerts and sounds too — a badge-only grant would silently block the new-episode
+  /// banners later. tvOS has badges only.
   static func requestAuthorizationIfNeeded() {
 #if canImport(UserNotifications)
+#if os(tvOS)
+    let options: UNAuthorizationOptions = [.badge]
+#else
+    let options: UNAuthorizationOptions = [.alert, .sound, .badge]
+#endif
     UNUserNotificationCenter.current().getNotificationSettings { settings in
       guard settings.authorizationStatus == .notDetermined else { return }
-      UNUserNotificationCenter.current().requestAuthorization(options: [.badge]) { _, _ in }
+      UNUserNotificationCenter.current().requestAuthorization(options: options) { _, _ in }
     }
 #endif
   }

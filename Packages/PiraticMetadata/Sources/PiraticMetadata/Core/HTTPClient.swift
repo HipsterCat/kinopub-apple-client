@@ -12,8 +12,11 @@ public actor MetadataHTTPClient {
     self.decoder = JSONDecoder()
   }
 
-  public func getData(url: URL, headers: [String: String] = [:]) async throws -> Data {
-    var request = URLRequest(url: url)
+  /// `cachePolicy`: a source that keeps its own cache (MustSource) passes
+  /// `.reloadIgnoringLocalCacheData`, so URLSession's copy cannot hand back a stale answer.
+  public func getData(url: URL, headers: [String: String] = [:],
+                      cachePolicy: URLRequest.CachePolicy = .useProtocolCachePolicy) async throws -> Data {
+    var request = URLRequest(url: url, cachePolicy: cachePolicy)
     request.httpMethod = "GET"
     request.setValue("application/json", forHTTPHeaderField: "Accept")
     for (key, value) in headers {

@@ -8,6 +8,7 @@
 
 import SwiftUI
 import KinoPubBackend
+import PiraticMetadata
 
 /// Horizontal poster (or landscape) shelf. Home Hot Movies and detail "More from
 /// director" are the same component; only title / destination / data differ.
@@ -15,7 +16,9 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
 
   private let title: String
   private let count: String?
-  private let cards: [MediaCard]
+  /// As the caller built them. `cards` is what the rail draws: the same titles as wide
+  /// covers when Appearance › rails are «Горизонтальные».
+  private let sourceCards: [MediaCard]
   private let destination: (any Hashable)?
   /// The header leads somewhere a `NavigationLink` cannot reach — another tab, most of
   /// all. Same chevron, same hover treatment; a `Button` instead of a link. Ignored
@@ -41,6 +44,10 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
 
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.usesTVUIKitPosters) private var usesTVUIKitPosters
+#if os(tvOS)
+  /// The worker route the focused still comes from — the Mac card's hover picture.
+  @Environment(\.titleImageRoute) private var titleImageRoute
+#endif
   @Environment(\.mediaNavigation) private var mediaNavigation
   @State private var containerWidth: CGFloat = 1920
   /// A bleeding page's margins (`PageMargins`): the columns fit the width nothing covers
@@ -78,7 +85,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
   ) {
     self.title = title
     self.count = count
-    self.cards = cards
+    self.sourceCards = cards
     self.destination = destination
     self.onOpen = onOpen
     self.navigationLinkProvider = navigationLinkProvider
@@ -99,8 +106,19 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
     self.prefersInitialFocus = prefersInitialFocus
   }
 
+  /// The rail's view (Appearance): posters, or every poster card as its title's wide
+  /// cover. A rail of stills (Continue Watching) or collections draws as it came.
+  private var cards: [MediaCard] {
+    drawsWideTitles ? sourceCards.map { $0.asWideTitleCard() } : sourceCards
+  }
+
+  private var drawsWideTitles: Bool {
+    guard let first = sourceCards.first, !first.isLandscape, !first.opensCollection else { return false }
+    return MediaCardRailStyle(rawValue: MediaCardDisplaySettings.shared.snapshot.railStyleRaw) == .wide
+  }
+
   private var isLandscape: Bool {
-    cards.first?.isLandscape == true
+    sourceCards.first?.isLandscape == true || drawsWideTitles
   }
 
   /// Both TVUIKit rails call their `onNearEnd` from `willDisplay` — that is **every**
@@ -108,8 +126,8 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
   /// the moment a shelf first drew. Filtering here rather than in each caller is what
   /// makes `onNearEnd` mean the same thing on tvOS as it does on the SwiftUI rail.
   private func reportIfLast(_ id: Int) {
-    guard CatalogLoadMore.isThresholdID(id, lastID: cards.last?.id),
-          let card = cards.last else { return }
+    guard CatalogLoadMore.isThresholdID(id, lastID: sourceCards.last?.id),
+          let card = sourceCards.last else { return }
     onNearEnd?(card)
   }
 
@@ -251,7 +269,8 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
   private var tvUIKitRail: some View {
     if isLandscape {
       TVUIKitMediaItemRail(
-        items: cards.map(TVUIKitMediaItem.init(card:)),
+        // Focus = hover (Sasha, 2026-12-01): the focused still shows the episode.
+        items: cards.map { TVUIKitMediaItem(card: $0).focusingStill(of: $0, images: titleImageRoute) },
         contentInset: leadingInset,
         onSelect: { id in
           if let card = cards.first(where: { $0.id == id }) { open(card) }
@@ -302,6 +321,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
       LazyHStack(alignment: .top, spacing: metrics.gutter) {
         ForEach(cards) { card in
           cardLink(card)
+            .keyboardFocusCard(card.id) { open(card) }
             .mediaZoomSource(id: "media-\(card.id)")
             .frame(width: metrics.cardWidth(in: layoutWidth))
             .modifier(MediaPosterShelfFocusModifier(
@@ -321,7 +341,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
             // lookup on purpose: `firstIndex(of:)` over `MediaCard` from every card's
             // `onAppear` is the O(n^2) deep-compare `CatalogLoadMore` exists to prevent.
             .onAppear {
-              guard CatalogLoadMore.isThresholdID(card.id, lastID: cards.last?.id) else { return }
+              guard CatalogLoadMore.isThresholdID(card.id, lastID: sourceCards.last?.id) else { return }
               onNearEnd?(card)
             }
         }
@@ -347,6 +367,8 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
       .padding(.vertical, railFocusPadding)
 #endif
     }
+    .keyboardFocusRail()
+    .horizontalPagingArrows(artwork: (top: railFocusPadding, height: tailTileHeight))
 #if os(tvOS)
     .buttonStyle(.borderless)
     .scrollClipDisabled()
@@ -366,6 +388,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
         card: card,
         caption: caption,
         detail: navigationLinkProvider(card),
+        isRailCell: true,
         onPlay: { onPlay(card) }
       )
     } else if card.primaryAction == .play, let onPlay {
@@ -374,6 +397,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
       } label: {
         MediaCardView(card: card, caption: caption)
       }
+      .railCardInnerControl()
 #if os(tvOS)
       .buttonStyle(.borderless)
 #else
@@ -383,6 +407,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
       NavigationLink(value: navigationLinkProvider(card)) {
         MediaCardView(card: card, caption: caption)
       }
+      .railCardInnerControl()
 #if os(tvOS)
       .buttonStyle(.borderless)
 #else
@@ -439,11 +464,16 @@ private struct MediaPosterShelfFocusModifier<FocusKey: Hashable>: ViewModifier {
 
   @ViewBuilder
   func body(content: Content) -> some View {
+#if os(macOS)
+    // The Mac card is bound to the shelf's own `keyboardCard`.
+    content
+#else
     if let focusedCard, let key {
       content.focused(focusedCard, equals: key)
     } else {
       content
     }
+#endif
   }
 }
 

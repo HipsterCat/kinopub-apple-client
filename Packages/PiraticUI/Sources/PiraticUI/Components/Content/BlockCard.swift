@@ -58,6 +58,9 @@ public struct BlockCard<Content: View>: View {
 
   @State private var isHovered = false
   @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+  @Environment(\.mediaNavigation) private var mediaNavigation
+  /// One keyboard stop per control card on the Mac (`keyboardFocusCard`).
+  @State private var keyboardID = UUID()
 
   public init(
     _ kind: Kind = .flat,
@@ -81,8 +84,10 @@ public struct BlockCard<Content: View>: View {
       surface
     case .interactive(let action):
       control { Button(action: action) { surface } }
+        .keyboardFocusCard(keyboardID, action: action)
     case .link(let value):
       control { NavigationLink(value: value) { surface } }
+        .keyboardFocusCard(keyboardID) { mediaNavigation?(value) }
     }
   }
 
@@ -91,6 +96,7 @@ public struct BlockCard<Content: View>: View {
   @ViewBuilder
   private func control(@ViewBuilder _ content: () -> some View) -> some View {
     content()
+      .railCardInnerControl()
 #if os(tvOS)
       // The system card style: focus scale, highlight and parallax are Apple's.
       .buttonStyle(.card)
@@ -111,11 +117,13 @@ public struct BlockCard<Content: View>: View {
   private var surface: some View {
     // Inside the button's label, where `CardPressStyle` says whether it is held down.
     CardPressReader { isPressed in
-      surface(isPressed: isPressed)
+      CardFocusReader { isFocused in
+        surface(isPressed: isPressed, isEngaged: isHovered || isFocused)
+      }
     }
   }
 
-  private func surface(isPressed: Bool) -> some View {
+  private func surface(isPressed: Bool, isEngaged: Bool) -> some View {
     content
       .frame(maxWidth: .infinity,
              maxHeight: fillsHeight ? .infinity : nil,
@@ -129,13 +137,13 @@ public struct BlockCard<Content: View>: View {
             // A tinted card is its tint alone. Over the grey material the green and red
             // read muddy (Sasha, 2026-11-30); the wash deepens on hover and press instead
             // of the material swapping, which under a colour was barely visible (2026-11-09).
-            BlockMetrics.shape.fill(tint.opacity(isPressed ? 0.30 : (isHovered ? 0.24 : 0.16)))
+            BlockMetrics.shape.fill(tint.opacity(isPressed ? 0.30 : (isEngaged ? 0.24 : 0.16)))
           } else {
             BlockMetrics.shape.fill(.regularMaterial)
             // The «Зрители» card's hover (`ScoreSummaryCard`): a primary wash over the
             // material. The thin → thick material swap alone was too faint to read
             // (Sasha, 2026-11-29).
-            BlockMetrics.shape.fill(Color.primary.opacity(CardPressStyle.wash(hovered: isHovered, pressed: isPressed)))
+            BlockMetrics.shape.fill(Color.primary.opacity(CardPressStyle.wash(hovered: isEngaged, pressed: isPressed)))
           }
         }
         .overlay {
@@ -168,6 +176,44 @@ public struct CardPressReader<Content: View>: View {
   }
 
   public var body: some View { content(isPressed) }
+}
+
+/// Inside a card button's label: whether the keyboard has focused that button. Focus =
+/// hover (Sasha, 2026-12-01): a card reached with Tab / arrows wears its hover wash and
+/// affordance (chevron, arrow) exactly as under the pointer. Always false on tvOS, where
+/// the system `.card` style already draws focus.
+public struct CardFocusReader<Content: View>: View {
+  @Environment(\.isFocused) private var isFocused
+  @Environment(\.pageHoldsKeyboardFocus) private var pageHoldsKeyboardFocus
+  @Environment(\.keyboardCardFocused) private var keyboardCardFocused
+  private let content: (Bool) -> Content
+
+  public init(@ViewBuilder content: @escaping (Bool) -> Content) {
+    self.content = content
+  }
+
+  public var body: some View {
+#if os(tvOS)
+    content(false)
+#else
+    // The page's own focus reaches every card as `isFocused`: not the card's.
+    content(keyboardCardFocused || (isFocused && !pageHoldsKeyboardFocus))
+#endif
+  }
+}
+
+public extension EnvironmentValues {
+  /// True while a page container itself holds the keyboard (the Mac shell's focusable
+  /// page, for Left / Right and scrolling keys). Every view inside then reads
+  /// `isFocused == true`, so a card must not take that for its own focus: all of
+  /// «Продолжить» lit up with Play at once (Sasha, 2026-12-01).
+  @Entry var pageHoldsKeyboardFocus: Bool = false
+
+  /// The card around this view holds the keyboard (`keyboardFocusCard`, Mac): set by the
+  /// card itself, since `isFocused` does not reach every label inside it (the episode
+  /// cards' `PlayerLink` never saw it, measured 2026-12-02). Inside such a card
+  /// `pageHoldsKeyboardFocus` is true, so this is the only focus a card there reads.
+  @Entry var keyboardCardFocused: Bool = false
 }
 
 /// Press feedback for every card-shaped control on the pointer platforms (`BlockCard`,
@@ -236,10 +282,13 @@ public struct BlockRail<Content: View>: View {
       // the next section read the same under a block rail as under a shelf.
       .padding(.vertical, Metrics.focusPadding)
     }
+    .horizontalPagingArrows()
     .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
     // Cards are all one width, so aligning to them lands a card edge at the inset
     // instead of stopping mid-card. The system owns the deceleration.
     .scrollTargetBehavior(.viewAligned)
+    // Left / Right card by card when a card in it holds the keyboard (Mac).
+    .keyboardFocusRail()
   }
 }
 

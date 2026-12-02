@@ -103,6 +103,20 @@ final class MissingEpisodeAirStateTests: XCTestCase {
     XCTAssertFalse(badge.contains("2026"), badge)
   }
 
+  /// Ahead past tomorrow the weekday follows: «Послезавтра, пн», «2 нояб., пн» (Sasha
+  /// 2026-12-02). Tomorrow has none. Noon to noon, as above.
+  func testUpcomingBadgeAddsTheWeekdayPastTomorrow() throws {
+    let dayAfter = try XCTUnwrap(MissingEpisodeAirState.upcoming(day(2, hour: 12))
+      .badge(now: day(0, hour: 12), locale: russian))
+    XCTAssertEqual(dayAfter, "Послезавтра, пн")
+    let far = try XCTUnwrap(MissingEpisodeAirState.upcoming(day(30, hour: 12))
+      .badge(now: day(0, hour: 12), locale: russian))
+    XCTAssertTrue(far.hasSuffix(", пн"), far)
+    let tomorrow = try XCTUnwrap(MissingEpisodeAirState.upcoming(day(1, hour: 12))
+      .badge(now: day(0, hour: 12), locale: russian))
+    XCTAssertEqual(tomorrow, "Завтра")
+  }
+
   // MARK: - Select
 
   func testSelectSaysClockForWhatIsComingAndLockForWhatKinoPubLacks() {

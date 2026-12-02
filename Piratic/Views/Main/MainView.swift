@@ -1,9 +1,3 @@
-//
-//  MainView.swift
-//  Piratic
-//
-//  Created by Kirill Kunst on 22.07.2023.
-//
 import SwiftUI
 import PiraticUI
 import KinoPubBackend
@@ -71,6 +65,10 @@ struct MainView: View {
       // Liquid Glass with the scroll-edge effect.
       rowsView
         .environment(\.scrollMemory, catalog.scrollMemory)
+        // Anime / Cartoons / Documentaries pages: every cover would say the page's own
+        // kind, so the caption names the next genre (`CatalogKind.redundantCaptionGenreID`).
+        .environment(\.catalogCaptionOmittedGenreIDs,
+                     catalog.kind?.redundantCaptionGenreID.map { [$0] } ?? [])
         .modifier(PageTitle(title: title, isBlank: titleIsBlank, heroPhase: heroPhase))
 #if os(iOS)
         .modifier(HeroNavigationChrome(isActive: showsHeroChrome,
@@ -500,7 +498,8 @@ struct MainView: View {
       },
       onHeroDetails: { card in
         // Plain push — see `Route.detailsFromBanner` (Duo zoom crash from shelf poster).
-#if os(iOS)
+#if !os(tvOS)
+        // The banner's picture goes with it: the title page opens on the same still.
         let artwork = hero?.features.first(where: { $0.card.id == card.id })?.backdropCandidates ?? []
         navigationState.push(Route.detailsFromBanner(card.itemID, artwork: artwork))
 #else
@@ -556,7 +555,11 @@ struct MainView: View {
       onRetryPagination: { row in
         catalog.retryPagination(rowID: row.id)
       },
-      onLoadMoreSections: catalog.hasMoreSections ? { if isUncovered { catalog.loadMoreSections() } } : nil,
+      // No `isUncovered` here: the foot is lazy, made only when this page scrolls to
+      // it, and the first iPhone tab showing a section (Сериалы, Аниме…) is not the
+      // `tab` it was built for, so the guard dropped every ask there (2026-12-01).
+      onLoadMoreSections: catalog.hasMoreSections ? { catalog.loadMoreSections() } : nil,
+      onSectionsFootVisible: catalog.hasMoreSections ? { catalog.setSectionsFootVisible($0) } : nil,
       contextMenuProvider: { card, surface in
         guard !card.opensCollection else { return [] }
         return menuEntries(for: card, surface: surface, isContinueWatching: card.isLandscape)

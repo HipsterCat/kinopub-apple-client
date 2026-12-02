@@ -18,6 +18,10 @@ struct SectionsSettingsView: View {
   private var continueWatchingBookmarks = true
   @AppStorage(FeatureFlag.homeBanner.defaultsKey)
   private var homeBanner = true
+#if os(iOS)
+  @AppStorage(PhoneSection.remembersKey)
+  private var phoneSectionRemembers = false
+#endif
 
   var body: some View {
     Form {
@@ -57,6 +61,16 @@ struct SectionsSettingsView: View {
         Toggle("Без концертов на Главной", isOn: $store.excludeConcertsOnHome)
         Toggle("Баннер на Главной", isOn: $homeBanner)
       }
+
+#if os(iOS)
+      if UIDevice.current.userInterfaceIdiom == .phone, FeatureFlags.phoneSectionMenuEnabled {
+        Section {
+          Toggle("Запоминать раздел", isOn: $phoneSectionRemembers)
+        } footer: {
+          Text("Открывать приложение на разделе, выбранном в меню «Главная» в прошлый раз. Выключено — всегда на Главной.")
+        }
+      }
+#endif
 
       Section {
         Picker("Сколько недель учитывать", selection: $continueWatchingWeeks) {

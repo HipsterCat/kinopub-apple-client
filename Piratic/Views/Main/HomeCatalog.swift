@@ -44,6 +44,9 @@ class HomeCatalog: ObservableObject {
   struct HomeSectionSpec: Sendable, Identifiable {
     enum Source: Sendable {
       case filter(LibraryFilter)
+      /// kino.pub's own lists (`/items/hot`, `/popular`, `/fresh`) narrowed by the
+      /// filter's types and genre; its sort is not sent, the list has its own order.
+      case shortcut(MediaShortcut, LibraryFilter)
       case topBookmarks
       case liveTV
       case collections
@@ -53,8 +56,27 @@ class HomeCatalog: ObservableObject {
     let title: String
     let source: Source
 
+    var shortcut: MediaShortcut? {
+      if case .shortcut(let shortcut, _) = source { return shortcut }
+      return nil
+    }
+
+    /// «See all» for the shelf: the same filter as a grid, or the shortcut's own page
+    /// when it is one type with no genre (that page takes nothing else).
+    func destination(excludeConcerts: Bool) -> Route? {
+      guard let filter = resolvedFilter(excludeConcerts: excludeConcerts) else { return nil }
+      guard let shortcut else { return Route.filteredShelf(filter, title: title) }
+      guard filter.contentTypes.count == 1, let type = filter.contentTypes.first,
+            filter.genreIDs.isEmpty else { return nil }
+      return Route.shortcutItems(shortcut, type, title: title)
+    }
+
     func resolvedFilter(excludeConcerts: Bool) -> LibraryFilter? {
-      guard case .filter(var filter) = source else { return nil }
+      var filter: LibraryFilter
+      switch source {
+      case .filter(let f), .shortcut(_, let f): filter = f
+      default: return nil
+      }
       if excludeConcerts, filter.kinds.isEmpty {
         if filter.contentTypes.isEmpty, let single = filter.contentType {
           if single != .concert {
@@ -73,286 +95,301 @@ class HomeCatalog: ObservableObject {
   static let homeSectionSpecsByID: [String: HomeSectionSpec] = {
     var dict: [String: HomeSectionSpec] = [:]
     let specs: [HomeSectionSpec] = [
-      HomeSectionSpec(
-        id: "new-arrivals",
-        title: "Новинки Кинопаба",
-        source: .filter(LibraryFilter(sort: .recentlyAdded))
-      ),
-      HomeSectionSpec(
-        id: "recently-updated",
-        title: "Недавно обновлённые",
-        source: .filter({
+      // Shelves as Sasha picked them in tools/home-curator (draft of 2026-10-25), with
+      // the `period` ones swapped for lists that are current: kino.pub ignores `period`
+      // (2026-12-01, probed), so «week» / «month» were all-time lists.
+      // MARK: Watch Now
+      HomeSectionSpec(id: "new-arrivals", title: "Последние добавленные на Кинопаб", source: .filter(LibraryFilter(sort: .recentlyAdded))),
+      HomeSectionSpec(id: "hot", title: "Горячие сериалы по мнению Кинопаба", source: .shortcut(.hot, {
+          var f = LibraryFilter(sort: .recentlyAdded)
+          f.contentTypes = [.serial, .docuserial, .tvshow]
+          return f
+        }())),
+      HomeSectionSpec(id: "fresh", title: "Новинки по мнению Кинопаба", source: .shortcut(.fresh, {
+          var f = LibraryFilter(sort: .recentlyAdded)
+          f.contentTypes = [.documovie, .docuserial, .movie, .serial, .tvshow]
+          return f
+        }())),
+      HomeSectionSpec(id: "popular", title: "Популярные фильмы и сериалы", source: .shortcut(.popular, {
+          var f = LibraryFilter(sort: .recentlyAdded)
+          f.contentTypes = [.movie, .serial]
+          return f
+        }())),
+      HomeSectionSpec(id: "recently-updated", title: "Новые серии", source: .filter({
           var f = LibraryFilter(sort: .recentlyUpdated)
           f.contentTypes = [.serial, .docuserial, .tvshow]
           return f
-        }())
-      ),
-      HomeSectionSpec(
-        id: "weekly-top",
-        title: "Топ недели",
-        source: .filter(LibraryFilter(sort: .views, period: .week))
-      ),
-      HomeSectionSpec(
-        id: "must-see-hits",
-        title: "Хиты месяца",
-        source: .filter(LibraryFilter(sort: .views, period: .month))
-      ),
-      HomeSectionSpec(
-        id: "binge-worthy",
-        title: "Сериалы на запой (по подписчикам)",
-        source: .filter({
+        }())),
+      HomeSectionSpec(id: "weekly-top", title: "Топ сериалов по подпискам", source: .filter({
           var f = LibraryFilter(sort: .watchers)
-          f.contentTypes = [.serial, .docuserial]
+          f.contentTypes = [.serial, .docuserial, .tvshow]
           return f
-        }())
-      ),
-      HomeSectionSpec(
-        id: "top-rated",
-        title: "Высокий рейтинг IMDb",
-        source: .filter({
+        }())),
+      HomeSectionSpec(id: "must-see-hits", title: "Хиты по просмотрам", source: .filter({
+          var f = LibraryFilter(sort: .views)
+          f.contentTypes = [.movie, .serial, .documovie, .docuserial, .tvshow, .concert]
+          f.yearFrom = HomeCatalog.lastYear
+          return f
+        }())),
+      HomeSectionSpec(id: "binge-worthy", title: "Топ IMDb в 4K", source: .filter({
           var f = LibraryFilter(sort: .imdbRating)
+          f.contentTypes = [.serial, .movie]
+          f.minimumQuality = .uhd4K
+          return f
+        }())),
+      HomeSectionSpec(id: "top-rated", title: "Топ Кинопоиска в 4K", source: .filter({
+          var f = LibraryFilter(sort: .kinopoiskRating)
+          f.contentTypes = [.movie, .serial]
+          f.minimumQuality = .uhd4K
+          return f
+        }())),
+      HomeSectionSpec(id: "community-top", title: "Топ фильмов по просмотрам с 2020", source: .filter({
+          var f = LibraryFilter(sort: .views)
+          f.contentTypes = [.movie]
           f.yearFrom = 2020
           return f
-        }())
-      ),
-      HomeSectionSpec(
-        id: "community-top",
-        title: "Выбор Кинопаба",
-        source: .filter(LibraryFilter(sort: .rating, period: .year))
-      ),
-      HomeSectionSpec(
-        id: "latest-4k",
-        title: "Последние 4K UHD релизы",
-        source: .filter({
+        }())),
+      HomeSectionSpec(id: "latest-4k", title: "Новинки в 4K", source: .filter({
           var f = LibraryFilter(sort: .recentlyAdded)
           f.minimumQuality = .uhd4K
           return f
-        }())
-      ),
-      HomeSectionSpec(
-        id: "top-bookmarks",
-        title: "Топовые закладки",
-        source: .topBookmarks
-      ),
-      HomeSectionSpec(
-        id: "live-tv",
-        title: "Спортивные и ТВ-каналы",
-        source: .liveTV
-      ),
-      HomeSectionSpec(
-        id: "tv-shows",
-        title: "Передачи и стендап",
-        source: .filter({
+        }())),
+      HomeSectionSpec(id: "top-bookmarks", title: "Топовые закладки", source: .topBookmarks),
+      HomeSectionSpec(id: "live-tv", title: "Спортивные трансляции", source: .liveTV),
+      HomeSectionSpec(id: "tv-shows", title: "Реалити-шоу и ТВ передачи", source: .filter({
           var f = LibraryFilter(sort: .recentlyUpdated)
-          f.kinds = [.tvShows]
+          f.contentTypes = [.tvshow]
           return f
-        }())
-      ),
-      HomeSectionSpec(
-        id: "anime-hits",
-        title: "Аниме (по подписчикам)",
-        source: .filter({
+        }())),
+      HomeSectionSpec(id: "anime-hits", title: "Аниме-хиты", source: .filter({
           var f = LibraryFilter(sort: .watchers)
-          f.kinds = [.anime]
+          f.contentTypes = [.movie, .serial]
+          f.genreIDs = [25]
           return f
-        }())
-      ),
-      HomeSectionSpec(
-        id: "docu-picks",
-        title: "Документальные хиты",
-        source: .filter({
-          var f = LibraryFilter(sort: .views, period: .year)
-          f.kinds = [.documentaries]
-          return f
-        }())
-      ),
-      HomeSectionSpec(
-        id: HomeCatalog.collectionsRowID,
-        title: "Collections".localized,
-        source: .collections
-      ),
-
-      // MARK: Movies tab sections (`contentType == .movie`)
-      HomeSectionSpec(
-        id: "movies-new",
-        title: "Новинки кино",
-        source: .filter(LibraryFilter(contentType: .movie, sort: .recentlyAdded))
-      ),
-      HomeSectionSpec(
-        id: "movies-weekly-top",
-        title: "Топ фильмов недели",
-        source: .filter(LibraryFilter(contentType: .movie, sort: .views, period: .week))
-      ),
-      HomeSectionSpec(
-        id: "movies-monthly-hits",
-        title: "Главные хиты месяца",
-        source: .filter(LibraryFilter(contentType: .movie, sort: .views, period: .month))
-      ),
-      HomeSectionSpec(
-        id: "movies-4k",
-        title: "Новые релизы в 4K UHD",
-        source: .filter({
-          var f = LibraryFilter(contentType: .movie, sort: .recentlyAdded)
-          f.minimumQuality = .uhd4K
-          return f
-        }())
-      ),
-      HomeSectionSpec(
-        id: "movies-top-imdb",
-        title: "Высокий рейтинг IMDb",
-        source: .filter({
-          var f = LibraryFilter(contentType: .movie, sort: .imdbRating)
+        }())),
+      HomeSectionSpec(id: "docu-picks", title: "Самые просматриваемые документалки с 2020", source: .filter({
+          var f = LibraryFilter(sort: .views)
+          f.contentTypes = [.documovie, .docuserial]
           f.yearFrom = 2020
           return f
-        }())
-      ),
-      HomeSectionSpec(
-        id: "movies-community",
-        title: "Выбор зрителей Кинопаба",
-        source: .filter(LibraryFilter(contentType: .movie, sort: .rating, period: .year))
-      ),
-      HomeSectionSpec(
-        id: "movies-scifi",
-        title: "Фантастика и Фэнтези",
-        source: .filter(LibraryFilter(contentType: .movie, sort: .views, genreIDs: [4, 5], period: .year))
-      ),
-      HomeSectionSpec(
-        id: "movies-thriller",
-        title: "Остросюжетные триллеры и детективы",
-        source: .filter(LibraryFilter(contentType: .movie, sort: .views, genreIDs: [7, 13, 17], period: .year))
-      ),
-      HomeSectionSpec(
-        id: "movies-action",
-        title: "Экшен и Приключения",
-        source: .filter(LibraryFilter(contentType: .movie, sort: .views, genreIDs: [2, 8], period: .year))
-      ),
-      HomeSectionSpec(
-        id: "movies-comedy",
-        title: "Комедии для хорошего вечера",
-        source: .filter(LibraryFilter(contentType: .movie, sort: .views, genreIDs: [1], period: .year))
-      ),
-      HomeSectionSpec(
-        id: "movies-drama",
-        title: "Сильные драмы и биографии",
-        source: .filter({
-          var f = LibraryFilter(contentType: .movie, sort: .imdbRating, genreIDs: [9, 3])
+        }())),
+      HomeSectionSpec(id: HomeCatalog.collectionsRowID, title: "Подборки", source: .collections),
+
+      // MARK: Movies tab (`contentType == .movie`)
+      HomeSectionSpec(id: "movies-new", title: "Новинки кино", source: .filter({
+          var f = LibraryFilter(sort: .recentlyAdded)
+          f.contentTypes = [.movie]
+          return f
+        }())),
+      HomeSectionSpec(id: "movies-hot", title: "Горячие", source: .shortcut(.hot, {
+          var f = LibraryFilter(sort: .recentlyAdded)
+          f.contentTypes = [.movie]
+          return f
+        }())),
+      HomeSectionSpec(id: "movies-fresh", title: "Новые", source: .shortcut(.fresh, {
+          var f = LibraryFilter(sort: .recentlyAdded)
+          f.contentTypes = [.movie]
+          return f
+        }())),
+      HomeSectionSpec(id: "movies-popular", title: "Популярные", source: .shortcut(.popular, {
+          var f = LibraryFilter(sort: .recentlyAdded)
+          f.contentTypes = [.movie]
+          return f
+        }())),
+      HomeSectionSpec(id: "movies-weekly-top", title: "Топ фильмов недели", source: .filter({
+          var f = LibraryFilter(sort: .views)
+          f.contentTypes = [.movie]
+          f.createdWithinDays = 30
+          return f
+        }())),
+      HomeSectionSpec(id: "movies-monthly-hits", title: "Главные хиты месяца", source: .filter({
+          var f = LibraryFilter(sort: .views)
+          f.contentTypes = [.movie]
+          f.createdWithinDays = 90
+          return f
+        }())),
+      HomeSectionSpec(id: "movies-4k", title: "Новые релизы в 4K UHD", source: .filter({
+          var f = LibraryFilter(sort: .recentlyAdded)
+          f.contentTypes = [.movie]
+          f.minimumQuality = .uhd4K
+          return f
+        }())),
+      HomeSectionSpec(id: "movies-top-imdb", title: "Высокий рейтинг IMDb", source: .filter({
+          var f = LibraryFilter(sort: .imdbRating)
+          f.contentTypes = [.movie]
+          f.yearFrom = 2020
+          return f
+        }())),
+      HomeSectionSpec(id: "movies-community", title: "Выбор зрителей Кинопаба", source: .filter({
+          var f = LibraryFilter(sort: .rating)
+          f.contentTypes = [.movie]
+          f.yearFrom = HomeCatalog.lastYear
+          return f
+        }())),
+      HomeSectionSpec(id: "movies-scifi", title: "Фантастика и Фэнтези", source: .filter({
+          var f = LibraryFilter(sort: .views)
+          f.contentTypes = [.movie]
+          f.genreIDs = [4, 5]
+          f.yearFrom = HomeCatalog.lastYear
+          return f
+        }())),
+      HomeSectionSpec(id: "movies-thriller", title: "Остросюжетные триллеры и детективы", source: .filter({
+          var f = LibraryFilter(sort: .views)
+          f.contentTypes = [.movie]
+          f.genreIDs = [7, 13, 17]
+          f.yearFrom = HomeCatalog.lastYear
+          return f
+        }())),
+      HomeSectionSpec(id: "movies-action", title: "Экшен и Приключения", source: .filter({
+          var f = LibraryFilter(sort: .views)
+          f.contentTypes = [.movie]
+          f.genreIDs = [2, 8]
+          f.yearFrom = HomeCatalog.lastYear
+          return f
+        }())),
+      HomeSectionSpec(id: "movies-comedy", title: "Комедии для хорошего вечера", source: .filter({
+          var f = LibraryFilter(sort: .views)
+          f.contentTypes = [.movie]
+          f.genreIDs = [1]
+          f.yearFrom = HomeCatalog.lastYear
+          return f
+        }())),
+      HomeSectionSpec(id: "movies-drama", title: "Сильные драмы и биографии", source: .filter({
+          var f = LibraryFilter(sort: .imdbRating)
+          f.contentTypes = [.movie]
+          f.genreIDs = [9, 3]
           f.yearFrom = 2018
           return f
-        }())
-      ),
-      HomeSectionSpec(
-        id: "movies-horror",
-        title: "Хорроры и Мистика",
-        source: .filter(LibraryFilter(contentType: .movie, sort: .views, genreIDs: [12, 11], period: .year))
-      ),
-      HomeSectionSpec(
-        id: "movies-family",
-        title: "Мультфильмы и Семейное кино",
-        source: .filter(LibraryFilter(contentType: .movie, sort: .views, genreIDs: [23, 6], period: .year))
-      ),
-      HomeSectionSpec(
-        id: "movies-docu",
-        title: "Документальные фильмы",
-        source: .filter(LibraryFilter(contentType: .documovie, sort: .views, period: .year))
-      ),
-      HomeSectionSpec(
-        id: "movies-standup",
-        title: "Стендап-спешлы",
-        source: .filter({
-          var f = LibraryFilter(sort: .recentlyAdded)
-          f.kinds = [.standup]
+        }())),
+      HomeSectionSpec(id: "movies-horror", title: "Хорроры и Мистика", source: .filter({
+          var f = LibraryFilter(sort: .views)
+          f.contentTypes = [.movie]
+          f.genreIDs = [12, 11]
+          f.yearFrom = HomeCatalog.lastYear
           return f
-        }())
-      ),
+        }())),
+      HomeSectionSpec(id: "movies-family", title: "Мультфильмы и Семейное кино", source: .filter({
+          var f = LibraryFilter(sort: .views)
+          f.contentTypes = [.movie]
+          f.genreIDs = [23, 6]
+          f.yearFrom = HomeCatalog.lastYear
+          return f
+        }())),
+      HomeSectionSpec(id: "movies-docu", title: "Документальные фильмы", source: .filter({
+          var f = LibraryFilter(sort: .views)
+          f.contentTypes = [.documovie]
+          f.yearFrom = HomeCatalog.lastYear
+          return f
+        }())),
+      HomeSectionSpec(id: "movies-standup", title: "Стендап-спешлы", source: .filter({
+          var f = LibraryFilter(sort: .recentlyAdded)
+          f.contentTypes = [.movie]
+          f.genreIDs = [101]
+          return f
+        }())),
 
-      // MARK: Series & Shows tab sections (`contentType == .serial`)
-      HomeSectionSpec(
-        id: "series-updated",
-        title: "Новые серии на этой неделе",
-        source: .filter(LibraryFilter(contentType: .serial, sort: .recentlyUpdated))
-      ),
-      HomeSectionSpec(
-        id: "series-new",
-        title: "Новые сериалы и премьеры",
-        source: .filter(LibraryFilter(contentType: .serial, sort: .recentlyAdded))
-      ),
-      HomeSectionSpec(
-        id: "series-watchers",
-        title: "Главные сериалы по подписчикам",
-        source: .filter(LibraryFilter(contentType: .serial, sort: .watchers))
-      ),
-      HomeSectionSpec(
-        id: "series-weekly-top",
-        title: "Топ сериалов недели",
-        source: .filter(LibraryFilter(contentType: .serial, sort: .views, period: .week))
-      ),
-      HomeSectionSpec(
-        id: "series-finished",
-        title: "Завершённые сериалы целиком",
-        source: .filter({
-          var f = LibraryFilter(contentType: .serial, sort: .watchers)
+      // MARK: Series tab (`contentType == .serial`)
+      HomeSectionSpec(id: "series-updated", title: "Новые серии на этой неделе", source: .filter({
+          var f = LibraryFilter(sort: .recentlyUpdated)
+          f.contentTypes = [.serial]
+          return f
+        }())),
+      HomeSectionSpec(id: "series-new", title: "Новые сериалы и премьеры", source: .filter({
+          var f = LibraryFilter(sort: .recentlyAdded)
+          f.contentTypes = [.serial]
+          return f
+        }())),
+      HomeSectionSpec(id: "series-hot", title: "Горячие", source: .shortcut(.hot, {
+          var f = LibraryFilter(sort: .recentlyAdded)
+          f.contentTypes = [.serial]
+          return f
+        }())),
+      HomeSectionSpec(id: "series-fresh", title: "Новые", source: .shortcut(.fresh, {
+          var f = LibraryFilter(sort: .recentlyAdded)
+          f.contentTypes = [.serial]
+          return f
+        }())),
+      HomeSectionSpec(id: "series-popular", title: "Популярные", source: .shortcut(.popular, {
+          var f = LibraryFilter(sort: .recentlyAdded)
+          f.contentTypes = [.serial]
+          return f
+        }())),
+      HomeSectionSpec(id: "series-watchers", title: "Главные сериалы по подписчикам", source: .filter({
+          var f = LibraryFilter(sort: .watchers)
+          f.contentTypes = [.serial]
+          return f
+        }())),
+      HomeSectionSpec(id: "series-weekly-top", title: "Топ сериалов недели", source: .filter({
+          var f = LibraryFilter(sort: .views)
+          f.contentTypes = [.serial]
+          f.yearFrom = HomeCatalog.lastYear
+          return f
+        }())),
+      HomeSectionSpec(id: "series-finished", title: "Завершённые сериалы целиком", source: .filter({
+          var f = LibraryFilter(sort: .watchers)
+          f.contentTypes = [.serial]
           f.finishedOnly = true
           return f
-        }())
-      ),
-      HomeSectionSpec(
-        id: "series-top-imdb",
-        title: "Золотой фонд IMDb",
-        source: .filter({
-          var f = LibraryFilter(contentType: .serial, sort: .imdbRating)
+        }())),
+      HomeSectionSpec(id: "series-top-imdb", title: "Золотой фонд IMDb", source: .filter({
+          var f = LibraryFilter(sort: .imdbRating)
+          f.contentTypes = [.serial]
           f.yearFrom = 2015
           return f
-        }())
-      ),
-      HomeSectionSpec(
-        id: "series-4k",
-        title: "Сериалы в 4K UHD",
-        source: .filter({
-          var f = LibraryFilter(contentType: .serial, sort: .recentlyUpdated)
+        }())),
+      HomeSectionSpec(id: "series-4k", title: "Сериалы в 4K UHD", source: .filter({
+          var f = LibraryFilter(sort: .recentlyUpdated)
+          f.contentTypes = [.serial]
           f.minimumQuality = .uhd4K
           return f
-        }())
-      ),
-      HomeSectionSpec(
-        id: "series-crime",
-        title: "Детективы, Триллеры и Криминал",
-        source: .filter(LibraryFilter(contentType: .serial, sort: .watchers, genreIDs: [13, 7, 17]))
-      ),
-      HomeSectionSpec(
-        id: "series-scifi",
-        title: "Фантастика и Фэнтези",
-        source: .filter(LibraryFilter(contentType: .serial, sort: .watchers, genreIDs: [4, 5]))
-      ),
-      HomeSectionSpec(
-        id: "series-drama",
-        title: "Престижные драмы",
-        source: .filter(LibraryFilter(contentType: .serial, sort: .watchers, genreIDs: [9]))
-      ),
-      HomeSectionSpec(
-        id: "series-comedy",
-        title: "Комедийные сериалы и ситкомы",
-        source: .filter(LibraryFilter(contentType: .serial, sort: .watchers, genreIDs: [1]))
-      ),
-      HomeSectionSpec(
-        id: "series-anime",
-        title: "Аниме-сериалы",
-        source: .filter(LibraryFilter(contentType: .serial, sort: .watchers, genreIDs: [25]))
-      ),
-      HomeSectionSpec(
-        id: "series-dorama",
-        title: "Дорамы",
-        source: .filter(LibraryFilter(contentType: .serial, sort: .watchers, genreIDs: [107]))
-      ),
-      HomeSectionSpec(
-        id: "series-docu",
-        title: "Документальные сериалы",
-        source: .filter(LibraryFilter(contentType: .docuserial, sort: .views, period: .year))
-      ),
-      HomeSectionSpec(
-        id: "series-tvshows",
-        title: "Телешоу и Передачи",
-        source: .filter(LibraryFilter(contentType: .tvshow, sort: .recentlyUpdated))
-      ),
+        }())),
+      HomeSectionSpec(id: "series-crime", title: "Детективы, Триллеры и Криминал", source: .filter({
+          var f = LibraryFilter(sort: .watchers)
+          f.contentTypes = [.serial]
+          f.genreIDs = [13, 7, 17]
+          return f
+        }())),
+      HomeSectionSpec(id: "series-scifi", title: "Фантастика и Фэнтези", source: .filter({
+          var f = LibraryFilter(sort: .watchers)
+          f.contentTypes = [.serial]
+          f.genreIDs = [4, 5]
+          return f
+        }())),
+      HomeSectionSpec(id: "series-drama", title: "Престижные драмы", source: .filter({
+          var f = LibraryFilter(sort: .watchers)
+          f.contentTypes = [.serial]
+          f.genreIDs = [9]
+          return f
+        }())),
+      HomeSectionSpec(id: "series-comedy", title: "Комедийные сериалы и ситкомы", source: .filter({
+          var f = LibraryFilter(sort: .watchers)
+          f.contentTypes = [.serial]
+          f.genreIDs = [1]
+          return f
+        }())),
+      HomeSectionSpec(id: "series-anime", title: "Аниме-сериалы", source: .filter({
+          var f = LibraryFilter(sort: .watchers)
+          f.contentTypes = [.serial]
+          f.genreIDs = [25]
+          return f
+        }())),
+      HomeSectionSpec(id: "series-dorama", title: "Дорамы", source: .filter({
+          var f = LibraryFilter(sort: .watchers)
+          f.contentTypes = [.serial]
+          f.genreIDs = [107]
+          return f
+        }())),
+      HomeSectionSpec(id: "series-docu", title: "Документальные сериалы", source: .filter({
+          var f = LibraryFilter(sort: .views)
+          f.contentTypes = [.docuserial]
+          f.yearFrom = HomeCatalog.lastYear
+          return f
+        }())),
+      HomeSectionSpec(id: "series-tvshows", title: "Телешоу и Передачи", source: .filter({
+          var f = LibraryFilter(sort: .recentlyUpdated)
+          f.contentTypes = [.tvshow]
+          return f
+        }())),
     ]
     for spec in specs {
       dict[spec.id] = spec
@@ -363,6 +400,10 @@ class HomeCatalog: ObservableObject {
     return dict
   }()
 
+  /// Last calendar year: «за два года» shelves are `year>=lastYear`, the working stand-in
+  /// for `period=year`, which kino.pub ignores.
+  static let lastYear = Calendar.current.component(.year, from: Date()) - 1
+
   /// The kinds that get a page of shelves; the rest stay a grid.
   static let pageKinds: [CatalogKind] = [.anime, .cartoons, .documentaries, .tvShows, .concerts, .standup]
 
@@ -370,7 +411,8 @@ class HomeCatalog: ObservableObject {
   /// the kind. Series-only cuts (new episodes, followers) only where the kind has series.
   static func kindSections(_ kind: CatalogKind) -> [HomeSectionSpec] {
     func spec(_ slot: String, _ title: String, only types: [MediaType] = [],
-              _ build: (inout LibraryFilter) -> Void) -> HomeSectionSpec {
+              shortcut: MediaShortcut? = nil,
+              _ build: (inout LibraryFilter) -> Void = { _ in }) -> HomeSectionSpec {
       var filter = LibraryFilter(sort: .recentlyAdded)
       if types.isEmpty {
         filter.kinds = [kind]
@@ -381,7 +423,8 @@ class HomeCatalog: ObservableObject {
         if let genre = kind.genreID { filter.genreIDs = [genre] }
       }
       build(&filter)
-      return HomeSectionSpec(id: "kind.\(kind.rawValue).\(slot)", title: title, source: .filter(filter))
+      return HomeSectionSpec(id: "kind.\(kind.rawValue).\(slot)", title: title,
+                             source: shortcut.map { HomeSectionSpec.Source.shortcut($0, filter) } ?? .filter(filter))
     }
     let seriesTypes = kind.types.filter { [.serial, .docuserial, .tvshow].contains($0) }
     let movieTypes = kind.types.filter { [.movie, .documovie, .concert].contains($0) }
@@ -394,9 +437,13 @@ class HomeCatalog: ObservableObject {
         $0.sort = .recentlyUpdated
       })
     }
-    // One «Популярное», no week / month / year cuts: with a genre kino.pub ignores
-    // `period` and answered the same list three times (2026-12-01, checked with curl).
-    specs.append(spec("popular", "Популярное") { $0.sort = .views })
+    // No week / month / year cuts: kino.pub ignores `period` (2026-12-01, probed). What
+    // is current comes from kino.pub's own «hot» list and from `year>=` last year.
+    specs.append(spec("hot", "Горячее", shortcut: .hot))
+    specs.append(spec("popular", "Популярное за два года") {
+      $0.sort = .views
+      $0.yearFrom = HomeCatalog.lastYear
+    })
     if mixed {
       specs.append(spec("series", "Сериалы по подписчикам", only: seriesTypes) { $0.sort = .watchers })
       specs.append(spec("movies", "Популярные фильмы", only: movieTypes) { $0.sort = .views })
@@ -405,7 +452,7 @@ class HomeCatalog: ObservableObject {
     }
     specs += [
       spec("imdb", "Высокий рейтинг IMDb") { $0.sort = .imdbRating },
-      spec("community", "Выбор Кинопаба") { $0.sort = .rating; $0.period = .year },
+      spec("community", "Выбор Кинопаба") { $0.sort = .rating; $0.yearFrom = HomeCatalog.lastYear },
     ]
     return specs
   }
@@ -434,12 +481,42 @@ class HomeCatalog: ObservableObject {
     return visibleSectionLimit < allVisibleSectionMetas.count
   }
 
-  @Published public private(set) var visibleSectionLimit: Int = 8
+  /// Shelves are asked for a few at a time as the page scrolls down to them (Sasha,
+  /// 2026-12-01: not all at once, and no «show more» button on iPhone / iPad / Mac).
+  /// tvOS keeps its eager stack (focus needs every rail laid out) and its button.
+#if os(tvOS)
+  static let sectionBatch = (first: 8, next: 4)
+#else
+  static let sectionBatch = (first: 4, next: 3)
+#endif
+  @Published public private(set) var visibleSectionLimit: Int = HomeCatalog.sectionBatch.first
   @Published public private(set) var liveChannels: [TVChannel] = []
+  private var isRevealingSections = false
+  /// The lazy foot under the last shelf is in view (iOS / macOS).
+  private var sectionsFootVisible = false
 
+  func setSectionsFootVisible(_ visible: Bool) {
+    sectionsFootVisible = visible
+    if visible { loadMoreSections() }
+  }
+
+  /// The next few shelves, and more while the foot stays in view: a batch whose
+  /// shelves are empty or off the iPhone (live TV) adds nothing that would push it away.
   func loadMoreSections() {
-    visibleSectionLimit += 4
-    Task { await fetch() }
+    guard !isRevealingSections, hasMoreSections else { return }
+    isRevealingSections = true
+    Task {
+      var before: Int
+      repeat {
+        before = rows.count
+        visibleSectionLimit += Self.sectionBatch.next
+        Logger.app.info("HomeCatalog: revealing shelves up to \(self.visibleSectionLimit)")
+        await fetch()
+        // Let the new rows lay out, so the foot has moved off screen if they push it.
+        try? await Task.sleep(for: .milliseconds(250))
+      } while hasMoreSections && !Task.isCancelled && (sectionsFootVisible || rows.count == before)
+      isRevealingSections = false
+    }
   }
 
   /// Typed Movies / Series catalogs have their own section lists and hero banner,
@@ -827,7 +904,7 @@ class HomeCatalog: ObservableObject {
       }
       for spec in homeSections {
         switch spec.source {
-        case .filter:
+        case .filter, .shortcut:
           group.addTask { [weak self, store] in
             await store.refreshIfStale(.homeSection(spec.id)) { [weak self] in
               guard let self else { throw CancellationError() }
@@ -937,7 +1014,7 @@ class HomeCatalog: ObservableObject {
     guard let spec = Self.homeSectionSpecsByID[rowID],
           let filter = spec.resolvedFilter(excludeConcerts: SectionVisibilityStore.shared.excludeConcertsOnHome)
     else { return [] }
-    let data = try await itemsService.fetchItems(filter: filter, page: page, perPage: Self.shelfPageSize)
+    let data = try await fetchSpecPage(spec, filter: filter, page: page)
     cursors[rowID]?.total = max(data.pagination.total, 1)
     return data.items.map(Self.item(for:))
   }
@@ -951,7 +1028,7 @@ class HomeCatalog: ObservableObject {
     for spec in activeHomeSections {
       guard cursors[spec.id] == nil else { continue }
       switch spec.source {
-      case .filter:
+      case .filter, .shortcut:
         let count = store.cards(.homeSection(spec.id)).count
         guard count > 0 else { continue }
         let loaded = max(1, (count + defaultPerPage - 1) / defaultPerPage)
@@ -1038,12 +1115,12 @@ class HomeCatalog: ObservableObject {
 
     for spec in activeHomeSections {
       switch spec.source {
-      case .filter:
+      case .filter, .shortcut:
         let cards = store.cards(.homeSection(spec.id))
         guard !cards.isEmpty else { continue }
-        let destination = spec.resolvedFilter(
+        let destination = spec.destination(
           excludeConcerts: SectionVisibilityStore.shared.excludeConcertsOnHome
-        ).map { Route.filteredShelf($0, title: spec.title) }
+        )
         assembled.append(MediaRow(id: spec.id,
                                   title: spec.title,
                                   cards: cards,
@@ -1982,6 +2059,13 @@ class HomeCatalog: ObservableObject {
                      kinopoiskID: detail?.kinopoisk ?? item.kinopoisk,
                      originalTitle: presentation.hasBilingualTitle ? original : nil)
     card.continuePeekHint = Self.continuePeekHint(for: cardReason)
+    // The line names the episode or a film's version, not a reason or a concert's show:
+    // on a lettered cover the tvOS rail drops « ∙ Title» after it (Sasha, 2026-12-01).
+    let trimmedOverlay = overlay?.trimmingCharacters(in: .whitespacesAndNewlines)
+    let namedVideo = isSeries ? episodeOverlay
+      : (presentation.kind == .concert ? nil : offeredVersion?.name)
+    card.overlayNamesVideo = trimmedOverlay?.isEmpty == false
+      && trimmedOverlay == namedVideo?.trimmingCharacters(in: .whitespacesAndNewlines)
     return card
   }
 
@@ -2087,9 +2171,18 @@ class HomeCatalog: ObservableObject {
 
   private func fetchHomeSectionItems(_ spec: HomeSectionSpec, excludeConcerts: Bool) async throws -> [RowItem] {
     guard let filter = spec.resolvedFilter(excludeConcerts: excludeConcerts) else { return [] }
-    let data = try await itemsService.fetchItems(filter: filter, page: nil, perPage: Self.shelfPageSize)
+    let data = try await fetchSpecPage(spec, filter: filter, page: nil)
     cursors[spec.id] = PageCursor(loaded: 1, total: max(data.pagination.total, 1))
     return data.items.map(Self.item(for:))
+  }
+
+  private func fetchSpecPage(_ spec: HomeSectionSpec, filter: LibraryFilter,
+                             page: Int?) async throws -> PaginatedData<MediaItem> {
+    if let shortcut = spec.shortcut {
+      return try await itemsService.fetch(shortcut: shortcut, filter: filter, page: page,
+                                          perPage: Self.shelfPageSize)
+    }
+    return try await itemsService.fetchItems(filter: filter, page: page, perPage: Self.shelfPageSize)
   }
 
   private func fetchTopBookmarksCards() async throws -> [MediaCard] {

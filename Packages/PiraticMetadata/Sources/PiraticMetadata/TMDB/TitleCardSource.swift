@@ -96,6 +96,26 @@ public final class TitleCardSource: MetadataSource, Sendable {
     return card.ids?.myshows?.value.flatMap { $0 > 0 ? $0 : nil }
   }
 
+  /// IMDb by each season's episodes, from the worker's card (its episodes carry the IMDb
+  /// datasets' numbers) — for the season Info tab when the page is not drawn from the card.
+  public func seasonIMDb(kinopubID: Int) async -> [Int: SeasonIMDb] {
+    guard let base = configuration.proxyBaseURL else { return [:] }
+    let url = base.appendingPathComponent("v2/title/by/kinopub/\(kinopubID)")
+    guard let data = try? await client.getData(url: url),
+          let card = try? client.decode(TitleCardSeasonsOnly.self, from: data) else { return [:] }
+    return Self.seasonIMDb(card.seasons ?? [])
+  }
+
+  static func seasonIMDb(_ seasons: [TitleCardSeason]) -> [Int: SeasonIMDb] {
+    var out: [Int: SeasonIMDb] = [:]
+    for season in seasons {
+      guard let number = season.number,
+            case let (rating?, votes?) = imdbByEpisodes(season.episodes ?? []) else { continue }
+      out[number] = SeasonIMDb(rating: rating, votes: votes)
+    }
+    return out
+  }
+
   /// The ids alone: the rest of the card must not be able to fail this lookup.
   static func linkedIDs(from data: Data, client: MetadataHTTPClient) throws -> (imdb: String?, tmdb: String?) {
     let ids = try client.decode(TitleCardIDsOnly.self, from: data).ids
@@ -215,6 +235,7 @@ public final class TitleCardSource: MetadataSource, Sendable {
         airDate: TMDBSource.parseDate(season.airDate),
         poster: TMDBImageURL.proxied(poster, proxyBase: proxyBase)
       ))
+
       let episodes = (season.episodes ?? []).flatMap { episode in
         schedules(episode, season: number, proxyBase: proxyBase)
       }
@@ -224,6 +245,7 @@ public final class TitleCardSource: MetadataSource, Sendable {
       }
     }
     meta.seasonSummaries = summaries
+    meta.seasonIMDb = seasonIMDb(card.seasons ?? [])
     meta.schedule = schedule
     let numbered = summaries.filter { $0.seasonNumber > 0 }
     meta.numberOfSeasons = numbered.isEmpty ? nil : numbered.count
@@ -256,6 +278,21 @@ public final class TitleCardSource: MetadataSource, Sendable {
     return meta
   }
 
+  /// IMDb rates no season, only episodes: the season's line is their average weighted by
+  /// votes, with every episode's votes summed (Sasha, 2026-12-01). Nil without rated episodes.
+  static func imdbByEpisodes(_ episodes: [TitleCardEpisode]) -> (Double?, Int?) {
+    var votes = 0
+    var weighted = 0.0
+    for episode in episodes {
+      guard let value = episode.imdbValue?.value, value > 0, value <= 10,
+            let count = episode.imdbVotes?.int, count > 0 else { continue }
+      votes += count
+      weighted += value * Double(count)
+    }
+    guard votes > 0 else { return (nil, nil) }
+    return ((weighted / Double(votes) * 10).rounded() / 10, votes)
+  }
+
   /// Russian and English titles are two rows of the same slot, so the episode grid
   /// can match either language the way the per-season TMDB fetches did.
   private static func schedules(_ episode: TitleCardEpisode, season: Int, proxyBase: URL?) -> [EpisodeSchedule] {
@@ -276,13 +313,13 @@ public final class TitleCardSource: MetadataSource, Sendable {
         still: still,
         voteAverage: rating,
         voteCount: votes,
-        isSeasonFinale: episode.seasonFinale == true
+        isSeasonFinale: episode.seasonFinale?.value == true
       )
       row.imdbRating = positive(episode.imdbValue?.value)
-      row.imdbVotes = row.imdbRating == nil ? nil : positiveCount(episode.imdbVotes)
+      row.imdbVotes = row.imdbRating == nil ? nil : positiveCount(episode.imdbVotes?.int)
       row.soapRating = positive(episode.soapValue?.value)
-      row.soapVotes = row.soapRating == nil ? nil : positiveCount(episode.soapVotes)
-      row.soapComments = positiveCount(episode.soapComments)
+      row.soapVotes = row.soapRating == nil ? nil : positiveCount(episode.soapVotes?.int)
+      row.soapComments = positiveCount(episode.soapComments?.int)
       return row
     }
     var rows = [row(episode.nameRu)]
@@ -368,6 +405,39 @@ public final class TitleCardSource: MetadataSource, Sendable {
 // MARK: - Wire
 
 /// A JSON number that arrives as `9` or `8.356`. `JSONDecoder` will not coerce one into the other.
+/// true / false, or 1 / 0 as D1 stores a flag.
+struct FlexibleBool: Decodable, Sendable {
+  let value: Bool
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    if let bool = try? container.decode(Bool.self) {
+      value = bool
+      return
+    }
+    value = try container.decode(Int.self) != 0
+  }
+}
+
+/// An optional score or count from the worker: a number, a numeric string, or anything
+/// else as nil. Never throws, so one odd field cannot fail the whole title card.
+struct LenientNumber: Decodable, Sendable {
+  let double: Double?
+  var int: Int? { double.flatMap { $0.isFinite ? Int(exactly: $0.rounded()) : nil } }
+  var value: Double? { double }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    if let number = try? container.decode(Double.self) {
+      double = number
+    } else if let string = try? container.decode(String.self) {
+      double = Double(string.trimmingCharacters(in: .whitespaces))
+    } else {
+      double = nil
+    }
+  }
+}
+
 struct FlexibleDouble: Decodable {
   let value: Double
 
@@ -408,6 +478,11 @@ struct TitleCardDTO: Decodable, Sendable {
 struct TitleCardNames: Decodable, Sendable {
   var ru: String?
   var original: String?
+}
+
+/// The seasons alone (with their episodes' scores), for `seasonIMDb(kinopubID:)`.
+struct TitleCardSeasonsOnly: Decodable, Sendable {
+  var seasons: [TitleCardSeason]?
 }
 
 struct TitleCardIDsOnly: Decodable, Sendable {
@@ -523,13 +598,15 @@ struct TitleCardEpisode: Decodable, Sendable {
   var still: String?
   var tmdbValue: FlexibleDouble?
   var tmdbVotes: Int?
-  /// IMDb's datasets (worker `imdb_title`) and soap4.me's stored list (`soap4me_episode`).
-  var imdbValue: FlexibleDouble?
-  var imdbVotes: Int?
-  var soapValue: FlexibleDouble?
-  var soapVotes: Int?
-  var soapComments: Int?
-  var seasonFinale: Bool?
+  /// IMDb's datasets in D1 (worker src/card.js `withScores`) and soap4.me's stored list
+  /// (`soap4me_episode`). Lenient: a score of the wrong type is dropped, not the card.
+  var imdbValue: LenientNumber?
+  var imdbVotes: LenientNumber?
+  var soapValue: LenientNumber?
+  var soapVotes: LenientNumber?
+  var soapComments: LenientNumber?
+  /// The worker sends 0 / 1 (D1 integer), not a JSON bool: one strict field failed the card.
+  var seasonFinale: FlexibleBool?
 
   enum CodingKeys: String, CodingKey {
     case number, still

@@ -519,6 +519,12 @@ public actor MetadataService {
       result.parts[configured[index].id] = part
     }
     if let show = result.tvmaze { TVmazeOverlay.apply(show, to: &result) }
+    // IMDb by season (its episodes' average) lives on the worker's card: asked apart when
+    // the page is drawn from TMDB, so the season Info tab has it either way.
+    if identity.isSeries, identity.kinopubId > 0, result.seasonIMDb.isEmpty,
+       let titleCard, titleCard.isConfigured {
+      result.seasonIMDb = await titleCard.seasonIMDb(kinopubID: identity.kinopubId)
+    }
     // Where a slow page's time went: each source's own wait, then the merge (CPU).
     let bySource = sourceMilliseconds.keys.sorted()
       .map { "\(configured[$0].id.rawValue)=\(sourceMilliseconds[$0] ?? -1)" }
@@ -664,6 +670,12 @@ public actor MetadataService {
   public func seasonPosters(for identity: MediaIdentity, season: Int) async -> [URL] {
     guard let tmdb = sources.compactMap({ $0 as? TMDBSource }).first else { return [] }
     return await tmdb.seasonPosters(for: identity, season: season)
+  }
+
+  /// TMDB's page of one season (TMDB numbering): description, date, networks, people.
+  public func seasonDetails(for identity: MediaIdentity, season: Int) async -> SeasonDetails? {
+    guard let tmdb = sources.compactMap({ $0 as? TMDBSource }).first else { return nil }
+    return await tmdb.seasonDetails(for: identity, season: season)
   }
 
   /// TMDB's frames of one episode (TMDB numbering), for the episode Info sheet.

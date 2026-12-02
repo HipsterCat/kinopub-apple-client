@@ -99,7 +99,9 @@
           "air_date": "2099-01-01",
           "still": null,
           "tmdb_value": null,
-          "tmdb_votes": null
+          "tmdb_votes": null,
+          "soap_value": "n/a",
+          "soap_votes": true
         }
       ]
     }

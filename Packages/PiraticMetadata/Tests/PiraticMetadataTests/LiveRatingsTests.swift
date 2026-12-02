@@ -30,6 +30,21 @@ final class LiveRatingsTests: XCTestCase {
     XCTAssertEqual(russia.votes, 5)
   }
 
+  /// `/v1/ratings/imdb/{tt}`: IMDb's own reading for a series without a Kinopoisk id (2026-12-02).
+  func testIMDbLiveFillsRelayedIMDbWhenItHasTheVotes() throws {
+    let json = #"{"imdb_id":"tt48343927","imdb":{"value":5.9,"votes":47},"source":"graphql"}"#
+    let dto = try JSONDecoder().decode(KinopoiskLiveRatingsDTO.self, from: Data(json.utf8))
+    var meta = TitleMetadata()
+    KinopoiskLiveRatingsSource.applyIMDb(dto, to: &meta)
+    XCTAssertEqual(meta.relayedIMDbRating, 5.9)
+    XCTAssertEqual(meta.relayedIMDbVotes, 47)
+    var kinopoiskAhead = TitleMetadata()
+    kinopoiskAhead.relayedIMDbRating = 6.0
+    kinopoiskAhead.relayedIMDbVotes = 60
+    KinopoiskLiveRatingsSource.applyIMDb(dto, to: &kinopoiskAhead)
+    XCTAssertEqual(kinopoiskAhead.relayedIMDbVotes, 60)
+  }
+
   func testKinopoiskLiveWithoutIMDb() throws {
     let json = #"{"kinopoisk":{"value":7.2,"votes":null},"imdb":null}"#
     let dto = try JSONDecoder().decode(KinopoiskLiveRatingsDTO.self, from: Data(json.utf8))

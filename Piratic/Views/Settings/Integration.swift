@@ -52,6 +52,13 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
   case aniSkip
   case animeSkip
   case aniLibria
+  /// Subtitles for a language the stream lacks, with the viewer's own key; their account
+  /// lifts the daily download quota (Sasha, 2026-12-01).
+  case openSubtitles
+  /// SubDL (subdl.com), the viewer's key (Sasha, 2026-12-01).
+  case subDL
+  /// SubSource (subsource.net), the viewer's key (Sasha, 2026-12-01).
+  case subSource
   case simkl
   case anilist
   case myAnimeList
@@ -76,7 +83,8 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     switch self {
     case .kinopoisk, .tmdb, .trakt, .plex, .omdb, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .tvmaze, .wikidata, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria, .myAnimeList, .anilist, .simkl, .shikimori,
          .rottenTomatoes, .metacritic, .letterboxd,
-         .imdb, .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz, .youTube: true
+         .imdb, .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz, .youTube,
+         .openSubtitles, .subDL, .subSource: true
     }
   }
 
@@ -187,13 +195,26 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .kinopoisk: .kinopoisk
     case .tmdb: .tmdb
     case .omdb: .omdb
+    case .openSubtitles: .openSubtitles
+    case .subDL: .subDL
+    case .subSource: .subSource
+    default: nil
+    }
+  }
+
+  /// One of the subtitle services: its page says what the key is for in the player.
+  var subtitleProvider: ExternalSubtitleProviderID? {
+    switch self {
+    case .openSubtitles: .openSubtitles
+    case .subDL: .subDL
+    case .subSource: .subSource
     default: nil
     }
   }
 
   var connection: Connection {
     switch self {
-    case .kinopoisk, .tmdb, .omdb: .apiKey
+    case .kinopoisk, .tmdb, .omdb, .openSubtitles, .subDL, .subSource: .apiKey
     // AniList's score rides with MyAnimeList's through the worker; its sign-in comes later.
     case .trakt, .plex, .simkl, .shikimori: .account
     // Ratings use the Client ID alone today; account OAuth (`piratic://myanimelist`) is prepared.
@@ -238,6 +259,9 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .posterDB: "ThePosterDB"
     case .musicBrainz: "MusicBrainz"
     case .youTube: "YouTube"
+    case .openSubtitles: "OpenSubtitles"
+    case .subDL: "SubDL"
+    case .subSource: "SubSource"
     }
   }
 
@@ -278,6 +302,9 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .posterDB: "Integration_PosterDB_About".localized
     case .musicBrainz: "Integration_MusicBrainz_About".localized
     case .youTube: "Integration_YouTube_About".localized
+    case .openSubtitles: "Integration_OpenSubtitles_About".localized
+    case .subDL: "Integration_SubDL_About".localized
+    case .subSource: "Integration_SubSource_About".localized
     }
   }
 
@@ -306,6 +333,9 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .imdb: "Integration_IMDb_Help".localized
     case .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz: "Integration_Images_Help".localized
     case .youTube: "Integration_YouTube_Help".localized
+    case .openSubtitles: "Integration_OpenSubtitles_KeyHelp".localized
+    case .subDL: "Integration_SubDL_KeyHelp".localized
+    case .subSource: "Integration_SubSource_KeyHelp".localized
     }
   }
 
@@ -346,6 +376,9 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .posterDB: URL(string: "https://theposterdb.com")!
     case .musicBrainz: URL(string: "https://musicbrainz.org")!
     case .youTube: URL(string: "https://www.youtube.com")!
+    case .openSubtitles: URL(string: "https://www.opensubtitles.com")!
+    case .subDL: URL(string: "https://subdl.com")!
+    case .subSource: URL(string: "https://subsource.net")!
     }
   }
 
@@ -355,6 +388,9 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .kinopoisk: URL(string: "https://kinopoiskapiunofficial.tech/signup")!
     case .omdb: URL(string: "https://www.omdbapi.com/apikey.aspx")!
     case .tmdb: URL(string: "https://www.themoviedb.org/settings/api")!
+    case .openSubtitles: URL(string: "https://www.opensubtitles.com/consumers")!
+    case .subDL: URL(string: "https://subdl.com/panel/api")!
+    case .subSource: URL(string: "https://subsource.net/api-docs")!
     default: nil
     }
   }
@@ -417,7 +453,7 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .imdb: "imdb_big_color"
     case .tvdb: "tvdb"
     case .omdb, .tvmaze, .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria, .shikimori,
-         .tvoe, .fanart, .posterDB, .musicBrainz, .youTube: nil
+         .tvoe, .fanart, .posterDB, .musicBrainz, .youTube, .openSubtitles, .subDL, .subSource: nil
     }
   }
 
@@ -453,6 +489,9 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .aniSkip: "forward.frame.fill"
     case .animeSkip: "rectangle.split.3x1.fill"
     case .aniLibria: "forward.end.alt.fill"
+    case .openSubtitles: "captions.bubble.fill"
+    case .subDL: "text.bubble.fill"
+    case .subSource: "character.bubble.fill"
     default: "puzzlepiece.extension.fill"
     }
   }
@@ -548,6 +587,8 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .anilist:
       return [Provided(titleKey: "Integration_Provides_AniList", mark: "anilist"),
               Provided(titleKey: "Integration_Provides_Audience", symbol: "person.2.fill", color: .teal)]
+    case .openSubtitles, .subDL, .subSource:
+      return [Provided(titleKey: "Integration_Provides_Subtitles", symbol: "captions.bubble.fill", color: .blue)]
     case .simkl, .shikimori:
       return []
     }
@@ -589,6 +630,9 @@ enum Integration: String, CaseIterable, Identifiable, Hashable {
     case .posterDB: Color(red: 0.13, green: 0.16, blue: 0.22)
     case .musicBrainz: Color(red: 0.73, green: 0.28, blue: 0.53)
     case .youTube: Color(red: 1.00, green: 0.00, blue: 0.00)
+    case .openSubtitles: Color(red: 0.11, green: 0.47, blue: 0.80)
+    case .subDL: Color(red: 0.16, green: 0.65, blue: 0.47)
+    case .subSource: Color(red: 0.55, green: 0.27, blue: 0.85)
     }
   }
 

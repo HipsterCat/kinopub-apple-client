@@ -1,15 +1,9 @@
-//
-//  TabsNavigationView.swift
-//  Piratic
-//
-//  Created by Kirill Kunst on 11.08.2023.
-//
-
 import Foundation
 import SwiftUI
 import PiraticUI
 import KinoPubBackend
 import PiraticKit
+import PiraticMedia
 
 /// Primary chrome — classic system `TabView` tab bar on every platform.
 ///
@@ -92,6 +86,11 @@ struct TabsNavigationView: View {
   /// Music's and TV's «Edit» (Sasha, 2026-11-30).
   @State private var sidebarEditing: SidebarPlace.Group?
 #endif
+#if os(tvOS)
+  /// Settings › Вкладки и Главная › Навигация: top tab bar (default) or the system
+  /// sidebar. Written only from Settings, so observing it rebuilds nothing else.
+  @AppStorage(TVNavigationStyle.storageKey) private var tvNavigationStyleRaw = TVNavigationStyle.tabBar.rawValue
+#endif
 #if !os(tvOS)
   @State private var newFolderPrompt = false
   @State private var newFolderName = ""
@@ -101,10 +100,13 @@ struct TabsNavigationView: View {
   /// The section the iPhone's first tab shows, picked in its glass «Главная ⌄» menu.
   @State private var phoneSection = PhoneSection()
   /// The iPad sidebar's own Edit: which places are ticked and in what order, kept by the
-  /// system's type. Written only while the viewer edits.
-  // «.v2»: the bar changed to Home / Watching / Library / Search (2026-11-30); a layout
-  // saved for the old Series / Movies / All Titles bar would keep that bar.
-  @AppStorage("padSidebarCustomization.v2") private var padCustomization: TabViewCustomization
+  /// system's type. Place ticks mirror Settings › Боковое меню (`padTickedPlaces`).
+  // «.v3»: Watching and Library left the top level for the «Моё» section (2026-12-02); a
+  // layout saved for the old tabs would keep ids that no longer exist.
+  @AppStorage("padSidebarCustomization.v3") private var padCustomization: TabViewCustomization
+  /// How the sidebar orders the bookmark folders, as Music's Playlists sort. This device
+  /// only: the key is not in `SyncedSettings` (Sasha, 2026-12-02).
+  @AppStorage(BookmarkFolderSort.storageKey) private var padFolderSort = BookmarkFolderSort.recentlyUpdated
 #endif
 
   var body: some View {
@@ -232,7 +234,7 @@ struct TabsNavigationView: View {
   static func tab(forStorageKey key: String) -> NavigationTabs? {
     if key.hasPrefix("bookmark:"), let id = Int(key.dropFirst("bookmark:".count)) { return .bookmark(id) }
     let all: [NavigationTabs] = [.home, .catalog, .movies, .series, .collections, .tv, .library, .watchlist,
-                                 .recentlyWatched, .continueWatching, .genres, .downloads]
+                                 .recentlyWatched, .continueWatching, .genres, .downloads, .bookmarks]
       + MediaKindFilter.kinds.map { .continueWatchingKind($0) }
       + SidebarPlace.available.compactMap { $0.shelf.map { .shelf($0) } }
     return all.first { storageKey(for: $0) == key }
@@ -249,6 +251,11 @@ struct TabsNavigationView: View {
           return navigationState.searchReturnTab ?? .home
         }
         return tab
+#elseif os(iOS)
+        // The iPad sidebar has no «Моё» page, only the section (2026-12-02): the iPhone
+        // bar's Library, or a stored one, opens the section's first row.
+        let tab = navigationState.selectedTab
+        return usesPadShell && tab == .library ? .watchlist : tab
 #else
         navigationState.selectedTab
 #endif
@@ -354,7 +361,11 @@ struct TabsNavigationView: View {
       macShell
     }
 #elseif os(tvOS)
-    tvTabBar
+    if TVNavigationStyle(rawValue: tvNavigationStyleRaw) == .sidebar {
+      tvSidebar
+    } else {
+      tvTabBar
+    }
 #elseif os(iOS)
     // Noted while the body is built, before the new bar exists and calls back.
     let _ = sizeClassSwap.note(horizontalSizeClass)
@@ -539,7 +550,11 @@ struct TabsNavigationView: View {
         .focusable(interactions: .edit)
         .focusEffectDisabled()
         .focused($detailFocused)
+        .environment(\.pageHoldsKeyboardFocus, detailFocused)
         // Key presses, not move commands: the scroll views inside take the arrows first.
+        // A keyboard-focused card takes Left / Right and Return / Space itself
+        // (`keyboardFocusCard`); what it leaves (the banner's Play is in no rail) turns
+        // the banner.
         .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
           heroStep = HeroStepRequest(delta: press.key == .leftArrow ? -1 : 1)
           return .handled
@@ -615,32 +630,39 @@ struct TabsNavigationView: View {
     return places.filter { sectionStore.isSidebarPlaceVisible($0) }
   }
 
-  @ViewBuilder
+  /// One row shape in and out of Edit, as the TV app's: the checkbox comes and goes
+  /// before the same label, so the row keeps its identity and nothing is rebuilt.
+  /// The checkbox column lines up with the section header (Sasha, 2026-12-01).
   private func macSidebarRow(_ place: SidebarPlace) -> some View {
-    if sidebarEditing == place.group {
-      // Music's Edit: an enabled checkbox before the row's own label. Untagged, so the
-      // row isn't a selection; the checkbox takes the accent tint explicitly, since the
-      // sidebar's own row style drew it as a dimmed, disabled-looking square.
-      HStack(spacing: 6) {
+    let editing = sidebarEditing == place.group
+    return HStack(spacing: 6) {
+      if editing {
         Toggle(place.title, isOn: sidebarPlaceBinding(place))
           .toggleStyle(.checkbox)
           .labelsHidden()
           .tint(.accentColor)
-        Label(place.title, systemImage: place.systemImage)
       }
-    } else {
       Label(place.title, systemImage: place.systemImage)
-        .badge(place == .subscriptions ? unwatchedEpisodesCount : 0)
-        .tag(place.tab)
-        .sidebarReselect(place.tab, using: sidebarReselect)
     }
+    .padding(.leading, editing ? Self.sidebarCheckboxOutdent : 0)
+    .badge(place == .subscriptions && !editing ? unwatchedEpisodesCount : 0)
+    .tag(place.tab)
+    .sidebarReselect(place.tab, using: sidebarReselect)
   }
+
+  /// How far a row's content starts in from its section header's text; the TV app's
+  /// checkboxes sit under the header's first letter.
+  private static let sidebarCheckboxOutdent: CGFloat = -10
 
   /// A section header with Music's Edit / Done.
   private func macSidebarHeader(_ title: String, group: SidebarPlace.Group) -> some View {
     macSidebarHeader(title, pinned: sidebarEditing == group) {
       Button(sidebarEditing == group ? "Done".localized : "Edit".localized) {
-        withAnimation { sidebarEditing = sidebarEditing == group ? nil : group }
+        // No animation: the TV app swaps straight to Edit; animated, the list
+        // faded every row out and back in.
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) { sidebarEditing = sidebarEditing == group ? nil : group }
       }
     }
   }
@@ -849,6 +871,93 @@ struct TabsNavigationView: View {
       }
       .tabViewStyle(.tabBarOnly)
     }
+    .onAppear { leavePlaceTheBarLacks() }
+  }
+
+  /// The Apple TV app's own sidebar, as an option (Sasha, 2026-12-01; Plozz offers both):
+  /// `TabView` `.sidebarAdaptable`, which on tvOS is always the sidebar. Search on top,
+  /// Home, then the sections the Mac sidebar has — «Каталог», «Библиотека», the bookmark
+  /// folders — and Settings last.
+  ///
+  /// The places are the ones ticked in Settings › Вкладки и Главная › Боковое меню: tvOS
+  /// has no `TabViewCustomization` and no `defaultVisibility` (both
+  /// `@available(tvOS, unavailable)`, AppleTVOS27.3 SDK), so the sidebar has no Edit of its
+  /// own, and a hidden place is simply not built. A Library row is that one Library
+  /// section full width (`LibraryModel.pinned`): the sidebar is its list of sections.
+  private var tvSidebar: some View {
+    TVSearchSessionContainer(catalog: makeSearchCatalog()) { session in
+      TabView(selection: tabSelection) {
+        Tab("Search", systemImage: "magnifyingglass", value: NavigationTabs.search, role: .search) {
+          SearchView(catalog: session.catalog)
+        }
+
+        Tab("Home", systemImage: "house", value: NavigationTabs.home) {
+          content(for: .home)
+        }
+
+        TabSection("Catalog".localized) {
+          ForEach(tvSidebarPlaces(.browse)) { place in
+            Tab(place.title, systemImage: place.systemImage, value: place.tab) {
+              content(for: place.tab)
+            }
+          }
+        }
+
+        TabSection("Library".localized) {
+          ForEach(tvSidebarPlaces(.library)) { place in
+            Tab(place.title, systemImage: place.systemImage, value: place.tab) {
+              if let section = place.librarySection {
+                pinnedLibrary(section, tab: place.tab)
+              }
+            }
+          }
+        }
+
+        TabSection("BookmarkCollections".localized) {
+          Tab("Library_AllBookmarks".localized, systemImage: "bookmark", value: NavigationTabs.bookmarks) {
+            pinnedLibrary(.allBookmarks, tab: .bookmarks)
+          }
+          ForEach(sidebarFolders, id: \.id) { folder in
+            Tab(folder.title, systemImage: "folder", value: NavigationTabs.bookmark(folder.id)) {
+              pinnedLibrary(.folder(folder.id), tab: .bookmark(folder.id))
+            }
+          }
+        }
+
+        Tab("Settings", systemImage: "gear", value: NavigationTabs.settings) {
+          settingsContent
+        }
+      }
+      .tabViewStyle(.sidebarAdaptable)
+    }
+  }
+
+  private func tvSidebarPlaces(_ group: SidebarPlace.Group) -> [SidebarPlace] {
+    SidebarPlace.places(in: group).filter { sectionStore.isSidebarPlaceVisible($0) }
+  }
+
+  /// One Library section as a sidebar place: its grid alone, on a stack of its own.
+  private func pinnedLibrary(_ section: LibrarySection, tab: NavigationTabs) -> some View {
+    LibraryShellView(
+      model: LibraryModel(contentService: appContext.contentService,
+                          actionsService: appContext.actionsService,
+                          authState: authState,
+                          errorHandler: errorHandler,
+                          pinned: section),
+      catalog: LibrarySectionCatalog(contentService: appContext.contentService,
+                                     authState: authState,
+                                     errorHandler: errorHandler),
+      stackTab: tab
+    )
+  }
+
+  /// Back on the top bar from the sidebar, a place the bar has no tab for (a Library row,
+  /// a folder, a kind) would leave nothing selected: Home instead.
+  private func leavePlaceTheBarLacks() {
+    let tab = navigationState.selectedTab
+    guard tab != .search, tab != .settings,
+          !activeBrowseTabs.contains(where: { $0.tab == tab }) else { return }
+    navigationState.selectBrowseTab(.home)
   }
 #endif
 
@@ -875,48 +984,51 @@ struct TabsNavigationView: View {
       .customizationID("place.home")
       .customizationBehavior(.disabled, for: .sidebar, .tabBar)
 
-      // The tab bar is the iPhone's: Home, Watching, Library, Search — what Apple's own iPad
-      // apps keep there (Music: Home, New, Radio, Library). The catalogue's places are the
-      // sidebar's, ticked on or off in its Edit, never the bar's unless the viewer drags one
-      // there (Sasha, 2026-11-30: «где моё? где смотрю?»).
-      Tab("TabWatching", systemImage: "heart.fill", value: NavigationTabs.watchlist) {
-        padPlaceContent(.subscriptions)
-      }
-      .badge(unwatchedEpisodesCount)
-      .customizationID("tab.watching")
-
-      Tab("TabLibrary", systemImage: "rectangle.stack", value: NavigationTabs.library) {
-        libraryContent
-      }
-      .customizationID("tab.library")
-
-      // What kino.pub has, under the main tabs as on the Mac. Top-level tabs, not a
-      // `TabSection`, so the viewer can still drag one into the bar; by default they are
-      // sidebar rows only, and the optional ones wait unticked in its Edit.
+      // What kino.pub has, under Home as on the Mac. Top-level tabs, not a `TabSection`,
+      // so the viewer can still drag one into the bar; by default they are sidebar rows
+      // only, and the optional ones wait unticked in its Edit.
       ForEach(SidebarPlace.places(in: .browse)) { place in
         Tab(place.title, systemImage: place.systemImage, value: place.tab) {
           padPlaceContent(place)
         }
-        .customizationID("place.\(place.rawValue)")
+        .customizationID(Self.padCustomizationID(place))
         .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
         .defaultVisibility(.hidden, for: .tabBar)
       }
 
-      // The rest of the viewer's places; Watching and Library are the tabs above.
-      TabSection("Library") {
-        ForEach(SidebarPlace.places(in: .library).filter { $0 != .subscriptions }) { place in
+      // «Моё» is the viewer's places, as Music's Library is a section of the sidebar and one
+      // tab of the bar (Sasha, 2026-12-02: «Смотрю» is Подписки, and «Моё» is the umbrella
+      // of Недосмотрено / История / Загружено, not a row of its own).
+      //
+      // In the bar (sidebar hidden) the section is one item that opens its selected row,
+      // Подписки at first. «Смотрю» cannot stay a bar item beside it: a tab hidden in the
+      // sidebar is hidden in the bar too, even `.tabPlacement(.pinned)`, and SwiftUI gives
+      // a section no page of its own (UIKit's `UITabGroup.managingNavigationController`
+      // root has no SwiftUI counterpart) — probed on the iPadOS 27.3 simulator,
+      // 2026-12-02. Compact width is the iPhone's bar (`usesPadShell`), which keeps
+      // Главная / Смотрю / Моё / Поиск.
+      TabSection("TabLibrary".localized) {
+        ForEach(SidebarPlace.places(in: .library)) { place in
           Tab(place.title, systemImage: place.systemImage, value: place.tab) {
             padPlaceContent(place)
           }
-          .customizationID("place.\(place.rawValue)")
+          .badge(place == .subscriptions ? unwatchedEpisodesCount : 0)
+          .customizationID(Self.padCustomizationID(place))
+          .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
         }
       }
       .customizationID("section.library")
-      .defaultVisibility(.hidden, for: .tabBar)
 
-      // Always there, so the header's «New Folder» is too — Music's «+» on Playlists.
+      // Music's Playlists: «All Playlists» first, the folders in the chosen order, and
+      // «New Playlist» last. Always there, so «New Folder» is too.
       TabSection("BookmarkCollections".localized) {
-        ForEach(sidebarFolders, id: \.id) { folder in
+        Tab("Library_AllBookmarks".localized, systemImage: "bookmark", value: NavigationTabs.bookmarks) {
+          BookmarksView(catalog: BookmarksCatalog(itemsService: appContext.contentService,
+                                                  authState: authState,
+                                                  errorHandler: errorHandler))
+        }
+        .customizationID("bookmarks.all")
+        ForEach(padFolderSort.sorted(sidebarFolders), id: \.id) { folder in
           Tab(folder.title, systemImage: "bookmark", value: NavigationTabs.bookmark(folder.id)) {
             RouteStack(tab: .bookmark(folder.id)) {
               BookmarkView(model: BookmarkModel(bookmark: folder,
@@ -925,10 +1037,26 @@ struct TabsNavigationView: View {
             }
           }
           .customizationID("folder.\(folder.id)")
+          // Their order is the sort's: an order dragged in Edit would be kept by the
+          // customization and outrank every later choice in the menu.
+          .customizationBehavior(.disabled, for: .sidebar, .tabBar)
         }
       }
       .customizationID("section.folders")
       .defaultVisibility(.hidden, for: .tabBar)
+      // The order is the header's menu: touch and hold «Коллекции». SwiftUI has no header
+      // accessory for a sidebar section (a view passed as `TabSection`'s header is drawn
+      // as its text alone), and a `Menu` among `sectionActions` is a row that does
+      // nothing (`UITabGroup.sidebarActions` takes plain `UIAction`s) — so not Music's
+      // ↑↓ button, but the section's own context menu (iPadOS 27.3 SDK, 2026-12-02).
+      .contextMenu {
+        Picker("Sort_By".localized, systemImage: "arrow.up.arrow.down", selection: $padFolderSort) {
+          ForEach(BookmarkFolderSort.allCases) { sort in
+            Text(sort.title).tag(sort)
+          }
+        }
+        .pickerStyle(.inline)
+      }
       .sectionActions {
         Button("New Folder", systemImage: "folder.badge.plus") {
           newFolderName = ""
@@ -940,10 +1068,56 @@ struct TabsNavigationView: View {
     }
     .tabViewStyle(.sidebarAdaptable)
     .tabViewCustomization($padCustomization)
+    // One tick per place: Settings › Боковое меню and the sidebar's own Edit write the
+    // same `SectionVisibilityStore` value. Settings leads when the shell appears; after
+    // that whichever side changed is copied to the other (equal values write nothing).
+    // Both stay on this device: neither key is in `SyncedSettings` (Mac and iPad menus differ).
+    .onAppear { copySidebarSettingsToPadEdit() }
+    .onChange(of: padSettingsVisibility) { copySidebarSettingsToPadEdit() }
+    .onChange(of: padEditVisibility) { _, edit in copyPadEditToSidebarSettings(edit) }
     .newBookmarkFolderPrompt(isPresented: $newFolderPrompt, name: $newFolderName, create: createFolder)
     // Always visible for now (2026-08-09) — the system's scroll-driven minimize was
     // reading as random fade in/out. Revisit once detail-page choreography settles.
     .tabBarMinimizeBehavior(.never)
+  }
+
+  /// The places both the iPad sidebar's Edit and Settings tick — Подписки too, a row of
+  /// «Моё» since 2026-12-02.
+  private static var padTickedPlaces: [SidebarPlace] {
+    SidebarPlace.places(in: .browse) + SidebarPlace.places(in: .library)
+  }
+
+  private static func padCustomizationID(_ place: SidebarPlace) -> String { "place.\(place.rawValue)" }
+
+  private var padSettingsVisibility: [Bool] {
+    Self.padTickedPlaces.map { sectionStore.isSidebarPlaceVisible($0) }
+  }
+
+  /// What the Edit shows now; `.automatic` is the place's `defaultVisibility`.
+  private var padEditVisibility: [Bool] {
+    Self.padTickedPlaces.map { place in
+      switch padCustomization[sidebarVisibility: Self.padCustomizationID(place)] {
+      case .visible: true
+      case .hidden: false
+      default: place.defaultVisible
+      }
+    }
+  }
+
+  private func copySidebarSettingsToPadEdit() {
+    let wanted = padSettingsVisibility
+    let shown = padEditVisibility
+    for (index, place) in Self.padTickedPlaces.enumerated() where wanted[index] != shown[index] {
+      padCustomization[sidebarVisibility: Self.padCustomizationID(place)] = wanted[index] ? .visible : .hidden
+    }
+  }
+
+  /// A place the store refuses to hide (the last browse tab) comes back in the Edit
+  /// through `copySidebarSettingsToPadEdit`.
+  private func copyPadEditToSidebarSettings(_ edit: [Bool]) {
+    for (place, shown) in zip(Self.padTickedPlaces, edit) where sectionStore.isSidebarPlaceVisible(place) != shown {
+      sectionStore.setSidebarPlaceVisible(shown, place)
+    }
   }
 
   /// The iPad's sidebar shell, only on an iPad at regular width. A Pro Max / Air turned to
@@ -1584,6 +1758,12 @@ private struct MacToolbarDragStrip: View {
 #endif
 
 #if !os(tvOS)
+/// A list of the page's own beside its content — Genres, a title's Cast & Crew — as
+/// wide as the window's sidebar, so the two read as one family.
+enum InnerSidebar {
+  static let width: CGFloat = 220
+}
+
 /// Genres as the TV app has them. Mac: the list in a column of its own beside the
 /// sidebar, the selected genre's titles beside it. iPad: the list, each genre pushing its
 /// titles.
@@ -1601,8 +1781,8 @@ private struct MacGenresView: View {
 #if os(iOS)
     RouteStack(tab: .genres) {
       List(genres) { genre in
-        NavigationLink(value: Route.filteredShelf(LibraryFilter(genreID: genre.id), title: genre.title)) {
-          Label(genre.title, systemImage: MacGenreSymbol.name(for: genre.title))
+        NavigationLink(value: Route.filteredShelf(filter(for: genre), title: genre.title)) {
+          Label(genre.title, systemImage: MacGenreSymbol.name(for: genre))
         }
       }
       .platformNavigationTitle("SidebarGenres".localized)
@@ -1612,17 +1792,17 @@ private struct MacGenresView: View {
     HStack(spacing: 0) {
       List(selection: $selection) {
         ForEach(genres) { genre in
-          Label(genre.title, systemImage: MacGenreSymbol.name(for: genre.title))
+          Label(genre.title, systemImage: MacGenreSymbol.name(for: genre))
             .tag(Optional(genre.id))
         }
       }
       .listStyle(.sidebar)
       .scrollContentBackground(.hidden)
-      .frame(width: 220)
+      .frame(width: InnerSidebar.width)
       Divider()
       RouteStack(tab: .genres) {
         if let selection, let genre = genres.first(where: { $0.id == selection }) {
-          FilteredShelfView.make(filter: LibraryFilter(genreID: genre.id),
+          FilteredShelfView.make(filter: filter(for: genre),
                                  title: genre.title,
                                  context: appContext,
                                  authState: authState,
@@ -1639,17 +1819,26 @@ private struct MacGenresView: View {
       .focusable(interactions: .edit)
       .focusEffectDisabled()
       .focused($gridFocused)
+      .environment(\.pageHoldsKeyboardFocus, gridFocused)
     }
     .onChange(of: selection) { gridFocused = true }
     .task { await loadGenres() }
 #endif
   }
 
+  /// A row of ours can stand for several kino.pub ids — «Исторический» is 18 among films
+  /// and 51 among documentaries — and its titles are all of them.
+  private func filter(for genre: MediaGenre) -> LibraryFilter {
+    let ids = genre.genreID.map(GenreVocabulary.kinopubIDs(ofGenre:)) ?? []
+    return ids.count > 1 ? LibraryFilter(genreIDs: ids) : LibraryFilter(genreID: genre.id)
+  }
+
   private func loadGenres() async {
     guard genres.isEmpty, let all = try? await appContext.contentService.fetchGenres(for: nil).items
     else { return }
+    // One row per genre of ours: Биография 3 (films) and 78 (documentaries) are one.
     var seen = Set<String>()
-    genres = all.filter { seen.insert($0.title.lowercased()).inserted }
+    genres = all.filter { seen.insert($0.genreID ?? $0.title.lowercased()).inserted }
       .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
     // A remembered genre that is gone falls back to the first.
     if selection == nil || !genres.contains(where: { $0.id == selection }) {
@@ -1658,25 +1847,153 @@ private struct MacGenresView: View {
   }
 }
 
-/// A glyph per genre, by the words its name starts with — kino.pub sends no icons.
+/// A glyph per genre — kino.pub sends no icons. Every name kino.pub's config lists
+/// (film, documentary, TV-show and music genres) has its own; a genre that is also a
+/// sidebar place (Аниме, Мультфильм, Документальный…) takes that place's glyph, so the
+/// two lists draw it alike (Sasha, 2026-12-01).
 enum MacGenreSymbol {
-  static func name(for title: String) -> String {
-    let lower = title.lowercased()
-    let table: [(String, String)] = [
-      ("боевик", "flame"), ("комеди", "face.smiling"), ("драм", "theatermasks"),
-      ("ужас", "eye"), ("фантаст", "sparkles"), ("фэнтези", "wand.and.stars"),
-      ("триллер", "bolt"), ("детектив", "magnifyingglass"), ("мульт", "paintbrush"),
-      ("аниме", "sparkle"), ("документ", "doc.text.image"), ("мелодрам", "heart"),
-      ("криминал", "lock"), ("приключ", "map"), ("семейн", "figure.2.and.child.holdinghands"),
-      ("воен", "shield"), ("истор", "building.columns"), ("музык", "music.note"),
-      ("мюзикл", "music.mic"), ("спорт", "sportscourt"), ("вестерн", "sun.dust"),
-      ("биограф", "person.text.rectangle"), ("детск", "teddybear"), ("короткометраж", "timer"),
-      ("реалити", "video"), ("ток-шоу", "mic"), ("новост", "newspaper"), ("эротик", "flame.fill"),
-      ("кулинар", "fork.knife"), ("путешеств", "airplane"), ("природ", "leaf"),
-      ("наук", "atom"), ("концерт", "music.quarternote.3"), ("стендап", "music.mic"),
-    ]
-    return table.first { lower.hasPrefix($0.0) || lower.contains($0.0) }?.1 ?? "film"
+  static func name(for genre: MediaGenre) -> String {
+    if let id = genre.genreID, let symbol = byGenreID[id] { return symbol }
+    // A kino.pub id genres.json does not know yet still finds its stem by name.
+    let key = genre.title.lowercased().replacingOccurrences(of: "ё", with: "е")
+      .trimmingCharacters(in: .whitespaces)
+    return stems.first { key.hasPrefix($0.0) }?.1 ?? "film"
   }
+
+  /// Our genre id (genres.json) → glyph. Keyed by id, never by a name: kino.pub's words
+  /// («Он и она») and ours («Отношения») both land on `relationships`.
+  private static let byGenreID: [String: String] = [
+    "exclusive": "seal",
+    // Films and series.
+    "action": "flame",
+    "adventure": "map",
+    "animation": SidebarShelf.cartoons.systemImage,
+    "anime": SidebarShelf.anime.systemImage,
+    "biography": "person.text.rectangle",
+    "comedy": "face.smiling",
+    "concert": SidebarShelf.concerts.systemImage,
+    "tv-show": "tv",
+    "crime": "lock",
+    "documentary": SidebarShelf.documentaries.systemImage,
+    "dorama": "heart.text.square",
+    "drama": "theatermasks",
+    "erotic": "flame.fill",
+    "family": "figure.2.and.child.holdinghands",
+    "fantasy": "wand.and.rays",
+    "history": "building.columns",
+    "horror": "eye",
+    "kids": "teddybear",
+    "music": "music.note",
+    "musical": "music.mic",
+    "mystery": "magnifyingglass",
+    "news": "newspaper",
+    "noir": "cloud.moon.rain",
+    "romance": "heart",
+    "sci-fi": "sparkles",
+    "short": SidebarShelf.shorts.systemImage,
+    "soap": "bubble.left.and.text.bubble.right",
+    "sport": "sportscourt",
+    "stand-up": SidebarShelf.standup.systemImage,
+    "supernatural": "moon.haze",
+    "theater": "ticket",
+    "thriller": "bolt",
+    "tv-movie": "tv",
+    "vaudeville": "theatermask.and.paintbrush",
+    "war": "shield",
+    "western": "sun.dust",
+    // Documentaries.
+    "technology": "laptopcomputer",
+    "aviation": "airplane",
+    "cars": "car.side",
+    "paranormal": "questionmark.diamond",
+    "business": "briefcase",
+    "general-interest": "books.vertical",
+    "space": "moon.stars",
+    "universe": "sun.max",
+    "survival": "tent",
+    "health": "cross.case",
+    "celebrities": "star",
+    "gold": "crown",
+    "art": "paintpalette",
+    "disasters": "exclamationmark.triangle",
+    "cinema": "movieclapper",
+    "pseudoscience": "questionmark.circle",
+    "literature": "book",
+    "people": "person.2",
+    "animals": "pawprint",
+    "fashion": "tshirt",
+    "science": "atom",
+    "education": "graduationcap",
+    "ocean": "water.waves",
+    "relationships": "heart.circle",
+    "discoveries": "lightbulb",
+    "politics": "flag",
+    "nature": "leaf",
+    "aliens": "person.fill.questionmark",
+    "psychology": "brain.head.profile",
+    "travel": "suitcase.rolling",
+    "investigation": "doc.text.magnifyingglass",
+    "religion": "hands.sparkles",
+    "construction": "hammer",
+    "engineering": "gearshape.2",
+    "physiology": "lungs",
+    "navy": "ferry",
+    "photography": "camera",
+    "hobbies": "puzzlepiece",
+    "ecology": "leaf.arrow.triangle.circlepath",
+    // TV shows.
+    "quiz": "brain",
+    "cooking": "fork.knife",
+    "entertainment": "party.popper",
+    "reality": "video",
+    "talk": "bubble.left.and.bubble.right",
+    // Music.
+    "music.alternative": "guitars",
+    "music.blues": "guitars",
+    "music.chillout": "headphones",
+    "music.classical": "pianokeys",
+    "music.country": "guitars",
+    "music.dance": "waveform",
+    "music.downtempo": "headphones",
+    "music.easy-listening": "music.note",
+    "music.electronic": "waveform",
+    "music.folk": "guitars",
+    "music.hip-hop": "music.mic",
+    "music.house": "waveform",
+    "music.indie": "guitars",
+    "music.industrial": "waveform",
+    "music.instrumental": "pianokeys.inverse",
+    "music.jazz": "music.quarternote.3",
+    "music.k-pop": "music.mic",
+    "music.latin": "globe.americas",
+    "music.metal": "guitars",
+    "music.new-age": "headphones",
+    "music.opera": "music.mic",
+    "music.pop": "music.mic",
+    "music.progressive": "guitars",
+    "music.rnb": "music.quarternote.3",
+    "music.reggae": "globe.americas",
+    "music.rock": "guitars",
+    "music.trance": "waveform",
+    "music.trip-hop": "headphones",
+    "music.vocal": "music.mic",
+    "music.world": "globe.europe.africa",
+    "music.ballet": "figure.dance",
+  ]
+
+
+  private static let stems: [(String, String)] = [
+    ("мелодрам", "heart"), ("драм", "theatermasks"), ("комеди", "face.smiling"),
+    ("ужас", "eye"), ("фантаст", "sparkles"), ("фэнтез", "wand.and.rays"),
+    ("триллер", "bolt"), ("детектив", "magnifyingglass"), ("мульт", SidebarShelf.cartoons.systemImage),
+    ("аниме", SidebarShelf.anime.systemImage), ("документ", SidebarShelf.documentaries.systemImage),
+    ("криминал", "lock"), ("приключ", "map"), ("семейн", "figure.2.and.child.holdinghands"),
+    ("воен", "shield"), ("истор", "building.columns"), ("музык", "music.note"),
+    ("спорт", "sportscourt"), ("биограф", "person.text.rectangle"), ("детск", "teddybear"),
+    ("реалити", "video"), ("ток-шоу", "bubble.left.and.bubble.right"), ("новост", "newspaper"),
+    ("кулинар", "fork.knife"), ("путешеств", "suitcase.rolling"), ("природ", "leaf"),
+    ("наук", "atom"), ("концерт", SidebarShelf.concerts.systemImage),
+  ]
 }
 #endif
 
@@ -1825,13 +2142,18 @@ final class SizeClassSwap {
 @MainActor
 final class PhoneSection {
   private static let storageKey = "phoneSectionPlace"
+  /// Open on the section picked last time instead of Главная. Off by default (Sasha,
+  /// 2026-12-01: a setting, in Settings › Sections).
+  static let remembersKey = "phoneSectionRemembers"
 
   var place: SidebarPlace? {
     didSet { UserDefaults.standard.set(place?.rawValue, forKey: Self.storageKey) }
   }
 
   init() {
-    place = UserDefaults.standard.string(forKey: Self.storageKey).flatMap(SidebarPlace.init(rawValue:))
+    place = UserDefaults.standard.bool(forKey: Self.remembersKey)
+      ? UserDefaults.standard.string(forKey: Self.storageKey).flatMap(SidebarPlace.init(rawValue:))
+      : nil
   }
 
   /// The tab value, and the stack, of what the first tab shows.
@@ -1968,3 +2290,51 @@ private struct PhoneSectionMenuButton: View {
   }
 }
 #endif
+
+/// The orders the iPad sidebar offers for the bookmark folders — what a `Bookmark` knows
+/// about itself: when it changed, when it was made, its name, how many titles it holds.
+/// «Date Updated» is the order every other folder list keeps (`recentlyUpdatedFirst`).
+enum BookmarkFolderSort: String, CaseIterable, Identifiable {
+  case recentlyUpdated, recentlyAdded, title, itemCount
+
+  static let storageKey = "sidebarBookmarkFolderSort"
+
+  var id: String { rawValue }
+
+  var title: String {
+    switch self {
+    case .recentlyUpdated: "Sort_RecentlyUpdated".localized
+    case .recentlyAdded: "Sort_RecentlyAdded".localized
+    case .title: "Sort_Title".localized
+    case .itemCount: "Sort_ItemCount".localized
+    }
+  }
+
+  /// Ties fall back to the shared order, so equal names or counts never shuffle.
+  func sorted(_ folders: [Bookmark]) -> [Bookmark] {
+    let base = folders.recentlyUpdatedFirst()
+    switch self {
+    case .recentlyUpdated:
+      return base
+    case .recentlyAdded:
+      return base.enumerated()
+        .sorted { ($0.element.created, -$0.offset) > ($1.element.created, -$1.offset) }
+        .map(\.element)
+    case .title:
+      return base.enumerated()
+        .sorted {
+          switch $0.element.title.localizedStandardCompare($1.element.title) {
+          case .orderedAscending: true
+          case .orderedDescending: false
+          case .orderedSame: $0.offset < $1.offset
+          }
+        }
+        .map(\.element)
+    case .itemCount:
+      // kino.pub sends the count as a string.
+      return base.enumerated()
+        .sorted { (Int($0.element.count) ?? 0, -$0.offset) > (Int($1.element.count) ?? 0, -$1.offset) }
+        .map(\.element)
+    }
+  }
+}

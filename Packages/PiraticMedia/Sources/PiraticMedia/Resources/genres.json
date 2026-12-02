@@ -35,7 +35,7 @@
   {"id": "soap", "domain": "video", "en": "Soap", "ru": "Мыльная опера", "tmdb": [10766], "aliases": ["мыльные оперы", "теленовелла", "telenovela"], "group": "film"},
   {"id": "sport", "domain": "video", "en": "Sport", "ru": "Спорт", "kinopub": [20, 71], "aliases": ["спортивный", "спортивное", "спортивные", "sports"], "group": "film"},
   {"id": "stand-up", "domain": "video", "en": "Stand-Up", "ru": "Стендап", "kinopub": [101], "aliases": ["стенд-ап", "standup", "stand up"], "group": "film"},
-  {"id": "supernatural", "domain": "video", "en": "Fantasy", "ru": "Фэнтези", "kinopub": [11], "group": "film"},
+  {"id": "supernatural", "domain": "video", "en": "Supernatural", "ru": "Мистика", "kinopub": [11], "group": "film"},
   {"id": "theater", "domain": "video", "en": "Theater", "ru": "Спектакль", "kinopub": [27], "aliases": ["theatre", "спектакли", "театр"], "group": "film"},
   {"id": "thriller", "domain": "video", "en": "Thriller", "ru": "Триллер", "tmdb": [53], "kinopub": [7], "aliases": ["триллеры"], "group": "film"},
   {"id": "tv-movie", "domain": "video", "en": "Movie", "ru": "Фильм", "tmdb": [10770], "group": "film"},

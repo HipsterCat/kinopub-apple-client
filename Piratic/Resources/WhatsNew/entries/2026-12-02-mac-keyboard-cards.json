@@ -1,0 +1,6 @@
+{
+  "version": "1.0",
+  "date": "2026-12-02",
+  "ru": ["На Mac всю страницу можно пройти с клавиатуры: Tab переходит по кнопке «Смотреть» в баннере на Главной и по карточкам каждого ряда, по одной, а страница сама прокручивается следом. На странице тайтла так работают серии, трейлеры, актёры, оценки и «Где смотреть». Стрелки влево и вправо листают ряд, Return открывает карточку. Карточка, открытая мышью, после «Назад» больше не остаётся подсвеченной."],
+  "en": ["On the Mac you can now move through a page with the keyboard: Tab goes to Play on the Home banner and then to the cards in each row, one at a time, and the page scrolls along. On a title page this covers episodes, trailers, cast, ratings and Where to Watch. Left and Right move along a row, and Return opens the card. A card you opened with the mouse no longer stays highlighted when you go Back."]
+}

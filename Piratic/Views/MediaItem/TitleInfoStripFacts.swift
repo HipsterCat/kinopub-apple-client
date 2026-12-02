@@ -27,7 +27,7 @@ enum TitleInfoStripFacts {
   ) -> [String] {
     let card = MediaCard(mediaItem)
     let profile = mediaItem.presentation
-    let isSeries = mediaItem.isSeries
+    let isSeries = mediaItem.isEpisodic
     var blocks: [String] = []
 
     let kindKey = profile.kindTitleKey(isSeries: isSeries)
@@ -54,7 +54,7 @@ enum TitleInfoStripFacts {
     }
 
     let restated = kind == nil ? [] : Set(card.genres.filter { profile.kindGenreIDs.contains($0.id) }
-      .map { $0.name.value(languageCode: MediaLanguage.current.rawValue) })
+      .map { $0.name.short(languageCode: MediaLanguage.current.rawValue) })
     let ask = (genreLimit ?? 24) + restated.count
     var genres = card.usefulGenres(limit: ask,
                                    omittingDocumentary: kind != nil && profile.kind == .documentary)
@@ -79,11 +79,11 @@ enum TitleInfoStripFacts {
   static func usefulGenreCount(mediaItem: MediaItem) -> Int {
     let card = MediaCard(mediaItem)
     let profile = mediaItem.presentation
-    let kindKey = profile.kindTitleKey(isSeries: mediaItem.isSeries)
+    let kindKey = profile.kindTitleKey(isSeries: mediaItem.isEpisodic)
     let dropsKind = kindKey == "Kind_movies_One"
     let kind = dropsKind ? nil : kindKey.localized
     let restated = kind == nil ? [] : Set(card.genres.filter { profile.kindGenreIDs.contains($0.id) }
-      .map { $0.name.value(languageCode: MediaLanguage.current.rawValue) })
+      .map { $0.name.short(languageCode: MediaLanguage.current.rawValue) })
     return card.usefulGenres(limit: 24 + restated.count,
                              omittingDocumentary: kind != nil && profile.kind == .documentary)
       .filter { !restated.contains($0) }
@@ -145,7 +145,7 @@ struct TitlePlaybackFacts: Equatable {
   @MainActor
   static func runtime(mediaItem: MediaItem, version: PlaybackVariant? = nil,
                       length: TextLength = MediaItemHeroView.runtimeLength) -> String? {
-    if mediaItem.isSeries {
+    if mediaItem.isEpisodic {
       guard let (_, episode) = mediaItem.primaryEpisode, episode.duration > 0 else { return nil }
       return RuntimeText(seconds: episode.duration).formatted(length)
     }
@@ -262,25 +262,34 @@ struct TitlePlaybackItems: View {
       }
       .lineLimit(1)
     }
-    if let voicing = facts.voicing {
-      // Drawn where `badges/` has the mark («dub»), typed otherwise («MVO», «VO»).
-      if let asset = MediaItemHeroView.voicingBadgeAssets[voicing] {
-        MediaBadgeImages([asset])
-      } else {
-        PlaybackTag(voicing)
+    if facts.voicing != nil || facts.captions || !facts.ratings.isEmpty {
+      // The voicing, captions and age marks one run with one gap, the age marks' own:
+      // a wider gap before the ages read as a misplaced badge (Sasha, 2026-12-01).
+      HStack(spacing: Self.badgeSpacing) {
+        if let voicing = facts.voicing {
+          // Drawn where `badges/` has the mark («dub»), typed otherwise («MVO», «VO»).
+          if let asset = MediaItemHeroView.voicingBadgeAssets[voicing] {
+            MediaBadgeImages([asset])
+          } else {
+            PlaybackTag(voicing)
+          }
+        }
+        if facts.captions {
+          MediaBadgeImages(["CC"])
+        }
+        let ageAssets = facts.ratings.compactMap(MediaBadgeImages.ageRatingAssetName)
+        if !ageAssets.isEmpty {
+          MediaBadgeImages(ageAssets)
+        }
+        ForEach(facts.ratings.filter { MediaBadgeImages.ageRatingAssetName($0) == nil }, id: \.self) { rating in
+          PlaybackTag(rating)
+        }
       }
     }
-    if facts.captions {
-      MediaBadgeImages(["CC"])
-    }
-    let ageAssets = facts.ratings.compactMap(MediaBadgeImages.ageRatingAssetName)
-    if !ageAssets.isEmpty {
-      MediaBadgeImages(ageAssets)
-    }
-    ForEach(facts.ratings.filter { MediaBadgeImages.ageRatingAssetName($0) == nil }, id: \.self) { rating in
-      PlaybackTag(rating)
-    }
   }
+
+  /// `MediaCapabilityBadgesView.spacing` (package-internal): the gap inside a run of marks.
+  static let badgeSpacing: CGFloat = 8
 }
 
 /// Drawn age marks for the strip / modal — local then foreign when both apply.

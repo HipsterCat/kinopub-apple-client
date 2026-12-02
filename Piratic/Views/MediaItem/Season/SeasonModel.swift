@@ -1,10 +1,3 @@
-//
-//  SeasonModel.swift
-//  Piratic
-//
-//  Created by Kirill Kunst on 4.11.2023.
-//
-
 import Foundation
 import KinoPubBackend
 

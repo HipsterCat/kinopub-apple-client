@@ -18,9 +18,15 @@ struct SettingsSidebarProfileView: View {
 #else
   private let avatarSize: CGFloat = 36
 #endif
+  /// Avatar to name: 4 pt under the 12 it was on the Mac (Sasha, 2026-12-01).
+#if os(macOS)
+  private static let avatarSpacing: CGFloat = 8
+#else
+  private static let avatarSpacing: CGFloat = 12
+#endif
 
   var body: some View {
-    HStack(spacing: 12) {
+    HStack(spacing: Self.avatarSpacing) {
       avatar
         .frame(width: avatarSize, height: avatarSize)
 
@@ -42,7 +48,7 @@ struct SettingsSidebarProfileView: View {
           .font(.callout)
 #endif
           .foregroundStyle(.secondary)
-          .lineLimit(2)
+          .lineLimit(1)
       }
       Spacer(minLength: 0)
     }

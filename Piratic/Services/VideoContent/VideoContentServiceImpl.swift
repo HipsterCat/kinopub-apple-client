@@ -1,10 +1,3 @@
-//
-//  VideoContentServiceImpl.swift
-//  Piratic
-//
-//  Created by Kirill Kunst on 26.07.2023.
-//
-
 import Foundation
 import KinoPubBackend
 import PiraticUI
@@ -19,6 +12,14 @@ final class VideoContentServiceImpl: VideoContentService, Sendable {
 
   func fetch(shortcut: MediaShortcut, contentType: MediaType, page: Int?, perPage: Int?) async throws -> PaginatedData<MediaItem> {
     let request = ShortcutItemsRequest(shortcut: shortcut, contentType: contentType, page: page, perPage: perPage)
+    let response = try await apiClient.performRequest(with: request,
+                                                      decodingType: PaginatedData<MediaItem>.self)
+    ListedItemCache.shared.remember(response.items)
+    return response
+  }
+
+  func fetch(shortcut: MediaShortcut, filter: LibraryFilter, page: Int?, perPage: Int?) async throws -> PaginatedData<MediaItem> {
+    let request = ShortcutItemsRequest(shortcut: shortcut, filter: filter, page: page, perPage: perPage)
     let response = try await apiClient.performRequest(with: request,
                                                       decodingType: PaginatedData<MediaItem>.self)
     ListedItemCache.shared.remember(response.items)

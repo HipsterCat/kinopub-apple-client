@@ -88,7 +88,10 @@ public final class NetworkActivity: ObservableObject {
     let host = url?.host ?? ""
     let path = url?.path ?? ""
     var detail = "\(method) \(host)\(path)"
-    if let query = url?.query, !query.isEmpty, query.count <= 64, !query.contains("append_to_response") {
+    // A query carrying a credential (SubDL's `api_key`) is never shown on screen.
+    let credentials = ["api_key", "apikey", "access_token", "refresh_token", "token="]
+    if let query = url?.query, !query.isEmpty, query.count <= 64, !query.contains("append_to_response"),
+       !credentials.contains(where: { query.lowercased().contains($0) }) {
       detail += "?\(query)"
     }
     return (nameKey(host: host, path: path), detail)

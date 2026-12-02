@@ -1,10 +1,3 @@
-//
-//  RootView.swift
-//  Piratic
-//
-//  Created by Kirill Kunst on 17.07.2023.
-//
-
 import SwiftUI
 import PiraticUI
 import KinoPubBackend
@@ -51,6 +44,11 @@ struct RootView: View {
 #endif
       .task {
         if DebugLaunch.detailFixture == nil { await authState.check() }
+      }
+      // The session ended under a playing film (Sasha, 2026-12-01: the activation screen
+      // came up and the film played on behind it). Nothing can be watched signed out.
+      .onChange(of: authState.phase) { _, phase in
+        if phase == .signedOut { stopPlaybackForSignIn() }
       }
 #if os(macOS)
       .sheet(isPresented: macAuthSheetPresented) {
@@ -104,6 +102,18 @@ struct RootView: View {
       TabsNavigationView()
 #endif
     }
+  }
+
+  /// iOS and tvOS swap the whole shell for `AuthView`, player included, so the stream is
+  /// ended — paused, it would sit loaded with nothing showing it. On the Mac the player
+  /// window stays open beside the sign-in sheet: there it pauses, and resumes by hand.
+  private func stopPlaybackForSignIn() {
+    guard let manager = PlaybackSession.shared.currentManager else { return }
+#if os(macOS)
+    manager.player.pause()
+#else
+    PlaybackSession.shared.stop(manager)
+#endif
   }
 
 #if os(macOS)

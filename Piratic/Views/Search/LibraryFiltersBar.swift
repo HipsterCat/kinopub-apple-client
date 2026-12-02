@@ -20,11 +20,21 @@ protocol FilterBarDriver: ObservableObject {
   func update(_ transform: (inout LibraryFilter) -> Void)
   func updateSearchField(_ field: SearchItemsRequest.Field?)
   func clearFilters()
+  /// The orders the Sort menu offers. A listing filtered on the device offers only
+  /// the ones it can sort by.
+  var sortOrders: [MediaSortOrder] { get }
+  /// The types the Type menu offers.
+  var filterTypes: [MediaType] { get }
+  /// Whether the Country menu shows: a listing filtered on the device may not know them.
+  var offersCountryFilter: Bool { get }
 }
 
 extension FilterBarDriver {
   var searchField: SearchItemsRequest.Field? { nil }
   func updateSearchField(_ field: SearchItemsRequest.Field?) {}
+  var sortOrders: [MediaSortOrder] { MediaSortOrder.allCases }
+  var filterTypes: [MediaType] { MediaType.allCases }
+  var offersCountryFilter: Bool { true }
 }
 
 extension LibraryCatalog: FilterBarDriver {}
@@ -123,7 +133,7 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
       get: { catalog.filter.sort },
       set: { order in catalog.update { $0.sort = order } }
     )) {
-      ForEach(MediaSortOrder.allCases) { order in
+      ForEach(catalog.sortOrders) { order in
         Text(LocalizedStringKey(order.titleKey)).tag(order)
       }
     }
@@ -137,7 +147,9 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
     if chrome == .full {
       typeMenu
       genreMenu
-      countryMenu
+      if catalog.offersCountryFilter {
+        countryMenu
+      }
       yearMenu
 
       if catalog.filter.hasActiveFilters {
@@ -190,7 +202,7 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
           }
         }
       ))
-      ForEach(MediaType.allCases) { type in
+      ForEach(catalog.filterTypes) { type in
         Toggle(isOn: Binding(
           get: { selected.contains(type) },
           set: { isOn in
@@ -223,7 +235,9 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
       : nil
     return glassMenu(
       label: single.map { LocalizedStringKey($0.title) } ?? "Genre",
-      icon: "square.stack.3d.down.right",
+      // The filter sheet's genre glyph. The stacked squares stood taller than the other
+      // chips' glyphs and made this one capsule bigger (Sasha, 2026-12-01).
+      icon: "theatermasks",
       isActive: !selected.isEmpty
     ) {
       Toggle("Any", isOn: Binding(
@@ -409,6 +423,9 @@ enum LibraryFilterMetrics {
   static let verticalPadding: CGFloat = 4
   static let controlSize: ControlSize = .regular
   static let font: Font = TypeScale.filterControl
+  /// Around a chip's label inside its glass capsule — the toolbar items' proportions.
+  static let chipHorizontalPadding: CGFloat = 12
+  static let chipVerticalPadding: CGFloat = 10
 #else
   static let spacing: CGFloat = 10
   static let horizontalInset: CGFloat = 16
@@ -443,14 +460,31 @@ struct LibraryFilterGlassStyle: ViewModifier {
 //          .tint(Color.Piratic.accent)
 //          .piraticGlass(in: .capsule, tint: Color.Piratic.accent, interactive: true)
       } else {
+#if os(macOS)
+        // On the Mac `.buttonStyle(.glass)` over a page draws a solid light-grey slab, not
+        // the dark rimmed glass the toolbar gives its Sort beside it (Sasha, 2026-12-02):
+        // the glass surface itself, under a plain button.
+        content
+          // Borderless keeps the pop-up's ⌄ that the toolbar's Sort shows; plain lost it.
+          .buttonStyle(.borderless)
+          .menuIndicator(.visible)
+          .padding(.horizontal, LibraryFilterMetrics.chipHorizontalPadding)
+          .padding(.vertical, LibraryFilterMetrics.chipVerticalPadding)
+          .contentShape(.capsule)
+          .piraticGlass(in: .capsule, interactive: true)
+#else
         content
           // System glass — required for accessory-bar filter chips (UI Lab path).
-//              .piraticGlass(in: .capsule, interactive: true)
           .buttonStyle(.glass)
+#endif
       }
     }
     .buttonBorderShape(.capsule)
     .controlSize(controlSize)
+#if os(macOS)
+    // A Mac `Menu` is its own bordered pop-up until it is told to be a button.
+    .menuStyle(.button)
+#endif
   }
 }
 

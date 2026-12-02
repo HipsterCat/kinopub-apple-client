@@ -372,6 +372,9 @@ public struct ScoreSummaryCard: View {
   let destination: (any Hashable)?
 
   @State private var hovered = false
+  @Environment(\.mediaNavigation) private var mediaNavigation
+  /// One keyboard stop on the Mac (`keyboardFocusCard`).
+  @State private var keyboardID = UUID()
 
   public init(summary: ScoreSummary, destination: (any Hashable)? = nil) {
     self.summary = summary
@@ -387,24 +390,28 @@ public struct ScoreSummaryCard: View {
     if let destination {
       NavigationLink(value: destination) { surface }
         .buttonStyle(CardPressStyle())
+        .railCardInnerControl()
+        .keyboardFocusCard(keyboardID) { mediaNavigation?(destination) }
     } else {
       surface
     }
   }
 
   private var surface: some View {
-    CardPressReader { pressed in surface(pressed: pressed) }
+    CardPressReader { pressed in
+      CardFocusReader { focused in surface(pressed: pressed, engaged: hovered || focused) }
+    }
   }
 
-  private func surface(pressed: Bool) -> some View {
-    ScoreSummaryCardContent(summary: summary, highlighted: hovered || pressed, showsChevron: destination != nil)
+  private func surface(pressed: Bool, engaged: Bool) -> some View {
+    ScoreSummaryCardContent(summary: summary, highlighted: engaged || pressed, showsChevron: destination != nil)
       .padding(M.padding)
       .frame(width: M.cardWidth)
       .frame(maxHeight: .infinity, alignment: .top)
       .background {
         ZStack {
           shape.fill(.regularMaterial)
-          shape.fill(Color.primary.opacity(CardPressStyle.wash(hovered: hovered, pressed: pressed)))
+          shape.fill(Color.primary.opacity(CardPressStyle.wash(hovered: engaged, pressed: pressed)))
         }
       }
       .contentShape(shape)

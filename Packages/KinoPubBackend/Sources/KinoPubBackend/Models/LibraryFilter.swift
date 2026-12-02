@@ -199,6 +199,11 @@ public struct LibraryFilter: Equatable, Hashable, Sendable {
   /// Release years, from–to, as `conditions[]=year>=…/<=…`. Wins over `years`.
   public var yearFrom: Int?
   public var yearTo: Int?
+  /// Added to kino.pub in the last this many days — `conditions[]=created>=<unix>`, from
+  /// the start of that day so the request stays the same all day. The one real time
+  /// window: `period` is ignored by `/v1/items` (2026-12-01, probed). Note `created` is
+  /// when a title came to kino.pub, so an old series with a new season is not in it.
+  public var createdWithinDays: Int?
   /// At least this quality — `quality=<id>` (verified: 4 → 2737 films in 4K).
   public var minimumQuality: VideoQuality?
   /// Drop titles marked as carrying adverts (`advert`). Applied client-side — the API
@@ -296,6 +301,10 @@ public struct LibraryFilter: Equatable, Hashable, Sendable {
       if let min, min > 0 { conditions.append("\(field)>=\(Self.format(min))") }
       if let max, max < 10 { conditions.append("\(field)<=\(Self.format(max))") }
     }
+    if let days = createdWithinDays {
+      let start = Calendar.current.startOfDay(for: Date().addingTimeInterval(-Double(days) * 86_400))
+      conditions.append("created>=\(Int(start.timeIntervalSince1970))")
+    }
     rating("kinopoisk_rating", kinopoiskMin, kinopoiskMax)
     rating("imdb_rating", imdbMin, imdbMax)
     if !conditions.isEmpty {
@@ -324,18 +333,19 @@ public struct LibraryFilter: Equatable, Hashable, Sendable {
   }
 
   /// Genres a catalog caption skips because this listing is already that kind.
-  /// One kind (Documentaries, Anime, Cartoons), or a genre chip that is only one of
-  /// those. A mix keeps the word: it is what tells the covers apart.
+  /// One kind (Documentaries, Anime, Cartoons), or one genre picked — a genre's own page
+  /// (Mac/iPad Genres) or a single chip: every cover would say it, so each names its
+  /// next genre instead (Sasha, 2026-12-01). A mix keeps the word: it is what tells the
+  /// covers apart.
   public var captionOmittedGenreIDs: Set<String> {
     if kinds.count == 1, let id = kinds.first?.redundantCaptionGenreID {
       return [id]
     }
+    // By our id: «Исторический» picked as 18 + 51 (films + documentaries) is one genre.
     let picked = Set(genreIDs).union(genreID.map { [$0] } ?? [])
-    guard picked.count == 1, let only = picked.first,
-          let id = GenreVocabulary.kinopub(id: only, title: nil, domain: .video)?.id,
-          id == "documentary" || id == "anime" || id == "animation"
-    else { return [] }
-    return [id]
+    let ours = Set(picked.compactMap { GenreVocabulary.kinopub(id: $0, title: nil, domain: .video)?.id })
+    guard !picked.isEmpty, ours.count == 1 else { return [] }
+    return ours
   }
 
   /// True when anything other than the default sort is in play.

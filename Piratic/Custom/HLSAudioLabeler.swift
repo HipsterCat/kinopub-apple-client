@@ -292,6 +292,13 @@ enum HLSAudioLabeler {
     return line + ",DEFAULT=\(value)"
   }
 
+  /// Relative URIs made absolute and nothing else: what a master served from memory needs
+  /// when the relabel is off and only external subtitles are added.
+  static func absolutized(_ playlist: String, baseURL: URL) -> String {
+    absolutize(playlist.split(separator: "\n", omittingEmptySubsequences: false).map(String.init),
+               baseURL: baseURL).joined(separator: "\n")
+  }
+
   private static func absolutize(_ lines: [String], baseURL: URL) -> [String] {
     var previousWasStreamInf = false
     return lines.map { line in
@@ -345,12 +352,21 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
   private let userAgent: String?
   /// Replaces the audio relabel for a master that is not kino.pub's (YouTube's codec filter).
   private let transform: (@Sendable (String, URL) -> String)?
+  /// `FeatureFlags.rewritesStreamTrackMenus`: rename and collapse the tracks. Off, the
+  /// master is only made absolute — it comes through here for the external subtitles.
+  private let relabels: Bool
+  /// Subtitles from OpenSubtitles / SubDL / SubSource for languages the master lacks; their
+  /// playlists and segments are answered by this loader too.
+  private let subtitles: ExternalSubtitleInjection?
 
   init(remote: URL, tracks: [AudioTrackInfo], userAgent: String? = nil,
+       relabels: Bool = true, subtitles: ExternalSubtitleInjection? = nil,
        transform: (@Sendable (String, URL) -> String)? = nil) {
     self.remote = remote
     self.tracks = tracks
     self.userAgent = userAgent
+    self.relabels = relabels
+    self.subtitles = subtitles
     self.transform = transform
     let configuration = URLSessionConfiguration.ephemeral
     configuration.timeoutIntervalForRequest = 15
@@ -376,6 +392,11 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
   }
 
   private func serve(_ request: AVAssetResourceLoadingRequest) async {
+    if let subtitles, let url = request.request.url, subtitles.handles(url) {
+      let (body, type) = await subtitles.response(for: url)
+      Self.respond(request, with: body, contentType: type)
+      return
+    }
     // Both ends are logged: a hung load is otherwise indistinguishable from a slow one
     // in the diagnostics log — the prepare watchdog fires with no trace of where it stopped.
     Logger.app.debug("HLS master fetch started: \(self.remote.lastPathComponent)")
@@ -386,7 +407,10 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
       if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
         throw URLError(.badServerResponse)
       }
-      let body = relabeledIfPossible(data)
+      var body = relabeledIfPossible(data)
+      if let subtitles, let text = String(data: body, encoding: .utf8), text.contains("#EXT-X-STREAM-INF") {
+        body = Data(await subtitles.augment(text, baseURL: remote, session: session).utf8)
+      }
       request.contentInformationRequest?.contentType = "public.m3u8-playlist"
       request.contentInformationRequest?.contentLength = Int64(body.count)
       request.contentInformationRequest?.isByteRangeAccessSupported = false
@@ -418,6 +442,21 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
     guard let text = String(data: data, encoding: .utf8),
           text.contains("#EXTM3U") else { return data }
     if let transform { return Data(transform(text, remote).utf8) }
+    guard relabels else { return Data(HLSAudioLabeler.absolutized(text, baseURL: remote).utf8) }
     return Data(HLSAudioLabeler.rewrite(text, baseURL: remote, tracks: tracks).utf8)
+  }
+
+  /// A whole small file, or the byte range AVFoundation asked for.
+  private static func respond(_ request: AVAssetResourceLoadingRequest, with body: Data, contentType: String) {
+    request.contentInformationRequest?.contentType = contentType
+    request.contentInformationRequest?.contentLength = Int64(body.count)
+    request.contentInformationRequest?.isByteRangeAccessSupported = true
+    if let dataRequest = request.dataRequest {
+      let start = min(Int(dataRequest.requestedOffset), body.count)
+      let end = dataRequest.requestsAllDataToEndOfResource
+        ? body.count : start + min(body.count - start, max(0, dataRequest.requestedLength))
+      dataRequest.respond(with: body.subdata(in: start..<end))
+    }
+    request.finishLoading()
   }
 }

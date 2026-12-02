@@ -223,7 +223,7 @@ enum DetailsEnrichmentSource {
            .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria, .myAnimeList, .anilist,
            .rottenTomatoes, .metacritic, .letterboxd, .imdb, .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz, .youTube:
         return true
-      case .plex, .simkl, .shikimori:
+      case .plex, .simkl, .shikimori, .openSubtitles, .subDL, .subSource:
         return false
       }
     }

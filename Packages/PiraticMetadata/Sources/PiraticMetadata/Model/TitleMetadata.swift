@@ -90,6 +90,11 @@ public struct EpisodeSchedule: Sendable, Hashable, Identifiable {
   public var soapRating: Double? = nil
   public var soapVotes: Int? = nil
   public var soapComments: Int? = nil
+  /// The day each source gives, when more than one was asked: TMDB's and TVmaze's, laid
+  /// side by side by `TVmazeOverlay`. The episode Info lists them when they disagree
+  /// (Sasha 2026-12-02: Dexter: Resurrection 2x06 — TVmaze and MyShows say Friday, the
+  /// Paramount+ drop; TMDB says Sunday, the Showtime broadcast).
+  public var airDates: [EpisodeAirDate] = []
 
   public init(
     episodeNumber: Int,
@@ -122,6 +127,42 @@ public struct EpisodeSchedule: Sendable, Hashable, Identifiable {
   }
 }
 
+/// One source's word on when an episode airs.
+public struct EpisodeAirDate: Sendable, Hashable {
+  /// «TMDB», «TVmaze», «MyShows».
+  public let source: String
+  /// Where it airs by that source, when it says: «Paramount+».
+  public var network: String?
+  public let date: Date
+  /// `date` is the minute, not a bare day.
+  public let hasTime: Bool
+
+  public init(source: String, network: String? = nil, date: Date, hasTime: Bool = false) {
+    self.source = source
+    self.network = network
+    self.date = date
+    self.hasTime = hasTime
+  }
+}
+
+public extension Array where Element == EpisodeAirDate {
+  /// The sources grouped by the local calendar day they give, earliest first — only when
+  /// they name more than one day. Empty when they agree (or only one source spoke).
+  func disagreeingDays(calendar: Calendar = .current) -> [(day: Date, entries: [EpisodeAirDate])] {
+    var order: [Date] = []
+    var byDay: [Date: [EpisodeAirDate]] = [:]
+    for entry in self {
+      let day = calendar.startOfDay(for: entry.date)
+      if byDay[day] == nil { order.append(day) }
+      if byDay[day]?.contains(where: { $0.source == entry.source }) != true {
+        byDay[day, default: []].append(entry)
+      }
+    }
+    guard order.count > 1 else { return [] }
+    return order.sorted().map { ($0, byDay[$0] ?? []) }
+  }
+}
+
 public struct EpisodeRef: Sendable, Hashable {
   public let seasonNumber: Int
   public let episodeNumber: Int
@@ -142,6 +183,62 @@ public struct EpisodeRef: Sendable, Hashable {
 
 /// One season of a TV title as the source lists it (summary, not the full schedule).
 /// Season 0 is specials — kept out of season counts, surfaced separately.
+/// IMDb by a season's episodes (`TitleMetadata.seasonIMDb`).
+public struct SeasonIMDb: Sendable, Hashable {
+  public let rating: Double
+  public let votes: Int
+
+  public init(rating: Double, votes: Int) {
+    self.rating = rating
+    self.votes = votes
+  }
+}
+
+/// What TMDB's own page of one season has beyond the series' list of seasons: its
+/// networks and the people who made it, each with the episodes they are in.
+public struct SeasonDetails: Sendable, Hashable {
+  /// One person's part in the season: a role («Self») or a job («Editor»).
+  public struct Credit: Sendable, Hashable, Identifiable {
+    public var id: String { "\(personID.map(String.init) ?? name):\(part ?? "")" }
+    public let personID: Int?
+    public let name: String
+    /// The character, or the crew job as TMDB names it.
+    public let part: String?
+    public let department: String?
+    public let episodeCount: Int?
+    public let photo: URL?
+
+    public init(personID: Int?, name: String, part: String?, department: String?,
+                episodeCount: Int?, photo: URL?) {
+      self.personID = personID
+      self.name = name
+      self.part = part
+      self.department = department
+      self.episodeCount = episodeCount
+      self.photo = photo
+    }
+  }
+
+  public var name: String?
+  public var overview: String?
+  public var airDate: Date?
+  public var networks: [ProductionCompany]
+  /// Billing order.
+  public var cast: [Credit]
+  /// One row per job, the most episodes first.
+  public var crew: [Credit]
+
+  public init(name: String? = nil, overview: String? = nil, airDate: Date? = nil,
+              networks: [ProductionCompany] = [], cast: [Credit] = [], crew: [Credit] = []) {
+    self.name = name
+    self.overview = overview
+    self.airDate = airDate
+    self.networks = networks
+    self.cast = cast
+    self.crew = crew
+  }
+}
+
 public struct SeasonSummary: Sendable, Hashable {
   public let seasonNumber: Int
   public var name: String?
@@ -974,6 +1071,13 @@ public struct TitleMetadata: Sendable {
   /// Must's id for the title and whether it is a series there: its reviews page on by it.
   public var mustID: Int?
   public var mustIsShow = false
+  /// A series' scores per season (season number → one per source), for the Info popup's
+  /// «Сезон» tab: Must's viewers so far (worker `rating.seasons`, Sasha 2026-12-01).
+  public var seasonRatings: [Int: [ExternalRating]] = [:]
+  /// IMDb rates no season: its episodes' average weighted by votes, with the votes summed,
+  /// season number → score (worker card's imdb_value/imdb_votes). Apart from `seasonSummaries`,
+  /// which may be another source's rows.
+  public var seasonIMDb: [Int: SeasonIMDb] = [:]
   public var nextEpisode: EpisodeRef?
   public var lastEpisode: EpisodeRef?
   public var status: String?
@@ -1046,6 +1150,9 @@ public struct TitleMetadata: Sendable {
   public var externalRatings: [ExternalRating] = []
   /// The title's page on Trakt, when Trakt knows it.
   public var traktURL: URL?
+  /// Trakt's own id and slug for the title (its summary's `ids`), shown in Title IDs.
+  public var traktID: Int?
+  public var traktSlug: String?
   /// How Trakt's votes fall, score 1…10 → votes.
   public var traktDistribution: [Int: Int] = [:]
   public var audienceStats: AudienceStats?
@@ -1073,6 +1180,8 @@ public struct TitleMetadata: Sendable {
   public var myAnimeListStats: MyAnimeListStats?
   /// Plex's id for the title (24 hex characters) and Common Sense Media through Plex.
   public var plexID: String?
+  /// Plex's slug (`watch.plex.tv/{show|movie}/{slug}`), from Trakt's ids.
+  public var plexSlug: String?
   public var commonSense: CommonSenseMedia?
   /// IMDb's Parents Guide and age certificates, through our worker.
   public var parentsGuide: ParentsGuide?
@@ -1149,6 +1258,12 @@ public struct TitleMetadata: Sendable {
     } else if episodeGroupSchedule.isEmpty, !other.episodeGroupSchedule.isEmpty {
       episodeGroupSchedule = other.episodeGroupSchedule
     }
+    // TMDB's season average fills the same season when another source's rows were kept.
+    for index in seasonSummaries.indices where seasonSummaries[index].voteAverage == nil {
+      seasonSummaries[index].voteAverage = other.seasonSummaries
+        .first { $0.seasonNumber == seasonSummaries[index].seasonNumber }?.voteAverage
+    }
+    seasonIMDb.merge(other.seasonIMDb) { held, _ in held }
     if numberOfSeasons == nil { numberOfSeasons = other.numberOfSeasons }
     if numberOfEpisodes == nil { numberOfEpisodes = other.numberOfEpisodes }
     if firstAirDate == nil { firstAirDate = other.firstAirDate }
@@ -1181,6 +1296,8 @@ public struct TitleMetadata: Sendable {
       mergeExternalRating(rating)
     }
     if traktURL == nil { traktURL = other.traktURL }
+    if traktID == nil { traktID = other.traktID }
+    if traktSlug == nil { traktSlug = other.traktSlug }
     if traktDistribution.isEmpty { traktDistribution = other.traktDistribution }
     if audienceStats == nil { audienceStats = other.audienceStats }
     if reviewInsights == nil { reviewInsights = other.reviewInsights }
@@ -1193,6 +1310,11 @@ public struct TitleMetadata: Sendable {
     if awardCounts == nil { awardCounts = other.awardCounts }
     if myShowsStats == nil { myShowsStats = other.myShowsStats }
     reviewTotals.merge(other.reviewTotals) { held, _ in held }
+    for (season, ratings) in other.seasonRatings {
+      var held = seasonRatings[season] ?? []
+      for rating in ratings where !held.contains(where: { $0.kind == rating.kind }) { held.append(rating) }
+      seasonRatings[season] = held
+    }
     if mustID == nil, let id = other.mustID {
       mustID = id
       mustIsShow = other.mustIsShow
@@ -1207,6 +1329,7 @@ public struct TitleMetadata: Sendable {
     if malID == nil { malID = other.malID }
     if myAnimeListStats == nil { myAnimeListStats = other.myAnimeListStats }
     if plexID == nil { plexID = other.plexID }
+    if plexSlug == nil { plexSlug = other.plexSlug }
     if let incoming = other.commonSense { commonSense = incoming.richer(than: commonSense) }
     if parentsGuide == nil { parentsGuide = other.parentsGuide }
     if contentWarnings == nil { contentWarnings = other.contentWarnings }

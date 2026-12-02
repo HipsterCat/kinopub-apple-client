@@ -26,6 +26,11 @@ public final class TMDBSource: MetadataSource, Sendable {
   private static let idTTL: TimeInterval = 60 * 60 * 24 * 365 * 50 // ~forever
   private static let detailsTTL: TimeInterval = 60 * 60 * 24 * 30
   private static let seasonTTL: TimeInterval = 60 * 60 * 12
+  /// A season that aired lately and is still being filled in on TMDB (no stills, no
+  /// synopsis, «Episode 1» names): asked again after this, not after half a day (Sasha
+  /// 2026-12-02: a premiere kept kino.pub's frames and no synopsis long after TMDB had them).
+  static let unfinishedSeasonTTL: TimeInterval = 60 * 20
+  static let recentAirWindow: TimeInterval = 60 * 60 * 24 * 60
 
   public init(
     configuration: MetadataConfiguration,
@@ -336,6 +341,78 @@ public final class TMDBSource: MetadataSource, Sendable {
       .compactMap { imageURL(path: $0.filePath, size: .posterW780) }
   }
 
+  /// TMDB's page of one season (`/3/tv/{id}/season/{n}` with `aggregate_credits`): its
+  /// name, description, date, networks and people, for the Info popup's «Сезон» tab.
+  /// The description falls back to English when the app's language has none.
+  public func seasonDetails(for identity: MediaIdentity, season: Int) async -> SeasonDetails? {
+    guard isConfigured else { return nil }
+    let (resolved, _) = await resolveID(for: identity)
+    guard let resolved, resolved.type == .tv else { return nil }
+    let tmdbId = resolved.tmdbId
+    guard let primary = await fetchSeasonFull(tmdbId: tmdbId, season: season,
+                                              language: configuration.language) else { return nil }
+    var overview = primary.overview?.trimmingCharacters(in: .whitespacesAndNewlines)
+    if (overview ?? "").isEmpty, !configuration.language.hasPrefix("en") {
+      overview = await fetchSeasonFull(tmdbId: tmdbId, season: season, language: "en-US")?
+        .overview?.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    let networks: [ProductionCompany] = (primary.networks ?? []).compactMap { company in
+      guard let name = company.name, !name.isEmpty else { return nil }
+      return ProductionCompany(name: name, logoURL: imageURL(path: company.logoPath, size: .logoW500),
+                               originCountry: company.originCountry)
+    }
+    let people = primary.aggregateCredits
+    let cast: [SeasonDetails.Credit] = (people?.cast ?? [])
+      .sorted { ($0.order ?? .max) < ($1.order ?? .max) }
+      .compactMap { person in
+        guard let name = person.name, !name.isEmpty else { return nil }
+        let role = person.roles?.max { ($0.episodeCount ?? 0) < ($1.episodeCount ?? 0) }
+        return SeasonDetails.Credit(personID: person.id, name: name,
+                                    part: role?.character.flatMap { $0.isEmpty ? nil : $0 },
+                                    department: "Acting",
+                                    episodeCount: person.totalEpisodeCount ?? role?.episodeCount,
+                                    photo: imageURL(path: person.profilePath, size: .profileW185))
+      }
+    let crew: [SeasonDetails.Credit] = (people?.crew ?? []).flatMap { person -> [SeasonDetails.Credit] in
+      guard let name = person.name, !name.isEmpty else { return [] }
+      return (person.jobs ?? []).compactMap { job in
+        guard let title = job.job, !title.isEmpty else { return nil }
+        return SeasonDetails.Credit(personID: person.id, name: name, part: title,
+                                    department: person.department,
+                                    episodeCount: job.episodeCount ?? person.totalEpisodeCount,
+                                    photo: imageURL(path: person.profilePath, size: .profileW185))
+      }
+    }
+    .enumerated()
+    .sorted { lhs, rhs in
+      let (l, r) = (lhs.element.episodeCount ?? 0, rhs.element.episodeCount ?? 0)
+      return l != r ? l > r : lhs.offset < rhs.offset
+    }
+    .map(\.element)
+    return SeasonDetails(name: primary.name, overview: (overview ?? "").isEmpty ? nil : overview,
+                         airDate: Self.parseDate(primary.airDate),
+                         networks: networks, cast: cast, crew: crew)
+  }
+
+  private func fetchSeasonFull(tmdbId: Int, season: Int, language: String) async -> TMDBSeasonFull? {
+    let key = "tmdb/season-full/\(tmdbId)/\(season)/\(language)"
+    let entry = await cache.deduped(key: key, ttl: Self.seasonTTL) { [self] in
+      do {
+        let url = try makeURL(path: "/3/tv/\(tmdbId)/season/\(season)", query: [
+          URLQueryItem(name: "language", value: language),
+          URLQueryItem(name: "append_to_response", value: "aggregate_credits"),
+        ])
+        let data = try await fetch(url)
+        _ = try client.decode(TMDBSeasonFull.self, from: data)
+        return MetadataCache.Entry(payload: data)
+      } catch {
+        return nil
+      }
+    }
+    guard let entry else { return nil }
+    return try? client.decode(TMDBSeasonFull.self, from: entry.payload)
+  }
+
   /// Every frame TMDB has for one episode (`/3/tv/{id}/season/{n}/episode/{e}/images`),
   /// the most-voted first: the episode Info sheet's row of frames. Stills carry no
   /// language, so none is asked for.
@@ -345,17 +422,21 @@ public final class TMDBSource: MetadataSource, Sendable {
     guard let resolved, resolved.type == .tv else { return [] }
     let tmdbId = resolved.tmdbId
     let key = "tmdb/episode-images/\(tmdbId)/\(season)/\(episode)"
-    let entry = await cache.deduped(key: key, ttl: Self.seasonTTL) { [self] in
+    let held = await cache.entry(for: key, ttl: Self.seasonTTL)
+    // No frames yet: TMDB usually gains them within hours of an episode's release.
+    let empty = held.flatMap { try? client.decode(TMDBImages.self, from: $0.payload) }?.stills.isEmpty == true
+    let fetched = await cache.deduped(key: key, ttl: empty ? Self.unfinishedSeasonTTL : Self.seasonTTL) { [self] in
       do {
         let url = try makeURL(path: "/3/tv/\(tmdbId)/season/\(season)/episode/\(episode)/images", query: [])
-        let data = try await fetch(url)
+        let data = try await fetch(url, bypassURLCache: true)
         _ = try client.decode(TMDBImages.self, from: data)
         return MetadataCache.Entry(payload: data)
       } catch {
         return nil
       }
     }
-    guard let entry, let images = try? client.decode(TMDBImages.self, from: entry.payload) else { return [] }
+    guard let entry = fetched ?? held,
+          let images = try? client.decode(TMDBImages.self, from: entry.payload) else { return [] }
     return images.stills
       .filter { !($0.filePath ?? "").isEmpty }
       .sorted { ($0.voteAverage ?? 0) > ($1.voteAverage ?? 0) }
@@ -489,6 +570,22 @@ public final class TMDBSource: MetadataSource, Sendable {
     return result.isEmpty ? nil : result
   }
 
+  /// True when a season payload aired in the last two months (or not yet) and an episode
+  /// still lacks a still or a synopsis, or carries TMDB's placeholder name («Episode 3»).
+  static func seasonLooksUnfinished(_ payload: Data, client: MetadataHTTPClient,
+                                    now: Date = Date()) -> Bool {
+    guard let details = try? client.decode(TMDBSeasonDetails.self, from: payload) else { return false }
+    return (details.episodes ?? []).contains { episode in
+      if let aired = parseDate(episode.airDate), now.timeIntervalSince(aired) > recentAirWindow { return false }
+      let name = (episode.name ?? "").trimmingCharacters(in: .whitespaces)
+      let placeholder = name.range(of: #"^(episode|эпизод|серия)\s*\d+$"#,
+                                   options: [.regularExpression, .caseInsensitive]) != nil
+      return (episode.stillPath ?? "").isEmpty
+        || (episode.overview ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        || placeholder
+    }
+  }
+
   private func fetchSeason(tmdbId: Int, season: Int, language: String?) async throws -> [EpisodeSchedule] {
     let lang = language ?? configuration.language
     // The unscoped key is the configured language, so a cache filled before the
@@ -496,19 +593,23 @@ public final class TMDBSource: MetadataSource, Sendable {
     let key = language == nil
       ? "tmdb/season/\(tmdbId)/\(season)"
       : "tmdb/season/\(tmdbId)/\(season)/\(lang)"
-    let entry = await cache.deduped(key: key, ttl: Self.seasonTTL) { [self] in
+    let held = await cache.entry(for: key, ttl: Self.seasonTTL)
+    let ttl = held.map { Self.seasonLooksUnfinished($0.payload, client: client) } == true
+      ? Self.unfinishedSeasonTTL : Self.seasonTTL
+    let fetched = await cache.deduped(key: key, ttl: ttl) { [self] in
       do {
         let url = try makeURL(path: "/3/tv/\(tmdbId)/season/\(season)", query: [
           URLQueryItem(name: "language", value: lang),
         ])
-        let data = try await fetch(url)
+        let data = try await fetch(url, bypassURLCache: true)
         _ = try client.decode(TMDBSeasonDetails.self, from: data)
         return MetadataCache.Entry(payload: data)
       } catch {
         return nil
       }
     }
-    guard let entry else { return [] }
+    // A failed early re-ask keeps the list already held.
+    guard let entry = fetched ?? held else { return [] }
     let details = try client.decode(TMDBSeasonDetails.self, from: entry.payload)
     let seasonNumber = details.seasonNumber ?? season
     return (details.episodes ?? []).compactMap { ep in
@@ -865,11 +966,15 @@ public final class TMDBSource: MetadataSource, Sendable {
   /// A v4 read access token is a JWT and goes in the header; a v3 key is a query item.
   private static func isBearerToken(_ key: String) -> Bool { key.hasPrefix("eyJ") }
 
-  private func fetch(_ url: URL) async throws -> Data {
+  /// `bypassURLCache`: for answers this source re-asks early (unfinished seasons, empty
+  /// episode images), so URLSession's copy, kept for the response's max-age, cannot hand
+  /// back the same stale answer.
+  private func fetch(_ url: URL, bypassURLCache: Bool = false) async throws -> Data {
+    let policy: URLRequest.CachePolicy = bypassURLCache ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy
     if let key = directKey, Self.isBearerToken(key) {
-      return try await client.getData(url: url, headers: ["Authorization": "Bearer \(key)"])
+      return try await client.getData(url: url, headers: ["Authorization": "Bearer \(key)"], cachePolicy: policy)
     }
-    return try await client.getData(url: url)
+    return try await client.getData(url: url, cachePolicy: policy)
   }
 
   private func makeURL(path: String, query: [URLQueryItem]) throws -> URL {

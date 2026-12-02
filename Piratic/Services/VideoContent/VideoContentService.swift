@@ -1,16 +1,11 @@
-//
-//  VideoContentService.swift
-//  Piratic
-//
-//  Created by Kirill Kunst on 26.07.2023.
-//
-
 import Foundation
 import KinoPubBackend
 import PiraticUI
 
 protocol VideoContentService: Sendable {
   func fetch(shortcut: MediaShortcut, contentType: MediaType, page: Int?, perPage: Int?) async throws -> PaginatedData<MediaItem>
+  /// A shortcut list (hot / popular / fresh) narrowed by a filter's types and genre.
+  func fetch(shortcut: MediaShortcut, filter: LibraryFilter, page: Int?, perPage: Int?) async throws -> PaginatedData<MediaItem>
   /// Text search with the catalog's filters. `sort: nil` is the server's relevance;
   /// `field` searches titles, cast or directors only.
   func search(query: String?, filter: LibraryFilter?, sort: MediaSortOrder?,
@@ -41,6 +36,13 @@ protocol VideoContentService: Sendable {
 }
 
 extension VideoContentService {
+  /// Services that only know one type (mocks, tests): the filter's first type.
+  func fetch(shortcut: MediaShortcut, filter: LibraryFilter, page: Int?, perPage: Int?) async throws -> PaginatedData<MediaItem> {
+    try await fetch(shortcut: shortcut,
+                    contentType: filter.contentTypes.sorted { $0.rawValue < $1.rawValue }.first ?? filter.contentType ?? .movie,
+                    page: page, perPage: perPage)
+  }
+
   /// Back-compat overloads for callers that don't tune page size. Search, the
   /// background `StreamSurvey` and the detail shelves keep the terse call and get
   /// the server's default page. Home rails pass `HomeCatalog.shelfPageSize`

@@ -488,8 +488,9 @@ extension RatingSources {
   /// What the number is out of, when it is not a percentage.
   static func scale(of logo: MediaScoreLogo.Source) -> String? {
     switch logo {
-    case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kinopoiskCritics, .shikimori, .aniDB: return "/ 10"
-    case .letterboxd, .myShows, .yandex: return "/ 5"
+    case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kinopoiskCritics, .shikimori, .aniDB,
+         .yandex: return "/ 10"
+    case .letterboxd, .myShows: return "/ 5"
     case .rogerEbert: return "/ 4"
     case .metacritic, .metacriticFavorable, .metacriticUnfavorable: return "/ 100"
     default: return nil
@@ -802,6 +803,7 @@ struct MediaItemRatingsSection: View {
           .padding(.vertical, DetailTileStyle.focusPadding)
 #endif
         }
+        .horizontalPagingArrows()
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         // `showsIndicators: false` is `.hidden`, which macOS ignores with a mouse or
         // "Always show scroll bars": a grey scroller then ran across the thumbs.
@@ -1239,11 +1241,10 @@ struct MediaItemCastSection: View {
   /// Full cast & crew page. `nil` leaves the header plain — see `MediaItemSectionHeader`.
   var destination: (any Hashable)? = nil
 
-#if os(tvOS)
   /// The UIKit rail can't use a SwiftUI `NavigationLink`, so selection is pushed
-  /// through the same environment hook `MediaPosterShelf`'s TVUIKit rails use.
+  /// through the same environment hook `MediaPosterShelf`'s TVUIKit rails use; on the
+  /// Mac, Return on a keyboard-focused portrait.
   @Environment(\.mediaNavigation) private var mediaNavigation
-#endif
 
   /// Full company size for the header badge — rail may show a shorter ranked list.
   private var companyCount: String? {
@@ -1315,6 +1316,10 @@ struct MediaItemCastSection: View {
           NavigationLink(value: linkProvider.person(for: entry.person)) {
             CastPortraitView(person: entry.person, member: entry.member)
           }
+          .railCardInnerControl()
+          .keyboardFocusCard(entry.person.id) {
+            mediaNavigation?(linkProvider.person(for: entry.person))
+          }
           .mediaZoomSource(id: "person-\(entry.person.id)")
           .buttonStyle(PortraitButtonStyle())
         }
@@ -1322,6 +1327,8 @@ struct MediaItemCastSection: View {
       .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
       .padding(.vertical, Self.focusPadding)
     }
+    .keyboardFocusRail()
+    .horizontalPagingArrows()
   }
 #endif
 
@@ -1361,6 +1368,7 @@ struct MediaItemCharactersSection: View {
   let characters: [TitleCharacter]
   let mediaItemID: Int
   let linkProvider: NavigationLinkProvider
+  @Environment(\.mediaNavigation) private var mediaNavigation
 
   var body: some View {
     if !characters.isEmpty {
@@ -1375,6 +1383,8 @@ struct MediaItemCharactersSection: View {
           .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
           .padding(.vertical, MediaItemCastSection.focusPadding)
         }
+        .keyboardFocusRail()
+        .horizontalPagingArrows()
       }
     }
   }
@@ -1387,7 +1397,10 @@ struct MediaItemCharactersSection: View {
     let line = CastMember(name: name, character: character.voice?.displayName)
     let card = CastPortraitView(person: shown, member: line)
     if let voice = character.voice {
-      NavigationLink(value: linkProvider.person(for: voice.person(sourceItemID: mediaItemID))) { card }
+      let route = linkProvider.person(for: voice.person(sourceItemID: mediaItemID))
+      NavigationLink(value: route) { card }
+        .railCardInnerControl()
+        .keyboardFocusCard(character.id) { mediaNavigation?(route) }
         .buttonStyle(PortraitButtonStyle())
     } else {
       card
@@ -1675,7 +1688,13 @@ private struct PortraitButtonStyle: ButtonStyle {
 
   private struct Portrait: View {
     let configuration: ButtonStyleConfiguration
-    @Environment(\.isFocused) private var isFocused
+    @Environment(\.isFocused) private var isFocusedInPage
+    /// The page's own focus reaches every portrait as `isFocused`: not the portrait's.
+    @Environment(\.pageHoldsKeyboardFocus) private var pageHoldsKeyboardFocus
+    @Environment(\.keyboardCardFocused) private var keyboardCardFocused
+    private var isFocused: Bool {
+      keyboardCardFocused || (isFocusedInPage && !pageHoldsKeyboardFocus)
+    }
     @State private var isHovered = false
 
     var body: some View {
@@ -1985,6 +2004,7 @@ struct MediaItemSetlistSection: View {
           .pageSafeAreaPadding(fallback: MediaItemLayout.horizontalInset)
           .padding(.vertical, MediaItemLayout.railPadding)
         }
+        .horizontalPagingArrows()
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .scrollTargetBehavior(.viewAligned)
       }
@@ -2576,6 +2596,7 @@ struct MediaItemPhotosSection: View {
             .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
             .padding(.vertical, Self.focusPadding)
           }
+          .horizontalPagingArrows()
 #if !os(tvOS)
           // The picture the gallery is on stays in view, so it closes back into it.
           .onChange(of: galleryIndex) { _, now in
@@ -4867,7 +4888,10 @@ struct MediaItemInfoColumns: View {
       ? String(format: "MediaItem_SeasonPremiere".localized, next.seasonNumber)
       : "MediaItem_NextEpisode".localized
 
-    var values = [InfoValue(id: "next", title: Self.longDate(date, withTime: next.hasAirTime))]
+    // With its weekday, like the episode Info: «4 декабря 2026, пт» (Sasha 2026-12-02).
+    var values = [InfoValue(id: "next",
+                            title: SeasonsRailView.fullAirDate(date, withTime: next.hasAirTime,
+                                                               locale: AppLanguage.lookupLocale))]
     let countdown = Self.relativeCountdown(to: date)
     if !countdown.isEmpty {
       values.append(InfoValue(id: "next-in", title: countdown, style: .note))
@@ -4917,7 +4941,9 @@ struct MediaItemInfoColumns: View {
   /// With the time when the source knows the minute it airs (TVmaze), in the viewer's
   /// time zone: «7 декабря 2026, 05:00».
   private static func longDate(_ date: Date, withTime: Bool = false) -> String {
-    let style = Date.FormatStyle.dateTime.day().month(.wide).year().locale(AppLanguage.lookupLocale)
+    let locale = AppLanguage.lookupLocale
+    let style = Date.FormatStyle.dateTime.day().month(.wide).year()
+      .locale(withTime ? locale.languageClock : locale)
     return date.formattedForDisplay(withTime ? style.hour().minute() : style)
   }
 
@@ -6922,20 +6948,25 @@ private struct WatchOfferCard: View {
             .lineLimit(1)
         }
         Spacer(minLength: 0)
+      }
+      .frame(maxHeight: .infinity)
+      // Over the corner, not beside the text: the words get the card's whole width (Sasha,
+      // 2026-12-01: «место под иконку выделяет хотя она … влезает»).
+      .overlay(alignment: .topTrailing) {
         if offer.url != nil || inApp {
           // Opens the service's site: the footer links' arrow, where «Зрители» shows its
           // chevron and, like it, only under the pointer (Sasha, 2026-11-29). In our app: «›».
           // Held down on a touch screen it shows too (`CardPressStyle`, Sasha 2026-11-30).
           CardPressReader { pressed in
-            Image(systemName: play != nil ? "play.fill" : inApp ? "chevron.forward" : "arrow.up.right")
-              .font(TypeScale.rowChevron)
-              .foregroundStyle(.secondary)
-              .opacity(isHovered || pressed ? 0.7 : 0)
-              .frame(maxHeight: .infinity, alignment: .top)
+            CardFocusReader { focused in
+              Image(systemName: play != nil ? "play.fill" : inApp ? "chevron.forward" : "arrow.up.right")
+                .font(TypeScale.rowChevron)
+                .foregroundStyle(.secondary)
+                .opacity(isHovered || focused || pressed ? 0.7 : 0)
+            }
           }
         }
       }
-      .frame(maxHeight: .infinity)
     }
     .onHover { inside in
       withAnimation(.easeOut(duration: 0.15)) { isHovered = inside }
@@ -6978,13 +7009,14 @@ private struct KinoPubWatchCard: View {
               .lineLimit(1)
           }
           Spacer(minLength: 0)
+        }
+        .frame(maxHeight: .infinity)
+        .overlay(alignment: .topTrailing) {
           Image(systemName: "play.fill")
             .font(TypeScale.rowChevron)
             .foregroundStyle(.secondary)
             .opacity(isHovered ? 0.7 : 0)
-            .frame(maxHeight: .infinity, alignment: .top)
         }
-        .frame(maxHeight: .infinity)
       }
       .contentShape(Rectangle())
     }

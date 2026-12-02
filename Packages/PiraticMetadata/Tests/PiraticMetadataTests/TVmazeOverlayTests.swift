@@ -17,11 +17,13 @@ final class TVmazeOverlayTests: XCTestCase {
     return try JSONDecoder().decode(TVmazeShow.self, from: Data(json.utf8))
   }
 
-  private func episode(_ season: Int, _ number: Int, day: String, stamp: String?, name: String = "Winter") -> String {
+  private func episode(_ season: Int, _ number: Int, day: String, stamp: String?, name: String = "Winter",
+                       time: String? = "21:00") -> String {
     let stampJSON = stamp.map { "\"\($0)\"" } ?? "null"
+    let timeJSON = time.map { "\"\($0)\"" } ?? "null"
     return """
     {"id": \(season * 100 + number), "season": \(season), "number": \(number), "name": "\(name)",
-     "airdate": "\(day)", "airstamp": \(stampJSON), "runtime": 60,
+     "airdate": "\(day)", "airtime": \(timeJSON), "airstamp": \(stampJSON), "runtime": 60,
      "image": "https://static.tvmaze.com/o.jpg", "summary": "Plot."}
     """
   }
@@ -44,6 +46,37 @@ final class TVmazeOverlayTests: XCTestCase {
     XCTAssertEqual(merged[0].overview, "Plot.", "a gap is filled")
   }
 
+  /// A streaming drop: no airtime, the airstamp a stand-in noon UTC. The day only — and
+  /// the earlier day wins, with both sources kept for the episode Info (Dexter:
+  /// Resurrection 2x06, Sasha 2026-12-02: Paramount+ Friday, TMDB's Showtime Sunday).
+  func testUntimedDropIsADayAndTheEarlierDayWins() throws {
+    let tvmaze = try show(episode(2, 6, day: "2026-12-04", stamp: "2026-12-04T12:00:00+00:00", time: nil))
+    let sunday = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 6))!
+    let friday = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 4))!
+    let tmdb = [EpisodeSchedule(episodeNumber: 6, seasonNumber: 2, airDate: sunday)]
+    let merged = TVmazeOverlay.overlay(tmdb, with: tvmaze)
+    XCTAssertEqual(merged[0].airDate, friday)
+    XCTAssertFalse(merged[0].hasAirTime, "no airtime, no minute")
+    XCTAssertEqual(merged[0].airDates.map(\.source), ["TMDB", "TVmaze"])
+    let days = merged[0].airDates.disagreeingDays()
+    XCTAssertEqual(days.map(\.day), [friday, sunday])
+    XCTAssertEqual(days.first?.entries.map(\.source), ["TVmaze"])
+  }
+
+  func testSameDayFromBothSourcesIsNoDisagreement() throws {
+    let tvmaze = try show(episode(1, 1, day: "2026-12-06", stamp: "2026-12-06T12:00:00+00:00", time: ""))
+    let day = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 6))!
+    let merged = TVmazeOverlay.overlay([EpisodeSchedule(episodeNumber: 1, seasonNumber: 1, airDate: day)], with: tvmaze)
+    XCTAssertEqual(merged[0].airDate, day, "TMDB's day stays when TVmaze's is not earlier")
+    XCTAssertTrue(merged[0].airDates.disagreeingDays().isEmpty)
+  }
+
+  func testMyShowsAirDayIsTheCalendarDay() {
+    let day = MyShowsSource.airDay("2026-12-04T00:00:00+0300")
+    XCTAssertEqual(day, Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 4)))
+    XCTAssertNil(MyShowsSource.airDay(nil))
+  }
+
   func testEpisodeDaysApartIsNotTouched() throws {
     let tvmaze = try show(episode(1, 1, day: "2026-12-20", stamp: "2026-12-21T02:00:00+00:00"))
     let tmdb = [EpisodeSchedule(episodeNumber: 1, seasonNumber: 1, airDate: midnight("2026-12-06"))]
@@ -60,6 +93,7 @@ final class TVmazeOverlayTests: XCTestCase {
     TVmazeOverlay.apply(tvmaze, to: &meta)
     XCTAssertEqual(meta.schedule[2]?.count, 2)
     XCTAssertEqual(meta.schedule[2]?.first?.name, "Winter")
+    XCTAssertEqual(meta.schedule[2]?.first?.airDates.map(\.source), ["TVmaze"], "TVmaze's own row is not TMDB's")
     XCTAssertEqual(meta.nextEpisode?.episodeNumber, 3)
     XCTAssertTrue(meta.nextEpisode?.hasAirTime == true)
   }

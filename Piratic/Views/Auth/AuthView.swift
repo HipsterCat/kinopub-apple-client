@@ -1,9 +1,3 @@
-//
-//  AuthView.swift
-//  Piratic
-//
-//  Created by Kirill Kunst on 24.07.2023.
-//
 import SwiftUI
 import PiraticUI
 
@@ -53,7 +47,8 @@ struct AuthView: View {
           ringRanOut: { model.checkExpiration() }
         )
       ) {
-        DeviceCodeSignInLogo(image: Image("piratic_icon"))
+        // kino.pub's mark: this is kino.pub's sign-in, not the app's (Sasha, 2026-12-01).
+        DeviceCodeSignInLogo(image: ProviderMark.image(named: "kinopub_big_color") ?? Image("piratic_icon"))
       }
     }
     .hudToast($model.hudToast)

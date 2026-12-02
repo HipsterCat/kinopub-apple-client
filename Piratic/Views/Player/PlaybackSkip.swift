@@ -341,7 +341,16 @@ extension PlaybackMediaContext {
     }
     let meta = await service.metadata(for: identity)
     if identity.isAnime { identity = identity.withMAL(meta.malID) }
-    let tmdbSeasons = Set(meta.seasonSummaries.map(\.seasonNumber))
+    let (season, number) = await officialNumbering(of: episode, identity: identity,
+                                                   tmdbSeasons: Set(meta.seasonSummaries.map(\.seasonNumber)),
+                                                   service: service)
+    return await ask(service, identity: identity, season: season, episode: number, durationMs: durationMs)
+  }
+
+  /// The episode in the official numbering (TMDB's, which IMDb, SkipDB, TheIntroDB and the
+  /// subtitle services share) rather than kino.pub's season blocks.
+  static func officialNumbering(of episode: Enrichment.EpisodeKey, identity: MediaIdentity,
+                                tmdbSeasons: Set<Int>, service: MetadataService) async -> (season: Int, episode: Int) {
     let tmdbSeason = TMDBSeasonMatch.tmdbSeason(kinoNumber: episode.kinoSeason,
                                                 titleNumber: episode.titleSeason,
                                                 tmdbSeasons: tmdbSeasons)
@@ -361,7 +370,22 @@ extension PlaybackMediaContext {
         number = hit.official.number
       }
     }
-    return await ask(service, identity: identity, season: season, episode: number, durationMs: durationMs)
+    return (season, number)
+  }
+
+  /// What the subtitle services are asked about: the IMDb id (the series' for an episode)
+  /// and the official season and episode. Nil without an IMDb id.
+  static func subtitleTarget(for enrichment: Enrichment, service: MetadataService) async -> ExternalSubtitleTarget? {
+    let identity = MediaIdentity(mediaItem: enrichment.title)
+    guard let imdb = identity.imdb, !imdb.isEmpty else { return nil }
+    guard let episode = enrichment.episode else {
+      return enrichment.titleIsParent ? nil : ExternalSubtitleTarget(imdb: imdb, season: nil, episode: nil)
+    }
+    let meta = await service.metadata(for: identity)
+    let (season, number) = await officialNumbering(of: episode, identity: identity,
+                                                   tmdbSeasons: Set(meta.seasonSummaries.map(\.seasonNumber)),
+                                                   service: service)
+    return ExternalSubtitleTarget(imdb: imdb, season: season, episode: number)
   }
 
   /// Every source's answer merged in the service's order. What IntroDB knows and SkipDB
@@ -506,9 +530,13 @@ extension PlayerManager {
     skipOffer = nil
     showSkip(nil)
     if finishes {
+      // The credits to the end were not sat through: that is the time saved.
+      let now = player.currentTime().seconds
+      watchMeter.addSkipped(seconds: skipDurationSeconds - (now.isFinite ? now : skipDurationSeconds))
       finishTitleFromSkip()
       return
     }
+    watchMeter.noteSkip()
     player.seek(to: CMTime(seconds: offer.targetSeconds, preferredTimescale: 600),
                 toleranceBefore: .zero, toleranceAfter: .positiveInfinity)
   }

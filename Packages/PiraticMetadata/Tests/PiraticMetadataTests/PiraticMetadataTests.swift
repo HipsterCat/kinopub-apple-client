@@ -51,6 +51,23 @@ final class TMDBDTODecodingTests: XCTestCase {
     XCTAssertEqual(details.lastEpisodeToAir?.episodeNumber, 6)
   }
 
+  func testSeasonWithAggregateCredits() throws {
+    let json = """
+    {"name":"Season 1","overview":"","air_date":"2026-11-30",
+     "networks":[{"id":1024,"name":"Prime Video","logo_path":"/pv.png","origin_country":""}],
+     "aggregate_credits":{
+       "cast":[{"id":1,"name":"Sam Bankman-Fried","order":0,"total_episode_count":3,
+                "roles":[{"character":"Self","episode_count":3}]}],
+       "crew":[{"id":2,"name":"Richard Hankin","department":"Editing","total_episode_count":3,
+                "jobs":[{"job":"Consulting Editor","episode_count":3},{"job":"Editor","episode_count":1}]}]}}
+    """
+    let season = try client.decode(TMDBSeasonFull.self, from: Data(json.utf8))
+    XCTAssertEqual(season.networks?.first?.name, "Prime Video")
+    XCTAssertEqual(season.airDate, "2026-11-30")
+    XCTAssertEqual(season.aggregateCredits?.cast?.first?.roles?.first?.character, "Self")
+    XCTAssertEqual(season.aggregateCredits?.crew?.first?.jobs?.map(\.job), ["Consulting Editor", "Editor"])
+  }
+
   func testSeasonScheduleAndUpcoming() throws {
     let data = try fixture("season_1")
     let season = try client.decode(TMDBSeasonDetails.self, from: data)
@@ -413,6 +430,26 @@ final class TitleImageRouteTests: XCTestCase {
                                            pixelWidth: 584, kinopubThumb: mirroredThumb)
     XCTAssertEqual(mirroredRoute.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?
       .queryItems?.first(where: { $0.name == "src" })?.value, mirroredThumb)
+    // TMDB's still rides along by file name, so the URL changes when TMDB gains one.
+    let tmdb = URL(string: "https://kinopub-tmdb-proxy.example.workers.dev/t/p/w300/sguLZQaWj3oUTZHKoivWi3SrFT1.jpg")
+    let hinted = route.episodeStill(kinopubID: 7, imdb: nil, season: 1, episode: 5,
+                                    pixelWidth: 584, kinopubThumb: nil, tmdbStill: tmdb)
+    XCTAssertEqual(hinted.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?
+      .queryItems?.first(where: { $0.name == "tmdb" })?.value, "sguLZQaWj3oUTZHKoivWi3SrFT1.jpg")
+    XCTAssertNil(TitleImageRoute.tmdbStillFile(URL(string: "https://m.staticpop.net/thumb/item/abc/1280.jpg")))
+  }
+
+  func testRecentSeasonWithoutStillsOrSynopsisIsUnfinished() throws {
+    let now = ISO8601DateFormatter().date(from: "2026-12-02T00:00:00Z")!
+    func payload(_ name: String, overview: String, still: String?, air: String) -> Data {
+      let stillJSON = still.map { "\"\($0)\"" } ?? "null"
+      return Data(#"{"season_number":1,"episodes":[{"episode_number":1,"name":"\#(name)","overview":"\#(overview)","air_date":"\#(air)","still_path":\#(stillJSON)}]}"#.utf8)
+    }
+    let client = MetadataHTTPClient()
+    XCTAssertTrue(TMDBSource.seasonLooksUnfinished(payload("Эпизод 1", overview: "x", still: "/a.jpg", air: "2026-11-30"), client: client, now: now))
+    XCTAssertTrue(TMDBSource.seasonLooksUnfinished(payload("Too Smart", overview: "", still: "/a.jpg", air: "2026-11-30"), client: client, now: now))
+    XCTAssertFalse(TMDBSource.seasonLooksUnfinished(payload("Too Smart", overview: "x", still: "/a.jpg", air: "2026-11-30"), client: client, now: now))
+    XCTAssertFalse(TMDBSource.seasonLooksUnfinished(payload("Pilot", overview: "", still: nil, air: "2019-01-01"), client: client, now: now))
   }
 
   func testSameInputsSameURL() {
@@ -433,6 +470,14 @@ final class TitleImageRouteTests: XCTestCase {
     XCTAssertEqual(WorkerArtworkLanguageTag.parseStampedURL(en), .und)
     XCTAssertEqual(WorkerArtworkLanguageTag.normalize("en-US"), .en)
     XCTAssertNil(WorkerArtworkLanguageTag.normalize("de"))
+  }
+
+  func testServedLanguageHeaderWinsOverStampedPath() {
+    // A ru wide cover that fell back to kino.pub's own file: path ru, bytes und.
+    let stamped = URL(string: "https://worker.example/img/cover/by/kinopub/7/ru/cover.jpg?wide=1")!
+    XCTAssertEqual(WorkerArtworkLanguageTag.resolved(answeredURL: stamped, contentLanguageHeader: "und"), .und)
+    XCTAssertEqual(WorkerArtworkLanguageTag.resolved(answeredURL: stamped, contentLanguageHeader: nil), .ru)
+    XCTAssertNil(WorkerArtworkLanguageTag.resolved(answeredURL: nil, contentLanguageHeader: "de"))
   }
 
   func testDeliveredLanguageDrivesCaptionKind() {
@@ -572,6 +617,9 @@ final class TitleCardMappingTests: XCTestCase {
     XCTAssertEqual(season[0].soapRating, 9.2)
     XCTAssertEqual(season[0].soapComments, 5)
     XCTAssertNil(season[2].imdbRating)
+    // A score of the wrong type is dropped, not the whole card (CodeRabbit on #281).
+    XCTAssertNil(season[2].soapRating)
+    XCTAssertNil(season[2].soapVotes)
     XCTAssertEqual(meta.nextEpisode?.episodeNumber, 2)
     XCTAssertEqual(meta.nextEpisode?.name, "Дальше")
     XCTAssertEqual(meta.lastEpisode?.episodeNumber, 1)

@@ -1,10 +1,3 @@
-//
-//  PlayableItem.swift
-//
-//
-//  Created by Kirill Kunst on 9.11.2023.
-//
-
 import Foundation
 
 public protocol PlayableItem: Identifiable, Hashable, Equatable {

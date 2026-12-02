@@ -69,8 +69,12 @@ struct AppearanceSettingsPane: View {
   private var showCC = MediaCardDisplayPreferences.defaultShowCC
   @AppStorage(MediaCardDisplayPreferences.editorialPlacementKey)
   private var editorialPlacement = MediaCardDisplayPreferences.defaultEditorialPlacement.rawValue
+  @AppStorage(MediaCardDisplayPreferences.showTitleKey)
+  private var showTitle = MediaCardDisplayPreferences.defaultShowTitle
   @AppStorage(MediaCardDisplayPreferences.showOriginalTitleKey)
   private var showOriginalTitle = MediaCardDisplayPreferences.defaultShowOriginalTitle
+  @AppStorage(MediaCardDisplayPreferences.railStyleKey)
+  private var railStyle = MediaCardDisplayPreferences.defaultRailStyle.rawValue
   @AppStorage(MediaCardDisplayPreferences.showYearKey)
   private var showYear = MediaCardDisplayPreferences.defaultShowYear
   @AppStorage(MediaCardDisplayPreferences.showDurationKey)
@@ -205,14 +209,22 @@ struct AppearanceSettingsPane: View {
       }
 
       Section {
+        MediaCardStylePreview(style: MediaCardRailStyle(rawValue: railStyle) ?? .posters)
+        Picker("Rails", selection: $railStyle.animation(.smooth)) {
+          ForEach(MediaCardRailStyle.allCases) { style in
+            Text(LocalizedStringKey(style.titleKey)).tag(style.rawValue)
+          }
+        }
+        .pickerStyle(.segmented)
+        Toggle("Card title", isOn: $showTitle)
         Toggle("Original title", isOn: $showOriginalTitle)
         Toggle("Year", isOn: $showYear)
         Toggle("Genre", isOn: $showGenre)
         Toggle("Country", isOn: $showCountry)
       } header: {
-        Text("Vertical posters")
+        Text("Posters and cards")
       } footer: {
-        Text("Original title never appears under landscape Continue Watching cards.")
+        Text("Horizontal rails show each title’s wide cover in the cover language. Continue Watching is always horizontal and never shows the original title.")
       }
 
       Section {
@@ -243,6 +255,67 @@ struct AppearanceSettingsPane: View {
   }
 }
 
+/// The Appearance › cards preview, as Apple's settings show what a switch changes: real
+/// titles already on Home, drawn by the rails' own `MediaCardView`, in the chosen rail
+/// view. The card reads the same settings snapshot, so every switch shows here at once.
+private struct MediaCardStylePreview: View {
+  let style: MediaCardRailStyle
+  @State private var samples: [MediaCard] = []
+  @State private var width: CGFloat = 0
+
+  /// Cards across: a rail's proportions, not a fixed size — three posters or two covers.
+  private var columns: Int { style == .wide ? 2 : 3 }
+  private let spacing: CGFloat = 12
+
+  private var cardWidth: CGFloat {
+    guard width > 0 else { return 0 }
+    return (width - spacing * CGFloat(columns - 1)) / CGFloat(columns)
+  }
+
+  var body: some View {
+    HStack(alignment: .top, spacing: spacing) {
+      ForEach(samples.prefix(columns)) { card in
+        MediaCardView(card: style == .wide ? card.asWideTitleCard() : card)
+          .frame(width: cardWidth > 0 ? cardWidth : nil)
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .center)
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    .padding(.vertical, 8)
+    .allowsHitTesting(false)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(Text("Preview"))
+    .onAppear { if samples.isEmpty { samples = Self.pickSamples() } }
+  }
+
+  /// Titles from the rails in memory with something to show in every caption line —
+  /// an original title, a year, a genre, a score — newest first so the shot is familiar.
+  @MainActor
+  private static func pickSamples() -> [MediaCard] {
+    var seen = Set<Int>()
+    let candidates = AppContext.shared.contentStore.allCards.filter { card in
+      !card.isLandscape && !card.opensCollection && card.itemID > 0
+        && card.posterURL.contains("/item/") && card.year != nil && !card.genres.isEmpty
+        && seen.insert(card.itemID).inserted
+    }
+    func richness(_ card: MediaCard) -> Int {
+      var score = 0
+      if let subtitle = card.subtitle, !subtitle.isEmpty, subtitle != card.title { score += 2 }
+      if card.rating != nil { score += 1 }
+      return score
+    }
+    let picked = candidates.sorted {
+      (richness($0), $0.year ?? 0, $0.itemID) > (richness($1), $1.year ?? 0, $1.itemID)
+    }
+    if picked.count >= 3 { return Array(picked.prefix(3)) }
+    let fallback = (0..<3).map { index in
+      MediaCard(id: -100 - index, posterURL: "", title: String(localized: "Card title"),
+                subtitle: "Original Title", year: 2026)
+    }
+    return Array((picked + fallback).prefix(3))
+  }
+}
+
 struct SidebarSettingsPane: View {
   @State private var showFolders = true
   @State private var compactIcons = false
@@ -265,7 +338,8 @@ struct SidebarSettingsPane: View {
 
 struct NotificationsSettingsPane: View {
   @Environment(\.appContext) private var appContext
-  @AppStorage(AppIconBadgePreferences.enabledKey) private var badgeEnabled = false
+  @AppStorage(AppIconBadgePreferences.enabledKey)
+  private var badgeEnabled = AppIconBadgePreferences.enabledByDefault
   @AppStorage(AppIconBadgePreferences.modeKey)
   private var badgeMode = AppIconBadgePreferences.Mode.unwatchedEpisodes.rawValue
   @AppStorage(NewEpisodesNotifier.enabledKey) private var newEpisodes = true

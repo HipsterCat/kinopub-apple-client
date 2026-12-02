@@ -1,10 +1,3 @@
-//
-//  PlayerManager.swift
-//  Piratic
-//
-//  Created by Kirill Kunst on 3.08.2023.
-//
-
 import Foundation
 import SwiftUI
 import Combine
@@ -68,6 +61,10 @@ class PlayerManager: ObservableObject {
   let player = AVPlayer()
   private var playerTimeObserver: PlayerTimeObserver?
   private var cueObserverToken: Any?
+  /// Watch time and time saved for the profile's stats (`WatchStats.swift`). Readable from
+  /// `PlaybackSkip.swift`, which tells it about skips.
+  var watchMeter = WatchTimeMeter()
+  private var watchMeterToken: Any?
   private(set) var playItem: any PlayableItem
   private(set) var watchMode: WatchMode
   // Readable from PlayerManager extensions in other files (e.g. PlaybackSkip).
@@ -387,6 +384,7 @@ class PlayerManager: ObservableObject {
     playerTimeObserver = PlayerTimeObserver(player: player, period: 10.0, timeUpdateHandler: { [weak self] time in
       guard let self else { return }
       self.saveWatchMark(time: time)
+      self.recordWatchStats()
       // The pick first, so a pick the selection-change notification missed is recorded as
       // one and not as a play. Subtitles have no plays to count — they are the mode plus
       // the latest pick (docs/product/playback-tracks.md). Ten seconds into a playing
@@ -396,6 +394,7 @@ class PlayerManager: ObservableObject {
     })
 
     addCueTimeObserver()
+    addWatchMeterObserver()
     configureSubtitles()
   }
 
@@ -524,7 +523,10 @@ class PlayerManager: ObservableObject {
     if let video = playItem as? ExternalVideo {
       return externalVideoAsset(video, source: source)
     }
-    guard FeatureFlags.rewritesStreamTrackMenus,
+    // External subtitles ride on the same loader: a connected service routes the master
+    // through it even with the relabel off.
+    let wantsSubtitles = !bypassesMasterRewrite && ExternalSubtitlesAccess.isConfigured
+    guard FeatureFlags.rewritesStreamTrackMenus || wantsSubtitles,
           !bypassesMasterRewrite,
           watchMode == .media,
           let scheme = source.scheme?.lowercased(),
@@ -534,7 +536,13 @@ class PlayerManager: ObservableObject {
           let masked = HLSMasterResourceLoader.maskedURL(for: source) else {
       return AVURLAsset(url: source)
     }
-    let loader = HLSMasterResourceLoader(remote: source, tracks: playItem.audioTracks)
+    let subtitles = wantsSubtitles ? makeExternalSubtitleInjection() : nil
+    guard FeatureFlags.rewritesStreamTrackMenus || subtitles != nil else {
+      return AVURLAsset(url: source)
+    }
+    let loader = HLSMasterResourceLoader(remote: source, tracks: playItem.audioTracks,
+                                         relabels: FeatureFlags.rewritesStreamTrackMenus,
+                                         subtitles: subtitles)
     masterLoader = loader
     let asset = AVURLAsset(url: masked)
     asset.resourceLoader.setDelegate(loader, queue: Self.loaderQueue)
@@ -728,6 +736,9 @@ class PlayerManager: ObservableObject {
     if let cueObserverToken {
       player.removeTimeObserver(cueObserverToken)
     }
+    if let watchMeterToken {
+      player.removeTimeObserver(watchMeterToken)
+    }
     if let playbackFailureObserver {
       NotificationCenter.default.removeObserver(playbackFailureObserver)
     }
@@ -784,6 +795,11 @@ class PlayerManager: ObservableObject {
       saveWatchMark(time: stoppedAt)
     }
     noteViewerPicks()
+    // Counted for the item that was playing, before `retarget` swaps it; the meter starts
+    // the next stream from scratch so the jump between the two is not a seek.
+    recordWatchStats()
+    watchMeter.reset()
+    WatchStatsStore.shared.flush()
     if let mediaSelectionObserver {
       NotificationCenter.default.removeObserver(mediaSelectionObserver)
       self.mediaSelectionObserver = nil
@@ -912,6 +928,7 @@ class PlayerManager: ObservableObject {
       return
     }
     guard watchMode == .media else { return }
+    if !reportedFinished { watchMeter.addFinished() }
     markFinished()
     let series = AppContext.shared.localProgressStore.snapshot(for: playItem.metadata.id)
     let action = PlaybackEnd.action(playing: playItem, series: series,
@@ -1189,6 +1206,30 @@ class PlayerManager: ObservableObject {
         }
       }
     }
+  }
+
+  // MARK: - Watch stats
+
+  /// One tick a second, and one on every seek and rate change (AVFoundation fires periodic
+  /// observers on discontinuities too), for the whole life of this manager: `retarget`
+  /// keeps the player, and `finalizeCurrentPlayback` resets the meter between streams.
+  private func addWatchMeterObserver() {
+    let interval = CMTime(seconds: 1, preferredTimescale: 600)
+    watchMeterToken = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
+      MainActor.assumeIsolated {
+        guard let self, self.watchMode == .media else { return }
+        self.watchMeter.tick(media: time.seconds,
+                             rate: self.player.rate,
+                             clock: ProcessInfo.processInfo.systemUptime)
+      }
+    }
+  }
+
+  /// Hands what the meter gathered to the stats store (in memory; it writes in batches).
+  func recordWatchStats() {
+    let gathered = watchMeter.drain()
+    guard watchMode == .media, !gathered.isEmpty else { return }
+    WatchStatsStore.shared.add(gathered, itemID: playItem.metadata.id)
   }
 
   // MARK: - Watch marks
@@ -1709,8 +1750,14 @@ extension PlayerManager {
 
   /// How the renditions in front of the player are named: ours when the master went
   /// through the relabelling loader, the CDN's otherwise.
+  /// The relabel ran only with the flag on: a master that goes through the loader just for
+  /// external subtitles keeps the names it was delivered with.
+  private var isMasterRelabeled: Bool {
+    masterLoader != nil && FeatureFlags.rewritesStreamTrackMenus
+  }
+
   private var renditionNaming: AudioRenditions.Naming {
-    masterLoader == nil ? .asDelivered : .apiLabels
+    isMasterRelabeled ? .apiLabels : .asDelivered
   }
 
   /// Matching rules and their reasons live in `AudioRenditions`, where they are covered by
@@ -1834,7 +1881,7 @@ extension PlayerManager {
     let paired = playItem.audioTracks.isEmpty
       ? [AudioTrackInfo?](repeating: nil, count: options.count)
       : AudioRenditions.pairing(options, apiTracks: playItem.audioTracks, naming: renditionNaming)
-    let naming = masterLoader == nil ? "as delivered" : "relabelled"
+    let naming = isMasterRelabeled ? "relabelled" : "as delivered"
     let picked = chosen.flatMap { option in options.firstIndex { $0 === option } }.map { "#\($0)" } ?? "none"
     Logger.app.info(
       "tracks · audio item=\(self.playItem.id) master=\(naming, privacy: .public) api=\(self.playItem.audioTracks.count) options=\(options.count) picked=\(picked, privacy: .public) reason=\(decision.audioReason.rawValue, privacy: .public)"

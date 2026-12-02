@@ -15,6 +15,7 @@
 import SwiftUI
 import UIKit
 import KinoPubBackend
+import PiraticMedia
 import PiraticKit
 import PiraticUI
 import PiraticMetadata
@@ -32,6 +33,9 @@ final class TVSettingsCatalog {
   private let kinopoisk: IntegrationKeySettingsModel
   private let tmdbKey = IntegrationKeySettingsModel(keyProvider: .tmdb, integration: .tmdb)
   private let omdbKey = IntegrationKeySettingsModel(keyProvider: .omdb, integration: .omdb)
+  private let openSubtitlesKey = IntegrationKeySettingsModel(keyProvider: .openSubtitles, integration: .openSubtitles)
+  private let subDLKey = IntegrationKeySettingsModel(keyProvider: .subDL, integration: .subDL)
+  private let subSourceKey = IntegrationKeySettingsModel(keyProvider: .subSource, integration: .subSource)
   private let deviceService: DeviceService
   private let errorHandler: ErrorHandler
   private let onLogout: () -> Void
@@ -171,10 +175,21 @@ final class TVSettingsCatalog {
       info("User Name", model.userData.username),
       info("User Subscription", model.userData.subscription.settingsValue),
       info("Registration Date", model.userData.registrationDateFormatted),
+    ] + watchStatsRows() + [
       TSKRow(title: "Logout".localized,
              description: "Settings_Tip_Logout".localized,
              kind: .action(pushes: false) { [unowned self] in self.onLogout() }),
     ])]
+  }
+
+  /// Every device's watch time, and what speed and Skip saved once there is a minute of it.
+  private func watchStatsRows() -> [TSKRow] {
+    let total = WatchStatsStore.shared.total
+    var rows = [info("Watch_Stats_Watched", RuntimeText(seconds: total.watched).total())]
+    if total.saved >= 60 {
+      rows.append(info("Watch_Stats_SavedRow", RuntimeText(seconds: total.saved).total()))
+    }
+    return rows
   }
 
   private func serverSections() -> [TSKSection] {
@@ -411,7 +426,25 @@ final class TVSettingsCatalog {
       ),
     ]
 
+    let sidebar = sidebarPlacesList
+    let navigationRows: [TSKRow] = [
+      TSKRow(
+        title: "Навигация",
+        description: "Вкладки сверху или боковое меню слева, как в приложении Apple TV. В боковом меню — Поиск, Главная, разделы каталога, Библиотека и папки закладок. Сразу, без перезапуска.",
+        kind: .choice(key: TVNavigationStyle.storageKey,
+                      values: TVNavigationStyle.allCases.map { $0.rawValue as NSString },
+                      label: { ($0 as? String).flatMap(TVNavigationStyle.init(rawValue:))?.localizedTitle }),
+        previewSymbol: "sidebar.left"
+      ),
+      TSKRow(title: sidebar.title,
+             description: sidebar.description,
+             kind: .action(pushes: true) { [unowned self] in self.host.push(self.orderedListPage(sidebar)) },
+             previewSymbol: sidebar.symbol,
+             trailingValue: sidebar.summary()),
+    ]
+
     return [
+      TSKSection(title: "Навигация", rows: navigationRows),
       TSKSection(title: "Порядок и видимость", rows: listRows),
       TSKSection(title: "Фильтры Главной", rows: filterRows),
       TSKSection(title: "Продолжить просмотр", rows: continueWatchingRows),
@@ -438,8 +471,9 @@ final class TVSettingsCatalog {
     /// A tab that is the only one left, or one that cannot be hidden, stays.
     let canToggle: @MainActor (String) -> Bool
     let toggle: @MainActor (String) -> Void
-    /// The whole order, by id.
-    let setOrder: @MainActor ([String]) -> Void
+    /// The whole order, by id. `nil`: a list with no order of its own (the sidebar's
+    /// places keep the Mac's), so its page has no Edit.
+    let setOrder: (@MainActor ([String]) -> Void)?
 
     @MainActor func summary() -> String {
       let items = items()
@@ -518,17 +552,47 @@ final class TVSettingsCatalog {
 
   /// Select shows or hides a row; *Edit* reorders, the way Settings › Apple TV Languages
   /// does (`TSKEditing`, move only — a tab is hidden, never removed).
+  /// The places the optional sidebar shows (`TVNavigationStyle.sidebar`): what kino.pub
+  /// has, then the Library's sections. The same ticks as the Mac and iPad sidebars.
+  private var sidebarPlacesList: OrderedList {
+    let store = SectionVisibilityStore.shared
+    let places = SidebarPlace.places(in: .browse) + SidebarPlace.places(in: .library)
+    return OrderedList(
+      title: "Боковое меню",
+      description: "Какие разделы видны в боковом меню. Поиск, Главная, папки закладок и Настройки там всегда.",
+      symbol: "sidebar.left",
+      items: {
+        places.map {
+          .init(id: $0.rawValue, title: $0.title,
+                description: "Раздел «\($0.title)» в боковом меню. Select включает и выключает.",
+                symbol: $0.systemImage)
+        }
+      },
+      isVisible: { id in SidebarPlace(rawValue: id).map(store.isSidebarPlaceVisible) ?? false },
+      canToggle: { id in
+        guard let place = SidebarPlace(rawValue: id) else { return false }
+        // A browse tab shared with the top bar keeps the bar's rule: never the last one.
+        guard let tabID = place.browseTabID else { return true }
+        return store.canHideTab(tabID)
+      },
+      toggle: { id in
+        guard let place = SidebarPlace(rawValue: id) else { return }
+        store.setSidebarPlaceVisible(!store.isSidebarPlaceVisible(place), place)
+      },
+      setOrder: nil)
+  }
+
   private func orderedListPage(_ list: OrderedList) -> TSKPage {
-    let editing = TSKEditing(
+    let editing = list.setOrder.map { setOrder in TSKEditing(
       move: { from, to in
         var ids = list.items().map(\.id)
         ids.insert(ids.remove(at: from), at: to)
-        list.setOrder(ids)
+        setOrder(ids)
       },
       begin: {
         let saved = list.items().map(\.id)
-        return { list.setOrder(saved) }
-      })
+        return { setOrder(saved) }
+      }) }
     return TSKPage(title: list.title, previewSymbol: list.symbol, editing: editing) { [unowned self] in
       let rows = list.items().map { item in
         TSKRow(title: item.title,
@@ -804,6 +868,9 @@ final class TVSettingsCatalog {
     case .kinopoisk: kinopoisk
     case .tmdb: tmdbKey
     case .omdb: omdbKey
+    case .openSubtitles: openSubtitlesKey
+    case .subDL: subDLKey
+    case .subSource: subSourceKey
     default: nil
     }
   }
@@ -910,6 +977,8 @@ final class TVSettingsCatalog {
     let prompt = switch integration {
     case .tmdb: "Integration_TMDB_KeyPrompt"
     case .omdb: "Integration_OMDb_KeyPrompt"
+    case .openSubtitles: "Integration_OpenSubtitles_KeyPrompt"
+    case .subDL, .subSource: "Integration_SubtitleService_KeyPrompt"
     default: "Integration_Kinopoisk_KeyPrompt"
     }
     let alert = UIAlertController(
@@ -924,13 +993,31 @@ final class TVSettingsCatalog {
       field.autocorrectionType = .no
       field.autocapitalizationType = .none
     }
+    if integration == .openSubtitles {
+      // The account is optional: it lifts the daily download quota.
+      alert.addTextField { field in
+        field.placeholder = "Integration_OpenSubtitles_Username".localized
+        field.text = model.storedUsername
+        field.textContentType = .username
+        field.autocorrectionType = .no
+        field.autocapitalizationType = .none
+      }
+      alert.addTextField { field in
+        field.placeholder = "Integration_OpenSubtitles_Password".localized
+        field.isSecureTextEntry = true
+        field.textContentType = .password
+      }
+    }
     alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
     let verify = UIAlertAction(title: "Verify".localized, style: .default) { [weak self, weak alert] _ in
-      let key = alert?.textFields?.first?.text ?? ""
+      let fields = alert?.textFields ?? []
+      let key = fields.first?.text ?? ""
+      let username = fields.count > 1 ? fields[1].text ?? "" : ""
+      let password = fields.count > 2 ? fields[2].text ?? "" : ""
       Task { @MainActor in
         guard let self, !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         self.host.reloadPages()
-        await model.check(key: key)
+        await model.check(key: key, username: username, password: password)
         self.host.reloadPages()
         if let failure = model.failureText {
           self.presentKeyAlert(for: integration, draft: key, failure: failure)
@@ -2121,6 +2208,12 @@ final class TVSettingsCatalog {
                        let language = CoverArtworkLanguage(rawValue: raw) else { return }
                  CoverArtworkPreferences.set(language)
                })
+    store.bind(TVNavigationStyle.storageKey,
+               get: { TVNavigationStyle.current.rawValue as NSString },
+               set: { value in
+                 guard let raw = value as? String, TVNavigationStyle(rawValue: raw) != nil else { return }
+                 defaults.set(raw, forKey: TVNavigationStyle.storageKey)
+               })
     store.bind("appearancePreference",
                get: { AppearancePreference.current.rawValue as NSString },
                set: { value in
@@ -2206,6 +2299,15 @@ final class TVSettingsCatalog {
                      IntegrationKeyProvider.kinopoisk.isEnabled = isOn
                      self.host.reloadPages()
                    })
+    for integration in [Integration.openSubtitles, .subDL, .subSource] {
+      guard let provider = integration.keyProvider else { continue }
+      store.bindBool("\(integration.rawValue)KeyEnabled",
+                     get: { provider.isEnabled },
+                     set: { [unowned self] isOn in
+                       provider.isEnabled = isOn
+                       self.host.reloadPages()
+                     })
+    }
     store.bindBool("omdbKeyEnabled",
                    get: { IntegrationKeyProvider.omdb.isEnabled },
                    set: { [unowned self] isOn in
@@ -2580,6 +2682,12 @@ struct TVSettingKitSettingsView: View {
     // Settings app; it reads UIKit's safe area itself.
     .ignoresSafeArea()
     .toolbar(depth > 0 ? .hidden : .automatic, for: .tabBar)
+    // In the sidebar (`TVNavigationStyle.sidebar`) the system's `.sidebarAdaptable` takes
+    // Menu before the settings stack pops, so a subpage opened the sidebar instead of
+    // going back (simulator, tvOS 26.5 and 27.3, 2026-12-01). Pop it here while deeper
+    // than the first level; at the first level `nil` leaves Menu to the sidebar.
+    .onExitCommand(perform: depth > 0 && TVNavigationStyle.current == .sidebar
+                   ? { catalog?.host.pop() } : nil)
     // Deep in Settings the tab bar is hidden, so leaving is Menu back to the top — unless
     // something else selects another tab. Coming back then reopened the page it was left
     // on with the tab bar already gone (Sasha, 2026-10-25: Experiments, after a Top Shelf

@@ -53,6 +53,30 @@ enum AppearancePreference: String, CaseIterable, Identifiable, Sendable {
   }
 }
 
+/// tvOS Settings › Вкладки и Главная › Навигация: the classic top tab bar (default), or
+/// the system sidebar the Apple TV app has (`TabView` `.sidebarAdaptable`) with the
+/// places ticked in «Боковое меню» (Sasha, 2026-12-01, as Plozz offers both). Read once
+/// per change by the root shell; the switch applies at once.
+enum TVNavigationStyle: String, CaseIterable, Identifiable, Sendable {
+  case tabBar
+  case sidebar
+
+  static let storageKey = "tvNavigationStyle"
+
+  var id: String { rawValue }
+
+  var localizedTitle: String {
+    switch self {
+    case .tabBar: return "Вкладки сверху"
+    case .sidebar: return "Боковое меню"
+    }
+  }
+
+  static var current: TVNavigationStyle {
+    UserDefaults.standard.string(forKey: storageKey).flatMap(TVNavigationStyle.init(rawValue:)) ?? .tabBar
+  }
+}
+
 /// Settings › Appearance › «Размытый фон страницы тайтла» (iOS, iPadOS, macOS; Sasha,
 /// 2026-11-30, from another app's title page): the hero's picture fades out into a
 /// blurred, darkened copy of itself that stays behind the whole page, and the page is

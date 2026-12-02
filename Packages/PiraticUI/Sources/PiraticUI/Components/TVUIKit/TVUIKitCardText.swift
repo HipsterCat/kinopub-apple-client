@@ -22,13 +22,19 @@ public enum TVUIKitCardText {
 
   /// Continue Watching and history: which episode, then which episode it *is*.
   /// `S2 E4 ∙ Episode Name`, and just the title when there is no episode context.
-  public static func caption(for card: MediaCard) -> String? {
+  ///
+  /// `artworkShowsTitle`: the tile's picture is a cover with the name lettered on it
+  /// (the worker served it in `ru` / `en`), so the « ∙ Title» half would say it twice —
+  /// «8: Раздели фантазию», not «8: Раздели фантазию ∙ Бегущий по лезвию 2099» (Sasha,
+  /// 2026-12-01). A caption that is only the title (a film, a concert) keeps it: there
+  /// is nothing else to say under the tile.
+  public static func caption(for card: MediaCard, artworkShowsTitle: Bool = false) -> String? {
     let title = card.title.trimmingCharacters(in: .whitespacesAndNewlines)
     guard let overlay = card.overlayLabel?.trimmingCharacters(in: .whitespacesAndNewlines),
           !overlay.isEmpty else {
       return title.isEmpty ? nil : title
     }
-    return title.isEmpty ? overlay : "\(overlay) ∙ \(title)"
+    return title.isEmpty || artworkShowsTitle ? overlay : "\(overlay) ∙ \(title)"
   }
 }
 #endif

@@ -19,6 +19,7 @@
 
 #if os(tvOS)
 import SwiftUI
+import PiraticMedia
 import KinoPubBackend
 import PiraticUI
 import PiraticMetadata
@@ -254,6 +255,10 @@ struct TVProfileSettingsView: View {
               value: model.userData.registrationDateFormatted,
               focus: focus,
               id: "registration")
+      infoRow(label: "Watch_Stats_Watched",
+              value: RuntimeText(seconds: WatchStatsStore.shared.total.watched).total(),
+              focus: focus,
+              id: "watchedTotal")
       Button(action: onLogout) {
         SettingsPillLabel(title: "Logout", isDestructive: true)
       }
