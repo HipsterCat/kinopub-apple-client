@@ -1600,8 +1600,23 @@ extension PlayerManager {
     }
     guard let program = liveProgram else { return [item(.commonIdentifierTitle, name)] }
     // The programme is the title, the channel and its hours the line under it.
-    return [item(.commonIdentifierTitle, program.displayTitle),
-            item(.iTunesMetadataTrackSubTitle, liveSubtitle ?? name)]
+    var items = [item(.commonIdentifierTitle, program.displayTitle),
+                 item(.iTunesMetadataTrackSubTitle, liveSubtitle ?? name)]
+#if os(tvOS)
+    // The transport bar's live time span. Without it tvOS guesses the span from the
+    // stream's own clock, and the times jump as the window slides. Public AVKit, tvOS only:
+    // https://developer.apple.com/documentation/avkit/avkit-metadata-identifiers
+    func date(_ identifier: String, _ value: Date) -> AVMetadataItem {
+      let item = AVMutableMetadataItem()
+      item.identifier = AVMetadataIdentifier(rawValue: identifier)
+      item.value = value as NSDate
+      item.extendedLanguageTag = "und"
+      return item
+    }
+    items.append(date(AVKitMetadataIdentifierExactStartDate, program.start))
+    items.append(date(AVKitMetadataIdentifierExactEndDate, program.stop))
+#endif
+    return items
   }
 
   private func stamp(_ draft: MediaContextDraft, on item: AVPlayerItem) {
