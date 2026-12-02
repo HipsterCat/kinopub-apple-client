@@ -963,19 +963,6 @@ struct SeasonsRailView: View {
     return count > 0 ? "\(count)" : nil
   }
 
-  /// Episodes the counts may name: the provisional skeletons stand in for a season length
-  /// nobody has told us yet, so they hold room on the rail but are not counted.
-  private func knownEpisodeCount(_ entries: [RailEntry]) -> Int {
-    let official = officialEpisodeCounts
-    return entries.reduce(0) { total, entry in
-      if case .placeholder(let season, let episode) = entry,
-         episode.id < 0, official[season.number] == nil {
-        return total
-      }
-      return total + 1
-    }
-  }
-
   /// A season tab's menu: the season card's own. Only seasons kino.pub has get one.
   @ViewBuilder
   private func tabMenu(_ tab: SeasonTab) -> some View {
@@ -1087,6 +1074,19 @@ struct SeasonsRailView: View {
     var id: Int { seasonID }
     /// «2 сезон»: what the plate of a season not in view says first.
     var numberTitle: String { SeasonText(number).formatted(.long) }
+  }
+
+  /// Episodes the counts may name: the provisional skeletons stand in for a season length
+  /// nobody has told us yet, so they hold room on the rail but are not counted.
+  private func knownEpisodeCount(_ entries: [RailEntry]) -> Int {
+    let official = officialEpisodeCounts
+    return entries.reduce(0) { total, entry in
+      if case .placeholder(let season, let episode) = entry,
+         episode.id < 0, official[season.number] == nil {
+        return total
+      }
+      return total + 1
+    }
   }
 
   /// - Parameter posterWidth: the card's width in points, for the worker's `w`.
