@@ -104,8 +104,13 @@ struct LibrarySortMenu<Catalog: FilterBarDriver>: View {
   private var menu: some View {
     Menu {
       Picker(selection: descendingBinding) {
-        Text(LocalizedStringKey(catalog.filter.sort.descendingTitleKey)).tag(true)
-        Text(LocalizedStringKey(catalog.filter.sort.ascendingTitleKey)).tag(false)
+        // The field's own direction first: «Сначала новые», but «А → Я» for the title.
+        ForEach(directions, id: \.self) { descending in
+          Text(LocalizedStringKey(descending
+                                  ? catalog.filter.sort.descendingTitleKey
+                                  : catalog.filter.sort.ascendingTitleKey))
+            .tag(descending)
+        }
       } label: {
         Text("Sort_Order")
       }
@@ -131,6 +136,10 @@ struct LibrarySortMenu<Catalog: FilterBarDriver>: View {
       }
     }
     .help(Text("Sort_By"))
+  }
+
+  private var directions: [Bool] {
+    catalog.filter.sort.prefersDescending ? [true, false] : [false, true]
   }
 
   private var descendingBinding: Binding<Bool> {
