@@ -167,6 +167,22 @@ struct TVChannelsView: View {
               .disabled(play == nil)
               // One keyboard stop per channel; its focus wears the hover look.
               .keyboardFocusCard(channel.id, action: play)
+              // Right click on the Mac, touch and hold on iPhone/iPad, as the episode
+              // cards have (Sasha, 2026-12-02): play, and what comes on next.
+              .contextMenu {
+                if let play {
+                  Button(action: play) { Label("Play".localized, systemImage: "play.fill") }
+                }
+                let next = model.upcoming(channelID: channel.id, after: timeline.date)
+                if !next.isEmpty {
+                  Section("Up Next".localized) {
+                    ForEach(next, id: \.start) { program in
+                      Text(verbatim: program.start.formatted(date: .omitted, time: .shortened)
+                           + "  " + program.displayTitle)
+                    }
+                  }
+                }
+              }
             }
           }
           .scenePadding()
@@ -241,7 +257,8 @@ private struct ChannelTile: View {
 
   private var isEngaged: Bool { playable && (isHovered || keyboardCardFocused) }
 
-  private static let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+  /// The episode cards' corner (`MediaCardView.artworkShape`).
+  private static let shape = RoundedRectangle(cornerRadius: Metrics.cardCornerRadius, style: .continuous)
 
   var body: some View {
     VStack(spacing: 6) {
@@ -312,6 +329,9 @@ private struct ChannelTile: View {
       }
 #endif
       .clipShape(Self.shape)
+      // The episode cards' hairline rim, so a white picture keeps its edge on a white
+      // page (Sasha, 2026-12-02).
+      .piraticGlassRim(in: Self.shape)
       .animation(.easeOut(duration: 0.15), value: isEngaged)
   }
 
