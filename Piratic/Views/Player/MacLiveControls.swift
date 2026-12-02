@@ -37,6 +37,13 @@ final class MacLiveChrome: NSObject, ObservableObject {
   var isPaused = false {
     didSet { isPaused ? show() : scheduleHide() }
   }
+  /// The Info panel is open: the controls stay until it closes (Esc, or Info again).
+  @Published var infoOpen = false {
+    didSet { infoOpen ? show() : scheduleHide() }
+  }
+
+  /// Nothing may hide the controls now.
+  private var held: Bool { pointerOnControls || isPaused || infoOpen }
 
   static let hideDelay: TimeInterval = 3
 
@@ -57,19 +64,30 @@ final class MacLiveChrome: NSObject, ObservableObject {
     view.addTrackingArea(area)
     trackingArea = area
     keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-      let isSpace = event.keyCode == 49
-        && event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty
+      let bare = event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty
+      let isSpace = event.keyCode == 49 && bare
+      let isEscape = event.keyCode == 53 && bare
       let windowNumber = event.windowNumber
-      let handled = isSpace && MainActor.assumeIsolated { () -> Bool in
+      let handled = (isSpace || isEscape) && MainActor.assumeIsolated { () -> Bool in
         guard let self, self.active, let window = self.view?.window,
               window.windowNumber == windowNumber,
               !(window.firstResponder is NSText) else { return false }
+        if isEscape {
+          // Esc closes Info first; with it closed, Esc is the window's (full screen).
+          guard self.infoOpen else { return false }
+          self.infoOpen = false
+          return true
+        }
         self.onTogglePlayback?()
         self.show()
         return true
       }
       return handled ? nil : event
     }
+#if DEBUG
+    // `-PIRATICLiveInfoOpen YES`: Info opens with the player, for screenshots.
+    if UserDefaults.standard.bool(forKey: "PIRATICLiveInfoOpen") { infoOpen = true }
+#endif
     show()
   }
 
@@ -86,7 +104,7 @@ final class MacLiveChrome: NSObject, ObservableObject {
   @objc func mouseMoved(with event: NSEvent) { show() }
   @objc func mouseEntered(with event: NSEvent) { show() }
   @objc func mouseExited(with event: NSEvent) {
-    guard !pointerOnControls, !isPaused else { return }
+    guard !held else { return }
     hideTimer?.invalidate()
     hideTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: false) { [weak self] _ in
       MainActor.assumeIsolated { self?.hide() }
@@ -100,14 +118,14 @@ final class MacLiveChrome: NSObject, ObservableObject {
 
   private func scheduleHide() {
     hideTimer?.invalidate()
-    guard !pointerOnControls, !isPaused else { return }
+    guard !held else { return }
     hideTimer = Timer.scheduledTimer(withTimeInterval: Self.hideDelay, repeats: false) { [weak self] _ in
       MainActor.assumeIsolated { self?.hide() }
     }
   }
 
   private func hide() {
-    guard !pointerOnControls, !isPaused, visible else { return }
+    guard !held, visible else { return }
 #if DEBUG
     // `-PIRATICLiveControlsPinned YES`: the controls stay, for screenshots with no pointer.
     if UserDefaults.standard.bool(forKey: "PIRATICLiveControlsPinned") { return }
@@ -133,9 +151,12 @@ struct MacLiveControls: View {
           .padding(.top, 120)
           .background(alignment: .bottom) {
             // The picture darkens under the text, as under AVKit's own title.
+            // Deeper under Info: its text runs over the picture.
             LinearGradient(stops: [.init(color: .clear, location: 0),
-                                   .init(color: .black.opacity(0.45), location: 0.45),
-                                   .init(color: .black.opacity(0.8), location: 1)],
+                                   .init(color: .black.opacity(chrome.infoOpen ? 0.7 : 0.45),
+                                         location: 0.45),
+                                   .init(color: .black.opacity(chrome.infoOpen ? 0.9 : 0.8),
+                                         location: 1)],
                            startPoint: .top, endPoint: .bottom)
               .allowsHitTesting(false)
           }
@@ -153,24 +174,73 @@ struct MacLiveControls: View {
 
   private func panel(_ channel: TVChannel) -> some View {
     VStack(alignment: .leading, spacing: 12) {
-      HStack(alignment: .bottom, spacing: 16) {
-        VStack(alignment: .leading, spacing: 6) {
-          MacLiveChannelLogo(channel: channel)
-            .frame(width: 96, height: 54)
-          Text(channel.title)
-            .font(.headline)
-            .foregroundStyle(.secondary)
-          Text(manager.liveProgram?.displayTitle ?? channel.title)
-            .font(.title.bold())
-            .lineLimit(2)
+      if chrome.infoOpen, let program = manager.liveProgram {
+        // As the system player's Info on iPad: the bar and the title give way to the
+        // panel, the tabs stay above it (Sasha, 2026-12-02).
+        tabs
+        TVProgrammeInfoView(channel: channel, program: program, artworkWidth: 280,
+                            summaryLineLimit: 5, large: true)
+          .transition(.move(edge: .bottom).combined(with: .opacity))
+      } else {
+        transport(channel)
+        if manager.liveProgram != nil {
+          tabs
         }
-        Spacer(minLength: 16)
-        buttons
       }
-      MacLiveTimeline(program: manager.liveProgram, next: manager.liveNextProgram,
-                      player: manager.player)
     }
     .foregroundStyle(.primary)
+    .animation(.smooth(duration: 0.3), value: chrome.infoOpen)
+    // A channel change (or a guide that lost its programme) closes Info.
+    .onChange(of: manager.liveProgram == nil) { _, none in
+      if none { chrome.infoOpen = false }
+    }
+  }
+
+  /// The logo, the channel, the programme, the buttons and the bar.
+  @ViewBuilder
+  private func transport(_ channel: TVChannel) -> some View {
+    HStack(alignment: .bottom, spacing: 16) {
+      VStack(alignment: .leading, spacing: 6) {
+        MacLiveChannelLogo(channel: channel)
+          .frame(width: 96, height: 54)
+        Text(channel.title)
+          .font(.headline)
+          .foregroundStyle(.secondary)
+        Text(manager.liveProgram?.displayTitle ?? channel.title)
+          .font(.title.bold())
+          .lineLimit(2)
+      }
+      Spacer(minLength: 16)
+      buttons
+    }
+    MacLiveTimeline(program: manager.liveProgram, next: manager.liveNextProgram,
+                    player: manager.player)
+  }
+
+  /// The tab row under the bar — Info alone for now, as the system player's «Info».
+  private var tabs: some View {
+    HStack(spacing: 10) {
+      tab("Info".localized, selected: chrome.infoOpen) { chrome.infoOpen.toggle() }
+    }
+  }
+
+  @ViewBuilder
+  private func tab(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+    let label = Text(title)
+      .font(.headline)
+      .padding(.horizontal, 6)
+    if selected {
+      Button(action: action) { label.foregroundStyle(.black) }
+        .buttonStyle(.glassProminent)
+        .tint(.white)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
+    } else {
+      Button(action: action) { label }
+        .buttonStyle(.glass)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
+    }
   }
 
   private var buttons: some View {
@@ -346,28 +416,8 @@ private struct MacLiveChannelLogo: View {
     .clipShape(.rect(cornerRadius: 8))
   }
 
-  @ViewBuilder
-  private var logo: some View {
-    switch TVChannelCatalog.bundledLogo(for: channel.id) {
-    case .full(let name):
-      Image.piraticUI(name).resizable().scaledToFill()
-    case .mark(let logo, _):
-      Image.piraticUI(logo).resizable().scaledToFit().padding(6)
-    case nil:
-      CachedRemoteImage(url: channel.logo.flatMap(URL.init(string:)), contentMode: .fit) {
-        Color.clear
-      } failure: {
-        Color.clear
-      }
-      .padding(6)
-    }
-  }
+  private var logo: some View { TVChannelLogoPlate.logo(for: channel) }
 
-  private var plate: Color {
-    guard let hex = TVChannelCatalog.plateHex(for: channel.id) else { return Color(white: 0.16) }
-    return Color(red: Double((hex >> 16) & 0xFF) / 255,
-                 green: Double((hex >> 8) & 0xFF) / 255,
-                 blue: Double(hex & 0xFF) / 255)
-  }
+  private var plate: Color { TVChannelLogoPlate.plate(for: channel) }
 }
 #endif

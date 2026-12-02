@@ -139,6 +139,15 @@ struct TVChannelsView: View {
   /// Read when the page appears and when the order changes: a play from this page is
   /// counted once the player opens, and the grid must not reshuffle under the viewer.
   @State private var history = TVChannelHistory.ledger()
+  /// The programme whose «О передаче» is open, from a tile's menu.
+  @State private var info: ProgrammeInfo?
+
+  private struct ProgrammeInfo: Identifiable {
+    let channel: TVChannel
+    let program: EPGProgram
+    let play: (() -> Void)?
+    var id: String { "\(channel.id)-\(program.start.timeIntervalSince1970)" }
+  }
 
   init(model: @autoclosure @escaping () -> TVChannelsModel) {
     _model = StateObject(wrappedValue: model())
@@ -173,6 +182,15 @@ struct TVChannelsView: View {
                 if let play {
                   Button(action: play) { Label("Play".localized, systemImage: "play.fill") }
                 }
+                // What the guide says the programme is, as the system player's Info shows a
+                // film's (Sasha, 2026-12-02).
+                if let onAir = model.nowPlaying(channelID: channel.id, at: timeline.date) {
+                  Button {
+                    info = ProgrammeInfo(channel: channel, program: onAir, play: play)
+                  } label: {
+                    Label("About the Programme".localized, systemImage: "info.circle")
+                  }
+                }
                 let next = model.upcoming(channelID: channel.id, after: timeline.date)
                 if !next.isEmpty {
                   Section("Up Next".localized) {
@@ -189,6 +207,9 @@ struct TVChannelsView: View {
         }
       }
       .overlay { statusView }
+      .sheet(item: $info) { info in
+        TVProgrammeInfoSheet(channel: info.channel, program: info.program, play: info.play)
+      }
       .platformNavigationTitle("TV".localized)
       .toolbar {
         ToolbarItem(placement: .primaryAction) {
@@ -296,7 +317,7 @@ private struct ChannelTile: View {
       .overlay { picture }
       .overlay(alignment: .topLeading) {
         if onAir?.isLiveBroadcast == true {
-          LiveBadge().padding(8).transition(.opacity)
+          TVLiveBadge().padding(8).transition(.opacity)
         }
       }
       .overlay {
@@ -356,29 +377,9 @@ private struct ChannelTile: View {
     }
   }
 
-  @ViewBuilder
-  private var logo: some View {
-    switch TVChannelCatalog.bundledLogo(for: channel.id) {
-    case .full(let name):
-      Image.piraticUI(name).resizable().scaledToFill()
-    case .mark(let logo, _):
-      Image.piraticUI(logo).resizable().scaledToFit().padding(12)
-    case nil:
-      CachedRemoteImage(url: channel.logo.flatMap(URL.init(string:)), contentMode: .fit) {
-        Text(channel.title).font(.headline).foregroundStyle(.white).padding(8)
-      } failure: {
-        Text(channel.title).font(.headline).foregroundStyle(.white).padding(8)
-      }
-      .padding(12)
-    }
-  }
+  private var logo: some View { TVChannelLogoPlate.logo(for: channel) }
 
-  private var plate: Color {
-    guard let hex = TVChannelCatalog.plateHex(for: channel.id) else { return Color(white: 0.16) }
-    return Color(red: Double((hex >> 16) & 0xFF) / 255,
-                 green: Double((hex >> 8) & 0xFF) / 255,
-                 blue: Double(hex & 0xFF) / 255)
-  }
+  private var plate: Color { TVChannelLogoPlate.plate(for: channel) }
 }
 /// The progress line along a still's bottom edge, drawn as the horizontal cards draw it
 /// (`MediaCardView.progressBar`): white on a translucent track, over the picture.
@@ -399,15 +400,4 @@ private struct ProgressBar: View {
   }
 }
 
-/// The red LIVE badge of the TV app's live tiles, for a programme the guide marks live.
-private struct LiveBadge: View {
-  var body: some View {
-    Text("LIVE")
-      .font(.caption2.weight(.bold))
-      .foregroundStyle(.white)
-      .padding(.horizontal, 6)
-      .padding(.vertical, 2)
-      .background(Color.red, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-  }
-}
 #endif

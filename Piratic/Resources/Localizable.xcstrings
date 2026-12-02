@@ -478,6 +478,23 @@
         }
       }
     },
+    "About the Programme" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About the Programme"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "О передаче"
+          }
+        }
+      }
+    },
     "AC3 Audio" : {
       "comment" : "tvOS search filters: titles with AC3 sound",
       "extractionState" : "manual",
