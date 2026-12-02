@@ -302,12 +302,12 @@ struct CollectionsView: View {
 
 // MARK: - Counts
 
-/// The words under a collection: «48 тайтлов», «1 204 подписчика» — counts in the
+/// The words under a collection: «Всего 48», «1 204 подписчика» — counts in the
 /// system's number format, units declined (`localizedPluralForm`).
 enum CollectionCounts {
+  /// «Всего 14» — never «тайтлов» (Sasha, 2026-12-03).
   static func titles(_ count: Int) -> String {
-    "\(count.formatted()) " + unit(count, one: "MediaItem_UnitTitleOne",
-                                   few: "MediaItem_UnitTitleFew", many: "MediaItem_UnitTitleMany")
+    String(format: "Collections_Total".localized, count.formatted())
   }
 
   static func subscribers(_ count: Int) -> String {
@@ -315,7 +315,7 @@ enum CollectionCounts {
                                    few: "Collections_SubscriberFew", many: "Collections_SubscriberMany")
   }
 
-  /// «48 тайтлов · 1 204 подписчика»: the size once it is known, the subscribers when
+  /// «Всего 48 · 1 204 подписчика»: the size once it is known, the subscribers when
   /// there are any.
   static func line(count: Int?, watchers: Int?) -> String? {
     var parts: [String] = []

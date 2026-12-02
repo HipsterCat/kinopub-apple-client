@@ -170,6 +170,23 @@
         }
       }
     },
+    "Collections_Total" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ in total"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всего %@"
+          }
+        }
+      }
+    },
     "Go to Live" : {
       "extractionState" : "manual",
       "localizations" : {

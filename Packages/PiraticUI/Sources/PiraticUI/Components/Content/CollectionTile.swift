@@ -33,7 +33,7 @@ public enum CollectionCover: Equatable {
 /// holds the stack glyph until they come.
 public struct CollectionTile: View {
   private let title: String
-  /// The line under the name: «48 тайтлов · 1 204 подписчика». Nil keeps the line's room.
+  /// The line under the name: «Всего 48 · 1 204 подписчика». Nil keeps the line's room.
   private let meta: String?
   private let posters: [MediaCard]
   private let cover: CollectionCover?
@@ -263,8 +263,8 @@ private struct CollectionFanCover: View {
     MediaCard(id: $0, posterURL: "https://m.staticpop.net/poster/item/big/\($0).jpg", title: "\($0)")
   }
   return LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 20)], spacing: 24) {
-    CollectionTile(title: "MARVEL", meta: "48 тайтлов · 1 204 подписчика", posters: cards)
-    CollectionTile(title: "Две", meta: "2 тайтла", posters: Array(cards.prefix(2)))
+    CollectionTile(title: "MARVEL", meta: "Всего 48 · 1 204 подписчика", posters: cards)
+    CollectionTile(title: "Две", meta: "Всего 2", posters: Array(cards.prefix(2)))
     CollectionTile(title: "Одна", meta: nil, posters: Array(cards.prefix(1)))
     CollectionTile(title: "Пусто", meta: nil, posters: [])
   }
