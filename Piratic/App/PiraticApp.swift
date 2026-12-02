@@ -163,6 +163,8 @@ struct PiraticApp: App {
       ListArrangementCommands()
       // The player window's slide-out list (`PlayerSidebar`).
       PlayerSidebarCommands()
+      // The live player's controls, three ways to compare (Sasha, 2026-12-02).
+      LiveControlsStyleCommands()
       // Back / Forward for the front window, Finder's Go menu.
       MacNavigationCommands()
     }
@@ -173,6 +175,15 @@ struct PiraticApp: App {
     // the stock TV app lifts a film out of the page it was on. That window's title bar is
     // where the film's name and the close button come from — a pushed player screen had
     // neither, and no way out once playback began.
+    // Player › Customize Controls…: sliders over a playing channel.
+    Window("Live Controls Tuning".localized, id: MacLiveTuningView.windowID) {
+      MacLiveTuningView()
+    }
+    .windowResizability(.contentSize)
+    .windowLevel(.floating)
+    .defaultPosition(.topTrailing)
+    .restorationBehavior(.disabled)
+
     Window("Player", id: PlaybackWindowState.windowID) {
       PlayerWindowContent(fallbackNavigation: navigationState)
         .listedInWindowMenu(disallowTabbing: true)
@@ -471,6 +482,38 @@ private struct ListArrangementCommands: Commands {
       if showsArrangement == true {
         Toggle("Combine Shows", isOn: HistoryGrouping.combinesShows($grouping))
         Toggle("Group By Date", isOn: HistorySectioning.groupsByDate($sectioning))
+      }
+    }
+  }
+}
+
+/// View › Live Channel Controls: how the Mac's own live controls show what is on — UHF's
+/// description over the bar, the Mac player's popovers, or the iPad player's tabs. A choice
+/// to switch while a channel plays and compare (Sasha, 2026-12-02).
+private struct LiveControlsStyleCommands: Commands {
+  @AppStorage(MacLiveControlsStyle.storageKey) private var style = MacLiveControlsStyle.standard
+  @AppStorage(MacLiveControlsStyle.splitBarKey) private var splitBar = false
+  @AppStorage(MacLiveControlsStyle.timeBackingKey) private var timeBacking = false
+  @AppStorage(MacLiveControlsStyle.channelLogoKey) private var channelLogo = false
+  @AppStorage(MacLiveInfoStyle.storageKey) private var infoStyle = MacLiveInfoStyle.standard
+  @Environment(\.openWindow) private var openWindow
+
+  /// Player: how a channel's controls look, and the window that tunes their numbers
+  /// over a playing channel (Sasha, 2026-12-02).
+  var body: some Commands {
+    CommandMenu("Player".localized) {
+      Picker("Live Channel Controls".localized, selection: $style) {
+        ForEach(MacLiveControlsStyle.allCases) { Text($0.title).tag($0) }
+      }
+      Picker("Info_Style_Menu".localized, selection: $infoStyle) {
+        ForEach(MacLiveInfoStyle.allCases) { Text($0.title).tag($0) }
+      }
+      Toggle("Split Bar by Programme".localized, isOn: $splitBar)
+      Toggle("Backing Under Time".localized, isOn: $timeBacking)
+      Toggle("Channel Logo".localized, isOn: $channelLogo)
+      Divider()
+      Button("Customize Controls…".localized) {
+        openWindow(id: MacLiveTuningView.windowID)
       }
     }
   }

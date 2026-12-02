@@ -49,6 +49,8 @@ class PlayerManager: ObservableObject {
   /// Live: what follows `liveProgram` in the guide — the Mac's own live controls show it
   /// at the end of the bar.
   @Published private(set) var liveNextProgram: EPGProgram?
+  /// Live: the channel's whole schedule as the guide has it — the Mac's «Телепрограмма».
+  @Published private(set) var liveSchedule: [EPGProgram] = []
   private var liveGuideTask: Task<Void, Never>?
   /// True while the system is showing this stream in Picture in Picture. Leaving the
   /// player screen ends playback — except this: a PiP window is the viewer deliberately
@@ -796,6 +798,7 @@ class PlayerManager: ObservableObject {
     liveGuideTask = nil
     liveProgram = nil
     liveNextProgram = nil
+    liveSchedule = []
     self.playItem = playItem
     self.watchMode = watchMode
     self.trackProfile = trackProfile
@@ -3123,6 +3126,7 @@ extension PlayerManager {
       while !Task.isCancelled {
         if schedule.live(at: Date()) == nil {
           schedule = await EPGServiceImpl.shared.schedules(for: [channel])[channel.id] ?? []
+          if !Task.isCancelled, let self, self.liveSchedule != schedule { self.liveSchedule = schedule }
 #if os(tvOS)
           // The Schedule tab need not wait for every channel's guide (`askLiveTabsGuide`).
           if !schedule.isEmpty { self?.liveTabsGuide[channel.id] = schedule }
