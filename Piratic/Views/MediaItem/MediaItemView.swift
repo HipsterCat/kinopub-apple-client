@@ -1,10 +1,3 @@
-//
-//  MediaItemView.swift
-//  Piratic
-//
-//  Created by Kirill Kunst on 28.07.2023.
-//
-
 import Foundation
 import SwiftUI
 #if canImport(UIKit)
@@ -529,6 +522,9 @@ struct MediaItemView: View {
     if let wikidata = metadata.wikidataID, !wikidata.isEmpty { ids["wikidata"] = wikidata }
     if let tvmaze = metadata.tvmaze?.id { ids["tvmaze"] = String(tvmaze) }
     if let plex = metadata.plexID, !plex.isEmpty { ids["plex"] = plex }
+    if let plexSlug = metadata.plexSlug, !plexSlug.isEmpty { ids["plex_slug"] = plexSlug }
+    if let trakt = metadata.traktID, trakt > 0 { ids["trakt"] = String(trakt) }
+    if let traktSlug = metadata.traktSlug, !traktSlug.isEmpty { ids["trakt_slug"] = traktSlug }
     return ids
   }
 
@@ -1224,10 +1220,10 @@ struct MediaItemView: View {
                                      width: pixels, season: season)
                         },
                         episodeStillURL: { [images = appContext.metadataService.images,
-                                            item = itemModel.mediaItem] season, episode, pixels, thumb in
+                                            item = itemModel.mediaItem] season, episode, pixels, thumb, tmdbStill in
                           images.episodeStill(kinopubID: item.id, imdb: item.imdb,
                                               season: season, episode: episode,
-                                              pixelWidth: pixels, kinopubThumb: thumb)
+                                              pixelWidth: pixels, kinopubThumb: thumb, tmdbStill: tmdbStill)
                         },
                         onToggleSeasonWatched: { season in
                           itemModel.toggleWatched(season: season)
@@ -1250,6 +1246,9 @@ struct MediaItemView: View {
                         soap4meFiles: itemModel.soap4meFiles,
                         episodeStills: { [itemModel] season, episode in
                           await itemModel.episodeStills(season: season, episode: episode)
+                        },
+                        seasonDetails: { [itemModel] number in
+                          await itemModel.seasonDetails(number)
                         },
                         seriesInfo: SeriesInfoPopupContent.Model(
                           title: itemModel.mediaItem.displayTitle,

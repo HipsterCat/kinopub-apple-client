@@ -1,10 +1,3 @@
-//
-//  HLSManifest.swift
-//  Piratic
-//
-//  Created by Sasha Romanov on 24.07.2026.
-//
-
 import Foundation
 
 /// What an HLS master playlist actually advertises.

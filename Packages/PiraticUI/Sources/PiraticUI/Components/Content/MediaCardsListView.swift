@@ -49,26 +49,35 @@ public struct MediaCardsListView: View {
 
   /// First card decides, as on `MediaPosterShelf`: a list is all stills or all posters,
   /// and `metrics` is read per cell, so no walk over the whole list here.
-  /// iOS / iPadOS only: the Mac and tvOS keep the poster grid as it was (Sasha,
-  /// 2026-11-28: the ask was the iPhone).
+  /// iOS / iPadOS and the Mac: History's stills were postage stamps in the poster
+  /// columns there too (Sasha, 2026-12-02). tvOS keeps its own grid.
   private var isLandscapeGrid: Bool {
-#if os(iOS)
-    (cards.first ?? sections.first?.cards.first)?.isLandscape == true
-#else
+#if os(tvOS)
     false
+#else
+    (cards.first ?? sections.first?.cards.first)?.isLandscape == true
 #endif
   }
 
   /// A still grid on iOS breathes more than a poster grid: the columns read tighter
   /// than the Home rail, and the rows ran into each other (Sasha, 2026-11-28).
   /// 1.5 gutters between columns; between rows 3 gutters was too much, 30% less
-  /// (2.1). Poster grids keep one gutter both ways.
+  /// (2.1). Poster grids keep one gutter both ways, and so does the Mac, whose
+  /// gutter is already trimmed to sit tight (`ShelfMetrics.macGutterTrim`).
+  private var widensStillSpacing: Bool {
+#if os(iOS)
+    isLandscapeGrid
+#else
+    false
+#endif
+  }
+
   private var columnSpacing: CGFloat {
-    isLandscapeGrid ? metrics.gutter * 1.5 : metrics.gutter
+    widensStillSpacing ? metrics.gutter * 1.5 : metrics.gutter
   }
 
   private var rowSpacing: CGFloat {
-    isLandscapeGrid ? metrics.gutter * 2.1 : metrics.gutter
+    widensStillSpacing ? metrics.gutter * 2.1 : metrics.gutter
   }
 
   private var gridColumns: [GridItem] {

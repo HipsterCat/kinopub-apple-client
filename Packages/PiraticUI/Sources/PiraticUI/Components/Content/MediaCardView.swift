@@ -884,7 +884,10 @@ public struct MediaCardView: View {
   @Environment(\.isFocused) private var isFocusedInPage
   @Environment(\.pageHoldsKeyboardFocus) private var pageHoldsKeyboardFocus
   /// The card's own focus, not the page's (`pageHoldsKeyboardFocus`).
-  private var cardFocused: Bool { isFocusedInPage && !pageHoldsKeyboardFocus }
+  private var cardFocused: Bool {
+    keyboardCardFocused || (isFocusedInPage && !pageHoldsKeyboardFocus)
+  }
+  @Environment(\.keyboardCardFocused) private var keyboardCardFocused
 #if !os(tvOS)
   @State private var isHovered = false
   /// Pointer over the unwatched count chip — expands «2» → «2 серии» without hiding it.
@@ -936,7 +939,7 @@ public struct MediaCardView: View {
   private var showGenre: Bool { displaySettings.showGenre }
   @Environment(\.catalogCaptionOmittedGenreIDs) private var omittedGenreIDs
   @Environment(\.mediaCardTitleFont) private var titleFont
-  @Environment(\.locale) private var locale
+  @Environment(\.mediaCardWatchedTimeOnly) private var watchedTimeOnly
 #if os(iOS)
   @Environment(\.horizontalSizeClass) private var sizeClass
 #endif
@@ -1775,8 +1778,8 @@ public struct MediaCardView: View {
       // History's "when did I watch this" line. Shown on landscape cards too, which
       // the original-title rule below deliberately excludes — a history row without a
       // date is the one thing this caption exists to say.
-      if let watchedAt = card.watchedAt {
-        Text(watchedAt.formattedForDisplay(.init(date: .abbreviated, time: .shortened, locale: locale)))
+      if let watched = HistoryEventText(card.watchedAt) {
+        Text(watchedTimeOnly ? watched.time() : watched.formatted())
           .font(TypeScale.cardMeta)
           .foregroundStyle(Color.Piratic.subtitle)
           .lineLimit(1)
@@ -1989,6 +1992,15 @@ public struct MediaCardView: View {
     return lines
   }
 
+  /// A history still names the show on its cover, so the caption is only which
+  /// episode: «5 сезон, 3 серия», as tvOS does over a lettered cover (Sasha,
+  /// 2026-12-02). Films and posters keep the title; the hover help keeps it too.
+  private var captionTitle: String {
+    guard card.usesStillChrome, card.watchedAt != nil,
+          let season = card.season, let episode = card.video else { return card.title }
+    return EpisodeText(season: season, number: episode).text(for: .historyRow)
+  }
+
   /// Title + optional quality chips hug as one group, then the group is centered.
   /// Unwatched count is never here — when "Under title" it is its own line below
   /// (`showsUnwatchedUnderTitle`), matching tvOS.
@@ -1997,7 +2009,7 @@ public struct MediaCardView: View {
       Spacer(minLength: 0)
       HStack(spacing: 6) {
         MarqueeText(
-          card.title,
+          captionTitle,
           // A landscape card is the title page's episode card, title and all (Sasha,
           // 2026-10-30): Continue Watching and History use the same step-up type.
           font: titleFont ?? (card.usesStillChrome ? TypeScale.episodeCardTitle : TypeScale.cardTitle),
@@ -2301,6 +2313,9 @@ public extension EnvironmentValues {
   /// The caption title's style for the cards under it; nil is `TypeScale.cardTitle`.
   /// The title page's episodes are a step up (`TypeScale.episodeCardTitle`).
   @Entry var mediaCardTitleFont: Font? = nil
+  /// History grouped by day: the section header already names the day, so a card's
+  /// watched line is the time alone («20:39»), not the date again (Sasha, 2026-12-02).
+  @Entry var mediaCardWatchedTimeOnly: Bool = false
   /// The worker's image route, so a card's hover picture comes from the same place the
   /// title page takes it (`MediaCardView.hoverArtwork`). Unconfigured: kino.pub's own.
   @Entry var titleImageRoute: TitleImageRoute = TitleImageRoute(baseURL: nil, language: nil)

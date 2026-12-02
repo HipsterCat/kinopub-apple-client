@@ -1,10 +1,3 @@
-//
-//  MediaItemModel.swift
-//  Piratic
-//
-//  Created by Kirill Kunst on 2.08.2023.
-//
-
 import Combine
 import Foundation
 import SwiftUI
@@ -911,6 +904,12 @@ class MediaItemModel: ObservableObject {
   func seasonPosters(_ seasonNumber: Int) async -> [URL] {
     guard let identity else { return [] }
     return await metadataService.seasonPosters(for: identity, season: seasonNumber)
+  }
+
+  /// TMDB's page of one season (its number on TMDB), for the Info popup's «Сезон» tab.
+  func seasonDetails(_ seasonNumber: Int) async -> SeasonDetails? {
+    guard let identity else { return nil }
+    return await metadataService.seasonDetails(for: identity, season: seasonNumber)
   }
 
   /// TMDB's frames of one episode (TMDB / TVmaze numbering), for its Info sheet.

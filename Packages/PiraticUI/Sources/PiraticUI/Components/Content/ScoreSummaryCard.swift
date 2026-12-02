@@ -372,6 +372,9 @@ public struct ScoreSummaryCard: View {
   let destination: (any Hashable)?
 
   @State private var hovered = false
+  @Environment(\.mediaNavigation) private var mediaNavigation
+  /// One keyboard stop on the Mac (`keyboardFocusCard`).
+  @State private var keyboardID = UUID()
 
   public init(summary: ScoreSummary, destination: (any Hashable)? = nil) {
     self.summary = summary
@@ -387,6 +390,8 @@ public struct ScoreSummaryCard: View {
     if let destination {
       NavigationLink(value: destination) { surface }
         .buttonStyle(CardPressStyle())
+        .railCardInnerControl()
+        .keyboardFocusCard(keyboardID) { mediaNavigation?(destination) }
     } else {
       surface
     }

@@ -59,6 +59,43 @@ final class SeasonsRailMemory {
 /// What the episode rail has on screen, kept out of SwiftUI's dependency tracking.
 final class RailVisibility {
   var anchors: Set<String> = []
+  /// How the rail is scrolled, from its own scroll geometry.
+  var scroll: RailScrollReading?
+  /// The card a jump (the opening episode, a pill, a rebuilt page) put at the leading
+  /// edge, until the rail is scrolled by hand. While it is set the rail stands where the
+  /// code put it, so no card the visibility reports may pick the season instead.
+  var landing: String?
+  /// The rail grew while a pill's jump was still in flight; its correction runs when the
+  /// jump ends.
+  var grewDuringJump = false
+}
+
+/// The episode rail's scroll geometry, in the terms the rail asks about.
+struct RailScrollReading: Equatable {
+  /// Where the rail's own strip begins, in content coordinates: past the leading content
+  /// margin, which on the Mac runs under the glass sidebar.
+  var visibleLeadingX: CGFloat
+  var contentWidth: CGFloat
+  /// The rail cannot scroll further toward its end. A jump to a card near the end of what
+  /// is built stops here, short of putting that card on the page margin.
+  var isPinnedAtEnd: Bool
+
+  init(_ geometry: ScrollGeometry) {
+    visibleLeadingX = geometry.contentOffset.x + geometry.contentInsets.leading
+    contentWidth = geometry.contentSize.width
+    // `containerSize` is the frame less both content insets, and the offset starts at
+    // -insets.leading (measured on the Mac 2026-12-02: frame 1472, insets 260 / 40,
+    // container 1172, the rail stopped at 3122 - 1172 - 260 = 1690).
+    let maxOffset = geometry.contentSize.width - geometry.containerSize.width
+      - geometry.contentInsets.leading
+    isPinnedAtEnd = geometry.contentOffset.x >= maxOffset - 1
+  }
+
+  /// Of the cards SwiftUI reports visible, those that show at least half of themselves
+  /// past the leading content margin. `midX` is a card's middle in content coordinates.
+  func pastLeadingMargin(_ midX: CGFloat) -> Bool {
+    midX >= visibleLeadingX - 1
+  }
 }
 
 /// kino.pub episodes and an official grid, in the shape `EpisodeGridMatch` scores.
@@ -141,6 +178,7 @@ enum KinoEpisodeGrid {
       voteCount: schedule.voteCount,
       isSeasonFinale: schedule.isSeasonFinale)
     official.hasAirTime = schedule.hasAirTime
+    official.airDates = schedule.airDates
     return official
   }
 
@@ -161,6 +199,7 @@ enum KinoEpisodeGrid {
                     voteCount: episode.voteCount,
                     isSeasonFinale: episode.isSeasonFinale)
     schedule.hasAirTime = episode.hasAirTime
+    schedule.airDates = episode.airDates
     return schedule
   }
 }
@@ -218,8 +257,10 @@ struct SeasonsRailView: View {
   /// worker fetch; a 404 is the confirmed miss, not a blank while metadata is cold.
   /// `kinopubThumb` is the episode's staticpop URL when the payload has one — the worker
   /// seeds and resizes it when TMDB has no still yet (`?src=`).
+  /// `tmdbStill` is the still TMDB's episode list shows for it (see
+  /// `TitleImageRoute.episodeStill`).
   var episodeStillURL: ((_ seasonNumber: Int, _ episodeNumber: Int, _ pixelWidth: Int,
-                         _ kinopubThumb: String?) -> URL?)? = nil
+                         _ kinopubThumb: String?, _ tmdbStill: URL?) -> URL?)? = nil
   /// The season menu (a season card, a season tab), iOS / macOS: watched for all of it, or
   /// none of it when it is all watched already.
   var onToggleSeasonWatched: ((Season) -> Void)? = nil
@@ -239,6 +280,9 @@ struct SeasonsRailView: View {
   var soap4meFiles: [String: [Soap4mePlayback.File]] = [:]
   /// TMDB's frames of an episode (TMDB / TVmaze numbering), for its Info.
   var episodeStills: ((_ season: Int, _ episode: Int) async -> [URL])? = nil
+  /// TMDB's page of a season (its number on TMDB): description, date, networks and people,
+  /// for the «Сезон» tab.
+  var seasonDetails: ((_ seasonNumber: Int) async -> SeasonDetails?)? = nil
   /// The series' own Info: the «Сериал» tab of the episode and season popups.
   var seriesInfo: SeriesInfoPopupContent.Model? = nil
   /// The series' IMDb number, for the season's page there in «Открыть в».
@@ -299,6 +343,9 @@ struct SeasonsRailView: View {
   /// The season the «Сезон» tab shows.
   @State private var infoSeason: SeasonCardInfo? = nil
   @State private var infoTab: InfoTab = .episode
+  /// What the «Сезон» tab fetched for each season (TMDB number): its page and posters,
+  /// loaded when the tab is first shown.
+  @State private var seasonExtras: [Int: SeasonInfoExtras] = [:]
 #if DEBUG
   @State private var debugOpenedEpisodeInfo = false
 #endif
@@ -411,7 +458,22 @@ struct SeasonsRailView: View {
       hydratedSeasonIDs: rail.hydratedSeasonIDs,
       selectedTabID: selectedTabID,
       alignment: gridAlignment,
+      officialEpisodeCounts: officialEpisodeCounts,
       trailingCards: trailingCards)
+  }
+
+  /// TMDB's episode count per season number, from the title's season list. It is on the
+  /// page before any season's schedule. Not on tvOS: its rail owns its own cells.
+  private var officialEpisodeCounts: [Int: Int] {
+#if os(tvOS)
+    [:]
+#else
+    var counts: [Int: Int] = [:]
+    for summary in externalMetadata.seasonSummaries {
+      if let count = summary.episodeCount, count > 0 { counts[summary.seasonNumber] = count }
+    }
+    return counts
+#endif
   }
 
   /// Continuous rail across every kino.pub season. Hydrated seasons get real cards;
@@ -422,6 +484,7 @@ struct SeasonsRailView: View {
     hydratedSeasonIDs: Set<Int>,
     selectedTabID: Int?,
     alignment: EpisodeGridMatch.Result,
+    officialEpisodeCounts: [Int: Int] = [:],
     trailingCards: [RailEntry]
   ) -> [RailEntry] {
     let hydrated = effectiveHydratedIDs(
@@ -432,7 +495,10 @@ struct SeasonsRailView: View {
     episodeEntries.reserveCapacity(seasons.reduce(0) { $0 + $1.episodes.count })
     for season in seasons {
       if hydrated.contains(season.id) {
-        episodeEntries.append(contentsOf: materialize(season, alignment: alignment))
+        let built = materialize(season, alignment: alignment)
+        episodeEntries.append(contentsOf: built)
+        episodeEntries.append(contentsOf: pendingPlaceholders(
+          season, after: built, officialCount: officialEpisodeCounts[season.number]))
       } else {
         // Totals come from the item payload — no prefetch, no empty gap.
         episodeEntries.append(contentsOf: season.episodes.map {
@@ -441,6 +507,34 @@ struct SeasonsRailView: View {
       }
     }
     return episodeEntries + trailingCards
+  }
+
+  /// Skeletons for the episodes TMDB counts in a season beyond what the rail has yet —
+  /// their names and dates come with the season's schedule, a moment after the page.
+  /// The rail is as long as it will be from the first paint, so the opening jump can put
+  /// the next episode on the page margin: with only S2E1–E6 built, the jump to S2E5 ran
+  /// out of rail (Sasha, 2026-12-02: «пусть рисует плейсхолдеры»). Each one has the id of
+  /// the `.unavailable` card that replaces it, so the cell fills in place.
+  private static func pendingPlaceholders(
+    _ season: Season,
+    after built: [RailEntry],
+    officialCount: Int?
+  ) -> [RailEntry] {
+    // Only a block that is TMDB's season of the same number: a block matched to another
+    // official season (year blocks) would take the wrong season's count.
+    guard let officialCount, officialCount <= 500,
+          built.allSatisfy({ $0.schedule.map { $0.seasonNumber == season.number } ?? true })
+    else { return [] }
+    let last = built.map(\.episodeNumber).max() ?? 0
+    guard officialCount > last else { return [] }
+    return (last + 1...officialCount).map { number in
+      let id = -(season.number * 1_000_000 + season.number * 1_000 + number)
+      let episode = Episode(id: id, title: "", thumbnail: "", duration: 0, tracks: 0,
+                            number: number, ac3: 0, audios: [], watched: 0,
+                            watching: EpisodeWatching(status: -1, time: 0),
+                            subtitles: [], files: [])
+      return .placeholder(season: season, episode: episode)
+    }
   }
 
   private static func materialize(
@@ -707,6 +801,7 @@ struct SeasonsRailView: View {
       infoPopupBody
     }
     .task(id: rail.episodeInfoRequest) { answerEpisodeInfoRequest() }
+    .task(id: seasonExtrasRequest) { await loadSeasonExtras() }
       .task {
         cardMenu.bind(errorHandler: errorHandler)
         await cardMenu.refreshFolders()
@@ -773,6 +868,7 @@ struct SeasonsRailView: View {
         infoPopupBody
       }
       .task(id: rail.episodeInfoRequest) { answerEpisodeInfoRequest() }
+    .task(id: seasonExtrasRequest) { await loadSeasonExtras() }
 #if DEBUG
       .task(id: entries.count) { await debugOpenEpisodeInfo() }
 #endif
@@ -838,12 +934,8 @@ struct SeasonsRailView: View {
       return seasonCardInfo(seasonID: season.id, number: number, entries: inSeason,
                             posterWidth: seasonCardWidth)
     }
-    if externalMetadata.seasonSummaries.contains(where: {
-      $0.seasonNumber == number && !($0.overview ?? "").isEmpty
-    }) {
-      Button { presentSeasonInfo(info()) } label: {
-        Label("Season Details", systemImage: "info.circle")
-      }
+    Button { presentSeasonInfo(info()) } label: {
+      Label("Season Details", systemImage: "info.circle")
     }
     if seasons.count > 1 {
       let collapsed = rail.collapsedSeasonIDs.contains(season.id)
@@ -886,6 +978,10 @@ struct SeasonsRailView: View {
 #endif
   /// Folds a season down to its card, or opens it again, keeping the card where it stands.
   private func toggleCollapsed(_ seasonID: Int) {
+#if !os(tvOS)
+    // The rail is being rearranged by hand: the visibility picks the season again.
+    railVisibility.landing = nil
+#endif
     withAnimation(.snappy(duration: 0.3)) {
       if rail.collapsedSeasonIDs.remove(seasonID) == nil {
         rail.collapsedSeasonIDs.insert(seasonID)
@@ -922,6 +1018,12 @@ struct SeasonsRailView: View {
     var episodeLines: [SeasonEpisodeLine] = []
     /// The season's own scores for that tab: TMDB's, then each source's per-season one (Must).
     var scores: MediaScores = .empty
+    /// TMDB's page of the season, once the tab has fetched it.
+    var details: SeasonDetails? = nil
+    /// The season's TMDB posters, the app's language first.
+    var posters: [URL] = []
+    /// Who aired it: the season's networks, else the series'.
+    var networks: [ProductionCompany] = []
 
     var id: Int { seasonID }
     /// «2 сезон»: what the plate of a season not in view says first.
@@ -1020,6 +1122,8 @@ struct SeasonsRailView: View {
     guard let match else { return }
     debugOpenedEpisodeInfo = true
     presentEpisodeInfo(entryID: match.id)
+    // `-PIRATICOpenInfoTab season`: on the «Сезон» tab.
+    if UserDefaults.standard.string(forKey: "PIRATICOpenInfoTab") == "season" { infoTab = .season }
   }
 
 #endif
@@ -1077,10 +1181,40 @@ struct SeasonsRailView: View {
     var content: EpisodeInfoContent?
     var season: SeasonCardInfo?
     var tab: InfoTab
+    var seasonExtras: SeasonInfoExtras?
   }
 
   private var infoPopupKey: InfoPopupKey {
-    InfoPopupKey(content: episodeInfoContent, season: infoSeason, tab: shownInfoTab)
+    InfoPopupKey(content: episodeInfoContent, season: infoSeason, tab: shownInfoTab,
+                 seasonExtras: infoSeason.flatMap { seasonExtras[$0.number] })
+  }
+
+  /// What the «Сезон» tab fetched for one season.
+  struct SeasonInfoExtras: Equatable {
+    var details: SeasonDetails?
+    var posters: [URL]
+  }
+
+  /// The season whose page the popup needs now: only while its «Сезон» tab is on screen,
+  /// and until TMDB has answered. A failed fetch is tried again on the next open, not in a
+  /// loop: the request stays the same while the popup is up.
+  private var seasonExtrasRequest: Int? {
+    guard showsEpisodeInfo, shownInfoTab == .season, let number = infoSeason?.number,
+          seasonExtras[number]?.details == nil else { return nil }
+    return number
+  }
+
+  /// TMDB's page of the season and its posters; kept for the next open.
+  private func loadSeasonExtras() async {
+    guard let number = seasonExtrasRequest else { return }
+    // One after the other on the main actor: the closures are not Sendable, and both
+    // answers come from the metadata cache after the first open.
+    let details = await seasonDetails?(number)
+    var posters = await seasonPosters?(number) ?? []
+    if posters.isEmpty { posters = seasonExtras[number]?.posters ?? [] }
+    let extras = SeasonInfoExtras(details: details, posters: posters)
+    guard !Task.isCancelled else { return }
+    seasonExtras[number] = extras
   }
 
   /// Only the selected tab is built: the series' facts and the season's text wait until
@@ -1118,6 +1252,12 @@ struct SeasonsRailView: View {
                                     imdb: externalMetadata.seasonIMDb[info.number]?.rating,
                                     imdbVotes: externalMetadata.seasonIMDb[info.number]?.votes,
                                     ratings: externalMetadata.seasonRatings[info.number] ?? [])
+    if let extras = seasonExtras[info.number] {
+      info.details = extras.details
+      info.posters = extras.posters
+    }
+    let own = info.details?.networks ?? []
+    info.networks = own.isEmpty ? externalMetadata.productionCompanies : own
     return info
   }
 
@@ -1193,7 +1333,8 @@ struct SeasonsRailView: View {
       date = [date, "MediaItem_SeasonFinale".localized].compactMap { $0 }.joined(separator: " · ")
     }
     let runtime = schedule.runtime.flatMap { $0 > 0 ? $0 * 60 : nil }
-    let still = schedule.still ?? seriesBackdropURL
+    // The episode's own frame or none: the show's key art is not this episode (Sasha 2026-12-02).
+    let still = schedule.still
     let tmdbScore = schedule.voteAverage.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }
     episodeInfoContent = EpisodeInfoContent(
       episodeID: entryID,
@@ -1202,6 +1343,11 @@ struct SeasonsRailView: View {
       originalName: Self.originalEpisodeName(kinopub: nil, schedule: schedule, official: officialEpisodes,
                                              shown: EpisodeTitle.meaningful(schedule.name)),
       dateLabel: date,
+      fullDate: schedule.airDate.map { day in
+        let full = Self.fullAirDate(day, withTime: schedule.hasAirTime)
+        return schedule.isSeasonFinale ? "\(full) · \("MediaItem_SeasonFinale".localized)" : full
+      },
+      airDates: Self.airDateSources(schedule),
       fullRuntime: runtime.flatMap { RuntimeText(seconds: $0).formatted(.medium) },
       timeChip: LandscapeTimeBadge(durationSeconds: runtime, progress: nil, isWatched: false)?.kind,
       stills: still.map { [$0] } ?? [],
@@ -1240,7 +1386,6 @@ struct SeasonsRailView: View {
     let still = schedule?.still
       ?? stillURL(episode: episode, schedule: schedule, seasonNumber: season.number)
       ?? (episode.thumbnail.isEmpty ? nil : URL(string: episode.thumbnail))
-      ?? seriesBackdropURL
     let synopsis = schedule?.overview?
       .trimmingCharacters(in: .whitespacesAndNewlines)
       .nilIfEmpty
@@ -1254,9 +1399,10 @@ struct SeasonsRailView: View {
       dateLabel: Self.dateLabel(episode: episode, schedule: schedule,
                                 isSeasonFinale: schedule?.isSeasonFinale == true),
       fullDate: schedule?.airDate.map { date in
-        let full = Self.absoluteAirDate(date, fullMonth: true, withTime: schedule?.hasAirTime == true)
+        let full = Self.fullAirDate(date, withTime: schedule?.hasAirTime == true)
         return schedule?.isSeasonFinale == true ? "\(full) · \("MediaItem_SeasonFinale".localized)" : full
       },
+      airDates: schedule.map(Self.airDateSources) ?? [],
       fullRuntime: durationSeconds.flatMap { seconds in
         let runtime = RuntimeText(seconds: seconds)
         guard !episode.isWatched, let fraction = episode.watchProgress.resumeFraction else {
@@ -1270,6 +1416,7 @@ struct SeasonsRailView: View {
         ?? (episode.isWatched ? .watched(total: "") : nil),
       stills: still.map { [$0] } ?? [],
       stillNames: Set([still, schedule?.still].compactMap { $0?.lastPathComponent }),
+      kinopubStill: episode.thumbnail.isEmpty ? nil : URL(string: episode.thumbnail),
       synopsis: synopsis,
       synopsisSource: synopsis == nil ? nil : (schedule?.overviewSource ?? "TMDB"),
       tmdbScore: tmdbScore,
@@ -1358,13 +1505,23 @@ struct SeasonsRailView: View {
     }
     guard let full = matching.first else { return seed }
     var merged = seed
-    if merged.overview == nil || merged.overview?.isEmpty == true { merged.overview = full.overview }
+    if merged.overview?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false {
+      // The viewer's language first; TMDB often has only the English synopsis of a new
+      // episode for days (Sasha 2026-12-02), and English beats an empty sheet.
+      if let row = matching.first(where: {
+        $0.overview?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+      }) {
+        merged.overview = row.overview
+        merged.overviewSource = row.overviewSource
+      }
+    }
     if merged.still == nil { merged.still = full.still }
     if merged.airDate == nil { merged.airDate = full.airDate }
     if full.hasAirTime, !merged.hasAirTime, let air = full.airDate {
       merged.airDate = air
       merged.hasAirTime = true
     }
+    if merged.airDates.isEmpty { merged.airDates = full.airDates }
     if merged.voteAverage == nil { merged.voteAverage = full.voteAverage }
     if merged.voteCount == nil { merged.voteCount = full.voteCount }
     if merged.runtime == nil { merged.runtime = full.runtime }
@@ -1497,12 +1654,10 @@ struct SeasonsRailView: View {
     var result: [MediaCardContextEntry] = []
     let info = seasonCardInfo(seasonID: season.id, number: number,
                               entries: entries.filter { $0.season?.id == season.id }, posterWidth: 0)
-    if info.overview != nil {
-      result.append(.action(.init(id: "season.details", title: "Season Details".localized,
-                                  systemImage: "info.circle") { [self] in
-        presentSeasonInfo(info)
-      }))
-    }
+    result.append(.action(.init(id: "season.details", title: "Season Details".localized,
+                                systemImage: "info.circle") { [self] in
+      presentSeasonInfo(info)
+    }))
     let collapsed = rail.collapsedSeasonIDs.contains(season.id)
     result.append(.action(.init(id: "season.fold",
                                 title: (collapsed ? "Expand Episodes" : "Collapse Episodes").localized,
@@ -1895,6 +2050,13 @@ struct SeasonsRailView: View {
                              isActive: isActive,
                              isCollapsed: rail.collapsedSeasonIDs.contains(info.seasonID),
                              onToggle: { toggleCollapsed(info.seasonID) })
+                .keyboardFocusCard(Self.seasonAnchor(info.seasonID),
+                                   look: .ring,
+                                   shape: RoundedRectangle(
+                                     cornerRadius: Self.seasonCardCornerRadius(stillRadius: Metrics.cardCornerRadius),
+                                     style: .continuous)) {
+                  toggleCollapsed(info.seasonID)
+                }
                 .contextMenu { DeferredMenuContent {
                   if let season = seasons.first(where: { $0.id == info.seasonID }) {
                     seasonMenu(season: season, number: info.number)
@@ -1920,6 +2082,7 @@ struct SeasonsRailView: View {
       .padding(.vertical, Metrics.landscapeFocusPadding)
       .environment(\.mediaCardTitleFont, TypeScale.episodeCardTitle)
     }
+    .keyboardFocusRail()
     .horizontalPagingArrows(position: $railPosition,
                             artwork: (top: Metrics.landscapeFocusPadding, height: stillHeight))
     // Content margins, not padding: `scrollTo(anchor: .leading)` would otherwise park
@@ -1927,6 +2090,29 @@ struct SeasonsRailView: View {
     .pageContentMargins(fallback: pageInset)
     .scrollTargetBehavior(.viewAligned(limitBehavior: .never))
     .scrollPosition($railPosition, anchor: .leading)
+    .onScrollGeometryChange(for: RailScrollReading.self) { geometry in
+      RailScrollReading(geometry)
+    } action: { old, new in
+      railVisibility.scroll = new
+      // A jump to an episode near the end of what was built stopped at the rail's end:
+      // the opening S2E5 with only S2E1–E6 there yet, the strip on «1 сезон» and the
+      // season dimmed (Sasha, 2026-12-02). Once the TMDB schedule adds the episodes after
+      // it, the rail can put that card on the page margin — so it does, unless someone
+      // has scrolled the rail since.
+      guard new.contentWidth > old.contentWidth + 0.5, old.isPinnedAtEnd,
+            let landing = railVisibility.landing else { return }
+      guard !isScrollingFromTab else {
+        railVisibility.grewDuringJump = true
+        return
+      }
+      scrollRail(to: landing, animated: false)
+    }
+    .onScrollPhaseChange { _, phase in
+      // Scrolled by hand (a swipe, the paging arrows): the visibility picks the season
+      // from here on. A pill's own animated scroll keeps its landing.
+      guard phase != .idle, !isScrollingFromTab else { return }
+      railVisibility.landing = nil
+    }
     .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.5) { ids in
       // A season card stands for its season's first entry.
       let visible = ids.compactMap { anchor -> (anchor: String, index: Int, entry: RailEntry)? in
@@ -1938,7 +2124,19 @@ struct SeasonsRailView: View {
         }
         return entry.map { (anchor, index, $0) }
       }
-      guard let leading = visible.min(by: { $0.index < $1.index }) else { return }
+      // The leading content margin runs under the glass sidebar on the Mac. A card there
+      // is "visible" to SwiftUI, but it is not the first card on the page: S1's last
+      // episode under the sidebar flipped the strip to «1 сезон» (Sasha, 2026-12-02).
+      let onPage: [(anchor: String, index: Int, entry: RailEntry)]
+      if let scroll = railVisibility.scroll {
+        let mids = Self.cellMidXs(cells, cardWidth: cardWidth,
+                                  seasonCardWidth: seasonCardWidth, spacing: metrics.gutter)
+        let past = visible.filter { scroll.pastLeadingMargin(mids[$0.index]) }
+        onPage = past.isEmpty ? visible : past
+      } else {
+        onPage = visible
+      }
+      guard let leading = onPage.min(by: { $0.index < $1.index }) else { return }
       // A pill's scroll in flight passes seasons that are not the destination.
       // Recording those would make the next hop look like a short one. The set
       // updates once the destination is what is actually leading.
@@ -1950,6 +2148,9 @@ struct SeasonsRailView: View {
       // target, and adopting its tab would step the selection. `selectTab` already
       // wrote the target into the memory.
       guard !isScrollingFromTab else { return }
+      // Where a jump put the rail and nobody has scrolled it since: that card is the
+      // leading one, even when the rail ran out of room before it reached the margin.
+      guard railVisibility.landing == nil else { return }
       let entry = leading.entry
       // Observable writes notify even when the value is the same.
       if rail.leadingEntryID != entry.id { rail.leadingEntryID = entry.id }
@@ -1978,6 +2179,10 @@ struct SeasonsRailView: View {
       pressWaiting(entry, message: message, systemImage: systemImage)
     } label: {
       content()
+    }
+    .railCardInnerControl()
+    .keyboardFocusCard(Self.episodeAnchor(entry.id)) {
+      pressWaiting(entry, message: message, systemImage: systemImage)
     }
     .buttonStyle(DetailTileStyle.buttonStyle)
 #if !os(tvOS)
@@ -2124,12 +2329,14 @@ struct SeasonsRailView: View {
   private func railCard(for entry: RailEntry) -> some View {
     switch entry {
     case .playable(let season, let episode, let schedule) where !Self.clocksOut(episode, schedule):
-      PlayerLink(route: linkProvider.player(for: filled(episode, in: season)),
-                 item: filled(episode, in: season),
-                 mode: .media) {
-        MediaCardView(card: card(for: episode, in: season, schedule: schedule),
-                      caption: .always)
-      }
+      // Still plays, caption opens the episode's Info, as Continue Watching's cards split
+      // (Sasha, 2026-12-02).
+      PlayerSplitCard(route: linkProvider.player(for: filled(episode, in: season)),
+                      item: filled(episode, in: season),
+                      mode: .media,
+                      card: card(for: episode, in: season, schedule: schedule),
+                      keyboardID: Self.episodeAnchor(entry.id),
+                      onCaption: { presentEpisodeInfo(entryID: entry.id) })
       .modifier(MediaCardContextMenuModifier(
         isEnabled: true,
         entriesProvider: { contextEntries(for: episode, season: season) },
@@ -2280,6 +2487,7 @@ struct SeasonsRailView: View {
     // card the scroll passed on the way.
     rail.leadingEntryID = target.id
     rail.leadingAnchor = anchor
+    railVisibility.landing = anchor
     tabScrollGeneration += 1
     let generation = tabScrollGeneration
     let distance = Self.tabDistance(from: previousTabID, to: tabID, in: tabs)
@@ -2309,11 +2517,31 @@ struct SeasonsRailView: View {
       try? await Task.sleep(for: .milliseconds(100))
       guard generation == tabScrollGeneration else { return }
       isScrollingFromTab = false
+      if railVisibility.grewDuringJump {
+        railVisibility.grewDuringJump = false
+        if let landing = railVisibility.landing { scrollRail(to: landing, animated: false) }
+      }
     }
 #endif
   }
 
 #if !os(tvOS)
+  /// Each rail cell's middle along the row, in content coordinates. Every cell has a fixed
+  /// width (an episode card's, or a season card's), so this is exact without measuring.
+  private static func cellMidXs(_ cells: [RailCell], cardWidth: CGFloat, seasonCardWidth: CGFloat,
+                        spacing: CGFloat) -> [CGFloat] {
+    var x: CGFloat = 0
+    return cells.map { cell in
+      let width: CGFloat
+      switch cell {
+      case .season: width = seasonCardWidth
+      case .entry: width = cardWidth
+      }
+      defer { x += width + spacing }
+      return x + width / 2
+    }
+  }
+
   /// `candidate` is a visible rail anchor (`season-` / `episode-`).
   private static func anchor(_ candidate: String, belongsTo tabID: Int, entries: [RailEntry]) -> Bool {
     if candidate == seasonAnchor(tabID) { return true }
@@ -2363,7 +2591,9 @@ struct SeasonsRailView: View {
       guard !didRestorePosition else { return }
       guard let id = rail.leadingEntryID, entries.contains(where: { $0.id == id }) else { return }
       didRestorePosition = true
-      railPosition.scrollTo(id: rail.leadingAnchor ?? Self.episodeAnchor(id), anchor: .leading)
+      let anchor = rail.leadingAnchor ?? Self.episodeAnchor(id)
+      railVisibility.landing = anchor
+      railPosition.scrollTo(id: anchor, anchor: .leading)
       return
     }
 #endif
@@ -2628,7 +2858,7 @@ struct SeasonsRailView: View {
     // iPhone tile and oversize staticpop masters when the worker missed.
     let pixels = Self.stillPixelWidth(cardWidth: cardWidth, scale: displayScale)
     let thumb = episode.thumbnail.isEmpty ? nil : episode.thumbnail
-    if let worker = episodeStillURL?(seasonNumber, episode.number, pixels, thumb) {
+    if let worker = episodeStillURL?(seasonNumber, episode.number, pixels, thumb, schedule?.still) {
       return worker
     }
     return schedule?.still
@@ -2666,14 +2896,52 @@ struct SeasonsRailView: View {
                            now: Date = Date(),
                            context: Formatter.Context = .middleOfSentence,
                            locale: Locale = .current,
-                           withTime: Bool = false) -> String {
+                           withTime: Bool = false,
+                           withWeekday: Bool = true) -> String {
     let days = calendarDays(from: now, to: date)
-    let day = abs(days) > 7
+    var day = abs(days) > 7
       ? absoluteAirDate(date, now: now, locale: locale)
       : relativeDays(days, context: context, locale: locale)
+    // Ahead past tomorrow, the weekday too: «Послезавтра, пт», «15 дек., пт» (Sasha
+    // 2026-12-02). Today and tomorrow need none; a past date is history.
+    if withWeekday, days >= 2 {
+      day = String(format: "MediaItem_DateWithWeekday".localized, day, weekday(date, locale: locale))
+    }
     guard withTime else { return day }
     // «Завтра в 16:00»: the viewer's own clock, no zone suffix (Sasha, 2026-12-01).
     return String(format: "MediaItem_DayAtTime".localized, day, airClock(date, locale: locale))
+  }
+
+  /// «пт»: the short weekday in the interface language.
+  static func weekday(_ date: Date, locale: Locale = .current, calendar: Calendar = .current) -> String {
+    let day = date.formattedForDisplay(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+      .weekday(.abbreviated))
+    // macOS 27 says «Пт» in every formatting context; mid-line Russian writes «пт».
+    guard locale.language.languageCode?.identifier == "ru" else { return day }
+    return day.lowercased(with: locale)
+  }
+
+  /// The episode Info's date written out, with its weekday and, where the source knows
+  /// it, the minute in the viewer's zone: «4 декабря 2026, пт», «4 декабря 2026, пт в 16:00».
+  static func fullAirDate(_ date: Date,
+                          withTime: Bool,
+                          locale: Locale = .current,
+                          calendar: Calendar = .current) -> String {
+    let day = String(format: "MediaItem_DateWithWeekday".localized,
+                     absoluteAirDate(date, locale: locale, calendar: calendar, fullMonth: true),
+                     weekday(date, locale: locale, calendar: calendar))
+    guard withTime else { return day }
+    return String(format: "MediaItem_DayAtTime".localized, day,
+                  airClock(date, locale: locale, timeZone: calendar.timeZone))
+  }
+
+  /// Every source's day for the episode Info. A row nobody laid another source over is
+  /// TMDB's (TVmaze's own rows carry `airDates`); one with a minute can only be TVmaze's.
+  static func airDateSources(_ schedule: EpisodeSchedule) -> [EpisodeAirDate] {
+    if !schedule.airDates.isEmpty { return schedule.airDates }
+    guard let date = schedule.airDate else { return [] }
+    return [EpisodeAirDate(source: schedule.hasAirTime ? "TVmaze" : "TMDB", date: date,
+                           hasTime: schedule.hasAirTime)]
   }
 
   /// «16:00»: the minute in the viewer's time zone, on the interface language's clock.
@@ -3018,8 +3286,12 @@ struct EpisodeInfoContent: Equatable {
   var originalName: String? = nil
   /// The rail card's own caption: «4 окт.», «вчера», «4 окт. · Финал сезона».
   var dateLabel: String?
-  /// The same date written out, with the time when there is one: «16 ноября 2026, 19:30».
+  /// The same date written out, with its weekday and the time when there is one:
+  /// «16 ноября 2026, пн в 19:30».
   var fullDate: String?
+  /// Each source's day (TMDB, TVmaze; MyShows' joins from `myShows`). Listed with their
+  /// sources in place of `fullDate` when they name different days (Sasha 2026-12-02).
+  var airDates: [EpisodeAirDate] = []
   /// The runtime in words, or the time left while under way: «7 мин», «Ещё 12 мин».
   var fullRuntime: String?
   /// The rail card's time chip: the runtime, ✓ and the runtime once watched, the time
@@ -3030,6 +3302,10 @@ struct EpisodeInfoContent: Equatable {
   /// File names already in `stills` — the worker's still is usually TMDB's first frame
   /// under another URL.
   var stillNames: Set<String> = []
+  /// kino.pub's own frame of the episode. It joins the row after TMDB's frames, so both
+  /// are there to look at (Sasha 2026-12-02); before they come the worker's still stands
+  /// in, and that may be this very frame.
+  var kinopubStill: URL? = nil
   var synopsis: String?
   /// Who wrote the synopsis: «TMDB», «TVmaze».
   var synopsisSource: String? = nil
@@ -3052,6 +3328,9 @@ struct EpisodeInfoContent: Equatable {
     stills.removeAll { $0.path.contains("/img/thumbnail/") }
     for frame in frames where stillNames.insert(frame.lastPathComponent).inserted {
       stills.append(frame)
+    }
+    if let kinopubStill, !stills.contains(kinopubStill) {
+      stills.append(kinopubStill)
     }
   }
 
@@ -3084,6 +3363,22 @@ struct EpisodeInfoContent: Equatable {
   /// The date, after the badges, written out with the time when there is one:
   /// «16 ноября 2026, 19:30».
   var dateText: String? { fullDate ?? dateLabel }
+
+  /// «4 декабря 2026, пт · TVmaze (Paramount+), MyShows» and «6 декабря 2026, вс · TMDB»:
+  /// one line a day, earliest first — only when the sources disagree.
+  @MainActor var airDateSourceLines: [String] {
+    var all = airDates
+    if let day = myShows?.airDate { all.append(EpisodeAirDate(source: "MyShows", date: day)) }
+    return all.disagreeingDays().map { group in
+      let names = group.entries
+        .map { entry in entry.network.map { "\(entry.source) (\($0))" } ?? entry.source }
+        .joined(separator: ", ")
+      // A source that knows the minute keeps it: «7 декабря 2026, пн в 05:00 · TVmaze».
+      let timed = group.entries.first(where: \.hasTime)
+      let date = SeasonsRailView.fullAirDate(timed?.date ?? group.day, withTime: timed != nil)
+      return "\(date) · \(names)"
+    }
+  }
 }
 
 /// The title page's playback badges for one episode: quality, the viewer's sound
@@ -3227,8 +3522,10 @@ private struct EpisodeInfoPopupContent: View {
     let scores = content.scores
     let badges = content.playback
     let runtime = content.runtimeText
-    let date = content.dateText
-    if scores.hasDisplayableScore || !badges.isEmpty || runtime != nil || date != nil {
+    let sourceDates = content.airDateSourceLines
+    // Sources that disagree list their days below instead of one date in the line.
+    let date = sourceDates.isEmpty ? content.dateText : nil
+    if scores.hasDisplayableScore || !badges.isEmpty || runtime != nil || date != nil || !sourceDates.isEmpty {
       VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing * 0.4) {
         if scores.hasDisplayableScore {
           MediaScoresView(scores, showsVotes: true, phoneLine: true, phoneLineAllCounts: true)
@@ -3242,6 +3539,10 @@ private struct EpisodeInfoPopupContent: View {
           if let date {
             Text(verbatim: date).lineLimit(1)
           }
+        }
+        ForEach(sourceDates, id: \.self) { line in
+          Text(verbatim: line)
+            .fixedSize(horizontal: false, vertical: true)
         }
       }
       .font(InfoPopupMetrics.subtitleFont)
@@ -3284,7 +3585,9 @@ private struct EpisodeInfoPopupContent: View {
   }
 }
 
-/// The season's tab: its name large, «10 серий · 2020–2021», the season's scores, TMDB's description.
+/// The season's tab, as TMDB's page of the season (Sasha, 2026-12-02): its name large,
+/// «10 серий · 2020–2021», the season's scores, its description, its posters, when and where
+/// it aired, the people who made it, then its episodes.
 private struct SeasonInfoPopupContent: View {
   let info: SeasonsRailView.SeasonCardInfo
 
@@ -3308,8 +3611,27 @@ private struct SeasonInfoPopupContent: View {
           }
         }
       }
-      if let overview = info.overview {
+      if let overview = info.overview ?? info.details?.overview {
         InfoPopupDescription(text: overview, source: "TMDB")
+      }
+      if !info.posters.isEmpty {
+        EpisodeFramesRow(stills: info.posters, title: info.title, subtitle: "TMDB", aspect: .poster)
+      }
+      let facts = Self.facts(info)
+      if !facts.isEmpty {
+        InfoPopupSection(Text("Information")) {
+          ForEach(facts, id: \.label) { fact in
+            InfoPopupFact(Text(verbatim: fact.label), value: fact.value)
+          }
+        }
+      }
+      let people = info.details.map(Self.people) ?? []
+      if !people.isEmpty {
+        InfoPopupSection(Text("MediaItem_CastAndCrew")) {
+          ForEach(people, id: \.label) { fact in
+            InfoPopupFact(Text(verbatim: fact.label), value: fact.value)
+          }
+        }
       }
       if !info.episodeLines.isEmpty {
         InfoPopupSection(Text("Episodes")) {
@@ -3322,6 +3644,54 @@ private struct SeasonInfoPopupContent: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  typealias Fact = (label: String, value: String)
+
+  /// «Дата выхода · 30 ноября 2026», «Телесеть · Prime Video».
+  static func facts(_ info: SeasonsRailView.SeasonCardInfo) -> [Fact] {
+    var rows: [Fact] = []
+    if let date = info.details?.airDate {
+      rows.append(("Air Date".localized, SeasonsRailView.absoluteAirDate(date, fullMonth: true)))
+    }
+    let networks = info.networks.map(\.name)
+    if !networks.isEmpty {
+      rows.append(((networks.count == 1 ? "SeasonInfo_Network" : "SeasonInfo_Networks").localized,
+                   networks.joined(separator: ", ")))
+    }
+    return rows
+  }
+
+  /// The season's key people as TMDB credits them for the season itself, the most episodes
+  /// first: «В ролях», then directing, writing, producing, camera, editing, music.
+  static func people(_ details: SeasonDetails) -> [Fact] {
+    let shown = 6
+    func names(_ credits: [SeasonDetails.Credit]) -> [String] {
+      var seen = Set<String>()
+      return credits.compactMap { seen.insert($0.name).inserted ? $0.name : nil }
+    }
+    var rows: [Fact] = []
+    let cast = names(details.cast)
+    if !cast.isEmpty {
+      rows.append(("Starring.short".localized, cast.prefix(shown).joined(separator: ", ")))
+    }
+    let groups: [(jobs: Set<String>, one: String, many: String)] = [
+      (["Director", "Co-Director", "Series Director"], "Person_Role_Director", "MediaItem_Directors"),
+      (["Writer", "Screenplay", "Teleplay", "Story", "Novel", "Author", "Head Writer"],
+       "Person_Role_Writer", "SeasonInfo_Writers"),
+      (["Executive Producer"], "SeasonInfo_ExecutiveProducer", "SeasonInfo_ExecutiveProducers"),
+      (["Producer", "Co-Producer", "Series Producer"], "Person_Role_Producer", "SeasonInfo_Producers"),
+      (["Director of Photography", "Cinematography"], "Person_Role_Cinematographer", "SeasonInfo_Cinematographers"),
+      (["Editor"], "Person_Role_Editor", "SeasonInfo_Editors"),
+      (["Original Music Composer", "Composer", "Music"], "Person_Role_Composer", "SeasonInfo_Composers"),
+    ]
+    for group in groups {
+      let people = names(details.crew.filter { group.jobs.contains($0.part ?? "") })
+      guard !people.isEmpty else { continue }
+      rows.append(((people.count == 1 ? group.one : group.many).localized,
+                   people.prefix(shown).joined(separator: ", ")))
+    }
+    return rows
   }
 
   /// «3  Название             16 нояб. ✓»; dimmed when kino.pub does not have it.
@@ -3791,6 +4161,8 @@ private struct SeasonRailCard: View {
       .piraticGlassRim(in: shape)
       .contentShape(shape)
     }
+    // The cell around it is the keyboard stop (`keyboardFocusCard`).
+    .railCardInnerControl()
     .buttonStyle(MediaCardButtonStyle())
     .accessibilityLabel(Text(verbatim: [info.title, info.episodes, info.years]
       .compactMap { $0 }.joined(separator: ", ")))
@@ -4054,7 +4426,8 @@ struct VersionsRailView: View {
         ForEach(variants) { variant in
           PlayerLink(route: linkProvider.player(for: variant),
                      item: variant,
-                     mode: .media) {
+                     mode: .media,
+                     keyboardID: variant.id) {
             MediaCardView(card: MediaCard(variant: variant, stillURL: stillURL),
                           caption: .always)
           }
@@ -4064,6 +4437,7 @@ struct VersionsRailView: View {
       }
       .padding(.vertical, Metrics.landscapeFocusPadding)
     }
+    .keyboardFocusRail()
     .horizontalPagingArrows(artwork: (top: Metrics.landscapeFocusPadding,
                                       height: cardWidth / CardAspect.landscape.ratio))
     .pageContentMargins(fallback: pageInset)
@@ -4339,6 +4713,7 @@ struct TrailersRailView: View {
       .scrollTargetLayout()
       .padding(.vertical, Metrics.landscapeFocusPadding)
     }
+    .keyboardFocusRail()
     .horizontalPagingArrows(artwork: (top: Metrics.landscapeFocusPadding,
                                       height: cardWidth / CardAspect.landscape.ratio))
     // Content margins, not padding, so a snapped card lands on the page margin.
@@ -4364,7 +4739,8 @@ struct TrailersRailView: View {
     return Group {
       switch entry {
       case .kinopub:
-        PlayerLink(route: linkProvider.trailerPlayer(for: item), item: item, mode: .trailer) {
+        PlayerLink(route: linkProvider.trailerPlayer(for: item), item: item, mode: .trailer,
+                   keyboardID: entry.id) {
           MediaCardView(card: card, caption: .always)
         }
       case .external(let video):
@@ -4372,6 +4748,8 @@ struct TrailersRailView: View {
         Button { press(video) } label: {
           MediaCardView(card: card, caption: .always, playGlyph: glyph(for: video))
         }
+        .railCardInnerControl()
+        .keyboardFocusCard(entry.id) { press(video) }
       }
     }
     .buttonStyle(MediaCardButtonStyle())

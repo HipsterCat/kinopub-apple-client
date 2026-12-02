@@ -45,10 +45,20 @@ public enum EpisodeTitle {
     return MediaTitleText.preferred(localized: russian, original: original, language: language)
   }
 
+  /// The name in the app's language, from whichever source has it, else the other
+  /// language — the same ru/en order as everywhere in the app (Sasha 2026-12-02: kino.pub
+  /// often names a fresh episode in English only, «Young Blood», while TMDB already has
+  /// «Свежая кровь»). With both in the right language kino.pub's comes first in Russian,
+  /// TMDB's (the English row) in English.
   public static func preferred(kinopub: String?, metadata: String?,
                                language: MediaLanguage = .current) -> String? {
     let supplied = localized(kinopub, language: language)
     let scheduled = meaningful(metadata)
-    return language == .en ? scheduled ?? supplied : supplied ?? scheduled
+    let candidates = (language == .en ? [scheduled, supplied] : [supplied, scheduled]).compactMap { $0 }
+    return candidates.first { hasCyrillic($0) == (language == .ru) } ?? candidates.first
+  }
+
+  static func hasCyrillic(_ text: String) -> Bool {
+    text.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
   }
 }

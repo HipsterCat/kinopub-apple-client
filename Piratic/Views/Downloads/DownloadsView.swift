@@ -1,9 +1,3 @@
-//
-//  DownloadsView.swift
-//  Piratic
-//
-//  Created by Kirill Kunst on 22.07.2023.
-//
 //  The Library's «Downloaded»: what is downloading now, then what is on disk — both
 //  engines, through `DownloadsCenter`. It used to read the mp4 manager only, so on an
 //  iPhone (where films download as HLS) nothing ever appeared here.

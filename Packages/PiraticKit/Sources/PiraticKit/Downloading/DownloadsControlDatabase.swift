@@ -1,10 +1,3 @@
-//
-//  DownloadsControlDatabase.swift
-//
-//
-//  Created by Claude on 24.06.2026.
-//
-
 import Foundation
 import PiraticLogging
 import OSLog

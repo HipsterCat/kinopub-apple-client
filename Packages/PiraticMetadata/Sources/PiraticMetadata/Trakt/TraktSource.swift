@@ -93,7 +93,11 @@ public final class TraktSource: MetadataSource, Sendable {
     if let data = summary.data, let dto = try? client.decode(TraktSummaryDTO.self, from: data) {
       if let slug = dto.ids?.slug, !slug.isEmpty {
         meta.traktURL = Self.webBaseURL.appending(path: "\(kind)/\(slug)")
+        meta.traktSlug = slug
       }
+      meta.traktID = dto.ids?.trakt
+      if let guid = dto.ids?.plex?.guid, guid.count == 24 { meta.plexID = guid.lowercased() }
+      if let slug = dto.ids?.plex?.slug, !slug.isEmpty { meta.plexSlug = slug }
       meta.hasAfterCreditsScene = dto.afterCredits
       meta.hasDuringCreditsScene = dto.duringCredits
     }
@@ -313,8 +317,13 @@ public final class TraktSource: MetadataSource, Sendable {
 
 struct TraktSummaryDTO: Decodable {
   struct IDs: Decodable {
+    struct Plex: Decodable {
+      let guid: String?
+      let slug: String?
+    }
     let trakt: Int?
     let slug: String?
+    let plex: Plex?
   }
   let ids: IDs?
   let afterCredits: Bool?

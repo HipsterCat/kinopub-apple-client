@@ -1,390 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Scores.viewsTooltip" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Views on kino.pub"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Просмотры на Кинопабе"
-          }
-        }
-      }
-    },
-    "Scores.all" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Все"
-          }
-        }
-      }
-    },
-    "Scores" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scores"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Оценки"
-          }
-        }
-      }
-    },
-    "Scores.show" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Показывать"
-          }
-        }
-      }
-    },
-    "Scores.show.all" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Все"
-          }
-        }
-      }
-    },
-    "Scores.show.chosen" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chosen"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Выбранные"
-          }
-        }
-      }
-    },
-    "Scores.order" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Order"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Порядок"
-          }
-        }
-      }
-    },
-    "Scores.order.votes" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "By number of votes"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "По числу голосов"
-          }
-        }
-      }
-    },
-    "Scores.order.manual" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Manual"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вручную"
-          }
-        }
-      }
-    },
-    "Scores.footer" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The scores in the title page’s header and under the cast. By number of votes, the source more people rated comes first."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Оценки в шапке страницы фильма или сериала и под актёрами. По числу голосов — впереди источник, где голосовало больше людей."
-          }
-        }
-      }
-    },
-    "Scores.order.footer" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Drag to set the order."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Перетащите, чтобы задать порядок."
-          }
-        }
-      }
-    },
-    "ScoreFamily.kinopoisk" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kinopoisk"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Кинопоиск"
-          }
-        }
-      }
-    },
-    "ScoreFamily.popcornmeter" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rotten Tomatoes Popcornmeter"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rotten Tomatoes: зрители"
-          }
-        }
-      }
-    },
-    "ScoreFamily.kinopoiskCritics" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kinopoisk critics"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Кинопоиск: критики"
-          }
-        }
-      }
-    },
-    "ScoreFamily.yandex" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Yandex"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Яндекс"
-          }
-        }
-      }
-    },
-    "ScoreFamily.ivi" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ivi"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Иви"
-          }
-        }
-      }
-    },
-    "ScoreFamily.shikimori" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Shikimori"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Шикимори"
-          }
-        }
-      }
-    },
-    "Posters and cards" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Posters and cards"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Постеры и карточки"
-          }
-        }
-      }
-    },
-    "Card title" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Card title"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Название"
-          }
-        }
-      }
-    },
-    "Rails" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rails"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вид в рядах"
-          }
-        }
-      }
-    },
-    "Vertical" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vertical"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вертикальные"
-          }
-        }
-      }
-    },
-    "Horizontal" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Horizontal"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Горизонтальные"
-          }
-        }
-      }
-    },
-    "Preview" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preview"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Превью"
-          }
-        }
-      }
-    },
-    "Horizontal rails show each title’s wide cover in the cover language. Continue Watching is always horizontal and never shows the original title." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Horizontal rails show each title’s wide cover in the cover language. Continue Watching is always horizontal and never shows the original title."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "В горизонтальных рядах — широкая обложка тайтла на языке обложек. «Продолжить просмотр» всегда горизонтальный, оригинальное название там не показывается."
-          }
-        }
-      }
-    },
     "" : {
       "localizations" : {
         "en" : {
@@ -397,40 +13,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "."
-          }
-        }
-      }
-    },
-    "Rail.NextPage" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Next Page"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Следующая страница"
-          }
-        }
-      }
-    },
-    "Rail.PreviousPage" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Previous Page"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Предыдущая страница"
           }
         }
       }
@@ -2781,6 +2363,22 @@
         }
       }
     },
+    "Card title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Card title"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название"
+          }
+        }
+      }
+    },
     "Cast" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3596,6 +3194,23 @@
     "Color scheme" : {
       "comment" : "A label for the color scheme of the app.",
       "isCommentAutoGenerated" : true
+    },
+    "Combine Shows" : {
+      "comment" : "History: one card per title instead of one per play (toggle)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Combine Shows"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Объединять сериалы"
+          }
+        }
+      }
     },
     "Combined" : {
       "extractionState" : "stale",
@@ -6381,6 +5996,7 @@
     },
     "Group By" : {
       "comment" : "History list view options",
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -6408,7 +6024,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "needs_review",
-            "value" : "Группировать по дате"
+            "value" : "Группировать по датам"
           }
         }
       }
@@ -6638,7 +6254,6 @@
     },
     "History Tiles (experiment)" : {
       "comment" : "History list view options",
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -6829,6 +6444,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Только иконка на Home Screen. У вкладки «Смотрю» свой счётчик."
+          }
+        }
+      }
+    },
+    "Horizontal" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Horizontal"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Горизонтальные"
+          }
+        }
+      }
+    },
+    "Horizontal rails show each title’s wide cover in the cover language. Continue Watching is always horizontal and never shows the original title." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Horizontal rails show each title’s wide cover in the cover language. Continue Watching is always horizontal and never shows the original title."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В горизонтальных рядах — широкая обложка тайтла на языке обложек. «Продолжить просмотр» всегда горизонтальный, оригинальное название там не показывается."
           }
         }
       }
@@ -12328,6 +11976,23 @@
         }
       }
     },
+    "MediaItem_CommentTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comment"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Комментарий"
+          }
+        }
+      }
+    },
     "MediaItem_CommonSenseAge" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12754,6 +12419,24 @@
         }
       }
     },
+    "MediaItem_DateWithWeekday" : {
+      "comment" : "An episode's date and its weekday: «15 дек., пт», «Послезавтра, пт».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$@"
+          }
+        }
+      }
+    },
     "MediaItem_DayAtTime" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12801,23 +12484,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Источник: %@"
-          }
-        }
-      }
-    },
-    "MediaItem_CommentTitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Comment"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Комментарий"
           }
         }
       }
@@ -18750,6 +18416,7 @@
       }
     },
     "Original title never appears under landscape Continue Watching cards." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -19841,6 +19508,22 @@
         }
       }
     },
+    "Posters and cards" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Posters and cards"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Постеры и карточки"
+          }
+        }
+      }
+    },
     "Posters, stills and logos. Disk holds each image once; memory holds them decoded at the sizes on screen. Clearing means the next loads re-download." : {
       "comment" : "A description of the storage settings for the pictures section.",
       "isCommentAutoGenerated" : true,
@@ -19939,6 +19622,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Нажмите Menu, чтобы вернуться"
+          }
+        }
+      }
+    },
+    "Preview" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preview"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Превью"
           }
         }
       }
@@ -20198,6 +19897,56 @@
     "Rail %lld" : {
 
     },
+    "Rail.NextPage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next Page"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Следующая страница"
+          }
+        }
+      }
+    },
+    "Rail.PreviousPage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous Page"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предыдущая страница"
+          }
+        }
+      }
+    },
+    "Rails" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rails"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вид в рядах"
+          }
+        }
+      }
+    },
     "Range_From" : {
       "comment" : "Lower bound section of a range filter",
       "extractionState" : "manual",
@@ -20387,57 +20136,6 @@
     "Refresh Poster" : {
       "comment" : "A button that refreshes the poster for a title.",
       "isCommentAutoGenerated" : true
-    },
-    "Watch_Stats_Watched" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Time Watched"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Всего просмотрено"
-          }
-        }
-      }
-    },
-    "Watch_Stats_Saved %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ saved by speed and Skip"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сэкономлено %@"
-          }
-        }
-      }
-    },
-    "Watch_Stats_SavedRow" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Time Saved"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сэкономлено"
-          }
-        }
-      }
     },
     "Registration Date" : {
       "localizations" : {
@@ -21114,6 +20812,278 @@
         }
       }
     },
+    "ScoreFamily.ivi" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ivi"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Иви"
+          }
+        }
+      }
+    },
+    "ScoreFamily.kinopoisk" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopoisk"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кинопоиск"
+          }
+        }
+      }
+    },
+    "ScoreFamily.kinopoiskCritics" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopoisk critics"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кинопоиск: критики"
+          }
+        }
+      }
+    },
+    "ScoreFamily.popcornmeter" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rotten Tomatoes Popcornmeter"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rotten Tomatoes: зрители"
+          }
+        }
+      }
+    },
+    "ScoreFamily.shikimori" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shikimori"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шикимори"
+          }
+        }
+      }
+    },
+    "ScoreFamily.yandex" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yandex"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Яндекс"
+          }
+        }
+      }
+    },
+    "Scores" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scores"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценки"
+          }
+        }
+      }
+    },
+    "Scores.all" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все"
+          }
+        }
+      }
+    },
+    "Scores.footer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The scores in the title page’s header and under the cast. By number of votes, the source more people rated comes first."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценки в шапке страницы фильма или сериала и под актёрами. По числу голосов — впереди источник, где голосовало больше людей."
+          }
+        }
+      }
+    },
+    "Scores.order" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Order"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Порядок"
+          }
+        }
+      }
+    },
+    "Scores.order.footer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag to set the order."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перетащите, чтобы задать порядок."
+          }
+        }
+      }
+    },
+    "Scores.order.manual" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manual"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вручную"
+          }
+        }
+      }
+    },
+    "Scores.order.votes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By number of votes"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По числу голосов"
+          }
+        }
+      }
+    },
+    "Scores.show" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывать"
+          }
+        }
+      }
+    },
+    "Scores.show.all" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все"
+          }
+        }
+      }
+    },
+    "Scores.show.chosen" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chosen"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбранные"
+          }
+        }
+      }
+    },
+    "Scores.viewsTooltip" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Views on kino.pub"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Просмотры на Кинопабе"
+          }
+        }
+      }
+    },
     "Scratch files from relabeling audio tracks in older builds. These are already swept on every launch." : {
       "localizations" : {
         "ru" : {
@@ -21210,6 +21180,159 @@
         }
       }
     },
+    "SeasonInfo_Cinematographers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cinematographers"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Операторы"
+          }
+        }
+      }
+    },
+    "SeasonInfo_Composers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Composers"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Композиторы"
+          }
+        }
+      }
+    },
+    "SeasonInfo_Editors" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editors"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Монтажёры"
+          }
+        }
+      }
+    },
+    "SeasonInfo_ExecutiveProducer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Executive Producer"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исполнительный продюсер"
+          }
+        }
+      }
+    },
+    "SeasonInfo_ExecutiveProducers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Executive Producers"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исполнительные продюсеры"
+          }
+        }
+      }
+    },
+    "SeasonInfo_Network" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Network"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Телесеть"
+          }
+        }
+      }
+    },
+    "SeasonInfo_Networks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Networks"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Телесети"
+          }
+        }
+      }
+    },
+    "SeasonInfo_Producers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Producers"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продюсеры"
+          }
+        }
+      }
+    },
+    "SeasonInfo_Writers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Writers"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сценаристы"
+          }
+        }
+      }
+    },
     "Seasons" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21282,6 +21405,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Разделы"
+          }
+        }
+      }
+    },
+    "SectionMenuMore" : {
+      "comment" : "iPhone section menu («Главная ⌄»): submenu with the catalogue's kinds (Anime, Cartoons, 4K…).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ещё"
           }
         }
       }
@@ -22929,24 +23070,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Весь каталог"
-          }
-        }
-      }
-    },
-    "SectionMenuMore" : {
-      "comment" : "iPhone section menu («Главная ⌄»): submenu with the catalogue's kinds (Anime, Cartoons, 4K…).",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "More"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ещё"
           }
         }
       }
@@ -25352,6 +25475,12 @@
         }
       }
     },
+    "UI Lab" : {
+
+    },
+    "UI Lab — Adaptable Sidebar" : {
+
+    },
     "Under the title" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -25785,7 +25914,25 @@
         }
       }
     },
+    "Vertical" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vertical"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вертикальные"
+          }
+        }
+      }
+    },
     "Vertical posters" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -25992,6 +26139,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Просмотр"
+          }
+        }
+      }
+    },
+    "Watch_Stats_Saved %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ saved by speed and Skip"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сэкономлено %@"
+          }
+        }
+      }
+    },
+    "Watch_Stats_SavedRow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time Saved"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сэкономлено"
+          }
+        }
+      }
+    },
+    "Watch_Stats_Watched" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time Watched"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всего просмотрено"
           }
         }
       }

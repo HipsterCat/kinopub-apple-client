@@ -1,9 +1,6 @@
 //
 //  AppDelegate.swift
 //  Piratic
-//
-//  Created by Kirill Kunst on 24.07.2023.
-//
 
 import Foundation
 import SwiftUI
@@ -62,11 +59,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   var window: NSWindow?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
-    // Finder-style tabs on the library WindowGroup (KP-105). The player, Settings,
-    // About and Activity scenes set `tabbingMode = .disallowed` so they never join a
-    // library tab group — that merge used to swallow the player into the library
-    // window (back button + title bar of the wrong scene; ⌘W closed everything).
-    NSWindow.allowsAutomaticWindowTabbing = true
+    // No window tabs: Sasha didn't want View → Show Tab Bar / Show All Tabs (2026-12-02).
+    // Those items, File → New Tab and the Window menu's tab items all come from this
+    // switch. Player, Settings, About and Activity still set `tabbingMode = .disallowed`.
+    NSWindow.allowsAutomaticWindowTabbing = false
     NewEpisodesBackgroundRefresh.register()
   }
 
