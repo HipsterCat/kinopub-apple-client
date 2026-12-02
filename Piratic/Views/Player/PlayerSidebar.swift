@@ -512,7 +512,11 @@ private struct PlayerSidebarHost: ViewModifier {
     .onChange(of: visible, initial: true) { _, visible in
       PlayerSidebarPreferences.isVisible = visible
     }
-    .onDisappear { PlayerSidebarPreferences.isVisible = false }
+    // A Continue Watching resolve that lands after the window closed must not start playback.
+    .onDisappear {
+      _ = model.nextPick()
+      PlayerSidebarPreferences.isVisible = false
+    }
     .onChange(of: historyAbove, initial: true) { _, above in
       model.historyAbove = above
       if !model.tabs.contains(model.tab), let first = model.tabs.first { model.tab = first }
