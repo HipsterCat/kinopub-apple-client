@@ -232,7 +232,8 @@ struct AppContext: AppContextProtocol {
       whereToWatch: metadataConfig.isConfigured ? WhereToWatchClient(configuration: metadataConfig) : nil,
       catalogTitles: metadataConfig.isConfigured ? CatalogTitlesClient(configuration: metadataConfig) : nil,
       characters: metadataConfig.isConfigured ? CharactersClient(configuration: metadataConfig) : nil,
-      contentTopics: metadataConfig.isConfigured ? ContentTopicsClient(configuration: metadataConfig) : nil)
+      contentTopics: metadataConfig.isConfigured ? ContentTopicsClient(configuration: metadataConfig) : nil,
+      tvoeTrailers: metadataConfig.isConfigured ? TVOETrailersClient(configuration: metadataConfig) : nil)
 
 #if DEBUG && os(tvOS)
     // A fixture swaps the API for stand-ins but keeps the real stores, and the real player

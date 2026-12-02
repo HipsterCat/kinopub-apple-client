@@ -204,8 +204,12 @@ public enum Artwork {
   }
 
   private static func makeRequest(_ url: URL, size: CGSize, mode: ResizeMode) -> ImageRequest {
-    let url = WorkerArtwork.daily(WideArtwork.sized(url, forPoints: size))
-    guard size != .zero else { return ImageRequest(url: url) }
+    // A still marked as a spoiler (`EpisodeSpoilers.blurred`): the same file, blurred after
+    // the resize. The mark leaves the URL here, so the download and disk cache are shared.
+    let (plain, spoiler) = EpisodeSpoilers.unmarked(url)
+    let url = WorkerArtwork.daily(WideArtwork.sized(plain, forPoints: size))
+    let blur: [any ImageProcessing] = spoiler ? [ImageProcessors.GaussianBlur(radius: 24)] : []
+    guard size != .zero else { return ImageRequest(url: url, processors: blur) }
     // Nuke's `unit: .points` multiplies by `Screen.scale`. On iOS/tvOS that is the
     // display scale; on **macOS Nuke hardcodes scale to 1** (see Nuke `Graphics.swift`
     // `enum Screen`). Passing card point sizes with `.points` therefore decoded 1×
@@ -229,7 +233,7 @@ public enum Artwork {
       processors = [ImageProcessors.Resize(size: box, unit: unit, contentMode: .aspectFit, crop: false),
                     LogoContrastProcessor()]
     }
-    var request = ImageRequest(url: url, processors: processors)
+    var request = ImageRequest(url: url, processors: processors + blur)
     let pixels = pixelDimensions(box, unit: unit)
     let maxPixel = max(pixels.width, pixels.height)
     if maxPixel > 0 {

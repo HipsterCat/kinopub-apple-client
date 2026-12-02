@@ -8,14 +8,16 @@
 
 import Foundation
 import PiraticMetadata
+import PiraticUI
 
 enum DetailsEnrichmentPreferences {
   static let metadataFetchingKey = "settings.details.metadataFetching"
   static let paneKey = "settings.details.enrichmentPane"
 
-  static let hideDescriptionsKey = "settings.details.spoilers.hideDescriptions"
-  static let hideTitlesKey = "settings.details.spoilers.hideTitles"
-  static let blurPreviewsKey = "settings.details.spoilers.blurPreviews"
+  // Read by `EpisodeSpoilers` (PiraticUI): episode names, synopses and stills.
+  static let hideDescriptionsKey = EpisodeSpoilers.hideDescriptionsKey
+  static let hideTitlesKey = EpisodeSpoilers.hideTitlesKey
+  static let blurPreviewsKey = EpisodeSpoilers.blurPreviewsKey
 
   /// On by default — enrichment is the normal path.
   static var metadataFetchingEnabled: Bool {
