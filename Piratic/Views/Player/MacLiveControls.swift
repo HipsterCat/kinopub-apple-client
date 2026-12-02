@@ -298,6 +298,9 @@ enum MacLiveControlsStyle: String, CaseIterable, Identifiable {
   /// programme and the next one gets a short stretch of its own, as UHF draws it. Off by
   /// default — the system player has one bar (Sasha, 2026-12-02).
   static let splitBarKey = "macLiveSplitBar"
+  /// Player › Backing Under Time: the bar's times in a glass capsule. Off by default —
+  /// the system player sets them straight on the picture (Sasha, 2026-12-02).
+  static let timeBackingKey = "macLiveTimeBacking"
 
   var id: String { rawValue }
 
@@ -306,6 +309,27 @@ enum MacLiveControlsStyle: String, CaseIterable, Identifiable {
     case .uhf: "Live_Style_UHF".localized
     case .mac: "Live_Style_Mac".localized
     case .ipad: "Live_Style_iPad".localized
+    }
+  }
+}
+
+/// Where «О передаче» opens from — Player › Info.
+enum MacLiveInfoStyle: String, CaseIterable, Identifiable {
+  /// The system player's: a chevron after the programme's name; a click unfolds the
+  /// description above the bar, pushing the controls up.
+  case chevron
+  /// A button in the capsule by the bar, with a popover.
+  case popover
+
+  static let storageKey = "macLiveInfoStyle"
+  static let standard = MacLiveInfoStyle.chevron
+
+  var id: String { rawValue }
+
+  var title: String {
+    switch self {
+    case .chevron: "Info_Style_Chevron".localized
+    case .popover: "Info_Style_Popover".localized
     }
   }
 }
@@ -322,6 +346,11 @@ struct MacLiveControls: View {
   @ObservedObject var chrome: MacLiveChrome
   @AppStorage(MacLiveControlsStyle.storageKey) private var style = MacLiveControlsStyle.standard
   @AppStorage(MacLiveControlsStyle.splitBarKey) private var splitBar = false
+  @AppStorage(MacLiveControlsStyle.timeBackingKey) private var timeBacking = false
+  @AppStorage(MacLiveInfoStyle.storageKey) private var infoStyle = MacLiveInfoStyle.standard
+  @LiveTuned(.toolsWidth) private var toolsWidth
+  @LiveTuned(.toolsButton) private var toolsButton
+  @LiveTuned(.toolsIconSize) private var toolsIconSize
 #if DEBUG
   @Environment(\.openWindow) private var openWindow
 #endif
@@ -438,6 +467,39 @@ struct MacLiveControls: View {
   /// An iPad-style panel replaces the bar.
   private var panelShown: Bool { style == .ipad && panel != nil }
 
+  /// The chevron's Info, unfolded above the bar (not the iPad style's tab panel).
+  private var inlineInfoShown: Bool {
+    style != .ipad && infoStyle == .chevron && panel == .info
+  }
+
+  /// What the guide says the programme is about, by its picture: the title, hours and
+  /// badge are already in the lines above.
+  private func inlineInfo(_ channel: TVChannel, _ program: EPGProgram) -> some View {
+    HStack(alignment: .top, spacing: 16) {
+      TVProgrammeArtwork(channel: channel, program: program)
+        .frame(width: 240)
+      if let summary = program.summary {
+        Text(summary)
+          .font(.title3)
+          .foregroundStyle(.secondary)
+          .lineLimit(7)
+          .frame(maxWidth: 760, alignment: .leading)
+          .textSelection(.enabled)
+      }
+    }
+  }
+
+  private func toggleInfo() {
+    let next: LivePanel? = panel == .info ? nil : .info
+    if style == .ipad {
+      // As the tab: the pill turns white first, then the stack moves.
+      highlighted = next
+      Task { @MainActor in panel = next }
+    } else {
+      panel = next
+    }
+  }
+
   /// Picture in Picture and AirPlay at the top left, under the window's buttons; the
   /// volume at the top right — the system player's top row.
   private var topRow: some View {
@@ -484,9 +546,15 @@ struct MacLiveControls: View {
     VStack(alignment: .leading, spacing: 12) {
       VStack(alignment: .leading, spacing: 14) {
         header(channel)
+        // The chevron's «О передаче»: unfolds above the bar, the title and channel line
+        // rising with it — the iPad player's Info, in place.
+        if inlineInfoShown, let program = manager.liveProgram {
+          inlineInfo(channel, program)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
         HStack(spacing: 12) {
           MacLiveTimeline(program: manager.liveProgram, next: manager.liveNextProgram,
-                          player: manager.player, split: splitBar)
+                          player: manager.player, split: splitBar, backing: timeBacking)
           buttons(channel)
         }
       }
@@ -548,10 +616,8 @@ struct MacLiveControls: View {
       }
       .font(.headline)
       .foregroundStyle(.secondary)
-      Text(manager.liveProgram?.displayTitle ?? channel.title)
-        .font(.title.bold())
-        .lineLimit(2)
-      if style == .uhf, let summary = manager.liveProgram?.summary {
+      programmeTitle(channel)
+      if style == .uhf, !inlineInfoShown, let summary = manager.liveProgram?.summary {
         Text(summary)
           .font(.title3)
           .foregroundStyle(.secondary)
@@ -559,6 +625,34 @@ struct MacLiveControls: View {
           .frame(maxWidth: 760, alignment: .leading)
           .padding(.top, 2)
       }
+    }
+  }
+
+  /// The programme's name; with the chevron Info, a button that unfolds «О передаче» —
+  /// the system player's title with its chevron (Sasha, 2026-12-02).
+  @ViewBuilder
+  private func programmeTitle(_ channel: TVChannel) -> some View {
+    let name = Text(manager.liveProgram?.displayTitle ?? channel.title)
+      .font(.title.bold())
+      .lineLimit(2)
+    if infoStyle == .chevron, manager.liveProgram != nil {
+      let open = panel == .info
+      Button(action: toggleInfo) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+          name
+          Image(systemName: "chevron.right")
+            .font(.title2.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .rotationEffect(.degrees(open ? 90 : 0))
+        }
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .help("About the Programme".localized)
+      .accessibilityHint("About the Programme".localized)
+      .accessibilityAddTraits(open ? .isSelected : [])
+    } else {
+      name
     }
   }
 
@@ -571,7 +665,7 @@ struct MacLiveControls: View {
         capsuleButton(.guide, symbol: "list.bullet", help: "TV Guide".localized) {
           LiveGuideList(channel: channel, schedule: manager.liveSchedule)
         }
-        if style == .mac, let program = manager.liveProgram {
+        if infoStyle == .popover, let program = manager.liveProgram {
           capsuleButton(.info, symbol: "info.circle", help: "Info".localized) {
             TVProgrammeInfoView(channel: channel, program: program, artworkWidth: 220)
               .padding(16)
@@ -580,9 +674,11 @@ struct MacLiveControls: View {
         }
       }
     }
-    .font(.system(size: iconSize, weight: .medium))
-    .padding(.horizontal, 6)
-    .frame(minHeight: barHeight)
+    .font(.system(size: toolsIconSize, weight: .medium))
+    .environment(\.liveToolSide, toolsButton)
+    // One width whatever it holds — UHF's right cluster: subtitles or a menu coming and
+    // going never moves the bar.
+    .frame(width: toolsWidth, height: barHeight)
     .liveGlass(in: Capsule())
   }
 
@@ -593,7 +689,7 @@ struct MacLiveControls: View {
       panel = panel == which ? nil : which
     } label: {
       Image(systemName: symbol)
-        .frame(width: iconSide, height: iconSide)
+        .frame(width: toolsButton, height: toolsButton)
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -653,6 +749,7 @@ enum MacLiveTuning: String, CaseIterable, Identifiable {
   case playSize, skipSize, centerIconScale, centerSpacing
   case iconSize, iconSide, barHeight, topCapsuleHeight
   case knob, trackHeight
+  case toolsWidth, toolsButton, toolsIconSize
   case glassDim, hairline, hairlineWidth
   case topScrimHeight, topScrimOpacity, bottomScrimOpacity, pictureDim
 
@@ -671,6 +768,9 @@ enum MacLiveTuning: String, CaseIterable, Identifiable {
     case .topCapsuleHeight: 40
     case .knob: 15
     case .trackHeight: 5
+    case .toolsWidth: 100
+    case .toolsButton: 28
+    case .toolsIconSize: 15
     case .glassDim: 0.3
     case .hairline: 0.2
     case .hairlineWidth: 1
@@ -693,6 +793,9 @@ enum MacLiveTuning: String, CaseIterable, Identifiable {
     case .topCapsuleHeight: 24...64
     case .knob: 0...28
     case .trackHeight: 2...12
+    case .toolsWidth: 60...220
+    case .toolsButton: 20...44
+    case .toolsIconSize: 11...24
     case .glassDim, .hairline: 0...1
     case .hairlineWidth: 0...4
     case .topScrimHeight: 0...400
@@ -724,6 +827,9 @@ enum MacLiveTuning: String, CaseIterable, Identifiable {
     case .topCapsuleHeight: "Top capsules height"
     case .knob: "Knob"
     case .trackHeight: "Track"
+    case .toolsWidth: "Bar buttons width"
+    case .toolsButton: "Bar button"
+    case .toolsIconSize: "Bar button symbols"
     case .glassDim: "Glass dim"
     case .hairline: "Rim opacity"
     case .hairlineWidth: "Rim width"
@@ -738,7 +844,8 @@ enum MacLiveTuning: String, CaseIterable, Identifiable {
   var group: String {
     switch self {
     case .playSize, .skipSize, .centerIconScale, .centerSpacing: "Centre"
-    case .iconSize, .iconSide, .barHeight, .topCapsuleHeight, .knob, .trackHeight: "Capsules and bar"
+    case .iconSize, .iconSide, .barHeight, .topCapsuleHeight, .knob, .trackHeight,
+         .toolsWidth, .toolsButton, .toolsIconSize: "Capsules and bar"
     case .glassDim, .hairline, .hairlineWidth: "Glass"
     case .topScrimHeight, .topScrimOpacity, .bottomScrimOpacity, .pictureDim: "Scrims"
     }
@@ -772,6 +879,18 @@ private struct MacLiveGlass<S: InsettableShape>: ViewModifier {
   func body(content: Content) -> some View {
     content.piraticVideoControlGlass(in: shape, dim: dim, hairline: hairline,
                                      hairlineWidth: hairlineWidth, interactive: interactive)
+  }
+}
+
+private struct LiveToolSideKey: EnvironmentKey {
+  static let defaultValue: CGFloat = 28
+}
+
+private extension EnvironmentValues {
+  /// The hit area of a button in the capsule by the bar.
+  var liveToolSide: CGFloat {
+    get { self[LiveToolSideKey.self] }
+    set { self[LiveToolSideKey.self] = newValue }
   }
 }
 
@@ -1082,6 +1201,9 @@ private struct MacLiveTimeline: View {
   let player: AVPlayer
   /// UHF's split: the next programme as a short stretch of its own after this one's.
   let split: Bool
+  /// The times and bar in a glass capsule (Player › Backing Under Time), or straight on
+  /// the picture with a soft shadow, as the system player.
+  let backing: Bool
 
   @State private var width: CGFloat = 800
   @LiveTuned(.barHeight) private var barHeight
@@ -1112,9 +1234,10 @@ private struct MacLiveTimeline: View {
       }
       .monospacedDigit()
       .font(.callout.weight(.medium))
-      .padding(.horizontal, 18)
+      .padding(.horizontal, backing ? 18 : 0)
       .frame(height: barHeight)
-      .liveGlass(in: Capsule())
+      .shadow(color: .black.opacity(backing ? 0 : 0.45), radius: 3, y: 1)
+      .modifier(TimeBacking(on: backing))
     }
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
   }
@@ -1141,6 +1264,19 @@ private struct MacLiveTimeline: View {
 
   private static func time(_ date: Date) -> String {
     date.formatted(date: .omitted, time: .shortened)
+  }
+}
+
+/// The bar's glass capsule, when Player › Backing Under Time is on.
+private struct TimeBacking: ViewModifier {
+  let on: Bool
+
+  func body(content: Content) -> some View {
+    if on {
+      content.liveGlass(in: Capsule())
+    } else {
+      content
+    }
   }
 }
 
@@ -1305,7 +1441,7 @@ private struct MacLiveVolume: View {
 /// checked — AVKit's. Each shows only when there is a choice to make.
 private struct MacLiveMediaMenus: View {
   let item: AVPlayerItem?
-  @LiveTuned(.iconSide) private var iconSide
+  @Environment(\.liveToolSide) private var iconSide
   @State private var legible: AVMediaSelectionGroup?
   @State private var audible: AVMediaSelectionGroup?
   /// Bumped on a pick, so the check marks follow.
@@ -1382,9 +1518,24 @@ private struct MacRoutePicker: NSViewRepresentable {
 /// live to the controls over a playing channel, and Reset back to the defaults.
 struct MacLiveTuningView: View {
   static let windowID = "live-controls-tuning"
+  @AppStorage(MacLiveControlsStyle.storageKey) private var style = MacLiveControlsStyle.standard
+  @AppStorage(MacLiveInfoStyle.storageKey) private var infoStyle = MacLiveInfoStyle.standard
+  @AppStorage(MacLiveControlsStyle.splitBarKey) private var splitBar = false
+  @AppStorage(MacLiveControlsStyle.timeBackingKey) private var timeBacking = false
 
   var body: some View {
     Form {
+      // The Player menu's choices too, so one window holds every knob.
+      Section {
+        Picker("Live Channel Controls".localized, selection: $style) {
+          ForEach(MacLiveControlsStyle.allCases) { Text($0.title).tag($0) }
+        }
+        Picker("Info_Style_Menu".localized, selection: $infoStyle) {
+          ForEach(MacLiveInfoStyle.allCases) { Text($0.title).tag($0) }
+        }
+        Toggle("Split Bar by Programme".localized, isOn: $splitBar)
+        Toggle("Backing Under Time".localized, isOn: $timeBacking)
+      }
       ForEach(groups, id: \.self) { group in
         Section(group) {
           ForEach(MacLiveTuning.allCases.filter { $0.group == group }) { tuning in

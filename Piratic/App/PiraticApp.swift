@@ -491,6 +491,8 @@ private struct ListArrangementCommands: Commands {
 private struct LiveControlsStyleCommands: Commands {
   @AppStorage(MacLiveControlsStyle.storageKey) private var style = MacLiveControlsStyle.standard
   @AppStorage(MacLiveControlsStyle.splitBarKey) private var splitBar = false
+  @AppStorage(MacLiveControlsStyle.timeBackingKey) private var timeBacking = false
+  @AppStorage(MacLiveInfoStyle.storageKey) private var infoStyle = MacLiveInfoStyle.standard
   @Environment(\.openWindow) private var openWindow
 
   /// Player: how a channel's controls look, and the window that tunes their numbers
@@ -500,7 +502,11 @@ private struct LiveControlsStyleCommands: Commands {
       Picker("Live Channel Controls".localized, selection: $style) {
         ForEach(MacLiveControlsStyle.allCases) { Text($0.title).tag($0) }
       }
+      Picker("Info_Style_Menu".localized, selection: $infoStyle) {
+        ForEach(MacLiveInfoStyle.allCases) { Text($0.title).tag($0) }
+      }
       Toggle("Split Bar by Programme".localized, isOn: $splitBar)
+      Toggle("Backing Under Time".localized, isOn: $timeBacking)
       Divider()
       Button("Customize Controls…".localized) {
         openWindow(id: MacLiveTuningView.windowID)

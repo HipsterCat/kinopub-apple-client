@@ -50,6 +50,11 @@ final class MacPlayerWindowChrome: NSObject, NSGestureRecognizerDelegate {
   private var appearanceObservation: NSKeyValueObservation?
   private var behaviorObservation: NSKeyValueObservation?
   private weak var titlebarBacking: NSVisualEffectView?
+  /// A channel: no strip behind the traffic lights, which float over the picture as in
+  /// the system player (Sasha, 2026-12-02). A film keeps the frosted strip with its name.
+  var bareTitlebar = false {
+    didSet { titlebarBacking?.isHidden = bareTitlebar }
+  }
 
   // MARK: Attach
 
@@ -203,6 +208,7 @@ final class MacPlayerWindowChrome: NSObject, NSGestureRecognizerDelegate {
     backing.state = .active
     backing.appearance = Self.dark
     backing.autoresizingMask = [.width, .height]
+    backing.isHidden = bareTitlebar
     titlebar.addSubview(backing, positioned: .below, relativeTo: nil)
     titlebarBacking = backing
   }

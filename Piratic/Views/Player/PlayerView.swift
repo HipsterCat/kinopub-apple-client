@@ -904,7 +904,7 @@ private struct MacVideoPlayer: NSViewRepresentable {
       .eraseToAnyPublisher()
     context.coordinator.windowChrome.attach(to: view, manager: manager,
                                             controlsVisible: controlsVisible)
-    applyControls(to: view)
+    applyControls(to: view, coordinator: context.coordinator)
     context.coordinator.windowChrome.onEnterFullScreen = { [weak coordinator = context.coordinator, weak view] in
       guard let coordinator, let view else { return }
       coordinator.skip.bringToFront()
@@ -925,15 +925,18 @@ private struct MacVideoPlayer: NSViewRepresentable {
     context.coordinator.skip.install(on: nsView, manager: manager)
     context.coordinator.skip.bringToFront()
     context.coordinator.windowChrome.follow(manager)
-    applyControls(to: nsView)
+    applyControls(to: nsView, coordinator: context.coordinator)
   }
 
   /// A channel plays under `MacLiveControls`, a film under AVKit's — the same window swaps
   /// between them when a channel follows a film (`retarget`).
-  private func applyControls(to view: AVPlayerView) {
+  private func applyControls(to view: AVPlayerView, coordinator: Coordinator) {
     let ours = manager.watchMode == .live && FeatureFlags.macLiveControls
     if liveChrome.player !== manager.player { liveChrome.player = manager.player }
     if liveChrome.active != ours { liveChrome.active = ours }
+    if coordinator.windowChrome.bareTitlebar != ours {
+      coordinator.windowChrome.bareTitlebar = ours
+    }
     let style: AVPlayerViewControlsStyle = ours ? .none : .default
     if view.controlsStyle != style { view.controlsStyle = style }
     if ours { liveChrome.show() }
