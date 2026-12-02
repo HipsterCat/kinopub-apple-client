@@ -290,12 +290,18 @@ public struct InfoPopupView<Content: View>: View {
   /// a scroll view with its scroller.
   private var systemPanel: some View {
     VStack(spacing: 0) {
-      macHeader
       ScrollView(.vertical) {
         panelBody
       }
       .scrollBounceBehavior(.basedOnSize)
-      .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, height in
+      // The header is the scroll view's top bar, as a sheet's toolbar is: the body scrolls
+      // under it behind the system edge effect, and the body's own top padding is the gap
+      // below the close button — the same 14 pt as above it (Sasha, 2026-12-02: the gap
+      // below was 8 + 14).
+      .safeAreaBar(edge: .top) { macHeader }
+      .onScrollGeometryChange(for: CGFloat.self) {
+        $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom
+      } action: { _, height in
         macContentHeight = height
       }
       // Ideal height too: a plain `.sheet` (no page host, e.g. Settings › About) sizes
@@ -348,7 +354,6 @@ public struct InfoPopupView<Content: View>: View {
     }
     .padding(.horizontal, 14)
     .padding(.top, 14)
-    .padding(.bottom, 8)
   }
 #endif
 
