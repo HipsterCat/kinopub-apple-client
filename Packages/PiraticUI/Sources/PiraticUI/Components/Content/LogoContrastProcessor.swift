@@ -1,0 +1,145 @@
+//
+//  LogoContrastProcessor.swift
+//  PiraticUI
+//
+//  Title logos are always drawn over a dark backdrop. Some titles only have a black
+//  logo (Kim Gordon's Tiny Desk, fanart.tv music logos), which disappears there. The
+//  logo decode flips the lightness of a dark logo once, inside Nuke's decode, so every
+//  slot (title page, Home banner, tvOS hero, season rail) paints a readable one from the
+//  same cache entry at no cost per frame (Sasha, 2026-12-02).
+//
+
+import CoreGraphics
+import Foundation
+import Nuke
+
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
+
+/// Flips the lightness of a logo whose drawn pixels are mostly dark, keeping each pixel's
+/// hue and saturation (YCbCr: Y → 1 − Y), so black lettering turns white, a dark grey
+/// brush stays a brush, and a deep red turns a light red instead of cyan. A logo with
+/// enough light in it (white lettering, a light outline round dark type) is left alone.
+struct LogoContrastProcessor: ImageProcessing, Sendable {
+  var identifier: String { "com.piratic.artwork.logo-contrast/1" }
+
+  func process(_ image: PlatformImage) -> PlatformImage? {
+    guard let cgImage = Self.cgImage(of: image),
+          let lifted = Self.lifted(cgImage) else { return image }
+#if canImport(UIKit)
+    return UIImage(cgImage: lifted, scale: image.scale, orientation: image.imageOrientation)
+#else
+    return NSImage(cgImage: lifted, size: image.size)
+#endif
+  }
+
+  // MARK: - Decision
+
+  /// What the logo's visible pixels look like, alpha-weighted.
+  struct Tone: Equatable {
+    /// Share of the visible pixels darker than ``darkLuma``.
+    var darkShare: Double
+    /// Share of the visible pixels lighter than ``lightLuma``.
+    var lightShare: Double
+    /// Share of the picture the logo covers at all.
+    var coverage: Double
+  }
+
+  /// Below this, a pixel reads as dark on the hero's darkened backdrop.
+  static let darkLuma = 0.35
+  /// Above this, a pixel already reads on it.
+  static let lightLuma = 0.6
+
+  /// Lift only when nearly all of the logo is dark and almost none of it is light: a logo
+  /// with a light outline or light letters already reads and keeps its colours.
+  static func needsLift(_ tone: Tone) -> Bool {
+    tone.coverage > 0.005 && tone.darkShare >= 0.75 && tone.lightShare <= 0.08
+  }
+
+  // MARK: - Pixels
+
+  /// Premultiplied RGBA8, the layout every branch below reads and writes.
+  private static let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue
+    | CGBitmapInfo.byteOrder32Big.rawValue
+
+  static func lifted(_ cgImage: CGImage) -> CGImage? {
+    let width = cgImage.width
+    let height = cgImage.height
+    guard width > 0, height > 0, width * height <= 4_000_000 else { return nil }
+    // An opaque picture is not a cut-out logo; nothing to lift against a backdrop.
+    switch cgImage.alphaInfo {
+    case .none, .noneSkipFirst, .noneSkipLast: return nil
+    default: break
+    }
+    let bytesPerRow = width * 4
+    var pixels = [UInt8](repeating: 0, count: bytesPerRow * height)
+    let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+    let drawn: Bool = pixels.withUnsafeMutableBytes { buffer in
+      guard let context = CGContext(data: buffer.baseAddress, width: width, height: height,
+                                    bitsPerComponent: 8, bytesPerRow: bytesPerRow,
+                                    space: space, bitmapInfo: bitmapInfo) else { return false }
+      context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+      return true
+    }
+    guard drawn, needsLift(tone(of: pixels)) else { return nil }
+    flipLightness(&pixels)
+    guard let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
+    return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+                   bytesPerRow: bytesPerRow, space: space,
+                   bitmapInfo: CGBitmapInfo(rawValue: bitmapInfo), provider: provider,
+                   decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+  }
+
+  /// Alpha-weighted tone of premultiplied RGBA8 pixels. Nearly transparent fringe
+  /// (anti-aliasing, soft shadows baked into the PNG) does not vote.
+  static func tone(of pixels: [UInt8]) -> Tone {
+    var total = 0.0, dark = 0.0, light = 0.0
+    let count = pixels.count / 4
+    var index = 0
+    while index < pixels.count {
+      let alpha = Int(pixels[index + 3])
+      if alpha >= 64 {
+        let a = Double(alpha)
+        let luma = (0.2126 * Double(pixels[index]) + 0.7152 * Double(pixels[index + 1])
+          + 0.0722 * Double(pixels[index + 2])) / a
+        let weight = a / 255
+        total += weight
+        if luma < darkLuma { dark += weight } else if luma > lightLuma { light += weight }
+      }
+      index += 4
+    }
+    guard total > 0, count > 0 else { return Tone(darkShare: 0, lightShare: 0, coverage: 0) }
+    return Tone(darkShare: dark / total, lightShare: light / total, coverage: total / Double(count))
+  }
+
+  /// Y → 1 − Y per pixel, chroma kept: adding the same amount to R, G and B moves luma by
+  /// that amount (the weights sum to 1) and leaves the colour differences as they were.
+  /// In premultiplied terms the shift is `a − 2·Y·a`, so alpha never has to be divided out.
+  static func flipLightness(_ pixels: inout [UInt8]) {
+    var index = 0
+    while index < pixels.count {
+      let alpha = Int(pixels[index + 3])
+      if alpha > 0 {
+        let r = Int(pixels[index]), g = Int(pixels[index + 1]), b = Int(pixels[index + 2])
+        // Premultiplied luma × 10000, integer for the per-pixel loop.
+        let luma = (2126 * r + 7152 * g + 722 * b) / 10000
+        let shift = alpha - 2 * luma
+        pixels[index] = UInt8(clamping: min(alpha, max(0, r + shift)))
+        pixels[index + 1] = UInt8(clamping: min(alpha, max(0, g + shift)))
+        pixels[index + 2] = UInt8(clamping: min(alpha, max(0, b + shift)))
+      }
+      index += 4
+    }
+  }
+
+  private static func cgImage(of image: PlatformImage) -> CGImage? {
+#if canImport(UIKit)
+    image.cgImage
+#else
+    image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+#endif
+  }
+}
