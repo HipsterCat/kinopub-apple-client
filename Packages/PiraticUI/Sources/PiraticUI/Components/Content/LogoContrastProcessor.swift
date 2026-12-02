@@ -117,19 +117,27 @@ struct LogoContrastProcessor: ImageProcessing, Sendable {
 
   /// Y → 1 − Y per pixel, chroma kept: adding the same amount to R, G and B moves luma by
   /// that amount (the weights sum to 1) and leaves the colour differences as they were.
-  /// In premultiplied terms the shift is `a − 2·Y·a`, so alpha never has to be divided out.
+  /// In premultiplied terms the new luma is `a − Y·a`, so alpha never has to be divided
+  /// out. Where a channel would clip, the colour differences shrink together instead, so
+  /// the hue stays (a light colour simply cannot hold a dark one's saturation).
   static func flipLightness(_ pixels: inout [UInt8]) {
     var index = 0
     while index < pixels.count {
-      let alpha = Int(pixels[index + 3])
+      let alpha = Double(pixels[index + 3])
       if alpha > 0 {
-        let r = Int(pixels[index]), g = Int(pixels[index + 1]), b = Int(pixels[index + 2])
-        // Premultiplied luma × 10000, integer for the per-pixel loop.
-        let luma = (2126 * r + 7152 * g + 722 * b) / 10000
-        let shift = alpha - 2 * luma
-        pixels[index] = UInt8(clamping: min(alpha, max(0, r + shift)))
-        pixels[index + 1] = UInt8(clamping: min(alpha, max(0, g + shift)))
-        pixels[index + 2] = UInt8(clamping: min(alpha, max(0, b + shift)))
+        let r = Double(pixels[index]), g = Double(pixels[index + 1]), b = Double(pixels[index + 2])
+        let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b
+        let flipped = alpha - luma
+        let high = max(r, g, b) - luma, low = luma - min(r, g, b)
+        var keep = 1.0
+        if high > 0, flipped + high > alpha { keep = min(keep, (alpha - flipped) / high) }
+        if low > 0, flipped - low < 0 { keep = min(keep, flipped / low) }
+        func channel(_ value: Double) -> UInt8 {
+          UInt8(min(alpha, max(0, flipped + (value - luma) * keep)).rounded())
+        }
+        pixels[index] = channel(r)
+        pixels[index + 1] = channel(g)
+        pixels[index + 2] = channel(b)
       }
       index += 4
     }

@@ -48,7 +48,11 @@ final class LogoContrastProcessorTests: XCTestCase {
   func testDarkRedStaysRedNotCyan() throws {
     let lifted = try XCTUnwrap(LogoContrastProcessor.lifted(logo((120, 10, 10, 255))))
     let pixel = firstPixel(lifted)
-    XCTAssertGreaterThan(Int(pixel[0]), Int(pixel[1]) + 60)
+    // Light now, and still red: red leads, green and blue stay equal (no hue shift).
+    XCTAssertEqual(pixel[0], 255)
+    XCTAssertGreaterThan(Int(pixel[0]), Int(pixel[1]) + 30)
+    XCTAssertGreaterThan(Int(pixel[1]), 150)
+    XCTAssertEqual(pixel[1], pixel[2])
   }
 
   func testWhiteLogoIsLeftAlone() {
