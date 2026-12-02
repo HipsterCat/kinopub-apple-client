@@ -40,7 +40,7 @@ final class DownloadFlowTests: XCTestCase {
 
   /// Full pipeline: start → byte progress → finish → file saved and removed from the active list.
   func testDownloadFlow_progressThenFinishSavesFile() async {
-    let task = URLSessionDownloadTaskMock(url: url)
+    let task = URLSessionDownloadTask.mock(url: url)
     let download = manager.startDownload(url: url, withMetadata: metadata)
     download.task = task
 

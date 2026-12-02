@@ -80,7 +80,7 @@ final class DownloadManagerTests: XCTestCase {
   func testFinishingADownloadSavesTheFileAndRecordsIt() async {
     registerDownload()
     let location = URL(fileURLWithPath: "/path/to/temporary/location.txt")
-    let task = URLSessionDownloadTaskMock(url: url)
+    let task = URLSessionDownloadTask.mock(url: url)
 
     downloadManager.urlSession(.shared, downloadTask: task, didFinishDownloadingTo: location)
 
@@ -96,7 +96,7 @@ final class DownloadManagerTests: XCTestCase {
   func testFinishingADownloadRecordsNothingWhenSavingFails() async {
     registerDownload()
     fileSaverMock.shouldThrowError = true
-    let task = URLSessionDownloadTaskMock(url: url)
+    let task = URLSessionDownloadTask.mock(url: url)
 
     downloadManager.urlSession(.shared,
                                downloadTask: task,
@@ -111,7 +111,7 @@ final class DownloadManagerTests: XCTestCase {
   /// recorded before the callback returns, the rest follows on the main actor in order.
   func testCallbacksFromTheSessionsQueueReachTheMainActorInOrder() async {
     let download = registerDownload()
-    let task = URLSessionDownloadTaskMock(url: url)
+    let task = URLSessionDownloadTask.mock(url: url)
     let manager = downloadManager!
     let saver = fileSaverMock!
     let location = URL(fileURLWithPath: "/tmp/movie.mp4")
@@ -145,7 +145,7 @@ final class DownloadManagerTests: XCTestCase {
     registerDownload()
     downloadManager.removeDownload(for: url)
 
-    downloadManager.urlSession(.shared, downloadTask: URLSessionDownloadTaskMock(url: url),
+    downloadManager.urlSession(.shared, downloadTask: .mock(url: url),
                                didFinishDownloadingTo: URL(fileURLWithPath: "/tmp/movie.mp4"))
 
     XCTAssertFalse(fileSaverMock.didSaveFileCalled)
@@ -154,7 +154,7 @@ final class DownloadManagerTests: XCTestCase {
 
   func testProgressIsPublishedWhileDownloading() async {
     let download = registerDownload()
-    let task = URLSessionDownloadTaskMock(url: url)
+    let task = URLSessionDownloadTask.mock(url: url)
     let progressUpdated = expectation(description: "progress updated")
 
     let observation = download.$progress
@@ -183,7 +183,7 @@ final class DownloadManagerTests: XCTestCase {
     download.state = .paused
     let cancelled = NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled)
 
-    downloadManager.urlSession(.shared, task: URLSessionDownloadTaskMock(url: url), didCompleteWithError: cancelled)
+    downloadManager.urlSession(.shared, task: URLSessionDownloadTask.mock(url: url), didCompleteWithError: cancelled)
     await drainMainQueue()
 
     XCTAssertNotNil(downloadManager.activeDownloads[url])
@@ -197,7 +197,7 @@ final class DownloadManagerTests: XCTestCase {
     let lost = NSError(domain: NSURLErrorDomain, code: NSURLErrorNetworkConnectionLost,
                        userInfo: [NSURLSessionDownloadTaskResumeData: Data([1, 2, 3])])
 
-    downloadManager.urlSession(.shared, task: URLSessionDownloadTaskMock(url: url), didCompleteWithError: lost)
+    downloadManager.urlSession(.shared, task: URLSessionDownloadTask.mock(url: url), didCompleteWithError: lost)
     await drainMainQueue()
 
     XCTAssertNotNil(downloadManager.activeDownloads[url])
@@ -210,7 +210,7 @@ final class DownloadManagerTests: XCTestCase {
     download.state = .inProgress
     let failed = NSError(domain: NSURLErrorDomain, code: NSURLErrorBadServerResponse)
 
-    downloadManager.urlSession(.shared, task: URLSessionDownloadTaskMock(url: url), didCompleteWithError: failed)
+    downloadManager.urlSession(.shared, task: URLSessionDownloadTask.mock(url: url), didCompleteWithError: failed)
     await drainMainQueue()
 
     XCTAssertNil(downloadManager.activeDownloads[url])
@@ -235,25 +235,12 @@ final class DownloadManagerTests: XCTestCase {
   }
 }
 
-// MARK: - Mock Classes
+// MARK: - Mock Helpers
 
-final class URLSessionDownloadTaskMock: URLSessionDownloadTask, @unchecked Sendable {
-  private let url: URL?
+extension URLSessionDownloadTask {
+  private static let mockSession = URLSession(configuration: .ephemeral)
 
-  init(url: URL? = nil) {
-    self.url = url
-  }
-
-  override var originalRequest: URLRequest? {
-    guard let url else { return nil }
-    return URLRequest(url: url)
-  }
-
-  override func resume() {}
-
-  override func cancel() {}
-
-  override func cancel(byProducingResumeData completionHandler: @escaping (Data?) -> Void) {
-    completionHandler(nil)
+  static func mock(url: URL) -> URLSessionDownloadTask {
+    mockSession.downloadTask(with: url)
   }
 }
