@@ -91,7 +91,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cards"
+            "value" : "Grid"
           }
         },
         "ru" : {
@@ -108,7 +108,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shelves"
+            "value" : "Sections"
           }
         },
         "ru" : {
