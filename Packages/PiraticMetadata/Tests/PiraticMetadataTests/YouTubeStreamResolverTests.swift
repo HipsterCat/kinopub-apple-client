@@ -72,4 +72,47 @@ final class YouTubeStreamResolverTests: XCTestCase {
     let html = #"…ytcfg.set({"INNERTUBE_API_KEY":"k","VISITOR_DATA":"Cgt4eXo%3D","X":1})…"#
     XCTAssertEqual(YouTubeStreamResolver.visitorData(in: html), "Cgt4eXo%3D")
   }
+
+  /// The first two clients race: one answering UNPLAYABLE does not stop the other's HLS.
+  func testRacedClientsTakeTheOneWithHLS() async throws {
+    let configuration = YouTubeStreamResolver.defaultConfiguration
+    configuration.protocolClasses = [InnerTubeStub.self]
+    let resolver = YouTubeStreamResolver(configuration: configuration)
+    let stream = try await resolver.stream(for: "race")
+    XCTAssertEqual(stream.client, "WEB_SAFARI")
+    await resolver.invalidate("race")
+    let again = try await resolver.stream(for: "race")
+    XCTAssertEqual(again.masterURL, stream.masterURL)
+  }
+}
+
+/// Watch page with a visitorData; VISIONOS unplayable, WEB with an HLS master.
+private final class InnerTubeStub: URLProtocol {
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+  override func startLoading() {
+    let url = request.url!
+    var body = Data()
+    if url.path == "/watch" {
+      body = Data(#"<script>ytcfg.set({"VISITOR_DATA":"Cgt4eXo%3D"})</script>"#.utf8)
+    } else {
+      let sent = request.httpBodyStream.map { stream -> Data in
+        stream.open(); defer { stream.close() }
+        var data = Data(); var buffer = [UInt8](repeating: 0, count: 4096)
+        while stream.hasBytesAvailable { let n = stream.read(&buffer, maxLength: buffer.count); if n <= 0 { break }; data.append(buffer, count: n) }
+        return data
+      } ?? request.httpBody ?? Data()
+      let text = String(decoding: sent, as: UTF8.self)
+      if text.contains("\"clientName\":\"WEB\"") {
+        body = Data(#"{"playabilityStatus":{"status":"OK"},"streamingData":{"hlsManifestUrl":"https://manifest.googlevideo.com/web.m3u8"}}"#.utf8)
+      } else {
+        body = Data(#"{"playabilityStatus":{"status":"UNPLAYABLE","reason":"x"}}"#.utf8)
+      }
+    }
+    let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    client?.urlProtocol(self, didLoad: body)
+    client?.urlProtocolDidFinishLoading(self)
+  }
+  override func stopLoading() {}
 }

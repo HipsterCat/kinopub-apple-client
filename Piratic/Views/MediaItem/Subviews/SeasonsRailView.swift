@@ -1447,16 +1447,19 @@ struct SeasonsRailView: View {
     let still = schedule?.still
       ?? stillURL(episode: episode, schedule: schedule, seasonNumber: season.number)
       ?? (episode.thumbnail.isEmpty ? nil : URL(string: episode.thumbnail))
-    let synopsis = schedule?.overview?
+    // Settings › Spoilers, for an episode not started yet: no synopsis, no name, a blurred frame.
+    let synopsis = EpisodeSpoilers.hidesDescription(of: episode) ? nil : schedule?.overview?
       .trimmingCharacters(in: .whitespacesAndNewlines)
       .nilIfEmpty
     let tmdbScore = schedule?.voteAverage.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }
+    let hidesName = EpisodeSpoilers.hidesTitle(of: episode)
+    let blursStill = EpisodeSpoilers.blursStill(of: episode)
     episodeInfoContent = EpisodeInfoContent(
       episodeID: episode.id,
-      name: name.nilIfEmpty,
+      name: hidesName ? nil : name.nilIfEmpty,
       numberLine: episodeInfoTitle,
-      originalName: Self.originalEpisodeName(kinopub: episode.title, schedule: schedule,
-                                             official: officialEpisodes, shown: name.nilIfEmpty),
+      originalName: hidesName ? nil : Self.originalEpisodeName(kinopub: episode.title, schedule: schedule,
+                                                               official: officialEpisodes, shown: name.nilIfEmpty),
       dateLabel: Self.dateLabel(episode: episode, schedule: schedule,
                                 isSeasonFinale: schedule?.isSeasonFinale == true),
       fullDate: schedule?.airDate.map { date in
@@ -1475,9 +1478,10 @@ struct SeasonsRailView: View {
                                    progress: episode.isWatched ? nil : episode.watchProgress.resumeFraction,
                                    isWatched: episode.isWatched)?.kind
         ?? (episode.isWatched ? .watched(total: "") : nil),
-      stills: still.map { [$0] } ?? [],
+      stills: still.map { [blursStill ? EpisodeSpoilers.blurred($0) : $0] } ?? [],
       stillNames: Set([still, schedule?.still].compactMap { $0?.lastPathComponent }),
-      kinopubStill: episode.thumbnail.isEmpty ? nil : URL(string: episode.thumbnail),
+      kinopubStill: episode.thumbnail.isEmpty ? nil
+        : URL(string: blursStill ? EpisodeSpoilers.blurred(episode.thumbnail) : episode.thumbnail),
       synopsis: synopsis,
       synopsisSource: synopsis == nil ? nil : (schedule?.overviewSource ?? "TMDB"),
       tmdbScore: tmdbScore,
@@ -1488,6 +1492,7 @@ struct SeasonsRailView: View {
       qualityLines: Self.qualityLines(for: episode)
     )
     episodeInfoContent?.applyStoredScores(schedule)
+    episodeInfoContent?.blursStills = blursStill
     infoSeason = infoSeason(for: season, number: seasonNumber)
     infoTab = .episode
     showsEpisodeInfo = true
@@ -2998,8 +3003,11 @@ struct SeasonsRailView: View {
                                         isSeasonFinale: schedule?.isSeasonFinale == true),
               stillURL: unique?.absoluteString ?? kinopub,
               primaryAction: primaryAction)
-    if let kinopub, kinopub != card.landscapeImageURL {
-      card.fallbackLandscapeURL = kinopub
+    // Spoilers: the 404 rung is this episode's frame too, so it is blurred with the first.
+    let blurs = EpisodeSpoilers.blursStill(of: episode)
+    if let kinopub, kinopub != card.landscapeImageURL,
+       EpisodeSpoilers.blurred(kinopub) != card.landscapeImageURL {
+      card.fallbackLandscapeURL = blurs ? EpisodeSpoilers.blurred(kinopub) : kinopub
     }
     if let backdrop, backdrop != card.landscapeImageURL, backdrop != card.fallbackLandscapeURL {
       card = card.withBackdropURL(backdrop)
@@ -3500,12 +3508,15 @@ struct EpisodeInfoContent: Equatable {
     storedSoapVotes = storedSoapScore == nil ? nil : schedule?.soapVotes
   }
 
+  /// Settings › Spoilers: the episode is not started, so its frames arrive blurred.
+  var blursStills = false
+
   mutating func addStills(_ frames: [URL]) {
     // The worker's still is TMDB's frame under the worker's URL (`/img/thumbnail/…`):
     // once TMDB's own frames are here it would be the same picture twice.
     stills.removeAll { $0.path.contains("/img/thumbnail/") }
     for frame in frames where stillNames.insert(frame.lastPathComponent).inserted {
-      stills.append(frame)
+      stills.append(blursStills ? EpisodeSpoilers.blurred(frame) : frame)
     }
     if let kinopubStill, !stills.contains(kinopubStill) {
       stills.append(kinopubStill)
@@ -4748,7 +4759,7 @@ struct TrailersRailView: View {
       return "Trailer".localized
     case .external(let video):
       // Played here, it no longer leaves the app: no arrow (Sasha, 2026-11-30).
-      let prefix = playsInApp ? "" : Self.leavesAppPrefix
+      let prefix = playsInApp(video) ? "" : Self.leavesAppPrefix
       if let name = video.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
         return prefix + name
       }
@@ -4767,10 +4778,10 @@ struct TrailersRailView: View {
     case .external(let video):
       // Played here, the card reads like the kino.pub one: when it came out, not where
       // (Sasha, 2026-11-30). TMDB gives every video a date; «YouTube» only if not.
-      if playsInApp, let date = video.publishedAt {
+      if playsInApp(video), let date = video.publishedAt {
         return SeasonsRailView.airDateLabel(date, context: .beginningOfSentence)
       }
-      return "YouTube"
+      return video.streamURL != nil ? video.site : "YouTube"
     }
   }
 
@@ -4792,6 +4803,13 @@ struct TrailersRailView: View {
   /// within `resolveDeadline`, opens YouTube as before. A second press on the spinning
   /// card does nothing; a press on another card takes over.
   private func press(_ video: TrailerRef) {
+    // A stream of its own (TVOE's HLS): straight into our player, like kino.pub's trailer.
+    if let stream = video.streamURL {
+      resolveTask?.cancel()
+      resolvingKey = nil
+      return play(ExternalVideo(titleID: item.id, titleName: item.localizedTitle, name: video.name,
+                                streamURL: stream, userAgent: nil, sourceKey: video.key))
+    }
     guard FeatureFlags.youTubeInAppPlayerEnabled, video.isYouTube else { return open(video) }
     guard resolvingKey != video.key else { return }
     resolveTask?.cancel()
@@ -4834,11 +4852,13 @@ struct TrailersRailView: View {
 
   /// YouTube videos open in our player (`youTubeInAppPlayer`): the card then wears the
   /// kino.pub trailer's glass Play, not YouTube's button (Sasha, 2026-11-30).
-  private var playsInApp: Bool { FeatureFlags.youTubeInAppPlayerEnabled }
+  private func playsInApp(_ video: TrailerRef) -> Bool {
+    video.streamURL != nil || FeatureFlags.youTubeInAppPlayerEnabled
+  }
 
   private func glyph(for video: TrailerRef) -> LandscapePlayGlyph {
     if resolvingKey == video.key { return .loading }
-    return playsInApp ? .play : .youtube
+    return playsInApp(video) ? .play : .youtube
   }
 
   private func open(_ video: TrailerRef) {
