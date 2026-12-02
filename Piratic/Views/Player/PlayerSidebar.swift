@@ -144,6 +144,8 @@ final class PlayerSidebarModel {
         guard !Task.isCancelled, manager.playItem.id == item.id else { return }
         rebuild(playing: item, title: title, manager: manager)
       } catch {
+        // Failed or cancelled: the next load of this title asks again.
+        askedSeriesID = nil
         Logger.app.error("Player sidebar: no title \(ownerID) — \(error.localizedDescription, privacy: .public)")
       }
     }
@@ -213,6 +215,8 @@ final class PlayerSidebarModel {
   }
 
   private func clear() {
+    // A channel or trailer took over: a Continue Watching resolve still out must not play.
+    pickCounter += 1
     seasons = []
     versions = []
     upNext = []
@@ -310,6 +314,7 @@ final class PlayerSidebarModel {
   func refreshHistory(_ entries: [RecentPlaybacks.Entry]) {
     guard let historyOwnerID else { return }
     buildHistory(ownerID: historyOwnerID, from: entries)
+    if !tabs.contains(tab), let first = tabs.first { tab = first }
   }
 
   /// File › Open Recent's list (`RecentPlaybacks`) with pictures; the title on screen is
