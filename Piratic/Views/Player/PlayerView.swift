@@ -65,6 +65,11 @@ struct PlayerView: View {
 #endif
     }
     .ignoresSafeArea(.all)
+#if os(macOS)
+    // The slide-out list on the right: episodes, versions, Continue Watching. Outside the
+    // safe-area escape, so the floating panel starts under the title bar.
+    .playerSidebar(manager: playerManager)
+#endif
     // The system player draws its own chrome for everything else — a spinner while it
     // buffers, Done/Menu/the window close button to get out. The one thing it can't
     // show on its own is *why* a stream failed, so that alone gets a system alert, and
