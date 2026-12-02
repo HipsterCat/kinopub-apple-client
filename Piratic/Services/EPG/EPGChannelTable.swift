@@ -4,9 +4,10 @@
 //
 //  Which epg.pw channel carries each kino.pub channel's schedule, by kino.pub channel id —
 //  the id `/v1/tv` sends, which does not change when a channel is renamed. Every entry was
-//  checked against epg.pw on 2026-10-17 (a schedule came back). The guide has nothing for
-//  Eleven Sports 4K (145), MMA-TV (163), NBC Sports (75) and UFC ТВ (24); the 4K copies of
-//  Sky channels show their HD channel's schedule.
+//  checked against epg.pw on 2026-10-17 (a schedule came back). Eleven Sports 4K (145) and
+//  MMA-TV (163) come from iptv.online through the worker (`/v1/epg`, matched against what the
+//  streams showed on 2026-12-02); NBC Sports (75) and UFC ТВ (24) match no guide. The 4K
+//  copies of Sky channels show their HD channel's schedule.
 //
 
 enum EPGChannelTable {
@@ -57,6 +58,9 @@ enum EPGChannelTable {
     166: "6317",    // Sky Sports F1 4K — the HD channel's schedule
     172: "428603",  // Окко Прайм — «Окко.Прайм Спорт»
     175: "480375",  // Окко Чемпионат
-    181: "7673"     // Sky Main Event 4K — the HD channel's schedule
+    181: "7673",    // Sky Main Event 4K — the HD channel's schedule
+    // Not on epg.pw: iptv.online's XMLTV, cut per channel by our worker (`EPGGuideID`).
+    145: "iptvonline:Xeleven-sports-1", // Eleven Sports 4K — the stream is Eleven Sports 1 PL
+    163: "iptvonline:Xm1global"         // MMA-TV — MMA-TV.com
   ]
 }

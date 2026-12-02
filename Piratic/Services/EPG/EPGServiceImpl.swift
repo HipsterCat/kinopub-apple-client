@@ -85,7 +85,7 @@ actor EPGServiceImpl: EPGService {
     if let cached, now.timeIntervalSince(cached.fetchedAt) < Self.freshness {
       return cached.programs
     }
-    guard let url = URL(string: "https://epg.pw/api/epg.json?channel_id=\(guideID)") else { return cached?.programs }
+    guard let url = Self.url(guideID: guideID) else { return cached?.programs }
     do {
       var request = URLRequest(url: url)
       request.timeoutInterval = 20
@@ -106,28 +106,43 @@ actor EPGServiceImpl: EPGService {
     }
   }
 
+  /// An epg.pw channel id, or `iptvonline:<xmltv id>` — iptv.online's feed, cut per channel
+  /// by our worker into the same answer (piratic-watch `src/epg.js`).
+  static func url(guideID: String) -> URL? {
+    if guideID.hasPrefix("iptvonline:") {
+      let channel = guideID.dropFirst("iptvonline:".count)
+      var parts = URLComponents(string: "https://api.piratic.app/v1/epg")
+      parts?.queryItems = [URLQueryItem(name: "source", value: "iptvonline"),
+                           URLQueryItem(name: "channel", value: String(channel))]
+      return parts?.url
+    }
+    return URL(string: "https://epg.pw/api/epg.json?channel_id=\(guideID)")
+  }
+
   /// epg.pw's answer: `epg_list` of `{title, start_date}` in start order, with no end times —
-  /// a programme ends where the next begins.
+  /// a programme ends where the next begins. The worker's adds `stop_date`, used when present.
   static func decode(_ data: Data) throws -> [EPGProgram] {
     struct Answer: Decodable {
       struct Entry: Decodable {
         let title: String?
         let start_date: String
+        let stop_date: String?
       }
       let epg_list: [Entry]
     }
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime]
     let starts = try JSONDecoder().decode(Answer.self, from: data).epg_list
-      .compactMap { entry -> (String, Date)? in
+      .compactMap { entry -> (String, Date, Date?)? in
         guard let start = formatter.date(from: entry.start_date) else { return nil }
         let title = (entry.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return (title, start)
+        return (title, start, entry.stop_date.flatMap(formatter.date(from:)))
       }
       .sorted { $0.1 < $1.1 }
     return starts.indices.compactMap { index in
-      let (title, start) = starts[index]
-      let stop = index + 1 < starts.count ? starts[index + 1].1 : start.addingTimeInterval(lastProgrammeLength)
+      let (title, start, ownStop) = starts[index]
+      let stop = ownStop
+        ?? (index + 1 < starts.count ? starts[index + 1].1 : start.addingTimeInterval(lastProgrammeLength))
       guard !title.isEmpty, stop > start else { return nil }
       return EPGProgram(title: title, start: start, stop: stop)
     }
