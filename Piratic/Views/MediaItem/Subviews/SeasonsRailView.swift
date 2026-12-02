@@ -715,7 +715,11 @@ struct SeasonsRailView: View {
   }
 
   private var selectedTab: SeasonTab? {
-    tabs.first { $0.id == selectedTabID } ?? tabs.first
+    // Before onAppear picks the tab, the season it is about to pick: the strip is drawn
+    // a few times before that, and falling back to the first tab drew «1 сезон» and then
+    // morphed to «2 сезон» for a page opened on S2E5 (measured on the Mac, 2026-12-02).
+    let id = selectedTabID ?? openingEpisodeSeasonID ?? Self.preferredOpeningTabID(seasons: seasons)
+    return tabs.first { $0.id == id } ?? tabs.first
   }
 
   // MARK: - Metrics (shared with every other landscape shelf)
