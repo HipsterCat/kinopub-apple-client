@@ -80,8 +80,11 @@ struct RailScrollReading: Equatable {
   init(_ geometry: ScrollGeometry) {
     visibleLeadingX = geometry.contentOffset.x + geometry.contentInsets.leading
     contentWidth = geometry.contentSize.width
-    let maxOffset = geometry.contentSize.width + geometry.contentInsets.trailing
-      - geometry.containerSize.width
+    // `containerSize` is the frame less both content insets, and the offset starts at
+    // -insets.leading (measured on the Mac 2026-12-02: frame 1472, insets 260 / 40,
+    // container 1172, the rail stopped at 3122 - 1172 - 260 = 1690).
+    let maxOffset = geometry.contentSize.width - geometry.containerSize.width
+      - geometry.contentInsets.leading
     isPinnedAtEnd = geometry.contentOffset.x >= maxOffset - 1
   }
 
