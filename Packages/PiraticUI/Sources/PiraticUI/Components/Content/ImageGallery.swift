@@ -264,7 +264,11 @@ public struct ImageGalleryViewer: View {
           withAnimation(Self.stripAnimation) { settled = nil }
         } else if phase == .idle, scrubbing {
           scrubbing = false
-          settle()
+          // An animation started inside the scroll view's own phase change was
+          // dropped, so the square popped in: grow it on the next turn instead.
+          Task { @MainActor in
+            if !scrubbing { settle() }
+          }
         }
       }
       .onChange(of: stripPosition.viewID(type: Int.self)) { _, middle in
