@@ -560,10 +560,11 @@ struct SeasonsRailView: View {
   ) -> [RailEntry] {
     // Only a block that is TMDB's season of the same number: a block matched to another
     // official season (year blocks) would take the wrong season's count.
-    guard let officialCount, officialCount <= 500,
+    // Synthetic ids below stay unique and non-overflowing only for season numbers 0…999.
+    guard let officialCount, officialCount <= 500, (0...999).contains(season.number),
           built.allSatisfy({ $0.schedule.map { $0.seasonNumber == season.number } ?? true })
     else { return [] }
-    let last = built.map(\.episodeNumber).max() ?? 0
+    let last = max(0, built.map(\.episodeNumber).max() ?? 0)
     guard officialCount > last else { return [] }
     return (last + 1...officialCount).map { number in
       let id = -(season.number * 1_000_000 + season.number * 1_000 + number)
