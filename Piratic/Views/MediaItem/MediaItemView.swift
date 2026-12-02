@@ -220,6 +220,10 @@ struct MediaItemView: View {
   /// A section the page is asked to scroll to: «Где смотреть», from the magnifying glass
   /// on an episode kino.pub does not have. Cleared once the scroll has run.
   @State private var scrollRequest: String?
+  /// `loadHeroEpisodeExtras`.
+  @State private var heroEpisodeExtras: [MediaScores.Extra] = []
+  /// The page's visible height (non-tvOS).
+  @State private var pageHeight: CGFloat = 0
   @Environment(\.dismiss) private var dismiss
 #if os(macOS)
   /// `.key` when this page's window is the key window again — back from the player
@@ -892,8 +896,13 @@ struct MediaItemView: View {
                             externalPageURL: itemModel.external?.tmdbPageURL,
                             externalTrailer: itemModel.isExternal ? externalTrailer : nil,
                             ratingsTotal: heroRatingsTotal,
-                            onShowRatings: showRatingsAction)
+                            onShowRatings: showRatingsAction,
+                            episodeExtras: heroEpisodeExtras,
+                            pageHeight: pageHeight)
             .id(Self.heroAnchor)
+#if !os(tvOS)
+            .task(id: heroEpisodeKey) { await loadHeroEpisodeExtras() }
+#endif
 #if os(tvOS)
             // Screen height minus a peek strip: the slice of the first section showing
             // under the hero at rest is what says there is more below.
@@ -941,6 +950,10 @@ struct MediaItemView: View {
       // Clear over the blurred picture, which then stays put behind the scrolling page.
       .background(usesBlurredBackdrop ? Color.clear : Color.Piratic.background)
       .coordinateSpace(name: MediaItemLayout.scrollSpace)
+#if !os(tvOS)
+      // The window's height, for the hero's synopsis lines (`pageHeight`).
+      .onGeometryChange(for: CGFloat.self, of: { $0.size.height.rounded() }) { pageHeight = $0 }
+#endif
 #if os(tvOS)
       .onPreferenceChange(PageScrollOffsetKey.self) { pageScrollMinY = $0 }
       .onExitCommand {
@@ -997,6 +1010,33 @@ struct MediaItemView: View {
   private static let whereToWatchAnchor = "media-item-where-to-watch"
   private static let ratingsAnchor = "media-item-ratings"
   private static let ratingsAnchorMargin: CGFloat = 96
+
+  /// The hero's episode and whether the title's ids are in: its MyShows' and soap4.me's
+  /// scores are asked for again when either changes.
+  private var heroEpisodeKey: String {
+    guard let schedule = itemModel.primaryEpisodeSchedule else { return "" }
+    return "\(schedule.seasonNumber)x\(schedule.episodeNumber)-\(itemModel.heroLogoResolved)"
+  }
+
+  /// MyShows' and soap4.me's scores of the hero's episode, as its Info shows them
+  /// (Sasha, 2026-12-02).
+  private func loadHeroEpisodeExtras() async {
+    guard let schedule = itemModel.primaryEpisodeSchedule else {
+      heroEpisodeExtras = []
+      return
+    }
+    async let myShows = itemModel.myShowsEpisode(season: schedule.seasonNumber, episode: schedule.episodeNumber)
+    async let soap = itemModel.soap4meEpisode(season: schedule.seasonNumber, episode: schedule.episodeNumber)
+    var extras: [MediaScores.Extra] = []
+    if let info = await myShows, let rating = info.rating, rating > 0 {
+      extras.append(.init(source: .myShows, score: rating * 2, votes: info.votes))
+    }
+    if let info = await soap, let rating = info.rating, rating > 0 {
+      extras.append(.init(source: .soap4me, score: rating, votes: info.votes))
+    }
+    guard !Task.isCancelled else { return }
+    heroEpisodeExtras = extras
+  }
 
   private var ratingsSection: some View {
     MediaItemRatingsSection(mediaItem: itemModel.mediaItem,
