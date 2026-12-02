@@ -1297,7 +1297,7 @@ struct MediaItemHeroView: View {
   private var shortBandLineLimit: Int? {
     heroBandSize.height > 0 && heroBandSize.height < Self.shortBandHeight ? 2 : nil
   }
-  static let shortBandHeight: CGFloat = 560
+  static let shortBandHeight: CGFloat = 680
 #endif
 
   private var columnAlignment: HorizontalAlignment { centersColumn ? .center : .leading }
