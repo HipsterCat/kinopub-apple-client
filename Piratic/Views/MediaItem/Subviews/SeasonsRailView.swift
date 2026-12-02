@@ -59,6 +59,43 @@ final class SeasonsRailMemory {
 /// What the episode rail has on screen, kept out of SwiftUI's dependency tracking.
 final class RailVisibility {
   var anchors: Set<String> = []
+  /// How the rail is scrolled, from its own scroll geometry.
+  var scroll: RailScrollReading?
+  /// The card a jump (the opening episode, a pill, a rebuilt page) put at the leading
+  /// edge, until the rail is scrolled by hand. While it is set the rail stands where the
+  /// code put it, so no card the visibility reports may pick the season instead.
+  var landing: String?
+  /// The rail grew while a pill's jump was still in flight; its correction runs when the
+  /// jump ends.
+  var grewDuringJump = false
+}
+
+/// The episode rail's scroll geometry, in the terms the rail asks about.
+struct RailScrollReading: Equatable {
+  /// Where the rail's own strip begins, in content coordinates: past the leading content
+  /// margin, which on the Mac runs under the glass sidebar.
+  var visibleLeadingX: CGFloat
+  var contentWidth: CGFloat
+  /// The rail cannot scroll further toward its end. A jump to a card near the end of what
+  /// is built stops here, short of putting that card on the page margin.
+  var isPinnedAtEnd: Bool
+
+  init(_ geometry: ScrollGeometry) {
+    visibleLeadingX = geometry.contentOffset.x + geometry.contentInsets.leading
+    contentWidth = geometry.contentSize.width
+    // `containerSize` is the frame less both content insets, and the offset starts at
+    // -insets.leading (measured on the Mac 2026-12-02: frame 1472, insets 260 / 40,
+    // container 1172, the rail stopped at 3122 - 1172 - 260 = 1690).
+    let maxOffset = geometry.contentSize.width - geometry.containerSize.width
+      - geometry.contentInsets.leading
+    isPinnedAtEnd = geometry.contentOffset.x >= maxOffset - 1
+  }
+
+  /// Of the cards SwiftUI reports visible, those that show at least half of themselves
+  /// past the leading content margin. `midX` is a card's middle in content coordinates.
+  func pastLeadingMargin(_ midX: CGFloat) -> Bool {
+    midX >= visibleLeadingX - 1
+  }
 }
 
 /// kino.pub episodes and an official grid, in the shape `EpisodeGridMatch` scores.
@@ -421,7 +458,22 @@ struct SeasonsRailView: View {
       hydratedSeasonIDs: rail.hydratedSeasonIDs,
       selectedTabID: selectedTabID,
       alignment: gridAlignment,
+      officialEpisodeCounts: officialEpisodeCounts,
       trailingCards: trailingCards)
+  }
+
+  /// TMDB's episode count per season number, from the title's season list. It is on the
+  /// page before any season's schedule. Not on tvOS: its rail owns its own cells.
+  private var officialEpisodeCounts: [Int: Int] {
+#if os(tvOS)
+    [:]
+#else
+    var counts: [Int: Int] = [:]
+    for summary in externalMetadata.seasonSummaries {
+      if let count = summary.episodeCount, count > 0 { counts[summary.seasonNumber] = count }
+    }
+    return counts
+#endif
   }
 
   /// Continuous rail across every kino.pub season. Hydrated seasons get real cards;
@@ -432,6 +484,7 @@ struct SeasonsRailView: View {
     hydratedSeasonIDs: Set<Int>,
     selectedTabID: Int?,
     alignment: EpisodeGridMatch.Result,
+    officialEpisodeCounts: [Int: Int] = [:],
     trailingCards: [RailEntry]
   ) -> [RailEntry] {
     let hydrated = effectiveHydratedIDs(
@@ -442,7 +495,10 @@ struct SeasonsRailView: View {
     episodeEntries.reserveCapacity(seasons.reduce(0) { $0 + $1.episodes.count })
     for season in seasons {
       if hydrated.contains(season.id) {
-        episodeEntries.append(contentsOf: materialize(season, alignment: alignment))
+        let built = materialize(season, alignment: alignment)
+        episodeEntries.append(contentsOf: built)
+        episodeEntries.append(contentsOf: pendingPlaceholders(
+          season, after: built, officialCount: officialEpisodeCounts[season.number]))
       } else {
         // Totals come from the item payload — no prefetch, no empty gap.
         episodeEntries.append(contentsOf: season.episodes.map {
@@ -451,6 +507,34 @@ struct SeasonsRailView: View {
       }
     }
     return episodeEntries + trailingCards
+  }
+
+  /// Skeletons for the episodes TMDB counts in a season beyond what the rail has yet —
+  /// their names and dates come with the season's schedule, a moment after the page.
+  /// The rail is as long as it will be from the first paint, so the opening jump can put
+  /// the next episode on the page margin: with only S2E1–E6 built, the jump to S2E5 ran
+  /// out of rail (Sasha, 2026-12-02: «пусть рисует плейсхолдеры»). Each one has the id of
+  /// the `.unavailable` card that replaces it, so the cell fills in place.
+  private static func pendingPlaceholders(
+    _ season: Season,
+    after built: [RailEntry],
+    officialCount: Int?
+  ) -> [RailEntry] {
+    // Only a block that is TMDB's season of the same number: a block matched to another
+    // official season (year blocks) would take the wrong season's count.
+    guard let officialCount, officialCount <= 500,
+          built.allSatisfy({ $0.schedule.map { $0.seasonNumber == season.number } ?? true })
+    else { return [] }
+    let last = built.map(\.episodeNumber).max() ?? 0
+    guard officialCount > last else { return [] }
+    return (last + 1...officialCount).map { number in
+      let id = -(season.number * 1_000_000 + season.number * 1_000 + number)
+      let episode = Episode(id: id, title: "", thumbnail: "", duration: 0, tracks: 0,
+                            number: number, ac3: 0, audios: [], watched: 0,
+                            watching: EpisodeWatching(status: -1, time: 0),
+                            subtitles: [], files: [])
+      return .placeholder(season: season, episode: episode)
+    }
   }
 
   private static func materialize(
@@ -894,6 +978,10 @@ struct SeasonsRailView: View {
 #endif
   /// Folds a season down to its card, or opens it again, keeping the card where it stands.
   private func toggleCollapsed(_ seasonID: Int) {
+#if !os(tvOS)
+    // The rail is being rearranged by hand: the visibility picks the season again.
+    railVisibility.landing = nil
+#endif
     withAnimation(.snappy(duration: 0.3)) {
       if rail.collapsedSeasonIDs.remove(seasonID) == nil {
         rail.collapsedSeasonIDs.insert(seasonID)
@@ -2002,6 +2090,29 @@ struct SeasonsRailView: View {
     .pageContentMargins(fallback: pageInset)
     .scrollTargetBehavior(.viewAligned(limitBehavior: .never))
     .scrollPosition($railPosition, anchor: .leading)
+    .onScrollGeometryChange(for: RailScrollReading.self) { geometry in
+      RailScrollReading(geometry)
+    } action: { old, new in
+      railVisibility.scroll = new
+      // A jump to an episode near the end of what was built stopped at the rail's end:
+      // the opening S2E5 with only S2E1–E6 there yet, the strip on «1 сезон» and the
+      // season dimmed (Sasha, 2026-12-02). Once the TMDB schedule adds the episodes after
+      // it, the rail can put that card on the page margin — so it does, unless someone
+      // has scrolled the rail since.
+      guard new.contentWidth > old.contentWidth + 0.5, old.isPinnedAtEnd,
+            let landing = railVisibility.landing else { return }
+      guard !isScrollingFromTab else {
+        railVisibility.grewDuringJump = true
+        return
+      }
+      scrollRail(to: landing, animated: false)
+    }
+    .onScrollPhaseChange { _, phase in
+      // Scrolled by hand (a swipe, the paging arrows): the visibility picks the season
+      // from here on. A pill's own animated scroll keeps its landing.
+      guard phase != .idle, !isScrollingFromTab else { return }
+      railVisibility.landing = nil
+    }
     .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.5) { ids in
       // A season card stands for its season's first entry.
       let visible = ids.compactMap { anchor -> (anchor: String, index: Int, entry: RailEntry)? in
@@ -2013,7 +2124,19 @@ struct SeasonsRailView: View {
         }
         return entry.map { (anchor, index, $0) }
       }
-      guard let leading = visible.min(by: { $0.index < $1.index }) else { return }
+      // The leading content margin runs under the glass sidebar on the Mac. A card there
+      // is "visible" to SwiftUI, but it is not the first card on the page: S1's last
+      // episode under the sidebar flipped the strip to «1 сезон» (Sasha, 2026-12-02).
+      let onPage: [(anchor: String, index: Int, entry: RailEntry)]
+      if let scroll = railVisibility.scroll {
+        let mids = Self.cellMidXs(cells, cardWidth: cardWidth,
+                                  seasonCardWidth: seasonCardWidth, spacing: metrics.gutter)
+        let past = visible.filter { scroll.pastLeadingMargin(mids[$0.index]) }
+        onPage = past.isEmpty ? visible : past
+      } else {
+        onPage = visible
+      }
+      guard let leading = onPage.min(by: { $0.index < $1.index }) else { return }
       // A pill's scroll in flight passes seasons that are not the destination.
       // Recording those would make the next hop look like a short one. The set
       // updates once the destination is what is actually leading.
@@ -2025,6 +2148,9 @@ struct SeasonsRailView: View {
       // target, and adopting its tab would step the selection. `selectTab` already
       // wrote the target into the memory.
       guard !isScrollingFromTab else { return }
+      // Where a jump put the rail and nobody has scrolled it since: that card is the
+      // leading one, even when the rail ran out of room before it reached the margin.
+      guard railVisibility.landing == nil else { return }
       let entry = leading.entry
       // Observable writes notify even when the value is the same.
       if rail.leadingEntryID != entry.id { rail.leadingEntryID = entry.id }
@@ -2360,6 +2486,7 @@ struct SeasonsRailView: View {
     // card the scroll passed on the way.
     rail.leadingEntryID = target.id
     rail.leadingAnchor = anchor
+    railVisibility.landing = anchor
     tabScrollGeneration += 1
     let generation = tabScrollGeneration
     let distance = Self.tabDistance(from: previousTabID, to: tabID, in: tabs)
@@ -2389,11 +2516,31 @@ struct SeasonsRailView: View {
       try? await Task.sleep(for: .milliseconds(100))
       guard generation == tabScrollGeneration else { return }
       isScrollingFromTab = false
+      if railVisibility.grewDuringJump {
+        railVisibility.grewDuringJump = false
+        if let landing = railVisibility.landing { scrollRail(to: landing, animated: false) }
+      }
     }
 #endif
   }
 
 #if !os(tvOS)
+  /// Each rail cell's middle along the row, in content coordinates. Every cell has a fixed
+  /// width (an episode card's, or a season card's), so this is exact without measuring.
+  private static func cellMidXs(_ cells: [RailCell], cardWidth: CGFloat, seasonCardWidth: CGFloat,
+                        spacing: CGFloat) -> [CGFloat] {
+    var x: CGFloat = 0
+    return cells.map { cell in
+      let width: CGFloat
+      switch cell {
+      case .season: width = seasonCardWidth
+      case .entry: width = cardWidth
+      }
+      defer { x += width + spacing }
+      return x + width / 2
+    }
+  }
+
   /// `candidate` is a visible rail anchor (`season-` / `episode-`).
   private static func anchor(_ candidate: String, belongsTo tabID: Int, entries: [RailEntry]) -> Bool {
     if candidate == seasonAnchor(tabID) { return true }
@@ -2443,7 +2590,9 @@ struct SeasonsRailView: View {
       guard !didRestorePosition else { return }
       guard let id = rail.leadingEntryID, entries.contains(where: { $0.id == id }) else { return }
       didRestorePosition = true
-      railPosition.scrollTo(id: rail.leadingAnchor ?? Self.episodeAnchor(id), anchor: .leading)
+      let anchor = rail.leadingAnchor ?? Self.episodeAnchor(id)
+      railVisibility.landing = anchor
+      railPosition.scrollTo(id: anchor, anchor: .leading)
       return
     }
 #endif
