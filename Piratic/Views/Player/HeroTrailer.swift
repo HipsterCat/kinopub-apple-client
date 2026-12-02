@@ -60,8 +60,9 @@ final class HomeHeroTrailer: HeroVideoSource {
   @ObservationIgnored private var loadedID: Int?
   @ObservationIgnored private var leadIn: Task<Void, Never>?
   @ObservationIgnored private var observations: Set<AnyCancellable> = []
-  /// Titles found to have no trailer, so the banner stops waiting on them.
-  @ObservationIgnored private var withoutTrailer: Set<Int> = []
+  /// The model was expanded at the last refresh: coming back applies what the banner
+  /// asked for meanwhile.
+  @ObservationIgnored private var wasExpanded = false
 
   /// A beat on the picture before the video, as the Apple TV app's banner leaves.
   static let leadInDelay: Swift.Duration = .seconds(2)
@@ -91,6 +92,17 @@ final class HomeHeroTrailer: HeroVideoSource {
       return HeroVideoPlayback(cardID: id, player: player)
     }()
     if playing != shown { playing = shown }
+    // A trailer that came in after the patience ran out still keeps the banner on it
+    // until it ends, rather than being cut off at the next turn.
+    if let shown, holdingID == nil { holdingID = shown.cardID }
+    // Back from full screen: what the banner asked for meanwhile applies now.
+    if wasExpanded, !model.isExpanded {
+      wasExpanded = false
+      let wanted = wantedID
+      wantedID = loadedID
+      want(wanted)
+    }
+    wasExpanded = model.isExpanded
     // The trailer ran out (or failed): the banner moves on.
     if holdingID != nil, holdingID == loadedID, model.player == nil, leadIn == nil {
       holdingID = nil
@@ -112,7 +124,9 @@ final class HomeHeroTrailer: HeroVideoSource {
       refresh()
       return
     }
-    if cardID == loadedID, model.currentURL != nil || model.player != nil {
+    // The same title again: resumed where it was — paused, or taken back from a title
+    // page that had the player meanwhile (`hasYielded`).
+    if cardID == loadedID, model.currentURL != nil || model.player != nil || model.hasYielded {
       model.setActive(true)
       refresh()
       return
@@ -121,35 +135,49 @@ final class HomeHeroTrailer: HeroVideoSource {
     loadedID = nil
     holdingID = nil
     refresh()
-    guard !withoutTrailer.contains(cardID) else { return }
     holdingID = cardID
+    // One patience budget from here, the lookup and the player's start together.
+    letGoIfLate(cardID)
     leadIn = Task { [weak self] in
       guard let self else { return }
       let start = ContinuousClock.now
       let url = await self.resolve(cardID)
-      try? await Task.sleep(until: start + Self.leadInDelay)
       guard !Task.isCancelled, self.wantedID == cardID else { return }
-      self.leadIn = nil
       guard let url else {
-        self.withoutTrailer.insert(cardID)
+        // No trailer (or the lookup failed — asked again next time round): the banner
+        // turns on at once rather than wait out the lead-in.
+        self.leadIn = nil
         if self.holdingID == cardID { self.holdingID = nil }
         return
       }
+      try? await Task.sleep(until: start + Self.leadInDelay)
+      guard !Task.isCancelled, self.wantedID == cardID else { return }
+      self.leadIn = nil
       self.loadedID = cardID
       self.model.displayTitle = self.titleFor(cardID)
       self.model.setActive(true)
       self.model.start(url: url)
       self.refresh()
-      self.letGoIfLate(cardID)
     }
+  }
+
+  /// The switch went off: nothing plays, nothing is held, nothing comes back.
+  func stopAll() {
+    leadIn?.cancel()
+    leadIn = nil
+    wantedID = nil
+    loadedID = nil
+    holdingID = nil
+    model.stop()
+    refresh()
   }
 
   /// A stream that takes too long: the banner turns on rather than sit on the still.
   private func letGoIfLate(_ cardID: Int) {
     Task { [weak self] in
       try? await Task.sleep(for: Self.patience)
-      guard let self, self.loadedID == cardID, self.playing == nil, !self.model.isExpanded else { return }
-      if self.holdingID == cardID { self.holdingID = nil }
+      guard let self, self.holdingID == cardID, self.playing == nil, !self.model.isExpanded else { return }
+      self.holdingID = nil
     }
   }
 }

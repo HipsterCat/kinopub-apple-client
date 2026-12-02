@@ -799,11 +799,15 @@ class HomeCatalog: ObservableObject {
 
   private func bannerTrailerURL(itemID: Int) async -> URL? {
     if let known = bannerTrailers[itemID] { return known }
-    let kinopub: () async -> URL? = { [itemsService] in
-      (try? await itemsService.fetchDetails(for: String(itemID), excludeLinks: true))?.item.trailerURL
+    if let tvoe = await HeroTrailerSource.url(kinopubID: itemID, kinopubTrailer: nil, metadata: metadataService) {
+      bannerTrailers[itemID] = tvoe
+      return tvoe
     }
-    var url = await HeroTrailerSource.url(kinopubID: itemID, kinopubTrailer: nil, metadata: metadataService)
-    if url == nil { url = await kinopub() }
+    // Only an answer is remembered: a failed request is asked again next time.
+    guard let details = try? await itemsService.fetchDetails(for: String(itemID), excludeLinks: true) else {
+      return nil
+    }
+    let url = details.item.trailerURL
     bannerTrailers[itemID] = url
     return url
   }

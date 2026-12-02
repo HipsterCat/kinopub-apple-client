@@ -18,6 +18,8 @@ struct MainView: View {
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
   @ObservedObject private var sectionStore = SectionVisibilityStore.shared
   @AppStorage(FeatureFlag.homeBanner.defaultsKey) private var homeBannerEnabled = true
+  /// Settings › Diagnostics: off stops a banner trailer that is playing, at once.
+  @AppStorage(FeatureFlag.homeHeroTrailer.defaultsKey) private var homeHeroTrailerEnabled = true
   /// The hero's title on screen, kept here so back from a pushed page it is the same one.
   @State private var heroIndex = 0
   /// Whether the hero's picture is under the bar, for the Mac's toolbar title.
@@ -111,6 +113,11 @@ struct MainView: View {
         .onChange(of: homeBannerEnabled) { _, _ in
           catalog.applyHomeBannerVisibility()
         }
+#if !os(tvOS)
+        .onChange(of: homeHeroTrailerEnabled) { _, enabled in
+          if !enabled { catalog.heroTrailer.stopAll() }
+        }
+#endif
         .task {
           await cardMenu.refreshFolders()
         }
@@ -649,7 +656,9 @@ struct MainView: View {
 #if !os(tvOS)
   /// The banner's trailer, while there is a banner and the switch is on.
   private var homeTrailer: HomeHeroTrailer? {
-    guard FeatureFlags.homeHeroTrailerEnabled, rowsHero != nil else { return nil }
+    // The same conditions as `rowsHero`, without building the banner's features.
+    guard homeHeroTrailerEnabled, catalog.supportsHeroBanner, homeBannerEnabled,
+          FeatureFlags.homeHeroCarouselEnabled, !catalog.bannerCards.isEmpty else { return nil }
     return catalog.heroTrailer
   }
 

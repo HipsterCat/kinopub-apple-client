@@ -331,7 +331,14 @@ final class TrailerPreviewModel: ObservableObject {
     startedURL = nil
     yieldedURL = nil
     yieldedTime = nil
+#if !os(tvOS)
+    // A start waiting on a hold is abandoned too: it must not build its player later.
+    deferredURL = nil
+#endif
   }
+
+  /// Another model has the player and this one will take it back on screen.
+  var hasYielded: Bool { yieldedURL != nil }
 
   /// Plays or pauses to match the gates again — after AVKit paused the player on its
   /// way out of a presentation.
