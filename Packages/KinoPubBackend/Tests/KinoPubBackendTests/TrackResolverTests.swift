@@ -822,6 +822,29 @@ final class TrackResolverTests: XCTestCase {
     XCTAssertNil(dubbed.subtitle)
   }
 
+  /// Sasha's iPhone (2026-12-01): no audio list set, so it mirrors a system that lists
+  /// Russian then English. An English original is still foreign — only the first system
+  /// language is understood until the viewer says otherwise.
+  func testForeignAudioMirroringTheSystemCountsOnlyItsFirstLanguage() {
+    var settings = PlaybackLanguagePreferences.default
+    settings.subtitleLanguages = ["en", "ru"]
+    let english = decide([englishOriginal], subtitles: subtitleTracks(["ru", "en"]), settings: settings)
+    XCTAssertEqual(english.subtitle?.lang, "en")
+    XCTAssertEqual(english.subtitleReason, .foreignAudio)
+    let dubbed = decide([mosfilmDub], subtitles: subtitleTracks(["ru", "en"]), settings: settings)
+    XCTAssertNil(dubbed.subtitle)
+  }
+
+  /// A list the viewer wrote themselves is taken whole: English in it means English is
+  /// understood.
+  func testForeignAudioRespectsAnExplicitAudioList() {
+    var settings = PlaybackLanguagePreferences.default
+    settings.audioLanguages = ["ru", "en"]
+    let english = decide([englishOriginal], subtitles: subtitleTracks(["ru", "en"]), settings: settings)
+    XCTAssertNil(english.subtitle)
+    XCTAssertEqual(english.subtitleReason, .off)
+  }
+
   func testAlwaysEnabledPutsThemOnADubToo() {
     var settings = PlaybackLanguagePreferences.default
     settings.subtitleMode = .always

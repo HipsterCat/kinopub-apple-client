@@ -103,6 +103,10 @@ means:
 | Shown with foreign audio | when the audio that plays is in **none of the audio languages** |
 | Manually selected | never by themselves |
 
+"The audio languages" here are the viewer's own list once they set one. While the list mirrors the
+system, only the system's **first** language counts as understood: a phone in Russian that also
+lists English would otherwise open every English original bare (Sasha's iPhone, 2026-12-01).
+
 Until the app's mode is set, the system's captions setting answers it: Accessibility › Subtitles &
 Captioning *Always On* is *Always enabled*, anything else *Shown with foreign audio*.
 

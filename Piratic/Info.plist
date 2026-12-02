@@ -20,6 +20,11 @@
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>com.soda.kinopub.title</string>
+		<string>INPlayMediaIntent</string>
+	</array>
+	<key>INIntentsSupported</key>
+	<array>
+		<string>INPlayMediaIntent</string>
 	</array>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>

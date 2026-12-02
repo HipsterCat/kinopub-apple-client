@@ -2191,10 +2191,19 @@ struct MediaItemHeroView: View {
 
   /// That episode's own scores: TMDB's audience for it.
   private var episodeScores: MediaScores {
-    let tmdb = primaryEpisodeSchedule?.voteAverage.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }
-    // TMDB's, MyShows' and soap4.me's, as the episode's Info (Sasha, 2026-12-02).
-    return MediaScores(tmdb: tmdb, tmdbVotes: tmdb == nil ? nil : primaryEpisodeSchedule?.voteCount,
-                       extras: episodeExtras)
+    let schedule = primaryEpisodeSchedule
+    func score(_ value: Double?) -> Double? { value.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil } }
+    let tmdb = score(schedule?.voteAverage)
+    let imdb = score(schedule?.imdbRating)
+    // IMDb's, TMDB's, MyShows' and soap4.me's, as the episode's Info (Sasha, 2026-12-02).
+    // soap4.me's live answer wins; the title card's stored score until it comes.
+    var extras = episodeExtras
+    if !extras.contains(where: { $0.source == .soap4me }), let soap = score(schedule?.soapRating) {
+      extras.append(.init(source: .soap4me, score: soap, votes: schedule?.soapVotes))
+    }
+    return MediaScores(imdb: imdb, imdbVotes: imdb == nil ? nil : schedule?.imdbVotes,
+                       tmdb: tmdb, tmdbVotes: tmdb == nil ? nil : schedule?.voteCount,
+                       extras: extras)
   }
 
   /// kino.pub's views count the series' plays: not beside an episode's scores.

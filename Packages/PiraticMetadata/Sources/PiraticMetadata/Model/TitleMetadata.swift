@@ -81,6 +81,15 @@ public struct EpisodeSchedule: Sendable, Hashable, Identifiable {
   /// Who wrote `overview` when it is not TMDB («TVmaze» fills TMDB's gaps): the episode
   /// Info names the source under the synopsis.
   public var overviewSource: String? = nil
+  /// IMDb's score and voters for this episode, from the worker's daily copy of IMDb's
+  /// datasets (the title card's `imdb_value` / `imdb_votes`).
+  public var imdbRating: Double? = nil
+  public var imdbVotes: Int? = nil
+  /// soap4.me's score, voters and comment count, from the worker's stored episode list
+  /// (the card's `soap_*`), so the episode Info shows them without asking soap4.me.
+  public var soapRating: Double? = nil
+  public var soapVotes: Int? = nil
+  public var soapComments: Int? = nil
   /// The day each source gives, when more than one was asked: TMDB's and TVmaze's, laid
   /// side by side by `TVmazeOverlay`. The episode Info lists them when they disagree
   /// (Sasha 2026-12-02: Dexter: Resurrection 2x06 — TVmaze and MyShows say Friday, the

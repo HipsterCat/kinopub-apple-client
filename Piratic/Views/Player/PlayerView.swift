@@ -693,6 +693,41 @@ final class PlayerPresentationController: UIViewController {
   var onPresented: (() -> Void)?
   private var didPresent = false
 
+  /// The stage whose player is up, for `PlayerExit`: the only one there can be.
+  private(set) static weak var onScreen: PlayerPresentationController?
+  /// `PlayerExit` callers waiting for the player to be gone, in arrival order: two
+  /// outside routes in quick succession both wait, and the newer one lands last.
+  private var closeWaiters: [CheckedContinuation<Void, Never>] = []
+
+  /// Takes the presented player down the way Done does, and returns once this stage is on
+  /// screen again — after `onPlayerDismissed` has ended the film and left the route.
+  static func closeOnScreenPlayer() async {
+    guard let stage = onScreen, stage.playerController.presentingViewController != nil else { return }
+    let alreadyClosing = !stage.closeWaiters.isEmpty
+    await withCheckedContinuation { continuation in
+      stage.closeWaiters.append(continuation)
+      guard !alreadyClosing else { return }
+      // The stage does not always get `viewDidAppear` back from this dismissal (iOS 27.3
+      // sim), so the dismissal's own completion is the signal too; `PlayerExit` then
+      // stops the film itself. The timer covers a dismissal that never completes — and
+      // one already under way (Done just tapped), which is waited out rather than raced.
+      if !stage.playerController.isBeingDismissed {
+        stage.playerController.dismiss(animated: true) { [weak stage] in
+          stage?.resumeCloseWaiter()
+        }
+      }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak stage] in
+        stage?.resumeCloseWaiter()
+      }
+    }
+  }
+
+  private func resumeCloseWaiter() {
+    let waiters = closeWaiters
+    closeWaiters = []
+    waiters.forEach { $0.resume() }
+  }
+
   init(playerController: AVPlayerViewController) {
     self.playerController = playerController
     super.init(nibName: nil, bundle: nil)
@@ -715,6 +750,7 @@ final class PlayerPresentationController: UIViewController {
     guard presentedViewController == nil else { return }
     guard !didPresent else {
       onPlayerDismissed?()
+      resumeCloseWaiter()
       return
     }
     // A churned SwiftUI rebuild can resurrect this stage while its hierarchy is
@@ -723,6 +759,7 @@ final class PlayerPresentationController: UIViewController {
     // appearance must still get its player.
     guard view.window != nil else { return }
     didPresent = true
+    Self.onScreen = self
     present(playerController, animated: true) { [weak self] in
       self?.onPresented?()
       self?.onPresented = nil
@@ -1296,3 +1333,47 @@ struct PlayerWindowContent: View {
 }
 
 #endif
+
+/// **A page asked for from outside the app closes the film first.** A notification, a
+/// Spotlight result, a Siri Suggestion or a link can arrive while the player is up; the
+/// page used to be pushed *under* the presented player, and closing the player afterwards
+/// left the tab bar hidden (Sasha, 2026-12-01: «Уэнсдэй» opened behind the episode).
+/// Apple's TV app does the same: the film is closed, then the page is shown.
+@MainActor
+enum PlayerExit {
+  /// Bumped per outside route, so only the newest one is applied when two arrive while
+  /// the player is still closing (task resumption order is not guaranteed).
+  private static var generation = 0
+
+  /// Taken in the route's callback, before its `Task` starts, so the order is the order
+  /// the routes arrived in rather than the order their tasks happen to run.
+  static func ticket() -> Int {
+    generation += 1
+    return generation
+  }
+
+  /// Closes the film; `false` when a newer outside route arrived meanwhile and this one
+  /// should be dropped.
+  @discardableResult
+  static func leave(_ navigation: NavigationState, ticket mine: Int) async -> Bool {
+    guard mine == generation else { return false }
+#if os(iOS)
+    await PlayerPresentationController.closeOnScreenPlayer()
+#endif
+    guard mine == generation else { return false }
+    // Picture in Picture keeps playing: its route is already gone, so nothing to take.
+    navigation.removePlayerRoutes()
+#if os(iOS) || os(tvOS)
+    // And the film ends with its screen. Dismissed from here, the stage's own exit
+    // (`onPlayerDismissed` → `endPlayback`) did not stop the stream on the iOS 27.3 sim:
+    // the closed film played on under the new page. Stopping is idempotent — a session
+    // Done already ended has no current manager.
+    let session = PlaybackSession.shared
+    if let manager = session.currentManager, !manager.isPictureInPictureActive {
+      _ = session.stop(manager)
+    }
+#endif
+    return true
+  }
+}
+

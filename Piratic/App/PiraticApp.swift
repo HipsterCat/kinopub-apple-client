@@ -81,6 +81,8 @@ struct PiraticApp: App {
       Artwork.startRememberingDisplayScale()
       // Align AppleLanguages with selectedLanguage before any string lookup.
       _ = AppLanguage.shared
+      // Before the first screen reads a setting another device changed meanwhile.
+      SettingsCloudSync.shared.start()
     }
     // First thing: the proxy only records requests made after it is installed, and the
     // launch traffic is the whole reason it exists.
@@ -283,8 +285,12 @@ struct PiraticApp: App {
       .onChange(of: NotificationRoute.shared.pendingTitleID, initial: true) { _, id in
         guard let id else { return }
         NotificationRoute.shared.pendingTitleID = nil
-        navigation.selectBrowseTab(.home)
-        navigation.mainRoutes = [.detailsById(id)]
+        let ticket = PlayerExit.ticket()
+        Task {
+          guard await PlayerExit.leave(navigation, ticket: ticket) else { return }
+          navigation.selectBrowseTab(.home)
+          navigation.mainRoutes = [.detailsById(id)]
+        }
       }
       // `-PIRATICOpenTMDB "movie/1479429:2026:Sandiwara"`: a title kino.pub does not have,
       // as a filmography «Недоступно» card opens it (`ExternalTitle`).
@@ -305,13 +311,32 @@ struct PiraticApp: App {
       .onChange(of: SystemRoute.shared.pending, initial: true) { _, link in
         guard let link else { return }
         SystemRoute.shared.pending = nil
-        TopShelfRouter.open(link, navigation: navigation)
+        let ticket = PlayerExit.ticket()
+        Task {
+          guard await PlayerExit.leave(navigation, ticket: ticket) else { return }
+          TopShelfRouter.open(link, navigation: navigation)
+        }
       }
       // A title page handed over from another device, or a Siri suggestion to open it.
       .onContinueUserActivity(TitleUserActivity.type) { activity in
         guard let id = TitleUserActivity.itemID(of: activity) else { return }
-        TopShelfRouter.open(.title(id), navigation: navigation)
+        let ticket = PlayerExit.ticket()
+        Task {
+          guard await PlayerExit.leave(navigation, ticket: ticket) else { return }
+          TopShelfRouter.open(.title(id), navigation: navigation)
+        }
       }
+#if os(iOS)
+      // A Lock Screen «Resume …» Siri Suggestion (`PlayMediaDonation`).
+      .onContinueUserActivity(PlayMediaDonation.activityType) { activity in
+        guard let id = PlayMediaDonation.itemID(of: activity) else { return }
+        let ticket = PlayerExit.ticket()
+        Task {
+          guard await PlayerExit.leave(navigation, ticket: ticket) else { return }
+          TopShelfRouter.open(.play(id), navigation: navigation)
+        }
+      }
+#endif
       // Piratic OAuth redirects (`piratic://myanimelist`, `piratic://shikimori`) and
       // title links (`piratic://title/…`, `piratic://play/…`: Top Shelf, Shortcuts).
       // Account token exchange is not wired yet.
@@ -321,7 +346,11 @@ struct PiraticApp: App {
           return
         }
         guard let link = TopShelfLink(url: url) else { return }
-        TopShelfRouter.open(link, navigation: navigation)
+        let ticket = PlayerExit.ticket()
+        Task {
+          guard await PlayerExit.leave(navigation, ticket: ticket) else { return }
+          TopShelfRouter.open(link, navigation: navigation)
+        }
       }
 #if DEBUG
       // `-PIRATICOpenItem <id>`: open on a title's page, for screenshots of a live

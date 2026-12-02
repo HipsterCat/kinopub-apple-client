@@ -290,12 +290,18 @@ public struct InfoPopupView<Content: View>: View {
   /// a scroll view with its scroller.
   private var systemPanel: some View {
     VStack(spacing: 0) {
-      macHeader
       ScrollView(.vertical) {
         panelBody
       }
       .scrollBounceBehavior(.basedOnSize)
-      .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, height in
+      // The header is the scroll view's top bar, as a sheet's toolbar is: the body scrolls
+      // under it behind the system edge effect, and the body's own top padding is the gap
+      // below the close button — the same 14 pt as above it (Sasha, 2026-12-02: the gap
+      // below was 8 + 14).
+      .safeAreaBar(edge: .top) { macHeader }
+      .onScrollGeometryChange(for: CGFloat.self) {
+        $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom
+      } action: { _, height in
         macContentHeight = height
       }
       // Ideal height too: a plain `.sheet` (no page host, e.g. Settings › About) sizes
@@ -312,43 +318,66 @@ public struct InfoPopupView<Content: View>: View {
   }
 
   private var macHeader: some View {
-    ZStack(alignment: .topLeading) {
-      VStack(spacing: 2) {
-        if let header {
-          header
-        } else {
-          title
-            .font(.headline)
-          if let subtitle {
-            subtitle
-              .font(.subheadline)
-              .foregroundStyle(.secondary)
+    Group {
+      if let header {
+        // A sheet's toolbar draws its segmented switch as Liquid Glass; this bar is not a
+        // window toolbar, so the switch asks for it: the extra-large capsule control on
+        // the same interactive glass as the xmark. Probed 2026-12-02 against
+        // `GlassEffectContainer` (no glass, a tinted track) and an `NSGlassEffectView`
+        // host (the same look, an AppKit detour). The selected segment keeps the app-wide
+        // `.tint(.primary)`; without it the system fills it with the accent.
+        header
+          .controlSize(.extraLarge)
+          .glassEffect(.regular.interactive(), in: .capsule)
+          .frame(maxWidth: .infinity)
+          .padding(.horizontal, 48)
+          // The xmark takes the switch's height and sits on its line, as a toolbar's
+          // items share one height.
+          .overlay(alignment: .leading) {
+            closeButton(fillsHeight: true)
+              .aspectRatio(1, contentMode: .fit)
           }
+      } else {
+        // A title and subtitle hang from the close button's line.
+        ZStack(alignment: .topLeading) {
+          VStack(spacing: 2) {
+            title
+              .font(.headline)
+            if let subtitle {
+              subtitle
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            }
+          }
+          .multilineTextAlignment(.center)
+          .frame(maxWidth: .infinity)
+          .padding(.horizontal, 48)
+          .padding(.top, 4)
+          closeButton(fillsHeight: false)
         }
       }
-      .multilineTextAlignment(.center)
-      .frame(maxWidth: .infinity)
-      .padding(.horizontal, 48)
-      .padding(.top, 4)
-      // The Notes sheet's glass xmark. Outside a toolbar `Button(role: .close)` draws its
-      // title («Закрыть») instead of the glyph, and `.buttonStyle(.glass)` takes the
-      // app-wide `.tint(.primary)` as a solid fill, so the glass is the plain
-      // interactive effect on a circle and the glyph is given.
-      Button(role: .close, action: close) {
-        Label("Close", systemImage: "xmark")
-          .labelStyle(.iconOnly)
-          .font(.title3.weight(.medium))
-          .foregroundStyle(.primary)
-          .padding(9)
-          .contentShape(Circle())
-      }
-      .buttonStyle(.plain)
-      .glassEffect(.regular.interactive(), in: Circle())
-      .keyboardShortcut(.cancelAction)
     }
     .padding(.horizontal, 14)
     .padding(.top, 14)
-    .padding(.bottom, 8)
+  }
+
+  /// The Notes sheet's glass xmark. Outside a toolbar `Button(role: .close)` draws its
+  /// title («Закрыть») instead of the glyph, and `.buttonStyle(.glass)` takes the app-wide
+  /// `.tint(.primary)` as a solid fill, so the glass is the plain interactive effect on a
+  /// circle and the glyph is given.
+  private func closeButton(fillsHeight: Bool) -> some View {
+    Button(role: .close, action: close) {
+      Label("Close", systemImage: "xmark")
+        .labelStyle(.iconOnly)
+        .font(.title3.weight(.medium))
+        .foregroundStyle(.primary)
+        .padding(9)
+        .frame(maxWidth: fillsHeight ? .infinity : nil, maxHeight: fillsHeight ? .infinity : nil)
+        .contentShape(Circle())
+    }
+    .buttonStyle(.plain)
+    .glassEffect(.regular.interactive(), in: Circle())
+    .keyboardShortcut(.cancelAction)
   }
 #endif
 
@@ -357,8 +386,22 @@ public struct InfoPopupView<Content: View>: View {
     content()
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.horizontal, InfoPopupMetrics.padding)
-      .padding(.top, InfoPopupMetrics.padding * 0.5)
+      .padding(.top, panelBodyTopPadding)
       .padding(.bottom, InfoPopupMetrics.padding)
+  }
+
+  /// The gap under the header, to the first line's capitals. On the Mac the header's
+  /// 14 pt above the close button is measured to a drawn edge, and a text line starts
+  /// above its capitals by the font's ascender less its cap height (~3 pt at 13 pt), so
+  /// the same 14 pt below read 17–18 (Sasha, 2026-12-02: «снизу отступ больше, чем
+  /// сверху»). The body text style's own metrics take that back out.
+  private var panelBodyTopPadding: CGFloat {
+#if os(macOS)
+    let font = NSFont.preferredFont(forTextStyle: .body)
+    return InfoPopupMetrics.padding * 0.5 - (font.ascender - font.capHeight).rounded()
+#else
+    InfoPopupMetrics.padding * 0.5
+#endif
   }
 
   /// The system's prominent button in the monochrome tint the app's main Play wears:

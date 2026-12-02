@@ -232,6 +232,58 @@ public struct TrackPreferenceLedger: Codable, Equatable, Sendable {
 
   public var subtitleLadder: [SubtitleLedgerEntry] { subtitles.ranked() }
 
+  // MARK: Other devices
+
+  /// The latest moment anything here was played or picked. What a "forget" from another
+  /// device is compared with: a scope used again after it was forgotten stays.
+  public var lastActivity: Date? {
+    let audioDates = audio.flatMap { [$0.lastPlayedAt, $0.pickedAt].compactMap { $0 } }
+    let subtitleDates = subtitles.flatMap { [$0.lastPlayedAt, $0.pickedAt].compactMap { $0 } }
+    return (audioDates + subtitleDates).max()
+  }
+
+  /// Counts from another device are not trusted to stay in range: a sum that would
+  /// overflow saturates instead of trapping.
+  static func adding(_ a: Int, _ b: Int) -> Int {
+    let (sum, overflow) = a.addingReportingOverflow(b)
+    return overflow ? (b > 0 ? Int.max : Int.min) : sum
+  }
+
+  /// **Two devices' memory of one scope as one.** Each device counts only its own plays,
+  /// so weights add up without counting anything twice; the latest pick anywhere is the
+  /// latest pick, so dates take the later one. Kept as a value, never written back: each
+  /// device stores and sends only what it learned itself.
+  public func merged(with other: TrackPreferenceLedger) -> TrackPreferenceLedger {
+    var result = self
+    for entry in other.audio {
+      if let index = result.audio.firstIndex(where: { $0.signature == entry.signature }) {
+        result.audio[index].weight = Self.adding(result.audio[index].weight, entry.weight)
+        result.audio[index].lastPlayedAt = max(result.audio[index].lastPlayedAt, entry.lastPlayedAt)
+        result.audio[index].pickedAt = Self.later(result.audio[index].pickedAt, entry.pickedAt)
+      } else {
+        result.audio.append(entry)
+      }
+    }
+    for entry in other.subtitles {
+      if let index = result.subtitles.firstIndex(where: { $0.signature == entry.signature }) {
+        result.subtitles[index].weight = Self.adding(result.subtitles[index].weight, entry.weight)
+        result.subtitles[index].lastPlayedAt = max(result.subtitles[index].lastPlayedAt, entry.lastPlayedAt)
+        result.subtitles[index].pickedAt = Self.later(result.subtitles[index].pickedAt, entry.pickedAt)
+      } else {
+        result.subtitles.append(entry)
+      }
+    }
+    result.seenAudio.formUnion(other.seenAudio)
+    return result
+  }
+
+  private static func later(_ lhs: Date?, _ rhs: Date?) -> Date? {
+    switch (lhs, rhs) {
+    case let (lhs?, rhs?): return max(lhs, rhs)
+    default: return lhs ?? rhs
+    }
+  }
+
   // MARK: Writing
 
   /// Record what this episode offered. Call it whether or not anything was chosen —
@@ -325,6 +377,17 @@ public struct PlaybackLanguagePreferences: Equatable, Sendable {
     let explicit = audioLanguages.filter { !$0.isEmpty }
     let source = explicit.isEmpty ? system : explicit
     return uniqueKeys(source)
+  }
+
+  /// **The audio that is not foreign**, for `SubtitleMode.foreignAudio`. The viewer's own
+  /// list when they set one. Mirroring the system it is only the system's **first**
+  /// language: a phone set up in Russian that also lists English (most do, for apps without
+  /// Russian) would otherwise call every English original "understood" and open it with no
+  /// subtitles — which is what Sasha's iPhone did to every episode (2026-12-01).
+  public func homeAudioLanguages(system: [String]) -> [String] {
+    let explicit = audioLanguages.filter { !$0.isEmpty }
+    guard explicit.isEmpty else { return uniqueKeys(explicit) }
+    return Array(uniqueKeys(system).prefix(1))
   }
 
   public func resolvedSubtitleLanguages(system: [String]) -> [String] {
