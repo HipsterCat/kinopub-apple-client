@@ -1,0 +1,126 @@
+//
+//  WatchMarkOutbox.swift
+//  Piratic
+//
+//  kino.pub's marktime (`/v1/watching/marktime`) through a small durable outbox, so a
+//  position the server did not take is sent again instead of lost (scout findings
+//  #46/#49). The player used to fire each mark and only log a failure: a dropped
+//  connection, a sleeping Wi-Fi or the app quitting mid-request lost the last minutes
+//  of progress on every other device.
+//
+//  One pending mark per item (title + season + video); a newer position replaces an
+//  older one. The file is written before the request goes out, so a mark survives the
+//  app being killed and is sent at the next launch or return to the foreground.
+//
+
+import Foundation
+import OSLog
+import PiraticLogging
+
+actor WatchMarkOutbox {
+  static let shared = WatchMarkOutbox()
+
+  struct Mark: Codable, Equatable, Sendable {
+    let id: Int
+    let season: Int?
+    let video: Int?
+    var time: Int
+    var queuedAt: Date
+    var attempts: Int
+
+    var key: String { "\(id):\(season ?? 0):\(video ?? 0)" }
+  }
+
+  /// Marks older than this are dropped unsent: by then the viewer has watched elsewhere.
+  static let maxAge: TimeInterval = 7 * 24 * 3600
+  /// After this many failed sends a mark is given up (a request the server keeps refusing).
+  static let maxAttempts = 20
+  /// Bound on the file: the oldest go first.
+  static let capacity = 50
+
+  private let fileURL: URL
+  private var pending: [String: Mark]
+  private var flushing = false
+
+  init(fileURL: URL = WatchMarkOutbox.defaultFileURL) {
+    self.fileURL = fileURL
+    self.pending = Self.load(from: fileURL)
+  }
+
+  static var defaultFileURL: URL {
+    let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+      ?? FileManager.default.temporaryDirectory
+    return base.appendingPathComponent("watch-mark-outbox.json")
+  }
+
+  var pendingMarks: [Mark] { pending.values.sorted { $0.queuedAt < $1.queuedAt } }
+
+  /// Queues `time` for the item (replacing an older pending position) and sends it.
+  func send(id: Int, time: Int, video: Int?, season: Int?,
+            using service: UserActionsService, now: Date = Date()) async {
+    let mark = Mark(id: id, season: season, video: video, time: time, queuedAt: now, attempts: 0)
+    pending[mark.key] = mark
+    trim()
+    save()
+    await deliver(mark, using: service)
+    // A mark that went through means the network is back: send whatever waited.
+    if pending[mark.key] == nil { await flush(using: service, now: now) }
+  }
+
+  /// Sends every pending mark, oldest first. Called at launch, on return to the
+  /// foreground and after a mark goes through.
+  func flush(using service: UserActionsService, now: Date = Date()) async {
+    guard !flushing else { return }
+    flushing = true
+    defer { flushing = false }
+    let expired = pending.values.filter { now.timeIntervalSince($0.queuedAt) > Self.maxAge }
+    for mark in expired { pending[mark.key] = nil }
+    if !expired.isEmpty { save() }
+    for mark in pendingMarks {
+      await deliver(mark, using: service)
+      // Still failing: the network is down, the rest would fail too.
+      if pending[mark.key] != nil { break }
+    }
+  }
+
+  private func deliver(_ mark: Mark, using service: UserActionsService) async {
+    do {
+      try await service.markWatch(id: mark.id, time: mark.time, video: mark.video, season: mark.season)
+      // Only the position that was sent leaves: a newer one queued meanwhile stays.
+      if pending[mark.key]?.time == mark.time { pending[mark.key] = nil }
+      save()
+    } catch {
+      Logger.app.error("Watch mark not saved, kept for retry: \(error)")
+      guard var stored = pending[mark.key], stored.time == mark.time else { return }
+      stored.attempts += 1
+      pending[mark.key] = stored.attempts >= Self.maxAttempts ? nil : stored
+      save()
+    }
+  }
+
+  private func trim() {
+    guard pending.count > Self.capacity else { return }
+    for mark in pendingMarks.prefix(pending.count - Self.capacity) { pending[mark.key] = nil }
+  }
+
+  private func save() {
+    do {
+      if pending.isEmpty {
+        try? FileManager.default.removeItem(at: fileURL)
+        return
+      }
+      try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(),
+                                              withIntermediateDirectories: true)
+      let data = try JSONEncoder().encode(Array(pending.values))
+      try data.write(to: fileURL, options: .atomic)
+    } catch {
+      Logger.app.error("Watch mark outbox not written: \(error)")
+    }
+  }
+
+  private static func load(from url: URL) -> [String: Mark] {
+    guard let data = try? Data(contentsOf: url),
+          let marks = try? JSONDecoder().decode([Mark].self, from: data) else { return [:] }
+    return Dictionary(marks.map { ($0.key, $0) }, uniquingKeysWith: { a, b in a.queuedAt > b.queuedAt ? a : b })
+  }
+}

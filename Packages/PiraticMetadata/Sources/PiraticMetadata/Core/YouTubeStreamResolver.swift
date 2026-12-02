@@ -47,6 +47,9 @@ public actor YouTubeStreamResolver {
 
   private let session: URLSession
   private var visitorData: String?
+  /// When `visitorData` was seeded. tvOS apps live for days; the anonymous session is
+  /// re-seeded after `sessionLifetime` and whenever a client answers LOGIN_REQUIRED.
+  private var seededAt: Date?
   private var cache: [String: YouTubeStream] = [:]
   private var inFlight: [String: Task<YouTubeStream, Error>] = [:]
 
@@ -75,6 +78,12 @@ public actor YouTubeStreamResolver {
     return stream
   }
 
+  /// Forgets a resolved stream — the player calls this when the master failed (an address
+  /// change, an expired signature), before asking `stream(for:)` again.
+  public func invalidate(_ videoID: String) {
+    cache[videoID] = nil
+  }
+
   /// Warms the cache without waiting or failing — hover / focus.
   public nonisolated func prefetch(_ videoID: String) {
     Task { _ = try? await stream(for: videoID) }
@@ -82,28 +91,96 @@ public actor YouTubeStreamResolver {
 
   // MARK: - Resolve
 
+  /// Each client's own budget. The press waits 10 s in all (`SeasonsRailView.resolveDeadline`);
+  /// five clients one after another on the URLSession's 8 s each let one slow client spend
+  /// it all, so the one that would have answered was never asked (scout finding #82).
+  static let clientBudget: TimeInterval = 4
+  static let sessionLifetime: TimeInterval = 6 * 3600
+
+  enum Outcome: Sendable {
+    case stream(YouTubeStream)
+    case unplayable(YouTubeStreamError)
+    case loginRequired
+    case failed(String)
+  }
+
   private func resolve(_ videoID: String) async throws -> YouTubeStream {
     let started = Date()
+    if let seededAt, Date().timeIntervalSince(seededAt) > Self.sessionLifetime {
+      visitorData = nil
+      self.seededAt = nil
+    }
     var firstUnplayable: YouTubeStreamError?
-    for client in Client.order {
-      do {
-        if client.needsSession, visitorData == nil {
-          await seedSession(videoID: videoID)
+    func note(_ outcome: Outcome, _ client: Client) -> YouTubeStream? {
+      switch outcome {
+      case .stream(let stream):
+        Logger.app.info("YouTube \(videoID, privacy: .public): \(client.name, privacy: .public) HLS in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+        return stream
+      case .unplayable(let error):
+        Logger.app.info("YouTube \(videoID, privacy: .public): \(client.name, privacy: .public) → \(String(describing: error), privacy: .public)")
+        if firstUnplayable == nil { firstUnplayable = error }
+      case .loginRequired:
+        Logger.app.info("YouTube \(videoID, privacy: .public): \(client.name, privacy: .public) → LOGIN_REQUIRED")
+      case .failed(let reason):
+        Logger.app.info("YouTube \(videoID, privacy: .public): \(client.name, privacy: .public) failed: \(reason, privacy: .public)")
+      }
+      return nil
+    }
+
+    // The first two clients race: whichever has HLS for this video wins, and a client
+    // without it no longer delays the one that has.
+    let leaders = Array(Client.order.prefix(2))
+    if leaders.contains(where: \.needsSession), visitorData == nil { await seedSession(videoID: videoID) }
+    // Outcomes come back in arrival order and are noted after the group: `note` writes
+    // `firstUnplayable`, which the group's closure may not capture under region isolation.
+    let raced = await withTaskGroup(of: (Client, Outcome).self) { group -> [(Client, Outcome)] in
+      for client in leaders {
+        group.addTask { (client, await self.attempt(videoID, client: client)) }
+      }
+      var arrived: [(Client, Outcome)] = []
+      for await result in group {
+        arrived.append(result)
+        if case .stream = result.1 {
+          group.cancelAll()
+          break
         }
-        let json = try await player(videoID: videoID, client: client)
-        switch Self.parse(json, videoID: videoID, client: client) {
-        case .success(let stream):
-          Logger.app.info("YouTube \(videoID, privacy: .public): \(client.name, privacy: .public) HLS in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
-          return stream
-        case .failure(let error):
-          Logger.app.info("YouTube \(videoID, privacy: .public): \(client.name, privacy: .public) → \(String(describing: error), privacy: .public)")
-          if case .unplayable = error, firstUnplayable == nil { firstUnplayable = error }
-        }
-      } catch {
-        Logger.app.info("YouTube \(videoID, privacy: .public): \(client.name, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+      }
+      return arrived
+    }
+    var loginRequired = false
+    for (client, outcome) in raced {
+      if case .loginRequired = outcome { loginRequired = true }
+      if let stream = note(outcome, client) { return stream }
+    }
+
+    // LOGIN_REQUIRED on a public video is a stale anonymous session: seed again once.
+    if loginRequired {
+      await seedSession(videoID: videoID)
+      for client in leaders where client.needsSession {
+        if let stream = note(await attempt(videoID, client: client), client) { return stream }
       }
     }
+
+    for client in Client.order.dropFirst(2) {
+      if client.needsSession, visitorData == nil { await seedSession(videoID: videoID) }
+      if let stream = note(await attempt(videoID, client: client), client) { return stream }
+    }
+    Logger.app.info("YouTube \(videoID, privacy: .public): no client in \(Int(Date().timeIntervalSince(started) * 1000)) ms, session \(self.visitorData == nil ? "missing" : "ok", privacy: .public)")
     throw firstUnplayable ?? YouTubeStreamError.noStream
+  }
+
+  private func attempt(_ videoID: String, client: Client) async -> Outcome {
+    do {
+      let json = try await player(videoID: videoID, client: client)
+      switch Self.parse(json, videoID: videoID, client: client) {
+      case .success(let stream): return .stream(stream)
+      case .failure(let error):
+        if case .unplayable(let reason) = error, reason.hasPrefix("LOGIN_REQUIRED") { return .loginRequired }
+        return .unplayable(error)
+      }
+    } catch {
+      return .failed(error.localizedDescription)
+    }
   }
 
   /// The anonymous web session the visionOS client needs: without `visitorData` YouTube
@@ -119,13 +196,14 @@ public actor YouTubeStreamResolver {
                                              .expires: Date(timeIntervalSinceNow: 365 * 86_400)]) {
       session.configuration.httpCookieStorage?.setCookie(consent)
     }
-    var request = URLRequest(url: url)
+    var request = URLRequest(url: url, timeoutInterval: Self.clientBudget)
     request.setValue(Client.webSafariUserAgent, forHTTPHeaderField: "User-Agent")
     request.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
     guard let (data, response) = try? await session.data(for: request),
           (response as? HTTPURLResponse)?.statusCode == 200,
           let html = String(data: data, encoding: .utf8) else { return }
     visitorData = Self.visitorData(in: html)
+    seededAt = visitorData == nil ? nil : Date()
     Logger.app.info("YouTube session seeded: visitorData \(self.visitorData == nil ? "missing" : "ok", privacy: .public)")
   }
 
@@ -140,7 +218,7 @@ public actor YouTubeStreamResolver {
   private func player(videoID: String, client: Client) async throws -> [String: Any] {
     var components = URLComponents(string: client.endpoint)!
     components.queryItems = [URLQueryItem(name: "prettyPrint", value: "false")]
-    var request = URLRequest(url: components.url!)
+    var request = URLRequest(url: components.url!, timeoutInterval: Self.clientBudget)
     request.httpMethod = "POST"
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.setValue(client.userAgent, forHTTPHeaderField: "User-Agent")

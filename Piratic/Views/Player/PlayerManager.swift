@@ -79,6 +79,10 @@ class PlayerManager: ObservableObject {
   // Readable from PlayerManager extensions in other files (e.g. PlaybackSkip).
   private(set) var downloadedFilesDatabase: DownloadedFilesDatabase<DownloadMeta>
   private var rateObservation: NSKeyValueObservation?
+  /// The app going to the background (UIKit) / quitting (AppKit): the position is marked then.
+  private var leavingObserver: NSObjectProtocol?
+  /// A YouTube stream that failed is resolved afresh once (`reResolveYouTubeOnce`).
+  private var didReResolveYouTube = false
   private var actionsService: UserActionsService
   /// Only for resolving missing stream links — see `resolveStreamLinksIfNeeded`.
   let contentService: VideoContentService
@@ -404,8 +408,21 @@ class PlayerManager: ObservableObject {
     // touch nothing of the main actor's and go to the main queue, in order.
     rateObservation = player.observe(\.rate, options: [.new]) { @Sendable [weak self] player, _ in
       DispatchQueue.main.async {
-        self?.isPlaying = player.rate > 0
+        guard let self else { return }
+        let wasPlaying = self.isPlaying
+        self.isPlaying = player.rate > 0
+        // A pause marks the position now rather than at the next 30 s tick: a viewer who
+        // pauses and switches device finds the same spot there.
+        if wasPlaying, !self.isPlaying { self.markWatchPositionNow() }
       }
+    }
+#if canImport(UIKit)
+    let leaving = UIApplication.didEnterBackgroundNotification
+#elseif canImport(AppKit)
+    let leaving = NSApplication.willTerminateNotification
+#endif
+    leavingObserver = NotificationCenter.default.addObserver(forName: leaving, object: nil, queue: .main) { [weak self] _ in
+      MainActor.assumeIsolated { self?.markWatchPositionNow() }
     }
 
     // Local resume every ~10s; server marktime every ~30s (see `saveWatchMark`).
@@ -669,6 +686,7 @@ class PlayerManager: ObservableObject {
     Logger.app.error(
       "stream failed item=\(self.playItem.id) state=\(state, privacy: .public) error=\(cause, privacy: .public) log=\(logged, privacy: .public) host=\(host, privacy: .public) \(comment, privacy: .public)"
     )
+    if reResolveYouTubeOnce(message: message) { return }
     // A stream that played for a while did not die of the rewrite: reload it as it was
     // first, and keep the dub names. The rewrite fallback is for what never got going.
     if recoverAfterMidStreamFailure() { return }
@@ -681,6 +699,36 @@ class PlayerManager: ObservableObject {
     if fallBackWithoutMasterRewrite(reason: ns?.localizedDescription ?? "item failed") { return }
     if tryNextSource(reason: cause) { return }
     playbackState = .failed(message)
+  }
+
+  /// A YouTube master is signed for the address that resolved it and for a few hours: after
+  /// a network change (VPN, hotel Wi-Fi) or from a stale cache entry it fails with 403s,
+  /// and reloading the same URL fails again. Once per video: forget the cached stream,
+  /// resolve afresh and play that (scout finding #82).
+  @MainActor
+  private func reResolveYouTubeOnce(message: String) -> Bool {
+    guard !didReResolveYouTube,
+          let video = playItem as? ExternalVideo, video.isHLS, video.progressKey == nil,
+          video.streamURL.host?.hasSuffix("googlevideo.com") == true else { return false }
+    didReResolveYouTube = true
+    let key = video.sourceKey
+    Logger.app.info("YouTube \(key, privacy: .public): stream failed in the player, resolving again")
+    playbackState = .preparing
+    Task { @MainActor [weak self] in
+      await YouTubeStreamResolver.shared.invalidate(key)
+      let stream = try? await YouTubeStreamResolver.shared.stream(for: key)
+      guard let self, (self.playItem as? ExternalVideo)?.sourceKey == key else { return }
+      guard let stream, stream.masterURL != video.streamURL else {
+        self.playbackState = .failed(message)
+        return
+      }
+      self.playItem = ExternalVideo(titleID: video.titleID, titleName: video.titleName, name: video.name,
+                                    streamURL: stream.masterURL, userAgent: stream.userAgent,
+                                    sourceKey: key, resumeAt: video.resumeAt)
+      self.bypassesMasterRewrite = false
+      self.reload()
+    }
+    return true
   }
 
   /// Starts the watchdog for the link about to load. With a backup behind it an HLS link
@@ -777,6 +825,9 @@ class PlayerManager: ObservableObject {
     }
     if let mediaSelectionObserver {
       NotificationCenter.default.removeObserver(mediaSelectionObserver)
+    }
+    if let leavingObserver {
+      NotificationCenter.default.removeObserver(leavingObserver)
     }
     audioReadyObservation?.invalidate()
   }
@@ -1329,13 +1380,20 @@ class PlayerManager: ObservableObject {
     let id = playItem.metadata.id
     let video = playItem.metadata.video
     let season = playItem.metadata.season
+    // Through the outbox: a mark the server does not take is kept and sent again
+    // (WatchMarkOutbox), instead of logged and lost.
     Task.detached(priority: .utility) {
-      do {
-        try await service.markWatch(id: id, time: Int(time), video: video, season: season)
-      } catch {
-        Logger.app.error("Failed to save watch mark: \(error)")
-      }
+      await WatchMarkOutbox.shared.send(id: id, time: Int(time), video: video, season: season, using: service)
     }
+  }
+
+  /// Pause, or the app leaving: the current position to the server now (same rules as
+  /// the 30 s tick otherwise — kino.pub media only, the first 30 s never marked).
+  private func markWatchPositionNow() {
+    let time = player.currentTime().seconds
+    guard time.isFinite, time > 0, abs(time - lastServerMarkPosition) >= 2 else { return }
+    lastServerMarkPosition = 0
+    saveWatchMark(time: time)
   }
 
   /// An external video's progress to its provider (soap4.me, `ExternalVideo.progressKey`), on

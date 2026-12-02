@@ -91,11 +91,13 @@ struct MainView: View {
         }
         .onAppear {
           catalog.repaintFromLocalProgress()
+          flushWatchMarks()
         }
         .onChange(of: scenePhase) { _, phase in
           guard phase == .active else { return }
           catalog.repaintFromLocalProgress()
           Task { await catalog.refreshContinueWatching(onlyIfStale: true) }
+          flushWatchMarks()
         }
         .onChange(of: homeBannerEnabled) { _, _ in
           catalog.applyHomeBannerVisibility()
@@ -111,6 +113,13 @@ struct MainView: View {
         }
 #endif
     }
+  }
+
+  /// Watch positions the server did not take last time (offline, the app killed
+  /// mid-request) go out at launch and on every return to the foreground.
+  private func flushWatchMarks() {
+    let service = AppContext.shared.actionsService
+    Task.detached(priority: .utility) { await WatchMarkOutbox.shared.flush(using: service) }
   }
 
   /// Nothing on screen until the rows arrive, then a spinner if the wait drags on —
