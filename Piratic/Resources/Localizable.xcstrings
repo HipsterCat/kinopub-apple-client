@@ -25489,6 +25489,60 @@
     "TVUIKit Gallery" : {
 
     },
+    "TV_Sort_Frequent" : {
+      "comment" : "TV page sort menu",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Most Watched"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Частые"
+          }
+        }
+      }
+    },
+    "TV_Sort_Recent" : {
+      "comment" : "TV page sort menu",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recently Watched"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Недавние"
+          }
+        }
+      }
+    },
+    "TV_Sort_Standard" : {
+      "comment" : "TV page sort menu",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Как на kino.pub"
+          }
+        }
+      }
+    },
     "Type" : {
       "localizations" : {
         "en" : {

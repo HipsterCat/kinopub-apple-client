@@ -1253,7 +1253,7 @@ class PlayerManager: ObservableObject {
     let interval = CMTime(seconds: 1, preferredTimescale: 600)
     watchMeterToken = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
       MainActor.assumeIsolated {
-        guard let self, self.watchMode == .media else { return }
+        guard let self else { return }
         self.watchMeter.tick(media: time.seconds,
                              rate: self.player.rate,
                              clock: ProcessInfo.processInfo.systemUptime)
@@ -1264,8 +1264,13 @@ class PlayerManager: ObservableObject {
   /// Hands what the meter gathered to the stats store (in memory; it writes in batches).
   func recordWatchStats() {
     let gathered = watchMeter.drain()
-    guard watchMode == .media, !gathered.isEmpty else { return }
-    WatchStatsStore.shared.add(gathered, itemID: playItem.metadata.id)
+    guard !gathered.isEmpty else { return }
+    switch watchMode {
+    case .media: WatchStatsStore.shared.add(gathered, itemID: playItem.metadata.id)
+    // Counted apart, so a night of football does not swell the films-and-series total.
+    case .live: WatchStatsStore.shared.addAside(gathered, live: true)
+    case .trailer: WatchStatsStore.shared.addAside(gathered, live: false)
+    }
   }
 
   // MARK: - Watch marks
@@ -1600,8 +1605,27 @@ extension PlayerManager {
     }
     guard let program = liveProgram else { return [item(.commonIdentifierTitle, name)] }
     // The programme is the title, the channel and its hours the line under it.
-    return [item(.commonIdentifierTitle, program.displayTitle),
-            item(.iTunesMetadataTrackSubTitle, liveSubtitle ?? name)]
+    var items = [item(.commonIdentifierTitle, program.displayTitle),
+                 item(.iTunesMetadataTrackSubTitle, liveSubtitle ?? name)]
+    // The guide's synopsis fills Info's description, as a film's plot does.
+    if let summary = program.summary {
+      items.append(item(.commonIdentifierDescription, summary))
+    }
+#if os(tvOS)
+    // The transport bar's live time span. Without it tvOS guesses the span from the
+    // stream's own clock, and the times jump as the window slides. Public AVKit, tvOS only:
+    // https://developer.apple.com/documentation/avkit/avkit-metadata-identifiers
+    func date(_ identifier: String, _ value: Date) -> AVMetadataItem {
+      let item = AVMutableMetadataItem()
+      item.identifier = AVMetadataIdentifier(rawValue: identifier)
+      item.value = value as NSDate
+      item.extendedLanguageTag = "und"
+      return item
+    }
+    items.append(date(AVKitMetadataIdentifierExactStartDate, program.start))
+    items.append(date(AVKitMetadataIdentifierExactEndDate, program.stop))
+#endif
+    return items
   }
 
   private func stamp(_ draft: MediaContextDraft, on item: AVPlayerItem) {
@@ -2940,6 +2964,7 @@ extension PlayerManager {
   /// then wakes as the programme ends, or every 5 min with nothing known.
   private func followLiveGuide() {
     guard watchMode == .live, let channel = playItem as? TVChannel else { return }
+    TVChannelHistory.record(channel.id)
     liveGuideTask = Task { @MainActor [weak self] in
       var schedule: [EPGProgram] = []
       while !Task.isCancelled {

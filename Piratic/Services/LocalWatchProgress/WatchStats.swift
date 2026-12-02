@@ -130,6 +130,10 @@ struct WatchStatsLedger: Codable, Equatable, Sendable {
   var days: [String: WatchStatsBucket] = [:]
   /// Per year (`yyyy`), per title id (kino.pub's): top titles for a year or all time.
   var titles: [String: [Int: WatchStatsBucket]] = [:]
+  /// TV channels and trailers, each one running bucket, kept out of `days` and `titles`:
+  /// the profile's total is films and series.
+  var live = WatchStatsBucket()
+  var trailers = WatchStatsBucket()
 
   init() {}
 
@@ -140,10 +144,30 @@ struct WatchStatsLedger: Codable, Equatable, Sendable {
     deviceName = try c.decodeIfPresent(String.self, forKey: .deviceName) ?? ""
     days = try c.decodeIfPresent([String: WatchStatsBucket].self, forKey: .days) ?? [:]
     titles = try c.decodeIfPresent([String: [Int: WatchStatsBucket]].self, forKey: .titles) ?? [:]
+    live = try c.decodeIfPresent(WatchStatsBucket.self, forKey: .live) ?? WatchStatsBucket()
+    trailers = try c.decodeIfPresent(WatchStatsBucket.self, forKey: .trailers) ?? WatchStatsBucket()
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var c = encoder.container(keyedBy: CodingKeys.self)
+    try c.encode(version, forKey: .version)
+    try c.encode(deviceName, forKey: .deviceName)
+    try c.encode(days, forKey: .days)
+    try c.encode(titles, forKey: .titles)
+    if !live.isEmpty { try c.encode(live, forKey: .live) }
+    if !trailers.isEmpty { try c.encode(trailers, forKey: .trailers) }
   }
 
   private enum CodingKeys: String, CodingKey {
-    case version, deviceName, days, titles
+    case version, deviceName, days, titles, live, trailers
+  }
+
+  /// Time on a TV channel or a trailer: counted, but apart from films and series.
+  mutating func addAside(_ bucket: WatchStatsBucket, live isLive: Bool, at date: Date) {
+    guard !bucket.isEmpty else { return }
+    var stamped = bucket
+    stamped.lastAt = date
+    if isLive { live.add(stamped) } else { trailers.add(stamped) }
   }
 
   var total: WatchStatsBucket {

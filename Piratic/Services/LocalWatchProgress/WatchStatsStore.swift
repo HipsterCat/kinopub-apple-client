@@ -43,6 +43,16 @@ final class WatchStatsStore {
     others.values.reduce(own.total) { $0 + $1.total }
   }
 
+  /// TV channels, every device — not part of `total`.
+  var liveTotal: WatchStatsBucket {
+    others.values.reduce(own.live) { $0 + $1.live }
+  }
+
+  /// Trailers, every device — not part of `total`.
+  var trailersTotal: WatchStatsBucket {
+    others.values.reduce(own.trailers) { $0 + $1.trailers }
+  }
+
   @ObservationIgnored private let defaults: UserDefaults
   @ObservationIgnored private let cloud: NSUbiquitousKeyValueStore?
   @ObservationIgnored let deviceID: String
@@ -105,6 +115,16 @@ final class WatchStatsStore {
   func add(_ bucket: WatchStatsBucket, itemID: Int?, at date: Date = Date()) {
     guard !bucket.isEmpty else { return }
     own.add(bucket, itemID: itemID, at: date)
+    hasUnsavedChanges = true
+    if date.timeIntervalSince(lastPersisted) >= Self.persistInterval {
+      flush()
+    }
+  }
+
+  /// Time on a TV channel (`live`) or a trailer, kept apart from films and series.
+  func addAside(_ bucket: WatchStatsBucket, live: Bool, at date: Date = Date()) {
+    guard !bucket.isEmpty else { return }
+    own.addAside(bucket, live: live, at: date)
     hasUnsavedChanges = true
     if date.timeIntervalSince(lastPersisted) >= Self.persistInterval {
       flush()
