@@ -1105,10 +1105,12 @@ struct SeasonsRailView: View {
     var posters: [URL]
   }
 
-  /// The season whose page the popup needs now: only while its «Сезон» tab is on screen.
+  /// The season whose page the popup needs now: only while its «Сезон» tab is on screen,
+  /// and until TMDB has answered. A failed fetch is tried again on the next open, not in a
+  /// loop: the request stays the same while the popup is up.
   private var seasonExtrasRequest: Int? {
     guard showsEpisodeInfo, shownInfoTab == .season, let number = infoSeason?.number,
-          seasonExtras[number] == nil else { return nil }
+          seasonExtras[number]?.details == nil else { return nil }
     return number
   }
 
@@ -1118,7 +1120,8 @@ struct SeasonsRailView: View {
     // One after the other on the main actor: the closures are not Sendable, and both
     // answers come from the metadata cache after the first open.
     let details = await seasonDetails?(number)
-    let posters = await seasonPosters?(number) ?? []
+    var posters = await seasonPosters?(number) ?? []
+    if posters.isEmpty { posters = seasonExtras[number]?.posters ?? [] }
     let extras = SeasonInfoExtras(details: details, posters: posters)
     guard !Task.isCancelled else { return }
     seasonExtras[number] = extras
@@ -1554,12 +1557,10 @@ struct SeasonsRailView: View {
     var result: [MediaCardContextEntry] = []
     let info = seasonCardInfo(seasonID: season.id, number: number,
                               entries: entries.filter { $0.season?.id == season.id }, posterWidth: 0)
-    if info.overview != nil {
-      result.append(.action(.init(id: "season.details", title: "Season Details".localized,
-                                  systemImage: "info.circle") { [self] in
-        presentSeasonInfo(info)
-      }))
-    }
+    result.append(.action(.init(id: "season.details", title: "Season Details".localized,
+                                systemImage: "info.circle") { [self] in
+      presentSeasonInfo(info)
+    }))
     let collapsed = rail.collapsedSeasonIDs.contains(season.id)
     result.append(.action(.init(id: "season.fold",
                                 title: (collapsed ? "Expand Episodes" : "Collapse Episodes").localized,
