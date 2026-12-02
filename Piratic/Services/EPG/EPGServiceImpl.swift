@@ -115,6 +115,14 @@ actor EPGServiceImpl: EPGService {
     }
   }
 
+  /// A programme picture from Yandex's image host only: the tile loads whatever the guide
+  /// names, so a guide answer cannot point it anywhere else.
+  static func programmeImage(_ string: String) -> URL? {
+    guard let url = URL(string: string), url.scheme == "https",
+          url.host == "avatars.mds.yandex.net" else { return nil }
+    return url
+  }
+
   /// An epg.pw channel id, `iptvonline:<xmltv id>` (iptv.online's feed, cut per channel by
   /// our worker into the same answer) or `yandex:<slug-familyId>` (Yandex TV's channel page,
   /// read by the worker, with pictures) — piratic-watch `src/epg.js`.
@@ -164,7 +172,7 @@ actor EPGServiceImpl: EPGService {
         ?? (index + 1 < starts.count ? starts[index + 1].1 : start.addingTimeInterval(lastProgrammeLength))
       guard !title.isEmpty, stop > start else { return nil }
       return EPGProgram(title: title, start: start, stop: stop,
-                        image: entry.image.flatMap(URL.init(string:)), live: entry.live)
+                        image: entry.image.flatMap(programmeImage), live: entry.live)
     }
   }
 

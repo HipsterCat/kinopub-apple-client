@@ -773,6 +773,10 @@ class PlayerManager: ObservableObject {
                 trackProfile: TitleTrackProfile,
                 plan: PlaybackPlan) {
     finalizeCurrentPlayback(clearItem: false)
+    // The guide followed the previous channel; the next item starts from nothing.
+    liveGuideTask?.cancel()
+    liveGuideTask = nil
+    liveProgram = nil
     self.playItem = playItem
     self.watchMode = watchMode
     self.trackProfile = trackProfile
@@ -794,6 +798,7 @@ class PlayerManager: ObservableObject {
     configureSubtitles()
     objectWillChange.send()
     Task { await preparePlayback() }
+    followLiveGuide()
   }
 
   /// Saves the watch mark and tears observers down. Pass `clearItem: true` when leaving
@@ -2938,6 +2943,8 @@ extension PlayerManager {
         if schedule.live(at: Date()) == nil {
           schedule = await EPGServiceImpl.shared.schedules(for: [channel])[channel.id] ?? []
         }
+        // Retargeted while the guide answered: this channel's programme is no longer wanted.
+        guard !Task.isCancelled else { return }
         let now = Date()
         let program = schedule.live(at: now)
         guard self?.setLiveProgram(program) == true else { return }
