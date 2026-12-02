@@ -299,6 +299,15 @@ public enum Artwork {
     cachedImage(for: url, size: logoDecodeSize, mode: .fit)
   }
 
+  /// The host answered that the file is not there (404 / 410). A timeout, a dropped
+  /// connection or a cancelled transfer says nothing about the file and is not a miss:
+  /// `FallbackRemoteImage` asks again for those instead of settling on a lower rung.
+  public static func isDefinitiveMiss(_ error: any Error) -> Bool {
+    guard case ImagePipeline.Error.dataLoadingFailed(let underlying) = error,
+          case DataLoader.Error.statusCodeUnacceptable(let code) = underlying else { return false }
+    return code == 404 || code == 410
+  }
+
   /// Decode (or cache-hit) off the call site's actor. `FallbackRemoteImage` and
   /// `ArtworkImage` go through this so they never import Nuke.
   ///
