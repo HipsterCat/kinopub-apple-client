@@ -401,7 +401,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .macSidebar: "The Apple TV app's sidebar: Search, Home, the catalog, the Library and every bookmark folder. Off is the tab bar."
     case .macLegacySearchChrome: "The search field in the toolbar on the Search page, and sort / type / genre / country / years as a row of icon menus. Off: the field at the top of the sidebar, one Filters menu and Sort on its own."
     case .macLiveControls: "A live channel plays under our own controls: the logo, channel and programme, a bar from the programme's start to its end with LIVE where the picture is, and what is on next. Off: the system player's controls."
-    case .playerSidebar: "A list slides out on the right of the player: the series' episodes by season with their stills, a film's versions, Continue Watching. View › Show Playlist (⌥⌘U) or the title bar button."
+    case .playerSidebar: "A list slides out on the right of the player: the series' episodes by season with their stills, a film's versions, Continue Watching, recent plays. View › Show Playlist (⌃⌘S) or the title bar button."
     case .phoneSectionMenu: "A glass «Главная ⌄» button at the top of the first tab switches it to another section of the catalogue (Series, Movies, Catalog, Genres, TV, Anime, 4K…). Off: Home's own title."
     case .youTubeInAppPlayer: "A YouTube card resolves the video's HLS on the device and opens it in the system player, a spinner in a glass Play meanwhile. Off, or when that fails: the YouTube app or site."
 #if DEBUG

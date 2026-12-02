@@ -7,15 +7,15 @@
 //  still with its progress, a title and one line under it, the way Music's Playing Next
 //  panel lists a queue (Sasha, 2026-12-02).
 //
-//  Borrowed from IINA's sidebar (`SidebarController`, `SideBarContainer`, iina/iina
-//  2026-06): it slides in over the video from the trailing edge in 0.24 s and fades
+//  IINA's sidebar behaviour, ideas and numbers only (IINA is GPL, no code copied —
+//  `SidebarController`, `SideBarContainer`, iina/iina 2026-06): it slides in over the video from the trailing edge in 0.24 s and fades
 //  instead under Reduce Motion; its width is dragged on the inner edge and remembered
 //  (IINA's 300…500 range, capped by the window); the window's title bar and Escape close
-//  it first; tabs across the top when there is more than one list. IINA's glass variant
-//  is the default here; «docked» puts the list beside the picture instead of over it.
+//  it first; tabs across the top when there is more than one list. By default the list
+//  sits beside the picture; IINA's glass over the picture is the View menu variant.
 //
-//  Live channels show nothing here yet — their schedule and channels come with the live
-//  player's own work.
+//  Live channels show nothing here yet — their programme and channels tabs land on top
+//  of the live player's controls (PR #321).
 //
 
 #if os(macOS)
@@ -39,6 +39,7 @@ final class PlayerSidebarModel {
     case episodes
     case versions
     case upNext
+    case history
 
     var id: Self { self }
 
@@ -47,6 +48,7 @@ final class PlayerSidebarModel {
       case .episodes: "Episodes"
       case .versions: "PlayerSidebar_Versions"
       case .upNext: "Continue Watching"
+      case .history: "History"
       }
     }
   }
@@ -66,14 +68,18 @@ final class PlayerSidebarModel {
   }
 
   var tab: Tab = .episodes
+  /// The tab asked for before the lists are known (DEBUG `-PIRATICPlayerSidebar <tab>`).
+  var preferredTab: Tab?
   private(set) var seasons: [Section] = []
   private(set) var versions: [Row] = []
   private(set) var upNext: [Row] = []
+  private(set) var history: [Row] = []
   private(set) var playingID: Int?
 
   private var episodeByID: [Int: Episode] = [:]
   private var variantByID: [Int: PlaybackVariant] = [:]
   private var cardByID: [Int: MediaCard] = [:]
+  private var recentByID: [Int: RecentPlaybacks.Entry] = [:]
   private var askedSeriesID: Int?
 
   var tabs: [Tab] {
@@ -81,6 +87,7 @@ final class PlayerSidebarModel {
     if !seasons.isEmpty { tabs.append(.episodes) }
     if !versions.isEmpty { tabs.append(.versions) }
     if !upNext.isEmpty { tabs.append(.upNext) }
+    if !history.isEmpty { tabs.append(.history) }
     return tabs
   }
 
@@ -120,11 +127,13 @@ final class PlayerSidebarModel {
   func episode(_ id: Int) -> Episode? { episodeByID[id] }
   func variant(_ id: Int) -> PlaybackVariant? { variantByID[id] }
   func card(_ id: Int) -> MediaCard? { cardByID[id] }
+  func recent(_ id: Int) -> RecentPlaybacks.Entry? { recentByID[id] }
 
   private func clear() {
     seasons = []
     versions = []
     upNext = []
+    history = []
     playingID = nil
   }
 
@@ -133,6 +142,11 @@ final class PlayerSidebarModel {
     buildSeasons(playing: item, title: title)
     buildVersions(playing: item, title: title)
     buildUpNext(ownerID: item.metadata.id)
+    buildHistory(ownerID: item.metadata.id)
+    if let preferredTab, tabs.contains(preferredTab) {
+      tab = preferredTab
+      self.preferredTab = nil
+    }
     if !tabs.contains(tab), let first = tabs.first { tab = first }
   }
 
@@ -200,6 +214,22 @@ final class PlayerSidebarModel {
     }
   }
 
+  /// File › Open Recent's list (`RecentPlaybacks`) with pictures; the title on screen is
+  /// its first entry and is left out.
+  private func buildHistory(ownerID: Int) {
+    let entries = RecentPlaybacks.shared.entries.filter { $0.titleID != ownerID }
+    let store = AppContext.shared.localProgressStore
+    recentByID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    history = entries.map { entry in
+      let cached = store.snapshot(for: entry.titleID).map(MediaCard.init)
+      let still = cached?.landscapeImageURL ?? cached?.posterURL ?? ""
+      let card = MediaCard(id: entry.titleID, posterURL: still, title: entry.title,
+                           landscapeImageURL: still, itemID: entry.titleID, primaryAction: .play)
+      let detail = entry.detail.flatMap { $0.isEmpty || $0 == entry.title ? nil : $0 }
+      return Row(id: entry.titleID, card: card, title: entry.title, meta: detail, isNowPlaying: false)
+    }
+  }
+
   private static func row(episode: Episode, seriesID: Int, seasonNumber: Int,
                           state: ViewerState, isNowPlaying: Bool) -> Row {
     let name = EpisodeTitle.meaningful(episode.title)
@@ -241,8 +271,9 @@ final class PlayerSidebarModel {
 enum PlayerSidebarPreferences {
   static let shownKey = "PlayerSidebar.shown"
   static let widthKey = "PlayerSidebar.width"
-  /// On: over the picture on glass (IINA, Music). Off: beside the picture, which
-  /// narrows to make room — the variant behind the View menu toggle.
+  /// Off (default): beside the picture, which narrows to make room, so AVKit's controls
+  /// stay whole. On: over the picture on glass, as IINA's — it covers the right end of
+  /// AVKit's transport bar, which `AVPlayerView` cannot be told to move (Mac, 2026-12-02).
   static let overlayKey = "PlayerSidebar.overlay"
   static let defaultWidth: Double = 360
   /// IINA's range (`SidebarViewController.widthRange`).
@@ -265,11 +296,11 @@ extension FocusedValues {
   }
 }
 
-/// View › Show Playlist (⌥⌘U, Music's Playing Next) and the placement toggle. Present
+/// View › Show Playlist (⌃⌘S, the system's Show Sidebar) and the placement toggle. Present
 /// only while a player window with a list is in front.
 struct PlayerSidebarCommands: Commands {
   @FocusedValue(\.playerSidebar) private var target: PlayerSidebarCommandTarget?
-  @AppStorage(PlayerSidebarPreferences.overlayKey) private var overlay = true
+  @AppStorage(PlayerSidebarPreferences.overlayKey) private var overlay = false
 
   var body: some Commands {
     CommandGroup(after: .toolbar) {
@@ -277,7 +308,7 @@ struct PlayerSidebarCommands: Commands {
         Button(target.isShown.wrappedValue ? "PlayerSidebar_Hide" : "PlayerSidebar_Show") {
           target.isShown.wrappedValue.toggle()
         }
-        .keyboardShortcut("u", modifiers: [.command, .option])
+        .keyboardShortcut("s", modifiers: [.command, .control])
         Toggle("PlayerSidebar_OverVideo", isOn: $overlay)
       }
     }
@@ -298,7 +329,7 @@ private struct PlayerSidebarHost: ViewModifier {
   @Environment(NavigationState.self) private var navigationState
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @AppStorage(PlayerSidebarPreferences.shownKey) private var shown = false
-  @AppStorage(PlayerSidebarPreferences.overlayKey) private var overlay = true
+  @AppStorage(PlayerSidebarPreferences.overlayKey) private var overlay = false
   @State private var model = PlayerSidebarModel()
 
   private var enabled: Bool { FeatureFlags.playerSidebar && model.hasContent }
@@ -339,8 +370,16 @@ private struct PlayerSidebarHost: ViewModifier {
       }
     }
     .focusedSceneValue(\.playerSidebar, enabled ? PlayerSidebarCommandTarget(isShown: $shown) : nil)
-    // Escape closes the list before it closes the film (`PlayerView.onExitCommand`).
-    .onExitCommand(perform: visible ? { shown = false } : nil)
+#if DEBUG
+    // `-PIRATICPlayerSidebar episodes|versions|upNext|history`: opens with the list out on
+    // that tab, for screenshots with no pointer.
+    .onAppear {
+      if let raw = UserDefaults.standard.string(forKey: "PIRATICPlayerSidebar") {
+        model.preferredTab = PlayerSidebarModel.Tab(rawValue: raw)
+        shown = true
+      }
+    }
+#endif
   }
 
   private func panel(docked: Bool) -> some View {
@@ -352,7 +391,7 @@ private struct PlayerSidebarHost: ViewModifier {
   }
 
   private func play(_ tab: PlayerSidebarModel.Tab, _ id: Int) {
-    guard id != model.playingID || tab == .upNext else { return }
+    guard id != model.playingID || tab == .upNext || tab == .history else { return }
     switch tab {
     case .episodes:
       guard let episode = model.episode(id) else { return }
@@ -360,6 +399,9 @@ private struct PlayerSidebarHost: ViewModifier {
     case .versions:
       guard let variant = model.variant(id) else { return }
       PlaybackWindowState.shared.show(item: variant, mode: .media, from: navigationState)
+    case .history:
+      guard let entry = model.recent(id) else { return }
+      RecentPlaybacks.shared.open(entry)
     case .upNext:
       guard let card = model.card(id) else { return }
       let service = manager.contentService
@@ -407,7 +449,10 @@ private struct PlayerSidebarPanel: View {
     .environment(\.colorScheme, .dark)
     .background {
       if docked {
-        Rectangle().fill(.background).ignoresSafeArea()
+        // The player's own black, with the separator IINA draws when docked: the window
+        // colour took the desktop's wallpaper tint (olive) next to the picture.
+        Rectangle().fill(Color.black).ignoresSafeArea()
+          .overlay(alignment: .leading) { Divider().ignoresSafeArea() }
       }
     }
     .modifier(FloatingGlass(enabled: !docked))
@@ -452,6 +497,9 @@ private struct PlayerSidebarPanel: View {
     case .upNext:
       PlayerSidebarList(sections: [.init(id: 0, title: "", rows: model.upNext)],
                         playingID: nil, isPlaying: isPlaying) { onPlay(.upNext, $0) }
+    case .history:
+      PlayerSidebarList(sections: [.init(id: 0, title: "", rows: model.history)],
+                        playingID: nil, isPlaying: isPlaying) { onPlay(.history, $0) }
     }
   }
 

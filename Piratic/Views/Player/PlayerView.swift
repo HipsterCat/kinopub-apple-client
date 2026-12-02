@@ -115,6 +115,12 @@ struct PlayerView: View {
     // Escape leaves, the way it does out of full-screen video everywhere else. ⌘W still
     // works too, and now closes the film rather than the app's window.
     .onExitCommand {
+      // The slide-out list goes first (`PlayerSidebar`).
+      let defaults = UserDefaults.standard
+      if FeatureFlags.playerSidebar, defaults.bool(forKey: PlayerSidebarPreferences.shownKey) {
+        defaults.set(false, forKey: PlayerSidebarPreferences.shownKey)
+        return
+      }
       // In full screen Escape leaves full screen first, as everywhere on the Mac.
       if let window = NSApp.keyWindow, window.styleMask.contains(.fullScreen) {
         window.toggleFullScreen(nil)
