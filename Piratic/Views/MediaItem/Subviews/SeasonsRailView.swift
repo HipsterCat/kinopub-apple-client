@@ -1195,7 +1195,8 @@ struct SeasonsRailView: View {
       date = [date, "MediaItem_SeasonFinale".localized].compactMap { $0 }.joined(separator: " · ")
     }
     let runtime = schedule.runtime.flatMap { $0 > 0 ? $0 * 60 : nil }
-    let still = schedule.still ?? seriesBackdropURL
+    // The episode's own frame or none: the show's key art is not this episode (Sasha 2026-12-02).
+    let still = schedule.still
     let tmdbScore = schedule.voteAverage.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }
     episodeInfoContent = EpisodeInfoContent(
       episodeID: entryID,
@@ -1242,7 +1243,6 @@ struct SeasonsRailView: View {
     let still = schedule?.still
       ?? stillURL(episode: episode, schedule: schedule, seasonNumber: season.number)
       ?? (episode.thumbnail.isEmpty ? nil : URL(string: episode.thumbnail))
-      ?? seriesBackdropURL
     let synopsis = schedule?.overview?
       .trimmingCharacters(in: .whitespacesAndNewlines)
       .nilIfEmpty
