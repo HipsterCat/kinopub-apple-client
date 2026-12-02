@@ -1,10 +1,3 @@
-//
-//  TabsNavigationView.swift
-//  Piratic
-//
-//  Created by Kirill Kunst on 11.08.2023.
-//
-
 import Foundation
 import SwiftUI
 import PiraticUI

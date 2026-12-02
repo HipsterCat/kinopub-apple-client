@@ -1,10 +1,3 @@
-//
-//  EmptyResponseData.swift
-//
-//
-//  Created by Kirill Kunst on 11.11.2023.
-//
-
 import Foundation
 
 /// Response for fire-and-forget mutations. Some endpoints (e.g. `/v1/history/clear-for-*`) return a

@@ -1,10 +1,3 @@
-//
-//  MediaShortcut.swift
-//
-//
-//  Created by Kirill Kunst on 28.07.2023.
-//
-
 import Foundation
 
 public enum MediaShortcut: String, Codable, CaseIterable, Identifiable, Sendable {
