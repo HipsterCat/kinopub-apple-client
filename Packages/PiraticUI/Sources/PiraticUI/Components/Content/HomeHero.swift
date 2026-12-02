@@ -195,7 +195,7 @@ public enum HomeHeroWarmup {
       let at = ((index + offset) % count + count) % count
       guard seen.insert(at).inserted else { continue }
       let feature = features[at]
-      if let logo = feature.logoURL { load(logo, size: Artwork.logoDecodeSize, mode: .fit) }
+      if let logo = feature.logoURL { load(logo, size: Artwork.logoDecodeSize, mode: .logo) }
       if let backdropSize, let backdrop = feature.backdropCandidates.first {
         // Same key as the hero paint (`.fillTop`) — centre `.fill` would miss the cache.
         load(backdrop, size: backdropSize, mode: .fillTop)
