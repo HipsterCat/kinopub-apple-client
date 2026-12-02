@@ -76,9 +76,18 @@ public struct ImageGalleryViewer: View {
   @State private var chromeHidden = false
   /// Zoomed into the picture: a drag down pans it instead of closing the gallery.
   @State private var zoomed = false
+  /// The bars' safe area, followed so the pager is told when it changes.
+  @State private var pagerSafeArea = EdgeInsets()
+  /// The preview shown square in the strip: the current picture once paging and
+  /// scrubbing have stopped, none while they go on (Photos).
+  @State private var settled: Int?
+  /// The strip is being dragged: its middle preview picks the picture.
+  @State private var scrubbing = false
+  @State private var stripPosition = ScrollPosition(idType: Int.self)
+  @State private var stripWidth: CGFloat = 0
   @Environment(\.dismiss) private var dismiss
   /// The previews follow the text size, like the bar above them.
-  @ScaledMetric(relativeTo: .body) private var thumbnailHeight: CGFloat = 44
+  @ScaledMetric(relativeTo: .body) private var thumbnailHeight: CGFloat = 34
 
   public init(images: [GalleryImage], index: Binding<Int>, title: String?, subtitle: String?) {
     self.images = images
@@ -143,8 +152,16 @@ public struct ImageGalleryViewer: View {
 
 #if os(iOS)
   private var pager: some View {
-    LazyPager(data: images, page: $index) { image in
+    // Read so the pager is handed its new safe area: LazyPager cancels the safe area
+    // with a content inset it only recomputes on an update or a size change, so hiding
+    // the bars left the picture shifted up, and showing them left it low (Sasha's iPad,
+    // 2026-12-02).
+    let _ = pagerSafeArea
+    return LazyPager(data: images, page: $index) { image in
       page(image)
+        // The picture sits in the middle of the whole screen, under the bars like in
+        // Photos, so hiding them does not move it.
+        .ignoresSafeArea()
     }
     .zoomable(min: 1, max: 5)
     .onZoom { _, scale in
@@ -155,6 +172,11 @@ public struct ImageGalleryViewer: View {
       withAnimation(.easeInOut(duration: 0.2)) { chromeHidden.toggle() }
     }
     .pageSpacing(16)
+    .background {
+      Color.clear.onGeometryChange(for: EdgeInsets.self, of: \.safeAreaInsets) { now in
+        pagerSafeArea = now
+      }
+    }
     .ignoresSafeArea()
   }
 #else
@@ -224,56 +246,97 @@ public struct ImageGalleryViewer: View {
 
   // MARK: Previews
 
-  /// The pictures in a row under the pager, the current one wide and the rest narrow
-  /// like Photos'; a tap goes there.
+  /// Photos' strip: narrow upright previews cropped from each picture, the current
+  /// one square with a gap on either side. Dragging it scrubs through the pictures;
+  /// the square only grows once the pictures stop moving, so paging or scrubbing
+  /// never makes the strip jump under the finger. A tap goes to a picture.
   @ViewBuilder
   private var strip: some View {
     if images.count > 1 {
-      ScrollViewReader { proxy in
-        ScrollView(.horizontal) {
-          LazyHStack(spacing: 2) {
-            ForEach(images.indices, id: \.self) { position in
-              thumbnail(position)
-            }
+      ScrollView(.horizontal) {
+        LazyHStack(spacing: Self.previewSpacing) {
+          ForEach(images.indices, id: \.self) { position in
+            thumbnail(position)
           }
         }
-        .scrollIndicators(.never)
-        .scrollClipDisabled()
-        // A few pictures sit in the middle, like Photos' strip.
-        .defaultScrollAnchor(.center, for: .alignment)
-        .frame(height: thumbnailHeight)
-        .contentMargins(.horizontal, 16, for: .scrollContent)
-        .padding(.vertical, 8)
-        .onAppear { proxy.scrollTo(index, anchor: .center) }
-        .onChange(of: index) { _, now in
-          withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(now, anchor: .center) }
+        .scrollTargetLayout()
+      }
+      .scrollIndicators(.never)
+      .scrollClipDisabled()
+      // Any preview can sit in the middle, the first and the last too.
+      .contentMargins(.horizontal, max(0, (stripWidth - narrowWidth) / 2), for: .scrollContent)
+      .scrollTargetBehavior(.viewAligned(limitBehavior: .never))
+      .scrollPosition($stripPosition, anchor: .center)
+      .frame(height: thumbnailHeight)
+      .onGeometryChange(for: CGFloat.self, of: \.size.width) { stripWidth = $0 }
+      .padding(.vertical, 8)
+      .onScrollPhaseChange { _, phase in
+        if phase == .interacting, !scrubbing {
+          scrubbing = true
+          withAnimation(Self.stripAnimation) { settled = nil }
+        } else if phase == .idle, scrubbing {
+          scrubbing = false
+          settle()
         }
+      }
+      .onChange(of: stripPosition.viewID(type: Int.self)) { _, middle in
+        if scrubbing, let middle, middle != index { index = middle }
+      }
+      .onAppear {
+        settled = index
+        stripPosition.scrollTo(id: index, anchor: .center)
+      }
+      .onChange(of: index) { _, now in
+        guard !scrubbing else { return }
+        // Paged: the square folds while the pictures move and the strip follows.
+        withAnimation(Self.stripAnimation) {
+          settled = nil
+          stripPosition.scrollTo(id: now, anchor: .center)
+        }
+      }
+      .task(id: index) {
+        // Grows back once paging has stopped for a moment.
+        try? await Task.sleep(for: .milliseconds(350))
+        guard !Task.isCancelled, !scrubbing, settled != index else { return }
+        settle()
       }
       .opacity(chromeHidden ? 0 : 1)
       .allowsHitTesting(!chromeHidden)
     }
   }
 
+  private static let previewSpacing: CGFloat = 2
+  private static let stripAnimation = Animation.smooth(duration: 0.3)
+
+  /// Upright like Photos' previews.
+  private var narrowWidth: CGFloat { (thumbnailHeight * 0.64).rounded() }
+
+  private func settle() {
+    withAnimation(Self.stripAnimation) {
+      settled = index
+      stripPosition.scrollTo(id: index, anchor: .center)
+    }
+  }
+
   private func thumbnail(_ position: Int) -> some View {
-    let current = position == index
-    let width = current ? thumbnailHeight * 16 / 9 : thumbnailHeight * 2 / 3
+    let square = position == settled
     let image = images[position]
     return Button {
-      withAnimation(.easeOut(duration: 0.25)) { index = position }
+      guard position != index else { return }
+      index = position
     } label: {
       CachedRemoteImage(url: image.previewURL ?? image.url,
-                        size: CGSize(width: thumbnailHeight * 16 / 9, height: thumbnailHeight),
+                        size: CGSize(width: thumbnailHeight, height: thumbnailHeight),
                         contentMode: .fill)
-        .frame(width: width, height: thumbnailHeight)
-        .background(Color.white.opacity(0.08))
-        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-        .opacity(current ? 1 : 0.7)
-        .padding(.horizontal, current ? 6 : 0)
-        .animation(.easeOut(duration: 0.25), value: current)
+        .frame(width: square ? thumbnailHeight : narrowWidth, height: thumbnailHeight)
+        .background(Color(white: 0.15))
+        .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+        .padding(.horizontal, square ? 8 : 0)
     }
     .buttonStyle(.plain)
     .id(position)
     .accessibilityLabel(Text(verbatim: "\(position + 1) / \(images.count)"))
+    .accessibilityAddTraits(position == index ? .isSelected : [])
   }
 }
 #if os(iOS)
