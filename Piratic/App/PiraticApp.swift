@@ -383,6 +383,19 @@ struct PiraticApp: App {
           Logger.app.error("PIRATICPlayEpisode: \(error)")
         }
       }
+      // `-PIRATICPlayChannel <id>`: straight into the live player on one TV channel — for
+      // screenshots of the live controls without walking the TV page.
+      .task(id: authState.userState) {
+        guard authState.userState == .authorized,
+              let id = Int(UserDefaults.standard.string(forKey: "PIRATICPlayChannel") ?? "") else { return }
+        do {
+          let channels = try await AppContext.shared.contentService.fetchTVChannels()
+          guard let channel = channels.first(where: { $0.id == id }) else { return }
+          navigation.push(.livePlayer(channel, token: UUID()))
+        } catch {
+          Logger.app.error("PIRATICPlayChannel: \(error)")
+        }
+      }
 #endif
       // Register a readable device identity + advertise HEVC/4K/HDR at activation, so
       // the kino.pub Devices list isn't "unknown / unknown" and streams match what

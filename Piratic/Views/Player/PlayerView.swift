@@ -26,6 +26,8 @@ struct PlayerView: View {
   @State private var showsFailureAlert = false
 #if os(macOS)
   @Environment(\.dismissWindow) private var dismissWindow
+  /// When a channel's own controls show (`MacLiveControls`), shared with the AVKit host.
+  @StateObject private var liveChrome = MacLiveChrome()
 #endif
 
   init(manager: PlayerManager) {
@@ -48,6 +50,10 @@ struct PlayerView: View {
   var body: some View {
     ZStack(alignment: .top) {
       videoPlayer
+#if os(macOS)
+      // A channel: our controls in place of AVKit's (`FeatureFlags.macLiveControls`).
+      MacLiveControls(manager: playerManager, chrome: liveChrome)
+#endif
       // No chrome of ours anywhere: the system player draws the transport bar, the
       // subtitle menu and the audio menu, and the master playlist carries every
       // kino.pub subtitle as a real HLS rendition for it to list. The sidecar overlay
@@ -239,7 +245,7 @@ struct PlayerView: View {
     // SwiftUI's `VideoPlayer` exposes none of `speeds` / `allowsPictureInPicturePlayback` /
     // `controlsStyle` on macOS — `AVPlayerView` is the only surface that does (see the
     // customization-surface table in player-and-media.md).
-    MacVideoPlayer(manager: playerManager)
+    MacVideoPlayer(manager: playerManager, liveChrome: liveChrome)
       .task {
         playerManager.onPlaybackEnded = { action in
           switch action {
@@ -866,6 +872,7 @@ final class PlayerPresentationController: UIViewController {
 /// control here is `AVPlayerView`'s own.
 private struct MacVideoPlayer: NSViewRepresentable {
   let manager: PlayerManager
+  let liveChrome: MacLiveChrome
 
   func makeNSView(context: Context) -> AVPlayerView {
     let view = MacPlayerHostView()
@@ -880,10 +887,23 @@ private struct MacVideoPlayer: NSViewRepresentable {
     // PiP callbacks are a protocol of their own, on a property of their own.
     view.pictureInPictureDelegate = context.coordinator
     context.coordinator.manager = manager
+    context.coordinator.liveChrome = liveChrome
     context.coordinator.skip.install(on: view, manager: manager)
     context.coordinator.idleControls.attach(to: view)
+    liveChrome.attach(to: view)
+    liveChrome.onTogglePlayback = { [weak coordinator = context.coordinator] in
+      guard let player = coordinator?.manager?.player else { return }
+      player.timeControlStatus == .paused ? player.play() : player.pause()
+    }
+    // The title bar comes and goes with whichever controls are the player's: AVKit's for
+    // a film, ours for a channel.
+    let controlsVisible = context.coordinator.skip.chrome.$controlsVisible
+      .combineLatest(liveChrome.$active, liveChrome.$visible)
+      .map { avkit, live, ours in live ? ours : avkit }
+      .eraseToAnyPublisher()
     context.coordinator.windowChrome.attach(to: view, manager: manager,
-                                            controlsVisible: context.coordinator.skip.chrome.$controlsVisible)
+                                            controlsVisible: controlsVisible)
+    applyControls(to: view)
     context.coordinator.windowChrome.onEnterFullScreen = { [weak coordinator = context.coordinator, weak view] in
       guard let coordinator, let view else { return }
       coordinator.skip.bringToFront()
@@ -903,12 +923,24 @@ private struct MacVideoPlayer: NSViewRepresentable {
     context.coordinator.skip.install(on: nsView, manager: manager)
     context.coordinator.skip.bringToFront()
     context.coordinator.windowChrome.follow(manager)
+    applyControls(to: nsView)
+  }
+
+  /// A channel plays under `MacLiveControls`, a film under AVKit's — the same window swaps
+  /// between them when a channel follows a film (`retarget`).
+  private func applyControls(to view: AVPlayerView) {
+    let ours = manager.watchMode == .live && FeatureFlags.macLiveControls
+    if liveChrome.active != ours { liveChrome.active = ours }
+    let style: AVPlayerViewControlsStyle = ours ? .none : .default
+    if view.controlsStyle != style { view.controlsStyle = style }
+    if ours { liveChrome.show() }
   }
 
   static func dismantleNSView(_ nsView: AVPlayerView, coordinator: Coordinator) {
     coordinator.skip.detach()
     coordinator.idleControls.detach()
     coordinator.windowChrome.detach()
+    coordinator.liveChrome?.detach()
     (nsView as? MacPlayerHostView)?.onWindowChange = nil
     nsView.delegate = nil
     nsView.pictureInPictureDelegate = nil
@@ -937,6 +969,7 @@ private struct MacVideoPlayer: NSViewRepresentable {
     let skip = SkipChipHost()
     let idleControls = MacIdleControlsHider()
     let windowChrome = MacPlayerWindowChrome()
+    weak var liveChrome: MacLiveChrome?
     weak var manager: PlayerManager?
     /// The player window, held while it is ordered out (a hidden window still owns the
     /// `AVPlayerView`, so the picture can animate back into it).

@@ -53,7 +53,7 @@ final class MacPlayerWindowChrome: NSObject, NSGestureRecognizerDelegate {
   // MARK: Attach
 
   func attach(to playerView: AVPlayerView, manager: PlayerManager,
-              controlsVisible: Published<Bool>.Publisher) {
+              controlsVisible: AnyPublisher<Bool, Never>) {
     self.playerView = playerView
     controlsCancellable = controlsVisible
       .removeDuplicates()

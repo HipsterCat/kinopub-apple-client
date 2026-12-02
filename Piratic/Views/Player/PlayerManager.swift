@@ -46,6 +46,9 @@ class PlayerManager: ObservableObject {
   /// Live: what the channel has on air now, from the guide (`EPGService`) — the Mac
   /// window's title and the info panel's (Sasha, 2026-12-02: no channel, no programme).
   @Published private(set) var liveProgram: EPGProgram?
+  /// Live: what follows `liveProgram` in the guide — the Mac's own live controls show it
+  /// at the end of the bar.
+  @Published private(set) var liveNextProgram: EPGProgram?
   private var liveGuideTask: Task<Void, Never>?
   /// True while the system is showing this stream in Picture in Picture. Leaving the
   /// player screen ends playback — except this: a PiP window is the viewer deliberately
@@ -787,6 +790,7 @@ class PlayerManager: ObservableObject {
     liveGuideTask?.cancel()
     liveGuideTask = nil
     liveProgram = nil
+    liveNextProgram = nil
     self.playItem = playItem
     self.watchMode = watchMode
     self.trackProfile = trackProfile
@@ -3098,6 +3102,10 @@ extension PlayerManager {
         guard !Task.isCancelled else { return }
         let now = Date()
         let program = schedule.live(at: now)
+        let next = program.flatMap { onAir in
+          schedule.filter { $0.start >= onAir.stop }.min { $0.start < $1.start }
+        }
+        if let self, self.liveNextProgram != next { self.liveNextProgram = next }
         guard self?.setLiveProgram(program) == true else { return }
         let wait = program.map { $0.stop.timeIntervalSince(now) } ?? 300
         try? await Task.sleep(for: .seconds(min(max(wait, 5), 300)))
