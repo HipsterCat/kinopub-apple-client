@@ -1,10 +1,3 @@
-//
-//  WatchingMetadata.swift
-//
-//
-//  Created by Kirill Kunst on 13.11.2023.
-//
-
 import Foundation
 
 public struct WatchingMetadata: Codable, Hashable, Sendable {

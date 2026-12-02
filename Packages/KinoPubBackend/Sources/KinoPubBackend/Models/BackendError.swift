@@ -1,10 +1,3 @@
-//
-//  BackendError.swift
-//
-//
-//  Created by Kirill Kunst on 27.07.2023.
-//
-
 import Foundation
 
 /// OAuth/kino.pub error codes. Unknown strings decode as `.unknown(raw)` rather than

@@ -1,10 +1,3 @@
-//
-//  MediaItemModel.swift
-//  Piratic
-//
-//  Created by Kirill Kunst on 2.08.2023.
-//
-
 import Combine
 import Foundation
 import SwiftUI
