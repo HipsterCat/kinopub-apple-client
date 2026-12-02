@@ -16,10 +16,10 @@ final class EpisodeSpoilersTests: XCTestCase {
 
   func testMarkedStillDecodesBlurredFromTheSameFile() {
     let plain = URL(string: "https://image.tmdb.org/t/p/w780/a.jpg")!
-    let request = ArtworkPipeline.request(EpisodeSpoilers.blurred(plain), size: CGSize(width: 300, height: 169))
+    let request = Artwork.request(EpisodeSpoilers.blurred(plain), size: CGSize(width: 300, height: 169))
     XCTAssertEqual(request.url?.fragment, nil)
     XCTAssertTrue(request.processors.contains { $0 is ImageProcessors.GaussianBlur })
-    let clear = ArtworkPipeline.request(plain, size: CGSize(width: 300, height: 169))
+    let clear = Artwork.request(plain, size: CGSize(width: 300, height: 169))
     XCTAssertFalse(clear.processors.contains { $0 is ImageProcessors.GaussianBlur })
   }
 }

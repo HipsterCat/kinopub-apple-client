@@ -131,23 +131,27 @@ public actor YouTubeStreamResolver {
     // without it no longer delays the one that has.
     let leaders = Array(Client.order.prefix(2))
     if leaders.contains(where: \.needsSession), visitorData == nil { await seedSession(videoID: videoID) }
-    var loginRequired = false
-    let raced = await withTaskGroup(of: (Client, Outcome).self) { group -> YouTubeStream? in
+    // Outcomes come back in arrival order and are noted after the group: `note` writes
+    // `firstUnplayable`, which the group's closure may not capture under region isolation.
+    let raced = await withTaskGroup(of: (Client, Outcome).self) { group -> [(Client, Outcome)] in
       for client in leaders {
         group.addTask { (client, await self.attempt(videoID, client: client)) }
       }
-      var winner: YouTubeStream?
-      for await (client, outcome) in group {
-        if case .loginRequired = outcome { loginRequired = true }
-        if let stream = note(outcome, client) {
-          winner = stream
+      var arrived: [(Client, Outcome)] = []
+      for await result in group {
+        arrived.append(result)
+        if case .stream = result.1 {
           group.cancelAll()
           break
         }
       }
-      return winner
+      return arrived
     }
-    if let raced { return raced }
+    var loginRequired = false
+    for (client, outcome) in raced {
+      if case .loginRequired = outcome { loginRequired = true }
+      if let stream = note(outcome, client) { return stream }
+    }
 
     // LOGIN_REQUIRED on a public video is a stale anonymous session: seed again once.
     if loginRequired {
