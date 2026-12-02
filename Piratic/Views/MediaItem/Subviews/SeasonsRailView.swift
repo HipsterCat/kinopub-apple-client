@@ -472,6 +472,7 @@ struct SeasonsRailView: View {
       selectedTabID: selectedTabID,
       alignment: gridAlignment,
       officialEpisodeCounts: officialEpisodeCounts,
+      awaitsEpisodeGrid: awaitsEpisodeGrid,
       trailingCards: trailingCards)
   }
 
@@ -498,6 +499,7 @@ struct SeasonsRailView: View {
     selectedTabID: Int?,
     alignment: EpisodeGridMatch.Result,
     officialEpisodeCounts: [Int: Int] = [:],
+    awaitsEpisodeGrid: Bool = false,
     trailingCards: [RailEntry]
   ) -> [RailEntry] {
     let hydrated = effectiveHydratedIDs(
@@ -511,7 +513,11 @@ struct SeasonsRailView: View {
         let built = materialize(season, alignment: alignment)
         episodeEntries.append(contentsOf: built)
         episodeEntries.append(contentsOf: pendingPlaceholders(
-          season, after: built, officialCount: officialEpisodeCounts[season.number]))
+          season, after: built,
+          officialCount: officialEpisodeCounts[season.number]
+            ?? provisionalEpisodeCount(for: season, in: seasons,
+                                       officialCounts: officialEpisodeCounts,
+                                       awaitsEpisodeGrid: awaitsEpisodeGrid)))
       } else {
         // Totals come from the item payload — no prefetch, no empty gap.
         episodeEntries.append(contentsOf: season.episodes.map {
@@ -528,6 +534,25 @@ struct SeasonsRailView: View {
   /// the next episode on the page margin: with only S2E1–E6 built, the jump to S2E5 ran
   /// out of rail (Sasha, 2026-12-02: «пусть рисует плейсхолдеры»). Each one has the id of
   /// the `.unavailable` card that replaces it, so the cell fills in place.
+  /// While the episode grid is loading and TMDB's count for the last season is not known
+  /// yet: as many episodes as the season before it had, and at least 8 — a season still
+  /// airing usually runs that long (Sasha, 2026-12-02: «до того же количества что и у
+  /// первого сезона… минимальное чтобы 8»). The grid's answer replaces the guess.
+  static func provisionalEpisodeCount(for season: Season, in seasons: [Season],
+                                      officialCounts: [Int: Int],
+                                      awaitsEpisodeGrid: Bool) -> Int? {
+#if os(tvOS)
+    // tvOS's rail owns its own cells.
+    return nil
+#else
+    guard awaitsEpisodeGrid, season.id == seasons.last?.id else { return nil }
+    let index = seasons.count - 1
+    let previous = index > 0 ? seasons[index - 1] : nil
+    let previousCount = previous.map { officialCounts[$0.number] ?? $0.episodes.count } ?? 0
+    return max(previousCount, 8)
+#endif
+  }
+
   private static func pendingPlaceholders(
     _ season: Season,
     after built: [RailEntry],
@@ -535,10 +560,11 @@ struct SeasonsRailView: View {
   ) -> [RailEntry] {
     // Only a block that is TMDB's season of the same number: a block matched to another
     // official season (year blocks) would take the wrong season's count.
-    guard let officialCount, officialCount <= 500,
+    // Synthetic ids below stay unique and non-overflowing only for season numbers 0…999.
+    guard let officialCount, officialCount <= 500, (0...999).contains(season.number),
           built.allSatisfy({ $0.schedule.map { $0.seasonNumber == season.number } ?? true })
     else { return [] }
-    let last = built.map(\.episodeNumber).max() ?? 0
+    let last = max(0, built.map(\.episodeNumber).max() ?? 0)
     guard officialCount > last else { return [] }
     return (last + 1...officialCount).map { number in
       let id = -(season.number * 1_000_000 + season.number * 1_000 + number)
@@ -933,7 +959,7 @@ struct SeasonsRailView: View {
   /// count. Several seasons: the tabs are the line.
   private var stripCount: String? {
     guard tabs.count == 1 else { return nil }
-    let count = entries.filter { $0.season != nil }.count
+    let count = knownEpisodeCount(entries.filter { $0.season != nil })
     return count > 0 ? "\(count)" : nil
   }
 
@@ -1050,12 +1076,26 @@ struct SeasonsRailView: View {
     var numberTitle: String { SeasonText(number).formatted(.long) }
   }
 
+  /// Episodes the counts may name: the provisional skeletons stand in for a season length
+  /// nobody has told us yet, so they hold room on the rail but are not counted.
+  private func knownEpisodeCount(_ entries: [RailEntry]) -> Int {
+    let official = officialEpisodeCounts
+    return entries.reduce(0) { total, entry in
+      if case .placeholder(let season, let episode) = entry,
+         episode.id < 0, official[season.number] == nil {
+        return total
+      }
+      return total + 1
+    }
+  }
+
   /// - Parameter posterWidth: the card's width in points, for the worker's `w`.
   private func seasonCardInfo(seasonID: Int, number: Int, entries: [RailEntry],
                               posterWidth: CGFloat) -> SeasonCardInfo {
     let summary = externalMetadata.seasonSummaries.first { $0.seasonNumber == number }
     let title = Self.seasonName(summary?.name, number: number)
     let dates = entries.compactMap { $0.schedule?.airDate }
+    let episodeCount = knownEpisodeCount(entries)
     // A width that follows the window would ask the worker for a new file on every
     // resize: rounded up to whole hundreds of pixels.
     let pixels = Int((posterWidth * displayScale / 100).rounded(.up)) * 100
@@ -1065,9 +1105,9 @@ struct SeasonsRailView: View {
                           title: title,
                           overview: (summary?.overview?.trimmingCharacters(in: .whitespacesAndNewlines))
                             .flatMap { $0.isEmpty ? nil : $0 },
-                          episodes: EpisodesLeftText(entries.count)?.formatted(),
-                          episodesShort: entries.isEmpty ? nil
-                            : "\(entries.count) \("MediaItem_EpisodesShort".localized)",
+                          episodes: EpisodesLeftText(episodeCount)?.formatted(),
+                          episodesShort: episodeCount == 0 ? nil
+                            : "\(episodeCount) \("MediaItem_EpisodesShort".localized)",
                           years: Self.yearsText(first: dates.min() ?? summary?.airDate, last: dates.max()),
                           posterURL: worker ?? summary?.poster,
                           fallbackPosterURL: worker == nil ? nil : summary?.poster,
