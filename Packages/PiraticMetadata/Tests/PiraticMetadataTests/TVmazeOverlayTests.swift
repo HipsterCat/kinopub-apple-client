@@ -93,6 +93,7 @@ final class TVmazeOverlayTests: XCTestCase {
     TVmazeOverlay.apply(tvmaze, to: &meta)
     XCTAssertEqual(meta.schedule[2]?.count, 2)
     XCTAssertEqual(meta.schedule[2]?.first?.name, "Winter")
+    XCTAssertEqual(meta.schedule[2]?.first?.airDates.map(\.source), ["TVmaze"], "TVmaze's own row is not TMDB's")
     XCTAssertEqual(meta.nextEpisode?.episodeNumber, 3)
     XCTAssertTrue(meta.nextEpisode?.hasAirTime == true)
   }

@@ -263,7 +263,11 @@ public final class MyShowsSource: MetadataSource, Sendable {
     guard let raw, raw.count >= 10 else { return nil }
     let parts = raw.prefix(10).split(separator: "-").compactMap { Int($0) }
     guard parts.count == 3 else { return nil }
-    return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    // Gregorian components (a Buddhist-calendar device would read 2026 as its own year),
+    // at the viewer's midnight.
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .current
+    return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
   }
 
   /// Top-level comments, the most liked first, as reviews from MyShows.

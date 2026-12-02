@@ -87,7 +87,7 @@ public final class TVmazeSource: MetadataSource, Sendable {
   /// source has it.
   public func schedule(for identity: MediaIdentity, season: Int) async throws -> [EpisodeSchedule] {
     guard isConfigured, let show = await show(for: identity).show else { return [] }
-    return show.episodes.filter { $0.season == season }.map(TVmazeOverlay.schedule)
+    return show.episodes.filter { $0.season == season }.map { TVmazeOverlay.schedule($0, network: show.network) }
   }
 
   private static func debug(url: String, ok: Bool, body: String, elapsed: Int? = nil) -> SourceDebugEntry {
@@ -169,7 +169,7 @@ public enum TVmazeOverlay {
                       name: nonEmpty(episode.name), airDate: air?.date, hasAirTime: air?.exact ?? false)
   }
 
-  static func schedule(_ episode: TVmazeShow.Episode) -> EpisodeSchedule {
+  static func schedule(_ episode: TVmazeShow.Episode, network: String? = nil) -> EpisodeSchedule {
     let air = airDate(episode)
     var row = EpisodeSchedule(
       episodeNumber: episode.number,
@@ -181,6 +181,8 @@ public enum TVmazeOverlay {
       still: episode.image.flatMap(URL.init(string:))
     )
     row.hasAirTime = air?.exact ?? false
+    // Named as TVmaze's, so the episode Info never calls it TMDB's.
+    if let air { row.airDates = [airDateEntry(air, network: network)] }
     if row.overview != nil { row.overviewSource = "TVmaze" }
     return row
   }
@@ -253,7 +255,8 @@ public enum TVmazeOverlay {
   public static func apply(_ show: TVmazeShow, to meta: inout TitleMetadata) {
     let hasOwnEpisodes = meta.schedule.values.contains { !$0.isEmpty }
     if !hasOwnEpisodes {
-      meta.schedule = Dictionary(grouping: show.episodes.map(schedule), by: \.seasonNumber)
+      meta.schedule = Dictionary(grouping: show.episodes.map { schedule($0, network: show.network) },
+                                 by: \.seasonNumber)
       if let next = show.next.flatMap(ref) { meta.nextEpisode = keepingName(next, meta.nextEpisode) }
       if let last = show.previous.flatMap(ref) { meta.lastEpisode = keepingName(last, meta.lastEpisode) }
       return

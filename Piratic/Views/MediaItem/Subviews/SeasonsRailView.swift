@@ -2785,8 +2785,8 @@ struct SeasonsRailView: View {
                   airClock(date, locale: locale, timeZone: calendar.timeZone))
   }
 
-  /// Every source's day for the episode Info. A row nobody laid another source over
-  /// still names its own: TVmaze's when it has the minute, TMDB's otherwise.
+  /// Every source's day for the episode Info. A row nobody laid another source over is
+  /// TMDB's (TVmaze's own rows carry `airDates`); one with a minute can only be TVmaze's.
   static func airDateSources(_ schedule: EpisodeSchedule) -> [EpisodeAirDate] {
     if !schedule.airDates.isEmpty { return schedule.airDates }
     guard let date = schedule.airDate else { return [] }
@@ -3223,7 +3223,10 @@ struct EpisodeInfoContent: Equatable {
       let names = group.entries
         .map { entry in entry.network.map { "\(entry.source) (\($0))" } ?? entry.source }
         .joined(separator: ", ")
-      return "\(SeasonsRailView.fullAirDate(group.day, withTime: false)) · \(names)"
+      // A source that knows the minute keeps it: «7 декабря 2026, пн в 05:00 · TVmaze».
+      let timed = group.entries.first(where: \.hasTime)
+      let date = SeasonsRailView.fullAirDate(timed?.date ?? group.day, withTime: timed != nil)
+      return "\(date) · \(names)"
     }
   }
 }
