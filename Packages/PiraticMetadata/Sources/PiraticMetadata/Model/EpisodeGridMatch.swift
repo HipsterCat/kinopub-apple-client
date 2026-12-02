@@ -59,6 +59,8 @@ public enum EpisodeGridMatch {
     public var isSeasonFinale: Bool
     /// `airDate` is the minute it airs (TVmaze), not a midnight (`EpisodeSchedule.hasAirTime`).
     public var hasAirTime: Bool = false
+    /// Every source's day (`EpisodeSchedule.airDates`), carried through the grid.
+    public var airDates: [EpisodeAirDate] = []
 
     public init(source: Source, season: Int, number: Int, titles: [String],
                 runtimeMinutes: Int? = nil, airDate: Date? = nil, still: URL? = nil,
@@ -341,6 +343,7 @@ public enum EpisodeGridMatch {
         }
         if existing.runtimeMinutes == nil { existing.runtimeMinutes = episode.runtimeMinutes }
         if existing.airDate == nil { existing.airDate = episode.airDate }
+        if existing.airDates.isEmpty { existing.airDates = episode.airDates }
         // The row that knows the minute wins over a midnight of the same day.
         if episode.hasAirTime, !existing.hasAirTime, let air = episode.airDate {
           existing.airDate = air

@@ -87,7 +87,7 @@ public final class TVmazeSource: MetadataSource, Sendable {
   /// source has it.
   public func schedule(for identity: MediaIdentity, season: Int) async throws -> [EpisodeSchedule] {
     guard isConfigured, let show = await show(for: identity).show else { return [] }
-    return show.episodes.filter { $0.season == season }.map(TVmazeOverlay.schedule)
+    return show.episodes.filter { $0.season == season }.map { TVmazeOverlay.schedule($0, network: show.network) }
   }
 
   private static func debug(url: String, ok: Bool, body: String, elapsed: Int? = nil) -> SourceDebugEntry {
@@ -104,6 +104,9 @@ public struct TVmazeShow: Decodable, Sendable, Hashable {
     public let number: Int
     public let name: String?
     public let airdate: String?
+    /// «21:00» on the channel's clock; empty when TVmaze does not know the minute — then
+    /// `airstamp` is a stand-in noon UTC (every Paramount+ drop says 12:00Z), not a time.
+    public let airtime: String?
     public let airstamp: String?
     public let runtime: Int?
     public let image: String?
@@ -115,6 +118,8 @@ public struct TVmazeShow: Decodable, Sendable, Hashable {
   public let name: String?
   public let status: String?
   public let timezone: String?
+  /// The channel or service: «Paramount+», «HBO».
+  public let network: String?
   public let next: Episode?
   public let previous: Episode?
   public let episodes: [Episode]
@@ -146,10 +151,15 @@ public enum TVmazeOverlay {
     return formatter
   }()
 
-  /// The airstamp; the bare date when TVmaze has no time for the episode.
+  /// The airstamp when TVmaze knows the minute; else the bare date (the viewer's
+  /// midnight of the channel's day). A streaming drop has no `airtime`, and its airstamp
+  /// is then noon UTC by convention — said as a time it read «пт в 16:00» in Dubai for an
+  /// episode nobody had timed (Sasha 2026-12-02).
   static func airDate(_ episode: TVmazeShow.Episode) -> (date: Date, exact: Bool)? {
-    if let stamp = episode.airstamp, let date = stampFormatter.date(from: stamp) { return (date, true) }
+    let timed = episode.airtime?.trimmingCharacters(in: .whitespaces).isEmpty == false
+    if timed, let stamp = episode.airstamp, let date = stampFormatter.date(from: stamp) { return (date, true) }
     if let day = episode.airdate, let date = dayFormatter.date(from: day) { return (date, false) }
+    if let stamp = episode.airstamp, let date = stampFormatter.date(from: stamp) { return (date, false) }
     return nil
   }
 
@@ -159,7 +169,7 @@ public enum TVmazeOverlay {
                       name: nonEmpty(episode.name), airDate: air?.date, hasAirTime: air?.exact ?? false)
   }
 
-  static func schedule(_ episode: TVmazeShow.Episode) -> EpisodeSchedule {
+  static func schedule(_ episode: TVmazeShow.Episode, network: String? = nil) -> EpisodeSchedule {
     let air = airDate(episode)
     var row = EpisodeSchedule(
       episodeNumber: episode.number,
@@ -171,8 +181,14 @@ public enum TVmazeOverlay {
       still: episode.image.flatMap(URL.init(string:))
     )
     row.hasAirTime = air?.exact ?? false
+    // Named as TVmaze's, so the episode Info never calls it TMDB's.
+    if let air { row.airDates = [airDateEntry(air, network: network)] }
     if row.overview != nil { row.overviewSource = "TVmaze" }
     return row
+  }
+
+  static func airDateEntry(_ air: (date: Date, exact: Bool), network: String?) -> EpisodeAirDate {
+    EpisodeAirDate(source: "TVmaze", network: network, date: air.date, hasTime: air.exact)
   }
 
   /// `rows` with TVmaze's times and gaps filled where the numbering agrees.
@@ -183,11 +199,21 @@ public enum TVmazeOverlay {
       guard let episode = byNumber["\(row.seasonNumber):\(row.episodeNumber)"],
             let air = airDate(episode), agrees(row.airDate, air.date) else { return row }
       var merged = row
+      // Both days side by side for the episode Info, TMDB's first.
+      if merged.airDates.isEmpty, let own = row.airDate {
+        merged.airDates = [EpisodeAirDate(source: "TMDB", date: own, hasTime: row.hasAirTime)]
+      }
+      merged.airDates.removeAll { $0.source == "TVmaze" }
+      merged.airDates.append(airDateEntry(air, network: show.network))
       if air.exact {
         merged.airDate = air.date
         merged.hasAirTime = true
-      } else if merged.airDate == nil {
+      } else if merged.airDate.map({ startOfDay(air.date) < startOfDay($0) }) ?? true {
+        // The earlier day wins: TMDB often keeps a show's broadcast day while TVmaze has
+        // the streaming drop days before it, and kino.pub follows the drop (Dexter:
+        // Resurrection — Paramount+ on Friday, Showtime on Sunday).
         merged.airDate = air.date
+        merged.hasAirTime = false
       }
       if merged.name == nil { merged.name = nonEmpty(episode.name) }
       if merged.overview == nil {
@@ -199,6 +225,8 @@ public enum TVmazeOverlay {
       return merged
     }
   }
+
+  private static func startOfDay(_ date: Date) -> Date { Calendar.current.startOfDay(for: date) }
 
   /// Whether a TMDB row and TVmaze agree on when an episode airs. A row with no date
   /// cannot disagree.
@@ -227,7 +255,8 @@ public enum TVmazeOverlay {
   public static func apply(_ show: TVmazeShow, to meta: inout TitleMetadata) {
     let hasOwnEpisodes = meta.schedule.values.contains { !$0.isEmpty }
     if !hasOwnEpisodes {
-      meta.schedule = Dictionary(grouping: show.episodes.map(schedule), by: \.seasonNumber)
+      meta.schedule = Dictionary(grouping: show.episodes.map { schedule($0, network: show.network) },
+                                 by: \.seasonNumber)
       if let next = show.next.flatMap(ref) { meta.nextEpisode = keepingName(next, meta.nextEpisode) }
       if let last = show.previous.flatMap(ref) { meta.lastEpisode = keepingName(last, meta.lastEpisode) }
       return
