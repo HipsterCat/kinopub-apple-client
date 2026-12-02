@@ -12,6 +12,7 @@
 //
 
 import SwiftUI
+import PiraticUI
 
 #if !os(tvOS)
 struct IntegrationsSettingsPane: View {
@@ -352,16 +353,9 @@ struct IntegrationDetailView: View {
         }
         .foregroundStyle(.secondary)
         Button("Learn More…") { openURL(integration.website) }
-#if os(macOS)
-          .buttonStyle(.link)
-#else
-          .buttonStyle(.borderless)
-#endif
-#if os(iOS)
-          // The app tint is monochrome on iOS (.tint(.primary), 2026-10-30); a link
-          // still reads as a link, so this one takes the system link colour.
-          .tint(Color(uiColor: .link))
-#endif
+          // System accent, link pointer, dims on hover / focus (Sasha, 2026-12-02):
+          // `.link` drew AppKit's darker linkColor with no hover feedback.
+          .buttonStyle(.systemLink)
           .help(integration.website.absoluteString)
       }
       .font(.callout)
@@ -438,6 +432,7 @@ struct IntegrationDetailView: View {
       }
       Link(integration.host, destination: integration.website)
     }
+    .buttonStyle(.systemLink)
     .padding()
     .frame(idealWidth: 340, maxWidth: 380, alignment: .leading)
   }
