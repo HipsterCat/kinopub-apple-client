@@ -20,6 +20,7 @@
 
 #if os(macOS)
 import SwiftUI
+import Combine
 import KinoPubBackend
 import PiraticMedia
 import PiraticMetadata
@@ -91,6 +92,7 @@ final class PlayerSidebarModel {
   private var variantByID: [Int: PlaybackVariant] = [:]
   private var cardByID: [Int: MediaCard] = [:]
   private var recentByID: [Int: RecentPlaybacks.Entry] = [:]
+  private var historyOwnerID: Int?
   private var askedSeriesID: Int?
   /// TMDB's episode for each kino.pub episode (by id), and the ones kino.pub lacks (by
   /// season id) — the title page's alignment (`KinoEpisodeGrid`).
@@ -215,6 +217,7 @@ final class PlayerSidebarModel {
     versions = []
     upNext = []
     history = []
+    historyOwnerID = nil
     playingID = nil
   }
 
@@ -302,10 +305,19 @@ final class PlayerSidebarModel {
     }
   }
 
+  /// Open Recent changed under a loaded list (a new entry, Clear Menu): same rows again.
+  /// `@Published` sends before the store changes, so the new entries come in here.
+  func refreshHistory(_ entries: [RecentPlaybacks.Entry]) {
+    guard let historyOwnerID else { return }
+    buildHistory(ownerID: historyOwnerID, from: entries)
+  }
+
   /// File › Open Recent's list (`RecentPlaybacks`) with pictures; the title on screen is
   /// its first entry and is left out.
-  private func buildHistory(ownerID: Int) {
-    let entries = RecentPlaybacks.shared.entries.filter { $0.titleID != ownerID }
+  private func buildHistory(ownerID: Int,
+                            from all: [RecentPlaybacks.Entry] = RecentPlaybacks.shared.entries) {
+    historyOwnerID = ownerID
+    let entries = all.filter { $0.titleID != ownerID }
     let store = AppContext.shared.localProgressStore
     recentByID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     history = entries.map { entry in
@@ -513,6 +525,8 @@ private struct PlayerSidebarHost: ViewModifier {
       PlayerSidebarPreferences.isVisible = visible
     }
     // A Continue Watching resolve that lands after the window closed must not start playback.
+    // Clear Menu must empty History here too, not only in File › Open Recent.
+    .onReceive(RecentPlaybacks.shared.$entries.dropFirst()) { model.refreshHistory($0) }
     .onDisappear {
       _ = model.nextPick()
       PlayerSidebarPreferences.isVisible = false
