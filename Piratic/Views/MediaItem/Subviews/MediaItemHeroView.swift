@@ -227,10 +227,14 @@ final class TrailerPreviewModel: ObservableObject {
 
     // Observed on the item: `\.currentItem?.status` through the player is a key path
     // through an optional and does not reliably deliver.
+    // A late event from an item torn down since (yield, restart) must not touch the
+    // player that replaced it.
+    let itemID = ObjectIdentifier(item)
     statusObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
       let status = item.status
       Task { @MainActor in
-        self?.handle(status: status)
+        guard let self, self.isCurrent(itemID) else { return }
+        self.handle(status: status)
       }
     }
 
@@ -238,7 +242,7 @@ final class TrailerPreviewModel: ObservableObject {
                                                         object: item,
                                                         queue: .main) { [weak self] _ in
       Task { @MainActor in
-        guard let self else { return }
+        guard let self, self.isCurrent(itemID) else { return }
         if self.isFullScreen {
           self.endedWhileFullScreen = true
         } else {
@@ -361,6 +365,10 @@ final class TrailerPreviewModel: ObservableObject {
 
   /// The URL running (or waiting on a hold), for a caller that swaps trailers.
   var currentURL: URL? { startedURL }
+
+  private func isCurrent(_ itemID: ObjectIdentifier) -> Bool {
+    player?.currentItem.map(ObjectIdentifier.init) == itemID
+  }
 
   private func teardown() {
     if Self.holder === self { Self.holder = nil }
