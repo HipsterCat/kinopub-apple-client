@@ -1277,10 +1277,8 @@ class HomeCatalog: ObservableObject {
   }
 
   private func logBanner(_ message: String) {
+    // os_log alone: Xcode's console shows it already, a print beside it doubled each line.
     bannerLog.debug("\(message, privacy: .public)")
-#if DEBUG
-    print("[HomeBanner] \(message)")
-#endif
   }
 
   /// Up to six of the latest 4K releases (`HeroSource`, `isHeroWorthy`). Only titles

@@ -1142,6 +1142,7 @@ class MediaItemModel: ObservableObject {
     metadataLoadGeneration += 1
     let generation = metadataLoadGeneration
     sourceTrailers = []
+    earlyMetadata = nil
     let started = ContinuousClock().now
     defer {
       if generation == metadataLoadGeneration {
@@ -1179,12 +1180,12 @@ class MediaItemModel: ObservableObject {
         Logger.metadata.info(
           "TMDB metadata fetch kinopub=\(self.mediaItemId) imdb=\(asking.imdb ?? "nil") linked=\(asking.linkedTMDB ?? "nil") series=\(asking.isSeries) title=\(asking.title)"
         )
-        var found = await metadataService.metadata(for: asking)
+        var found = await stagedMetadata(for: asking, generation: generation)
         // TMDB does not know this IMDb id; the worker may hold the TMDB id itself.
         if found.tmdbId == nil, asking.linkedTMDB == nil,
            let linked = await metadataService.linkedIdentity(for: asking), linked.linkedTMDB != nil {
           asking = linked
-          found = await metadataService.metadata(for: linked)
+          found = await stagedMetadata(for: linked, generation: generation)
         }
         guard generation == metadataLoadGeneration else { return }
         self.identity = asking
@@ -1193,9 +1194,16 @@ class MediaItemModel: ObservableObject {
       }
     }
     guard generation == metadataLoadGeneration else { return }
+    let early = earlyMetadata
+    earlyMetadata = nil
     externalMetadata = meta
-    Task { [weak self] in await self?.checkTitlePageVideos(meta, generation: generation) }
-    Task { [weak self] in await self?.loadWatchOffers(meta, generation: generation) }
+    // Drawn early already: only what the late sources changed is asked again.
+    if early == nil || early?.trailers != meta.trailers {
+      Task { [weak self] in await self?.checkTitlePageVideos(meta, generation: generation) }
+    }
+    if early == nil || early?.tmdbId != meta.tmdbId {
+      Task { [weak self] in await self?.loadWatchOffers(meta, generation: generation) }
+    }
     Task { [weak self] in await self?.loadCharacters(meta, generation: generation) }
     externalMetadataLoaded = true
     var times = metadataPathMilliseconds
@@ -1223,6 +1231,42 @@ class MediaItemModel: ObservableObject {
     let preview = await SkipSegmentsPreview.load(for: item, service: metadataService)
     guard generation == metadataLoadGeneration else { return }
     skipPreview = preview
+  }
+
+  /// What the early step drew, while the late sources are still out; nil otherwise.
+  private var earlyMetadata: TitleMetadata?
+
+  /// How long a kino.pub title page waits for all its sources before it draws what is in
+  /// and lets the rest join (MetadataService's early step). TMDB must be in either way.
+  private static let metadataEarlyAfter: Double = 2
+
+  /// Every source for a kino.pub title, drawn in at most two steps: what answered within
+  /// `metadataEarlyAfter`, then everything. One slow source (douban 5.4 s, yandex 1.9 s,
+  /// criticsLive 2.7 s on an iPad, 2026-12-02) held the whole page.
+  private func stagedMetadata(for asking: MediaIdentity, generation: Int) async -> TitleMetadata {
+    await metadataService.metadata(
+      for: asking, only: nil, excluding: [], base: nil,
+      earlyAfter: Self.metadataEarlyAfter, earlyNeeds: [.tmdb]
+    ) { [weak self] early in
+      await self?.showEarlyMetadata(early, asking: asking, generation: generation)
+    }
+  }
+
+  private func showEarlyMetadata(_ early: TitleMetadata, asking: MediaIdentity, generation: Int) {
+    // Without TMDB the caller asks again by the worker's ids; nothing to draw yet.
+    guard generation == metadataLoadGeneration, early.tmdbId != nil else { return }
+    var early = early
+    identity = asking
+    if (mediaItem.imdb ?? 0) <= 0 { early.linkedIMDb = asking.imdb }
+    earlyMetadata = early
+    externalMetadata = early
+    externalMetadataLoaded = true
+    Task { [weak self] in await self?.checkTitlePageVideos(early, generation: generation) }
+    Task { [weak self] in await self?.loadWatchOffers(early, generation: generation) }
+    let prefer = mediaItem.primaryEpisode?.season.number ?? mediaItem.seasons?.first?.number
+    if let prefer {
+      Task { [weak self] in await self?.ensureSeasonSchedule(prefer) }
+    }
   }
 
   /// «Где смотреть» again after its country changed (the header's menu, Settings).

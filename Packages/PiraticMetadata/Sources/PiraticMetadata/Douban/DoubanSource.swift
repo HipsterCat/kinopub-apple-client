@@ -7,7 +7,7 @@ public protocol DoubanAccessProviding: Sendable {
 
 /// Douban's score, star breakdown, audience counts and genre ranks, by IMDb id, through
 /// our worker's `GET /v1/douban/by/imdb/{tt}`. The worker signs the calls to Douban's
-/// app API (Frodo) with secrets the app never holds, keeps the answers for a day, and
+/// app API (Frodo) with secrets the app never holds, keeps the answers (refreshed after three days), and
 /// returns numbers and English only (Sasha, 2026-11-09).
 public final class DoubanSource: MetadataSource, Sendable {
   public let id: MetadataSourceID = .douban
@@ -19,7 +19,8 @@ public final class DoubanSource: MetadataSource, Sendable {
   private let client: MetadataHTTPClient
   private let cache: MetadataCache
 
-  private static let ttl: TimeInterval = 60 * 60 * 24
+  /// Scores move slowly; the worker keeps them for good and refreshes them itself.
+  private static let ttl: TimeInterval = 60 * 60 * 24 * 3
 
   public init(configuration: MetadataConfiguration,
               access: DoubanAccessProviding,

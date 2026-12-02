@@ -476,6 +476,19 @@ public actor MetadataService {
   /// asks the rest second (Sasha, 2026-11-30: «так долго всё грузит»).
   public func metadata(for identity: MediaIdentity, only: Set<MetadataSourceID>?,
                        excluding: Set<MetadataSourceID>, base: TitleMetadata?) async -> TitleMetadata {
+    await metadata(for: identity, only: only, excluding: excluding, base: base,
+                   earlyAfter: nil, earlyNeeds: [], onEarly: nil)
+  }
+
+  /// The same call, in at most two steps: once `earlyAfter` seconds have passed and every
+  /// source in `earlyNeeds` has answered, what is in goes to `onEarly` (merged in the same
+  /// order), and the stragglers are still awaited for the result. One slow optional source
+  /// (douban 5.4 s on an iPad, 2026-12-02) no longer holds the whole page. Nothing goes to
+  /// `onEarly` when everybody answered by then, so a quick page still draws once.
+  public func metadata(for identity: MediaIdentity, only: Set<MetadataSourceID>?,
+                       excluding: Set<MetadataSourceID>, base: TitleMetadata?,
+                       earlyAfter: Double?, earlyNeeds: Set<MetadataSourceID>,
+                       onEarly: (@Sendable (TitleMetadata) async -> Void)?) async -> TitleMetadata {
     var result = base ?? TitleMetadata()
     let configured = sources.filter {
       $0.isConfigured && (only?.contains($0.id) ?? true) && !excluding.contains($0.id)
@@ -487,7 +500,15 @@ public actor MetadataService {
     let started = ContinuousClock.now
     var parts: [Int: TitleMetadata] = [:]
     var sourceMilliseconds: [Int: Int] = [:]
+    let needed = Set(configured.indices.filter { earlyNeeds.contains(configured[$0].id) })
     await withTaskGroup(of: (Int, TitleMetadata?, Int).self) { group in
+      // The early step's clock: index -1, never a source.
+      if let earlyAfter, onEarly != nil {
+        group.addTask {
+          try? await Task.sleep(for: .seconds(earlyAfter))
+          return (-1, nil, 0)
+        }
+      }
       for (index, source) in configured.enumerated() {
         group.addTask {
           let began = ContinuousClock.now
@@ -507,18 +528,31 @@ public actor MetadataService {
           return (index, part, ms)
         }
       }
+      var clockRang = false
+      var sentEarly = false
       for await (index, part, ms) in group {
-        if let part { parts[index] = part }
-        sourceMilliseconds[index] = ms
+        if index < 0 {
+          clockRang = true
+        } else {
+          if let part { parts[index] = part }
+          sourceMilliseconds[index] = ms
+        }
+        if sourceMilliseconds.count == configured.count {
+          group.cancelAll()  // only the clock can still be running
+          break
+        }
+        if clockRang, !sentEarly, let onEarly,
+           needed.isSubset(of: Set(sourceMilliseconds.keys)) {
+          sentEarly = true
+          let waiting = configured.indices.filter { sourceMilliseconds[$0] == nil }
+            .map { configured[$0].id.rawValue }.joined(separator: " ")
+          Logger.metadata.info("metadata early at \(MetadataTiming.milliseconds(since: started)) ms, still waiting: \(waiting)")
+          await onEarly(Self.assembled(base: base, parts: parts, configured: configured))
+        }
       }
     }
     let mergeStarted = ContinuousClock.now
-    for index in parts.keys.sorted() {
-      guard let part = parts[index] else { continue }
-      result.merge(part)
-      result.parts[configured[index].id] = part
-    }
-    if let show = result.tvmaze { TVmazeOverlay.apply(show, to: &result) }
+    result = Self.assembled(base: base, parts: parts, configured: configured)
     // IMDb by season (its episodes' average) lives on the worker's card: asked apart when
     // the page is drawn from TMDB, so the season Info tab has it either way.
     if identity.isSeries, identity.kinopubId > 0, result.seasonIMDb.isEmpty,
@@ -537,6 +571,20 @@ public actor MetadataService {
     } else {
       Logger.metadata.info("metadata timing total=\(total) \(bySource) merge=\(merge)")
     }
+    return result
+  }
+
+  /// `base` with the parts merged in the configured source order, never in arrival order:
+  /// the overlay gap-fills, so "whoever answered first" would otherwise decide its fields.
+  private static func assembled(base: TitleMetadata?, parts: [Int: TitleMetadata],
+                                configured: [any MetadataSource]) -> TitleMetadata {
+    var result = base ?? TitleMetadata()
+    for index in parts.keys.sorted() {
+      guard let part = parts[index] else { continue }
+      result.merge(part)
+      result.parts[configured[index].id] = part
+    }
+    if let show = result.tvmaze { TVmazeOverlay.apply(show, to: &result) }
     return result
   }
 
