@@ -59,6 +59,10 @@ final class PlayerSidebarModel {
     let title: String
     let meta: String?
     let isNowPlaying: Bool
+    /// The synopsis, a few lines of it — the sidebar has the room the rail has not.
+    var overview: String? = nil
+    /// False for an episode TMDB lists and kino.pub has not uploaded: shown, not played.
+    var isPlayable = true
   }
 
   struct Section: Identifiable {
@@ -85,6 +89,11 @@ final class PlayerSidebarModel {
   private var cardByID: [Int: MediaCard] = [:]
   private var recentByID: [Int: RecentPlaybacks.Entry] = [:]
   private var askedSeriesID: Int?
+  /// TMDB's episode for each kino.pub episode (by id), and the ones kino.pub lacks (by
+  /// season id) — the title page's alignment (`KinoEpisodeGrid`).
+  private var schedules: [Int: EpisodeSchedule] = [:]
+  private var holes: [Int: [EpisodeSchedule]] = [:]
+  private var scheduledSeriesID: Int?
 
   var tabs: [Tab] {
     var tabs: [Tab] = []
@@ -116,6 +125,15 @@ final class PlayerSidebarModel {
     let store = AppContext.shared.localProgressStore
     var title = (item as? MediaItem) ?? store.snapshot(for: ownerID)
     rebuild(playing: item, title: title, manager: manager)
+    defer {
+      if item is Episode, let series = title, series.seasons?.isEmpty == false {
+        Task { [weak self] in
+          await self?.loadSchedules(for: series)
+          guard let self, manager.playItem.id == item.id else { return }
+          self.rebuild(playing: item, title: series, manager: manager)
+        }
+      }
+    }
 
     let needsSeasons = item is Episode && title?.seasons?.isEmpty != false
     let needsTitle = item is PlaybackVariant && title == nil
@@ -132,6 +150,40 @@ final class PlayerSidebarModel {
     } catch {
       Logger.app.error("Player sidebar: no title \(ownerID) — \(error.localizedDescription, privacy: .public)")
     }
+  }
+
+  /// Names, synopses, air dates and the missing episodes from TMDB's grid, aligned with
+  /// kino.pub's seasons as the title page aligns them — once per series.
+  private func loadSchedules(for series: MediaItem) async {
+    guard scheduledSeriesID != series.id else { return }
+    scheduledSeriesID = series.id
+    let service = AppContext.shared.metadataService
+    let identity = MediaIdentity(mediaItem: series)
+    let meta = await service.metadata(for: identity)
+    let numbers = meta.seasonSummaries.map(\.seasonNumber)
+    guard !numbers.isEmpty else { return }
+    let grid = await service.episodeGrid(for: identity, seasons: numbers)
+    guard !grid.isEmpty else { return }
+    let kinoSeasons = series.seasons ?? []
+    let alignment = KinoEpisodeGrid.alignment(seasons: kinoSeasons, official: grid)
+    var schedules: [Int: EpisodeSchedule] = [:]
+    var holes: [Int: [EpisodeSchedule]] = [:]
+    for season in kinoSeasons {
+      for row in alignment.rows(for: season.id) {
+        switch row {
+        case .matched(let hit):
+          if let episode = season.episodes.first(where: { $0.number == hit.kino.number }) {
+            schedules[episode.id] = KinoEpisodeGrid.schedule(hit.official)
+          }
+        case .hole(let official):
+          holes[season.id, default: []].append(KinoEpisodeGrid.schedule(official))
+        case .extra:
+          break
+        }
+      }
+    }
+    self.schedules = schedules
+    self.holes = holes
   }
 
   func episode(_ id: Int) -> Episode? { episodeByID[id] }
@@ -173,13 +225,22 @@ final class PlayerSidebarModel {
     episodeByID = list.episodeByID
     seasons = list.seasons.map { group in
       let season = list.seasonByID[group.id]
-      let rows = group.episodeIDs.compactMap { id -> Row? in
+      var numbered: [(number: Int, row: Row)] = group.episodeIDs.compactMap { id in
         guard let episode = list.episodeByID[id] else { return nil }
         let state = viewer.state(for: .episode(list.seriesID, season: group.number, number: episode.number),
                                  reported: ViewerState(reportedBy: episode))
-        return Self.row(episode: episode, seriesID: list.seriesID, seasonNumber: group.number,
-                        state: state, isNowPlaying: id == list.playingEpisodeID)
+        return (episode.number,
+                Self.row(episode: episode, seriesID: list.seriesID, seasonNumber: group.number,
+                         schedule: schedules[id], state: state,
+                         isNowPlaying: id == list.playingEpisodeID))
       }
+      // TMDB's episodes kino.pub has not uploaded stand in their place, as on the title
+      // page: the day they air while ahead, «not on kino.pub» once aired — not playable.
+      let onKinoPub = Set(numbered.map(\.number))
+      for schedule in holes[group.id] ?? [] where !onKinoPub.contains(schedule.episodeNumber) {
+        numbered.append((schedule.episodeNumber, Self.row(missing: schedule, seasonNumber: group.number)))
+      }
+      let rows = numbered.sorted { $0.number < $1.number }.map(\.row)
       let name = SeasonsRailView.seasonName(season?.title, number: group.displayNumber)
       return Section(id: group.id, title: name, rows: rows)
     }
@@ -243,17 +304,22 @@ final class PlayerSidebarModel {
     }
   }
 
+  /// The rail's caption rules (`SeasonsRailView.displayTitle` / `dateLabel`): kino.pub's
+  /// name else TMDB's, «7. Name»; under it the runtime (or time left) before the date,
+  /// «42 мин · 16 ноября 2026»; then the synopsis.
   private static func row(episode: Episode, seriesID: Int, seasonNumber: Int,
-                          state: ViewerState, isNowPlaying: Bool) -> Row {
-    let name = EpisodeTitle.meaningful(episode.title)
+                          schedule: EpisodeSchedule?, state: ViewerState,
+                          isNowPlaying: Bool) -> Row {
+    let name = SeasonsRailView.displayTitle(episode: episode, schedule: schedule)
     let title = EpisodeText(season: nil, number: episode.number, name: name).listItem()
     let duration = episode.duration >= 60 ? episode.duration : nil
     let progress = state.isWatched ? nil : state.resumeFraction
-    let card = MediaCard(id: episode.id,
-                         posterURL: episode.thumbnail,
+    let still = schedule?.still?.absoluteString ?? episode.thumbnail
+    var card = MediaCard(id: episode.id,
+                         posterURL: still,
                          title: title,
                          progress: progress,
-                         landscapeImageURL: episode.thumbnail,
+                         landscapeImageURL: still,
                          itemID: seriesID,
                          video: episode.number,
                          season: seasonNumber,
@@ -262,9 +328,44 @@ final class PlayerSidebarModel {
                          isSeries: true,
                          durationSeconds: duration,
                          primaryAction: .play)
+    if !episode.thumbnail.isEmpty, episode.thumbnail != still {
+      card.fallbackLandscapeURL = episode.thumbnail
+    }
+    let date = SeasonsRailView.dateLabel(episode: episode, schedule: schedule,
+                                         isSeasonFinale: schedule?.isSeasonFinale == true)
+    let meta = [Self.meta(duration: duration, progress: progress), date]
+      .compactMap { $0 }.joined(separator: " · ")
     return Row(id: episode.id, card: card, title: title,
-               meta: Self.meta(duration: duration, progress: progress),
-               isNowPlaying: isNowPlaying)
+               meta: meta.isEmpty ? nil : meta,
+               isNowPlaying: isNowPlaying,
+               overview: Self.overview(schedule?.overview))
+  }
+
+  /// An episode only TMDB has: its number and name, the day it airs or that kino.pub
+  /// lacks it, its synopsis.
+  private static func row(missing schedule: EpisodeSchedule, seasonNumber: Int) -> Row {
+    let state = MissingEpisodeAirState(airDate: schedule.airDate)
+    // Negative, so it never meets a kino.pub id (`PlaybackEpisodes.announcedID` on tvOS).
+    let id = -(seasonNumber * 1_000_000 + schedule.episodeNumber)
+    let title = EpisodeText(season: nil, number: schedule.episodeNumber,
+                            name: EpisodeTitle.meaningful(schedule.name ?? "")).listItem()
+    let card = MediaCard(unavailableEpisodeID: id,
+                         number: schedule.episodeNumber,
+                         title: schedule.name,
+                         episodeLabel: nil,
+                         dateLabel: nil,
+                         stillURL: schedule.still?.absoluteString,
+                         unavailableNotice: state.isAired ? "MediaItem_NotOnKinoPubChip".localized : nil)
+    return Row(id: id, card: card, title: title,
+               meta: state.caption(withTime: false),
+               isNowPlaying: false,
+               overview: Self.overview(schedule.overview),
+               isPlayable: false)
+  }
+
+  private static func overview(_ text: String?) -> String? {
+    guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+    return text
   }
 
   /// «Ещё 12 мин» while part-watched, the runtime otherwise — the same words the
@@ -604,12 +705,14 @@ private struct FloatingGlass: ViewModifier {
 
 // MARK: - List
 
-/// One native list for every tab: arrows move, Return or a double-click plays, the
-/// still plays on a single click (its hover Play glyph says so), season headers stay on
-/// top while their episodes scroll under them.
+/// One list for every tab: plain rows, no selection. The whole row is the still's Play —
+/// hovering it (or the keyboard landing on it) lights the still exactly as hovering the
+/// still does, and one click plays (Sasha, 2026-12-02: a List's blue selection read as
+/// «chosen» and took three clicks to play). Season headers stay on top while their
+/// episodes scroll under them.
 private struct PlayerSidebarList: View {
-  /// History rows and the tab's rows live in one list but come from different id spaces
-  /// (a title's id, an episode's id), so the selection keeps them apart.
+  /// History rows and the tab's rows share one list but come from different id spaces
+  /// (a title's id, an episode's id), so their scroll ids are kept apart.
   enum RowID: Hashable {
     case history(Int)
     case row(Int)
@@ -623,43 +726,37 @@ private struct PlayerSidebarList: View {
   let isPlaying: Bool
   let onPlay: (RowID) -> Void
 
-  @State private var selection: RowID?
-
   var body: some View {
     ScrollViewReader { proxy in
-      List(selection: $selection) {
-        if !history.isEmpty {
-          Section("History") {
-            rows(history, id: RowID.history)
+      ScrollView {
+        LazyVStack(alignment: .leading, spacing: 2, pinnedViews: .sectionHeaders) {
+          if !history.isEmpty {
+            Section {
+              rows(history, id: RowID.history)
+            } header: {
+              PlayerSidebarHeader(title: String(localized: "History"))
+            }
           }
-        }
-        ForEach(sections) { section in
-          if section.title.isEmpty {
-            if history.isEmpty {
+          ForEach(sections) { section in
+            if section.title.isEmpty && history.isEmpty {
               rows(section.rows, id: RowID.row)
             } else {
-              // Under History the tab's own rows need a heading of their own, as Music's
-              // «Playing Next» under «History».
-              Section("PlayerSidebar_UpNextHeader") {
+              Section {
                 rows(section.rows, id: RowID.row)
+              } header: {
+                // Under History the tab's own rows need a heading, as Music's «Playing
+                // Next» under «History».
+                PlayerSidebarHeader(title: section.title.isEmpty
+                                    ? String(localized: "PlayerSidebar_UpNextHeader")
+                                    : section.title)
               }
-            }
-          } else {
-            Section(section.title) {
-              rows(section.rows, id: RowID.row)
             }
           }
         }
+        .padding(.horizontal, 6)
+        .padding(.bottom, 12)
       }
-      .listStyle(.plain)
       .scrollContentBackground(.hidden)
-      .contextMenu(forSelectionType: RowID.self) { ids in
-        if let id = ids.first {
-          Button("Play") { onPlay(id) }
-        }
-      } primaryAction: { ids in
-        if let id = ids.first { onPlay(id) }
-      }
       .onAppear { reveal(proxy, animated: false) }
       .onChange(of: playingID) { _, _ in reveal(proxy, animated: true) }
     }
@@ -668,22 +765,18 @@ private struct PlayerSidebarList: View {
   private func rows(_ rows: [PlayerSidebarModel.Row], id: @escaping (Int) -> RowID) -> some View {
     ForEach(rows) { row in
       PlayerSidebarRow(row: row, isPlaying: isPlaying) { onPlay(id(row.id)) }
-        .tag(id(row.id))
         .id(id(row.id))
-        .listRowBackground(Color.clear)
     }
   }
 
-  /// The row on screen, in view and selected, when the list opens or the film moves on.
-  /// With History above and nothing playing in this list, the list's first row goes to the
-  /// top so History waits above it, out of sight.
+  /// The row on screen in view when the list opens or the film moves on. With History
+  /// above, the playing (or first) row goes to the top so History waits above it.
   private func reveal(_ proxy: ScrollViewProxy, animated: Bool) {
     let target: RowID
     let anchor: UnitPoint
     if let playingID {
       target = .row(playingID)
       anchor = history.isEmpty ? .center : .top
-      selection = target
     } else if !history.isEmpty, let first = sections.first?.rows.first {
       target = .row(first.id)
       anchor = .top
@@ -701,22 +794,58 @@ private struct PlayerSidebarList: View {
   }
 }
 
+/// A season's name (or History / Up Next) over its rows, pinned while they scroll.
+private struct PlayerSidebarHeader: View {
+  let title: String
+
+  var body: some View {
+    Text(title)
+      .font(.headline)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.horizontal, 10)
+      .padding(.top, 12)
+      .padding(.bottom, 6)
+      .background(.bar)
+      .accessibilityAddTraits(.isHeader)
+  }
+}
+
+/// One button for the whole row. Hover or keyboard focus = the still's own hover (Play
+/// glyph on it) plus the row lit, the same look for both (focus = hover). The row on
+/// screen plays nothing again.
 private struct PlayerSidebarRow: View {
   let row: PlayerSidebarModel.Row
   let isPlaying: Bool
   let onPlay: () -> Void
 
   var body: some View {
-    HStack(spacing: 12) {
-      Button(action: onPlay) {
-        MediaCardView(card: row.card, caption: .none)
-      }
-      .buttonStyle(.plain)
-      .containerRelativeFrame(.horizontal) { width, _ in width * 0.38 }
+    Button {
+      if row.isPlayable { onPlay() }
+    } label: {
+      PlayerSidebarRowLabel(row: row, isPlaying: isPlaying)
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(row.isNowPlaying ? .isSelected : [])
+  }
+}
+
+private struct PlayerSidebarRowLabel: View {
+  let row: PlayerSidebarModel.Row
+  let isPlaying: Bool
+
+  @Environment(\.isFocused) private var isFocused
+  @State private var isHovered = false
+
+  private var lit: Bool { (isHovered || isFocused) && !row.isNowPlaying && row.isPlayable }
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 12) {
+      MediaCardView(card: row.card, caption: .none, forcePlayChrome: lit)
+        .containerRelativeFrame(.horizontal) { width, _ in width * 0.38 }
 
       VStack(alignment: .leading, spacing: 2) {
         Text(row.title)
-          .font(.body)
+          .font(.body.weight(row.isNowPlaying ? .semibold : .regular))
           .lineLimit(2)
         if let meta = row.meta {
           Text(meta)
@@ -725,18 +854,28 @@ private struct PlayerSidebarRow: View {
             .lineLimit(1)
             .contentTransition(.numericText())
         }
+        if let overview = row.overview {
+          Text(overview)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .lineLimit(3)
+            .padding(.top, 2)
+        }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
 
       if row.isNowPlaying {
         Image(systemName: "waveform")
           .symbolEffect(.variableColor.iterative, isActive: isPlaying)
-          .foregroundStyle(.tint)
+          .foregroundStyle(.secondary)
           .accessibilityLabel(Text("PlayerSidebar_NowPlaying"))
       }
     }
-    .padding(.vertical, 4)
-    .contentShape(Rectangle())
+    .padding(6)
+    .background(.white.opacity(lit ? 0.1 : row.isNowPlaying ? 0.06 : 0),
+                in: .rect(cornerRadius: 10, style: .continuous))
+    .contentShape(.rect(cornerRadius: 10, style: .continuous))
+    .onHover { isHovered = $0 }
   }
 }
 

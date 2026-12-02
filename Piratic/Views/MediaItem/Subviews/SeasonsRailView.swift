@@ -2880,7 +2880,7 @@ struct SeasonsRailView: View {
 
   /// A future date on a playable episode is not a caption. Lag says nothing; an early
   /// drop says «Премьера». A date in the past still does.
-  private static func dateLabel(episode: Episode, schedule: EpisodeSchedule?,
+  static func dateLabel(episode: Episode, schedule: EpisodeSchedule?,
                                 isSeasonFinale: Bool = false) -> String? {
     var parts: [String] = []
     if clocksOut(episode, schedule),
@@ -2969,7 +2969,7 @@ struct SeasonsRailView: View {
 
   /// kino.pub's name, else TMDB's — and neither when it is only the number spelled out
   /// («Эпизод 1»): the caption already says which episode it is (`EpisodeTitle`).
-  private static func displayTitle(episode: Episode, schedule: EpisodeSchedule?) -> String {
+  static func displayTitle(episode: Episode, schedule: EpisodeSchedule?) -> String {
     EpisodeTitle.preferred(kinopub: episode.title, metadata: schedule?.name) ?? ""
   }
 
