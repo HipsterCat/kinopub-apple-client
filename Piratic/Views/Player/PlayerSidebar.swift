@@ -656,6 +656,8 @@ private struct PlayerSidebarPanel: View {
     switch id {
     case .history(let titleID): onPlay(.history, titleID)
     case .row(let rowID): onPlay(model.tab, rowID)
+    // A heading is a scroll anchor only: nothing to play.
+    case .header: break
     }
   }
 
