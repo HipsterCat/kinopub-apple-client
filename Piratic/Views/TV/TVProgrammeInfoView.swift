@@ -55,6 +55,7 @@ struct TVProgrammeInfoView: View {
   }
 
   static func hours(_ program: EPGProgram) -> String {
+    // The viewer's own clock setting (System Settings › Language & Region).
     let start = program.start.formatted(date: .omitted, time: .shortened)
     let stop = program.stop.formatted(date: .omitted, time: .shortened)
     return "\(start)–\(stop)"

@@ -4943,7 +4943,7 @@ struct MediaItemInfoColumns: View {
   private static func longDate(_ date: Date, withTime: Bool = false) -> String {
     let locale = AppLanguage.lookupLocale
     let style = Date.FormatStyle.dateTime.day().month(.wide).year()
-      .locale(withTime ? locale.languageClock : locale)
+      .locale(withTime ? locale.systemClock : locale)
     return date.formattedForDisplay(withTime ? style.hour().minute() : style)
   }
 

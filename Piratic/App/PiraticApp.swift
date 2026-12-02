@@ -161,6 +161,8 @@ struct PiraticApp: App {
       CommandGroup(replacing: .sidebar) { }
       // Into the system View menu — `CommandMenu("View")` would add a second View.
       ListArrangementCommands()
+      // The player window's slide-out list (`PlayerSidebar`).
+      PlayerSidebarCommands()
       // The live player's controls, three ways to compare (Sasha, 2026-12-02).
       LiveControlsStyleCommands()
       // Back / Forward for the front window, Finder's Go menu.

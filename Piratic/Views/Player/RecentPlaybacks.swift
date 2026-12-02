@@ -140,15 +140,21 @@ final class RecentPlaybacks: ObservableObject {
   func open(_ entry: Entry) {
     Task {
       do {
-        var item = try await AppContext.shared.contentService.fetchDetails(for: "\(entry.titleID)").item
-        item.stampSeasons()
-        AppContext.shared.localProgressStore.cacheItem(item)
-        PlaybackWindowState.shared.open(item: Self.playable(entry, in: item), mode: .media)
+        PlaybackWindowState.shared.open(item: try await resolve(entry), mode: .media)
       } catch {
         Logger.app.error("Open Recent: \(entry.titleID) failed: \(error.localizedDescription, privacy: .public)")
         NSSound.beep()
       }
     }
+  }
+
+  /// The entry's title fetched fresh, and the episode or version it was left on.
+  /// The player's History tab plays it in place; Open Recent opens the window for it.
+  func resolve(_ entry: Entry) async throws -> any PlayableItem {
+    var item = try await AppContext.shared.contentService.fetchDetails(for: "\(entry.titleID)").item
+    item.stampSeasons()
+    AppContext.shared.localProgressStore.cacheItem(item)
+    return Self.playable(entry, in: item)
   }
 
   private static func playable(_ entry: Entry, in item: MediaItem) -> any PlayableItem {

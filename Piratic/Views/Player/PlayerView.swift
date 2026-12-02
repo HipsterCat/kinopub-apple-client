@@ -65,6 +65,11 @@ struct PlayerView: View {
 #endif
     }
     .ignoresSafeArea(.all)
+#if os(macOS)
+    // The slide-out list on the right: episodes, versions, Continue Watching. Outside the
+    // safe-area escape, so the floating panel starts under the title bar.
+    .playerSidebar(manager: playerManager)
+#endif
     // The system player draws its own chrome for everything else — a spinner while it
     // buffers, Done/Menu/the window close button to get out. The one thing it can't
     // show on its own is *why* a stream failed, so that alone gets a system alert, and
@@ -114,6 +119,12 @@ struct PlayerView: View {
     // Escape leaves, the way it does out of full-screen video everywhere else. ⌘W still
     // works too, and now closes the film rather than the app's window.
     .onExitCommand {
+      // The slide-out list goes first (`PlayerSidebar`).
+      let defaults = UserDefaults.standard
+      if PlayerSidebarPreferences.isVisible {
+        defaults.set(false, forKey: PlayerSidebarPreferences.shownKey)
+        return
+      }
       // In full screen Escape leaves full screen first, as everywhere on the Mac.
       if let window = NSApp.keyWindow, window.styleMask.contains(.fullScreen) {
         window.toggleFullScreen(nil)

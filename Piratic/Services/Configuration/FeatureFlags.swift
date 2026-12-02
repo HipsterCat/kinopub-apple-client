@@ -65,6 +65,11 @@ enum FeatureFlags {
   /// which know nothing of a guide (Sasha, 2026-12-02, after UHF). Off: AVKit's own.
   static var macLiveControls: Bool { FeatureFlag.macLiveControls.isEnabled }
 
+  /// Mac player: the slide-out list on the right — episodes by season, versions,
+  /// Continue Watching (`PlayerSidebar`, Sasha 2026-12-02, after Music and IINA).
+  /// Off: no title bar button, no View menu items.
+  static var playerSidebar: Bool { FeatureFlag.playerSidebar.isEnabled }
+
   /// tvOS shelves + grids share one `TVPosterView` / `TVCardView` atom (same
   /// `ShelfMetrics` sizing), drawn by a recycling `UICollectionView` rather than a
   /// Lazy stack — lazy defers creation, it does not reuse cells. SwiftUI
@@ -277,6 +282,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
   case macSidebar
   case macLegacySearchChrome
   case macLiveControls
+  case playerSidebar
   case phoneSectionMenu
   case youTubeInAppPlayer
 #if DEBUG
@@ -319,6 +325,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .macSidebar: true
     case .macLegacySearchChrome: false
     case .macLiveControls: true
+    case .playerSidebar: true
     case .phoneSectionMenu: true
     case .youTubeInAppPlayer: false
 #if DEBUG
@@ -356,6 +363,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .macSidebar: "Sidebar navigation (Mac)"
     case .macLegacySearchChrome: "Toolbar search field and icon filters (Mac)"
     case .macLiveControls: "Own controls for live channels (Mac)"
+    case .playerSidebar: "Player playlist sidebar (Mac)"
     case .phoneSectionMenu: "Section menu on Home (iPhone)"
     case .youTubeInAppPlayer: "YouTube trailers in our player"
 #if DEBUG
@@ -393,6 +401,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .macSidebar: "The Apple TV app's sidebar: Search, Home, the catalog, the Library and every bookmark folder. Off is the tab bar."
     case .macLegacySearchChrome: "The search field in the toolbar on the Search page, and sort / type / genre / country / years as a row of icon menus. Off: the field at the top of the sidebar, one Filters menu and Sort on its own."
     case .macLiveControls: "A live channel plays under our own controls: the logo, channel and programme, a bar from the programme's start to its end with LIVE where the picture is, and what is on next. Off: the system player's controls."
+    case .playerSidebar: "A list slides out on the right of the player: the series' episodes by season with their stills, a film's versions, Continue Watching, recent plays; over a channel, its programme and the other channels. View › Show Playlist (⌃⌘S) or the title bar button."
     case .phoneSectionMenu: "A glass «Главная ⌄» button at the top of the first tab switches it to another section of the catalogue (Series, Movies, Catalog, Genres, TV, Anime, 4K…). Off: Home's own title."
     case .youTubeInAppPlayer: "A YouTube card resolves the video's HLS on the device and opens it in the system player, a spinner in a glass Play meanwhile. Off, or when that fails: the YouTube app or site."
 #if DEBUG
@@ -419,7 +428,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
 #else
       true
 #endif
-    case .macSidebar, .macLegacySearchChrome, .macLiveControls:
+    case .macSidebar, .macLegacySearchChrome, .macLiveControls, .playerSidebar:
 #if os(macOS)
       true
 #else

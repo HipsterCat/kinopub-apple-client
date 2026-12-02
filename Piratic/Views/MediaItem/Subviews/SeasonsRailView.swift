@@ -2905,7 +2905,7 @@ struct SeasonsRailView: View {
   /// A kino.pub episode with a file or a runtime stays interactive. A future premiere
   /// only blocks an episode the service does not have. «Премьера» is the early-drop
   /// badge, past the lag window — Dexter's "tomorrow" is inside it.
-  private static func clocksOut(_ episode: Episode, _ schedule: EpisodeSchedule?) -> Bool {
+  static func clocksOut(_ episode: Episode, _ schedule: EpisodeSchedule?) -> Bool {
     guard let schedule, schedule.isUpcoming else { return false }
     return !EpisodePlayability.onService(fileCount: episode.files.count, durationSeconds: episode.duration)
   }
@@ -2920,7 +2920,7 @@ struct SeasonsRailView: View {
 
   /// A future date on a playable episode is not a caption. Lag says nothing; an early
   /// drop says «Премьера». A date in the past still does.
-  private static func dateLabel(episode: Episode, schedule: EpisodeSchedule?,
+  static func dateLabel(episode: Episode, schedule: EpisodeSchedule?,
                                 isSeasonFinale: Bool = false) -> String? {
     var parts: [String] = []
     if clocksOut(episode, schedule),
@@ -3009,7 +3009,7 @@ struct SeasonsRailView: View {
 
   /// kino.pub's name, else TMDB's — and neither when it is only the number spelled out
   /// («Эпизод 1»): the caption already says which episode it is (`EpisodeTitle`).
-  private static func displayTitle(episode: Episode, schedule: EpisodeSchedule?) -> String {
+  static func displayTitle(episode: Episode, schedule: EpisodeSchedule?) -> String {
     EpisodeTitle.preferred(kinopub: episode.title, metadata: schedule?.name) ?? ""
   }
 
@@ -3108,9 +3108,9 @@ struct SeasonsRailView: View {
                            hasTime: schedule.hasAirTime)]
   }
 
-  /// «16:00»: the minute in the viewer's time zone, on the interface language's clock.
+  /// «4:00 PM» / «16:00»: the minute in the viewer's time zone, on the system's clock.
   static func airClock(_ date: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-    let style = Date.FormatStyle(locale: locale.languageClock, timeZone: timeZone)
+    let style = Date.FormatStyle(locale: locale.systemClock, timeZone: timeZone)
     return date.formattedForDisplay(style.hour().minute())
   }
 
@@ -3139,7 +3139,7 @@ struct SeasonsRailView: View {
     let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
     // `fullMonth`: the date written out, year included — where a line has the room for it
     // (the episode Info bar on iPad, Mac and TV, Sasha 2026-11-29).
-    var style = Date.FormatStyle(locale: withTime ? locale.languageClock : locale,
+    var style = Date.FormatStyle(locale: withTime ? locale.systemClock : locale,
                                  calendar: calendar, timeZone: calendar.timeZone)
       .day().month(fullMonth ? .wide : .abbreviated)
     if fullMonth || !sameYear { style = style.year() }
