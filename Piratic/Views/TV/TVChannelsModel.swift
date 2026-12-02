@@ -146,6 +146,11 @@ final class TVChannelsModel: ObservableObject {
     schedules[channelID]?.live(at: date)
   }
 
+  /// What `channel` shows after the programme on air at `date`, in order, when the guide knows.
+  func upcoming(channelID: Int, after date: Date, limit: Int = 3) -> [EPGProgram] {
+    Array((schedules[channelID] ?? []).filter { $0.start > date }.prefix(limit))
+  }
+
   func refreshIfStale(now: Date = Date()) async {
     guard let fetchedAt, now.timeIntervalSince(fetchedAt) > Self.freshness else { return }
     await fetch()
