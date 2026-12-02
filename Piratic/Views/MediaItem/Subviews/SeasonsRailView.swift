@@ -442,7 +442,22 @@ struct SeasonsRailView: View {
       hydratedSeasonIDs: rail.hydratedSeasonIDs,
       selectedTabID: selectedTabID,
       alignment: gridAlignment,
+      officialEpisodeCounts: officialEpisodeCounts,
       trailingCards: trailingCards)
+  }
+
+  /// TMDB's episode count per season number, from the title's season list. It is on the
+  /// page before any season's schedule. Not on tvOS: its rail owns its own cells.
+  private var officialEpisodeCounts: [Int: Int] {
+#if os(tvOS)
+    [:]
+#else
+    var counts: [Int: Int] = [:]
+    for summary in externalMetadata.seasonSummaries {
+      if let count = summary.episodeCount, count > 0 { counts[summary.seasonNumber] = count }
+    }
+    return counts
+#endif
   }
 
   /// Continuous rail across every kino.pub season. Hydrated seasons get real cards;
@@ -453,6 +468,7 @@ struct SeasonsRailView: View {
     hydratedSeasonIDs: Set<Int>,
     selectedTabID: Int?,
     alignment: EpisodeGridMatch.Result,
+    officialEpisodeCounts: [Int: Int] = [:],
     trailingCards: [RailEntry]
   ) -> [RailEntry] {
     let hydrated = effectiveHydratedIDs(
@@ -463,7 +479,10 @@ struct SeasonsRailView: View {
     episodeEntries.reserveCapacity(seasons.reduce(0) { $0 + $1.episodes.count })
     for season in seasons {
       if hydrated.contains(season.id) {
-        episodeEntries.append(contentsOf: materialize(season, alignment: alignment))
+        let built = materialize(season, alignment: alignment)
+        episodeEntries.append(contentsOf: built)
+        episodeEntries.append(contentsOf: pendingPlaceholders(
+          season, after: built, officialCount: officialEpisodeCounts[season.number]))
       } else {
         // Totals come from the item payload — no prefetch, no empty gap.
         episodeEntries.append(contentsOf: season.episodes.map {
@@ -472,6 +491,30 @@ struct SeasonsRailView: View {
       }
     }
     return episodeEntries + trailingCards
+  }
+
+  /// Skeletons for the episodes TMDB counts in a season beyond what the rail has yet —
+  /// their names and dates come with the season's schedule, a moment after the page.
+  /// The rail is as long as it will be from the first paint, so the opening jump can put
+  /// the next episode on the page margin: with only S2E1–E6 built, the jump to S2E5 ran
+  /// out of rail (Sasha, 2026-12-02: «пусть рисует плейсхолдеры»). Each one has the id of
+  /// the `.unavailable` card that replaces it, so the cell fills in place.
+  private static func pendingPlaceholders(
+    _ season: Season,
+    after built: [RailEntry],
+    officialCount: Int?
+  ) -> [RailEntry] {
+    guard let officialCount else { return [] }
+    let last = built.map(\.episodeNumber).max() ?? 0
+    guard officialCount > last else { return [] }
+    return (last + 1...officialCount).map { number in
+      let id = -(season.number * 1_000_000 + season.number * 1_000 + number)
+      let episode = Episode(id: id, title: "", thumbnail: "", duration: 0, tracks: 0,
+                            number: number, ac3: 0, audios: [], watched: 0,
+                            watching: EpisodeWatching(status: -1, time: 0),
+                            subtitles: [], files: [])
+      return .placeholder(season: season, episode: episode)
+    }
   }
 
   private static func materialize(
