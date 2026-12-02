@@ -413,6 +413,26 @@ final class TitleImageRouteTests: XCTestCase {
                                            pixelWidth: 584, kinopubThumb: mirroredThumb)
     XCTAssertEqual(mirroredRoute.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?
       .queryItems?.first(where: { $0.name == "src" })?.value, mirroredThumb)
+    // TMDB's still rides along by file name, so the URL changes when TMDB gains one.
+    let tmdb = URL(string: "https://kinopub-tmdb-proxy.example.workers.dev/t/p/w300/sguLZQaWj3oUTZHKoivWi3SrFT1.jpg")
+    let hinted = route.episodeStill(kinopubID: 7, imdb: nil, season: 1, episode: 5,
+                                    pixelWidth: 584, kinopubThumb: nil, tmdbStill: tmdb)
+    XCTAssertEqual(hinted.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?
+      .queryItems?.first(where: { $0.name == "tmdb" })?.value, "sguLZQaWj3oUTZHKoivWi3SrFT1.jpg")
+    XCTAssertNil(TitleImageRoute.tmdbStillFile(URL(string: "https://m.staticpop.net/thumb/item/abc/1280.jpg")))
+  }
+
+  func testRecentSeasonWithoutStillsOrSynopsisIsUnfinished() throws {
+    let now = ISO8601DateFormatter().date(from: "2026-12-02T00:00:00Z")!
+    func payload(_ name: String, overview: String, still: String?, air: String) -> Data {
+      let stillJSON = still.map { "\"\($0)\"" } ?? "null"
+      return Data(#"{"season_number":1,"episodes":[{"episode_number":1,"name":"\#(name)","overview":"\#(overview)","air_date":"\#(air)","still_path":\#(stillJSON)}]}"#.utf8)
+    }
+    let client = MetadataHTTPClient()
+    XCTAssertTrue(TMDBSource.seasonLooksUnfinished(payload("Эпизод 1", overview: "x", still: "/a.jpg", air: "2026-11-30"), client: client, now: now))
+    XCTAssertTrue(TMDBSource.seasonLooksUnfinished(payload("Too Smart", overview: "", still: "/a.jpg", air: "2026-11-30"), client: client, now: now))
+    XCTAssertFalse(TMDBSource.seasonLooksUnfinished(payload("Too Smart", overview: "x", still: "/a.jpg", air: "2026-11-30"), client: client, now: now))
+    XCTAssertFalse(TMDBSource.seasonLooksUnfinished(payload("Pilot", overview: "", still: nil, air: "2019-01-01"), client: client, now: now))
   }
 
   func testSameInputsSameURL() {
