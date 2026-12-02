@@ -323,6 +323,12 @@
         }
       }
     },
+    "Channel Logo" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Channel Logo" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Логотип канала" } }
+      }
+    },
     "Controls stay on while this window is open." : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Controls stay on while this window is open." } },

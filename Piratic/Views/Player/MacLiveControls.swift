@@ -58,8 +58,28 @@ final class MacLiveChrome: NSObject, ObservableObject {
   /// The channel's player, for the keyboard.
   weak var player: AVPlayer?
 
-  /// Nothing may hide the controls now.
-  private var held: Bool { pointerOnControls || isPaused || panelOpen || Self.tuningOpen }
+  /// Nothing may hide the controls now. Hover and pause hold them only while the pointer
+  /// is over the picture: with it gone from the window they leave as Apple's player's
+  /// do, paused or not. SwiftUI's `onHover` often never reports the exit when the
+  /// pointer leaves the window fast across the bar (Sasha, 2026-12-03: controls stayed
+  /// up for good), so the pointer is read where it is, not from that flag.
+  /// An open panel or Customize Controls… holds them anywhere.
+  private var held: Bool {
+    panelOpen || Self.tuningOpen || (pointerInView && (pointerOnControls || isPaused))
+  }
+
+  private var pointerInView: Bool {
+    guard let view, let window = view.window, window.isVisible else { return false }
+    let frame = window.convertToScreen(view.convert(view.bounds, to: nil))
+#if DEBUG
+    if let pointerOverride { return frame.contains(pointerOverride) }
+#endif
+    return frame.contains(NSEvent.mouseLocation)
+  }
+#if DEBUG
+  /// The key script's "exit": a pointer off the window, without moving the viewer's.
+  private var pointerOverride: NSPoint?
+#endif
 
   /// Player › Customize Controls… is open: every channel's controls stay while its
   /// sliders move, and leave as usual once it closes.
@@ -143,6 +163,27 @@ final class MacLiveChrome: NSObject, ObservableObject {
     Task { @MainActor [weak self] in
       try? await Task.sleep(for: .seconds(8))
       for name in script.split(separator: ",").map(String.init) {
+        // "hover": the pointer on the controls, as `onHover` reports it; "exit": the
+        // tracking area's exit with the pointer taken off the window (the viewer's own
+        // pointer stays where it is), to check nothing pins the controls after it.
+        if name == "hover" || name == "exit" {
+          guard let self else { continue }
+          if name == "hover" {
+            self.pointerOverride = nil
+            self.pointerOnControls = true
+          } else {
+            let frame = self.view?.window?.frame ?? .zero
+            self.pointerOverride = NSPoint(x: frame.minX - 40, y: frame.minY - 40)
+            if let event = NSEvent.enterExitEvent(with: .mouseExited, location: .zero, modifierFlags: [],
+                                                  timestamp: ProcessInfo.processInfo.systemUptime,
+                                                  windowNumber: self.view?.window?.windowNumber ?? 0,
+                                                  context: nil, eventNumber: 0, trackingNumber: 0, userData: nil) {
+              self.mouseExited(with: event)
+            }
+          }
+          self.logState("after \(name) inView=\(self.pointerInView)")
+          continue
+        }
         // "wait": five idle seconds, to see whether the controls hid.
         if name == "wait" {
           try? await Task.sleep(for: .seconds(5))
@@ -282,8 +323,10 @@ final class MacLiveChrome: NSObject, ObservableObject {
   @objc func mouseMoved(with event: NSEvent) { show() }
   @objc func mouseEntered(with event: NSEvent) { show() }
   @objc func mouseExited(with event: NSEvent) {
-    guard !held else { return }
+    // A hover the overlay never closed ends here.
+    pointerOnControls = false
     hideTimer?.invalidate()
+    guard !held else { return }
     hideTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: false) { [weak self] _ in
       MainActor.assumeIsolated { self?.hide() }
     }
@@ -312,8 +355,9 @@ final class MacLiveChrome: NSObject, ObservableObject {
     if UserDefaults.standard.bool(forKey: "PIRATICLiveControlsPinned") { return }
 #endif
     visible = false
-    // As AVKit does over a playing film: the pointer leaves with the controls.
-    NSCursor.setHiddenUntilMouseMoves(true)
+    // As AVKit does over a playing film: the pointer leaves with the controls — only
+    // when it is over the picture, never over another window.
+    if pointerInView { NSCursor.setHiddenUntilMouseMoves(true) }
   }
 }
 
@@ -338,6 +382,10 @@ enum MacLiveControlsStyle: String, CaseIterable, Identifiable {
   /// Player › Backing Under Time: the bar's times in a glass capsule. Off by default —
   /// the system player sets them straight on the picture (Sasha, 2026-12-02).
   static let timeBackingKey = "macLiveTimeBacking"
+  /// Player › Channel Logo: the channel's logo on its plate before the channel line. Off
+  /// by default — the line names the channel, as the system player's names the show
+  /// (Sasha, 2026-12-03: an option, not gone).
+  static let channelLogoKey = "macLiveChannelLogo"
 
   var id: String { rawValue }
 
@@ -384,6 +432,7 @@ struct MacLiveControls: View {
   @AppStorage(MacLiveControlsStyle.storageKey) private var style = MacLiveControlsStyle.standard
   @AppStorage(MacLiveControlsStyle.splitBarKey) private var splitBar = false
   @AppStorage(MacLiveControlsStyle.timeBackingKey) private var timeBacking = false
+  @AppStorage(MacLiveControlsStyle.channelLogoKey) private var channelLogo = false
   @AppStorage(MacLiveInfoStyle.storageKey) private var infoStyle = MacLiveInfoStyle.standard
 #if DEBUG
   @Environment(\.openWindow) private var openWindow
@@ -632,11 +681,18 @@ struct MacLiveControls: View {
   }
 
   /// The channel with «Прямой эфир», the programme — and under UHF with the Info popover,
-  /// what it is about. No hours: the bar has them (Sasha, 2026-12-02). No logo: the line
-  /// names the channel, as the system player's names the show.
+  /// what it is about. No hours: the bar has them (Sasha, 2026-12-02). The logo only with
+  /// Player › Channel Logo: otherwise the line names the channel, as the system player's
+  /// names the show.
   private func header(_ channel: TVChannel) -> some View {
     VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: 8) {
+        if channelLogo {
+          // Its identity is the channel's: a new programme changes the text beside it,
+          // never this view, so the logo neither reloads nor fades.
+          MacLiveChannelLogo(channel: channel)
+            .id(channel.id)
+        }
         Text(channel.title)
         // «Прямой эфир» is about the programme, so it sits with it, never on the bar.
         if manager.liveProgram?.isLiveBroadcast == true {
@@ -1615,6 +1671,7 @@ struct MacLiveTuningView: View {
   @AppStorage(MacLiveInfoStyle.storageKey) private var infoStyle = MacLiveInfoStyle.standard
   @AppStorage(MacLiveControlsStyle.splitBarKey) private var splitBar = false
   @AppStorage(MacLiveControlsStyle.timeBackingKey) private var timeBacking = false
+  @AppStorage(MacLiveControlsStyle.channelLogoKey) private var channelLogo = false
 
   var body: some View {
     Form {
@@ -1628,6 +1685,7 @@ struct MacLiveTuningView: View {
         }
         Toggle("Split Bar by Programme".localized, isOn: $splitBar)
         Toggle("Backing Under Time".localized, isOn: $timeBacking)
+        Toggle("Channel Logo".localized, isOn: $channelLogo)
       }
       ForEach(groups, id: \.self) { group in
         Section(group) {
@@ -1685,6 +1743,23 @@ private struct MacLiveTuningRow: View {
     .contextMenu {
       Button("Reset".localized) { value = tuning.standard }
     }
+  }
+}
+/// The channel's logo on its plate, as its tile on the TV page has it, the height of the
+/// channel line's capital letters and a little more — decoded at that size.
+private struct MacLiveChannelLogo: View {
+  let channel: TVChannel
+  @ScaledMetric(relativeTo: .headline) private var height: CGFloat = 26
+
+  var body: some View {
+    let size = CGSize(width: height * 16 / 9, height: height)
+    ZStack {
+      TVChannelLogoPlate.plate(for: channel)
+      TVChannelLogoPlate.logo(for: channel, size: size, inset: height / 8)
+    }
+    .frame(width: size.width, height: size.height)
+    .clipShape(.rect(cornerRadius: height / 5))
+    .accessibilityHidden(true)
   }
 }
 #endif

@@ -127,19 +127,21 @@ struct TVProgrammeArtwork: View {
 /// A channel's logo and plate colour, as its tile draws them.
 enum TVChannelLogoPlate {
   @ViewBuilder
-  static func logo(for channel: TVChannel) -> some View {
+  /// `size`: the plate's box, to decode a remote logo at it (`.zero`: full size);
+  /// `inset`: the margin a mark keeps from the plate's edge.
+  static func logo(for channel: TVChannel, size: CGSize = .zero, inset: CGFloat = 12) -> some View {
     switch TVChannelCatalog.bundledLogo(for: channel.id) {
     case .full(let name):
       Image.piraticUI(name).resizable().scaledToFill()
     case .mark(let logo, _):
-      Image.piraticUI(logo).resizable().scaledToFit().padding(12)
+      Image.piraticUI(logo).resizable().scaledToFit().padding(inset)
     case nil:
-      CachedRemoteImage(url: channel.logo.flatMap(URL.init(string:)), contentMode: .fit) {
+      CachedRemoteImage(url: channel.logo.flatMap(URL.init(string:)), size: size, contentMode: .fit) {
         Text(channel.title).font(.headline).foregroundStyle(.white).padding(8)
       } failure: {
         Text(channel.title).font(.headline).foregroundStyle(.white).padding(8)
       }
-      .padding(12)
+      .padding(inset)
     }
   }
 

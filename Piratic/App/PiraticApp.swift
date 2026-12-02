@@ -492,6 +492,7 @@ private struct LiveControlsStyleCommands: Commands {
   @AppStorage(MacLiveControlsStyle.storageKey) private var style = MacLiveControlsStyle.standard
   @AppStorage(MacLiveControlsStyle.splitBarKey) private var splitBar = false
   @AppStorage(MacLiveControlsStyle.timeBackingKey) private var timeBacking = false
+  @AppStorage(MacLiveControlsStyle.channelLogoKey) private var channelLogo = false
   @AppStorage(MacLiveInfoStyle.storageKey) private var infoStyle = MacLiveInfoStyle.standard
   @Environment(\.openWindow) private var openWindow
 
@@ -507,6 +508,7 @@ private struct LiveControlsStyleCommands: Commands {
       }
       Toggle("Split Bar by Programme".localized, isOn: $splitBar)
       Toggle("Backing Under Time".localized, isOn: $timeBacking)
+      Toggle("Channel Logo".localized, isOn: $channelLogo)
       Divider()
       Button("Customize Controls…".localized) {
         openWindow(id: MacLiveTuningView.windowID)
