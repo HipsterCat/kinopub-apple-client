@@ -79,8 +79,10 @@ final class HomeHeroTrailer: HeroVideoSource {
 
   private func refresh() {
     let shown: HeroVideoPlayback? = {
-      guard let id = loadedID, let player = model.player, model.isReady,
-            id == wantedID || model.isExpanded else { return nil }
+      // Expanded, the trailer is on the full screen alone: the banner shows the still
+      // under it, never a second picture of the same video (Sasha, 2026-12-02).
+      guard let id = loadedID, let player = model.player, model.isReady, !model.isExpanded,
+            id == wantedID else { return nil }
       return HeroVideoPlayback(cardID: id, player: player)
     }()
     if playing != shown { playing = shown }
@@ -218,12 +220,14 @@ struct MacTrailerWindowPlayer: View {
 }
 
 /// `AVPlayerView` on the hero's player: the system's controls, PiP off (the trailer is
-/// not worth a floating window), full screen from the window's green button as for films.
+/// not worth a floating window). **Expand is full screen** (Sasha, 2026-12-02): the
+/// window goes to real full screen — the green button's — as soon as it is up, and
+/// leaving full screen closes it, handing the trailer back to the hero.
 private struct MacTrailerPlayerView: NSViewRepresentable {
   let player: AVPlayer
 
   func makeNSView(context: Context) -> AVPlayerView {
-    let view = AVPlayerView()
+    let view = MacTrailerHostView()
     view.player = player
     view.controlsStyle = .default
     view.allowsPictureInPicturePlayback = false
@@ -242,6 +246,35 @@ private struct MacTrailerPlayerView: NSViewRepresentable {
     let wasPlaying = (player?.rate ?? 0) > 0
     view.player = nil
     if wasPlaying { player?.play() }
+  }
+}
+/// Takes its window to full screen once, as it lands in it, and closes the window when
+/// full screen is left.
+private final class MacTrailerHostView: AVPlayerView {
+  private var enteredFullScreen = false
+  private var exitToken: NSObjectProtocol?
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    guard let window, !enteredFullScreen else { return }
+    enteredFullScreen = true
+    // SwiftUI's `Window` scene opens auxiliary, which full screen refuses (the film
+    // window's chrome does the same, `MacPlayerWindowChrome`).
+    window.collectionBehavior.remove(.auxiliary)
+    window.collectionBehavior.insert(.fullScreenPrimary)
+    exitToken = NotificationCenter.default.addObserver(
+      forName: NSWindow.didExitFullScreenNotification, object: window, queue: .main
+    ) { [weak window] _ in
+      MainActor.assumeIsolated { window?.close() }
+    }
+    DispatchQueue.main.async { [weak window] in
+      guard let window, !window.styleMask.contains(.fullScreen) else { return }
+      window.toggleFullScreen(nil)
+    }
+  }
+
+  deinit {
+    if let exitToken { NotificationCenter.default.removeObserver(exitToken) }
   }
 }
 #endif

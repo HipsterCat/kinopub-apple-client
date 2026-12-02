@@ -1233,7 +1233,7 @@ struct MediaItemHeroView: View {
                            // Under a playing trailer the sharp still goes: both fading
                            // out over the same run were a double exposure — the still's
                            // people showing through the video (Sasha, 2026-11-30).
-                           showsSharp: !(trailer.isReady && trailer.player != nil),
+                           showsSharp: !(trailer.isReady && trailer.player != nil && !trailer.isExpanded),
                            onLoaded: { noteBackdrop(loaded: true) },
                            onFailed: { noteBackdrop(loaded: false) })
           .id(localCacheEpoch)
@@ -1241,7 +1241,7 @@ struct MediaItemHeroView: View {
       // Over the sharp part of the picture only, fading into the same blurred still
       // below: nothing blurs live video (the material-over-video cost), and the glass
       // under the words keeps sampling a still.
-      if let player = trailer.player, trailer.isReady, size.width > 0 {
+      if let player = trailer.player, trailer.isReady, !trailer.isExpanded, size.width > 0 {
         TrailerVideoLayer(player: player)
           .frame(width: size.width,
                  height: CompactHeroPicture.fromTopPictureHeight(width: size.width,
@@ -1624,7 +1624,7 @@ struct MediaItemHeroView: View {
           .id(localCacheEpoch)
           .opacity(showsPicture ? 1 : 0)
       }
-      if let player = trailer.player, trailer.isReady {
+      if let player = trailer.player, trailer.isReady, !trailer.isExpanded {
         TrailerVideoLayer(player: player)
           .allowsHitTesting(false)
           .transition(.opacity)
@@ -1675,7 +1675,7 @@ struct MediaItemHeroView: View {
       Color.Piratic.posterHeroPlate
         .opacity(usesAdaptivePosterHero ? 1 : 0)
 
-      if let player = trailer.player, trailer.isReady {
+      if let player = trailer.player, trailer.isReady, !trailer.isExpanded {
         TrailerVideoLayer(player: player)
           .allowsHitTesting(false)
           .transition(.opacity)
