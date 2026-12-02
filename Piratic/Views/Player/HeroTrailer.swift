@@ -1,0 +1,239 @@
+//
+//  HeroTrailer.swift
+//  Piratic
+//
+//  Trailers in the heroes, as the Apple TV app's banners play them (Sasha, 2026-12-02):
+//  where the stream comes from, the Home banner's trailer, the bar's sound and expand
+//  buttons over it, and — on the Mac — the trailer carrying on in the player window on
+//  the very same `AVPlayer`, whose green button is real full screen.
+//
+//  The player itself is `TrailerPreviewModel` (MediaItemHeroView.swift): one `AVPlayer`
+//  in the whole app, handed between the title page and the Home banner.
+//
+
+import AVFoundation
+import AVKit
+import Combine
+import KinoPubBackend
+import Observation
+import PiraticMetadata
+import PiraticUI
+import SwiftUI
+
+/// Which stream a hero plays for a title: TVOE's trailer (plain HLS on its CDN, Russian
+/// audio, from the worker by kino.pub id) first, kino.pub's own trailer when TVOE has
+/// none. Sasha, 2026-12-02: «тут как раз подошел бы хлс поток твое».
+enum HeroTrailerSource {
+
+  static func url(kinopubID: Int, kinopubTrailer: URL?, metadata: MetadataService) async -> URL? {
+    if kinopubID > 0, let client = metadata.tvoeTrailers,
+       let stream = await client.trailers(kinopub: kinopubID).lazy.compactMap(\.streamURL).first {
+      return stream
+    }
+    return kinopubTrailer
+  }
+}
+
+/// The Home banner's trailer: the settled title's, muted over its picture, after a short
+/// lead-in, holding the banner on that title until it ends (`HeroVideoSource`).
+///
+/// One per Home page; all of them and every title page share the app's one trailer
+/// player (`TrailerPreviewModel`'s holder), so only one plays at a time.
+@MainActor
+@Observable
+final class HomeHeroTrailer: HeroVideoSource {
+
+  /// The player the banner, the bar's buttons and the expanded presentation share.
+  @ObservationIgnored let model = TrailerPreviewModel()
+
+  private(set) var playing: HeroVideoPlayback?
+  private(set) var holdingID: Int?
+
+  /// The stream for a banner title, nil when it has none (set by the page).
+  @ObservationIgnored var resolve: (Int) async -> URL? = { _ in nil }
+  /// The banner title's name, for the Mac player window.
+  @ObservationIgnored var titleFor: (Int) -> String = { _ in "" }
+
+  /// What the banner last asked for.
+  @ObservationIgnored private var wantedID: Int?
+  /// Whose trailer the model holds (or is fetching).
+  @ObservationIgnored private var loadedID: Int?
+  @ObservationIgnored private var leadIn: Task<Void, Never>?
+  @ObservationIgnored private var observations: Set<AnyCancellable> = []
+  /// Titles found to have no trailer, so the banner stops waiting on them.
+  @ObservationIgnored private var withoutTrailer: Set<Int> = []
+
+  /// A beat on the picture before the video, as the Apple TV app's banner leaves.
+  static let leadInDelay: Swift.Duration = .seconds(2)
+  /// A video not ready by then lets the banner turn on.
+  static let patience: Swift.Duration = .seconds(8)
+
+  init() {
+    model.$player.combineLatest(model.$isReady, model.$isExpanded)
+      .sink { [weak self] _ in
+        // `@Published` sends before it sets: read the model on the next turn.
+        Task { @MainActor in self?.refresh() }
+      }
+      .store(in: &observations)
+  }
+
+  private func refresh() {
+    let shown: HeroVideoPlayback? = {
+      guard let id = loadedID, let player = model.player, model.isReady,
+            id == wantedID || model.isExpanded else { return nil }
+      return HeroVideoPlayback(cardID: id, player: player)
+    }()
+    if playing != shown { playing = shown }
+    // The trailer ran out (or failed): the banner moves on.
+    if holdingID != nil, holdingID == loadedID, model.player == nil, leadIn == nil {
+      holdingID = nil
+    }
+  }
+
+  func want(_ cardID: Int?) {
+    guard cardID != wantedID else { return }
+    wantedID = cardID
+    // Expanded, the trailer is what someone chose to watch: the banner under it changes
+    // nothing until it comes back.
+    guard !model.isExpanded else { return }
+    leadIn?.cancel()
+    leadIn = nil
+    guard let cardID else {
+      // Scrolled away, a page pushed over, a turn begun: paused where it is.
+      model.setActive(false)
+      if holdingID != loadedID { holdingID = nil }
+      refresh()
+      return
+    }
+    if cardID == loadedID, model.currentURL != nil || model.player != nil {
+      model.setActive(true)
+      refresh()
+      return
+    }
+    model.stop()
+    loadedID = nil
+    holdingID = nil
+    refresh()
+    guard !withoutTrailer.contains(cardID) else { return }
+    holdingID = cardID
+    leadIn = Task { [weak self] in
+      guard let self else { return }
+      let start = ContinuousClock.now
+      let url = await self.resolve(cardID)
+      try? await Task.sleep(until: start + Self.leadInDelay)
+      guard !Task.isCancelled, self.wantedID == cardID else { return }
+      self.leadIn = nil
+      guard let url else {
+        self.withoutTrailer.insert(cardID)
+        if self.holdingID == cardID { self.holdingID = nil }
+        return
+      }
+      self.loadedID = cardID
+      self.model.displayTitle = self.titleFor(cardID)
+      self.model.setActive(true)
+      self.model.start(url: url)
+      self.refresh()
+      self.letGoIfLate(cardID)
+    }
+  }
+
+  /// A stream that takes too long: the banner turns on rather than sit on the still.
+  private func letGoIfLate(_ cardID: Int) {
+    Task { [weak self] in
+      try? await Task.sleep(for: Self.patience)
+      guard let self, self.loadedID == cardID, self.playing == nil, !self.model.isExpanded else { return }
+      if self.holdingID == cardID { self.holdingID = nil }
+    }
+  }
+}
+
+#if !os(tvOS)
+/// The Home page's bar while its banner plays a trailer: the same pair the title page
+/// shows (`HeroTrailerButtons`). Its own modifier, reading the banner's trailer, so the
+/// page never re-runs for it.
+struct HomeHeroTrailerToolbar: ViewModifier {
+  let source: HomeHeroTrailer?
+  var showsSound: Bool
+#if os(iOS)
+  @Environment(\.verticalSizeClass) private var verticalSizeClass
+#endif
+
+  func body(content: Content) -> some View {
+#if os(iOS)
+    let showsSound = showsSound || verticalSizeClass == .compact
+#endif
+    return content.toolbar {
+      if let source, source.playing != nil {
+        HeroTrailerButtons(trailer: source.model, showsSound: showsSound)
+      }
+    }
+  }
+}
+#endif
+
+#if os(macOS)
+/// The Mac's expand: the hero's trailer carries on in the player window, on the same
+/// `AVPlayer` and from the same frame, under `AVPlayerView`'s own controls — what the
+/// player window has by default — with its sound. The window's green button takes it to
+/// real full screen. Closing the window hands it back to the hero, muted, where it was.
+enum TrailerFullScreenPresenter {
+  static func present(_ trailer: TrailerPreviewModel) {
+    PlaybackWindowState.shared.openTrailer(trailer)
+  }
+}
+
+/// The player window's content while it shows a hero's trailer.
+struct MacTrailerWindowPlayer: View {
+  @ObservedObject var trailer: TrailerPreviewModel
+  @Environment(\.dismissWindow) private var dismissWindow
+
+  var body: some View {
+    ZStack {
+      Color.black
+      if let player = trailer.player {
+        MacTrailerPlayerView(player: player)
+      }
+    }
+    .frame(minWidth: 480, minHeight: 270)
+    .navigationTitle(trailer.displayTitle)
+    .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+    .preferredColorScheme(.dark)
+    .onExitCommand {
+      if let window = NSApp.keyWindow, window.styleMask.contains(.fullScreen) {
+        window.toggleFullScreen(nil)
+        return
+      }
+      dismissWindow(id: PlaybackWindowState.windowID)
+    }
+    .onDisappear { PlaybackWindowState.shared.closeTrailer(trailer) }
+  }
+}
+
+/// `AVPlayerView` on the hero's player: the system's controls, PiP off (the trailer is
+/// not worth a floating window), full screen from the window's green button as for films.
+private struct MacTrailerPlayerView: NSViewRepresentable {
+  let player: AVPlayer
+
+  func makeNSView(context: Context) -> AVPlayerView {
+    let view = AVPlayerView()
+    view.player = player
+    view.controlsStyle = .default
+    view.allowsPictureInPicturePlayback = false
+    view.showsFullScreenToggleButton = false
+    view.updatesNowPlayingInfoCenter = false
+    return view
+  }
+
+  func updateNSView(_ view: AVPlayerView, context: Context) {
+    if view.player !== player { view.player = player }
+  }
+
+  static func dismantleNSView(_ view: AVPlayerView, coordinator: ()) {
+    // AVKit pauses a player its view lets go of; the hero carries on with it.
+    let player = view.player
+    let wasPlaying = (player?.rate ?? 0) > 0
+    view.player = nil
+    if wasPlaying { player?.play() }
+  }
+}
+#endif

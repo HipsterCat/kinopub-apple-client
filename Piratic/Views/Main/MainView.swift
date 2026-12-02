@@ -9,6 +9,9 @@ struct MainView: View {
   @Environment(\.appContext) var appContext
   @Environment(\.openURL) private var openURL
   @Environment(\.scenePhase) private var scenePhase
+#if os(iOS)
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+#endif
 
   private let tab: NavigationTabs
   @StateObject private var catalog: HomeCatalog
@@ -70,6 +73,12 @@ struct MainView: View {
         .environment(\.catalogCaptionOmittedGenreIDs,
                      catalog.kind?.redundantCaptionGenreID.map { [$0] } ?? [])
         .modifier(PageTitle(title: title, isBlank: titleIsBlank, heroPhase: heroPhase))
+#if !os(tvOS)
+        // The banner's trailer (`HomeHeroTrailer`): the carousel reads it from the
+        // environment, the bar's sound / expand pair reads it in its own modifier.
+        .environment(\.heroVideo, homeTrailer)
+        .modifier(HomeHeroTrailerToolbar(source: homeTrailer, showsSound: !isPhoneWidth))
+#endif
 #if os(iOS)
         .modifier(HeroNavigationChrome(isActive: showsHeroChrome,
                                        isPushedOverHero: rowsHero != nil && isPushed))
@@ -636,6 +645,23 @@ struct MainView: View {
     showsHeroChrome
 #endif
   }
+
+#if !os(tvOS)
+  /// The banner's trailer, while there is a banner and the switch is on.
+  private var homeTrailer: HomeHeroTrailer? {
+    guard FeatureFlags.homeHeroTrailerEnabled, rowsHero != nil else { return nil }
+    return catalog.heroTrailer
+  }
+
+  /// iPhone in portrait: the bar has room for expand alone (as on the title page).
+  private var isPhoneWidth: Bool {
+#if os(iOS)
+    horizontalSizeClass == .compact
+#else
+    false
+#endif
+  }
+#endif
 
   /// iOS / iPadOS / macOS: the banner titles as `HomeHeroCarousel`, behind the same
   /// switch as tvOS's hero; nil leaves the banner shelf in its place. Empty features =

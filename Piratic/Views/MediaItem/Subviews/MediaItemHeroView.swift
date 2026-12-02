@@ -24,6 +24,22 @@ final class TrailerPreviewModel: ObservableObject {
   @Published private(set) var isReady: Bool = false
   /// Off once someone asks for the sound — the bar's speaker (iPad) or full screen.
   @Published private(set) var isMuted: Bool = true
+  /// Shown full screen (iOS) or in the player window (Mac) — `setFullScreen`.
+  @Published private(set) var isExpanded: Bool = false
+  /// The title's name, for the Mac player window the trailer continues in.
+  var displayTitle: String = ""
+
+  /// **One trailer player in the app.** The title page and every Home hero each have a
+  /// model, but only the one that started last keeps an `AVPlayer`: starting takes it
+  /// from whoever had it (`yieldPlayer`), and that one takes it back, from the frame it
+  /// was on, once it is on screen again (`reclaimIfYielded`). A stack of cached title
+  /// pages and the Home hero under them never decode or buffer side by side.
+  private static weak var holder: TrailerPreviewModel?
+  /// What this model was playing when another took the player.
+  private var yieldedURL: URL?
+  private var yieldedTime: CMTime?
+  /// Where a reclaimed trailer goes once its item is ready, before it shows.
+  private var pendingSeek: CMTime?
 
   /// The same player, presented full screen with its sound (tvOS: Up; iPhone / iPad: the
   /// bar's expand button). The page under it stops counting: its own disappearance, the
@@ -55,7 +71,10 @@ final class TrailerPreviewModel: ObservableObject {
 
   /// Plays or pauses to match the gates above.
   private func applyPlayback() {
-    guard let player else { return }
+    guard let player else {
+      reclaimIfYielded()
+      return
+    }
     if isReady, canPlay {
       player.play()
     } else {
@@ -132,9 +151,32 @@ final class TrailerPreviewModel: ObservableObject {
   }
 #endif
 
+  /// Another model started a trailer: let go of the player, remembering the frame.
+  private func yieldPlayer() {
+    guard let player, let startedURL else { return }
+    yieldedURL = startedURL
+    yieldedTime = player.currentTime()
+    teardown()
+    self.startedURL = nil
+  }
+
+  /// Back on screen after another model took the player: the same trailer again, from
+  /// where it was left.
+  private func reclaimIfYielded() {
+    guard let url = yieldedURL, canPlay else { return }
+#if !os(tvOS)
+    guard !isHeld else { return }
+#endif
+    let time = yieldedTime
+    yieldedURL = nil
+    yieldedTime = nil
+    start(url: url, resumeAt: time)
+  }
+
   /// Plays the trailer muted behind the artwork. A repeat call for the URL already
   /// running is ignored, so a re-rendered hero doesn't restart it from the top.
-  func start(url: URL) {
+  /// `resumeAt`: the frame it shows first (a trailer taken back from another model).
+  func start(url: URL, resumeAt: CMTime? = nil) {
 #if !os(tvOS)
     if isHeld {
       deferredURL = url
@@ -143,7 +185,12 @@ final class TrailerPreviewModel: ObservableObject {
 #endif
     guard startedURL != url else { return }
     teardown()
+    yieldedURL = nil
+    yieldedTime = nil
     startedURL = url
+    pendingSeek = resumeAt.flatMap { $0.isValid && $0.seconds > 1 ? $0 : nil }
+    if let other = Self.holder, other !== self { other.yieldPlayer() }
+    Self.holder = self
 
 #if os(iOS)
     // `.ambient` before the first frame: a muted player under `.playback` (what the app
@@ -152,6 +199,10 @@ final class TrailerPreviewModel: ObservableObject {
     PlaybackAudioSession.prepareAmbientPreview()
 #endif
     let item = AVPlayerItem(url: url)
+    // Behind a title, not a film: at most 1080p and ~8 Mbit/s, whatever the ladder offers
+    // (the kinopub-tvos teardown's ceiling, scout #100).
+    item.preferredMaximumResolution = CGSize(width: 1920, height: 1080)
+    item.preferredPeakBitRate = 8_000_000
     let player = AVPlayer(playerItem: item)
     player.isMuted = true
     isMuted = true
@@ -201,6 +252,20 @@ final class TrailerPreviewModel: ObservableObject {
   private func handle(status: AVPlayerItem.Status) {
     switch status {
     case .readyToPlay:
+      if let time = pendingSeek, let player {
+        pendingSeek = nil
+        // Shown only once it is on the frame it was left on, not from the top first.
+        let seeking = ObjectIdentifier(player)
+        player.seek(to: time, toleranceBefore: .zero, toleranceAfter: CMTime(value: 1, timescale: 2)) { [weak self] _ in
+          Task { @MainActor in
+            guard let self, let player = self.player, ObjectIdentifier(player) == seeking else { return }
+            self.isReady = true
+            self.applyPlayback()
+          }
+        }
+        return
+      }
+      guard !isReady else { return }
       isReady = true
       applyPlayback()
     case .failed:
@@ -218,6 +283,7 @@ final class TrailerPreviewModel: ObservableObject {
   func setFullScreen(_ fullScreen: Bool) {
     guard isFullScreen != fullScreen else { return }
     isFullScreen = fullScreen
+    isExpanded = fullScreen
     player?.preventsDisplaySleepDuringVideoPlayback = fullScreen
     if !fullScreen, endedWhileFullScreen {
       endedWhileFullScreen = false
@@ -263,9 +329,22 @@ final class TrailerPreviewModel: ObservableObject {
   func stop() {
     teardown()
     startedURL = nil
+    yieldedURL = nil
+    yieldedTime = nil
   }
 
+  /// Plays or pauses to match the gates again — after AVKit paused the player on its
+  /// way out of a presentation.
+  func reapplyPlayback() {
+    applyPlayback()
+  }
+
+  /// The URL running (or waiting on a hold), for a caller that swaps trailers.
+  var currentURL: URL? { startedURL }
+
   private func teardown() {
+    if Self.holder === self { Self.holder = nil }
+    pendingSeek = nil
     player?.pause()
     isReady = false
     isMuted = true
@@ -349,87 +428,7 @@ final class AmbientVideoPolicy: ObservableObject {
 }
 #endif
 
-/// The trailer as a bare `AVPlayerLayer`. `VideoPlayer` brings the transport UI and
-/// its own focus behaviour along, and fits the video inside the frame — behind a
-/// title it has to fill the hero and stay out of the way instead.
-struct TrailerVideoLayer {
-  let player: AVPlayer
-    var gravity: AVLayerVideoGravity = .resizeAspectFill
-}
-
-#if os(macOS)
-extension TrailerVideoLayer: NSViewRepresentable {
-  func makeNSView(context: Context) -> TrailerLayerHostView {
-    TrailerLayerHostView(player: player, gravity: gravity)
-  }
-
-  func updateNSView(_ view: TrailerLayerHostView, context: Context) {
-    view.playerLayer.player = player
-    view.playerLayer.videoGravity = gravity
-  }
-}
-
-/// The `AVPlayerLayer` *is* the view's backing layer — the AppKit twin of the
-/// `layerClass` override the UIKit side uses.
-///
-/// It used to be a sublayer of a plain `CALayer`, with `layout()` copying `bounds`
-/// onto it by hand. Assigning `layer` after `wantsLayer` leaves the view host-backed
-/// rather than layer-backed, so that `layout()` did not reliably fire on resize and
-/// the video kept whatever frame it was first given — which is why aspect-fill looked
-/// like it was fitting: the layer was simply the wrong size for the hero. A backing
-/// layer tracks bounds itself, and there is nothing left to keep in sync.
-final class TrailerLayerHostView: NSView {
-
-  var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
-
-  override func makeBackingLayer() -> CALayer {
-    AVPlayerLayer()
-  }
-
-  init(player: AVPlayer, gravity: AVLayerVideoGravity) {
-    super.init(frame: .zero)
-    wantsLayer = true
-    // Without this the layer animates its way to every new size as the window resizes.
-    layerContentsRedrawPolicy = .duringViewResize
-    playerLayer.player = player
-    playerLayer.videoGravity = gravity
-  }
-
-  required init?(coder: NSCoder) {
-    fatalError("init(coder:) has not been implemented")
-  }
-}
-#else
-extension TrailerVideoLayer: UIViewRepresentable {
-  func makeUIView(context: Context) -> TrailerLayerHostView {
-    TrailerLayerHostView(player: player, gravity: gravity)
-  }
-
-  func updateUIView(_ view: TrailerLayerHostView, context: Context) {
-    view.playerLayer.player = player
-    view.playerLayer.videoGravity = gravity
-  }
-}
-
-final class TrailerLayerHostView: UIView {
-
-  override class var layerClass: AnyClass { AVPlayerLayer.self }
-
-  var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
-
-  init(player: AVPlayer, gravity: AVLayerVideoGravity) {
-    super.init(frame: .zero)
-    playerLayer.player = player
-    playerLayer.videoGravity = gravity
-    isUserInteractionEnabled = false
-  }
-
-  required init?(coder: NSCoder) {
-    fatalError("init(coder:) has not been implemented")
-  }
-}
-#endif
-
+// `TrailerVideoLayer` lives in PiraticUI (`HeroVideo.swift`), shared with the Home hero.
 
 #if os(iOS)
 /// The hero trailer, opened full screen by the bar's expand button: the system player
@@ -484,10 +483,14 @@ final class TrailerFullScreenController: AVPlayerViewController {
   }
 }
 
-/// The playing hero trailer's own buttons in the bar, a group apart from «…»: expand to
-/// full screen everywhere, and the speaker too where the bar has room (iPad), as the
-/// Apple TV app's banner pairs them on a wide window and keeps one on a phone (Sasha,
-/// 2026-11-30: on iPhone expanding is worth more than the sound).
+#endif
+
+#if !os(tvOS)
+/// The playing hero trailer's own buttons in the bar, a group apart from «…»: expand
+/// everywhere (iOS: full screen; Mac: the player window, whose green button is real full
+/// screen), and the speaker too where the bar has room (iPad, Mac), as the Apple TV app's
+/// banner pairs them on a wide window and keeps one on a phone (Sasha, 2026-11-30: on
+/// iPhone expanding is worth more than the sound).
 ///
 /// A modifier of its own observing the trailer and the hero phase, so the trailer
 /// becoming ready, its sound, and the hero scrolling away re-run this and not the page.
@@ -495,33 +498,49 @@ struct HeroTrailerToolbar: ViewModifier {
 
   @ObservedObject var trailer: TrailerPreviewModel
   var phase: MediaItemHeroPhase
-  /// iPad (regular width).
+  /// iPad (regular width) and the Mac.
   var showsSound: Bool
+#if os(iOS)
   /// A phone on its side has the bar's width for the pair too.
   @Environment(\.verticalSizeClass) private var verticalSizeClass
+#endif
 
   func body(content: Content) -> some View {
+#if os(iOS)
     let showsSound = showsSound || verticalSizeClass == .compact
+#endif
     return content.toolbar {
       if trailer.player != nil, trailer.isReady, phase.isHeroOnScreen {
-        ToolbarItemGroup(placement: .primaryAction) {
-          if showsSound {
-            Button {
-              trailer.setMuted(!trailer.isMuted)
-            } label: {
-              Label(trailer.isMuted ? "Turn Sound On" : "Turn Sound Off",
-                    systemImage: trailer.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-            }
-          }
-          Button {
-            TrailerFullScreenPresenter.present(trailer)
-          } label: {
-            Label("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right")
-          }
-        }
-        ToolbarSpacer(.fixed, placement: .primaryAction)
+        HeroTrailerButtons(trailer: trailer, showsSound: showsSound)
       }
     }
+  }
+}
+
+/// The speaker and expand pair, for the title page's bar and the Home page's.
+struct HeroTrailerButtons: ToolbarContent {
+  @ObservedObject var trailer: TrailerPreviewModel
+  var showsSound: Bool
+
+  var body: some ToolbarContent {
+    ToolbarItemGroup(placement: .primaryAction) {
+      if showsSound {
+        Button {
+          trailer.setMuted(!trailer.isMuted)
+        } label: {
+          Label(trailer.isMuted ? "Turn Sound On" : "Turn Sound Off",
+                systemImage: trailer.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+        }
+        .help(trailer.isMuted ? "Turn Sound On" : "Turn Sound Off")
+      }
+      Button {
+        TrailerFullScreenPresenter.present(trailer)
+      } label: {
+        Label("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right")
+      }
+      .help("Full Screen")
+    }
+    ToolbarSpacer(.fixed, placement: .primaryAction)
   }
 }
 #endif

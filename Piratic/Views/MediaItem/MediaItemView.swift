@@ -368,6 +368,8 @@ struct MediaItemView: View {
       // Before the page's own group, so it sits to the left of the bell and «…».
       .modifier(HeroTrailerToolbar(trailer: trailer, phase: itemModel.heroPhase,
                                    showsSound: !barCarriesActions))
+#elseif os(macOS)
+      .modifier(HeroTrailerToolbar(trailer: trailer, phase: itemModel.heroPhase, showsSound: true))
 #endif
       .sheet(item: $imagePickerTarget) { target in
         TitleImagePickerSheet(target: target,
@@ -442,12 +444,17 @@ struct MediaItemView: View {
       // - tvOS: off for now (1C) — video without scrims looked broken; Trailer button
       //   still opens the real player. Revisit when the hero pass lands.
 #if !os(tvOS)
-      .task(id: itemModel.itemLoaded ? itemModel.mediaItem.trailerURL : nil) {
-        guard FeatureFlags.heroAmbientTrailerEnabled,
-              itemModel.itemLoaded,
-              let url = itemModel.mediaItem.trailerURL else { return }
-        try? await Task.sleep(for: .seconds(MediaItemHeroView.trailerLeadIn))
-        guard !Task.isCancelled else { return }
+      // TVOE's HLS first (Sasha, 2026-12-02), kino.pub's own trailer when TVOE has none
+      // (`HeroTrailerSource`).
+      .task(id: itemModel.itemLoaded ? itemModel.mediaItemId : nil) {
+        guard FeatureFlags.heroAmbientTrailerEnabled, itemModel.itemLoaded else { return }
+        let item = itemModel.mediaItem
+        let start = ContinuousClock.now
+        let resolved = await HeroTrailerSource.url(kinopubID: item.id, kinopubTrailer: item.trailerURL,
+                                                   metadata: appContext.metadataService)
+        try? await Task.sleep(until: start + .seconds(MediaItemHeroView.trailerLeadIn))
+        guard let url = resolved, !Task.isCancelled else { return }
+        trailer.displayTitle = item.title
         trailer.start(url: url)
       }
 #endif
