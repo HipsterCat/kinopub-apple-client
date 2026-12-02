@@ -72,6 +72,27 @@ public struct MediaCardsListView: View {
 #endif
   }
 
+  /// The Mac's still grids (History, Unwatched, Continue Watching) sit on the TV page's
+  /// side margins — the window's own scene padding — rather than the 40 pt shelf inset
+  /// (Sasha, 2026-12-02: «такие же отступы слева справа как у ТВ»).
+  private var usesScenePadding: Bool {
+#if os(macOS)
+    isLandscapeGrid
+#else
+    false
+#endif
+  }
+
+  /// Leading/trailing page margin for a grid or its section header.
+  @ViewBuilder
+  private func pageInset(_ content: some View) -> some View {
+    if usesScenePadding {
+      content.scenePadding(.horizontal)
+    } else {
+      content.safeAreaPadding(.horizontal, metrics.inset)
+    }
+  }
+
   private var columnSpacing: CGFloat {
     widensStillSpacing ? metrics.gutter * 1.5 : metrics.gutter
   }
@@ -205,17 +226,19 @@ public struct MediaCardsListView: View {
   private var swiftUIGrid: some View {
     ScrollView {
       if sections.isEmpty {
-        grid(of: cards)
-          .safeAreaPadding(.horizontal, metrics.inset)
+        pageInset(grid(of: cards))
           .padding(.vertical, Metrics.focusPadding)
       } else {
         // One `LazyVGrid` per section rather than pinned headers over a single grid:
         // a section header inside a grid spans one column, not the row.
         LazyVStack(alignment: .leading, spacing: metrics.gutter) {
           ForEach(sections) { section in
-            SectionHeader(title: section.title, leadingInset: metrics.inset)
-            grid(of: section.cards)
-              .safeAreaPadding(.horizontal, metrics.inset)
+            if usesScenePadding {
+              SectionHeader(title: section.title).scenePadding(.horizontal)
+            } else {
+              SectionHeader(title: section.title, leadingInset: metrics.inset)
+            }
+            pageInset(grid(of: section.cards))
           }
         }
         .padding(.vertical, Metrics.focusPadding)
