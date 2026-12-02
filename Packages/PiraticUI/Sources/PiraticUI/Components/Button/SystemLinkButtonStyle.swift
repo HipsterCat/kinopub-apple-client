@@ -19,10 +19,10 @@ public struct SystemLinkButtonStyle: ButtonStyle {
   public init() {}
 
   public func makeBody(configuration: Configuration) -> some View {
-    Body(configuration: configuration)
+    LinkLabel(configuration: configuration)
   }
 
-  private struct Body: View {
+  private struct LinkLabel: View {
     let configuration: ButtonStyleConfiguration
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.isFocused) private var isFocused
