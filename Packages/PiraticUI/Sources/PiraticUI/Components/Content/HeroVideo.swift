@@ -83,7 +83,7 @@ extension TrailerVideoLayer: NSViewRepresentable {
 ///
 /// Transparent until it has a frame (`isReadyForDisplay`): the trailer's item can be
 /// ready a couple of frames before the view has drawn one, which showed as black.
-public final class TrailerLayerHostView: AVPlayerView, AVPlayerViewDelegate {
+public final class TrailerLayerHostView: AVPlayerView, @preconcurrency AVPlayerViewDelegate {
 
   /// Called as AVKit's full screen begins and after it has ended.
   var onFullScreen: ((Bool) -> Void)?
@@ -155,8 +155,14 @@ public enum HeroVideoFullScreen {
     guard let view = views.allObjects.first(where: {
       $0.player === player && $0.window?.isVisible == true
     }) else { return false }
+    // Adapter: AVPlayerView has no public way to go full screen from code — only the
+    // full-screen button in its own controls, which the hero hides. `enterFullScreen:` is
+    // the action that button sends (AVPlayerView, macOS 27.3 SDK; not in the header).
+    // Without it, expand does nothing and the caller falls back.
+    let enter = NSSelectorFromString("enterFullScreen:")
+    guard view.responds(to: enter) else { return false }
     view.onFullScreen = onChange
-    view.enterFullScreen(nil)
+    view.perform(enter, with: nil)
     return true
   }
 }

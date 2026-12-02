@@ -269,7 +269,8 @@ private struct MacTrailerPlayerView: NSViewRepresentable {
 /// full screen is left.
 private final class MacTrailerHostView: AVPlayerView {
   private var enteredFullScreen = false
-  private var exitToken: NSObjectProtocol?
+  // Read once more in `deinit`, which is nonisolated.
+  nonisolated(unsafe) private var exitToken: NSObjectProtocol?
 
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
