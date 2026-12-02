@@ -142,14 +142,21 @@ struct TVChannelsView: View {
           LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 20, alignment: .top)],
                     alignment: .leading, spacing: 24) {
             ForEach(model.channels) { channel in
-              Button {
+              let play: (() -> Void)? = channel.stream.isEmpty ? nil : {
                 navigationState.push(.livePlayer(channel, token: UUID()))
+              }
+              Button {
+                play?()
               } label: {
                 ChannelTile(channel: channel,
-                            onAir: model.nowPlaying(channelID: channel.id, at: timeline.date))
+                            onAir: model.nowPlaying(channelID: channel.id, at: timeline.date),
+                            playable: play != nil)
               }
-              .buttonStyle(.plain)
-              .disabled(channel.stream.isEmpty)
+              .railCardInnerControl()
+              .buttonStyle(MediaCardButtonStyle())
+              .disabled(play == nil)
+              // One keyboard stop per channel; its focus wears the hover look.
+              .keyboardFocusCard(channel.id, action: play)
             }
           }
           .scenePadding()
@@ -192,29 +199,64 @@ struct TVChannelsView: View {
 }
 
 /// One channel: its logo on its plate at 16:9, the programme on air (or the name) under it.
+///
+/// The caption always takes two lines, so the grid does not jump when the guide arrives:
+/// the programme fades in over the channel's name, which then moves to the second line —
+/// held empty until then (Sasha, 2026-12-02). Hover and keyboard focus wear the horizontal
+/// cards' look: the plate dims and the glass Play comes up (focus = hover).
 private struct ChannelTile: View {
   let channel: TVChannel
   let onAir: EPGProgram?
+  let playable: Bool
+
+  @Environment(\.keyboardCardFocused) private var keyboardCardFocused
+  @State private var isHovered = false
+
+  private var isEngaged: Bool { playable && (isHovered || keyboardCardFocused) }
+
+  private static let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      RoundedRectangle(cornerRadius: 10, style: .continuous)
-        .fill(plate)
-        .aspectRatio(16 / 9, contentMode: .fit)
-        .overlay { logo }
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+      artwork
       Text(onAir?.title ?? channel.title)
         .font(.callout)
         .lineLimit(1)
-      if onAir != nil {
-        Text(channel.title)
-          .font(.caption)
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-      }
+        .contentTransition(.opacity)
+      Text(channel.title)
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .opacity(onAir == nil ? 0 : 1)
+        .accessibilityHidden(onAir == nil)
     }
+    .animation(.easeInOut(duration: 0.3), value: onAir?.title)
     .contentShape(Rectangle())
     .accessibilityElement(children: .combine)
+  }
+
+  private var artwork: some View {
+    Self.shape
+      .fill(plate)
+      .aspectRatio(16 / 9, contentMode: .fit)
+      .overlay { logo }
+      .overlay {
+        // The horizontal cards' pointer affordance (`MediaCardView.artworkBox`).
+        Color.black.opacity(isEngaged ? 0.1 : 0)
+          .allowsHitTesting(false)
+      }
+#if os(macOS)
+      .overlay {
+        if isEngaged {
+          LandscapePlayChromeView(glyph: .play)
+            .transition(.opacity.combined(with: .scale(scale: 0.92)))
+            .allowsHitTesting(false)
+        }
+      }
+#endif
+      .clipShape(Self.shape)
+      .onHover { isHovered = $0 }
+      .animation(.easeOut(duration: 0.15), value: isEngaged)
   }
 
   @ViewBuilder
