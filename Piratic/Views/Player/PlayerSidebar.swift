@@ -718,7 +718,14 @@ private struct PlayerSidebarPanel: View {
       }
       // The tabs are the list's top bar, as the episode Info sheet's are: the rows scroll
       // under them behind the system edge effect.
-      .safeAreaBar(edge: .top) { header }
+      .safeAreaBar(edge: .top) {
+        // Docked, the bar's own black runs up through the title bar's strip, shown or
+        // auto-hidden: the zero-height cover below missed it while the title bar was
+        // hidden, and stills scrolled up there as a smear (Mac capture 10, 2026-12-02).
+        header.background {
+          if docked { Color.black.ignoresSafeArea(edges: .top) }
+        }
+      }
       .environment(\.colorScheme, .dark)
     .background {
       if docked {
