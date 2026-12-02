@@ -425,7 +425,7 @@ enum LibraryFilterMetrics {
   static let font: Font = TypeScale.filterControl
   /// Around a chip's label inside its glass capsule — the toolbar items' proportions.
   static let chipHorizontalPadding: CGFloat = 12
-  static let chipVerticalPadding: CGFloat = 7
+  static let chipVerticalPadding: CGFloat = 10
 #else
   static let spacing: CGFloat = 10
   static let horizontalInset: CGFloat = 16
@@ -465,7 +465,9 @@ struct LibraryFilterGlassStyle: ViewModifier {
         // the dark rimmed glass the toolbar gives its Sort beside it (Sasha, 2026-12-02):
         // the glass surface itself, under a plain button.
         content
-          .buttonStyle(.plain)
+          // Borderless keeps the pop-up's ⌄ that the toolbar's Sort shows; plain lost it.
+          .buttonStyle(.borderless)
+          .menuIndicator(.visible)
           .padding(.horizontal, LibraryFilterMetrics.chipHorizontalPadding)
           .padding(.vertical, LibraryFilterMetrics.chipVerticalPadding)
           .contentShape(.capsule)
