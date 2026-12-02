@@ -499,6 +499,55 @@ struct TMDBSeasonDetails: Codable, Sendable {
   }
 }
 
+/// One season with its people (`/3/tv/{id}/season/{n}?append_to_response=aggregate_credits`):
+/// the season Info tab's name, description, date, networks and cast & crew.
+struct TMDBSeasonFull: Codable, Sendable {
+  let name: String?
+  let overview: String?
+  let airDate: String?
+  let networks: [TMDBCompany]?
+  let aggregateCredits: TMDBAggregateCredits?
+
+  enum CodingKeys: String, CodingKey {
+    case name, overview, networks
+    case airDate = "air_date"
+    case aggregateCredits = "aggregate_credits"
+  }
+}
+
+struct TMDBAggregateCredits: Codable, Sendable {
+  let cast: [TMDBAggregatePerson]?
+  let crew: [TMDBAggregatePerson]?
+}
+
+/// A person of a season's aggregate credits: every part they had, each with its episodes.
+struct TMDBAggregatePerson: Codable, Sendable {
+  let id: Int?
+  let name: String?
+  let profilePath: String?
+  let order: Int?
+  let department: String?
+  let totalEpisodeCount: Int?
+  let roles: [TMDBRole]?
+  let jobs: [TMDBJob]?
+
+  enum CodingKeys: String, CodingKey {
+    case id, name, order, department, roles, jobs
+    case profilePath = "profile_path"
+    case totalEpisodeCount = "total_episode_count"
+  }
+}
+
+struct TMDBJob: Codable, Sendable {
+  let job: String?
+  let episodeCount: Int?
+
+  enum CodingKeys: String, CodingKey {
+    case job
+    case episodeCount = "episode_count"
+  }
+}
+
 struct TMDBSeasonEpisode: Codable, Sendable {
   let episodeNumber: Int?
   let name: String?

@@ -272,7 +272,7 @@ xcodebuild -scheme Piratic -destination 'platform=tvOS Simulator,name=Apple TV' 
 | --- | --- | --- |
 | Low | Copy, strings, small fixes, docs, CI wiring | Diff review, commit to `main` |
 | Medium | Reusable view, layout, model mapping | Build the affected platforms; `#Preview` |
-| High | Navigation, focus, player, materials, session/cache lifetime, private API | Build all platforms; screenshots or a recording in the chat and on the Asana task |
+| High | Navigation, focus, player, materials, session/cache lifetime, private API | Build all platforms |
 
 Deferred verification is allowed; silent "everything landed" claims are not.
 
@@ -304,19 +304,18 @@ Deferred verification is allowed; silent "everything landed" claims are not.
    promote one, delete the file.
 5. **Fixes and most changes go straight to `main`**, as small commits with detailed messages. A
    branch or PR only when Sasha asks or the environment cannot push to `main`.
-6. **Screenshots go in the chat and on the Asana task**, not into a PR.
-7. **Record what you learned where it belongs:** planned work, parked defects, open questions and
+6. **Record what you learned where it belongs:** planned work, parked defects, open questions and
    research findings → an Asana subtask of the feature's task (mark it done with the commit); a
    decided product rule → `docs/product/`; an external source → `docs/providers/`; a durable
    engineering rule or trap → this file (short) or `docs/engineering/` (long). Never a checklist
    in a `.md` file. **Keep this file short** — a new rule replaces or shortens an old one; never
    dump What's New history here. There is no `CHANGELOG.md`.
-8. **If a viewer can see the change**, add **one new file**
+7. **If a viewer can see the change**, add **one new file**
    `Piratic/Resources/WhatsNew/entries/YYYY-MM-DD-short-slug.json` with ru + en
    bullets (in-app What's New and TestFlight notes). That is the only release-notes surface —
    do **not** edit the legacy `Resources/whats-new.json`, and do **not** maintain a CHANGELOG.
    See `entries/README.md` and [docs/product/whats-new.md](docs/product/whats-new.md).
-9. One reviewable slice at a time; build every platform before calling it done.
+8. One reviewable slice at a time; build every platform before calling it done.
 
 ### Dependencies
 

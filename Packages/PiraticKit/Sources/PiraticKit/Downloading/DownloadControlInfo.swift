@@ -1,10 +1,3 @@
-//
-//  DownloadControlInfo.swift
-//
-//
-//  Created by Claude on 24.06.2026.
-//
-
 import Foundation
 
 /// `DownloadControlInfo` describes an in-progress or paused download so it can be persisted

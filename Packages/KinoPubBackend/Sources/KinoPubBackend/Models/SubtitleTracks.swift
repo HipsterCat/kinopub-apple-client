@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import Synchronization
 
 /// One subtitle track of an item, with everything the player and the picker need to
 /// tell it apart from its neighbours.
@@ -64,7 +65,30 @@ public enum SubtitleTracks {
 
   // MARK: - Building
 
+  /// Built once per set of tracks: the title page's sections read it in their bodies, on
+  /// every pass, and the word matching cost ~37 ms a pass on «Пацаны» (Time Profiler,
+  /// 2026-12-01).
   public static func catalog(_ subtitles: [Subtitle]) -> [SubtitleTrack] {
+    if let cached = catalogCache.withLock({ $0[subtitles] }) { return cached }
+    let tracks = buildCatalog(subtitles)
+    catalogCache.withLock { cache in
+      if cache.count > cacheLimit { cache.removeAll() }
+      cache[subtitles] = tracks
+    }
+    return tracks
+  }
+
+  private static let cacheLimit = 64
+  private static let catalogCache = Mutex<[[Subtitle]: [SubtitleTrack]]>([:])
+
+  private struct GroupsKey: Hashable {
+    let tracks: [SubtitleTrack]
+    let preferredLanguages: [String]
+  }
+
+  private static let groupsCache = Mutex<[GroupsKey: [MediaLanguageGroup]]>([:])
+
+  private static func buildCatalog(_ subtitles: [Subtitle]) -> [SubtitleTrack] {
     var seenPerLanguage: [String: Int] = [:]
     return subtitles.enumerated().map { index, subtitle in
       let key = languageKey(subtitle.lang)
@@ -84,15 +108,27 @@ public enum SubtitleTracks {
   /// regular before CC before Forced, then ordinal.
   public static func sort(_ tracks: [SubtitleTrack],
                           preferredLanguages: [String] = Locale.preferredLanguages) -> [SubtitleTrack] {
-    tracks.sorted {
-      sortKey(for: $0, preferredLanguages: preferredLanguages)
-        < sortKey(for: $1, preferredLanguages: preferredLanguages)
-    }
+    // Each key once, not twice per comparison: a key looks up the language's name.
+    tracks.map { ($0, sortKey(for: $0, preferredLanguages: preferredLanguages)) }
+      .sorted { $0.1 < $1.1 }
+      .map(\.0)
   }
 
   public static func languageGroups(for tracks: [SubtitleTrack],
                                     preferredLanguages: [String] = Locale.preferredLanguages)
   -> [MediaLanguageGroup] {
+    let key = GroupsKey(tracks: tracks, preferredLanguages: preferredLanguages)
+    if let cached = groupsCache.withLock({ $0[key] }) { return cached }
+    let groups = buildLanguageGroups(for: tracks, preferredLanguages: preferredLanguages)
+    groupsCache.withLock { cache in
+      if cache.count > cacheLimit { cache.removeAll() }
+      cache[key] = groups
+    }
+    return groups
+  }
+
+  private static func buildLanguageGroups(for tracks: [SubtitleTrack],
+                                          preferredLanguages: [String]) -> [MediaLanguageGroup] {
     let sorted = sort(tracks, preferredLanguages: preferredLanguages)
     var order: [String] = []
     var byLanguage: [String: [SubtitleTrack]] = [:]

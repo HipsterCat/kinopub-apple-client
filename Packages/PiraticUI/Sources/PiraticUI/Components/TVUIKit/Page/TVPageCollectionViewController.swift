@@ -623,7 +623,9 @@ public final class TVPageCollectionViewController: UIViewController {
       let stacked = section?.flow == .grid
       switch self.itemsByID[id] {
       case .card(let card)?:
-        cell.configure(TVUIKitMediaItem(card: card, stackedCaption: stacked), captionOnFocus: captionOnFocus,
+        cell.configure(TVUIKitMediaItem(card: card, stackedCaption: stacked)
+                         .focusingStill(of: card, images: self.titleImageRoute),
+                       captionOnFocus: captionOnFocus,
                        overlayOnFocus: section?.overlayOnFocus ?? false)
       case .tile(let tile)?:
         cell.configure(TVUIKitMediaItem(tile: tile), captionOnFocus: captionOnFocus)

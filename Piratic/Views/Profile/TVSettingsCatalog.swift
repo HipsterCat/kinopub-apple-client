@@ -2299,9 +2299,8 @@ final class TVSettingsCatalog {
                      IntegrationKeyProvider.kinopoisk.isEnabled = isOn
                      self.host.reloadPages()
                    })
-    for provider in [IntegrationKeyProvider.openSubtitles, .subDL, .subSource] {
-      let integration: Integration = provider === IntegrationKeyProvider.openSubtitles ? .openSubtitles
-        : provider === IntegrationKeyProvider.subDL ? .subDL : .subSource
+    for integration in [Integration.openSubtitles, .subDL, .subSource] {
+      guard let provider = integration.keyProvider else { continue }
       store.bindBool("\(integration.rawValue)KeyEnabled",
                      get: { provider.isEnabled },
                      set: { [unowned self] isOn in

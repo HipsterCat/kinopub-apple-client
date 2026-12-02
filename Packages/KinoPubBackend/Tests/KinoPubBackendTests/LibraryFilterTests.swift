@@ -184,7 +184,7 @@ final class LibraryFilterTests: XCTestCase {
     let decoded = try JSONDecoder().decode(ArrayData<MediaGenre>.self, from: json)
 
     XCTAssertEqual(decoded.items.first?.id, 25)
-    XCTAssertEqual(decoded.items.first?.title, "Аниме")
+    XCTAssertEqual(decoded.items.first?.genreID, "anime")
     XCTAssertEqual(decoded.items.first?.kind, .movie)
   }
 
@@ -276,6 +276,23 @@ final class CatalogKindParameterTests: XCTestCase {
     XCTAssertEqual(filter.captionOmittedGenreIDs, ["drama"], "a genre's own page names the next genre")
     filter.genreIDs = [25, 23]
     XCTAssertTrue(filter.captionOmittedGenreIDs.isEmpty, "two genres still need their own words")
+    filter.genreIDs = [18, 51]
+    XCTAssertEqual(filter.captionOmittedGenreIDs, ["history"], "films + documentaries of one genre of ours")
+  }
+
+  /// kino.pub's own words give way to genres.json: «Он и она» is our Отношения.
+  func testKinopubGenresTakeOurNames() throws {
+    let relationships = MediaGenre(id: 67, title: "Он и она", kind: .docu)
+    XCTAssertEqual(relationships.genreID, "relationships")
+    XCTAssertTrue(["Отношения", "Relationships"].contains(relationships.title), relationships.title)
+    XCTAssertEqual(MediaGenre(id: 128, title: "Эксклюзив", kind: .movie).genreID, "exclusive")
+    let unknown = MediaGenre(id: 99_999, title: "Новый жанр", kind: .movie)
+    XCTAssertNil(unknown.genreID)
+    XCTAssertEqual(unknown.title, "Новый жанр")
+    let decoded = try JSONDecoder().decode(MediaGenre.self,
+                                           from: Data(#"{"id": 40, "title": "Джазз", "type": "music"}"#.utf8))
+    XCTAssertEqual(decoded.genreID, "music.jazz")
+    XCTAssertNotEqual(decoded.title, "Джазз")
   }
 
   func testGenreKindsOwnTheGenreParameter() {

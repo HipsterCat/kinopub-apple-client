@@ -157,6 +157,7 @@
 		C8D01D6A5ECC10C1D7FB57B9 /* LibrarySectionCardsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0CE57A7F5BB785053439600 /* LibrarySectionCardsTests.swift */; };
 		C8F0A1B2C3D4E5F607182930 /* SeasonRailPagingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C6D7E8091A2B3C /* SeasonRailPagingTests.swift */; };
 		C903AB93B65A2948ED2FF53C /* SubtitleTrackMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBACA956C1F0BB03B07D0067 /* SubtitleTrackMemory.swift */; };
+		5DE7A1C3B2F04E9A8C6D1A01 /* SidebarEditCheckmarkContrast.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DE7A1C3B2F04E9A8C6D1A02 /* SidebarEditCheckmarkContrast.swift */; };
 		C912E6BF7993C5B09E16AC1F /* MenuTypeSelectSuppression.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1EC4B4923E3F504F1F02F1B /* MenuTypeSelectSuppression.swift */; };
 		C9254F72D920EBAC5044BC9E /* TVDetailLayoutUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C690A8BE9EE126A19D7FD8AF /* TVDetailLayoutUITests.swift */; };
 		C928CF0C15292CB22D7A573E /* LaunchUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB84EBE5DE9D215C8302126E /* LaunchUITests.swift */; };
@@ -608,6 +609,7 @@
 		CFD4AE5B4EE9A0E65A11D539 /* CatalogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogView.swift; sourceTree = "<group>"; };
 		D09CF70F4F658F20A194B59D /* TVChannelsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVChannelsUITests.swift; sourceTree = "<group>"; };
 		D1E2F3A4B5C6D7E8091A2B3C /* SeasonRailPagingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeasonRailPagingTests.swift; sourceTree = "<group>"; };
+		5DE7A1C3B2F04E9A8C6D1A02 /* SidebarEditCheckmarkContrast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarEditCheckmarkContrast.swift; sourceTree = "<group>"; };
 		D1EC4B4923E3F504F1F02F1B /* MenuTypeSelectSuppression.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuTypeSelectSuppression.swift; sourceTree = "<group>"; };
 		D203067EF0920E8C93588E79 /* EPGServiceImpl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EPGServiceImpl.swift; sourceTree = "<group>"; };
 		D2911FC355832471374F3F8E /* SettingsDetailRoute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsDetailRoute.swift; sourceTree = "<group>"; };
@@ -1119,6 +1121,7 @@
 				C127BD2735A7A3205277A681 /* HLSManifest.swift */,
 				BFF5D59217C73D332D02026C /* HLSAudioLabeler.swift */,
 				D1EC4B4923E3F504F1F02F1B /* MenuTypeSelectSuppression.swift */,
+				5DE7A1C3B2F04E9A8C6D1A02 /* SidebarEditCheckmarkContrast.swift */,
 				C1CFEF26C81BAE164ED0A94A /* StreamSurvey.swift */,
 				CD3D96416F910A4A9F66D9CF /* BestVideoQualityFinder.swift */,
 				EDFDC5F44BC934CB8E07B192 /* ArtworkPixelWidth.swift */,
@@ -1811,6 +1814,7 @@
 				D6FF85093E4E1D2ECEDA7085 /* HLSManifest.swift in Sources */,
 				C074836E686E2E773F504871 /* HLSAudioLabeler.swift in Sources */,
 				C912E6BF7993C5B09E16AC1F /* MenuTypeSelectSuppression.swift in Sources */,
+				5DE7A1C3B2F04E9A8C6D1A01 /* SidebarEditCheckmarkContrast.swift in Sources */,
 				DD07AA409DCB27EA4490DB1C /* StreamSurvey.swift in Sources */,
 				C75FC424D744979D16E5B95E /* BestVideoQualityFinder.swift in Sources */,
 				CC19D980019D79A4716542D8 /* ArtworkPixelWidth.swift in Sources */,
@@ -2305,6 +2309,7 @@
 				"ASSETCATALOG_COMPILER_APPICON_NAME[sdk=appletvsimulator*]" = AppIcon;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
 				CODE_SIGN_ENTITLEMENTS = "Piratic/Resources/Piratic-Debug.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Piratic/Resources/Piratic-macOS-Debug.entitlements";
 				"CODE_SIGN_ENTITLEMENTS[sdk=appletvos*]" = "Piratic/Resources/Piratic-tvOS.entitlements";
 				"CODE_SIGN_ENTITLEMENTS[sdk=appletvsimulator*]" = "Piratic/Resources/Piratic-tvOS.entitlements";
 				CODE_SIGN_IDENTITY = "Apple Development";

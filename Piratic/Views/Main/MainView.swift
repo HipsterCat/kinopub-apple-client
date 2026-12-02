@@ -1,9 +1,3 @@
-//
-//  MainView.swift
-//  Piratic
-//
-//  Created by Kirill Kunst on 22.07.2023.
-//
 import SwiftUI
 import PiraticUI
 import KinoPubBackend
@@ -504,7 +498,8 @@ struct MainView: View {
       },
       onHeroDetails: { card in
         // Plain push — see `Route.detailsFromBanner` (Duo zoom crash from shelf poster).
-#if os(iOS)
+#if !os(tvOS)
+        // The banner's picture goes with it: the title page opens on the same still.
         let artwork = hero?.features.first(where: { $0.card.id == card.id })?.backdropCandidates ?? []
         navigationState.push(Route.detailsFromBanner(card.itemID, artwork: artwork))
 #else

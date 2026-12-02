@@ -1,10 +1,3 @@
-//
-//  ContentItemsListView.swift
-//
-//
-//  Created by Kirill Kunst on 24.07.2023.
-//
-
 import Foundation
 import SwiftUI
 import KinoPubBackend

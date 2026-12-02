@@ -1,9 +1,6 @@
 //
 //  PiraticApp.swift
 //  Piratic
-//
-//  Created by Kirill Kunst on 17.07.2023.
-//
 
 import SwiftUI
 import PiraticKit
@@ -442,42 +439,22 @@ private struct AboutCommands: Commands {
   }
 }
 
-/// The View menu's list-arrangement items, shaped the way Finder and Notes shape
-/// theirs: named submenus holding a checked list, not a stack of pickers spilled
-/// straight into View. Disabled — not hidden — when the front screen has no list to
-/// arrange, which is what tells a user the items exist at all.
+/// The View menu's list-arrangement items. Only Recently Watched has anything to
+/// arrange, so they appear there and nowhere else: on Home and other multi-section
+/// pages they did nothing, and Sasha wanted them gone rather than greyed (2026-12-02).
+/// Both are plain check items, no submenus (Sasha, 2026-12-02).
 private struct ListArrangementCommands: Commands {
   @AppStorage(HistoryGrouping.storageKey) private var grouping: String = HistoryGrouping.none.rawValue
   @AppStorage(HistorySectioning.storageKey) private var sectioning: String = HistorySectioning.day.rawValue
   @FocusedValue(\.showsListArrangement) private var showsArrangement: Bool?
 
-  private var isEnabled: Bool { showsArrangement == true }
-
   var body: some Commands {
+    // No Divider of our own: the system already closes the (empty) toolbar group with one.
     CommandGroup(after: .toolbar) {
-      Divider()
-      Menu("Group By") {
-        Picker("Group By", selection: $grouping) {
-          ForEach(HistoryGrouping.allCases) { option in
-            Text(LocalizedStringKey(option.titleKey)).tag(option.rawValue)
-          }
-        }
-      .pickerStyle(.inline)
-      .labelsHidden()
+      if showsArrangement == true {
+        Toggle("Combine Shows", isOn: HistoryGrouping.combinesShows($grouping))
+        Toggle("Group By Date", isOn: HistorySectioning.groupsByDate($sectioning))
       }
-      .disabled(!isEnabled)
-
-      // Apple's own wording for this shape — Notes calls it "Group By Date".
-      Menu("Group By Date") {
-        Picker("Group By Date", selection: $sectioning) {
-          ForEach(HistorySectioning.allCases) { option in
-            Text(LocalizedStringKey(option.titleKey)).tag(option.rawValue)
-          }
-        }
-        .pickerStyle(.inline)
-        .labelsHidden()
-      }
-      .disabled(!isEnabled)
     }
   }
 }

@@ -2059,6 +2059,13 @@ class HomeCatalog: ObservableObject {
                      kinopoiskID: detail?.kinopoisk ?? item.kinopoisk,
                      originalTitle: presentation.hasBilingualTitle ? original : nil)
     card.continuePeekHint = Self.continuePeekHint(for: cardReason)
+    // The line names the episode or a film's version, not a reason or a concert's show:
+    // on a lettered cover the tvOS rail drops « ∙ Title» after it (Sasha, 2026-12-01).
+    let trimmedOverlay = overlay?.trimmingCharacters(in: .whitespacesAndNewlines)
+    let namedVideo = isSeries ? episodeOverlay
+      : (presentation.kind == .concert ? nil : offeredVersion?.name)
+    card.overlayNamesVideo = trimmedOverlay?.isEmpty == false
+      && trimmedOverlay == namedVideo?.trimmingCharacters(in: .whitespacesAndNewlines)
     return card
   }
 

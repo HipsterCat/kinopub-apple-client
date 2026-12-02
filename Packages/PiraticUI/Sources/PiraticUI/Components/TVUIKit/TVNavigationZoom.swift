@@ -13,9 +13,17 @@
 //  toward you and fades, the next one fades in; back is the reverse — was TVMLKit's
 //  private `_TVNavigationZoomAnimator`. Driving that animator under SwiftUI's
 //  `UIHostingController` made it add `_UIReplicantView` into the hosting view (runtime
-//  fault, 2026-11-20). So the look is the same scale/fade, drawn by us with a plain
-//  `UIImageView` on the navigation controller's view — a common superview above every
-//  hosting controller — never through the private animator.
+//  fault, 2026-11-20). So the look is the same scale/fade, drawn by us from a snapshot
+//  of the whole screen laid on the window — never through the private animator.
+//
+//  The whole screen, not the page: pages are see-through over the app's one backdrop
+//  (`PageBackdrop`), so a snapshot of the page alone was the rails or the hero's words
+//  with holes where the backdrop is. On the device the title's words and buttons showed
+//  through Home's rails as the title opened, and on Menu the title's hero hung over Home
+//  with the buttons drawn as blank white pills — `drawHierarchy` does not render the
+//  focus platters' vibrant labels (Sasha's recording, 2026-12-01). The snapshot is the
+//  render server's own (`snapshotView(afterScreenUpdates: false)`), opaque and exact,
+//  and it goes on the window, which is not a hosting controller's view.
 //
 //  How: SwiftUI's `NavigationStack` is a `UINavigationController` whose delegate is
 //  SwiftUI's own. The delegate is wrapped, not replaced: every call goes on to SwiftUI's
@@ -108,7 +116,7 @@ private final class ZoomingNavigationDelegate: NSObject, UINavigationControllerD
     // An animated move (SwiftUI animates its pops) swaps the pages at once and is then
     // drawn exactly as a push is, from a snapshot of the page left — one path both ways.
     if operation == .push || operation == .pop, TVNavigationZoom.isAvailable {
-      return SwapAnimator { [weak self] snapshot in self?.pendingSnapshot = snapshot }
+      return SwapAnimator(growing: operation == .push)
     }
     return (wrapped as? UINavigationControllerDelegate)?
       .navigationController?(navigationController, animationControllerFor: operation, from: fromVC, to: toVC)
@@ -121,7 +129,7 @@ private final class ZoomingNavigationDelegate: NSObject, UINavigationControllerD
   /// page's own content. So the push asks no animator; the zoom is driven here
   /// instead, from a snapshot of the page being left, once the new page is in place.
   private var shownCount = 0
-  private var pendingSnapshot: UIImageView?
+  private var pendingSnapshot: UIView?
   /// Direction of the transition that will finish in `didShow`. Depth alone is wrong:
   /// title → related → Menu leaves depth 2, so `shownCount > 1` would play a push zoom
   /// on a pop (review on #123).
@@ -130,22 +138,26 @@ private final class ZoomingNavigationDelegate: NSObject, UINavigationControllerD
   func navigationController(_ navigationController: UINavigationController,
                             willShow viewController: UIViewController, animated: Bool) {
     let count = navigationController.viewControllers.count
+    // The screen as it is, before anything of this push is drawn: the page left, its
+    // backdrop and the tab bar, which then leave together.
+    let screen = (!animated && shownCount > 0 && count > shownCount)
+      ? Snapshot.screen(of: navigationController.view)
+      : nil
     if count > shownCount {
       pendingGrowing = true
-      TabBarSlide.willPush(in: navigationController)
+      if screen != nil {
+        TabBarSlide.keepHidden(in: navigationController)
+      } else {
+        TabBarSlide.willPush(in: navigationController)
+      }
     } else if count < shownCount {
       pendingGrowing = false
       TabBarSlide.willPop(in: navigationController, toRoot: count == 1)
     } else {
       pendingGrowing = nil
     }
-    if !animated, shownCount > 0, count > shownCount,
-       let leaving = navigationController.viewControllers.dropLast().last?.view,
-       leaving.window != nil,
-       let snapshot = Snapshot.imageView(of: leaving) {
-      // Frame in the navigation controller — the common superview above hosting views.
-      snapshot.frame = leaving.convert(leaving.bounds, to: navigationController.view)
-      pendingSnapshot = snapshot
+    if let screen {
+      pendingSnapshot = screen
     }
     (wrapped as? UINavigationControllerDelegate)?
       .navigationController?(navigationController, willShow: viewController, animated: animated)
@@ -162,7 +174,7 @@ private final class ZoomingNavigationDelegate: NSObject, UINavigationControllerD
     guard let snapshot = pendingSnapshot else { return }
     pendingSnapshot = nil
     // Prefer the direction recorded in `willShow`; fall back to depth only if missing.
-    Zoom.play(snapshot: snapshot, over: navigationController.view,
+    Zoom.play(snapshot: snapshot, over: navigationController.view.window,
               growing: growing ?? (shownCount > 1))
   }
 
@@ -183,32 +195,33 @@ private final class ZoomingNavigationDelegate: NSObject, UINavigationControllerD
   }
 }
 
-/// Swaps the pages without animating and hands back a bitmap of the page left, which
-/// `didShow` then zooms away over the page shown.
+/// Swaps the pages without animating and hands back a snapshot of the screen as it was,
+/// which `didShow` then zooms away over the page shown.
 private final class SwapAnimator: NSObject, UIViewControllerAnimatedTransitioning {
-  private let snapshotTaken: (UIImageView) -> Void
-  init(snapshotTaken: @escaping (UIImageView) -> Void) { self.snapshotTaken = snapshotTaken }
+  private let growing: Bool
+  init(growing: Bool) { self.growing = growing }
 
-  func transitionDuration(using context: UIViewControllerContextTransitioning?) -> TimeInterval { 0 }
+  /// The zoom's own length. The transition is not over until the zoom is: a 0 s swap
+  /// made UIKit run the navigation controller's after-transition focus update ~0.27 s
+  /// after Menu, while Home was still settling under the snapshot, and it resolved to
+  /// the card one rail up; `returnsToReturnedCard` then pulled focus back — the jump
+  /// Sasha saw on every Back (FocusLog + swizzled `setNeedsFocusUpdate`, tvOS 26.5,
+  /// 2026-12-01). With the system crossfade the same update ran at ~0.75 s and landed on
+  /// the card.
+  func transitionDuration(using context: UIViewControllerContextTransitioning?) -> TimeInterval {
+    UIAccessibility.isReduceMotionEnabled ? 0 : Zoom.duration
+  }
 
   func animateTransition(using context: UIViewControllerContextTransitioning) {
-    if let from = context.view(forKey: .from),
-       let snapshot = Snapshot.imageView(of: from) {
-      // Same space as the push path: navigation controller's view (container's superview).
-      // `from.frame` is in the transition container; both snapshots are added to the nav view.
-      if let navView = context.containerView.superview {
-        snapshot.frame = from.convert(from.bounds, to: navView)
-      } else {
-        snapshot.frame = from.frame
-      }
-      snapshotTaken(snapshot)
-    }
+    let snapshot = Snapshot.screen(of: context.containerView)
     if let to = context.view(forKey: .to), let toVC = context.viewController(forKey: .to) {
       to.frame = context.finalFrame(for: toVC)
       context.containerView.addSubview(to)
     }
     context.view(forKey: .from)?.removeFromSuperview()
-    context.completeTransition(!context.transitionWasCancelled)
+    Zoom.play(snapshot: snapshot, over: context.containerView.window, growing: growing) {
+      context.completeTransition(!context.transitionWasCancelled)
+    }
   }
 }
 
@@ -219,13 +232,12 @@ private enum Zoom {
   static let duration: TimeInterval = 0.45
 
   /// `growing` is a push (old page scales up and out); a pop scales down into place.
-  static func play(snapshot: UIImageView, over container: UIView?, growing: Bool) {
-    guard let container else {
-      snapshot.removeFromSuperview()
-      return
-    }
-    if UIAccessibility.isReduceMotionEnabled {
-      snapshot.removeFromSuperview()
+  /// `container` is the window: the snapshot is the whole screen and covers it all.
+  static func play(snapshot: UIView?, over container: UIView?, growing: Bool,
+                   completion: @escaping () -> Void = {}) {
+    guard let snapshot, let container, !UIAccessibility.isReduceMotionEnabled else {
+      snapshot?.removeFromSuperview()
+      completion()
       return
     }
     snapshot.isUserInteractionEnabled = false
@@ -240,6 +252,7 @@ private enum Zoom {
       snapshot.alpha = 0
     } completion: { _ in
       snapshot.removeFromSuperview()
+      completion()
     }
   }
 }
@@ -313,14 +326,26 @@ private enum TabBarSlide {
   }
 }
 
-/// A plain `UIImageView` of a view — not `snapshotView(afterScreenUpdates:)`.
+/// The whole screen for the page zoom, and a plain `UIImageView` of the tab bar for its
+/// slide.
 ///
 /// **Apple API limitation / adapter:** `snapshotView` returns `_UIReplicantView`. Adding
 /// that as a subview of a `UIHostingController`'s view (SwiftUI's `NavigationStack`
 /// container) logs *"Adding '_UIReplicantView' as a subview of UIHostingController.view
-/// is not supported"*. An image draw is a normal view; it lives on the navigation
-/// controller's view, above every hosting controller.
+/// is not supported"*. So the replicant only ever goes on the window itself (a `UIWindow`,
+/// never a hosting controller's view); the tab bar's image goes there too.
 private enum Snapshot {
+  /// What is on the screen now — the page, the app's backdrop behind it, the tab bar —
+  /// as the render server drew it: opaque, and the focus platters and vibrant labels
+  /// exactly as they look. Sized to the window, for the window.
+  static func screen(of view: UIView) -> UIView? {
+    guard let window = view.window,
+          let snapshot = window.snapshotView(afterScreenUpdates: false) else { return nil }
+    snapshot.frame = window.bounds
+    snapshot.isUserInteractionEnabled = false
+    return snapshot
+  }
+
   static func imageView(of view: UIView) -> UIImageView? {
     let bounds = view.bounds
     guard bounds.width > 1, bounds.height > 1 else { return nil }

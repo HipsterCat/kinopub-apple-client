@@ -77,44 +77,53 @@ struct LibraryViewOptionsMenu: View {
   }
 }
 
-/// Sort as its own trailing toolbar Menu — `arrow.up.arrow.down`, far right.
-/// No nested `.glass` / `.bordered` (toolbar Liquid Glass is the system’s).
+/// The one Sort menu: the catalog's toolbar and a person's filmography draw this same
+/// control, with the same items in the same order (Sasha, 2026-12-02).
+///
+/// Order first, then the field: the fields are many, the order is what is changed most.
+/// Both are inline pickers, so the system checks the current pick in each section — the
+/// order's buttons with a `checkmark` label image showed no check in the Mac's menu.
+/// In the toolbar the glass is the toolbar's; `inPage` gives it the same glass capsule
+/// over a page.
 struct LibrarySortMenu<Catalog: FilterBarDriver>: View {
   @ObservedObject var catalog: Catalog
   var showsTitle = true
+  /// Over a page rather than in the window toolbar: a glass capsule of its own.
+  var inPage = false
 
   var body: some View {
+    if inPage {
+      menu
+        .fixedSize()
+        .modifier(LibraryFilterGlassStyle(isProminent: false))
+    } else {
+      menu
+    }
+  }
+
+  private var menu: some View {
     Menu {
+      Picker(selection: descendingBinding) {
+        // The field's own direction first: «Сначала новые», but «А → Я» for the title.
+        ForEach(directions, id: \.self) { descending in
+          Text(LocalizedStringKey(descending
+                                  ? catalog.filter.sort.descendingTitleKey
+                                  : catalog.filter.sort.ascendingTitleKey))
+            .tag(descending)
+        }
+      } label: {
+        Text("Sort_Order")
+      }
+      .pickerStyle(.inline)
+
       Picker(selection: sortBinding) {
-        ForEach(MediaSortOrder.allCases) { order in
+        ForEach(catalog.sortOrders) { order in
           Text(LocalizedStringKey(order.titleKey)).tag(order)
         }
       } label: {
         Text("Sort_By")
       }
       .pickerStyle(.inline)
-
-      Button {
-        catalog.update { $0.sortDescending = true }
-      } label: {
-        if catalog.filter.sortDescending {
-          Label(LocalizedStringKey(catalog.filter.sort.descendingTitleKey),
-                systemImage: "checkmark")
-        } else {
-          Text(LocalizedStringKey(catalog.filter.sort.descendingTitleKey))
-        }
-      }
-
-      Button {
-        catalog.update { $0.sortDescending = false }
-      } label: {
-        if !catalog.filter.sortDescending {
-          Label(LocalizedStringKey(catalog.filter.sort.ascendingTitleKey),
-                systemImage: "checkmark")
-        } else {
-          Text(LocalizedStringKey(catalog.filter.sort.ascendingTitleKey))
-        }
-      }
     } label: {
       if showsTitle {
         Label(LocalizedStringKey(catalog.filter.sort.titleKey),
@@ -127,6 +136,17 @@ struct LibrarySortMenu<Catalog: FilterBarDriver>: View {
       }
     }
     .help(Text("Sort_By"))
+  }
+
+  private var directions: [Bool] {
+    catalog.filter.sort.prefersDescending ? [true, false] : [false, true]
+  }
+
+  private var descendingBinding: Binding<Bool> {
+    Binding(
+      get: { catalog.filter.sortDescending },
+      set: { descending in catalog.update { $0.sortDescending = descending } }
+    )
   }
 
   private var sortBinding: Binding<MediaSortOrder> {

@@ -43,6 +43,16 @@ final class GenreVocabularyTests: XCTestCase {
   }
 
   /// The API answers in either language; one idea is one genre.
+  /// Short forms for tight places, the full name where there is room.
+  func testShortNamesFromTheTable() {
+    let sciFi = GenreVocabulary.genre(id: "sci-fi")?.name
+    XCTAssertEqual(sciFi?.value(languageCode: "en"), "Science Fiction")
+    XCTAssertEqual(sciFi?.short(languageCode: "en"), "Sci-Fi")
+    let drama = GenreVocabulary.genre(id: "drama")?.name
+    XCTAssertEqual(drama?.short(languageCode: "ru"), "Драма", "no short form: the full name")
+    XCTAssertEqual(GenreVocabulary.named("Sci-Fi", domain: .video)?.id, "sci-fi")
+  }
+
   func testBothLanguagesLandOnOneGenre() {
     XCTAssertEqual(GenreVocabulary.named("Комедия", domain: .video),
                    GenreVocabulary.named("Comedy", domain: .video))

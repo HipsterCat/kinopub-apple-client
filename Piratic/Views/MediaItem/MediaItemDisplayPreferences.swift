@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import PiraticUI
 
 /// What the title page paints on the upper info strip — quality, voicing, captions, age.
 /// Catalog card chrome stays in `MediaCardDisplayPreferences` (Appearance).
@@ -81,6 +82,135 @@ enum MediaItemDisplayPreferences {
 
   private static func bool(forKey key: String, default defaultValue: Bool) -> Bool {
     UserDefaults.standard.object(forKey: key) as? Bool ?? defaultValue
+  }
+}
+
+/// Which scores the title page shows, and in what order (Settings › Details › Info,
+/// Sasha 2026-12-01: «все, конкретные, сортировка по кол-ву или вручную»). One family is
+/// one service: Rotten Tomatoes' verdict marks are one, its Popcornmeter another.
+enum TitleScoreFamily: String, CaseIterable, Identifiable {
+  case imdb, kinopoisk, tmdb, letterboxd, trakt, rottenTomatoes, popcornmeter, metacritic
+  case kinopoiskCritics, rogerEbert, yandex, douban, myShows, must, ivi, okko, soap4me
+  case myAnimeList, aniList, shikimori, aniDB
+
+  var id: String { rawValue }
+
+  var sources: [MediaScoreLogo.Source] {
+    switch self {
+    case .imdb: return [.imdb]
+    case .kinopoisk: return [.kinopoisk]
+    case .tmdb: return [.tmdb]
+    case .letterboxd: return [.letterboxd]
+    case .trakt: return [.trakt]
+    case .rottenTomatoes: return [.rottenTomatoesCertified, .rottenTomatoesFresh, .rottenTomatoesRotten]
+    case .popcornmeter:
+      return [.rottenTomatoesAudienceVerified, .rottenTomatoesAudienceUpright, .rottenTomatoesAudienceSpilled]
+    case .metacritic: return [.metacriticFavorable, .metacritic, .metacriticUnfavorable]
+    case .kinopoiskCritics: return [.kinopoiskCritics, .kinopoiskCriticsRussia]
+    case .rogerEbert: return [.rogerEbert]
+    case .yandex: return [.yandex]
+    case .douban: return [.douban]
+    case .myShows: return [.myShows]
+    case .must: return [.must]
+    case .ivi: return [.ivi]
+    case .okko: return [.okko]
+    case .soap4me: return [.soap4me]
+    case .myAnimeList: return [.myAnimeList]
+    case .aniList: return [.aniList]
+    case .shikimori: return [.shikimori]
+    case .aniDB: return [.aniDB]
+    }
+  }
+
+  /// The mark drawn beside its name in Settings.
+  var mark: MediaScoreLogo.Source { sources.first ?? .imdb }
+
+  /// Settings' name: the service's own, in Russian where it has one.
+  var title: String {
+    switch self {
+    case .imdb: return "IMDb"
+    case .kinopoisk: return "ScoreFamily.kinopoisk".localized
+    case .tmdb: return "TMDB"
+    case .letterboxd: return "Letterboxd"
+    case .trakt: return "Trakt"
+    case .rottenTomatoes: return "Rotten Tomatoes"
+    case .popcornmeter: return "ScoreFamily.popcornmeter".localized
+    case .metacritic: return "Metacritic"
+    case .kinopoiskCritics: return "ScoreFamily.kinopoiskCritics".localized
+    case .rogerEbert: return "Roger Ebert"
+    case .yandex: return "ScoreFamily.yandex".localized
+    case .douban: return "Douban"
+    case .myShows: return "MyShows"
+    case .must: return "Must"
+    case .ivi: return "ScoreFamily.ivi".localized
+    case .okko: return "Okko"
+    case .soap4me: return "soap4.me"
+    case .myAnimeList: return "MyAnimeList"
+    case .aniList: return "AniList"
+    case .shikimori: return "ScoreFamily.shikimori".localized
+    case .aniDB: return "AniDB"
+    }
+  }
+
+  static func family(of source: MediaScoreLogo.Source) -> TitleScoreFamily? {
+    allCases.first { $0.sources.contains(source) }
+  }
+}
+
+/// The stored choice behind `TitleScoreFamily`. Defaults: every score, by votes — the
+/// line as it was.
+struct TitleScoresPreference: Equatable {
+  static let showsAllKey = "settings.details.scores.showsAll"
+  static let hiddenKey = "settings.details.scores.hidden"
+  static let ordersManuallyKey = "settings.details.scores.ordersManually"
+  static let orderKey = "settings.details.scores.order"
+
+  var showsAll = true
+  var hidden: Set<TitleScoreFamily> = []
+  var ordersManually = false
+  var order: [TitleScoreFamily] = TitleScoreFamily.allCases
+
+  init() {}
+
+  init(showsAll: Bool, hidden: String, ordersManually: Bool, order: String) {
+    self.showsAll = showsAll
+    self.hidden = Set(Self.families(hidden))
+    self.ordersManually = ordersManually
+    self.order = Self.completed(Self.families(order))
+  }
+
+  static var current: TitleScoresPreference {
+    let defaults = UserDefaults.standard
+    return TitleScoresPreference(
+      showsAll: defaults.object(forKey: showsAllKey) as? Bool ?? true,
+      hidden: defaults.string(forKey: hiddenKey) ?? "",
+      ordersManually: defaults.object(forKey: ordersManuallyKey) as? Bool ?? false,
+      order: defaults.string(forKey: orderKey) ?? "")
+  }
+
+  func isShown(_ source: MediaScoreLogo.Source) -> Bool {
+    guard !showsAll, let family = TitleScoreFamily.family(of: source) else { return true }
+    return !hidden.contains(family)
+  }
+
+  /// The sources in the viewer's order, nil while the line keeps its own (by votes).
+  var sourceOrder: [MediaScoreLogo.Source]? {
+    ordersManually ? order.flatMap(\.sources) : nil
+  }
+
+  static func families(_ stored: String) -> [TitleScoreFamily] {
+    stored.split(separator: ",").compactMap { TitleScoreFamily(rawValue: String($0)) }
+  }
+
+  static func stored(_ families: [TitleScoreFamily]) -> String {
+    families.map(\.rawValue).joined(separator: ",")
+  }
+
+  /// A stored order plus any family added since, at the end.
+  static func completed(_ order: [TitleScoreFamily]) -> [TitleScoreFamily] {
+    var seen = Set<TitleScoreFamily>()
+    let known = order.filter { seen.insert($0).inserted }
+    return known + TitleScoreFamily.allCases.filter { !seen.contains($0) }
   }
 }
 

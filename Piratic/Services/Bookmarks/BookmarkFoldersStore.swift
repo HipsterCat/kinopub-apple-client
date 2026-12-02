@@ -41,6 +41,9 @@ final class BookmarkFoldersStore: ObservableObject {
   /// first listing surface still asks once this process.
   private var fetchedAt: Date?
   private var inFlight: Task<[Bookmark]?, Never>?
+  /// Bumped by every `invalidate()`: a load started before it answers without the change.
+  private var generation = 0
+  private var inFlightGeneration = 0
 
   init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
@@ -52,7 +55,7 @@ final class BookmarkFoldersStore: ObservableObject {
   @discardableResult
   func ensureLoaded(using service: VideoContentService) async -> [Bookmark] {
     guard folders.isEmpty || needsRefresh else { return folders }
-    return await reload(using: service)
+    return await load(using: service)
   }
 
   /// CW / Top Bookmarks / sidebar: reuse until TTL expires or `invalidate`.
@@ -64,16 +67,25 @@ final class BookmarkFoldersStore: ObservableObject {
        Date().timeIntervalSince(fetchedAt) < Self.freshness {
       return folders
     }
-    return await reload(using: service)
+    return await load(using: service)
   }
 
-  /// Fetch unconditionally — for right after a folder is created or removed.
+  /// Fetch unconditionally — for right after a folder is created or removed. Never joins
+  /// a load that started before the change: its answer would not have the new folder.
   @discardableResult
   func reload(using service: VideoContentService) async -> [Bookmark] {
-    if let inFlight {
+    invalidate()
+    return await load(using: service)
+  }
+
+  /// Shares a load already under way only when it started after the last change; an older
+  /// one may finish, but its list is no longer adopted.
+  private func load(using service: VideoContentService) async -> [Bookmark] {
+    if let inFlight, inFlightGeneration == generation {
       _ = await inFlight.value
       return folders
     }
+    let started = generation
     let task = Task<[Bookmark]?, Never> {
       do {
         return try await service.fetchBookmarks().items
@@ -83,11 +95,12 @@ final class BookmarkFoldersStore: ObservableObject {
       }
     }
     inFlight = task
+    inFlightGeneration = started
     let fetched = await task.value
-    inFlight = nil
+    if inFlight == task { inFlight = nil }
     // A failure keeps whatever we had — an empty menu is worse than a slightly old one —
     // and leaves `needsRefresh` set so the next caller tries again.
-    if let fetched { adopt(fetched) }
+    if let fetched, started == generation { adopt(fetched) }
     return folders
   }
 
@@ -105,6 +118,7 @@ final class BookmarkFoldersStore: ObservableObject {
   /// Mark the list stale after a mutation, without blanking the menus in the meantime.
   func invalidate() {
     needsRefresh = true
+    generation &+= 1
   }
 
   func clear() {

@@ -1,10 +1,3 @@
-//
-//  PlayerView.swift
-//  Piratic
-//
-//  Created by Kirill Kunst on 3.08.2023.
-//
-
 import Foundation
 import SwiftUI
 import AVKit
@@ -1133,6 +1126,9 @@ struct PlayerLink<Label: View>: View {
   private let item: any PlayableItem
   private let mode: WatchMode
   private let label: Label
+  /// A rail card (Mac): the link is that card's keyboard stop (`keyboardFocusCard`), by this
+  /// id, and Return plays.
+  private let keyboardID: AnyHashable?
 
 #if os(macOS)
   @Environment(\.openWindow) private var openWindow
@@ -1142,24 +1138,86 @@ struct PlayerLink<Label: View>: View {
   init(route: any Hashable,
        item: any PlayableItem,
        mode: WatchMode,
+       keyboardID: AnyHashable? = nil,
        @ViewBuilder label: () -> Label) {
     self.route = route
     self.item = item
     self.mode = mode
+    self.keyboardID = keyboardID
     self.label = label()
   }
 
   var body: some View {
 #if os(macOS)
-    Button {
-      PlaybackWindowState.shared.show(item: item, mode: mode, from: navigationState)
-      openWindow(id: PlaybackWindowState.windowID)
-    } label: {
-      label
+    if let keyboardID {
+      Button(action: play) { label }
+        .railCardInnerControl()
+        .keyboardFocusCard(keyboardID, action: play)
+    } else {
+      Button(action: play) { label }
     }
 #else
     NavigationLink(value: route) {
       label
+    }
+#endif
+  }
+}
+
+#if os(macOS)
+extension PlayerLink {
+  private func play() {
+    PlaybackWindowState.shared.show(item: item, mode: mode, from: navigationState)
+    openWindow(id: PlaybackWindowState.windowID)
+  }
+}
+#endif
+
+/// A landscape card split the way Continue Watching's are (`MediaCardPlaySplitLink`): the
+/// still is the `PlayerLink`, the caption under it runs `onCaption` and fades under the
+/// pointer. The title page's episodes: the still plays, the caption opens the episode's
+/// Info (Sasha, 2026-12-02: a click on the caption played though no Play showed there).
+/// On a Mac rail the whole card is one keyboard stop (`keyboardFocusCard`), Return plays.
+struct PlayerSplitCard: View {
+
+  private let route: any Hashable
+  private let item: any PlayableItem
+  private let mode: WatchMode
+  private let card: MediaCard
+  private let keyboardID: AnyHashable
+  private let onCaption: () -> Void
+
+#if os(macOS)
+  @Environment(\.openWindow) private var openWindow
+  @Environment(NavigationState.self) private var navigationState
+#endif
+
+  init(route: any Hashable,
+       item: any PlayableItem,
+       mode: WatchMode,
+       card: MediaCard,
+       keyboardID: AnyHashable,
+       onCaption: @escaping () -> Void) {
+    self.route = route
+    self.item = item
+    self.mode = mode
+    self.card = card
+    self.keyboardID = keyboardID
+    self.onCaption = onCaption
+  }
+
+  var body: some View {
+    VStack(alignment: .center, spacing: Metrics.cardCaptionSpacing) {
+      PlayerLink(route: route, item: item, mode: mode) {
+        MediaCardView(card: card, caption: .none)
+      }
+      .railCardInnerControl()
+      MediaCardCaptionLink(card: card, caption: .always, isRailCell: true, action: onCaption)
+    }
+#if os(macOS)
+    .keyboardFocusCard(keyboardID) {
+      PlaybackWindowState.shared.show(item: item, mode: mode, from: navigationState)
+      openWindow(id: PlaybackWindowState.windowID)
     }
 #endif
   }

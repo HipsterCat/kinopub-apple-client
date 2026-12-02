@@ -1,10 +1,3 @@
-//
-//  SearchItemsRequest.swift
-//
-//
-//  Created by Kirill Kunst on 26.07.2023.
-//
-
 import Foundation
 
 /// Text search — `/v1/items/search`, over `title`, `director` and `cast` (or one of them

@@ -563,8 +563,6 @@ struct MediaItemOverflowMenu: View {
 struct MediaItemHeroView: View {
 
   var mediaItem: MediaItem
-  /// The title as the page has it now, for what outlives the body that started it (`live`).
-  var currentItem: (() -> MediaItem)? = nil
   /// The page's focus target — the primary action claims it, so a page whose content
   /// lands late still opens at the top rather than wherever the focus engine drifted.
   @FocusState.Binding var focus: MediaItemFocusTarget?
@@ -662,10 +660,20 @@ struct MediaItemHeroView: View {
   var externalPageURL: URL? = nil
   /// Such a title's Trailer: TMDB's first video for the title page (it has no kino.pub one).
   var externalTrailer: TrailerRef? = nil
+  /// Every vote and review behind «Оценки и рецензии» (that section's header count): the
+  /// badge after the scores, which scrolls down to it (Sasha, 2026-12-01).
+  var ratingsTotal: Int = 0
+  var onShowRatings: (() -> Void)? = nil
+  /// MyShows' and soap4.me's scores of the episode the hero shows, as its Info has them.
+  var episodeExtras: [MediaScores.Extra] = []
+  /// The page's visible height: a short window gets two synopsis lines.
+  var pageHeight: CGFloat = 0
 
   /// tvOS only: the Up gesture lifts the muted inline preview into a real full-screen
   /// player. Kept here so the same view that owns the preview owns its promotion.
   @State private var isTrailerFullScreen = false
+  /// The people column's other scores fit with their counts (`stackedScores`).
+  @State private var othersShowCounts = false
   /// Multi-version film: one Play opens «Choose a Version» instead of several pills.
   @State private var showsVersionPicker = false
   /// «Где смотреть» on a title kino.pub does not have.
@@ -710,24 +718,9 @@ struct MediaItemHeroView: View {
   /// and blink Play when `.task` corrects it.
   @State private var actionEntryClaimed = false
   /// The page is covered — the player, or another pushed page — so the next `onAppear`
-  /// is a return rather than the first appearance.
+  /// is a return rather than the first appearance. A return leaves focus to UIKit's own
+  /// restoration (the control or card that was focused when the page was covered).
   @State private var isCovered = false
-  /// The page went away while (or right after) a control that opens the player held
-  /// focus. On the way back focus goes to the entry control, whatever the row turned
-  /// into meanwhile — see `claimEntryAfterReturn`.
-  @State private var returnsFromPlayer = false
-  /// The hero control that opened the player — Trailer, a version's pill, Play — for
-  /// the return (`claimEntryAfterReturn`).
-  @State private var playerOpener: MediaItemFocusTarget?
-  @State private var lastPlayerControl: MediaItemFocusTarget?
-  /// This appearance is a return to the page (`onAppear` saw it covered); the `.task`
-  /// that follows leaves focus to `claimEntryAfterReturn`.
-  @State private var returningAppearance = false
-  /// When focus last left a control of the row, and whether that control opens the
-  /// player. Read within a fraction of a second, to tell "the row changed under the
-  /// focused control" and "the player took focus" from a move down the page.
-  @State private var focusLeftRowAt: Date?
-  @State private var focusLeftPlayerControlAt: Date?
   /// Focus is in the sections below, not in the hero: the app's backdrop puts the
   /// material over the picture (`pageBackdropDetails`).
   @State private var inDetails = false
@@ -800,7 +793,6 @@ struct MediaItemHeroView: View {
       // `focus` is non-nil exactly while a hero control holds focus. Read here rather
       // than on the page, so a focus move re-renders the hero and nothing else.
       .onChange(of: focus) { old, target in
-        noteFocusLeavingRow(from: old, to: target)
         if let target, let id = Self.actionID(forPlay: target), let version = choice(for: id) {
           lastFocusedVersionID = version.id
         }
@@ -832,9 +824,6 @@ struct MediaItemHeroView: View {
         }
         inDetails = false
         onFocusEntered?()
-        if target == actionEntryTarget {
-          returnsFromPlayer = false
-        }
         if target.isActionControl, !actionEntryClaimed {
           // Defer unlocking the synopsis until after Play has settled — swapping
           // the paragraph for a Button in the same turn can steal entry focus back.
@@ -843,55 +832,22 @@ struct MediaItemHeroView: View {
           }
         }
       }
-      // Claim Play (or Follow-primary) as early as the hero appears. The synopsis
-      // stays out of the chain until this lands (`allowsFocus`), so we do not
-      // briefly paint plot-focused and then jump — that was the entry blink.
+      // First appearance: Play (or Follow when it leads) in the same turn, with the
+      // synopsis out of the chain until it lands (`allowsFocus`).
+      // Focus on the page is the system's: `.defaultFocus` on the row seeds the first
+      // focus, UIKit restores it after the player or a pushed page, and nothing here
+      // writes it again a moment later. The timed re-claims that used to follow every
+      // appearance, row change and Follow promotion (0.08…0.9 s retry loops) moved focus
+      // the viewer could see land, and were removed (Sasha, 2026-12-01).
       .onAppear {
         if isCovered {
-          // Back from a page pushed over this one: focus goes back to where the viewer
-          // left it (the card that opened that page) — only the player's return and a
-          // return with nothing focused claim the entry control. Claiming Play here
-          // unconditionally took focus off the card (focus reads nil while a UIKit card
-          // holds it), so every Back landed on the hero (Sasha, 2026-11-17).
           isCovered = false
-          returningAppearance = true
-          claimEntryAfterReturn()
           return
         }
         claimActionEntryFocus()
       }
       .onDisappear {
         isCovered = true
-        if let current = focus, current.opensPlayer {
-          returnsFromPlayer = true
-          playerOpener = current
-        } else if let left = focusLeftPlayerControlAt, Date().timeIntervalSince(left) < 2 {
-          returnsFromPlayer = true
-          playerOpener = lastPlayerControl
-        }
-      }
-      .task {
-        // `.task` runs again on every appearance, after `onAppear`: on a return it took
-        // Play over the control `claimEntryAfterReturn` had just given focus back to —
-        // Trailer, after Menu from the trailer (Sasha, 2026-11-22).
-        if returningAppearance {
-          returningAppearance = false
-          return
-        }
-        claimActionEntryFocus()
-      }
-      // Follow became the main button (TMDB answered after the page opened, or the last
-      // episode was just watched) while focus still sat on the old one: move with it.
-      .onChange(of: actionEntryTarget) { old, new in
-        guard focus == old || focus == nil else { return }
-        moveEntryFocus(from: old, to: new)
-      }
-      // A row change can take the focused control with it: Play turning into Replay is
-      // a different button style, so SwiftUI builds a new control and the focused one
-      // is gone. tvOS then has nothing focused at all (Sasha, 2026-10-03, after
-      // watching the last episodes). Hand focus to the entry control instead.
-      .onChange(of: actionRowSignature) { _, _ in
-        actionRowChanged()
       }
       .pageBackdropDetails(inDetails, key: Route.backdropKey(itemID: mediaItem.id))
 #endif
@@ -902,21 +858,6 @@ struct MediaItemHeroView: View {
   /// (whatever it reads — Replay included).
   private var actionEntryTarget: MediaItemFocusTarget {
     .entry(promotesFollow: actionContext.promoteFollow)
-  }
-
-  /// This view with the title as it is now. A focus claim runs for a second or more in a
-  /// task that holds the view as it was when it started: back from the player that is the
-  /// title from before the page repainted, whose main button is still Play.
-  private var live: Self {
-    guard let currentItem else { return self }
-    var copy = self
-    copy.mediaItem = currentItem()
-    return copy
-  }
-
-  /// Ids and chrome, in order — what decides whether a control survives an update.
-  private var actionRowSignature: [String] {
-    actionAppearances.map { "\($0.id.rawValue):\($0.chrome)" }
   }
 
   private func claimActionEntryFocus() {
@@ -946,119 +887,6 @@ struct MediaItemHeroView: View {
     }
   }
 
-  private func noteFocusLeavingRow(from old: MediaItemFocusTarget?, to new: MediaItemFocusTarget?) {
-    guard new == nil, let old, old.isActionControl else { return }
-    focusLeftRowAt = Date()
-    if old.opensPlayer {
-      focusLeftPlayerControlAt = Date()
-      lastPlayerControl = old
-      // The page can be covered before focus lets go of the control.
-      if isCovered {
-        returnsFromPlayer = true
-        playerOpener = old
-      }
-    }
-  }
-
-  /// Back on the page. From the main player, focus goes to the entry control — Follow
-  /// when it leads, else Play / Replay — even where tvOS would restore the control that
-  /// opened the player, or nothing at all because that control was rebuilt. From the
-  /// trailer (or a version's pill, Shuffle) it goes back to that control, while it is
-  /// still in the row: Menu from the trailer landed on Play (Sasha, 2026-11-22). From anywhere else the system's restoration stands, unless it restored
-  /// nothing. Retried for a moment: the row repaints from the player's progress on the
-  /// same appearance, and a control mid-transition does not take focus.
-  private func claimEntryAfterReturn() {
-    guard returnsFromPlayer else {
-      // Back from another page: UIKit's own restore puts focus back on the card that
-      // opened it, after the pop's transition. Probed at once, mid-pop, nothing was
-      // focused yet, so the hero took Play over the card (round 6, 2026-11-17). Only a
-      // page that is still focus-less well after the pop gets the entry control.
-      Task { @MainActor in
-        try? await Task.sleep(for: .milliseconds(900))
-        guard !isCovered, focus == nil, TVFocusProbe.nothingFocused else { return }
-        claim(live.actionEntryTarget, reason: "back with nothing focused")
-      }
-      return
-    }
-    let opener = playerOpener
-    playerOpener = nil
-    Task { @MainActor in
-      for delay in [0, 150, 250, 400, 500] {
-        try? await Task.sleep(for: .milliseconds(delay))
-        guard !isCovered else { return }
-        let target = live.returnTarget(from: opener)
-        // Already there — but keep watching through the window: on tvOS 27.2 the
-        // entry control (Play) was re-asserted ~20 ms after UIKit had restored Trailer,
-        // and focus landing on Play cleared `returnsFromPlayer`, so this loop stopped
-        // claiming. The return is decided once, here, for the whole window.
-        if focus == target { continue }
-        if focus == nil || focus == .plot || focus?.isActionControl == true {
-          claim(target, reason: "back from the player")
-        }
-      }
-      returnsFromPlayer = false
-    }
-  }
-
-  /// Where focus goes back to from the player: the control that opened it when that was
-  /// not the main Play and it is still in the row, else the entry control.
-  private func returnTarget(from opener: MediaItemFocusTarget?) -> MediaItemFocusTarget {
-    let id: MediaActionID?
-    switch opener {
-    case .trailer: id = .trailer
-    case .playAlternate: id = .playAlternate
-    case .playThird: id = .playThird
-    case .shuffle: id = .shuffle
-    default: id = nil
-    }
-    guard let opener, let id, actionAppearances.contains(where: { $0.id == id }) else {
-      return actionEntryTarget
-    }
-    return opener
-  }
-
-  /// The main control changed — Follow promoted once TMDB dated the next episode, or
-  /// after the last episode was watched — while focus sat on the old one (or nowhere).
-  /// Retried until it lands: Follow arrives with an insertion transition, and a control
-  /// mid-transition does not take focus, so the first claim can come to nothing (on
-  /// opening, focus stayed on Replay beside a promoted Follow). Stops as soon as focus
-  /// is somewhere the viewer put it.
-  private func moveEntryFocus(from old: MediaItemFocusTarget, to new: MediaItemFocusTarget) {
-    Task { @MainActor in
-      for delay in [0, 80, 120, 150, 200, 250, 400] {
-        try? await Task.sleep(for: .milliseconds(delay))
-        guard !isCovered, live.actionEntryTarget == new, focus != new else { return }
-        // Before the entry control has ever had focus, the claim is still ours to make:
-        // the old control can be rebuilt by this very change (Replay leaves the white
-        // chrome as Follow takes the lead), and the engine then parks focus on a view
-        // `@FocusState` does not name, or on the synopsis — neither is "nothing", so the
-        // old test never claimed and the page opened off Follow (#138 CI).
-        let preClaim = !actionEntryClaimed && (focus == nil || focus == .plot)
-        if focus == old || preClaim || (focus == nil && TVFocusProbe.nothingFocused) {
-          claim(new, reason: "entry control changed \(old) → \(new)")
-        } else if focus != nil {
-          return
-        }
-      }
-    }
-  }
-
-  private func actionRowChanged() {
-    let heldFocus = focus?.isActionControl == true
-      || focusLeftRowAt.map { Date().timeIntervalSince($0) < 0.5 } == true
-    guard heldFocus, !isCovered else { return }
-    Task { @MainActor in
-      // Until focus lands: a control still running its insertion transition does not
-      // take it, so one claim can come to nothing.
-      for delay in [80, 120, 150, 200, 250, 400] {
-        try? await Task.sleep(for: .milliseconds(delay))
-        guard !isCovered, focus == nil else { return }
-        if TVFocusProbe.nothingFocused {
-          claim(live.actionEntryTarget, reason: "row changed under the focused control")
-        }
-      }
-    }
-  }
 #endif
 
   @ViewBuilder
@@ -1158,7 +986,15 @@ struct MediaItemHeroView: View {
   /// Full-bleed / phone-closed: 16:11. With an overlaying iPad sidebar, the band's
   /// height matches a 4:3 of the content column (Apple TV app shrink) so the subject
   /// stays framed beside the glass (Sasha, 2026-11-26).
+  ///
+  /// Mac: 16:9, the Home banner's own aspect, so the picture opened from the banner
+  /// keeps its framing (and its decode) instead of growing 24 % and losing its sides
+  /// (Sasha, 2026-12-01). Taller only when the words need it.
+#if os(macOS)
+  static let bandAspect: CGFloat = 16 / 9
+#else
   static let bandAspect: CGFloat = 16 / 11
+#endif
   static let sidebarBandAspect: CGFloat = 4 / 3
   static let sidebarOverlayThreshold: CGFloat = 40
 
@@ -1279,12 +1115,15 @@ struct MediaItemHeroView: View {
       // facts line grows up over the picture and never moves Play.
       VStack(spacing: Self.contentSpacing) {
         // Over the logo, never between it and the facts (Sasha, 2026-11-16).
-        if !FeatureFlags.heroStatusInFactsLine, let status = titleStatus {
-          TitleStatusBadge(status.text)
-            .font(heroMetadataFont)
-            // Half the gap to the logo it would have (Sasha, 2026-11-16).
-            .padding(.bottom, -Self.phoneBadgeGapCut)
+        Group {
+          if !FeatureFlags.heroStatusInFactsLine, let status = titleStatus {
+            TitleStatusBadge(status.text)
+              .font(heroMetadataFont)
+              // Half the gap to the logo it would have (Sasha, 2026-11-16).
+              .padding(.bottom, -Self.phoneBadgeGapCut)
+          }
         }
+        .heroTextCrossfade(value: titleStatus?.text)
         titleBlock
         factsLine
       }
@@ -1319,6 +1158,7 @@ struct MediaItemHeroView: View {
             )
           }
         }
+        .heroTextCrossfade(value: synopsisText, alignment: .top)
       phoneLineSlot(lines: 1, font: Self.phoneMetaFont)
         .frame(maxWidth: .infinity)
         .overlay { playbackLine }
@@ -1442,15 +1282,29 @@ struct MediaItemHeroView: View {
   /// 2026-11-29). The phone's own centred hero keeps its two-line slot.
   private var tabletHeroLineLimit: Int? {
 #if os(iOS)
-    if UIDevice.current.userInterfaceIdiom == .pad { return 3 }
+    if UIDevice.current.userInterfaceIdiom == .pad { return shortBandLineLimit ?? 3 }
     return phoneHeroGrows ? nil : 3
 #elseif os(macOS)
-    // Three on the Mac too, the poster hero included (Sasha, 2026-11-29).
-    3
+    // Three on the Mac too, the poster hero included (Sasha, 2026-11-29); two in a short
+    // window (2026-12-02).
+    shortBandLineLimit ?? 3
 #else
     nil
 #endif
   }
+
+#if !os(tvOS)
+  /// Two lines of synopsis in a short window: three left too much text for the room
+  /// (Sasha, 2026-12-02). The window, not the band: on the Mac the band is 16:9 of the
+  /// width, taller than a short window.
+  private var shortBandLineLimit: Int? {
+    let short = (pageHeight > 0 && pageHeight < Self.shortPageHeight)
+      || (heroBandSize.height > 0 && heroBandSize.height < Self.shortBandHeight)
+    return short ? 2 : nil
+  }
+  static let shortBandHeight: CGFloat = 560
+  static let shortPageHeight: CGFloat = 720
+#endif
 
   private var columnAlignment: HorizontalAlignment { centersColumn ? .center : .leading }
   private var columnTextAlignment: TextAlignment { centersColumn ? .center : .leading }
@@ -1570,6 +1424,9 @@ struct MediaItemHeroView: View {
     }
 #if os(iOS)
     if !phoneHeroGrows { return !backdropCandidates.isEmpty }
+#else
+    // The banner's picture is in hand: it is a picture hero from the first frame.
+    if localCacheEpoch == 0, !openingBackdropURLs.isEmpty { return true }
 #endif
     // A title kino.pub does not have asks the route by its TMDB id, which nearly always has
     // a backdrop: the hero lays out for it from the start, not as a poster that then grows
@@ -1606,6 +1463,12 @@ struct MediaItemHeroView: View {
   private func detailChangeAnimation(_ animation: Animation) -> Animation? {
     phase.detailsSettled ? animation : nil
   }
+
+  /// How the hero's words change: a line that arrives with the details or the external
+  /// metadata, or changes on a settled page, crossfades in — never pops (Sasha,
+  /// 2026-12-01: «плавный переход оставь»). Words only: the button row keeps
+  /// `detailChangeAnimation`, so the card's row and the title's are not drawn together.
+  static let textArrival = Animation.smooth
 
   /// Portrait accent whenever the catalogue sent no `wide` still.
   private var showsCornerPoster: Bool {
@@ -1703,16 +1566,23 @@ struct MediaItemHeroView: View {
     return URL(string: CoverArtwork.resolve(url: raw, kinopoiskID: mediaItem.kinopoisk))
   }
 
+// Settings › Scores: read on every platform (`lineScores`).
+  @AppStorage(TitleScoresPreference.showsAllKey) private var scoresShowAll = true
+  @AppStorage(TitleScoresPreference.hiddenKey) private var scoresHidden = ""
+  @AppStorage(TitleScoresPreference.ordersManuallyKey) private var scoresOrderManually = false
+  @AppStorage(TitleScoresPreference.orderKey) private var scoresOrder = ""
+
 #if !os(tvOS)
   @AppStorage(CoverArtworkPreferences.languageKey) private var coverLanguage = ""
 
   private var backdropCandidates: [URL] {
     _ = coverLanguage
-#if os(iOS)
+    // Opened from the Home banner: the banner's own picture, so the page opens on the
+    // still that was just on screen instead of waiting for the details to name one
+    // (the Mac opened on a black band, then faded a different decode in — 2026-12-01).
     if !phoneHeroGrows, localCacheEpoch == 0, !openingBackdropURLs.isEmpty {
       return openingBackdropURLs
     }
-#endif
     return Self.backdropCandidates(for: mediaItem, preferredBackdropURL: preferredBackdropURL)
   }
 
@@ -1749,14 +1619,23 @@ struct MediaItemHeroView: View {
   /// what is drawn.
   @ViewBuilder
   private var scrollingBackdrop: some View {
+    // Exactly the band, top-aligned: at 16:9 the same box (and cache entry) as the Home
+    // banner's picture, so the still opened from it paints on the first frame, framed
+    // as it was. The old decode was 24 % wider than the band and centred in it: a
+    // picture wider than its frame, which slid in from the right whenever its frame
+    // was laid out again under an animation (Sasha, 2026-12-01).
+    // Always the banner's box, even when the words make the band taller (the picture
+    // then fills it, a little cropped at the sides): a decode keyed by the band's height
+    // missed the banner's whenever the band grew, and faded in over the poster's wash
+    // (Sasha, 2026-12-01: The Odyssey came in from its blue poster).
     let decode = heroBandSize.width > 1
-      ? CGSize(width: (heroBandSize.width * 1.24).rounded(), height: heroBandSize.height)
+      ? HomeHeroCarousel.macPictureSize(width: heroBandSize.width, topBleed: phase.topChromeInset)
       : CGSize.zero
     ZStack {
       MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:))
       if !backdropCandidates.isEmpty {
         FallbackRemoteImage(urls: backdropCandidates, contentMode: .fill, size: decode,
-                            resizeMode: .fillTop,
+                            resizeMode: .fillTop, paintsFromMemory: true, fadesInFetched: true,
                             onLoaded: { noteBackdrop(loaded: true) },
                             onFailed: { noteBackdrop(loaded: false) })
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -1862,12 +1741,17 @@ struct MediaItemHeroView: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: centersColumn ? .top : .topLeading)
   }
 
+  /// The people end level with the buttons, as the Apple TV app sets them. Their scores'
+  /// two lines are kept from the first frame (`stackedScores`), so the cast arriving
+  /// above them moves nothing under it.
+  private var peopleColumnAlignment: VerticalAlignment { .bottom }
+
   /// The written column and the buttons under it, with the people in a column of their
   /// own on the right once the hero is wide enough for one (Sasha, 2026-11-08) — bottom
   /// aligned with the buttons, as the Apple TV app sets «В главных ролях».
   @ViewBuilder
   private var heroBottomBlock: some View {
-    HStack(alignment: .bottom, spacing: Self.columnGutter) {
+    HStack(alignment: peopleColumnAlignment, spacing: Self.columnGutter) {
       leadingBottomColumn
 #if !os(tvOS)
         .frame(width: showsCreditsColumn ? creditsRoom.map { $0 - creditsColumnWidth } : nil,
@@ -1914,13 +1798,23 @@ struct MediaItemHeroView: View {
     VStack(alignment: columnAlignment, spacing: Self.contentSpacing) {
       // Above the facts, not in them, for now (Sasha, 2026-11-09); the Diagnostics
       // switch puts it back first in the line.
-      if !FeatureFlags.heroStatusInFactsLine, let status = heroStatus {
-        TitleStatusBadge(status.text)
-          .font(heroMetadataFont)
-          .padding(.bottom, Self.contentSpacing / 2)
+      Group {
+        if !FeatureFlags.heroStatusInFactsLine, let status = heroStatus {
+          TitleStatusBadge(status.text)
+            .font(heroMetadataFont)
+#if !os(tvOS)
+            // Further from the caption above it (Sasha, 2026-12-02: «ниже на 6»).
+            .padding(.top, 6)
+#endif
+            .padding(.bottom, Self.contentSpacing / 2)
+        }
       }
+      .heroTextCrossfade(value: heroStatus?.text,
+                         alignment: centersColumn ? .center : .leading)
       factsLine
+#if os(tvOS)
       scoresLine
+#endif
       // No overview at all: no paragraph, so no lone «ЕЩЁ» capsule taking focus
       // (2026-11-08). The popup's facts stay reachable from More.
       if hasSynopsis {
@@ -1950,9 +1844,19 @@ struct MediaItemHeroView: View {
           onOpen: episodeInfoAction
         )
         .padding(.vertical, Self.contentSpacing / 2)
+        .heroTextCrossfade(value: synopsisText,
+                           alignment: centersColumn ? .top : .topLeading)
 #endif
       }
       playbackLine
+#if !os(tvOS)
+      // After the age, under the playback line — or in the people's column, under the
+      // director, when the hero is wide enough for one (Sasha, 2026-12-01).
+      // Elsewhere without the column the scores close the playback line (`playbackLine`).
+      if !showsCreditsColumn, centersColumn {
+        scoresLine
+      }
+#endif
     }
     .frame(maxWidth: .infinity, alignment: centersColumn ? .center : .leading)
 #if os(tvOS)
@@ -1985,7 +1889,7 @@ struct MediaItemHeroView: View {
     // ran across the window (Sasha, 2026-10-30). Under lettered type it keeps its width.
     // The phone's caption carries the country and keeps its own width: capped to the
     // logo it wrapped at « · США» (Sasha, 2026-11-16).
-    SecondLineCappedToFirst(capsWidth: resolvedTitleLogoMark == .logo && !centersColumn,
+    SecondLineCappedToFirst(capsWidth: resolvedTitleLogoMark == .logo && !captionCarriesCountry,
                             alignment: columnAlignment) {
       TitleLogoSlot(
         resolution: TitleLogoResolution(
@@ -2006,6 +1910,7 @@ struct MediaItemHeroView: View {
       }
       .id(localCacheEpoch)
       titleSupplementaryBlock
+        .heroTextArrival(value: [phoneCaption, supplementaryUnderTitle])
         .padding(.top, titleSupplementaryTopInset)
     }
     .id(mediaItem.id)
@@ -2035,6 +1940,10 @@ struct MediaItemHeroView: View {
     if centersColumn, heroBandSize.width > 0 { return (heroBandSize.width * CompactHeroLogo.widthShare).rounded() }
 #endif
 #if !os(tvOS)
+#if os(macOS)
+    // The banner's box, so the logo keeps its size from the banner to the page.
+    if heroBandSize.width > 0 { return HomeHeroCarousel.wideLogoBox(width: heroBandSize.width).width }
+#endif
     if heroBandSize.width > 0 { return min(Self.logoMaxWidth, (heroBandSize.width * Self.logoWidthShare).rounded()) }
 #endif
     return Self.logoMaxWidth
@@ -2045,6 +1954,9 @@ struct MediaItemHeroView: View {
     if centersColumn, heroBandSize.width > 0 { return (heroBandSize.width * CompactHeroLogo.heightShare).rounded() }
 #endif
 #if !os(tvOS)
+#if os(macOS)
+    if heroBandSize.width > 0 { return HomeHeroCarousel.wideLogoBox(width: heroBandSize.width).height }
+#endif
     if heroBandSize.width > 0 { return min(Self.logoMaxHeight, (heroBandSize.width * Self.logoHeightShare).rounded()) }
 #endif
     return Self.logoMaxHeight
@@ -2079,7 +1991,7 @@ struct MediaItemHeroView: View {
   /// `en`), not only the `?lang=` query. Under lettered type: original when it differs.
   @ViewBuilder
   private var titleSupplementaryBlock: some View {
-    if centersColumn, let caption = phoneCaption {
+    if captionCarriesCountry, let caption = phoneCaption {
       // One text, so the other name arriving morphs into it rather than
       // fading in over the country; a long name gives way in its middle and the
       // country at the end stays.
@@ -2087,7 +1999,6 @@ struct MediaItemHeroView: View {
         .lineLimit(tabletHeroLineLimit ?? 1)
         .truncationMode(.middle)
         .contentTransition(.interpolate)
-        .animation(detailChangeAnimation(.smooth), value: caption)
         .font(heroCaptionFont)
         .foregroundStyle(heroSecondaryForeground)
         .shadow(color: .black.opacity(titleShadowOpacity), radius: 8, x: 0, y: 2)
@@ -2109,12 +2020,32 @@ struct MediaItemHeroView: View {
 
   /// Gap above the subtitle: looser under a wordmark than under lettered type.
   private var titleSupplementaryTopInset: CGFloat {
-    guard (centersColumn ? phoneCaption : supplementaryUnderTitle) != nil else { return 0 }
+    guard (captionCarriesCountry ? phoneCaption : supplementaryUnderTitle) != nil else { return 0 }
     switch resolvedTitleLogoMark {
     // While the logo loads the slot is laid out as for one (`TitleLogoCaption.line`).
     case .logo, .empty: return Self.contentSpacing * 1.5
     case .text: return Self.contentSpacing
     }
+  }
+
+  /// The country beside the other name under the logo, as on the phone — the Mac and the
+  /// iPad too (Sasha, 2026-12-01). tvOS keeps it in the facts line.
+  private var captionCarriesCountry: Bool {
+#if os(tvOS)
+    centersColumn
+#else
+    true
+#endif
+  }
+
+  /// The age rating closes the playback line, as on the phone — the Mac and the iPad too
+  /// (Sasha, 2026-12-01: «16+ и R в нижнюю строчку»). tvOS keeps it in the facts line.
+  private var playbackLineCarriesAge: Bool {
+#if os(tvOS)
+    centersColumn
+#else
+    true
+#endif
   }
 
   /// The first production country.
@@ -2151,8 +2082,23 @@ struct MediaItemHeroView: View {
   /// chips. IMDb, Kinopoisk, TMDB — the ratings block's sources except kino.pub,
   /// whose thumbs are not a rating. Kinopoisk with voters and no number is "?".
   private var lineScores: MediaScores {
-    if isEpisodeHero { return episodeScores }
-    return MediaScores(mediaItem)
+    let preference = scoresPreference
+    return allLineScores.keeping(preference.isShown)
+  }
+
+  /// Settings › Details › Info › Scores: which, and in what order.
+  private var scoresPreference: TitleScoresPreference {
+    TitleScoresPreference(showsAll: scoresShowAll, hidden: scoresHidden,
+                          ordersManually: scoresOrderManually, order: scoresOrder)
+  }
+
+  private var allLineScores: MediaScores {
+    isEpisodeHero ? episodeScores : seriesScores
+  }
+
+  /// The title's own scores, an episode's hero or not.
+  private var seriesScores: MediaScores {
+    MediaScores(mediaItem)
       .preferringIMDb(externalMetadata.relayedIMDbRating, votes: externalMetadata.relayedIMDbVotes)
       .preferringKinopoisk(externalMetadata.relayedKinopoiskRating, votes: externalMetadata.relayedKinopoiskVotes)
       .adding(tmdb: externalMetadata.tmdbRating,
@@ -2164,13 +2110,15 @@ struct MediaItemHeroView: View {
 
   /// The status capsule, then the facts in blocks that wrap whole — never a genre list
   /// broken across two lines.
-  @ViewBuilder
   private var factsLine: some View {
-    if centersColumn {
-      phoneFactsLine
-    } else {
-      regularFactsLine
+    Group {
+      if centersColumn {
+        phoneFactsLine
+      } else {
+        regularFactsLine
+      }
     }
+    .heroTextArrival(value: FactsArrivalKey(blocks: factBlocks, status: titleStatus, ageRating: ageRating))
   }
 
   @ViewBuilder
@@ -2178,11 +2126,11 @@ struct MediaItemHeroView: View {
     let status = FeatureFlags.heroStatusInFactsLine ? heroStatus : nil
     // An episode's hero says nothing of the series — not its kind and years, its status,
     // its genres or where it was made: only the age rating stays (Sasha, 2026-12-01).
-    let blocks = isEpisodeHero ? [] : factBlocks
+    let blocks = isEpisodeHero ? [] : factBlocks(place: !captionCarriesCountry)
     // On a phone the age rating closes the playback line instead (Sasha, 2026-11-16).
     // Elsewhere the upper strip is this facts line — honor Settings › Details › Age rating.
     // Convert + show-foreign can yield both «16+» and «R» (Sasha, 2026-11-25).
-    let ratings = centersColumn
+    let ratings = playbackLineCarriesAge
       ? []
       : MediaItemDisplayPreferences.ageRatingsForInfoStrip(ageRating)
     let pictograms = centersColumn ? [] : advisoryPictograms
@@ -2243,9 +2191,10 @@ struct MediaItemHeroView: View {
 
   /// That episode's own scores: TMDB's audience for it.
   private var episodeScores: MediaScores {
-    guard let schedule = primaryEpisodeSchedule,
-          let score = schedule.voteAverage, score > 0, score <= 10 else { return .empty }
-    return MediaScores(tmdb: score, tmdbVotes: schedule.voteCount)
+    let tmdb = primaryEpisodeSchedule?.voteAverage.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }
+    // TMDB's, MyShows' and soap4.me's, as the episode's Info (Sasha, 2026-12-02).
+    return MediaScores(tmdb: tmdb, tmdbVotes: tmdb == nil ? nil : primaryEpisodeSchedule?.voteCount,
+                       extras: episodeExtras)
   }
 
   /// kino.pub's views count the series' plays: not beside an episode's scores.
@@ -2294,7 +2243,6 @@ struct MediaItemHeroView: View {
         .fixedSize()
       }
     }
-    .animation(detailChangeAnimation(.smooth), value: factBlocks(place: false))
     .font(heroCaptionFont)
     .foregroundStyle(heroMetaForeground)
     .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
@@ -2314,8 +2262,19 @@ struct MediaItemHeroView: View {
   ///
   /// Proposed width is the band between page margins so `ViewThatFits` sees the real
   /// column after a fold — not a stale full-window width under a vertical tab bar.
-  @ViewBuilder
   private var scoresLine: some View {
+    scoresLineBody
+      // A score or a count that updates rolls to its new number (numericText).
+      .heroTextArrival(value: lineScores)
+      // Swapped whole only when the set of sources changes; a count or a score that
+      // updates changes in place — keyed on the scores, the whole line blinked when
+      // Kinopoisk's count moved by a thousand (Sasha, 2026-12-01).
+      .heroTextCrossfade(value: lineScores.allItems.map(\.source) + lineScores.extras.map(\.source),
+                         alignment: centersColumn ? .center : .leading)
+  }
+
+  @ViewBuilder
+  private var scoresLineBody: some View {
     let maxWidth = scoresLineMaxWidth
     // Views alone are no line of their own: they close the playback line (Sasha, 2026-11-16).
     if centersColumn, lineScores.hasDisplayableScore || mediaItem.views > 0 {
@@ -2371,7 +2330,8 @@ struct MediaItemHeroView: View {
     let viewsShown = showsViews || !lineScores.hasDisplayableScore
     return HStack(spacing: Self.metaSpacing) {
       MediaScoresView(lineScores, limit: limit, showsVotes: votes, phoneLine: true,
-                      phoneLineOthers: others, phoneLineTotalVotes: totalVotes)
+                      phoneLineOthers: others, phoneLineTotalVotes: totalVotes,
+                      sourceOrder: scoresPreference.sourceOrder)
       if viewsShown, views > 0 {
         HStack(spacing: Self.glyphSpacing) {
           Image(systemName: Self.viewsSymbol)
@@ -2385,17 +2345,20 @@ struct MediaItemHeroView: View {
     .fixedSize()
   }
 
-  private func scoresRow(votes: Bool, views showsViews: Bool, compactLimit: Int? = nil) -> some View {
+  private func scoresRow(votes: Bool, views showsViews: Bool, compactLimit: Int? = nil,
+                         wraps: Bool = false) -> some View {
     let views = heroViews
-    return HStack(spacing: Self.metaSpacing) {
+    return HStack(alignment: wraps ? .top : .center, spacing: Self.metaSpacing) {
       if lineScores.hasDisplayableScore {
         if FeatureFlags.combinedRatingEnabled, let rating = lineScores.aggregate {
           RatingBadgeView(rating: rating)
           MediaScoresView(lineScores, showsVotes: votes, deduplicateAgainstAggregate: true, detailLine: true,
-                          compactLimit: compactLimit)
+                          compactLimit: compactLimit, sourceOrder: scoresPreference.sourceOrder,
+                          wraps: wraps)
         } else {
           // No aggregate: each score keeps its own logo rather than becoming one number.
-          MediaScoresView(lineScores, showsVotes: votes, detailLine: true, compactLimit: compactLimit)
+          MediaScoresView(lineScores, showsVotes: votes, detailLine: true, compactLimit: compactLimit,
+                          sourceOrder: scoresPreference.sourceOrder, wraps: wraps)
         }
       }
       // kino.pub's own count, last (Sasha, 2026-11-09): the eyes of the ratings
@@ -2410,13 +2373,19 @@ struct MediaItemHeroView: View {
         .accessibilityLabel(Text("\(Text("MediaItem_Views")) \(views.formatted())"))
       }
     }
-    .fixedSize()
+    .fixedSize(horizontal: !wraps, vertical: true)
   }
 
   /// What the synopsis says. A series the viewer is into but has not finished speaks of
   /// the episode Play opens, the way the Apple TV app does: «3 серия: Название.» in bold,
   /// then that episode's overview — the series' own plot when TMDB has none (Sasha,
   /// 2026-11-08).
+  /// The synopsis' words, as `heroTextArrival` compares them.
+  private var synopsisText: [String?] {
+    let synopsis = synopsis
+    return [synopsis.lead, synopsis.plot]
+  }
+
   private var synopsis: (lead: String?, plot: String) {
     guard isSeries, isSeriesUnderWay, let (_, episode) = mediaItem.primaryEpisode else {
       return (nil, mediaItem.plot)
@@ -2476,11 +2445,20 @@ struct MediaItemHeroView: View {
   /// runtime, then all but the first language. The age rating closes it on a phone
   /// only; elsewhere it is in the facts line. kino.pub's views close it where there is
   /// no score for them to follow (`scoresLine`) — on a phone they take the scores' slot.
-  @ViewBuilder
   private var playbackLine: some View {
-    let facts = TitlePlaybackFacts(
+    let facts = playbackFacts
+    return playbackLine(facts)
+      .heroTextArrival(value: facts)
+  }
+
+  private var playbackFacts: TitlePlaybackFacts {
+    TitlePlaybackFacts(
       mediaItem: mediaItem, metadata: externalMetadata, runtime: runtimeText,
-      ratings: centersColumn ? MediaItemDisplayPreferences.ageRatingsForInfoStrip(ageRating) : [])
+      ratings: playbackLineCarriesAge ? MediaItemDisplayPreferences.ageRatingsForInfoStrip(ageRating) : [])
+  }
+
+  @ViewBuilder
+  private func playbackLine(_ facts: TitlePlaybackFacts) -> some View {
     let views = centersColumn || lineScores.hasDisplayableScore ? 0 : heroViews
     let pictograms = centersColumn ? advisoryPictograms : []
     if !facts.isEmpty || views > 0 {
@@ -2489,17 +2467,30 @@ struct MediaItemHeroView: View {
       let noVoicing = facts.trimmed(voicing: true)
       let oneLanguage = facts.trimmed(voicing: true, languagesAfterFirst: true)
       let noRuntime = facts.trimmed(voicing: true, languagesAfterFirst: true, runtime: true)
-      ViewThatFits(in: .horizontal) {
-        phonePlaybackRow(facts, views: views, pictograms: pictograms)
-        phonePlaybackRow(noVoicing, views: views, pictograms: pictograms)
-        phonePlaybackRow(facts, views: views)
-        phonePlaybackRow(noVoicing, views: views)
-        phonePlaybackRow(oneLanguage, views: 0)
-        phonePlaybackRow(noRuntime, views: 0)
+      HStack(spacing: Self.metaSpacing) {
+        ViewThatFits(in: .horizontal) {
+          phonePlaybackRow(facts, views: views, pictograms: pictograms)
+          phonePlaybackRow(noVoicing, views: views, pictograms: pictograms)
+          phonePlaybackRow(facts, views: views)
+          phonePlaybackRow(noVoicing, views: views)
+          phonePlaybackRow(oneLanguage, views: 0)
+          phonePlaybackRow(noRuntime, views: 0)
+        }
+        .font(heroCaptionFont)
+        .foregroundStyle(heroMetaForeground)
+        .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
+        // The facts first; the scores take what is left.
+        .layoutPriority(1)
+#if !os(tvOS)
+        // An episode's own scores after the age marks, on the same line (Sasha,
+        // 2026-12-01); the people column keeps the series'.
+        if isEpisodeHero {
+          episodeScoresRun
+        } else if showsScoresInPlaybackLine {
+          playbackScoresRun
+        }
+#endif
       }
-      .font(heroCaptionFont)
-      .foregroundStyle(heroMetaForeground)
-      .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
     }
   }
 
@@ -2571,7 +2562,9 @@ struct MediaItemHeroView: View {
     return widest
 #else
     guard let available = creditsRoom, available > 0 else { return widest }
-    return min(widest, (available * Self.creditsColumnShare).rounded())
+    // 360 pt wherever the window has the room — a third of it left them at 280; never
+    // wider, or the people crowd the synopsis (Sasha, 2026-12-01).
+    return min(Self.creditsColumnMaxWidth, (available * Self.creditsColumnRoomShare).rounded())
 #endif
   }
 
@@ -2584,10 +2577,204 @@ struct MediaItemHeroView: View {
           .lineSpacing(Self.creditLeading)
           .fixedSize(horizontal: false, vertical: true)
       }
+#if !os(tvOS)
+      stackedScores(seriesScores.keeping(scoresPreference.isShown), views: mediaItem.views)
+        .padding(.top, Self.contentSpacing / 2)
+#endif
     }
     .font(heroMetadataFont)
     .multilineTextAlignment(.leading)
   }
+
+#if !os(tvOS)
+  /// The scores in the people's column, over the cast (Sasha, 2026-12-01). First what
+  /// kino.pub's own card carries — IMDb and Kinopoisk with their counts, then the views —
+  /// so the line is there from the first frame; under it a line always kept for the
+  /// others, which arrive later, without counts, wrapping as they need.
+  /// The scores in two lines (Sasha, 2026-12-01): first what kino.pub's own card carries —
+  /// IMDb and Kinopoisk with their counts, then the views — there from the first frame;
+  /// under it one line kept for the others, empty or not, without counts, as many as fit
+  /// on it and never a second line: nothing jumps as they arrive.
+  private var stackedScores: some View { stackedScores(lineScores, views: heroViews, badge: !isEpisodeHero) }
+
+  /// `scores` and `views`: the people column keeps the series' own on an episode's hero,
+  /// so switching to the episode moves nothing there (Sasha, 2026-12-01).
+  /// Without the people column, the title's scores close the playback line, on that one
+  /// line, as an episode's do (Sasha, 2026-12-02).
+  private var showsScoresInPlaybackLine: Bool {
+    !showsCreditsColumn && !centersColumn && !isEpisodeHero && lineScores.hasDisplayableScore
+  }
+
+  private var playbackScoresRun: some View {
+    scoresLines(lineScores, views: heroViews, badge: true, othersCounted: othersShowCounts, probes: false,
+                lineCount: 1)
+      .background {
+        scoresLines(lineScores, views: heroViews, badge: true, othersCounted: true, probes: true, lineCount: 1)
+          .hidden()
+          .accessibilityHidden(true)
+          .onGeometryChange(for: Bool.self) { $0.size.height > 0 } action: { othersShowCounts = $0 }
+      }
+      .font(heroCaptionFont)
+      .foregroundStyle(heroMetaForeground)
+      .heroTextArrival(value: lineScores)
+  }
+
+  private func stackedScores(_ scores: MediaScores, views: Int, badge: Bool = true) -> some View {
+    scoresLines(scores, views: views, badge: badge, othersCounted: othersShowCounts, probes: false)
+      // Whether the others fit with their counts: a hidden copy with counts, which
+      // reports no height when one of them would be left out (Sasha, 2026-12-01: «если
+      // влезают и их немного — сразу с каунтерами»).
+      .background {
+        scoresLines(scores, views: views, badge: badge, othersCounted: true, probes: true)
+          .hidden()
+          .accessibilityHidden(true)
+          .onGeometryChange(for: Bool.self) { $0.size.height > 0 } action: { othersShowCounts = $0 }
+      }
+      // What fits on neither line is laid out past the edge; the clip hides it. Padded so
+      // a rolling digit is not cut.
+      .padding(.vertical, Self.scoresClipSlop)
+      .clipped()
+      .padding(.vertical, -Self.scoresClipSlop)
+      .font(Self.secondaryFont)
+      .foregroundStyle(heroMetaForeground)
+      .heroTextArrival(value: scores)
+  }
+
+  /// An episode's own scores, closing its playback line: one with its count, several
+  /// without (Sasha, 2026-12-01).
+  @ViewBuilder
+  private var episodeScoresRun: some View {
+    let scores = episodeScores.keeping(scoresPreference.isShown)
+    let items = scores.detailLine().filter(\.hasKnownScore)
+    if !items.isEmpty {
+      HStack(spacing: Self.metaSpacing) {
+        ForEach(items) { item in
+          MediaScoresView(scores.keeping { $0 == item.source }, showsVotes: items.count == 1, detailLine: true)
+            .fixedSize()
+            .help(Self.scoreTooltip(item, withVotes: items.count > 1))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Self.scoreAccessibilityLabel(item))
+        }
+      }
+      .font(heroCaptionFont)
+      .foregroundStyle(heroMetaForeground)
+      .transition(.opacity)
+      .heroTextArrival(value: scores)
+    }
+  }
+
+  private func scoresLines(_ scores: MediaScores, views: Int, badge: Bool, othersCounted: Bool, probes: Bool,
+                           lineCount: Int = 2) -> some View {
+    let order = scoresPreference.sourceOrder
+    let first = scores.keeping { $0 == .imdb || $0 == .kinopoisk }
+    let others = scores.keeping { $0 != .imdb && $0 != .kinopoisk }
+    let firstItems = Self.ordered(first.detailLine().filter(\.hasKnownScore), by: order)
+    let otherItems = Self.ordered(others.detailLine().filter(\.hasKnownScore), by: order)
+    // One critics' score is kept, the first; a second gives way like an audience
+    // (Sasha, 2026-12-01: «одну из критиков, а не обе сразу»).
+    let keptCritic = otherItems.first { RatingSources.isCritic($0.source) }?.id
+    return ScoresTwoLines(spacing: Self.metaSpacing, lineSpacing: Self.scoresLineSpacing,
+                          centers: centersColumn, reportsOverflow: probes, lineCount: lineCount) {
+      // The line's height, kept while nothing has come (`ScoresTwoLines` reads it first).
+      Text(verbatim: " ")
+        .hidden()
+        .accessibilityHidden(true)
+      ForEach(firstItems) { item in
+        MediaScoresView(first.keeping { $0 == item.source }, showsVotes: true, detailLine: true)
+          .fixedSize()
+          .help(Self.scoreTooltip(item, withVotes: false))
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(Self.scoreAccessibilityLabel(item))
+      }
+      if views > 0 {
+        // The marks' own gap to their number (`MediaScoresView`): 6 read wider than the
+        // scores beside it (Sasha, 2026-12-01).
+        HStack(spacing: Self.scoreMarkSpacing) {
+          Image(systemName: Self.viewsSymbol)
+          Text(verbatim: formattedViewCount(views))
+            .contentTransition(.numericText(value: Double(views)))
+        }
+        .fixedSize()
+        .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("\(Text("MediaItem_Views")) \(views.formatted())"))
+        .help("Scores.viewsTooltip".localized)
+      }
+      // The others after them on the first line while they fit, then on the second, in
+      // their order by count (Sasha, 2026-12-01). When they do not all fit, the smallest
+      // go first and one critics' score stays: «критики/зрители».
+      ForEach(otherItems) { item in
+        MediaScoresView(others.keeping { $0 == item.source }, showsVotes: othersCounted, detailLine: true)
+          .fixedSize()
+          .help(Self.scoreTooltip(item, withVotes: !othersCounted))
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(Self.scoreAccessibilityLabel(item))
+          .layoutValue(key: ScoreDropPriority.self, value: Self.dropPriority(item, kept: item.id == keptCritic))
+          .transition(.opacity)
+      }
+      // Only once the others have come, after them — alone it hung in the air, and its
+      // count kept changing as they came (Sasha, 2026-12-01); and only when some are
+      // left out (`ScoresTwoLines`).
+      if badge, !otherItems.isEmpty, ratingsTotal > 0, let onShowRatings {
+        // Always the second line's: on the first it jumped down when the others came.
+        ratingsBadge(action: onShowRatings)
+          .layoutValue(key: ScoreOnSecondLine.self, value: true)
+      }
+    }
+  }
+
+  /// «323K» after the scores, the section header's count: a click scrolls down to
+  /// «Оценки и рецензии» (Sasha, 2026-12-01).
+  private func ratingsBadge(action: @escaping () -> Void) -> some View {
+    HeroRatingsBadge(total: ratingsTotal, font: Self.secondaryFont, action: action)
+      .transition(.opacity)
+  }
+
+  /// Higher goes first when the others do not all fit: everything before the one kept
+  /// critics' score, the fewer votes the sooner.
+  private static func dropPriority(_ item: MediaScoreItem, kept: Bool) -> Double {
+    let votes = Double(item.votes ?? 0)
+    return (kept ? 1e12 : 2e12) - votes
+  }
+
+  /// VoiceOver keeps the whole count, «323 456 оценок» (Sasha, 2026-12-01).
+  private static func scoreAccessibilityLabel(_ item: MediaScoreItem) -> String {
+    let name = TitleScoreFamily.family(of: item.source)?.title ?? item.source.rawValue
+    guard let votes = item.votes, votes > 0 else { return "\(name) \(item.displayScore)" }
+    return "\(name) \(item.displayScore), \(votes.formatted()) \(votesUnit(votes, compact: false))"
+  }
+
+  /// «63 оценки», «1 оценка», «262K оценок»: the word agrees with the number written, and
+  /// a «K» / «M» reads as «тысяч» / «миллионов» (Sasha, 2026-12-01: «63 оценок»).
+  private static func votesUnit(_ votes: Int, compact: Bool) -> String {
+    TraktDistributionCard.unit(compact && votes >= 1000 ? 1000 : votes)
+  }
+
+  /// On hover: the service, and its count where the line does not show it (Sasha,
+  /// 2026-12-01).
+  static func scoreTooltip(_ item: MediaScoreItem, withVotes: Bool) -> String {
+    let name = TitleScoreFamily.family(of: item.source)?.title ?? item.source.rawValue
+    // The brackets' own form, «323K», not «323 тыс.» (Sasha, 2026-12-01).
+    guard withVotes, let votes = item.votes, let count = item.votesCompact else { return name }
+    return "\(name) · \(count) \(votesUnit(votes, compact: true))"
+  }
+
+  /// Between the two scores lines: more than the text's own leading — the marks are
+  /// taller than the words; 12, then 10 read as two groups (Sasha, 2026-12-01).
+  static let scoresLineSpacing: CGFloat = 6
+  static let scoresClipSlop: CGFloat = 6
+  /// `MediaScoresView.markSpacing` (package-private): a mark to its number.
+  static let scoreMarkSpacing: CGFloat = 3
+
+  /// `items` in the viewer's order when there is one, else as they come (by votes).
+  private static func ordered(_ items: [MediaScoreItem], by order: [MediaScoreLogo.Source]?) -> [MediaScoreItem] {
+    guard let order else { return items }
+    let rank = Dictionary(order.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { a, _ in a })
+    return items.enumerated()
+      .sorted { (rank[$0.element.source] ?? .max, $0.offset) < (rank[$1.element.source] ?? .max, $1.offset) }
+      .map(\.element)
+  }
+#endif
 
   /// One run of attributed text rather than two concatenated `Text`s: the styling
   /// overloads that return `Text` are either iOS 17 or deprecated, and the label has
@@ -2617,7 +2804,8 @@ struct MediaItemHeroView: View {
     if !cast.isEmpty {
       lines.append(("Starring.short", cast.joined(separator: ", ")))
     }
-    if profile.showsHeroAuthorLine {
+    // A series' creators: nobody picks a show by them (Sasha, 2026-12-01).
+    if profile.showsHeroAuthorLine, !isSeries {
       let makers = Array(mediaItem.directorNames.prefix(Self.authorNameLimit))
       if !makers.isEmpty {
         lines.append((profile.authorLabelKey(count: makers.count), makers.joined(separator: ", ")))
@@ -3441,6 +3629,9 @@ struct MediaItemHeroView: View {
   /// The column's share of the room beside the margins (and the poster) when the window
   /// is too narrow for both measures at full width.
   static let creditsColumnShare: CGFloat = 0.34
+  static let creditsColumnMaxWidth: CGFloat = 360
+  /// The most of the room the people's column takes in a narrower window.
+  static let creditsColumnRoomShare: CGFloat = 0.4
   /// Extra room between the lines of one role: «В ролях» with five names was tight
   /// (Sasha, 2026-11-09).
 #if os(tvOS)
@@ -3724,6 +3915,52 @@ private struct HeroBandLayout: Layout {
 /// step back from the synopsis, lightening what is behind them rather than covering it —
 /// vibrancy over the picture (Sasha, 2026-11-09). Over the plain page, and with Increase
 /// Contrast, the solid colour the line already has.
+/// What the facts line says, as `heroTextArrival` compares it.
+private struct FactsArrivalKey: Equatable {
+  var blocks: [String]
+  var status: TitleStatus?
+  var ageRating: String?
+}
+
+extension View {
+  /// The hero's words crossfade when `value` changes (`MediaItemHeroView.textArrival`) —
+  /// also in the update that brings the details, which the model applies with animations
+  /// disabled for everything else (the button row, the page below). The first frame
+  /// never animates. tvOS keeps its own timing.
+  @ViewBuilder
+  func heroTextArrival(value: some Equatable) -> some View {
+#if os(tvOS)
+    self
+#else
+    transaction(value: value) { transaction in
+      transaction.disablesAnimations = false
+      transaction.animation = MediaItemHeroView.textArrival
+    }
+#endif
+  }
+
+  /// The old words go out, then the new come in, whatever is drawn inside — for lines
+  /// whose own views snap a change (the synopsis' paragraph turns animation off; the
+  /// scores' marks and the status capsule popped under `heroTextArrival`, recorded on
+  /// iPhone 17, 2026-12-01). Out before in, as the Apple TV app's banner swaps its
+  /// words: overlapped, two scores rows of different widths ran their digits together.
+  @ViewBuilder
+  func heroTextCrossfade(value: some Hashable, alignment: Alignment = .center) -> some View {
+#if os(tvOS)
+    self
+#else
+    ZStack(alignment: alignment) {
+      id(value)
+        .transition(.asymmetric(
+          insertion: .opacity.animation(.smooth(duration: 0.3).delay(0.12)),
+          removal: .opacity.animation(.easeOut(duration: 0.12))
+        ))
+    }
+    .heroTextArrival(value: value)
+#endif
+  }
+}
+
 struct HeroVibrantLabel: ViewModifier {
   var isOverArt: Bool
   @Environment(\.colorSchemeContrast) private var contrast
@@ -3784,4 +4021,178 @@ private struct NewFolderAlert: ViewModifier {
       Button("Cancel", role: .cancel) { name = "" }
     }
   }
+}
+
+/// The title hero's scores on two lines, the second kept from the first frame: the
+/// first subview gives a line's height, then the scores in order — each on the first
+/// line while it fits, then on the second; what fits on neither goes past the trailing
+/// edge, where the caller's clip hides it. When something would be left out, the
+/// subview with the highest `ScoreDropPriority` goes instead, until the rest fit.
+private struct ScoresTwoLines: Layout {
+  var spacing: CGFloat
+  var lineSpacing: CGFloat
+  var centers = false
+  /// A probe: no height at all when a score would be left out.
+  var reportsOverflow = false
+  /// Two lines beside the people, one closing the playback line.
+  var lineCount = 2
+
+  private struct Plan {
+    var lineHeight: CGFloat = 0
+    var lines: [[(index: Int, size: CGSize)]] = [[], []]
+    var hidden: [Int] = []
+    /// The «ВСЕ» while nothing is left out: not shown, and not an overflow.
+    var parked: [Int] = []
+  }
+
+  /// Without the «ВСЕ» first; only when something is left out does it come, and then
+  /// it keeps its place (Sasha, 2026-12-02: «когда действительно не все»).
+  private func plan(_ subviews: Subviews, width: CGFloat) -> Plan {
+    let indicators = Set(subviews.indices.dropFirst().filter { subviews[$0][ScoreOnSecondLine.self] })
+    var plan = dropping(subviews, width: width, skipping: indicators)
+    if plan.hidden.isEmpty || indicators.isEmpty {
+      plan.parked = Array(indicators)
+      return plan
+    }
+    plan = dropping(subviews, width: width, skipping: [])
+    return plan
+  }
+
+  private func dropping(_ subviews: Subviews, width: CGFloat, skipping: Set<Int>) -> Plan {
+    var dropped: [Int] = []
+    var plan = greedy(subviews, width: width, skipping: skipping)
+    while !plan.hidden.isEmpty {
+      let candidates = subviews.indices.dropFirst().filter {
+        !skipping.contains($0) && !dropped.contains($0) && subviews[$0][ScoreDropPriority.self] != nil
+      }
+      guard let next = candidates.max(by: {
+        (subviews[$0][ScoreDropPriority.self] ?? 0, $0) < (subviews[$1][ScoreDropPriority.self] ?? 0, $1)
+      }) else { break }
+      dropped.append(next)
+      plan = greedy(subviews, width: width, skipping: skipping.union(dropped))
+    }
+    plan.hidden += dropped
+    return plan
+  }
+
+  private func greedy(_ subviews: Subviews, width: CGFloat, skipping: Set<Int>) -> Plan {
+    var plan = Plan()
+    guard let strut = subviews.first else { return plan }
+    plan.lineHeight = strut.sizeThatFits(.unspecified).height
+    var line = 0
+    var x: CGFloat = 0
+    for index in subviews.indices.dropFirst() where !skipping.contains(index) {
+      let size = subviews[index].sizeThatFits(.unspecified)
+      // Only what is there from the first frame (IMDb, Kinopoisk, the views): the «ВСЕ»
+      // capsule and the later marks are taller, and the lines grew when they came,
+      // moving the people above (Sasha, 2026-12-02: «прыгает из-за все»).
+      if !subviews[index][ScoreOnSecondLine.self], subviews[index][ScoreDropPriority.self] == nil {
+        plan.lineHeight = max(plan.lineHeight, size.height)
+      }
+      if lineCount > 1, subviews[index][ScoreOnSecondLine.self], line == 0 {
+        line = 1
+        x = 0
+      }
+      while line < lineCount {
+        let needed = (plan.lines[line].isEmpty ? 0 : spacing) + size.width
+        if x + needed <= width || plan.lines[line].isEmpty && line == 0 {
+          plan.lines[line].append((index, size))
+          x += needed
+          break
+        }
+        line += 1
+        x = 0
+      }
+      if line >= lineCount { plan.hidden.append(index) }
+    }
+    return plan
+  }
+
+  private func lineWidth(_ line: [(index: Int, size: CGSize)]) -> CGFloat {
+    line.reduce(0) { $0 + $1.size.width } + spacing * CGFloat(max(line.count - 1, 0))
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let width = proposal.width ?? .infinity
+    let plan = plan(subviews, width: width)
+    let widest = plan.lines.map(lineWidth).max() ?? 0
+    if reportsOverflow, !plan.hidden.isEmpty { return CGSize(width: proposal.width ?? widest, height: 0) }
+    // One line closing the playback line: only as wide as what it shows.
+    if lineCount == 1 { return CGSize(width: widest, height: plan.lineHeight) }
+    return CGSize(width: proposal.width ?? widest, height: plan.lineHeight * 2 + lineSpacing)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let plan = plan(subviews, width: bounds.width)
+    if let strut = subviews.first {
+      strut.place(at: bounds.origin, proposal: .unspecified)
+    }
+    for (number, line) in plan.lines.enumerated() {
+      var x = bounds.minX + (centers ? (bounds.width - lineWidth(line)) / 2 : 0)
+      let midY = bounds.minY + plan.lineHeight / 2 + CGFloat(number) * (plan.lineHeight + lineSpacing)
+      for (index, size) in line {
+        subviews[index].place(at: CGPoint(x: x, y: midY), anchor: .leading, proposal: ProposedViewSize(size))
+        x += size.width + spacing
+      }
+    }
+    for index in plan.hidden + plan.parked {
+      subviews[index].place(at: CGPoint(x: bounds.maxX + 10_000, y: bounds.minY), anchor: .topLeading,
+                            proposal: .unspecified)
+    }
+  }
+}
+
+/// Which of the title hero's scores leaves first when they do not all fit
+/// (`ScoresTwoLines`); `nil` never leaves.
+private struct ScoreDropPriority: LayoutValueKey {
+  static let defaultValue: Double? = nil
+}
+
+#if !os(tvOS)
+/// The hero's «Все» (it was the count, «323K»): drawn as the synopsis' «ЕЩЁ» — semibold, the text colour, its
+/// capsule — and lighter under the pointer (Sasha, 2026-12-01).
+private struct HeroRatingsBadge: View {
+  let total: Int
+  let font: Font
+  let action: () -> Void
+  @Environment(\.colorSchemeContrast) private var contrast
+  @State private var isHovered = false
+
+  var body: some View {
+    Button(action: action) {
+      // «Все», not the count: the count kept changing as sources came (Sasha, 2026-12-01).
+      Text("Scores.all")
+        .textCase(.uppercase)
+        .font(font.weight(.semibold))
+        .foregroundStyle(Color.Piratic.text)
+        .lineLimit(1)
+        .padding(.horizontal, MediaItemPlotView.moreInsetH)
+        .padding(.vertical, MediaItemPlotView.moreInsetV)
+        .background {
+          Capsule().fill(Color.Piratic.text.opacity(fillOpacity))
+        }
+        .contentShape(Capsule())
+    }
+    .buttonStyle(.plain)
+    .fixedSize()
+#if !os(tvOS)
+    .onHover { isHovered = $0 }
+#endif
+    .animation(.easeOut(duration: 0.15), value: isHovered)
+    .help("\("MediaItem_RatingsAndReviews".localized) · \(CompactCountFormat.string(total))")
+    .accessibilityLabel(Text(verbatim: "\("MediaItem_RatingsAndReviews".localized), \(total.formatted())"))
+  }
+
+  /// `MediaItemPlotView.moreCapsuleFill`, a step up while hovered.
+  private var fillOpacity: Double {
+    let rest = contrast == .increased ? 0.35 : 0.2
+    return isHovered ? rest + 0.15 : rest
+  }
+}
+#endif
+
+/// `ScoresTwoLines`' «ВСЕ»: shown only when a score is left out, never on the first of
+/// two lines.
+private struct ScoreOnSecondLine: LayoutValueKey {
+  static let defaultValue = false
 }
