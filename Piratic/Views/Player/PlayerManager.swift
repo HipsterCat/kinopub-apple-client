@@ -2791,8 +2791,8 @@ extension PlayerManager {
     let channelTile = TVUIKitMediaItem(tile: TVChannelsView.tile(for: channel))
     let items = programmes.map { programme -> TVUIKitMediaItem in
       let picture = programme.image(alias: "960x540")
-      let start = SeasonsRailView.airClock(programme.start)
-      let hours = start + "–" + SeasonsRailView.airClock(programme.stop)
+      let start = programme.start.formatted(date: .omitted, time: .shortened)
+      let hours = start + "–" + programme.stop.formatted(date: .omitted, time: .shortened)
       return TVUIKitMediaItem(
         id: Int(programme.start.timeIntervalSince1970),
         imageURL: picture ?? channelTile.imageURL,
@@ -3111,8 +3111,8 @@ extension PlayerManager {
   var liveSubtitle: String? {
     guard let channel = playItem as? TVChannel else { return nil }
     guard let program = liveProgram else { return nil }
-    let hours = SeasonsRailView.airClock(program.start)
-      + "–" + SeasonsRailView.airClock(program.stop)
+    let hours = program.start.formatted(date: .omitted, time: .shortened)
+      + "–" + program.stop.formatted(date: .omitted, time: .shortened)
     return channel.title.isEmpty ? hours : "\(channel.title) · \(hours)"
   }
 

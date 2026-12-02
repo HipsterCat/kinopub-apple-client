@@ -1123,8 +1123,7 @@ private struct PlayerSidebarProgramme: View {
         Text(program.displayTitle)
           .font(.body.weight(live ? .semibold : .regular))
           .lineLimit(2)
-        // The interface language's clock, «0:35», not the system region's «12:35 AM».
-        Text(SeasonsRailView.airClock(program.start))
+        Text(program.start.formatted(date: .omitted, time: .shortened))
           .font(.subheadline)
           .monospacedDigit()
           .foregroundStyle(.secondary)
