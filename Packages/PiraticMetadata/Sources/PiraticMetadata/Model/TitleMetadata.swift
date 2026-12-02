@@ -974,9 +974,17 @@ public struct TrailerRef: Sendable, Hashable {
   }
 
   /// The YouTube app's own scheme, for tvOS, where there is no browser to hand a web link to.
+  /// The tvOS app selects a video only from the full watch URL under its scheme
+  /// (`youtube://www.youtube.com/watch?v=`); `youtube://watch/<id>` opened the app on its
+  /// home screen (Plozz `MediaItem+Trailer.swift`, scout finding #81).
   public var appURL: URL? {
     guard isYouTube else { return nil }
-    return URL(string: "youtube://watch/\(key)")
+    var components = URLComponents()
+    components.scheme = "youtube"
+    components.host = "www.youtube.com"
+    components.path = "/watch"
+    components.queryItems = [URLQueryItem(name: "v", value: key)]
+    return components.url
   }
 
   /// YouTube's still for the video. `hqdefault` (480×360) is the one every upload has;

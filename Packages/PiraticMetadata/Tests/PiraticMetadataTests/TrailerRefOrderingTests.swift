@@ -34,7 +34,7 @@ final class TrailerRefOrderingTests: XCTestCase {
   func testYouTubeLinks() {
     let ref = video("abc", lang: "en")
     XCTAssertEqual(ref.webURL?.absoluteString, "https://www.youtube.com/watch?v=abc")
-    XCTAssertEqual(ref.appURL?.absoluteString, "youtube://watch/abc")
+    XCTAssertEqual(ref.appURL?.absoluteString, "youtube://www.youtube.com/watch?v=abc")
     XCTAssertEqual(ref.thumbnailURL?.absoluteString, "https://i.ytimg.com/vi/abc/hqdefault.jpg")
   }
 }
