@@ -28,6 +28,12 @@ struct PlayerView: View {
   @Environment(\.dismissWindow) private var dismissWindow
   /// When a channel's own controls show (`MacLiveControls`), shared with the AVKit host.
   @StateObject private var liveChrome = MacLiveChrome()
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @AppStorage(PlayerSidebarMetrics.widthKey) private var sidebarWidth = PlayerSidebarMetrics.defaultWidth
+
+  private var ownsLiveControls: Bool {
+    playerManager.watchMode == .live && FeatureFlags.macLiveControls
+  }
 #endif
 
   init(manager: PlayerManager) {
@@ -49,7 +55,15 @@ struct PlayerView: View {
 
   var body: some View {
     ZStack(alignment: .top) {
+#if !os(macOS)
       videoPlayer
+#else
+      videoPlayer
+        // Over a film the sidebar takes the right of the window and the picture keeps to
+        // the rest, so AVKit's controls stay whole. A channel's own controls keep clear of
+        // it themselves, and its picture runs on under the sidebar.
+        .padding(.trailing, liveChrome.sidebarShown && !ownsLiveControls ? sidebarWidth : 0)
+#endif
 #if os(macOS)
       // A channel: our controls in place of AVKit's (`FeatureFlags.macLiveControls`).
       MacLiveControls(manager: playerManager, chrome: liveChrome)
@@ -65,6 +79,43 @@ struct PlayerView: View {
 #endif
     }
     .ignoresSafeArea(.all)
+#if os(macOS)
+    // The list beside the picture, over the video (`PlayerSidebar`). An overlay of the
+    // full-bleed stack, so it still gets the title bar as its top safe area.
+    .overlay(alignment: .trailing) {
+      if liveChrome.sidebarShown {
+        PlayerSidebar(manager: playerManager) { item, mode in
+          PlaybackWindowState.shared.show(item: item, mode: mode, from: navigationState)
+        }
+        .transition(reduceMotion ? .opacity : .move(edge: .trailing))
+      }
+    }
+    .focusedSceneValue(\.playerSidebarShown, $liveChrome.sidebarShown)
+#if DEBUG
+    // `-PIRATICPlayerSidebar episodes|programme|channels|history`: opens with the sidebar
+    // out on that tab, for screenshots with no pointer.
+    .onAppear {
+      if let tab = UserDefaults.standard.string(forKey: "PIRATICPlayerSidebar") {
+        UserDefaults.standard.set(tab, forKey: PlayerSidebarTab.storageKey)
+        liveChrome.sidebarShown = true
+      }
+    }
+#endif
+    .toolbar {
+      // Over a film: the title bar's button. A channel has its own in its controls.
+      if !ownsLiveControls {
+        ToolbarItem(placement: .primaryAction) {
+          Button {
+            withAnimation(PlayerSidebarMetrics.animation) { liveChrome.sidebarShown.toggle() }
+          } label: {
+            Label(liveChrome.sidebarShown ? "Hide Sidebar".localized : "Show Sidebar".localized,
+                  systemImage: "list.bullet")
+          }
+          .help(liveChrome.sidebarShown ? "Hide Sidebar".localized : "Show Sidebar".localized)
+        }
+      }
+    }
+#endif
     // The system player draws its own chrome for everything else — a spinner while it
     // buffers, Done/Menu/the window close button to get out. The one thing it can't
     // show on its own is *why* a stream failed, so that alone gets a system alert, and
@@ -114,6 +165,11 @@ struct PlayerView: View {
     // Escape leaves, the way it does out of full-screen video everywhere else. ⌘W still
     // works too, and now closes the film rather than the app's window.
     .onExitCommand {
+      // The sidebar goes first.
+      if liveChrome.sidebarShown {
+        withAnimation(PlayerSidebarMetrics.animation) { liveChrome.sidebarShown = false }
+        return
+      }
       // In full screen Escape leaves full screen first, as everywhere on the Mac.
       if let window = NSApp.keyWindow, window.styleMask.contains(.fullScreen) {
         window.toggleFullScreen(nil)

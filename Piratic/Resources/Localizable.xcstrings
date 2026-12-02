@@ -329,6 +329,30 @@
         "ru" : { "stringUnit" : { "state" : "translated", "value" : "Пока это окно открыто, контролы не прячутся." } }
       }
     },
+    "Now Playing" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Now Playing" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Сейчас играет" } }
+      }
+    },
+    "Nothing played yet" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Nothing played yet" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Пока ничего не смотрели" } }
+      }
+    },
+    "Show Sidebar" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Show Sidebar" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Показать боковую панель" } }
+      }
+    },
+    "Hide Sidebar" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Hide Sidebar" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Скрыть боковую панель" } }
+      }
+    },
     "Live Channel Controls" : {
       "extractionState" : "manual",
       "localizations" : {
