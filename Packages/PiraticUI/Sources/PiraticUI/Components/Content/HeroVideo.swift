@@ -154,9 +154,13 @@ final class TrailerLayerReadiness: NSObject {
   func attach(to layer: AVPlayerLayer) {
     layer.opacity = layer.isReadyForDisplay ? 1 : 0
     observation = layer.observe(\.isReadyForDisplay, options: [.new]) { layer, _ in
+      // KVO may call back off the main thread; the layer is only touched on main.
+      nonisolated(unsafe) let layer = layer
       DispatchQueue.main.async { Self.apply(layer) }
     }
     playerObservation = layer.observe(\.player, options: [.new]) { layer, _ in
+      // KVO may call back off the main thread; the layer is only touched on main.
+      nonisolated(unsafe) let layer = layer
       DispatchQueue.main.async { Self.apply(layer) }
     }
   }
