@@ -65,6 +65,9 @@ final class RailVisibility {
   /// edge, until the rail is scrolled by hand. While it is set the rail stands where the
   /// code put it, so no card the visibility reports may pick the season instead.
   var landing: String?
+  /// The rail grew while a pill's jump was still in flight; its correction runs when the
+  /// jump ends.
+  var grewDuringJump = false
 }
 
 /// The episode rail's scroll geometry, in the terms the rail asks about.
@@ -515,7 +518,11 @@ struct SeasonsRailView: View {
     after built: [RailEntry],
     officialCount: Int?
   ) -> [RailEntry] {
-    guard let officialCount else { return [] }
+    // Only a block that is TMDB's season of the same number: a block matched to another
+    // official season (year blocks) would take the wrong season's count.
+    guard let officialCount, officialCount <= 500,
+          built.allSatisfy({ $0.schedule.map { $0.seasonNumber == season.number } ?? true })
+    else { return [] }
     let last = built.map(\.episodeNumber).max() ?? 0
     guard officialCount > last else { return [] }
     return (last + 1...officialCount).map { number in
@@ -2084,7 +2091,11 @@ struct SeasonsRailView: View {
       // it, the rail can put that card on the page margin — so it does, unless someone
       // has scrolled the rail since.
       guard new.contentWidth > old.contentWidth + 0.5, old.isPinnedAtEnd,
-            !isScrollingFromTab, let landing = railVisibility.landing else { return }
+            let landing = railVisibility.landing else { return }
+      guard !isScrollingFromTab else {
+        railVisibility.grewDuringJump = true
+        return
+      }
       scrollRail(to: landing, animated: false)
     }
     .onScrollPhaseChange { _, phase in
@@ -2496,6 +2507,10 @@ struct SeasonsRailView: View {
       try? await Task.sleep(for: .milliseconds(100))
       guard generation == tabScrollGeneration else { return }
       isScrollingFromTab = false
+      if railVisibility.grewDuringJump {
+        railVisibility.grewDuringJump = false
+        if let landing = railVisibility.landing { scrollRail(to: landing, animated: false) }
+      }
     }
 #endif
   }
