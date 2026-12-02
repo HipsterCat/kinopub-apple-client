@@ -504,11 +504,6 @@ private struct PlayerSidebarHost: ViewModifier {
         shown = true
       }
     }
-extension EnvironmentValues {
-  /// The sidebar sits beside the picture (black) rather than over it (glass).
-  @Entry var playerSidebarDocked = false
-}
-
 #endif
   }
 
