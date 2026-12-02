@@ -222,6 +222,15 @@ struct MacLiveControls: View {
         if let raw = UserDefaults.standard.string(forKey: "PIRATICLivePanel") {
           panel = LivePanel(rawValue: raw)
         }
+        // Screen-recording the iPad style's open / switch / close without a pointer.
+        if UserDefaults.standard.bool(forKey: "PIRATICLivePanelCycle") {
+          Task { @MainActor in
+            for next in [LivePanel.info, .guide, .info, nil, .guide, nil] as [LivePanel?] {
+              try? await Task.sleep(for: .seconds(1.5))
+              panel = next
+            }
+          }
+        }
       }
 #endif
     }
@@ -232,26 +241,13 @@ struct MacLiveControls: View {
 
   @ViewBuilder
   private func content(_ channel: TVChannel) -> some View {
+    // One stack, pinned to the bottom. Opening a tab adds its panel under the tabs, so
+    // everything above is pushed up by the panel's height while the title, buttons and
+    // bar fade out on the way — the system player's Info on iPad, frame by frame from
+    // Sasha's recording (2026-12-02): the pill turns white, then within ~0.3 s the
+    // whole stack rises with the panel coming up from under the edge.
     VStack(alignment: .leading, spacing: 12) {
-      if style == .ipad, let panel {
-        // As the system player's Info on iPad: the title and the bar give way to the
-        // panel, the tabs ride up over it (Sasha, 2026-12-02).
-        tabs
-        Group {
-          switch panel {
-          case .info:
-            if let program = manager.liveProgram {
-              TVProgrammeInfoView(channel: channel, program: program, artworkWidth: 280,
-                                  summaryLineLimit: 5, large: true)
-            }
-          case .guide:
-            LiveGuideRow(channel: channel, schedule: manager.liveSchedule)
-          }
-        }
-        .id(panel)
-        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
-                                removal: .move(edge: .leading).combined(with: .opacity)))
-      } else {
+      VStack(alignment: .leading, spacing: 12) {
         HStack(alignment: .bottom, spacing: 16) {
           header(channel)
           Spacer(minLength: 16)
@@ -259,14 +255,44 @@ struct MacLiveControls: View {
         }
         MacLiveTimeline(program: manager.liveProgram, next: manager.liveNextProgram,
                         player: manager.player)
-        if style == .ipad {
-          tabs
+      }
+      .opacity(panelShown ? 0 : 1)
+      .allowsHitTesting(!panelShown)
+      .accessibilityHidden(panelShown)
+      if style == .ipad {
+        tabs
+        if let panel {
+          // Inner identity per tab: switching tabs slides the content sideways; the
+          // outer transition is the panel rising with the stack on open and close.
+          ZStack(alignment: .topLeading) {
+            panelContent(panel, channel: channel)
+              .id(panel)
+              // Pages in tab order: Info lives to the left of the guide. Fixed per page,
+              // not per switch — a leaving view keeps the transition of its last render.
+              .transition(.move(edge: panel == .info ? .leading : .trailing))
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .clipped()
+          .transition(.move(edge: .bottom))
         }
       }
     }
     .foregroundStyle(.primary)
     .animation(.smooth(duration: 0.3), value: panel)
     .animation(.smooth(duration: 0.3), value: style)
+  }
+
+  @ViewBuilder
+  private func panelContent(_ panel: LivePanel, channel: TVChannel) -> some View {
+    switch panel {
+    case .info:
+      if let program = manager.liveProgram {
+        TVProgrammeInfoView(channel: channel, program: program, artworkWidth: 280,
+                            summaryLineLimit: 5, large: true)
+      }
+    case .guide:
+      LiveGuideRow(channel: channel, schedule: manager.liveSchedule)
+    }
   }
 
   /// The logo, the channel, the programme — and under UHF, what it is about.
@@ -370,25 +396,25 @@ struct MacLiveControls: View {
     }
   }
 
-  @ViewBuilder
+  /// One view whether selected or not: swapping `.glass` for `.glassProminent` made a new
+  /// button, which landed at its end position while the rest of the stack was still
+  /// rising. The white fill sits over the glass instead, as the iPad's selected pill.
   private func tab(_ title: String, _ which: LivePanel) -> some View {
     let selected = panel == which
-    let label = Text(title)
-      .font(.headline)
-      .padding(.horizontal, 6)
-    let action = { panel = selected ? nil : which }
-    if selected {
-      Button(action: action) { label.foregroundStyle(.black) }
-        .buttonStyle(.glassProminent)
-        .tint(.white)
-        .buttonBorderShape(.capsule)
-        .controlSize(.large)
-    } else {
-      Button(action: action) { label }
-        .buttonStyle(.glass)
-        .buttonBorderShape(.capsule)
-        .controlSize(.large)
+    return Button {
+      panel = selected ? nil : which
+    } label: {
+      Text(title)
+        .font(.headline)
+        .foregroundStyle(selected ? Color.black : Color.white)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(Capsule().fill(.white).opacity(selected ? 1 : 0))
+        .contentShape(Capsule())
     }
+    .buttonStyle(.plain)
+    .glassEffect(.regular.interactive(), in: .capsule)
+    .accessibilityAddTraits(selected ? .isSelected : [])
   }
 }
 
