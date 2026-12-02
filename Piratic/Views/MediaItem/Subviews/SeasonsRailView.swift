@@ -2718,8 +2718,11 @@ struct SeasonsRailView: View {
 
   /// «пт»: the short weekday in the interface language.
   static func weekday(_ date: Date, locale: Locale = .current, calendar: Calendar = .current) -> String {
-    date.formattedForDisplay(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+    let day = date.formattedForDisplay(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
       .weekday(.abbreviated))
+    // macOS 27 says «Пт» in every formatting context; mid-line Russian writes «пт».
+    guard locale.language.languageCode?.identifier == "ru" else { return day }
+    return day.lowercased(with: locale)
   }
 
   /// The episode Info's date written out, with its weekday and, where the source knows
