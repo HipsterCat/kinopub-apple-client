@@ -98,7 +98,7 @@ final class MediaActionCatalogTests: XCTestCase {
     XCTAssertEqual(row.map(\.id),
                    [.play, .markWatched, .trailer, .bookmark, .follow, .shuffle, .more])
     let play = row[0]
-    XCTAssertEqual(play.title, EpisodeText(season: 1, number: 2).text(for: .heroAction))
+    XCTAssertEqual(play.title, MediaActionCopy.localized("Resume"))
     XCTAssertFalse(play.title?.contains("·") == true)
     XCTAssertEqual(play.progress, 0.4)
     XCTAssertEqual(row.first(where: { $0.id == .shuffle })?.chrome, .circle)
