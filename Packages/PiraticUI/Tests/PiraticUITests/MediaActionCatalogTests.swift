@@ -151,24 +151,22 @@ final class MediaActionCatalogTests: XCTestCase {
     XCTAssertNotEqual(play.title, MediaActionCopy.playTitle(kind: .fiction))
   }
 
-  func testSeriesUnwatchedPlayIncludesVerbInEnglishFallback() {
+  func testSeriesPlaySaysTheVerbAndSpeaksTheEpisode() {
     let play = MediaActionCatalog.play(for: MediaActionContext(
       playback: .play(season: 1, episode: 1),
       isSeries: true
     ))
-    // Package tests resolve via fallback: EN-shaped `Play S1 E1`.
-    // Compact `S1 E1` is resume-only (progress bar).
-    XCTAssertEqual(play.title, MediaActionCopy.playEpisodeTitle(season: 1, episode: 1))
-    XCTAssertEqual(play.title, "Play S1 E1")
-    XCTAssertNotEqual(play.title, EpisodeText(season: 1, number: 1).text(for: .heroAction))
+    // One word whatever the episode, so the capsule keeps its width (Sasha, 2026-12-02).
+    XCTAssertEqual(play.title, MediaActionCopy.localized("Play"))
+    XCTAssertEqual(play.accessibilityLabel, MediaActionCopy.playEpisodeTitle(season: 1, episode: 1))
   }
 
-  func testSeriesInProgressUsesCompactEpisodeOnly() {
+  func testSeriesInProgressSaysResume() {
     let play = MediaActionCatalog.play(for: MediaActionContext(
       playback: .resume(progress: 0.4, season: 1, episode: 2, durationSeconds: 2400),
       isSeries: true
     ))
-    XCTAssertEqual(play.title, EpisodeText(season: 1, number: 2).text(for: .heroAction))
+    XCTAssertEqual(play.title, MediaActionCopy.localized("Resume"))
     XCTAssertEqual(play.progress, 0.4)
   }
 
@@ -178,8 +176,8 @@ final class MediaActionCatalogTests: XCTestCase {
       isSeries: true
     ))
     XCTAssertEqual(play.chrome, .playPill)
-    XCTAssertEqual(play.title, MediaActionCopy.replayEpisodeTitle(season: 1, episode: 1))
-    XCTAssertEqual(play.title, "Replay S1 E1")
+    XCTAssertEqual(play.title, MediaActionCopy.localized("Play Again"))
+    XCTAssertEqual(play.accessibilityLabel, MediaActionCopy.replayEpisodeTitle(season: 1, episode: 1))
   }
 
   func testShuffleIsIconCircleBeforeMore() {
