@@ -182,8 +182,10 @@ final class PlayerSidebarModel {
     if !list.contains(where: { $0.id == channel.id }) { list.insert(channel, at: 0) }
     channels = list
     buildHistory(ownerID: -1)
+    // A channel opens on its programme: History left over from the film before must not
+    // stay selected (it did in one launch of three on the Mac, 2026-12-02).
+    if tab != .programme && tab != .channels { tab = .programme }
     applyPreferredTab()
-    if !tabs.contains(tab), let first = tabs.first { tab = first }
     let schedules = await EPGServiceImpl.shared.schedules(for: list)
     guard !Task.isCancelled, liveChannel?.id == channel.id else { return }
     guide = schedules
@@ -1121,7 +1123,8 @@ private struct PlayerSidebarProgramme: View {
         Text(program.displayTitle)
           .font(.body.weight(live ? .semibold : .regular))
           .lineLimit(2)
-        Text(program.start.formatted(date: .omitted, time: .shortened))
+        // The interface language's clock, «0:35», not the system region's «12:35 AM».
+        Text(SeasonsRailView.airClock(program.start))
           .font(.subheadline)
           .monospacedDigit()
           .foregroundStyle(.secondary)

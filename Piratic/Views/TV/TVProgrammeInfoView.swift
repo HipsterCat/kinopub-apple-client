@@ -55,8 +55,9 @@ struct TVProgrammeInfoView: View {
   }
 
   static func hours(_ program: EPGProgram) -> String {
-    let start = program.start.formatted(date: .omitted, time: .shortened)
-    let stop = program.stop.formatted(date: .omitted, time: .shortened)
+    // The interface language's clock (`airClock`), not the system region's AM/PM.
+    let start = SeasonsRailView.airClock(program.start)
+    let stop = SeasonsRailView.airClock(program.stop)
     return "\(start)–\(stop)"
   }
 }

@@ -1122,7 +1122,7 @@ private struct LiveGuideList: View {
     let live = program.isLive(at: now)
     let past = program.stop <= now
     return HStack(alignment: .top, spacing: 14) {
-      Text(program.start.formatted(date: .omitted, time: .shortened))
+      Text(SeasonsRailView.airClock(program.start))
         .monospacedDigit()
         .fontWeight(live ? .semibold : .regular)
         // Never «19:5 / 0»: the time keeps its one line, the title gives way.
@@ -1200,7 +1200,7 @@ private struct LiveGuideRow: View {
         .font(.headline)
         .lineLimit(1)
       Text(program.isLive(at: now) ? "On Now".localized
-                                    : program.start.formatted(date: .omitted, time: .shortened))
+                                    : SeasonsRailView.airClock(program.start))
         .font(.subheadline)
         .foregroundStyle(.secondary)
     }
@@ -1381,7 +1381,7 @@ private struct MacLiveTimeline: View {
   }
 
   private static func time(_ date: Date) -> String {
-    date.formatted(date: .omitted, time: .shortened)
+    SeasonsRailView.airClock(date)
   }
 }
 

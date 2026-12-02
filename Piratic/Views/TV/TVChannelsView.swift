@@ -195,7 +195,7 @@ struct TVChannelsView: View {
                 if !next.isEmpty {
                   Section("Up Next".localized) {
                     ForEach(next, id: \.start) { program in
-                      Text(verbatim: program.start.formatted(date: .omitted, time: .shortened)
+                      Text(verbatim: SeasonsRailView.airClock(program.start)
                            + "  " + program.displayTitle)
                     }
                   }
