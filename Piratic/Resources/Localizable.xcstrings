@@ -329,6 +329,13 @@
         "ru" : { "stringUnit" : { "state" : "translated", "value" : "Пока это окно открыто, контролы не прячутся." } }
       }
     },
+    "Live Edge" : {
+      "comment" : "The live-edge indicator by the bar; AVKit's own wording (PLAYER_CONTROLS_VIEW_CONTROLLER_LIVE_EDGE_TEXT_FIELD_STRING_VALUE).",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Live" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Прямая трансляция" } }
+      }
+    },
     "Live Channel Controls" : {
       "extractionState" : "manual",
       "localizations" : {

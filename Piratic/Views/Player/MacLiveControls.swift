@@ -385,9 +385,6 @@ struct MacLiveControls: View {
   @AppStorage(MacLiveControlsStyle.splitBarKey) private var splitBar = false
   @AppStorage(MacLiveControlsStyle.timeBackingKey) private var timeBacking = false
   @AppStorage(MacLiveInfoStyle.storageKey) private var infoStyle = MacLiveInfoStyle.standard
-  @LiveTuned(.toolsWidth) private var toolsWidth
-  @LiveTuned(.toolsButton) private var toolsButton
-  @LiveTuned(.toolsIconSize) private var toolsIconSize
 #if DEBUG
   @Environment(\.openWindow) private var openWindow
 #endif
@@ -509,20 +506,21 @@ struct MacLiveControls: View {
     style != .ipad && infoStyle == .chevron && panel == .info
   }
 
-  /// What the guide says the programme is about, by its picture: the title, hours and
-  /// badge are already in the lines above.
+  /// What the guide says the programme is about, its picture to the right: the title and
+  /// badge are already in the lines above. A few lines in the body's size, smaller than
+  /// the title page's description (Sasha, 2026-12-02).
   private func inlineInfo(_ channel: TVChannel, _ program: EPGProgram) -> some View {
     HStack(alignment: .top, spacing: 16) {
-      TVProgrammeArtwork(channel: channel, program: program)
-        .frame(width: 240)
       if let summary = program.summary {
         Text(summary)
-          .font(.title3)
+          .font(.callout)
           .foregroundStyle(.secondary)
-          .lineLimit(7)
-          .frame(maxWidth: 760, alignment: .leading)
+          .lineLimit(3)
+          .frame(maxWidth: 560, alignment: .leading)
           .textSelection(.enabled)
       }
+      TVProgrammeArtwork(channel: channel, program: program)
+        .frame(width: 160)
     }
   }
 
@@ -558,10 +556,7 @@ struct MacLiveControls: View {
           .frame(width: iconSide, height: iconSide)
           .help("AirPlay")
       }
-      .font(.system(size: iconSize, weight: .medium))
-      .padding(.horizontal, 6)
-      .frame(height: topCapsuleHeight)
-      .liveGlass(in: Capsule())
+      .modifier(LiveButtonCapsule())
       Spacer(minLength: 16)
       MacLiveVolume(player: manager.player)
     }
@@ -636,16 +631,13 @@ struct MacLiveControls: View {
     }
   }
 
-  /// «Канал · 19:50–22:05» with «Прямой эфир», the programme — and under UHF, what it is
-  /// about. No logo: the line names the channel, as the system player's names the show.
+  /// The channel with «Прямой эфир», the programme — and under UHF with the Info popover,
+  /// what it is about. No hours: the bar has them (Sasha, 2026-12-02). No logo: the line
+  /// names the channel, as the system player's names the show.
   private func header(_ channel: TVChannel) -> some View {
     VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: 8) {
-        if let program = manager.liveProgram {
-          Text(verbatim: "\(channel.title) · \(TVProgrammeInfoView.hours(program))")
-        } else {
-          Text(channel.title)
-        }
+        Text(channel.title)
         // «Прямой эфир» is about the programme, so it sits with it, never on the bar.
         if manager.liveProgram?.isLiveBroadcast == true {
           TVLiveBadge()
@@ -654,7 +646,8 @@ struct MacLiveControls: View {
       .font(.headline)
       .foregroundStyle(.secondary)
       programmeTitle(channel)
-      if style == .uhf, !inlineInfoShown, let summary = manager.liveProgram?.summary {
+      // The chevron's whole point is to show this on demand: with it, nothing until then.
+      if style == .uhf, infoStyle == .popover, let summary = manager.liveProgram?.summary {
         Text(summary)
           .font(.title3)
           .foregroundStyle(.secondary)
@@ -669,13 +662,15 @@ struct MacLiveControls: View {
   /// the system player's title with its chevron (Sasha, 2026-12-02).
   @ViewBuilder
   private func programmeTitle(_ channel: TVChannel) -> some View {
+    // One line: the chevron then sits right after its last word (or the ellipsis), never
+    // out at the end of a wrapped line.
     let name = Text(manager.liveProgram?.displayTitle ?? channel.title)
       .font(.title.bold())
-      .lineLimit(2)
+      .lineLimit(1)
     if infoStyle == .chevron, manager.liveProgram != nil {
       let open = panel == .info
       Button(action: toggleInfo) {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
           name
           Image(systemName: "chevron.right")
             .font(.title2.weight(.semibold))
@@ -711,12 +706,8 @@ struct MacLiveControls: View {
         }
       }
     }
-    .font(.system(size: toolsIconSize, weight: .medium))
-    .environment(\.liveToolSide, toolsButton)
-    // One width whatever it holds — UHF's right cluster: subtitles or a menu coming and
-    // going never moves the bar.
-    .frame(width: toolsWidth, height: barHeight)
-    .liveGlass(in: Capsule())
+    // The same capsule as Picture in Picture and AirPlay at the top (Sasha, 2026-12-02).
+    .modifier(LiveButtonCapsule())
   }
 
   /// A plain icon in the right capsule that opens its popover above itself.
@@ -726,7 +717,7 @@ struct MacLiveControls: View {
       panel = panel == which ? nil : which
     } label: {
       Image(systemName: symbol)
-        .frame(width: toolsButton, height: toolsButton)
+        .frame(width: iconSide, height: iconSide)
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -786,7 +777,6 @@ enum MacLiveTuning: String, CaseIterable, Identifiable {
   case playSize, skipSize, centerIconScale, centerSpacing
   case iconSize, iconSide, barHeight, topCapsuleHeight
   case knob, trackHeight
-  case toolsWidth, toolsButton, toolsIconSize
   case glassDim, hairline, hairlineWidth
   case topScrimHeight, topScrimOpacity, bottomScrimOpacity, pictureDim
 
@@ -805,9 +795,6 @@ enum MacLiveTuning: String, CaseIterable, Identifiable {
     case .topCapsuleHeight: 40
     case .knob: 15
     case .trackHeight: 5
-    case .toolsWidth: 100
-    case .toolsButton: 28
-    case .toolsIconSize: 15
     case .glassDim: 0.3
     case .hairline: 0.2
     case .hairlineWidth: 1
@@ -830,9 +817,6 @@ enum MacLiveTuning: String, CaseIterable, Identifiable {
     case .topCapsuleHeight: 24...64
     case .knob: 0...28
     case .trackHeight: 2...12
-    case .toolsWidth: 60...220
-    case .toolsButton: 20...44
-    case .toolsIconSize: 11...24
     case .glassDim, .hairline: 0...1
     case .hairlineWidth: 0...4
     case .topScrimHeight: 0...400
@@ -864,9 +848,6 @@ enum MacLiveTuning: String, CaseIterable, Identifiable {
     case .topCapsuleHeight: "Top capsules height"
     case .knob: "Knob"
     case .trackHeight: "Track"
-    case .toolsWidth: "Bar buttons width"
-    case .toolsButton: "Bar button"
-    case .toolsIconSize: "Bar button symbols"
     case .glassDim: "Glass dim"
     case .hairline: "Rim opacity"
     case .hairlineWidth: "Rim width"
@@ -881,8 +862,7 @@ enum MacLiveTuning: String, CaseIterable, Identifiable {
   var group: String {
     switch self {
     case .playSize, .skipSize, .centerIconScale, .centerSpacing: "Centre"
-    case .iconSize, .iconSide, .barHeight, .topCapsuleHeight, .knob, .trackHeight,
-         .toolsWidth, .toolsButton, .toolsIconSize: "Capsules and bar"
+    case .iconSize, .iconSide, .barHeight, .topCapsuleHeight, .knob, .trackHeight: "Capsules and bar"
     case .glassDim, .hairline, .hairlineWidth: "Glass"
     case .topScrimHeight, .topScrimOpacity, .bottomScrimOpacity, .pictureDim: "Scrims"
     }
@@ -916,6 +896,24 @@ private struct MacLiveGlass<S: InsettableShape>: ViewModifier {
   func body(content: Content) -> some View {
     content.piraticVideoControlGlass(in: shape, dim: dim, hairline: hairline,
                                      hairlineWidth: hairlineWidth, interactive: interactive)
+  }
+}
+
+/// One capsule for every row of buttons — Picture in Picture and AirPlay at the top, the
+/// subtitles, audio and guide by the bar, the volume: the same height, symbol size, button
+/// size and inset (Sasha, 2026-12-02: the bar's had a fixed width and looked padded).
+private struct LiveButtonCapsule: ViewModifier {
+  @LiveTuned(.iconSize) private var iconSize
+  @LiveTuned(.iconSide) private var iconSide
+  @LiveTuned(.topCapsuleHeight) private var height
+
+  func body(content: Content) -> some View {
+    content
+      .font(.system(size: iconSize, weight: .medium))
+      .environment(\.liveToolSide, iconSide)
+      .padding(.horizontal, (height - iconSide) / 2)
+      .frame(height: height)
+      .liveGlass(in: Capsule())
   }
 }
 
@@ -1433,7 +1431,9 @@ private struct MacLiveEdgeButton: View {
     } label: {
       HStack(spacing: 5) {
         Circle().frame(width: 8, height: 8)
-        Text("LIVE")
+        // AVKit's own word: «Live» / «Прямая трансляция», in capitals as it draws it.
+        Text("Live Edge".localized)
+          .textCase(.uppercase)
       }
       .font(.caption.weight(.bold))
       .foregroundStyle(atEdge ? Color.red : Color.secondary)
@@ -1444,19 +1444,32 @@ private struct MacLiveEdgeButton: View {
     .buttonStyle(.plain)
     .disabled(atEdge)
     .help(atEdge ? "" : "Go to Live".localized)
-    .accessibilityLabel(atEdge ? "LIVE" : "Go to Live".localized)
+    .accessibilityLabel(atEdge ? "Live Edge".localized : "Go to Live".localized)
   }
 }
 
-/// The volume capsule at the top right: the speaker mutes, the slider is the player's own
-/// volume (not the system's), as AVKit's. Follows ↑ / ↓ / M from the keyboard.
+/// The volume at the top right, as the Mac player's: a round speaker button that opens
+/// into its slider under the pointer (and for a moment after ↑ / ↓), closed otherwise
+/// (Sasha, 2026-12-02). The speaker mutes; the slider is the player's own volume, not
+/// the system's.
 private struct MacLiveVolume: View {
   let player: AVPlayer
-  @LiveTuned(.iconSize) private var iconSize
   @LiveTuned(.iconSide) private var iconSide
-  @LiveTuned(.topCapsuleHeight) private var height
   @State private var volume: Float = 1
   @State private var muted = false
+  @State private var hovering = false
+  @State private var dragging = false
+  /// Open for a moment after the keyboard changed the volume, to show where it is.
+  @State private var nudged = false
+  @State private var nudgeEnd: Task<Void, Never>?
+
+  private var open: Bool {
+#if DEBUG
+    // `-PIRATICLiveVolumeOpen YES`: the slider out, for screenshots with no pointer.
+    if UserDefaults.standard.bool(forKey: "PIRATICLiveVolumeOpen") { return true }
+#endif
+    return hovering || dragging || nudged
+  }
 
   var body: some View {
     HStack(spacing: 6) {
@@ -1471,23 +1484,37 @@ private struct MacLiveVolume: View {
       .buttonStyle(.plain)
       .help(muted ? "Unmute".localized : "Mute".localized)
       .accessibilityLabel(muted ? "Unmute".localized : "Mute".localized)
-      Slider(value: Binding(get: { muted ? 0 : volume }, set: { value in
-        volume = value
-        player.volume = value
-        if value > 0, player.isMuted { player.isMuted = false }
-      }), in: 0...1)
-        .frame(width: 96)
-        .controlSize(.small)
-        .tint(.white)
-        .accessibilityLabel("Volume".localized)
+      if open {
+        Slider(value: Binding(get: { muted ? 0 : volume }, set: { value in
+          volume = value
+          player.volume = value
+          if value > 0, player.isMuted { player.isMuted = false }
+        }), in: 0...1, onEditingChanged: { dragging = $0 })
+          .frame(width: 96)
+          .controlSize(.small)
+          .tint(.white)
+          .padding(.trailing, 8)
+          .accessibilityLabel("Volume".localized)
+          .transition(.opacity.combined(with: .move(edge: .leading)))
+      }
     }
-    .font(.system(size: iconSize, weight: .medium))
-    .padding(.leading, 6)
-    .padding(.trailing, 14)
-    .frame(height: height)
-    .liveGlass(in: Capsule())
-    .onReceive(player.publisher(for: \.volume)) { volume = $0 }
+    .modifier(LiveButtonCapsule())
+    .animation(.smooth(duration: 0.25), value: open)
+    .onHover { hovering = $0 }
+    .onReceive(player.publisher(for: \.volume)) { new in
+      if new != volume, !hovering, !dragging { nudge() }
+      volume = new
+    }
     .onReceive(player.publisher(for: \.isMuted)) { muted = $0 }
+  }
+
+  private func nudge() {
+    nudged = true
+    nudgeEnd?.cancel()
+    nudgeEnd = Task { @MainActor in
+      try? await Task.sleep(for: .seconds(1.5))
+      if !Task.isCancelled { nudged = false }
+    }
   }
 
   private var symbol: String {
