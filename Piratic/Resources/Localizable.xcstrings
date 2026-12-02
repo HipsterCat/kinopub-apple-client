@@ -23482,8 +23482,8 @@
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "По рейтингу IMDb"
+            "state" : "translated",
+            "value" : "Рейтинг IMDb"
           }
         }
       }
@@ -23501,7 +23501,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "По количеству тайтлов"
+            "value" : "Кол-во тайтлов"
           }
         }
       }
@@ -23517,8 +23517,8 @@
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "По рейтингу Кинопоиска"
+            "state" : "translated",
+            "value" : "Рейтинг Кинопоиска"
           }
         }
       }
@@ -23589,7 +23589,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "По рейтингу Кинопаба"
+            "value" : "Рейтинг Кинопаба"
           }
         }
       }
@@ -23605,8 +23605,8 @@
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Последние добавленные"
+            "state" : "translated",
+            "value" : "Дата добавления"
           }
         }
       }
@@ -23622,8 +23622,8 @@
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Последние обновлённые"
+            "state" : "translated",
+            "value" : "Дата обновления"
           }
         }
       }
@@ -23639,8 +23639,8 @@
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "По названию"
+            "state" : "translated",
+            "value" : "Название"
           }
         }
       }
@@ -23656,8 +23656,8 @@
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "По количеству просмотров"
+            "state" : "translated",
+            "value" : "Кол-во просмотров"
           }
         }
       }
@@ -23674,7 +23674,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "По подписчикам"
+            "value" : "Кол-во подписчиков"
           }
         }
       }
@@ -23691,7 +23691,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "По году"
+            "value" : "Год"
           }
         }
       }
