@@ -227,9 +227,10 @@ public final class MyShowsSource: MetadataSource, Sendable {
     }
     guard let list, !list.isNegative,
           let show = try? JSONDecoder().decode(MyShowsEpisodeListDTO.self, from: list.payload),
-          let id = show.episodes?.first(where: {
+          let listed = show.episodes?.first(where: {
             $0.seasonNumber == season && $0.episodeNumber == episode && $0.isSpecial != true
-          })?.id else { return nil }
+          }) else { return nil }
+    let id = listed.id
     async let cardEntry = cache.deduped(key: "myshows/episode/\(id)", ttl: Self.episodeTTL) { [session] in
       await Self.call(session: session, method: "shows.Episode", params: ["id": id])
     }
@@ -241,7 +242,7 @@ public final class MyShowsSource: MetadataSource, Sendable {
     let thread = comments.flatMap {
       $0.isNegative ? nil : try? JSONDecoder().decode(MyShowsCommentsDTO.self, from: $0.payload)
     }
-    let info = MyShowsEpisodeInfo(
+    var info = MyShowsEpisodeInfo(
       id: id,
       rating: dto?.rating?.rating.flatMap { $0 > 0 ? $0 : nil },
       votes: dto?.rating?.votes.flatMap { $0 > 0 ? $0 : nil },
@@ -251,7 +252,18 @@ public final class MyShowsSource: MetadataSource, Sendable {
       comments: Self.reviews(thread?.comments ?? [], limit: nil),
       replies: Self.replies(thread?.comments ?? [])
     )
-    return info.isEmpty ? nil : info
+    info.airDate = Self.airDay(listed.airDate)
+    return info.isEmpty && info.airDate == nil ? nil : info
+  }
+
+  /// «2026-12-04T00:00:00+0300» → 4 December at the viewer's midnight: the calendar day
+  /// as MyShows writes it, not the instant (a Moscow midnight is the evening before in
+  /// New York).
+  static func airDay(_ raw: String?) -> Date? {
+    guard let raw, raw.count >= 10 else { return nil }
+    let parts = raw.prefix(10).split(separator: "-").compactMap { Int($0) }
+    guard parts.count == 3 else { return nil }
+    return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
   }
 
   /// Top-level comments, the most liked first, as reviews from MyShows.
@@ -448,6 +460,8 @@ struct MyShowsEpisodeListDTO: Decodable {
     let seasonNumber: Int
     let episodeNumber: Int
     let isSpecial: Bool?
+    /// «2026-12-04T00:00:00+0300»: the day, at a Moscow midnight.
+    let airDate: String?
   }
   let episodes: [Episode]?
 }
@@ -501,6 +515,9 @@ public struct MyShowsEpisodeInfo: Sendable, Equatable {
   public let comments: [Review]
   /// Replies under each comment, by its `sourceId`.
   public let replies: [Int: [Review]]
+  /// The day MyShows gives the episode — the viewer's midnight of it, as TVmaze's bare
+  /// days are read. One more voice when TMDB and TVmaze disagree (Sasha 2026-12-02).
+  public var airDate: Date? = nil
 
   public init(id: Int, rating: Double?, votes: Int?, distribution: [Int], commentsCount: Int, comments: [Review],
               replies: [Int: [Review]] = [:]) {

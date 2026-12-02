@@ -141,6 +141,7 @@ enum KinoEpisodeGrid {
       voteCount: schedule.voteCount,
       isSeasonFinale: schedule.isSeasonFinale)
     official.hasAirTime = schedule.hasAirTime
+    official.airDates = schedule.airDates
     return official
   }
 
@@ -161,6 +162,7 @@ enum KinoEpisodeGrid {
                     voteCount: episode.voteCount,
                     isSeasonFinale: episode.isSeasonFinale)
     schedule.hasAirTime = episode.hasAirTime
+    schedule.airDates = episode.airDates
     return schedule
   }
 }
@@ -1205,6 +1207,11 @@ struct SeasonsRailView: View {
       originalName: Self.originalEpisodeName(kinopub: nil, schedule: schedule, official: officialEpisodes,
                                              shown: EpisodeTitle.meaningful(schedule.name)),
       dateLabel: date,
+      fullDate: schedule.airDate.map { day in
+        let full = Self.fullAirDate(day, withTime: schedule.hasAirTime)
+        return schedule.isSeasonFinale ? "\(full) · \("MediaItem_SeasonFinale".localized)" : full
+      },
+      airDates: Self.airDateSources(schedule),
       fullRuntime: runtime.flatMap { RuntimeText(seconds: $0).formatted(.medium) },
       timeChip: LandscapeTimeBadge(durationSeconds: runtime, progress: nil, isWatched: false)?.kind,
       stills: still.map { [$0] } ?? [],
@@ -1256,9 +1263,10 @@ struct SeasonsRailView: View {
       dateLabel: Self.dateLabel(episode: episode, schedule: schedule,
                                 isSeasonFinale: schedule?.isSeasonFinale == true),
       fullDate: schedule?.airDate.map { date in
-        let full = Self.absoluteAirDate(date, fullMonth: true, withTime: schedule?.hasAirTime == true)
+        let full = Self.fullAirDate(date, withTime: schedule?.hasAirTime == true)
         return schedule?.isSeasonFinale == true ? "\(full) · \("MediaItem_SeasonFinale".localized)" : full
       },
+      airDates: schedule.map(Self.airDateSources) ?? [],
       fullRuntime: durationSeconds.flatMap { seconds in
         let runtime = RuntimeText(seconds: seconds)
         guard !episode.isWatched, let fraction = episode.watchProgress.resumeFraction else {
@@ -1377,6 +1385,7 @@ struct SeasonsRailView: View {
       merged.airDate = air
       merged.hasAirTime = true
     }
+    if merged.airDates.isEmpty { merged.airDates = full.airDates }
     if merged.voteAverage == nil { merged.voteAverage = full.voteAverage }
     if merged.voteCount == nil { merged.voteCount = full.voteCount }
     if merged.runtime == nil { merged.runtime = full.runtime }
@@ -2691,14 +2700,49 @@ struct SeasonsRailView: View {
                            now: Date = Date(),
                            context: Formatter.Context = .middleOfSentence,
                            locale: Locale = .current,
-                           withTime: Bool = false) -> String {
+                           withTime: Bool = false,
+                           withWeekday: Bool = true) -> String {
     let days = calendarDays(from: now, to: date)
-    let day = abs(days) > 7
+    var day = abs(days) > 7
       ? absoluteAirDate(date, now: now, locale: locale)
       : relativeDays(days, context: context, locale: locale)
+    // Ahead past tomorrow, the weekday too: «Послезавтра, пт», «15 дек., пт» (Sasha
+    // 2026-12-02). Today and tomorrow need none; a past date is history.
+    if withWeekday, days >= 2 {
+      day = String(format: "MediaItem_DateWithWeekday".localized, day, weekday(date, locale: locale))
+    }
     guard withTime else { return day }
     // «Завтра в 16:00»: the viewer's own clock, no zone suffix (Sasha, 2026-12-01).
     return String(format: "MediaItem_DayAtTime".localized, day, airClock(date, locale: locale))
+  }
+
+  /// «пт»: the short weekday in the interface language.
+  static func weekday(_ date: Date, locale: Locale = .current, calendar: Calendar = .current) -> String {
+    date.formattedForDisplay(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+      .weekday(.abbreviated))
+  }
+
+  /// The episode Info's date written out, with its weekday and, where the source knows
+  /// it, the minute in the viewer's zone: «4 декабря 2026, пт», «4 декабря 2026, пт в 16:00».
+  static func fullAirDate(_ date: Date,
+                          withTime: Bool,
+                          locale: Locale = .current,
+                          calendar: Calendar = .current) -> String {
+    let day = String(format: "MediaItem_DateWithWeekday".localized,
+                     absoluteAirDate(date, locale: locale, calendar: calendar, fullMonth: true),
+                     weekday(date, locale: locale, calendar: calendar))
+    guard withTime else { return day }
+    return String(format: "MediaItem_DayAtTime".localized, day,
+                  airClock(date, locale: locale, timeZone: calendar.timeZone))
+  }
+
+  /// Every source's day for the episode Info. A row nobody laid another source over
+  /// still names its own: TVmaze's when it has the minute, TMDB's otherwise.
+  static func airDateSources(_ schedule: EpisodeSchedule) -> [EpisodeAirDate] {
+    if !schedule.airDates.isEmpty { return schedule.airDates }
+    guard let date = schedule.airDate else { return [] }
+    return [EpisodeAirDate(source: schedule.hasAirTime ? "TVmaze" : "TMDB", date: date,
+                           hasTime: schedule.hasAirTime)]
   }
 
   /// «16:00»: the minute in the viewer's time zone, on the interface language's clock.
@@ -3043,8 +3087,12 @@ struct EpisodeInfoContent: Equatable {
   var originalName: String? = nil
   /// The rail card's own caption: «4 окт.», «вчера», «4 окт. · Финал сезона».
   var dateLabel: String?
-  /// The same date written out, with the time when there is one: «16 ноября 2026, 19:30».
+  /// The same date written out, with its weekday and the time when there is one:
+  /// «16 ноября 2026, пн в 19:30».
   var fullDate: String?
+  /// Each source's day (TMDB, TVmaze; MyShows' joins from `myShows`). Listed with their
+  /// sources in place of `fullDate` when they name different days (Sasha 2026-12-02).
+  var airDates: [EpisodeAirDate] = []
   /// The runtime in words, or the time left while under way: «7 мин», «Ещё 12 мин».
   var fullRuntime: String?
   /// The rail card's time chip: the runtime, ✓ and the runtime once watched, the time
@@ -3116,6 +3164,19 @@ struct EpisodeInfoContent: Equatable {
   /// The date, after the badges, written out with the time when there is one:
   /// «16 ноября 2026, 19:30».
   var dateText: String? { fullDate ?? dateLabel }
+
+  /// «4 декабря 2026, пт · TVmaze (Paramount+), MyShows» and «6 декабря 2026, вс · TMDB»:
+  /// one line a day, earliest first — only when the sources disagree.
+  @MainActor var airDateSourceLines: [String] {
+    var all = airDates
+    if let day = myShows?.airDate { all.append(EpisodeAirDate(source: "MyShows", date: day)) }
+    return all.disagreeingDays().map { group in
+      let names = group.entries
+        .map { entry in entry.network.map { "\(entry.source) (\($0))" } ?? entry.source }
+        .joined(separator: ", ")
+      return "\(SeasonsRailView.fullAirDate(group.day, withTime: false)) · \(names)"
+    }
+  }
 }
 
 /// The title page's playback badges for one episode: quality, the viewer's sound
@@ -3259,8 +3320,10 @@ private struct EpisodeInfoPopupContent: View {
     let scores = content.scores
     let badges = content.playback
     let runtime = content.runtimeText
-    let date = content.dateText
-    if scores.hasDisplayableScore || !badges.isEmpty || runtime != nil || date != nil {
+    let sourceDates = content.airDateSourceLines
+    // Sources that disagree list their days below instead of one date in the line.
+    let date = sourceDates.isEmpty ? content.dateText : nil
+    if scores.hasDisplayableScore || !badges.isEmpty || runtime != nil || date != nil || !sourceDates.isEmpty {
       VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing * 0.4) {
         if scores.hasDisplayableScore {
           MediaScoresView(scores, showsVotes: true, phoneLine: true, phoneLineAllCounts: true)
@@ -3274,6 +3337,10 @@ private struct EpisodeInfoPopupContent: View {
           if let date {
             Text(verbatim: date).lineLimit(1)
           }
+        }
+        ForEach(sourceDates, id: \.self) { line in
+          Text(verbatim: line)
+            .fixedSize(horizontal: false, vertical: true)
         }
       }
       .font(InfoPopupMetrics.subtitleFont)
