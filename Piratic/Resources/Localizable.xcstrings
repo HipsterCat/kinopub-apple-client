@@ -187,6 +187,24 @@
         }
       }
     },
+    "Collections_TotalCaption" : {
+      "comment" : "Collection masthead: caption under the number of items. Never «тайтлов».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "in total"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "всего"
+          }
+        }
+      }
+    },
     "Go to Live" : {
       "extractionState" : "manual",
       "localizations" : {
