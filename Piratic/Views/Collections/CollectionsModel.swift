@@ -49,6 +49,7 @@ class CollectionsModel: ObservableObject {
     self.collectionsService = collectionsService
     self.authState = authState
     self.errorHandler = errorHandler
+    CollectionPreviewStore.shared.warmUp()
   }
 
   func fetch() async {
@@ -79,10 +80,7 @@ class CollectionsModel: ObservableObject {
 
   func retryPagination() {
     guard !isFetchingMore else { return }
-    Task {
-      await fetchNextPage()
-      await loadRemainingPages()
-    }
+    Task { await fetchNextPage() }
   }
 
   private func loadFirstPage() async {
@@ -100,15 +98,16 @@ class CollectionsModel: ObservableObject {
       loadError = error
     }
     isLoaded = true
-    await loadRemainingPages()
   }
 
   /// ~600 collections at 100 a page: a handful of requests, one after another.
   private static let pageSize = 100
 
-  /// The rest of the list, so the category sections are whole. Stops at the first error;
-  /// the footer's Retry (`retryPagination`) picks up from there.
-  private func loadRemainingPages() async {
+  /// The rest of the list, so the category sections are whole — only for that grouping:
+  /// by popularity the grid pages in as it scrolls, and opening the page costs one
+  /// request, not six (Sasha, 2026-12-03: lag at the start). Stops at the first error;
+  /// the footer's Retry picks up from there.
+  func loadAllPages() async {
     while let pagination, pagination.current < pagination.total, !paginationError,
           !Task.isCancelled {
       await fetchNextPage()
@@ -298,6 +297,22 @@ final class CollectionPreviewStore {
   private var running = 0
   private var waiters: [CheckedContinuation<Void, Never>] = []
   private var loadedFromDisk = false
+  /// The file decoded off the main thread, started when the store is first touched: a
+  /// few hundred previews decoded synchronously in the first card's init was a hitch.
+  private let diskLoad: Task<[Int: CollectionPreview], Never>
+
+  private init() {
+    let url = Self.fileURL
+    diskLoad = Task.detached(priority: .userInitiated) {
+      guard let url, let data = try? Data(contentsOf: url),
+            let decoded = try? JSONDecoder().decode([Int: CollectionPreview].self, from: data)
+      else { return [:] }
+      return decoded
+    }
+  }
+
+  /// Starts reading the file now, so it is ready by the time the first cards ask.
+  func warmUp() {}
   private var saveTask: Task<Void, Never>?
 
   private static var fileURL: URL? {
@@ -307,13 +322,13 @@ final class CollectionPreviewStore {
 
   /// What is already known, without a request — the first frame of a card scrolled back to.
   func cached(_ collection: Collection) -> CollectionPreview? {
-    loadFromDiskIfNeeded()
     guard let preview = previews[collection.id] else { return nil }
     return preview.updated == collection.updated || collection.updated == nil ? preview : nil
   }
 
   func preview(for collection: Collection,
                service: CollectionsService) async -> CollectionPreview? {
+    await loadFromDiskIfNeeded()
     if let cached = cached(collection) { return cached }
     if let task = inFlight[collection.id] { return await task.value }
     let task = Task<CollectionPreview?, Never> { [weak self] in
@@ -360,12 +375,11 @@ final class CollectionPreviewStore {
     scheduleSave()
   }
 
-  private func loadFromDiskIfNeeded() {
+  private func loadFromDiskIfNeeded() async {
+    guard !loadedFromDisk else { return }
+    let decoded = await diskLoad.value
     guard !loadedFromDisk else { return }
     loadedFromDisk = true
-    guard let url = Self.fileURL, let data = try? Data(contentsOf: url),
-          let decoded = try? JSONDecoder().decode([Int: CollectionPreview].self, from: data)
-    else { return }
     previews.merge(decoded) { current, _ in current }
   }
 

@@ -41,6 +41,12 @@ struct CollectionsView: View {
       }
 #endif
       .task { await model.fetch() }
+      // Category sections want every collection; by popularity the grid pages as it scrolls.
+      .task(id: grouping) {
+        guard grouping == .categories else { return }
+        await model.fetch()
+        await model.loadAllPages()
+      }
       .refreshable { await model.refresh() }
       .handleError(state: $errorHandler.state)
   }
