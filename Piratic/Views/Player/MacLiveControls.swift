@@ -59,7 +59,18 @@ final class MacLiveChrome: NSObject, ObservableObject {
   weak var player: AVPlayer?
 
   /// Nothing may hide the controls now.
-  private var held: Bool { pointerOnControls || isPaused || panelOpen }
+  private var held: Bool { pointerOnControls || isPaused || panelOpen || Self.tuningOpen }
+
+  /// Player › Customize Controls… is open: every channel's controls stay while its
+  /// sliders move, and leave as usual once it closes.
+  private(set) static var tuningOpen = false
+  private static let tuningChanged = Notification.Name("MacLiveChrome.tuningChanged")
+
+  static func setTuningOpen(_ open: Bool) {
+    guard tuningOpen != open else { return }
+    tuningOpen = open
+    NotificationCenter.default.post(name: tuningChanged, object: nil)
+  }
 
   static let hideDelay: TimeInterval = 3
 
@@ -88,6 +99,13 @@ final class MacLiveChrome: NSObject, ObservableObject {
       }
       return handled ? nil : event
     }
+    fullScreenObservers.append(NotificationCenter.default.addObserver(
+      forName: Self.tuningChanged, object: nil, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated {
+          guard let self else { return }
+          Self.tuningOpen ? self.show() : self.scheduleHide()
+        }
+      })
     for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
       fullScreenObservers.append(NotificationCenter.default.addObserver(
         forName: name, object: nil, queue: .main) { [weak self] note in
@@ -125,6 +143,12 @@ final class MacLiveChrome: NSObject, ObservableObject {
     Task { @MainActor [weak self] in
       try? await Task.sleep(for: .seconds(8))
       for name in script.split(separator: ",").map(String.init) {
+        // "wait": five idle seconds, to see whether the controls hid.
+        if name == "wait" {
+          try? await Task.sleep(for: .seconds(5))
+          self?.logState("after wait")
+          continue
+        }
         guard let self, let window = self.view?.window, let (code, chars, flags) = keys[name] else { continue }
         self.logState("before \(name)")
         for type in [NSEvent.EventType.keyDown, .keyUp] {
@@ -146,7 +170,7 @@ final class MacLiveChrome: NSObject, ObservableObject {
     guard let player, let item = player.currentItem else { return }
     let behind = MacLivePlayback.behindLive(player).map { String(format: "%.1f", $0) } ?? "-"
     let line = "KEYTEST \(tag): rate=\(player.rate) behind=\(behind) vol=\(player.volume) "
-      + "canForward=\(MacLivePlayback.canSkipForward(player)) muted=\(player.isMuted) fullScreen=\(isFullScreen)/\(view?.window?.styleMask.contains(.fullScreen) == true) key=\(view?.window?.isKeyWindow == true) active=\(NSApp.isActive) behavior=\(view?.window?.collectionBehavior.rawValue ?? 0) mask=\(view?.window?.styleMask.rawValue ?? 0) panel=\(panelOpen) visible=\(visible) "
+      + "canForward=\(MacLivePlayback.canSkipForward(player)) muted=\(player.isMuted) fullScreen=\(isFullScreen)/\(view?.window?.styleMask.contains(.fullScreen) == true) key=\(view?.window?.isKeyWindow == true) active=\(NSApp.isActive) behavior=\(view?.window?.collectionBehavior.rawValue ?? 0) mask=\(view?.window?.styleMask.rawValue ?? 0) panel=\(panelOpen) visible=\(visible) responder=\(view?.window?.firstResponder.map { String(describing: type(of: $0)) } ?? "-") "
       + "t=\(String(format: "%.1f", item.currentTime().seconds))\n"
     FileHandle.standardError.write(Data(line.utf8))
   }
@@ -187,6 +211,10 @@ final class MacLiveChrome: NSObject, ObservableObject {
     guard mods.isEmpty || mods == .option, let player else { return false }
     let option = mods == .option
     switch (event.keyCode, option) {
+    case (49, false) where focusIsOnControls(in: window):
+      // Keyboard navigation on and a button of ours focused (Tab): Space presses it, as
+      // anywhere in macOS (CodeRabbit on #321). K still plays and pauses.
+      return false
     case (49, false), (40, false): // Space, K
       MacLivePlayback.togglePlayback(player)
     case (123, false), (38, false): // ←, J
@@ -212,6 +240,15 @@ final class MacLiveChrome: NSObject, ObservableObject {
       return false
     }
     return true
+  }
+
+  /// A control is focused: the system's keyboard navigation is on and the window's first
+  /// responder is not the player view (where it sits until Tab moves it). Measured
+  /// 2026-12-02 with keyboard navigation off: Tab leaves it on AVKit's content view.
+  private func focusIsOnControls(in window: NSWindow) -> Bool {
+    guard NSApp.isFullKeyboardAccessEnabled, let view,
+          let responder = window.firstResponder as? NSView else { return false }
+    return !(responder === view || responder.isDescendant(of: view))
   }
 
   // MARK: Window
@@ -432,7 +469,7 @@ struct MacLiveControls: View {
       }
       // The guide's pictures decoded before a row or list asks for them: no logo flash.
       .task(id: manager.liveSchedule) {
-        await TVProgrammeArtwork.warm(todaysProgrammes(manager.liveSchedule, now: .now))
+        await TVProgrammeArtwork.warm(warmProgrammes(manager.liveSchedule, now: .now))
       }
       // Esc (the chrome's) closes whatever is open.
       .onChange(of: chrome.panelOpen) { _, open in if !open { panel = nil } }
@@ -964,6 +1001,12 @@ private func todaysProgrammes(_ schedule: [EPGProgram], now: Date) -> [EPGProgra
     .sorted { $0.start < $1.start }
 }
 
+/// The pictures worth decoding ahead: the one on now and the next few — what the guide's
+/// row shows first and the list's one picture — not the whole day.
+private func warmProgrammes(_ schedule: [EPGProgram], now: Date) -> [EPGProgram] {
+  Array(todaysProgrammes(schedule, now: now).filter { $0.stop > now }.prefix(9))
+}
+
 /// The guide as a list in a popover, as Kinopoisk's «Телепрограмма»: the time, the
 /// programme; the one on now marked, with its picture and how much is left; those gone
 /// greyed. Scrolled to now.
@@ -1138,23 +1181,29 @@ enum MacLivePlayback {
     player.timeControlStatus == .paused ? player.play() : player.pause()
   }
 
-  /// Within the seekable window; reaching its end is going live.
+  /// Within the seekable window; a step forward that reaches its end is going live. A
+  /// step back only ever seeks back — at the edge too, where the picture may read past
+  /// the seekable end (CodeRabbit on #321).
   static func skip(_ player: AVPlayer, by seconds: Double) {
     guard let range = seekable(player), let item = player.currentItem else { return }
     let target = item.currentTime().seconds + seconds
-    if target >= range.end.seconds - liveTolerance {
+    if seconds > 0, target >= range.end.seconds - liveTolerance {
       goLive(player)
       return
     }
-    let time = CMTime(seconds: max(target, range.start.seconds), preferredTimescale: 600)
+    let clamped = min(max(target, range.start.seconds), range.end.seconds)
+    let time = CMTime(seconds: clamped, preferredTimescale: 600)
     let tolerance = CMTime(seconds: 0.5, preferredTimescale: 600)
     player.seek(to: time, toleranceBefore: tolerance, toleranceAfter: tolerance)
   }
 
   static func goLive(_ player: AVPlayer) {
     guard let range = seekable(player) else { return }
-    player.seek(to: range.end, toleranceBefore: .positiveInfinity, toleranceAfter: .zero) { _ in
-      player.play()
+    // Playing again only once the picture is there: a seek cut short by another (a
+    // second click, a drag) leaves the play to that one.
+    player.seek(to: range.end, toleranceBefore: .positiveInfinity, toleranceAfter: .zero) { finished in
+      guard finished else { return }
+      Task { @MainActor in player.play() }
     }
   }
 
@@ -1297,7 +1346,7 @@ private struct MacLiveBar: View {
 
   var body: some View {
     let shown = dragged ?? fraction(position)
-    let reach = seekable.map { fraction($0.lowerBound)...fraction($0.upperBound) }
+    let reach = reach
     GeometryReader { proxy in
       let width = proxy.size.width
       ZStack(alignment: .leading) {
@@ -1342,12 +1391,24 @@ private struct MacLiveBar: View {
     .accessibilityLabel("Programme progress")
     .accessibilityValue(Text(shown, format: .percent.precision(.fractionLength(0))))
     .accessibilityAdjustableAction { direction in
+      guard reach != nil else { return }
       let step = direction == .increment ? MacLivePlayback.skipInterval : -MacLivePlayback.skipInterval
       onSeek(position.addingTimeInterval(step))
     }
   }
 
   private var length: TimeInterval { span.upperBound.timeIntervalSince(span.lowerBound) }
+
+  /// Where a drag may go: what the stream keeps, within this programme. None when the two
+  /// do not meet — the guide already on the next programme while the picture is still on
+  /// this one's last seconds — and then the bar does not scrub (CodeRabbit on #321).
+  private var reach: ClosedRange<Double>? {
+    guard let seekable else { return nil }
+    let lower = max(seekable.lowerBound, span.lowerBound)
+    let upper = min(seekable.upperBound, span.upperBound)
+    guard lower < upper else { return nil }
+    return fraction(lower)...fraction(upper)
+  }
 
   private func fraction(_ date: Date) -> Double {
     guard length > 0 else { return 1 }
@@ -1460,8 +1521,13 @@ private struct MacLiveMediaMenus: View {
       legible = nil
       audible = nil
       guard let asset = item?.asset else { return }
-      legible = try? await asset.loadMediaSelectionGroup(for: .legible)
-      audible = try? await asset.loadMediaSelectionGroup(for: .audible)
+      // A channel change while loading: the old item's tracks never land on the new one.
+      let legibleGroup = try? await asset.loadMediaSelectionGroup(for: .legible)
+      guard !Task.isCancelled else { return }
+      legible = legibleGroup
+      let audibleGroup = try? await asset.loadMediaSelectionGroup(for: .audible)
+      guard !Task.isCancelled else { return }
+      audible = audibleGroup
     }
   }
 
@@ -1545,7 +1611,7 @@ struct MacLiveTuningView: View {
       }
       Section {
         HStack {
-          Text("Pin the controls with the pointer on them to watch changes land.")
+          Text("Controls stay on while this window is open.".localized)
             .font(.caption)
             .foregroundStyle(.secondary)
           Spacer()
@@ -1554,6 +1620,8 @@ struct MacLiveTuningView: View {
       }
     }
     .formStyle(.grouped)
+    .onAppear { MacLiveChrome.setTuningOpen(true) }
+    .onDisappear { MacLiveChrome.setTuningOpen(false) }
     .frame(width: 470)
     .fixedSize(horizontal: false, vertical: true)
   }

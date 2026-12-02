@@ -323,6 +323,12 @@
         }
       }
     },
+    "Controls stay on while this window is open." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Controls stay on while this window is open." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Пока это окно открыто, контролы не прячутся." } }
+      }
+    },
     "Live Channel Controls" : {
       "extractionState" : "manual",
       "localizations" : {

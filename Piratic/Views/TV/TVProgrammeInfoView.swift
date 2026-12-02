@@ -67,6 +67,11 @@ struct TVProgrammeArtwork: View {
   let channel: TVChannel
   let program: EPGProgram?
 
+  /// One decode size for every place the picture is drawn — the guide's row and list,
+  /// Info, the tile's sheet — and for `warm`, so a warmed picture is the one asked for:
+  /// the largest of them (Info, 240 pt), not the 960×540 file.
+  static let decodeSize = CGSize(width: 240, height: 135)
+
   private static let shape = RoundedRectangle(cornerRadius: Metrics.cardCornerRadius,
                                               style: .continuous)
 
@@ -83,7 +88,7 @@ struct TVProgrammeArtwork: View {
           } else {
             // Loading: the bare plate, then the picture fades in. The logo only when
             // there is no picture — flashing it first read as a different card.
-            CachedRemoteImage(url: url, contentMode: .fill) {
+            CachedRemoteImage(url: url, size: Self.decodeSize, contentMode: .fill) {
               Color.clear
             } failure: {
               TVChannelLogoPlate.logo(for: channel)
@@ -103,14 +108,14 @@ struct TVProgrammeArtwork: View {
   static func warm(_ programmes: [EPGProgram]) async {
     let urls = programmes.compactMap { $0.image(alias: "960x540") }
     await withTaskGroup(of: Void.self) { group in
-      for url in urls where Artwork.cachedImage(for: url) == nil {
-        group.addTask { _ = try? await Artwork.image(for: url) }
+      for url in urls where Artwork.cachedImage(for: url, size: decodeSize) == nil {
+        group.addTask { _ = try? await Artwork.image(for: url, size: decodeSize) }
       }
     }
   }
 
   private static func cached(_ url: URL) -> Image? {
-    guard let image = Artwork.cachedImage(for: url) else { return nil }
+    guard let image = Artwork.cachedImage(for: url, size: decodeSize) else { return nil }
 #if os(macOS)
     return Image(nsImage: image)
 #else
