@@ -94,7 +94,11 @@ class CollectionsModel: ObservableObject {
 
   func retryPagination() {
     guard !isFetchingMore else { return }
-    Task { await fetchNextPage() }
+    Task {
+      await fetchNextPage()
+      // Grouped, the sections need the rest too: Retry picks the whole drain back up.
+      if wantsAllPages { await loadAllPages() }
+    }
   }
 
   private func loadFirstPage() async {
