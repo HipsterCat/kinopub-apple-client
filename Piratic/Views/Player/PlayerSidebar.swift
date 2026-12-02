@@ -40,6 +40,8 @@ final class PlayerSidebarModel {
     case episodes
     case versions
     case upNext
+    case programme
+    case channels
     case history
 
     var id: Self { self }
@@ -49,6 +51,8 @@ final class PlayerSidebarModel {
       case .episodes: "Episodes"
       case .versions: "PlayerSidebar_Versions"
       case .upNext: "Continue Watching"
+      case .programme: "TV Guide"
+      case .channels: "Channels"
       case .history: "History"
       }
     }
@@ -84,6 +88,12 @@ final class PlayerSidebarModel {
   private(set) var upNext: [Row] = []
   private(set) var history: [Row] = []
   private(set) var playingID: Int?
+  /// The channel on screen: the list is its programme and the other channels.
+  private(set) var liveChannel: TVChannel?
+  /// The channels the player can switch to, the one on screen among them.
+  private(set) var channels: [TVChannel] = []
+  /// What every channel has on, for the Channels tab's second line.
+  private(set) var guide: [Int: [EPGProgram]] = [:]
   /// The version row marked as playing — a film opened from its card plays the
   /// `MediaItem`, whose id is not a video's.
   var playingVersionID: Int? { versions.first(where: \.isNowPlaying)?.id }
@@ -102,6 +112,8 @@ final class PlayerSidebarModel {
 
   var tabs: [Tab] {
     var tabs: [Tab] = []
+    // A channel: its programme (manager.liveSchedule, live) and the channels to switch to.
+    if liveChannel != nil { tabs += [.programme, .channels] }
     if !seasons.isEmpty { tabs.append(.episodes) }
     if !versions.isEmpty { tabs.append(.versions) }
     if !upNext.isEmpty { tabs.append(.upNext) }
@@ -122,6 +134,10 @@ final class PlayerSidebarModel {
   /// fetched once, as the tvOS Episodes tab does (`ensureSeriesForEpisodesTab`).
   func load(for manager: PlayerManager) async {
     let item = manager.playItem
+    if manager.watchMode == .live, let channel = item as? TVChannel {
+      await loadLive(channel)
+      return
+    }
     guard manager.watchMode == .media else {
       clear()
       return
@@ -156,6 +172,24 @@ final class PlayerSidebarModel {
           !Task.isCancelled, manager.playItem.id == item.id else { return }
     rebuild(playing: item, title: series, manager: manager)
   }
+
+  /// A channel's list: the grid's channels (the one on screen first if the grid had none),
+  /// History, then what each channel has on from the guide service's cache.
+  private func loadLive(_ channel: TVChannel) async {
+    clear()
+    liveChannel = channel
+    var list = TVChannelsModel.playableChannels()
+    if !list.contains(where: { $0.id == channel.id }) { list.insert(channel, at: 0) }
+    channels = list
+    buildHistory(ownerID: -1)
+    applyPreferredTab()
+    if !tabs.contains(tab), let first = tabs.first { tab = first }
+    let schedules = await EPGServiceImpl.shared.schedules(for: list)
+    guard !Task.isCancelled, liveChannel?.id == channel.id else { return }
+    guide = schedules
+  }
+
+  func channel(_ id: Int) -> TVChannel? { channels.first { $0.id == id } }
 
   /// Names, synopses, air dates and the missing episodes from TMDB's grid, aligned with
   /// kino.pub's seasons as the title page aligns them — once per series.
@@ -223,6 +257,9 @@ final class PlayerSidebarModel {
     history = []
     historyOwnerID = nil
     playingID = nil
+    liveChannel = nil
+    channels = []
+    guide = [:]
   }
 
   private func rebuild(playing item: any PlayableItem, title: MediaItem?, manager: PlayerManager) {
@@ -430,6 +467,14 @@ enum PlayerSidebarPreferences {
   static let historyAboveKey = "PlayerSidebar.historyAbove"
   /// Whether the front player window shows its list now — what Escape closes first.
   @MainActor static var isVisible = false
+
+  /// The live capsule's guide button: the programme in this list, not a second list in a
+  /// popover (Sasha, 2026-12-02: «зачем две кнопки очереди»). Toggles: a second press with
+  /// the programme out closes the list.
+  static let toggleProgrammeNotification = Notification.Name("PlayerSidebar.toggleProgramme")
+  @MainActor static func toggleProgramme() {
+    NotificationCenter.default.post(name: toggleProgrammeNotification, object: nil)
+  }
   static let defaultWidth: Double = 360
   /// IINA's range (`SidebarViewController.widthRange`).
   static let widthRange: ClosedRange<Double> = 300...500
@@ -532,6 +577,16 @@ private struct PlayerSidebarHost: ViewModifier {
     // A Continue Watching resolve that lands after the window closed must not start playback.
     // Clear Menu must empty History here too, not only in File › Open Recent.
     .onReceive(RecentPlaybacks.shared.$entries.dropFirst()) { model.refreshHistory($0) }
+    .onReceive(NotificationCenter.default.publisher(
+      for: PlayerSidebarPreferences.toggleProgrammeNotification)) { _ in
+      guard model.tabs.contains(.programme) else { return }
+      if visible && model.tab == .programme {
+        shown = false
+      } else {
+        model.tab = .programme
+        shown = true
+      }
+    }
     .onDisappear {
       _ = model.nextPick()
       PlayerSidebarPreferences.isVisible = false
@@ -541,7 +596,8 @@ private struct PlayerSidebarHost: ViewModifier {
       if !model.tabs.contains(model.tab), let first = model.tabs.first { model.tab = first }
     }
     .toolbar {
-      if enabled {
+      // Over a channel the controls' guide button opens the list: one list button.
+      if enabled && model.liveChannel == nil {
         ToolbarItem(placement: .primaryAction) {
           Button {
             shown.toggle()
@@ -568,6 +624,7 @@ private struct PlayerSidebarHost: ViewModifier {
   private func panel(docked: Bool, container: CGFloat) -> some View {
     PlayerSidebarPanel(model: model,
                        isPlaying: manager.isPlaying,
+                       liveSchedule: manager.liveSchedule,
                        docked: docked,
                        container: container,
                        onClose: { shown = false },
@@ -583,6 +640,12 @@ private struct PlayerSidebarHost: ViewModifier {
     case .versions:
       guard id != model.playingVersionID, let variant = model.variant(id) else { return }
       PlaybackWindowState.shared.show(item: variant, mode: .media, from: navigationState)
+    case .programme:
+      // A channel's programme shows what is on; nothing in it plays.
+      break
+    case .channels:
+      guard id != model.liveChannel?.id, let channel = model.channel(id) else { return }
+      PlaybackWindowState.shared.show(item: channel, mode: .live, from: navigationState)
     case .history:
       guard let entry = model.recent(id) else { return }
       let pick = model.nextPick()
@@ -623,6 +686,8 @@ private struct PlayerSidebarHost: ViewModifier {
 private struct PlayerSidebarPanel: View {
   @Bindable var model: PlayerSidebarModel
   let isPlaying: Bool
+  /// The channel's programme as the player keeps it current (`PlayerManager.liveSchedule`).
+  let liveSchedule: [EPGProgram]
   let docked: Bool
   /// The window's width, for the 60% cap.
   let container: CGFloat
@@ -723,6 +788,15 @@ private struct PlayerSidebarPanel: View {
       PlayerSidebarList(sections: [.init(id: 0, title: "", rows: model.upNext)],
                         history: historyAbove,
                         playingID: nil, isPlaying: isPlaying, onPlay: play)
+    case .programme:
+      if let channel = model.liveChannel {
+        PlayerSidebarProgramme(channel: channel, schedule: liveSchedule)
+      }
+    case .channels:
+      if let channel = model.liveChannel {
+        PlayerSidebarChannels(channels: model.channels, playing: channel, guide: model.guide,
+                              isPlaying: isPlaying) { onPlay(.channels, $0) }
+      }
     case .history:
       PlayerSidebarList(sections: [.init(id: 0, title: "", rows: model.history)], history: [],
                         playingID: nil, isPlaying: isPlaying, onPlay: play)
@@ -975,6 +1049,165 @@ private struct PlayerSidebarRowLabel: View {
                 in: .rect(cornerRadius: 10, style: .continuous))
     .contentShape(.rect(cornerRadius: 10, style: .continuous))
     .onHover { isHovered = $0 }
+  }
+}
+
+// MARK: - Live
+
+/// A channel's day, as the guide popover lists it (`LiveGuideList`) but with every
+/// programme's picture: the time, the title, the one on air lit with its progress. Opens at
+/// what is on.
+private struct PlayerSidebarProgramme: View {
+  let channel: TVChannel
+  let schedule: [EPGProgram]
+
+  var body: some View {
+    TimelineView(.everyMinute) { context in
+      let now = context.date
+      let programmes = schedule
+        .filter { Calendar.current.isDateInToday($0.start) || $0.isLive(at: now) }
+        .sorted { $0.start < $1.start }
+      let onAir = programmes.first { $0.isLive(at: now) }?.start
+      ScrollViewReader { proxy in
+        ScrollView {
+          LazyVStack(alignment: .leading, spacing: 2) {
+            ForEach(programmes, id: \.start) { program in
+              row(program, now: now).id(program.start)
+            }
+          }
+          .padding(.horizontal, 6)
+          .padding(.bottom, 12)
+        }
+        .scrollContentBackground(.hidden)
+        .scrollEdgeEffectStyle(.hard, for: .top)
+        .overlay {
+          if programmes.isEmpty {
+            ContentUnavailableView("No programme guide".localized, systemImage: "list.bullet")
+          }
+        }
+        // The guide often arrives after the list: to what is on once it is known.
+        .onChange(of: onAir, initial: true) { _, start in
+          guard let start else { return }
+          Task { @MainActor in proxy.scrollTo(start, anchor: .top) }
+        }
+      }
+    }
+  }
+
+  private func row(_ program: EPGProgram, now: Date) -> some View {
+    let live = program.isLive(at: now)
+    return HStack(alignment: .top, spacing: 12) {
+      TVProgrammeArtwork(channel: channel, program: program)
+        .overlay(alignment: .bottom) {
+          if live { TVProgrammeProgress(program: program, now: now) }
+        }
+        .containerRelativeFrame(.horizontal) { width, _ in width * 0.38 }
+      VStack(alignment: .leading, spacing: 2) {
+        if live {
+          HStack(spacing: 5) {
+            Circle().fill(.red).frame(width: 6, height: 6)
+            Text("On Now".localized)
+          }
+          .font(.caption)
+          .foregroundStyle(.secondary)
+        }
+        Text(program.displayTitle)
+          .font(.body.weight(live ? .semibold : .regular))
+          .lineLimit(2)
+        Text(program.start.formatted(date: .omitted, time: .shortened))
+          .font(.subheadline)
+          .monospacedDigit()
+          .foregroundStyle(.secondary)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .foregroundStyle(program.stop <= now ? .secondary : .primary)
+    .padding(6)
+    .background(.white.opacity(live ? 0.06 : 0), in: .rect(cornerRadius: 10, style: .continuous))
+  }
+}
+
+/// The channels to switch to, each with what it has on — the grid's tile picture (the
+/// logo on its plate) and the guide's title under the name. One click switches.
+private struct PlayerSidebarChannels: View {
+  let channels: [TVChannel]
+  let playing: TVChannel
+  let guide: [Int: [EPGProgram]]
+  let isPlaying: Bool
+  let onPlay: (Int) -> Void
+
+  var body: some View {
+    TimelineView(.everyMinute) { context in
+      ScrollViewReader { proxy in
+        ScrollView {
+          LazyVStack(alignment: .leading, spacing: 2) {
+            ForEach(channels) { channel in
+              PlayerSidebarChannelRow(channel: channel,
+                                      program: guide[channel.id]?.live(at: context.date),
+                                      isCurrent: channel.id == playing.id,
+                                      isPlaying: isPlaying) { onPlay(channel.id) }
+                .id(channel.id)
+            }
+          }
+          .padding(.horizontal, 6)
+          .padding(.bottom, 12)
+        }
+        .scrollContentBackground(.hidden)
+        .scrollEdgeEffectStyle(.hard, for: .top)
+        .onAppear { Task { @MainActor in proxy.scrollTo(playing.id, anchor: .center) } }
+      }
+    }
+  }
+}
+
+/// A channel row: the same plain button and hover light as an episode's row.
+private struct PlayerSidebarChannelRow: View {
+  let channel: TVChannel
+  let program: EPGProgram?
+  let isCurrent: Bool
+  let isPlaying: Bool
+  let onPlay: () -> Void
+
+  @Environment(\.isFocused) private var isFocused
+  @State private var isHovered = false
+
+  private var lit: Bool { (isHovered || isFocused) && !isCurrent }
+
+  var body: some View {
+    Button {
+      if !isCurrent { onPlay() }
+    } label: {
+      HStack(alignment: .top, spacing: 12) {
+        TVProgrammeArtwork(channel: channel, program: program)
+          .containerRelativeFrame(.horizontal) { width, _ in width * 0.38 }
+        VStack(alignment: .leading, spacing: 2) {
+          Text(channel.title)
+            .font(.body.weight(isCurrent ? .semibold : .regular))
+            .lineLimit(1)
+          if let program {
+            Text(program.displayTitle)
+              .font(.subheadline)
+              .foregroundStyle(.secondary)
+              .lineLimit(2)
+              .contentTransition(.opacity)
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        if isCurrent {
+          Image(systemName: "waveform")
+            .symbolEffect(.variableColor.iterative, isActive: isPlaying)
+            .foregroundStyle(.secondary)
+            .accessibilityLabel(Text("PlayerSidebar_NowPlaying"))
+        }
+      }
+      .padding(6)
+      .background(.white.opacity(lit ? 0.1 : isCurrent ? 0.06 : 0),
+                  in: .rect(cornerRadius: 10, style: .continuous))
+      .contentShape(.rect(cornerRadius: 10, style: .continuous))
+      .onHover { isHovered = $0 }
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(isCurrent ? .isSelected : [])
   }
 }
 

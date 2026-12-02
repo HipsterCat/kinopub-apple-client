@@ -750,8 +750,23 @@ struct MacLiveControls: View {
     HStack(spacing: 0) {
       MacLiveMediaMenus(item: manager.player.currentItem)
       if style != .ipad {
-        capsuleButton(.guide, symbol: "list.bullet", help: "TV Guide".localized) {
-          LiveGuideList(channel: channel, schedule: manager.liveSchedule)
+        if FeatureFlags.playerSidebar {
+          // The window's list on its programme tab: one list button, not a popover beside
+          // the sidebar (Sasha, 2026-12-02: «зачем две кнопки очереди»).
+          Button {
+            PlayerSidebarPreferences.toggleProgramme()
+          } label: {
+            Image(systemName: "list.bullet")
+              .frame(width: iconSide, height: iconSide)
+              .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .help("TV Guide".localized)
+          .accessibilityLabel("TV Guide".localized)
+        } else {
+          capsuleButton(.guide, symbol: "list.bullet", help: "TV Guide".localized) {
+            LiveGuideList(channel: channel, schedule: manager.liveSchedule)
+          }
         }
         if infoStyle == .popover, let program = manager.liveProgram {
           capsuleButton(.info, symbol: "info.circle", help: "Info".localized) {
