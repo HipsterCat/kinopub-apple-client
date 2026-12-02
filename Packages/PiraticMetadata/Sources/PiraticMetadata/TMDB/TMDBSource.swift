@@ -356,7 +356,7 @@ public final class TMDBSource: MetadataSource, Sendable {
     let fetched = await cache.deduped(key: key, ttl: empty ? Self.unfinishedSeasonTTL : Self.seasonTTL) { [self] in
       do {
         let url = try makeURL(path: "/3/tv/\(tmdbId)/season/\(season)/episode/\(episode)/images", query: [])
-        let data = try await fetch(url)
+        let data = try await fetch(url, bypassURLCache: true)
         _ = try client.decode(TMDBImages.self, from: data)
         return MetadataCache.Entry(payload: data)
       } catch {
@@ -529,7 +529,7 @@ public final class TMDBSource: MetadataSource, Sendable {
         let url = try makeURL(path: "/3/tv/\(tmdbId)/season/\(season)", query: [
           URLQueryItem(name: "language", value: lang),
         ])
-        let data = try await fetch(url)
+        let data = try await fetch(url, bypassURLCache: true)
         _ = try client.decode(TMDBSeasonDetails.self, from: data)
         return MetadataCache.Entry(payload: data)
       } catch {
@@ -894,11 +894,15 @@ public final class TMDBSource: MetadataSource, Sendable {
   /// A v4 read access token is a JWT and goes in the header; a v3 key is a query item.
   private static func isBearerToken(_ key: String) -> Bool { key.hasPrefix("eyJ") }
 
-  private func fetch(_ url: URL) async throws -> Data {
+  /// `bypassURLCache`: for answers this source re-asks early (unfinished seasons, empty
+  /// episode images), so URLSession's copy, kept for the response's max-age, cannot hand
+  /// back the same stale answer.
+  private func fetch(_ url: URL, bypassURLCache: Bool = false) async throws -> Data {
+    let policy: URLRequest.CachePolicy = bypassURLCache ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy
     if let key = directKey, Self.isBearerToken(key) {
-      return try await client.getData(url: url, headers: ["Authorization": "Bearer \(key)"])
+      return try await client.getData(url: url, headers: ["Authorization": "Bearer \(key)"], cachePolicy: policy)
     }
-    return try await client.getData(url: url)
+    return try await client.getData(url: url, cachePolicy: policy)
   }
 
   private func makeURL(path: String, query: [URLQueryItem]) throws -> URL {
