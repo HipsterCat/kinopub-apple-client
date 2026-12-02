@@ -186,8 +186,16 @@ private struct CollectionFan: View {
     return CGSize(width: (height * CardAspect.poster.ratio).rounded(), height: height)
   }
 
+  /// Every cover settled, or the wait ran out (`patience`).
+  @State private var gaveUpWaiting = false
+
+  /// How long the fan waits for its slowest cover before coming in without it: a picture
+  /// that never answers must not keep the card grey (Sasha, 2026-12-03, «Мультики по
+  /// книгам» stuck). The late cover keeps loading on its card.
+  private static let patience: Duration = .seconds(3)
+
   private var isReady: Bool {
-    !posters.isEmpty && posters.allSatisfy { settled.contains($0.id) }
+    !posters.isEmpty && (gaveUpWaiting || posters.allSatisfy { settled.contains($0.id) })
   }
 
   var body: some View {
@@ -212,6 +220,12 @@ private struct CollectionFan: View {
       }
     }
     .frame(width: plate.width, height: plate.height)
+    .task(id: posters.map(\.id)) {
+      guard !posters.isEmpty, !isReady else { return }
+      try? await Task.sleep(for: Self.patience)
+      guard !Task.isCancelled else { return }
+      gaveUpWaiting = true
+    }
     // The hop: a quick spring that overshoots a little (Sasha: «хопп разъехались») — on
     // hover, and once when the covers arrive.
     .animation(.spring(response: 0.36, dampingFraction: 0.58), value: isEngaged)
@@ -296,6 +310,13 @@ private struct CollectionFanCover: View {
     let shape = Self.shape(for: size)
     shape
       .fill(.background)
+      .overlay {
+        // Under the picture: what a poster card shows for a title with no cover yet.
+        Image(systemName: card.isSeries ? "tv" : "film")
+          .font(.system(size: size.width * 0.22, weight: .regular))
+          .foregroundStyle(.tertiary)
+          .accessibilityHidden(true)
+      }
       .overlay {
         FallbackRemoteImage(urls: card.coverLadder, size: size, keepsImageWhileReloading: true,
                             onLoaded: onSettled, onFailed: onSettled)
