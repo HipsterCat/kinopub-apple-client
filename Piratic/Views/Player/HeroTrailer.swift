@@ -59,6 +59,7 @@ final class HomeHeroTrailer: HeroVideoSource {
   /// Whose trailer the model holds (or is fetching).
   @ObservationIgnored private var loadedID: Int?
   @ObservationIgnored private var leadIn: Task<Void, Never>?
+  @ObservationIgnored private var patienceTimer: Task<Void, Never>?
   @ObservationIgnored private var observations: Set<AnyCancellable> = []
   /// The model was expanded at the last refresh: coming back applies what the banner
   /// asked for meanwhile.
@@ -178,9 +179,11 @@ final class HomeHeroTrailer: HeroVideoSource {
 
   /// A stream that takes too long: the banner turns on rather than sit on the still.
   private func letGoIfLate(_ cardID: Int) {
-    Task { [weak self] in
+    // One budget per request: an earlier request's timer must not cut a newer one short.
+    patienceTimer?.cancel()
+    patienceTimer = Task { [weak self] in
       try? await Task.sleep(for: Self.patience)
-      guard let self, self.holdingID == cardID, self.playing == nil, !self.model.isExpanded else { return }
+      guard !Task.isCancelled, let self, self.holdingID == cardID, self.playing == nil, !self.model.isExpanded else { return }
       self.holdingID = nil
     }
   }

@@ -139,6 +139,9 @@ final class TrailerPreviewModel: ObservableObject {
     } else if let url = deferredURL {
       deferredURL = nil
       start(url: url)
+    } else {
+      // A trailer that gave its player away while held comes back where it was.
+      reclaimIfYielded()
     }
   }
 #endif
