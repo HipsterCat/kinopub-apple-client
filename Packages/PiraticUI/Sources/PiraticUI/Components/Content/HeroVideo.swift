@@ -9,6 +9,9 @@
 //
 
 import AVFoundation
+#if os(macOS)
+import AVKit
+#endif
 import SwiftUI
 
 /// The video a hero shows over a title's picture.
@@ -67,45 +70,94 @@ extension TrailerVideoLayer: NSViewRepresentable {
   }
 
   public func updateNSView(_ view: TrailerLayerHostView, context: Context) {
-    if view.playerLayer.player !== player { view.playerLayer.player = player }
-    if view.playerLayer.videoGravity != gravity { view.playerLayer.videoGravity = gravity }
+    if view.player !== player { view.player = player }
+    if view.videoGravity != gravity { view.videoGravity = gravity }
   }
 }
 
-/// The `AVPlayerLayer` *is* the view's backing layer — the AppKit twin of the
-/// `layerClass` override the UIKit side uses.
+/// The Mac hero's video is the system's own `AVPlayerView`, controls off, so expanding it
+/// is AVKit's full screen from the very view the hero shows (`HeroVideoFullScreen`): the
+/// hero keeps AVKit's «playing in full screen» placeholder meanwhile, exactly what the
+/// Apple TV app's banner does (Sasha, 2026-12-02). In full screen it has the system's
+/// floating controls; back in the hero none.
 ///
-/// It used to be a sublayer of a plain `CALayer`, with `layout()` copying `bounds`
-/// onto it by hand. Assigning `layer` after `wantsLayer` leaves the view host-backed
-/// rather than layer-backed, so that `layout()` did not reliably fire on resize and
-/// the video kept whatever frame it was first given — which is why aspect-fill looked
-/// like it was fitting: the layer was simply the wrong size for the hero. A backing
-/// layer tracks bounds itself, and there is nothing left to keep in sync.
-public final class TrailerLayerHostView: NSView {
+/// Transparent until it has a frame (`isReadyForDisplay`): the trailer's item can be
+/// ready a couple of frames before the view has drawn one, which showed as black.
+public final class TrailerLayerHostView: AVPlayerView, AVPlayerViewDelegate {
 
-  public var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
-
-  public override func makeBackingLayer() -> CALayer {
-    AVPlayerLayer()
-  }
+  /// Called as AVKit's full screen begins and after it has ended.
+  var onFullScreen: ((Bool) -> Void)?
+  private var readyObservation: NSKeyValueObservation?
 
   init(player: AVPlayer, gravity: AVLayerVideoGravity) {
     super.init(frame: .zero)
-    wantsLayer = true
-    // Without this the layer animates its way to every new size as the window resizes.
-    layerContentsRedrawPolicy = .duringViewResize
-    playerLayer.player = player
-    playerLayer.videoGravity = gravity
-    readiness.attach(to: playerLayer)
+    self.player = player
+    videoGravity = gravity
+    controlsStyle = .none
+    allowsPictureInPicturePlayback = false
+    updatesNowPlayingInfoCenter = false
+    showsFullScreenToggleButton = false
+    delegate = self
+    alphaValue = isReadyForDisplay ? 1 : 0
+    readyObservation = observe(\.isReadyForDisplay, options: [.new]) { view, _ in
+      nonisolated(unsafe) let view = view
+      DispatchQueue.main.async { MainActor.assumeIsolated { view.showWhenReady() } }
+    }
+    HeroVideoFullScreen.register(self)
   }
-
-  private let readiness = TrailerLayerReadiness()
-
-  // Clicks go to whatever is under the video (the hero's page, its tap to open).
-  public override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
   required init?(coder: NSCoder) {
     fatalError("init(coder:) has not been implemented")
+  }
+
+  private func showWhenReady() {
+    let target: CGFloat = isReadyForDisplay ? 1 : 0
+    guard alphaValue != target else { return }
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = target == 1 ? 0.25 : 0
+      animator().alphaValue = target
+    }
+  }
+
+  // Clicks go to whatever is under the video in the hero (its tap to open the title).
+  public override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+  public func playerViewWillEnterFullScreen(_ playerView: AVPlayerView) {
+    controlsStyle = .floating
+    onFullScreen?(true)
+  }
+
+  public func playerViewDidExitFullScreen(_ playerView: AVPlayerView) {
+    controlsStyle = .none
+    let onFullScreen = self.onFullScreen
+    self.onFullScreen = nil
+    onFullScreen?(false)
+  }
+
+  deinit {
+    readyObservation?.invalidate()
+  }
+}
+
+/// Expand on the Mac: the hero's own `AVPlayerView` for that player goes full screen.
+@MainActor
+public enum HeroVideoFullScreen {
+  private static let views = NSHashTable<TrailerLayerHostView>.weakObjects()
+
+  static func register(_ view: TrailerLayerHostView) {
+    views.add(view)
+  }
+
+  /// Full screen from the on-screen hero view showing `player`; false when none is.
+  /// `onChange(true)` as it begins, `onChange(false)` once it has ended.
+  @discardableResult
+  public static func enter(player: AVPlayer, onChange: @escaping (Bool) -> Void) -> Bool {
+    guard let view = views.allObjects.first(where: {
+      $0.player === player && $0.window?.isVisible == true
+    }) else { return false }
+    view.onFullScreen = onChange
+    view.enterFullScreen(nil)
+    return true
   }
 }
 #else

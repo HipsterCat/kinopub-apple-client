@@ -81,8 +81,13 @@ final class HomeHeroTrailer: HeroVideoSource {
     let shown: HeroVideoPlayback? = {
       // Expanded, the trailer is on the full screen alone: the banner shows the still
       // under it, never a second picture of the same video (Sasha, 2026-12-02).
-      guard let id = loadedID, let player = model.player, model.isReady, !model.isExpanded,
-            id == wantedID else { return nil }
+      guard let id = loadedID, let player = model.player, model.isReady else { return nil }
+#if os(macOS)
+      // The hero's own view is what is full screen, and keeps AVKit's placeholder.
+      guard id == wantedID || model.isExpanded else { return nil }
+#else
+      guard !model.isExpanded, id == wantedID else { return nil }
+#endif
       return HeroVideoPlayback(cardID: id, player: player)
     }()
     if playing != shown { playing = shown }
@@ -187,8 +192,20 @@ struct HomeHeroTrailerToolbar: ViewModifier {
 /// real full screen. Closing the window hands it back to the hero, muted, where it was.
 @MainActor
 enum TrailerFullScreenPresenter {
+  /// AVKit's own full screen from the hero's `AVPlayerView` (`HeroVideoFullScreen`):
+  /// the hero keeps the system's «playing in full screen» placeholder, as the Apple TV
+  /// app's banner does (Sasha, 2026-12-02). With sound there, muted again back in the
+  /// hero. The player window is only the fallback when no hero view shows the player.
   static func present(_ trailer: TrailerPreviewModel) {
-    PlaybackWindowState.shared.openTrailer(trailer)
+    guard let player = trailer.player else { return }
+    let entered = HeroVideoFullScreen.enter(player: player) { [weak trailer] fullScreen in
+      trailer?.setFullScreen(fullScreen)
+      if !fullScreen {
+        // AVKit may pause the player on its way back into the hero.
+        Task { @MainActor in trailer?.reapplyPlayback() }
+      }
+    }
+    if !entered { PlaybackWindowState.shared.openTrailer(trailer) }
   }
 }
 
