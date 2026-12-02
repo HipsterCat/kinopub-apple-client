@@ -68,6 +68,8 @@ final class RailVisibility {
   /// The rail grew while a pill's jump was still in flight; its correction runs when the
   /// jump ends.
   var grewDuringJump = false
+  /// The scroll view has its real content insets (the page margin, the sidebar under it).
+  var hasFinalInsets = false
 }
 
 /// The episode rail's scroll geometry, in the terms the rail asks about.
@@ -375,6 +377,9 @@ struct SeasonsRailView: View {
   /// every visibility change (the rail scrolling, or the page scrolling it into and out
   /// of view) re-ran this body and rebuilt every episode card (Sasha's trace, 2026-11-28).
   @State private var railVisibility = RailVisibility()
+  /// The opening card, waiting for the rail's real insets before the rail is scrolled to it
+  /// (see `placeOpeningPosition`). The cards stay transparent meanwhile.
+  @State private var pendingLanding: String?
   /// Bumps on every pill scroll so an older jump cannot scroll back over a newer one.
   @State private var tabScrollGeneration = 0
   /// The season whose TMDB posters are being looked through.
@@ -2098,6 +2103,7 @@ struct SeasonsRailView: View {
         }
       }
       .scrollTargetLayout()
+      .opacity(pendingLanding == nil ? 1 : 0)
       .padding(.vertical, Metrics.landscapeFocusPadding)
       .environment(\.mediaCardTitleFont, TypeScale.episodeCardTitle)
     }
@@ -2109,10 +2115,18 @@ struct SeasonsRailView: View {
     .pageContentMargins(fallback: pageInset)
     .scrollTargetBehavior(.viewAligned(limitBehavior: .never))
     .scrollPosition($railPosition, anchor: .leading)
+    .onScrollGeometryChange(for: Bool.self) { geometry in
+      let ready = geometry.contentInsets.leading > 0 || geometry.contentInsets.trailing > 0
+      railVisibility.hasFinalInsets = ready
+      return ready
+    } action: { _, ready in
+      if ready { applyPendingLanding() }
+    }
     .onScrollGeometryChange(for: RailScrollReading.self) { geometry in
       RailScrollReading(geometry)
     } action: { old, new in
       railVisibility.scroll = new
+      if railVisibility.hasFinalInsets { applyPendingLanding() }
       // A jump to an episode near the end of what was built stopped at the rail's end:
       // the opening S2E5 with only S2E1–E6 there yet, the strip on «1 сезон» and the
       // season dimmed (Sasha, 2026-12-02). Once the TMDB schedule adds the episodes after
@@ -2639,6 +2653,22 @@ struct SeasonsRailView: View {
     rail.leadingEntryID = target.id
     rail.leadingAnchor = anchor
     railVisibility.landing = anchor
+    // The rail's first layout passes run before the scroll view has its real insets
+    // (measured on the Mac, 2026-12-02: 0 / 0 in a 1200 pt frame, then 260 / 40 in 1500).
+    // A position resolved in those passes is put back by the lazy row one pass after the
+    // right one: S2E5 stood at the margin, then two cards to the right of it for a
+    // quarter of a second (the jump Sasha saw). Resolved once the insets are real, the
+    // row lands on the card in one pass and stays; the cards are transparent until then.
+    if railVisibility.hasFinalInsets {
+      railPosition = ScrollPosition(id: anchor, anchor: .leading)
+    } else {
+      pendingLanding = anchor
+    }
+  }
+
+  private func applyPendingLanding() {
+    guard let anchor = pendingLanding else { return }
+    pendingLanding = nil
     railPosition = ScrollPosition(id: anchor, anchor: .leading)
   }
 #endif
