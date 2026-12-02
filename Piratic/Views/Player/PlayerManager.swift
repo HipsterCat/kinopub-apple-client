@@ -1253,7 +1253,7 @@ class PlayerManager: ObservableObject {
     let interval = CMTime(seconds: 1, preferredTimescale: 600)
     watchMeterToken = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
       MainActor.assumeIsolated {
-        guard let self, self.watchMode == .media else { return }
+        guard let self else { return }
         self.watchMeter.tick(media: time.seconds,
                              rate: self.player.rate,
                              clock: ProcessInfo.processInfo.systemUptime)
@@ -1264,8 +1264,13 @@ class PlayerManager: ObservableObject {
   /// Hands what the meter gathered to the stats store (in memory; it writes in batches).
   func recordWatchStats() {
     let gathered = watchMeter.drain()
-    guard watchMode == .media, !gathered.isEmpty else { return }
-    WatchStatsStore.shared.add(gathered, itemID: playItem.metadata.id)
+    guard !gathered.isEmpty else { return }
+    switch watchMode {
+    case .media: WatchStatsStore.shared.add(gathered, itemID: playItem.metadata.id)
+    // Counted apart, so a night of football does not swell the films-and-series total.
+    case .live: WatchStatsStore.shared.addAside(gathered, live: true)
+    case .trailer: WatchStatsStore.shared.addAside(gathered, live: false)
+    }
   }
 
   // MARK: - Watch marks
