@@ -163,10 +163,20 @@ public struct CollectionTileArt: View {
 
 /// Up to three covers fanned from the plate's centre. Sizes come from the plate, so the
 /// fan is the same shape at every card width (no fixed point sizes).
+///
+/// Until every cover has its picture the plate holds a quiet fan of grey cards — the
+/// placeholder. The real covers load out of sight and come in together, springing out of
+/// a stack into the fan; only then does hover / focus hop them apart (Sasha, 2026-12-03).
 private struct CollectionFan: View {
   let posters: [MediaCard]
   let plate: CGSize
   let isEngaged: Bool
+
+  /// Covers whose picture loaded or definitively failed, by card id.
+  @State private var settled: Set<Int> = []
+  /// When this fan was built: covers that settle at once came from memory (a card
+  /// scrolled back to), and are shown in place rather than arriving again.
+  @State private var builtAt = Date()
 
   /// A cover's height against the plate's: room above and below for the hop.
   private static let heightRatio: CGFloat = 0.78
@@ -176,29 +186,60 @@ private struct CollectionFan: View {
     return CGSize(width: (height * CardAspect.poster.ratio).rounded(), height: height)
   }
 
+  private var isReady: Bool {
+    !posters.isEmpty && posters.allSatisfy { settled.contains($0.id) }
+  }
+
   var body: some View {
     ZStack {
-      if posters.isEmpty {
-        Image(systemName: "rectangle.stack")
-          .font(.system(size: plate.height * 0.22, weight: .regular))
-          .foregroundStyle(.tertiary)
-          .accessibilityHidden(true)
+      if !isReady {
+        placeholderFan
+          .transition(.opacity)
       }
       // Back to front: the first title is the one on top.
       ForEach(Array(posters.enumerated()).reversed(), id: \.element.id) { index, card in
-        let slot = Self.slot(index: index, count: posters.count, engaged: isEngaged)
-        CollectionFanCover(card: card, size: posterSize)
-          .rotationEffect(.degrees(slot.angle), anchor: .bottom)
-          .scaleEffect(slot.scale)
-          .offset(x: slot.x * posterSize.width, y: slot.y * posterSize.height)
-          .zIndex(Double(posters.count - index))
-          .transition(.opacity.combined(with: .scale(scale: 0.9)))
+        let slot = isReady
+          ? Self.slot(index: index, count: posters.count, engaged: isEngaged)
+          : Self.stacked
+        CollectionFanCover(card: card, size: posterSize) {
+          settle(card.id)
+        }
+        .rotationEffect(.degrees(slot.angle), anchor: .bottom)
+        .scaleEffect(slot.scale)
+        .offset(x: slot.x * posterSize.width, y: slot.y * posterSize.height)
+        .opacity(isReady ? 1 : 0)
+        .zIndex(Double(posters.count - index))
       }
     }
     .frame(width: plate.width, height: plate.height)
-    // The hop: a quick spring that overshoots a little (Sasha: «хопп разъехались»).
+    // The hop: a quick spring that overshoots a little (Sasha: «хопп разъехались») — on
+    // hover, and once when the covers arrive.
     .animation(.spring(response: 0.36, dampingFraction: 0.58), value: isEngaged)
-    .animation(.easeOut(duration: 0.25), value: posters.map(\.id))
+    .animation(.spring(response: 0.45, dampingFraction: 0.62), value: isReady)
+  }
+
+  private func settle(_ id: Int) {
+    guard !settled.contains(id) else { return }
+    var transaction = Transaction()
+    transaction.disablesAnimations = Date().timeIntervalSince(builtAt) < 0.2
+    withTransaction(transaction) { _ = settled.insert(id) }
+  }
+
+  /// Three grey cards at rest: the shape of what is coming.
+  private var placeholderFan: some View {
+    let shape = CollectionFanCover.shape(for: posterSize)
+    return ZStack {
+      ForEach([2, 1, 0], id: \.self) { index in
+        let slot = Self.slot(index: index, count: 3, engaged: false)
+        shape
+          .fill(.fill.tertiary)
+          .frame(width: posterSize.width, height: posterSize.height)
+          .rotationEffect(.degrees(slot.angle), anchor: .bottom)
+          .scaleEffect(slot.scale)
+          .offset(x: slot.x * posterSize.width, y: slot.y * posterSize.height)
+      }
+    }
+    .accessibilityHidden(true)
   }
 
   /// Where one cover sits: offsets in cover widths / heights, angle in degrees.
@@ -208,6 +249,9 @@ private struct CollectionFan: View {
     var angle: Double
     var scale: CGFloat
   }
+
+  /// All covers on top of each other in the middle: where the arrival springs from.
+  private static let stacked = Slot(x: 0, y: 0.02, angle: 0, scale: 0.94)
 
   private static func slot(index: Int, count: Int, engaged: Bool) -> Slot {
     switch (count, index) {
@@ -232,27 +276,33 @@ private struct CollectionFan: View {
 }
 
 /// One cover in the fan: the same picture ladder a poster card uses (Russian cover from
-/// the worker first, kino.pub's own after), decoded at the drawn size.
+/// the worker first, kino.pub's own after), decoded at the drawn size, on an opaque
+/// system-background card with a hairline edge — nothing behind it shows through.
 private struct CollectionFanCover: View {
   let card: MediaCard
   let size: CGSize
+  /// The picture loaded, or every rung failed.
+  let onSettled: () -> Void
 
   /// Invalidate when Appearance › Covers changes, as `MediaCardView` does.
   @AppStorage(CoverArtworkPreferences.languageKey) private var coverLanguage = ""
 
-  private var shape: RoundedRectangle {
+  static func shape(for size: CGSize) -> RoundedRectangle {
     RoundedRectangle(cornerRadius: max(4, size.width * 0.06), style: .continuous)
   }
 
   var body: some View {
     let _ = coverLanguage
+    let shape = Self.shape(for: size)
     shape
-      .fill(.fill.secondary)
+      .fill(.background)
       .overlay {
-        FallbackRemoteImage(urls: card.coverLadder, size: size, keepsImageWhileReloading: true)
+        FallbackRemoteImage(urls: card.coverLadder, size: size, keepsImageWhileReloading: true,
+                            onLoaded: onSettled, onFailed: onSettled)
       }
       .frame(width: size.width, height: size.height)
       .clipShape(shape)
+      .overlay { shape.strokeBorder(.separator, lineWidth: 0.5) }
       .shadow(color: .black.opacity(0.3), radius: size.height * 0.04, y: size.height * 0.015)
   }
 }
