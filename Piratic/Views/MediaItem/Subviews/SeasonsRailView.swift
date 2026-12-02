@@ -2194,13 +2194,14 @@ struct SeasonsRailView: View {
   private func railCard(for entry: RailEntry) -> some View {
     switch entry {
     case .playable(let season, let episode, let schedule) where !Self.clocksOut(episode, schedule):
-      PlayerLink(route: linkProvider.player(for: filled(episode, in: season)),
-                 item: filled(episode, in: season),
-                 mode: .media,
-                 keyboardID: Self.episodeAnchor(entry.id)) {
-        MediaCardView(card: card(for: episode, in: season, schedule: schedule),
-                      caption: .always)
-      }
+      // Still plays, caption opens the episode's Info, as Continue Watching's cards split
+      // (Sasha, 2026-12-02).
+      PlayerSplitCard(route: linkProvider.player(for: filled(episode, in: season)),
+                      item: filled(episode, in: season),
+                      mode: .media,
+                      card: card(for: episode, in: season, schedule: schedule),
+                      keyboardID: Self.episodeAnchor(entry.id),
+                      onCaption: { presentEpisodeInfo(entryID: entry.id) })
       .modifier(MediaCardContextMenuModifier(
         isEnabled: true,
         entriesProvider: { contextEntries(for: episode, season: season) },
