@@ -34,6 +34,40 @@
         }
       }
     },
+    "Go to Live" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to Live"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перейти к эфиру"
+          }
+        }
+      }
+    },
+    "Live Broadcast" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Broadcast"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прямой эфир"
+          }
+        }
+      }
+    },
     "Live Channel Controls" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -76,10 +76,18 @@ struct TVProgrammeArtwork: View {
       .aspectRatio(16 / 9, contentMode: .fit)
       .overlay {
         if let url = program?.image(alias: "960x540") {
-          CachedRemoteImage(url: url, contentMode: .fill) {
-            TVChannelLogoPlate.logo(for: channel)
-          } failure: {
-            TVChannelLogoPlate.logo(for: channel)
+          if let cached = Self.cached(url) {
+            // Warmed ahead (`TVProgrammeArtwork.warm`): drawn on the first frame, no
+            // placeholder in between.
+            cached.resizable().aspectRatio(contentMode: .fill)
+          } else {
+            // Loading: the bare plate, then the picture fades in. The logo only when
+            // there is no picture — flashing it first read as a different card.
+            CachedRemoteImage(url: url, contentMode: .fill) {
+              Color.clear
+            } failure: {
+              TVChannelLogoPlate.logo(for: channel)
+            }
           }
         } else {
           TVChannelLogoPlate.logo(for: channel)
@@ -87,6 +95,27 @@ struct TVProgrammeArtwork: View {
       }
       .clipShape(Self.shape)
       .piraticGlassRim(in: Self.shape)
+  }
+
+  /// Decodes the pictures of these programmes into the artwork memory cache, so a guide
+  /// row or list opened later draws them on its first frame (Sasha, 2026-12-02: the
+  /// cards flashed the channel's logo while loading).
+  static func warm(_ programmes: [EPGProgram]) async {
+    let urls = programmes.compactMap { $0.image(alias: "960x540") }
+    await withTaskGroup(of: Void.self) { group in
+      for url in urls where Artwork.cachedImage(for: url) == nil {
+        group.addTask { _ = try? await Artwork.image(for: url) }
+      }
+    }
+  }
+
+  private static func cached(_ url: URL) -> Image? {
+    guard let image = Artwork.cachedImage(for: url) else { return nil }
+#if os(macOS)
+    return Image(nsImage: image)
+#else
+    return Image(uiImage: image)
+#endif
   }
 }
 
@@ -145,10 +174,11 @@ struct TVProgrammeProgress: View {
   }
 }
 
-/// The red LIVE mark a live broadcast wears on its tile.
+/// «Прямой эфир»: the programme itself is broadcast live (`EPGProgram.isLiveBroadcast`) —
+/// not to be confused with the player's LIVE, which says the picture is at the live edge.
 struct TVLiveBadge: View {
   var body: some View {
-    Text("LIVE")
+    Text("Live Broadcast".localized)
       .font(.caption2.weight(.bold))
       .foregroundStyle(.white)
       .padding(.horizontal, 6)
@@ -168,7 +198,14 @@ struct TVProgrammeInfoSheet: View {
   var body: some View {
 #if os(macOS)
     VStack(alignment: .leading, spacing: 20) {
-      TVProgrammeInfoView(channel: channel, program: program, artworkWidth: 220)
+      // A long description scrolls; Done and Play stay put under it.
+      ViewThatFits(in: .vertical) {
+        TVProgrammeInfoView(channel: channel, program: program, artworkWidth: 220)
+        ScrollView {
+          TVProgrammeInfoView(channel: channel, program: program, artworkWidth: 220)
+        }
+      }
+      .frame(maxHeight: 420)
       HStack {
         Spacer()
         Button("Done".localized) { dismiss() }

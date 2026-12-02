@@ -27,7 +27,11 @@ import PiraticUI
 @MainActor
 final class MacLiveChrome: NSObject, ObservableObject {
   /// The live controls are the player's controls now (a channel, flag on).
-  @Published var active = false
+  @Published var active = false {
+    // Live → film → live in one window: no panel or hold carried over, so the first Esc
+    // is not eaten by a panel that is no longer there.
+    didSet { if !active, oldValue { reset() } }
+  }
   @Published private(set) var visible = true
 
   /// The pointer is over the controls themselves: they stay.
@@ -100,6 +104,14 @@ final class MacLiveChrome: NSObject, ObservableObject {
     hideTimer?.invalidate()
     hideTimer = nil
     view = nil
+  }
+
+  private func reset() {
+    panelOpen = false
+    pointerOnControls = false
+    isPaused = false
+    hideTimer?.invalidate()
+    hideTimer = nil
   }
 
   @objc func mouseMoved(with event: NSEvent) { show() }
@@ -176,6 +188,9 @@ struct MacLiveControls: View {
 
   /// The open panel (iPad tabs) or popover (Mac buttons).
   @State private var panel: LivePanel?
+  /// The tab drawn selected. It turns white a beat before the panel moves, outside the
+  /// layout animation — as on iPad — so the fill never crossfades through grey.
+  @State private var highlighted: LivePanel?
 
   var body: some View {
     if chrome.active, let channel = manager.playItem as? TVChannel {
@@ -209,7 +224,24 @@ struct MacLiveControls: View {
       .onChange(of: manager.isPlaying, initial: true) { _, playing in
         chrome.isPaused = !playing
       }
-      .onChange(of: panel) { _, open in chrome.panelOpen = open != nil }
+      // The controls leave with the channel: the next channel starts with nothing open.
+      .onDisappear {
+        panel = nil
+        highlighted = nil
+      }
+      .onChange(of: panel) { _, open in
+        chrome.panelOpen = open != nil
+        // Esc, a style change, the DEBUG cycle: the pill follows without a crossfade.
+        if highlighted != open {
+          var unanimated = Transaction()
+          unanimated.disablesAnimations = true
+          withTransaction(unanimated) { highlighted = open }
+        }
+      }
+      // The guide's pictures decoded before a row or list asks for them: no logo flash.
+      .task(id: manager.liveSchedule) {
+        await TVProgrammeArtwork.warm(todaysProgrammes(manager.liveSchedule, now: .now))
+      }
       // Esc (the chrome's) closes whatever is open.
       .onChange(of: chrome.panelOpen) { _, open in if !open { panel = nil } }
       .onChange(of: style) { panel = nil }
@@ -271,7 +303,9 @@ struct MacLiveControls: View {
               // not per switch — a leaving view keeps the transition of its last render.
               .transition(.move(edge: panel == .info ? .leading : .trailing))
           }
-          .frame(maxWidth: .infinity, alignment: .leading)
+          // One height for both tabs: a switch only pages sideways, the stack above
+          // stays where it is and the leaving page is not re-laid out mid-slide.
+          .frame(maxWidth: .infinity, minHeight: 190, maxHeight: 190, alignment: .topLeading)
           .clipped()
           .transition(.move(edge: .bottom))
         }
@@ -301,7 +335,8 @@ struct MacLiveControls: View {
       MacLiveChannelLogo(channel: channel)
         .frame(width: 96, height: 54)
       HStack(spacing: 8) {
-        if style == .uhf, manager.liveProgram?.isLiveBroadcast == true {
+        // «Прямой эфир» is about the programme, so it sits with it, never on the bar.
+        if manager.liveProgram?.isLiveBroadcast == true {
           TVLiveBadge()
         }
         if style == .uhf, let program = manager.liveProgram {
@@ -343,7 +378,7 @@ struct MacLiveControls: View {
           }
         }
         .padding(.horizontal, 6)
-        .glassEffect(.regular, in: .capsule)
+        .piraticPlayerGlass(in: .capsule)
       }
       Button {
         manager.isPlaying ? manager.player.pause() : manager.player.play()
@@ -359,7 +394,7 @@ struct MacLiveControls: View {
       MacRoutePicker(player: manager.player)
         .frame(width: 32, height: 32)
         .padding(8)
-        .glassEffect(.regular, in: .circle)
+        .piraticPlayerGlass(in: .circle)
         .help("AirPlay")
     }
     .controlSize(.extraLarge)
@@ -400,9 +435,12 @@ struct MacLiveControls: View {
   /// button, which landed at its end position while the rest of the stack was still
   /// rising. The white fill sits over the glass instead, as the iPad's selected pill.
   private func tab(_ title: String, _ which: LivePanel) -> some View {
-    let selected = panel == which
+    let selected = highlighted == which
     return Button {
-      panel = selected ? nil : which
+      let next: LivePanel? = panel == which ? nil : which
+      highlighted = next
+      // Next turn: the white lands first, unanimated; then the stack moves.
+      Task { @MainActor in panel = next }
     } label: {
       Text(title)
         .font(.headline)
@@ -413,7 +451,7 @@ struct MacLiveControls: View {
         .contentShape(Capsule())
     }
     .buttonStyle(.plain)
-    .glassEffect(.regular.interactive(), in: .capsule)
+    .piraticPlayerGlass(in: .capsule)
     .accessibilityAddTraits(selected ? .isSelected : [])
   }
 }
@@ -432,31 +470,38 @@ private func todaysProgrammes(_ schedule: [EPGProgram], now: Date) -> [EPGProgra
 private struct LiveGuideList: View {
   let channel: TVChannel
   let schedule: [EPGProgram]
+  /// Scrolled to what is on once, when the guide first knows it; after that the list
+  /// stays wherever the viewer put it.
+  @State private var scrolledToNow = false
 
   var body: some View {
-    let now = Date()
-    let programmes = todaysProgrammes(schedule, now: now)
-    ScrollViewReader { proxy in
-      ScrollView {
-        LazyVStack(alignment: .leading, spacing: 0) {
-          ForEach(programmes, id: \.start) { program in
-            row(program, now: now)
-              .id(program.start)
-            Divider().padding(.leading, 76)
+    // Its own minute clock: «Идёт сейчас», time left, the bar and the greyed past
+    // move on even while the schedule itself stays the same.
+    TimelineView(.everyMinute) { context in
+      let now = context.date
+      let programmes = todaysProgrammes(schedule, now: now)
+      ScrollViewReader { proxy in
+        ScrollView {
+          LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(programmes, id: \.start) { program in
+              row(program, now: now)
+                .id(program.start)
+              Divider().padding(.leading, 76)
+            }
           }
+          .padding(.vertical, 6)
         }
-        .padding(.vertical, 6)
-      }
-      .onAppear {
-        if let live = programmes.first(where: { $0.isLive(at: now) }) {
-          proxy.scrollTo(live.start, anchor: .center)
+        .onChange(of: programmes.first(where: { $0.isLive(at: now) })?.start, initial: true) { _, live in
+          guard !scrolledToNow, let live else { return }
+          scrolledToNow = true
+          proxy.scrollTo(live, anchor: .center)
         }
       }
-    }
-    .frame(width: 440, height: 460)
-    .overlay {
-      if programmes.isEmpty {
-        ContentUnavailableView("No programme guide".localized, systemImage: "list.bullet")
+      .frame(width: 440, height: 460)
+      .overlay {
+        if programmes.isEmpty {
+          ContentUnavailableView("No programme guide".localized, systemImage: "list.bullet")
+        }
       }
     }
   }
@@ -500,26 +545,34 @@ private struct LiveGuideList: View {
 private struct LiveGuideRow: View {
   let channel: TVChannel
   let schedule: [EPGProgram]
+  /// As the list: to the programme on now once, then the viewer's.
+  @State private var scrolledToNow = false
 
   var body: some View {
-    let now = Date()
-    let programmes = todaysProgrammes(schedule, now: now).filter { $0.stop > now }
-    ScrollViewReader { proxy in
-      ScrollView(.horizontal) {
-        LazyHStack(alignment: .top, spacing: 16) {
-          ForEach(programmes, id: \.start) { program in
-            card(program, now: now).id(program.start)
+    // Its own minute clock: «Идёт сейчас», time left, the bar and the greyed past
+    // move on even while the schedule itself stays the same.
+    TimelineView(.everyMinute) { context in
+      let now = context.date
+      let programmes = todaysProgrammes(schedule, now: now).filter { $0.stop > now }
+      ScrollViewReader { proxy in
+        ScrollView(.horizontal) {
+          LazyHStack(alignment: .top, spacing: 16) {
+            ForEach(programmes, id: \.start) { program in
+              card(program, now: now).id(program.start)
+            }
           }
+          .scrollTargetLayout()
         }
-        .scrollTargetLayout()
+        .scrollIndicators(.hidden)
+        .scrollTargetBehavior(.viewAligned)
+        .onChange(of: programmes.first?.start, initial: true) { _, first in
+          guard !scrolledToNow, let first else { return }
+          scrolledToNow = true
+          proxy.scrollTo(first, anchor: .leading)
+        }
       }
-      .scrollIndicators(.hidden)
-      .scrollTargetBehavior(.viewAligned)
-      .onAppear {
-        if let first = programmes.first { proxy.scrollTo(first.start, anchor: .leading) }
-      }
+      .frame(height: 190)
     }
-    .frame(height: 190)
   }
 
   private func card(_ program: EPGProgram, now: Date) -> some View {
@@ -541,8 +594,10 @@ private struct LiveGuideRow: View {
 }
 
 /// The bar: the programme from its start to its end, filled to where the picture is (the
-/// stream's own clock when it carries one, else now), LIVE under that point, and what is
-/// on next at the end. No programme known: LIVE alone.
+/// stream's own clock when it carries one, else now), and what is on next at the end.
+/// LIVE stays in one place at the bar's right end, where a film shows its time left — as
+/// the system player does for a live stream, never riding along the bar (Sasha,
+/// 2026-12-02). No programme known: LIVE alone.
 private struct MacLiveTimeline: View {
   let program: EPGProgram?
   let next: EPGProgram?
@@ -560,26 +615,15 @@ private struct MacLiveTimeline: View {
             .lineLimit(1)
             .monospacedDigit()
         } else {
-          liveMark(at: at)
           Spacer(minLength: 0)
         }
+        // Read here, every tick: the button alone, with the same player, is not re-run.
+        MacLiveEdgeButton(player: player, atEdge: MacLiveEdgeButton.isAtLiveEdge(player))
       }
       .font(.callout.weight(.medium))
       .padding(.horizontal, 18)
       .padding(.vertical, 10)
-      .glassEffect(.regular, in: .capsule)
-      // LIVE sits under the bar's fill point, read from the bar itself (`FillPoint`).
-      .overlayPreferenceValue(FillPoint.self) { anchor in
-        if program != nil, let anchor {
-          GeometryReader { proxy in
-            liveMark(at: at)
-              .fixedSize()
-              .position(x: min(max(proxy[anchor].x, 60), proxy.size.width - 60),
-                        y: proxy.size.height + 14)
-          }
-        }
-      }
-      .padding(.bottom, program == nil ? 0 : 22)
+      .piraticPlayerGlass(in: .capsule)
     }
   }
 
@@ -588,7 +632,6 @@ private struct MacLiveTimeline: View {
       ZStack(alignment: .leading) {
         Capsule().fill(.white.opacity(0.25))
         Capsule().fill(.white).frame(width: max(6, proxy.size.width * fraction))
-          .anchorPreference(key: FillPoint.self, value: .trailing) { $0 }
       }
       .frame(height: 6)
       .frame(maxHeight: .infinity)
@@ -599,33 +642,64 @@ private struct MacLiveTimeline: View {
     .accessibilityValue(Text(fraction, format: .percent.precision(.fractionLength(0))))
   }
 
-  private func liveMark(at date: Date) -> some View {
-    HStack(spacing: 5) {
-      Circle().fill(.red).frame(width: 8, height: 8)
-      Text("LIVE").foregroundStyle(.red)
-      Text(date.formatted(date: .omitted, time: .shortened)).monospacedDigit()
-    }
-    .font(.caption.weight(.semibold))
-  }
-
   private func fraction(of program: EPGProgram, at date: Date) -> Double {
     let length = program.stop.timeIntervalSince(program.start)
     guard length > 0 else { return 1 }
     return min(max(date.timeIntervalSince(program.start) / length, 0), 1)
   }
 
-  /// Where the bar's fill ends, for the LIVE mark under it.
-  private struct FillPoint: PreferenceKey {
-    static let defaultValue: Anchor<CGPoint>? = nil
-    static func reduce(value: inout Anchor<CGPoint>?, nextValue: () -> Anchor<CGPoint>?) {
-      value = value ?? nextValue()
-    }
-  }
-
   private func endLabel(_ program: EPGProgram) -> String {
     let end = program.stop.formatted(date: .omitted, time: .shortened)
     guard let next, abs(next.start.timeIntervalSince(program.stop)) < 60 else { return end }
     return "\(end) – \(next.displayTitle)"
+  }
+}
+
+/// LIVE: red while the picture is at the stream's live edge; grey once it has fallen
+/// behind (paused, or a stall), and then a click jumps back to the edge — the system
+/// player's live indicator. Re-read every second by the timeline around it.
+private struct MacLiveEdgeButton: View {
+  let player: AVPlayer
+  let atEdge: Bool
+
+  /// How far under the seekable end still counts as live. Measured on a kino.pub channel
+  /// (2026-12-02): AVPlayer already holds the seekable end at its own distance from live
+  /// (18 s, three segments), and playing at the edge reads within a segment of it.
+  private static let tolerance: Double = 10
+
+  var body: some View {
+    Button {
+      guard let end = Self.liveEdge(player) else { return }
+      player.seek(to: end, toleranceBefore: .positiveInfinity, toleranceAfter: .zero) { _ in
+        player.play()
+      }
+    } label: {
+      HStack(spacing: 5) {
+        Circle().frame(width: 8, height: 8)
+        Text("LIVE")
+      }
+      .font(.caption.weight(.bold))
+      .foregroundStyle(atEdge ? Color.red : Color.secondary)
+      .padding(.horizontal, 8)
+      .padding(.vertical, 4)
+      .contentShape(Capsule())
+    }
+    .buttonStyle(.plain)
+    .disabled(atEdge)
+    .help(atEdge ? "" : "Go to Live".localized)
+    .accessibilityLabel(atEdge ? "LIVE" : "Go to Live".localized)
+  }
+
+  private static func liveEdge(_ player: AVPlayer) -> CMTime? {
+    guard let range = player.currentItem?.seekableTimeRanges.last?.timeRangeValue,
+          range.end.isNumeric else { return nil }
+    return range.end
+  }
+
+  static func isAtLiveEdge(_ player: AVPlayer) -> Bool {
+    guard player.rate != 0 else { return false }
+    guard let end = liveEdge(player), let item = player.currentItem else { return true }
+    return end.seconds - item.currentTime().seconds <= tolerance
   }
 }
 
