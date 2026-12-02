@@ -222,6 +222,8 @@ struct MediaItemView: View {
   @State private var scrollRequest: String?
   /// `loadHeroEpisodeExtras`.
   @State private var heroEpisodeExtras: [MediaScores.Extra] = []
+  /// The page's visible height (non-tvOS).
+  @State private var pageHeight: CGFloat = 0
   @Environment(\.dismiss) private var dismiss
 #if os(macOS)
   /// `.key` when this page's window is the key window again — back from the player
@@ -895,7 +897,8 @@ struct MediaItemView: View {
                             externalTrailer: itemModel.isExternal ? externalTrailer : nil,
                             ratingsTotal: heroRatingsTotal,
                             onShowRatings: showRatingsAction,
-                            episodeExtras: heroEpisodeExtras)
+                            episodeExtras: heroEpisodeExtras,
+                            pageHeight: pageHeight)
             .id(Self.heroAnchor)
 #if !os(tvOS)
             .task(id: heroEpisodeKey) { await loadHeroEpisodeExtras() }
@@ -947,6 +950,10 @@ struct MediaItemView: View {
       // Clear over the blurred picture, which then stays put behind the scrolling page.
       .background(usesBlurredBackdrop ? Color.clear : Color.Piratic.background)
       .coordinateSpace(name: MediaItemLayout.scrollSpace)
+#if !os(tvOS)
+      // The window's height, for the hero's synopsis lines (`pageHeight`).
+      .onGeometryChange(for: CGFloat.self, of: { $0.size.height.rounded() }) { pageHeight = $0 }
+#endif
 #if os(tvOS)
       .onPreferenceChange(PageScrollOffsetKey.self) { pageScrollMinY = $0 }
       .onExitCommand {

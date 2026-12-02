@@ -666,6 +666,8 @@ struct MediaItemHeroView: View {
   var onShowRatings: (() -> Void)? = nil
   /// MyShows' and soap4.me's scores of the episode the hero shows, as its Info has them.
   var episodeExtras: [MediaScores.Extra] = []
+  /// The page's visible height: a short window gets two synopsis lines.
+  var pageHeight: CGFloat = 0
 
   /// tvOS only: the Up gesture lifts the muted inline preview into a real full-screen
   /// player. Kept here so the same view that owns the preview owns its promotion.
@@ -1292,12 +1294,16 @@ struct MediaItemHeroView: View {
   }
 
 #if !os(tvOS)
-  /// Two lines of synopsis in a short hero: three left too much text for the room
-  /// (Sasha, 2026-12-02).
+  /// Two lines of synopsis in a short window: three left too much text for the room
+  /// (Sasha, 2026-12-02). The window, not the band: on the Mac the band is 16:9 of the
+  /// width, taller than a short window.
   private var shortBandLineLimit: Int? {
-    heroBandSize.height > 0 && heroBandSize.height < Self.shortBandHeight ? 2 : nil
+    let short = (pageHeight > 0 && pageHeight < Self.shortPageHeight)
+      || (heroBandSize.height > 0 && heroBandSize.height < Self.shortBandHeight)
+    return short ? 2 : nil
   }
-  static let shortBandHeight: CGFloat = 680
+  static let shortBandHeight: CGFloat = 560
+  static let shortPageHeight: CGFloat = 720
 #endif
 
   private var columnAlignment: HorizontalAlignment { centersColumn ? .center : .leading }
