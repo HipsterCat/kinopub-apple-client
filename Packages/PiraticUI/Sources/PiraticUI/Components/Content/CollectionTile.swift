@@ -1,0 +1,273 @@
+//
+//  CollectionTile.swift
+//  PiraticUI
+//
+//  One curated collection as a horizontal card: a 16:9 plate holding a fan of two or
+//  three of its own titles' covers (or the collection's custom cover), and its name and
+//  counts under it — the TV channels page's card, for collections (Sasha, 2026-12-03).
+//
+
+import SwiftUI
+
+/// A collection's own picture, when one was made for it (a franchise logo…), in place of
+/// the fan of its titles' covers.
+public enum CollectionCover: Equatable {
+  /// A transparent mark drawn whole on the plate, letterboxed.
+  case logo(Image)
+  /// A picture that fills the plate edge to edge.
+  case art(Image)
+
+  public static func == (lhs: CollectionCover, rhs: CollectionCover) -> Bool {
+    switch (lhs, rhs) {
+    case (.logo, .logo), (.art, .art): return true
+    default: return false
+    }
+  }
+}
+
+/// A collection as a horizontal card.
+///
+/// The fan is the collection's first titles' covers, the first one in front. Hover,
+/// keyboard focus (Mac) and focus (tvOS) are one look: the covers hop apart and the front
+/// one rises — focus = hover. With fewer covers the fan is narrower; with none the plate
+/// holds the stack glyph until they come.
+public struct CollectionTile: View {
+  private let title: String
+  /// The line under the name: «48 тайтлов · 1 204 подписчика». Nil keeps the line's room.
+  private let meta: String?
+  private let posters: [MediaCard]
+  private let cover: CollectionCover?
+
+#if os(tvOS)
+  @Environment(\.isFocused) private var isFocused
+#else
+  @Environment(\.keyboardCardFocused) private var keyboardCardFocused
+  @State private var isHovered = false
+#endif
+
+  public init(title: String, meta: String?, posters: [MediaCard], cover: CollectionCover? = nil) {
+    self.title = title
+    self.meta = meta
+    self.posters = Array(posters.prefix(3))
+    self.cover = cover
+  }
+
+  private var isEngaged: Bool {
+#if os(tvOS)
+    isFocused
+#else
+    isHovered || keyboardCardFocused
+#endif
+  }
+
+  public var body: some View {
+    VStack(spacing: Self.captionSpacing) {
+      CollectionTileArt(posters: posters, cover: cover, isEngaged: isEngaged)
+#if os(tvOS)
+        // The system lift and sheen on the picture only; the caption stays put, as a
+        // poster's caption does under `.borderless`.
+        .hoverEffect(.highlight)
+#endif
+      caption
+    }
+#if !os(tvOS)
+    .contentShape(Rectangle())
+    // The whole card is one hover target: the caption opens it too (ChannelTile).
+    .onHover { isHovered = $0 }
+#endif
+    .accessibilityElement(children: .combine)
+  }
+
+  /// Always two lines, so a card whose counts arrive later does not change height.
+  private var caption: some View {
+    VStack(spacing: 2) {
+      Text(title)
+        .font(TypeScale.episodeCardTitle)
+        .foregroundStyle(Color.Piratic.text)
+        .lineLimit(1)
+#if os(macOS)
+        .help(title)
+#endif
+      Text(meta ?? " ")
+        .font(TypeScale.cardMeta)
+        .foregroundStyle(Color.Piratic.subtitle)
+        .lineLimit(1)
+        .contentTransition(.opacity)
+        .accessibilityHidden(meta == nil)
+    }
+    .multilineTextAlignment(.center)
+    .frame(maxWidth: .infinity)
+    .animation(.easeInOut(duration: 0.3), value: meta)
+  }
+
+#if os(tvOS)
+  private static let captionSpacing: CGFloat = 20
+#else
+  private static let captionSpacing: CGFloat = 6
+#endif
+}
+
+/// The plate and what is on it. Separate from the caption so a rail or a sheet can show
+/// the picture alone.
+public struct CollectionTileArt: View {
+  private let posters: [MediaCard]
+  private let cover: CollectionCover?
+  private let isEngaged: Bool
+
+  public init(posters: [MediaCard], cover: CollectionCover?, isEngaged: Bool) {
+    self.posters = Array(posters.prefix(3))
+    self.cover = cover
+    self.isEngaged = isEngaged
+  }
+
+  /// The episode cards' corner, so the page reads as one family with «Продолжить» and TV.
+  private static let shape = RoundedRectangle(cornerRadius: Metrics.cardCornerRadius, style: .continuous)
+
+  public var body: some View {
+    Self.shape
+      .fill(.fill.quaternary)
+      .aspectRatio(16 / 9, contentMode: .fit)
+      .overlay {
+        if let cover {
+          coverView(cover)
+        } else {
+          GeometryReader { proxy in
+            CollectionFan(posters: posters, plate: proxy.size, isEngaged: isEngaged)
+          }
+        }
+      }
+      .clipShape(Self.shape)
+      .piraticGlassRim(in: Self.shape)
+  }
+
+  @ViewBuilder
+  private func coverView(_ cover: CollectionCover) -> some View {
+    switch cover {
+    case .art(let image):
+      image
+        .resizable()
+        .aspectRatio(contentMode: .fill)
+        .scaleEffect(isEngaged ? 1.04 : 1)
+        .animation(.spring(response: 0.4, dampingFraction: 0.7), value: isEngaged)
+    case .logo(let image):
+      image
+        .resizable()
+        .aspectRatio(contentMode: .fit)
+        .padding(.horizontal, 28)
+        .padding(.vertical, 20)
+        .scaleEffect(isEngaged ? 1.06 : 1)
+        .animation(.spring(response: 0.38, dampingFraction: 0.6), value: isEngaged)
+    }
+  }
+}
+
+/// Up to three covers fanned from the plate's centre. Sizes come from the plate, so the
+/// fan is the same shape at every card width (no fixed point sizes).
+private struct CollectionFan: View {
+  let posters: [MediaCard]
+  let plate: CGSize
+  let isEngaged: Bool
+
+  /// A cover's height against the plate's: room above and below for the hop.
+  private static let heightRatio: CGFloat = 0.78
+
+  private var posterSize: CGSize {
+    let height = (plate.height * Self.heightRatio).rounded()
+    return CGSize(width: (height * CardAspect.poster.ratio).rounded(), height: height)
+  }
+
+  var body: some View {
+    ZStack {
+      if posters.isEmpty {
+        Image(systemName: "rectangle.stack")
+          .font(.system(size: plate.height * 0.22, weight: .regular))
+          .foregroundStyle(.tertiary)
+          .accessibilityHidden(true)
+      }
+      // Back to front: the first title is the one on top.
+      ForEach(Array(posters.enumerated()).reversed(), id: \.element.id) { index, card in
+        let slot = Self.slot(index: index, count: posters.count, engaged: isEngaged)
+        CollectionFanCover(card: card, size: posterSize)
+          .rotationEffect(.degrees(slot.angle), anchor: .bottom)
+          .scaleEffect(slot.scale)
+          .offset(x: slot.x * posterSize.width, y: slot.y * posterSize.height)
+          .zIndex(Double(posters.count - index))
+          .transition(.opacity.combined(with: .scale(scale: 0.9)))
+      }
+    }
+    .frame(width: plate.width, height: plate.height)
+    // The hop: a quick spring that overshoots a little (Sasha: «хопп разъехались»).
+    .animation(.spring(response: 0.36, dampingFraction: 0.58), value: isEngaged)
+    .animation(.easeOut(duration: 0.25), value: posters.map(\.id))
+  }
+
+  /// Where one cover sits: offsets in cover widths / heights, angle in degrees.
+  private struct Slot {
+    var x: CGFloat
+    var y: CGFloat
+    var angle: Double
+    var scale: CGFloat
+  }
+
+  private static func slot(index: Int, count: Int, engaged: Bool) -> Slot {
+    switch (count, index) {
+    case (1, _):
+      return Slot(x: 0, y: engaged ? -0.03 : 0, angle: 0, scale: engaged ? 1.04 : 1)
+    case (2, 0):
+      return Slot(x: engaged ? -0.30 : -0.18, y: engaged ? -0.03 : 0.0,
+                  angle: engaged ? -6 : -3, scale: engaged ? 1.03 : 1)
+    case (2, _):
+      return Slot(x: engaged ? 0.34 : 0.20, y: 0.02,
+                  angle: engaged ? 9 : 5, scale: 0.92)
+    case (_, 0):
+      return Slot(x: 0, y: engaged ? -0.04 : 0, angle: 0, scale: engaged ? 1.04 : 1)
+    case (_, 1):
+      return Slot(x: engaged ? -0.66 : -0.40, y: engaged ? 0.04 : 0.03,
+                  angle: engaged ? -12 : -7, scale: 0.9)
+    default:
+      return Slot(x: engaged ? 0.66 : 0.40, y: engaged ? 0.04 : 0.03,
+                  angle: engaged ? 12 : 7, scale: 0.9)
+    }
+  }
+}
+
+/// One cover in the fan: the same picture ladder a poster card uses (Russian cover from
+/// the worker first, kino.pub's own after), decoded at the drawn size.
+private struct CollectionFanCover: View {
+  let card: MediaCard
+  let size: CGSize
+
+  /// Invalidate when Appearance › Covers changes, as `MediaCardView` does.
+  @AppStorage(CoverArtworkPreferences.languageKey) private var coverLanguage = ""
+
+  private var shape: RoundedRectangle {
+    RoundedRectangle(cornerRadius: max(4, size.width * 0.06), style: .continuous)
+  }
+
+  var body: some View {
+    let _ = coverLanguage
+    shape
+      .fill(.fill.secondary)
+      .overlay {
+        FallbackRemoteImage(urls: card.coverLadder, size: size, keepsImageWhileReloading: true)
+      }
+      .frame(width: size.width, height: size.height)
+      .clipShape(shape)
+      .shadow(color: .black.opacity(0.3), radius: size.height * 0.04, y: size.height * 0.015)
+  }
+}
+
+#if DEBUG
+#Preview("Collection tiles") {
+  let cards = [6581, 10524, 3581].map {
+    MediaCard(id: $0, posterURL: "https://m.staticpop.net/poster/item/big/\($0).jpg", title: "\($0)")
+  }
+  return LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 20)], spacing: 24) {
+    CollectionTile(title: "MARVEL", meta: "48 тайтлов · 1 204 подписчика", posters: cards)
+    CollectionTile(title: "Две", meta: "2 тайтла", posters: Array(cards.prefix(2)))
+    CollectionTile(title: "Одна", meta: nil, posters: Array(cards.prefix(1)))
+    CollectionTile(title: "Пусто", meta: nil, posters: [])
+  }
+  .padding()
+}
+#endif

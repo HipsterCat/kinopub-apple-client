@@ -7,14 +7,24 @@ import SwiftUI
 import PiraticUI
 import KinoPubBackend
 
-/// The full collections browser, pushed from Home's collections row — a paginated
-/// list of the curated collections as **rows without covers** (title + size + views),
-/// each opening that collection's item grid. `MediaListRowView.backgroundArtURL` is
-/// the hook for the planned look where a collection's own art sits behind the row.
+/// The full collections browser, pushed from Home's collections row or opened from the
+/// sidebar. Three looks (`CollectionsLayout`, View menu):
+///
+/// - **cards** (default): each collection a horizontal card holding a fan of its own
+///   titles' covers, which hop apart under the pointer / focus, its title and subscriber
+///   counts under it — the TV page's cards for collections (Sasha, 2026-12-03);
+/// - **shelves**: each collection a shelf of its titles;
+/// - **list**: the rows the page had before (title + counts), kept as a mode.
+///
+/// Grouping (`CollectionsGrouping`) is one run by views, or a section per kpapp category
+/// (`CollectionCategory`, the snapshot of kpapp's `categories.html`) — in the cards look
+/// a rail of cards per category.
 struct CollectionsView: View {
   @Environment(ErrorHandler.self) var errorHandler
   @Environment(\.mediaNavigation) private var mediaNavigation
   @StateObject private var model: CollectionsModel
+  @AppStorage(CollectionsLayout.storageKey) private var layout = CollectionsLayout.cards
+  @AppStorage(CollectionsGrouping.storageKey) private var grouping = CollectionsGrouping.popular
 
   init(model: @autoclosure @escaping () -> CollectionsModel) {
     _model = StateObject(wrappedValue: model())
@@ -25,6 +35,11 @@ struct CollectionsView: View {
     content
       .platformNavigationTitle("Collections")
       .background(Color.Piratic.background)
+#if !os(tvOS)
+      .toolbar {
+        ToolbarItem(placement: .primaryAction) { viewOptions }
+      }
+#endif
       .task { await model.fetch() }
       .refreshable { await model.refresh() }
       .handleError(state: $errorHandler.state)
@@ -45,13 +60,148 @@ struct CollectionsView: View {
     } else if model.collections.isEmpty {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack")
     } else {
-      list
+      switch layout {
+      case .cards: cards
+      case .shelves: shelves
+      case .list: list
+      }
     }
   }
+
+  // MARK: - View options
+
+  /// Look and grouping, as the catalog's View Options menu holds posters / list.
+  private var viewOptions: some View {
+    Menu {
+      Picker(selection: $layout) {
+        ForEach(CollectionsLayout.allCases) { layout in
+          Label(layout.titleKey, systemImage: layout.systemImage).tag(layout)
+        }
+      } label: {
+        Text("View Options")
+      }
+      .pickerStyle(.inline)
+      Picker(selection: $grouping) {
+        ForEach(CollectionsGrouping.allCases) { grouping in
+          Text(grouping.titleKey).tag(grouping)
+        }
+      } label: {
+        Text("Collections_Grouping")
+      }
+      .pickerStyle(.inline)
+    } label: {
+      Label(layout.titleKey, systemImage: layout.systemImage)
+        .labelStyle(.iconOnly)
+    }
+    .help(Text(layout.titleKey))
+    .accessibilityLabel(Text("View Options"))
+  }
+
+  /// tvOS has no toolbar: the same menu heads the page.
+  @ViewBuilder
+  private var pageHeader: some View {
+#if os(tvOS)
+    HStack {
+      viewOptions
+      Spacer(minLength: 0)
+    }
+    .focusSection()
+#endif
+  }
+
+  /// Sections in page order: one untitled run, or a section per category.
+  private var sections: [(id: String, title: String?, collections: [Collection])] {
+    switch grouping {
+    case .popular:
+      return [("all", nil, model.collections)]
+    case .categories:
+      return model.categorySections.map { ($0.category.id, $0.category.title, $0.collections) }
+    }
+  }
+
+  // MARK: - Cards
+
+  @ViewBuilder
+  private var cards: some View {
+    ScrollView {
+      LazyVStack(alignment: .leading, spacing: Self.sectionSpacing) {
+        pageHeader
+          .padding(.horizontal, Self.horizontalInset)
+        if grouping == .popular {
+          LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.cardMinimumWidth),
+                                       spacing: Self.cardSpacing, alignment: .top)],
+                    alignment: .leading, spacing: Self.cardRowSpacing) {
+            ForEach(model.collections) { collection in
+              card(for: collection)
+                .onAppear { model.loadMoreIfNeeded(after: collection) }
+            }
+          }
+          .padding(.horizontal, Self.horizontalInset)
+        } else {
+          ForEach(sections, id: \.id) { section in
+            VStack(alignment: .leading, spacing: Metrics.sectionHeaderSpacing) {
+              if let title = section.title {
+                SectionHeader(title: title, count: section.collections.count.formatted())
+                  .pageMarginPadding(fallback: Self.horizontalInset)
+              }
+              BlockRail(inset: Self.horizontalInset, spacing: Self.cardSpacing) {
+                ForEach(section.collections) { collection in
+                  card(for: collection)
+                    .containerRelativeFrame(.horizontal, count: Self.railCount,
+                                            span: Self.railSpan, spacing: Self.cardSpacing)
+                }
+              }
+            }
+          }
+        }
+        PaginationFooter(state: model.paginationState, onRetry: { model.retryPagination() })
+      }
+      .padding(.vertical, Self.verticalInset)
+    }
+#if os(tvOS)
+    .scrollClipDisabled()
+#endif
+  }
+
+  private func card(for collection: Collection) -> some View {
+    CollectionCardLink(collection: collection,
+                       service: model.collectionsService,
+                       open: { mediaNavigation?(Route.collection(collection)) })
+  }
+
+  // MARK: - Shelves
+
+  private var shelves: some View {
+    ScrollView {
+      LazyVStack(alignment: .leading, spacing: Self.sectionSpacing) {
+        pageHeader
+          .padding(.horizontal, Self.horizontalInset)
+        ForEach(sections, id: \.id) { section in
+          if let title = section.title {
+            Text(title)
+              .font(.title2.weight(.bold))
+              .pageMarginPadding(fallback: Self.horizontalInset)
+          }
+          ForEach(section.collections) { collection in
+            CollectionShelf(collection: collection, service: model.collectionsService)
+              .onAppear { model.loadMoreIfNeeded(after: collection) }
+          }
+        }
+        PaginationFooter(state: model.paginationState, onRetry: { model.retryPagination() })
+      }
+      .padding(.vertical, Self.verticalInset)
+    }
+#if os(tvOS)
+    .scrollClipDisabled()
+#endif
+  }
+
+  // MARK: - List (the page as it was)
 
   private var list: some View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: Self.rowSpacing) {
+        pageHeader
         ForEach(model.collections) { collection in
           row(for: collection)
             .onAppear { model.loadMoreIfNeeded(after: collection) }
@@ -95,7 +245,7 @@ struct CollectionsView: View {
   private func meta(for collection: Collection) -> String? {
     var parts: [String] = []
     if let count = collection.itemsCount, count > 0 {
-      parts.append("\(count) \(titlesUnit(count))")
+      parts.append(CollectionCounts.titles(count))
     }
     if let views = collection.views, views > 0 {
       parts.append("\(CompactCountFormat.string(views)) \("MediaItem_CatalogViews".localized)")
@@ -103,26 +253,39 @@ struct CollectionsView: View {
     return parts.isEmpty ? nil : parts.joined(separator: " · ")
   }
 
-  /// "250 тайтлов" / "250 titles" — the declined unit, per `localizedPluralForm`.
-  private func titlesUnit(_ count: Int) -> String {
-    switch localizedPluralForm(count) {
-    case 0: return "MediaItem_UnitTitleOne".localized
-    case 1: return "MediaItem_UnitTitleFew".localized
-    default: return "MediaItem_UnitTitleMany".localized
-    }
-  }
-
 #if os(tvOS)
+  private static let sectionSpacing: CGFloat = 48
+  private static let cardMinimumWidth: CGFloat = 380
+  private static let cardSpacing: CGFloat = 48
+  private static let cardRowSpacing: CGFloat = 56
+  /// Cards a rail shows: count / span across the page.
+  private static let railCount = 4
+  private static let railSpan = 1
   private static let rowSpacing: CGFloat = 16
   /// The system overscan already insets this scroll; adding the HIG 80 pt example
   /// on top doubled the margin (CURRENT.md). iOS/macOS still pick their own inset.
   private static let horizontalInset: CGFloat = 0
   private static let verticalInset: CGFloat = 24
 #elseif os(macOS)
+  private static let sectionSpacing: CGFloat = 28
+  /// The TV page's card is 180 pt at least; a fan wants a little more room.
+  private static let cardMinimumWidth: CGFloat = 240
+  private static let cardSpacing: CGFloat = 20
+  private static let cardRowSpacing: CGFloat = 24
+  /// Four and a half cards: the half says the rail goes on.
+  private static let railCount = 9
+  private static let railSpan = 2
   private static let rowSpacing: CGFloat = 8
   private static let horizontalInset: CGFloat = 32
   private static let verticalInset: CGFloat = 12
 #else
+  private static let sectionSpacing: CGFloat = 24
+  private static let cardMinimumWidth: CGFloat = 160
+  private static let cardSpacing: CGFloat = 14
+  private static let cardRowSpacing: CGFloat = 20
+  /// Two and a half on a phone, more where there is room (`containerRelativeFrame`).
+  private static let railCount = 5
+  private static let railSpan = 2
   private static let rowSpacing: CGFloat = 8
   private static let horizontalInset: CGFloat = 20
   private static let verticalInset: CGFloat = 12
@@ -134,6 +297,118 @@ struct CollectionsView: View {
     CollectionsView(model: CollectionsModel(collectionsService: context.collectionsService,
                                             authState: authState,
                                             errorHandler: errorHandler))
+  }
+}
+
+// MARK: - Counts
+
+/// The words under a collection: «48 тайтлов», «1 204 подписчика» — counts in the
+/// system's number format, units declined (`localizedPluralForm`).
+enum CollectionCounts {
+  static func titles(_ count: Int) -> String {
+    "\(count.formatted()) " + unit(count, one: "MediaItem_UnitTitleOne",
+                                   few: "MediaItem_UnitTitleFew", many: "MediaItem_UnitTitleMany")
+  }
+
+  static func subscribers(_ count: Int) -> String {
+    "\(count.formatted()) " + unit(count, one: "Collections_SubscriberOne",
+                                   few: "Collections_SubscriberFew", many: "Collections_SubscriberMany")
+  }
+
+  /// «48 тайтлов · 1 204 подписчика»: the size once it is known, the subscribers when
+  /// there are any.
+  static func line(count: Int?, watchers: Int?) -> String? {
+    var parts: [String] = []
+    if let count, count > 0 { parts.append(titles(count)) }
+    if let watchers, watchers > 0 { parts.append(subscribers(watchers)) }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+  }
+
+  private static func unit(_ count: Int, one: String, few: String, many: String) -> String {
+    switch localizedPluralForm(count) {
+    case 0: return one.localized
+    case 1: return few.localized
+    default: return many.localized
+    }
+  }
+}
+
+// MARK: - Card
+
+/// One collection's card and what it opens. Fetches its preview itself, so a preview
+/// arriving redraws this card only, never the page.
+private struct CollectionCardLink: View {
+  let collection: Collection
+  let service: CollectionsService
+  let open: () -> Void
+
+  @State private var preview: CollectionPreview?
+
+  init(collection: Collection, service: CollectionsService, open: @escaping () -> Void) {
+    self.collection = collection
+    self.service = service
+    self.open = open
+    _preview = State(initialValue: CollectionPreviewStore.shared.cached(collection))
+  }
+
+  var body: some View {
+    let tile = CollectionTile(title: collection.title,
+                              meta: CollectionCounts.line(count: preview?.count ?? collection.itemsCount,
+                                                          watchers: collection.watchers),
+                              posters: preview?.cards ?? [],
+                              cover: CollectionCoverArt.cover(for: collection.id))
+#if os(tvOS)
+    Button(action: open) { tile }
+      .buttonStyle(.borderless)
+      .task(id: collection.id) { await load() }
+#else
+    NavigationLink(value: Route.collection(collection)) { tile }
+      .railCardInnerControl()
+      .buttonStyle(MediaCardButtonStyle())
+      // One keyboard stop per collection; its focus wears the hover look (focus = hover).
+      .keyboardFocusCard(collection.id, action: open)
+      .task(id: collection.id) { await load() }
+#endif
+  }
+
+  private func load() async {
+    guard preview == nil else { return }
+    let loaded = await CollectionPreviewStore.shared.preview(for: collection, service: service)
+    if let loaded { preview = loaded }
+  }
+}
+
+// MARK: - Shelf
+
+/// One collection as a shelf of its first titles; the header opens the whole collection.
+private struct CollectionShelf: View {
+  let collection: Collection
+  let service: CollectionsService
+
+  @State private var preview: CollectionPreview?
+
+  init(collection: Collection, service: CollectionsService) {
+    self.collection = collection
+    self.service = service
+    _preview = State(initialValue: CollectionPreviewStore.shared.cached(collection))
+  }
+
+  var body: some View {
+    MediaPosterShelf<Int>(
+      title: collection.title,
+      count: CollectionCounts.line(count: preview?.count ?? collection.itemsCount,
+                                   watchers: collection.watchers),
+      // Placeholder posters until the titles come, so the shelf keeps its height.
+      cards: preview?.cards ?? (0..<8).map { MediaCard.placeholder(id: -1 - $0) },
+      destination: Route.collection(collection),
+      navigationLinkProvider: { card in Route.detailsById(card.itemID) }
+    )
+    .task(id: collection.id) {
+      guard preview == nil else { return }
+      if let loaded = await CollectionPreviewStore.shared.preview(for: collection, service: service) {
+        preview = loaded
+      }
+    }
   }
 }
 

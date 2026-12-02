@@ -10,10 +10,12 @@ import PiraticUI
 import OSLog
 import PiraticLogging
 import Combine
+import SwiftUI
 
-/// The full collections browser: a paginated list of the curated collections
-/// (`GET /v1/collections`), rows without covers. Each row opens that collection's
-/// item grid — no per-collection preview fetch.
+/// The full collections browser: every curated collection (`GET /v1/collections`, all
+/// pages, most viewed first). The first page shows at once; the rest follow in the
+/// background, since the category grouping needs the whole list. What each collection
+/// holds (its covers, its count) comes per card from `CollectionPreviewStore`.
 @MainActor
 class CollectionsModel: ObservableObject {
 
@@ -36,7 +38,7 @@ class CollectionsModel: ObservableObject {
 
   private var authState: AuthState
   private var errorHandler: ErrorHandler
-  private var collectionsService: CollectionsService
+  private(set) var collectionsService: CollectionsService
   private var pagination: Pagination?
   private var isFetchingMore = false
   private var bag = Set<AnyCancellable>()
@@ -77,12 +79,16 @@ class CollectionsModel: ObservableObject {
 
   func retryPagination() {
     guard !isFetchingMore else { return }
-    Task { await fetchNextPage() }
+    Task {
+      await fetchNextPage()
+      await loadRemainingPages()
+    }
   }
 
   private func loadFirstPage() async {
     do {
-      let data = try await collectionsService.fetchCollections(page: nil, sort: "views-")
+      let data = try await collectionsService.fetchCollections(page: nil, sort: "views-",
+                                                               perpage: Self.pageSize)
       pagination = data.pagination
       collections = data.collections
       loadFailed = false
@@ -94,6 +100,40 @@ class CollectionsModel: ObservableObject {
       loadError = error
     }
     isLoaded = true
+    await loadRemainingPages()
+  }
+
+  /// ~600 collections at 100 a page: a handful of requests, one after another.
+  private static let pageSize = 100
+
+  /// The rest of the list, so the category sections are whole. Stops at the first error;
+  /// the footer's Retry (`retryPagination`) picks up from there.
+  private func loadRemainingPages() async {
+    while let pagination, pagination.current < pagination.total, !paginationError,
+          !Task.isCancelled {
+      await fetchNextPage()
+    }
+  }
+
+  /// Collections in kpapp's categories, in kpapp's order; the ones the snapshot does not
+  /// list (newer than it) close the page under «Другие».
+  var categorySections: [(category: CollectionCategory, collections: [Collection])] {
+    var byCategory: [String: [Collection]] = [:]
+    var uncategorised: [Collection] = []
+    for collection in collections {
+      if let category = CollectionCategory.containing(collectionID: collection.id) {
+        byCategory[category.id, default: []].append(collection)
+      } else {
+        uncategorised.append(collection)
+      }
+    }
+    var sections: [(CollectionCategory, [Collection])] = []
+    for category in CollectionCategory.catalog {
+      var members = byCategory[category.id] ?? []
+      if category.id == CollectionCategory.catalog.last?.id { members += uncategorised }
+      if !members.isEmpty { sections.append((category, members)) }
+    }
+    return sections
   }
 
   private func fetchNextPage() async {
@@ -103,7 +143,9 @@ class CollectionsModel: ObservableObject {
     defer { isLoadingMore = false }
     defer { isFetchingMore = false }
     do {
-      let data = try await collectionsService.fetchCollections(page: pagination.current + 1, sort: "views-")
+      let data = try await collectionsService.fetchCollections(page: pagination.current + 1,
+                                                               sort: "views-",
+                                                               perpage: Self.pageSize)
       self.pagination = data.pagination
       collections.append(contentsOf: data.collections)
       paginationError = false
@@ -172,5 +214,198 @@ enum CollectionMediaCard {
   /// Compact count, e.g. 12_345 → "12.3k". Always Latin `k` / `M`.
   private static func compact(_ value: Int) -> String {
     CompactCountFormat.string(value)
+  }
+}
+
+// MARK: - Layout
+
+/// How the Collections page draws the collections (Sasha, 2026-12-03). The cards are the
+/// new look; the list is the page as it was, kept as a mode (rule: the old variant stays,
+/// the new one beside it).
+enum CollectionsLayout: String, CaseIterable, Identifiable {
+  /// Horizontal cards with a fan of each collection's covers.
+  case cards
+  /// Each collection a shelf of its own titles.
+  case shelves
+  /// Name and counts, one row each — the page before the cards.
+  case list
+
+  var id: String { rawValue }
+  static let storageKey = "collections.layout"
+
+  var titleKey: LocalizedStringKey {
+    switch self {
+    case .cards: return "Collections_LayoutCards"
+    case .shelves: return "Collections_LayoutShelves"
+    case .list: return "List"
+    }
+  }
+
+  var systemImage: String {
+    switch self {
+    case .cards: return "rectangle.grid.2x2"
+    case .shelves: return "rectangle.split.1x2"
+    case .list: return "list.bullet"
+    }
+  }
+}
+
+/// One run of collections by popularity, or a section per kpapp category.
+enum CollectionsGrouping: String, CaseIterable, Identifiable {
+  case popular
+  case categories
+
+  var id: String { rawValue }
+  static let storageKey = "collections.grouping"
+
+  var titleKey: LocalizedStringKey {
+    switch self {
+    case .popular: return "Collections_GroupPopular"
+    case .categories: return "Collections_GroupCategories"
+    }
+  }
+}
+
+// MARK: - What a collection holds
+
+/// A collection's size and its first titles: what a card fans and a shelf shows.
+struct CollectionPreview: Codable, Equatable, Sendable {
+  /// The collection's `updated` when this was fetched: a collection that changed since
+  /// is fetched again, one that did not never is.
+  let updated: Int?
+  let count: Int
+  /// The first titles in the curator's order, as many as a shelf shows.
+  let cards: [MediaCard]
+}
+
+/// Fetches `/v1/collections/view` once per collection and keeps the answer, in memory
+/// and on disk, keyed by the collection's id and checked against its `updated` — so a
+/// page of cards costs a request per collection only the first time, or after the
+/// curator edited it. A few at a time, so scrolling a grid does not fire fifty at once.
+///
+/// Later the worker can hand out the same previews for every user (Asana); this store
+/// then reads from it first.
+@MainActor
+final class CollectionPreviewStore {
+  static let shared = CollectionPreviewStore()
+
+  /// A shelf's worth: more than a card needs, few enough to keep the file small.
+  static let keptCards = 20
+  private static let maxConcurrent = 4
+
+  private var previews: [Int: CollectionPreview] = [:]
+  private var inFlight: [Int: Task<CollectionPreview?, Never>] = [:]
+  private var running = 0
+  private var waiters: [CheckedContinuation<Void, Never>] = []
+  private var loadedFromDisk = false
+  private var saveTask: Task<Void, Never>?
+
+  private static var fileURL: URL? {
+    FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+      .appendingPathComponent("collection-previews-v1.json")
+  }
+
+  /// What is already known, without a request — the first frame of a card scrolled back to.
+  func cached(_ collection: Collection) -> CollectionPreview? {
+    loadFromDiskIfNeeded()
+    guard let preview = previews[collection.id] else { return nil }
+    return preview.updated == collection.updated || collection.updated == nil ? preview : nil
+  }
+
+  func preview(for collection: Collection,
+               service: CollectionsService) async -> CollectionPreview? {
+    if let cached = cached(collection) { return cached }
+    if let task = inFlight[collection.id] { return await task.value }
+    let task = Task<CollectionPreview?, Never> { [weak self] in
+      guard let self else { return nil }
+      await self.acquire()
+      defer { self.release() }
+      guard !Task.isCancelled else { return nil }
+      do {
+        let (fetched, items) = try await service.fetchCollection(id: collection.id)
+        let preview = CollectionPreview(updated: collection.updated ?? fetched.updated,
+                                        count: items.count,
+                                        cards: items.prefix(Self.keptCards).map(MediaCard.init))
+        self.store(preview, id: collection.id)
+        return preview
+      } catch {
+        Logger.app.debug("collection preview \(collection.id) error: \(error)")
+        return nil
+      }
+    }
+    inFlight[collection.id] = task
+    let result = await task.value
+    inFlight[collection.id] = nil
+    return result
+  }
+
+  private func acquire() async {
+    if running < Self.maxConcurrent {
+      running += 1
+      return
+    }
+    await withCheckedContinuation { waiters.append($0) }
+  }
+
+  private func release() {
+    if waiters.isEmpty {
+      running -= 1
+    } else {
+      waiters.removeFirst().resume()
+    }
+  }
+
+  private func store(_ preview: CollectionPreview, id: Int) {
+    previews[id] = preview
+    scheduleSave()
+  }
+
+  private func loadFromDiskIfNeeded() {
+    guard !loadedFromDisk else { return }
+    loadedFromDisk = true
+    guard let url = Self.fileURL, let data = try? Data(contentsOf: url),
+          let decoded = try? JSONDecoder().decode([Int: CollectionPreview].self, from: data)
+    else { return }
+    previews.merge(decoded) { current, _ in current }
+  }
+
+  /// One write a couple of seconds after the last answer, off the main thread.
+  private func scheduleSave() {
+    saveTask?.cancel()
+    saveTask = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(2))
+      guard !Task.isCancelled, let self, let url = Self.fileURL else { return }
+      let snapshot = self.previews
+      await Task.detached(priority: .utility) {
+        guard let data = try? JSONEncoder().encode(snapshot) else { return }
+        try? data.write(to: url, options: .atomic)
+      }.value
+    }
+  }
+}
+
+// MARK: - Custom covers
+
+/// A collection's own cover, made by hand, in place of the fan (Sasha, 2026-12-03: a
+/// Marvel logo…). An image set in the asset catalog named by the collection's id:
+///
+/// - `collection-logo-<id>` — a transparent mark, drawn whole on the card's plate;
+/// - `collection-art-<id>` — a 16:9 picture that fills the card.
+///
+/// The id is the one in the collection's kino.pub link (`/collections/<id>`). Adding a
+/// cover is dropping the image into `Assets.xcassets › CollectionCovers`; nothing else.
+enum CollectionCoverArt {
+  static func cover(for id: Int) -> CollectionCover? {
+    if let image = image(named: "collection-art-\(id)") { return .art(image) }
+    if let image = image(named: "collection-logo-\(id)") { return .logo(image) }
+    return nil
+  }
+
+  private static func image(named name: String) -> Image? {
+#if os(macOS)
+    NSImage(named: name).map(Image.init(nsImage:))
+#else
+    UIImage(named: name).map(Image.init(uiImage:))
+#endif
   }
 }
