@@ -146,7 +146,7 @@ final class MacLiveChrome: NSObject, ObservableObject {
     guard let player, let item = player.currentItem else { return }
     let behind = MacLivePlayback.behindLive(player).map { String(format: "%.1f", $0) } ?? "-"
     let line = "KEYTEST \(tag): rate=\(player.rate) behind=\(behind) vol=\(player.volume) "
-      + "muted=\(player.isMuted) fullScreen=\(isFullScreen)/\(view?.window?.styleMask.contains(.fullScreen) == true) key=\(view?.window?.isKeyWindow == true) active=\(NSApp.isActive) behavior=\(view?.window?.collectionBehavior.rawValue ?? 0) mask=\(view?.window?.styleMask.rawValue ?? 0) panel=\(panelOpen) visible=\(visible) "
+      + "canForward=\(MacLivePlayback.canSkipForward(player)) muted=\(player.isMuted) fullScreen=\(isFullScreen)/\(view?.window?.styleMask.contains(.fullScreen) == true) key=\(view?.window?.isKeyWindow == true) active=\(NSApp.isActive) behavior=\(view?.window?.collectionBehavior.rawValue ?? 0) mask=\(view?.window?.styleMask.rawValue ?? 0) panel=\(panelOpen) visible=\(visible) "
       + "t=\(String(format: "%.1f", item.currentTime().seconds))\n"
     FileHandle.standardError.write(Data(line.utf8))
   }
