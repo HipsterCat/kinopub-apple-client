@@ -768,7 +768,7 @@ final class PlayerPresentationController: UIViewController {
     var observer: NSObjectProtocol?
     await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
       var resumed = false
-      let finish = {
+      let finish: @MainActor () -> Void = {
         guard !resumed else { return }
         resumed = true
         continuation.resume()
@@ -776,7 +776,7 @@ final class PlayerPresentationController: UIViewController {
       observer = NotificationCenter.default.addObserver(
         forName: UIScene.didActivateNotification, object: scene, queue: .main
       ) { _ in MainActor.assumeIsolated { finish() } }
-      DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { finish() }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { MainActor.assumeIsolated { finish() } }
     }
     if let observer { NotificationCenter.default.removeObserver(observer) }
   }
