@@ -92,26 +92,30 @@ struct CollectionsView: View {
       Toggle(isOn: $groupsByCategory) {
         Text("Collections_GroupCategories")
       }
-      // Sort in the same menu, not a button of its own (Sasha, 2026-12-03): the order
-      // first, then the field, as the catalog's Sort menu lists them.
-      Picker(selection: sortDescending) {
-        ForEach(model.filter.sort.prefersDescending ? [true, false] : [false, true], id: \.self) { descending in
-          Text(LocalizedStringKey(descending ? model.filter.sort.descendingTitleKey
-                                             : model.filter.sort.ascendingTitleKey))
-            .tag(descending)
+      // Sort as one item of the same menu, a submenu (Sasha, 2026-12-03: «один пункт, а не
+      // три»): inside, the order first, then the field, as the catalog's Sort menu lists them.
+      Menu {
+        Picker(selection: sortDescending) {
+          ForEach(model.filter.sort.prefersDescending ? [true, false] : [false, true], id: \.self) { descending in
+            Text(LocalizedStringKey(descending ? model.filter.sort.descendingTitleKey
+                                               : model.filter.sort.ascendingTitleKey))
+              .tag(descending)
+          }
+        } label: {
+          Text("Sort_Order")
         }
-      } label: {
-        Text("Sort_Order")
-      }
-      .pickerStyle(.inline)
-      Picker(selection: sortOrder) {
-        ForEach(model.sortOrders) { order in
-          Text(LocalizedStringKey(order.titleKey)).tag(order)
+        .pickerStyle(.inline)
+        Picker(selection: sortOrder) {
+          ForEach(model.sortOrders) { order in
+            Text(LocalizedStringKey(order.titleKey)).tag(order)
+          }
+        } label: {
+          Text("Sort_By")
         }
+        .pickerStyle(.inline)
       } label: {
-        Text("Sort_By")
+        Label("Sort_By", systemImage: "arrow.up.arrow.down")
       }
-      .pickerStyle(.inline)
     } label: {
       Label(layout.titleKey, systemImage: layout.systemImage)
         .labelStyle(.iconOnly)
