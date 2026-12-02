@@ -1055,6 +1055,9 @@ public struct TitleMetadata: Sendable {
   public var externalRatings: [ExternalRating] = []
   /// The title's page on Trakt, when Trakt knows it.
   public var traktURL: URL?
+  /// Trakt's own id and slug for the title (its summary's `ids`), shown in Title IDs.
+  public var traktID: Int?
+  public var traktSlug: String?
   /// How Trakt's votes fall, score 1…10 → votes.
   public var traktDistribution: [Int: Int] = [:]
   public var audienceStats: AudienceStats?
@@ -1082,6 +1085,8 @@ public struct TitleMetadata: Sendable {
   public var myAnimeListStats: MyAnimeListStats?
   /// Plex's id for the title (24 hex characters) and Common Sense Media through Plex.
   public var plexID: String?
+  /// Plex's slug (`watch.plex.tv/{show|movie}/{slug}`), from Trakt's ids.
+  public var plexSlug: String?
   public var commonSense: CommonSenseMedia?
   /// IMDb's Parents Guide and age certificates, through our worker.
   public var parentsGuide: ParentsGuide?
@@ -1196,6 +1201,8 @@ public struct TitleMetadata: Sendable {
       mergeExternalRating(rating)
     }
     if traktURL == nil { traktURL = other.traktURL }
+    if traktID == nil { traktID = other.traktID }
+    if traktSlug == nil { traktSlug = other.traktSlug }
     if traktDistribution.isEmpty { traktDistribution = other.traktDistribution }
     if audienceStats == nil { audienceStats = other.audienceStats }
     if reviewInsights == nil { reviewInsights = other.reviewInsights }
@@ -1227,6 +1234,7 @@ public struct TitleMetadata: Sendable {
     if malID == nil { malID = other.malID }
     if myAnimeListStats == nil { myAnimeListStats = other.myAnimeListStats }
     if plexID == nil { plexID = other.plexID }
+    if plexSlug == nil { plexSlug = other.plexSlug }
     if let incoming = other.commonSense { commonSense = incoming.richer(than: commonSense) }
     if parentsGuide == nil { parentsGuide = other.parentsGuide }
     if contentWarnings == nil { contentWarnings = other.contentWarnings }
