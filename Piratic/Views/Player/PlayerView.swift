@@ -1136,6 +1136,56 @@ extension PlayerLink {
 }
 #endif
 
+/// A landscape card split the way Continue Watching's are (`MediaCardPlaySplitLink`): the
+/// still is the `PlayerLink`, the caption under it runs `onCaption` and fades under the
+/// pointer. The title page's episodes: the still plays, the caption opens the episode's
+/// Info (Sasha, 2026-12-02: a click on the caption played though no Play showed there).
+/// On a Mac rail the whole card is one keyboard stop (`keyboardFocusCard`), Return plays.
+struct PlayerSplitCard: View {
+
+  private let route: any Hashable
+  private let item: any PlayableItem
+  private let mode: WatchMode
+  private let card: MediaCard
+  private let keyboardID: AnyHashable
+  private let onCaption: () -> Void
+
+#if os(macOS)
+  @Environment(\.openWindow) private var openWindow
+  @Environment(NavigationState.self) private var navigationState
+#endif
+
+  init(route: any Hashable,
+       item: any PlayableItem,
+       mode: WatchMode,
+       card: MediaCard,
+       keyboardID: AnyHashable,
+       onCaption: @escaping () -> Void) {
+    self.route = route
+    self.item = item
+    self.mode = mode
+    self.card = card
+    self.keyboardID = keyboardID
+    self.onCaption = onCaption
+  }
+
+  var body: some View {
+    VStack(alignment: .center, spacing: Metrics.cardCaptionSpacing) {
+      PlayerLink(route: route, item: item, mode: mode) {
+        MediaCardView(card: card, caption: .none)
+      }
+      .railCardInnerControl()
+      MediaCardCaptionLink(card: card, caption: .always, isRailCell: true, action: onCaption)
+    }
+#if os(macOS)
+    .keyboardFocusCard(keyboardID) {
+      PlaybackWindowState.shared.show(item: item, mode: mode, from: navigationState)
+      openWindow(id: PlaybackWindowState.windowID)
+    }
+#endif
+  }
+}
+
 #if os(macOS)
 
 /// What the player window is currently showing. One window: a second film replaces the
