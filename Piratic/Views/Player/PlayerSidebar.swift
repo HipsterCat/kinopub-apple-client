@@ -91,9 +91,15 @@ final class PlayerSidebarModel {
     if !seasons.isEmpty { tabs.append(.episodes) }
     if !versions.isEmpty { tabs.append(.versions) }
     if !upNext.isEmpty { tabs.append(.upNext) }
-    if !history.isEmpty { tabs.append(.history) }
+    // History above the list, as Music's (`historyAboveKey`): a section over every other
+    // tab, a tab of its own only when there is no other list.
+    if !history.isEmpty, !historyAbove || tabs.isEmpty { tabs.append(.history) }
     return tabs
   }
+
+  /// Music's model: History is the section above the list, scrolled out of sight when the
+  /// list opens and pulled down into view. Off: History is a tab like the others.
+  var historyAbove = false
 
   var hasContent: Bool { !tabs.isEmpty }
 
@@ -282,6 +288,10 @@ enum PlayerSidebarPreferences {
   /// stay whole. On: over the picture on glass, as IINA's — it covers the right end of
   /// AVKit's transport bar, which `AVPlayerView` cannot be told to move (Mac, 2026-12-02).
   static let overlayKey = "PlayerSidebar.overlay"
+  /// On: History sits above every list, out of sight until scrolled up to, as Music's
+  /// History over Playing Next (Sasha, 2026-12-02: «попробуй как у эпла… свитчем»).
+  /// Off (default): a History tab.
+  static let historyAboveKey = "PlayerSidebar.historyAbove"
   static let defaultWidth: Double = 360
   /// IINA's range (`SidebarViewController.widthRange`).
   static let widthRange: ClosedRange<Double> = 300...500
@@ -308,6 +318,7 @@ extension FocusedValues {
 struct PlayerSidebarCommands: Commands {
   @FocusedValue(\.playerSidebar) private var target: PlayerSidebarCommandTarget?
   @AppStorage(PlayerSidebarPreferences.overlayKey) private var overlay = false
+  @AppStorage(PlayerSidebarPreferences.historyAboveKey) private var historyAbove = false
 
   var body: some Commands {
     CommandGroup(after: .toolbar) {
@@ -317,6 +328,7 @@ struct PlayerSidebarCommands: Commands {
         }
         .keyboardShortcut("s", modifiers: [.command, .control])
         Toggle("PlayerSidebar_OverVideo", isOn: $overlay)
+        Toggle("PlayerSidebar_HistoryAbove", isOn: $historyAbove)
       }
     }
   }
@@ -337,6 +349,7 @@ private struct PlayerSidebarHost: ViewModifier {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @AppStorage(PlayerSidebarPreferences.shownKey) private var shown = false
   @AppStorage(PlayerSidebarPreferences.overlayKey) private var overlay = false
+  @AppStorage(PlayerSidebarPreferences.historyAboveKey) private var historyAbove = false
   @State private var model = PlayerSidebarModel()
 
   private var enabled: Bool { FeatureFlags.playerSidebar && model.hasContent }
@@ -364,6 +377,10 @@ private struct PlayerSidebarHost: ViewModifier {
     .animation(.easeInOut(duration: 0.24), value: visible)
     .animation(.easeInOut(duration: 0.24), value: overlay)
     .task(id: manager.playItem.id) { await model.load(for: manager) }
+    .onChange(of: historyAbove, initial: true) { _, above in
+      model.historyAbove = above
+      if !model.tabs.contains(model.tab), let first = model.tabs.first { model.tab = first }
+    }
     .toolbar {
       if enabled {
         ToolbarItem(placement: .primaryAction) {
@@ -449,11 +466,11 @@ private struct PlayerSidebarPanel: View {
   }
 
   private var content: some View {
-    VStack(spacing: 0) {
-      header
-      list
-    }
-    .environment(\.colorScheme, .dark)
+    list
+      // The tabs are the list's top bar, as the episode Info sheet's are: the rows scroll
+      // under them behind the system edge effect.
+      .safeAreaBar(edge: .top) { header }
+      .environment(\.colorScheme, .dark)
     .background {
       if docked {
         // The player's own black, with the separator IINA draws when docked: the window
@@ -469,30 +486,42 @@ private struct PlayerSidebarPanel: View {
     .modifier(FloatingGlass(enabled: !docked))
   }
 
+  /// The episode Info sheet's bar (`InfoPopup.macHeader`): the switch as a large capsule
+  /// on interactive glass, the glass xmark at its height on its line.
   private var header: some View {
     HStack(spacing: 8) {
-      if model.tabs.count > 1 {
-        Picker("PlayerSidebar_List", selection: $model.tab) {
-          ForEach(model.tabs) { tab in
-            Text(tab.title).tag(tab)
+      Group {
+        if model.tabs.count > 1 {
+          Picker("PlayerSidebar_List", selection: $model.tab) {
+            ForEach(model.tabs) { tab in
+              Text(tab.title).tag(tab)
+            }
           }
+          .pickerStyle(.segmented)
+          .labelsHidden()
+          .controlSize(.large)
+          .piraticGlass(in: .capsule, interactive: true)
+        } else if let tab = model.tabs.first {
+          Text(tab.title)
+            .font(.headline)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 6)
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-      } else if let tab = model.tabs.first {
-        Text(tab.title)
-          .font(.headline)
-        Spacer(minLength: 0)
       }
+      .frame(maxWidth: .infinity)
       Button(action: onClose) {
-        Label("Close", systemImage: "xmark")
+        Label("PlayerSidebar_Hide", systemImage: "xmark")
           .labelStyle(.iconOnly)
+          .font(.body.weight(.medium))
+          .foregroundStyle(.primary)
+          .padding(8)
+          .contentShape(Circle())
       }
-      .buttonStyle(.borderless)
-      .buttonBorderShape(.circle)
+      .buttonStyle(.plain)
+      .piraticGlass(in: Circle(), interactive: true)
       .help("PlayerSidebar_Hide")
     }
-    .padding(.horizontal)
+    .padding(.horizontal, 12)
     .padding(.vertical, 10)
   }
 
@@ -500,17 +529,32 @@ private struct PlayerSidebarPanel: View {
   private var list: some View {
     switch model.tab {
     case .episodes:
-      PlayerSidebarList(sections: model.seasons, playingID: model.playingID,
-                        isPlaying: isPlaying) { onPlay(.episodes, $0) }
+      PlayerSidebarList(sections: model.seasons, history: historyAbove,
+                        playingID: model.playingID, isPlaying: isPlaying, onPlay: play)
     case .versions:
       PlayerSidebarList(sections: [.init(id: 0, title: "", rows: model.versions)],
-                        playingID: model.playingID, isPlaying: isPlaying) { onPlay(.versions, $0) }
+                        history: historyAbove,
+                        playingID: model.playingID, isPlaying: isPlaying, onPlay: play)
     case .upNext:
       PlayerSidebarList(sections: [.init(id: 0, title: "", rows: model.upNext)],
-                        playingID: nil, isPlaying: isPlaying) { onPlay(.upNext, $0) }
+                        history: historyAbove,
+                        playingID: nil, isPlaying: isPlaying, onPlay: play)
     case .history:
-      PlayerSidebarList(sections: [.init(id: 0, title: "", rows: model.history)],
-                        playingID: nil, isPlaying: isPlaying) { onPlay(.history, $0) }
+      PlayerSidebarList(sections: [.init(id: 0, title: "", rows: model.history)], history: [],
+                        playingID: nil, isPlaying: isPlaying, onPlay: play)
+    }
+  }
+
+  /// History's rows over the list, when it is not a tab of its own.
+  private var historyAbove: [PlayerSidebarModel.Row] {
+    model.historyAbove && model.tab != .history ? model.history : []
+  }
+
+  /// A History row above the list arrives as `.history`; the rest as the tab's own.
+  private func play(_ id: PlayerSidebarList.RowID) {
+    switch id {
+    case .history(let titleID): onPlay(.history, titleID)
+    case .row(let rowID): onPlay(model.tab, rowID)
     }
   }
 
@@ -564,29 +608,52 @@ private struct FloatingGlass: ViewModifier {
 /// still plays on a single click (its hover Play glyph says so), season headers stay on
 /// top while their episodes scroll under them.
 private struct PlayerSidebarList: View {
+  /// History rows and the tab's rows live in one list but come from different id spaces
+  /// (a title's id, an episode's id), so the selection keeps them apart.
+  enum RowID: Hashable {
+    case history(Int)
+    case row(Int)
+  }
+
   let sections: [PlayerSidebarModel.Section]
+  /// Music's History above Playing Next: out of sight above the opening row, there when
+  /// the list is pulled down. Empty: none.
+  let history: [PlayerSidebarModel.Row]
   let playingID: Int?
   let isPlaying: Bool
-  let onPlay: (Int) -> Void
+  let onPlay: (RowID) -> Void
 
-  @State private var selection: Int?
+  @State private var selection: RowID?
 
   var body: some View {
     ScrollViewReader { proxy in
       List(selection: $selection) {
+        if !history.isEmpty {
+          Section("History") {
+            rows(history, id: RowID.history)
+          }
+        }
         ForEach(sections) { section in
           if section.title.isEmpty {
-            rows(section.rows)
+            if history.isEmpty {
+              rows(section.rows, id: RowID.row)
+            } else {
+              // Under History the tab's own rows need a heading of their own, as Music's
+              // «Playing Next» under «History».
+              Section("PlayerSidebar_UpNextHeader") {
+                rows(section.rows, id: RowID.row)
+              }
+            }
           } else {
             Section(section.title) {
-              rows(section.rows)
+              rows(section.rows, id: RowID.row)
             }
           }
         }
       }
       .listStyle(.plain)
       .scrollContentBackground(.hidden)
-      .contextMenu(forSelectionType: Int.self) { ids in
+      .contextMenu(forSelectionType: RowID.self) { ids in
         if let id = ids.first {
           Button("Play") { onPlay(id) }
         }
@@ -598,23 +665,38 @@ private struct PlayerSidebarList: View {
     }
   }
 
-  private func rows(_ rows: [PlayerSidebarModel.Row]) -> some View {
+  private func rows(_ rows: [PlayerSidebarModel.Row], id: @escaping (Int) -> RowID) -> some View {
     ForEach(rows) { row in
-      PlayerSidebarRow(row: row, isPlaying: isPlaying) { onPlay(row.id) }
-        .tag(row.id)
-        .id(row.id)
+      PlayerSidebarRow(row: row, isPlaying: isPlaying) { onPlay(id(row.id)) }
+        .tag(id(row.id))
+        .id(id(row.id))
         .listRowBackground(Color.clear)
     }
   }
 
-  /// The episode on screen, in view and selected, when the list opens or the film moves on.
+  /// The row on screen, in view and selected, when the list opens or the film moves on.
+  /// With History above and nothing playing in this list, the list's first row goes to the
+  /// top so History waits above it, out of sight.
   private func reveal(_ proxy: ScrollViewProxy, animated: Bool) {
-    guard let playingID else { return }
-    selection = playingID
-    if animated {
-      withAnimation { proxy.scrollTo(playingID, anchor: .center) }
+    let target: RowID
+    let anchor: UnitPoint
+    if let playingID {
+      target = .row(playingID)
+      anchor = history.isEmpty ? .center : .top
+      selection = target
+    } else if !history.isEmpty, let first = sections.first?.rows.first {
+      target = .row(first.id)
+      anchor = .top
     } else {
-      proxy.scrollTo(playingID, anchor: .center)
+      return
+    }
+    // After the first layout: a list asked to scroll before it has rows stays at the top.
+    Task { @MainActor in
+      if animated {
+        withAnimation { proxy.scrollTo(target, anchor: anchor) }
+      } else {
+        proxy.scrollTo(target, anchor: anchor)
+      }
     }
   }
 }

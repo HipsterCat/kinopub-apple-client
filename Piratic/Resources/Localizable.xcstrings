@@ -19315,6 +19315,40 @@
         }
       }
     },
+    "PlayerSidebar_HistoryAbove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "History Above List"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "История над списком"
+          }
+        }
+      }
+    },
+    "PlayerSidebar_UpNextHeader" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up Next"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Далее"
+          }
+        }
+      }
+    },
     "PlayerSidebar_List" : {
       "extractionState" : "manual",
       "localizations" : {
