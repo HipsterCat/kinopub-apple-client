@@ -22,6 +22,12 @@ struct MainView: View {
   @AppStorage(FeatureFlag.homeHeroTrailer.defaultsKey) private var homeHeroTrailerEnabled = true
   /// «Позже» on Home's connect card (`SourceConnectCard`): put away for good.
   @AppStorage(SourceConnection.cardDismissedKey) private var sourceConnectDismissed = false
+
+  /// Home without any source connected (Sasha, 2026-12-03): the page shows TMDB's lists
+  /// and offers kino.pub above them until it is connected or put away.
+  private var showsSourceConnect: Bool {
+    tab == .home && catalog.isGuest && !sourceConnectDismissed
+  }
   /// The hero's title on screen, kept here so back from a pushed page it is the same one.
   @State private var heroIndex = 0
   /// Whether the hero's picture is under the bar, for the Mac's toolbar title.
@@ -319,12 +325,17 @@ struct MainView: View {
     return result
   }
 
-  /// Home without any source connected (Sasha, 2026-12-03): the page shows TMDB's lists
-  /// and offers kino.pub above them until it is connected or put away.
-  private var showsSourceConnect: Bool {
-    tab == .home && catalog.isGuest && !sourceConnectDismissed
+#endif
+
+  private var sourceConnectHeader: AnyView? {
+#if os(tvOS)
+    nil // tvOS offers it as the page's chips (`sourceConnectSection`).
+#else
+    showsSourceConnect ? AnyView(SourceConnectCard()) : nil
+#endif
   }
 
+#if os(tvOS)
   private static let sourceConnectChipID = "source-connect-kinopub"
   private static let sourceLaterChipID = "source-connect-later"
 
@@ -618,7 +629,7 @@ struct MainView: View {
         guard !card.opensCollection, ExternalTitle(itemID: card.id) == nil else { return [] }
         return menuEntries(for: card, surface: surface, isContinueWatching: card.isLandscape)
       },
-      header: showsSourceConnect ? AnyView(SourceConnectCard()) : nil
+      header: sourceConnectHeader
     )
 #if os(iOS)
     // Edge to edge, as the title page: the banner's picture runs under the iPad's open
