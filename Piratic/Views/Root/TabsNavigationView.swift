@@ -327,9 +327,11 @@ struct TabsNavigationView: View {
   }
 
   private var activeBrowseTabs: [TabSpec] {
-    sectionStore.visibleBrowseTabs.map {
-      TabSpec(tab: $0.tab, title: $0.titleKey, systemImage: $0.systemImage)
-    }
+    sectionStore.visibleBrowseTabs
+      // No source: the bars keep what works without one (Home, Movies, Series), as the
+      // sidebars do (`SidebarPlace.worksWithoutSource`).
+      .filter { hasSource || [.home, .movies, .series].contains($0.tab) }
+      .map { TabSpec(tab: $0.tab, title: $0.titleKey, systemImage: $0.systemImage) }
   }
 
   @ViewBuilder
