@@ -40,6 +40,15 @@ struct TabsNavigationView: View {
 #endif
   @Environment(ErrorHandler.self) var errorHandler
   @EnvironmentObject var authState: AuthState
+
+  /// A source is connected (kino.pub, today the only one): its places are in the menus.
+  private var hasSource: Bool { authState.userState == .authorized }
+
+  /// Whether a place belongs in the menus now: kino.pub's own only while it is connected.
+  private func isAvailable(_ place: SidebarPlace) -> Bool {
+    hasSource || place.worksWithoutSource
+  }
+
   @EnvironmentObject var networkMonitor: NetworkMonitor
   @ObservedObject private var sectionStore = SectionVisibilityStore.shared
   @ObservedObject private var downloadsBadge = AppContext.shared.downloadsCenter.badge
@@ -628,14 +637,6 @@ struct TabsNavigationView: View {
 
 #if os(macOS)
   /// A section's places: the kept ones, or every one while its Edit is on.
-  /// A source is connected (kino.pub, today the only one): its places are in the menus.
-  private var hasSource: Bool { authState.userState == .authorized }
-
-  /// Whether a place belongs in the menus now: kino.pub's own only while it is connected.
-  private func isAvailable(_ place: SidebarPlace) -> Bool {
-    hasSource || place.worksWithoutSource
-  }
-
   private func sidebarRows(_ group: SidebarPlace.Group) -> [SidebarPlace] {
     let places = SidebarPlace.places(in: group).filter(isAvailable)
     if sidebarEditing == group { return places }
