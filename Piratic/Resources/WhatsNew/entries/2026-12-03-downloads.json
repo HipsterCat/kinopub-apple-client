@@ -1,0 +1,18 @@
+{
+  "version": "1.0",
+  "date": "2026-12-03",
+  "ru": [
+    "Загрузка сериала открывает лист с сезонами и сериями: у каждой серии своя кнопка, у сезона — «Все».",
+    "«Загружено»: группировка по сериалу с вертикальными или горизонтальными обложками либо список, сортировка по дате загрузки или выхода, «Скрыть просмотренные».",
+    "Значок «загружено» или «загружается» на постерах и карточках серий.",
+    "Автоматические загрузки следующих серий из «Продолжить просмотр» и удаление просмотренных загрузок — в подсказках «Загружено» и в настройках «Хранилище».",
+    "На iPhone «Загружено» теперь есть в Библиотеке."
+  ],
+  "en": [
+    "Downloading a series opens a sheet with its seasons and episodes: every episode has its own button, and each season has All.",
+    "Downloaded: group by series with portrait or landscape covers, or a list; sort by download or release date; Hide Watched.",
+    "Posters and episode cards show when something is downloaded or downloading.",
+    "Automatic Downloads of the next episodes in Continue Watching, and Remove Watched Downloads, from tips in Downloaded and in Storage settings.",
+    "On iPhone, Downloaded is now in the Library."
+  ]
+}
