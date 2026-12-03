@@ -25,6 +25,27 @@ public enum CollectionCover: Equatable {
   }
 }
 
+/// How a collection card lays out its titles' covers. The fan stays the default; the stack
+/// is Sasha's experiment (2026-12-03, a reference of four covers leaning to the right),
+/// switched from the card's context menu. One setting for every card.
+public enum CollectionFanStyle: String, CaseIterable, Identifiable, Sendable {
+  /// Three covers fanned from the centre, the first one in front.
+  case fan
+  /// Four covers overlapping left to right, the first one in front on the left.
+  case stack
+
+  public static let storageKey = "collections.fanStyle"
+  public var id: String { rawValue }
+
+  /// How many covers the card shows.
+  public var coverCount: Int {
+    switch self {
+    case .fan: 3
+    case .stack: 4
+    }
+  }
+}
+
 /// A count under a collection's name with its glyph: subscribers (`person.2.fill`), views
 /// (the hero's `eyes`). `help` is the pointer's tooltip and VoiceOver's name.
 public struct CollectionTileStat: Hashable, Sendable {
@@ -81,6 +102,8 @@ public struct CollectionTile: View {
   private let posters: [MediaCard]
   private let cover: CollectionCover?
 
+  @AppStorage(CollectionFanStyle.storageKey) private var style = CollectionFanStyle.fan
+
 #if os(tvOS)
   @Environment(\.isFocused) private var isFocused
 #else
@@ -93,7 +116,7 @@ public struct CollectionTile: View {
     self.title = title
     self.total = total
     self.stats = stats
-    self.posters = Array(posters.prefix(3))
+    self.posters = Array(posters.prefix(4))
     self.cover = cover
   }
 
@@ -107,7 +130,7 @@ public struct CollectionTile: View {
 
   public var body: some View {
     VStack(spacing: Self.captionSpacing) {
-      CollectionTileArt(posters: posters, cover: cover, isEngaged: isEngaged)
+      CollectionTileArt(posters: posters, cover: cover, isEngaged: isEngaged, style: style)
 #if os(tvOS)
         // The system lift and sheen on the picture only; the caption stays put, as a
         // poster's caption does under `.borderless`.
@@ -166,11 +189,14 @@ public struct CollectionTileArt: View {
   private let posters: [MediaCard]
   private let cover: CollectionCover?
   private let isEngaged: Bool
+  private let style: CollectionFanStyle
 
-  public init(posters: [MediaCard], cover: CollectionCover?, isEngaged: Bool) {
-    self.posters = Array(posters.prefix(3))
+  public init(posters: [MediaCard], cover: CollectionCover?, isEngaged: Bool,
+              style: CollectionFanStyle = .fan) {
+    self.posters = Array(posters.prefix(style.coverCount))
     self.cover = cover
     self.isEngaged = isEngaged
+    self.style = style
   }
 
   /// The episode cards' corner, so the page reads as one family with «Продолжить» and TV.
@@ -185,7 +211,7 @@ public struct CollectionTileArt: View {
           coverView(cover)
         } else {
           GeometryReader { proxy in
-            CollectionFan(posters: posters, plate: proxy.size, isEngaged: isEngaged)
+            CollectionFan(posters: posters, plate: proxy.size, isEngaged: isEngaged, style: style)
           }
         }
       }
@@ -226,24 +252,28 @@ private struct CollectionFan: View {
   let posters: [MediaCard]
   let plate: CGSize
   let isEngaged: Bool
+  let style: CollectionFanStyle
 
-  /// A cover's height against the plate's: room above and below for the hop.
-  private static let heightRatio: CGFloat = 0.78
+  /// A cover's height against the plate's: room above and below for the hop. The stack
+  /// is a little smaller, so four covers and their lean fit the width.
+  private var heightRatio: CGFloat { style == .stack ? 0.72 : 0.78 }
 
   private var posterSize: CGSize {
-    let height = (plate.height * Self.heightRatio).rounded()
+    let height = (plate.height * heightRatio).rounded()
     return CGSize(width: (height * CardAspect.poster.ratio).rounded(), height: height)
   }
 
-  /// Three grey cards until the titles are known, then one per title.
-  private var slotCount: Int { posters.isEmpty ? 3 : posters.count }
+  /// Grey cards until the titles are known, then one per title.
+  private var slotCount: Int { posters.isEmpty ? style.coverCount : posters.count }
 
   var body: some View {
     ZStack {
       // Back to front, by slot: the first title is the one on top, and slot 0's grey card
       // is the same view as the first cover, so it only fills in.
       ForEach((0..<slotCount).reversed(), id: \.self) { index in
-        let slot = Self.slot(index: index, count: slotCount, engaged: isEngaged)
+        let slot = style == .stack
+          ? Self.stackSlot(index: index, count: slotCount, engaged: isEngaged)
+          : Self.slot(index: index, count: slotCount, engaged: isEngaged)
         CollectionFanCover(card: index < posters.count ? posters[index] : nil, size: posterSize,
                            isFront: index == 0)
           .rotationEffect(.degrees(slot.angle), anchor: .bottom)
@@ -257,6 +287,20 @@ private struct CollectionFan: View {
     // same spring settles the fan when a collection has fewer than three titles.
     .animation(.spring(response: 0.36, dampingFraction: 0.58), value: isEngaged)
     .animation(.spring(response: 0.4, dampingFraction: 0.8), value: slotCount)
+    .animation(.spring(response: 0.4, dampingFraction: 0.8), value: style)
+  }
+
+  /// The stack: covers overlapping left to right, the first in front on the left, each
+  /// one behind a little smaller and leaning the other way. Hover spreads them out.
+  private static func stackSlot(index: Int, count: Int, engaged: Bool) -> Slot {
+    let step: CGFloat = engaged ? 0.5 : 0.4
+    let x = (CGFloat(index) - CGFloat(count - 1) / 2) * step
+    let leans: [Double] = [-4, 3, -2, 4]
+    let angle = leans[min(index, leans.count - 1)] * (engaged ? 1.4 : 1)
+    if index == 0 {
+      return Slot(x: x, y: engaged ? -0.03 : 0, angle: angle, scale: engaged ? 1.04 : 1)
+    }
+    return Slot(x: x, y: 0.01 * CGFloat(index), angle: angle, scale: 1 - 0.04 * CGFloat(index))
   }
 
   /// Where one cover sits: offsets in cover widths / heights, angle in degrees.

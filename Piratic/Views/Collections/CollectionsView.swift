@@ -549,9 +549,37 @@ private struct CollectionCardLink: View {
       .buttonStyle(MediaCardButtonStyle())
       // One keyboard stop per collection; its focus wears the hover look (focus = hover).
       .keyboardFocusCard(collection.id, action: open)
+#if os(iOS)
+      // Long press shows a peek of the collection above the menu (Sasha, 2026-12-03).
+      .contextMenu { menu } preview: { CollectionPeek(collection: collection, preview: preview) }
+#else
+      .contextMenu { menu }
+#endif
       .task(id: CollectionRevision(collection)) { await load() }
 #endif
   }
+
+#if !os(tvOS)
+  @AppStorage(CollectionFanStyle.storageKey) private var fanStyle = CollectionFanStyle.fan
+
+  /// Open, and the covers' layout for every card — the fan, or Sasha's four-cover stack
+  /// to try (2026-12-03); the fan stays the default.
+  @ViewBuilder
+  private var menu: some View {
+    Button(action: open) {
+      Label("Collections_Open", systemImage: "rectangle.stack")
+    }
+    Picker(selection: $fanStyle) {
+      Label("Collections_FanStyleFan", systemImage: "rectangle.on.rectangle.angled")
+        .tag(CollectionFanStyle.fan)
+      Label("Collections_FanStyleStack", systemImage: "square.stack")
+        .tag(CollectionFanStyle.stack)
+    } label: {
+      Text("Collections_FanStyle")
+    }
+    .pickerStyle(.inline)
+  }
+#endif
 
   private func load() async {
     if let loaded = await CollectionRevision.loadPreview(preview, for: collection, service: service) {
@@ -559,6 +587,54 @@ private struct CollectionCardLink: View {
     }
   }
 }
+
+#if os(iOS)
+/// The long-press peek of a collection: its name, size and first titles' covers, so the
+/// collection can be judged without opening it.
+private struct CollectionPeek: View {
+  let collection: Collection
+  let preview: CollectionPreview?
+
+  private static let columns = 4
+  private static let width: CGFloat = 320
+
+  var body: some View {
+    let cards = Array((preview?.cards ?? []).prefix(Self.columns * 2))
+    let count = preview?.count ?? collection.itemsCount
+    VStack(alignment: .leading, spacing: 12) {
+      VStack(alignment: .leading, spacing: 2) {
+        Text(collection.displayTitle)
+          .font(.headline)
+          .foregroundStyle(Color.Piratic.text)
+          .lineLimit(2)
+        if let count, count > 0 {
+          Text(CollectionCounts.titles(count))
+            .font(.subheadline)
+            .foregroundStyle(Color.Piratic.subtitle)
+        }
+      }
+      if !cards.isEmpty {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: Self.columns),
+                  spacing: 8) {
+          ForEach(cards) { card in
+            let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+            shape
+              .fill(.fill.quaternary)
+              .aspectRatio(2 / 3, contentMode: .fit)
+              .overlay {
+                FallbackRemoteImage(urls: card.coverLadder, paintsFromMemory: true)
+              }
+              .clipShape(shape)
+          }
+        }
+      }
+    }
+    .padding(16)
+    .frame(width: Self.width)
+    .background(Color.Piratic.background)
+  }
+}
+#endif
 
 /// A collection's id and `updated`: the preview tasks rerun when the curator edits it,
 /// and a preview of an older revision is fetched again instead of kept.

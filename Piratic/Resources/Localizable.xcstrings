@@ -85,6 +85,34 @@
         }
       }
     },
+    "Collections_FanStyle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Covers" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Обложки" } }
+      }
+    },
+    "Collections_FanStyleFan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Fan" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Веер" } }
+      }
+    },
+    "Collections_FanStyleStack" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Stack" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Стопка" } }
+      }
+    },
+    "Collections_Open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Открыть" } }
+      }
+    },
     "Collections_LayoutCards" : {
       "extractionState" : "manual",
       "localizations" : {
