@@ -29,6 +29,13 @@ extension Key where Value == Date {
 /// code after every reinstall or DerivedData wipe.
 ///
 /// Never compiled into a device or Release build.
+///
+/// **Off unless asked for** (2026-12-03): the app's kino.pub account was banned, and one
+/// session used at once from the Mac build and three simulators, each refreshing the
+/// rotating token in turn, is exactly what a shared or stolen account looks like. Each
+/// build activates on its own now. To share a session for a debugging run anyway, launch
+/// with `KINOPUB_DEV_SESSION_MIRROR=1` (Simulator: `SIMCTL_CHILD_KINOPUB_DEV_SESSION_MIRROR`)
+/// or pass `KINOPUB_DEV_SESSION` (a token JSON) directly, as UI tests do.
 enum DevSessionMirror {
   private static let fileName = ".kinopub-dev-session.json"
 
@@ -41,6 +48,7 @@ enum DevSessionMirror {
   /// by a UI test is a separate process without this variable and keeps the file.
   static let fileURL: URL? = {
     if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return nil }
+    guard ProcessInfo.processInfo.environment["KINOPUB_DEV_SESSION_MIRROR"] == "1" else { return nil }
 #if targetEnvironment(simulator)
     // `homeDirectoryForCurrentUser` is unavailable on iOS/tvOS; Simulator sets this env
     // var on every child process to the real Mac user's home, which is the standard way

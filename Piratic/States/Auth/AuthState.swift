@@ -54,6 +54,16 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
   private var refreshRetryTask: Task<Void, Never>?
   private var proactiveRefreshTask: Task<Void, Never>?
   private var refreshRetryAttempt = 0
+  /// When the last refresh went through. A content 401 within `refreshCooldown` of it is
+  /// not about the token (the new one is a minute old), so it does not refresh again:
+  /// each 401 starting a refresh was the cascade that went refresh → 401 → refresh.
+  private var lastRefreshSucceededAt: Date?
+  private static let refreshCooldown: TimeInterval = 60
+
+  private var refreshedJustNow: Bool {
+    guard let lastRefreshSucceededAt else { return false }
+    return Date().timeIntervalSince(lastRefreshSucceededAt) < Self.refreshCooldown
+  }
   /// One in-flight refresh shared by launch, proactive timer and every content 401.
   /// Concurrent callers await the same task instead of no-op'ing on `isRefreshing`.
   private var refreshTask: Task<TokenRefreshOutcome, Never>?
@@ -203,6 +213,11 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
       markSignedOut(reason: "401 with empty keychain")
       return false
     }
+    // Refreshed a moment ago: another refresh would not help this request.
+    guard !refreshedJustNow || refreshTask != nil else {
+      Logger.app.info("Content endpoint answered 401 right after a refresh — not refreshing again")
+      return false
+    }
     Logger.app.info("Content endpoint answered 401 — refreshing the token")
     switch await refreshAccessToken() {
     case .succeeded:
@@ -216,7 +231,7 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
   /// of the original request here — that is `recoverFromUnauthorized`'s job.
   private func handleUnauthorizedResponse() {
     guard phase == .signedIn else { return }
-    guard refreshTask == nil else { return }
+    guard refreshTask == nil, !refreshedJustNow else { return }
     guard let _: AccessToken = accessTokenService.token() else {
       markSignedOut(reason: "401 with empty keychain")
       return
@@ -251,6 +266,7 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
       let job = Task { try await authService.refreshToken() }
       try await job.value
       lastRefreshWasCancelled = false
+      lastRefreshSucceededAt = Date()
       markSignedIn()
       return .succeeded
     } catch let error as APIClientError where error.isFatalAuthError && !lastRefreshWasCancelled {
@@ -303,11 +319,13 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
     return false
   }
 
-  /// Retries a failed refresh with backoff (5s → 10s → 20s → … capped at 2 min) so a
-  /// network blip at launch resolves itself once connectivity returns.
+  /// Retries a failed refresh with backoff (10 s → 20 s → 40 s → … capped at 10 min, a
+  /// little jitter on each) so a network blip at launch resolves itself once
+  /// connectivity returns, without several devices asking in step (2026-12-03: gentler,
+  /// not fewer — Sasha).
   private func scheduleRefreshRetry() {
     refreshRetryTask?.cancel()
-    let delay = min(5 * pow(2.0, Double(refreshRetryAttempt)), 120)
+    let delay = min(10 * pow(2.0, Double(refreshRetryAttempt)), 600) * Double.random(in: 0.8...1.2)
     refreshRetryAttempt += 1
     refreshRetryTask = Task { [weak self] in
       try? await Task.sleep(for: .seconds(delay))

@@ -27,6 +27,8 @@ actor WatchMarkOutbox {
     var time: Int
     var queuedAt: Date
     var attempts: Int
+    /// Not sent again before this (a failed send backs off). Absent in older files.
+    var notBefore: Date?
 
     var key: String { "\(id):\(season ?? 0):\(video ?? 0)" }
   }
@@ -37,6 +39,14 @@ actor WatchMarkOutbox {
   static let maxAttempts = 20
   /// Bound on the file: the oldest go first.
   static let capacity = 50
+  /// Between two marks of one flush: a backlog goes out at a person's pace, not as a
+  /// burst of marktime calls (2026-12-03, after the kino.pub ban).
+  static let flushSpacing: Duration = .seconds(2)
+
+  /// After the n-th failed send: 1, 2, 4… minutes, at most six hours.
+  static func backoff(afterAttempts attempts: Int) -> TimeInterval {
+    min(60 * pow(2, Double(max(attempts - 1, 0))), 6 * 3600)
+  }
 
   private let fileURL: URL
   private var pending: [String: Mark]
@@ -58,11 +68,12 @@ actor WatchMarkOutbox {
   /// Queues `time` for the item (replacing an older pending position) and sends it.
   func send(id: Int, time: Int, video: Int?, season: Int?,
             using service: UserActionsService, now: Date = Date()) async {
-    let mark = Mark(id: id, season: season, video: video, time: time, queuedAt: now, attempts: 0)
+    let mark = Mark(id: id, season: season, video: video, time: time, queuedAt: now, attempts: 0,
+                    notBefore: nil)
     pending[mark.key] = mark
     trim()
     save()
-    await deliver(mark, using: service)
+    await deliver(mark, using: service, now: now)
     // A mark that went through means the network is back: send whatever waited.
     if pending[mark.key] == nil { await flush(using: service, now: now) }
   }
@@ -76,14 +87,19 @@ actor WatchMarkOutbox {
     let expired = pending.values.filter { now.timeIntervalSince($0.queuedAt) > Self.maxAge }
     for mark in expired { pending[mark.key] = nil }
     if !expired.isEmpty { save() }
+    var sentAny = false
     for mark in pendingMarks {
-      await deliver(mark, using: service)
-      // Still failing: the network is down, the rest would fail too.
+      // Backing off after a failure: neither this one nor the rest yet.
+      if let notBefore = mark.notBefore, notBefore > now { break }
+      if sentAny { try? await Task.sleep(for: Self.flushSpacing) }
+      await deliver(mark, using: service, now: now)
+      sentAny = true
+      // Still failing: the network or the session is down, the rest would fail too.
       if pending[mark.key] != nil { break }
     }
   }
 
-  private func deliver(_ mark: Mark, using service: UserActionsService) async {
+  private func deliver(_ mark: Mark, using service: UserActionsService, now: Date = Date()) async {
     do {
       try await service.markWatch(id: mark.id, time: mark.time, video: mark.video, season: mark.season)
       // Only the position that was sent leaves: a newer one queued meanwhile stays.
@@ -93,6 +109,9 @@ actor WatchMarkOutbox {
       Logger.app.error("Watch mark not saved, kept for retry: \(error)")
       guard var stored = pending[mark.key], stored.time == mark.time else { return }
       stored.attempts += 1
+      // A little jitter, so marks from several devices do not come back in step.
+      let wait = Self.backoff(afterAttempts: stored.attempts) * Double.random(in: 0.85...1)
+      stored.notBefore = now.addingTimeInterval(wait)
       pending[mark.key] = stored.attempts >= Self.maxAttempts ? nil : stored
       save()
     }
