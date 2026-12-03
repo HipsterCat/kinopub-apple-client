@@ -31,6 +31,9 @@ public enum TVUIKitCollectionFan {
   struct Pair: Sendable {
     let rest: UIImage
     let spread: UIImage
+    /// False when a cover missed the wait or failed: the card shows it, and draws the
+    /// fan again on its next configuration (the cover is usually in memory by then).
+    var complete = true
   }
 
   /// Answers a collection id with what its card shows; nil while it is not known (the
@@ -49,6 +52,15 @@ public enum TVUIKitCollectionFan {
     cache.countLimit = 60
     return Mutex(cache)
   }()
+
+  /// Bumped by `clearCache()`: a fan drawn from before the clear is not filed after it.
+  private static let generation = Mutex(0)
+
+  /// Settings › Clear Cache (`Artwork.clearCaches()`): the drawn fans go with the pictures.
+  static func clearCache() {
+    generation.withLock { $0 += 1 }
+    cache.withLock { $0.removeAllObjects() }
+  }
 
   private final class PairBox {
     let pair: Pair
@@ -78,9 +90,10 @@ public enum TVUIKitCollectionFan {
     // The key as the load starts: a cover language changed mid-load must not file this
     // fan under the new one.
     let startKey = key(id: id, traits: traits) as String
+    let startGeneration = generation.withLock { $0 }
     guard let provider, let content = await provider(id), !Task.isCancelled else { return nil }
     let palette = Palette(traits: traits)
-    let pair: Pair
+    var pair: Pair
     var complete = true
     switch content {
     case .art(let image):
@@ -113,7 +126,8 @@ public enum TVUIKitCollectionFan {
       }.value
     }
     guard startKey == key(id: id, traits: traits) as String else { return nil }
-    if complete {
+    pair.complete = complete
+    if complete, startGeneration == generation.withLock({ $0 }) {
       let name = startKey
       cache.withLock { $0.setObject(PairBox(pair), forKey: name as NSString) }
     }

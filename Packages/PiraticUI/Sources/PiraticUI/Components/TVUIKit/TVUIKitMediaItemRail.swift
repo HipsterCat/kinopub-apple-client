@@ -1263,6 +1263,8 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   private var focusLoadedFor: URL?
   /// Appearance › Covers the fan on this cell was drawn (or is loading) for.
   private var fanLanguage: String?
+  /// The fan on show has every cover (`TVUIKitCollectionFan.Pair.complete`).
+  private var fanComplete = true
   private let overlay = TVUIKitMediaItemOverlayView()
   /// DEBUG `-PIRATICFocusFirstPoster` sets this false on the CW landscape rail.
   private var cellAllowsFocus = true
@@ -1313,6 +1315,9 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
       focusBackgroundImage = nil
       loadedBundledName = nil
       loadArtwork(for: item)
+    } else if let fanID = item.fanID, artwork != nil, !fanComplete, imageTask == nil {
+      // A fan drawn without a late cover stays up while it is drawn again whole.
+      loadFan(fanID, for: item)
     }
     setNeedsUpdateConfiguration()
   }
@@ -1596,6 +1601,8 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     if let hit = TVUIKitCollectionFan.cached(id: id, traits: traitCollection) {
       artwork = hit.rest
       focusArtwork = hit.spread
+      fanComplete = true
+      setNeedsUpdateConfiguration()
       return
     }
     let traits = traitCollection
@@ -1607,6 +1614,8 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
         self.imageTask = nil
         return
       }
+      self.imageTask = nil
+      self.fanComplete = pair.complete
       self.artwork = pair.rest
       self.focusArtwork = pair.spread
       UIView.transition(with: self.contentView, duration: 0.3,
@@ -1685,6 +1694,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     focusArtwork = nil
     focusLoadedFor = nil
     fanLanguage = nil
+    fanComplete = true
     item = nil
     artwork = nil
     markImage = nil

@@ -477,6 +477,9 @@ public enum Artwork {
     diskCache?.removeAll()
     seen.withLock { $0.removeAll() }
     workerLanguageByRequestURL.removeAll()
+#if os(tvOS)
+    TVUIKitCollectionFan.clearCache()
+#endif
   }
 
   /// Drops one title's pictures: the decoded sizes this session actually asked for,
