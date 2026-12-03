@@ -2394,15 +2394,17 @@ class HomeCatalog: ObservableObject {
     var items: [Int: MediaItem] = [:]
     for (index, list) in lists.enumerated() {
       guard let titles = answers[index], !titles.isEmpty else { continue }
-      for title in titles {
+      let cards = titles.map { Self.guestCard($0, images: images) }
+      for (title, card) in zip(titles, cards) {
         let external = ExternalTitle(tmdbID: title.tmdbID, isSeries: title.isSeries)
+        // The card's own poster URL: the page opens on the picture already in the image
+        // cache, not on a second download of the same poster from another address.
         items[external.itemID] = external.item(
           title: title.title, originalTitle: title.originalTitle, year: title.year,
-          posterURL: title.posterPath.map { "https://image.tmdb.org/t/p/w500\($0)" },
+          posterURL: card.posterURL.isEmpty ? nil : card.posterURL,
           plot: title.overview ?? "")
       }
-      built.append(MediaRow(id: list.id, title: list.titleKey.localized,
-                            cards: titles.map { Self.guestCard($0, images: images) }))
+      built.append(MediaRow(id: list.id, title: list.titleKey.localized, cards: cards))
     }
     // Signed in while the lists were out: kino.pub's rows win.
     guard authState.userState != .authorized else { return }
