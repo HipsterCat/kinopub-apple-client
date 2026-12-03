@@ -19,7 +19,7 @@ public enum TMDBImageURL {
     guard let path, !path.isEmpty else { return nil }
     let normalized = path.hasPrefix("/") ? path : "/\(path)"
     let suffix = "\(size.rawValue)\(normalized)"
-    if let proxyBase {
+    if let proxyBase = ImageHost.pictures(from: proxyBase) {
       let base = proxyBase.absoluteString.hasSuffix("/")
         ? String(proxyBase.absoluteString.dropLast())
         : proxyBase.absoluteString
@@ -41,6 +41,7 @@ public enum TMDBImageURL {
   /// that host does not blank the page. Anything else (Kinopoisk, tvoe) stays as given.
   public static func proxied(_ absolute: String?, proxyBase: URL?) -> URL? {
     guard let absolute, !absolute.isEmpty else { return nil }
+    let proxyBase = ImageHost.pictures(from: proxyBase)
     // Worker card / seasons stills are `/img/thumbnail/by/kinopub/…` — join them
     // to the proxy host the same way logo URLs are built from TitleImageRoute.
     if absolute.hasPrefix("/img/"), let proxyBase {
