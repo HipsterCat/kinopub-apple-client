@@ -12,6 +12,7 @@ import UIKit
 #endif
 import KinoPubBackend
 import PiraticMedia
+import PiraticMetadata
 import PiraticUI
 
 /// Single source of card context-menu items (ids, titles, icons, grouping).
@@ -347,9 +348,9 @@ enum MediaCardContextMenus {
   /// `https://…workers.dev/img/cover/by/kinopub/113263?w=…` → `img/cover/by/k…/113263`:
   /// our worker's host and query dropped, the rest cut in the middle to `limit` characters.
   static func shortImageURL(_ url: URL, limit: Int = 30) -> String {
-    let workerHost = AppContext.shared.metadataService.images.baseURL?.host
+    let workerHosts = [AppContext.shared.metadataService.images.baseURL?.host, ImageHost.base?.host]
     var text: String
-    if let host = url.host, host == workerHost {
+    if let host = url.host, workerHosts.contains(host) {
       text = String(url.path.drop(while: { $0 == "/" }))
     } else {
       text = url.absoluteString

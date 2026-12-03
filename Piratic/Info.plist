@@ -63,5 +63,7 @@
 	<string>$(SHIKIMORI_CLIENT_ID)</string>
 	<key>TMDBProxyBaseURL</key>
 	<string>https://api.piratic.app</string>
+	<key>ImageBaseURL</key>
+	<string>https://img.piratic.app</string>
 </dict>
 </plist>

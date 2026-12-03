@@ -111,7 +111,7 @@ public struct TitleImageRoute: Sendable, Hashable {
                   wideChain: Bool = false, artist: String? = nil) -> URL? {
     guard let baseURL, kinopubID > 0 else { return nil }
     var components = URLComponents(
-      url: baseURL.appendingPathComponent("img/\(kind.rawValue)/by/kinopub/\(kinopubID)"),
+      url: (ImageHost.base ?? baseURL).appendingPathComponent("img/\(kind.rawValue)/by/kinopub/\(kinopubID)"),
       resolvingAgainstBaseURL: false
     )
     var query: [URLQueryItem] = []
@@ -156,7 +156,7 @@ public struct TitleImageRoute: Sendable, Hashable {
     guard let baseURL, parts.count == 2, parts[0] == "movie" || parts[0] == "tv",
           let id = Int(parts[1]), id > 0 else { return nil }
     var components = URLComponents(
-      url: baseURL.appendingPathComponent("img/\(kind.rawValue)/by/tmdb/\(parts[0])/\(id)"),
+      url: (ImageHost.base ?? baseURL).appendingPathComponent("img/\(kind.rawValue)/by/tmdb/\(parts[0])/\(id)"),
       resolvingAgainstBaseURL: false
     )
     var query: [URLQueryItem] = []
