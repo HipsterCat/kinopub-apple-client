@@ -923,6 +923,13 @@ class HomeCatalog: ObservableObject {
   /// zero requests.
   func fetch() async {
     guard authState.userState == .authorized else {
+      // Leaving a session: the last account's shelves go now, not when TMDB answers.
+      if guestRows == nil {
+        guestRows = []
+        rows = []
+        if !bannerCards.isEmpty { bannerCards = [] }
+        isLoaded = false
+      }
       isGuest = true
       subscribeForAuth()
       await fetchGuestRows()

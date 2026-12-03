@@ -102,6 +102,8 @@ actor WatchMarkOutbox {
       if sentAny { try? await Task.sleep(for: Self.flushSpacing) }
       // A newer position may have replaced or sent this one during the wait.
       guard let current = pending[mark.key], current.time == mark.time else { continue }
+      // A send of the same position may have failed meanwhile and set a new deadline.
+      if let notBefore = current.notBefore, notBefore > clock() { break }
       await deliver(current, using: service)
       sentAny = true
       // Still failing: the network or the session is down, the rest would fail too.

@@ -47,8 +47,13 @@ enum DevSessionMirror {
   /// debug build on the Mac (the 73-byte "dead session" of 2026-10-22). An app launched
   /// by a UI test is a separate process without this variable and keeps the file.
   static let fileURL: URL? = {
-    if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return nil }
     guard ProcessInfo.processInfo.environment["KINOPUB_DEV_SESSION_MIRROR"] == "1" else { return nil }
+    return location
+  }()
+
+  /// Where the file is, opted in or not: a sign-out still deletes one left from before.
+  private static let location: URL? = {
+    if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return nil }
 #if targetEnvironment(simulator)
     // `homeDirectoryForCurrentUser` is unavailable on iOS/tvOS; Simulator sets this env
     // var on every child process to the real Mac user's home, which is the standard way
@@ -106,8 +111,8 @@ enum DevSessionMirror {
   }
 
   static func delete(reason: String) {
-    guard let fileURL else { return }
-    try? FileManager.default.removeItem(at: fileURL)
+    guard let location, FileManager.default.fileExists(atPath: location.path) else { return }
+    try? FileManager.default.removeItem(at: location)
     record("delete (\(reason))")
   }
 
