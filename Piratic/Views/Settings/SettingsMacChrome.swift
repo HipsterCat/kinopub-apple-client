@@ -107,7 +107,8 @@ private struct SettingsMacChromeModifier: ViewModifier {
       .navigationBarBackButtonHidden(true)
       .toolbar {
         ToolbarItem(placement: .navigation) {
-          HStack(spacing: 6) {
+          // The system's Back / Forward pair (Finder's): one capsule, a hairline between.
+          ControlGroup {
             Button("Back", systemImage: "chevron.left") { history?.goBack() }
               .disabled(history?.canGoBack != true)
               .keyboardShortcut("[", modifiers: .command)
@@ -117,6 +118,7 @@ private struct SettingsMacChromeModifier: ViewModifier {
               .keyboardShortcut("]", modifiers: .command)
               .help("Forward")
           }
+          .controlGroupStyle(.navigation)
         }
       }
   }

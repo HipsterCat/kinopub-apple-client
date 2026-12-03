@@ -171,9 +171,8 @@ struct MacNavigationHistoryButtons: View {
 
   var body: some View {
     let history = navigationState.macHistory
-    // A plain row, as the Settings window's Back / Forward (which sit at the leading
-    // end): a `ControlGroup` here landed at the trailing end beside the gear.
-    HStack(spacing: 6) {
+    // The system's navigation pair (Finder's): one capsule with a hairline between.
+    ControlGroup {
       Menu {
         // Nearest first, as Finder lists them.
         ForEach(Array(history.back.reversed().enumerated()), id: \.offset) { offset, location in
@@ -201,6 +200,7 @@ struct MacNavigationHistoryButtons: View {
       .help(Text("Forward"))
       .accessibilityLabel(Text("Forward"))
     }
+    .controlGroupStyle(.navigation)
     .menuIndicator(.hidden)
     .labelStyle(.iconOnly)
   }
