@@ -1826,6 +1826,9 @@ class HomeCatalog: ObservableObject {
   /// disk: tvOS purges `Caches/`, and a cold launch asking once is the price.
   private static var detailCache: [Int: (version: String, item: MediaItem)] = [:]
 
+  /// Payload requests in flight at once (`titleDetails`).
+  private static let detailConcurrency = 4
+
   /// A watch mark on this title: its kept payload says what was watched before it. A
   /// bookmark's version (the folder's counts, no local play) does not move with the mark,
   /// so the refetch after it painted the old card back — «Отметить просмотренным» on
@@ -1874,26 +1877,36 @@ class HomeCatalog: ObservableObject {
     let ids = Array((priorityIDs + secondaryIDs).prefix(Self.detailLimit))
     guard !ids.isEmpty else { return byID }
 
+    // At most `detailConcurrency` payloads in flight: sixteen at once on every return to
+    // the app is a burst kino.pub reads as a bot (account banned 2026-12-03).
     return await withTaskGroup(of: (Int, MediaItem?).self) { group in
-      for id in ids {
-        group.addTask { [itemsService] in
-          var item = try? await itemsService.fetchDetails(
-            for: "\(id)",
-            excludeLinks: FeatureFlags.seriesDetailsWithoutLinks
-          ).item
-          // Every `/v1/watching*` call keys on the item id, and an episode only carries
-          // it once its season has been stamped — see `Episode.metadata`.
-          item?.stampSeasons()
-          return (id, item)
-        }
+      var pending = ids.makeIterator()
+      let service = itemsService
+      for _ in 0..<Self.detailConcurrency {
+        guard let id = pending.next() else { break }
+        group.addTask { await Self.fetchTitleDetail(id: id, using: service) }
       }
       for await (id, item) in group {
+        if let next = pending.next() {
+          group.addTask { await Self.fetchTitleDetail(id: next, using: service) }
+        }
         guard let item else { continue }
         byID[id] = item
         if let version = versions[id] { Self.detailCache[id] = (version, item) }
       }
       return byID
     }
+  }
+
+  nonisolated private static func fetchTitleDetail(id: Int, using itemsService: VideoContentService) async -> (Int, MediaItem?) {
+    var item = try? await itemsService.fetchDetails(
+      for: "\(id)",
+      excludeLinks: FeatureFlags.seriesDetailsWithoutLinks
+    ).item
+    // Every `/v1/watching*` call keys on the item id, and an episode only carries
+    // it once its season has been stamped — see `Episode.metadata`.
+    item?.stampSeasons()
+    return (id, item)
   }
 
   /// Continue-watching cards are landscape wide covers — episode stills are too

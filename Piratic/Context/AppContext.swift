@@ -107,7 +107,8 @@ struct AppContext: AppContextProtocol {
 
   @preconcurrency @MainActor static let shared: AppContext = {
     let configuration = BundleConfiguration()
-    let keychainStorage = KeychainStorageImpl()
+    // kino.pub session stays on this device: one shared token = one kino.pub device at many addresses.
+    let keychainStorage = KeychainStorageImpl(syncsAcrossDevices: false)
     let accessTokenService = AccessTokenServiceImpl(storage: keychainStorage)
 
     // Downloads (mp4 + resume control + iOS HLS). Non-TV only in the UI; Kit stays available.

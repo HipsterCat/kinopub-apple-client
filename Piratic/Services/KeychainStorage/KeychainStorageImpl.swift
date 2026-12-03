@@ -42,8 +42,14 @@ final class KeychainStorageImpl: KeychainStorage {
 
   private let synchronizableStore: KeychainDataStore
   private let localStore: KeychainDataStore
+  /// `false` keeps items on this device only. The kino.pub session uses it: kino.pub rotates
+  /// the refresh token, and one token shared over iCloud Keychain made every Apple device one
+  /// kino.pub "device" seen at many addresses at once (Sasha's account was banned 2026-12-03).
+  /// Each device now activates on its own.
+  private let syncsAcrossDevices: Bool
 
-  init(service: String = "com.soda.kinopub") {
+  init(service: String = "com.soda.kinopub", syncsAcrossDevices: Bool = true) {
+    self.syncsAcrossDevices = syncsAcrossDevices
     self.synchronizableStore = KeychainAccessStore(
       keychain: Keychain(service: service)
         .synchronizable(true)
@@ -56,13 +62,15 @@ final class KeychainStorageImpl: KeychainStorage {
     )
   }
 
-  init(synchronizableStore: KeychainDataStore, localStore: KeychainDataStore) {
+  init(synchronizableStore: KeychainDataStore, localStore: KeychainDataStore, syncsAcrossDevices: Bool = true) {
+    self.syncsAcrossDevices = syncsAcrossDevices
     self.synchronizableStore = synchronizableStore
     self.localStore = localStore
   }
 
   public func object<Value>(for key: Key<Value>) -> Value? where Value: Decodable, Value: Encodable {
     let decoder = JSONDecoder()
+    if !syncsAcrossDevices { return deviceOnlyObject(for: key, decoder: decoder) }
 
     // 1. Prefer the iCloud-synchronizable Keychain item so signing in or refreshing on
     //    any Apple device propagates across iPhone, iPad, Mac, Apple TV, and Vision Pro.
@@ -96,6 +104,11 @@ final class KeychainStorageImpl: KeychainStorage {
 
     do {
       let data = try JSONEncoder().encode(object)
+      if !syncsAcrossDevices {
+        try localStore.set(data, key: key.rawValue)
+        try? synchronizableStore.remove(key.rawValue)
+        return
+      }
       do {
         try synchronizableStore.set(data, key: key.rawValue)
         // Remove any legacy local-only duplicate once the synchronizable write succeeds
@@ -111,6 +124,21 @@ final class KeychainStorageImpl: KeychainStorage {
     }
   }
   
+  /// Device-only read: the local item; else a legacy iCloud item is taken over once — copied
+  /// here and removed from iCloud, so the first device to update keeps the session and the
+  /// others activate their own.
+  private func deviceOnlyObject<Value: Codable>(for key: Key<Value>, decoder: JSONDecoder) -> Value? {
+    if let data = try? localStore.getData(key.rawValue) {
+      return try? decoder.decode(Value.self, from: data)
+    }
+    guard let synced = try? synchronizableStore.getData(key.rawValue),
+          let decoded = try? decoder.decode(Value.self, from: synced) else { return nil }
+    if (try? localStore.set(synced, key: key.rawValue)) != nil {
+      try? synchronizableStore.remove(key.rawValue)
+    }
+    return decoded
+  }
+
   func clear() {
     try? synchronizableStore.removeAll()
     try? localStore.removeAll()

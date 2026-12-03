@@ -699,6 +699,31 @@ final class AuthFlowAndKeychainSyncTests: XCTestCase {
     XCTAssertEqual(keychain.object(for: tokenKey), fallbackToken)
   }
 
+  func testDeviceOnlyKeychainTakesOverLegacySyncedTokenOnceAndNeverWritesToICloud() {
+    let syncedStore = InMemoryKeychainStore()
+    let localStore = InMemoryKeychainStore()
+    let keychain = KeychainStorageImpl(synchronizableStore: syncedStore, localStore: localStore, syncsAcrossDevices: false)
+    let tokenKey = Key<AccessToken>(rawValue: "com.soda.kinopub.token.device-only")
+
+    // A token an older build left in iCloud Keychain moves here once and leaves iCloud.
+    let legacy = AccessToken(accessToken: "shared-access", refreshToken: "shared-refresh", expiresIn: 3600)
+    syncedStore.storage[tokenKey.rawValue] = try! JSONEncoder().encode(legacy)
+    XCTAssertEqual(keychain.object(for: tokenKey), legacy)
+    XCTAssertNotNil(localStore.storage[tokenKey.rawValue])
+    XCTAssertNil(syncedStore.storage[tokenKey.rawValue])
+
+    // A new token is written on this device only.
+    let fresh = AccessToken(accessToken: "own-access", refreshToken: "own-refresh", expiresIn: 3600)
+    keychain.setObject(fresh, for: tokenKey)
+    XCTAssertEqual(keychain.object(for: tokenKey), fresh)
+    XCTAssertNil(syncedStore.storage[tokenKey.rawValue])
+    XCTAssertEqual(syncedStore.setCallCount, 0)
+
+    // A token another device puts in iCloud later is not picked up.
+    syncedStore.storage[tokenKey.rawValue] = try! JSONEncoder().encode(legacy)
+    XCTAssertEqual(keychain.object(for: tokenKey), fresh)
+  }
+
   // MARK: - 6. Tandem Token Refresh (Reload-Before-Refresh & Race Recovery)
 
   func testRefreshTokenAdoptsNewerKeychainTokenWithoutCallingOAuthEndpoint() async throws {
