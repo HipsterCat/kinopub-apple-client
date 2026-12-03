@@ -1995,6 +1995,8 @@ class MediaItemModel: ObservableObject {
     isInWatchlist.toggle()
     libraryState.setWatchlist(itemId: mediaItemId, value: isInWatchlist)
     if isInWatchlist {
+      // Following is what new-episode notifications are for — ask now, not at launch.
+      NotificationPermission.shared.requestInContext()
       presentHud(systemImage: "plus", title: "Added to Watchlist")
     } else {
       presentHud(systemImage: "minus", title: "Removed from Watchlist")
@@ -2046,6 +2048,7 @@ class MediaItemModel: ObservableObject {
       do {
         let folderId = try await actionsService.createBookmarkFolder(title: title)
         try await itemsService.toggleBookmark(itemId: mediaItemId, folderId: folderId)
+        NotificationPermission.shared.requestInContext()
         folderIDsContainingItem = BookmarkMembershipStore.shared.toggle(
           itemID: mediaItemId, folderID: folderId, serverHint: folderIDsContainingItem)
         // The folder list itself changed — the one case where this page fetches it.
@@ -2157,6 +2160,8 @@ class MediaItemModel: ObservableObject {
   /// possibly-inflated `FileInfo.quality` string. Skip timings are fetched while online.
   func startDownload(item: DownloadableMediaItem, file: FileInfo) {
     guard FeatureFlags.downloadsEnabled else { return }
+    // «Загрузка завершена» is a notification — ask as the download starts.
+    NotificationPermission.shared.requestInContext()
     let quality = file.honestQualityLabel(cappedTo: StreamQuality.current.maxHeight)
     let center = AppContext.shared.downloadsCenter
     let service = AppContext.shared.metadataService
@@ -2229,6 +2234,7 @@ class MediaItemModel: ObservableObject {
   func startSeasonsDownload(mediaId: Int, seriesTitle: String, seasons: [Season], quality: String?) {
 #if !os(tvOS)
     guard FeatureFlags.downloadsEnabled else { return }
+    NotificationPermission.shared.requestInContext()
     let service = itemsService
     let title = mediaItem
     Task { @MainActor in

@@ -166,6 +166,8 @@ final class MediaCardMenuCoordinator: ObservableObject {
     let next = !previous
     // Optimistic: the next menu open must already say «Отслеживать» / «Не отслеживать».
     library.setWatchlist(itemId: card.itemID, value: next)
+    // Following is what new-episode notifications are for — ask now, not at launch.
+    if next { NotificationPermission.shared.requestInContext() }
     hudToast = HudToast(
       systemImage: next ? "plus" : "minus",
       title: (next ? "Added to Watchlist" : "Removed from Watchlist").localized

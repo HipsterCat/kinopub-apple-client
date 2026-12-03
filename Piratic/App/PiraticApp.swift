@@ -420,11 +420,6 @@ struct PiraticApp: App {
           activated: authState.didActivateDevice
         )
       }
-#if os(iOS)
-      .task {
-        await AppContext.shared.downloadNotificationManager.requestPermission()
-      }
-#endif
 #if os(macOS)
       .sizeIndependentOfContent(minimum: WindowSize.macos)
       .listedInWindowMenu()

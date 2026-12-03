@@ -62,9 +62,9 @@ enum AppIconBadgeController {
     case .showsWithNewEpisodes:
       count = serials.filter { ($0.unwatchedCount ?? 0) > 0 }.count
     }
-    // The badge is on by default, so permission is asked the first time there is a
-    // number to show rather than only from the Settings toggle.
-    if count > 0 { requestAuthorizationIfNeeded() }
+    // Never asks here: this runs at launch. Without permission the system just shows no
+    // badge; the ask comes from following a series or the Settings toggle
+    // (`NotificationPermission`, Sasha 2026-12-03).
     setBadge(count)
   }
 
@@ -74,23 +74,6 @@ enum AppIconBadgeController {
     if !AppIconBadgePreferences.isEnabled {
       clear()
     }
-  }
-
-  /// Asks once. The system prompts only on the first request, so iOS/Mac ask for
-  /// alerts and sounds too — a badge-only grant would silently block the new-episode
-  /// banners later. tvOS has badges only.
-  static func requestAuthorizationIfNeeded() {
-#if canImport(UserNotifications)
-#if os(tvOS)
-    let options: UNAuthorizationOptions = [.badge]
-#else
-    let options: UNAuthorizationOptions = [.alert, .sound, .badge]
-#endif
-    UNUserNotificationCenter.current().getNotificationSettings { settings in
-      guard settings.authorizationStatus == .notDetermined else { return }
-      UNUserNotificationCenter.current().requestAuthorization(options: options) { _, _ in }
-    }
-#endif
   }
 
   private static func clear() {
