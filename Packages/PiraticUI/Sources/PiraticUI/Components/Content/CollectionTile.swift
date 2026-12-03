@@ -244,7 +244,8 @@ private struct CollectionFan: View {
       // is the same view as the first cover, so it only fills in.
       ForEach((0..<slotCount).reversed(), id: \.self) { index in
         let slot = Self.slot(index: index, count: slotCount, engaged: isEngaged)
-        CollectionFanCover(card: index < posters.count ? posters[index] : nil, size: posterSize)
+        CollectionFanCover(card: index < posters.count ? posters[index] : nil, size: posterSize,
+                           isFront: index == 0)
           .rotationEffect(.degrees(slot.angle), anchor: .bottom)
           .scaleEffect(slot.scale)
           .offset(x: slot.x * posterSize.width, y: slot.y * posterSize.height)
@@ -298,6 +299,9 @@ private struct CollectionFanCover: View {
   /// Nil: a placeholder slot, the titles are not known yet.
   let card: MediaCard?
   let size: CGSize
+  /// Only the front cover casts a shadow, a soft wide one; the covers behind are set apart
+  /// by their own edge (Sasha, 2026-12-03: shadows on every cover looked muddy).
+  let isFront: Bool
 
   @State private var failed = false
 
@@ -333,8 +337,8 @@ private struct CollectionFanCover: View {
       .frame(width: size.width, height: size.height)
       .clipShape(shape)
       .overlay { shape.strokeBorder(.separator, lineWidth: 0.5) }
-      .shadow(color: .black.opacity(card == nil ? 0.08 : 0.3),
-              radius: size.height * 0.04, y: size.height * 0.015)
+      .shadow(color: .black.opacity(isFront ? (card == nil ? 0.06 : 0.16) : 0),
+              radius: size.height * 0.08, y: size.height * 0.03)
       .animation(.easeOut(duration: 0.25), value: card == nil)
   }
 }

@@ -244,10 +244,13 @@ public enum TVUIKitCollectionFan {
     context.translateBy(x: 0, y: -size.height / 2)
 
     context.saveGState()
-    // Shadow offsets live in the bitmap's own y-up space, not the flipped CTM: negative is down.
-    context.setShadow(offset: CGSize(width: 0, height: -size.height * 0.015),
-                      blur: size.height * 0.08,
-                      color: UIColor.black.withAlphaComponent(0.3).cgColor)
+    // Only the front cover casts a shadow, soft and wide (as `CollectionFanCover`).
+    if slot.isFront {
+      // Shadow offsets live in the bitmap's own y-up space, not the flipped CTM: negative is down.
+      context.setShadow(offset: CGSize(width: 0, height: -size.height * 0.03),
+                        blur: size.height * 0.16,
+                        color: UIColor.black.withAlphaComponent(0.16).cgColor)
+    }
     context.setFillColor(palette.card.cgColor)
     context.addPath(path.cgPath)
     context.fillPath()
@@ -297,10 +300,17 @@ public enum TVUIKitCollectionFan {
     var y: CGFloat
     var angle: CGFloat
     var scale: CGFloat
+    var isFront = false
   }
 
   /// `CollectionFan.slot` — keep the two in step.
   static func slot(index: Int, count: Int, engaged: Bool) -> Slot {
+    var slot = baseSlot(index: index, count: count, engaged: engaged)
+    slot.isFront = index == 0
+    return slot
+  }
+
+  private static func baseSlot(index: Int, count: Int, engaged: Bool) -> Slot {
     switch (count, index) {
     case (1, _):
       return Slot(x: 0, y: engaged ? -0.03 : 0, angle: 0, scale: engaged ? 1.04 : 1)
