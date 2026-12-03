@@ -117,15 +117,29 @@ struct DeviceCodeSignInView<Logo: View>: View {
       // it is the only route left when the button opens the wrong browser.
       // Its line is held from the first frame: the address comes with the code, and
       // appearing late it pushed everything under it down (Sasha, 2026-12-03).
-      Text(verbatim: state.displayURL.isEmpty ? Self.urlPlaceholder : state.displayURL)
+      urlLine
         .font(Metrics.urlFont)
-        .foregroundStyle(.primary)
         .redacted(reason: state.displayURL.isEmpty ? .placeholder : [])
         .contentTransition(.opacity)
         .animation(.easeOut(duration: 0.25), value: state.displayURL)
     }
     .multilineTextAlignment(.center)
     .fixedSize(horizontal: false, vertical: true)
+  }
+
+  /// The address is a link where there is a pointer or a finger: the system accent,
+  /// dimming under the pointer like Settings' «Learn More…» (Sasha, 2026-12-03). It does
+  /// what Activate does — copies the code, opens the page.
+  @ViewBuilder
+  private var urlLine: some View {
+    let text = Text(verbatim: state.displayURL.isEmpty ? Self.urlPlaceholder : state.displayURL)
+#if os(tvOS)
+    text.foregroundStyle(.primary)
+#else
+    Button(action: actions.activate) { text }
+      .buttonStyle(.systemLink)
+      .disabled(state.code.isEmpty || state.isExpired)
+#endif
   }
 
   // MARK: - Code
