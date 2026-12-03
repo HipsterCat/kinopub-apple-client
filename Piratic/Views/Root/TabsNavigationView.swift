@@ -932,6 +932,9 @@ struct TabsNavigationView: View {
           }
         }
 
+        // kino.pub's bookmarks: not in the menu until it is connected (tvOS has no
+        // `TabContent.hidden`).
+        if hasSource {
         TabSection("BookmarkCollections".localized) {
           Tab("Library_AllBookmarks".localized, systemImage: "bookmark", value: NavigationTabs.bookmarks) {
             pinnedLibrary(.allBookmarks, tab: .bookmarks)
@@ -944,8 +947,7 @@ struct TabsNavigationView: View {
             }
           }
         }
-        // kino.pub's bookmarks: not in the menu until it is connected.
-        .hidden(!hasSource)
+        }
 
         Tab("Settings", systemImage: "gear", value: NavigationTabs.settings) {
           settingsContent
