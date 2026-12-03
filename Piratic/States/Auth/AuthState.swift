@@ -80,6 +80,12 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
   private static let lastUsernameKey = "KinoPub.lastSignedInUsername"
   private static let pendingPreviousUsernameKey = "KinoPub.pendingPreviousUsername"
 
+  /// A sign-in after a lost session has not yet checked whose account it is: queued
+  /// watch marks wait, they may be the previous viewer's (`WatchMarkOutbox.clear`).
+  static var isReconcilingAccount: Bool {
+    UserDefaults.standard.string(forKey: pendingPreviousUsernameKey) != nil
+  }
+
   /// Initializes the `AuthState` with the provided services.
   /// - Parameters:
   ///   - authService: The authorization service used for authentication.
@@ -390,7 +396,8 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
   /// changed. Same person after a ban lift keeps their local personal data.
   private func reconcileAccountAfterInteractiveSignIn() async {
     let previous = UserDefaults.standard.string(forKey: Self.pendingPreviousUsernameKey)
-    UserDefaults.standard.removeObject(forKey: Self.pendingPreviousUsernameKey)
+    // Kept until the account is known: `isReconcilingAccount` holds the outbox meanwhile.
+    defer { UserDefaults.standard.removeObject(forKey: Self.pendingPreviousUsernameKey) }
     do {
       let user = try await AppContext.shared.userService.fetchUserData()
       // The previous account's caches go before the new profile is written: clearing

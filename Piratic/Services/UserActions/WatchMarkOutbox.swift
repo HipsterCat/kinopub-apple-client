@@ -119,20 +119,27 @@ actor WatchMarkOutbox {
   /// must not be written into the new one.
   func clear() {
     pending = [:]
+    // A request already out belongs to the old account: its answer must not touch
+    // whatever the new one queues meanwhile (`deliver` checks this).
+    resets &+= 1
     save()
   }
+
+  private var resets = 0
 
   /// The back-off counts from when the request failed (`clock()`), not from when the
   /// send or flush began: a slow failure must not use up its own wait.
   private func deliver(_ mark: Mark, using service: UserActionsService) async {
+    let startedAt = resets
     do {
       try await service.markWatch(id: mark.id, time: mark.time, video: mark.video, season: mark.season)
+      guard resets == startedAt else { return }
       // Only the position that was sent leaves: a newer one queued meanwhile stays.
       if pending[mark.key]?.time == mark.time { pending[mark.key] = nil }
       save()
     } catch {
       Logger.app.error("Watch mark not saved, kept for retry: \(error)")
-      guard var stored = pending[mark.key], stored.time == mark.time else { return }
+      guard resets == startedAt, var stored = pending[mark.key], stored.time == mark.time else { return }
       stored.attempts += 1
       // A little jitter, so marks from several devices do not come back in step.
       let wait = Self.backoff(afterAttempts: stored.attempts) * Double.random(in: 0.85...1)

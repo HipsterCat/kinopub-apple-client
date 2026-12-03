@@ -125,6 +125,8 @@ final class BookmarkFoldersStore: ObservableObject {
   }
 
   func clear() {
+    // A load already out answers for the account that is leaving: not adopted.
+    generation &+= 1
     needsRefresh = false
     fetchedAt = nil
     folders = []

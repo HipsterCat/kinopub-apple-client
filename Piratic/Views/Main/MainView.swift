@@ -143,7 +143,8 @@ struct MainView: View {
   /// mid-request) go out at launch and on every return to the foreground.
   private func flushWatchMarks() {
     // No kino.pub session: the marks wait for one instead of each going out to a 401.
-    guard (AppContext.shared.accessTokenService.token() as AccessToken?) != nil else { return }
+    guard (AppContext.shared.accessTokenService.token() as AccessToken?) != nil,
+          !AuthState.isReconcilingAccount else { return }
     let service = AppContext.shared.actionsService
     Task.detached(priority: .utility) { await WatchMarkOutbox.shared.flush(using: service) }
   }

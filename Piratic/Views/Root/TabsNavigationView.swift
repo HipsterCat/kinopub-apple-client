@@ -56,6 +56,9 @@ struct TabsNavigationView: View {
   @Environment(\.openWindow) private var openWindow
 #endif
   @State private var sidebarSyncedAt: Date?
+  /// Bumped at every sign-out: a list asked for before it is the old account's, even if
+  /// another account has signed in by the time it answers.
+  @State private var sessionEpoch = 0
   @Environment(\.scenePhase) private var scenePhase
   private static let sidebarSyncTTL: TimeInterval = 120
 
@@ -181,6 +184,7 @@ struct TabsNavigationView: View {
       .task(id: authState.phase) {
         // Signed out: the account's folder names leave the sidebar with it.
         guard authState.phase == .signedIn else {
+          sessionEpoch &+= 1
           sidebarFolders = []
           sidebarSyncedAt = nil
           return
@@ -1467,12 +1471,13 @@ struct TabsNavigationView: View {
   /// and this view's copy fed a `@State` no branch of the body ever rendered — a network
   /// fetch per sign-in for nothing. Left over from the parked sidebar shell.
   private func loadSidebarChrome() async {
+    let epoch = sessionEpoch
     async let foldersTask = fetchFolders()
     async let watchlistTask = refreshFollowedList()
     let folders = await foldersTask
     let serials = await watchlistTask
     // Signed out while the lists were out: they are the old account's.
-    guard authState.phase == .signedIn else { return }
+    guard authState.phase == .signedIn, sessionEpoch == epoch else { return }
     sidebarFolders = folders
     AppIconBadgeController.apply(serials: serials)
     sidebarSyncedAt = Date()
@@ -1480,11 +1485,12 @@ struct TabsNavigationView: View {
 
   private func syncSidebarFolders() async {
     if let sidebarSyncedAt, Date().timeIntervalSince(sidebarSyncedAt) < Self.sidebarSyncTTL { return }
+    let epoch = sessionEpoch
     async let foldersTask = fetchFolders()
     async let watchlistTask = refreshFollowedList()
     let folders = await foldersTask
     let serials = await watchlistTask
-    guard authState.phase == .signedIn else { return }
+    guard authState.phase == .signedIn, sessionEpoch == epoch else { return }
     if folders != sidebarFolders { sidebarFolders = folders }
     AppIconBadgeController.apply(serials: serials)
     sidebarSyncedAt = Date()
