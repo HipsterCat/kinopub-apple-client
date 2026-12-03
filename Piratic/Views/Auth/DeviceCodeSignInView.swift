@@ -301,15 +301,11 @@ struct DeviceCodeSignInView<Logo: View>: View {
   }
 
 #if !os(tvOS)
-  /// The Home banner's row: capsules side by side at their own width, the prominent one
-  /// first. Stacked only where the pair does not fit across (a narrow phone, long words).
+  /// Activate over Share, each as wide as the code: a stack, not the banner's row
+  /// (Sasha, 2026-12-03 — «стек был нормальный»).
   private func buttonRow<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-    let buttons = content()
-    return ViewThatFits(in: .horizontal) {
-      HStack(spacing: MediaActionMetrics.rowSpacing) { buttons }
-      VStack(spacing: Metrics.footerButtonSpacing) { buttons }
-    }
-    .frame(minHeight: Metrics.footerHeight)
+    VStack(spacing: Metrics.footerButtonSpacing) { content() }
+      .frame(maxWidth: codeWidth)
   }
 #endif
 
@@ -322,9 +318,8 @@ struct DeviceCodeSignInView<Logo: View>: View {
         // The style paints a white label whatever the tint: on the white glass of the
         // dark appearance it has to be told to go dark.
         .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
-#else
-        .frame(maxWidth: .infinity)
 #endif
+        .frame(maxWidth: .infinity)
     }
     .buttonStyle(.glassProminent)
     .buttonBorderShape(.capsule)
@@ -337,6 +332,7 @@ struct DeviceCodeSignInView<Logo: View>: View {
     .tint(colorScheme == .dark ? Color.white : Color.black)
     .controlSize(MediaActionMetrics.controlSize)
     .keyboardShortcut(.defaultAction)
+    .frame(maxWidth: codeWidth)
 #endif
     .focused($primaryFocused)
     .onAppear { primaryFocused = true }
@@ -347,6 +343,7 @@ struct DeviceCodeSignInView<Logo: View>: View {
     ShareLink(item: shareURL, subject: Text(verbatim: title), message: Text(verbatim: shareMessage)) {
       Label("Auth_Share", systemImage: "square.and.arrow.up")
         .font(MediaActionMetrics.labelFont)
+        .frame(maxWidth: .infinity)
     }
     .buttonStyle(.glass)
     .buttonBorderShape(.capsule)
