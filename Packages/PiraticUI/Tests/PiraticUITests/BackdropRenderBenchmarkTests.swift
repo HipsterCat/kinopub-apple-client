@@ -64,11 +64,18 @@ final class BackdropRenderBenchmarkTests: XCTestCase {
   }
 
   private static func measure(_ view: AnyView) -> Double {
-    let renderer = ImageRenderer(content: view)
-    renderer.scale = 2
-    _ = renderer.cgImage // warm up
+    // A renderer caches its image, and `cgImage` draws lazily: a new renderer per frame,
+    // and the pixels read back, or nothing is drawn at all.
+    func frame() -> Int {
+      let renderer = ImageRenderer(content: view)
+      renderer.scale = 2
+      return renderer.cgImage?.dataProvider?.data.map(CFDataGetLength) ?? 0
+    }
+    _ = frame() // warm up
     let start = CFAbsoluteTimeGetCurrent()
-    for _ in 0..<frames { _ = renderer.cgImage; renderer.content = view }
+    var bytes = 0
+    for _ in 0..<frames { bytes &+= frame() }
+    XCTAssertGreaterThan(bytes, 0)
     return (CFAbsoluteTimeGetCurrent() - start) * 1000 / Double(frames)
   }
 
