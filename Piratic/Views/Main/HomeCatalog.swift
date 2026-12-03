@@ -928,6 +928,7 @@ class HomeCatalog: ObservableObject {
         guestRows = []
         rows = []
         if !bannerCards.isEmpty { bannerCards = [] }
+        liveChannels = []
         isLoaded = false
       }
       isGuest = true
@@ -2404,15 +2405,19 @@ class HomeCatalog: ObservableObject {
     }
     // Signed in while the lists were out: kino.pub's rows win.
     guard authState.userState != .authorized else { return }
-    guestRows = built
-    guestItems = items
-    rows = built
+    // No list answered at all: the worker is unreachable, not an empty chart. Rows
+    // already on screen stay; only an empty page shows Retry.
+    let anyAnswered = answers.values.contains { $0 != nil }
+    if anyAnswered || guestRows?.isEmpty != false {
+      guestRows = built
+      guestItems = items
+      rows = built
+    }
     if !bannerCards.isEmpty { bannerCards = [] }
     // Finished either way: an empty answer is an empty page, a failure shows Retry.
     isLoaded = true
     hasFetched = true
-    // No list answered at all: the worker is unreachable, not an empty chart.
-    loadFailed = built.isEmpty && answers.isEmpty
+    loadFailed = !anyAnswered && rows.isEmpty
   }
 
   /// A TMDB list title as a card: its page is `ExternalTitle`'s, its poster the worker's
