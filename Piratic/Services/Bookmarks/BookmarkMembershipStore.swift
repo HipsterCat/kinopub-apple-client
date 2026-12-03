@@ -166,6 +166,8 @@ enum BookmarkFolderToggle {
     let added = next.insert(folderID).inserted
     if !added { next.remove(folderID) }
     let addedAt = added ? Date() : nil
+    // Filing something away is a moment notifications serve (new episodes, the badge).
+    if added { NotificationPermission.shared.requestInContext() }
     membership.replace(itemID: itemID, folderIDs: next)
     postChange(itemID: itemID, folderIDs: next)
     Task {

@@ -9,12 +9,17 @@ struct MainView: View {
   @Environment(\.appContext) var appContext
   @Environment(\.openURL) private var openURL
   @Environment(\.scenePhase) private var scenePhase
+#if os(iOS)
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+#endif
 
   private let tab: NavigationTabs
   @StateObject private var catalog: HomeCatalog
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
   @ObservedObject private var sectionStore = SectionVisibilityStore.shared
   @AppStorage(FeatureFlag.homeBanner.defaultsKey) private var homeBannerEnabled = true
+  /// Settings › Diagnostics: off stops a banner trailer that is playing, at once.
+  @AppStorage(FeatureFlag.homeHeroTrailer.defaultsKey) private var homeHeroTrailerEnabled = true
   /// The hero's title on screen, kept here so back from a pushed page it is the same one.
   @State private var heroIndex = 0
   /// Whether the hero's picture is under the bar, for the Mac's toolbar title.
@@ -70,6 +75,12 @@ struct MainView: View {
         .environment(\.catalogCaptionOmittedGenreIDs,
                      catalog.kind?.redundantCaptionGenreID.map { [$0] } ?? [])
         .modifier(PageTitle(title: title, isBlank: titleIsBlank, heroPhase: heroPhase))
+#if !os(tvOS)
+        // The banner's trailer (`HomeHeroTrailer`): the carousel reads it from the
+        // environment, the bar's sound / expand pair reads it in its own modifier.
+        .environment(\.heroVideo, homeTrailer)
+        .modifier(HomeHeroTrailerToolbar(source: homeTrailer, showsSound: !isPhoneWidth))
+#endif
 #if os(iOS)
         .modifier(HeroNavigationChrome(isActive: showsHeroChrome,
                                        isPushedOverHero: rowsHero != nil && isPushed))
@@ -102,6 +113,11 @@ struct MainView: View {
         .onChange(of: homeBannerEnabled) { _, _ in
           catalog.applyHomeBannerVisibility()
         }
+#if !os(tvOS)
+        .onChange(of: homeHeroTrailerEnabled) { _, enabled in
+          if !enabled { catalog.heroTrailer.stopAll() }
+        }
+#endif
         .task {
           await cardMenu.refreshFolders()
         }
@@ -636,6 +652,25 @@ struct MainView: View {
     showsHeroChrome
 #endif
   }
+
+#if !os(tvOS)
+  /// The banner's trailer, while there is a banner and the switch is on.
+  private var homeTrailer: HomeHeroTrailer? {
+    // The same conditions as `rowsHero`, without building the banner's features.
+    guard homeHeroTrailerEnabled, catalog.supportsHeroBanner, homeBannerEnabled,
+          FeatureFlags.homeHeroCarouselEnabled, !catalog.bannerCards.isEmpty else { return nil }
+    return catalog.heroTrailer
+  }
+
+  /// iPhone in portrait: the bar has room for expand alone (as on the title page).
+  private var isPhoneWidth: Bool {
+#if os(iOS)
+    horizontalSizeClass == .compact
+#else
+    false
+#endif
+  }
+#endif
 
   /// iOS / iPadOS / macOS: the banner titles as `HomeHeroCarousel`, behind the same
   /// switch as tvOS's hero; nil leaves the banner shelf in its place. Empty features =

@@ -137,13 +137,20 @@ enum FeatureFlags {
 
   /// The muted trailer that starts by itself behind the detail hero. **On** on iPhone and
   /// iPad (Sasha, 2026-11-29; `AmbientVideoPolicy` still holds it for Low Power Mode,
-  /// Auto-Play Video Previews off, Reduce Motion, Low Data Mode and cellular). **Off** on
-  /// the Mac, where it hitched, and never read on tvOS (no-blur-over-video policy).
+  /// Auto-Play Video Previews off, Reduce Motion, Low Data Mode and cellular), and on the
+  /// Mac since 2026-12-02 (it was off there after an unexplained hitch). Never read on
+  /// tvOS (no-blur-over-video policy).
   ///
   /// Off means no second `AVPlayer` is ever built and no trailer stream is fetched, not
   /// a hidden video layer. Up-to-fullscreen then has nothing to open, and the Trailer
   /// button still plays the real thing through the system player.
   static var heroAmbientTrailerEnabled: Bool { FeatureFlag.heroAmbientTrailer.isEnabled }
+
+  /// The Home banner plays the settled title's trailer over its picture, muted, as the
+  /// Apple TV app's does (Sasha, 2026-12-02): TVOE's HLS first, kino.pub's trailer when
+  /// TVOE has none. One shared player with the title page (`TrailerPreviewModel`).
+  /// Off: pictures only, no trailer asked for.
+  static var homeHeroTrailerEnabled: Bool { FeatureFlag.homeHeroTrailer.isEnabled }
 
   /// A YouTube card on the title page plays in our own player: the stream is resolved on
   /// the device (`YouTubeStreamResolver`, InnerTube visionOS client → HLS) while the card
@@ -268,6 +275,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
   case tvDetailSections
   case seriesDetailsWithoutLinks
   case heroAmbientTrailer
+  case homeHeroTrailer
   case detailAmbientBackdrop
   case tvOSSidecarSubtitles
   case rewritesStreamTrackMenus
@@ -305,12 +313,10 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .gridKeyboardAlwaysVisible: true
     case .tvDetailSections: true
     case .seriesDetailsWithoutLinks: false
-    case .heroAmbientTrailer:
-#if os(iOS)
-      true
-#else
-      false
-#endif
+    // On the Mac too since 2026-12-02 (Sasha asked for the Apple TV app's banner
+    // trailers there, with the bar's sound and expand buttons).
+    case .heroAmbientTrailer: true
+    case .homeHeroTrailer: true
     case .detailAmbientBackdrop: true
     case .tvOSSidecarSubtitles: false
     case .rewritesStreamTrackMenus: false
@@ -349,6 +355,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .tvDetailSections: "Detail sections in columns"
     case .seriesDetailsWithoutLinks: "Series pages without links (nolinks=1)"
     case .heroAmbientTrailer: "Muted trailer behind the hero"
+    case .homeHeroTrailer: "Trailers in the Home banner"
     case .detailAmbientBackdrop: "Artwork behind the detail page"
     case .tvOSSidecarSubtitles: "Sidecar SRT subtitles (dual)"
     case .rewritesStreamTrackMenus: "Rewrite the player's track menus"
@@ -387,6 +394,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .tvDetailSections: "The detail page under the hero as one UICollectionView in columns; off is the SwiftUI stack."
     case .seriesDetailsWithoutLinks: "Lighter series payload; each episode's links fetched on play."
     case .heroAmbientTrailer: "A second, muted AVPlayer behind the detail hero. iPhone / iPad: not in Low Power Mode, with Auto-Play Video Previews off or Reduce Motion on, on Low Data Mode or cellular."
+    case .homeHeroTrailer: "The Home banner plays the shown title's trailer (TVOE HLS, else kino.pub's) muted over its picture and waits for it before turning. Same player and holds as the title page's trailer."
     case .detailAmbientBackdrop: "Blurred poster wash (iOS, macOS) or the hero still (tvOS)."
     case .tvOSSidecarSubtitles: "Our transport-bar Subtitles menu and cue overlay instead of the system's."
     case .rewritesStreamTrackMenus: "Relabel, collapse and re-default the HLS master's audio and subtitles. Off: AVKit names them."
@@ -433,6 +441,12 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
       true
 #else
       false
+#endif
+    case .heroAmbientTrailer, .homeHeroTrailer:
+#if os(tvOS)
+      false
+#else
+      true
 #endif
     case .phoneSectionMenu:
 #if os(iOS)
