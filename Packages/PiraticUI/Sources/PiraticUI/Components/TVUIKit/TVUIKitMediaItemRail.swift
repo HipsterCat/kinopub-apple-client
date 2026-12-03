@@ -1359,6 +1359,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     let caption = state.isFocused && focusArtwork != nil
       ? item.caption : item.caption(over: artworkLanguage)
     config.text = hideCaption ? nil : (state.isFocused ? item.focusedCaption ?? caption : caption)
+      .map { Self.fitting($0, font: config.textProperties.font, width: contentView.bounds.width) }
     config.textProperties.color = state.isFocused || item.isNowPlaying ? .label : .secondaryLabel
     // Library still grids ask for the system's second line (title + remaining / when).
     // Home's rail leaves `detail` nil and stays one line. `updated(for:)` is the
@@ -1591,6 +1592,41 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
         }
       }
     }
+  }
+
+  /// The width the caption was last cut for: a cell sized after its first configuration
+  /// cuts it again.
+  private var captionWidth: CGFloat = 0
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    let width = contentView.bounds.width
+    if abs(width - captionWidth) > 0.5 {
+      captionWidth = width
+      setNeedsUpdateConfiguration()
+    }
+  }
+
+  /// The caption cut to the card's width with «…». The configuration's text properties
+  /// are font, colour and case only (tvOS 27 SDK): no line break mode, so a long name
+  /// («250 лучших фильмов по верси») was clipped mid-word.
+  static func fitting(_ text: String, font: UIFont, width: CGFloat) -> String {
+    guard width > 1 else { return text }
+    let attributes: [NSAttributedString.Key: Any] = [.font: font]
+    func fits(_ candidate: String) -> Bool {
+      (candidate as NSString).size(withAttributes: attributes).width <= width
+    }
+    if fits(text) { return text }
+    var characters = Array(text)
+    var low = 0
+    var high = characters.count
+    while low < high {
+      let mid = (low + high + 1) / 2
+      let candidate = String(characters[..<mid]).trimmingCharacters(in: .whitespaces) + "…"
+      if fits(candidate) { low = mid } else { high = mid - 1 }
+    }
+    characters = Array(characters[..<low])
+    return String(characters).trimmingCharacters(in: .whitespaces) + "…"
   }
 
   /// A collection's fan: drawn at rest and spread, the spread one as the focus picture —
