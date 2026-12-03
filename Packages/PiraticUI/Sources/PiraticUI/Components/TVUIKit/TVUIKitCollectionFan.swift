@@ -128,31 +128,44 @@ public enum TVUIKitCollectionFan {
   @MainActor
   private static func loadCovers(_ ladders: [[URL]]) async -> [UIImage?] {
     let size = posterSize
-    return await withTaskGroup(of: (Int, UIImage?)?.self) { group in
-      for (index, ladder) in ladders.enumerated() {
-        group.addTask { @MainActor in
-          for url in ladder {
-            if let image = await TVUIKitRemoteImage.load(url: url, size: size, mode: .fill) {
-              return (index, image)
-            }
+    // Unstructured, on the main actor like `TVUIKitRemoteImage`: a cover that misses the
+    // wait is not cancelled, it finishes into the image cache. The group below only waits
+    // (indices, no images cross it — a `@MainActor` child returning a UIImage trips the
+    // region isolation checker).
+    let loads = ladders.map { ladder in
+      Task { @MainActor () -> UIImage? in
+        for url in ladder {
+          if let image = await TVUIKitRemoteImage.load(url: url, size: size, mode: .fill) {
+            return image
           }
-          return (index, nil)
+        }
+        return nil
+      }
+    }
+    let finished = await withTaskGroup(of: Int?.self) { group -> Set<Int> in
+      for (index, load) in loads.enumerated() {
+        group.addTask {
+          _ = await load.value
+          return index
         }
       }
       group.addTask {
         try? await Task.sleep(for: patience)
         return nil
       }
-      var covers = [UIImage?](repeating: nil, count: ladders.count)
-      var remaining = ladders.count
-      while remaining > 0, let next = await group.next() {
-        guard let loaded = next else { break }
-        covers[loaded.0] = loaded.1
-        remaining -= 1
+      var finished = Set<Int>()
+      while finished.count < loads.count, let next = await group.next() {
+        guard let index = next else { break }
+        finished.insert(index)
       }
       group.cancelAll()
-      return covers
+      return finished
     }
+    var covers = [UIImage?](repeating: nil, count: loads.count)
+    for index in finished {
+      covers[index] = await loads[index].value
+    }
+    return covers
   }
 
   // MARK: - Drawing
