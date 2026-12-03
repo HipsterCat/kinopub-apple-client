@@ -52,6 +52,23 @@
         }
       }
     },
+    "Source_Connect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect a Source"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключить источник"
+          }
+        }
+      }
+    },
     "Source_Later" : {
       "extractionState" : "manual",
       "localizations" : {

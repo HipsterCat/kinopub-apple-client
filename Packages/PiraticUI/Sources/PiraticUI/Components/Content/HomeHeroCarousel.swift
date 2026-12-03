@@ -36,6 +36,8 @@ public struct HomeHeroCarousel: View {
   private let onPlay: (MediaCard) -> Void
   private let onDetails: (MediaCard) -> Void
   private let bookmarkEntries: ((MediaCard) -> [MediaCardContextEntry])?
+  /// In Bookmarks' place while no source is connected: «Подключить источник».
+  private let connect: (label: String, action: () -> Void)?
   private let isActive: Bool
   @Binding private var shownIndex: Int
   @Environment(\.heroStepRequest) private var heroStepRequest
@@ -118,6 +120,7 @@ public struct HomeHeroCarousel: View {
               onPlay: @escaping (MediaCard) -> Void,
               onDetails: @escaping (MediaCard) -> Void,
               bookmarkEntries: ((MediaCard) -> [MediaCardContextEntry])? = nil,
+              connect: (label: String, action: () -> Void)? = nil,
               isActive: Bool = true,
               shownIndex: Binding<Int> = .constant(0)) {
     self.hero = hero
@@ -128,6 +131,7 @@ public struct HomeHeroCarousel: View {
     self.onPlay = onPlay
     self.onDetails = onDetails
     self.bookmarkEntries = bookmarkEntries
+    self.connect = connect
     self.isActive = isActive
     _shownIndex = shownIndex
     let start = shownIndex.wrappedValue
@@ -661,7 +665,9 @@ public struct HomeHeroCarousel: View {
   private func buttons(_ feature: HomeHeroFeature) -> some View {
     HStack(spacing: MediaActionMetrics.rowSpacing) {
       playButton(feature)
-      if bookmarkEntries != nil {
+      if let connect {
+        connectButton(connect)
+      } else if bookmarkEntries != nil {
         bookmarkMenu(feature)
       }
     }
@@ -689,6 +695,18 @@ public struct HomeHeroCarousel: View {
       .railCardInnerControl()
       .keyboardFocusCard("hero-play", look: .ring, shape: Capsule()) { onPlay(feature.card) }
       .accessibilityIdentifier("piratic.hero.play")
+  }
+
+  /// The connect offer as a glass pill beside «Инфо», where Bookmarks sits for a
+  /// kino.pub title.
+  private func connectButton(_ connect: (label: String, action: () -> Void)) -> some View {
+    let appearance = MediaActionAppearance(id: .more, chrome: .pill, systemImage: "link",
+                                           title: connect.label,
+                                           accessibilityLabel: connect.label)
+    return MediaActionButton(appearance) { connect.action() }
+      .railCardInnerControl()
+      .keyboardFocusCard("hero-connect", look: .ring, shape: Capsule()) { connect.action() }
+      .accessibilityIdentifier("piratic.hero.connect")
   }
 
   /// The detail page's Bookmarks menu: the folders checkmarked under a heading, the

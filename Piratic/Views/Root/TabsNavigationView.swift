@@ -454,6 +454,7 @@ struct TabsNavigationView: View {
           macSidebarHeader("Catalog".localized, group: .browse)
         }
 
+        if !sidebarRows(.library).isEmpty || sidebarEditing == .library {
         Section {
           ForEach(sidebarRows(.library)) { place in
             if place == .unfinished, sidebarEditing != .library {
@@ -473,8 +474,11 @@ struct TabsNavigationView: View {
         } header: {
           macSidebarHeader("Library".localized, group: .library)
         }
+        }
 
-        // Always there, so Mail's «new folder» button in its header is too.
+        // Always there while kino.pub is, so Mail's «new folder» button in its header is
+        // too; its folders are kino.pub's bookmarks.
+        if hasSource {
         Section {
           ForEach(sidebarFolders, id: \.id) { folder in
             Label(folder.title, systemImage: "bookmark")
@@ -490,6 +494,7 @@ struct TabsNavigationView: View {
             .labelStyle(.iconOnly)
             .help(Text("New Folder".localized))
           }
+        }
         }
       }
       .listStyle(.sidebar)
@@ -623,8 +628,16 @@ struct TabsNavigationView: View {
 
 #if os(macOS)
   /// A section's places: the kept ones, or every one while its Edit is on.
+  /// A source is connected (kino.pub, today the only one): its places are in the menus.
+  private var hasSource: Bool { authState.userState == .authorized }
+
+  /// Whether a place belongs in the menus now: kino.pub's own only while it is connected.
+  private func isAvailable(_ place: SidebarPlace) -> Bool {
+    hasSource || place.worksWithoutSource
+  }
+
   private func sidebarRows(_ group: SidebarPlace.Group) -> [SidebarPlace] {
-    let places = SidebarPlace.places(in: group)
+    let places = SidebarPlace.places(in: group).filter(isAvailable)
     if sidebarEditing == group { return places }
     return places.filter { sectionStore.isSidebarPlaceVisible($0) }
   }
@@ -930,6 +943,8 @@ struct TabsNavigationView: View {
             }
           }
         }
+        // kino.pub's bookmarks: not in the menu until it is connected.
+        .hidden(!hasSource)
 
         Tab("Settings", systemImage: "gear", value: NavigationTabs.settings) {
           settingsContent
@@ -940,7 +955,7 @@ struct TabsNavigationView: View {
   }
 
   private func tvSidebarPlaces(_ group: SidebarPlace.Group) -> [SidebarPlace] {
-    SidebarPlace.places(in: group).filter { sectionStore.isSidebarPlaceVisible($0) }
+    SidebarPlace.places(in: group).filter { isAvailable($0) && sectionStore.isSidebarPlaceVisible($0) }
   }
 
   /// One Library section as a sidebar place: its grid alone, on a stack of its own.
@@ -1001,6 +1016,7 @@ struct TabsNavigationView: View {
       .badge(unwatchedEpisodesCount)
       .customizationID("tab.subscriptions")
       .customizationBehavior(.disabled, for: .sidebar, .tabBar)
+      .hidden(!hasSource)
 
       Tab("Bookmarks".localized, systemImage: "bookmark", value: NavigationTabs.bookmarks) {
         BookmarksView(catalog: BookmarksCatalog(itemsService: appContext.contentService,
@@ -1010,6 +1026,7 @@ struct TabsNavigationView: View {
       }
       .customizationID("tab.bookmarks")
       .customizationBehavior(.disabled, for: .sidebar, .tabBar)
+      .hidden(!hasSource)
 
       // What kino.pub has, under the lists as on the Mac. Top-level tabs, not a
       // `TabSection`, so the viewer can still drag one into the bar; by default they are
@@ -1021,6 +1038,7 @@ struct TabsNavigationView: View {
         .customizationID(Self.padCustomizationID(place))
         .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
         .defaultVisibility(.hidden, for: .tabBar)
+        .hidden(!isAvailable(place))
       }
 
       // «Моё»: the rest of the viewer's places, a plain section the system collapses with
@@ -1033,6 +1051,7 @@ struct TabsNavigationView: View {
           .badge(sidebarBadge(place))
           .customizationID(Self.padCustomizationID(place))
           .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
+          .hidden(!isAvailable(place))
         }
       }
       .customizationID("section.mine")
@@ -1058,6 +1077,7 @@ struct TabsNavigationView: View {
       }
       .customizationID("section.folders")
       .defaultVisibility(.hidden, for: .tabBar)
+      .hidden(!hasSource)
       // The order is the header's menu: touch and hold «Коллекции». SwiftUI has no header
       // accessory for a sidebar section (a view passed as `TabSection`'s header is drawn
       // as its text alone), and a `Menu` among `sectionActions` is a row that does
@@ -1720,6 +1740,8 @@ private struct MacSidebarAccount: View {
     user.map { $0.profile.name.flatMap { $0.isEmpty ? nil : $0 } ?? $0.username }
   }
   private var avatarURL: URL? { user?.profile.avatarURL }
+  /// No source connected: the foot offers «Войти…» instead of a stale account name.
+  private var isSignedIn: Bool { authState.userState == .authorized }
 
   var body: some View {
     // The TV app's: a 60 pt row under a hairline, a 28 pt avatar, the name in the
@@ -1727,16 +1749,20 @@ private struct MacSidebarAccount: View {
     VStack(spacing: 0) {
       Divider()
       Button {
-        openWindow(id: SettingsWindow.id)
+        if isSignedIn {
+          openWindow(id: SettingsWindow.id)
+        } else {
+          SourceConnection.shared.connectKinoPub()
+        }
       } label: {
         HStack(spacing: 10) {
-          CachedRemoteImage(url: avatarURL, contentMode: .fill,
+          CachedRemoteImage(url: isSignedIn ? avatarURL : nil, contentMode: .fill,
                             placeholder: { Image(systemName: "person.crop.circle.fill").resizable() },
                             failure: { Image(systemName: "person.crop.circle.fill").resizable() })
             .foregroundStyle(.secondary)
             .frame(width: avatarSize, height: avatarSize)
             .clipShape(Circle())
-          Text(name ?? "")
+          Text(isSignedIn ? (name ?? "") : "Sign In…".localized)
             .font(.body)
             .lineLimit(1)
           Spacer(minLength: 0)
@@ -1748,9 +1774,9 @@ private struct MacSidebarAccount: View {
       .padding(.horizontal, 18)
       .frame(height: rowHeight)
     }
-    .task {
+    .task(id: isSignedIn) {
       // The shared profile: the cached copy at once, `/v1/user` only when it is stale.
-      guard let user = await UserProfileStore.shared.refreshIfStale(using: userService) else { return }
+      guard isSignedIn, let user = await UserProfileStore.shared.refreshIfStale(using: userService) else { return }
       authState.rememberSignedInUsername(user.username)
     }
   }

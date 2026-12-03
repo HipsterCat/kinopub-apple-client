@@ -26,7 +26,30 @@ struct MainView: View {
   /// Home without any source connected (Sasha, 2026-12-03): the page shows TMDB's lists
   /// and offers kino.pub above them until it is connected or put away.
   private var showsSourceConnect: Bool {
-    tab == .home && catalog.isGuest && !sourceConnectDismissed
+    tab == .home && catalog.isGuest && !sourceConnectDismissed && catalog.bannerCards.isEmpty
+  }
+
+  /// The guest hero's second button: the connect offer, in the banner itself (Sasha,
+  /// 2026-12-03). The card above the rows stays only for a page with no hero.
+  private var heroConnect: (label: String, action: () -> Void)? {
+    guard catalog.isGuest else { return nil }
+    return (label: "Source_Connect".localized, action: { SourceConnection.shared.connectKinoPub() })
+  }
+
+  /// The hero's Bookmarks menu; none for a TMDB title, which has no kino.pub folders.
+  private var heroBookmarks: ((MediaCard) -> [MediaCardContextEntry])? {
+    guard !catalog.isGuest else { return nil }
+    return { card in
+      menuEntries(for: card, surface: .banner, isContinueWatching: false)
+        .filter { $0.id == MediaCardContextMenus.bookmarksMenuID }
+    }
+  }
+
+  /// The guest hero's «Инфо» and Details: the TMDB title's page, nothing to play.
+  private func openGuestTitle(_ card: MediaCard) -> Bool {
+    guard let item = catalog.guestItem(for: card.id) else { return false }
+    navigationState.push(Route.details(item))
+    return true
   }
   /// The hero's title on screen, kept here so back from a pushed page it is the same one.
   @State private var heroIndex = 0
@@ -191,6 +214,11 @@ struct MainView: View {
         // No zoom: the banner has no matched source; a shelf poster behind it would
         // be the zoom origin and crashed on iPhone Duo (CVPixelBuffer -6680).
         if section.id == Self.heroSectionID {
+          // The guest hero's second button is the connect offer (`heroLabels.details`).
+          if catalog.isGuest, ExternalTitle(itemID: card.id) != nil {
+            SourceConnection.shared.connectKinoPub()
+            return
+          }
           navigationState.push(Route.detailsFromBanner(card.itemID))
           return
         }
@@ -215,12 +243,10 @@ struct MainView: View {
         return menuEntries(for: card, surface: .shelf, isContinueWatching: card.isLandscape)
       },
       onPlay: { card in
+        if openGuestTitle(card) { return }
         cardMenu.play(card) { navigationState.push($0) }
       },
-      heroBookmarkEntries: { card in
-        menuEntries(for: card, surface: .banner, isContinueWatching: false)
-          .filter { $0.id == MediaCardContextMenus.bookmarksMenuID }
-      },
+      heroBookmarkEntries: heroBookmarks,
       onRetry: {
         Task { await catalog.refresh() }
       },
@@ -565,9 +591,11 @@ struct MainView: View {
       bannerCards: (catalog.supportsHeroBanner && homeBannerEnabled) ? catalog.bannerCards : [],
       hero: hero,
       onHeroPlay: { card in
+        if openGuestTitle(card) { return }
         cardMenu.play(card) { navigationState.push($0) }
       },
       onHeroDetails: { card in
+        if openGuestTitle(card) { return }
         // Plain push — see `Route.detailsFromBanner` (Duo zoom crash from shelf poster).
 #if !os(tvOS)
         // The banner's picture goes with it: the title page opens on the same still.
@@ -577,10 +605,8 @@ struct MainView: View {
         navigationState.push(Route.detailsFromBanner(card.itemID))
 #endif
       },
-      heroBookmarkEntries: { card in
-        menuEntries(for: card, surface: .banner, isContinueWatching: false)
-          .filter { $0.id == MediaCardContextMenus.bookmarksMenuID }
-      },
+      heroBookmarkEntries: heroBookmarks,
+      heroConnect: heroConnect,
       heroIsActive: navigationState.selectedTab == tab
         && navigationState.path(for: tab).wrappedValue.isEmpty
         && !showsSettings,
@@ -674,7 +700,8 @@ struct MainView: View {
 
   private var heroLabels: TVPageHero.Labels {
     .init(play: "Play".localized,
-          details: "Hero.Details".localized,
+          // tvOS's second button: the connect offer while no source is.
+          details: catalog.isGuest ? "Source_Connect".localized : "Hero.Details".localized,
           bookmark: "Bookmarks".localized,
           next: "Hero.Next".localized,
           previous: "Hero.Previous".localized,
