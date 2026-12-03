@@ -210,6 +210,8 @@ struct MainView: View {
       },
       contextMenuProvider: { card in
         guard !card.opensCollection else { return [] }
+        // A TMDB card on guest Home: no kino.pub item behind it to play or bookmark.
+        guard ExternalTitle(itemID: card.id) == nil else { return [] }
         return menuEntries(for: card, surface: .shelf, isContinueWatching: card.isLandscape)
       },
       onPlay: { card in

@@ -179,10 +179,12 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
 
   /// Device-activation screen got a token — enter the app. `activated` separates that
   /// from a token refresh, which reaches the same state without being a new device.
-  func markSignedIn(activated: Bool = false) {
+  /// `keepsRetryBackoff`: a transient refresh failure keeps the session but not the
+  /// streak's reset, or every retry would wait the first 10 s again.
+  func markSignedIn(activated: Bool = false, keepsRetryBackoff: Bool = false) {
     refreshRetryTask?.cancel()
     refreshRetryTask = nil
-    refreshRetryAttempt = 0
+    if !keepsRetryBackoff { refreshRetryAttempt = 0 }
     if activated {
       didActivateDevice = true
       didBootstrap = true
@@ -300,7 +302,7 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
       // throwing the viewer at the activation screen on our own race.
       Logger.app.warning("Refresh rejected right after a cancelled one — keeping the session for one retry")
       lastRefreshWasCancelled = false
-      markSignedIn()
+      markSignedIn(keepsRetryBackoff: true)
       scheduleRefreshRetry()
       return .transientFailure
     } catch {
@@ -309,7 +311,7 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
       // over a network hiccup just throws the user at the activation code screen.
       lastRefreshWasCancelled = Self.wasCancelled(error)
       Logger.app.warning("Token refresh failed transiently, keeping the session: \(error)")
-      markSignedIn()
+      markSignedIn(keepsRetryBackoff: true)
       scheduleRefreshRetry()
       return .transientFailure
     }
