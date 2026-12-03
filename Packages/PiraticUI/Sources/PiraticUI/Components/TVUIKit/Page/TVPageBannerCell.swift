@@ -328,7 +328,7 @@ final class TVPageBannerCell: UICollectionViewCell {
     let previous = self.feature
     self.feature = feature
 
-    if card.id <= 0 {
+    if !card.isHeroTitle {
       currentCardID = nil
       cancelLoads()
       logoSession.reset()

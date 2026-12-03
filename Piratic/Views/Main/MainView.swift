@@ -26,7 +26,14 @@ struct MainView: View {
   /// Home without any source connected (Sasha, 2026-12-03): the page shows TMDB's lists
   /// and offers kino.pub above them until it is connected or put away.
   private var showsSourceConnect: Bool {
-    tab == .home && catalog.isGuest && !sourceConnectDismissed && catalog.bannerCards.isEmpty
+    tab == .home && catalog.isGuest && !sourceConnectDismissed && !heroOffersConnect
+  }
+
+  /// The hero is up as the carousel, whose second button is the connect offer. The
+  /// contained banner (carousel off) has no such button, so the card stays then.
+  private var heroOffersConnect: Bool {
+    catalog.supportsHeroBanner && homeBannerEnabled && FeatureFlags.homeHeroCarouselEnabled
+      && !catalog.bannerCards.isEmpty
   }
 
   /// The guest hero's second button: the connect offer, in the banner itself (Sasha,

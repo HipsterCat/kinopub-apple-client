@@ -226,6 +226,9 @@ struct TabsNavigationView: View {
     guard usesPadShell else { return }
 #endif
     guard navigationState.selectedTab == .home, let tab = Self.tab(forStorageKey: storedTab) else { return }
+    // Without a source only what works without one is come back to (Downloads is a
+    // sidebar place only, so not on iPhone's bar).
+    guard hasSource || [.home, .movies, .series, .downloads].contains(tab) else { return }
 #if os(macOS)
     // A place unticked in the sidebar's Edit is not come back to.
     guard sectionStore.isSidebarTabVisible(tab) else { return }
@@ -465,7 +468,8 @@ struct TabsNavigationView: View {
           macSidebarHeader("Catalog".localized, group: .browse)
         }
 
-        if !sidebarRows(.library).isEmpty || sidebarEditing == .library {
+        // Signed in, the header (and its Edit) stays even with every place unticked.
+        if hasSource || !sidebarRows(.library).isEmpty || sidebarEditing == .library {
         Section {
           ForEach(sidebarRows(.library)) { place in
             if place == .unfinished, sidebarEditing != .library {

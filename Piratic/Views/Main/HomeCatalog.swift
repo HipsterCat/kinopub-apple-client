@@ -2400,7 +2400,11 @@ class HomeCatalog: ObservableObject {
       return
     }
     // Already showing TMDB titles: a refresh leaves the hero alone.
-    if !bannerCards.isEmpty, bannerCards.allSatisfy({ ExternalTitle(itemID: $0.id) != nil }) { return }
+    if !bannerCards.isEmpty, bannerCards.allSatisfy({ ExternalTitle(itemID: $0.id) != nil }) {
+      // A refresh may have cleared the logos (`cancelBannerLookups`): set them up again.
+      resolveBannerImages()
+      return
+    }
     let picked = Array((built.first?.cards ?? []).prefix(6))
     if bannerCards != picked { bannerCards = picked }
   }
@@ -2451,6 +2455,11 @@ class HomeCatalog: ObservableObject {
     let anyAnswered = !answers.isEmpty  // a failed list leaves no entry
     if anyAnswered || guestRows?.isEmpty != false {
       guestRows = built
+      // The hero keeps the titles it shows, even when a refreshed list dropped one:
+      // its «Инфо» still needs the title's page.
+      for card in bannerCards where items[card.id] == nil {
+        items[card.id] = guestItems[card.id]
+      }
       guestItems = items
       rows = built
     }
