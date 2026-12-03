@@ -1514,12 +1514,12 @@ struct MediaItemView: View {
   private var blurredBackdrop: some View {
     let item = itemModel.mediaItem
     var urls = MediaItemHeroView.backdropCandidates(for: item, preferredBackdropURL: itemModel.heroBackdropURL)
-    if !item.posters.medium.isEmpty,
-       let poster = URL(string: CoverArtwork.resolve(url: item.posters.medium, kinopoiskID: item.kinopoisk)),
-       !urls.contains(poster) {
+    let poster = item.posters.medium.isEmpty ? nil
+      : URL(string: CoverArtwork.resolve(url: item.posters.medium, kinopoiskID: item.kinopoisk))
+    if let poster, !urls.contains(poster) {
       urls.append(poster)
     }
-    return MediaItemBlurredBackdrop(urls: urls)
+    return MediaItemBlurredBackdrop(urls: urls, placeholder: poster)
 #if os(macOS)
       .ignoresSafeArea(edges: .top)
 #else
@@ -1792,6 +1792,10 @@ struct MediaItemPosterWash: View {
 /// Darkened under the page's dark text colours; more so with Increase Contrast.
 struct MediaItemBlurredBackdrop: View {
   let urls: [URL]
+  /// Painted under the picture while it loads: the poster the card just showed, from the
+  /// image cache. A title opened from a card waited ~1.5 s on black for the backdrop
+  /// (guest Home, 2026-12-03 trace); the picture covers it when it lands.
+  var placeholder: URL? = nil
   @Environment(\.colorSchemeContrast) private var contrast
 
   var body: some View {
@@ -1800,8 +1804,16 @@ struct MediaItemBlurredBackdrop: View {
       let scale = max(size.width / Self.buffer.width, size.height / Self.buffer.height)
       ZStack {
         Color.black
-        FallbackRemoteImage(urls: urls, contentMode: .fill, size: Self.buffer,
-                            paintsFromMemory: true)
+        ZStack {
+          if let placeholder, urls.first != placeholder {
+            FallbackRemoteImage(urls: [placeholder], contentMode: .fill, size: Self.buffer,
+                                paintsFromMemory: true)
+          }
+          // Over the poster, a fetched picture fades in rather than cutting (the colour
+          // jump was visible on the 2026-12-03 recording).
+          FallbackRemoteImage(urls: urls, contentMode: .fill, size: Self.buffer,
+                              paintsFromMemory: true, fadesInFetched: placeholder != nil)
+        }
           .frame(width: Self.buffer.width, height: Self.buffer.height)
           .clipped()
           .blur(radius: Self.blur, opaque: true)

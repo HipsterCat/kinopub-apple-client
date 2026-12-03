@@ -2,6 +2,7 @@ import Foundation
 import KinoPubBackend
 import PiraticLogging
 import OSLog
+import Observation
 
 /// Represents the state of the user's authentication.
 enum UserState {
@@ -53,6 +54,16 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
   private var refreshRetryTask: Task<Void, Never>?
   private var proactiveRefreshTask: Task<Void, Never>?
   private var refreshRetryAttempt = 0
+  /// When the last refresh went through. A content 401 within `refreshCooldown` of it is
+  /// not about the token (the new one is a minute old), so it does not refresh again:
+  /// each 401 starting a refresh was the cascade that went refresh → 401 → refresh.
+  private var lastRefreshSucceededAt: Date?
+  private static let refreshCooldown: TimeInterval = 60
+
+  private var refreshedJustNow: Bool {
+    guard let lastRefreshSucceededAt else { return false }
+    return Date().timeIntervalSince(lastRefreshSucceededAt) < Self.refreshCooldown
+  }
   /// One in-flight refresh shared by launch, proactive timer and every content 401.
   /// Concurrent callers await the same task instead of no-op'ing on `isRefreshing`.
   private var refreshTask: Task<TokenRefreshOutcome, Never>?
@@ -68,6 +79,12 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
 
   private static let lastUsernameKey = "KinoPub.lastSignedInUsername"
   private static let pendingPreviousUsernameKey = "KinoPub.pendingPreviousUsername"
+
+  /// A sign-in after a lost session has not yet checked whose account it is: queued
+  /// watch marks wait, they may be the previous viewer's (`WatchMarkOutbox.clear`).
+  /// In memory, not the stored marker: a session adopted from the Keychain never
+  /// reconciles, and a stored marker would hold the queue for good.
+  private(set) static var isReconcilingAccount = false
 
   /// Initializes the `AuthState` with the provided services.
   /// - Parameters:
@@ -162,10 +179,12 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
 
   /// Device-activation screen got a token — enter the app. `activated` separates that
   /// from a token refresh, which reaches the same state without being a new device.
-  func markSignedIn(activated: Bool = false) {
+  /// `keepsRetryBackoff`: a transient refresh failure keeps the session but not the
+  /// streak's reset, or every retry would wait the first 10 s again.
+  func markSignedIn(activated: Bool = false, keepsRetryBackoff: Bool = false) {
     refreshRetryTask?.cancel()
     refreshRetryTask = nil
-    refreshRetryAttempt = 0
+    if !keepsRetryBackoff { refreshRetryAttempt = 0 }
     if activated {
       didActivateDevice = true
       didBootstrap = true
@@ -202,6 +221,12 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
       markSignedOut(reason: "401 with empty keychain")
       return false
     }
+    // Refreshed a moment ago: the request most likely went out with the token that
+    // refresh replaced. Retry it once with the current one, without refreshing again.
+    if refreshedJustNow, refreshTask == nil {
+      Logger.app.info("Content endpoint answered 401 right after a refresh — retrying with the new token")
+      return true
+    }
     Logger.app.info("Content endpoint answered 401 — refreshing the token")
     switch await refreshAccessToken() {
     case .succeeded:
@@ -215,7 +240,7 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
   /// of the original request here — that is `recoverFromUnauthorized`'s job.
   private func handleUnauthorizedResponse() {
     guard phase == .signedIn else { return }
-    guard refreshTask == nil else { return }
+    guard refreshTask == nil, !refreshedJustNow else { return }
     guard let _: AccessToken = accessTokenService.token() else {
       markSignedOut(reason: "401 with empty keychain")
       return
@@ -250,6 +275,7 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
       let job = Task { try await authService.refreshToken() }
       try await job.value
       lastRefreshWasCancelled = false
+      lastRefreshSucceededAt = Date()
       markSignedIn()
       return .succeeded
     } catch let error as APIClientError where error.isFatalAuthError && !lastRefreshWasCancelled {
@@ -276,7 +302,7 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
       // throwing the viewer at the activation screen on our own race.
       Logger.app.warning("Refresh rejected right after a cancelled one — keeping the session for one retry")
       lastRefreshWasCancelled = false
-      markSignedIn()
+      markSignedIn(keepsRetryBackoff: true)
       scheduleRefreshRetry()
       return .transientFailure
     } catch {
@@ -285,7 +311,7 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
       // over a network hiccup just throws the user at the activation code screen.
       lastRefreshWasCancelled = Self.wasCancelled(error)
       Logger.app.warning("Token refresh failed transiently, keeping the session: \(error)")
-      markSignedIn()
+      markSignedIn(keepsRetryBackoff: true)
       scheduleRefreshRetry()
       return .transientFailure
     }
@@ -302,11 +328,13 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
     return false
   }
 
-  /// Retries a failed refresh with backoff (5s → 10s → 20s → … capped at 2 min) so a
-  /// network blip at launch resolves itself once connectivity returns.
+  /// Retries a failed refresh with backoff (10 s → 20 s → 40 s → … capped at 10 min, a
+  /// little jitter on each) so a network blip at launch resolves itself once
+  /// connectivity returns, without several devices asking in step (2026-12-03: gentler,
+  /// not fewer — Sasha).
   private func scheduleRefreshRetry() {
     refreshRetryTask?.cancel()
-    let delay = min(5 * pow(2.0, Double(refreshRetryAttempt)), 120)
+    let delay = min(10 * pow(2.0, Double(refreshRetryAttempt)), 600) * Double.random(in: 0.8...1.2)
     refreshRetryAttempt += 1
     refreshRetryTask = Task { [weak self] in
       try? await Task.sleep(for: .seconds(delay))
@@ -370,7 +398,12 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
   /// changed. Same person after a ban lift keeps their local personal data.
   private func reconcileAccountAfterInteractiveSignIn() async {
     let previous = UserDefaults.standard.string(forKey: Self.pendingPreviousUsernameKey)
-    UserDefaults.standard.removeObject(forKey: Self.pendingPreviousUsernameKey)
+    // Until the account is known, `isReconcilingAccount` holds the outbox.
+    Self.isReconcilingAccount = previous != nil
+    defer {
+      UserDefaults.standard.removeObject(forKey: Self.pendingPreviousUsernameKey)
+      Self.isReconcilingAccount = false
+    }
     do {
       let user = try await AppContext.shared.userService.fetchUserData()
       // The previous account's caches go before the new profile is written: clearing
@@ -381,12 +414,16 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
         if !prior.isEmpty, !next.isEmpty, prior.caseInsensitiveCompare(next) != .orderedSame {
           Logger.app.info("Signed in as a different account (\(prior) → \(next)) — clearing personal caches")
           authService.clearPersonalSessionData()
+          await WatchMarkOutbox.shared.clear()
         }
       }
       UserProfileStore.shared.save(user)
       rememberSignedInUsername(user.username)
     } catch {
       Logger.app.warning("Could not reconcile account after sign-in: \(error)")
+      // Whose account this is stays unknown: the queued positions may be another
+      // viewer's, and losing a few resume points beats writing them into it.
+      if previous != nil { await WatchMarkOutbox.shared.clear() }
     }
   }
 
@@ -397,7 +434,25 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
     proactiveRefreshTask = nil
     phase = .signedOut
     userState = .unauthorized
+    Task { await WatchMarkOutbox.shared.stopRunningDrain() }
     shouldShowAuthentication = true
     Logger.app.info("Auth state: unauthorized (\(reason))")
   }
+}
+
+/// Opens kino.pub's sign-in where the person asks for it: the connect card on Home,
+/// Settings, a section that needs kino.pub. Nothing gates the app on a session any more
+/// (Sasha, 2026-12-03: browse without any account, sources connected like integrations).
+@MainActor
+@Observable
+final class SourceConnection {
+  static let shared = SourceConnection()
+  /// Home's connect card was put away with «Позже» (`SourceConnectCard`, tvOS's chips).
+  static let cardDismissedKey = "sourceConnectCardDismissed"
+
+  /// `RootView` presents `AuthView` while this is on; sign-in success or Close turns it off.
+  var showsKinoPubSignIn = false
+
+  func connectKinoPub() { showsKinoPubSignIn = true }
+  func dismissKinoPubSignIn() { showsKinoPubSignIn = false }
 }

@@ -81,6 +81,9 @@ final class BookmarkFoldersStore: ObservableObject {
   /// Shares a load already under way only when it started after the last change; an older
   /// one may finish, but its list is no longer adopted.
   private func load(using service: VideoContentService) async -> [Bookmark] {
+    // No kino.pub session: no folders to ask for (Home without kino.pub asked, and
+    // timed out, from the card menus' setup; 2026-12-03).
+    guard (AppContext.shared.accessTokenService.token() as AccessToken?) != nil else { return folders }
     if let inFlight, inFlightGeneration == generation {
       _ = await inFlight.value
       return folders
@@ -122,6 +125,8 @@ final class BookmarkFoldersStore: ObservableObject {
   }
 
   func clear() {
+    // A load already out answers for the account that is leaving: not adopted.
+    generation &+= 1
     needsRefresh = false
     fetchedAt = nil
     folders = []

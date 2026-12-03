@@ -416,9 +416,16 @@ final class AppNotificationDelegate: NSObject, UNUserNotificationCenterDelegate,
 /// Looks at the followed list now and then while the app is not in front: iOS's
 /// `BGAppRefreshTask` (the system picks the moment, usually a few times a day), and on
 /// the Mac `NSBackgroundActivityScheduler` while the app runs.
+///
+/// A few times a day, not hourly (2026-12-03, after the kino.pub ban): an account asking
+/// for its followed list every hour around the clock reads as a script, not a person.
+/// Nothing is asked without a kino.pub session.
 @MainActor
 enum NewEpisodesBackgroundRefresh {
   static let identifier = "com.soda.kinopub.newEpisodes"
+  /// The least time between two background looks, on every platform.
+  static let minimumInterval: TimeInterval = 5 * 60 * 60
+  private static let lastRunKey = "newEpisodes.background.lastRun"
 
 #if os(macOS)
   private static var scheduler: NSBackgroundActivityScheduler?
@@ -433,8 +440,8 @@ enum NewEpisodesBackgroundRefresh {
 #elseif os(macOS)
     let activity = NSBackgroundActivityScheduler(identifier: identifier)
     activity.repeats = true
-    activity.interval = 60 * 60
-    activity.tolerance = 15 * 60
+    activity.interval = minimumInterval
+    activity.tolerance = 60 * 60
     activity.qualityOfService = .utility
     activity.schedule { completion in
       Task { @MainActor in
@@ -446,11 +453,12 @@ enum NewEpisodesBackgroundRefresh {
 #endif
   }
 
-  /// Asks for the next run, at least an hour away — when the app goes to the background.
+  /// Asks for the next run, `minimumInterval` away at least — when the app goes to the
+  /// background.
   static func schedule() {
 #if os(iOS)
     let request = BGAppRefreshTaskRequest(identifier: identifier)
-    request.earliestBeginDate = Date(timeIntervalSinceNow: 60 * 60)
+    request.earliestBeginDate = Date(timeIntervalSinceNow: minimumInterval)
     do {
       try BGTaskScheduler.shared.submit(request)
     } catch {
@@ -461,7 +469,13 @@ enum NewEpisodesBackgroundRefresh {
 
   /// The followed list, fetched fresh — its observers post what is new.
   static func refresh() async {
-    guard NewEpisodesNotifier.isEnabled else { return }
+    guard NewEpisodesNotifier.isEnabled,
+          (AppContext.shared.accessTokenService.token() as AccessToken?) != nil else { return }
+    // The system may run the task early or twice in a row (a relaunch reschedules it).
+    let defaults = UserDefaults.standard
+    if let last = defaults.object(forKey: lastRunKey) as? Date,
+       Date().timeIntervalSince(last) < minimumInterval - 30 * 60 { return }
+    defaults.set(Date(), forKey: lastRunKey)
     _ = try? await WatchingListCache.shared.serials(
       subscribedOnly: true, using: AppContext.shared.contentService, force: true)
     await NewEpisodesNotifier.shared.finishAnnouncing()

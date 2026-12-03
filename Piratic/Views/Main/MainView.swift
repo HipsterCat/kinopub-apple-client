@@ -20,6 +20,14 @@ struct MainView: View {
   @AppStorage(FeatureFlag.homeBanner.defaultsKey) private var homeBannerEnabled = true
   /// Settings › Diagnostics: off stops a banner trailer that is playing, at once.
   @AppStorage(FeatureFlag.homeHeroTrailer.defaultsKey) private var homeHeroTrailerEnabled = true
+  /// «Позже» on Home's connect card (`SourceConnectCard`): put away for good.
+  @AppStorage(SourceConnection.cardDismissedKey) private var sourceConnectDismissed = false
+
+  /// Home without any source connected (Sasha, 2026-12-03): the page shows TMDB's lists
+  /// and offers kino.pub above them until it is connected or put away.
+  private var showsSourceConnect: Bool {
+    tab == .home && catalog.isGuest && !sourceConnectDismissed
+  }
   /// The hero's title on screen, kept here so back from a pushed page it is the same one.
   @State private var heroIndex = 0
   /// Whether the hero's picture is under the bar, for the Mac's toolbar title.
@@ -134,6 +142,9 @@ struct MainView: View {
   /// Watch positions the server did not take last time (offline, the app killed
   /// mid-request) go out at launch and on every return to the foreground.
   private func flushWatchMarks() {
+    // No kino.pub session: the marks wait for one instead of each going out to a 401.
+    guard (AppContext.shared.accessTokenService.token() as AccessToken?) != nil,
+          !AuthState.isReconcilingAccount else { return }
     let service = AppContext.shared.actionsService
     Task.detached(priority: .utility) { await WatchMarkOutbox.shared.flush(using: service) }
   }
@@ -174,7 +185,8 @@ struct MainView: View {
           }
           return
         }
-        guard let card = item.card, card.id > 0 else { return }
+        // A TMDB title (`ExternalTitle`, ids ≤ -1e9) opens its page too: Home without kino.pub.
+        guard let card = item.card, card.id > 0 || ExternalTitle(itemID: card.id) != nil else { return }
         // The hero's Details opens the title, whatever a card's own Select would do.
         // No zoom: the banner has no matched source; a shelf poster behind it would
         // be the zoom origin and crashed on iPhone Duo (CVPixelBuffer -6680).
@@ -186,6 +198,8 @@ struct MainView: View {
           cardMenu.play(card) { navigationState.push($0) }
         } else if card.opensCollection {
           navigationState.push(Route.collection(CollectionMediaCard.routeCollection(from: card)))
+        } else if let item = catalog.guestItem(for: card.id) {
+          navigationState.push(Route.details(item))
         } else {
           navigationState.push(Route.detailsById(card.id))
         }
@@ -196,6 +210,8 @@ struct MainView: View {
       },
       contextMenuProvider: { card in
         guard !card.opensCollection else { return [] }
+        // A TMDB card on guest Home: no kino.pub item behind it to play or bookmark.
+        guard ExternalTitle(itemID: card.id) == nil else { return [] }
         return menuEntries(for: card, surface: .shelf, isContinueWatching: card.isLandscape)
       },
       onPlay: { card in
@@ -257,6 +273,10 @@ struct MainView: View {
       }
     }
 
+    if showsSourceConnect {
+      result.append(sourceConnectSection)
+    }
+
     // Movies / Series keep genre shortcut chips under Continue Watching.
     // Home no longer shows Catalog / Подборки / … pills — they jumped to Catalog and
     // wiped active filters (Sasha, 2026-11-14).
@@ -310,6 +330,28 @@ struct MainView: View {
     }
 
     return result
+  }
+
+#endif
+
+  private var sourceConnectHeader: AnyView? {
+#if os(tvOS)
+    nil // tvOS offers it as the page's chips (`sourceConnectSection`).
+#else
+    showsSourceConnect ? AnyView(SourceConnectCard()) : nil
+#endif
+  }
+
+#if os(tvOS)
+  private static let sourceConnectChipID = "source-connect-kinopub"
+  private static let sourceLaterChipID = "source-connect-later"
+
+  /// The same offer as iOS's and the Mac's `SourceConnectCard`, as the page's own chips.
+  private var sourceConnectSection: TVPageSection {
+    .chips(id: "source-connect", title: "Source_ConnectTitle".localized, chips: [
+      TVPageChip(id: Self.sourceConnectChipID, title: "Source_ConnectKinoPub".localized, systemImage: "link"),
+      TVPageChip(id: Self.sourceLaterChipID, title: "Source_Later".localized, systemImage: "xmark"),
+    ])
   }
 
   private var quickPresetsSection: TVPageSection {
@@ -381,6 +423,10 @@ struct MainView: View {
 
   private func handleChipSelection(_ chip: TVPageChip) {
     switch chip.id {
+    case Self.sourceConnectChipID:
+      SourceConnection.shared.connectKinoPub()
+    case Self.sourceLaterChipID:
+      sourceConnectDismissed = true
     case "preset-movies-catalog":
       navigationState.openCatalog(filter: LibraryFilter(contentType: .movie, sort: .recentlyAdded), title: "Фильмы")
     case "preset-series-catalog":
@@ -555,7 +601,9 @@ struct MainView: View {
         if heroPhase.isUnderBar != under { heroPhase.isUnderBar = under }
       },
       navigationLinkProvider: { card in
-        if card.opensCollection {
+        if let item = catalog.guestItem(for: card.id) {
+          Route.details(item)
+        } else if card.opensCollection {
           Route.collection(CollectionMediaCard.routeCollection(from: card))
         } else {
           Route.detailsById(card.id)
@@ -586,9 +634,11 @@ struct MainView: View {
       onLoadMoreSections: catalog.hasMoreSections ? { catalog.loadMoreSections() } : nil,
       onSectionsFootVisible: catalog.hasMoreSections ? { catalog.setSectionsFootVisible($0) } : nil,
       contextMenuProvider: { card, surface in
-        guard !card.opensCollection else { return [] }
+        // A TMDB card (no kino.pub) has no bookmarks, marks or play to offer.
+        guard !card.opensCollection, ExternalTitle(itemID: card.id) == nil else { return [] }
         return menuEntries(for: card, surface: surface, isContinueWatching: card.isLandscape)
-      }
+      },
+      header: sourceConnectHeader
     )
 #if os(iOS)
     // Edge to edge, as the title page: the banner's picture runs under the iPad's open

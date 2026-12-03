@@ -83,6 +83,9 @@ public struct MediaRowsView: View {
   /// Long-press menu for a card. Return an empty array to leave the card without one.
   /// `surface` distinguishes shelf lockups from featured banners (artwork URL, etc.).
   private let contextMenuProvider: ((MediaCard, MediaCardContextSurface) -> [MediaCardContextEntry])?
+  /// Drawn on the page margin between the hero (or banner) and the first row: Home's
+  /// «connect a source» card while no source is.
+  private let header: AnyView?
 
   /// Identifies one card in one row. The same item can sit in two rows — Continue
   /// Watching and Hot Series both — so the card's own id is not unique enough to
@@ -140,7 +143,8 @@ public struct MediaRowsView: View {
               onRetryPagination: ((MediaRow) -> Void)? = nil,
               onLoadMoreSections: (() -> Void)? = nil,
               onSectionsFootVisible: ((Bool) -> Void)? = nil,
-              contextMenuProvider: ((MediaCard, MediaCardContextSurface) -> [MediaCardContextEntry])? = nil) {
+              contextMenuProvider: ((MediaCard, MediaCardContextSurface) -> [MediaCardContextEntry])? = nil,
+              header: AnyView? = nil) {
     self.rows = rows
     self.bannerCards = bannerCards
     self.hero = hero
@@ -160,6 +164,7 @@ public struct MediaRowsView: View {
     self.onLoadMoreSections = onLoadMoreSections
     self.onSectionsFootVisible = onSectionsFootVisible
     self.contextMenuProvider = contextMenuProvider
+    self.header = header
   }
 
   public var body: some View {
@@ -320,6 +325,11 @@ public struct MediaRowsView: View {
       bannerSection
     }
 #endif
+
+    if let header {
+      header
+        .pageMarginPadding(fallback: ShelfMetrics.posters(width: containerWidth, typeSize: typeSize).inset)
+    }
 
     ForEach(rows) { row in
       section(for: row)

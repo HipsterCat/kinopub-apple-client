@@ -6,6 +6,7 @@ import PiraticLogging
 struct RootView: View {
 
   @Environment(\.appContext) var appContext
+  @State private var sourceConnection = SourceConnection.shared
   @Environment(\.displayScale) private var displayScale
   @EnvironmentObject var authState: AuthState
   @Environment(NavigationState.self) var navigationState
@@ -19,14 +20,13 @@ struct RootView: View {
 #endif
 
   var body: some View {
-    // Keychain token → Tabs immediately; `authState.check()` refreshes underneath.
+    // Tabs always, signed in or not: the catalogue browses without kino.pub (TMDB lists
+    // on Home, title pages by TMDB id) since the app's kino.pub account was banned
+    // (Sasha, 2026-12-03). kino.pub's activation is a closable sheet the person opens
+    // (`SourceConnection`), not a screen in front of everything.
+    //
+    // Keychain token → signed in immediately; `authState.check()` refreshes underneath.
     // No full-screen auth spinner — that gate was the hostile cold-launch wait.
-    //
-    // iOS/tvOS still swap Auth↔Tabs entirely — a live catalog behind the code used to
-    // keep loading artwork, and UIKit's TabView asserts when tabs are removed mid-update.
-    //
-    // macOS keeps the tab shell mounted and presents Auth as a non-dismissible sheet so
-    // the window chrome does not jump from a title-less auth layout into the library.
     rootContent
       .onAppear { Artwork.rememberDisplayScale() }
       .onChange(of: displayScale) { _, _ in
@@ -46,18 +46,30 @@ struct RootView: View {
         if DebugLaunch.detailFixture == nil { await authState.check() }
       }
       // The session ended under a playing film (Sasha, 2026-12-01: the activation screen
-      // came up and the film played on behind it). Nothing can be watched signed out.
-      .onChange(of: authState.phase) { _, phase in
-        if phase == .signedOut { stopPlaybackForSignIn() }
+      // came up and the film played on behind it). kino.pub's streams stop with it; the
+      // sign-in is offered once, closable.
+      .onChange(of: authState.phase) { old, phase in
+        switch phase {
+        case .signedOut:
+          stopPlaybackForSignIn()
+          if old == .signedIn { sourceConnection.connectKinoPub() }
+        case .signedIn:
+          sourceConnection.dismissKinoPubSignIn()
+        }
       }
+#if os(tvOS)
+      .fullScreenCover(isPresented: signInPresented) { signInView }
+#else
+      .sheet(isPresented: signInPresented) {
+        signInView
 #if os(macOS)
-      .sheet(isPresented: macAuthSheetPresented) {
-        AuthView(model: AuthModel.shared(authService: appContext.authService, authState: authState))
           // Width only: the height is the content's (an ideal 560 pt left a wide empty
           // band above and below, Sasha 2026-12-03).
           .frame(width: 440)
-          .interactiveDismissDisabled()
+#endif
       }
+#endif
+#if os(macOS)
       .onAppear { PlaybackWindowState.shared.opener = openWindow }
       .onChange(of: navigationState.playerWindowRequestID) { _, requestID in
         guard requestID != nil else { return }
@@ -91,31 +103,45 @@ struct RootView: View {
 #endif
   }
 
-  @ViewBuilder
   private var phaseContent: some View {
-    switch authState.phase {
+    TabsNavigationView()
 #if os(macOS)
-    case .signedOut, .signedIn:
-      TabsNavigationView()
-        // Under the activation sheet the window takes no clicks, but SwiftUI hover still
-        // reached it: «Подборки» fanned their covers behind the sheet (Sasha, 2026-12-03).
-        .allowsHitTesting(authState.phase == .signedIn && !DebugLaunch.signInPreview)
-#else
-    case .signedOut:
-      AuthView(model: AuthModel(authService: appContext.authService, authState: authState))
-    case .signedIn:
-      if DebugLaunch.signInPreview {
-        AuthView(model: AuthModel(authService: appContext.authService, authState: authState))
-      } else {
-        TabsNavigationView()
-      }
+      // Under the sign-in sheet the window takes no clicks, but SwiftUI hover still
+      // reached it: «Подборки» fanned their covers behind the sheet (Sasha, 2026-12-03).
+      .allowsHitTesting(!signInPresented.wrappedValue)
 #endif
-    }
   }
 
-  /// iOS and tvOS swap the whole shell for `AuthView`, player included, so the stream is
-  /// ended — paused, it would sit loaded with nothing showing it. On the Mac the player
-  /// window stays open beside the sign-in sheet: there it pauses, and resumes by hand.
+  /// The model goes in through `AuthView`'s autoclosure, so it is made once per sheet,
+  /// not on every evaluation of this view.
+  @ViewBuilder
+  private var signInView: some View {
+#if os(macOS)
+    // Every Mac window presents the sheet; one shared model, one code, one poll loop.
+    AuthView(model: AuthModel.shared(authService: appContext.authService, authState: authState),
+             onClose: { sourceConnection.dismissKinoPubSignIn() })
+#else
+    AuthView(model: AuthModel(authService: appContext.authService, authState: authState),
+             onClose: { sourceConnection.dismissKinoPubSignIn() })
+#endif
+  }
+
+  /// Open while asked for (`SourceConnection`) and still signed out; the debug launch
+  /// argument shows it over a signed-in app.
+  private var signInPresented: Binding<Bool> {
+    Binding(
+      get: {
+        DebugLaunch.detailFixture == nil
+          && (DebugLaunch.signInPreview
+              || (sourceConnection.showsKinoPubSignIn && authState.phase == .signedOut))
+      },
+      set: { if !$0 { sourceConnection.dismissKinoPubSignIn() } }
+    )
+  }
+
+  /// Nothing of kino.pub's plays without its session, so the stream is ended — paused, it
+  /// would sit loaded with nothing to resume it. On the Mac the player window stays open:
+  /// there it pauses, and resumes by hand after signing in again.
   private func stopPlaybackForSignIn() {
     guard let manager = PlaybackSession.shared.currentManager else { return }
 #if os(macOS)
@@ -125,18 +151,6 @@ struct RootView: View {
 #endif
   }
 
-#if os(macOS)
-  /// Sheet stays up for the whole signed-out phase; dismiss is auth success only.
-  private var macAuthSheetPresented: Binding<Bool> {
-    Binding(
-      get: {
-        (authState.phase == .signedOut || DebugLaunch.signInPreview)
-          && DebugLaunch.detailFixture == nil
-      },
-      set: { _ in }
-    )
-  }
-#endif
 }
 
 /// What outstanding network work is waiting for, in words.

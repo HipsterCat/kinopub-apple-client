@@ -16,6 +16,7 @@ import AppKit
 /// Shared Settings shell: sidebar split on macOS and wide iOS; category list on phone.
 struct SettingsRootView: View {
   @Environment(\.appContext) private var appContext
+  @EnvironmentObject private var authState: AuthState
   @Bindable var model: ProfileModel
   @State private var showLogoutAlert = false
   @State private var avatarImage: Image?
@@ -354,6 +355,8 @@ struct SettingsRootView: View {
 #endif
 
   private var profileName: String {
+    // No kino.pub account: the app's own name, not a stale cached profile.
+    guard authState.phase == .signedIn else { return Bundle.main.appDisplayName }
     let name = model.userData.profile.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     if !name.isEmpty { return name }
     let username = model.userData.username.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -361,7 +364,8 @@ struct SettingsRootView: View {
   }
 
   private var profileSubtitle: String {
-    model.userData.subscription.summary
+    guard authState.phase == .signedIn else { return "Source_KinoPubNotConnected".localized }
+    return model.userData.subscription.summary
   }
 
   @ViewBuilder

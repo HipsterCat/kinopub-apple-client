@@ -140,6 +140,80 @@ public final class CatalogTitlesClient: Sendable {
     return keys.compactMap { found[$0] }.filter { !$0.kinopubIDs.isEmpty }
   }
 
+  /// A title of a TMDB list, as much as the list itself says: enough for a card that
+  /// opens the title's page (`ExternalTitle`) without a kino.pub account.
+  public struct ListTitle: Hashable, Sendable {
+    public let tmdbID: Int
+    public let isSeries: Bool
+    public let title: String
+    public let originalTitle: String?
+    public let year: Int?
+    public let posterPath: String?
+    public let voteAverage: Double?
+    public let voteCount: Int?
+    public let overview: String?
+
+    /// `movie/603`, `tv/1399`.
+    public var key: String { "\(isSeries ? "tv" : "movie")/\(tmdbID)" }
+  }
+
+  /// One page of a TMDB list through the worker's `/3/` relay, in Russian: `trending/all/week`,
+  /// `movie/popular`, `tv/top_rated`, `search/multi` (with `query`). People are left out; a
+  /// typed list (`movie/…`, `tv/…`) names its kind, `all` and `multi` lists carry
+  /// `media_type`. Nil when the worker could not be asked.
+  public func tmdbList(_ path: String, query: String? = nil, page: Int = 1) async -> [ListTitle]? {
+    guard let base = configuration.proxyBaseURL,
+          var components = URLComponents(url: base.appending(path: "3/\(path)"), resolvingAgainstBaseURL: false)
+    else { return nil }
+    var items = [URLQueryItem(name: "language", value: "ru-RU"),
+                 URLQueryItem(name: "page", value: String(page))]
+    if let query { items.append(URLQueryItem(name: "query", value: query)) }
+    components.queryItems = items
+    guard let url = components.url else { return nil }
+    let cacheKey = "3/\(path)/\(page)/\(query ?? "")"
+    let entry = await cache.deduped(key: cacheKey, ttl: query == nil ? Self.ttl : 60 * 10) { [client] in
+      (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
+    }
+    guard let entry else { return nil }
+    let kind: String? = path.hasPrefix("movie/") || path.hasSuffix("/movie/week") ? "movie"
+      : path.hasPrefix("tv/") || path.hasSuffix("/tv/week") ? "tv" : nil
+    return Self.listTitles(entry.payload, kind: kind)
+  }
+
+  /// The movies and series of a TMDB list answer, in its order.
+  public static func listTitles(_ data: Data, kind: String?) -> [ListTitle]? {
+    guard let body = try? JSONDecoder().decode(ListBody.self, from: data) else { return nil }
+    return body.results.compactMap { result in
+      guard let type = result.media_type ?? kind, type == "movie" || type == "tv", result.id > 0 else { return nil }
+      let name = (type == "tv" ? result.name : result.title) ?? result.title ?? result.name
+      guard let name, !name.isEmpty else { return nil }
+      let date = (type == "tv" ? result.first_air_date : result.release_date) ?? ""
+      return ListTitle(tmdbID: result.id, isSeries: type == "tv", title: name,
+                       originalTitle: type == "tv" ? result.original_name : result.original_title,
+                       year: Int(date.prefix(4)), posterPath: result.poster_path,
+                       voteAverage: result.vote_average, voteCount: result.vote_count,
+                       overview: result.overview)
+    }
+  }
+
+  struct ListBody: Decodable {
+    struct Result: Decodable {
+      let id: Int
+      let media_type: String?
+      let title: String?
+      let name: String?
+      let original_title: String?
+      let original_name: String?
+      let release_date: String?
+      let first_air_date: String?
+      let poster_path: String?
+      let vote_average: Double?
+      let vote_count: Int?
+      let overview: String?
+    }
+    let results: [Result]
+  }
+
   /// One page of `/3/trending/{kind}/week` as `movie/603`, `tv/1399` keys. People are
   /// left out. The worker's edge keeps TMDB answers six hours; so does this cache.
   private func trendingKeys(_ kind: TrendingKind, page: Int, base: URL) async -> [String]? {
