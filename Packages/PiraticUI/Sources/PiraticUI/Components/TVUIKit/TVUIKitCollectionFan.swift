@@ -57,8 +57,12 @@ public enum TVUIKitCollectionFan {
 
   /// Appearance › Covers is part of the identity: another cover language is another fan.
   private static func key(id: Int, traits: UITraitCollection) -> NSString {
-    let language = UserDefaults.standard.string(forKey: CoverArtworkPreferences.languageKey) ?? ""
-    return "\(id)-\(traits.userInterfaceStyle.rawValue)-\(language)" as NSString
+    "\(id)-\(traits.userInterfaceStyle.rawValue)-\(coverLanguage)" as NSString
+  }
+
+  /// Appearance › Covers as stored; a cell keeps its fan only while this is unchanged.
+  static var coverLanguage: String {
+    UserDefaults.standard.string(forKey: CoverArtworkPreferences.languageKey) ?? ""
   }
 
   /// A fan already drawn for this collection in this appearance.
@@ -71,6 +75,9 @@ public enum TVUIKitCollectionFan {
   @MainActor
   static func load(id: Int, traits: UITraitCollection) async -> Pair? {
     if let hit = cached(id: id, traits: traits) { return hit }
+    // The key as the load starts: a cover language changed mid-load must not file this
+    // fan under the new one.
+    let startKey = key(id: id, traits: traits) as String
     guard let provider, let content = await provider(id), !Task.isCancelled else { return nil }
     let palette = Palette(traits: traits)
     let pair: Pair
@@ -105,8 +112,9 @@ public enum TVUIKitCollectionFan {
              spread: fan(covers, engaged: true, palette: palette))
       }.value
     }
+    guard startKey == key(id: id, traits: traits) as String else { return nil }
     if complete {
-      let name = key(id: id, traits: traits) as String
+      let name = startKey
       cache.withLock { $0.setObject(PairBox(pair), forKey: name as NSString) }
     }
     return pair

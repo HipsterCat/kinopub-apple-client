@@ -1261,6 +1261,8 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   private var focusArtwork: UIImage?
   private var focusTask: Task<Void, Never>?
   private var focusLoadedFor: URL?
+  /// Appearance › Covers the fan on this cell was drawn (or is loading) for.
+  private var fanLanguage: String?
   private let overlay = TVUIKitMediaItemOverlayView()
   /// DEBUG `-PIRATICFocusFirstPoster` sets this false on the CW landscape rail.
   private var cellAllowsFocus = true
@@ -1290,6 +1292,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
       && self.item?.focusBackgroundName == item.focusBackgroundName
       && self.item?.fanID == item.fanID
       && (item.fanID != nil ? (artwork != nil || imageTask != nil)
+            && fanLanguage == TVUIKitCollectionFan.coverLanguage
           : item.bundledImageName == nil
           ? loadedURL == item.imageURL
           : loadedBundledName == item.bundledImageName)
@@ -1584,6 +1587,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   /// focus = hover. A drawn fan in memory goes up with the configuration; otherwise the
   /// grey fan stays until the covers are in, then the real one crossfades over it.
   private func loadFan(_ id: Int, for item: TVUIKitMediaItem) {
+    fanLanguage = TVUIKitCollectionFan.coverLanguage
     if let hit = TVUIKitCollectionFan.cached(id: id, traits: traitCollection) {
       artwork = hit.rest
       focusArtwork = hit.spread
@@ -1675,6 +1679,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     focusTask = nil
     focusArtwork = nil
     focusLoadedFor = nil
+    fanLanguage = nil
     item = nil
     artwork = nil
     markImage = nil
