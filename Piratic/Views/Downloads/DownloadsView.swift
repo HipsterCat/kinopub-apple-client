@@ -135,7 +135,10 @@ struct DownloadsView: View {
       onLoadMoreContent: { _ in },
       navigationLinkProvider: { Route.downloadedSeries($0.itemID) },
       onPlay: { card in
-        if let meta = byID[card.itemID]?.entries.first?.meta { play(meta) }
+        // A finished copy, not one still on its way (in-flight entries come first).
+        if let meta = byID[card.itemID]?.entries.first(where: { $0.downloadedTitle != nil })?.meta {
+          play(meta)
+        }
       },
       contextMenuProvider: { card in
         guard let group = byID[card.itemID] else { return [] }
