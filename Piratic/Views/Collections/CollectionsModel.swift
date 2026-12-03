@@ -10,10 +10,12 @@ import PiraticUI
 import OSLog
 import PiraticLogging
 import Combine
+import SwiftUI
 
-/// The full collections browser: a paginated list of the curated collections
-/// (`GET /v1/collections`), rows without covers. Each row opens that collection's
-/// item grid — no per-collection preview fetch.
+/// The full collections browser: every curated collection (`GET /v1/collections`, all
+/// pages, most viewed first). The first page shows at once; the rest follow in the
+/// background, since the category grouping needs the whole list. What each collection
+/// holds (its covers, its count) comes per card from `CollectionPreviewStore`.
 @MainActor
 class CollectionsModel: ObservableObject {
 
@@ -25,6 +27,9 @@ class CollectionsModel: ObservableObject {
   /// A page past the first is in flight. Published so the list footer can say so —
   /// `isFetchingMore` below is the reentrancy guard and stays private.
   @Published public private(set) var isLoadingMore: Bool = false
+  /// Sort only (the catalog's Sort menu, `LibrarySortMenu`): the fields `/v1/collections`
+  /// sorts on. Most viewed first, as the page always opened.
+  @Published public private(set) var filter = LibraryFilter(sort: .views)
 
   /// What the list footer should say.
   var paginationState: PaginationState {
@@ -36,7 +41,7 @@ class CollectionsModel: ObservableObject {
 
   private var authState: AuthState
   private var errorHandler: ErrorHandler
-  private var collectionsService: CollectionsService
+  private(set) var collectionsService: CollectionsService
   private var pagination: Pagination?
   private var isFetchingMore = false
   private var bag = Set<AnyCancellable>()
@@ -47,6 +52,7 @@ class CollectionsModel: ObservableObject {
     self.collectionsService = collectionsService
     self.authState = authState
     self.errorHandler = errorHandler
+    CollectionPreviewStore.shared.warmUp()
   }
 
   func fetch() async {
@@ -54,9 +60,18 @@ class CollectionsModel: ObservableObject {
       subscribeForAuth()
       return
     }
+    // The page's own `.task` and the grouping task both call this at launch: the second
+    // joins the first request, so a late duplicate first page can't land after the
+    // all-pages loop and cut the list back to page one.
+    if let firstPageTask { return await firstPageTask.value }
     guard !isLoaded else { return }
-    await loadFirstPage()
+    let task = Task { await loadFirstPage() }
+    firstPageTask = task
+    await task.value
+    firstPageTask = nil
   }
+
+  private var firstPageTask: Task<Void, Never>?
 
   func refresh() async {
     errorHandler.reset()
@@ -64,7 +79,10 @@ class CollectionsModel: ObservableObject {
     pagination = nil
     collections = []
     paginationError = false
+    generation += 1
+    shownState = nil
     await loadFirstPage()
+    if wantsAllPages { await loadAllPages() }
   }
 
   /// Fires from the list's last row appearing — pages in more collections.
@@ -77,23 +95,148 @@ class CollectionsModel: ObservableObject {
 
   func retryPagination() {
     guard !isFetchingMore else { return }
-    Task { await fetchNextPage() }
+    Task {
+      await fetchNextPage()
+      // Grouped, the sections need the rest too: Retry picks the whole drain back up.
+      if wantsAllPages { await loadAllPages() }
+    }
   }
 
   private func loadFirstPage() async {
+    let requested = generation
     do {
-      let data = try await collectionsService.fetchCollections(page: nil, sort: "views-")
+      let data = try await collectionsService.fetchCollections(page: nil, sort: filter.sortAPIValue,
+                                                               perpage: Self.pageSize)
+      // A newer sort or refresh started meanwhile: its answer wins, not this one.
+      guard requested == generation else { return }
       pagination = data.pagination
       collections = data.collections
       loadFailed = false
       loadError = nil
       paginationError = false
     } catch {
+      guard requested == generation else { return }
       Logger.app.debug("fetch collections error: \(error)")
       loadFailed = true
       loadError = error
     }
     isLoaded = true
+  }
+
+  // MARK: - Sort
+
+  /// A new order is a new list from the server, from its first page.
+  func update(_ transform: (inout LibraryFilter) -> Void) {
+    var updated = filter
+    transform(&updated)
+    guard updated.sort != filter.sort || updated.sortDescending != filter.sortDescending else { return }
+    // The state of the cards on screen: kept from the first of overlapping sorts, so a
+    // failed second sort doesn't restore the first one's pending filter and empty cursor.
+    if shownState == nil {
+      shownState = ShownState(filter: filter, pagination: pagination, paginationError: paginationError)
+    }
+    filter.sort = updated.sort
+    filter.sortDescending = updated.sortDescending
+    // The cards stay until the reordered first page replaces them: no empty page between.
+    generation += 1
+    sortTask?.cancel()
+    // Cleared now, not in the task: a queued next-page fetch must not pair the old
+    // cursor with the new order.
+    pagination = nil
+    paginationError = false
+    let requested = generation
+    sortTask = Task {
+      await loadFirstPage()
+      // The new order didn't come and the old cards are still up: put the old order and
+      // its cursor back, so the menu matches the cards and paging/Retry keep working.
+      guard requested == generation else { return }
+      let shown = shownState
+      shownState = nil
+      if loadFailed, !collections.isEmpty, let shown {
+        filter = shown.filter
+        pagination = shown.pagination
+        paginationError = shown.paginationError
+        loadFailed = false
+        if let loadError { errorHandler.setError(loadError) }
+        // A grouped drain the sort interrupted picks up from the restored cursor.
+        if wantsAllPages, !Task.isCancelled { await loadAllPages() }
+        return
+      }
+      if wantsAllPages, !Task.isCancelled { await loadAllPages() }
+    }
+  }
+
+  /// The category sections want the whole list; a re-sort or refresh fetches it again.
+  /// Follows the grouping toggle, so the ungrouped page goes back to paging on scroll.
+  private var wantsAllPages = false
+
+  /// Bumped by every re-sort and refresh; a page answer from an older one is dropped,
+  /// so a slow response can't put the previous order back or append to the new one.
+  private var generation = 0
+  private var sortTask: Task<Void, Never>?
+  private struct ShownState {
+    let filter: LibraryFilter
+    let pagination: Pagination?
+    let paginationError: Bool
+  }
+  /// What the visible cards were loaded with, while a re-sort is pending.
+  private var shownState: ShownState?
+
+  /// The grouping toggle: category sections need every collection.
+  func setGroupsByCategory(_ grouped: Bool) async {
+    wantsAllPages = grouped
+    guard grouped else { return }
+    await fetch()
+    await loadAllPages()
+  }
+
+  func clearFilters() {
+    update {
+      $0.sort = .views
+      $0.sortDescending = true
+    }
+  }
+
+  /// ~600 collections at 100 a page: a handful of requests, one after another.
+  private static let pageSize = 100
+
+  /// The rest of the list, so the category sections are whole — only for that grouping:
+  /// by popularity the grid pages in as it scrolls, and opening the page costs one
+  /// request, not six (Sasha, 2026-12-03: lag at the start). Stops at the first error;
+  /// the footer's Retry picks up from there.
+  private func loadAllPages() async {
+    // `wantsAllPages` each turn: turning grouping off stops a drain a sort or refresh started.
+    while wantsAllPages, let pagination, pagination.current < pagination.total, !paginationError,
+          !Task.isCancelled {
+      // A page already in flight (scroll paging, an older sort): wait for it, don't spin —
+      // `fetchNextPage` returns at once then, and the loop would hold the main actor.
+      if isFetchingMore {
+        try? await Task.sleep(for: .milliseconds(100))
+        continue
+      }
+      await fetchNextPage()
+    }
+  }
+
+  /// Collections in kpapp's categories, in kpapp's order; the ones the snapshot does not
+  /// list (newer than it) close the page under «Другие».
+  var categorySections: [(category: CollectionCategory, collections: [Collection])] {
+    var byCategory: [String: [Collection]] = [:]
+    var uncategorised: [Collection] = []
+    for collection in collections {
+      if let category = CollectionCategory.containing(collectionID: collection.id) {
+        byCategory[category.id, default: []].append(collection)
+      } else {
+        uncategorised.append(collection)
+      }
+    }
+    var sections: [(CollectionCategory, [Collection])] = []
+    for category in CollectionCategory.catalog {
+      var members = byCategory[category.id] ?? []
+      if category.id == CollectionCategory.catalog.last?.id { members += uncategorised }
+      if !members.isEmpty { sections.append((category, members)) }
+    }
+    return sections
   }
 
   private func fetchNextPage() async {
@@ -102,12 +245,22 @@ class CollectionsModel: ObservableObject {
     isLoadingMore = true
     defer { isLoadingMore = false }
     defer { isFetchingMore = false }
+    let requested = generation
     do {
-      let data = try await collectionsService.fetchCollections(page: pagination.current + 1, sort: "views-")
+      let data = try await collectionsService.fetchCollections(page: pagination.current + 1,
+                                                               sort: filter.sortAPIValue,
+                                                               perpage: Self.pageSize)
+      guard requested == generation else { return }
+      // A page that doesn't move the cursor would have the all-pages loop ask for it forever.
+      if let next = data.pagination, next.current <= pagination.current {
+        paginationError = true
+        return
+      }
       self.pagination = data.pagination
       collections.append(contentsOf: data.collections)
       paginationError = false
     } catch {
+      guard requested == generation else { return }
       Logger.app.debug("fetch more collections error: \(error)")
       paginationError = true
       errorHandler.setError(error)
@@ -119,7 +272,12 @@ class CollectionsModel: ObservableObject {
       .first()
       .removeDuplicates()
       .sink { [weak self] _ in
-        Task { await self?.fetch() }
+        Task { [weak self] in
+          guard let self else { return }
+          await self.fetch()
+          // Grouped cards opened before sign-in: their drain had no cursor to start from.
+          if self.wantsAllPages { await self.loadAllPages() }
+        }
       }.store(in: &bag)
   }
 }
@@ -135,7 +293,7 @@ enum CollectionMediaCard {
         ?? collection.posters?.big
         ?? collection.posters?.small
         ?? "",
-      title: collection.title,
+      title: collection.displayTitle,
       subtitle: updatedSubtitle(from: collection.updated),
       opensCollection: true,
       captionStats: captionStats(for: collection)
@@ -172,5 +330,213 @@ enum CollectionMediaCard {
   /// Compact count, e.g. 12_345 → "12.3k". Always Latin `k` / `M`.
   private static func compact(_ value: Int) -> String {
     CompactCountFormat.string(value)
+  }
+}
+
+extension CollectionsModel: FilterBarDriver {
+  var genres: [MediaGenre] { [] }
+  var countries: [Country] { [] }
+  /// What `/v1/collections` sorts on.
+  var sortOrders: [MediaSortOrder] { [.views, .watchers, .recentlyUpdated, .recentlyAdded, .title] }
+}
+
+// MARK: - Layout
+
+/// How the Collections page draws the collections (Sasha, 2026-12-03). The cards are the
+/// new look; the list is the page as it was, kept as a mode (rule: the old variant stays,
+/// the new one beside it).
+enum CollectionsLayout: String, CaseIterable, Identifiable {
+  /// Horizontal cards with a fan of each collection's covers.
+  case cards
+  /// Each collection a shelf of its own titles.
+  case shelves
+  /// Name and counts, one row each — the page before the cards.
+  case list
+
+  var id: String { rawValue }
+  static let storageKey = "collections.layout"
+
+  var titleKey: LocalizedStringKey {
+    switch self {
+    case .cards: return "Collections_LayoutCards"
+    case .shelves: return "Collections_LayoutShelves"
+    case .list: return "List"
+    }
+  }
+
+  var systemImage: String {
+    switch self {
+    case .cards: return "rectangle.grid.2x2"
+    case .shelves: return "rectangle.split.1x2"
+    case .list: return "list.bullet"
+    }
+  }
+}
+
+/// Whether the page is cut into a section per kpapp category (one checkmark item in the
+/// View menu, Sasha 2026-12-03); off, the collections run in the chosen sort.
+enum CollectionsGrouping {
+  static let storageKey = "collections.groupsByCategory"
+}
+
+// MARK: - What a collection holds
+
+/// A collection's size and its first titles: what a card fans and a shelf shows.
+struct CollectionPreview: Codable, Equatable, Sendable {
+  /// The collection's `updated` when this was fetched: a collection that changed since
+  /// is fetched again, one that did not never is.
+  let updated: Int?
+  let count: Int
+  /// The first titles in the curator's order, as many as a shelf shows.
+  let cards: [MediaCard]
+}
+
+/// Fetches `/v1/collections/view` once per collection and keeps the answer, in memory
+/// and on disk, keyed by the collection's id and checked against its `updated` — so a
+/// page of cards costs a request per collection only the first time, or after the
+/// curator edited it. A few at a time, so scrolling a grid does not fire fifty at once.
+///
+/// Later the worker can hand out the same previews for every user (Asana); this store
+/// then reads from it first.
+@MainActor
+final class CollectionPreviewStore {
+  static let shared = CollectionPreviewStore()
+
+  /// A shelf's worth: more than a card needs, few enough to keep the file small.
+  static let keptCards = 20
+  private static let maxConcurrent = 4
+
+  private var previews: [Int: CollectionPreview] = [:]
+  /// A request for an older revision of the collection is not joined by a newer one.
+  private struct InFlightKey: Hashable { let id: Int; let updated: Int? }
+  private var inFlight: [InFlightKey: Task<CollectionPreview?, Never>] = [:]
+  private var running = 0
+  private var waiters: [CheckedContinuation<Void, Never>] = []
+  private var loadedFromDisk = false
+  /// The file decoded off the main thread, started when the store is first touched: a
+  /// few hundred previews decoded synchronously in the first card's init was a hitch.
+  private let diskLoad: Task<[Int: CollectionPreview], Never>
+
+  private init() {
+    let url = Self.fileURL
+    diskLoad = Task.detached(priority: .userInitiated) {
+      guard let url, let data = try? Data(contentsOf: url),
+            let decoded = try? JSONDecoder().decode([Int: CollectionPreview].self, from: data)
+      else { return [:] }
+      return decoded
+    }
+  }
+
+  /// Starts reading the file now, so it is ready by the time the first cards ask.
+  func warmUp() {}
+  private var saveTask: Task<Void, Never>?
+
+  private static var fileURL: URL? {
+    FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+      .appendingPathComponent("collection-previews-v1.json")
+  }
+
+  /// What is already known, without a request — the first frame of a card scrolled back to.
+  func cached(_ collection: Collection) -> CollectionPreview? {
+    guard let preview = previews[collection.id] else { return nil }
+    return preview.updated == collection.updated || collection.updated == nil ? preview : nil
+  }
+
+  func preview(for collection: Collection,
+               service: CollectionsService) async -> CollectionPreview? {
+    await loadFromDiskIfNeeded()
+    if let cached = cached(collection) { return cached }
+    let key = InFlightKey(id: collection.id, updated: collection.updated)
+    if let task = inFlight[key] { return await task.value }
+    let task = Task<CollectionPreview?, Never> { [weak self] in
+      guard let self else { return nil }
+      await self.acquire()
+      defer { self.release() }
+      guard !Task.isCancelled else { return nil }
+      do {
+        let (fetched, items) = try await service.fetchCollection(id: collection.id)
+        let preview = CollectionPreview(updated: collection.updated ?? fetched.updated,
+                                        count: items.count,
+                                        cards: items.prefix(Self.keptCards).map(MediaCard.init))
+        self.store(preview, id: collection.id)
+        return preview
+      } catch {
+        Logger.app.debug("collection preview \(collection.id) error: \(error)")
+        return nil
+      }
+    }
+    inFlight[key] = task
+    let result = await task.value
+    inFlight[key] = nil
+    return result
+  }
+
+  private func acquire() async {
+    if running < Self.maxConcurrent {
+      running += 1
+      return
+    }
+    await withCheckedContinuation { waiters.append($0) }
+  }
+
+  private func release() {
+    if waiters.isEmpty {
+      running -= 1
+    } else {
+      waiters.removeFirst().resume()
+    }
+  }
+
+  private func store(_ preview: CollectionPreview, id: Int) {
+    previews[id] = preview
+    scheduleSave()
+  }
+
+  private func loadFromDiskIfNeeded() async {
+    guard !loadedFromDisk else { return }
+    let decoded = await diskLoad.value
+    guard !loadedFromDisk else { return }
+    loadedFromDisk = true
+    previews.merge(decoded) { current, _ in current }
+  }
+
+  /// One write a couple of seconds after the last answer, off the main thread.
+  private func scheduleSave() {
+    saveTask?.cancel()
+    saveTask = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(2))
+      guard !Task.isCancelled, let self, let url = Self.fileURL else { return }
+      let snapshot = self.previews
+      await Task.detached(priority: .utility) {
+        guard let data = try? JSONEncoder().encode(snapshot) else { return }
+        try? data.write(to: url, options: .atomic)
+      }.value
+    }
+  }
+}
+
+// MARK: - Custom covers
+
+/// A collection's own cover, made by hand, in place of the fan (Sasha, 2026-12-03: a
+/// Marvel logo…). An image set in the asset catalog named by the collection's id:
+///
+/// - `collection-logo-<id>` — a transparent mark, drawn whole on the card's plate;
+/// - `collection-art-<id>` — a 16:9 picture that fills the card.
+///
+/// The id is the one in the collection's kino.pub link (`/collections/<id>`). Adding a
+/// cover is dropping the image into `Assets.xcassets › CollectionCovers`; nothing else.
+enum CollectionCoverArt {
+  static func cover(for id: Int) -> CollectionCover? {
+    if let image = image(named: "collection-art-\(id)") { return .art(image) }
+    if let image = image(named: "collection-logo-\(id)") { return .logo(image) }
+    return nil
+  }
+
+  private static func image(named name: String) -> Image? {
+#if os(macOS)
+    NSImage(named: name).map(Image.init(nsImage:))
+#else
+    UIImage(named: name).map(Image.init(uiImage:))
+#endif
   }
 }

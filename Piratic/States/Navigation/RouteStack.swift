@@ -37,6 +37,7 @@ struct RouteStack<Content: View>: View {
   var body: some View {
     NavigationStack(path: navigationState.path(for: tab)) {
       content()
+        .macSettingsGear()
 #if os(iOS)
         // The iPhone's section menu on the first tab's root page alone: its pages, and
         // any stack inside them, don't see it.
@@ -96,6 +97,7 @@ extension View {
       RouteDestination(route: route,
                        linkProvider: AppRoutesLinkProvider(),
                        transitionNamespace: namespace)
+        .macSettingsGear()
         // A pushed page does not scroll with its section's memory; a title page brings
         // its own (`MediaItemModel.scrollMemory`).
         .environment(\.scrollMemory, nil)
@@ -138,6 +140,61 @@ private struct TVRootZoom: ViewModifier {
 
   func body(content: Content) -> some View {
     if isOn { content.tvNavigationZoom() } else { content }
+  }
+}
+#endif
+
+// MARK: - Settings gear (Mac)
+
+extension View {
+  /// The Mac window's Settings gear, always the toolbar's last item — the same place on
+  /// every page, with the page's own buttons to its left (Sasha, 2026-12-03, a standing
+  /// rule: shared chrome never moves between pages).
+  ///
+  /// Toolbar items come in the order of the modifiers that declare them, the outermost
+  /// first. On the window shell the gear was outermost, so every page's items (sort,
+  /// filters, View Options) followed it. Declared on a clear view laid over the page, it
+  /// comes after the page's own. Put this on every page a stack shows: the root
+  /// (`RouteStack`) and each pushed page (`appRouteDestinations`). No-op off the Mac and
+  /// on Search, whose trailing cluster is crowded already (KP-112).
+  @ViewBuilder
+  func macSettingsGear() -> some View {
+#if os(macOS)
+    modifier(MacSettingsGear())
+#else
+    self
+#endif
+  }
+}
+
+#if os(macOS)
+private struct MacSettingsGear: ViewModifier {
+  @Environment(NavigationState.self) private var navigationState
+  @Environment(\.openWindow) private var openWindow
+
+  func body(content: Content) -> some View {
+    content.overlay {
+      Color.clear
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .toolbar {
+          if FeatureFlags.macSidebarEnabled, navigationState.selectedTab != .search {
+            // A capsule of its own, not one group with the page's items.
+            ToolbarSpacer(.fixed)
+            ToolbarItem(placement: .primaryAction) {
+              Button {
+                // The app's Settings is a `Window`, not a `Settings` scene (Sasha,
+                // 2026-11-08): the same window ⌘, and the app menu open.
+                openWindow(id: SettingsWindow.id)
+              } label: {
+                Image(systemName: "gear")
+              }
+              .accessibilityLabel(Text("Settings".localized))
+              .help(Text("Settings".localized))
+            }
+          }
+        }
+    }
   }
 }
 #endif
