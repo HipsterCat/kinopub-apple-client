@@ -66,6 +66,9 @@ struct DeviceCodeSignInView<Logo: View>: View {
   let actions: Actions
   @ViewBuilder let logo: () -> Logo
 
+  /// Stand-in for the address while it is on its way, drawn redacted.
+  private static var urlPlaceholder: String { "kino.pub/device" }
+
   @State private var isCodeHovered = false
   @Environment(\.colorScheme) private var colorScheme
   @FocusState private var primaryFocused: Bool
@@ -112,11 +115,14 @@ struct DeviceCodeSignInView<Logo: View>: View {
       // Where to type it, on every platform. Even next to an Activate button that opens
       // the page for you, the address is what tells you where you are being sent — and
       // it is the only route left when the button opens the wrong browser.
-      if !state.displayURL.isEmpty {
-        Text(verbatim: state.displayURL)
-          .font(Metrics.urlFont)
-          .foregroundStyle(.primary)
-      }
+      // Its line is held from the first frame: the address comes with the code, and
+      // appearing late it pushed everything under it down (Sasha, 2026-12-03).
+      Text(verbatim: state.displayURL.isEmpty ? Self.urlPlaceholder : state.displayURL)
+        .font(Metrics.urlFont)
+        .foregroundStyle(.primary)
+        .redacted(reason: state.displayURL.isEmpty ? .placeholder : [])
+        .contentTransition(.opacity)
+        .animation(.easeOut(duration: 0.25), value: state.displayURL)
     }
     .multilineTextAlignment(.center)
     .fixedSize(horizontal: false, vertical: true)
@@ -250,7 +256,9 @@ struct DeviceCodeSignInView<Logo: View>: View {
           .controlSize(.small)
       }
     }
-    .frame(minHeight: Metrics.ringRowHeight)
+    .frame(height: Metrics.ringRowHeight)
+    .animation(.easeOut(duration: 0.2), value: state.isExpired)
+    .animation(.easeOut(duration: 0.2), value: state.errorMessage)
   }
 
   private func statusLine(systemImage: String, text: String) -> some View {
@@ -259,8 +267,10 @@ struct DeviceCodeSignInView<Logo: View>: View {
         .foregroundStyle(.orange)
       Text(verbatim: text)
         .foregroundStyle(.secondary)
-        .lineLimit(2)
-        .multilineTextAlignment(.center)
+        // One line, like the timer it replaces: two would push the buttons down.
+        .lineLimit(1)
+        .truncationMode(.tail)
+        .help(text)
     }
     .font(Metrics.expiryFont)
     .accessibilityElement(children: .combine)
@@ -270,35 +280,49 @@ struct DeviceCodeSignInView<Logo: View>: View {
 
   /// Activation or recovery, with Share right under it so the link and the code can be
   /// AirDropped or sent to the device that will open them.
+  ///
+  /// Mac, iPhone, iPad: the same two capsules in every state — loading, expired, failed —
+  /// only the first one's words change, so nothing under the code ever moves. Expired
+  /// used to drop Share and lift the whole sheet by a button (Sasha, 2026-12-03).
   @ViewBuilder
   private var footer: some View {
+#if os(tvOS)
     if state.isExpired {
       primaryButton("Auth_GetNewCode".localized, action: actions.newCode)
         .disabled(state.isBusy)
     } else if state.errorMessage != nil {
-#if !os(tvOS)
-      buttonRow {
-        primaryButton("Try Again".localized, action: actions.retry)
-          .disabled(state.isBusy)
-        if !state.code.isEmpty { shareButton }
-      }
-#else
       primaryButton("Try Again".localized, action: actions.retry)
         .disabled(state.isBusy)
-#endif
     } else {
-#if !os(tvOS)
-      buttonRow {
-        primaryButton(activateTitle, action: actions.activate)
-          .disabled(state.code.isEmpty)
-        shareButton
-      }
-#else
       Color.clear
         .frame(height: Metrics.footerHeight)
-#endif
     }
+#else
+    buttonRow {
+      primaryButton(primaryTitle, action: primaryAction)
+        .disabled(primaryDisabled)
+      shareButton
+    }
+#endif
   }
+
+#if !os(tvOS)
+  private var primaryTitle: String {
+    if state.isExpired { return "Auth_GetNewCode".localized }
+    if state.errorMessage != nil { return "Try Again".localized }
+    return activateTitle
+  }
+
+  private var primaryAction: () -> Void {
+    if state.isExpired { return actions.newCode }
+    if state.errorMessage != nil { return actions.retry }
+    return actions.activate
+  }
+
+  private var primaryDisabled: Bool {
+    state.isExpired || state.errorMessage != nil ? state.isBusy : state.code.isEmpty
+  }
+#endif
 
 #if !os(tvOS)
   /// Activate over Share, each as wide as the code: a stack, not the banner's row
@@ -306,6 +330,7 @@ struct DeviceCodeSignInView<Logo: View>: View {
   private func buttonRow<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
     VStack(spacing: Metrics.footerButtonSpacing) { content() }
       .frame(maxWidth: codeWidth)
+      .animation(.easeOut(duration: 0.2), value: primaryTitle)
   }
 #endif
 
@@ -313,6 +338,7 @@ struct DeviceCodeSignInView<Logo: View>: View {
   private func primaryButton(_ title: String, action: @escaping () -> Void) -> some View {
     Button(action: action) {
       Text(verbatim: title)
+        .contentTransition(.opacity)
 #if !os(tvOS)
         .font(MediaActionMetrics.labelFont)
 #if !os(macOS)
@@ -475,12 +501,12 @@ private enum Metrics {
   static let ringRowHeight: CGFloat = 30
   static let expiryFont: Font = .caption
 #else
-  static let blockSpacing: CGFloat = 24
-  static let headerSpacing: CGFloat = 8
-  static let logoBottomPadding: CGFloat = 4
-  static let codeBlockSpacing: CGFloat = 12
-  static let horizontalPadding: CGFloat = 24
-  static let verticalPadding: CGFloat = 28
+  static let blockSpacing: CGFloat = 20
+  static let headerSpacing: CGFloat = 6
+  static let logoBottomPadding: CGFloat = 2
+  static let codeBlockSpacing: CGFloat = 10
+  static let horizontalPadding: CGFloat = 20
+  static let verticalPadding: CGFloat = 20
   static let contentWidth: CGFloat = 480
   static let titleFont: Font = .title.weight(.bold)
   static let descriptionFont: Font = .body
@@ -495,7 +521,7 @@ private enum Metrics {
   /// Taller than the label's symbol, so Share and Activate stand the same height.
   static let capsuleLabelHeight: CGFloat = 22
   // Two large capsules need a clear gap between them, not a hairline (Sasha, 2026-12-01).
-  static let footerButtonSpacing: CGFloat = 16
+  static let footerButtonSpacing: CGFloat = 12
   static let ringSize: CGFloat = 13
   static let ringLineWidth: CGFloat = 2
   static let ringSpacing: CGFloat = 6

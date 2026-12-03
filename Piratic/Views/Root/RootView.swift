@@ -55,7 +55,7 @@ struct RootView: View {
         AuthView(model: AuthModel(authService: appContext.authService, authState: authState))
           // Width only: the height is the content's (an ideal 560 pt left a wide empty
           // band above and below, Sasha 2026-12-03).
-          .frame(width: 440)
+          .frame(width: 400)
           .interactiveDismissDisabled()
       }
       .onAppear { PlaybackWindowState.shared.opener = openWindow }
