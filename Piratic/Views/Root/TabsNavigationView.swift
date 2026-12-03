@@ -179,7 +179,12 @@ struct TabsNavigationView: View {
         }
       }
       .task(id: authState.phase) {
-        guard authState.phase == .signedIn else { return }
+        // Signed out: the account's folder names leave the sidebar with it.
+        guard authState.phase == .signedIn else {
+          sidebarFolders = []
+          sidebarSyncedAt = nil
+          return
+        }
         await loadSidebarChrome()
       }
       .onChange(of: navigationState.selectedTab) { _, _ in
@@ -1464,8 +1469,11 @@ struct TabsNavigationView: View {
   private func loadSidebarChrome() async {
     async let foldersTask = fetchFolders()
     async let watchlistTask = refreshFollowedList()
-    sidebarFolders = await foldersTask
+    let folders = await foldersTask
     let serials = await watchlistTask
+    // Signed out while the lists were out: they are the old account's.
+    guard authState.phase == .signedIn else { return }
+    sidebarFolders = folders
     AppIconBadgeController.apply(serials: serials)
     sidebarSyncedAt = Date()
   }
@@ -1476,6 +1484,7 @@ struct TabsNavigationView: View {
     async let watchlistTask = refreshFollowedList()
     let folders = await foldersTask
     let serials = await watchlistTask
+    guard authState.phase == .signedIn else { return }
     if folders != sidebarFolders { sidebarFolders = folders }
     AppIconBadgeController.apply(serials: serials)
     sidebarSyncedAt = Date()

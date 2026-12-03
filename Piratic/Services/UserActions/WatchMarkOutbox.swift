@@ -115,6 +115,13 @@ actor WatchMarkOutbox {
     }
   }
 
+  /// A different account signed in: the queued positions are the previous viewer's and
+  /// must not be written into the new one.
+  func clear() {
+    pending = [:]
+    save()
+  }
+
   /// The back-off counts from when the request failed (`clock()`), not from when the
   /// send or flush began: a slow failure must not use up its own wait.
   private func deliver(_ mark: Mark, using service: UserActionsService) async {

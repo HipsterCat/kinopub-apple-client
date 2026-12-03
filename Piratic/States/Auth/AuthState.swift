@@ -401,6 +401,7 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
         if !prior.isEmpty, !next.isEmpty, prior.caseInsensitiveCompare(next) != .orderedSame {
           Logger.app.info("Signed in as a different account (\(prior) → \(next)) — clearing personal caches")
           authService.clearPersonalSessionData()
+          await WatchMarkOutbox.shared.clear()
         }
       }
       UserProfileStore.shared.save(user)
