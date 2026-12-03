@@ -415,6 +415,9 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
       rememberSignedInUsername(user.username)
     } catch {
       Logger.app.warning("Could not reconcile account after sign-in: \(error)")
+      // Whose account this is stays unknown: the queued positions may be another
+      // viewer's, and losing a few resume points beats writing them into it.
+      if previous != nil { await WatchMarkOutbox.shared.clear() }
     }
   }
 
