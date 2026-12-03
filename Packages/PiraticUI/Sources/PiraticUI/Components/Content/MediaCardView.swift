@@ -1257,6 +1257,14 @@ public struct MediaCardView: View {
     if card.is4K { parts.append("4K") }
     if card.isHDR { parts.append("HDR") }
     if card.isWatched { parts.append("Watched") }
+#if !os(tvOS)
+    // The glyph's own label is lost in the combined element.
+    switch downloadMark {
+    case .downloaded: parts.append("Downloaded")
+    case .downloading: parts.append("Downloading")
+    case nil: break
+    }
+#endif
     return parts.joined(separator: ", ")
   }
 
