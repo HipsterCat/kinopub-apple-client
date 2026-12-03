@@ -78,19 +78,23 @@ public final class DownloadNotificationManager: NSObject, ObservableObject {
     post(content, identifier: "season_done_\(identifier)")
   }
 
+  /// Reads permission at post time: the app asks in context (a download starting), so
+  /// a grant usually lands after this manager was created.
   private func post(_ content: UNMutableNotificationContent, identifier: String) {
-    // The Mac does not ask at launch: the first download that ends asks, then says it.
-    guard permissionGranted else {
-      Task { @MainActor in
-        if await requestPermission() { post(content, identifier: identifier) }
-      }
-      return
-    }
     let request = UNNotificationRequest(identifier: identifier,
                                         content: content,
                                         trigger: UNTimeIntervalNotificationTrigger(timeInterval: 0.1, repeats: false))
-    center.add(request) { error in
-      if let error { Logger.kit.error("[NOTIFICATIONS] Failed to post \(identifier): \(error)") }
+    Task { @MainActor in
+      let status = await withCheckedContinuation { (done: CheckedContinuation<UNAuthorizationStatus, Never>) in
+        center.getNotificationSettings { done.resume(returning: $0.authorizationStatus) }
+      }
+      permissionGranted = status == .authorized || status == .provisional
+      guard permissionGranted else { return }
+      do {
+        try await center.add(request)
+      } catch {
+        Logger.kit.error("[NOTIFICATIONS] Failed to post \(identifier): \(error)")
+      }
     }
   }
 

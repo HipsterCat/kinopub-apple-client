@@ -1537,14 +1537,16 @@ public struct MediaCardView: View {
     }
   }
 
-  /// Round count chip: +4pt horizontal padding vs the old capsule, and `minWidth ==
-  /// height` so a single digit stays a circle at every Dynamic Type size.
+  /// Round count chip: the background is at least as wide as it is tall, so a single
+  /// digit is a circle at every Dynamic Type size. Horizontal padding 7 keeps one digit
+  /// under that height (8 made «9» a slightly wide oval); «10» and up grow into a
+  /// capsule from the same padding (Sasha, 2026-12-03).
   private func editorialBadge(_ badge: String) -> some View {
     Text(badge)
       .font(.caption.weight(.bold))
       .monospacedDigit()
       .foregroundStyle(.black)
-      .padding(.horizontal, 8)
+      .padding(.horizontal, 7)
       .padding(.vertical, 3)
       .background {
         GeometryReader { geo in
