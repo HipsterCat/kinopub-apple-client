@@ -158,6 +158,8 @@ class CollectionsModel: ObservableObject {
         paginationError = shown.paginationError
         loadFailed = false
         if let loadError { errorHandler.setError(loadError) }
+        // A grouped drain the sort interrupted picks up from the restored cursor.
+        if wantsAllPages, !Task.isCancelled { await loadAllPages() }
         return
       }
       if wantsAllPages, !Task.isCancelled { await loadAllPages() }
