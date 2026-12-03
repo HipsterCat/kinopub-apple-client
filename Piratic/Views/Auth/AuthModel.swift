@@ -61,10 +61,8 @@ protocol AuthFeedbackHandling: AnyObject {
 final class SystemAuthFeedbackHandler: AuthFeedbackHandling {
   func prepareForActivation() {
 #if os(iOS)
-    UNUserNotificationCenter.current().getNotificationSettings { settings in
-      guard settings.authorizationStatus == .notDetermined else { return }
-      UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
-    }
+    // In context: the banner says «activated» when the person comes back from the site.
+    NotificationPermission.shared.requestInContext()
 #endif
   }
 

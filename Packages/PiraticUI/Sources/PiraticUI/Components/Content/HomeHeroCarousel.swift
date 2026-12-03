@@ -21,6 +21,7 @@ import Foundation
 
 import PiraticLogging
 import PiraticMetadata
+import AVFoundation
 import SwiftUI
 #if os(macOS)
 import AppKit
@@ -38,6 +39,8 @@ public struct HomeHeroCarousel: View {
   private let isActive: Bool
   @Binding private var shownIndex: Int
   @Environment(\.heroStepRequest) private var heroStepRequest
+  /// The trailer that plays over the settled title's picture (`HeroVideoSource`).
+  @Environment(\.heroVideo) private var heroVideo
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   /// The page's side margins where it measured them (`PageMargins`).
   @Environment(\.pageMargins) private var pageMargins
@@ -208,7 +211,23 @@ public struct HomeHeroCarousel: View {
   /// on a Mac the hero is most of the window, and the pointer is nearly always on it.
   private var advances: Bool {
     features.count > 1 && isActive && isPresented && isVisibleInPage && scenePhase == .active
-      && !isPaging && !isMenuOpen && isWindowKey
+      && !isPaging && !isMenuOpen && isWindowKey && !isHeldByVideo
+  }
+
+  /// The settled title's trailer is coming or playing: the banner waits for it, and
+  /// turns once it has ended (the picture back, the rest of the dwell).
+  private var isHeldByVideo: Bool {
+    guard let held = heroVideo?.holdingID, features.indices.contains(currentIndex) else { return false }
+    return held == features[currentIndex].card.id
+  }
+
+  /// The title whose trailer may play: the same conditions as turning on its own, and
+  /// its words standing over its own picture. Nil whenever nothing may play.
+  private var videoCandidate: Int? {
+    guard isActive, isPresented, isVisibleInPage, scenePhase == .active, !isPaging,
+          !isMenuOpen, isWindowKey, wordsVisible, features.indices.contains(currentIndex) else { return nil }
+    let card = features[currentIndex].card
+    return card.id > 0 ? card.id : nil
   }
 
   /// The words stand only over their own title's picture and only while nothing turns.
@@ -282,7 +301,8 @@ public struct HomeHeroCarousel: View {
                               settledIndex: currentIndex, isPaging: isPaging,
                               presentedID: $artworkID,
                               width: size.width, height: size.height + topBleed,
-                              topBleed: topBleed, isCompact: isCompact)
+                              topBleed: topBleed, isCompact: isCompact,
+                              video: heroVideo?.playing)
           .allowsHitTesting(false)
       }
     }
@@ -328,7 +348,13 @@ public struct HomeHeroCarousel: View {
       isPresented = true
       snap()
     }
-    .onDisappear { isPresented = false }
+    .onDisappear {
+      isPresented = false
+      heroVideo?.want(nil)
+    }
+    .onChange(of: videoCandidate, initial: true) { _, card in
+      heroVideo?.want(card)
+    }
     // A window resized, or a page pushed and popped, can leave the pager between two
     // pages: the old offset in a new page width, or a turn cut off on its way.
     // Only when that left it off its page: at launch the width settles while the pager
@@ -839,6 +865,8 @@ private struct HeroArtworkTransition: View {
   let height: CGFloat
   let topBleed: CGFloat
   let isCompact: Bool
+  /// The trailer playing over the settled title's picture.
+  let video: HeroVideoPlayback?
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var shown: HomeHeroFeature?
@@ -861,7 +889,9 @@ private struct HeroArtworkTransition: View {
         let isIncoming = feature.card.id != current.card.id
         let waits = isIncoming && !revealsIncoming
         HeroPagePicture(feature: feature, width: width, height: height, topBleed: topBleed,
-                        isCompact: isCompact, onReady: { present(feature) })
+                        isCompact: isCompact,
+                        underVideo: !isIncoming && incoming == nil && video?.cardID == feature.card.id,
+                        onReady: { present(feature) })
           .opacity(waits ? 0 : 1)
           // The turn reads as movement, with no edge in the frame: both pictures drift
           // the way the page turns by scaling from one side, never below 1×, so each
@@ -877,6 +907,17 @@ private struct HeroArtworkTransition: View {
           }
           .transition(.identity)
       }
+      // Over the settled picture only, fading in once it is ready and out at its end or
+      // when the hero turns; the scrim stays above it for the words.
+      ZStack(alignment: .top) {
+        if let video, incoming == nil, video.cardID == current.card.id {
+          HeroVideoLayer(player: video.player, width: width, height: height,
+                         topBleed: topBleed, isCompact: isCompact)
+            .transition(.opacity)
+        }
+      }
+      .frame(width: width, height: height, alignment: .top)
+      .animation(reduceMotion ? nil : .easeInOut(duration: 0.6), value: video?.cardID)
       HeroScrim(isCompact: isCompact)
     }
     .clipped()
@@ -944,6 +985,39 @@ private struct HeroArtworkTransition: View {
   }
 }
 
+/// The trailer in the picture's own box. Phone: over the sharp still under the bars
+/// only, fading into the blurred still below as the title page's does — nothing blurs
+/// live video. Wide: the whole picture.
+private struct HeroVideoLayer: View {
+  let player: AVPlayer
+  let width: CGFloat
+  let height: CGFloat
+  let topBleed: CGFloat
+  let isCompact: Bool
+
+  var body: some View {
+#if os(iOS)
+    if isCompact {
+      let still = min((width * CompactHeroStill.tallness).rounded(), max(height - topBleed, 0))
+      TrailerVideoLayer(player: player)
+        .frame(width: width,
+               height: CompactHeroPicture.fromTopPictureHeight(width: width, topBleed: topBleed,
+                                                               stillHeight: still))
+        .mask { CompactHeroPicture.fromTopFade }
+        .allowsHitTesting(false)
+    } else {
+      TrailerVideoLayer(player: player)
+        .frame(width: width, height: height)
+        .allowsHitTesting(false)
+    }
+#else
+    TrailerVideoLayer(player: player)
+      .frame(width: width, height: height)
+      .allowsHitTesting(false)
+#endif
+  }
+}
+
 /// One stationary picture.
 private struct HeroPagePicture: View {
   let feature: HomeHeroFeature
@@ -951,6 +1025,9 @@ private struct HeroPagePicture: View {
   let height: CGFloat
   let topBleed: CGFloat
   let isCompact: Bool
+  /// A trailer plays over it: the phone's sharp still steps aside, as on the title page —
+  /// both fading out over the same run were a double exposure (Sasha, 2026-11-30).
+  var underVideo = false
   let onReady: () -> Void
   /// Leading cover from `PageMargins` (iPad sidebar). Shifts the fill so the subject
   /// sits in the content column, not under the glass.
@@ -990,7 +1067,8 @@ private struct HeroPagePicture: View {
                          height: height, topBleed: topBleed,
                          stillHeight: min((width * CompactHeroStill.tallness).rounded(),
                                           max(height - topBleed, 0)),
-                         fromTop: true, onLoaded: onReady, onFailed: onReady)
+                         fromTop: true, showsSharp: !underVideo,
+                         onLoaded: onReady, onFailed: onReady)
     } else {
       WideHeroPicture(urls: feature.backdropCandidates, width: width, height: height,
                       coveredLeading: pageMargins?.coveredLeading ?? 0,

@@ -1390,6 +1390,34 @@ final class PlaybackWindowState: ObservableObject {
   /// updates» on every swap in the window (2026-11-24).
   @Published private(set) var manager: PlayerManager?
 
+  /// A hero's trailer carried on in the window (`TrailerFullScreenPresenter`): the same
+  /// `AVPlayer` the hero draws, shown under `AVPlayerView`'s controls with its sound.
+  /// Only while no film is in the window.
+  @Published private(set) var trailer: TrailerPreviewModel?
+
+  /// The hero's expand: the window comes up on the trailer, which keeps playing from the
+  /// frame it was on.
+  func openTrailer(_ trailer: TrailerPreviewModel) {
+    guard manager == nil, trailer.player != nil else { return }
+    guard let opener else {
+      Logger.app.error("Player window: no window opener yet")
+      return
+    }
+    if let shown = self.trailer, shown !== trailer { closeTrailer(shown) }
+    trailer.setFullScreen(true)
+    self.trailer = trailer
+    opener(id: Self.windowID)
+  }
+
+  /// The window closed, or a film took it: the trailer goes back to its hero, muted.
+  func closeTrailer(_ trailer: TrailerPreviewModel) {
+    guard self.trailer === trailer else { return }
+    self.trailer = nil
+    trailer.setFullScreen(false)
+    // AVKit pauses the player as its view lets go of it, after this.
+    Task { @MainActor in trailer.reapplyPlayback() }
+  }
+
   /// Library navigation that pressed Play — so dismiss / next-episode restore land in
   /// that window's stack when several Finder-style library tabs are open (KP-105).
   /// Not `@Published`: `PlayerWindowContent` re-reads it when `manager` / `request` change.
@@ -1420,6 +1448,7 @@ final class PlaybackWindowState: ObservableObject {
       sourceNavigation = ShellRemount.shared.navigation
     }
     RecentPlaybacks.shared.record(item, mode: mode)
+    if let trailer { closeTrailer(trailer) }
     if let manager, let request, request.item.id == item.id, request.mode == mode {
       // A setlist song of what the window already plays: the same stream, at the song.
       PlaybackSession.shared.applyPendingStart(itemID: item.id, to: manager, jump: true)
@@ -1460,6 +1489,9 @@ struct PlayerWindowContent: View {
       PlayerView(manager: manager)
         .id(ObjectIdentifier(manager))
         .handleError(state: Bindable(errorHandler).state)
+    } else if let trailer = playback.trailer {
+      MacTrailerWindowPlayer(trailer: trailer)
+        .id(ObjectIdentifier(trailer))
     } else {
       // Reachable by reopening the window from the Window menu after it was closed.
       Text("Nothing is playing")
