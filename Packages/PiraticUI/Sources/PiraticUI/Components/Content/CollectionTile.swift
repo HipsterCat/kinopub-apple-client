@@ -217,19 +217,15 @@ public struct CollectionTileArt: View {
 /// Up to three covers fanned from the plate's centre. Sizes come from the plate, so the
 /// fan is the same shape at every card width (no fixed point sizes).
 ///
-/// Until every cover has its picture the plate holds a quiet fan of grey cards — the
-/// placeholder. The real covers load out of sight and come in together, springing out of
-/// a stack into the fan; only then does hover / focus hop them apart (Sasha, 2026-12-03).
+/// The cards are in their places from the first frame: while the titles are unknown,
+/// three grey cards; then each card is the cover in that very slot, grey until its
+/// picture fades in inside it. Nothing is drawn over the placeholders and nothing flies
+/// in (Sasha, 2026-12-03: pictures appearing over the grey cards, half see-through, and
+/// only then springing apart looked muddy). Hover / focus hops them apart.
 private struct CollectionFan: View {
   let posters: [MediaCard]
   let plate: CGSize
   let isEngaged: Bool
-
-  /// Covers whose picture loaded or definitively failed, by card id.
-  @State private var settled: Set<Int> = []
-  /// When this fan was built: covers that settle at once came from memory (a card
-  /// scrolled back to), and are shown in place rather than arriving again.
-  @State private var builtAt = Date()
 
   /// A cover's height against the plate's: room above and below for the hop.
   private static let heightRatio: CGFloat = 0.78
@@ -239,78 +235,27 @@ private struct CollectionFan: View {
     return CGSize(width: (height * CardAspect.poster.ratio).rounded(), height: height)
   }
 
-  /// Every cover settled, or the wait ran out (`patience`).
-  @State private var gaveUpWaiting = false
-
-  /// How long the fan waits for its slowest cover before coming in without it: a picture
-  /// that never answers must not keep the card grey (Sasha, 2026-12-03, «Мультики по
-  /// книгам» stuck). The late cover keeps loading on its card.
-  private static let patience: Duration = .seconds(3)
-
-  private var isReady: Bool {
-    !posters.isEmpty && (gaveUpWaiting || posters.allSatisfy { settled.contains($0.id) })
-  }
+  /// Three grey cards until the titles are known, then one per title.
+  private var slotCount: Int { posters.isEmpty ? 3 : posters.count }
 
   var body: some View {
     ZStack {
-      if !isReady {
-        placeholderFan
-          .transition(.opacity)
-      }
-      // Back to front: the first title is the one on top.
-      ForEach(Array(posters.enumerated()).reversed(), id: \.element.id) { index, card in
-        let slot = isReady
-          ? Self.slot(index: index, count: posters.count, engaged: isEngaged)
-          : Self.stacked
-        CollectionFanCover(card: card, size: posterSize) {
-          settle(card.id)
-        }
-        .rotationEffect(.degrees(slot.angle), anchor: .bottom)
-        .scaleEffect(slot.scale)
-        .offset(x: slot.x * posterSize.width, y: slot.y * posterSize.height)
-        .opacity(isReady ? 1 : 0)
-        .zIndex(Double(posters.count - index))
-      }
-    }
-    .frame(width: plate.width, height: plate.height)
-    .task(id: posters.map(\.id)) {
-      guard !posters.isEmpty, !isReady else { return }
-      try? await Task.sleep(for: Self.patience)
-      guard !Task.isCancelled else { return }
-      gaveUpWaiting = true
-    }
-    // The hop: a quick spring that overshoots a little (Sasha: «хопп разъехались») — on
-    // hover, and once when the covers arrive.
-    .animation(.spring(response: 0.36, dampingFraction: 0.58), value: isEngaged)
-    .animation(.spring(response: 0.45, dampingFraction: 0.62), value: isReady)
-  }
-
-  private func settle(_ id: Int) {
-    guard !settled.contains(id) else { return }
-    var transaction = Transaction()
-    transaction.disablesAnimations = Date().timeIntervalSince(builtAt) < 0.2
-    withTransaction(transaction) { _ = settled.insert(id) }
-  }
-
-  /// Three grey cards at rest: the shape of what is coming.
-  private var placeholderFan: some View {
-    let shape = CollectionFanCover.shape(for: posterSize)
-    return ZStack {
-      ForEach([2, 1, 0], id: \.self) { index in
-        let slot = Self.slot(index: index, count: 3, engaged: false)
-        // Opaque: the system background under a quiet tint, with the covers' hairline
-        // edge, so the cards behind do not show through the one in front (Sasha).
-        shape
-          .fill(.background)
-          .overlay { shape.fill(.fill.quaternary) }
-          .overlay { shape.strokeBorder(.separator, lineWidth: 0.5) }
-          .frame(width: posterSize.width, height: posterSize.height)
+      // Back to front, by slot: the first title is the one on top, and slot 0's grey card
+      // is the same view as the first cover, so it only fills in.
+      ForEach((0..<slotCount).reversed(), id: \.self) { index in
+        let slot = Self.slot(index: index, count: slotCount, engaged: isEngaged)
+        CollectionFanCover(card: index < posters.count ? posters[index] : nil, size: posterSize)
           .rotationEffect(.degrees(slot.angle), anchor: .bottom)
           .scaleEffect(slot.scale)
           .offset(x: slot.x * posterSize.width, y: slot.y * posterSize.height)
+          .zIndex(Double(slotCount - index))
       }
     }
-    .accessibilityHidden(true)
+    .frame(width: plate.width, height: plate.height)
+    // The hop: a quick spring that overshoots a little (Sasha: «хопп разъехались»). The
+    // same spring settles the fan when a collection has fewer than three titles.
+    .animation(.spring(response: 0.36, dampingFraction: 0.58), value: isEngaged)
+    .animation(.spring(response: 0.4, dampingFraction: 0.8), value: slotCount)
   }
 
   /// Where one cover sits: offsets in cover widths / heights, angle in degrees.
@@ -321,9 +266,7 @@ private struct CollectionFan: View {
     var scale: CGFloat
   }
 
-  /// All covers on top of each other in the middle: where the arrival springs from.
-  private static let stacked = Slot(x: 0, y: 0.02, angle: 0, scale: 0.94)
-
+  /// `TVUIKitCollectionFan.slot` draws the same fan on tvOS — keep the two in step.
   private static func slot(index: Int, count: Int, engaged: Bool) -> Slot {
     switch (count, index) {
     case (1, _):
@@ -346,19 +289,22 @@ private struct CollectionFan: View {
   }
 }
 
-/// One cover in the fan: the same picture ladder a poster card uses (Russian cover from
-/// the worker first, kino.pub's own after), decoded at the drawn size, on an opaque
-/// system-background card with a hairline edge — nothing behind it shows through.
+/// One card of the fan: an opaque grey card with a hairline edge (nothing behind it shows
+/// through), and the title's cover inside it once it loads — the same picture ladder a
+/// poster card uses, decoded at the drawn size. A cover already in memory is there at
+/// once; a fetched one fades in inside the card. A title with no cover at all gets the
+/// poster card's film / TV glyph.
 private struct CollectionFanCover: View {
-  let card: MediaCard
+  /// Nil: a placeholder slot, the titles are not known yet.
+  let card: MediaCard?
   let size: CGSize
-  /// The picture loaded, or every rung failed.
-  let onSettled: () -> Void
+
+  @State private var failed = false
 
   /// Invalidate when Appearance › Covers changes, as `MediaCardView` does.
   @AppStorage(CoverArtworkPreferences.languageKey) private var coverLanguage = ""
 
-  static func shape(for size: CGSize) -> RoundedRectangle {
+  private static func shape(for size: CGSize) -> RoundedRectangle {
     RoundedRectangle(cornerRadius: max(4, size.width * 0.06), style: .continuous)
   }
 
@@ -367,21 +313,29 @@ private struct CollectionFanCover: View {
     let shape = Self.shape(for: size)
     shape
       .fill(.background)
+      .overlay { shape.fill(.fill.quaternary) }
       .overlay {
-        // Under the picture: what a poster card shows for a title with no cover yet.
-        Image(systemName: card.isSeries ? "tv" : "film")
-          .font(.system(size: size.width * 0.22, weight: .regular))
-          .foregroundStyle(.tertiary)
-          .accessibilityHidden(true)
+        if let card, failed {
+          Image(systemName: card.isSeries ? "tv" : "film")
+            .font(.system(size: size.width * 0.22, weight: .regular))
+            .foregroundStyle(.tertiary)
+            .accessibilityHidden(true)
+        }
       }
       .overlay {
-        FallbackRemoteImage(urls: card.coverLadder, size: size, keepsImageWhileReloading: true,
-                            onLoaded: onSettled, onFailed: onSettled)
+        if let card {
+          FallbackRemoteImage(urls: card.coverLadder, size: size, keepsImageWhileReloading: true,
+                              paintsFromMemory: true, fadesInFetched: true,
+                              onLoaded: { failed = false }, onFailed: { failed = true })
+            .id(card.id)
+        }
       }
       .frame(width: size.width, height: size.height)
       .clipShape(shape)
       .overlay { shape.strokeBorder(.separator, lineWidth: 0.5) }
-      .shadow(color: .black.opacity(0.3), radius: size.height * 0.04, y: size.height * 0.015)
+      .shadow(color: .black.opacity(card == nil ? 0.08 : 0.3),
+              radius: size.height * 0.04, y: size.height * 0.015)
+      .animation(.easeOut(duration: 0.25), value: card == nil)
   }
 }
 

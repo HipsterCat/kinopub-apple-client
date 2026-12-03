@@ -38,8 +38,9 @@ public enum TVUIKitCollectionFan {
   /// nothing of the collections service.
   @MainActor public static var provider: (@MainActor (Int) async -> Content?)?
 
-  /// How long a card waits for its slowest cover before coming in without it — the Mac
-  /// fan's 3 s (a picture that never answers must not keep the card grey).
+  /// How long a card waits for its slowest cover before drawing without it: a picture
+  /// that never answers must not keep the card grey. The cards stay in their slots either
+  /// way; the drawn fan crossfades over the grey one.
   static let patience: Duration = .seconds(3)
 
   /// Two plate bitmaps per entry: about a screenful and a half of cards, not the catalog.
