@@ -197,6 +197,8 @@ struct MainView: View {
           cardMenu.play(card) { navigationState.push($0) }
         } else if card.opensCollection {
           navigationState.push(Route.collection(CollectionMediaCard.routeCollection(from: card)))
+        } else if let item = catalog.guestItem(for: card.id) {
+          navigationState.push(Route.details(item))
         } else {
           navigationState.push(Route.detailsById(card.id))
         }
@@ -596,7 +598,9 @@ struct MainView: View {
         if heroPhase.isUnderBar != under { heroPhase.isUnderBar = under }
       },
       navigationLinkProvider: { card in
-        if card.opensCollection {
+        if let item = catalog.guestItem(for: card.id) {
+          Route.details(item)
+        } else if card.opensCollection {
           Route.collection(CollectionMediaCard.routeCollection(from: card))
         } else {
           Route.detailsById(card.id)

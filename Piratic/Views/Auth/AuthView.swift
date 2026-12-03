@@ -134,8 +134,10 @@ struct SourceConnectCard: View {
 
   private var buttons: some View {
     HStack(spacing: 10) {
-      Button("Source_ConnectKinoPub") { SourceConnection.shared.connectKinoPub() }
-        .buttonStyle(.borderedProminent)
+      Button { SourceConnection.shared.connectKinoPub() } label: {
+        Text("Source_ConnectKinoPub").modifier(SourcePrimaryLabel())
+      }
+      .modifier(SourcePrimaryButton())
       Button("Source_Later") {
         withAnimation(.easeOut(duration: 0.2)) { isDismissed = true }
       }
@@ -156,11 +158,41 @@ struct KinoPubRequiredView: View {
     } description: {
       Text("Source_RequiredMessage")
     } actions: {
-      Button("Source_ConnectKinoPub") { SourceConnection.shared.connectKinoPub() }
-#if !os(tvOS)
-        .buttonStyle(.borderedProminent)
-#endif
+      Button { SourceConnection.shared.connectKinoPub() } label: {
+        Text("Source_ConnectKinoPub").modifier(SourcePrimaryLabel())
+      }
+      .modifier(SourcePrimaryButton())
     }
+  }
+}
+
+/// The app's accent is `.primary` (black / white), so a prominent button tinted with it
+/// drew its white label on a white capsule in the dark appearance (simulator, 2026-12-03),
+/// as the sign-in screen's did (`DeviceCodeSignInView.primaryButton`). Tinted and
+/// labelled by hand, the opposite way round.
+private struct SourcePrimaryButton: ViewModifier {
+  @Environment(\.colorScheme) private var colorScheme
+
+  func body(content: Content) -> some View {
+#if os(tvOS)
+    content
+#else
+    content
+      .buttonStyle(.borderedProminent)
+      .tint(colorScheme == .dark ? Color.white : Color.black)
+#endif
+  }
+}
+
+private struct SourcePrimaryLabel: ViewModifier {
+  @Environment(\.colorScheme) private var colorScheme
+
+  func body(content: Content) -> some View {
+#if os(tvOS)
+    content
+#else
+    content.foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
+#endif
   }
 }
 

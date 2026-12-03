@@ -2308,6 +2308,13 @@ class HomeCatalog: ObservableObject {
 
   /// The rows shown while no kino.pub account is connected; nil once one is.
   private var guestRows: [MediaRow]?
+  /// Each TMDB card's page as `PersonFilmography` opens one (`Route.details`): the item
+  /// with its name, year and poster. By id alone (`Route.detailsById`) the page did not
+  /// open from Home on iPhone (2026-12-03).
+  private var guestItems: [Int: MediaItem] = [:]
+
+  /// The title page for a card on the TMDB rows, nil for any other card.
+  func guestItem(for cardID: Int) -> MediaItem? { guestItems[cardID] }
 
   /// A TMDB list as a row without kino.pub: its relay path and the row's name.
   struct GuestList: Equatable {
@@ -2359,12 +2366,21 @@ class HomeCatalog: ObservableObject {
       return out
     }
     var built: [MediaRow] = []
+    var items: [Int: MediaItem] = [:]
     for (index, list) in lists.enumerated() {
       guard let titles = answers[index], !titles.isEmpty else { continue }
+      for title in titles {
+        let external = ExternalTitle(tmdbID: title.tmdbID, isSeries: title.isSeries)
+        items[external.itemID] = external.item(
+          title: title.title, originalTitle: title.originalTitle, year: title.year,
+          posterURL: title.posterPath.map { "https://image.tmdb.org/t/p/w500\($0)" },
+          plot: title.overview ?? "")
+      }
       built.append(MediaRow(id: list.id, title: list.titleKey.localized,
                             cards: titles.map { Self.guestCard($0, images: images) }))
     }
     guestRows = built
+    guestItems = items
     rows = built
     if !bannerCards.isEmpty { bannerCards = [] }
     isLoaded = !built.isEmpty
