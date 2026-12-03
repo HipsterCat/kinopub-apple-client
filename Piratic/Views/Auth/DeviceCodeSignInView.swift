@@ -505,12 +505,14 @@ private enum Metrics {
   static let ringRowHeight: CGFloat = 30
   static let expiryFont: Font = .caption
 #else
-  static let blockSpacing: CGFloat = 20
-  static let headerSpacing: CGFloat = 6
-  static let logoBottomPadding: CGFloat = 2
-  static let codeBlockSpacing: CGFloat = 10
-  static let horizontalPadding: CGFloat = 20
-  static let verticalPadding: CGFloat = 20
+  // Between the first sheet (28 / 32, Sasha: «гигантский») and the tightest (20 / 20,
+  // «слишком тесные»), 2026-12-03.
+  static let blockSpacing: CGFloat = 24
+  static let headerSpacing: CGFloat = 8
+  static let logoBottomPadding: CGFloat = 4
+  static let codeBlockSpacing: CGFloat = 12
+  static let horizontalPadding: CGFloat = 28
+  static let verticalPadding: CGFloat = 28
   static let contentWidth: CGFloat = 480
   static let titleFont: Font = .title.weight(.bold)
   static let descriptionFont: Font = .body
@@ -524,7 +526,7 @@ private enum Metrics {
   /// The Mac Home banner's extra-large Play, measured: 36 pt.
   static let capsuleHeight: CGFloat = 36
   // Two large capsules need a clear gap between them, not a hairline (Sasha, 2026-12-01).
-  static let footerButtonSpacing: CGFloat = 12
+  static let footerButtonSpacing: CGFloat = 14
   static let ringSize: CGFloat = 13
   static let ringLineWidth: CGFloat = 2
   static let ringSpacing: CGFloat = 6
