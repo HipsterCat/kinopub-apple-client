@@ -22,6 +22,16 @@ import Foundation
 /// it at a CardKey the posters never bind (an unbound defaultFocus leaves
 /// the Watch Now tab pill as preferred).
 public enum DebugLaunch {
+  /// `-PIRATICSignInPreview`: the kino.pub activation screen on top of a signed-in app
+  /// (the Mac's sheet, the iOS/tvOS full screen), for shots of it without signing out.
+  public static var signInPreview: Bool {
+#if DEBUG
+    ProcessInfo.processInfo.arguments.contains("-PIRATICSignInPreview")
+#else
+    false
+#endif
+  }
+
   /// `-PIRATICTemplatesGallery`: the app root is the section-templates page instead of
   /// the tab shell — the one place every `TVPageSection` kind is on screen at once, for
   /// shots and remote-driven tests without a sign-in or a walk through Settings.

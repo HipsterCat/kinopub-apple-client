@@ -99,12 +99,16 @@ struct RootView: View {
       TabsNavigationView()
         // Under the activation sheet the window takes no clicks, but SwiftUI hover still
         // reached it: «Подборки» fanned their covers behind the sheet (Sasha, 2026-12-03).
-        .allowsHitTesting(authState.phase == .signedIn)
+        .allowsHitTesting(authState.phase == .signedIn && !DebugLaunch.signInPreview)
 #else
     case .signedOut:
       AuthView(model: AuthModel(authService: appContext.authService, authState: authState))
     case .signedIn:
-      TabsNavigationView()
+      if DebugLaunch.signInPreview {
+        AuthView(model: AuthModel(authService: appContext.authService, authState: authState))
+      } else {
+        TabsNavigationView()
+      }
 #endif
     }
   }
@@ -125,7 +129,10 @@ struct RootView: View {
   /// Sheet stays up for the whole signed-out phase; dismiss is auth success only.
   private var macAuthSheetPresented: Binding<Bool> {
     Binding(
-      get: { authState.phase == .signedOut && DebugLaunch.detailFixture == nil },
+      get: {
+        (authState.phase == .signedOut || DebugLaunch.signInPreview)
+          && DebugLaunch.detailFixture == nil
+      },
       set: { _ in }
     )
   }
