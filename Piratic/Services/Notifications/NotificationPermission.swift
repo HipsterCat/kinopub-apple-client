@@ -43,7 +43,13 @@ final class NotificationPermission {
   /// Reads the status without prompting.
   @discardableResult
   func refresh() async -> UNAuthorizationStatus {
-    let current = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    // Completion-handler read: the async `notificationSettings()` never returned on a
+    // freshly erased iOS 27.3 simulator, which left Settings without this section.
+    let current = await withCheckedContinuation { (done: CheckedContinuation<UNAuthorizationStatus, Never>) in
+      UNUserNotificationCenter.current().getNotificationSettings { settings in
+        done.resume(returning: settings.authorizationStatus)
+      }
+    }
     status = current
     return current
   }

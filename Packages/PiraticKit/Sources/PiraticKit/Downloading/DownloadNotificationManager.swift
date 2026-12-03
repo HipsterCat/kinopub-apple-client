@@ -84,7 +84,9 @@ public final class DownloadNotificationManager: NSObject, ObservableObject {
                                         content: content,
                                         trigger: UNTimeIntervalNotificationTrigger(timeInterval: 0.1, repeats: false))
     Task { @MainActor in
-      let status = await center.notificationSettings().authorizationStatus
+      let status = await withCheckedContinuation { (done: CheckedContinuation<UNAuthorizationStatus, Never>) in
+        center.getNotificationSettings { done.resume(returning: $0.authorizationStatus) }
+      }
       permissionGranted = status == .authorized || status == .provisional
       guard permissionGranted else { return }
       do {
