@@ -125,7 +125,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Карточки"
+            "value" : "Сетка"
           }
         }
       }
@@ -142,7 +142,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Полки"
+            "value" : "Секции"
           }
         }
       }

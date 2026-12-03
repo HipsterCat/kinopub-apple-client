@@ -161,6 +161,12 @@ public struct CollectionTile: View {
         if let total {
           Text(total)
             .contentTransition(.opacity)
+        } else if !stats.isEmpty {
+          // The size comes with the preview: hold its place, so the centred line does not
+          // slide sideways when «Всего N» arrives (Sasha: nothing jumps).
+          Text(verbatim: "Всего 00")
+            .redacted(reason: .placeholder)
+            .accessibilityHidden(true)
         }
         CollectionStatsLine(stats: stats)
         if total == nil && stats.isEmpty {
@@ -361,7 +367,9 @@ private struct CollectionFanCover: View {
     let shape = Self.shape(for: size)
     shape
       .fill(.background)
-      .overlay { shape.fill(.fill.quaternary) }
+      // Tertiary, not quaternary: the grey cards behind the front one have to read on a
+      // light plate too (quaternary nearly vanished on white).
+      .overlay { shape.fill(.fill.tertiary) }
       .overlay {
         if let card, failed {
           Image(systemName: card.isSeries ? "tv" : "film")
