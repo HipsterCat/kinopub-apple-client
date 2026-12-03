@@ -106,7 +106,7 @@ final class NewEpisodesNotifier {
     let previous = announcing
     announcing = Task { @MainActor in
       await previous?.value
-      let notify = Self.isEnabled ? await Self.requestAuthorizationIfNeeded() : false
+      let notify = Self.isEnabled ? await NotificationPermission.shared.allowsDelivery() : false
       for entry in grown {
         await announce(entry.item, before: entry.before,
                        notify: notify, download: auto.isOn(entry.item.id))
@@ -244,19 +244,6 @@ final class NewEpisodesNotifier {
                                           options: [UNNotificationAttachmentOptionsTypeHintKey: UTType.jpeg.identifier])
     } catch {
       return nil
-    }
-  }
-
-  /// True when notifications may be shown, asking the first time.
-  static func requestAuthorizationIfNeeded() async -> Bool {
-    let center = UNUserNotificationCenter.current()
-    let settings = await center.notificationSettings()
-    Logger.app.info("[NEW EPISODES] notification permission: \(settings.authorizationStatus.rawValue) (0 not asked, 1 denied, 2 allowed)")
-    switch settings.authorizationStatus {
-    case .authorized, .provisional, .ephemeral: return true
-    case .notDetermined:
-      return (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
-    default: return false
     }
   }
 
@@ -521,6 +508,8 @@ final class AutoDownloads {
 
   func set(_ id: Int, _ on: Bool) {
     if on { series.insert(id) } else { series.remove(id) }
+    // A new episode downloaded on its own is announced — ask now, in context.
+    if on { NotificationPermission.shared.requestInContext() }
   }
 
   func binding(for id: Int) -> Binding<Bool> {

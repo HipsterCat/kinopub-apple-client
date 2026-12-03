@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UserNotifications
 import PiraticUI
 
 #if !os(tvOS)
@@ -338,6 +339,12 @@ struct SidebarSettingsPane: View {
 
 struct NotificationsSettingsPane: View {
   @Environment(\.appContext) private var appContext
+  @Environment(\.openURL) private var openURL
+  @Environment(\.scenePhase) private var scenePhase
+  @State private var permission = NotificationPermission.shared
+  /// The system's settings read can go unanswered (fresh simulator); after a moment the
+  /// section shows the not-asked state, whose button works without that read.
+  @State private var permissionReadTimedOut = false
   @AppStorage(AppIconBadgePreferences.enabledKey)
   private var badgeEnabled = AppIconBadgePreferences.enabledByDefault
   @AppStorage(AppIconBadgePreferences.modeKey)
@@ -346,12 +353,13 @@ struct NotificationsSettingsPane: View {
 
   var body: some View {
     Form {
+      permissionSection
 #if !os(tvOS)
       Section {
         Toggle("New Episodes and Seasons", isOn: $newEpisodes)
           .onChange(of: newEpisodes) { _, isOn in
             guard isOn else { return }
-            Task { _ = await NewEpisodesNotifier.requestAuthorizationIfNeeded() }
+            Task { await permission.request() }
           }
       } footer: {
         Text("NewEpisodes_SettingsFooter")
@@ -360,10 +368,10 @@ struct NotificationsSettingsPane: View {
       Section {
         Toggle("App Icon Badge", isOn: $badgeEnabled)
           .onChange(of: badgeEnabled) { _, isOn in
-            if isOn {
-              AppIconBadgeController.requestAuthorizationIfNeeded()
+            Task {
+              if isOn { await permission.request() }
+              await refreshAppIconBadge()
             }
-            Task { await refreshAppIconBadge() }
           }
         Picker("Display the number of", selection: $badgeMode) {
           ForEach(AppIconBadgePreferences.Mode.allCases) { mode in
@@ -375,10 +383,62 @@ struct NotificationsSettingsPane: View {
           Task { await refreshAppIconBadge() }
         }
       } footer: {
+#if os(macOS)
+        Text("AppIconBadge_FooterMac")
+#else
         Text("Home Screen icon only. The Watchlist tab keeps its own count.")
+#endif
       }
     }
     .formStyle(.grouped)
+    // Read on open and again on return from system Settings, where it may have changed.
+    .task(id: scenePhase) {
+      guard scenePhase == .active else { return }
+      await permission.refresh()
+    }
+    .task {
+      try? await Task.sleep(for: .seconds(1.5))
+      permissionReadTimedOut = true
+    }
+  }
+
+  /// What the system allows: ask here when never asked, else a way to system Settings
+  /// (HIG: the app cannot ask twice; a denied person changes it there).
+  @ViewBuilder
+  private var permissionSection: some View {
+    if let status = permission.status ?? (permissionReadTimedOut ? .notDetermined : nil) {
+      Section {
+        LabeledContent("Notifications_Permission") {
+          Text(LocalizedStringKey(Self.statusKey(status)))
+            .contentTransition(.opacity)
+        }
+        if status == .notDetermined {
+          Button("Notifications_Allow") {
+            Task { await permission.request() }
+          }
+        } else if let url = NotificationPermission.systemSettingsURL {
+          Button(status == .denied ? "Notifications_TurnOnInSettings" : "Notifications_OpenSettings") {
+            openURL(url)
+          }
+        }
+      } footer: {
+        if status == .denied {
+          Text("Notifications_DeniedFooter")
+        } else if status == .notDetermined {
+          Text("Notifications_NotAskedFooter")
+        }
+      }
+      .animation(.default, value: status)
+    }
+  }
+
+  private static func statusKey(_ status: UNAuthorizationStatus) -> String {
+    switch status {
+    case .authorized: return "Notifications_StatusAllowed"
+    case .provisional: return "Notifications_StatusQuiet"
+    case .denied: return "Notifications_StatusOff"
+    default: return "Notifications_StatusNotAsked"
+    }
   }
 
   private func refreshAppIconBadge() async {

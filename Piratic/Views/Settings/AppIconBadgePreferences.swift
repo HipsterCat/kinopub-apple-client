@@ -7,6 +7,9 @@
 
 import Foundation
 import KinoPubBackend
+#if os(macOS)
+import AppKit
+#endif
 #if canImport(UserNotifications)
 import UserNotifications
 #endif
@@ -62,35 +65,18 @@ enum AppIconBadgeController {
     case .showsWithNewEpisodes:
       count = serials.filter { ($0.unwatchedCount ?? 0) > 0 }.count
     }
-    // The badge is on by default, so permission is asked the first time there is a
-    // number to show rather than only from the Settings toggle.
-    if count > 0 { requestAuthorizationIfNeeded() }
+    // Never asks here: this runs at launch. Without permission the system just shows no
+    // badge; the ask comes from following a series or the Settings toggle
+    // (`NotificationPermission`, Sasha 2026-12-03).
     setBadge(count)
   }
 
   static func refreshFromPreferences() {
     // Preferences changed in Settings — clear immediately when Off; On waits for
-    // the next watching-list refresh (TabsNavigationView) which carries the count.
+    // the next followed-list fetch (`AppContext`) which carries the count.
     if !AppIconBadgePreferences.isEnabled {
       clear()
     }
-  }
-
-  /// Asks once. The system prompts only on the first request, so iOS/Mac ask for
-  /// alerts and sounds too — a badge-only grant would silently block the new-episode
-  /// banners later. tvOS has badges only.
-  static func requestAuthorizationIfNeeded() {
-#if canImport(UserNotifications)
-#if os(tvOS)
-    let options: UNAuthorizationOptions = [.badge]
-#else
-    let options: UNAuthorizationOptions = [.alert, .sound, .badge]
-#endif
-    UNUserNotificationCenter.current().getNotificationSettings { settings in
-      guard settings.authorizationStatus == .notDetermined else { return }
-      UNUserNotificationCenter.current().requestAuthorization(options: options) { _, _ in }
-    }
-#endif
   }
 
   private static func clear() {
@@ -98,7 +84,13 @@ enum AppIconBadgeController {
   }
 
   private static func setBadge(_ count: Int) {
-#if canImport(UserNotifications)
+#if os(macOS)
+    // The Dock tile's own badge: `setBadgeCount` left the Dock icon bare on the Mac
+    // while Settings said on and allowed (Sasha, 2026-12-03). Number in the system's
+    // format, not a forced one.
+    NSApplication.shared.dockTile.badgeLabel = count > 0
+      ? count.formatted(.number.grouping(.never)) : nil
+#elseif canImport(UserNotifications)
     UNUserNotificationCenter.current().setBadgeCount(count) { _ in }
 #endif
   }
