@@ -512,7 +512,7 @@ private enum Metrics {
   static let logoBottomPadding: CGFloat = 2
   static let codeBlockSpacing: CGFloat = 10
   static let horizontalPadding: CGFloat = 36
-  static let verticalPadding: CGFloat = 36
+  static let verticalPadding: CGFloat = 48
   static let contentWidth: CGFloat = 480
   static let titleFont: Font = .title.weight(.bold)
   static let descriptionFont: Font = .body
