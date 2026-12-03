@@ -1,6 +1,42 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Background from picture colours" : {
+      "comment" : "Appearance setting: backgrounds drawn as a gradient of the picture's four quadrant colours instead of a blurred copy.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Background from picture colours"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фон из цветов картинки"
+          }
+        }
+      }
+    },
+    "Settings_Tip_ArtworkColorBackdrop" : {
+      "comment" : "Footer under the picture-colours background toggle.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instead of a blurred copy of the picture, the background is a soft gradient of its colours, like Plex. Cheaper to draw and ready as soon as the picture is."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вместо размытой копии картинки фон рисуется мягким градиентом из её цветов, как у Plex. Рисуется дешевле и готов сразу вместе с картинкой."
+          }
+        }
+      }
+    },
     "Source_ConnectTitle" : {
       "extractionState" : "manual",
       "localizations" : {

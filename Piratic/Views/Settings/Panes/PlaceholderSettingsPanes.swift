@@ -40,6 +40,8 @@ struct AppearanceSettingsPane: View {
   private var appearanceRaw = AppearancePreference.system.rawValue
   @AppStorage(TitlePageBackdropPreference.storageKey)
   private var blurredTitleBackdrop = TitlePageBackdropPreference.isBlurred
+  @AppStorage(ArtworkColorBackdropPreference.storageKey)
+  private var colorBackdrop = ArtworkColorBackdropPreference.isOn
   @AppStorage(MediaCardDisplayPreferences.ratingPlacementKey)
   private var ratingPlacement = MediaCardDisplayPreferences.defaultRatingPlacement.rawValue
   @AppStorage(MediaCardDisplayPreferences.ratingSourceKey)
@@ -127,6 +129,11 @@ struct AppearanceSettingsPane: View {
         Toggle("Blurred title page background", isOn: $blurredTitleBackdrop)
       } footer: {
         Text("Settings_Tip_BlurredTitleBackdrop")
+      }
+      Section {
+        Toggle("Background from picture colours", isOn: $colorBackdrop)
+      } footer: {
+        Text("Settings_Tip_ArtworkColorBackdrop")
       }
 #endif
 

@@ -84,6 +84,7 @@ enum SyncedSettings {
     MediaItemDisplayPreferences.showAgeRatingBadgeKey,
     MediaItemAboutLayout.storageKey,
     TitlePageBackdropPreference.storageKey,
+    ArtworkColorBackdropPreference.storageKey,
     HistoryCardLayout.storageKey,
     HistoryGrouping.storageKey,
     HistorySectioning.storageKey,

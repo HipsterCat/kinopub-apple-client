@@ -1797,8 +1797,22 @@ struct MediaItemBlurredBackdrop: View {
   /// (guest Home, 2026-12-03 trace); the picture covers it when it lands.
   var placeholder: URL? = nil
   @Environment(\.colorSchemeContrast) private var contrast
+  /// Settings › Appearance: the picture's colour mesh instead of the blur
+  /// (`ArtworkColorBackdropPreference`); the blur stays until the colours are known.
+  @AppStorage(ArtworkColorBackdropPreference.storageKey)
+  private var colorBackdrop = ArtworkColorBackdropPreference.isOn
 
   var body: some View {
+    if colorBackdrop {
+      ArtworkColorBackdrop(urls: placeholder.map { urls + [$0] } ?? urls) { blurred }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    } else {
+      blurred
+    }
+  }
+
+  private var blurred: some View {
     GeometryReader { proxy in
       let size = proxy.size
       let scale = max(size.width / Self.buffer.width, size.height / Self.buffer.height)
