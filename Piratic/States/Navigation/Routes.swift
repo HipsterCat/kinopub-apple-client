@@ -49,6 +49,8 @@ enum Route: Hashable {
   case bookmarkFolders([Bookmark])
   /// The downloads, pushed from the iPhone Library's «Загружено» row.
   case downloads
+  /// One series' downloaded episodes by season, from the Downloads grid.
+  case downloadedSeries(Int)
   /// A detail page's Ratings and Reviews block, opened in full.
   case ratingsAndReviews(RatingsAndReviews)
   /// One source's reviews from the Ratings and Reviews page, paging on as it scrolls.
@@ -149,6 +151,9 @@ enum Route: Hashable {
       hasher.combine(21)
     case .downloads:
       hasher.combine(23)
+    case .downloadedSeries(let id):
+      hasher.combine(24)
+      hasher.combine(id)
     case .watchlist:
       hasher.combine(16)
     case .bookmarkFolders(let folders):
@@ -208,6 +213,8 @@ enum Route: Hashable {
     case (.continueWatching, .continueWatching), (.unfinished, .unfinished),
          (.downloads, .downloads):
       return true
+    case (.downloadedSeries(let a), .downloadedSeries(let b)):
+      return a == b
     default:
       return false
     }

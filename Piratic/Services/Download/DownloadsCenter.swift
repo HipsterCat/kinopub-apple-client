@@ -562,7 +562,18 @@ final class DownloadsCenter: ObservableObject {
 enum DownloadsFixture {
   static var isOn: Bool { UserDefaults.standard.bool(forKey: "PIRATICDownloadsFixture") }
 
+  /// The first set made, kept: rebuilt on each reload it followed Home's cache as it
+  /// changed, and the cards on screen no longer matched the page (simulator).
+  private static var made: (downloaded: [DownloadedTitle], activities: [DownloadActivity])?
+
   static func make() -> (downloaded: [DownloadedTitle], activities: [DownloadActivity]) {
+    if let made { return made }
+    let result = build()
+    if !result.downloaded.isEmpty { made = result }
+    return result
+  }
+
+  private static func build() -> (downloaded: [DownloadedTitle], activities: [DownloadActivity]) {
     let cards = AppContext.shared.contentStore.allCards
     var seen = Set<Int>()
     let unique = cards.filter { seen.insert($0.itemID).inserted && $0.itemID > 0 }

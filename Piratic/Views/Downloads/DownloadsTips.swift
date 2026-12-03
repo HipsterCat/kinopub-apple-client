@@ -99,6 +99,10 @@ struct DownloadsTipsBar: View {
         confirmsCleanup = true
       }
     }
+    // The app's accent is the label colour (white in Dark), and the tip paints its action
+    // as a capsule of that colour under a white title: a blank white pill (simulator).
+    // Gray reads in both appearances and stays monochrome.
+    .tint(.gray)
     .padding(.horizontal)
     .padding(.vertical, 4)
     .confirmationDialog("Downloads_CleanupConfirmTitle".localized,

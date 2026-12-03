@@ -66,7 +66,7 @@ struct DownloadsView: View {
 
   private var page: some View {
     content
-      .platformNavigationTitle("Downloads")
+      .platformNavigationTitle("Downloaded")
       .toolbar {
         ToolbarItem(placement: .primaryAction) {
           DownloadsOptionsMenu(groupsBySeries: $groupsBySeries,
@@ -85,9 +85,6 @@ struct DownloadsView: View {
         Button("Cancel".localized, role: .cancel) {}
       } message: {
         Text("Downloads_DeleteAllMessage".localized)
-      }
-      .navigationDestination(for: DownloadedSeriesRoute.self) { route in
-        DownloadedSeriesPage(seriesID: route.id, center: center, play: play)
       }
       .onAppear {
         center.reloadDownloaded()
@@ -126,7 +123,7 @@ struct DownloadsView: View {
     return MediaCardsListView(
       cards: groups.map(card(for:)),
       onLoadMoreContent: { _ in },
-      navigationLinkProvider: { DownloadedSeriesRoute(id: $0.itemID) },
+      navigationLinkProvider: { Route.downloadedSeries($0.itemID) },
       onPlay: { card in
         if let meta = byID[card.itemID]?.entries.first?.meta { play(meta) }
       },
@@ -185,6 +182,8 @@ struct DownloadsView: View {
     let sorted = DownloadsLibrary.sorted(entries, by: sort, descending: sortDescending)
     return List {
       DownloadsTipsBar()
+        // The bar has the page margin of its own, as above the grid.
+        .listRowInsets(EdgeInsets())
 #if !os(tvOS)
         .listRowSeparator(.hidden)
 #endif
@@ -202,12 +201,11 @@ struct DownloadsView: View {
   }
 
   private func play(_ meta: DownloadMeta) {
+    playDownload(meta, navigation: mediaNavigation, navigationState: navigationState) {
 #if os(macOS)
-    PlaybackWindowState.shared.show(item: meta, mode: .media, from: navigationState)
-    openWindow(id: PlaybackWindowState.windowID)
-#else
-    mediaNavigation?(DownloadsRoutes.player(meta, token: UUID()))
+      openWindow(id: PlaybackWindowState.windowID)
 #endif
+    }
   }
 
   private func remove(_ entries: [DownloadEntry]) {
@@ -233,11 +231,6 @@ struct DownloadsView: View {
       })
     }
   }
-}
-
-/// A grouped series' page in the Downloads stack.
-struct DownloadedSeriesRoute: Hashable {
-  let id: Int
 }
 
 // MARK: - Options menu
@@ -284,9 +277,11 @@ private struct DownloadsOptionsMenu: View {
             Label("Downloads_CoversWide", systemImage: "rectangle")
               .tag(MediaCardRailStyle.wide.rawValue)
           } label: {
-            Text("Downloads_Covers")
+            Label("Downloads_Covers", systemImage: "rectangle.on.rectangle")
           }
-          .pickerStyle(.inline)
+          // A submenu with the shape as its value: inline, the menu ran off an iPhone's
+          // screen (simulator).
+          .pickerStyle(.menu)
         }
       }
       if center.hasActivity {
@@ -306,26 +301,49 @@ private struct DownloadsOptionsMenu: View {
   }
 }
 
+/// Plays a download: the player window on the Mac (`openPlayerWindow` opens it), the
+/// player pushed on the stack elsewhere.
+@MainActor
+func playDownload(_ meta: DownloadMeta, navigation: (@MainActor (any Hashable) -> Void)?,
+                  navigationState: NavigationState, openPlayerWindow: () -> Void) {
+#if os(macOS)
+  PlaybackWindowState.shared.show(item: meta, mode: .media, from: navigationState)
+  openPlayerWindow()
+#else
+  navigation?(DownloadsRoutes.player(meta, token: UUID()))
+#endif
+}
+
 // MARK: - Series page
 
 /// One series: its downloaded episodes by season, newest season last, as the TV app's
 /// show page. The same rows as the flat list, without the series' name on each.
-private struct DownloadedSeriesPage: View {
+struct DownloadedSeriesPage: View {
   let seriesID: Int
   let center: DownloadsCenter
-  let play: (DownloadMeta) -> Void
 
   @ObservedObject private var badge: DownloadsBadge
   @AppStorage(DownloadsOptions.hideWatchedKey) private var hidesWatched = false
   @State private var watched: Set<String> = []
   @Environment(\.mediaNavigation) private var mediaNavigation
   @Environment(\.dismiss) private var dismiss
+  @Environment(NavigationState.self) private var navigationState
+#if os(macOS)
+  @Environment(\.openWindow) private var openWindow
+#endif
 
-  init(seriesID: Int, center: DownloadsCenter, play: @escaping (DownloadMeta) -> Void) {
+  init(seriesID: Int, center: DownloadsCenter) {
     self.seriesID = seriesID
     self.center = center
-    self.play = play
     self.badge = center.badge
+  }
+
+  private func play(_ meta: DownloadMeta) {
+    playDownload(meta, navigation: mediaNavigation, navigationState: navigationState) {
+#if os(macOS)
+      openWindow(id: PlaybackWindowState.windowID)
+#endif
+    }
   }
 
   private var entries: [DownloadEntry] {

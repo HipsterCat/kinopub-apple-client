@@ -632,13 +632,24 @@ struct MediaItemView: View {
 #endif
 
 #if os(iOS)
-  /// Download (with the flag on), in «…»: what Play opens, or pausing it; for a series
-  /// also the season, its unwatched episodes, or all of them.
+  /// Download (with the flag on), in «…»: a series opens the seasons and episodes sheet,
+  /// as the hero's Download does on iPad and the Mac (Sasha, 2026-12-03), with the
+  /// new-episodes switch beside it; a film starts or pauses.
   @ViewBuilder
   private var downloadMenuItems: some View {
-    if let phase = itemModel.downloadPhase, phase != .downloaded {
+    if itemModel.downloadPhase != nil, itemModel.mediaItem.isSeries,
+       !(itemModel.mediaItem.seasons ?? []).isEmpty {
+      Button {
+        showsDownloadSheet = true
+      } label: {
+        Label("Download", systemImage: "arrow.down.to.line")
+      }
+      Toggle(isOn: AutoDownloads.shared.binding(for: itemModel.mediaItemId)) {
+        Label("Download New Episodes", systemImage: "arrow.down.circle.dotted")
+      }
+    } else if let phase = itemModel.downloadPhase, phase != .downloaded {
       let downloading: Bool = if case .downloading = phase { true } else { false }
-      let current = Button {
+      Button {
         if downloading {
           itemModel.pauseCurrentDownload()
         } else {
@@ -647,39 +658,6 @@ struct MediaItemView: View {
       } label: {
         Label(downloading ? LocalizedStringKey("Pause Download") : LocalizedStringKey("Download"),
               systemImage: downloading ? "pause.circle" : "arrow.down.to.line")
-        if let (season, episode) = itemModel.mediaItem.primaryEpisode {
-          Text(verbatim: EpisodeText(season: season.number, number: episode.number).text(for: .contextMenu))
-        }
-      }
-      if let (season, _) = itemModel.mediaItem.primaryEpisode {
-        // «Download ›»: what Play opens, the season, its unwatched episodes, or all.
-        Menu {
-          current
-          Button {
-            itemModel.downloadSeason(season)
-          } label: {
-            Label("Season", systemImage: "arrow.down.to.line")
-            Text(verbatim: SeasonText(season.number).formatted(.long))
-          }
-          Button {
-            itemModel.downloadUnwatchedInSeason(season)
-          } label: {
-            Label("Unwatched in Season", systemImage: "arrow.down.to.line")
-          }
-          Button {
-            itemModel.downloadAllEpisodes()
-          } label: {
-            Label("All Episodes", systemImage: "arrow.down.to.line")
-          }
-          Divider()
-          Toggle(isOn: AutoDownloads.shared.binding(for: itemModel.mediaItemId)) {
-            Label("Download New Episodes", systemImage: "arrow.down.circle.dotted")
-          }
-        } label: {
-          Label("Download", systemImage: "arrow.down.to.line")
-        }
-      } else {
-        current
       }
     }
   }
@@ -1106,8 +1084,7 @@ struct MediaItemView: View {
   }
 #endif
 
-  /// «+ ещё N»: park the rail on the first version without a pill, then hand it focus —
-  /// a turn later, so the rail has its entry before the engine asks for it.
+  /// The hero's Download: a series opens the seasons and episodes sheet, a film starts.
   private func downloadPressed() {
     if itemModel.mediaItem.isSeries, !(itemModel.mediaItem.seasons ?? []).isEmpty {
       showsDownloadSheet = true
@@ -1116,6 +1093,8 @@ struct MediaItemView: View {
     }
   }
 
+  /// «+ ещё N»: park the rail on the first version without a pill, then hand it focus —
+  /// a turn later, so the rail has its entry before the engine asks for it.
   private func showMoreVersions() {
     versionsEntry = firstVersionWithoutPill
     Task { @MainActor in
