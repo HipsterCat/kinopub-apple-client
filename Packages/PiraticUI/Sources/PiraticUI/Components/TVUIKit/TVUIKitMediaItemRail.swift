@@ -1592,8 +1592,12 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     let traits = traitCollection
     imageTask = Task { [weak self] in
       let pair = await TVUIKitCollectionFan.load(id: id, traits: traits)
-      guard let self, !Task.isCancelled, self.item?.id == item.id, self.item?.fanID == id,
-            let pair else { return }
+      guard let self, !Task.isCancelled, self.item?.id == item.id, self.item?.fanID == id else { return }
+      guard let pair else {
+        // No covers yet (preview not fetched, or failed): a later configure tries again.
+        self.imageTask = nil
+        return
+      }
       self.artwork = pair.rest
       self.focusArtwork = pair.spread
       UIView.transition(with: self.contentView, duration: 0.3,

@@ -39,9 +39,11 @@ class CollectionsModel: ObservableObject {
     return PaginationState(phase: .complete, loadedCount: collections.count)
   }
 
-  /// More pages to come: the tvOS grid tops its last row up with skeleton tiles.
+  /// More pages to come: the tvOS grid tops its last row up with skeleton tiles and asks
+  /// for the next page near its end. Still true after a failed page, so reaching the end
+  /// again retries it (the TV grid has no footer Retry button).
   var hasMorePages: Bool {
-    guard let pagination, !paginationError else { return false }
+    guard let pagination else { return false }
     return pagination.current < pagination.total
   }
 

@@ -42,7 +42,12 @@ public enum TVUIKitCollectionFan {
   /// fan's 3 s (a picture that never answers must not keep the card grey).
   static let patience: Duration = .seconds(3)
 
-  private static let cache = Mutex(NSCache<NSString, PairBox>())
+  /// Two plate bitmaps per entry: about a screenful and a half of cards, not the catalog.
+  private static let cache: Mutex<NSCache<NSString, PairBox>> = {
+    let cache = NSCache<NSString, PairBox>()
+    cache.countLimit = 60
+    return Mutex(cache)
+  }()
 
   private final class PairBox {
     let pair: Pair
@@ -66,6 +71,7 @@ public enum TVUIKitCollectionFan {
     guard let provider, let content = await provider(id), !Task.isCancelled else { return nil }
     let palette = Palette(traits: traits)
     let pair: Pair
+    var complete = true
     switch content {
     case .art(let image):
       // The system's focus already lifts the picture; a custom cover does not fan.
@@ -87,14 +93,19 @@ public enum TVUIKitCollectionFan {
       guard !ladders.isEmpty else { return nil }
       let covers = await loadCovers(ladders)
       guard !Task.isCancelled else { return nil }
+      // A cover that missed the wait or failed is not kept: the next visit draws the fan
+      // again, from the image cache by then.
+      complete = !covers.contains { $0 == nil }
       // Drawn off the main actor: two full-size bitmaps per card while a grid scrolls.
       pair = await Task.detached(priority: .userInitiated) {
         Pair(rest: fan(covers, engaged: false, palette: palette),
              spread: fan(covers, engaged: true, palette: palette))
       }.value
     }
-    let name = key(id: id, traits: traits) as String
-    cache.withLock { $0.setObject(PairBox(pair), forKey: name as NSString) }
+    if complete {
+      let name = key(id: id, traits: traits) as String
+      cache.withLock { $0.setObject(PairBox(pair), forKey: name as NSString) }
+    }
     return pair
   }
 
@@ -128,39 +139,35 @@ public enum TVUIKitCollectionFan {
   @MainActor
   private static func loadCovers(_ ladders: [[URL]]) async -> [UIImage?] {
     let size = posterSize
-    // Unstructured, on the main actor like `TVUIKitRemoteImage`: a cover that misses the
-    // wait is not cancelled, it finishes into the image cache. The group below only waits
-    // (indices, no images cross it — a `@MainActor` child returning a UIImage trips the
-    // region isolation checker).
-    let loads = ladders.map { ladder in
+    // Each cover reports its index when it settles; the wait ends at the last one or at
+    // `patience`, whichever is first. Unstructured, on the main actor like
+    // `TVUIKitRemoteImage`: a cover that misses the wait is not cancelled, it finishes
+    // into the image cache for the next build (a task group would wait for it).
+    let (settled, report) = AsyncStream.makeStream(of: Int.self)
+    let loads = ladders.enumerated().map { index, ladder in
       Task { @MainActor () -> UIImage? in
+        var loaded: UIImage?
         for url in ladder {
           if let image = await TVUIKitRemoteImage.load(url: url, size: size, mode: .fill) {
-            return image
+            loaded = image
+            break
           }
         }
-        return nil
+        report.yield(index)
+        return loaded
       }
     }
-    let finished = await withTaskGroup(of: Int?.self) { group -> Set<Int> in
-      for (index, load) in loads.enumerated() {
-        group.addTask {
-          _ = await load.value
-          return index
-        }
-      }
-      group.addTask {
-        try? await Task.sleep(for: patience)
-        return nil
-      }
-      var finished = Set<Int>()
-      while finished.count < loads.count, let next = await group.next() {
-        guard let index = next else { break }
-        finished.insert(index)
-      }
-      group.cancelAll()
-      return finished
+    let deadline = Task {
+      try? await Task.sleep(for: patience)
+      report.finish()
     }
+    var finished = Set<Int>()
+    for await index in settled {
+      finished.insert(index)
+      if finished.count == loads.count { break }
+    }
+    deadline.cancel()
+    report.finish()
     var covers = [UIImage?](repeating: nil, count: loads.count)
     for index in finished {
       covers[index] = await loads[index].value

@@ -209,7 +209,10 @@ struct CollectionsView: View {
   /// `TVUIKitCollectionFan` — spread apart while focused, focus = hover. The View menu is
   /// the page's first row, a pull-down chip.
   private var tvCards: some View {
-    TVPage(
+    // Before the page configures its first cells (a `.task` runs after them, and those
+    // cards would keep the grey fan). Idempotent: it only points at this page's model.
+    installFanProvider()
+    return TVPage(
       sections: tvSections,
       accessibilityID: "piratic.page.collections",
       onSelect: { _, item in
@@ -226,7 +229,6 @@ struct CollectionsView: View {
       contentID: "\(groupsByCategory)|\(model.filter.sort.rawValue)|\(model.filter.sortDescending)"
     )
     .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
-    .task { installFanProvider() }
   }
 
   private var tvSections: [TVPageSection] {
