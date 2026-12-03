@@ -66,11 +66,17 @@ final class NotificationPermission {
   }
 
   /// Asks only when the system has never asked; otherwise returns the current answer.
+  /// Does not wait on a settings read first: `requestAuthorization` itself shows the
+  /// alert only when never asked and otherwise just returns the standing answer, and on
+  /// a freshly erased iOS 27.3 simulator the settings read never returned at all.
   @discardableResult
   func request() async -> Bool {
-    guard await refresh() == .notDetermined else { return Self.allows(status) }
-    _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: Self.options)
-    return Self.allows(await refresh())
+    if let status, status != .notDetermined { return Self.allows(status) }
+    let granted = (try? await UNUserNotificationCenter.current()
+      .requestAuthorization(options: Self.options)) ?? false
+    status = granted ? .authorized : .denied
+    Task { await refresh() }  // exact value (provisional etc.) when the read answers
+    return granted
   }
 
   /// This app's page in system Settings (iOS: straight to its Notifications;

@@ -342,6 +342,9 @@ struct NotificationsSettingsPane: View {
   @Environment(\.openURL) private var openURL
   @Environment(\.scenePhase) private var scenePhase
   @State private var permission = NotificationPermission.shared
+  /// The system's settings read can go unanswered (fresh simulator); after a moment the
+  /// section shows the not-asked state, whose button works without that read.
+  @State private var permissionReadTimedOut = false
   @AppStorage(AppIconBadgePreferences.enabledKey)
   private var badgeEnabled = AppIconBadgePreferences.enabledByDefault
   @AppStorage(AppIconBadgePreferences.modeKey)
@@ -389,13 +392,17 @@ struct NotificationsSettingsPane: View {
       guard scenePhase == .active else { return }
       await permission.refresh()
     }
+    .task {
+      try? await Task.sleep(for: .seconds(1.5))
+      permissionReadTimedOut = true
+    }
   }
 
   /// What the system allows: ask here when never asked, else a way to system Settings
   /// (HIG: the app cannot ask twice; a denied person changes it there).
   @ViewBuilder
   private var permissionSection: some View {
-    if let status = permission.status {
+    if let status = permission.status ?? (permissionReadTimedOut ? .notDetermined : nil) {
       Section {
         LabeledContent("Notifications_Permission") {
           Text(LocalizedStringKey(Self.statusKey(status)))
