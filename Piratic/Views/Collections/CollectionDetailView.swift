@@ -151,7 +151,7 @@ struct CollectionDetailView: View {
     var stats: [TVPageMasthead.Stat] = []
     let count = collection.itemsCount ?? model.allItems.count
     if count > 0 {
-      stats.append(.init(value: count.formatted(.number), caption: titlesUnit(count)))
+      stats.append(.init(value: count.formatted(.number), caption: "Collections_TotalCaption".localized))
     }
     if let views = collection.views, views > 0 {
       stats.append(.init(value: views.formatted(.number), caption: "MediaItem_CatalogViews".localized))
@@ -169,14 +169,6 @@ struct CollectionDetailView: View {
     stats.append(.init(value: "Collection_SourceName".localized,
                        caption: "Collection_Source".localized))
     return stats
-  }
-
-  private func titlesUnit(_ count: Int) -> String {
-    switch localizedPluralForm(count) {
-    case 0: return "MediaItem_UnitTitleOne".localized
-    case 1: return "MediaItem_UnitTitleFew".localized
-    default: return "MediaItem_UnitTitleMany".localized
-    }
   }
 
   private var tvStatus: TVPageStatus {

@@ -472,6 +472,7 @@ struct SeasonsRailView: View {
       selectedTabID: selectedTabID,
       alignment: gridAlignment,
       officialEpisodeCounts: officialEpisodeCounts,
+      awaitsEpisodeGrid: awaitsEpisodeGrid,
       trailingCards: trailingCards)
   }
 
@@ -498,6 +499,7 @@ struct SeasonsRailView: View {
     selectedTabID: Int?,
     alignment: EpisodeGridMatch.Result,
     officialEpisodeCounts: [Int: Int] = [:],
+    awaitsEpisodeGrid: Bool = false,
     trailingCards: [RailEntry]
   ) -> [RailEntry] {
     let hydrated = effectiveHydratedIDs(
@@ -511,7 +513,11 @@ struct SeasonsRailView: View {
         let built = materialize(season, alignment: alignment)
         episodeEntries.append(contentsOf: built)
         episodeEntries.append(contentsOf: pendingPlaceholders(
-          season, after: built, officialCount: officialEpisodeCounts[season.number]))
+          season, after: built,
+          officialCount: officialEpisodeCounts[season.number]
+            ?? provisionalEpisodeCount(for: season, in: seasons,
+                                       officialCounts: officialEpisodeCounts,
+                                       awaitsEpisodeGrid: awaitsEpisodeGrid)))
       } else {
         // Totals come from the item payload — no prefetch, no empty gap.
         episodeEntries.append(contentsOf: season.episodes.map {
@@ -528,6 +534,25 @@ struct SeasonsRailView: View {
   /// the next episode on the page margin: with only S2E1–E6 built, the jump to S2E5 ran
   /// out of rail (Sasha, 2026-12-02: «пусть рисует плейсхолдеры»). Each one has the id of
   /// the `.unavailable` card that replaces it, so the cell fills in place.
+  /// While the episode grid is loading and TMDB's count for the last season is not known
+  /// yet: as many episodes as the season before it had, and at least 8 — a season still
+  /// airing usually runs that long (Sasha, 2026-12-02: «до того же количества что и у
+  /// первого сезона… минимальное чтобы 8»). The grid's answer replaces the guess.
+  static func provisionalEpisodeCount(for season: Season, in seasons: [Season],
+                                      officialCounts: [Int: Int],
+                                      awaitsEpisodeGrid: Bool) -> Int? {
+#if os(tvOS)
+    // tvOS's rail owns its own cells.
+    return nil
+#else
+    guard awaitsEpisodeGrid, season.id == seasons.last?.id else { return nil }
+    let index = seasons.count - 1
+    let previous = index > 0 ? seasons[index - 1] : nil
+    let previousCount = previous.map { officialCounts[$0.number] ?? $0.episodes.count } ?? 0
+    return max(previousCount, 8)
+#endif
+  }
+
   private static func pendingPlaceholders(
     _ season: Season,
     after built: [RailEntry],
@@ -535,10 +560,11 @@ struct SeasonsRailView: View {
   ) -> [RailEntry] {
     // Only a block that is TMDB's season of the same number: a block matched to another
     // official season (year blocks) would take the wrong season's count.
-    guard let officialCount, officialCount <= 500,
+    // Synthetic ids below stay unique and non-overflowing only for season numbers 0…999.
+    guard let officialCount, officialCount <= 500, (0...999).contains(season.number),
           built.allSatisfy({ $0.schedule.map { $0.seasonNumber == season.number } ?? true })
     else { return [] }
-    let last = built.map(\.episodeNumber).max() ?? 0
+    let last = max(0, built.map(\.episodeNumber).max() ?? 0)
     guard officialCount > last else { return [] }
     return (last + 1...officialCount).map { number in
       let id = -(season.number * 1_000_000 + season.number * 1_000 + number)
@@ -933,7 +959,7 @@ struct SeasonsRailView: View {
   /// count. Several seasons: the tabs are the line.
   private var stripCount: String? {
     guard tabs.count == 1 else { return nil }
-    let count = entries.filter { $0.season != nil }.count
+    let count = knownEpisodeCount(entries.filter { $0.season != nil })
     return count > 0 ? "\(count)" : nil
   }
 
@@ -1050,12 +1076,26 @@ struct SeasonsRailView: View {
     var numberTitle: String { SeasonText(number).formatted(.long) }
   }
 
+  /// Episodes the counts may name: the provisional skeletons stand in for a season length
+  /// nobody has told us yet, so they hold room on the rail but are not counted.
+  private func knownEpisodeCount(_ entries: [RailEntry]) -> Int {
+    let official = officialEpisodeCounts
+    return entries.reduce(0) { total, entry in
+      if case .placeholder(let season, let episode) = entry,
+         episode.id < 0, official[season.number] == nil {
+        return total
+      }
+      return total + 1
+    }
+  }
+
   /// - Parameter posterWidth: the card's width in points, for the worker's `w`.
   private func seasonCardInfo(seasonID: Int, number: Int, entries: [RailEntry],
                               posterWidth: CGFloat) -> SeasonCardInfo {
     let summary = externalMetadata.seasonSummaries.first { $0.seasonNumber == number }
     let title = Self.seasonName(summary?.name, number: number)
     let dates = entries.compactMap { $0.schedule?.airDate }
+    let episodeCount = knownEpisodeCount(entries)
     // A width that follows the window would ask the worker for a new file on every
     // resize: rounded up to whole hundreds of pixels.
     let pixels = Int((posterWidth * displayScale / 100).rounded(.up)) * 100
@@ -1065,9 +1105,9 @@ struct SeasonsRailView: View {
                           title: title,
                           overview: (summary?.overview?.trimmingCharacters(in: .whitespacesAndNewlines))
                             .flatMap { $0.isEmpty ? nil : $0 },
-                          episodes: EpisodesLeftText(entries.count)?.formatted(),
-                          episodesShort: entries.isEmpty ? nil
-                            : "\(entries.count) \("MediaItem_EpisodesShort".localized)",
+                          episodes: EpisodesLeftText(episodeCount)?.formatted(),
+                          episodesShort: episodeCount == 0 ? nil
+                            : "\(episodeCount) \("MediaItem_EpisodesShort".localized)",
                           years: Self.yearsText(first: dates.min() ?? summary?.airDate, last: dates.max()),
                           posterURL: worker ?? summary?.poster,
                           fallbackPosterURL: worker == nil ? nil : summary?.poster,
@@ -1407,16 +1447,19 @@ struct SeasonsRailView: View {
     let still = schedule?.still
       ?? stillURL(episode: episode, schedule: schedule, seasonNumber: season.number)
       ?? (episode.thumbnail.isEmpty ? nil : URL(string: episode.thumbnail))
-    let synopsis = schedule?.overview?
+    // Settings › Spoilers, for an episode not started yet: no synopsis, no name, a blurred frame.
+    let synopsis = EpisodeSpoilers.hidesDescription(of: episode) ? nil : schedule?.overview?
       .trimmingCharacters(in: .whitespacesAndNewlines)
       .nilIfEmpty
     let tmdbScore = schedule?.voteAverage.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }
+    let hidesName = EpisodeSpoilers.hidesTitle(of: episode)
+    let blursStill = EpisodeSpoilers.blursStill(of: episode)
     episodeInfoContent = EpisodeInfoContent(
       episodeID: episode.id,
-      name: name.nilIfEmpty,
+      name: hidesName ? nil : name.nilIfEmpty,
       numberLine: episodeInfoTitle,
-      originalName: Self.originalEpisodeName(kinopub: episode.title, schedule: schedule,
-                                             official: officialEpisodes, shown: name.nilIfEmpty),
+      originalName: hidesName ? nil : Self.originalEpisodeName(kinopub: episode.title, schedule: schedule,
+                                                               official: officialEpisodes, shown: name.nilIfEmpty),
       dateLabel: Self.dateLabel(episode: episode, schedule: schedule,
                                 isSeasonFinale: schedule?.isSeasonFinale == true),
       fullDate: schedule?.airDate.map { date in
@@ -1435,9 +1478,10 @@ struct SeasonsRailView: View {
                                    progress: episode.isWatched ? nil : episode.watchProgress.resumeFraction,
                                    isWatched: episode.isWatched)?.kind
         ?? (episode.isWatched ? .watched(total: "") : nil),
-      stills: still.map { [$0] } ?? [],
+      stills: still.map { [blursStill ? EpisodeSpoilers.blurred($0) : $0] } ?? [],
       stillNames: Set([still, schedule?.still].compactMap { $0?.lastPathComponent }),
-      kinopubStill: episode.thumbnail.isEmpty ? nil : URL(string: episode.thumbnail),
+      kinopubStill: episode.thumbnail.isEmpty ? nil
+        : URL(string: blursStill ? EpisodeSpoilers.blurred(episode.thumbnail) : episode.thumbnail),
       synopsis: synopsis,
       synopsisSource: synopsis == nil ? nil : (schedule?.overviewSource ?? "TMDB"),
       tmdbScore: tmdbScore,
@@ -1448,6 +1492,7 @@ struct SeasonsRailView: View {
       qualityLines: Self.qualityLines(for: episode)
     )
     episodeInfoContent?.applyStoredScores(schedule)
+    episodeInfoContent?.blursStills = blursStill
     infoSeason = infoSeason(for: season, number: seasonNumber)
     infoTab = .episode
     showsEpisodeInfo = true
@@ -2865,7 +2910,7 @@ struct SeasonsRailView: View {
   /// A kino.pub episode with a file or a runtime stays interactive. A future premiere
   /// only blocks an episode the service does not have. «Премьера» is the early-drop
   /// badge, past the lag window — Dexter's "tomorrow" is inside it.
-  private static func clocksOut(_ episode: Episode, _ schedule: EpisodeSchedule?) -> Bool {
+  static func clocksOut(_ episode: Episode, _ schedule: EpisodeSchedule?) -> Bool {
     guard let schedule, schedule.isUpcoming else { return false }
     return !EpisodePlayability.onService(fileCount: episode.files.count, durationSeconds: episode.duration)
   }
@@ -2880,7 +2925,7 @@ struct SeasonsRailView: View {
 
   /// A future date on a playable episode is not a caption. Lag says nothing; an early
   /// drop says «Премьера». A date in the past still does.
-  private static func dateLabel(episode: Episode, schedule: EpisodeSchedule?,
+  static func dateLabel(episode: Episode, schedule: EpisodeSchedule?,
                                 isSeasonFinale: Bool = false) -> String? {
     var parts: [String] = []
     if clocksOut(episode, schedule),
@@ -2958,8 +3003,11 @@ struct SeasonsRailView: View {
                                         isSeasonFinale: schedule?.isSeasonFinale == true),
               stillURL: unique?.absoluteString ?? kinopub,
               primaryAction: primaryAction)
-    if let kinopub, kinopub != card.landscapeImageURL {
-      card.fallbackLandscapeURL = kinopub
+    // Spoilers: the 404 rung is this episode's frame too, so it is blurred with the first.
+    let blurs = EpisodeSpoilers.blursStill(of: episode)
+    if let kinopub, kinopub != card.landscapeImageURL,
+       EpisodeSpoilers.blurred(kinopub) != card.landscapeImageURL {
+      card.fallbackLandscapeURL = blurs ? EpisodeSpoilers.blurred(kinopub) : kinopub
     }
     if let backdrop, backdrop != card.landscapeImageURL, backdrop != card.fallbackLandscapeURL {
       card = card.withBackdropURL(backdrop)
@@ -2969,7 +3017,7 @@ struct SeasonsRailView: View {
 
   /// kino.pub's name, else TMDB's — and neither when it is only the number spelled out
   /// («Эпизод 1»): the caption already says which episode it is (`EpisodeTitle`).
-  private static func displayTitle(episode: Episode, schedule: EpisodeSchedule?) -> String {
+  static func displayTitle(episode: Episode, schedule: EpisodeSchedule?) -> String {
     EpisodeTitle.preferred(kinopub: episode.title, metadata: schedule?.name) ?? ""
   }
 
@@ -3068,9 +3116,9 @@ struct SeasonsRailView: View {
                            hasTime: schedule.hasAirTime)]
   }
 
-  /// «16:00»: the minute in the viewer's time zone, on the interface language's clock.
+  /// «4:00 PM» / «16:00»: the minute in the viewer's time zone, on the system's clock.
   static func airClock(_ date: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-    let style = Date.FormatStyle(locale: locale.languageClock, timeZone: timeZone)
+    let style = Date.FormatStyle(locale: locale.systemClock, timeZone: timeZone)
     return date.formattedForDisplay(style.hour().minute())
   }
 
@@ -3099,7 +3147,7 @@ struct SeasonsRailView: View {
     let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
     // `fullMonth`: the date written out, year included — where a line has the room for it
     // (the episode Info bar on iPad, Mac and TV, Sasha 2026-11-29).
-    var style = Date.FormatStyle(locale: withTime ? locale.languageClock : locale,
+    var style = Date.FormatStyle(locale: withTime ? locale.systemClock : locale,
                                  calendar: calendar, timeZone: calendar.timeZone)
       .day().month(fullMonth ? .wide : .abbreviated)
     if fullMonth || !sameYear { style = style.year() }
@@ -3460,12 +3508,15 @@ struct EpisodeInfoContent: Equatable {
     storedSoapVotes = storedSoapScore == nil ? nil : schedule?.soapVotes
   }
 
+  /// Settings › Spoilers: the episode is not started, so its frames arrive blurred.
+  var blursStills = false
+
   mutating func addStills(_ frames: [URL]) {
     // The worker's still is TMDB's frame under the worker's URL (`/img/thumbnail/…`):
     // once TMDB's own frames are here it would be the same picture twice.
     stills.removeAll { $0.path.contains("/img/thumbnail/") }
     for frame in frames where stillNames.insert(frame.lastPathComponent).inserted {
-      stills.append(frame)
+      stills.append(blursStills ? EpisodeSpoilers.blurred(frame) : frame)
     }
     if let kinopubStill, !stills.contains(kinopubStill) {
       stills.append(kinopubStill)
@@ -4708,7 +4759,7 @@ struct TrailersRailView: View {
       return "Trailer".localized
     case .external(let video):
       // Played here, it no longer leaves the app: no arrow (Sasha, 2026-11-30).
-      let prefix = playsInApp ? "" : Self.leavesAppPrefix
+      let prefix = playsInApp(video) ? "" : Self.leavesAppPrefix
       if let name = video.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
         return prefix + name
       }
@@ -4727,10 +4778,10 @@ struct TrailersRailView: View {
     case .external(let video):
       // Played here, the card reads like the kino.pub one: when it came out, not where
       // (Sasha, 2026-11-30). TMDB gives every video a date; «YouTube» only if not.
-      if playsInApp, let date = video.publishedAt {
+      if playsInApp(video), let date = video.publishedAt {
         return SeasonsRailView.airDateLabel(date, context: .beginningOfSentence)
       }
-      return "YouTube"
+      return video.streamURL != nil ? video.site : "YouTube"
     }
   }
 
@@ -4752,6 +4803,13 @@ struct TrailersRailView: View {
   /// within `resolveDeadline`, opens YouTube as before. A second press on the spinning
   /// card does nothing; a press on another card takes over.
   private func press(_ video: TrailerRef) {
+    // A stream of its own (TVOE's HLS): straight into our player, like kino.pub's trailer.
+    if let stream = video.streamURL {
+      resolveTask?.cancel()
+      resolvingKey = nil
+      return play(ExternalVideo(titleID: item.id, titleName: item.localizedTitle, name: video.name,
+                                streamURL: stream, userAgent: nil, sourceKey: video.key))
+    }
     guard FeatureFlags.youTubeInAppPlayerEnabled, video.isYouTube else { return open(video) }
     guard resolvingKey != video.key else { return }
     resolveTask?.cancel()
@@ -4794,11 +4852,13 @@ struct TrailersRailView: View {
 
   /// YouTube videos open in our player (`youTubeInAppPlayer`): the card then wears the
   /// kino.pub trailer's glass Play, not YouTube's button (Sasha, 2026-11-30).
-  private var playsInApp: Bool { FeatureFlags.youTubeInAppPlayerEnabled }
+  private func playsInApp(_ video: TrailerRef) -> Bool {
+    video.streamURL != nil || FeatureFlags.youTubeInAppPlayerEnabled
+  }
 
   private func glyph(for video: TrailerRef) -> LandscapePlayGlyph {
     if resolvingKey == video.key { return .loading }
-    return playsInApp ? .play : .youtube
+    return playsInApp(video) ? .play : .youtube
   }
 
   private func open(_ video: TrailerRef) {

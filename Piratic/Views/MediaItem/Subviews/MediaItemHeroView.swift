@@ -2399,7 +2399,10 @@ struct MediaItemHeroView: View {
     guard isSeries, isSeriesUnderWay, let (_, episode) = mediaItem.primaryEpisode else {
       return (nil, mediaItem.plot)
     }
-    let name = EpisodeTitle.preferred(kinopub: episode.title, metadata: primaryEpisodeSchedule?.name)
+    // Settings › Spoilers: an episode not started yet is named by its number only, and the
+    // series' own plot stands in for its overview.
+    let name = EpisodeSpoilers.hidesTitle(of: episode) ? nil
+      : EpisodeTitle.preferred(kinopub: episode.title, metadata: primaryEpisodeSchedule?.name)
     // Multi-season: «1 сезон, 8 серия: Title» — Sasha circled the missing season (2026-11-14).
     let seasonCount = mediaItem.seasons?.count ?? 0
     let seasonNumber = mediaItem.primaryEpisode.map {
@@ -2420,7 +2423,8 @@ struct MediaItemHeroView: View {
       return String(format: "MediaItem_EpisodeLeadNumber".localized, episode.number)
     }()
     if let last = lead.last, !".!?…".contains(last) { lead += "." }
-    let overview = primaryEpisodeSchedule?.overview?.trimmingCharacters(in: .whitespacesAndNewlines)
+    let overview = EpisodeSpoilers.hidesDescription(of: episode) ? nil
+      : primaryEpisodeSchedule?.overview?.trimmingCharacters(in: .whitespacesAndNewlines)
     return (lead, overview.flatMap { $0.isEmpty ? nil : $0 } ?? mediaItem.plot)
   }
 

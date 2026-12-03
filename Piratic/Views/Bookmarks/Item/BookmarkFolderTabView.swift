@@ -22,6 +22,7 @@ struct BookmarkFolderTabView: View {
       BookmarkView(model: BookmarkModel(bookmark: bookmark,
                                         itemsService: appContext.contentService,
                                         errorHandler: errorHandler))
+        .macSettingsGear()
         .appRouteDestinations()
     }
     .navigationStackActive(for: .bookmark(bookmark.id), selected: navigationState.selectedTab)

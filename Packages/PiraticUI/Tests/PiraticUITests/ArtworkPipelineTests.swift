@@ -110,6 +110,7 @@ final class ArtworkPipelineTests: XCTestCase {
     XCTAssertEqual(Artwork.logoDecodeSize, CGSize(width: 360, height: 96))
 #endif
     XCTAssertEqual(Artwork.maxDecodePixels(for: .fit), 1280)
+    XCTAssertEqual(Artwork.maxDecodePixels(for: .logo), 1280)
     XCTAssertEqual(Artwork.maxDecodePixels(for: .fill), 1920)
     XCTAssertEqual(Artwork.maxDecodePixels(for: .fillTop), 1920)
   }

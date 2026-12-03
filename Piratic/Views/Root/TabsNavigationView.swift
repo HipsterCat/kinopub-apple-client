@@ -524,29 +524,10 @@ struct TabsNavigationView: View {
         // page had none, and switching between pages moved everything up and down by the
         // bar's height (Sasha, 2026-10-31). The picture of Home runs on up under it.
         //
-        // Settings gear at the trailing end on every page except Search (Search already
-        // has a crowded trailing cluster; sidebar account / ⌘, still open Settings —
-        // Sasha, 2026-11-26 / KP-112).
-        .toolbar {
-          if navigationState.selectedTab != .search {
-            ToolbarSpacer(.flexible)
-            ToolbarItem(placement: .primaryAction) {
-              Button {
-                // The app's Settings is a `Window`, not a `Settings` scene: `openSettings`
-                // failed with «No Settings scene is defined» (Sasha, 2026-11-08). The same
-                // window ⌘, and the app menu open.
-                openWindow(id: SettingsWindow.id)
-              } label: {
-                Image(systemName: "gear")
-              }
-              .accessibilityLabel(Text("Settings".localized))
-              .help(Text("Settings".localized))
-            }
-            // A page's own items (sort, filters) come after it: a capsule of their own,
-            // not one group with Settings.
-            ToolbarSpacer(.fixed)
-          }
-        }
+        // The Settings gear is no longer here: on the shell its items came before every
+        // page's own, so a page's buttons landed right of it and the gear moved from page
+        // to page. Each page lays it over itself (`macSettingsGear`, RouteStack.swift), so
+        // it is always the last item (Sasha, 2026-12-03).
         // Finder's Back / Forward for the whole window (`MacNavigationHistory`); not there
         // until there is somewhere to go. Outside the gear's toolbar: the outermost
         // modifier's items come first, at the leading end.
@@ -1843,18 +1824,27 @@ private struct MacGenresView: View {
     .task { await loadGenres() }
 #else
     HStack(spacing: 0) {
-      List(selection: $selection) {
-        ForEach(sections) { section in
-          Section(section.kind.title) {
-            ForEach(section.genres) { genre in
-              Label(genre.title, systemImage: MacGenreSymbol.name(for: genre))
-                .tag(Optional(genre.id))
+      ScrollViewReader { proxy in
+        List(selection: $selection) {
+          ForEach(sections) { section in
+            Section(section.kind.title) {
+              ForEach(section.genres) { genre in
+                Label(genre.title, systemImage: MacGenreSymbol.name(for: genre))
+                  .tag(Optional(genre.id))
+                  .id(genre.id)
+              }
             }
           }
         }
+        .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
+        // The remembered genre is in view when the list opens, as Finder and Mail
+        // reveal their selection; a click later does not move the list.
+        .onChange(of: sections.isEmpty, initial: true) { _, empty in
+          guard !empty, let selection else { return }
+          proxy.scrollTo(selection, anchor: .center)
+        }
       }
-      .listStyle(.sidebar)
-      .scrollContentBackground(.hidden)
       .frame(width: InnerSidebar.width)
       Divider()
       RouteStack(tab: .genres) {

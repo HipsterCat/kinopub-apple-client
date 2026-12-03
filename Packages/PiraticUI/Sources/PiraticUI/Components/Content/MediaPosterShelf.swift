@@ -37,6 +37,10 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
   /// Whether the next page is loading, failed, or there is no next page.
   private let pagination: PaginationState
   private let onRetryPagination: (() -> Void)?
+  /// At the header's trailing end, on the page margin: counts that are not the row's size
+  /// (a collection's subscribers and views, Sasha 2026-12-03). The `count` capsule stays a
+  /// bare number.
+  private let headerTrailing: AnyView?
   /// DEBUG `-PIRATICFocusFirstPoster`: Continue Watching must not take focus.
   private let allowsFocus: Bool
   /// DEBUG: this shelf is Hot Movies — first 2:3 cell is the landing.
@@ -80,9 +84,11 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
     onNearEnd: ((MediaCard) -> Void)? = nil,
     pagination: PaginationState = .idle,
     onRetryPagination: (() -> Void)? = nil,
+    headerTrailing: AnyView? = nil,
     allowsFocus: Bool = true,
     prefersInitialFocus: Bool = false
   ) {
+    self.headerTrailing = headerTrailing
     self.title = title
     self.count = count
     self.sourceCards = cards
@@ -215,18 +221,32 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
     // screen-space canvas. Pin the header to the shelf's measured width (the
     // same `containerWidth` the rail uses) so centering is a no-op, then pad
     // with `leadingInset` (80-from-screen, shared with the first poster).
-    SectionHeader(
-      title: title,
-      count: count,
-      showsChevron: false,
-      leadingInset: leadingInset
-    )
+    HStack(alignment: .firstTextBaseline) {
+      SectionHeader(
+        title: title,
+        count: count,
+        showsChevron: false,
+        leadingInset: leadingInset
+      )
+      if let headerTrailing {
+        Spacer(minLength: 16)
+        headerTrailing
+          .padding(.trailing, leadingInset)
+      }
+    }
     .frame(width: max(containerWidth, 1), alignment: .leading)
     .accessibilityLabel(count.map { "\(title), \($0)" } ?? title)
 #else
     // On the first card's inset, outside the link so the margin is not part of it.
-    header
-      .padding(.leading, leadingInset)
+    HStack(alignment: .center) {
+      header
+      if let headerTrailing {
+        Spacer(minLength: 16)
+        headerTrailing
+      }
+    }
+    .padding(.leading, leadingInset)
+    .padding(.trailing, headerTrailing == nil ? 0 : (pageMargins?.trailing ?? metrics.inset))
 #endif
   }
 

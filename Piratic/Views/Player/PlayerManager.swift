@@ -46,6 +46,11 @@ class PlayerManager: ObservableObject {
   /// Live: what the channel has on air now, from the guide (`EPGService`) — the Mac
   /// window's title and the info panel's (Sasha, 2026-12-02: no channel, no programme).
   @Published private(set) var liveProgram: EPGProgram?
+  /// Live: what follows `liveProgram` in the guide — the Mac's own live controls show it
+  /// at the end of the bar.
+  @Published private(set) var liveNextProgram: EPGProgram?
+  /// Live: the channel's whole schedule as the guide has it — the Mac's «Телепрограмма».
+  @Published private(set) var liveSchedule: [EPGProgram] = []
   private var liveGuideTask: Task<Void, Never>?
   /// True while the system is showing this stream in Picture in Picture. Leaving the
   /// player screen ends playback — except this: a PiP window is the viewer deliberately
@@ -74,6 +79,10 @@ class PlayerManager: ObservableObject {
   // Readable from PlayerManager extensions in other files (e.g. PlaybackSkip).
   private(set) var downloadedFilesDatabase: DownloadedFilesDatabase<DownloadMeta>
   private var rateObservation: NSKeyValueObservation?
+  /// The app going to the background (UIKit) / quitting (AppKit): the position is marked then.
+  private var leavingObserver: NSObjectProtocol?
+  /// A YouTube stream that failed is resolved afresh once (`reResolveYouTubeOnce`).
+  private var didReResolveYouTube = false
   private var actionsService: UserActionsService
   /// Only for resolving missing stream links — see `resolveStreamLinksIfNeeded`.
   let contentService: VideoContentService
@@ -276,6 +285,16 @@ class PlayerManager: ObservableObject {
   /// The model's facts per upcoming episode once the enrichment sources answered.
   private var upNextEnriched: [Int: MediaContext] = [:]
   private var upNextAsked: Set<Int> = []
+  /// The live player's tabs (`rebuildLiveTabs`) — Schedule and Channels — and what each
+  /// was last built from, so a rebuild with the same facts keeps the tab under the remote.
+  private var scheduleTab: UIViewController?
+  private var channelsTab: UIViewController?
+  private var scheduleSignature: [String] = []
+  private var channelsSignature: [String] = []
+  /// Every channel's guide, for both live tabs: asked once per player, kept across
+  /// channel switches (it is keyed by channel).
+  private var liveTabsGuide: [Int: [EPGProgram]] = [:]
+  private var liveTabsGuideAsked = false
 #endif
   /// After the stream reaches the end: dismiss, or play the next episode in place.
   var onPlaybackEnded: ((PlaybackEndAction) -> Void)?
@@ -380,12 +399,30 @@ class PlayerManager: ObservableObject {
     self.trackProfile = trackProfile
     self.trackPreferences = trackPreferences
     self.preflight = preflight
+#if DEBUG
+    // `-PIRATICMuted YES`: a probe run (screenshots, `-PIRATICPlayEpisode`) makes no sound
+    // on a Mac someone is using.
+    if UserDefaults.standard.bool(forKey: "PIRATICMuted") { player.isMuted = true }
+#endif
     // KVO handlers here are `@Sendable`: a change may be reported from any thread, so they
     // touch nothing of the main actor's and go to the main queue, in order.
     rateObservation = player.observe(\.rate, options: [.new]) { @Sendable [weak self] player, _ in
       DispatchQueue.main.async {
-        self?.isPlaying = player.rate > 0
+        guard let self else { return }
+        let wasPlaying = self.isPlaying
+        self.isPlaying = player.rate > 0
+        // A pause marks the position now rather than at the next 30 s tick: a viewer who
+        // pauses and switches device finds the same spot there.
+        if wasPlaying, !self.isPlaying { self.markWatchPositionNow() }
       }
+    }
+#if canImport(UIKit)
+    let leaving = UIApplication.didEnterBackgroundNotification
+#elseif canImport(AppKit)
+    let leaving = NSApplication.willTerminateNotification
+#endif
+    leavingObserver = NotificationCenter.default.addObserver(forName: leaving, object: nil, queue: .main) { [weak self] _ in
+      MainActor.assumeIsolated { self?.markWatchPositionNow() }
     }
 
     // Local resume every ~10s; server marktime every ~30s (see `saveWatchMark`).
@@ -649,6 +686,7 @@ class PlayerManager: ObservableObject {
     Logger.app.error(
       "stream failed item=\(self.playItem.id) state=\(state, privacy: .public) error=\(cause, privacy: .public) log=\(logged, privacy: .public) host=\(host, privacy: .public) \(comment, privacy: .public)"
     )
+    if reResolveYouTubeOnce(message: message) { return }
     // A stream that played for a while did not die of the rewrite: reload it as it was
     // first, and keep the dub names. The rewrite fallback is for what never got going.
     if recoverAfterMidStreamFailure() { return }
@@ -661,6 +699,36 @@ class PlayerManager: ObservableObject {
     if fallBackWithoutMasterRewrite(reason: ns?.localizedDescription ?? "item failed") { return }
     if tryNextSource(reason: cause) { return }
     playbackState = .failed(message)
+  }
+
+  /// A YouTube master is signed for the address that resolved it and for a few hours: after
+  /// a network change (VPN, hotel Wi-Fi) or from a stale cache entry it fails with 403s,
+  /// and reloading the same URL fails again. Once per video: forget the cached stream,
+  /// resolve afresh and play that (scout finding #82).
+  @MainActor
+  private func reResolveYouTubeOnce(message: String) -> Bool {
+    guard !didReResolveYouTube,
+          let video = playItem as? ExternalVideo, video.isHLS, video.progressKey == nil,
+          video.streamURL.host?.hasSuffix("googlevideo.com") == true else { return false }
+    didReResolveYouTube = true
+    let key = video.sourceKey
+    Logger.app.info("YouTube \(key, privacy: .public): stream failed in the player, resolving again")
+    playbackState = .preparing
+    Task { @MainActor [weak self] in
+      await YouTubeStreamResolver.shared.invalidate(key)
+      let stream = try? await YouTubeStreamResolver.shared.stream(for: key)
+      guard let self, (self.playItem as? ExternalVideo)?.sourceKey == key else { return }
+      guard let stream, stream.masterURL != video.streamURL else {
+        self.playbackState = .failed(message)
+        return
+      }
+      self.playItem = ExternalVideo(titleID: video.titleID, titleName: video.titleName, name: video.name,
+                                    streamURL: stream.masterURL, userAgent: stream.userAgent,
+                                    sourceKey: key, resumeAt: video.resumeAt)
+      self.bypassesMasterRewrite = false
+      self.reload()
+    }
+    return true
   }
 
   /// Starts the watchdog for the link about to load. With a backup behind it an HLS link
@@ -758,6 +826,9 @@ class PlayerManager: ObservableObject {
     if let mediaSelectionObserver {
       NotificationCenter.default.removeObserver(mediaSelectionObserver)
     }
+    if let leavingObserver {
+      NotificationCenter.default.removeObserver(leavingObserver)
+    }
     audioReadyObservation?.invalidate()
   }
 
@@ -777,6 +848,8 @@ class PlayerManager: ObservableObject {
     liveGuideTask?.cancel()
     liveGuideTask = nil
     liveProgram = nil
+    liveNextProgram = nil
+    liveSchedule = []
     self.playItem = playItem
     self.watchMode = watchMode
     self.trackProfile = trackProfile
@@ -1253,7 +1326,7 @@ class PlayerManager: ObservableObject {
     let interval = CMTime(seconds: 1, preferredTimescale: 600)
     watchMeterToken = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
       MainActor.assumeIsolated {
-        guard let self, self.watchMode == .media else { return }
+        guard let self else { return }
         self.watchMeter.tick(media: time.seconds,
                              rate: self.player.rate,
                              clock: ProcessInfo.processInfo.systemUptime)
@@ -1264,8 +1337,13 @@ class PlayerManager: ObservableObject {
   /// Hands what the meter gathered to the stats store (in memory; it writes in batches).
   func recordWatchStats() {
     let gathered = watchMeter.drain()
-    guard watchMode == .media, !gathered.isEmpty else { return }
-    WatchStatsStore.shared.add(gathered, itemID: playItem.metadata.id)
+    guard !gathered.isEmpty else { return }
+    switch watchMode {
+    case .media: WatchStatsStore.shared.add(gathered, itemID: playItem.metadata.id)
+    // Counted apart, so a night of football does not swell the films-and-series total.
+    case .live: WatchStatsStore.shared.addAside(gathered, live: true)
+    case .trailer: WatchStatsStore.shared.addAside(gathered, live: false)
+    }
   }
 
   // MARK: - Watch marks
@@ -1302,13 +1380,20 @@ class PlayerManager: ObservableObject {
     let id = playItem.metadata.id
     let video = playItem.metadata.video
     let season = playItem.metadata.season
+    // Through the outbox: a mark the server does not take is kept and sent again
+    // (WatchMarkOutbox), instead of logged and lost.
     Task.detached(priority: .utility) {
-      do {
-        try await service.markWatch(id: id, time: Int(time), video: video, season: season)
-      } catch {
-        Logger.app.error("Failed to save watch mark: \(error)")
-      }
+      await WatchMarkOutbox.shared.send(id: id, time: Int(time), video: video, season: season, using: service)
     }
+  }
+
+  /// Pause, or the app leaving: the current position to the server now (same rules as
+  /// the 30 s tick otherwise — kino.pub media only, the first 30 s never marked).
+  private func markWatchPositionNow() {
+    let time = player.currentTime().seconds
+    guard time.isFinite, time > 0, abs(time - lastServerMarkPosition) >= 2 else { return }
+    lastServerMarkPosition = 0
+    saveWatchMark(time: time)
   }
 
   /// An external video's progress to its provider (soap4.me, `ExternalVideo.progressKey`), on
@@ -1567,6 +1652,9 @@ extension PlayerManager {
     // title sources (or the progress store) about it would describe some other item.
     if watchMode == .live {
       item.externalMetadata = liveChannelMetadata()
+#if os(tvOS)
+      releaseContentTabs()
+#endif
       return
     }
     let title = titleContext
@@ -1600,8 +1688,27 @@ extension PlayerManager {
     }
     guard let program = liveProgram else { return [item(.commonIdentifierTitle, name)] }
     // The programme is the title, the channel and its hours the line under it.
-    return [item(.commonIdentifierTitle, program.displayTitle),
-            item(.iTunesMetadataTrackSubTitle, liveSubtitle ?? name)]
+    var items = [item(.commonIdentifierTitle, program.displayTitle),
+                 item(.iTunesMetadataTrackSubTitle, liveSubtitle ?? name)]
+    // The guide's synopsis fills Info's description, as a film's plot does.
+    if let summary = program.summary {
+      items.append(item(.commonIdentifierDescription, summary))
+    }
+#if os(tvOS)
+    // The transport bar's live time span. Without it tvOS guesses the span from the
+    // stream's own clock, and the times jump as the window slides. Public AVKit, tvOS only:
+    // https://developer.apple.com/documentation/avkit/avkit-metadata-identifiers
+    func date(_ identifier: String, _ value: Date) -> AVMetadataItem {
+      let item = AVMutableMetadataItem()
+      item.identifier = AVMetadataIdentifier(rawValue: identifier)
+      item.value = value as NSDate
+      item.extendedLanguageTag = "und"
+      return item
+    }
+    items.append(date(AVKitMetadataIdentifierExactStartDate, program.start))
+    items.append(date(AVKitMetadataIdentifierExactEndDate, program.stop))
+#endif
+    return items
   }
 
   private func stamp(_ draft: MediaContextDraft, on item: AVPlayerItem) {
@@ -2414,9 +2521,15 @@ extension PlayerManager {
       upNextSignature = []
       episodesTab = nil
       upNextTab = nil
-      controller.customInfoViewControllers = []
+      if watchMode == .live {
+        rebuildLiveTabs(on: controller)
+      } else {
+        clearLiveTabs()
+        controller.customInfoViewControllers = []
+      }
       return
     }
+    clearLiveTabs()
     // **Apple API limitation:** AVKit decides whether there is an Info tab when the custom
     // tabs are handed over, and does not look again later. It needs two things then: the
     // item's `externalMetadata`, and an item that is ready to play. Tabs handed over earlier
@@ -2675,6 +2788,131 @@ extension PlayerManager {
     }
     tab.title = "Up Next".localized
     upNextTab = tab
+    return tab
+  }
+
+  // MARK: Live tabs
+
+  /// A channel's Info strip: **Schedule** — what this channel has on now and next — then
+  /// **Channels** — every channel, as the TV grid draws it, to switch to without leaving
+  /// the player (Asana › TV player: «программа для канала из плеера», «другие каналы таб
+  /// как up next»). Same rail and platter as Season and Up Next (`railTab`), same wait
+  /// for the Info tab (`hasStampedInfo`, `readyToPlay`).
+  private func rebuildLiveTabs(on controller: AVPlayerViewController) {
+    guard hasStampedInfo, player.currentItem?.status == .readyToPlay,
+          let channel = playItem as? TVChannel else { return }
+    askLiveTabsGuide(playing: channel)
+    let now = Date()
+    let tabs = MainActor.assumeIsolated {
+      [makeScheduleTab(for: channel, now: now), makeChannelsTab(playing: channel, now: now)]
+    }
+    controller.customInfoViewControllers = tabs.compactMap { $0 }
+  }
+
+  private func clearLiveTabs() {
+    scheduleTab = nil
+    channelsTab = nil
+    scheduleSignature = []
+    channelsSignature = []
+  }
+
+  /// One guide call for every channel the Channels tab offers (`EPGServiceImpl` caches
+  /// it; the TV grid has usually asked already), then the tabs again.
+  private func askLiveTabsGuide(playing: TVChannel) {
+    guard !liveTabsGuideAsked else { return }
+    liveTabsGuideAsked = true
+    var channels = MainActor.assumeIsolated { TVChannelsModel.playableChannels() }
+    if !channels.contains(where: { $0.id == playing.id }) { channels.append(playing) }
+    Task { @MainActor [weak self] in
+      let guide = await EPGServiceImpl.shared.schedules(for: channels)
+      guard let self else { return }
+      self.liveTabsGuide.merge(guide) { _, new in new }
+      self.rebuildContentTabs()
+    }
+  }
+
+  /// What the channel has on now and after it, a tile each: the programme's picture
+  /// when the guide has one (Yandex), otherwise the channel's own tile; the start time
+  /// hours on its chip; the programme on air marked as the one on screen. Nothing to
+  /// select — a channel plays what is on air, there is no archive to open.
+  @MainActor
+  private func makeScheduleTab(for channel: TVChannel, now: Date) -> UIViewController? {
+    let programmes = (liveTabsGuide[channel.id] ?? [])
+      .filter { $0.stop > now }
+      .sorted { $0.start < $1.start }
+      .prefix(Self.scheduleTabLength)
+    guard !programmes.isEmpty else {
+      scheduleSignature = []
+      scheduleTab = nil
+      return nil
+    }
+    let channelTile = TVUIKitMediaItem(tile: TVChannelsView.tile(for: channel))
+    let items = programmes.map { programme -> TVUIKitMediaItem in
+      let picture = programme.image(alias: "960x540")
+      let start = programme.start.formatted(date: .omitted, time: .shortened)
+      let hours = start + "–" + programme.stop.formatted(date: .omitted, time: .shortened)
+      return TVUIKitMediaItem(
+        id: Int(programme.start.timeIntervalSince1970),
+        imageURL: picture ?? channelTile.imageURL,
+        tint: channelTile.tint,
+        tileStyle: channelTile.tileStyle,
+        caption: "\(start) · \(programme.displayTitle)",
+        status: .unavailable,
+        // The player's rails draw no caption (`railTab`): the hours ride on the tile's
+        // own chip, where Up Next puts a runtime.
+        timeLabel: hours,
+        badgeText: programme.isLiveBroadcast ? String(localized: "LIVE") : nil,
+        badgeIsLive: programme.isLiveBroadcast,
+        artworkFit: picture == nil ? .letterbox : .fill,
+        isNowPlaying: programme.isLive(at: now),
+        bundledImageName: picture == nil ? channelTile.bundledImageName : nil,
+        focusBackgroundName: picture == nil ? channelTile.focusBackgroundName : nil)
+    }
+    let signature = [String(channel.id)] + items.map {
+      "\($0.id)|\($0.caption ?? "")|\($0.timeLabel ?? "")|\($0.imageURL?.absoluteString ?? "")|\($0.isNowPlaying)"
+    }
+    if signature == scheduleSignature, let scheduleTab { return scheduleTab }
+    scheduleSignature = signature
+    // Down lands on what is on air.
+    let tab = Self.railTab(items: items,
+                           entryItemID: items.first(where: \.isNowPlaying)?.id ?? items.first?.id,
+                           onSelect: { _ in })
+    tab.title = "Schedule".localized
+    scheduleTab = tab
+    return tab
+  }
+
+  /// How far ahead the Schedule tab reaches: about a day of a sports channel.
+  private static let scheduleTabLength = 24
+
+  /// Every channel the TV grid offers, its tile as the grid draws it — logo, what is on
+  /// air, LIVE — the one playing marked. Selecting another switches the stream in place
+  /// (`onPlay`, live), as an Up Next tile does.
+  @MainActor
+  private func makeChannelsTab(playing: TVChannel, now: Date) -> UIViewController? {
+    var channels = TVChannelsModel.playableChannels()
+    if !channels.contains(where: { $0.id == playing.id }) { channels.insert(playing, at: 0) }
+    guard channels.count > 1 else {
+      channelsSignature = []
+      channelsTab = nil
+      return nil
+    }
+    let items = channels.map { channel in
+      TVUIKitMediaItem(tile: TVChannelsView.tile(for: channel,
+                                                 onAir: liveTabsGuide[channel.id]?.live(at: now)),
+                       isNowPlaying: channel.id == playing.id)
+    }
+    let signature = items.map { "\($0.id)|\($0.caption ?? "")|\($0.badgeText ?? "")|\($0.isNowPlaying)" }
+    if signature == channelsSignature, let channelsTab { return channelsTab }
+    channelsSignature = signature
+    let byID = Dictionary(channels.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    let playingID = playing.id
+    let tab = Self.railTab(items: items, entryItemID: playingID) { [weak self] id in
+      guard id != playingID, let channel = byID[id] else { return }
+      self?.onPlay?(channel)
+    }
+    tab.title = "Channels".localized
+    channelsTab = tab
     return tab
   }
 
@@ -2940,16 +3178,26 @@ extension PlayerManager {
   /// then wakes as the programme ends, or every 5 min with nothing known.
   private func followLiveGuide() {
     guard watchMode == .live, let channel = playItem as? TVChannel else { return }
+    TVChannelHistory.record(channel.id)
     liveGuideTask = Task { @MainActor [weak self] in
       var schedule: [EPGProgram] = []
       while !Task.isCancelled {
         if schedule.live(at: Date()) == nil {
           schedule = await EPGServiceImpl.shared.schedules(for: [channel])[channel.id] ?? []
+          if !Task.isCancelled, let self, self.liveSchedule != schedule { self.liveSchedule = schedule }
+#if os(tvOS)
+          // The Schedule tab need not wait for every channel's guide (`askLiveTabsGuide`).
+          if !schedule.isEmpty { self?.liveTabsGuide[channel.id] = schedule }
+#endif
         }
         // Retargeted while the guide answered: this channel's programme is no longer wanted.
         guard !Task.isCancelled else { return }
         let now = Date()
         let program = schedule.live(at: now)
+        let next = program.flatMap { onAir in
+          schedule.filter { $0.start >= onAir.stop }.min { $0.start < $1.start }
+        }
+        if let self, self.liveNextProgram != next { self.liveNextProgram = next }
         guard self?.setLiveProgram(program) == true else { return }
         let wait = program.map { $0.stop.timeIntervalSince(now) } ?? 300
         try? await Task.sleep(for: .seconds(min(max(wait, 5), 300)))
@@ -2963,6 +3211,10 @@ extension PlayerManager {
     liveProgram = program
 #if os(iOS) || os(tvOS)
     player.currentItem?.externalMetadata = liveChannelMetadata()
+#endif
+#if os(tvOS)
+    // The programme that ended leaves the Schedule tab; the Channels tab's lines move on.
+    rebuildContentTabs()
 #endif
     return true
   }

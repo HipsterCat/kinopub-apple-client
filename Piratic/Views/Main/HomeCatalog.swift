@@ -1517,8 +1517,13 @@ class HomeCatalog: ObservableObject {
     let serials = (serialsResult ?? []).filter { !followedIDs.contains($0.id) && seen.insert($0.id).inserted }
     let movies = (moviesResult ?? []).filter { seen.insert($0.id).inserted }
     let listed = Set((serials + movies).map(\.id))
-    let localByID = Dictionary(localProgressStore.allEntries().map { ($0.id, $0) },
-                               uniquingKeysWith: { first, _ in first })
+    // Built without a closure: the `uniquingKeysWith:` one made the dictionary
+    // task-isolated for region analysis, and the Release build refused to hand it to the
+    // main-actor `cards` below ("sending 'localByID' risks causing data races").
+    var localByID: [Int: LocalWatchEntry] = [:]
+    for entry in localProgressStore.allEntries() where localByID[entry.id] == nil {
+      localByID[entry.id] = entry
+    }
     let plays = localProgressStore.lastPlayedByItemID()
     func version(_ item: WatchingItem) -> String {
       [item.watched, item.total, item.new,

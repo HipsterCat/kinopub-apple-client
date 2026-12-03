@@ -39,7 +39,7 @@ class CollectionDetailModel: ObservableObject {
   init(collection: Collection, collectionsService: CollectionsService, errorHandler: ErrorHandler) {
     self.collectionID = collection.id
     self.collection = collection
-    self.title = collection.title
+    self.title = collection.displayTitle
     self.collectionsService = collectionsService
     self.errorHandler = errorHandler
   }
@@ -50,7 +50,7 @@ class CollectionDetailModel: ObservableObject {
     do {
       let (fetched, items) = try await collectionsService.fetchCollection(id: collectionID)
       collection = fetched
-      title = fetched.title
+      title = fetched.displayTitle
       allItems = items
       applySort()
       loadFailed = false

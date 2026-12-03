@@ -953,9 +953,16 @@ public struct TrailerRef: Sendable, Hashable {
   /// The uploader's title of the video, in its own language.
   public let name: String?
   public let publishedAt: Date?
+  /// A stream our player opens as it is (TVOE's HLS) — no YouTube resolve, no hand-off.
+  public let streamURL: URL?
+  /// The video's own still, where it is not YouTube's.
+  public let stillURL: URL?
+
+  public static let tvoeSite = "TVOE"
 
   public init(site: String, key: String, type: String, official: Bool, language: String?,
-              name: String? = nil, publishedAt: Date? = nil) {
+              name: String? = nil, publishedAt: Date? = nil,
+              streamURL: URL? = nil, stillURL: URL? = nil) {
     self.site = site
     self.key = key
     self.type = type
@@ -963,6 +970,8 @@ public struct TrailerRef: Sendable, Hashable {
     self.language = language
     self.name = name
     self.publishedAt = publishedAt
+    self.streamURL = streamURL
+    self.stillURL = stillURL
   }
 
   public var isYouTube: Bool { site.caseInsensitiveCompare("YouTube") == .orderedSame }
@@ -974,9 +983,17 @@ public struct TrailerRef: Sendable, Hashable {
   }
 
   /// The YouTube app's own scheme, for tvOS, where there is no browser to hand a web link to.
+  /// The tvOS app selects a video only from the full watch URL under its scheme
+  /// (`youtube://www.youtube.com/watch?v=`); `youtube://watch/<id>` opened the app on its
+  /// home screen (Plozz `MediaItem+Trailer.swift`, scout finding #81).
   public var appURL: URL? {
     guard isYouTube else { return nil }
-    return URL(string: "youtube://watch/\(key)")
+    var components = URLComponents()
+    components.scheme = "youtube"
+    components.host = "www.youtube.com"
+    components.path = "/watch"
+    components.queryItems = [URLQueryItem(name: "v", value: key)]
+    return components.url
   }
 
   /// YouTube's still for the video. `hqdefault` (480×360) is the one every upload has;
@@ -984,6 +1001,7 @@ public struct TrailerRef: Sendable, Hashable {
   /// RlKr_lO45Nc), which left an empty tile. It is 4:3 with the 16:9 picture letterboxed
   /// inside, so a centre-crop fill onto a 16:9 tile shows exactly the picture.
   public var thumbnailURL: URL? {
+    if let stillURL { return stillURL }
     guard isYouTube else { return nil }
     return URL(string: "https://i.ytimg.com/vi/\(key)/hqdefault.jpg")
   }

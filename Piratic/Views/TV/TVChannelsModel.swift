@@ -21,7 +21,9 @@ import OSLog
 @MainActor
 final class TVChannelsModel: ObservableObject {
 
-  @Published private(set) var channels: [TVChannel]
+  @Published private(set) var channels: [TVChannel] {
+    didSet { Self.lastPlayable = channels.filter { !$0.stream.isEmpty } }
+  }
   @Published private(set) var isLoading: Bool
   @Published private(set) var loadError: Error?
   /// Each channel's schedule, by channel id — filled alongside the list, never blocking it.
@@ -48,6 +50,20 @@ final class TVChannelsModel: ObservableObject {
     self.diskCacheURL = diskCacheURL
     self.channels = initialChannels
     self.isLoading = initialChannels.isEmpty
+  }
+
+  /// The last list a grid had with streams in it — the live player's Channels tab reads
+  /// it (`playableChannels`), so it offers what the grid offered.
+  private static var lastPlayable: [TVChannel] = []
+
+  /// Channels the player can switch to: the grid's list, or the last one saved under
+  /// Caches when the player was opened without the grid (Top Shelf, a relaunch).
+  static func playableChannels() -> [TVChannel] {
+    if !lastPlayable.isEmpty { return lastPlayable }
+    guard let url = defaultDiskCacheURL, let data = try? Data(contentsOf: url),
+          let cached = try? JSONDecoder().decode(CachedList.self, from: data) else { return [] }
+    lastPlayable = cached.channels.filter { !$0.stream.isEmpty && !isLegacyFixtureHost($0.stream) }
+    return lastPlayable
   }
 
   /// Default on-disk path under Caches. Tests pass a temp file instead.
@@ -130,6 +146,11 @@ final class TVChannelsModel: ObservableObject {
     schedules[channelID]?.live(at: date)
   }
 
+  /// What `channel` shows after the programme on air at `date`, in order, when the guide knows.
+  func upcoming(channelID: Int, after date: Date, limit: Int = 3) -> [EPGProgram] {
+    Array((schedules[channelID] ?? []).filter { $0.start > date }.prefix(limit))
+  }
+
   func refreshIfStale(now: Date = Date()) async {
     guard let fetchedAt, now.timeIntervalSince(fetchedAt) > Self.freshness else { return }
     await fetch()
@@ -183,5 +204,90 @@ final class TVChannelsModel: ObservableObject {
   private static func isLegacyFixtureHost(_ stream: String) -> Bool {
     guard let host = URL(string: stream)?.host?.lowercased() else { return false }
     return host == "cdn.example" || host.hasSuffix(".example") || host.hasSuffix(".invalid")
+  }
+}
+
+// MARK: - Order
+
+/// How the TV page lists its channels: kino.pub's own order, the ones watched last or
+/// most, or by name (Asana «TV page: контрол сортировки каналов», «TV: frequently
+/// watched / recent»). Remembered per device.
+enum TVChannelSort: String, CaseIterable, Identifiable {
+  case standard, recent, frequent, title
+
+  static let storageKey = "tvChannelSort"
+
+  var id: String { rawValue }
+
+  var title: String {
+    switch self {
+    case .standard: "TV_Sort_Standard".localized
+    case .recent: "TV_Sort_Recent".localized
+    case .frequent: "TV_Sort_Frequent".localized
+    case .title: "Sort_Title".localized
+    }
+  }
+
+  /// Ties keep kino.pub's order, so channels never watched stay where they were.
+  func sorted(_ channels: [TVChannel], history: TVChannelHistory.Ledger) -> [TVChannel] {
+    let indexed = Array(channels.enumerated())
+    func ordered(_ before: (TVChannel, TVChannel) -> Bool?) -> [TVChannel] {
+      indexed.sorted { lhs, rhs in
+        before(lhs.element, rhs.element) ?? (lhs.offset < rhs.offset)
+      }.map(\.element)
+    }
+    switch self {
+    case .standard:
+      return channels
+    case .recent:
+      return ordered { lhs, rhs in
+        let l = history[lhs.id]?.lastAt ?? .distantPast
+        let r = history[rhs.id]?.lastAt ?? .distantPast
+        return l == r ? nil : l > r
+      }
+    case .frequent:
+      return ordered { lhs, rhs in
+        let l = history[lhs.id]?.plays ?? 0
+        let r = history[rhs.id]?.plays ?? 0
+        return l == r ? nil : l > r
+      }
+    case .title:
+      return ordered { lhs, rhs in
+        switch lhs.title.localizedStandardCompare(rhs.title) {
+        case .orderedAscending: true
+        case .orderedDescending: false
+        case .orderedSame: nil
+        }
+      }
+    }
+  }
+}
+
+/// Which channels this device played, how often and when last — enough for the
+/// «Недавние» and «Частые» orders. Local to the device, a few bytes per channel.
+enum TVChannelHistory {
+  struct Entry: Codable, Equatable {
+    var plays: Int
+    var lastAt: Date
+  }
+
+  typealias Ledger = [Int: Entry]
+
+  static let storageKey = "tvChannelHistory.v1"
+
+  static func ledger(in defaults: UserDefaults = .standard) -> Ledger {
+    defaults.data(forKey: storageKey)
+      .flatMap { try? JSONDecoder().decode(Ledger.self, from: $0) } ?? [:]
+  }
+
+  /// One play of `channelID`, as the live player opens it.
+  static func record(_ channelID: Int, at date: Date = Date(), in defaults: UserDefaults = .standard) {
+    var ledger = ledger(in: defaults)
+    var entry = ledger[channelID] ?? Entry(plays: 0, lastAt: date)
+    entry.plays += 1
+    entry.lastAt = date
+    ledger[channelID] = entry
+    guard let data = try? JSONEncoder().encode(ledger) else { return }
+    defaults.set(data, forKey: storageKey)
   }
 }

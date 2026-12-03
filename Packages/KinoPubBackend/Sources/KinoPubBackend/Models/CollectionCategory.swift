@@ -41,6 +41,23 @@ public struct CollectionCategory: Decodable, Hashable, Sendable, Identifiable {
     byCollectionID[collectionID]
   }
 
+  /// The collection's name as the snapshot spells it. Sasha renamed collections there on
+  /// purpose («Шедевры Pixar», «Динозавры»…): where it lists one, that name wins over
+  /// kino.pub's own (2026-12-03).
+  public static func title(forCollectionID id: Int) -> String? {
+    titleByCollectionID[id]
+  }
+
+  private static let titleByCollectionID: [Int: String] = {
+    var map: [Int: String] = [:]
+    for category in catalog {
+      for entry in category.collections where map[entry.id] == nil && !entry.title.isEmpty {
+        map[entry.id] = entry.title
+      }
+    }
+    return map
+  }()
+
   private static let byCollectionID: [Int: CollectionCategory] = {
     var map: [Int: CollectionCategory] = [:]
     for category in catalog {

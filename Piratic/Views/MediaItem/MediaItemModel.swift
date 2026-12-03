@@ -1436,11 +1436,21 @@ class MediaItemModel: ObservableObject {
     watchOffers = WhereToWatchPreferences.ordered(offers.excluding(WhereToWatchPreferences.hiddenProviders))
   }
 
+  /// TVOE's trailers for a kino.pub title (`TVOETrailersClient`, cached a day). A title
+  /// that is not on kino.pub has no TVOE match to ask by.
+  private func tvoeTrailers() async -> [TrailerRef] {
+    guard mediaItemId > 0, let client = metadataService.tvoeTrailers else { return [] }
+    return await client.trailers(kinopub: mediaItemId)
+  }
+
   private func checkTitlePageVideos(_ meta: TitleMetadata, generation: Int) async {
     let ordered = TrailerRef.forTitlePage(meta.trailers + sourceTrailers,
                                           appLanguage: Bundle.main.preferredLocalizations.first ?? "ru",
                                           originalLanguage: meta.originalLanguage)
-    let available = ordered.isEmpty ? [] : await YouTubeThumbnailProbe.available(ordered)
+    // TVOE's trailers (HLS, Russian audio, play in our player) lead, after kino.pub's own.
+    async let tvoe = tvoeTrailers()
+    let probed = ordered.isEmpty ? [] : await YouTubeThumbnailProbe.available(ordered)
+    let available = await tvoe + probed
     guard generation == metadataLoadGeneration, available != titlePageVideos else { return }
     titlePageVideos = available
   }

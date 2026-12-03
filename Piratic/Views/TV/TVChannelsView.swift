@@ -19,6 +19,10 @@ import KinoPubBackend
 struct TVChannelsView: View {
   @Environment(NavigationState.self) private var navigationState
   @StateObject private var model: TVChannelsModel
+  @AppStorage(TVChannelSort.storageKey) private var sort = TVChannelSort.standard
+  /// Read when the page appears and when the order changes: a play from this page is
+  /// counted once the player opens, and the grid must not reshuffle under the viewer.
+  @State private var history = TVChannelHistory.ledger()
 
   init(model: @autoclosure @escaping () -> TVChannelsModel) {
     _model = StateObject(wrappedValue: model())
@@ -131,6 +135,19 @@ import KinoPubBackend
 struct TVChannelsView: View {
   @Environment(NavigationState.self) private var navigationState
   @StateObject private var model: TVChannelsModel
+  @AppStorage(TVChannelSort.storageKey) private var sort = TVChannelSort.standard
+  /// Read when the page appears and when the order changes: a play from this page is
+  /// counted once the player opens, and the grid must not reshuffle under the viewer.
+  @State private var history = TVChannelHistory.ledger()
+  /// The programme whose «О передаче» is open, from a tile's menu.
+  @State private var info: ProgrammeInfo?
+
+  private struct ProgrammeInfo: Identifiable {
+    let channel: TVChannel
+    let program: EPGProgram
+    let play: (() -> Void)?
+    var id: String { "\(channel.id)-\(program.start.timeIntervalSince1970)" }
+  }
 
   init(model: @autoclosure @escaping () -> TVChannelsModel) {
     _model = StateObject(wrappedValue: model())
@@ -142,7 +159,7 @@ struct TVChannelsView: View {
         TimelineView(.everyMinute) { timeline in
           LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 20, alignment: .top)],
                     alignment: .leading, spacing: 24) {
-            ForEach(model.channels) { channel in
+            ForEach(sort.sorted(model.channels, history: history)) { channel in
               let play: (() -> Void)? = channel.stream.isEmpty ? nil : {
                 navigationState.push(.livePlayer(channel, token: UUID()))
               }
@@ -159,13 +176,56 @@ struct TVChannelsView: View {
               .disabled(play == nil)
               // One keyboard stop per channel; its focus wears the hover look.
               .keyboardFocusCard(channel.id, action: play)
+              // Right click on the Mac, touch and hold on iPhone/iPad, as the episode
+              // cards have (Sasha, 2026-12-02): play, and what comes on next.
+              .contextMenu {
+                if let play {
+                  Button(action: play) { Label("Play".localized, systemImage: "play.fill") }
+                }
+                // What the guide says the programme is, as the system player's Info shows a
+                // film's (Sasha, 2026-12-02).
+                if let onAir = model.nowPlaying(channelID: channel.id, at: timeline.date) {
+                  Button {
+                    info = ProgrammeInfo(channel: channel, program: onAir, play: play)
+                  } label: {
+                    Label("About the Programme".localized, systemImage: "info.circle")
+                  }
+                }
+                let next = model.upcoming(channelID: channel.id, after: timeline.date)
+                if !next.isEmpty {
+                  Section("Up Next".localized) {
+                    ForEach(next, id: \.start) { program in
+                      Text(verbatim: program.start.formatted(date: .omitted, time: .shortened)
+                           + "  " + program.displayTitle)
+                    }
+                  }
+                }
+              }
             }
           }
           .scenePadding()
         }
       }
       .overlay { statusView }
+      .sheet(item: $info) { info in
+        TVProgrammeInfoSheet(channel: info.channel, program: info.program, play: info.play)
+      }
       .platformNavigationTitle("TV".localized)
+      .toolbar {
+        ToolbarItem(placement: .primaryAction) {
+          Menu {
+            Picker("Sort_By".localized, selection: $sort) {
+              ForEach(TVChannelSort.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.inline)
+          } label: {
+            Label("Sort_By".localized, systemImage: "arrow.up.arrow.down")
+          }
+          .help(Text("Sort_By"))
+        }
+      }
+      .onAppear { history = TVChannelHistory.ledger() }
+      .onChange(of: sort) { history = TVChannelHistory.ledger() }
       .task { await model.load() }
     }
   }
@@ -218,21 +278,29 @@ private struct ChannelTile: View {
 
   private var isEngaged: Bool { playable && (isHovered || keyboardCardFocused) }
 
-  private static let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+  /// The episode cards' corner (`MediaCardView.artworkShape`).
+  private static let shape = RoundedRectangle(cornerRadius: Metrics.cardCornerRadius, style: .continuous)
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(spacing: 6) {
       artwork
-      Text(onAir?.displayTitle ?? channel.title)
-        .font(.callout)
-        .lineLimit(1)
-        .contentTransition(.opacity)
-      Text(channel.title)
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
-        .opacity(onAir == nil ? 0 : 1)
-        .accessibilityHidden(onAir == nil)
+      // The episode card's caption (Continue Watching, History): centred, its title and
+      // the line under it in the same type (Sasha, 2026-12-02).
+      VStack(spacing: 4) {
+        Text(onAir?.displayTitle ?? channel.title)
+          .font(TypeScale.episodeCardTitle)
+          .lineLimit(1)
+          .contentTransition(.opacity)
+          .help(onAir?.displayTitle ?? channel.title)
+        Text(channel.title)
+          .font(TypeScale.cardMeta)
+          .foregroundStyle(Color.Piratic.subtitle)
+          .lineLimit(1)
+          .opacity(onAir == nil ? 0 : 1)
+          .accessibilityHidden(onAir == nil)
+      }
+      .multilineTextAlignment(.center)
+      .frame(maxWidth: .infinity)
     }
     .animation(.easeInOut(duration: 0.3), value: onAir?.title)
     .contentShape(Rectangle())
@@ -249,7 +317,7 @@ private struct ChannelTile: View {
       .overlay { picture }
       .overlay(alignment: .topLeading) {
         if onAir?.isLiveBroadcast == true {
-          LiveBadge().padding(8).transition(.opacity)
+          TVLiveBadge().padding(8).transition(.opacity)
         }
       }
       .overlay {
@@ -282,6 +350,9 @@ private struct ChannelTile: View {
       }
 #endif
       .clipShape(Self.shape)
+      // The episode cards' hairline rim, so a white picture keeps its edge on a white
+      // page (Sasha, 2026-12-02).
+      .piraticGlassRim(in: Self.shape)
       .animation(.easeOut(duration: 0.15), value: isEngaged)
   }
 
@@ -306,29 +377,9 @@ private struct ChannelTile: View {
     }
   }
 
-  @ViewBuilder
-  private var logo: some View {
-    switch TVChannelCatalog.bundledLogo(for: channel.id) {
-    case .full(let name):
-      Image.piraticUI(name).resizable().scaledToFill()
-    case .mark(let logo, _):
-      Image.piraticUI(logo).resizable().scaledToFit().padding(12)
-    case nil:
-      CachedRemoteImage(url: channel.logo.flatMap(URL.init(string:)), contentMode: .fit) {
-        Text(channel.title).font(.headline).foregroundStyle(.white).padding(8)
-      } failure: {
-        Text(channel.title).font(.headline).foregroundStyle(.white).padding(8)
-      }
-      .padding(12)
-    }
-  }
+  private var logo: some View { TVChannelLogoPlate.logo(for: channel) }
 
-  private var plate: Color {
-    guard let hex = TVChannelCatalog.plateHex(for: channel.id) else { return Color(white: 0.16) }
-    return Color(red: Double((hex >> 16) & 0xFF) / 255,
-                 green: Double((hex >> 8) & 0xFF) / 255,
-                 blue: Double(hex & 0xFF) / 255)
-  }
+  private var plate: Color { TVChannelLogoPlate.plate(for: channel) }
 }
 /// The progress line along a still's bottom edge, drawn as the horizontal cards draw it
 /// (`MediaCardView.progressBar`): white on a translucent track, over the picture.
@@ -349,15 +400,4 @@ private struct ProgressBar: View {
   }
 }
 
-/// The red LIVE badge of the TV app's live tiles, for a programme the guide marks live.
-private struct LiveBadge: View {
-  var body: some View {
-    Text("LIVE")
-      .font(.caption2.weight(.bold))
-      .foregroundStyle(.white)
-      .padding(.horizontal, 6)
-      .padding(.vertical, 2)
-      .background(Color.red, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-  }
-}
 #endif

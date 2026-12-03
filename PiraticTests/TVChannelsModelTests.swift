@@ -157,13 +157,16 @@ final class TVChannelsModelTests: XCTestCase {
                            start: Date().addingTimeInterval(-600),
                            stop: Date().addingTimeInterval(600))
     let withProgram = TVChannelsView.tile(for: channel, onAir: onAir)
-    XCTAssertEqual(withProgram.title, "LIVE: COLLEGE BASKETBALL")
+    // The «LIVE:» mark becomes the system live badge; the title is the programme alone.
+    XCTAssertEqual(withProgram.title, "COLLEGE BASKETBALL")
+    XCTAssertNotNil(withProgram.liveBadge)
     XCTAssertNil(withProgram.focusedTitle)
     XCTAssertNil(withProgram.subtitle)
     XCTAssertFalse(withProgram.subtitleOnFocus)
 
     let idle = TVChannelsView.tile(for: channel, onAir: nil)
     XCTAssertEqual(idle.title, "ESPN 1")
+    XCTAssertNil(idle.liveBadge)
     XCTAssertNil(idle.focusedTitle)
     XCTAssertNil(idle.subtitle)
     XCTAssertFalse(idle.subtitleOnFocus)

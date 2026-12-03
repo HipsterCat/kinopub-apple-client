@@ -117,4 +117,20 @@ final class WatchStatsTests: XCTestCase {
     XCTAssertEqual(read.total.watched, 120)
     XCTAssertEqual(read.total.content, 0)
   }
+
+  func testLiveAndTrailersAreCountedApart() throws {
+    var ledger = WatchStatsLedger()
+    ledger.add(WatchStatsBucket(watched: 600, content: 600), itemID: 7, at: Date(timeIntervalSince1970: 0))
+    ledger.addAside(WatchStatsBucket(watched: 3600, content: 3600), live: true, at: Date(timeIntervalSince1970: 10))
+    ledger.addAside(WatchStatsBucket(watched: 120, content: 120), live: false, at: Date(timeIntervalSince1970: 20))
+
+    XCTAssertEqual(ledger.total.watched, 600, "films and series only")
+    XCTAssertEqual(ledger.live.watched, 3600)
+    XCTAssertEqual(ledger.trailers.watched, 120)
+
+    let back = try JSONDecoder().decode(WatchStatsLedger.self, from: JSONEncoder().encode(ledger))
+    XCTAssertEqual(back.live.watched, 3600)
+    XCTAssertEqual(back.trailers.watched, 120)
+    XCTAssertEqual(back.total.watched, 600)
+  }
 }

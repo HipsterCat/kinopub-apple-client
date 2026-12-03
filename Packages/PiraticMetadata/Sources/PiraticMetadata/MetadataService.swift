@@ -20,6 +20,8 @@ public actor MetadataService {
   public nonisolated let characters: CharactersClient?
   /// Does the Dog Die?'s topic list for Settings (`/v1/dtdd/topics`). Nil without the worker.
   public nonisolated let contentTopics: ContentTopicsClient?
+  /// TVOE's trailers as HLS, by kino.pub id (`/v1/trailers/tvoe`). Nil without the worker.
+  public nonisolated let tvoeTrailers: TVOETrailersClient?
 
   public init(sources: [any MetadataSource],
               cache: MetadataCache = MetadataCache(),
@@ -28,7 +30,8 @@ public actor MetadataService {
               whereToWatch: WhereToWatchClient? = nil,
               catalogTitles: CatalogTitlesClient? = nil,
               characters: CharactersClient? = nil,
-              contentTopics: ContentTopicsClient? = nil) {
+              contentTopics: ContentTopicsClient? = nil,
+              tvoeTrailers: TVOETrailersClient? = nil) {
     self.sources = sources
     self.cache = cache
     self.images = images
@@ -37,6 +40,7 @@ public actor MetadataService {
     self.catalogTitles = catalogTitles
     self.characters = characters
     self.contentTopics = contentTopics
+    self.tvoeTrailers = tvoeTrailers
   }
 
   /// The detail page's other path: one title card, plus the Kinopoisk proxy

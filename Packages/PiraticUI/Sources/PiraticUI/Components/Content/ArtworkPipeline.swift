@@ -166,11 +166,14 @@ public enum Artwork {
     case fillTop
     /// Scale to fit inside the box, no crop — poster lockups.
     case fit
+    /// ``fit``, then a mostly dark logo gets its lightness flipped so it reads over the
+    /// dark hero backdrop (``LogoContrastProcessor``). Title logos only.
+    case logo
   }
 
   /// Largest title-logo slot on this platform, in points. Every logo load (session,
   /// slot cache hit, Home neighbour warmup, season-rail mark) uses this box and
-  /// ``ResizeMode/fit`` so they share one Nuke key. `TitleLogoFit` then sizes the
+  /// ``ResizeMode/logo`` so they share one Nuke key. `TitleLogoFit` then sizes the
   /// bitmap inside the real slot — it only reads `image.size`.
   public static var logoDecodeSize: CGSize {
 #if os(tvOS)
@@ -183,9 +186,9 @@ public enum Artwork {
   }
 
   /// Longer side we will decode to, in pixels. Matches TMDB's last non-original
-  /// token: 1280 for `.fit` (logos / posters), 1920 for `.fill` / `.fillTop` (backdrops).
+  /// token: 1280 for `.fit` / `.logo` (posters / logos), 1920 for `.fill` / `.fillTop` (backdrops).
   public static func maxDecodePixels(for mode: ResizeMode) -> CGFloat {
-    mode == .fit ? 1280 : 1920
+    mode == .fit || mode == .logo ? 1280 : 1920
   }
 
   /// - Parameter size: the box this art is going into, in points. Artwork is decoded
@@ -201,8 +204,12 @@ public enum Artwork {
   }
 
   private static func makeRequest(_ url: URL, size: CGSize, mode: ResizeMode) -> ImageRequest {
-    let url = WorkerArtwork.daily(WideArtwork.sized(url, forPoints: size))
-    guard size != .zero else { return ImageRequest(url: url) }
+    // A still marked as a spoiler (`EpisodeSpoilers.blurred`): the same file, blurred after
+    // the resize. The mark leaves the URL here, so the download and disk cache are shared.
+    let (plain, spoiler) = EpisodeSpoilers.unmarked(url)
+    let url = WorkerArtwork.daily(WideArtwork.sized(plain, forPoints: size))
+    let blur: [any ImageProcessing] = spoiler ? [ImageProcessors.GaussianBlur(radius: 24)] : []
+    guard size != .zero else { return ImageRequest(url: url, processors: blur) }
     // Nuke's `unit: .points` multiplies by `Screen.scale`. On iOS/tvOS that is the
     // display scale; on **macOS Nuke hardcodes scale to 1** (see Nuke `Graphics.swift`
     // `enum Screen`). Passing card point sizes with `.points` therefore decoded 1×
@@ -222,8 +229,11 @@ public enum Artwork {
                                                               height: pixels.height.rounded()))]
     case .fit:
       processors = [ImageProcessors.Resize(size: box, unit: unit, contentMode: .aspectFit, crop: false)]
+    case .logo:
+      processors = [ImageProcessors.Resize(size: box, unit: unit, contentMode: .aspectFit, crop: false),
+                    LogoContrastProcessor()]
     }
-    var request = ImageRequest(url: url, processors: processors)
+    var request = ImageRequest(url: url, processors: processors + blur)
     let pixels = pixelDimensions(box, unit: unit)
     let maxPixel = max(pixels.width, pixels.height)
     if maxPixel > 0 {
@@ -296,7 +306,7 @@ public enum Artwork {
 
   /// Title-logo cache probe. Same key as ``logoImage(for:)`` / ``logoWithSource(for:)``.
   public static func cachedLogo(for url: URL) -> PlatformImage? {
-    cachedImage(for: url, size: logoDecodeSize, mode: .fit)
+    cachedImage(for: url, size: logoDecodeSize, mode: .logo)
   }
 
   /// The host answered that the file is not there (404 / 410). A timeout, a dropped
@@ -311,14 +321,14 @@ public enum Artwork {
   /// Decode (or cache-hit) off the call site's actor. `FallbackRemoteImage` and
   /// `ArtworkImage` go through this so they never import Nuke.
   ///
-  /// `mode` defaults to `.fill` (stills / backdrops). Logos must pass `.fit`.
+  /// `mode` defaults to `.fill` (stills / backdrops). Logos go through ``logoImage(for:)`` (`.logo`).
   public static func image(for url: URL, size: CGSize = .zero, mode: ResizeMode = .fill) async throws -> PlatformImage {
     try await tracedResponse(url, size: size, mode: mode).image
   }
 
   /// Title-logo decode. Same key as ``cachedLogo(for:)``.
   public static func logoImage(for url: URL) async throws -> PlatformImage {
-    try await image(for: url, size: logoDecodeSize, mode: .fit)
+    try await image(for: url, size: logoDecodeSize, mode: .logo)
   }
 
   /// Warm the data cache for art that is about to appear (context-menu preview, etc.).
@@ -362,7 +372,7 @@ public enum Artwork {
   /// Title-logo decode plus worker language stamp. Same key as ``cachedLogo(for:)``.
   public static func logoWithSource(for url: URL) async throws
     -> (image: PlatformImage, answered: URL?, language: WorkerArtworkLanguageTag?, tier: String) {
-    try await imageWithSource(for: url, size: logoDecodeSize, mode: .fit)
+    try await imageWithSource(for: url, size: logoDecodeSize, mode: .logo)
   }
 
   /// Language stamp when the URL is already the worker's durable path (cache hit).

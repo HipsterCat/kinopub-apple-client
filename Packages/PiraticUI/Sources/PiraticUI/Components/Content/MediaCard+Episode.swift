@@ -28,12 +28,15 @@ public extension MediaCard {
        dateLabel: String? = nil,
        stillURL: String? = nil,
        primaryAction: MediaCardPrimaryAction = .play) {
-    let still = stillURL ?? episode.thumbnail
+    // Settings › Spoilers: an episode not started yet keeps its name and still to itself.
+    let rawStill = stillURL ?? episode.thumbnail
+    let still = EpisodeSpoilers.blursStill(of: episode) ? EpisodeSpoilers.blurred(rawStill) : rawStill
     let isWatched = episode.isWatched
     // Resume bar only while unfinished — a watched episode says so with the time chip.
     // `resumeFraction` already applied the start floor and the watched threshold.
     let progress = isWatched ? nil : episode.watchProgress.resumeFraction
-    let caption = Self.episodeCaption(name: title ?? episode.displayName ?? "",
+    let shownName = EpisodeSpoilers.hidesTitle(of: episode) ? "" : (title ?? episode.displayName ?? "")
+    let caption = Self.episodeCaption(name: shownName,
                                       number: episode.number,
                                       episodeLabel: episodeLabel
                                         ?? EpisodeText(season: nil, number: episode.number)
