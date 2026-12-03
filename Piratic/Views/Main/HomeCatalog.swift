@@ -2407,7 +2407,7 @@ class HomeCatalog: ObservableObject {
     guard authState.userState != .authorized else { return }
     // No list answered at all: the worker is unreachable, not an empty chart. Rows
     // already on screen stay; only an empty page shows Retry.
-    let anyAnswered = answers.values.contains { $0 != nil }
+    let anyAnswered = !answers.isEmpty  // a failed list leaves no entry
     if anyAnswered || guestRows?.isEmpty != false {
       guestRows = built
       guestItems = items
