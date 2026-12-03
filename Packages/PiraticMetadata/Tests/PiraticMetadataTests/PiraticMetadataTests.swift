@@ -335,14 +335,9 @@ final class TMDBImageURLTests: XCTestCase {
     XCTAssertEqual(url?.absoluteString, "https://image.tmdb.org/t/p/w780/abc.jpg")
   }
 
-  func testWeservPosterWrapsOriginal() {
-    let url = TMDBImageURL.weservPoster(path: "/abc.jpg", width: 454)
-    XCTAssertEqual(url?.host, "images.weserv.nl")
-    let items = URLComponents(url: url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
-    XCTAssertEqual(items.first(where: { $0.name == "url" })?.value,
-                   "https://image.tmdb.org/t/p/original/abc.jpg")
-    XCTAssertEqual(items.first(where: { $0.name == "w" })?.value, "454")
-    XCTAssertEqual(items.first(where: { $0.name == "output" })?.value, "webp")
+  func testCardPosterIsTMDBw500() {
+    let url = TMDBImageURL.cardPoster(path: "/abc.jpg", proxyBase: nil)
+    XCTAssertEqual(url?.absoluteString, "https://image.tmdb.org/t/p/w500/abc.jpg")
   }
 
   func testBuildsProxiedURL() {
