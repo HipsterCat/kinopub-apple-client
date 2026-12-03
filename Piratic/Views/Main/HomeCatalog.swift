@@ -1517,9 +1517,7 @@ class HomeCatalog: ObservableObject {
     let serials = (serialsResult ?? []).filter { !followedIDs.contains($0.id) && seen.insert($0.id).inserted }
     let movies = (moviesResult ?? []).filter { seen.insert($0.id).inserted }
     let listed = Set((serials + movies).map(\.id))
-    // Built without a closure: the `uniquingKeysWith:` one made the dictionary
-    // task-isolated for region analysis, and the Release build refused to hand it to the
-    // main-actor `cards` below ("sending 'localByID' risks causing data races").
+    // First entry per id wins, as `uniquingKeysWith: { first, _ in first }` did.
     var localByID: [Int: LocalWatchEntry] = [:]
     for entry in localProgressStore.allEntries() where localByID[entry.id] == nil {
       localByID[entry.id] = entry
@@ -1538,20 +1536,25 @@ class HomeCatalog: ObservableObject {
       let versions = Dictionary(uniqueKeysWithValues: chunk.map { ($0.id, version($0)) })
       details.merge(await titleDetails(for: chunk, serverListed: listed, versions: versions)) { _, new in new }
     }
-    func cards(_ items: [WatchingItem]) -> [MediaCard] {
-      items.compactMap { item in
-        Self.card(for: item,
-                  detail: details[item.id],
-                  history: nil,
-                  finishedEpisodes: [:],
-                  local: localByID[item.id],
-                  isInHistory: localByID[item.id] != nil,
-                  isInWatchlist: followedIDs.contains(item.id),
-                  cached: nil,
-                  versionInTitle: true)
+    // Plain loops, no local function: Xcode 26.6's Release build (TestFlight) refused a
+    // local function capturing `localByID` ("sending 'localByID' risks causing data races").
+    var serialCards: [MediaCard] = []
+    var movieCards: [MediaCard] = []
+    for (index, list) in [serials, movies].enumerated() {
+      for item in list {
+        guard let card = Self.card(for: item,
+                                   detail: details[item.id],
+                                   history: nil,
+                                   finishedEpisodes: [:],
+                                   local: localByID[item.id],
+                                   isInHistory: localByID[item.id] != nil,
+                                   isInWatchlist: followedIDs.contains(item.id),
+                                   cached: nil,
+                                   versionInTitle: true) else { continue }
+        if index == 0 { serialCards.append(card) } else { movieCards.append(card) }
       }
     }
-    return (cards(serials), cards(movies))
+    return (serialCards, movieCards)
   }
 
   private func fetchContinueWatchingCards(limit: Int? = nil) async throws -> [MediaCard] {
