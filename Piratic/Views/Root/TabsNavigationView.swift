@@ -932,7 +932,7 @@ struct TabsNavigationView: View {
             Tab(place.title, systemImage: place.systemImage, value: place.tab) {
               if let section = place.librarySection {
                 pinnedLibrary(section, tab: place.tab)
-                  .requiresKinoPub()
+                  .requiresKinoPub(!place.worksWithoutSource)
               }
             }
           }
