@@ -256,6 +256,23 @@
         }
       }
     },
+    "AppIconBadge_FooterMac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Dock icon only. The Watching section keeps its own count."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только иконка в Доке. У раздела «Смотрю» свой счётчик."
+          }
+        }
+      }
+    },
     "Notifications_Allow" : {
       "extractionState" : "manual",
       "localizations" : {

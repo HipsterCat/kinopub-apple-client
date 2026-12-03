@@ -383,7 +383,11 @@ struct NotificationsSettingsPane: View {
           Task { await refreshAppIconBadge() }
         }
       } footer: {
+#if os(macOS)
+        Text("AppIconBadge_FooterMac")
+#else
         Text("Home Screen icon only. The Watchlist tab keeps its own count.")
+#endif
       }
     }
     .formStyle(.grouped)

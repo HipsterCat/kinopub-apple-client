@@ -7,6 +7,9 @@
 
 import Foundation
 import KinoPubBackend
+#if os(macOS)
+import AppKit
+#endif
 #if canImport(UserNotifications)
 import UserNotifications
 #endif
@@ -70,7 +73,7 @@ enum AppIconBadgeController {
 
   static func refreshFromPreferences() {
     // Preferences changed in Settings — clear immediately when Off; On waits for
-    // the next watching-list refresh (TabsNavigationView) which carries the count.
+    // the next followed-list fetch (`AppContext`) which carries the count.
     if !AppIconBadgePreferences.isEnabled {
       clear()
     }
@@ -81,7 +84,13 @@ enum AppIconBadgeController {
   }
 
   private static func setBadge(_ count: Int) {
-#if canImport(UserNotifications)
+#if os(macOS)
+    // The Dock tile's own badge: `setBadgeCount` left the Dock icon bare on the Mac
+    // while Settings said on and allowed (Sasha, 2026-12-03). Number in the system's
+    // format, not a forced one.
+    NSApplication.shared.dockTile.badgeLabel = count > 0
+      ? count.formatted(.number.grouping(.never)) : nil
+#elseif canImport(UserNotifications)
     UNUserNotificationCenter.current().setBadgeCount(count) { _ in }
 #endif
   }
