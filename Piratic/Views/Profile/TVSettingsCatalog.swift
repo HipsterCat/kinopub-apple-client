@@ -1382,7 +1382,7 @@ final class TVSettingsCatalog {
         ]
       ),
       TSKSection(
-        title: "Пресеты тайтла".localized,
+        title: "Пресеты фильма".localized,
         rows: [
           TSKRow(
             title: "Сценарий: \(bannerPreset.label)".localized,
@@ -1401,8 +1401,8 @@ final class TVSettingsCatalog {
         title: "Каталог staticpop".localized,
         rows: [
           TSKRow(
-            title: "ID тайтла: #\(bannerSampleID)".localized,
-            description: "Загрузка арта из каталога staticpop по ID. Нажмите Select для циклического выбора популярных тайтлов.",
+            title: "ID фильма: #\(bannerSampleID)".localized,
+            description: "Загрузка арта из каталога staticpop по ID. Нажмите Select для циклического выбора популярных фильмов.",
             kind: .action(pushes: false) { [unowned self] in
               let samples = [125269, 125268, 125267, 125266, 125265, 125260]
               let nextIndex = (samples.firstIndex(of: self.bannerSampleID).map { $0 + 1 } ?? 0) % samples.count
@@ -1413,7 +1413,7 @@ final class TVSettingsCatalog {
           ),
           TSKRow(
             title: "Следующий ID (+1)".localized,
-            description: "Переключить на следующий тайтл каталога staticpop (#\(bannerSampleID + 1)).",
+            description: "Переключить на следующий фильм каталога staticpop (#\(bannerSampleID + 1)).",
             kind: .action(pushes: false) { [unowned self] in
               self.bannerSampleID += 1
               self.updateBannerState()
@@ -1422,7 +1422,7 @@ final class TVSettingsCatalog {
           ),
           TSKRow(
             title: "Предыдущий ID (−1)".localized,
-            description: "Переключить на предыдущий тайтл каталога staticpop (#\(max(1, bannerSampleID - 1))).",
+            description: "Переключить на предыдущий фильм каталога staticpop (#\(max(1, bannerSampleID - 1))).",
             kind: .action(pushes: false) { [unowned self] in
               self.bannerSampleID = max(1, self.bannerSampleID - 1)
               self.updateBannerState()
@@ -1431,7 +1431,7 @@ final class TVSettingsCatalog {
           ),
           TSKRow(
             title: "Сброс к 125269 (Паук-Нуар)".localized,
-            description: "Возврат к основному тестовому тайтлу 125269 с логотипом и высоким разрешением бэкдропа.",
+            description: "Возврат к основному тестовому фильму 125269 с логотипом и высоким разрешением бэкдропа.",
             kind: .action(pushes: false) { [unowned self] in
               self.applyBannerPreset(.currentDefault)
               self.updateBannerState()
