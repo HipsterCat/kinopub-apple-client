@@ -30,7 +30,7 @@ enum AutoContinueDownloads {
   /// removes these and not what the viewer asked for by hand.
   private static let keysKey = "downloads.autoContinueWatching.keys"
   /// How many episodes ahead, from the one Continue Watching offers.
-  static let episodesAhead = 2
+  nonisolated static let episodesAhead = 2
 
   static var isOn: Bool {
     get { UserDefaults.standard.bool(forKey: enabledKey) }
