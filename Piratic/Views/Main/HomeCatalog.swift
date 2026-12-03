@@ -845,6 +845,18 @@ class HomeCatalog: ObservableObject {
     self.contentType = contentType
     self.kind = kind
     self.isGuest = authState.userState != .authorized
+    // Signed out under a mounted page (the shell stays now): the guest page replaces
+    // kino.pub's rows, so the last account's shelves are not left showing.
+    authState.$userState
+      .removeDuplicates()
+      .dropFirst()
+      .filter { $0 != .authorized }
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in
+        guard let self, !self.isGuest else { return }
+        Task { await self.fetch() }
+      }
+      .store(in: &bag)
     guard watchesHome else { return }
     NotificationCenter.default.publisher(for: .localWatchProgressDidChange)
       .receive(on: RunLoop.main)
@@ -2353,7 +2365,11 @@ class HomeCatalog: ObservableObject {
     guard let lookup = metadataService.catalogTitles, !lists.isEmpty else {
       guestRows = []
       rows = []
+      isLoaded = true
       hasFetched = true
+      // No lookup at all is the worker missing, worth a Retry; a kind page simply has
+      // no TMDB lists.
+      loadFailed = metadataService.catalogTitles == nil && !lists.isEmpty
       return
     }
     let images = metadataService.images
@@ -2379,11 +2395,14 @@ class HomeCatalog: ObservableObject {
       built.append(MediaRow(id: list.id, title: list.titleKey.localized,
                             cards: titles.map { Self.guestCard($0, images: images) }))
     }
+    // Signed in while the lists were out: kino.pub's rows win.
+    guard authState.userState != .authorized else { return }
     guestRows = built
     guestItems = items
     rows = built
     if !bannerCards.isEmpty { bannerCards = [] }
-    isLoaded = !built.isEmpty
+    // Finished either way: an empty answer is an empty page, a failure shows Retry.
+    isLoaded = true
     hasFetched = true
     // No list answered at all: the worker is unreachable, not an empty chart.
     loadFailed = built.isEmpty && answers.isEmpty

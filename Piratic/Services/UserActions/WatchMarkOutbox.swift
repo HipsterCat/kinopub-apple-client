@@ -30,7 +30,9 @@ actor WatchMarkOutbox {
     /// Not sent again before this (a failed send backs off). Absent in older files.
     var notBefore: Date?
 
-    var key: String { "\(id):\(season ?? 0):\(video ?? 0)" }
+    var key: String { Self.key(id: id, season: season, video: video) }
+
+    static func key(id: Int, season: Int?, video: Int?) -> String { "\(id):\(season ?? 0):\(video ?? 0)" }
   }
 
   /// Marks older than this are dropped unsent: by then the viewer has watched elsewhere.
@@ -49,11 +51,13 @@ actor WatchMarkOutbox {
   }
 
   private let fileURL: URL
+  private let clock: @Sendable () -> Date
   private var pending: [String: Mark]
   private var flushing = false
 
-  init(fileURL: URL = WatchMarkOutbox.defaultFileURL) {
+  init(fileURL: URL = WatchMarkOutbox.defaultFileURL, clock: @escaping @Sendable () -> Date = Date.init) {
     self.fileURL = fileURL
+    self.clock = clock
     self.pending = Self.load(from: fileURL)
   }
 
@@ -68,12 +72,16 @@ actor WatchMarkOutbox {
   /// Queues `time` for the item (replacing an older pending position) and sends it.
   func send(id: Int, time: Int, video: Int?, season: Int?,
             using service: UserActionsService, now: Date = Date()) async {
-    let mark = Mark(id: id, season: season, video: video, time: time, queuedAt: now, attempts: 0,
-                    notBefore: nil)
+    // A newer position for an item still backing off keeps its back-off: playback marks
+    // every 30 s, and each one starting over at attempt 1 would undo it.
+    let previous = pending[Mark.key(id: id, season: season, video: video)]
+    let mark = Mark(id: id, season: season, video: video, time: time, queuedAt: now,
+                    attempts: previous?.attempts ?? 0, notBefore: previous?.notBefore)
     pending[mark.key] = mark
     trim()
     save()
-    await deliver(mark, using: service, now: now)
+    if let notBefore = mark.notBefore, notBefore > now { return }
+    await deliver(mark, using: service)
     // A mark that went through means the network is back: send whatever waited.
     if pending[mark.key] == nil { await flush(using: service, now: now) }
   }
@@ -92,14 +100,18 @@ actor WatchMarkOutbox {
       // Backing off after a failure: neither this one nor the rest yet.
       if let notBefore = mark.notBefore, notBefore > now { break }
       if sentAny { try? await Task.sleep(for: Self.flushSpacing) }
-      await deliver(mark, using: service, now: now)
+      // A newer position may have replaced or sent this one during the wait.
+      guard let current = pending[mark.key], current.time == mark.time else { continue }
+      await deliver(current, using: service)
       sentAny = true
       // Still failing: the network or the session is down, the rest would fail too.
       if pending[mark.key] != nil { break }
     }
   }
 
-  private func deliver(_ mark: Mark, using service: UserActionsService, now: Date = Date()) async {
+  /// The back-off counts from when the request failed (`clock()`), not from when the
+  /// send or flush began: a slow failure must not use up its own wait.
+  private func deliver(_ mark: Mark, using service: UserActionsService) async {
     do {
       try await service.markWatch(id: mark.id, time: mark.time, video: mark.video, season: mark.season)
       // Only the position that was sent leaves: a newer one queued meanwhile stays.
@@ -111,7 +123,7 @@ actor WatchMarkOutbox {
       stored.attempts += 1
       // A little jitter, so marks from several devices do not come back in step.
       let wait = Self.backoff(afterAttempts: stored.attempts) * Double.random(in: 0.85...1)
-      stored.notBefore = now.addingTimeInterval(wait)
+      stored.notBefore = clock().addingTimeInterval(wait)
       pending[mark.key] = stored.attempts >= Self.maxAttempts ? nil : stored
       save()
     }

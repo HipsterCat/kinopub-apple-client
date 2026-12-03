@@ -45,9 +45,12 @@ final class WatchMarkOutboxTests: XCTestCase {
   func testAFailedMarkBacksOffInsteadOfGoingOutAgainAtOnce() async {
     let service = RecordingActions()
     service.failing = true
-    let outbox = WatchMarkOutbox(fileURL: fileURL)
     let start = Date()
+    let outbox = WatchMarkOutbox(fileURL: fileURL, clock: { start })
     await outbox.send(id: 7, time: 120, video: 3, season: 1, using: service, now: start)
+    // A newer position while backing off waits too, instead of starting over.
+    await outbox.send(id: 7, time: 150, video: 3, season: 1, using: service, now: start.addingTimeInterval(5))
+    XCTAssertEqual(service.sent.count, 1)
     await outbox.flush(using: service, now: start.addingTimeInterval(10))
     XCTAssertEqual(service.sent.count, 1, "within the back-off nothing is sent again")
     await outbox.flush(using: service, now: start.addingTimeInterval(61))

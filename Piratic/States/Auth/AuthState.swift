@@ -213,10 +213,11 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
       markSignedOut(reason: "401 with empty keychain")
       return false
     }
-    // Refreshed a moment ago: another refresh would not help this request.
-    guard !refreshedJustNow || refreshTask != nil else {
-      Logger.app.info("Content endpoint answered 401 right after a refresh — not refreshing again")
-      return false
+    // Refreshed a moment ago: the request most likely went out with the token that
+    // refresh replaced. Retry it once with the current one, without refreshing again.
+    if refreshedJustNow, refreshTask == nil {
+      Logger.app.info("Content endpoint answered 401 right after a refresh — retrying with the new token")
+      return true
     }
     Logger.app.info("Content endpoint answered 401 — refreshing the token")
     switch await refreshAccessToken() {
