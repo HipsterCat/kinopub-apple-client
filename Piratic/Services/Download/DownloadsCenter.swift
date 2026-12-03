@@ -222,6 +222,9 @@ final class DownloadsCenter: ObservableObject {
 
   var isAnyActive: Bool { activities.contains(where: \.isActive) }
 
+  /// Something «Resume Downloads» would continue (an interrupted one needs Retry).
+  var isAnyResumable: Bool { activities.contains { $0.phase == .paused || $0.phase == .queued } }
+
   /// One fraction for everything in flight, for a progress ring.
   var overallProgress: Double {
     let running = activities.filter { $0.phase != .interrupted }
@@ -366,6 +369,7 @@ final class DownloadsCenter: ObservableObject {
   /// Stops a download and throws away what it fetched.
   func cancel(_ activity: DownloadActivity) {
     queued.removeAll { $0 == activity.id }
+    AutoContinueDownloads.forget(activity.meta)
     switch activity.engine {
     case .stream(let key):
       if activity.phase == .interrupted {
@@ -467,6 +471,9 @@ final class DownloadsCenter: ObservableObject {
   }
 
   private func remove(_ title: DownloadedTitle) {
+    // Gone, so no longer Automatic Downloads': the same episode downloaded again by
+    // hand is the viewer's, not swept once watched.
+    AutoContinueDownloads.forget(title.meta)
     switch title.source {
     case .stream(let asset): hlsStore.remove(asset)
     case .file(let info): filesDatabase.remove(fileInfo: info)

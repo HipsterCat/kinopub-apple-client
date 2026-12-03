@@ -1386,6 +1386,8 @@ public struct MediaCardView: View {
   /// download of its title. Downloads do not exist on tvOS.
   private var downloadMark: MediaCardDownloadMarks.Mark? {
     let marks = MediaCardDownloadMarks.shared
+    // A collection's id is no title's.
+    guard !card.opensCollection else { return nil }
     if card.usesStillChrome, let season = card.season {
       return marks.mark(itemID: card.itemID, season: season, video: card.video)
     }

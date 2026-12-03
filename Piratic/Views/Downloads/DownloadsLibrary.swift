@@ -113,16 +113,16 @@ enum DownloadsLibrary {
   /// The flat list: newest download (or newest release) first, or the other way.
   static func sorted(_ entries: [DownloadEntry], by sort: DownloadsSort, descending: Bool) -> [DownloadEntry] {
     entries.sorted { lhs, rhs in
-      let ordered: Bool
       switch sort {
+      // Strict both ways: a negated `<` is true for equal keys, which breaks the
+      // sort's contract.
       case .downloadDate:
         if lhs.date == rhs.date { return releaseOrder(lhs, rhs) }
-        ordered = lhs.date < rhs.date
+        return descending ? lhs.date > rhs.date : lhs.date < rhs.date
       case .releaseDate:
         if releaseKey(lhs) == releaseKey(rhs) { return lhs.date > rhs.date }
-        ordered = releaseOrder(lhs, rhs)
+        return descending ? releaseOrder(rhs, lhs) : releaseOrder(lhs, rhs)
       }
-      return descending ? !ordered : ordered
     }
   }
 
@@ -139,17 +139,18 @@ enum DownloadsLibrary {
       return DownloadGroup(id: id, title: first.meta.localizedTitle, entries: entries)
     }
     return groups.sorted { lhs, rhs in
-      let ordered: Bool
       switch sort {
       case .downloadDate:
-        ordered = lhs.latestDate < rhs.latestDate
+        if lhs.latestDate == rhs.latestDate {
+          return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+        }
+        return descending ? lhs.latestDate > rhs.latestDate : lhs.latestDate < rhs.latestDate
       case .releaseDate:
         if lhs.year == rhs.year {
           return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
         }
-        ordered = lhs.year < rhs.year
+        return descending ? lhs.year > rhs.year : lhs.year < rhs.year
       }
-      return descending ? !ordered : ordered
     }
   }
 

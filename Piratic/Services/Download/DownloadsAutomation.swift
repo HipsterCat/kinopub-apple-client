@@ -45,6 +45,18 @@ enum AutoContinueDownloads {
     set { UserDefaults.standard.set(Array(newValue), forKey: keysKey) }
   }
 
+  /// Drops a download from what this fetched (deleted, cancelled), so the same episode
+  /// downloaded again by hand is not deleted once watched.
+  static func forget(_ meta: DownloadMeta) {
+    forget(key: DownloadsLibrary.key(meta))
+  }
+
+  static func forget(key: String) {
+    var keys = downloadedKeys
+    guard keys.remove(key) != nil else { return }
+    downloadedKeys = keys
+  }
+
   private static var lastRun: Date = .distantPast
   private static var running = false
   private static var observer: NSObjectProtocol?
@@ -75,6 +87,8 @@ enum AutoContinueDownloads {
         return
       }
       for card in cards {
+        // Switched off meanwhile: nothing more starts (what has started keeps going).
+        guard isOn else { return }
         guard let season = card.season, let video = card.video else { continue }
         await download(mediaId: card.itemID, from: season, episode: video)
       }
@@ -93,7 +107,7 @@ enum AutoContinueDownloads {
       center.activity(itemID: mediaId, season: pair.0.number, video: pair.1.number) == nil
         && center.downloadedTitle(itemID: mediaId, season: pair.0.number, video: pair.1.number) == nil
     }
-    guard !wanted.isEmpty else { return }
+    guard !wanted.isEmpty, isOn else { return }
     let seasons: [Season] = (item.seasons ?? []).compactMap { block in
       let numbers = Set(wanted.filter { $0.0.number == block.number }.map(\.1.number))
       guard !numbers.isEmpty else { return nil }
@@ -109,7 +123,13 @@ enum AutoContinueDownloads {
     switch outcome {
     case .queued(let count):
       Logger.app.info("[AUTO DL] \(mediaId): \(count) episodes queued from S\(season)E\(episode)")
-      downloadedKeys.formUnion(wanted.map { "\(mediaId)|\($0.0.number)|\($0.1.number)" })
+      // Only what this request handed over: none of `wanted` was on the device or on
+      // its way before, so what is on its way now is this request's (a manager may skip
+      // an episode, and a skipped one the viewer starts by hand stays theirs).
+      let accepted = wanted.filter { pair in
+        center.activity(itemID: mediaId, season: pair.0.number, video: pair.1.number) != nil
+      }
+      downloadedKeys.formUnion(accepted.map { "\(mediaId)|\($0.0.number)|\($0.1.number)" })
     case .notEnoughSpace:
       // Automatic: no alert for something nobody pressed. Tried again next time.
       Logger.app.info("[AUTO DL] \(mediaId): not enough space, skipped")

@@ -66,15 +66,23 @@ enum DownloadsTips {
     try? Tips.configure([.displayFrequency(.immediate)])
   }
 
+  /// The size count in flight; a newer one replaces it, so an older count finishing
+  /// last cannot write its stale total.
+  private static var sizing: Task<Void, Never>?
+
   /// The tips' parameters from what is on disk now.
   static func update(center: DownloadsCenter, watched: Set<String>) {
     AutomaticDownloadsTip.isOff = !AutoContinueDownloads.isOn
     RemoveWatchedDownloadsTip.isOff = !DownloadsCleanup.isOn
     let titles = center.downloaded.filter { watched.contains(DownloadsLibrary.key($0.meta)) }
     let urls = titles.map(\.localURL)
-    Task.detached(priority: .utility) {
-      let bytes = urls.reduce(Int64(0)) { $0 + DownloadedTitle.diskSize(at: $1) }
-      await MainActor.run { RemoveWatchedDownloadsTip.reclaimableBytes = Int(bytes) }
+    sizing?.cancel()
+    sizing = Task {
+      let bytes = await Task.detached(priority: .utility) {
+        urls.reduce(Int64(0)) { $0 + DownloadedTitle.diskSize(at: $1) }
+      }.value
+      guard !Task.isCancelled else { return }
+      RemoveWatchedDownloadsTip.reclaimableBytes = Int(bytes)
     }
   }
 }

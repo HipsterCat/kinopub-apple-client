@@ -11,6 +11,7 @@
 //
 
 import SwiftUI
+import Combine
 import TipKit
 import KinoPubBackend
 import PiraticKit
@@ -38,6 +39,8 @@ struct DownloadsView: View {
   /// Watched downloads, worked out when the list changes (it reads saved payloads).
   @State private var watched: Set<String> = []
   @State private var confirmsDeleteAll = false
+  /// Bumps when watch marks change, so Hide Watched and the cleanup tip follow them.
+  @State private var watchRevision = 0
 
   /// Pushed onto the Library's stack (`Route.downloads`, iPhone) rather than a place of
   /// its own: no stack of its own then.
@@ -90,9 +93,16 @@ struct DownloadsView: View {
         center.reloadDownloaded()
         DownloadsCleanup.sweep()
       }
-      .task(id: badge.revision) {
+      .task(id: [badge.revision, watchRevision]) {
         watched = DownloadWatched.keys(of: center.downloaded.map(\.meta))
         DownloadsTips.update(center: center, watched: watched)
+      }
+      // An episode finished in the player (the Mac's is another window, nothing
+      // remounts this page). The player writes its resume point every few seconds: the
+      // quiet after the last write is one recount, not one per tick.
+      .onReceive(NotificationCenter.default.publisher(for: .localWatchProgressDidChange)
+        .debounce(for: .seconds(10), scheduler: RunLoop.main)) { _ in
+        watchRevision &+= 1
       }
   }
 
@@ -156,7 +166,9 @@ struct DownloadsView: View {
                          title: group.title,
                          itemID: group.id,
                          isSeries: group.isSeries,
-                         primaryAction: group.isSeries ? .openDetail : .play,
+                         // A film plays once it is on the device; on its way, its page.
+                         primaryAction: group.isSeries || !group.entries.contains { $0.downloadedTitle != nil }
+                           ? .openDetail : .play,
                          captionStats: stats)
     return coverStyle == .wide ? card.asWideTitleCard() : card
   }
@@ -295,7 +307,7 @@ private struct DownloadsOptionsMenu: View {
         Section {
           if center.isAnyActive {
             Button { center.pauseAll() } label: { Label("Pause Downloads", systemImage: "pause") }
-          } else {
+          } else if center.isAnyResumable {
             Button { center.resumeAll() } label: { Label("Resume Downloads", systemImage: "arrow.down") }
           }
           Toggle("Simultaneous Downloads", isOn: $center.simultaneous)
@@ -353,10 +365,15 @@ struct DownloadedSeriesPage: View {
     }
   }
 
-  private var entries: [DownloadEntry] {
-    let all = DownloadsLibrary.entries(activities: center.activities, downloaded: center.downloaded)
+  /// Every download of the series, hidden ones too: what Delete removes and what
+  /// leaving the page goes by.
+  private var allEntries: [DownloadEntry] {
+    DownloadsLibrary.entries(activities: center.activities, downloaded: center.downloaded)
       .filter { $0.meta.id == seriesID }
-    return DownloadsLibrary.visible(all, hidingWatched: hidesWatched, watched: watched)
+  }
+
+  private var entries: [DownloadEntry] {
+    DownloadsLibrary.visible(allEntries, hidingWatched: hidesWatched, watched: watched)
   }
 
   private var title: String {
@@ -397,6 +414,7 @@ struct DownloadedSeriesPage: View {
             Label("Downloads_HideWatched", systemImage: "eye.slash")
           }
           Button(role: .destructive) {
+            let entries = allEntries
             for entry in entries {
               if case .active(let id) = entry.state,
                  let activity = center.activities.first(where: { $0.id == id }) {
@@ -415,7 +433,7 @@ struct DownloadedSeriesPage: View {
     .task(id: badge.revision) {
       watched = DownloadWatched.keys(of: center.downloaded.filter { $0.meta.id == seriesID }.map(\.meta))
     }
-    .onChange(of: entries.isEmpty) { _, empty in
+    .onChange(of: allEntries.isEmpty) { _, empty in
       // The last episode went: back to the list rather than an empty page.
       if empty { dismiss() }
     }

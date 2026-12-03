@@ -237,7 +237,10 @@ private struct SeasonDownloadAllButton: View {
   let season: Season
   let action: () -> Void
 
-  @ObservedObject private var center = AppContext.shared.downloadsCenter
+  /// What is on the device or on its way, not progress: redraws on a start, a finish
+  /// or a delete only.
+  @ObservedObject private var badge = AppContext.shared.downloadsCenter.badge
+  private var center: DownloadsCenter { AppContext.shared.downloadsCenter }
 
   var body: some View {
     let left = season.episodes.filter {
@@ -262,7 +265,10 @@ private struct SeasonDownloadGlyph: View {
   let itemID: Int
   let season: Season
 
-  @ObservedObject private var center = AppContext.shared.downloadsCenter
+  /// What is on the device or on its way, not progress: redraws on a start, a finish
+  /// or a delete only.
+  @ObservedObject private var badge = AppContext.shared.downloadsCenter.badge
+  private var center: DownloadsCenter { AppContext.shared.downloadsCenter }
 
   var body: some View {
     let numbers = season.episodes.map(\.number)

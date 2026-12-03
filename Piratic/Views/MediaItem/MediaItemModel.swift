@@ -2418,6 +2418,7 @@ class MediaItemModel: ObservableObject {
   func deleteEpisodeDownload(_ episode: Episode, in season: Season) {
 #if !os(tvOS)
     libraryState.deleteDownload(itemId: mediaItemId, video: episode.number, season: season.number)
+    AutoContinueDownloads.forget(key: "\(mediaItemId)|\(season.number)|\(episode.number)")
     AppContext.shared.downloadsCenter.reloadDownloaded()
 #endif
   }
