@@ -23,6 +23,17 @@ public struct DownloadMeta: PlayableItem, Codable, Equatable, Sendable {
   public var skipSegments: SkipSegments?
   /// True once SkipDB / TheIntroDB were asked for this download (even if nothing came back).
   public var skipSegmentsResolved: Bool?
+  /// The title's poster, whatever `imageUrl` holds (an episode's still for a season
+  /// download, the poster for one from the hero). Nil on entries written before it.
+  public var posterUrl: String?
+  /// The episode's still, for an episode.
+  public var stillUrl: String?
+  /// The episode's own name («Сирены в мягких шипах»), for an episode.
+  public var episodeTitle: String?
+  /// Runtime in seconds, when known at download time.
+  public var durationSeconds: Int?
+  /// The title's year, for a film's row and «Дата выхода» order.
+  public var year: Int?
 
   public init(id: Int,
               files: [FileInfo],
@@ -48,9 +59,22 @@ public struct DownloadMeta: PlayableItem, Codable, Equatable, Sendable {
     self.skipSegmentsResolved = skipSegmentsResolved
   }
 
+  /// The same meta with the facts the Downloads page shows beside it.
+  func described(posterUrl: String?, stillUrl: String?, episodeTitle: String?,
+                 durationSeconds: Int?, year: Int?) -> DownloadMeta {
+    var meta = self
+    meta.posterUrl = posterUrl
+    meta.stillUrl = stillUrl
+    meta.episodeTitle = episodeTitle
+    meta.durationSeconds = durationSeconds
+    meta.year = year
+    return meta
+  }
+
   private enum CodingKeys: String, CodingKey {
     case id, files, originalTitle, localizedTitle, imageUrl, metadata
     case subtitles, quality, episode, skipSegments, skipSegmentsResolved
+    case posterUrl, stillUrl, episodeTitle, durationSeconds, year
   }
 
   /// Older on-disk entries predate stored subtitles / skip timings — missing keys decode empty.
@@ -67,6 +91,11 @@ public struct DownloadMeta: PlayableItem, Codable, Equatable, Sendable {
     episode = try? c.decode(String.self, forKey: .episode)
     skipSegments = try? c.decode(SkipSegments.self, forKey: .skipSegments)
     skipSegmentsResolved = try? c.decode(Bool.self, forKey: .skipSegmentsResolved)
+    posterUrl = try? c.decode(String.self, forKey: .posterUrl)
+    stillUrl = try? c.decode(String.self, forKey: .stillUrl)
+    episodeTitle = try? c.decode(String.self, forKey: .episodeTitle)
+    durationSeconds = try? c.decode(Int.self, forKey: .durationSeconds)
+    year = try? c.decode(Int.self, forKey: .year)
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -82,6 +111,11 @@ public struct DownloadMeta: PlayableItem, Codable, Equatable, Sendable {
     try c.encodeIfPresent(episode, forKey: .episode)
     try c.encodeIfPresent(skipSegments, forKey: .skipSegments)
     try c.encodeIfPresent(skipSegmentsResolved, forKey: .skipSegmentsResolved)
+    try c.encodeIfPresent(posterUrl, forKey: .posterUrl)
+    try c.encodeIfPresent(stillUrl, forKey: .stillUrl)
+    try c.encodeIfPresent(episodeTitle, forKey: .episodeTitle)
+    try c.encodeIfPresent(durationSeconds, forKey: .durationSeconds)
+    try c.encodeIfPresent(year, forKey: .year)
   }
 }
 
@@ -129,6 +163,16 @@ extension DownloadMeta {
       }
       return item.mediaItem.subtitles
     }()
+    let episode: Episode? = {
+      guard let season = item.watchingMetadata.season, let video = item.watchingMetadata.video else { return nil }
+      return item.mediaItem.seasons?.first(where: { $0.number == season })?
+        .episodes.first(where: { $0.number == video })
+    }()
+    let film = episode == nil
+      ? item.mediaItem.videos?.first(where: { $0.number == item.watchingMetadata.video })
+      : nil
+    let poster = CoverArtwork.resolve(url: item.mediaItem.posters.small,
+                                      kinopoiskID: item.mediaItem.kinopoisk)
     return DownloadMeta(
       id: item.mediaItem.id,
       files: item.files,
@@ -142,6 +186,10 @@ extension DownloadMeta {
       episode: item.mediaItem.isSeries ? item.name : nil,
       skipSegments: skipSegments,
       skipSegmentsResolved: skipSegmentsResolved
-    )
+    ).described(posterUrl: poster,
+                stillUrl: episode?.thumbnail,
+                episodeTitle: episode?.fixedTitle,
+                durationSeconds: episode?.duration ?? film?.duration,
+                year: item.mediaItem.year)
   }
 }

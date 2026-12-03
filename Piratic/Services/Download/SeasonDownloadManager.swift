@@ -12,6 +12,7 @@ import KinoPubBackend
 import PiraticMedia
 import PiraticKit
 import PiraticMetadata
+import PiraticUI
 import OSLog
 import PiraticLogging
 
@@ -110,7 +111,10 @@ final class SeasonDownloadManager: ObservableObject {
         }
         let label = file.honestQualityLabel(cappedTo: StreamQuality.current.maxHeight)
         let meta = downloadMeta(mediaId: mediaId, seriesTitle: seriesTitle, season: season,
-                                episode: episode, quality: label)
+                                episode: episode, quality: label,
+                                posterUrl: title.map { CoverArtwork.resolve(url: $0.posters.small,
+                                                                             kinopoiskID: $0.kinopoisk) },
+                                year: title?.year)
         guard !center.isDownloadedOrActive(meta) else { continue }
         ready.append((season, episode, file, meta))
       }
@@ -210,7 +214,7 @@ final class SeasonDownloadManager: ObservableObject {
   /// the series' id and title, the episode in `metadata` and the marker — so the hero's
   /// circle, the player's offline lookup and the Downloads list all find it.
   private func downloadMeta(mediaId: Int, seriesTitle: String, season: Season, episode: Episode,
-                            quality: String) -> DownloadMeta {
+                            quality: String, posterUrl: String?, year: Int?) -> DownloadMeta {
     let name = "S\(season.number)E\(episode.number)"
     return DownloadMeta(id: mediaId,
                         files: episode.files,
@@ -221,6 +225,8 @@ final class SeasonDownloadManager: ObservableObject {
                         subtitles: episode.subtitles,
                         quality: quality,
                         episode: name)
+      .described(posterUrl: posterUrl, stillUrl: episode.thumbnail, episodeTitle: episode.fixedTitle,
+                 durationSeconds: episode.duration, year: year)
   }
 
   /// Skip timings while online — stored on the episode's download for offline play.

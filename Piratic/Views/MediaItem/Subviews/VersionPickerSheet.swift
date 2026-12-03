@@ -157,15 +157,7 @@ struct VersionPickerSheet: View {
 #else
     NavigationStack {
       list
-        .navigationTitle(Text("Choose a Version"))
-#if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-          ToolbarItem(placement: .topBarTrailing) {
-            SheetCloseButton(action: { dismiss() })
-          }
-        }
-#endif
+        .pickerSheetPage(String(localized: "Choose a Version"), close: { dismiss() })
     }
 #endif
   }
@@ -214,8 +206,9 @@ struct VersionPickerSheet: View {
         Button {
           play(row.variant)
         } label: {
-          rowLabel(row)
+          PickerSheetRow(thumbURL: thumbURL(for: row.variant), title: row.title, subtitle: row.subtitle)
         }
+        .buttonStyle(.plain)
         .accessibilityIdentifier("piratic.versionPicker.\(row.id)")
       }
     }
@@ -225,6 +218,11 @@ struct VersionPickerSheet: View {
   }
 #endif
 
+  private func thumbURL(for variant: PlaybackVariant) -> URL? {
+    URL(string: variant.thumbnail.isEmpty ? (fallbackStillURL ?? "") : variant.thumbnail)
+  }
+
+#if os(tvOS)
   private func rowLabel(_ row: VersionPickerRow) -> some View {
     HStack(alignment: .center, spacing: 16) {
       thumb(for: row.variant)
@@ -295,6 +293,8 @@ struct VersionPickerSheet: View {
       }
     }
   }
+
+#endif
 
   private func play(_ variant: PlaybackVariant) {
     dismiss()

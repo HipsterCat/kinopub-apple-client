@@ -1257,6 +1257,14 @@ public struct MediaCardView: View {
     if card.is4K { parts.append("4K") }
     if card.isHDR { parts.append("HDR") }
     if card.isWatched { parts.append("Watched") }
+#if !os(tvOS)
+    // The glyph's own label is lost in the combined element.
+    switch downloadMark {
+    case .downloaded: parts.append("Downloaded")
+    case .downloading: parts.append("Downloading")
+    case nil: break
+    }
+#endif
     return parts.joined(separator: ", ")
   }
 
@@ -1311,6 +1319,17 @@ public struct MediaCardView: View {
         posterOverlays
           .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
+
+#if !os(tvOS)
+      // On the device or on its way — bottom trailing on both shapes, clear of the
+      // watched check, the bookmark and the time chip (bottom leading).
+      if let downloadMark {
+        MediaCardDownloadGlyph(downloadMark)
+          .padding(6)
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+          .allowsHitTesting(false)
+      }
+#endif
 
 #if !os(tvOS)
       // Cheap pointer affordance — dim the still, keep the glass rim on top.
@@ -1369,6 +1388,20 @@ public struct MediaCardView: View {
 //#endif
 #endif
   }
+
+#if !os(tvOS)
+  /// An episode card speaks for its episode; a poster (or a wide title cover) for any
+  /// download of its title. Downloads do not exist on tvOS.
+  private var downloadMark: MediaCardDownloadMarks.Mark? {
+    let marks = MediaCardDownloadMarks.shared
+    // A collection's id is no title's.
+    guard !card.opensCollection else { return nil }
+    if card.usesStillChrome, let season = card.season {
+      return marks.mark(itemID: card.itemID, season: season, video: card.video)
+    }
+    return marks.mark(itemID: card.itemID, season: nil, video: nil)
+  }
+#endif
 
   private static var artworkShape: RoundedRectangle {
     RoundedRectangle(cornerRadius: Metrics.cardCornerRadius, style: .continuous)

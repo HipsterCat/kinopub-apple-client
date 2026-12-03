@@ -42,6 +42,7 @@ struct TabsNavigationView: View {
   @EnvironmentObject var authState: AuthState
   @EnvironmentObject var networkMonitor: NetworkMonitor
   @ObservedObject private var sectionStore = SectionVisibilityStore.shared
+  @ObservedObject private var downloadsBadge = AppContext.shared.downloadsCenter.badge
 
   @State private var sidebarFolders: [Bookmark] = []
   /// Each section's model, made once and kept for the whole run: a section rebuilt on
@@ -632,7 +633,7 @@ struct TabsNavigationView: View {
       Label(place.title, systemImage: place.systemImage)
     }
     .padding(.leading, editing ? Self.sidebarCheckboxOutdent : 0)
-    .badge(place == .subscriptions && !editing ? unwatchedEpisodesCount : 0)
+    .badge(editing ? 0 : sidebarBadge(place))
     .tag(place.tab)
     .sidebarReselect(place.tab, using: sidebarReselect)
   }
@@ -1009,6 +1010,7 @@ struct TabsNavigationView: View {
           Tab(place.title, systemImage: place.systemImage, value: place.tab) {
             padPlaceContent(place)
           }
+          .badge(sidebarBadge(place))
           .customizationID(Self.padCustomizationID(place))
           .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
         }
@@ -1233,6 +1235,15 @@ struct TabsNavigationView: View {
   /// serials to the number of titles in every bookmark folder: a sum of two unrelated
   /// counts (Sasha, 2026-10-30). Zero shows no badge.
   private var unwatchedEpisodesCount: Int { WatchingListCache.shared.followedEpisodeTotal ?? 0 }
+
+  /// A sidebar row's count: new episodes on «Подписки», downloads on «Загружено».
+  private func sidebarBadge(_ place: SidebarPlace) -> Int {
+    switch place {
+    case .subscriptions: unwatchedEpisodesCount
+    case .downloads: FeatureFlags.downloadsEnabled ? downloadsBadge.count : 0
+    default: 0
+    }
+  }
 
   // MARK: - Tab roots
 

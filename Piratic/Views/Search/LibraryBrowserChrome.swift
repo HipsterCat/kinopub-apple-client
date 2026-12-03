@@ -103,27 +103,13 @@ struct LibrarySortMenu<Catalog: FilterBarDriver>: View {
 
   private var menu: some View {
     Menu {
-      Picker(selection: descendingBinding) {
-        // The field's own direction first: «Сначала новые», but «А → Я» for the title.
-        ForEach(directions, id: \.self) { descending in
-          Text(LocalizedStringKey(descending
-                                  ? catalog.filter.sort.descendingTitleKey
-                                  : catalog.filter.sort.ascendingTitleKey))
-            .tag(descending)
-        }
-      } label: {
-        Text("Sort_Order")
-      }
-      .pickerStyle(.inline)
-
-      Picker(selection: sortBinding) {
-        ForEach(catalog.sortOrders) { order in
-          Text(LocalizedStringKey(order.titleKey)).tag(order)
-        }
-      } label: {
-        Text("Sort_By")
-      }
-      .pickerStyle(.inline)
+      SortMenuSections(fields: catalog.sortOrders,
+                       field: sortBinding,
+                       descending: descendingBinding,
+                       titleKey: \.titleKey,
+                       descendingTitleKey: \.descendingTitleKey,
+                       ascendingTitleKey: \.ascendingTitleKey,
+                       prefersDescending: \.prefersDescending)
     } label: {
       if showsTitle {
         Label(LocalizedStringKey(catalog.filter.sort.titleKey),
@@ -136,10 +122,6 @@ struct LibrarySortMenu<Catalog: FilterBarDriver>: View {
       }
     }
     .help(Text("Sort_By"))
-  }
-
-  private var directions: [Bool] {
-    catalog.filter.sort.prefersDescending ? [true, false] : [false, true]
   }
 
   private var descendingBinding: Binding<Bool> {
@@ -242,3 +224,39 @@ extension View {
 }
 
 #endif
+
+/// A Sort menu's two sections, for any list that sorts: «Порядок» (the field's own
+/// direction first: «Сначала новые», but «А → Я» for a title), then «Сортировка». Both
+/// are inline pickers, so the system checks the current pick in each section. The
+/// catalog's Sort (`LibrarySortMenu`) and the Downloads menu put these same items in
+/// their menus.
+struct SortMenuSections<Field: Hashable>: View {
+  let fields: [Field]
+  @Binding var field: Field
+  @Binding var descending: Bool
+  let titleKey: (Field) -> String
+  let descendingTitleKey: (Field) -> String
+  let ascendingTitleKey: (Field) -> String
+  let prefersDescending: (Field) -> Bool
+
+  var body: some View {
+    Picker(selection: $descending) {
+      ForEach(prefersDescending(field) ? [true, false] : [false, true], id: \.self) { isDescending in
+        Text(LocalizedStringKey(isDescending ? descendingTitleKey(field) : ascendingTitleKey(field)))
+          .tag(isDescending)
+      }
+    } label: {
+      Text("Sort_Order")
+    }
+    .pickerStyle(.inline)
+
+    Picker(selection: $field) {
+      ForEach(fields, id: \.self) { field in
+        Text(LocalizedStringKey(titleKey(field))).tag(field)
+      }
+    } label: {
+      Text("Sort_By")
+    }
+    .pickerStyle(.inline)
+  }
+}

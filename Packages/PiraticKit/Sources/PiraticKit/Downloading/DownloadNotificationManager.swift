@@ -2,8 +2,9 @@
 //  DownloadNotificationManager.swift
 //  PiraticKit
 //
-//  Local notifications for finished / failed downloads. iOS only — on macOS the type is a no-op
-//  stub so call sites stay platform-agnostic.
+//  Local notifications for finished / failed downloads, on iPhone, iPad and Mac. On tvOS the
+//  type is a no-op stub so call sites stay platform-agnostic. The Mac had only the stub until
+//  2026-12-02, so a download there ended in silence (Sasha).
 //
 
 import Foundation
@@ -15,7 +16,7 @@ public extension Notification.Name {
   static let openDownloads = Notification.Name("com.piratic.openDownloads")
 }
 
-#if os(iOS)
+#if os(iOS) || os(macOS)
 import UserNotifications
 
 /// Posts a local notification when a background download finishes or fails, so the user is told
@@ -129,7 +130,7 @@ extension DownloadNotificationManager: UNUserNotificationCenterDelegate {
 
 #else
 
-/// macOS / tvOS no-op stub so shared code can reference the manager without platform checks.
+/// tvOS no-op stub so shared code can reference the manager without platform checks.
 @MainActor
 public final class DownloadNotificationManager: NSObject, ObservableObject {
   @Published public private(set) var permissionGranted: Bool = false

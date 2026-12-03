@@ -3144,11 +3144,13 @@ struct MediaItemHeroView: View {
       switch downloadPhase {
       case .downloading:
         onPauseDownload?()
+      case .preparing:
+        break  // already on its way: a second press must not start it twice
       default:
         onDownload?()
       }
     } label: {
-      MediaActionLabel(appearance)
+      HeroDownloadLabel(appearance: appearance, mediaItem: mediaItem)
     }
     .mediaActionStyle(appearance)
     .focused($focus, equals: .download)
@@ -4260,4 +4262,46 @@ private struct HeroRatingsBadge: View {
 /// two lines.
 private struct ScoreOnSecondLine: LayoutValueKey {
   static let defaultValue = false
+}
+
+/// The hero's download circle, reading its ring from `DownloadsCenter` itself. The page
+/// learns of a download only when one starts or ends (the mp4 manager publishes its list,
+/// not the progress inside it), so on a Mac the ring stood still at its first value; and
+/// republishing the whole page four times a second for it would redraw the hero. This
+/// small view is the only thing the progress redraws. A paused download shows the
+/// down arrow that continues it, in the ring where it stopped.
+private struct HeroDownloadLabel: View {
+  let appearance: MediaActionAppearance
+  let mediaItem: MediaItem
+  @ObservedObject private var center = AppContext.shared.downloadsCenter
+
+  var body: some View {
+    MediaActionLabel(live)
+  }
+
+  private var live: MediaActionAppearance {
+    guard appearance.circularProgress != nil, let activity else { return appearance }
+    var live = appearance
+    live.circularProgress = activity.progress
+    if !activity.isActive {
+      live.systemImage = "arrow.down"
+      live.accessibilityLabel = String(localized: "Resume Download")
+    }
+    return live
+  }
+
+  private var activity: DownloadActivity? {
+    let video: Int?
+    let season: Int?
+    if let (s, e) = mediaItem.primaryEpisode {
+      video = e.number
+      season = s.number
+    } else {
+      video = mediaItem.primaryVideo?.number
+      season = nil
+    }
+    return center.activities.first {
+      $0.meta.id == mediaItem.id && $0.meta.metadata.video == video && $0.meta.metadata.season == season
+    }
+  }
 }

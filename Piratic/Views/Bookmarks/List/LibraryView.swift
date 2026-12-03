@@ -118,6 +118,15 @@ struct LibraryView: View {
     VStack(spacing: 0) {
       placeRow(title: "History".localized, systemImage: "clock.arrow.circlepath",
                count: nil, route: .history)
+      // «Загружено», as the TV app's Library has it on iPhone: the phone has no sidebar
+      // to hold Downloads, so this row is its one way in.
+      if FeatureFlags.downloadsEnabled {
+        Divider().padding(.leading, metrics.inset)
+        placeRow(title: "Downloaded".localized, systemImage: "arrow.down.circle",
+                 route: .downloads) {
+          DownloadsPlaceCount()
+        }
+      }
       if folders.count > 1 {
         Divider().padding(.leading, metrics.inset)
         placeRow(title: "BookmarkCollections".localized, systemImage: "square.stack",
@@ -130,10 +139,17 @@ struct LibraryView: View {
   /// disclosure glyph. The whole row is the hit target and highlights while pressed,
   /// as a table cell does (Sasha, 2026-12-01).
   private func placeRow(title: String, systemImage: String, count: String?, route: Route) -> some View {
+    placeRow(title: title, systemImage: systemImage, route: route) {
+      if let count { Text(count) }
+    }
+  }
+
+  private func placeRow<Value: View>(title: String, systemImage: String, route: Route,
+                                     @ViewBuilder value: () -> Value) -> some View {
     NavigationLink(value: route) {
       HStack {
         LabeledContent {
-          if let count { Text(count) }
+          value()
         } label: {
           Label(title, systemImage: systemImage)
         }
@@ -300,5 +316,19 @@ private struct PlaceRowButtonStyle: ButtonStyle {
 #if os(iOS)
       .hoverEffect(.highlight)
 #endif
+  }
+}
+
+/// The Downloads row's count, observed here so a download starting or finishing redraws
+/// this text and not the Library page.
+private struct DownloadsPlaceCount: View {
+  @ObservedObject private var badge = AppContext.shared.downloadsCenter.badge
+
+  var body: some View {
+    if badge.count > 0 {
+      Text(badge.count, format: .number)
+        .contentTransition(.numericText())
+        .animation(.default, value: badge.count)
+    }
   }
 }

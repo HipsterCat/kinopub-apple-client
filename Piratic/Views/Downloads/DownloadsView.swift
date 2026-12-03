@@ -1,180 +1,672 @@
-//  The Library's «Downloaded»: what is downloading now, then what is on disk — both
-//  engines, through `DownloadsCenter`. It used to read the mp4 manager only, so on an
-//  iPhone (where films download as HLS) nothing ever appeared here.
+//  The Library's «Загружено»: everything downloaded or downloading, both engines,
+//  through `DownloadsCenter`.
 //
-//  Finished titles are grouped by series; seasons are sections inside (KP-91).
+//  The best of the TV app's and Podcasts' pages (Sasha, 2026-12-03: «мы можем лучше,
+//  чем у Эпл ТВ, и лучше, чем в подкастах»): one «⋯» menu holds Hide Watched, Delete All
+//  Downloads, the order (download date or release date) and Group by Series. Grouped,
+//  the page is a grid of covers — posters or wide covers — each series captioned with
+//  its episode count and opening onto its seasons; ungrouped, one list of every episode
+//  and film. A download in flight sits in the same list with its ring, not apart.
+//  Two tips lead the page: automatic downloads and removing watched ones.
 //
 
 import SwiftUI
+import Combine
+import TipKit
 import KinoPubBackend
 import PiraticKit
 import PiraticUI
 import PiraticMedia
+import PiraticMetadata
 
 struct DownloadsView: View {
 
   @Environment(NavigationState.self) var navigationState
-  @ObservedObject private var center: DownloadsCenter
+  @Environment(\.mediaNavigation) private var mediaNavigation
+#if os(macOS)
+  @Environment(\.openWindow) private var openWindow
+#endif
+  /// The list redraws when a download starts, finishes or goes — not on progress.
+  @ObservedObject private var badge: DownloadsBadge
+  private let center: DownloadsCenter
 
-  init(center: DownloadsCenter = AppContext.shared.downloadsCenter) {
+  @AppStorage(DownloadsOptions.groupKey) private var groupsBySeries = true
+  @AppStorage(DownloadsOptions.hideWatchedKey) private var hidesWatched = false
+  @AppStorage(DownloadsOptions.sortKey) private var sortRaw = DownloadsSort.downloadDate.rawValue
+  @AppStorage(DownloadsOptions.descendingKey) private var sortDescending = true
+  @AppStorage(DownloadsOptions.coverStyleKey) private var coverStyleRaw = MediaCardRailStyle.posters.rawValue
+
+  /// Watched downloads, worked out when the list changes (it reads saved payloads).
+  @State private var watched: Set<String> = []
+  @State private var confirmsDeleteAll = false
+  /// Bumps when watch marks change, so Hide Watched and the cleanup tip follow them.
+  @State private var watchRevision = 0
+
+  /// Pushed onto the Library's stack (`Route.downloads`, iPhone) rather than a place of
+  /// its own: no stack of its own then.
+  private let embedded: Bool
+
+  init(center: DownloadsCenter = AppContext.shared.downloadsCenter, embedded: Bool = false) {
     self.center = center
+    self.embedded = embedded
+    self.badge = center.badge
+  }
+
+  private var sort: DownloadsSort { DownloadsSort(rawValue: sortRaw) ?? .downloadDate }
+
+  private var entries: [DownloadEntry] {
+    let all = DownloadsLibrary.entries(activities: center.activities, downloaded: center.downloaded)
+    return DownloadsLibrary.visible(all, hidingWatched: hidesWatched, watched: watched)
   }
 
   var body: some View {
-    RouteStack(tab: .downloads) {
-      Group {
-        if center.activities.isEmpty && center.downloaded.isEmpty {
-          emptyView
-        } else {
-          list
-        }
-      }
-      .platformNavigationTitle("Downloads")
-#if !os(tvOS)
-      .toolbar {
-        if center.hasActivity {
-          ToolbarItem(placement: .primaryAction) {
-            DownloadsControlsMenu(center: center)
-          }
-        }
-      }
-#endif
-      .onAppear { center.reloadDownloaded() }
+    if embedded {
+      page
+    } else {
+      RouteStack(tab: .downloads) { page }
     }
   }
 
-  private var list: some View {
-    List {
-      if !center.activities.isEmpty {
-        Section("Downloading") {
-          ForEach(center.activities) { activity in
-            DownloadActivityRow(activity: activity, center: center, showsArtwork: true)
-#if !os(tvOS)
-              .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                Button { center.cancel(activity) } label: {
-                  Label("Cancel Download", systemImage: "xmark")
-                }
-                .tint(.red)
-                if activity.isActive {
-                  Button { center.pause(activity) } label: {
-                    Label("Pause Download", systemImage: "pause")
-                  }
-                  .tint(.orange)
-                } else if activity.phase != .interrupted {
-                  Button { center.resume(activity) } label: {
-                    Label("Resume Download", systemImage: "arrow.down")
-                  }
-                  .tint(.orange)
-                }
-              }
-#endif
-              .contextMenu { DownloadActivityMenuItems(activity: activity, center: center) }
-          }
+  private var page: some View {
+    content
+      .platformNavigationTitle("Downloaded")
+      .toolbar {
+        ToolbarItem(placement: .primaryAction) {
+          DownloadsOptionsMenu(groupsBySeries: $groupsBySeries,
+                               hidesWatched: $hidesWatched,
+                               sort: sortBinding,
+                               sortDescending: $sortDescending,
+                               coverStyleRaw: $coverStyleRaw,
+                               center: center,
+                               hasDownloads: !(center.downloaded.isEmpty && center.activities.isEmpty),
+                               onDeleteAll: { confirmsDeleteAll = true })
         }
       }
-      ForEach(DownloadLibraryGrouping.sections(from: center.downloaded)) { section in
-        Section(section.title) {
-          ForEach(section.items) { title in
-            PlayerLink(route: DownloadsRoutes.player(title.meta, token: UUID()), item: title.meta, mode: .media) {
-              DownloadedTitleRow(title: title)
-            }
-#if os(macOS)
-            .buttonStyle(.plain)
-#endif
-#if !os(tvOS)
-            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-              Button { center.delete(title) } label: {
-                Label("Delete Download", systemImage: "trash")
-              }
-              .tint(.red)
-            }
-#endif
-            .contextMenu {
-              Button(role: .destructive) { center.delete(title) } label: {
-                Label("Delete Download", systemImage: "trash")
-              }
-            }
-          }
+      .confirmationDialog("Downloads_DeleteAllTitle".localized,
+                          isPresented: $confirmsDeleteAll, titleVisibility: .visible) {
+        Button("Downloads_DeleteAll".localized, role: .destructive) { center.deleteAll() }
+        Button("Cancel".localized, role: .cancel) {}
+      } message: {
+        Text("Downloads_DeleteAllMessage".localized)
+      }
+      .onAppear {
+        center.reloadDownloaded()
+        DownloadsCleanup.sweep()
+      }
+      .task(id: [badge.revision, watchRevision]) {
+        watched = DownloadWatched.keys(of: center.downloaded.map(\.meta))
+        DownloadsTips.update(center: center, watched: watched)
+      }
+      // An episode finished in the player (the Mac's is another window, nothing
+      // remounts this page). The player writes its resume point every few seconds: the
+      // quiet after the last write is one recount, not one per tick.
+      .onReceive(NotificationCenter.default.publisher(for: .localWatchProgressDidChange)
+        .debounce(for: .seconds(10), scheduler: RunLoop.main)) { _ in
+        watchRevision &+= 1
+      }
+  }
+
+  @ViewBuilder
+  private var content: some View {
+    let entries = entries
+    if center.activities.isEmpty && center.downloaded.isEmpty {
+      emptyView
+    } else if groupsBySeries {
+      VStack(spacing: 0) {
+        DownloadsTipsBar()
+        grid(entries)
+      }
+    } else {
+      list(entries)
+    }
+  }
+
+  // MARK: Grouped
+
+  private var coverStyle: MediaCardRailStyle {
+    MediaCardRailStyle(rawValue: coverStyleRaw) ?? .posters
+  }
+
+  private func grid(_ entries: [DownloadEntry]) -> some View {
+    let groups = DownloadsLibrary.groups(entries, by: sort, descending: sortDescending)
+    let byID = Dictionary(uniqueKeysWithValues: groups.map { ($0.id, $0) })
+    return MediaCardsListView(
+      cards: groups.map(card(for:)),
+      onLoadMoreContent: { _ in },
+      navigationLinkProvider: { Route.downloadedSeries($0.itemID) },
+      onPlay: { card in
+        // A finished copy, not one still on its way (in-flight entries come first).
+        if let meta = byID[card.itemID]?.entries.first(where: { $0.downloadedTitle != nil })?.meta {
+          play(meta)
         }
+      },
+      contextMenuProvider: { card in
+        guard let group = byID[card.itemID] else { return [] }
+        return contextEntries(for: group)
+      })
+  }
+
+  /// A series opens its seasons; a film plays (it is on the device), its caption the
+  /// year and runtime. «6 серий» sits where a collection's counts do.
+  private func card(for group: DownloadGroup) -> MediaCard {
+    let first = group.entries.first?.meta
+    let poster = group.poster
+      ?? AppContext.shared.metadataService.images.url(.poster, kinopubID: group.id, imdb: nil, width: 400)?.absoluteString
+      ?? first?.imageUrl ?? ""
+    var stats: [MediaCardCaptionStat] = []
+    if group.isSeries {
+      stats.append(MediaCardCaptionStat(systemImage: group.isDownloading ? "arrow.down.circle.dotted" : "arrow.down.circle",
+                                        value: episodeCount(group.entries.count)))
+    } else if let first {
+      let parts = [first.year.map(String.init), first.durationSeconds.flatMap { RuntimeText(seconds: $0).formatted(.medium) }]
+        .compactMap { $0 }
+      if !parts.isEmpty {
+        stats.append(MediaCardCaptionStat(systemImage: "film", value: parts.joined(separator: " · ")))
       }
     }
-#if os(iOS)
-    .listStyle(.insetGrouped)
-#elseif os(macOS)
-    .listStyle(.inset)
+    let card = MediaCard(id: group.id,
+                         posterURL: poster,
+                         title: group.title,
+                         itemID: group.id,
+                         isSeries: group.isSeries,
+                         // A film plays once it is on the device; on its way, its page.
+                         primaryAction: group.isSeries || !group.entries.contains { $0.downloadedTitle != nil }
+                           ? .openDetail : .play,
+                         captionStats: stats)
+    return coverStyle == .wide ? card.asWideTitleCard() : card
+  }
+
+  private func contextEntries(for group: DownloadGroup) -> [MediaCardContextEntry] {
+    var entries: [MediaCardContextEntry] = [
+      .action(MediaCardContextAction(id: "open", title: group.isSeries ? "Downloads_OpenSeries".localized
+                                                           : "Downloads_OpenTitle".localized,
+                                     systemImage: "info.circle", handler: {
+        mediaNavigation?(Route.detailsById(group.id))
+      }))
+    ]
+    entries.append(.action(MediaCardContextAction(id: "delete", title: "Delete Download".localized,
+                                                  systemImage: "trash", role: .destructive, handler: {
+      remove(group.entries)
+    })))
+    return entries
+  }
+
+  // MARK: Flat
+
+  private func list(_ entries: [DownloadEntry]) -> some View {
+    let sorted = DownloadsLibrary.sorted(entries, by: sort, descending: sortDescending)
+    return List {
+      DownloadsTipsBar()
+        // The bar has the page margin of its own, as above the grid.
+        .listRowInsets(EdgeInsets())
+#if !os(tvOS)
+        .listRowSeparator(.hidden)
 #endif
+      ForEach(sorted) { entry in
+        DownloadEntryRow(entry: entry, center: center, showsSeriesTitle: true, play: play)
+      }
+    }
+    .listStyle(.plain)
+  }
+
+  // MARK: Actions
+
+  private var sortBinding: Binding<DownloadsSort> {
+    Binding(get: { sort }, set: { sortRaw = $0.rawValue; sortDescending = $0.prefersDescending })
+  }
+
+  private func play(_ meta: DownloadMeta) {
+    playDownload(meta, navigation: mediaNavigation, navigationState: navigationState) {
+#if os(macOS)
+      openWindow(id: PlaybackWindowState.windowID)
+#endif
+    }
+  }
+
+  private func remove(_ entries: [DownloadEntry]) {
+    for entry in entries {
+      if case .active(let id) = entry.state, let activity = center.activities.first(where: { $0.id == id }) {
+        center.cancel(activity)
+      }
+    }
+    center.delete(entries.compactMap(\.downloadedTitle))
   }
 
   /// Downloads is a local-only feature — nothing here can fail to "load", so this
   /// is always an empty state, never an error one.
   private var emptyView: some View {
-    UnavailableView(title: "You don't have any downloads yet",
-                    systemImage: "arrow.down.circle",
-                    message: "Movies and shows you download will appear here.".localized,
-                    retryTitle: "Continue Watching",
-                    onRetry: {
-      navigationState.selectedTab = .home
-    })
+    VStack(spacing: 0) {
+      DownloadsTipsBar()
+      UnavailableView(title: "You don't have any downloads yet",
+                      systemImage: "arrow.down.circle",
+                      message: "Movies and shows you download will appear here.".localized,
+                      retryTitle: "Continue Watching",
+                      onRetry: {
+        navigationState.selectedTab = .home
+      })
+    }
   }
 }
 
-// MARK: - Grouping
+// MARK: - Options menu
 
-/// Series → seasons as sections; films stay one-off under a shared «Downloaded» header
-/// when they are the only kind, or under their own title when mixed with series.
-enum DownloadLibraryGrouping {
-  struct Section: Identifiable {
-    let id: String
-    let title: String
-    let items: [DownloadedTitle]
+/// The page's «⋯»: Hide Watched, Delete All Downloads, the order, Group by Series and,
+/// grouped, the cover shape; while something downloads, Pause All and Simultaneous
+/// Downloads too (what the Mac's Activity window has).
+private struct DownloadsOptionsMenu: View {
+  @Binding var groupsBySeries: Bool
+  @Binding var hidesWatched: Bool
+  @Binding var sort: DownloadsSort
+  @Binding var sortDescending: Bool
+  @Binding var coverStyleRaw: String
+  @ObservedObject var center: DownloadsCenter
+  let hasDownloads: Bool
+  let onDeleteAll: () -> Void
+
+  var body: some View {
+    Menu {
+      Section {
+        Toggle(isOn: $hidesWatched) {
+          Label("Downloads_HideWatched", systemImage: "eye.slash")
+        }
+        Button(role: .destructive, action: onDeleteAll) {
+          Label("Downloads_DeleteAll", systemImage: "trash")
+        }
+        .disabled(!hasDownloads)
+      }
+      // «Сортировка ›» with the order inside: inline, its four rows ran the menu off
+      // an iPhone's screen (simulator).
+      Menu {
+        SortMenuSections(fields: DownloadsSort.allCases,
+                         field: $sort,
+                         descending: $sortDescending,
+                         titleKey: \.titleKey,
+                         descendingTitleKey: \.descendingTitleKey,
+                         ascendingTitleKey: \.ascendingTitleKey,
+                         prefersDescending: \.prefersDescending)
+      } label: {
+        Label("Sort_By", systemImage: "arrow.up.arrow.down")
+        Text(LocalizedStringKey(sort.titleKey))
+      }
+      Section {
+        Toggle(isOn: $groupsBySeries) {
+          Label("Downloads_GroupBySeries", systemImage: "square.grid.2x2")
+        }
+        if groupsBySeries {
+          Picker(selection: $coverStyleRaw) {
+            Label("Downloads_CoversPosters", systemImage: "rectangle.portrait")
+              .tag(MediaCardRailStyle.posters.rawValue)
+            Label("Downloads_CoversWide", systemImage: "rectangle")
+              .tag(MediaCardRailStyle.wide.rawValue)
+          } label: {
+            Label("Downloads_Covers", systemImage: "rectangle.on.rectangle")
+          }
+          // A submenu with the shape as its value: inline, the menu ran off an iPhone's
+          // screen (simulator).
+          .pickerStyle(.menu)
+        }
+      }
+      if center.hasActivity {
+        Section {
+          if center.isAnyActive {
+            Button { center.pauseAll() } label: { Label("Pause Downloads", systemImage: "pause") }
+          } else if center.isAnyResumable {
+            Button { center.resumeAll() } label: { Label("Resume Downloads", systemImage: "arrow.down") }
+          }
+          Toggle("Simultaneous Downloads", isOn: $center.simultaneous)
+        }
+      }
+    } label: {
+      Label("Download Options", systemImage: "ellipsis")
+    }
+    .accessibilityIdentifier("piratic.downloads.options")
+  }
+}
+
+/// Plays a download: the player window on the Mac (`openPlayerWindow` opens it), the
+/// player pushed on the stack elsewhere.
+@MainActor
+func playDownload(_ meta: DownloadMeta, navigation: (@MainActor (any Hashable) -> Void)?,
+                  navigationState: NavigationState, openPlayerWindow: () -> Void) {
+#if os(macOS)
+  PlaybackWindowState.shared.show(item: meta, mode: .media, from: navigationState)
+  openPlayerWindow()
+#else
+  navigation?(DownloadsRoutes.player(meta, token: UUID()))
+#endif
+}
+
+// MARK: - Series page
+
+/// One series: its downloaded episodes by season, newest season last, as the TV app's
+/// show page. The same rows as the flat list, without the series' name on each.
+struct DownloadedSeriesPage: View {
+  let seriesID: Int
+  let center: DownloadsCenter
+
+  @ObservedObject private var badge: DownloadsBadge
+  @AppStorage(DownloadsOptions.hideWatchedKey) private var hidesWatched = false
+  @State private var watched: Set<String> = []
+  @Environment(\.mediaNavigation) private var mediaNavigation
+  @Environment(\.dismiss) private var dismiss
+  @Environment(NavigationState.self) private var navigationState
+#if os(macOS)
+  @Environment(\.openWindow) private var openWindow
+#endif
+
+  init(seriesID: Int, center: DownloadsCenter) {
+    self.seriesID = seriesID
+    self.center = center
+    self.badge = center.badge
   }
 
-  static func sections(from titles: [DownloadedTitle]) -> [Section] {
-    guard !titles.isEmpty else { return [] }
-    var films: [DownloadedTitle] = []
-    var series: [Int: (title: String, bySeason: [Int: [DownloadedTitle]])] = [:]
+  private func play(_ meta: DownloadMeta) {
+    playDownload(meta, navigation: mediaNavigation, navigationState: navigationState) {
+#if os(macOS)
+      openWindow(id: PlaybackWindowState.windowID)
+#endif
+    }
+  }
 
-    for title in titles {
-      let season = title.meta.metadata.season
-      let episode = title.meta.episode
-      if season != nil || (episode?.isEmpty == false) {
-        var entry = series[title.meta.id] ?? (title.meta.localizedTitle, [:])
-        entry.title = title.meta.localizedTitle
-        let key = season ?? 0
-        entry.bySeason[key, default: []].append(title)
-        series[title.meta.id] = entry
-      } else {
-        films.append(title)
+  /// Every download of the series, hidden ones too: what Delete removes and what
+  /// leaving the page goes by.
+  private var allEntries: [DownloadEntry] {
+    DownloadsLibrary.entries(activities: center.activities, downloaded: center.downloaded)
+      .filter { $0.meta.id == seriesID }
+  }
+
+  private var entries: [DownloadEntry] {
+    DownloadsLibrary.visible(allEntries, hidingWatched: hidesWatched, watched: watched)
+  }
+
+  private var title: String {
+    (center.downloaded.first { $0.meta.id == seriesID }?.meta
+      ?? center.activities.first { $0.meta.id == seriesID }?.meta)?.localizedTitle ?? ""
+  }
+
+  var body: some View {
+    let sections = DownloadsLibrary.seasons(of: entries)
+    List {
+      ForEach(sections) { section in
+        Section {
+          ForEach(section.entries) { entry in
+            DownloadEntryRow(entry: entry, center: center, showsSeriesTitle: false, play: play)
+          }
+        } header: {
+          if section.season > 0 {
+            Text(verbatim: SeasonText(section.season).formatted(.long))
+          }
+        }
       }
     }
-
-    var result: [Section] = []
-    let seriesIDs = series.keys.sorted {
-      series[$0]!.title.localizedCaseInsensitiveCompare(series[$1]!.title) == .orderedAscending
-    }
-    for id in seriesIDs {
-      guard let entry = series[id] else { continue }
-      let seasons = entry.bySeason.keys.sorted()
-      for season in seasons {
-        guard let items = entry.bySeason[season], !items.isEmpty else { continue }
-        let sorted = items.sorted {
-          ($0.meta.metadata.video ?? 0, $0.date) < ($1.meta.metadata.video ?? 0, $1.date)
+    .listStyle(.plain)
+    .navigationTitle(Text(verbatim: title))
+#if os(iOS)
+    // A series' name is often long: inline, it fits (large, it was cut off).
+    .navigationBarTitleDisplayMode(.inline)
+#endif
+    .toolbar {
+      ToolbarItem(placement: .primaryAction) {
+        Menu {
+          Button {
+            mediaNavigation?(Route.detailsById(seriesID))
+          } label: {
+            Label("Downloads_OpenSeries", systemImage: "info.circle")
+          }
+          Toggle(isOn: $hidesWatched) {
+            Label("Downloads_HideWatched", systemImage: "eye.slash")
+          }
+          Button(role: .destructive) {
+            let entries = allEntries
+            for entry in entries {
+              if case .active(let id) = entry.state,
+                 let activity = center.activities.first(where: { $0.id == id }) {
+                center.cancel(activity)
+              }
+            }
+            center.delete(entries.compactMap(\.downloadedTitle))
+          } label: {
+            Label("Downloads_DeleteSeries", systemImage: "trash")
+          }
+        } label: {
+          Label("Download Options", systemImage: "ellipsis")
         }
-        let heading: String
-        if season > 0 {
-          heading = "\(entry.title) · \(SeasonText(season).formatted(.long))"
+      }
+    }
+    .task(id: badge.revision) {
+      watched = DownloadWatched.keys(of: center.downloaded.filter { $0.meta.id == seriesID }.map(\.meta))
+    }
+    .onChange(of: allEntries.isEmpty) { _, empty in
+      // The last episode went: back to the list rather than an empty page.
+      if empty { dismiss() }
+    }
+  }
+}
+
+// MARK: - Row
+
+/// One episode or film, finished or downloading — the flat list and a series' page.
+/// Picture, a small line above the name (series and episode, or the year), the name,
+/// and under it Play with the runtime; the status and «⋯» trail. A tap plays a finished
+/// one and opens the title of one still downloading. Swipe deletes or cancels.
+private struct DownloadEntryRow: View {
+  let entry: DownloadEntry
+  @ObservedObject var center: DownloadsCenter
+  let showsSeriesTitle: Bool
+  let play: (DownloadMeta) -> Void
+
+  @Environment(\.mediaNavigation) private var mediaNavigation
+  @ScaledMetric(relativeTo: .body) private var thumbHeight: CGFloat = 62
+  @State private var size: Int64?
+
+  private var meta: DownloadMeta { entry.meta }
+
+  private var activity: DownloadActivity? {
+    guard case .active(let id) = entry.state else { return nil }
+    return center.activities.first { $0.id == id }
+  }
+
+  var body: some View {
+    HStack(alignment: .center, spacing: 12) {
+      thumb
+      VStack(alignment: .leading, spacing: 3) {
+        if let eyebrow {
+          Text(eyebrow)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
+        Text(title)
+          .font(.body.weight(.semibold))
+          .lineLimit(2)
+        if let activity {
+          DownloadActivityStatus(activity: activity)
         } else {
-          heading = entry.title
+          footer
         }
-        result.append(Section(id: "series-\(id)-\(season)", title: heading, items: sorted))
+      }
+      Spacer(minLength: 8)
+      if let activity {
+        DownloadActivityControl(activity: activity, center: center)
+      }
+      rowMenu
+    }
+    .padding(.vertical, 4)
+    .contentShape(Rectangle())
+    .onTapGesture { primaryAction() }
+#if !os(tvOS)
+    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+      if let activity {
+        Button(role: .destructive) { center.cancel(activity) } label: {
+          Label("Cancel Download", systemImage: "xmark")
+        }
+        if activity.isActive {
+          Button { center.pause(activity) } label: { Label("Pause Download", systemImage: "pause") }
+            .tint(.orange)
+        }
+      } else if let title = entry.downloadedTitle {
+        Button(role: .destructive) { center.delete(title) } label: {
+          Label("Delete Download", systemImage: "trash")
+        }
       }
     }
-    if !films.isEmpty {
-      let heading = series.isEmpty ? "Downloaded".localized : "Movies".localized
-      result.append(Section(id: "films", title: heading,
-                            items: films.sorted { $0.date > $1.date }))
+#endif
+    .contextMenu { menuItems }
+    .task(id: entry.id) {
+      guard let title = entry.downloadedTitle else { return }
+      let url = title.localURL
+      size = await Task.detached(priority: .utility) { DownloadedTitle.diskSize(at: url) }.value
     }
-    return result
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(.isButton)
+  }
+
+  private func primaryAction() {
+    if entry.downloadedTitle != nil {
+      play(meta)
+    } else {
+      mediaNavigation?(Route.detailsById(meta.id))
+    }
+  }
+
+  // Words
+
+  /// «Сериал · 2 сезон, 6 серия» in the flat list, «6 серия» on the series' page, the
+  /// year for a film.
+  private var eyebrow: String? {
+    if entry.isEpisode {
+      let marker = meta.metadata.video.map {
+        // Under a season header the season is said already.
+        EpisodeText(season: showsSeriesTitle ? meta.metadata.season : nil, number: $0).formatted(.long)
+      } ?? meta.episode
+      return [showsSeriesTitle ? meta.localizedTitle : nil, marker].compactMap { $0 }.joined(separator: " · ")
+    }
+    return meta.year.map(String.init)
+  }
+
+  private var title: String {
+    if entry.isEpisode {
+      if let name = meta.episodeTitle, !name.isEmpty { return name }
+      return meta.originalTitle.isEmpty ? (meta.episode ?? meta.localizedTitle) : meta.originalTitle
+    }
+    return meta.localizedTitle
+  }
+
+  /// Play with the runtime, then quality and size.
+  private var footer: some View {
+    HStack(spacing: 8) {
+      Button { play(meta) } label: {
+        Label {
+          Text(verbatim: meta.durationSeconds.flatMap { RuntimeText(seconds: $0).formatted(.medium) }
+               ?? String(localized: "Play"))
+        } icon: {
+          Image(systemName: "play.fill")
+        }
+        .font(.subheadline.weight(.semibold))
+      }
+      .buttonStyle(.bordered)
+      .buttonBorderShape(.capsule)
+      .controlSize(.small)
+      .accessibilityIdentifier("piratic.downloads.play.\(DownloadsLibrary.key(meta))")
+
+      if let detail {
+        Text(verbatim: detail)
+          .font(.caption)
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+      }
+    }
+  }
+
+  private var detail: String? {
+    var parts: [String] = []
+    if let quality = meta.quality, !quality.isEmpty { parts.append(quality) }
+    if let size, size > 0 { parts.append(ByteCountFormatter.string(fromByteCount: size, countStyle: .file)) }
+    if meta.showsMissingSkipTimings { parts.append("No skip timings".localized) }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+  }
+
+  // Picture
+
+  private var thumbURL: URL? {
+    let images = AppContext.shared.metadataService.images
+    if entry.isEpisode, let season = meta.metadata.season, let number = meta.metadata.video {
+      return images.episodeStill(kinopubID: meta.id, imdb: nil, season: season, episode: number,
+                                 pixelWidth: 360, kinopubThumb: meta.stillUrl ?? meta.imageUrl)
+    }
+    return URL(string: meta.posterUrl ?? meta.imageUrl)
+  }
+
+  private var thumb: some View {
+    let width = entry.isEpisode ? thumbHeight * 16 / 9 : thumbHeight * 2 / 3
+    return ArtworkImage(url: thumbURL) { phase in
+      if let image = phase.image {
+        image.resizable().aspectRatio(contentMode: .fill)
+      } else {
+        Color.secondary.opacity(0.15)
+      }
+    }
+    .frame(width: width, height: thumbHeight)
+    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    .overlay(alignment: .bottomTrailing) {
+      if entry.downloadedTitle != nil {
+        MediaCardDownloadGlyph(.downloaded).padding(4)
+      }
+    }
+    .accessibilityHidden(true)
+  }
+
+  // Menu
+
+  private var rowMenu: some View {
+    Menu {
+      menuItems
+    } label: {
+      Image(systemName: "ellipsis")
+        .font(.body.weight(.semibold))
+        .foregroundStyle(.secondary)
+        .frame(width: 28, height: 28)
+        .contentShape(Rectangle())
+    }
+    .menuStyle(.button)
+    .buttonStyle(.borderless)
+    .menuIndicator(.hidden)
+    .fixedSize()
+    .accessibilityLabel(Text("More"))
+  }
+
+  @ViewBuilder
+  private var menuItems: some View {
+    if entry.downloadedTitle != nil {
+      Button { play(meta) } label: { Label("Play", systemImage: "play") }
+    }
+    Button {
+      mediaNavigation?(Route.detailsById(meta.id))
+    } label: {
+      Label(entry.isEpisode ? "Downloads_OpenSeries" : "Downloads_OpenTitle", systemImage: "info.circle")
+    }
+    if let activity {
+      Divider()
+      DownloadActivityMenuItems(activity: activity, center: center)
+    } else if let title = entry.downloadedTitle {
+      Divider()
+      Button(role: .destructive) { center.delete(title) } label: {
+        Label("Delete Download", systemImage: "trash")
+      }
+    }
+  }
+}
+
+/// A download in flight's line: how far, how big, how long left.
+private struct DownloadActivityStatus: View {
+  let activity: DownloadActivity
+
+  var body: some View {
+    Text(verbatim: downloadStatusText(activity, includeDetail: false))
+      .font(.caption)
+      .foregroundStyle(.secondary)
+      .monospacedDigit()
+      .lineLimit(1)
   }
 }
 
@@ -240,39 +732,7 @@ struct DownloadActivityRow: View {
     .accessibilityElement(children: .combine)
   }
 
-  private var status: String {
-    var parts: [String] = []
-    // In-flight list is flat — keep the series title next to S/E · quality.
-    if let detail = downloadDetail(activity.meta, includeSeriesTitle: true) { parts.append(detail) }
-    switch activity.phase {
-    case .downloading:
-      parts.append(activity.progress.formatted(.percent.precision(.fractionLength(0))))
-      if activity.totalBytes > 0 {
-        parts.append(String(format: "%@ of %@".localized,
-                            ByteCountFormatter.string(fromByteCount: activity.bytesWritten, countStyle: .file),
-                            ByteCountFormatter.string(fromByteCount: activity.totalBytes, countStyle: .file)))
-      }
-      if let remaining = activity.remaining, remaining.isFinite, remaining > 0 {
-        let formatter = DateComponentsFormatter()
-        formatter.unitsStyle = .short
-        formatter.allowedUnits = remaining >= 3600 ? [.hour, .minute] : [.minute, .second]
-        formatter.maximumUnitCount = 2
-        if let text = formatter.string(from: remaining) {
-          parts.append(String(format: "%@ left".localized, text))
-        }
-      }
-    case .paused:
-      parts.append(String(format: "Paused · %@".localized,
-                          activity.progress.formatted(.percent.precision(.fractionLength(0)))))
-    case .queued:
-      parts.append("Waiting".localized)
-    case .retrying:
-      parts.append("Server is busy, retrying soon".localized)
-    case .interrupted:
-      parts.append("Interrupted".localized)
-    }
-    return parts.joined(separator: " · ")
-  }
+  private var status: String { downloadStatusText(activity, includeDetail: true) }
 }
 
 /// The ring with pause / continue in it, or Retry for an interrupted download.
@@ -355,36 +815,40 @@ struct DownloadsControlsMenu: View {
   }
 }
 
-/// A finished download: plays offline on tap.
-struct DownloadedTitleRow: View {
-  let title: DownloadedTitle
-  @State private var size: Int64?
 
-  var body: some View {
-    HStack(spacing: 12) {
-      DownloadArtwork(url: title.meta.imageUrl)
-      VStack(alignment: .leading, spacing: 2) {
-        Text(downloadHeadline(title.meta))
-          .lineLimit(1)
-        Text(detail)
-          .font(.callout)
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-      }
-      Spacer(minLength: 0)
-    }
-    .contentShape(Rectangle())
-    .task(id: title.id) {
-      let url = title.localURL
-      size = await Task.detached(priority: .utility) { DownloadedTitle.diskSize(at: url) }.value
-    }
-  }
-
-  private var detail: String {
+/// A download in flight in words: «S1E3 · 1080p · 42 % · 1,2 ГБ из 3 ГБ · 5 мин осталось».
+/// `includeDetail` keeps the series title, episode marker and quality in front.
+func downloadStatusText(_ activity: DownloadActivity, includeDetail: Bool) -> String {
     var parts: [String] = []
-    // Series title lives in the section header; row detail is quality / skip / size.
-    if let detail = downloadDetail(title.meta, includeSeriesTitle: false) { parts.append(detail) }
-    if let size, size > 0 { parts.append(ByteCountFormatter.string(fromByteCount: size, countStyle: .file)) }
+    // In-flight list is flat — keep the series title next to S/E · quality.
+    if includeDetail, let detail = downloadDetail(activity.meta, includeSeriesTitle: true) { parts.append(detail) }
+    switch activity.phase {
+    case .downloading:
+      parts.append(activity.progress.formatted(.percent.precision(.fractionLength(0))))
+      if activity.totalBytes > 0 {
+        parts.append(String(format: "%@ of %@".localized,
+                            ByteCountFormatter.string(fromByteCount: activity.bytesWritten, countStyle: .file),
+                            ByteCountFormatter.string(fromByteCount: activity.totalBytes, countStyle: .file)))
+      }
+      if let remaining = activity.remaining, remaining.isFinite, remaining > 0 {
+        let formatter = DateComponentsFormatter()
+        formatter.unitsStyle = .short
+        formatter.allowedUnits = remaining >= 3600 ? [.hour, .minute] : [.minute, .second]
+        formatter.maximumUnitCount = 2
+        if let text = formatter.string(from: remaining) {
+          parts.append(String(format: "%@ left".localized, text))
+        }
+      }
+    case .paused:
+      parts.append(String(format: "Paused · %@".localized,
+                          activity.progress.formatted(.percent.precision(.fractionLength(0)))))
+    case .queued:
+      parts.append("Waiting".localized)
+    case .retrying:
+      parts.append("Server is busy, retrying soon".localized)
+    case .interrupted:
+      parts.append("Interrupted".localized)
+    }
     return parts.joined(separator: " · ")
   }
-}
+
