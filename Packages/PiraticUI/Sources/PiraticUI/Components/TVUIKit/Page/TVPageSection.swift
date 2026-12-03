@@ -250,12 +250,16 @@ public struct TVPageTile: Identifiable, Hashable {
   /// The system's red live badge on the art (`badgeProperties = .liveContent()`), with
   /// this text — a channel whose programme is broadcast live.
   public let liveBadge: String?
+  /// A collection's card: the picture is its covers' fan (`TVUIKitCollectionFan`), keyed
+  /// by the collection's id, instead of the tint and glyph.
+  public let fanID: Int?
 
   public init(id: String, title: String, symbol: String? = nil, tint: UIColor? = nil,
               style: TVUIKitTileArtwork.Style = .gradient, logo: TVPageLogo? = nil,
               focusedTitle: String? = nil, subtitle: String? = nil,
-              subtitleOnFocus: Bool = false, liveBadge: String? = nil) {
+              subtitleOnFocus: Bool = false, liveBadge: String? = nil, fanID: Int? = nil) {
     self.id = id
+    self.fanID = fanID
     self.liveBadge = liveBadge
     self.title = title
     self.focusedTitle = focusedTitle
@@ -329,6 +333,7 @@ public extension TVUIKitMediaItem {
               focusBackgroundName: focusBackgroundName,
               detailOnFocus: tile.subtitleOnFocus,
               accessibilityID: "piratic.tile.\(tile.id)")
+    fanID = tile.fanID
   }
 }
 
@@ -621,9 +626,11 @@ public struct TVPageSection: Identifiable, Hashable {
                            count: String? = nil,
                            columns: Int = 4,
                            flow: TVPageFlow = .rail,
+                           loadsMore: Bool = false,
                            tiles: [TVPageTile]) -> TVPageSection {
     TVPageSection(id: id, title: title, count: count, kind: .still, flow: flow,
-                  columns: columns, caption: .always, items: tiles.map(TVPageItem.tile))
+                  columns: columns, caption: .always, loadsMore: loadsMore,
+                  items: tiles.map(TVPageItem.tile))
   }
 
   /// 16:9 stills with the system's text lines underneath — Up Next, episodes,

@@ -183,6 +183,9 @@ public struct TVUIKitMediaItem: Identifiable, Equatable {
   /// tile keeps `piratic.tile.{tile.id}` so caption copy (programme vs channel name)
   /// cannot hide the cell from tests.
   public let accessibilityID: String?
+  /// Set, the tile is a collection's card: its picture is the fan of the collection's
+  /// covers (`TVUIKitCollectionFan`), at rest and hopped apart while focused.
+  public var fanID: Int?
 
   /// A season's card on the episode rail. Each line comes as a list of candidates, longest
   /// first: the card is a poster's width, so the cell draws the first that fits.
@@ -1285,10 +1288,12 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     let keepsArtwork = self.item?.imageURL == item.imageURL
       && self.item?.bundledImageName == item.bundledImageName
       && self.item?.focusBackgroundName == item.focusBackgroundName
-      && (item.bundledImageName == nil
+      && self.item?.fanID == item.fanID
+      && (item.fanID != nil ? (artwork != nil || imageTask != nil)
+          : item.bundledImageName == nil
           ? loadedURL == item.imageURL
           : loadedBundledName == item.bundledImageName)
-    if self.item?.focusImageURL != item.focusImageURL {
+    if self.item?.focusImageURL != item.focusImageURL || self.item?.fanID != item.fanID {
       focusTask?.cancel()
       focusTask = nil
       focusArtwork = nil
@@ -1467,6 +1472,10 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   }
 
   private func fallbackImage(for item: TVUIKitMediaItem) -> UIImage {
+    // A collection whose covers are on their way: three grey cards, the Mac fan's placeholder.
+    if item.fanID != nil {
+      return TVUIKitCollectionFan.placeholder(traits: traitCollection)
+    }
     // YouTube trailers with no still: brand mark, not a generic play SF Symbol
     // (Sasha, 2026-11-14).
     if item.focusGlyph == .youtube || item.focusGlyph == .loading {
@@ -1493,6 +1502,10 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     loadedURL = nil
     artworkLanguage = nil
     loadedBundledName = nil
+    if let fanID = item.fanID {
+      loadFan(fanID, for: item)
+      return
+    }
     // Bundled channel logos from `Media.xcassets/tv` — sync, no Nuke.
     if let name = item.bundledImageName {
       let mark = UIImage(named: name, in: .module, compatibleWith: traitCollection)
@@ -1563,6 +1576,29 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
           }
           return
         }
+      }
+    }
+  }
+
+  /// A collection's fan: drawn at rest and spread, the spread one as the focus picture —
+  /// focus = hover. A drawn fan in memory goes up with the configuration; otherwise the
+  /// grey fan stays until the covers are in, then the real one crossfades over it.
+  private func loadFan(_ id: Int, for item: TVUIKitMediaItem) {
+    if let hit = TVUIKitCollectionFan.cached(id: id, traits: traitCollection) {
+      artwork = hit.rest
+      focusArtwork = hit.spread
+      return
+    }
+    let traits = traitCollection
+    imageTask = Task { [weak self] in
+      let pair = await TVUIKitCollectionFan.load(id: id, traits: traits)
+      guard let self, !Task.isCancelled, self.item?.id == item.id, self.item?.fanID == id,
+            let pair else { return }
+      self.artwork = pair.rest
+      self.focusArtwork = pair.spread
+      UIView.transition(with: self.contentView, duration: 0.3,
+                        options: [.transitionCrossDissolve, .allowUserInteraction]) {
+        self.updateConfiguration(using: self.configurationState)
       }
     }
   }

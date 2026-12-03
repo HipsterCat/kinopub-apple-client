@@ -39,6 +39,12 @@ class CollectionsModel: ObservableObject {
     return PaginationState(phase: .complete, loadedCount: collections.count)
   }
 
+  /// More pages to come: the tvOS grid tops its last row up with skeleton tiles.
+  var hasMorePages: Bool {
+    guard let pagination, !paginationError else { return false }
+    return pagination.current < pagination.total
+  }
+
   private var authState: AuthState
   private var errorHandler: ErrorHandler
   private(set) var collectionsService: CollectionsService
@@ -361,6 +367,15 @@ enum CollectionsLayout: String, CaseIterable, Identifiable {
     case .cards: return "Collections_LayoutCards"
     case .shelves: return "Collections_LayoutShelves"
     case .list: return "List"
+    }
+  }
+
+  /// `titleKey` as a string, for UIKit menus (the tvOS View chip).
+  var titleString: String {
+    switch self {
+    case .cards: return "Collections_LayoutCards".localized
+    case .shelves: return "Collections_LayoutShelves".localized
+    case .list: return "List".localized
     }
   }
 
