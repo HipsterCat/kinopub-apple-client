@@ -2298,7 +2298,8 @@ class HomeCatalog: ObservableObject {
 
   private func fetchLiveChannelsIfNeeded() async {
     guard liveChannels.isEmpty else { return }
-    if let channels = try? await itemsService.fetchTVChannels(), !channels.isEmpty {
+    if let channels = try? await itemsService.fetchTVChannels(), !channels.isEmpty,
+       authState.userState == .authorized {  // signed out while it was out: drop it
       liveChannels = Array(channels.prefix(Self.shelfPageSize))
     }
   }
