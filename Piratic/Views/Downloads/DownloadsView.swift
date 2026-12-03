@@ -39,8 +39,13 @@ struct DownloadsView: View {
   @State private var watched: Set<String> = []
   @State private var confirmsDeleteAll = false
 
-  init(center: DownloadsCenter = AppContext.shared.downloadsCenter) {
+  /// Pushed onto the Library's stack (`Route.downloads`, iPhone) rather than a place of
+  /// its own: no stack of its own then.
+  private let embedded: Bool
+
+  init(center: DownloadsCenter = AppContext.shared.downloadsCenter, embedded: Bool = false) {
     self.center = center
+    self.embedded = embedded
     self.badge = center.badge
   }
 
@@ -52,40 +57,46 @@ struct DownloadsView: View {
   }
 
   var body: some View {
-    RouteStack(tab: .downloads) {
-      content
-        .platformNavigationTitle("Downloads")
-        .toolbar {
-          ToolbarItem(placement: .primaryAction) {
-            DownloadsOptionsMenu(groupsBySeries: $groupsBySeries,
-                                 hidesWatched: $hidesWatched,
-                                 sort: sortBinding,
-                                 sortDescending: $sortDescending,
-                                 coverStyleRaw: $coverStyleRaw,
-                                 center: center,
-                                 hasDownloads: !(center.downloaded.isEmpty && center.activities.isEmpty),
-                                 onDeleteAll: { confirmsDeleteAll = true })
-          }
-        }
-        .confirmationDialog("Downloads_DeleteAllTitle".localized,
-                            isPresented: $confirmsDeleteAll, titleVisibility: .visible) {
-          Button("Downloads_DeleteAll".localized, role: .destructive) { center.deleteAll() }
-          Button("Cancel".localized, role: .cancel) {}
-        } message: {
-          Text("Downloads_DeleteAllMessage".localized)
-        }
-        .navigationDestination(for: DownloadedSeriesRoute.self) { route in
-          DownloadedSeriesPage(seriesID: route.id, center: center, play: play)
-        }
-        .onAppear {
-          center.reloadDownloaded()
-          DownloadsCleanup.sweep()
-        }
-        .task(id: badge.revision) {
-          watched = DownloadWatched.keys(of: center.downloaded.map(\.meta))
-          DownloadsTips.update(center: center, watched: watched)
-        }
+    if embedded {
+      page
+    } else {
+      RouteStack(tab: .downloads) { page }
     }
+  }
+
+  private var page: some View {
+    content
+      .platformNavigationTitle("Downloads")
+      .toolbar {
+        ToolbarItem(placement: .primaryAction) {
+          DownloadsOptionsMenu(groupsBySeries: $groupsBySeries,
+                               hidesWatched: $hidesWatched,
+                               sort: sortBinding,
+                               sortDescending: $sortDescending,
+                               coverStyleRaw: $coverStyleRaw,
+                               center: center,
+                               hasDownloads: !(center.downloaded.isEmpty && center.activities.isEmpty),
+                               onDeleteAll: { confirmsDeleteAll = true })
+        }
+      }
+      .confirmationDialog("Downloads_DeleteAllTitle".localized,
+                          isPresented: $confirmsDeleteAll, titleVisibility: .visible) {
+        Button("Downloads_DeleteAll".localized, role: .destructive) { center.deleteAll() }
+        Button("Cancel".localized, role: .cancel) {}
+      } message: {
+        Text("Downloads_DeleteAllMessage".localized)
+      }
+      .navigationDestination(for: DownloadedSeriesRoute.self) { route in
+        DownloadedSeriesPage(seriesID: route.id, center: center, play: play)
+      }
+      .onAppear {
+        center.reloadDownloaded()
+        DownloadsCleanup.sweep()
+      }
+      .task(id: badge.revision) {
+        watched = DownloadWatched.keys(of: center.downloaded.map(\.meta))
+        DownloadsTips.update(center: center, watched: watched)
+      }
   }
 
   @ViewBuilder

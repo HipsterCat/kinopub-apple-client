@@ -94,6 +94,8 @@ struct RouteDestination: View {
       WatchlistView(embedded: true)
     case .bookmarkFolders(let folders):
       BookmarkFoldersView(folders: folders)
+    case .downloads:
+      DownloadsView(embedded: true)
     case .continueWatching:
       ContinueWatchingListView.make(context: appContext,
                                     authState: authState,
