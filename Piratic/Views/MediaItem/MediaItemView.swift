@@ -196,6 +196,8 @@ struct MediaItemView: View {
   @State private var imagePickerTarget: TitleImagePickerTarget?
   /// The Title IDs form, while open.
   @State private var idsTarget: TitleImagePickerTarget?
+  /// A series' Download: the seasons → episodes sheet (`DownloadEpisodesSheet`).
+  @State private var showsDownloadSheet = false
 #if os(iOS)
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -375,6 +377,12 @@ struct MediaItemView: View {
                               onSaved: { await itemModel.resetLocalCache() },
                               initialKind: TitleImagePickerSheet.launchKind ?? .logo)
       }
+#if !os(tvOS)
+      .sheet(isPresented: $showsDownloadSheet) {
+        DownloadEpisodesSheet(model: itemModel,
+                              initialSeason: itemModel.mediaItem.primaryEpisode?.0.number)
+      }
+#endif
       .sheet(item: $idsTarget) { target in
         TitleIDsSheet(target: target,
                       images: appContext.metadataService.images,
@@ -858,8 +866,13 @@ struct MediaItemView: View {
                             primaryEpisodeSchedule: itemModel.primaryEpisodeSchedule,
                             seasonLabels: itemModel.seasonLabels,
                             downloadPhase: itemModel.downloadPhase,
-                            onDownload: { itemModel.startCurrentDownload() },
-                            onPauseDownload: { itemModel.pauseCurrentDownload() },
+                            // A series asks which episodes, as the TV app does; a film
+                            // starts at once.
+                            onDownload: { downloadPressed() },
+                            onPauseDownload: {
+                              if itemModel.mediaItem.isSeries { showsDownloadSheet = true }
+                              else { itemModel.pauseCurrentDownload() }
+                            },
                             onDeleteDownload: { itemModel.deleteCurrentDownload() },
                             onDownloadSeason: { itemModel.downloadSeason($0) },
                             onDownloadUnwatchedInSeason: { itemModel.downloadUnwatchedInSeason($0) },
@@ -1095,6 +1108,14 @@ struct MediaItemView: View {
 
   /// «+ ещё N»: park the rail on the first version without a pill, then hand it focus —
   /// a turn later, so the rail has its entry before the engine asks for it.
+  private func downloadPressed() {
+    if itemModel.mediaItem.isSeries, !(itemModel.mediaItem.seasons ?? []).isEmpty {
+      showsDownloadSheet = true
+    } else {
+      itemModel.startCurrentDownload()
+    }
+  }
+
   private func showMoreVersions() {
     versionsEntry = firstVersionWithoutPill
     Task { @MainActor in

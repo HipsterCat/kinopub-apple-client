@@ -141,6 +141,9 @@ class MediaItemModel: ObservableObject {
   /// The hero's download was pressed and is being got ready (links, skip timings, size):
   /// the circle spins from the press, not from when the network answers.
   @Published private(set) var isPreparingDownload = false
+  /// Episodes the download sheet has asked for that are still being got ready
+  /// (`"<season>|<episode>"`): their buttons spin from the press.
+  @Published private(set) var preparingEpisodeDownloads: Set<String> = []
   /// Direction waiting on `showsVoteConfirm` (`true` = like).
   @Published var pendingVoteUp = true
   /// Said again after the vote, once the chooser has gone.
@@ -2350,17 +2353,9 @@ class MediaItemModel: ObservableObject {
       let item: DownloadableMediaItem
       let file: FileInfo
       if let (season, episode) = primaryEpisode {
-        // A series page comes without links (`nolinks=1`): this used to find no link in
-        // the episode and quietly do nothing.
-        let episode = await MediaLinksResolver.shared.filled(episode, using: service)
-        guard let best = Self.preferredDownloadFile(in: episode.files) else { return }
-        item = DownloadableMediaItem(
-          name: "S\(season.number)E\(episode.number)",
-          files: episode.files,
-          mediaItem: self.mediaItem,
-          watchingMetadata: WatchingMetadata(id: self.mediaItemId, video: episode.number, season: season.number)
-        )
-        file = best
+        guard let prepared = await self.downloadableEpisode(episode, in: season, using: service) else { return }
+        item = prepared.0
+        file = prepared.1
       } else {
         guard let video = primaryVideo, let best = Self.preferredDownloadFile(in: video.files) else { return }
         item = DownloadableMediaItem(
@@ -2375,6 +2370,49 @@ class MediaItemModel: ObservableObject {
         self.presentHud(systemImage: "arrow.down.circle", title: "Downloading")
       }
     }
+#endif
+  }
+
+  /// One episode with its links filled in, ready for `prepareAndStartDownload`. A series
+  /// page comes without links (`nolinks=1`): without the resolver this found no link in
+  /// the episode and quietly did nothing.
+  private func downloadableEpisode(_ episode: Episode, in season: Season,
+                                   using service: VideoContentService) async -> (DownloadableMediaItem, FileInfo)? {
+    let episode = await MediaLinksResolver.shared.filled(episode, using: service)
+    guard let best = Self.preferredDownloadFile(in: episode.files) else { return nil }
+    let item = DownloadableMediaItem(
+      name: "S\(season.number)E\(episode.number)",
+      files: episode.files,
+      mediaItem: mediaItem,
+      watchingMetadata: WatchingMetadata(id: mediaItemId, video: episode.number, season: season.number)
+    )
+    return (item, best)
+  }
+
+  static func episodeDownloadKey(season: Int, episode: Int) -> String { "\(season)|\(episode)" }
+
+  /// The download sheet's per-episode button: this one episode, at the best file. Its
+  /// button spins until the transfer is running.
+  func downloadEpisode(_ episode: Episode, in season: Season) {
+#if !os(tvOS)
+    guard external == nil, FeatureFlags.downloadsEnabled else { return }
+    let key = Self.episodeDownloadKey(season: season.number, episode: episode.number)
+    guard !preparingEpisodeDownloads.contains(key) else { return }
+    preparingEpisodeDownloads.insert(key)
+    let service = itemsService
+    Task { @MainActor in
+      defer { self.preparingEpisodeDownloads.remove(key) }
+      guard let prepared = await self.downloadableEpisode(episode, in: season, using: service) else { return }
+      _ = await self.prepareAndStartDownload(item: prepared.0, file: prepared.1)
+    }
+#endif
+  }
+
+  /// Removes one episode's finished download.
+  func deleteEpisodeDownload(_ episode: Episode, in season: Season) {
+#if !os(tvOS)
+    libraryState.deleteDownload(itemId: mediaItemId, video: episode.number, season: season.number)
+    AppContext.shared.downloadsCenter.reloadDownloaded()
 #endif
   }
 

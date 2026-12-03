@@ -20,6 +20,8 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     SidebarEditCheckmarkContrast.install()
     // Must be registered before launch ends, or the system drops the task.
     NewEpisodesBackgroundRefresh.register()
+    DownloadsTips.configure()
+    AutoContinueDownloads.install()
     return true
   }
 
@@ -74,6 +76,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     // switch. Player, Settings, About and Activity still set `tabbingMode = .disallowed`.
     NSWindow.allowsAutomaticWindowTabbing = false
     NewEpisodesBackgroundRefresh.register()
+    MainActor.assumeIsolated {
+      DownloadsTips.configure()
+      AutoContinueDownloads.install()
+    }
   }
 
   /// Recently played titles above the Dock menu's window list, as IINA has them.

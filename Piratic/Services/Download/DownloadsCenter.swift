@@ -15,6 +15,7 @@ import Foundation
 import Combine
 import KinoPubBackend
 import PiraticKit
+import PiraticUI
 import PiraticLogging
 import OSLog
 
@@ -87,9 +88,19 @@ struct DownloadedTitle: Identifiable {
 @MainActor
 final class DownloadsBadge: ObservableObject {
   @Published private(set) var count = 0
+  /// Bumps when a download starts, finishes or goes — not on progress. What the
+  /// Downloads page redraws its list on; the rows read progress themselves.
+  @Published private(set) var revision = 0
+  private var signature: [String] = []
 
   func update(_ value: Int) {
     if value != count { count = value }
+  }
+
+  func update(signature value: [String]) {
+    guard value != signature else { return }
+    signature = value
+    revision &+= 1
   }
 }
 
@@ -97,10 +108,22 @@ final class DownloadsBadge: ObservableObject {
 final class DownloadsCenter: ObservableObject {
 
   @Published private(set) var activities: [DownloadActivity] = [] {
-    didSet { badge.update(activities.count + downloaded.count) }
+    didSet { publishCounts() }
   }
   @Published private(set) var downloaded: [DownloadedTitle] = [] {
-    didSet { badge.update(activities.count + downloaded.count) }
+    didSet { publishCounts() }
+  }
+
+  /// The sidebar's count and the cards' glyphs — both change only when a download
+  /// starts, finishes or goes, so a progress tick republishes neither.
+  private func publishCounts() {
+    badge.update(activities.count + downloaded.count)
+    badge.update(signature: activities.map { "a:\($0.id)" } + downloaded.map { "d:\($0.id)" })
+    let entry = { (meta: DownloadMeta) in
+      MediaCardDownloadMarks.Entry(itemID: meta.id, season: meta.metadata.season, video: meta.metadata.video)
+    }
+    MediaCardDownloadMarks.shared.update(downloaded: downloaded.map { entry($0.meta) },
+                                         downloading: activities.map { entry($0.meta) })
   }
   let badge = DownloadsBadge()
 
@@ -381,9 +404,50 @@ final class DownloadsCenter: ObservableObject {
     changes.send()
   }
 
+  /// The download in flight for one playable (`season` nil for a film's video).
+  func activity(itemID: Int, season: Int?, video: Int?) -> DownloadActivity? {
+    activities.first {
+      $0.meta.id == itemID && $0.meta.metadata.season == season && $0.meta.metadata.video == video
+    }
+  }
+
+  /// The finished download of one playable.
+  func downloadedTitle(itemID: Int, season: Int?, video: Int?) -> DownloadedTitle? {
+    downloaded.first {
+      $0.meta.id == itemID && $0.meta.metadata.season == season && $0.meta.metadata.video == video
+    }
+  }
+
+  /// Every download, finished or not — the Downloads menu's «Удалить все загрузки».
+  func deleteAll() {
+    for activity in activities { cancel(activity) }
+    for title in downloaded { remove(title) }
+    reloadDownloaded()
+  }
+
+  /// Several finished downloads at once, one reload at the end.
+  func delete(_ titles: [DownloadedTitle]) {
+    guard !titles.isEmpty else { return }
+    for title in titles { remove(title) }
+    reloadDownloaded()
+  }
+
   // MARK: - On disk
 
   func reloadDownloaded() {
+#if DEBUG
+    // `-PIRATICDownloadsFixture YES`: the page filled from Home's cached cards, for
+    // screenshots in a simulator that cannot download HLS. After launch, so the
+    // context the fixture reads is built.
+    if DownloadsFixture.isOn {
+      Task { @MainActor in
+        let fixture = DownloadsFixture.make()
+        self.downloaded = fixture.downloaded
+        self.activities = fixture.activities
+      }
+      return
+    }
+#endif
     var titles: [DownloadedTitle] = []
     for asset in hlsStore.readData() where asset.fileExists {
       titles.append(DownloadedTitle(id: "hls:" + asset.relativePath, meta: asset.meta,
@@ -398,13 +462,17 @@ final class DownloadsCenter: ObservableObject {
   }
 
   func delete(_ title: DownloadedTitle) {
+    remove(title)
+    reloadDownloaded()
+  }
+
+  private func remove(_ title: DownloadedTitle) {
     switch title.source {
     case .stream(let asset): hlsStore.remove(asset)
     case .file(let info): filesDatabase.remove(fileInfo: info)
     }
     library.deleteDownload(itemId: title.meta.id, video: title.meta.metadata.video,
                            season: title.meta.metadata.season)
-    reloadDownloaded()
   }
 
   // MARK: - Building the list
@@ -422,6 +490,9 @@ final class DownloadsCenter: ObservableObject {
   }
 
   private func rebuild() {
+#if DEBUG
+    if DownloadsFixture.isOn { return }
+#endif
     var rows: [DownloadActivity] = []
     for hls in hlsManager.activeDownloads {
       let phase: DownloadActivity.Phase =
@@ -484,3 +555,61 @@ final class DownloadsCenter: ObservableObject {
     }
   }
 }
+
+#if DEBUG
+/// Fake downloads made of real titles from Home's cache, so their pictures load.
+@MainActor
+enum DownloadsFixture {
+  static var isOn: Bool { UserDefaults.standard.bool(forKey: "PIRATICDownloadsFixture") }
+
+  static func make() -> (downloaded: [DownloadedTitle], activities: [DownloadActivity]) {
+    let cards = AppContext.shared.contentStore.allCards
+    var seen = Set<Int>()
+    let unique = cards.filter { seen.insert($0.itemID).inserted && $0.itemID > 0 }
+    let series = Array(unique.filter(\.isSeries).prefix(3))
+    let films = Array(unique.filter { !$0.isSeries }.prefix(2))
+    var downloaded: [DownloadedTitle] = []
+    var activities: [DownloadActivity] = []
+    var date = Date().addingTimeInterval(-3600)
+    func meta(_ card: MediaCard, season: Int?, episode: Int?) -> DownloadMeta {
+      DownloadMeta(id: card.itemID, files: [], originalTitle: card.title, localizedTitle: card.title,
+                   imageUrl: card.posterURL,
+                   metadata: WatchingMetadata(id: card.itemID, video: episode ?? 1, season: season),
+                   quality: "1080p", episode: season.map { "S\($0)E\(episode ?? 1)" })
+        .described(posterUrl: card.posterURL, stillUrl: nil,
+                   episodeTitle: season.map { _ in "Серия \(episode ?? 1)" },
+                   durationSeconds: season == nil ? 6_360 : 2_400, year: card.year)
+    }
+    func title(_ meta: DownloadMeta) -> DownloadedTitle? {
+      let json: [String: Any] = [
+        "originalURL": "https://example.invalid/\(meta.id)-\(meta.metadata.season ?? 0)-\(meta.metadata.video ?? 0).mp4",
+        "localFilename": "fixture-\(meta.id)-\(meta.metadata.video ?? 0).mp4",
+        "downloadDate": date.timeIntervalSinceReferenceDate,
+        "metadata": (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(meta))) ?? [:]
+      ]
+      date = date.addingTimeInterval(-5400)
+      guard let data = try? JSONSerialization.data(withJSONObject: json),
+            let info = try? JSONDecoder().decode(DownloadedFileInfo<DownloadMeta>.self, from: data) else { return nil }
+      return DownloadedTitle(id: "file:\(info.originalURL.absoluteString)", meta: meta,
+                             date: info.downloadDate, source: .file(info))
+    }
+    for (index, card) in series.enumerated() {
+      let episodes = index == 0 ? [(1, 1), (1, 2), (2, 1), (2, 2)] : [(1, index + 1)]
+      for (season, episode) in episodes {
+        if let made = title(meta(card, season: season, episode: episode)) { downloaded.append(made) }
+      }
+      if index == 0 {
+        let going = meta(card, season: 2, episode: 3)
+        activities.append(DownloadActivity(id: "fixture-active", engine: .file(URL(string: "https://example.invalid/a.mp4")!),
+                                           meta: going, progress: 0.42, phase: .downloading,
+                                           bytesWritten: 420_000_000, totalBytes: 1_000_000_000, speed: 0,
+                                           remaining: 300))
+      }
+    }
+    for card in films {
+      if let made = title(meta(card, season: nil, episode: nil)) { downloaded.append(made) }
+    }
+    return (downloaded, activities)
+  }
+}
+#endif

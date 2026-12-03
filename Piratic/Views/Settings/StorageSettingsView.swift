@@ -271,6 +271,10 @@ struct StorageSettingsView: View {
   var onOpenNetworkLog: (() -> Void)? = nil
 
   @StateObject private var model = StorageSettingsModel()
+#if !os(tvOS)
+  @AppStorage(AutoContinueDownloads.enabledKey) private var autoDownloads = false
+  @AppStorage(DownloadsCleanup.enabledKey) private var deletesWatched = false
+#endif
   @State private var pendingClear: ClearTarget?
 
   private enum ClearTarget: Identifiable, Hashable {
@@ -483,6 +487,19 @@ struct StorageSettingsView: View {
     Section {
       LabeledContent("Downloaded files", value: "\(model.downloadsCount)")
       LabeledContent("Downloads size", value: formatted(model.downloadsBytes))
+#if !os(tvOS)
+      // The two settings the Downloads page's tips turn on.
+      Toggle("Downloads_AutoTipTitle", isOn: $autoDownloads)
+        .onChange(of: autoDownloads) { _, on in
+          AutomaticDownloadsTip.isOff = !on
+          if on { AutoContinueDownloads.run(force: true) }
+        }
+      Toggle("Downloads_DeleteWatchedSetting", isOn: $deletesWatched)
+        .onChange(of: deletesWatched) { _, on in
+          RemoveWatchedDownloadsTip.isOff = !on
+          if on { DownloadsCleanup.sweep() }
+        }
+#endif
     } header: {
       Text("Downloads")
     } footer: {
