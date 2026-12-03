@@ -52,7 +52,7 @@ struct RootView: View {
       }
 #if os(macOS)
       .sheet(isPresented: macAuthSheetPresented) {
-        AuthView(model: AuthModel(authService: appContext.authService, authState: authState))
+        AuthView(model: AuthModel.shared(authService: appContext.authService, authState: authState))
           // Width only: the height is the content's (an ideal 560 pt left a wide empty
           // band above and below, Sasha 2026-12-03).
           .frame(width: 420)

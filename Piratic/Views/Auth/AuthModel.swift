@@ -237,6 +237,19 @@ class AuthModel: ObservableObject {
     }
   }
 
+#if os(macOS)
+  private static var macShared: AuthModel?
+
+  /// Every Mac window shows the activation sheet; they all show this one model, so there
+  /// is one code and one poll loop per app, not per window.
+  static func shared(authService: AuthorizationService, authState: AuthState) -> AuthModel {
+    if let macShared { return macShared }
+    let model = AuthModel(authService: authService, authState: authState)
+    macShared = model
+    return model
+  }
+#endif
+
   isolated deinit {
     for observer in lifecycleObservers {
       NotificationCenter.default.removeObserver(observer)
@@ -248,6 +261,14 @@ class AuthModel: ObservableObject {
   /// Driven from `AuthView`'s `.task`. Re-entering `run()` while an unexpired code is
   /// already present preserves that code instead of requesting a new one.
   func run() async {
+    // One poller per model. A second window's sheet shares the Mac's model
+    // (`AuthModel.shared`); it waits here and takes over only if the first one's sheet
+    // goes away. Two sheets polling the same code each got their own token pair from
+    // kino.pub — double the traffic and two tokens fighting (2026-12-03).
+    while isRunLoopActive {
+      guard !Task.isCancelled else { return }
+      try? await Task.sleep(for: .seconds(1))
+    }
     isRunLoopActive = true
     defer {
       isRunLoopActive = false
@@ -543,6 +564,10 @@ class AuthModel: ObservableObject {
       let completedInBackground = isInBackground
       cancelPollingAndTimers()
       activeVerification = nil
+      // Used up: a later sign-out must not show it again.
+      deviceCode = ""
+      verificationURL = ""
+      codeValidRange = nil
       isExpired = false
       errorMessage = nil
       authState.markSignedIn(activated: true)
