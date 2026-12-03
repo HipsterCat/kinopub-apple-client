@@ -82,7 +82,13 @@ struct DeviceCodeSignInView<Logo: View>: View {
     .padding(.horizontal, Metrics.horizontalPadding)
     .padding(.vertical, Metrics.verticalPadding)
     .frame(maxWidth: Metrics.contentWidth)
+#if os(macOS)
+    // A Mac sheet hugs its content. Filling an ideal 560 pt sheet spread the blocks apart
+    // with a hand's width of empty margin above and below (Sasha, 2026-12-03).
+    .fixedSize(horizontal: false, vertical: true)
+#else
     .frame(maxWidth: .infinity, maxHeight: .infinity)
+#endif
 #if !os(tvOS)
     .overlay(alignment: .topLeading) { closeButton }
 #endif
@@ -219,7 +225,9 @@ struct DeviceCodeSignInView<Logo: View>: View {
                 .stroke(.quaternary, lineWidth: Metrics.ringLineWidth)
               Circle()
                 .trim(from: 0, to: fraction)
-                .stroke(Color.Piratic.accent,
+                // The time's own colour, not the accent: the app accent is white, and on
+                // the light sheet the white ring all but vanished (Sasha, 2026-12-03).
+                .stroke(.secondary,
                         style: StrokeStyle(lineWidth: Metrics.ringLineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             }
@@ -268,16 +276,19 @@ struct DeviceCodeSignInView<Logo: View>: View {
       primaryButton("Auth_GetNewCode".localized, action: actions.newCode)
         .disabled(state.isBusy)
     } else if state.errorMessage != nil {
-      VStack(spacing: Metrics.footerButtonSpacing) {
+#if !os(tvOS)
+      buttonRow {
         primaryButton("Try Again".localized, action: actions.retry)
           .disabled(state.isBusy)
-#if !os(tvOS)
         if !state.code.isEmpty { shareButton }
-#endif
       }
+#else
+      primaryButton("Try Again".localized, action: actions.retry)
+        .disabled(state.isBusy)
+#endif
     } else {
 #if !os(tvOS)
-      VStack(spacing: Metrics.footerButtonSpacing) {
+      buttonRow {
         primaryButton(activateTitle, action: actions.activate)
           .disabled(state.code.isEmpty)
         shareButton
@@ -289,28 +300,45 @@ struct DeviceCodeSignInView<Logo: View>: View {
     }
   }
 
+#if !os(tvOS)
+  /// The Home banner's row: capsules side by side at their own width, the prominent one
+  /// first. Stacked only where the pair does not fit across (a narrow phone, long words).
+  private func buttonRow<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+    let buttons = content()
+    return ViewThatFits(in: .horizontal) {
+      HStack(spacing: MediaActionMetrics.rowSpacing) { buttons }
+      VStack(spacing: Metrics.footerButtonSpacing) { buttons }
+    }
+    .frame(minHeight: Metrics.footerHeight)
+  }
+#endif
+
+  /// System Liquid Glass at the Home banner's size and type (`MediaActionMetrics`).
   private func primaryButton(_ title: String, action: @escaping () -> Void) -> some View {
     Button(action: action) {
       Text(verbatim: title)
 #if !os(tvOS)
-        .font(TypeScale.largeActionLabel)
-        // The style paints a white label whatever the tint: on the white capsule of the
-        // dark appearance it has to be told to go dark (as the title page's Play does).
+        .font(MediaActionMetrics.labelFont)
+        // The style paints a white label whatever the tint: on the white glass of the
+        // dark appearance it has to be told to go dark.
         .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
-#endif
-        .frame(maxWidth: .infinity)
-    }
-#if os(tvOS)
-    .buttonStyle(.glassProminent)
 #else
-    .monochromeProminentButtonStyle()
+        .frame(maxWidth: .infinity)
 #endif
+    }
+    .buttonStyle(.glassProminent)
+    .buttonBorderShape(.capsule)
+#if os(tvOS)
     .controlSize(.large)
-#if !os(tvOS)
+    .frame(maxWidth: codeWidth, minHeight: Metrics.footerHeight)
+#else
+    // Tinted by hand: the app's accent is `.primary`, and prominent glass tinted with it
+    // is a white capsule under its own white label (Sasha, 2026-12-01).
+    .tint(colorScheme == .dark ? Color.white : Color.black)
+    .controlSize(MediaActionMetrics.controlSize)
     .keyboardShortcut(.defaultAction)
 #endif
     .focused($primaryFocused)
-    .frame(maxWidth: codeWidth, minHeight: Metrics.footerHeight)
     .onAppear { primaryFocused = true }
   }
 
@@ -318,14 +346,12 @@ struct DeviceCodeSignInView<Logo: View>: View {
   private var shareButton: some View {
     ShareLink(item: shareURL, subject: Text(verbatim: title), message: Text(verbatim: shareMessage)) {
       Label("Auth_Share", systemImage: "square.and.arrow.up")
-        .font(TypeScale.largeActionLabel)
-        .frame(maxWidth: .infinity)
+        .font(MediaActionMetrics.labelFont)
     }
-    .buttonStyle(.bordered)
+    .buttonStyle(.glass)
     .buttonBorderShape(.capsule)
-    .controlSize(.large)
+    .controlSize(MediaActionMetrics.controlSize)
     .disabled(state.code.isEmpty || state.isExpired)
-    .frame(maxWidth: codeWidth, minHeight: Metrics.footerHeight)
   }
 
   @ViewBuilder
@@ -394,12 +420,12 @@ private enum Metrics {
   static let ringRowHeight: CGFloat = 30
   static let expiryFont: Font = .caption
 #else
-  static let blockSpacing: CGFloat = 28
-  static let headerSpacing: CGFloat = 10
+  static let blockSpacing: CGFloat = 24
+  static let headerSpacing: CGFloat = 8
   static let logoBottomPadding: CGFloat = 4
-  static let codeBlockSpacing: CGFloat = 16
+  static let codeBlockSpacing: CGFloat = 12
   static let horizontalPadding: CGFloat = 24
-  static let verticalPadding: CGFloat = 32
+  static let verticalPadding: CGFloat = 28
   static let contentWidth: CGFloat = 480
   static let titleFont: Font = .title.weight(.bold)
   static let descriptionFont: Font = .body

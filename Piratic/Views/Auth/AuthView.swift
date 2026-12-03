@@ -15,13 +15,16 @@ struct AuthView: View {
 
   var body: some View {
     ZStack {
+#if !os(macOS)
       // Static backdrop, not the live app behind glass: the catalog underneath used to blink
-      // through the blur every time a poster or the hero swapped.
+      // through the blur every time a poster or the hero swapped. The Mac's sheet brings
+      // its own background.
       Color.Piratic.background
         .ignoresSafeArea()
       Rectangle()
         .fill(.ultraThinMaterial)
         .ignoresSafeArea()
+#endif
 
       DeviceCodeSignInView(
         title: "Auth_CodeActivationTitle".localized,

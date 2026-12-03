@@ -2926,13 +2926,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "On a phone or computer, open this page, sign in to kino.pub and enter the code."
+            "value" : "This device needs activation. Go to your kino.pub profile, choose My Devices and enter this code to watch in Piratic."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "На телефоне или компьютере откройте эту страницу, войдите в kino.pub и введите код."
+            "value" : "Требуется активация устройства. Перейди в свой профиль на Кинопабе, выбери «Мои устройства» и введи этот код для просмотра внутри Пиратика."
           }
         }
       }
@@ -2943,13 +2943,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign In to kino.pub"
+            "value" : "Activate kino.pub"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Вход в kino.pub"
+            "value" : "Активация Кинопаба"
           }
         }
       }
@@ -3062,13 +3062,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign in to kino.pub at %1$@ with code: %2$@"
+            "value" : "Activate kino.pub at %1$@ with code: %2$@"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Вход в kino.pub: откройте %1$@ и введите код %2$@"
+            "value" : "Активация Кинопаба: открой %1$@ и введи код %2$@"
           }
         }
       }

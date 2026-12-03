@@ -53,7 +53,9 @@ struct RootView: View {
 #if os(macOS)
       .sheet(isPresented: macAuthSheetPresented) {
         AuthView(model: AuthModel(authService: appContext.authService, authState: authState))
-          .frame(minWidth: 440, idealWidth: 520, minHeight: 500, idealHeight: 560)
+          // Width only: the height is the content's (an ideal 560 pt left a wide empty
+          // band above and below, Sasha 2026-12-03).
+          .frame(width: 440)
           .interactiveDismissDisabled()
       }
       .onAppear { PlaybackWindowState.shared.opener = openWindow }
@@ -95,6 +97,9 @@ struct RootView: View {
 #if os(macOS)
     case .signedOut, .signedIn:
       TabsNavigationView()
+        // Under the activation sheet the window takes no clicks, but SwiftUI hover still
+        // reached it: «Подборки» fanned their covers behind the sheet (Sasha, 2026-12-03).
+        .allowsHitTesting(authState.phase == .signedIn)
 #else
     case .signedOut:
       AuthView(model: AuthModel(authService: appContext.authService, authState: authState))
