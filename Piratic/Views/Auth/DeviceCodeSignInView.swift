@@ -315,9 +315,11 @@ struct DeviceCodeSignInView<Logo: View>: View {
       Text(verbatim: title)
 #if !os(tvOS)
         .font(MediaActionMetrics.labelFont)
+#if !os(macOS)
         // The style paints a white label whatever the tint: on the white glass of the
         // dark appearance it has to be told to go dark.
         .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
+#endif
 #endif
         .frame(maxWidth: .infinity)
 #if os(macOS)
@@ -381,18 +383,38 @@ struct DeviceCodeSignInView<Logo: View>: View {
 /// The Mac's two sign-in capsules, one recipe so they are the same height. `.glass` on a
 /// Mac sheet is a solid light slab, and its extra-large size stood taller than
 /// `.glassProminent` beside it (Sasha, 2026-12-03): the glass surface itself, clear for
-/// Share and tinted for Activate, as the library's filter chips do.
+/// Share and tinted for Activate.
+///
+/// System `glassEffect` directly, not `piraticGlass`: under Increase Contrast that one
+/// swaps in the player's dark substitute fill, and Share's black label vanished into it.
+/// The label slot has one height, so Share's symbol cannot make its capsule taller.
 private struct SignInGlassCapsule: ViewModifier {
   let tint: Color?
   @Environment(\.isEnabled) private var isEnabled
+  @Environment(\.appearsActive) private var appearsActive
+
+  /// An inactive window draws glass without its tint: Activate's label would be white on
+  /// white (black on black in the dark). Untinted, it takes the plain label colour.
+  private var activeTint: Color? { appearsActive ? tint : nil }
 
   func body(content: Content) -> some View {
     content
+      .foregroundStyle(activeTint == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(labelOnTint))
+      .frame(minHeight: Metrics.capsuleLabelHeight)
       .padding(.horizontal, Metrics.capsuleHorizontalPadding)
       .padding(.vertical, Metrics.capsuleVerticalPadding)
       .contentShape(.capsule)
-      .piraticGlass(in: .capsule, tint: tint, interactive: true)
+      .glassEffect(glass, in: .capsule)
       .opacity(isEnabled ? 1 : 0.5)
+  }
+
+  @Environment(\.colorScheme) private var colorScheme
+  private var labelOnTint: Color { colorScheme == .dark ? .black : .white }
+
+  private var glass: Glass {
+    var glass = Glass.regular.interactive()
+    if let activeTint { glass = glass.tint(activeTint) }
+    return glass
   }
 }
 #endif
@@ -469,7 +491,9 @@ private enum Metrics {
   static let tileFontSize: CGFloat = 32
   static let footerHeight: CGFloat = 44
   static let capsuleHorizontalPadding: CGFloat = 16
-  static let capsuleVerticalPadding: CGFloat = 10
+  static let capsuleVerticalPadding: CGFloat = 8
+  /// Taller than the label's symbol, so Share and Activate stand the same height.
+  static let capsuleLabelHeight: CGFloat = 22
   // Two large capsules need a clear gap between them, not a hairline (Sasha, 2026-12-01).
   static let footerButtonSpacing: CGFloat = 16
   static let ringSize: CGFloat = 13
