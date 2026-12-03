@@ -595,11 +595,11 @@ private struct CollectionPeek: View {
   let collection: Collection
   let preview: CollectionPreview?
 
-  private static let columns = 4
-  private static let width: CGFloat = 320
+  /// Two rows of covers at most; how many fit a row comes from the width.
+  private static let coverLimit = 8
 
   var body: some View {
-    let cards = Array((preview?.cards ?? []).prefix(Self.columns * 2))
+    let cards = Array((preview?.cards ?? []).prefix(Self.coverLimit))
     let count = preview?.count ?? collection.itemsCount
     VStack(alignment: .leading, spacing: 12) {
       VStack(alignment: .leading, spacing: 2) {
@@ -614,7 +614,7 @@ private struct CollectionPeek: View {
         }
       }
       if !cards.isEmpty {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: Self.columns),
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 64), spacing: 8)],
                   spacing: 8) {
           ForEach(cards) { card in
             let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -630,7 +630,8 @@ private struct CollectionPeek: View {
       }
     }
     .padding(16)
-    .frame(width: Self.width)
+    // The menu's own width, not a fixed one: ideal for the peek, narrower where it must be.
+    .frame(idealWidth: 320, maxWidth: 360)
     .background(Color.Piratic.background)
   }
 }

@@ -372,7 +372,7 @@ private struct CollectionFanCover: View {
       }
       .overlay {
         if let card {
-          FallbackRemoteImage(urls: card.coverLadder, size: size, keepsImageWhileReloading: true,
+          FallbackRemoteImage(urls: card.coverLadder, size: size,
                               paintsFromMemory: true, fadesInFetched: true,
                               onLoaded: { failed = false }, onFailed: { failed = true })
             .id(card.id)

@@ -55,8 +55,10 @@ public enum TVUIKitCollectionFan {
     init(_ pair: Pair) { self.pair = pair }
   }
 
+  /// Appearance › Covers is part of the identity: another cover language is another fan.
   private static func key(id: Int, traits: UITraitCollection) -> NSString {
-    "\(id)-\(traits.userInterfaceStyle.rawValue)" as NSString
+    let language = UserDefaults.standard.string(forKey: CoverArtworkPreferences.languageKey) ?? ""
+    return "\(id)-\(traits.userInterfaceStyle.rawValue)-\(language)" as NSString
   }
 
   /// A fan already drawn for this collection in this appearance.
