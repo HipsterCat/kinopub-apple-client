@@ -16,6 +16,7 @@ import KinoPubBackend
 import PiraticKit
 import PiraticUI
 import PiraticMedia
+import PiraticMetadata
 
 struct DownloadsView: View {
 
