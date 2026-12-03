@@ -103,8 +103,7 @@ enum PersonFilmography {
       guard drawnExternal.insert(externalID).inserted else { continue }
       // TMDB's credit lacks a poster now and then; the worker may still have one by its id.
       let poster = credit.posterURL?.absoluteString
-        ?? images.url(.poster, tmdb: tmdbKey(credit), width: nil)
-          .map { WeservImageURL.wrapping($0, width: posterPixelWidth).absoluteString }
+        ?? images.url(.poster, tmdb: tmdbKey(credit), width: posterPixelWidth)?.absoluteString
         ?? ""
       var card = MediaCard(
         id: externalID,
@@ -154,8 +153,8 @@ enum PersonFilmography {
   /// the poster route by kino.pub id, IMDb / Kinopoisk from the worker, TMDB from the credit.
   static func linkedCard(_ credit: PersonCredit, hit: CatalogTitle, kinopubID: Int,
                          images: TitleImageRoute) -> MediaCard {
-    let poster = images.url(.poster, kinopubID: kinopubID, imdb: nil, width: nil)
-      .map { WeservImageURL.wrapping($0, width: posterPixelWidth).absoluteString }
+    let poster = images.url(.poster, kinopubID: kinopubID, imdb: nil, width: posterPixelWidth)?
+      .absoluteString
       ?? credit.posterURL?.absoluteString ?? ""
     let name = hit.title?.ru?.nilIfBlank ?? credit.title
     return MediaCard(
@@ -280,14 +279,14 @@ enum PersonFilmography {
     return year > Calendar.current.component(.year, from: now)
   }
 
-  /// Poster pixel width for filmography tiles (weserv `w=` / worker preference).
+  /// Poster pixel width for filmography tiles (the worker's `w=`; it snaps to its tiers).
   static let posterPixelWidth = 454
 
   /// One chronological grid: Kinopub titles and TMDB-only cards interleaved by year.
   /// No second «Not on Kinopub» rail (Sasha, 2026-11-26).
   ///
   /// Matched Kinopub titles prefer `/img/poster/by/kinopub/{id}` (language on the
-  /// route) wrapped by `images.weserv.nl` — not bare TMDB size tokens.
+  /// route), resized by the worker — not bare TMDB size tokens.
   static func mergedTimeline(kinopubItems: [MediaItem],
                              externalCards: [MediaCard],
                              descending: Bool,
@@ -318,7 +317,7 @@ enum PersonFilmography {
     }
   }
 
-  /// Worker poster-by-id (with route language) → `images.weserv.nl`; falls back to
+  /// Worker poster-by-id (with route language), resized by the worker; falls back to
   /// the listing's staticpop URL when the worker is not configured.
   static func kinopubCard(_ item: MediaItem, images: TitleImageRoute) -> MediaCard {
     let base = MediaCard(item)
@@ -327,11 +326,10 @@ enum PersonFilmography {
             .poster,
             kinopubID: item.id,
             imdb: item.imdb,
-            width: nil
+            width: posterPixelWidth
           )
     else { return base }
-    let wrapped = WeservImageURL.wrapping(worker, width: posterPixelWidth)
-    return base.withPosterURL(wrapped.absoluteString)
+    return base.withPosterURL(worker.absoluteString)
   }
 
   private static func normalize(_ title: String) -> String {

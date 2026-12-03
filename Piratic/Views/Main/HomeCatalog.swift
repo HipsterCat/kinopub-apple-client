@@ -2427,8 +2427,8 @@ class HomeCatalog: ObservableObject {
   /// route by TMDB id (Russian first, as every poster), TMDB's own as a fallback.
   static func guestCard(_ title: CatalogTitlesClient.ListTitle, images: TitleImageRoute) -> MediaCard {
     let external = ExternalTitle(tmdbID: title.tmdbID, isSeries: title.isSeries)
-    let poster = images.url(.poster, tmdb: title.key, width: nil)
-      .map { WeservImageURL.wrapping($0, width: PersonFilmography.posterPixelWidth).absoluteString }
+    let poster = images.url(.poster, tmdb: title.key, width: PersonFilmography.posterPixelWidth)?
+      .absoluteString
       ?? title.posterPath.map { "https://image.tmdb.org/t/p/w500\($0)" }
       ?? ""
     return MediaCard(

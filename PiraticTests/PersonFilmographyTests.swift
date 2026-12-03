@@ -113,21 +113,19 @@ final class PersonFilmographyTests: XCTestCase {
     XCTAssertEqual(timeline.map(\.title), ["New", "Missing New", "Missing Mid", "Old"])
   }
 
-  func testMatchedKinopubPosterUsesWorkerViaWeserv() {
+  /// The worker resizes the poster itself (`w=`); no images.weserv.nl hop in London.
+  func testMatchedKinopubPosterUsesWorkerResize() throws {
     let worker = URL(string: "https://kinopub-tmdb-proxy.example.workers.dev")!
     let images = TitleImageRoute(baseURL: worker, language: "en")
     let item = sampleItem(title: "Film / Film", year: 2024, id: 7, imdb: 42)
     let card = PersonFilmography.kinopubCard(item, images: images)
-    let url = URL(string: card.posterURL)
-    XCTAssertEqual(url?.host, "images.weserv.nl")
-    let items = URLComponents(url: url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
-    let source = items.first(where: { $0.name == "url" })?.value
-    XCTAssertEqual(
-      source,
-      "https://kinopub-tmdb-proxy.example.workers.dev/img/poster/by/kinopub/7?imdb=tt0000042&lang=en"
-    )
+    let url = try XCTUnwrap(URL(string: card.posterURL))
+    XCTAssertNotEqual(url.host, "images.weserv.nl")
+    XCTAssertEqual(url.path, "/img/poster/by/kinopub/7")
+    let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+    XCTAssertEqual(items.first(where: { $0.name == "imdb" })?.value, "tt0000042")
+    XCTAssertEqual(items.first(where: { $0.name == "lang" })?.value, "en")
     XCTAssertEqual(items.first(where: { $0.name == "w" })?.value, "454")
-    XCTAssertEqual(items.first(where: { $0.name == "output" })?.value, "webp")
   }
 
   /// The worker places a credit on kino.pub by TMDB id: a real card, outside the window,
