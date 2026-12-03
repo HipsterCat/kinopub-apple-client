@@ -1628,14 +1628,14 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     let kept = String(characters[..<low])
     // A cut that leaves a word or two after the last « • » drops that part whole
     // («8: Джудит и Майкл • …» read as broken): the line ends at the part before it.
-    for separator in [" • ", " · "] {
+    for separator in [" • ", " · ", " ∙ "] {
       if let range = kept.range(of: separator, options: .backwards),
          kept[range.upperBound...].trimmingCharacters(in: .whitespaces).count < 6 {
         let head = String(kept[..<range.lowerBound])
         if fits(head), !head.isEmpty { return head }
       }
     }
-    let trimmed = kept.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "•·,:—-")))
+    let trimmed = kept.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "•·∙,:—-")))
     return trimmed + "…"
   }
 
