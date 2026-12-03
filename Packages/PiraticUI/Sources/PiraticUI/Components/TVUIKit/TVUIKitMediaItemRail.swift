@@ -1617,7 +1617,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
       (candidate as NSString).size(withAttributes: attributes).width <= width
     }
     if fits(text) { return text }
-    var characters = Array(text)
+    let characters = Array(text)
     var low = 0
     var high = characters.count
     while low < high {
@@ -1625,8 +1625,18 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
       let candidate = String(characters[..<mid]).trimmingCharacters(in: .whitespaces) + "…"
       if fits(candidate) { low = mid } else { high = mid - 1 }
     }
-    characters = Array(characters[..<low])
-    return String(characters).trimmingCharacters(in: .whitespaces) + "…"
+    let kept = String(characters[..<low])
+    // A cut that leaves a word or two after the last « • » drops that part whole
+    // («8: Джудит и Майкл • …» read as broken): the line ends at the part before it.
+    for separator in [" • ", " · "] {
+      if let range = kept.range(of: separator, options: .backwards),
+         kept[range.upperBound...].trimmingCharacters(in: .whitespaces).count < 6 {
+        let head = String(kept[..<range.lowerBound])
+        if fits(head), !head.isEmpty { return head }
+      }
+    }
+    let trimmed = kept.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "•·,:—-")))
+    return trimmed + "…"
   }
 
   /// A collection's fan: drawn at rest and spread, the spread one as the focus picture —
