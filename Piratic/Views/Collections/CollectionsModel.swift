@@ -80,6 +80,7 @@ class CollectionsModel: ObservableObject {
     collections = []
     paginationError = false
     generation += 1
+    shownState = nil
     await loadFirstPage()
     if wantsAllPages { await loadAllPages() }
   }
@@ -129,7 +130,11 @@ class CollectionsModel: ObservableObject {
     var updated = filter
     transform(&updated)
     guard updated.sort != filter.sort || updated.sortDescending != filter.sortDescending else { return }
-    let previous = (filter: filter, pagination: pagination, paginationError: paginationError)
+    // The state of the cards on screen: kept from the first of overlapping sorts, so a
+    // failed second sort doesn't restore the first one's pending filter and empty cursor.
+    if shownState == nil {
+      shownState = ShownState(filter: filter, pagination: pagination, paginationError: paginationError)
+    }
     filter.sort = updated.sort
     filter.sortDescending = updated.sortDescending
     // The cards stay until the reordered first page replaces them: no empty page between.
@@ -144,10 +149,13 @@ class CollectionsModel: ObservableObject {
       await loadFirstPage()
       // The new order didn't come and the old cards are still up: put the old order and
       // its cursor back, so the menu matches the cards and paging/Retry keep working.
-      if loadFailed, requested == generation, !collections.isEmpty {
-        filter = previous.filter
-        pagination = previous.pagination
-        paginationError = previous.paginationError
+      guard requested == generation else { return }
+      let shown = shownState
+      shownState = nil
+      if loadFailed, !collections.isEmpty, let shown {
+        filter = shown.filter
+        pagination = shown.pagination
+        paginationError = shown.paginationError
         loadFailed = false
         if let loadError { errorHandler.setError(loadError) }
         return
@@ -164,6 +172,13 @@ class CollectionsModel: ObservableObject {
   /// so a slow response can't put the previous order back or append to the new one.
   private var generation = 0
   private var sortTask: Task<Void, Never>?
+  private struct ShownState {
+    let filter: LibraryFilter
+    let pagination: Pagination?
+    let paginationError: Bool
+  }
+  /// What the visible cards were loaded with, while a re-sort is pending.
+  private var shownState: ShownState?
 
   /// The grouping toggle: category sections need every collection.
   func setGroupsByCategory(_ grouped: Bool) async {
