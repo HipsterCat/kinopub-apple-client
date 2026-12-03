@@ -413,7 +413,6 @@ struct DeviceCodeSignInView<Logo: View>: View {
 ///
 /// System `glassEffect` directly, not `piraticGlass`: under Increase Contrast that one
 /// swaps in the player's dark substitute fill, and Share's black label vanished into it.
-/// The label slot has one height, so Share's symbol cannot make its capsule taller.
 private struct SignInGlassCapsule: ViewModifier {
   let tint: Color?
   @Environment(\.isEnabled) private var isEnabled
@@ -426,9 +425,10 @@ private struct SignInGlassCapsule: ViewModifier {
   func body(content: Content) -> some View {
     content
       .foregroundStyle(activeTint == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(labelOnTint))
-      .frame(minHeight: Metrics.capsuleLabelHeight)
       .padding(.horizontal, Metrics.capsuleHorizontalPadding)
-      .padding(.vertical, Metrics.capsuleVerticalPadding)
+      // One height for both, the Home banner's extra-large capsule: Share's symbol
+      // cannot make its capsule taller than Activate's.
+      .frame(height: Metrics.capsuleHeight)
       .contentShape(.capsule)
       .glassEffect(glass, in: .capsule)
       .opacity(isEnabled ? 1 : 0.5)
@@ -517,9 +517,8 @@ private enum Metrics {
   static let tileFontSize: CGFloat = 32
   static let footerHeight: CGFloat = 44
   static let capsuleHorizontalPadding: CGFloat = 16
-  static let capsuleVerticalPadding: CGFloat = 8
-  /// Taller than the label's symbol, so Share and Activate stand the same height.
-  static let capsuleLabelHeight: CGFloat = 22
+  /// The Mac Home banner's extra-large Play, measured: 36 pt.
+  static let capsuleHeight: CGFloat = 36
   // Two large capsules need a clear gap between them, not a hairline (Sasha, 2026-12-01).
   static let footerButtonSpacing: CGFloat = 12
   static let ringSize: CGFloat = 13
