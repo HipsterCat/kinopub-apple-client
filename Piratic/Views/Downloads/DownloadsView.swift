@@ -259,13 +259,20 @@ private struct DownloadsOptionsMenu: View {
         }
         .disabled(!hasDownloads)
       }
-      SortMenuSections(fields: DownloadsSort.allCases,
-                       field: $sort,
-                       descending: $sortDescending,
-                       titleKey: \.titleKey,
-                       descendingTitleKey: \.descendingTitleKey,
-                       ascendingTitleKey: \.ascendingTitleKey,
-                       prefersDescending: \.prefersDescending)
+      // «Сортировка ›» with the order inside: inline, its four rows ran the menu off
+      // an iPhone's screen (simulator).
+      Menu {
+        SortMenuSections(fields: DownloadsSort.allCases,
+                         field: $sort,
+                         descending: $sortDescending,
+                         titleKey: \.titleKey,
+                         descendingTitleKey: \.descendingTitleKey,
+                         ascendingTitleKey: \.ascendingTitleKey,
+                         prefersDescending: \.prefersDescending)
+      } label: {
+        Label("Sort_By", systemImage: "arrow.up.arrow.down")
+        Text(LocalizedStringKey(sort.titleKey))
+      }
       Section {
         Toggle(isOn: $groupsBySeries) {
           Label("Downloads_GroupBySeries", systemImage: "square.grid.2x2")
@@ -374,6 +381,10 @@ struct DownloadedSeriesPage: View {
     }
     .listStyle(.plain)
     .navigationTitle(Text(verbatim: title))
+#if os(iOS)
+    // A series' name is often long: inline, it fits (large, it was cut off).
+    .navigationBarTitleDisplayMode(.inline)
+#endif
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
         Menu {
@@ -504,7 +515,8 @@ private struct DownloadEntryRow: View {
   private var eyebrow: String? {
     if entry.isEpisode {
       let marker = meta.metadata.video.map {
-        EpisodeText(season: meta.metadata.season, number: $0).formatted(.long)
+        // Under a season header the season is said already.
+        EpisodeText(season: showsSeriesTitle ? meta.metadata.season : nil, number: $0).formatted(.long)
       } ?? meta.episode
       return [showsSeriesTitle ? meta.localizedTitle : nil, marker].compactMap { $0 }.joined(separator: " · ")
     }

@@ -74,6 +74,8 @@ struct DownloadEpisodesSheet: View {
         }
         .accessibilityIdentifier("piratic.downloadSheet.season.\(season.number)")
       }
+      // No hairline over the first row, under the bar.
+      .listSectionSeparator(.hidden, edges: .top)
     }
     .listStyle(.plain)
     .pickerSheetPage(item.localizedTitle, close: { dismiss() })
@@ -105,6 +107,10 @@ private struct SeasonEpisodesDownloadPage: View {
             model.downloadSeason(season)
           }
         }
+#if os(iOS)
+        // The header row is no list entry: no separator stubs around it (simulator).
+        .listRowSeparator(.hidden)
+#endif
 #if os(macOS)
         if seasons.count > 1 {
           Picker("Season", selection: $selectedSeason) {
@@ -115,6 +121,9 @@ private struct SeasonEpisodesDownloadPage: View {
         }
 #endif
       }
+#if os(iOS)
+      .listSectionSeparator(.hidden)
+#endif
       Section {
         ForEach(season.episodes, id: \.number) { episode in
           PickerSheetRow(thumbURL: episodeStillURL(item: item, season: season.number, episode: episode),
