@@ -257,7 +257,9 @@ struct DeviceCodeSignInView<Logo: View>: View {
             }
             .frame(width: Metrics.ringSize, height: Metrics.ringSize)
 
-            Text(Swift.Duration.seconds(left).formatted(.time(pattern: .minuteSecond)))
+            // «Код действителен ещё 2:31», not a bare 2:31 (Sasha, 2026-12-03).
+            Text(verbatim: String(format: "Auth_CodeValidFor %@".localized,
+                                  Swift.Duration.seconds(left).formatted(.time(pattern: .minuteSecond))))
               .font(Metrics.expiryFont)
               .monospacedDigit()
               .foregroundStyle(.secondary)
@@ -543,9 +545,10 @@ private enum Metrics {
   static let capsuleHeight: CGFloat = 36
   // Two large capsules need a clear gap between them, not a hairline (Sasha, 2026-12-01).
   static let footerButtonSpacing: CGFloat = 12
-  static let ringSize: CGFloat = 13
-  static let ringLineWidth: CGFloat = 2
-  static let ringSpacing: CGFloat = 6
+  // Small beside the caption it explains (Sasha, 2026-12-03).
+  static let ringSize: CGFloat = 10
+  static let ringLineWidth: CGFloat = 1.5
+  static let ringSpacing: CGFloat = 5
   static let ringRowHeight: CGFloat = 18
   static let expiryFont: Font = .caption
 #endif

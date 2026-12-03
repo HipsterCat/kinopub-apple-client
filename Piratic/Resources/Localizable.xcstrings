@@ -3045,13 +3045,30 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Share Code"
+            "value" : "Share"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Поделиться кодом"
+            "value" : "Поделиться"
+          }
+        }
+      }
+    },
+    "Auth_CodeValidFor %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code valid for %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Код действителен ещё %@"
           }
         }
       }
