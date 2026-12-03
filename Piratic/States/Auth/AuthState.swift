@@ -82,9 +82,9 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
 
   /// A sign-in after a lost session has not yet checked whose account it is: queued
   /// watch marks wait, they may be the previous viewer's (`WatchMarkOutbox.clear`).
-  static var isReconcilingAccount: Bool {
-    UserDefaults.standard.string(forKey: pendingPreviousUsernameKey) != nil
-  }
+  /// In memory, not the stored marker: a session adopted from the Keychain never
+  /// reconciles, and a stored marker would hold the queue for good.
+  private(set) static var isReconcilingAccount = false
 
   /// Initializes the `AuthState` with the provided services.
   /// - Parameters:
@@ -396,8 +396,12 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
   /// changed. Same person after a ban lift keeps their local personal data.
   private func reconcileAccountAfterInteractiveSignIn() async {
     let previous = UserDefaults.standard.string(forKey: Self.pendingPreviousUsernameKey)
-    // Kept until the account is known: `isReconcilingAccount` holds the outbox meanwhile.
-    defer { UserDefaults.standard.removeObject(forKey: Self.pendingPreviousUsernameKey) }
+    // Until the account is known, `isReconcilingAccount` holds the outbox.
+    Self.isReconcilingAccount = previous != nil
+    defer {
+      UserDefaults.standard.removeObject(forKey: Self.pendingPreviousUsernameKey)
+      Self.isReconcilingAccount = false
+    }
     do {
       let user = try await AppContext.shared.userService.fetchUserData()
       // The previous account's caches go before the new profile is written: clearing

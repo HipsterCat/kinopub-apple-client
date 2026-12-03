@@ -139,7 +139,9 @@ actor WatchMarkOutbox {
       save()
     } catch {
       Logger.app.error("Watch mark not saved, kept for retry: \(error)")
-      guard resets == startedAt, var stored = pending[mark.key], stored.time == mark.time else { return }
+      // A newer position for the same item may have replaced this one meanwhile: it
+      // takes the back-off, or ticks during an outage would each go out at once.
+      guard resets == startedAt, var stored = pending[mark.key] else { return }
       stored.attempts += 1
       // A little jitter, so marks from several devices do not come back in step.
       let wait = Self.backoff(afterAttempts: stored.attempts) * Double.random(in: 0.85...1)
