@@ -272,7 +272,12 @@ class CollectionsModel: ObservableObject {
       .first()
       .removeDuplicates()
       .sink { [weak self] _ in
-        Task { await self?.fetch() }
+        Task { [weak self] in
+          guard let self else { return }
+          await self.fetch()
+          // Grouped cards opened before sign-in: their drain had no cursor to start from.
+          if self.wantsAllPages { await self.loadAllPages() }
+        }
       }.store(in: &bag)
   }
 }
