@@ -137,8 +137,10 @@ struct DeviceCodeSignInView<Logo: View>: View {
     text.foregroundStyle(.primary)
 #else
     Button(action: actions.activate) { text }
+      // Never greyed: it stays blue from the first frame, and Activate itself does
+      // nothing without a live code.
       .buttonStyle(.systemLink)
-      .disabled(state.code.isEmpty || state.isExpired)
+      .help(Text(verbatim: activateTitle))
 #endif
   }
 
