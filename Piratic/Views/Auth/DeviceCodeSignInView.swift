@@ -137,14 +137,16 @@ struct DeviceCodeSignInView<Logo: View>: View {
 #if os(tvOS)
     codeTiles
 #else
-    Button(action: actions.copy) {
+    // A run-out code is asked for again by clicking it, as well as with the button under
+    // it (Sasha, 2026-12-03).
+    Button(action: state.isExpired ? actions.newCode : actions.copy) {
       codeTiles
     }
     .buttonStyle(.plain)
-    .disabled(!state.canCopy)
+    .disabled(state.isExpired ? state.isBusy : !state.canCopy)
     .onHover { isCodeHovered = $0 }
     .animation(.easeOut(duration: 0.15), value: isCodeHovered)
-    .help("Copy")
+    .help(state.isExpired ? Text(verbatim: "Auth_GetNewCode".localized) : Text("Copy"))
 #endif
   }
 
@@ -215,8 +217,8 @@ struct DeviceCodeSignInView<Logo: View>: View {
   private var status: some View {
     ZStack {
       if state.isExpired {
-        statusLine(systemImage: "clock.badge.exclamationmark",
-                   text: "Auth_CodeExpired".localized)
+        // Words only: the yellow badge shouted about an ordinary timeout (Sasha, 2026-12-03).
+        statusLine(systemImage: nil, text: "Auth_CodeExpired".localized)
       } else if let errorMessage = state.errorMessage {
         statusLine(systemImage: "exclamationmark.triangle.fill", text: errorMessage)
       } else if let range = state.validRange {
@@ -261,10 +263,12 @@ struct DeviceCodeSignInView<Logo: View>: View {
     .animation(.easeOut(duration: 0.2), value: state.errorMessage)
   }
 
-  private func statusLine(systemImage: String, text: String) -> some View {
+  private func statusLine(systemImage: String?, text: String) -> some View {
     HStack(spacing: Metrics.ringSpacing) {
-      Image(systemName: systemImage)
-        .foregroundStyle(.orange)
+      if let systemImage {
+        Image(systemName: systemImage)
+          .foregroundStyle(.orange)
+      }
       Text(verbatim: text)
         .foregroundStyle(.secondary)
         // One line, like the timer it replaces: two would push the buttons down.

@@ -96,6 +96,56 @@ final class SystemAuthFeedbackHandler: AuthFeedbackHandling {
   }
 }
 
+/// The device code on screen, kept across relaunches and sheet reopenings until it runs
+/// out. Every launch used to ask kino.pub for a fresh code, and a code nobody had used
+/// yet was thrown away — requests kino.pub could read as abuse (Sasha, 2026-12-03).
+/// Local only (never iCloud): a code belongs to the device that shows it.
+@MainActor
+protocol DeviceCodeStoring: AnyObject {
+  func load() -> StoredDeviceCode?
+  func save(_ code: StoredDeviceCode)
+  func clear()
+}
+
+struct StoredDeviceCode: Codable, Equatable {
+  let verification: VerificationResponse
+  let issuedAt: Date
+  let expiresAt: Date
+}
+
+@MainActor
+final class UserDefaultsDeviceCodeStore: DeviceCodeStoring {
+  private let defaults: UserDefaults
+  private let key = "KinoPub.pendingDeviceCode"
+
+  init(defaults: UserDefaults = .standard) {
+    self.defaults = defaults
+  }
+
+  func load() -> StoredDeviceCode? {
+    guard let data = defaults.data(forKey: key) else { return nil }
+    return try? JSONDecoder().decode(StoredDeviceCode.self, from: data)
+  }
+
+  func save(_ code: StoredDeviceCode) {
+    guard let data = try? JSONEncoder().encode(code) else { return }
+    defaults.set(data, forKey: key)
+  }
+
+  func clear() {
+    defaults.removeObject(forKey: key)
+  }
+}
+
+/// For tests and previews: the code lives as long as the store object.
+@MainActor
+final class InMemoryDeviceCodeStore: DeviceCodeStoring {
+  private var code: StoredDeviceCode?
+  func load() -> StoredDeviceCode? { code }
+  func save(_ code: StoredDeviceCode) { self.code = code }
+  func clear() { code = nil }
+}
+
 /// Drives the device-activation screen: fetches a 5-minute device code, preserves the
 /// active code across background/foreground transitions until its real `expiresAt`,
 /// continues polling during the iOS background task window, immediately polls on
@@ -154,6 +204,7 @@ class AuthModel: ObservableObject {
   private var inFlightPollTask: Task<PollOutcome, Never>?
   private var stateWakeupContinuation: CheckedContinuation<Void, Never>?
   private let openURLHandler: (@MainActor (URL) -> Void)?
+  private let codeStore: DeviceCodeStoring
   private var lifecycleObservers: [NSObjectProtocol] = []
 
   init(
@@ -166,8 +217,13 @@ class AuthModel: ObservableObject {
       try? await Task.sleep(for: .seconds($0))
     },
     openURLHandler: (@MainActor (URL) -> Void)? = nil,
-    observesSystemLifecycle: Bool = true
+    observesSystemLifecycle: Bool = true,
+    codeStore: DeviceCodeStoring? = nil
   ) {
+    // Wired to the real system (lifecycle, UserDefaults) only when the app runs it: tests
+    // pass `observesSystemLifecycle: false` and get a private store each.
+    self.codeStore = codeStore
+      ?? (observesSystemLifecycle ? UserDefaultsDeviceCodeStore() : InMemoryDeviceCodeStore())
     self.authService = authService
     self.authState = authState
     self.backgroundTaskManager = backgroundTaskManager ?? SystemAuthBackgroundTaskManager()
@@ -200,7 +256,7 @@ class AuthModel: ObservableObject {
       resumeStateWakeup()
     }
 
-    if authState.adoptKeychainTokenIfPresent() {
+    if adoptExistingSession() {
       return
     }
 
@@ -220,8 +276,11 @@ class AuthModel: ObservableObject {
 
   /// Requests a device code only if there isn't already a valid, unexpired code.
   func requestDeviceCodeIfNeeded() async {
-    if authState.adoptKeychainTokenIfPresent() {
+    if adoptExistingSession() {
       resumeStateWakeup()
+      return
+    }
+    if activeVerification == nil, restoreStoredCode() {
       return
     }
     if let range = codeValidRange, activeVerification != nil {
@@ -236,6 +295,44 @@ class AuthModel: ObservableObject {
     }
     guard !isExpired else { return }
     await fetchNewDeviceCode()
+  }
+
+  /// DEBUG `-PIRATICSignInPreview` shows the screen over a signed-in app: there "already
+  /// signed in" must not end `run()` before a code is asked for (the endless spinner).
+  private func adoptExistingSession() -> Bool {
+    !DebugLaunch.signInPreview && authState.adoptKeychainTokenIfPresent()
+  }
+
+  /// Puts back the code an earlier launch (or an earlier sheet) got, if it still has
+  /// time on it. One that is about to run out is dropped: nobody can type it in time.
+  private func restoreStoredCode() -> Bool {
+    guard let stored = codeStore.load() else { return false }
+    guard stored.expiresAt.timeIntervalSince(now()) > Self.minimumRestoredLifetime else {
+      codeStore.clear()
+      return false
+    }
+    Logger.app.debug("reusing stored device code \(stored.verification.userCode)")
+    activeVerification = stored.verification
+    deviceCode = stored.verification.userCode
+    verificationURL = displayURL(from: stored.verification.verificationUri)
+    codeValidRange = stored.issuedAt...stored.expiresAt
+    lastInteractionAt = now()
+    slowDownInterval = nil
+    isRefreshing = false
+    isExpired = false
+    errorMessage = nil
+    scheduleExpiryTimer(until: stored.expiresAt)
+    return true
+  }
+
+  private static let minimumRestoredLifetime: TimeInterval = 20
+
+  /// Drops the stored code if it is this screen's: another screen may have stored a newer one.
+  private func forgetStoredCode() {
+    guard let stored = codeStore.load() else { return }
+    if activeVerification == nil || stored.verification == activeVerification {
+      codeStore.clear()
+    }
   }
 
   /// Explicitly requests a brand-new device code (used initially and when the user taps
@@ -336,7 +433,8 @@ class AuthModel: ObservableObject {
     }
 
     if !isExpired && !isRefreshing {
-      await requestNewCode()
+      await requestDeviceCodeIfNeeded()
+      resumeStateWakeup()
     }
   }
 
@@ -441,6 +539,7 @@ class AuthModel: ObservableObject {
   private func performSinglePoll(with response: VerificationResponse, expiresAt: Date) async -> PollOutcome {
     do {
       try await authService.fetchToken(by: response)
+      forgetStoredCode()
       let completedInBackground = isInBackground
       cancelPollingAndTimers()
       activeVerification = nil
@@ -575,6 +674,7 @@ class AuthModel: ObservableObject {
       deviceCode = response.userCode
       verificationURL = displayURL(from: response.verificationUri)
       codeValidRange = issuedAt...expiresAt
+      codeStore.save(StoredDeviceCode(verification: response, issuedAt: issuedAt, expiresAt: expiresAt))
       lastInteractionAt = issuedAt
       slowDownInterval = nil
       isRefreshing = false
@@ -647,6 +747,7 @@ class AuthModel: ObservableObject {
   }
 
   private func markExpired() {
+    forgetStoredCode()
     cancelPollingAndTimers()
     isRefreshing = false
     errorMessage = nil

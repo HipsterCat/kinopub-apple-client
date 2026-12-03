@@ -278,6 +278,57 @@ final class AuthFlowAndKeychainSyncTests: XCTestCase {
     }
   }
 
+  // MARK: - 0. Reusing a stored code across launches
+
+  /// A relaunch (or a reopened sheet) shows the code it already had instead of asking
+  /// kino.pub for another one; a run-out code is dropped and a new one asked for.
+  func testStoredDeviceCodeIsReusedUntilItRunsOut() async {
+    let clock = ControllableClock()
+    let authService = ScriptedAuthService()
+    let response = VerificationResponse(code: "dev-1", userCode: "KP111",
+                                        verificationUri: "https://kino.watch/device",
+                                        expiresIn: 300, interval: 5)
+    let fresh = VerificationResponse(code: "dev-2", userCode: "KP222",
+                                     verificationUri: "https://kino.watch/device",
+                                     expiresIn: 300, interval: 5)
+    authService.deviceCodeResponses = [.success(response), .success(fresh)]
+    let store = InMemoryDeviceCodeStore()
+
+    func makeModel() -> AuthModel {
+      AuthModel(
+        authService: authService,
+        authState: AuthState(authService: authService, accessTokenService: AccessTokenServiceMock()),
+        backgroundTaskManager: BackgroundTaskSpy(),
+        feedbackHandler: FeedbackSpy(),
+        now: { clock.now },
+        sleep: { _ in },
+        observesSystemLifecycle: false,
+        codeStore: store
+      )
+    }
+
+    let first = makeModel()
+    await first.requestDeviceCodeIfNeeded()
+    XCTAssertEqual(first.deviceCode, "KP111")
+    XCTAssertEqual(authService.fetchDeviceCodeCallCount, 1)
+
+    // "Relaunch" two minutes later: same code, no request.
+    clock.advance(by: 120)
+    let second = makeModel()
+    await second.requestDeviceCodeIfNeeded()
+    XCTAssertEqual(second.deviceCode, "KP111")
+    XCTAssertEqual(second.verificationURL, "kino.watch/device")
+    XCTAssertFalse(second.isRefreshing)
+    XCTAssertEqual(authService.fetchDeviceCodeCallCount, 1)
+
+    // After it ran out: a new one.
+    clock.advance(by: 200)
+    let third = makeModel()
+    await third.requestDeviceCodeIfNeeded()
+    XCTAssertEqual(third.deviceCode, "KP222")
+    XCTAssertEqual(authService.fetchDeviceCodeCallCount, 2)
+  }
+
   // MARK: - 1. Preserving Active Code Across Background / Foreground
 
   func testUnexpiredDeviceCodeIsPreservedAcrossBackgroundAndForegroundTransitions() async {
