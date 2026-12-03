@@ -1,0 +1,239 @@
+//
+//  HeroVideo.swift
+//  PiraticUI
+//
+//  A hero's trailer as this package sees it: which title's video is up, on which
+//  `AVPlayer`, and the bare layer that draws it. The app owns the one player and decides
+//  what plays (`HomeHeroTrailer`, `TrailerPreviewModel`); the hero only says which title
+//  is settled and visible, and draws the video over that title's picture while it plays.
+//
+
+import AVFoundation
+#if os(macOS)
+import AVKit
+#endif
+import SwiftUI
+
+/// The video a hero shows over a title's picture.
+public struct HeroVideoPlayback: Equatable {
+  public let cardID: Int
+  public let player: AVPlayer
+
+  public init(cardID: Int, player: AVPlayer) {
+    self.cardID = cardID
+    self.player = player
+  }
+
+  public static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.cardID == rhs.cardID && lhs.player === rhs.player
+  }
+}
+
+/// What plays behind the Home hero (`HomeHeroCarousel`). An `@Observable` class in the
+/// app: the carousel reads `playing` in its body, so only a trailer starting or ending
+/// redraws it.
+@MainActor
+public protocol HeroVideoSource: AnyObject {
+  /// The title whose video is ready and playing now, nil while the picture shows.
+  var playing: HeroVideoPlayback? { get }
+  /// The title whose video is on its way or playing: the hero does not turn away from it
+  /// meanwhile, as the Apple TV app's banner waits for its preview. The source lets go
+  /// of a video that takes too long to come.
+  var holdingID: Int? { get }
+  /// The title the hero would play: settled (no turn running), its picture presented,
+  /// the hero on screen in a page someone is looking at. Nil whenever it must not play.
+  func want(_ cardID: Int?)
+}
+
+public extension EnvironmentValues {
+  /// The Home hero's trailer, set by the page that owns it; nil = pictures only.
+  @Entry var heroVideo: (any HeroVideoSource)? = nil
+}
+
+/// The trailer as a bare `AVPlayerLayer`. `VideoPlayer` brings the transport UI and
+/// its own focus behaviour along, and fits the video inside the frame — behind a
+/// title it has to fill the hero and stay out of the way instead.
+public struct TrailerVideoLayer {
+  let player: AVPlayer
+  var gravity: AVLayerVideoGravity
+
+  public init(player: AVPlayer, gravity: AVLayerVideoGravity = .resizeAspectFill) {
+    self.player = player
+    self.gravity = gravity
+  }
+}
+
+#if os(macOS)
+extension TrailerVideoLayer: NSViewRepresentable {
+  public func makeNSView(context: Context) -> TrailerLayerHostView {
+    TrailerLayerHostView(player: player, gravity: gravity)
+  }
+
+  public func updateNSView(_ view: TrailerLayerHostView, context: Context) {
+    if view.player !== player { view.player = player }
+    if view.videoGravity != gravity { view.videoGravity = gravity }
+  }
+}
+
+/// The Mac hero's video is the system's own `AVPlayerView`, controls off, so expanding it
+/// is AVKit's full screen from the very view the hero shows (`HeroVideoFullScreen`): the
+/// hero keeps AVKit's «playing in full screen» placeholder meanwhile, exactly what the
+/// Apple TV app's banner does (Sasha, 2026-12-02). In full screen it has the system's
+/// floating controls; back in the hero none.
+///
+/// Transparent until it has a frame (`isReadyForDisplay`): the trailer's item can be
+/// ready a couple of frames before the view has drawn one, which showed as black.
+public final class TrailerLayerHostView: AVPlayerView, @preconcurrency AVPlayerViewDelegate {
+
+  /// Called as AVKit's full screen begins and after it has ended.
+  var onFullScreen: ((Bool) -> Void)?
+  private var readyObservation: NSKeyValueObservation?
+
+  init(player: AVPlayer, gravity: AVLayerVideoGravity) {
+    super.init(frame: .zero)
+    self.player = player
+    videoGravity = gravity
+    controlsStyle = .none
+    allowsPictureInPicturePlayback = false
+    updatesNowPlayingInfoCenter = false
+    showsFullScreenToggleButton = false
+    delegate = self
+    alphaValue = isReadyForDisplay ? 1 : 0
+    readyObservation = observe(\.isReadyForDisplay, options: [.new]) { view, _ in
+      nonisolated(unsafe) let view = view
+      DispatchQueue.main.async { MainActor.assumeIsolated { view.showWhenReady() } }
+    }
+    HeroVideoFullScreen.register(self)
+  }
+
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  private func showWhenReady() {
+    let target: CGFloat = isReadyForDisplay ? 1 : 0
+    guard alphaValue != target else { return }
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = target == 1 ? 0.25 : 0
+      animator().alphaValue = target
+    }
+  }
+
+  // Clicks go to whatever is under the video in the hero (its tap to open the title).
+  public override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+  public func playerViewWillEnterFullScreen(_ playerView: AVPlayerView) {
+    controlsStyle = .floating
+    onFullScreen?(true)
+  }
+
+  public func playerViewDidExitFullScreen(_ playerView: AVPlayerView) {
+    controlsStyle = .none
+    let onFullScreen = self.onFullScreen
+    self.onFullScreen = nil
+    onFullScreen?(false)
+  }
+
+  deinit {
+    readyObservation?.invalidate()
+  }
+}
+
+/// Expand on the Mac: the hero's own `AVPlayerView` for that player goes full screen.
+@MainActor
+public enum HeroVideoFullScreen {
+  private static let views = NSHashTable<TrailerLayerHostView>.weakObjects()
+
+  static func register(_ view: TrailerLayerHostView) {
+    views.add(view)
+  }
+
+  /// Full screen from the on-screen hero view showing `player`; false when none is.
+  /// `onChange(true)` as it begins, `onChange(false)` once it has ended.
+  @discardableResult
+  public static func enter(player: AVPlayer, onChange: @escaping (Bool) -> Void) -> Bool {
+    guard let view = views.allObjects.first(where: {
+      $0.player === player && $0.window?.isVisible == true
+    }) else { return false }
+    // Adapter: AVPlayerView has no public way to go full screen from code — only the
+    // full-screen button in its own controls, which the hero hides. `enterFullScreen:` is
+    // the action that button sends (AVPlayerView, macOS 27.3 SDK; not in the header).
+    // Without it, expand does nothing and the caller falls back.
+    let enter = NSSelectorFromString("enterFullScreen:")
+    guard view.responds(to: enter) else { return false }
+    view.onFullScreen = onChange
+    view.perform(enter, with: nil)
+    return true
+  }
+}
+#else
+extension TrailerVideoLayer: UIViewRepresentable {
+  public func makeUIView(context: Context) -> TrailerLayerHostView {
+    TrailerLayerHostView(player: player, gravity: gravity)
+  }
+
+  public func updateUIView(_ view: TrailerLayerHostView, context: Context) {
+    if view.playerLayer.player !== player { view.playerLayer.player = player }
+    if view.playerLayer.videoGravity != gravity { view.playerLayer.videoGravity = gravity }
+  }
+}
+
+public final class TrailerLayerHostView: UIView {
+
+  public override class var layerClass: AnyClass { AVPlayerLayer.self }
+
+  public var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+
+  init(player: AVPlayer, gravity: AVLayerVideoGravity) {
+    super.init(frame: .zero)
+    playerLayer.player = player
+    playerLayer.videoGravity = gravity
+    isUserInteractionEnabled = false
+    readiness.attach(to: playerLayer)
+  }
+
+  private let readiness = TrailerLayerReadiness()
+
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+}
+#endif
+
+/// The layer stays transparent until it has a frame to draw (`isReadyForDisplay`), then
+/// fades in. The model calls a trailer ready once its item is ready and any seek back to
+/// where it was left is done; the layer itself can still be a couple of frames behind
+/// that on the Mac, which showed as black over the picture. Seen again after a new
+/// player is attached (a trailer taken back), it waits again.
+final class TrailerLayerReadiness: NSObject {
+  private var observation: NSKeyValueObservation?
+  private var playerObservation: NSKeyValueObservation?
+
+  func attach(to layer: AVPlayerLayer) {
+    layer.opacity = layer.isReadyForDisplay ? 1 : 0
+    observation = layer.observe(\.isReadyForDisplay, options: [.new]) { layer, _ in
+      // KVO may call back off the main thread; the layer is only touched on main.
+      nonisolated(unsafe) let layer = layer
+      DispatchQueue.main.async { Self.apply(layer) }
+    }
+    playerObservation = layer.observe(\.player, options: [.new]) { layer, _ in
+      // KVO may call back off the main thread; the layer is only touched on main.
+      nonisolated(unsafe) let layer = layer
+      DispatchQueue.main.async { Self.apply(layer) }
+    }
+  }
+
+  private static func apply(_ layer: AVPlayerLayer) {
+    let target: Float = layer.isReadyForDisplay ? 1 : 0
+    guard layer.opacity != target else { return }
+    CATransaction.begin()
+    CATransaction.setAnimationDuration(target == 1 ? 0.25 : 0)
+    layer.opacity = target
+    CATransaction.commit()
+  }
+
+  deinit {
+    observation?.invalidate()
+    playerObservation?.invalidate()
+  }
+}

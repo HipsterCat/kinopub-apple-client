@@ -779,6 +779,39 @@ class HomeCatalog: ObservableObject {
   private let metadataService: MetadataService
   /// Banner cards whose images were already set up.
   private var bannerLookups: Set<Int> = []
+
+#if !os(tvOS)
+  /// The banner's trailer (`HomeHeroTrailer`), made the first time the page asks — never
+  /// with the flag off. TVOE first; kino.pub's own trailer from the title's details
+  /// (links left out) only when TVOE has none, once per title per launch.
+  lazy var heroTrailer: HomeHeroTrailer = {
+    let trailer = HomeHeroTrailer()
+    trailer.resolve = { [weak self] cardID in
+      guard let self, let card = self.bannerCards.first(where: { $0.id == cardID }) else { return nil }
+      return await self.bannerTrailerURL(itemID: card.itemID)
+    }
+    trailer.titleFor = { [weak self] cardID in
+      self?.bannerCards.first(where: { $0.id == cardID })?.title ?? ""
+    }
+    return trailer
+  }()
+  private var bannerTrailers: [Int: URL?] = [:]
+
+  private func bannerTrailerURL(itemID: Int) async -> URL? {
+    if let known = bannerTrailers[itemID] { return known }
+    if let tvoe = await HeroTrailerSource.url(kinopubID: itemID, kinopubTrailer: nil, metadata: metadataService) {
+      bannerTrailers[itemID] = tvoe
+      return tvoe
+    }
+    // Only an answer is remembered: a failed request is asked again next time.
+    guard let details = try? await itemsService.fetchDetails(for: String(itemID), excludeLinks: true) else {
+      return nil
+    }
+    let url = details.item.trailerURL
+    bannerTrailers[itemID] = url
+    return url
+  }
+#endif
   private var bag = Set<AnyCancellable>()
   /// Local progress changed while the player was up; repainted when it closes.
   private var needsProgressRepaint = false
