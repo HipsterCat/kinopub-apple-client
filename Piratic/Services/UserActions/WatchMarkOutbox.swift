@@ -96,6 +96,9 @@ actor WatchMarkOutbox {
     for mark in expired { pending[mark.key] = nil }
     if !expired.isEmpty { save() }
     var sentAny = false
+    // The caller's `now` may differ from the clock (tests, a delayed flush): later checks
+    // use `now` moved on by the time this flush has actually spent waiting.
+    let startedAt = clock()
     for mark in pendingMarks {
       // Backing off after a failure: neither this one nor the rest yet.
       if let notBefore = mark.notBefore, notBefore > now { break }
@@ -103,7 +106,8 @@ actor WatchMarkOutbox {
       // A newer position may have replaced or sent this one during the wait.
       guard let current = pending[mark.key], current.time == mark.time else { continue }
       // A send of the same position may have failed meanwhile and set a new deadline.
-      if let notBefore = current.notBefore, notBefore > clock() { break }
+      let elapsedNow = now.addingTimeInterval(clock().timeIntervalSince(startedAt))
+      if let notBefore = current.notBefore, notBefore > elapsedNow { break }
       await deliver(current, using: service)
       sentAny = true
       // Still failing: the network or the session is down, the rest would fail too.
