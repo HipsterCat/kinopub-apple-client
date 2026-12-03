@@ -1130,7 +1130,7 @@ final class ArtworkStampMemo<Value: RawRepresentable & Sendable & Equatable>: Se
   where Value.RawValue == String {
   /// Plenty for every wide cover, logo and backdrop a library shows; past it the
   /// oldest stamps go first, as Nuke's LRU drops their bytes long before.
-  static let limit = 2_000
+  static var limit: Int { 2_000 }
 
   private struct State {
     var table: [String: Value] = [:]
