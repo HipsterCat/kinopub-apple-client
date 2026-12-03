@@ -81,9 +81,11 @@ actor WatchMarkOutbox {
     trim()
     save()
     if let notBefore = mark.notBefore, notBefore > now { return }
+    let drain = drains
     await deliver(mark, using: service)
-    // A mark that went through means the network is back: send whatever waited.
-    if pending[mark.key] == nil { await flush(using: service, now: now) }
+    // A mark that went through means the network is back: send whatever waited — unless
+    // the session changed meanwhile (the backlog then waits for MainView's gated flush).
+    if pending[mark.key] == nil, drain == drains { await flush(using: service, now: now) }
   }
 
   /// Sends every pending mark, oldest first. Called at launch, on return to the
