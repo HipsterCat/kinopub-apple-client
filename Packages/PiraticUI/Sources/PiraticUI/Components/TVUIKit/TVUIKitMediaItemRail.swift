@@ -1361,8 +1361,11 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     // `wideCell()` and it painted nothing.
     let showDetail = item.detail != nil && (!item.detailOnFocus || state.isFocused)
     config.secondaryText = hideCaption || !showDetail ? nil : item.detail
-    if showDetail {
-      config.secondaryTextProperties.color = state.isFocused ? .secondaryLabel : .tertiaryLabel
+    // At rest only. Focused, the system draws the second line on its own focused plate
+    // and colours it for that plate; our `.secondaryLabel` read grey on grey there in
+    // Light appearance (collection cards, 2026-12-03).
+    if showDetail, !state.isFocused {
+      config.secondaryTextProperties.color = .tertiaryLabel
     }
     // Zero on purpose: the system's bar only appears on the focused tile, and "you
     // started this and did not finish it" is exactly what an *idle* rail has to say.

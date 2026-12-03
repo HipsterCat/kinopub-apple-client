@@ -157,21 +157,12 @@ public struct CollectionTile: View {
         .help(title)
 #endif
       // The hero's scores line: plain counts, glyphs before them (`MediaItemHeroView`).
-      HStack(spacing: 10) {
-        if let total {
-          Text(total)
-            .contentTransition(.opacity)
-        } else if !stats.isEmpty {
-          // The size comes with the preview: hold its place, so the centred line does not
-          // slide sideways when «Всего N» arrives (Sasha: nothing jumps).
-          Text(verbatim: "Всего 00")
-            .redacted(reason: .placeholder)
-            .accessibilityHidden(true)
-        }
-        CollectionStatsLine(stats: stats)
-        if total == nil && stats.isEmpty {
-          Text(verbatim: " ")
-        }
+      // A narrow card (two columns on iPhone) drops counts from the end rather than
+      // cutting the line mid-number («👀 12…»): whole counts or none.
+      ViewThatFits(in: .horizontal) {
+        metaLine(stats: stats)
+        if stats.count > 1 { metaLine(stats: Array(stats.prefix(1))) }
+        if !stats.isEmpty { metaLine(stats: []) }
       }
       .font(TypeScale.cardMeta)
       .foregroundStyle(Color.Piratic.subtitle)
@@ -180,6 +171,26 @@ public struct CollectionTile: View {
     .multilineTextAlignment(.center)
     .frame(maxWidth: .infinity)
     .animation(.easeInOut(duration: 0.3), value: total)
+  }
+
+  private func metaLine(stats: [CollectionTileStat]) -> some View {
+    HStack(spacing: 10) {
+      if let total {
+        Text(total)
+          .contentTransition(.opacity)
+      } else if !self.stats.isEmpty {
+        // The size comes with the preview: hold its place, so the centred line does not
+        // slide sideways when «Всего N» arrives (Sasha: nothing jumps).
+        Text(verbatim: "Всего 00")
+          .redacted(reason: .placeholder)
+          .accessibilityHidden(true)
+      }
+      CollectionStatsLine(stats: stats)
+      if total == nil && self.stats.isEmpty {
+        Text(verbatim: " ")
+      }
+    }
+    .fixedSize(horizontal: true, vertical: false)
   }
 
 #if os(tvOS)
