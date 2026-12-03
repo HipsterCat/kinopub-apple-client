@@ -288,9 +288,5 @@ func episodeStillURL(item: MediaItem, season: Int, episode: Episode) -> URL? {
     pixelWidth: Int(PickerSheetThumb.still.size.width * 3), kinopubThumb: episode.thumbnail)
 }
 
-/// «6 серий».
-func episodeCount(_ count: Int) -> String {
-  String.localizedStringWithFormat("NewEpisodesCount".localized, count)
-}
 
 #endif

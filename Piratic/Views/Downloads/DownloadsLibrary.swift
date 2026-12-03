@@ -217,3 +217,8 @@ enum DownloadWatched {
     return result
   }
 }
+
+/// «6 серий».
+func episodeCount(_ count: Int) -> String {
+  String.localizedStringWithFormat("NewEpisodesCount".localized, count)
+}

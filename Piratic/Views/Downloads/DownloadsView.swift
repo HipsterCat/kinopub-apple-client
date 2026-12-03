@@ -174,7 +174,9 @@ struct DownloadsView: View {
     let sorted = DownloadsLibrary.sorted(entries, by: sort, descending: sortDescending)
     return List {
       DownloadsTipsBar()
+#if !os(tvOS)
         .listRowSeparator(.hidden)
+#endif
       ForEach(sorted) { entry in
         DownloadEntryRow(entry: entry, center: center, showsSeriesTitle: true, play: play)
       }
