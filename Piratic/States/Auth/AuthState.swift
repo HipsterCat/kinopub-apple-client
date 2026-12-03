@@ -2,6 +2,7 @@ import Foundation
 import KinoPubBackend
 import PiraticLogging
 import OSLog
+import Observation
 
 /// Represents the state of the user's authentication.
 enum UserState {
@@ -400,4 +401,21 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
     shouldShowAuthentication = true
     Logger.app.info("Auth state: unauthorized (\(reason))")
   }
+}
+
+/// Opens kino.pub's sign-in where the person asks for it: the connect card on Home,
+/// Settings, a section that needs kino.pub. Nothing gates the app on a session any more
+/// (Sasha, 2026-12-03: browse without any account, sources connected like integrations).
+@MainActor
+@Observable
+final class SourceConnection {
+  static let shared = SourceConnection()
+  /// Home's connect card was put away with «Позже» (`SourceConnectCard`, tvOS's chips).
+  static let cardDismissedKey = "sourceConnectCardDismissed"
+
+  /// `RootView` presents `AuthView` while this is on; sign-in success or Close turns it off.
+  var showsKinoPubSignIn = false
+
+  func connectKinoPub() { showsKinoPubSignIn = true }
+  func dismissKinoPubSignIn() { showsKinoPubSignIn = false }
 }

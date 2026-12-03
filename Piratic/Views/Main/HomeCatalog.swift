@@ -477,6 +477,8 @@ class HomeCatalog: ObservableObject {
   }
 
   var hasMoreSections: Bool {
+    // TMDB's few lists are all there is without kino.pub.
+    if isGuest { return false }
     if let kind { return visibleSectionLimit < Self.kindSections(kind).count }
     return visibleSectionLimit < allVisibleSectionMetas.count
   }
@@ -526,8 +528,10 @@ class HomeCatalog: ObservableObject {
   /// only their own kind (Sasha, 2026-11-10: instead of the shortcut buttons there).
   /// Not on a kind's page: Continue Watching's cards don't say which kind they are.
   var includesContinueWatching: Bool { kind == nil }
+  /// No hero without kino.pub: its pool is kino.pub's latest 4K releases. The TMDB rows
+  /// start the page instead, with the connect card above them.
   var supportsHeroBanner: Bool {
-    kind != nil || contentType == nil || contentType == .movie || contentType == .serial
+    !isGuest && (kind != nil || contentType == nil || contentType == .movie || contentType == .serial)
   }
 
   static let continueWatchingRowID = "continue-watching"
@@ -757,6 +761,9 @@ class HomeCatalog: ObservableObject {
   /// card so its own kino.pub still stays the fallback behind the worker's 404.
   @Published public private(set) var bannerBackdrops: [Int: URL] = [:]
   @Published public private(set) var isLoaded: Bool = false
+  /// No kino.pub session: the page shows TMDB's lists (`fetchGuestRows`). Set from the
+  /// first frame, so the hero's skeleton never shows on a page that will have no hero.
+  @Published private(set) var isGuest = false
   /// The first fetch has come back from the network, not just the cache. Until then an
   /// empty banner is one still on its way: Home draws the hero's skeleton in its place.
   @Published public private(set) var hasFetched: Bool = false
@@ -837,6 +844,7 @@ class HomeCatalog: ObservableObject {
     self.metadataService = metadataService
     self.contentType = contentType
     self.kind = kind
+    self.isGuest = authState.userState != .authorized
     guard watchesHome else { return }
     NotificationCenter.default.publisher(for: .localWatchProgressDidChange)
       .receive(on: RunLoop.main)
@@ -903,9 +911,13 @@ class HomeCatalog: ObservableObject {
   /// zero requests.
   func fetch() async {
     guard authState.userState == .authorized else {
+      isGuest = true
       subscribeForAuth()
+      await fetchGuestRows()
       return
     }
+    isGuest = false
+    guestRows = nil
 
     assembleRows()
     isLoaded = !rows.isEmpty
@@ -1129,6 +1141,12 @@ class HomeCatalog: ObservableObject {
   }
 
   private func assembleRows() {
+    // Without kino.pub the page is TMDB's lists (`fetchGuestRows`); the store's kino.pub
+    // rows come back on sign-in.
+    if let guestRows {
+      rows = guestRows
+      return
+    }
     var assembled: [MediaRow] = []
     if includesContinueWatching {
       let continueWatchingCards = paintedContinueWatchingCards().filter { card in
@@ -2284,6 +2302,95 @@ class HomeCatalog: ObservableObject {
     // hard cap would have been the thing stopping it. `Route.collections` stays as the
     // full grid for anyone who would rather not scroll sideways.
     return data.collections.map(CollectionMediaCard.make(from:))
+  }
+
+  // MARK: - Without kino.pub
+
+  /// The rows shown while no kino.pub account is connected; nil once one is.
+  private var guestRows: [MediaRow]?
+
+  /// A TMDB list as a row without kino.pub: its relay path and the row's name.
+  struct GuestList: Equatable {
+    let id: String
+    let path: String
+    let titleKey: String
+  }
+
+  /// Which TMDB lists a page shows without kino.pub (Sasha, 2026-12-03: browse first,
+  /// connect a source on «Смотреть»). A kind page (anime, documentaries…) has none.
+  static func guestLists(contentType: MediaType?, kind: CatalogKind?) -> [GuestList] {
+    guard kind == nil else { return [] }
+    switch contentType {
+    case .movie:
+      return [GuestList(id: "guest-trending-movie", path: "trending/movie/week", titleKey: "Home_Guest_Trending"),
+              GuestList(id: "guest-now-playing", path: "movie/now_playing", titleKey: "Home_Guest_NowPlaying"),
+              GuestList(id: "guest-popular-movie", path: "movie/popular", titleKey: "Home_Guest_Popular"),
+              GuestList(id: "guest-top-movie", path: "movie/top_rated", titleKey: "Home_Guest_TopRated")]
+    case .serial:
+      return [GuestList(id: "guest-trending-tv", path: "trending/tv/week", titleKey: "Home_Guest_Trending"),
+              GuestList(id: "guest-on-air", path: "tv/on_the_air", titleKey: "Home_Guest_OnTheAir"),
+              GuestList(id: "guest-popular-tv", path: "tv/popular", titleKey: "Home_Guest_Popular"),
+              GuestList(id: "guest-top-tv", path: "tv/top_rated", titleKey: "Home_Guest_TopRated")]
+    default:
+      return [GuestList(id: "guest-trending", path: "trending/all/week", titleKey: "Home_Guest_Trending"),
+              GuestList(id: "guest-popular-movie", path: "movie/popular", titleKey: "Home_Guest_PopularMovies"),
+              GuestList(id: "guest-popular-tv", path: "tv/popular", titleKey: "Home_Guest_PopularSeries"),
+              GuestList(id: "guest-top-movie", path: "movie/top_rated", titleKey: "Home_Guest_TopRatedMovies")]
+    }
+  }
+
+  /// TMDB's lists through the worker, as cards that open the title's page by its TMDB id
+  /// (`ExternalTitle`): the page, its scores, trailer and «Где смотреть» need no account.
+  private func fetchGuestRows() async {
+    let lists = Self.guestLists(contentType: contentType, kind: kind)
+    guard let lookup = metadataService.catalogTitles, !lists.isEmpty else {
+      guestRows = []
+      rows = []
+      hasFetched = true
+      return
+    }
+    let images = metadataService.images
+    let answers = await withTaskGroup(of: (Int, [CatalogTitlesClient.ListTitle]?).self) { group in
+      for (index, list) in lists.enumerated() {
+        group.addTask { (index, await lookup.tmdbList(list.path)) }
+      }
+      var out: [Int: [CatalogTitlesClient.ListTitle]] = [:]
+      for await (index, titles) in group { out[index] = titles }
+      return out
+    }
+    var built: [MediaRow] = []
+    for (index, list) in lists.enumerated() {
+      guard let titles = answers[index], !titles.isEmpty else { continue }
+      built.append(MediaRow(id: list.id, title: list.titleKey.localized,
+                            cards: titles.map { Self.guestCard($0, images: images) }))
+    }
+    guestRows = built
+    rows = built
+    if !bannerCards.isEmpty { bannerCards = [] }
+    isLoaded = !built.isEmpty
+    hasFetched = true
+    // No list answered at all: the worker is unreachable, not an empty chart.
+    loadFailed = built.isEmpty && answers.isEmpty
+  }
+
+  /// A TMDB list title as a card: its page is `ExternalTitle`'s, its poster the worker's
+  /// route by TMDB id (Russian first, as every poster), TMDB's own as a fallback.
+  static func guestCard(_ title: CatalogTitlesClient.ListTitle, images: TitleImageRoute) -> MediaCard {
+    let external = ExternalTitle(tmdbID: title.tmdbID, isSeries: title.isSeries)
+    let poster = images.url(.poster, tmdb: title.key, width: nil)
+      .map { WeservImageURL.wrapping($0, width: PersonFilmography.posterPixelWidth).absoluteString }
+      ?? title.posterPath.map { "https://image.tmdb.org/t/p/w500\($0)" }
+      ?? ""
+    return MediaCard(
+      id: external.itemID,
+      posterURL: poster,
+      title: title.title,
+      scores: MediaScores(tmdb: title.voteAverage, tmdbVotes: title.voteCount),
+      isSeries: title.isSeries,
+      year: title.year,
+      primaryAction: .openDetail,
+      originalTitle: title.originalTitle
+    )
   }
 
   private func subscribeForAuth() {

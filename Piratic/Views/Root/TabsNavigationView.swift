@@ -334,17 +334,19 @@ struct TabsNavigationView: View {
 
   @ViewBuilder
   private func browseContent(for tab: NavigationTabs) -> some View {
+    // Home, Movies and Series have TMDB's lists without kino.pub (`HomeCatalog`); the
+    // rest are kino.pub's own and say so until it is connected (Sasha, 2026-12-03).
     switch tab {
     case .home: homeContent
-    case .catalog: catalogContent
+    case .catalog: catalogContent.requiresKinoPub()
     case .movies: moviesContent
     case .series: seriesContent
-    case .collections: collectionsContent
-    case .tv: tvContent
-    case .shelf(let shelf): shelfContent(shelf)
-    case .library: libraryContent
+    case .collections: collectionsContent.requiresKinoPub()
+    case .tv: tvContent.requiresKinoPub()
+    case .shelf(let shelf): shelfContent(shelf).requiresKinoPub()
+    case .library: libraryContent.requiresKinoPub()
 #if os(iOS)
-    case .watchlist: WatchlistView()
+    case .watchlist: WatchlistView().requiresKinoPub()
 #endif
     default: EmptyView()
     }
@@ -790,7 +792,7 @@ struct TabsNavigationView: View {
     case .search:
       searchContent
     case .watchlist:
-      WatchlistView()
+      WatchlistView().requiresKinoPub()
     // One branch for the page and its narrowed rows: the page (and its loaded cards)
     // stays while the sidebar moves between them; only the filter changes.
     case .continueWatching, .continueWatchingKind:
@@ -798,12 +800,14 @@ struct TabsNavigationView: View {
         UnfinishedListView.make(context: appContext, authState: authState, errorHandler: errorHandler,
                                 kind: unfinishedKindFromSidebar)
       }
+      .requiresKinoPub()
     case .recentlyWatched:
       RouteStack(tab: .recentlyWatched) {
         HistoryView()
       }
+      .requiresKinoPub()
     case .genres:
-      MacGenresView()
+      MacGenresView().requiresKinoPub()
     case .downloads:
       DownloadsView()
     case .bookmark(let id):
@@ -813,6 +817,7 @@ struct TabsNavigationView: View {
                                             itemsService: appContext.contentService,
                                             errorHandler: errorHandler))
         }
+        .requiresKinoPub()
         .id(id)
       } else {
         homeContent
@@ -839,6 +844,7 @@ struct TabsNavigationView: View {
       TabView(selection: tabSelection) {
         Tab(value: NavigationTabs.search) {
           SearchView(catalog: session.catalog)
+            .requiresKinoPub()
         } label: {
           glyph("magnifyingglass", label: "Search")
         }
@@ -877,6 +883,7 @@ struct TabsNavigationView: View {
       TabView(selection: tabSelection) {
         Tab("Search", systemImage: "magnifyingglass", value: NavigationTabs.search, role: .search) {
           SearchView(catalog: session.catalog)
+            .requiresKinoPub()
         }
 
         Tab("Home", systemImage: "house", value: NavigationTabs.home) {
@@ -896,6 +903,7 @@ struct TabsNavigationView: View {
             Tab(place.title, systemImage: place.systemImage, value: place.tab) {
               if let section = place.librarySection {
                 pinnedLibrary(section, tab: place.tab)
+                  .requiresKinoPub()
               }
             }
           }
@@ -904,10 +912,12 @@ struct TabsNavigationView: View {
         TabSection("BookmarkCollections".localized) {
           Tab("Library_AllBookmarks".localized, systemImage: "bookmark", value: NavigationTabs.bookmarks) {
             pinnedLibrary(.allBookmarks, tab: .bookmarks)
+              .requiresKinoPub()
           }
           ForEach(sidebarFolders, id: \.id) { folder in
             Tab(folder.title, systemImage: "folder", value: NavigationTabs.bookmark(folder.id)) {
               pinnedLibrary(.folder(folder.id), tab: .bookmark(folder.id))
+                .requiresKinoPub()
             }
           }
         }
@@ -987,6 +997,7 @@ struct TabsNavigationView: View {
         BookmarksView(catalog: BookmarksCatalog(itemsService: appContext.contentService,
                                                 authState: authState,
                                                 errorHandler: errorHandler))
+          .requiresKinoPub()
       }
       .customizationID("tab.bookmarks")
       .customizationBehavior(.disabled, for: .sidebar, .tabBar)
@@ -1028,6 +1039,7 @@ struct TabsNavigationView: View {
                                                 itemsService: appContext.contentService,
                                                 errorHandler: errorHandler))
             }
+            .requiresKinoPub()
           }
           .customizationID("folder.\(folder.id)")
           // Their order is the sort's: an order dragged in Edit would be kept by the
@@ -1132,15 +1144,16 @@ struct TabsNavigationView: View {
   private func padPlaceContent(_ place: SidebarPlace) -> some View {
     switch place {
     case .genres:
-      MacGenresView()
+      MacGenresView().requiresKinoPub()
     case .subscriptions:
-      WatchlistView()
+      WatchlistView().requiresKinoPub()
     case .unfinished:
       RouteStack(tab: .continueWatching) {
         UnfinishedListView.make(context: appContext, authState: authState, errorHandler: errorHandler)
       }
+      .requiresKinoPub()
     case .history:
-      RouteStack(tab: .recentlyWatched) { HistoryView() }
+      RouteStack(tab: .recentlyWatched) { HistoryView() }.requiresKinoPub()
     case .downloads:
       DownloadsView()
     default:
@@ -1250,6 +1263,7 @@ struct TabsNavigationView: View {
 #if !os(tvOS)
   private var searchContent: some View {
     SearchView(catalog: sectionModels.model("search") { makeSearchCatalog() })
+      .requiresKinoPub()
   }
 #endif
 

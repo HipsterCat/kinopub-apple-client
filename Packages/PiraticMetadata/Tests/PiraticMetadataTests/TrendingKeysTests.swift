@@ -28,4 +28,29 @@ final class TrendingKeysTests: XCTestCase {
   func testNotTrendingIsNil() {
     XCTAssertNil(CatalogTitlesClient.trendingKeys(Data(#"{"error":"x"}"#.utf8), kind: .all))
   }
+
+  func testListTitlesReadNamesYearsAndKinds() {
+    let json = """
+    {"results":[
+      {"id":603,"media_type":"movie","title":"Матрица","original_title":"The Matrix","release_date":"1999-03-30","poster_path":"/p.jpg","vote_average":8.2,"vote_count":26000},
+      {"id":4242,"media_type":"person","name":"Someone"},
+      {"id":1399,"media_type":"tv","name":"Игра престолов","original_name":"Game of Thrones","first_air_date":"2011-04-17"},
+      {"id":7,"media_type":"movie","title":""}
+    ]}
+    """
+    let titles = CatalogTitlesClient.listTitles(Data(json.utf8), kind: nil)
+    XCTAssertEqual(titles?.map(\.key), ["movie/603", "tv/1399"])
+    XCTAssertEqual(titles?.first?.title, "Матрица")
+    XCTAssertEqual(titles?.first?.originalTitle, "The Matrix")
+    XCTAssertEqual(titles?.first?.year, 1999)
+    XCTAssertEqual(titles?.last?.isSeries, true)
+    XCTAssertEqual(titles?.last?.year, 2011)
+  }
+
+  func testTypedListTitlesTakeTheKindAsked() {
+    let json = #"{"results":[{"id":1399,"name":"B","first_air_date":""}]}"#
+    let titles = CatalogTitlesClient.listTitles(Data(json.utf8), kind: "tv")
+    XCTAssertEqual(titles?.first?.key, "tv/1399")
+    XCTAssertNil(titles?.first?.year)
+  }
 }

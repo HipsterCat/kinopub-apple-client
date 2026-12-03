@@ -1,16 +1,21 @@
 import SwiftUI
 import PiraticUI
 
-/// Full-screen kino.pub device activation: the shared code sign-in screen
-/// (`DeviceCodeSignInView`, also Trakt's and Plex's) over a static material backdrop.
-/// Nothing to close: the app has nothing to show until the device is activated.
+/// kino.pub device activation: the shared code sign-in screen (`DeviceCodeSignInView`,
+/// also Trakt's and Plex's) over a static material backdrop.
+///
+/// Opened on request (`SourceConnection`) and closable: the app browses without kino.pub
+/// since its account was banned (Sasha, 2026-12-03), so nothing waits behind this screen.
+/// Closing it ends the poll loop with the view (`.task`).
 struct AuthView: View {
 
   @StateObject var model: AuthModel
   @Environment(\.scenePhase) private var scenePhase
+  private let onClose: (() -> Void)?
 
-  init(model: @autoclosure @escaping () -> AuthModel) {
+  init(model: @autoclosure @escaping () -> AuthModel, onClose: (() -> Void)? = nil) {
     _model = StateObject(wrappedValue: model())
+    self.onClose = onClose
   }
 
   var body: some View {
@@ -47,7 +52,8 @@ struct AuthView: View {
           activate: { model.activate() },
           newCode: { Task { await model.requestNewCode() } },
           retry: { Task { await model.retry() } },
-          ringRanOut: { model.checkExpiration() }
+          ringRanOut: { model.checkExpiration() },
+          close: onClose
         )
       ) {
         // kino.pub's mark: this is kino.pub's sign-in, not the app's (Sasha, 2026-12-01).
@@ -71,6 +77,108 @@ struct AuthView: View {
       @unknown default:
         break
       }
+    }
+  }
+}
+
+#if !os(tvOS)
+/// Home's offer to connect a source while none is (Sasha, 2026-12-03: Home right away,
+/// with a card that can be put away, not a chooser in front of it). «Позже» puts it away
+/// for good: Settings › Profile keeps the way in. tvOS has the same as a row of chips
+/// (`MainView.sourceConnectSection`).
+struct SourceConnectCard: View {
+  @AppStorage(SourceConnection.cardDismissedKey) private var isDismissed = false
+
+  var body: some View {
+    if !isDismissed {
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 16) {
+          mark
+          message
+          Spacer(minLength: 12)
+          buttons
+        }
+        VStack(alignment: .leading, spacing: 14) {
+          HStack(alignment: .top, spacing: 14) {
+            mark
+            message
+          }
+          buttons
+        }
+      }
+      .padding(16)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(.fill.quaternary, in: .rect(cornerRadius: 16))
+      .transition(.opacity)
+    }
+  }
+
+  private var mark: some View {
+    (ProviderMark.image(named: "kinopub_big_color") ?? Image("piratic_icon"))
+      .resizable()
+      .scaledToFit()
+      .frame(width: 44, height: 44)
+      .accessibilityHidden(true)
+  }
+
+  private var message: some View {
+    VStack(alignment: .leading, spacing: 3) {
+      Text("Source_ConnectTitle")
+        .font(.headline)
+      Text("Source_ConnectMessage")
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+  }
+
+  private var buttons: some View {
+    HStack(spacing: 10) {
+      Button("Source_ConnectKinoPub") { SourceConnection.shared.connectKinoPub() }
+        .buttonStyle(.borderedProminent)
+      Button("Source_Later") {
+        withAnimation(.easeOut(duration: 0.2)) { isDismissed = true }
+      }
+      .buttonStyle(.bordered)
+    }
+    .fixedSize()
+  }
+}
+#endif
+
+/// A section that is kino.pub's alone (its catalogue, bookmarks, history…) while no
+/// kino.pub account is connected: what it needs and the way to connect, instead of a
+/// skeleton that never fills.
+struct KinoPubRequiredView: View {
+  var body: some View {
+    ContentUnavailableView {
+      Label("Source_RequiredTitle", systemImage: "link")
+    } description: {
+      Text("Source_RequiredMessage")
+    } actions: {
+      Button("Source_ConnectKinoPub") { SourceConnection.shared.connectKinoPub() }
+#if !os(tvOS)
+        .buttonStyle(.borderedProminent)
+#endif
+    }
+  }
+}
+
+extension View {
+  /// Shows `KinoPubRequiredView` in place of a kino.pub-only section while signed out.
+  func requiresKinoPub() -> some View {
+    modifier(KinoPubRequiredModifier())
+  }
+}
+
+private struct KinoPubRequiredModifier: ViewModifier {
+  @EnvironmentObject private var authState: AuthState
+
+  func body(content: Content) -> some View {
+    if authState.phase == .signedIn {
+      content
+    } else {
+      KinoPubRequiredView()
     }
   }
 }

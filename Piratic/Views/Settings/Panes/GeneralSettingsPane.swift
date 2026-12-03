@@ -90,6 +90,13 @@ struct AccountSettingsPane: View {
   let subtitle: String
   let avatarImage: Image?
   @Binding var showLogoutAlert: Bool
+  @EnvironmentObject private var authState: AuthState
+  @Environment(\.appContext) private var appContext
+  /// kino.pub's sign-in, from here: over Settings (a sheet on iPhone, its own window on
+  /// the Mac) the app's own sheet could not come up.
+  @State private var showsSignIn = false
+
+  private var isSignedIn: Bool { authState.phase == .signedIn }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -98,7 +105,7 @@ struct AccountSettingsPane: View {
         // then what the account is (Sasha, 2026-11-09).
         Section {
           VStack(spacing: 5) {
-            SettingsSidebarProfileView.Avatar(name: name, image: avatarImage)
+            SettingsSidebarProfileView.Avatar(name: name, image: isSignedIn ? avatarImage : nil)
               .frame(width: 96, height: 96)
               .padding(.bottom, 4)
             Text(verbatim: name)
@@ -106,23 +113,36 @@ struct AccountSettingsPane: View {
             Text(verbatim: subtitle)
               .font(.callout)
               .foregroundStyle(.secondary)
-            WatchStatsSummaryView()
-              .padding(.top, 14)
+            if isSignedIn {
+              WatchStatsSummaryView()
+                .padding(.top, 14)
+            }
           }
           .frame(maxWidth: .infinity)
           .padding(.top, 8)
           .padding(.bottom, 10)
         }
-        Section {
-          LabeledContent("User Name", value: model.userData.username)
-          LabeledContent("User Subscription", value: model.userData.subscription.settingsValue)
-          LabeledContent("Registration Date", value: model.userData.registrationDateFormatted)
+        if isSignedIn {
+          Section {
+            LabeledContent("User Name", value: model.userData.username)
+            LabeledContent("User Subscription", value: model.userData.subscription.settingsValue)
+            LabeledContent("Registration Date", value: model.userData.registrationDateFormatted)
+          }
+        } else {
+          // Browsing needs no account since 2026-12-03; watching needs a source.
+          Section {
+            Button("Source_ConnectKinoPub") { showsSignIn = true }
+          } footer: {
+            Text("Source_ConnectMessage")
+          }
         }
         ICloudSyncSection()
 #if os(iOS)
-        Section {
-          Button("Logout", role: .destructive) {
-            showLogoutAlert = true
+        if isSignedIn {
+          Section {
+            Button("Logout", role: .destructive) {
+              showLogoutAlert = true
+            }
           }
         }
 #endif
@@ -131,16 +151,31 @@ struct AccountSettingsPane: View {
 
 #if os(macOS)
       // macOS Control Center–style pill — not a Form row.
-      HStack {
-        Button("Logout…") {
-          showLogoutAlert = true
+      if isSignedIn {
+        HStack {
+          Button("Logout…") {
+            showLogoutAlert = true
+          }
+          .buttonStyle(.bordered)
+          Spacer(minLength: 0)
         }
-        .buttonStyle(.bordered)
-        Spacer(minLength: 0)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 16)
       }
-      .padding(.horizontal, 20)
-      .padding(.bottom, 16)
 #endif
+    }
+    .sheet(isPresented: $showsSignIn) {
+#if os(macOS)
+      AuthView(model: AuthModel.shared(authService: appContext.authService, authState: authState),
+               onClose: { showsSignIn = false })
+        .frame(width: 440)
+#else
+      AuthView(model: AuthModel(authService: appContext.authService, authState: authState),
+               onClose: { showsSignIn = false })
+#endif
+    }
+    .onChange(of: authState.phase) { _, phase in
+      if phase == .signedIn { showsSignIn = false }
     }
   }
 }
