@@ -320,9 +320,16 @@ struct DeviceCodeSignInView<Logo: View>: View {
         .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
 #endif
         .frame(maxWidth: .infinity)
+#if os(macOS)
+        .modifier(SignInGlassCapsule(tint: colorScheme == .dark ? .white : .black))
+#endif
     }
+#if os(macOS)
+    .buttonStyle(.plain)
+#else
     .buttonStyle(.glassProminent)
     .buttonBorderShape(.capsule)
+#endif
 #if os(tvOS)
     .controlSize(.large)
     .frame(maxWidth: codeWidth, minHeight: Metrics.footerHeight)
@@ -330,7 +337,9 @@ struct DeviceCodeSignInView<Logo: View>: View {
     // Tinted by hand: the app's accent is `.primary`, and prominent glass tinted with it
     // is a white capsule under its own white label (Sasha, 2026-12-01).
     .tint(colorScheme == .dark ? Color.white : Color.black)
+#if !os(macOS)
     .controlSize(MediaActionMetrics.controlSize)
+#endif
     .keyboardShortcut(.defaultAction)
     .frame(maxWidth: codeWidth)
 #endif
@@ -344,10 +353,17 @@ struct DeviceCodeSignInView<Logo: View>: View {
       Label("Auth_Share", systemImage: "square.and.arrow.up")
         .font(MediaActionMetrics.labelFont)
         .frame(maxWidth: .infinity)
+#if os(macOS)
+        .modifier(SignInGlassCapsule(tint: nil))
+#endif
     }
+#if os(macOS)
+    .buttonStyle(.plain)
+#else
     .buttonStyle(.glass)
     .buttonBorderShape(.capsule)
     .controlSize(MediaActionMetrics.controlSize)
+#endif
     .disabled(state.code.isEmpty || state.isExpired)
   }
 
@@ -360,6 +376,26 @@ struct DeviceCodeSignInView<Logo: View>: View {
   }
 #endif
 }
+
+#if os(macOS)
+/// The Mac's two sign-in capsules, one recipe so they are the same height. `.glass` on a
+/// Mac sheet is a solid light slab, and its extra-large size stood taller than
+/// `.glassProminent` beside it (Sasha, 2026-12-03): the glass surface itself, clear for
+/// Share and tinted for Activate, as the library's filter chips do.
+private struct SignInGlassCapsule: ViewModifier {
+  let tint: Color?
+  @Environment(\.isEnabled) private var isEnabled
+
+  func body(content: Content) -> some View {
+    content
+      .padding(.horizontal, Metrics.capsuleHorizontalPadding)
+      .padding(.vertical, Metrics.capsuleVerticalPadding)
+      .contentShape(.capsule)
+      .piraticGlass(in: .capsule, tint: tint, interactive: true)
+      .opacity(isEnabled ? 1 : 0.5)
+  }
+}
+#endif
 
 enum DeviceCodePasteboard {
   /// The pasteboard, wherever there is one worth writing to.
@@ -432,6 +468,8 @@ private enum Metrics {
   static let tileCornerRadius: CGFloat = 10
   static let tileFontSize: CGFloat = 32
   static let footerHeight: CGFloat = 44
+  static let capsuleHorizontalPadding: CGFloat = 16
+  static let capsuleVerticalPadding: CGFloat = 10
   // Two large capsules need a clear gap between them, not a hairline (Sasha, 2026-12-01).
   static let footerButtonSpacing: CGFloat = 16
   static let ringSize: CGFloat = 13
