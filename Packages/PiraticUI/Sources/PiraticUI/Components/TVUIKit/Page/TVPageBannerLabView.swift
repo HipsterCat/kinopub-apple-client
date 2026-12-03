@@ -38,7 +38,7 @@ public struct TVPageBannerLabView: View {
   @State private var customScores: MediaScores? = nil
 
   @State private var activeHintTitle: String = "Home Banner Lab"
-  @State private var activeHintDescription: String = "Интерактивная настройка баннера на главной: размещение логотипа, выравнивание, наложение блендов, градиенты затемнения, яркость текста и переключение тайтлов каталога."
+  @State private var activeHintDescription: String = "Интерактивная настройка баннера на главной: размещение логотипа, выравнивание, наложение блендов, градиенты затемнения, яркость текста и переключение фильмов каталога."
 
   public init() {}
 
@@ -230,7 +230,7 @@ public struct TVPageBannerLabView: View {
           hasPoster = true
           setHint(
             title: "Каталог ID",
-            description: "Возврат к основному тестовому тайтлу 125269 (Паук-Нуар) с высоким разрешением бэкдропа и логотипом."
+            description: "Возврат к основному тестовому фильму 125269 (Паук-Нуар) с высоким разрешением бэкдропа и логотипом."
           )
         }
         .buttonStyle(.card)
