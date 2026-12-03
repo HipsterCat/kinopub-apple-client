@@ -129,6 +129,7 @@ class CollectionsModel: ObservableObject {
     var updated = filter
     transform(&updated)
     guard updated.sort != filter.sort || updated.sortDescending != filter.sortDescending else { return }
+    let previous = (filter: filter, pagination: pagination, paginationError: paginationError)
     filter.sort = updated.sort
     filter.sortDescending = updated.sortDescending
     // The cards stay until the reordered first page replaces them: no empty page between.
@@ -138,8 +139,19 @@ class CollectionsModel: ObservableObject {
     // cursor with the new order.
     pagination = nil
     paginationError = false
+    let requested = generation
     sortTask = Task {
       await loadFirstPage()
+      // The new order didn't come and the old cards are still up: put the old order and
+      // its cursor back, so the menu matches the cards and paging/Retry keep working.
+      if loadFailed, requested == generation, !collections.isEmpty {
+        filter = previous.filter
+        pagination = previous.pagination
+        paginationError = previous.paginationError
+        loadFailed = false
+        if let loadError { errorHandler.setError(loadError) }
+        return
+      }
       if wantsAllPages, !Task.isCancelled { await loadAllPages() }
     }
   }
@@ -176,7 +188,8 @@ class CollectionsModel: ObservableObject {
   /// request, not six (Sasha, 2026-12-03: lag at the start). Stops at the first error;
   /// the footer's Retry picks up from there.
   private func loadAllPages() async {
-    while let pagination, pagination.current < pagination.total, !paginationError,
+    // `wantsAllPages` each turn: turning grouping off stops a drain a sort or refresh started.
+    while wantsAllPages, let pagination, pagination.current < pagination.total, !paginationError,
           !Task.isCancelled {
       // A page already in flight (scroll paging, an older sort): wait for it, don't spin —
       // `fetchNextPage` returns at once then, and the loop would hold the main actor.
