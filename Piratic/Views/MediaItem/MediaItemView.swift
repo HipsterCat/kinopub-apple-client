@@ -1809,8 +1809,10 @@ struct MediaItemBlurredBackdrop: View {
             FallbackRemoteImage(urls: [placeholder], contentMode: .fill, size: Self.buffer,
                                 paintsFromMemory: true)
           }
+          // Over the poster, a fetched picture fades in rather than cutting (the colour
+          // jump was visible on the 2026-12-03 recording).
           FallbackRemoteImage(urls: urls, contentMode: .fill, size: Self.buffer,
-                              paintsFromMemory: true)
+                              paintsFromMemory: true, fadesInFetched: placeholder != nil)
         }
           .frame(width: Self.buffer.width, height: Self.buffer.height)
           .clipped()
