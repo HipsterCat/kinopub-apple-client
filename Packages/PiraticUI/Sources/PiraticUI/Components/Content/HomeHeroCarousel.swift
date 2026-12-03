@@ -264,7 +264,7 @@ public struct HomeHeroCarousel: View {
             .onTapGesture {
               guard !isPaging, features.indices.contains(currentIndex) else { return }
               let card = features[currentIndex].card
-              if card.id > 0 { onDetails(card) }
+              if card.isHeroTitle { onDetails(card) }
             }
         }
       }
@@ -560,7 +560,7 @@ public struct HomeHeroCarousel: View {
   /// The words and buttons for one title, where they sit in the hero.
   @ViewBuilder
   private func wordsBlock(_ feature: HomeHeroFeature) -> some View {
-    if feature.card.id > 0 {
+    if feature.card.isHeroTitle {
       words(feature)
         // Clear of the iPad's sidebar and the iPhone's notch where the page measured
         // them (`PageMargins`); the picture still runs under both.

@@ -206,7 +206,7 @@ final class TVPageBannerCell: UICollectionViewCell {
   override var canBecomeFocused: Bool {
     if laysOutPlatterForPreview { return true }
     guard let feature else { return false }
-    return feature.card.id > 0
+    return feature.card.isHeroTitle
   }
 
   /// Allows lab previews to simulate the focused appearance without a physical remote focus.
@@ -323,7 +323,7 @@ final class TVPageBannerCell: UICollectionViewCell {
 
   func configure(feature: TVPageFeature) {
     let card = feature.card
-    let sameCard = currentCardID == card.id && card.id > 0
+    let sameCard = currentCardID == card.id && card.isHeroTitle
     currentCardID = card.id
     let previous = self.feature
     self.feature = feature
