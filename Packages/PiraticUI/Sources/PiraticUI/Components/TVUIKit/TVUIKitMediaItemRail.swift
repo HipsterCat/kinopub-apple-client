@@ -1307,6 +1307,8 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     if isFocused { loadFocusArtwork(for: item) }
     if !keepsArtwork {
       artwork = nil
+      // A fan's focus picture is its spread half: it goes with the rest picture.
+      if item.fanID != nil { focusArtwork = nil }
       markImage = nil
       focusBackgroundImage = nil
       loadedBundledName = nil
