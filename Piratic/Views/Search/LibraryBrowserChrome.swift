@@ -144,42 +144,6 @@ struct LibrarySortMenu<Catalog: FilterBarDriver>: View {
   }
 }
 
-/// A Sort menu's two sections, for any list that sorts: «Порядок» (the field's own
-/// direction first: «Сначала новые», but «А → Я» for a title), then «Сортировка». Both
-/// are inline pickers, so the system checks the current pick in each section. The
-/// catalog's Sort (`LibrarySortMenu`) and the Downloads menu put these same items in
-/// their menus.
-struct SortMenuSections<Field: Hashable>: View {
-  let fields: [Field]
-  @Binding var field: Field
-  @Binding var descending: Bool
-  let titleKey: (Field) -> String
-  let descendingTitleKey: (Field) -> String
-  let ascendingTitleKey: (Field) -> String
-  let prefersDescending: (Field) -> Bool
-
-  var body: some View {
-    Picker(selection: $descending) {
-      ForEach(prefersDescending(field) ? [true, false] : [false, true], id: \.self) { isDescending in
-        Text(LocalizedStringKey(isDescending ? descendingTitleKey(field) : ascendingTitleKey(field)))
-          .tag(isDescending)
-      }
-    } label: {
-      Text("Sort_Order")
-    }
-    .pickerStyle(.inline)
-
-    Picker(selection: $field) {
-      ForEach(fields, id: \.self) { field in
-        Text(LocalizedStringKey(titleKey(field))).tag(field)
-      }
-    } label: {
-      Text("Sort_By")
-    }
-    .pickerStyle(.inline)
-  }
-}
-
 /// Native `.searchScopes` under the Search field: Everywhere / Titles / People.
 /// Maps onto `LibraryCatalog.searchField` (`nil` / `.title` / `.cast`).
 enum LibrarySearchScope: String, CaseIterable, Identifiable, Hashable {
@@ -260,3 +224,39 @@ extension View {
 }
 
 #endif
+
+/// A Sort menu's two sections, for any list that sorts: «Порядок» (the field's own
+/// direction first: «Сначала новые», but «А → Я» for a title), then «Сортировка». Both
+/// are inline pickers, so the system checks the current pick in each section. The
+/// catalog's Sort (`LibrarySortMenu`) and the Downloads menu put these same items in
+/// their menus.
+struct SortMenuSections<Field: Hashable>: View {
+  let fields: [Field]
+  @Binding var field: Field
+  @Binding var descending: Bool
+  let titleKey: (Field) -> String
+  let descendingTitleKey: (Field) -> String
+  let ascendingTitleKey: (Field) -> String
+  let prefersDescending: (Field) -> Bool
+
+  var body: some View {
+    Picker(selection: $descending) {
+      ForEach(prefersDescending(field) ? [true, false] : [false, true], id: \.self) { isDescending in
+        Text(LocalizedStringKey(isDescending ? descendingTitleKey(field) : ascendingTitleKey(field)))
+          .tag(isDescending)
+      }
+    } label: {
+      Text("Sort_Order")
+    }
+    .pickerStyle(.inline)
+
+    Picker(selection: $field) {
+      ForEach(fields, id: \.self) { field in
+        Text(LocalizedStringKey(titleKey(field))).tag(field)
+      }
+    } label: {
+      Text("Sort_By")
+    }
+    .pickerStyle(.inline)
+  }
+}

@@ -20,8 +20,10 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     SidebarEditCheckmarkContrast.install()
     // Must be registered before launch ends, or the system drops the task.
     NewEpisodesBackgroundRefresh.register()
-    DownloadsTips.configure()
-    AutoContinueDownloads.install()
+    MainActor.assumeIsolated {
+      DownloadsTips.configure()
+      AutoContinueDownloads.install()
+    }
     return true
   }
 

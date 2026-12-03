@@ -22,7 +22,6 @@ import PiraticLogging
 import PiraticUI
 import OSLog
 
-#if !os(tvOS)
 
 @MainActor
 enum AutoContinueDownloads {
@@ -161,5 +160,3 @@ extension Notification.Name {
   /// Continue Watching came from the network (`ContentStore`): Automatic Downloads looks.
   static let continueWatchingFetched = Notification.Name("Piratic.continueWatchingFetched")
 }
-
-#endif

@@ -14,7 +14,6 @@ import SwiftUI
 import TipKit
 import PiraticUI
 
-#if !os(tvOS)
 
 struct AutomaticDownloadsTip: Tip {
   /// Off while the setting is on — a tip for what is already on is noise.
@@ -60,11 +59,11 @@ struct RemoveWatchedDownloadsTip: Tip {
 enum DownloadsTips {
   /// Once, at launch.
   static func configure() {
-    try? Tips.configure([.displayFrequency(.immediate)])
 #if DEBUG
-    // `-PIRATICResetTips YES`: every tip again, for screenshots.
+    // `-PIRATICResetTips YES`: every tip again, for screenshots. Before `configure`.
     if UserDefaults.standard.bool(forKey: "PIRATICResetTips") { try? Tips.resetDatastore() }
 #endif
+    try? Tips.configure([.displayFrequency(.immediate)])
   }
 
   /// The tips' parameters from what is on disk now.
@@ -117,5 +116,3 @@ struct DownloadsTipsBar: View {
     }
   }
 }
-
-#endif

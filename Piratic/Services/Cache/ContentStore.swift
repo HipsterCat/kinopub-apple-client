@@ -182,11 +182,9 @@ final class ContentStore {
       rows[key] = RowState(entries: entries(items), fetchedAt: Date())
       lastErrors[key] = nil
       save()
-#if !os(tvOS)
       if key == .continueWatching {
         NotificationCenter.default.post(name: .continueWatchingFetched, object: nil)
       }
-#endif
     } catch {
       // Leave whatever's cached alone: a stale row beats a blank one. Cancellations
       // (superseded by a newer request) don't count as failures.
