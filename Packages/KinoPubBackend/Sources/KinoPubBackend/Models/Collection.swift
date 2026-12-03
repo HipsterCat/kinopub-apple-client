@@ -71,6 +71,12 @@ public struct Collection: Decodable, Identifiable, Hashable, Sendable {
     self.posters = try container.decodeIfPresent(Posters.self, forKey: .posters)
   }
 
+  /// The name to show: the categories snapshot's (Sasha's own names) when it lists this
+  /// collection, kino.pub's otherwise.
+  public var displayTitle: String {
+    CollectionCategory.title(forCollectionID: id) ?? title
+  }
+
   public static func mock(
     id: Int = 0,
     title: String = "Collection",
