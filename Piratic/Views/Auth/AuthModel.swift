@@ -105,6 +105,9 @@ protocol DeviceCodeStoring: AnyObject {
   func load() -> StoredDeviceCode?
   func save(_ code: StoredDeviceCode)
   func clear()
+  /// The address of the last code, which does not change from code to code: shown from
+  /// the first frame instead of waiting for the request (Sasha, 2026-12-03).
+  var lastVerificationURI: String? { get set }
 }
 
 struct StoredDeviceCode: Codable, Equatable {
@@ -135,6 +138,11 @@ final class UserDefaultsDeviceCodeStore: DeviceCodeStoring {
   func clear() {
     defaults.removeObject(forKey: key)
   }
+
+  var lastVerificationURI: String? {
+    get { defaults.string(forKey: "KinoPub.lastVerificationURI") }
+    set { defaults.set(newValue, forKey: "KinoPub.lastVerificationURI") }
+  }
 }
 
 /// For tests and previews: the code lives as long as the store object.
@@ -144,6 +152,7 @@ final class InMemoryDeviceCodeStore: DeviceCodeStoring {
   func load() -> StoredDeviceCode? { code }
   func save(_ code: StoredDeviceCode) { self.code = code }
   func clear() { code = nil }
+  var lastVerificationURI: String?
 }
 
 /// Drives the device-activation screen: fetches a 5-minute device code, preserves the
@@ -222,8 +231,9 @@ class AuthModel: ObservableObject {
   ) {
     // Wired to the real system (lifecycle, UserDefaults) only when the app runs it: tests
     // pass `observesSystemLifecycle: false` and get a private store each.
-    self.codeStore = codeStore
+    let store = codeStore
       ?? (observesSystemLifecycle ? UserDefaultsDeviceCodeStore() : InMemoryDeviceCodeStore())
+    self.codeStore = store
     self.authService = authService
     self.authState = authState
     self.backgroundTaskManager = backgroundTaskManager ?? SystemAuthBackgroundTaskManager()
@@ -231,6 +241,7 @@ class AuthModel: ObservableObject {
     self.now = now
     self.sleep = sleep
     self.openURLHandler = openURLHandler
+    verificationURL = Self.displayURL(from: store.lastVerificationURI ?? Self.defaultVerificationURI)
 
     if observesSystemLifecycle {
       installLifecycleObservers()
@@ -335,7 +346,7 @@ class AuthModel: ObservableObject {
     Logger.app.debug("reusing stored device code \(stored.verification.userCode)")
     activeVerification = stored.verification
     deviceCode = stored.verification.userCode
-    verificationURL = displayURL(from: stored.verification.verificationUri)
+    verificationURL = Self.displayURL(from: stored.verification.verificationUri)
     codeValidRange = stored.issuedAt...stored.expiresAt
     lastInteractionAt = now()
     slowDownInterval = nil
@@ -347,6 +358,9 @@ class AuthModel: ObservableObject {
   }
 
   private static let minimumRestoredLifetime: TimeInterval = 20
+
+  /// What kino.pub's `verification_uri` has been; the API's own answer replaces it.
+  static let defaultVerificationURI = "https://kino.watch/device"
 
   /// Drops the stored code if it is this screen's: another screen may have stored a newer one.
   private func forgetStoredCode() {
@@ -566,7 +580,6 @@ class AuthModel: ObservableObject {
       activeVerification = nil
       // Used up: a later sign-out must not show it again.
       deviceCode = ""
-      verificationURL = ""
       codeValidRange = nil
       isExpired = false
       errorMessage = nil
@@ -633,12 +646,12 @@ class AuthModel: ObservableObject {
 
   /// Non-optional URL for `ShareLink` (falls back to `https://kino.pub/device` while loading).
   var shareURL: URL {
-    activationURL ?? URL(string: "https://kino.pub/device")!
+    activationURL ?? URL(string: Self.defaultVerificationURI)!
   }
 
   /// Text shared alongside the activation URL when the user taps Share.
   var shareMessage: String {
-    let hostPath = verificationURL.isEmpty ? "kino.pub/device" : verificationURL
+    let hostPath = verificationURL
     return String(format: "Auth_ShareMessage %@ %@".localized, hostPath, deviceCode)
   }
 
@@ -697,7 +710,8 @@ class AuthModel: ObservableObject {
       let expiresAt = issuedAt.addingTimeInterval(TimeInterval(response.expiresIn))
       activeVerification = response
       deviceCode = response.userCode
-      verificationURL = displayURL(from: response.verificationUri)
+      verificationURL = Self.displayURL(from: response.verificationUri)
+      codeStore.lastVerificationURI = response.verificationUri
       codeValidRange = issuedAt...expiresAt
       codeStore.save(StoredDeviceCode(verification: response, issuedAt: issuedAt, expiresAt: expiresAt))
       lastInteractionAt = issuedAt
@@ -890,7 +904,7 @@ class AuthModel: ObservableObject {
   }
 
   /// `https://kino.pub/device` reads better on a TV as `kino.pub/device`.
-  private func displayURL(from uri: String) -> String {
+  private static func displayURL(from uri: String) -> String {
     uri
       .replacingOccurrences(of: "https://", with: "")
       .replacingOccurrences(of: "http://", with: "")
