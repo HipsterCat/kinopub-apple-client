@@ -96,6 +96,7 @@ actor WatchMarkOutbox {
     for mark in expired { pending[mark.key] = nil }
     if !expired.isEmpty { save() }
     var sentAny = false
+    let drain = drains
     // The caller's `now` may differ from the clock (tests, a delayed flush): later checks
     // use `now` moved on by the time this flush has actually spent waiting.
     let startedAt = clock()
@@ -104,6 +105,7 @@ actor WatchMarkOutbox {
       if let notBefore = mark.notBefore, notBefore > now { break }
       if sentAny { try? await Task.sleep(for: Self.flushSpacing) }
       // A newer position may have replaced or sent this one during the wait.
+      guard drain == drains else { break }
       guard let current = pending[mark.key], current.time == mark.time else { continue }
       // A send of the same position may have failed meanwhile and set a new deadline.
       let elapsedNow = now.addingTimeInterval(clock().timeIntervalSince(startedAt))
@@ -126,6 +128,11 @@ actor WatchMarkOutbox {
   }
 
   private var resets = 0
+  /// Bumped when the session ends: a drain running then stops before its next send
+  /// (the request layer would use whatever token is current by then). The queue stays.
+  private var drains = 0
+
+  func stopRunningDrain() { drains &+= 1 }
 
   /// The back-off counts from when the request failed (`clock()`), not from when the
   /// send or flush began: a slow failure must not use up its own wait.

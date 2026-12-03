@@ -434,6 +434,7 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
     proactiveRefreshTask = nil
     phase = .signedOut
     userState = .unauthorized
+    Task { await WatchMarkOutbox.shared.stopRunningDrain() }
     shouldShowAuthentication = true
     Logger.app.info("Auth state: unauthorized (\(reason))")
   }
