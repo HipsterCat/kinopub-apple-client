@@ -597,11 +597,7 @@ struct MainView: View {
   private var rows: some View {
     let hero = rowsHero
     MediaRowsView(
-#if os(tvOS)
-      rows: homeRows,
-#else
       rows: drawnRows,
-#endif
       // Gated by `homeBannerEnabled`. When off, HomeCatalog also
       // skips sampling so wide-poster artwork is never requested.
       bannerCards: (catalog.supportsHeroBanner && homeBannerEnabled) ? catalog.bannerCards : [],
@@ -708,15 +704,17 @@ struct MainView: View {
     catalog.rows
   }
 
-#if !os(tvOS)
   /// The rows as drawn: under the hero's skeleton, the shelves' headers over skeleton
-  /// tiles until the first answer (`HomeCatalog.placeholderRows`).
+  /// tiles until the first answer (`HomeCatalog.placeholderRows`). tvOS draws its own.
   private var drawnRows: [MediaRow] {
+#if os(tvOS)
+    homeRows
+#else
     guard rowsHero?.features.isEmpty == true else { return homeRows }
     let placeholders = catalog.placeholderRows
     return placeholders.isEmpty ? homeRows : placeholders
-  }
 #endif
+  }
 
   /// The banner titles with what the hero shows for each: the shelf card, the logo and
   /// textless picture from the worker, Play as the title page draws it.
