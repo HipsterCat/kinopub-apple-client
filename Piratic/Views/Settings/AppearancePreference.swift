@@ -22,7 +22,7 @@ enum AppearancePreference: String, CaseIterable, Identifiable, Sendable {
 
   var titleKey: LocalizedStringKey {
     switch self {
-    case .system: return "System"
+    case .system: return "Theme_System"
     case .light: return "Light"
     case .dark: return "Dark"
     }
@@ -31,7 +31,7 @@ enum AppearancePreference: String, CaseIterable, Identifiable, Sendable {
   /// Localized label for non-SwiftUI chrome (TVSettingKit formatters).
   var localizedTitle: String {
     switch self {
-    case .system: return String(localized: "System")
+    case .system: return String(localized: "Theme_System")
     case .light: return String(localized: "Light")
     case .dark: return String(localized: "Dark")
     }
@@ -109,6 +109,28 @@ enum ArtworkColorBackdropPreference {
 
   static var isOn: Bool {
     UserDefaults.standard.object(forKey: storageKey) as? Bool ?? false
+  }
+}
+
+/// Settings › Appearance › «Фон детальной страницы»: one picker over the two switches
+/// above (`TitlePageBackdropPreference`, `ArtworkColorBackdropPreference`).
+enum TitlePageBackgroundStyle: String, CaseIterable, Identifiable, Sendable {
+  case blurred
+  case colors
+  case none
+
+  var id: String { rawValue }
+
+  init(blurred: Bool, colors: Bool) {
+    self = !blurred ? .none : colors ? .colors : .blurred
+  }
+
+  var titleKey: LocalizedStringKey {
+    switch self {
+    case .blurred: return "TitlePageBackground_Blurred"
+    case .colors: return "TitlePageBackground_Colors"
+    case .none: return "TitlePageBackground_None"
+    }
   }
 }
 

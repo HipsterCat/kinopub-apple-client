@@ -1,6 +1,50 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Theme_System" : {
+      "comment" : "Theme picker: follow the device appearance.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "System" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Системная" } }
+      }
+    },
+    "Title page background" : {
+      "comment" : "Appearance picker: what is drawn under the title page.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Title page background" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Фон детальной страницы" } }
+      }
+    },
+    "TitlePageBackground_Blurred" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Blurred picture" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Размытая картинка" } }
+      }
+    },
+    "TitlePageBackground_Colors" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Picture colours" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Цвета картинки" } }
+      }
+    },
+    "TitlePageBackground_None" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "None" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Без фона" } }
+      }
+    },
+    "Settings_Tip_TitlePageBackground" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Blurred picture: a blurred, darkened copy of the picture under the whole page. Picture colours: a soft gradient of its colours, like Plex; cheaper to draw." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Размытая картинка: под всей страницей её размытая затемнённая копия. Цвета картинки: мягкий градиент из её цветов, как у Plex, рисуется дешевле." } }
+      }
+    },
     "Background from picture colours" : {
       "comment" : "Appearance setting: backgrounds drawn as a gradient of the picture's four quadrant colours instead of a blurred copy.",
       "extractionState" : "manual",

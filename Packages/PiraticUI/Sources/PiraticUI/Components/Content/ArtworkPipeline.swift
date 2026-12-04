@@ -133,14 +133,41 @@ public enum Artwork {
     queueLabel: "com.soda.piratic.artwork-languages"
   )
 
-  /// Worker poster / backdrop / cover request URL → its four quadrant colours
-  /// (`X-Piratic-Colors`, see ``ArtworkColors``), kept like the language stamps: a cache hit
-  /// has no response headers, and a tile drawn from disk after a relaunch still knows them.
+  /// Worker poster / backdrop / cover → its four quadrant colours (`X-Piratic-Colors`, see
+  /// ``ArtworkColors``), kept like the language stamps: a cache hit has no response
+  /// headers, and a tile drawn from disk after a relaunch still knows them.
+  ///
+  /// Keyed by the picture, not the request (``colorsKey(for:)``): the card's poster at
+  /// `w=600` and the page's at `w=2400` are one picture with one set of colours, so the
+  /// colours a Home card brought are there when its page opens (Sasha, 2026-12-04: no
+  /// waiting for a picture that already came with colours). In Application Support, not
+  /// Caches: it is a few hundred KB, and tvOS empties Caches whenever the app is not running.
   static let colorsByRequestURL = ArtworkStampMemo<ArtworkColors>(
-    file: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-      .appendingPathComponent("com.soda.piratic.artwork-colors.json"),
-    queueLabel: "com.soda.piratic.artwork-colors"
+    file: colorsFile,
+    queueLabel: "com.soda.piratic.artwork-colors",
+    limit: 10_000,
+    key: { Artwork.colorsKey(for: $0) }
   )
+
+  private static var colorsFile: URL? {
+    let fileManager = FileManager.default
+    guard let support = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+    else { return nil }
+    try? fileManager.createDirectory(at: support, withIntermediateDirectories: true)
+    return support.appendingPathComponent("com.soda.piratic.artwork-colors.json")
+  }
+
+  /// The picture a request URL names, for its colours: without the size (`w`) and the
+  /// daily refresh stamp (`d`, ``WorkerArtwork/daily(_:now:)``). Everything else (the
+  /// title, kind, language, the `edit` pin) still tells pictures apart.
+  static func colorsKey(for url: URL) -> String {
+    guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+      return url.absoluteString
+    }
+    let kept = components.queryItems?.filter { $0.name != "w" && $0.name != "d" } ?? []
+    components.queryItems = kept.isEmpty ? nil : kept
+    return components.string ?? url.absoluteString
+  }
 
   /// The four quadrant colours the worker sent with this picture, once it has been
   /// downloaded (this launch or an earlier one). Nil for pictures that are not worker
@@ -1171,10 +1198,6 @@ enum WideArtwork {
 /// Not `UserDefaults` — it would grow the preferences plist with cache keys.
 final class ArtworkStampMemo<Value: RawRepresentable & Sendable & Equatable>: Sendable
   where Value.RawValue == String {
-  /// Plenty for every wide cover, logo and backdrop a library shows; past it the
-  /// oldest stamps go first, as Nuke's LRU drops their bytes long before.
-  static var limit: Int { 2_000 }
-
   private struct State {
     var table: [String: Value] = [:]
     var order: [String] = []
@@ -1185,28 +1208,38 @@ final class ArtworkStampMemo<Value: RawRepresentable & Sendable & Equatable>: Se
   private let state = Mutex(State())
   private let file: URL?
   private let queue: DispatchQueue
+  /// Plenty for every wide cover, logo and backdrop a library shows by default; past it
+  /// the oldest stamps go first, as Nuke's LRU drops their bytes long before.
+  private let limit: Int
+  /// The table key for a request URL; the whole URL unless the value is the same for
+  /// several of them (colours do not depend on the size asked for).
+  private let key: @Sendable (URL) -> String
 
-  init(file: URL?, queueLabel: String) {
+  init(file: URL?, queueLabel: String, limit: Int = 2_000,
+       key: @escaping @Sendable (URL) -> String = { $0.absoluteString }) {
     self.file = file
     self.queue = DispatchQueue(label: queueLabel, qos: .utility)
+    self.limit = limit
+    self.key = key
   }
 
   func value(for url: URL) -> Value? {
-    state.withLock { state in
+    let key = key(url)
+    return state.withLock { state in
       load(&state)
-      return state.table[url.absoluteString]
+      return state.table[key]
     }
   }
 
   func set(_ value: Value, for url: URL) {
-    let key = url.absoluteString
+    let key = key(url)
     let changed = state.withLock { state -> Bool in
       load(&state)
       guard state.table[key] != value else { return false }
       if state.table[key] == nil { state.order.append(key) }
       state.table[key] = value
-      if state.order.count > Self.limit {
-        let dropped = state.order.prefix(state.order.count - Self.limit)
+      if state.order.count > limit {
+        let dropped = state.order.prefix(state.order.count - limit)
         for old in dropped { state.table[old] = nil }
         state.order.removeFirst(dropped.count)
       }
@@ -1216,7 +1249,7 @@ final class ArtworkStampMemo<Value: RawRepresentable & Sendable & Equatable>: Se
   }
 
   func remove(_ urls: some Sequence<URL>) {
-    let keys = Set(urls.map(\.absoluteString))
+    let keys = Set(urls.map(key))
     let changed = state.withLock { state -> Bool in
       load(&state)
       let before = state.table.count
@@ -1242,7 +1275,7 @@ final class ArtworkStampMemo<Value: RawRepresentable & Sendable & Equatable>: Se
     state.loaded = true
     guard let file, let data = try? Data(contentsOf: file),
           let pairs = try? JSONDecoder().decode([[String]].self, from: data) else { return }
-    for pair in pairs.suffix(Self.limit) where pair.count == 2 {
+    for pair in pairs.suffix(limit) where pair.count == 2 {
       guard let value = Value(rawValue: pair[1]),
             state.table[pair[0]] == nil else { continue }
       state.table[pair[0]] = value
