@@ -188,13 +188,22 @@ private extension Int {
 /// keeps the fallback.
 public struct ArtworkColorBackdrop<Fallback: View>: View {
   public let urls: [URL]
+  /// Colours known before any picture: the title's card carries them
+  /// (`TitleMetadata.pictureColors`). Used only while none of `urls` has its own.
+  public let seed: ArtworkColors?
   private let fallback: Fallback
   @State private var colors: ArtworkColors?
 
-  public init(urls: [URL], @ViewBuilder fallback: () -> Fallback) {
+  public init(urls: [URL], seed: ArtworkColors? = nil, @ViewBuilder fallback: () -> Fallback) {
     self.urls = urls
+    self.seed = seed
     self.fallback = fallback()
-    _colors = State(initialValue: Self.known(urls))
+    _colors = State(initialValue: Self.known(urls) ?? seed)
+  }
+
+  private struct Inputs: Hashable {
+    var urls: [URL]
+    var seed: ArtworkColors?
   }
 
   public var body: some View {
@@ -207,8 +216,8 @@ public struct ArtworkColorBackdrop<Fallback: View>: View {
       }
     }
     .animation(Self.crossfade, value: colors)
-    .task(id: urls) {
-      if let known = Self.known(urls) {
+    .task(id: Inputs(urls: urls, seed: seed)) {
+      if let known = Self.known(urls) ?? seed {
         colors = known
         return
       }

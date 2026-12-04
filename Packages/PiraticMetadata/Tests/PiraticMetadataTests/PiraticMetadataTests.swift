@@ -560,6 +560,20 @@ final class WorkerImageAdminCatalogDecodingTests: XCTestCase {
 }
 
 final class TitleCardMappingTests: XCTestCase {
+  func testCardColoursPickPictureThenLanguageAndSurviveAnUnknownShape() throws {
+    let json = #"{"kinopub_id": 1, "colors": {"poster": {"ru": "111111,222222,333333,444444"}, "backdrop": {"en": "aaaaaa,bbbbbb,cccccc,dddddd"}}}"#
+    let card = try MetadataHTTPClient().decode(TitleCardDTO.self, from: Data(json.utf8))
+    let meta = TitleCardSource.map(card, proxyBase: nil)
+    // The backdrop has no textless entry: its other language beats the poster.
+    XCTAssertEqual(meta.pictureColors(kinds: ["backdrop", "poster"], languages: ["und", "ru"]), "aaaaaa,bbbbbb,cccccc,dddddd")
+    XCTAssertEqual(meta.pictureColors(kinds: ["cover", "poster"], languages: ["und", "ru"]), "111111,222222,333333,444444")
+    XCTAssertNil(meta.pictureColors(kinds: ["cover"], languages: ["ru"]))
+
+    let odd = #"{"kinopub_id": 1, "colors": ["nope"]}"#
+    let oddCard = try MetadataHTTPClient().decode(TitleCardDTO.self, from: Data(odd.utf8))
+    XCTAssertEqual(TitleCardSource.map(oddCard, proxyBase: nil).pictureColors, [:])
+  }
+
   func testMapsCardOntoThePage() throws {
     let data = try fixture("v2_title")
     let card = try MetadataHTTPClient().decode(TitleCardDTO.self, from: data)

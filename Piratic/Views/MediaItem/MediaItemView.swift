@@ -1519,7 +1519,12 @@ struct MediaItemView: View {
     if let poster, !urls.contains(poster) {
       urls.append(poster)
     }
-    return MediaItemBlurredBackdrop(urls: urls, placeholder: poster)
+    // The colours the card brought, for the picture the page draws first (backdrop, then a
+    // cover, then the poster): the mesh paints before any picture is fetched.
+    let colors = itemModel.externalMetadata
+      .pictureColors(kinds: ["backdrop", "cover", "poster"], languages: ["und", "ru", "en"])
+      .flatMap(ArtworkColors.init(rawValue:))
+    return MediaItemBlurredBackdrop(urls: urls, placeholder: poster, cardColors: colors)
 #if os(macOS)
       .ignoresSafeArea(edges: .top)
 #else
@@ -1796,6 +1801,9 @@ struct MediaItemBlurredBackdrop: View {
   /// image cache. A title opened from a card waited ~1.5 s on black for the backdrop
   /// (guest Home, 2026-12-03 trace); the picture covers it when it lands.
   var placeholder: URL? = nil
+  /// The picture's colours from the title's card (`TitleMetadata.pictureColors`), for the
+  /// colour background before the picture itself has said them.
+  var cardColors: ArtworkColors? = nil
   @Environment(\.colorSchemeContrast) private var contrast
   /// Settings › Appearance: the picture's colour mesh instead of the blur
   /// (`ArtworkColorBackdropPreference`); the blur stays until the colours are known.
@@ -1804,7 +1812,7 @@ struct MediaItemBlurredBackdrop: View {
 
   var body: some View {
     if colorBackdrop {
-      ArtworkColorBackdrop(urls: placeholder.map { urls + [$0] } ?? urls) { blurred }
+      ArtworkColorBackdrop(urls: placeholder.map { urls + [$0] } ?? urls, seed: cardColors) { blurred }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     } else {

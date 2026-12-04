@@ -172,6 +172,7 @@ public final class TitleCardSource: MetadataSource, Sendable {
     let images = card.images ?? []
     let logo = pick(images, kind: "logo", season: nil, languages: ["ru", "en", nil])
     meta.titleLogoLanguage = logo?.lang
+    meta.pictureColors = card.colors?.byKind ?? [:]
     meta.artwork = Artwork(
       titleLogo: TMDBImageURL.proxied(logo?.url, proxyBase: proxyBase),
       poster: TMDBImageURL.proxied(
@@ -465,13 +466,25 @@ struct TitleCardDTO: Decodable, Sendable {
   var images: [TitleCardImage]?
   var networks: [TitleCardNetwork]?
   var seasons: [TitleCardSeason]?
+  /// kind → language → `tl,tr,bl,br` (worker src/imagecolors.js).
+  var colors: TitleCardColors?
 
   enum CodingKeys: String, CodingKey {
     case kinopubId = "kinopub_id"
     case type, title, year, status
     case taglineRu = "tagline_ru"
     case synopsisRu = "synopsis_ru"
-    case ids, ratings, billing, images, networks, seasons
+    case ids, ratings, billing, images, networks, seasons, colors
+  }
+}
+
+/// `colors` on the card, read leniently: a shape this build does not know is no colours,
+/// never a card that fails to decode.
+struct TitleCardColors: Decodable, Sendable {
+  var byKind: [String: [String: String]]
+
+  init(from decoder: Decoder) throws {
+    byKind = (try? decoder.singleValueContainer().decode([String: [String: String]].self)) ?? [:]
   }
 }
 

@@ -1073,6 +1073,20 @@ public struct SourceDebugEntry: Sendable, Hashable, Identifiable {
 
 /// Merged overlay the UI reads. kino.pub remains the base; this only fills gaps.
 public struct TitleMetadata: Sendable {
+  /// The first known colours of `kinds` in order, each in the order of `languages` and
+  /// then any language. Raw `tl,tr,bl,br`.
+  public func pictureColors(kinds: [String], languages: [String]) -> String? {
+    for kind in kinds {
+      guard let byLanguage = pictureColors[kind], !byLanguage.isEmpty else { continue }
+      for language in languages {
+        if let colors = byLanguage[language] { return colors }
+      }
+      return byLanguage.keys.sorted().first.flatMap { byLanguage[$0] }
+    }
+    return nil
+  }
+
+
   public var cast: [CastMember] = []
   public var crew: [CastMember] = []
   public var artwork: Artwork = Artwork()
@@ -1226,6 +1240,11 @@ public struct TitleMetadata: Sendable {
   /// Language of the logo this overlay chose (`ru`, `en`), when the file itself said.
   /// The hero's second line reads it the way it reads the worker image route's stamp.
   public var titleLogoLanguage: String?
+  /// The four quadrant colours of the title's pictures as the worker last measured them
+  /// (`colors` on `/v2/title`): kind (`backdrop`, `poster`, `cover`) → language (`ru`,
+  /// `en`, `und`) → `tl,tr,bl,br`. Lets the page paint its colour background before any
+  /// picture is fetched (Sasha, 2026-12-04).
+  public var pictureColors: [String: [String: String]] = [:]
   /// What a source states about the title **in our model** — Kinopoisk's details.
   /// Concatenated by `merge`, never gap-filled: each stays its own source's statement, so
   /// nothing it said is lost to whichever source answered first.
@@ -1367,6 +1386,7 @@ public struct TitleMetadata: Sendable {
     attribution.formUnion(other.attribution)
     if language == nil { language = other.language }
     if titleLogoLanguage == nil { titleLogoLanguage = other.titleLogoLanguage }
+    pictureColors.merge(other.pictureColors) { mine, _ in mine }
     fragments.append(contentsOf: other.fragments)
     parts.merge(other.parts) { mine, _ in mine }
     debugLog.append(contentsOf: other.debugLog)
