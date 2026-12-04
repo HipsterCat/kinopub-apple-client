@@ -32,13 +32,15 @@ enum MediaItemFocusTarget: Hashable {
   case more
   case download
   case shuffle
+  /// «TMDB ↗» on a title kino.pub does not have.
+  case openExternal
   case plot
 
   /// Hero action-row controls (not the synopsis).
   var isActionControl: Bool {
     switch self {
     case .play, .playAlternate, .playThird, .moreVersions, .watchlist, .bookmark, .watched,
-         .trailer, .more, .download, .shuffle:
+         .trailer, .more, .download, .shuffle, .openExternal:
       return true
     case .plot, .versionsRail:
       return false
@@ -51,7 +53,7 @@ enum MediaItemFocusTarget: Hashable {
     case .play, .playAlternate, .playThird, .shuffle, .trailer:
       return true
     case .moreVersions, .versionsRail, .watchlist, .bookmark, .watched, .more,
-         .download, .plot:
+         .download, .plot, .openExternal:
       return false
     }
   }

@@ -6,6 +6,7 @@
 import SwiftUI
 import PiraticUI
 import KinoPubBackend
+import PiraticMetadata
 
 /// One Watch Now catalog shelf ("Hot Movies", "Fresh Series", …) opened as its own full,
 /// paginated grid — the row header's "see all". Reuses `MediaCatalog` pinned to one
@@ -571,5 +572,138 @@ private extension View {
       guard PlaybackSession.shared.currentManager == nil else { return }
       invalidated()
     }
+  }
+}
+
+/// A guest page's TMDB row (no source connected) opened as its own grid, page after page
+/// of the same list — the row header's «see all» (Sasha, 2026-12-04). Cards and the title
+/// page they open are the row's own (`HomeCatalog.guestEntry`).
+struct GuestListView: View {
+  let path: String
+  let title: String
+  let coming: Bool
+
+  @Environment(NavigationState.self) private var navigationState
+  @Environment(\.openURL) private var openURL
+  @State private var cards: [MediaCard] = []
+  @State private var items: [Int: MediaItem] = [:]
+  @State private var nextPage = 1
+  @State private var isLoading = false
+  @State private var loadFailed = false
+  @State private var reachedEnd = false
+
+  /// TMDB serves at most 500 pages; a grid nobody scrolls that far needs far fewer.
+  private static let lastPage = 20
+  /// «Скоро»: the most awaited 60 of TMDB's films still to come (20 a page); further down
+  /// TMDB's popularity is noise (2026-12-04: festival shorts led the grid).
+  private static let comingPages = 3
+
+  var body: some View {
+    content
+      .platformNavigationTitle(title)
+      .background(Color.Piratic.background)
+      .task { if cards.isEmpty { await loadNext() } }
+  }
+
+  @ViewBuilder
+  private var content: some View {
+    if cards.isEmpty && (isLoading || (!loadFailed && !reachedEnd)) {
+      LoadingIndicatorView()
+    } else if cards.isEmpty && loadFailed {
+      UnavailableView(title: "Couldn't Load",
+                      systemImage: "wifi.exclamationmark",
+                      message: "Check your connection and try again.".localized,
+                      retryTitle: "Try Again",
+                      onRetry: { Task { await loadNext() } })
+    } else if cards.isEmpty {
+      UnavailableView(title: "No Results", systemImage: "rectangle.stack")
+    } else {
+      MediaCardsListView(
+        cards: cards,
+        onLoadMoreContent: { card in
+          guard card.id == cards.last?.id else { return }
+          Task { await loadNext() }
+        },
+        navigationLinkProvider: { card in
+          items[card.id].map { Route.details($0) } ?? Route.detailsById(card.id)
+        },
+        // As on the guest rows: the title's page and its pictures' URLs.
+        contextMenuProvider: { card in
+          MediaCardContextMenus.entries(
+            for: card,
+            onGoToTitle: { if let item = items[card.id] { navigationState.push(.details(item)) } },
+            onOpenImageURL: { openURL($0) })
+        },
+        pagination: pagination,
+        onRetryPagination: { Task { await loadNext() } }
+      )
+    }
+  }
+
+  private var pagination: PaginationState {
+    if isLoading && !cards.isEmpty { return PaginationState(phase: .loading, loadedCount: cards.count) }
+    if loadFailed { return PaginationState(phase: .failed, loadedCount: cards.count) }
+    if reachedEnd { return PaginationState(phase: .complete, loadedCount: cards.count) }
+    return .idle
+  }
+
+  private func loadNext() async {
+    guard !isLoading, !reachedEnd else { return }
+    let metadata = AppContext.shared.metadataService
+    guard let lookup = metadata.catalogTitles else {
+      loadFailed = true
+      return
+    }
+    isLoading = true
+    defer { isLoading = false }
+    if coming {
+      await loadComing(lookup, images: metadata.images)
+      return
+    }
+    while nextPage <= Self.lastPage {
+      guard let page = await lookup.tmdbList(path, page: nextPage) else {
+        loadFailed = true
+        return
+      }
+      loadFailed = false
+      nextPage += 1
+      if page.isEmpty { break }
+      let seen = Set(cards.map(\.id))
+      let fresh = HomeCatalog.guestShown(page, coming: false)
+        .map { HomeCatalog.guestEntry($0, images: metadata.images) }
+        .filter { !seen.contains($0.card.id) }
+      for entry in fresh { items[entry.card.id] = entry.item }
+      cards += fresh.map(\.card)
+      if !fresh.isEmpty { return }
+    }
+    reachedEnd = true
+  }
+
+  /// «Скоро»: the list is by popularity, so the first pages are the films people wait
+  /// for and the tail is obscure. Those pages at once, then one order by day, soonest
+  /// first — a page at a time sorted only each page, and all of them took ~10 s.
+  private func loadComing(_ lookup: CatalogTitlesClient, images: TitleImageRoute) async {
+    let list = path
+    let pages = await withTaskGroup(of: (Int, [CatalogTitlesClient.ListTitle]?).self) { group in
+      for number in 1...Self.comingPages {
+        group.addTask { (number, await lookup.tmdbList(list, page: number)) }
+      }
+      var out: [Int: [CatalogTitlesClient.ListTitle]] = [:]
+      for await (number, titles) in group { out[number] = titles ?? [] }
+      return out
+    }
+    let titles = (1...Self.comingPages).flatMap { pages[$0] ?? [] }
+    guard !titles.isEmpty else {
+      loadFailed = true
+      return
+    }
+    loadFailed = false
+    var seen = Set<Int>()
+    let entries = HomeCatalog.guestShown(titles, coming: true)
+      .map { HomeCatalog.guestEntry($0, images: images) }
+      .filter { seen.insert($0.card.id).inserted }
+    for entry in entries { items[entry.card.id] = entry.item }
+    cards = entries.map(\.card)
+    reachedEnd = true
   }
 }

@@ -38,6 +38,10 @@ enum Route: Hashable {
   case shortcutItems(MediaShortcut, MediaType, title: String)
   /// A Home filter shelf (`/v1/items`) opened as its own paginated grid.
   case filteredShelf(LibraryFilter, title: String)
+  /// A TMDB list row of the guest pages (no source) opened as its own paginated grid:
+  /// `path` is the list (`trending/all/week`, `discover/tv?…`), `coming` keeps only what
+  /// is still to come (`HomeCatalog.guestShown`).
+  case tmdbList(path: String, title: String, coming: Bool)
   /// Continue Watching past the row's cap, same ranking, its own page.
   case continueWatching
   /// The Library's «Недосмотрено» (iPhone): kino.pub's unfinished series and films, with
@@ -145,6 +149,10 @@ enum Route: Hashable {
       hasher.combine(14)
       hasher.combine(filter)
       hasher.combine(title)
+    case .tmdbList(let path, _, let coming):
+      hasher.combine(25)
+      hasher.combine(path)
+      hasher.combine(coming)
     case .continueWatching:
       hasher.combine(15)
     case .unfinished:
@@ -206,6 +214,8 @@ enum Route: Hashable {
       return a == b
     case (.filteredShelf(let a, let atitle), .filteredShelf(let b, let btitle)):
       return a == b && atitle == btitle
+    case (.tmdbList(let a, _, let ac), .tmdbList(let b, _, let bc)):
+      return a == b && ac == bc
     case (.watchlist, .watchlist):
       return true
     case (.bookmarkFolders(let a), .bookmarkFolders(let b)):

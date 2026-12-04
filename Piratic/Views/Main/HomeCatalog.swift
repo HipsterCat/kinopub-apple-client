@@ -1168,7 +1168,7 @@ class HomeCatalog: ObservableObject {
     // Without kino.pub the page is TMDB's lists (`fetchGuestRows`); the store's kino.pub
     // rows come back on sign-in.
     if let guestRows {
-      rows = guestRows
+      rows = Self.guestRowsUnderHero(guestRows, hero: bannerCards)
       return
     }
     var assembled: [MediaRow] = []
@@ -1370,6 +1370,7 @@ class HomeCatalog: ObservableObject {
     // No kino.pub: the hero is the TMDB trending row's, not the 4K lists'.
     if isGuest {
       applyGuestBanner(from: guestRows ?? [])
+      if let guestRows { self.rows = Self.guestRowsUnderHero(guestRows, hero: bannerCards) }
       return
     }
     guard supportsHeroBanner, FeatureFlags.homeBannerEnabled else {
@@ -2377,11 +2378,14 @@ class HomeCatalog: ObservableObject {
   /// (2026-12-04); concerts and stand-up have no TMDB genre, so none.
   static func guestLists(contentType: MediaType?, kind: CatalogKind?) -> [GuestList] {
     if let kind { return guestKindLists(kind) }
+    // «Скоро»: TMDB's films still to come, the awaited first. `movie/upcoming` is a short
+    // window that is mostly out already (9 left of three pages, 2026-12-04).
+    let upcomingPath = "discover/movie?sort_by=popularity.desc&primary_release_date.gte=\(guestTomorrow())"
     switch contentType {
     case .movie:
       return [GuestList(id: "guest-trending-movie", path: "trending/movie/week", titleKey: "Home_Guest_Trending"),
               GuestList(id: "guest-now-playing", path: "movie/now_playing", titleKey: "Home_Guest_NowPlaying"),
-              GuestList(id: "guest-upcoming", path: "movie/upcoming", titleKey: "Home_Guest_Upcoming", coming: true),
+              GuestList(id: "guest-upcoming", path: upcomingPath, titleKey: "Home_Guest_Upcoming", coming: true),
               GuestList(id: "guest-popular-movie", path: "movie/popular", titleKey: "Home_Guest_Popular"),
               GuestList(id: "guest-top-movie", path: "movie/top_rated", titleKey: "Home_Guest_TopRated")]
     case .serial:
@@ -2391,11 +2395,20 @@ class HomeCatalog: ObservableObject {
               GuestList(id: "guest-top-tv", path: "tv/top_rated", titleKey: "Home_Guest_TopRated")]
     default:
       return [GuestList(id: "guest-trending", path: "trending/all/week", titleKey: "Home_Guest_Trending"),
-              GuestList(id: "guest-upcoming", path: "movie/upcoming", titleKey: "Home_Guest_Upcoming", coming: true),
+              GuestList(id: "guest-upcoming", path: upcomingPath, titleKey: "Home_Guest_Upcoming", coming: true),
               GuestList(id: "guest-popular-movie", path: "movie/popular", titleKey: "Home_Guest_PopularMovies"),
               GuestList(id: "guest-popular-tv", path: "tv/popular", titleKey: "Home_Guest_PopularSeries"),
               GuestList(id: "guest-top-movie", path: "movie/top_rated", titleKey: "Home_Guest_TopRatedMovies")]
     }
+  }
+
+  /// Tomorrow as TMDB's `yyyy-MM-dd`: what comes out today is already out.
+  private static func guestTomorrow(now: Date = Date()) -> String {
+    let formatter = DateFormatter()
+    formatter.calendar = Calendar(identifier: .gregorian)
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.dateFormat = "yyyy-MM-dd"
+    return formatter.string(from: now.addingTimeInterval(24 * 3600))
   }
 
   /// The kinds a guest page exists for: what TMDB can list by genre.
@@ -2438,7 +2451,8 @@ class HomeCatalog: ObservableObject {
   static func guestShown(_ titles: [CatalogTitlesClient.ListTitle], coming: Bool,
                          today: Date = Date()) -> [CatalogTitlesClient.ListTitle] {
     guard coming else { return titles.filter { $0.isReleased(today: today) } }
-    return titles.filter { $0.releaseDay != nil && !$0.isReleased(today: today) }
+    // No poster at TMDB yet is a film nobody announced properly: the list's noise.
+    return titles.filter { $0.releaseDay != nil && !$0.isReleased(today: today) && $0.posterPath != nil }
       .sorted { ($0.releaseDay ?? "") < ($1.releaseDay ?? "") }
   }
 
@@ -2457,6 +2471,19 @@ class HomeCatalog: ObservableObject {
     }
     let picked = Array((built.first?.cards ?? []).prefix(6))
     if bannerCards != picked { bannerCards = picked }
+  }
+
+  /// The rows as drawn under the guest hero: the hero's titles are the top of the first
+  /// row (trending), so that row starts after them instead of repeating the banner card
+  /// for card (Sasha, 2026-12-04). Its «see all» still opens the whole list.
+  static func guestRowsUnderHero(_ rows: [MediaRow], hero: [MediaCard]) -> [MediaRow] {
+    guard let first = rows.first, !hero.isEmpty else { return rows }
+    let shown = Set(hero.map(\.id))
+    let rest = first.cards.filter { !shown.contains($0.id) }
+    guard !rest.isEmpty else { return Array(rows.dropFirst()) }
+    let trimmed = MediaRow(id: first.id, title: first.title, count: first.count, cards: rest,
+                           destination: first.destination, onOpen: first.onOpen)
+    return [trimmed] + rows.dropFirst()
   }
 
   /// TMDB's lists through the worker, as cards that open the title's page by its TMDB id
@@ -2488,17 +2515,12 @@ class HomeCatalog: ObservableObject {
       guard let answered = answers[index] else { continue }
       let titles = Self.guestShown(answered, coming: list.coming)
       guard !titles.isEmpty else { continue }
-      let cards = titles.map { Self.guestCard($0, images: images) }
-      for (title, card) in zip(titles, cards) {
-        let external = ExternalTitle(tmdbID: title.tmdbID, isSeries: title.isSeries)
-        // The card's own poster URL: the page opens on the picture already in the image
-        // cache, not on a second download of the same poster from another address.
-        items[external.itemID] = external.item(
-          title: title.title, originalTitle: title.originalTitle, year: title.year,
-          posterURL: card.posterURL.isEmpty ? nil : card.posterURL,
-          plot: title.overview ?? "")
-      }
-      built.append(MediaRow(id: list.id, title: list.titleKey.localized, cards: cards))
+      let entries = titles.map { Self.guestEntry($0, images: images) }
+      for entry in entries { items[entry.card.id] = entry.item }
+      let title = list.titleKey.localized
+      // The header opens the whole list, page after page (`GuestListView`).
+      built.append(MediaRow(id: list.id, title: title, cards: entries.map(\.card),
+                            destination: Route.tmdbList(path: list.path, title: title, coming: list.coming)))
     }
     // Signed in while the lists were out: kino.pub's rows win.
     guard authState.userState != .authorized else { return }
@@ -2513,13 +2535,29 @@ class HomeCatalog: ObservableObject {
         items[card.id] = guestItems[card.id]
       }
       guestItems = items
-      rows = built
     }
     applyGuestBanner(from: built)
+    if let guestRows { rows = Self.guestRowsUnderHero(guestRows, hero: bannerCards) }
     // Finished either way: an empty answer is an empty page, a failure shows Retry.
     isLoaded = true
     hasFetched = true
     loadFailed = !anyAnswered && rows.isEmpty
+  }
+
+  /// A TMDB list title as a card and the item its page opens with. The card's own poster
+  /// URL: the page opens on the picture already in the image cache, not on a second
+  /// download of the same poster from another address.
+  static func guestEntry(_ title: CatalogTitlesClient.ListTitle,
+                         images: TitleImageRoute) -> (card: MediaCard, item: MediaItem) {
+    let card = guestCard(title, images: images)
+    let external = ExternalTitle(tmdbID: title.tmdbID, isSeries: title.isSeries)
+    // The page opens knowing whether it is out (`ExternalTitle.releasedHints`).
+    if title.releaseDay != nil { ExternalTitle.releasedHints[external.itemID] = title.isReleased() }
+    let item = external.item(
+      title: title.title, originalTitle: title.originalTitle, year: title.year,
+      posterURL: card.posterURL.isEmpty ? nil : card.posterURL,
+      plot: title.overview ?? "")
+    return (card, item)
   }
 
   /// A TMDB list title as a card: its page is `ExternalTitle`'s, its poster the worker's
