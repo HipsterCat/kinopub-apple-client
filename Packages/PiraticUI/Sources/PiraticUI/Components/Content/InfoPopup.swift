@@ -361,23 +361,9 @@ public struct InfoPopupView<Content: View>: View {
     .padding(.top, 14)
   }
 
-  /// The Notes sheet's glass xmark. Outside a toolbar `Button(role: .close)` draws its
-  /// title («Закрыть») instead of the glyph, and `.buttonStyle(.glass)` takes the app-wide
-  /// `.tint(.primary)` as a solid fill, so the glass is the plain interactive effect on a
-  /// circle and the glyph is given.
+  /// The shared glass xmark (`SheetCloseButton`), also on the code sign-in sheet.
   private func closeButton(fillsHeight: Bool) -> some View {
-    Button(role: .close, action: close) {
-      Label("Close", systemImage: "xmark")
-        .labelStyle(.iconOnly)
-        .font(.title3.weight(.medium))
-        .foregroundStyle(.primary)
-        .padding(9)
-        .frame(maxWidth: fillsHeight ? .infinity : nil, maxHeight: fillsHeight ? .infinity : nil)
-        .contentShape(Circle())
-    }
-    .buttonStyle(.plain)
-    .glassEffect(.regular.interactive(), in: Circle())
-    .keyboardShortcut(.cancelAction)
+    SheetCloseButton(fillsHeight: fillsHeight, action: close)
   }
 #endif
 
