@@ -353,6 +353,24 @@
         }
       }
     },
+    "Collections_Franchises" : {
+      "comment" : "«Подборки» without kino.pub: the heading over TMDB's film franchises.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Franchises"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Франшизы"
+          }
+        }
+      }
+    },
     "Home_Guest_Upcoming" : {
       "extractionState" : "manual",
       "localizations" : {

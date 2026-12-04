@@ -373,7 +373,13 @@ struct TabsNavigationView: View {
     case .catalog: catalogContent.requiresKinoPub()
     case .movies: moviesContent
     case .series: seriesContent
+#if os(tvOS)
     case .collections: collectionsContent.requiresKinoPub()
+#else
+    // Without kino.pub: TMDB's franchises, Trakt's lists and kino.pub's own, by the worker.
+    case .collections:
+      if hasSource { collectionsContent } else { GuestCollectionsView() }
+#endif
     case .tv: tvContent.requiresKinoPub()
     // Anime, cartoons, documentaries and TV shows list TMDB by genre without kino.pub.
     case .shelf(let shelf):
@@ -847,7 +853,7 @@ struct TabsNavigationView: View {
       }
       .requiresKinoPub()
     case .genres:
-      MacGenresView().requiresKinoPub()
+      genresContent
     case .downloads:
       DownloadsView()
     case .bookmark(let id):
@@ -1195,7 +1201,7 @@ struct TabsNavigationView: View {
   private func padPlaceContent(_ place: SidebarPlace) -> some View {
     switch place {
     case .genres:
-      MacGenresView().requiresKinoPub()
+      genresContent
     case .subscriptions:
       WatchlistView().requiresKinoPub()
     case .unfinished:
@@ -1982,15 +1988,211 @@ private struct MacGenresView: View {
   }
 }
 
+/// A page of named TMDB lists without kino.pub, grouped under headings, as the Genres page
+/// is: Mac a list column beside the selected list's titles, iPad a list pushing each one.
+/// Genres and «Подборки» both (Sasha, 2026-12-04: «как у жанров»).
+private struct GuestSectionsView: View {
+  struct Row: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let subtitle: String?
+    let symbol: String
+    let path: String
+  }
+
+  struct Section: Identifiable {
+    let title: String
+    let rows: [Row]
+    var id: String { title }
+  }
+
+  let tab: NavigationTabs
+  let title: String
+  let sections: [Section]
+  @AppStorage private var selection: String?
+#if os(macOS)
+  @FocusState private var gridFocused: Bool
+#endif
+
+  init(tab: NavigationTabs, title: String, selectionKey: String, sections: [Section]) {
+    self.tab = tab
+    self.title = title
+    self.sections = sections
+    _selection = AppStorage(selectionKey)
+  }
+
+  private var rows: [Row] { sections.flatMap(\.rows) }
+
+  @ViewBuilder
+  private func label(_ row: Row) -> some View {
+    if let subtitle = row.subtitle {
+      Label {
+        Text(row.title)
+        Text(subtitle)
+      } icon: {
+        Image(systemName: row.symbol)
+      }
+    } else {
+      Label(row.title, systemImage: row.symbol)
+    }
+  }
+
+  var body: some View {
+#if os(iOS) || os(visionOS)
+    RouteStack(tab: tab) {
+      List(sections) { section in
+        SwiftUI.Section(section.title) {
+          ForEach(section.rows) { row in
+            NavigationLink(value: Route.tmdbList(path: row.path, title: row.title, coming: false)) {
+              label(row)
+            }
+          }
+        }
+      }
+      .platformNavigationTitle(title)
+    }
+#else
+    HStack(spacing: 0) {
+      List(selection: $selection) {
+        ForEach(sections) { section in
+          SwiftUI.Section(section.title) {
+            ForEach(section.rows) { row in
+              label(row).tag(Optional(row.id))
+            }
+          }
+        }
+      }
+      .listStyle(.sidebar)
+      .scrollContentBackground(.hidden)
+      .frame(width: InnerSidebar.width)
+      Divider()
+      RouteStack(tab: tab) {
+        if let row = rows.first(where: { $0.id == selection }) ?? rows.first {
+          GuestListView(path: row.path, title: row.title, coming: false)
+            .id(row.id)
+        } else {
+          Color.clear
+        }
+      }
+      .environment(\.macLargePageTitleInToolbar, false)
+      .focusable(interactions: .edit)
+      .focusEffectDisabled()
+      .focused($gridFocused)
+      .environment(\.pageHoldsKeyboardFocus, gridFocused)
+    }
+    .onChange(of: selection) { gridFocused = true }
+#endif
+  }
+}
+
+/// Genres without kino.pub: TMDB's film and series genres, named and drawn as ours
+/// (genres.json), each opening TMDB's titles of that genre, the most popular first (Sasha,
+/// 2026-12-04: «никогда не поверю что не можем повторить разделы кинопаба без него»).
+private enum GuestGenres {
+  /// TMDB's `/genre/movie/list` and `/genre/tv/list`, less TV Movie, News and Soap (no
+  /// kino.pub section), and what a sidebar place already is (Аниме, Мультфильмы,
+  /// Документальное, ТВ-шоу have their own pages).
+  private static let movieGenres = [28, 12, 35, 80, 18, 10751, 14, 36, 27, 10402, 9648, 10749, 878, 53, 10752, 37]
+  private static let tvGenres = [10759, 35, 80, 18, 10751, 10762, 9648, 10765, 10768, 37]
+
+  static let sections: [GuestSectionsView.Section] = [
+    .init(title: "Movies".localized, rows: sorted(movieGenres.map { row(tmdb: $0, type: "movie") })),
+    .init(title: "Series".localized, rows: sorted(tvGenres.map { row(tmdb: $0, type: "tv") })),
+  ]
+
+  private static func sorted(_ rows: [GuestSectionsView.Row]) -> [GuestSectionsView.Row] {
+    rows.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+  }
+
+  private static func row(tmdb id: Int, type: String) -> GuestSectionsView.Row {
+    let genres = GenreVocabulary.tmdb(id: id, name: nil)
+    let language = MediaLanguage.current.rawValue
+    // TMDB's TV list folds two into one id (Боевик и Приключения): both names.
+    let title = genres.map { $0.name.value(languageCode: language) }
+      .joined(separator: language.hasPrefix("ru") ? " и " : " & ")
+    return .init(id: "\(type)-\(id)", title: title, subtitle: nil,
+                 symbol: MacGenreSymbol.name(genreID: genres.first?.id, title: title),
+                 path: "discover/\(type)?with_genres=\(id)&sort_by=popularity.desc&vote_count.gte=20")
+  }
+}
+
+private struct GuestGenresView: View {
+  var body: some View {
+    GuestSectionsView(tab: .genres, title: "SidebarGenres".localized,
+                      selectionKey: "guestGenreSelection", sections: GuestGenres.sections)
+  }
+}
+
+/// «Подборки» without kino.pub (Sasha, 2026-12-04: «да сделай все… как у жанров»): TMDB's
+/// franchises, Trakt's popular lists and kino.pub's own collections (the worker's copy),
+/// each under its heading (`/v1/lists`).
+private struct GuestCollectionsView: View {
+  @State private var sections: [GuestSectionsView.Section] = []
+  @State private var failed = false
+
+  var body: some View {
+    Group {
+      if !sections.isEmpty {
+        GuestSectionsView(tab: .collections, title: "Bundles".localized,
+                          selectionKey: "guestCollectionSelection", sections: sections)
+      } else if failed {
+        UnavailableView(title: "Couldn't Load", systemImage: "wifi.exclamationmark",
+                        message: "Check your connection and try again.".localized,
+                        retryTitle: "Try Again", onRetry: { Task { await load() } })
+      } else {
+        LoadingIndicatorView()
+      }
+    }
+    .task { if sections.isEmpty { await load() } }
+  }
+
+  private func load() async {
+    failed = false
+    guard let found = await AppContext.shared.metadataService.catalogTitles?.listSections(), !found.isEmpty else {
+      failed = true
+      return
+    }
+    sections = found.map { section in
+      GuestSectionsView.Section(title: Self.heading(section.id), rows: section.lists.map { list in
+        GuestSectionsView.Row(id: list.id, title: list.title,
+                              subtitle: list.subtitle,
+                              symbol: Self.symbol(section.id), path: list.path)
+      })
+    }
+  }
+
+  private static func heading(_ id: String) -> String {
+    switch id {
+    case "franchises": "Collections_Franchises".localized
+    case "trakt": "Trakt"
+    case "kinopub": "kino.pub"
+    default: id
+    }
+  }
+
+  private static func symbol(_ id: String) -> String {
+    switch id {
+    case "franchises": "film.stack"
+    case "trakt": "list.star"
+    default: "rectangle.3.group"
+    }
+  }
+}
+
 /// A glyph per genre — kino.pub sends no icons. Every name kino.pub's config lists
 /// (film, documentary, TV-show and music genres) has its own; a genre that is also a
 /// sidebar place (Аниме, Мультфильм, Документальный…) takes that place's glyph, so the
 /// two lists draw it alike (Sasha, 2026-12-01).
 enum MacGenreSymbol {
   static func name(for genre: MediaGenre) -> String {
-    if let id = genre.genreID, let symbol = byGenreID[id] { return symbol }
+    name(genreID: genre.genreID, title: genre.title)
+  }
+
+  /// By our genre id (genres.json), else by the name's stem: TMDB's genres without kino.pub.
+  static func name(genreID: String?, title: String) -> String {
+    if let id = genreID, let symbol = byGenreID[id] { return symbol }
     // A kino.pub id genres.json does not know yet still finds its stem by name.
-    let key = genre.title.lowercased().replacingOccurrences(of: "ё", with: "е")
+    let key = title.lowercased().replacingOccurrences(of: "ё", with: "е")
       .trimmingCharacters(in: .whitespaces)
     return stems.first { key.hasPrefix($0.0) }?.1 ?? "film"
   }
@@ -2493,6 +2695,20 @@ enum PadSidebarCustomization {
   static func save(_ customization: TabViewCustomization) {
     guard let data = try? JSONEncoder().encode(customization) else { return }
     UserDefaults.standard.set(data, forKey: storageKey)
+  }
+}
+#endif
+
+#if !os(tvOS)
+extension TabsNavigationView {
+  /// kino.pub's genres when it is connected, TMDB's without it.
+  @ViewBuilder
+  fileprivate var genresContent: some View {
+    if hasSource {
+      MacGenresView()
+    } else {
+      GuestGenresView()
+    }
   }
 }
 #endif

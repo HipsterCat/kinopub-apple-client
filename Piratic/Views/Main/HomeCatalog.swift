@@ -2377,7 +2377,7 @@ class HomeCatalog: ObservableObject {
 
   /// Which TMDB lists a page shows without kino.pub (Sasha, 2026-12-03: browse first,
   /// connect a source on «Смотреть»). Kind pages list TMDB's `discover` by genre
-  /// (2026-12-04); concerts and stand-up have no TMDB genre, so none.
+  /// (2026-12-04); concerts, stand-up and shorts by keyword and runtime.
   static func guestLists(contentType: MediaType?, kind: CatalogKind?) -> [GuestList] {
     if let kind { return guestKindLists(kind) }
     // «Скоро»: TMDB's films still to come, the awaited first. `movie/upcoming` is a short
@@ -2414,7 +2414,8 @@ class HomeCatalog: ObservableObject {
   }
 
   /// The kinds a guest page exists for: what TMDB can list by genre.
-  static let guestKinds: Set<CatalogKind> = [.anime, .cartoons, .documentaries, .tvShows]
+  static let guestKinds: Set<CatalogKind> = [.anime, .cartoons, .documentaries, .tvShows,
+                                             .concerts, .standup, .shorts]
 
   /// TMDB genres: 16 animation, 99 documentary, 10764 reality, 10767 talk; keyword 210024
   /// is «anime» (Japanese animation is anime, the rest of animation is cartoons).
@@ -2443,6 +2444,19 @@ class HomeCatalog: ObservableObject {
       let shows = "with_genres=10764%7C10767"
       return [list("tv", "discover/tv?\(shows)&\(popular)", "Home_Guest_Popular"),
               list("top", "discover/tv?\(shows)&\(best)&vote_count.gte=100", "Home_Guest_TopRated")]
+    // No TMDB genre for these (Sasha, 2026-12-04: «никогда не поверю что не можем повторить
+    // разделы кинопаба без него»): keyword 156205 «concert film», 9716 «stand-up comedy»;
+    // a short is what kino.pub files as one, under 40 minutes.
+    case .concerts:
+      return [list("movie", "discover/movie?with_keywords=156205&\(popular)", "Home_Guest_Popular"),
+              list("top", "discover/movie?with_keywords=156205&\(best)&vote_count.gte=50", "Home_Guest_TopRated")]
+    case .standup:
+      return [list("movie", "discover/movie?with_keywords=9716&\(popular)", "Home_Guest_Popular"),
+              list("top", "discover/movie?with_keywords=9716&\(best)&vote_count.gte=50", "Home_Guest_TopRated")]
+    case .shorts:
+      let short = "with_runtime.lte=40&with_runtime.gte=1&without_genres=10770"
+      return [list("movie", "discover/movie?\(short)&\(popular)", "Home_Guest_Popular"),
+              list("top", "discover/movie?\(short)&\(best)&vote_count.gte=200", "Home_Guest_TopRated")]
     default:
       return []
     }

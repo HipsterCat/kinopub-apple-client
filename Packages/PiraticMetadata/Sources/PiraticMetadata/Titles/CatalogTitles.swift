@@ -198,8 +198,11 @@ public final class CatalogTitlesClient: Sendable {
     // A list may carry its own parameters: `discover/tv?with_genres=16&with_original_language=ja`.
     let parts = path.split(separator: "?", maxSplits: 1).map(String.init)
     let route = parts.first ?? path
+    // `v1/lists/…` is the worker's own list in a TMDB page's shape («Подборки» without
+    // kino.pub); everything else is TMDB's, through the relay.
+    let workerPath = route.hasPrefix("v1/") ? route : "3/\(route)"
     guard let base = configuration.proxyBaseURL,
-          let components = URLComponents(url: base.appending(path: "3/\(route)"), resolvingAgainstBaseURL: false)
+          let components = URLComponents(url: base.appending(path: workerPath), resolvingAgainstBaseURL: false)
     else { return nil }
     var items = [URLQueryItem(name: "page", value: String(page))]
     if parts.count == 2 { items += URLComponents(string: "?" + parts[1])?.queryItems ?? [] }
@@ -230,6 +233,34 @@ public final class CatalogTitlesClient: Sendable {
       }
     }
     return titles
+  }
+
+  /// «Подборки» without kino.pub: the worker's `/v1/lists` — TMDB franchises, Trakt's lists,
+  /// kino.pub's own collections — each list opening as a `tmdbList` path.
+  public struct ListSection: Decodable, Hashable, Sendable, Identifiable {
+    public let id: String
+    public let lists: [ListEntry]
+  }
+
+  public struct ListEntry: Decodable, Hashable, Sendable, Identifiable {
+    public let id: String
+    public let title: String
+    public let subtitle: String?
+    public let count: Int?
+    /// A TMDB poster path (`/abc.jpg`) when the source has one.
+    public let poster: String?
+    public let path: String
+  }
+
+  public func listSections() async -> [ListSection]? {
+    guard let base = configuration.proxyBaseURL else { return nil }
+    let url = base.appending(path: "v1/lists")
+    let entry = await cache.deduped(key: "v1/lists", ttl: Self.ttl) { [client] in
+      (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
+    }
+    struct Body: Decodable { let sections: [ListSection] }
+    guard let data = entry?.payload, let body = try? JSONDecoder().decode(Body.self, from: data) else { return nil }
+    return body.sections
   }
 
   /// A name TMDB left untranslated in a script neither Latin nor Cyrillic.
