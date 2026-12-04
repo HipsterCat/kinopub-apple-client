@@ -915,9 +915,7 @@ struct MediaItemView: View {
                             episodeExtras: heroEpisodeExtras,
                             pageHeight: pageHeight)
             .id(Self.heroAnchor)
-#if !os(tvOS)
             .task(id: heroEpisodeKey) { await loadHeroEpisodeExtras() }
-#endif
 #if os(tvOS)
             // Screen height minus a peek strip: the slice of the first section showing
             // under the hero at rest is what says there is more below.
