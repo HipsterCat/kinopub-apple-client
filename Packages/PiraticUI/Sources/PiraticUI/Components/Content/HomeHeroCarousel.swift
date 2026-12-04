@@ -561,12 +561,13 @@ public struct HomeHeroCarousel: View {
   @ViewBuilder
   private func wordsBlock(_ feature: HomeHeroFeature) -> some View {
     if feature.card.isHeroTitle {
-      words(feature)
-        // Clear of the iPad's sidebar and the iPhone's notch where the page measured
-        // them (`PageMargins`); the picture still runs under both.
-        .padding(.leading, pageMargins?.leading ?? sideInset)
-        .padding(.trailing, pageMargins?.trailing ?? sideInset)
-        .padding(.bottom, features.count > 1 ? Metrics.dotsReserve : Metrics.bottomInset)
+      HeroWordsLayout(isCompact: isCompact, reservesDots: features.count > 1, sideInset: sideInset) {
+        mark(feature)
+      } meta: {
+        metaLine(feature.card)
+      } buttons: {
+        buttons(feature)
+      }
     }
   }
 
@@ -595,44 +596,25 @@ public struct HomeHeroCarousel: View {
 
   // MARK: Words
 
-  private func words(_ feature: HomeHeroFeature) -> some View {
-    let card = feature.card
-    let alignment: HorizontalAlignment = isCompact ? .center : .leading
-    return VStack(alignment: alignment, spacing: Metrics.wordSpacing) {
-      VStack(alignment: alignment, spacing: Metrics.wordSpacing) {
-        mark(feature)
-          .padding(.bottom, Metrics.markGap)
-        // No synopsis for now: kino.pub's plot is long and its first sentences are
-        // rarely a tagline. Back once there is a quick source of a short one (Sasha,
-        // 2026-10-30); two genres say more in the meantime.
-        metaLine(card)
-      }
-      .multilineTextAlignment(isCompact ? .center : .leading)
-      .shadow(color: .black.opacity(0.32), radius: 7, y: 2)
-      .accessibilityElement(children: .combine)
-      // The words float over the pager: a swipe or tap on them goes to the page under
-      // them (turn, open the title). Only the buttons take touches of their own.
-      .allowsHitTesting(false)
-
-      buttons(feature)
-        .padding(.top, Metrics.buttonsGap)
-    }
-    .frame(maxWidth: .infinity, alignment: isCompact ? .center : .leading)
-  }
-
   /// The title logo in the tvOS hero's budget (28% × 8.5% of the width on a wide page);
   /// the name in its place after a confirmed miss. Its slot keeps its height while the
   /// logo loads, so the words under it do not jump.
   private func mark(_ feature: HomeHeroFeature) -> some View {
-    let wide = Self.wideLogoBox(width: size.width)
-    let maxWidth = isCompact ? (size.width * CompactHeroLogo.widthShare).rounded() : wide.width
-    let maxHeight = isCompact ? (size.width * CompactHeroLogo.heightShare).rounded() : wide.height
+    let box = Self.markBox(width: size.width, isCompact: isCompact)
     // Lettered names get more room than a logo: two lines of the hero's type in a logo's
     // width broke short names (Sasha's TODO, 2026-11-04).
     let textMaxWidth = (size.width * (isCompact ? 0.9 : 0.5)).rounded()
-    return HeroTitleMark(feature: feature, maxWidth: maxWidth, maxHeight: maxHeight,
+    return HeroTitleMark(feature: feature, maxWidth: box.width, maxHeight: box.height,
                          textMaxWidth: textMaxWidth, isCompact: isCompact)
       .id(feature.card.id)
+  }
+
+  /// The logo's box in a hero `width` wide; its height is the slot the mark keeps while
+  /// the logo loads, and the skeleton keeps the same.
+  static func markBox(width: CGFloat, isCompact: Bool) -> CGSize {
+    guard isCompact else { return wideLogoBox(width: width) }
+    return CGSize(width: (width * CompactHeroLogo.widthShare).rounded(),
+                  height: (width * CompactHeroLogo.heightShare).rounded())
   }
 
   /// Scores, then two genres · years · country · seasons — the tvOS banner's line
@@ -678,16 +660,7 @@ public struct HomeHeroCarousel: View {
   /// over this device's positions); plain Play until its details are in. White pill,
   /// dark label — same as the title page and the Apple TV app (Sasha, 2026-11-26).
   private func playButton(_ feature: HomeHeroFeature) -> some View {
-    var appearance = feature.play ?? MediaActionAppearance(
-      id: .play,
-      chrome: .playPill,
-      systemImage: "play.fill",
-      title: hero.labels.play,
-      accessibilityLabel: hero.labels.play
-    )
-    appearance.chrome = .playPill
-    // Phone: «Смотреть» / «Продолжить» / «Пересмотреть», as the title page's (Sasha, 2026-11-10).
-    if isCompact { appearance = MediaActionCatalog.compactPlay(appearance) }
+    let appearance = Self.playAppearance(feature.play, hero: hero, isCompact: isCompact)
     return MediaActionButton(appearance) { onPlay(feature.card) }
       // A keyboard stop on the Mac, as the rails' cards are (Sasha, 2026-12-01): Tab
       // reaches the banner, Return plays, Left / Right still turn it (no rail around it).
@@ -700,13 +673,32 @@ public struct HomeHeroCarousel: View {
   /// The connect offer as a glass pill beside «Инфо», where Bookmarks sits for a
   /// kino.pub title.
   private func connectButton(_ connect: (label: String, action: () -> Void)) -> some View {
-    let appearance = MediaActionAppearance(id: .more, chrome: .pill, systemImage: "link",
-                                           title: connect.label,
-                                           accessibilityLabel: connect.label)
-    return MediaActionButton(appearance) { connect.action() }
+    MediaActionButton(Self.connectAppearance(connect.label)) { connect.action() }
       .railCardInnerControl()
       .keyboardFocusCard("hero-connect", look: .ring, shape: Capsule()) { connect.action() }
       .accessibilityIdentifier("piratic.hero.connect")
+  }
+
+  static func connectAppearance(_ label: String) -> MediaActionAppearance {
+    MediaActionAppearance(id: .more, chrome: .pill, systemImage: "link",
+                          title: label, accessibilityLabel: label)
+  }
+
+  /// Play before the hero knows the title's own (`HomeHeroFeature.play`): plain Play, or
+  /// the page's (`HomeHero.play`), in the white pill; the phone's short form.
+  static func playAppearance(_ play: MediaActionAppearance?, hero: HomeHero,
+                             isCompact: Bool) -> MediaActionAppearance {
+    var appearance = play ?? hero.play ?? MediaActionAppearance(
+      id: .play,
+      chrome: .playPill,
+      systemImage: "play.fill",
+      title: hero.labels.play,
+      accessibilityLabel: hero.labels.play
+    )
+    appearance.chrome = .playPill
+    // Phone: «Смотреть» / «Продолжить» / «Пересмотреть», as the title page's (Sasha, 2026-11-10).
+    if isCompact { appearance = MediaActionCatalog.compactPlay(appearance) }
+    return appearance
   }
 
   /// The detail page's Bookmarks menu: the folders checkmarked under a heading, the
@@ -785,47 +777,111 @@ public struct HomeHeroCarousel: View {
 
 }
 
-// MARK: - Skeleton
+// MARK: - Words layout
 
-/// The hero's place while its titles are on their way (first launch, just signed in):
-/// the picture's area in a system fill, under the bar as the picture runs, and the words
-/// block where it will stand, redacted to the system's placeholders. The page keeps the
-/// hero's height and its bar from the first frame, and nothing jumps when the carousel
-/// takes over (Sasha, 2026-11-30).
-struct HomeHeroSkeleton: View {
-  let size: CGSize
-  let topBleed: CGFloat
-  let sideInset: CGFloat
+/// Where the hero's words stand: the logo's slot, the meta line, the buttons, on the
+/// page's margins and over the dots' band. The carousel and its skeleton both lay out
+/// through this one view, so the skeleton cannot drift from the banner it stands for
+/// (Sasha, 2026-12-04).
+struct HeroWordsLayout<Mark: View, Meta: View, Buttons: View>: View {
   let isCompact: Bool
-  let playLabel: String
+  /// More than one title: the dots run under the buttons, and the words keep clear of them.
+  let reservesDots: Bool
+  let sideInset: CGFloat
+  @ViewBuilder let mark: Mark
+  @ViewBuilder let meta: Meta
+  @ViewBuilder let buttons: Buttons
   @Environment(\.pageMargins) private var pageMargins
 
   var body: some View {
     let alignment: HorizontalAlignment = isCompact ? .center : .leading
     VStack(alignment: alignment, spacing: HomeHeroCarousel.Metrics.wordSpacing) {
-      // Stand-ins for the logo and the meta line: only their shapes are drawn.
-      Text(verbatim: "Placeholder title")
-        .font(.largeTitle.bold())
-        .padding(.bottom, HomeHeroCarousel.Metrics.markGap)
-      Text(verbatim: "Placeholder · genre · 2026")
-        .font(.subheadline)
-      Button(playLabel, systemImage: "play.fill") {}
-        .buttonStyle(.glass)
-        .controlSize(.large)
+      VStack(alignment: alignment, spacing: HomeHeroCarousel.Metrics.wordSpacing) {
+        mark
+          .padding(.bottom, HomeHeroCarousel.Metrics.markGap)
+        // No synopsis for now: kino.pub's plot is long and its first sentences are
+        // rarely a tagline. Back once there is a quick source of a short one (Sasha,
+        // 2026-10-30); two genres say more in the meantime.
+        meta
+      }
+      .multilineTextAlignment(isCompact ? .center : .leading)
+      .shadow(color: .black.opacity(0.32), radius: 7, y: 2)
+      .accessibilityElement(children: .combine)
+      // The words float over the pager: a swipe or tap on them goes to the page under
+      // them (turn, open the title). Only the buttons take touches of their own.
+      .allowsHitTesting(false)
+
+      buttons
+        .fixedSize()
         .padding(.top, HomeHeroCarousel.Metrics.buttonsGap)
     }
-    .redacted(reason: .placeholder)
-    .disabled(true)
     .frame(maxWidth: .infinity, alignment: isCompact ? .center : .leading)
+    // Clear of the iPad's sidebar and the iPhone's notch where the page measured
+    // them (`PageMargins`); the picture still runs under both.
     .padding(.leading, pageMargins?.leading ?? sideInset)
     .padding(.trailing, pageMargins?.trailing ?? sideInset)
-    .padding(.bottom, HomeHeroCarousel.Metrics.bottomInset)
-    .frame(width: size.width, height: size.height, alignment: .bottom)
-    .background(alignment: .bottom) {
-      Rectangle()
-        .fill(.fill.quaternary)
-        .frame(width: size.width, height: size.height + topBleed)
+    .padding(.bottom, reservesDots ? HomeHeroCarousel.Metrics.dotsReserve : HomeHeroCarousel.Metrics.bottomInset)
+  }
+}
+
+// MARK: - Skeleton
+
+/// The hero's place while its titles are on their way (first launch, just signed in,
+/// a guest page waiting on TMDB): the banner as it will stand, without the picture.
+/// Always dark, as the banner is over its picture and its scrim; the words laid out by
+/// the banner's own `HeroWordsLayout`, the logo's slot and the meta line redacted to the
+/// system's placeholders; the buttons the banner's own — the white pill and its
+/// neighbour — with their words, which are known before any title is; the dots' band
+/// kept. Nothing moves when the carousel takes over (Sasha, 2026-11-30, 2026-12-04).
+struct HomeHeroSkeleton: View {
+  let hero: HomeHero
+  let size: CGSize
+  let topBleed: CGFloat
+  let sideInset: CGFloat
+  let isCompact: Bool
+  /// In Bookmarks' place while no source is connected: «Подключить источник».
+  let connect: (label: String, action: () -> Void)?
+  /// Signed in: the banner's second button is Bookmarks.
+  let showsBookmarks: Bool
+
+  var body: some View {
+    HeroWordsLayout(isCompact: isCompact, reservesDots: true, sideInset: sideInset) {
+      let box = HomeHeroCarousel.markBox(width: size.width, isCompact: isCompact)
+      // The logo's slot, its height held as the banner's is while a logo loads.
+      Text(verbatim: "Placeholder title")
+        .font(TypeScale.heroTitle)
+        .redacted(reason: .placeholder)
+        .frame(minHeight: box.height, alignment: isCompact ? .bottom : .bottomLeading)
+    } meta: {
+      Text(verbatim: "Placeholder · genre · 2026")
+        .font(TypeScale.heroSecondary)
+        .foregroundStyle(.primary.opacity(0.85))
+        .redacted(reason: .placeholder)
+    } buttons: {
+      HStack(spacing: MediaActionMetrics.rowSpacing) {
+        MediaActionButton(HomeHeroCarousel.playAppearance(nil, hero: hero, isCompact: isCompact)) {}
+        if let connect {
+          MediaActionButton(HomeHeroCarousel.connectAppearance(connect.label)) {}
+        } else if showsBookmarks {
+          let bookmark = MediaActionCatalog.bookmark(for: MediaActionContext(
+            playback: .play(season: nil, episode: nil), isSeries: false, isBookmarked: false))
+          MediaActionButton(bookmark) {}
+        }
+      }
+      // Drawn as they will be, but nothing to press until a title is in.
+      .allowsHitTesting(false)
     }
+    .frame(width: size.width, height: size.height, alignment: isCompact ? .bottom : .bottomLeading)
+    .background(alignment: .bottom) {
+      ZStack {
+        Color.black
+        Rectangle().fill(.fill.quaternary)
+        HeroScrim(isCompact: isCompact)
+      }
+      .frame(width: size.width, height: size.height + topBleed)
+      .allowsHitTesting(false)
+    }
+    .environment(\.colorScheme, .dark)
     .accessibilityHidden(true)
   }
 }

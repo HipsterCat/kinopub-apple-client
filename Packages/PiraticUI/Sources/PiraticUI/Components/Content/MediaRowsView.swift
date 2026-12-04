@@ -20,13 +20,19 @@ public struct MediaRow: Identifiable {
   public let destination: (any Hashable)?
   /// A "see all" that is not a push. Set this *or* `destination`, never both.
   public let onOpen: (() -> Void)?
+  /// The row's header before its cards: a page that knows its shelves draws them at
+  /// once, skeleton tiles under each title, instead of an empty page under the hero
+  /// (Sasha, 2026-12-04).
+  public let isPlaceholder: Bool
 
   public init(id: String,
               title: String,
               count: String? = nil,
               cards: [MediaCard],
               destination: (any Hashable)? = nil,
-              onOpen: (() -> Void)? = nil) {
+              onOpen: (() -> Void)? = nil,
+              isPlaceholder: Bool = false) {
+    self.isPlaceholder = isPlaceholder
     self.id = id
     self.title = title
     self.count = count
@@ -39,7 +45,7 @@ public struct MediaRow: Identifiable {
   /// a row a store built — the store has no business knowing about tabs.
   public func opening(_ action: @escaping () -> Void) -> MediaRow {
     MediaRow(id: id, title: title, count: count, cards: cards,
-             destination: destination, onOpen: action)
+             destination: destination, onOpen: action, isPlaceholder: isPlaceholder)
   }
 }
 
@@ -263,7 +269,6 @@ public struct MediaRowsView: View {
     .scrollClipDisabled()
 #else
     .modifier(HeroUnderChrome(isActive: showsHero, heroUnderBar: heroUnderBar,
-                              hasPicture: !(hero?.features.isEmpty ?? true),
                               profile: heroProfile))
 #endif
   }
@@ -292,11 +297,13 @@ public struct MediaRowsView: View {
       Group {
         if hero.features.isEmpty {
           HomeHeroSkeleton(
+            hero: hero,
             size: heroSize,
             topBleed: barInsets.top,
             sideInset: ShelfMetrics.posters(width: containerWidth, typeSize: typeSize).inset,
             isCompact: heroIsCompact,
-            playLabel: hero.labels.play
+            connect: heroConnect,
+            showsBookmarks: heroBookmarkEntries != nil
           )
         } else {
           HomeHeroCarousel(
@@ -343,7 +350,7 @@ public struct MediaRowsView: View {
 
     // Not under the hero's skeleton on an empty page: there are no sections yet.
 #if os(tvOS)
-    if let onLoadMoreSections, !rows.isEmpty {
+    if let onLoadMoreSections, hasLoadedRows {
       Button(action: onLoadMoreSections) {
         Label("Показать ещё секции", systemImage: "plus.circle")
           .font(TypeScale.cardMeta)
@@ -359,7 +366,7 @@ public struct MediaRowsView: View {
     // shelves load then, instead of behind a button (Sasha, 2026-12-01). It reports
     // being in view and out of it, and the catalog keeps loading while it is in view —
     // an appear per batch alone missed one and left the spinner spinning.
-    if onLoadMoreSections != nil || onSectionsFootVisible != nil, !rows.isEmpty {
+    if onLoadMoreSections != nil || onSectionsFootVisible != nil, hasLoadedRows {
       ProgressView()
         .frame(maxWidth: .infinity)
         .padding(.vertical, 16)
@@ -391,6 +398,11 @@ public struct MediaRowsView: View {
 
   // MARK: - Hero
 
+
+  /// Shelves with their cards in, not only the headers drawn ahead of them.
+  private var hasLoadedRows: Bool {
+    rows.contains { !$0.isPlaceholder }
+  }
 
   private var showsHero: Bool {
 #if os(tvOS)
@@ -507,10 +519,11 @@ public struct MediaRowsView: View {
       pagination: paginationProvider?(row) ?? .idle,
       onRetryPagination: onRetryPagination.map { retry in { retry(row) } },
       allowsFocus: allowsFocus,
-      prefersInitialFocus: prefersInitialFocus
+      prefersInitialFocus: prefersInitialFocus,
+      isPlaceholder: row.isPlaceholder
     )
     .id(row.id)
-    .onAppear { onRowAppear?(row) }
+    .onAppear { if !row.isPlaceholder { onRowAppear?(row) } }
   }
 
   // MARK: - Metrics
@@ -540,13 +553,12 @@ public struct MediaRowsView: View {
 private struct HeroUnderChrome: ViewModifier {
   let isActive: Bool
   let heroUnderBar: Bool
-  /// False under the skeleton: the bar keeps the page's own scheme over its light fill.
-  let hasPicture: Bool
   let profile: (label: String, action: () -> Void)?
 
   func body(content: Content) -> some View {
-    // Keep the scroll view and its shelves mounted when the hero arrives.
-    let showsArtworkUnderBar = isActive && heroUnderBar && hasPicture
+    // Keep the scroll view and its shelves mounted when the hero arrives. The skeleton
+    // counts as the picture: it is as dark as the banner (Sasha, 2026-12-04).
+    let showsArtworkUnderBar = isActive && heroUnderBar
 #if os(iOS) || os(visionOS)
     content
       .toolbar {

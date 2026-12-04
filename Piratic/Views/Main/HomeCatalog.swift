@@ -1466,10 +1466,7 @@ class HomeCatalog: ObservableObject {
     for card in bannerCards {
       // Nothing to play without a source: the guest hero's button opens the title page.
       if ExternalTitle(itemID: card.id) != nil {
-        let title = "Info".localized
-        play[card.id] = MediaActionAppearance(id: .play, chrome: .playPill,
-                                              systemImage: MediaActionCatalog.infoGlyph,
-                                              title: title, accessibilityLabel: title)
+        play[card.id] = Self.guestHeroPlay
         continue
       }
       let local = entries.first(where: { $0.item.id == card.itemID })
@@ -2487,6 +2484,43 @@ class HomeCatalog: ObservableObject {
     }
     let picked = Array((built.first?.cards ?? []).prefix(6))
     if bannerCards != picked { bannerCards = picked }
+  }
+
+  /// The guest hero's first button: «Инфо», the title's page — nothing plays without a
+  /// source. Known before any title is, so the skeleton draws it too.
+  static var guestHeroPlay: MediaActionAppearance {
+    let title = "Info".localized
+    return MediaActionAppearance(id: .play, chrome: .playPill,
+                                 systemImage: MediaActionCatalog.infoGlyph,
+                                 title: title, accessibilityLabel: title)
+  }
+
+  /// The shelves' headers before the first answer, each over skeleton tiles
+  /// (`MediaRow.isPlaceholder`): their names are known before any title is — the guest
+  /// page's TMDB lists, a signed-in page's own sections — so the page under the hero's
+  /// skeleton is laid out at once (Sasha, 2026-12-04). Empty once the page has fetched.
+  var placeholderRows: [MediaRow] {
+    guard !hasFetched, rows.isEmpty else { return [] }
+    if isGuest {
+      return Self.guestLists(contentType: contentType, kind: kind).map { list in
+        let title = list.titleKey.localized
+        return MediaRow(id: list.id, title: title, cards: [],
+                        destination: Route.tmdbList(path: list.path, title: title, coming: list.coming),
+                        isPlaceholder: true)
+      }
+    }
+    // Sections that always come back with titles; Bookmarks may be empty and is left out
+    // rather than drawn and taken away.
+    return activeHomeSections.compactMap { spec in
+      switch spec.source {
+      case .filter, .shortcut:
+        return MediaRow(id: spec.id, title: spec.title, cards: [], isPlaceholder: true)
+      case .collections:
+        return MediaRow(id: Self.collectionsRowID, title: spec.title, cards: [], isPlaceholder: true)
+      case .topBookmarks, .liveTV:
+        return nil
+      }
+    }
   }
 
   /// The rows as drawn under the guest hero: the hero's titles are the top of the first

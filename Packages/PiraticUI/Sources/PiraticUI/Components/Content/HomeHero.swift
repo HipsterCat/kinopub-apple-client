@@ -89,10 +89,15 @@ public struct TVPageHero: Hashable {
 
   public let features: [TVPageFeature]
   public let labels: Labels
+  /// The page's own Play where it is not plain Play for every title — the guest page's
+  /// «Инфо» (nothing to play without a source). The skeleton draws it before any title is
+  /// in; a title's own `TVPageFeature.play` wins once it is.
+  public let play: MediaActionAppearance?
 
-  public init(features: [TVPageFeature], labels: Labels) {
+  public init(features: [TVPageFeature], labels: Labels, play: MediaActionAppearance? = nil) {
     self.features = features
     self.labels = labels
+    self.play = play
   }
 }
 

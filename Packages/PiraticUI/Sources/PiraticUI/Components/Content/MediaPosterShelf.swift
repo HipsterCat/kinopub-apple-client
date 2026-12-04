@@ -45,6 +45,8 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
   private let allowsFocus: Bool
   /// DEBUG: this shelf is Hot Movies — first 2:3 cell is the landing.
   private let prefersInitialFocus: Bool
+  /// The shelf's header before its cards: skeleton tiles fill the rail (`MediaRow.isPlaceholder`).
+  private let isPlaceholder: Bool
 
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.usesTVUIKitPosters) private var usesTVUIKitPosters
@@ -86,8 +88,10 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
     onRetryPagination: (() -> Void)? = nil,
     headerTrailing: AnyView? = nil,
     allowsFocus: Bool = true,
-    prefersInitialFocus: Bool = false
+    prefersInitialFocus: Bool = false,
+    isPlaceholder: Bool = false
   ) {
+    self.isPlaceholder = isPlaceholder
     self.headerTrailing = headerTrailing
     self.title = title
     self.count = count
@@ -119,6 +123,9 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
   }
 
   private var drawsWideTitles: Bool {
+    if isPlaceholder, sourceCards.isEmpty {
+      return MediaCardRailStyle(rawValue: MediaCardDisplaySettings.shared.snapshot.railStyleRaw) == .wide
+    }
     guard let first = sourceCards.first, !first.isLandscape, !first.opensCollection else { return false }
     return MediaCardRailStyle(rawValue: MediaCardDisplaySettings.shared.snapshot.railStyleRaw) == .wide
   }
@@ -147,6 +154,13 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
   private var tailTileHeight: CGFloat {
     let width = metrics.cardWidth(in: layoutWidth)
     return isLandscape ? width / CardAspect.landscape.ratio : width / CardAspect.poster.ratio
+  }
+
+  /// Enough skeleton tiles to run past the rail's trailing edge, as cards would.
+  private var placeholderCount: Int {
+    let step = metrics.cardWidth(in: layoutWidth) + metrics.gutter
+    guard step > 0 else { return 0 }
+    return min(Int((layoutWidth / step).rounded(.up)) + 1, 12)
   }
 
   private var railFocusPadding: CGFloat {
@@ -366,6 +380,13 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
             }
         }
 
+        if isPlaceholder {
+          ForEach(0..<placeholderCount, id: \.self) { _ in
+            ShelfPlaceholderCard(isLandscape: isLandscape, showsCaption: caption != .none)
+              .frame(width: metrics.cardWidth(in: layoutWidth))
+          }
+        }
+
         // Where "still loading" / "that's all" / "tap to retry" lives on a rail. Sized
         // like a card so the row keeps its rhythm, and absent entirely when there is
         // nothing to say — a permanent tail tile would read as a broken last card.
@@ -539,3 +560,31 @@ private struct LandscapeRailSnap: ViewModifier {
   }
 }
 #endif
+
+/// A rail card's footprint before the shelf's cards are in: the artwork in the system's
+/// placeholder fill, and the caption's two lines redacted under it. Inert.
+struct ShelfPlaceholderCard: View {
+  let isLandscape: Bool
+  let showsCaption: Bool
+
+  var body: some View {
+    VStack(alignment: .center, spacing: Metrics.cardCaptionSpacing) {
+      Color.Piratic.placeholder
+        .aspectRatio(isLandscape ? CardAspect.landscape.ratio : CardAspect.poster.ratio, contentMode: .fit)
+        .frame(maxWidth: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: Metrics.cardCornerRadius, style: .continuous))
+      if showsCaption {
+        VStack(spacing: 2) {
+          Text(verbatim: "Placeholder title")
+            .font(TypeScale.cardTitle)
+          Text(verbatim: "2026 · genre")
+            .font(TypeScale.cardMeta)
+        }
+        .lineLimit(1)
+        .redacted(reason: .placeholder)
+      }
+    }
+    .accessibilityHidden(true)
+    .allowsHitTesting(false)
+  }
+}

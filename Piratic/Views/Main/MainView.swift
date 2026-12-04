@@ -597,7 +597,11 @@ struct MainView: View {
   private var rows: some View {
     let hero = rowsHero
     MediaRowsView(
+#if os(tvOS)
       rows: homeRows,
+#else
+      rows: drawnRows,
+#endif
       // Gated by `homeBannerEnabled`. When off, HomeCatalog also
       // skips sampling so wide-poster artwork is never requested.
       bannerCards: (catalog.supportsHeroBanner && homeBannerEnabled) ? catalog.bannerCards : [],
@@ -704,6 +708,16 @@ struct MainView: View {
     catalog.rows
   }
 
+#if !os(tvOS)
+  /// The rows as drawn: under the hero's skeleton, the shelves' headers over skeleton
+  /// tiles until the first answer (`HomeCatalog.placeholderRows`).
+  private var drawnRows: [MediaRow] {
+    guard rowsHero?.features.isEmpty == true else { return homeRows }
+    let placeholders = catalog.placeholderRows
+    return placeholders.isEmpty ? homeRows : placeholders
+  }
+#endif
+
   /// The banner titles with what the hero shows for each: the shelf card, the logo and
   /// textless picture from the worker, Play as the title page draws it.
   private var bannerFeatures: [TVPageFeature] {
@@ -714,6 +728,11 @@ struct MainView: View {
                     play: catalog.bannerPlay[$0.id],
                     isBookmarked: !cardMenu.containingFolders(for: $0).isEmpty)
     }
+  }
+
+  /// The guest page's «Инфо» for every title, the skeleton's included; plain Play otherwise.
+  private var heroPlay: MediaActionAppearance? {
+    catalog.isGuest ? HomeCatalog.guestHeroPlay : nil
   }
 
   private var heroLabels: TVPageHero.Labels {
@@ -778,9 +797,9 @@ struct MainView: View {
     // skeleton (`MediaRowsView`), so the page has the hero's bar from its first frame.
     // Only a fetch that came back with no banner titles drops the hero.
     if catalog.bannerCards.isEmpty {
-      return catalog.hasFetched ? nil : HomeHero(features: [], labels: heroLabels)
+      return catalog.hasFetched ? nil : HomeHero(features: [], labels: heroLabels, play: heroPlay)
     }
-    return HomeHero(features: bannerFeatures, labels: heroLabels)
+    return HomeHero(features: bannerFeatures, labels: heroLabels, play: heroPlay)
   }
 
   private func menuEntries(for card: MediaCard,
