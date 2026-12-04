@@ -139,7 +139,12 @@ final class TVSourceStore {
     let file = url.deletingPathExtension().lastPathComponent
     let generic = ["", "/", "playlist", "get", "index", "tv", "iptv", "list"]
     if !generic.contains(file.lowercased()), !file.contains(".php") { return file }
-    return url.host() ?? "IPTV"
+    // A GitHub-hosted list: its owner («Free-TV» for raw.githubusercontent.com/Free-TV/…).
+    let host = url.host() ?? ""
+    let parts = url.pathComponents.filter { $0 != "/" }
+    if host == "raw.githubusercontent.com" || host == "github.com", let owner = parts.first { return owner }
+    if host.hasSuffix(".github.io"), let owner = host.split(separator: ".").first { return String(owner) }
+    return host.isEmpty ? "IPTV" : host
   }
 
   func rename(_ id: UUID, to name: String) {

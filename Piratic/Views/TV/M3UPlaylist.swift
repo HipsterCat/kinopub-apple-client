@@ -82,7 +82,7 @@ struct M3UPlaylist: Equatable, Sendable {
           continue
         }
         let attributes = current.attributes
-        let shownName = current.name.isEmpty ? (attributes["tvg-name"] ?? url.lastPathComponent) : current.name
+        let shownName = Self.cleanName(current.name.isEmpty ? (attributes["tvg-name"] ?? url.lastPathComponent) : current.name)
         entries.append(Entry(
           guideID: attributes["tvg-id"].nonEmpty,
           guideName: attributes["tvg-name"].nonEmpty,
@@ -97,6 +97,15 @@ struct M3UPlaylist: Equatable, Sendable {
     }
     guard sawPlaylistLine || !entries.isEmpty else { throw ParseError.notAPlaylist }
     return M3UPlaylist(guideURLs: guideURLs, entries: entries)
+  }
+
+  /// The name without list marks such as Free-TV's Ⓢ (geo-blocked), Ⓨ, Ⓣ — circled
+  /// letters that say something about the stream, not the channel.
+  static func cleanName(_ name: String) -> String {
+    let kept = name.unicodeScalars.filter { !(0x24B6...0x24E9).contains($0.value) }
+    let cleaned = String(String.UnicodeScalarView(kept))
+      .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    return cleaned.isEmpty ? name : cleaned
   }
 
   /// `key="value"`, `key='value'` or `key=value` pairs, keys lowercased.
