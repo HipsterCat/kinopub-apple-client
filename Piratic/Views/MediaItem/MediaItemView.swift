@@ -235,6 +235,11 @@ struct MediaItemView: View {
   @Environment(\.controlActiveState) private var controlActiveState
 #endif
   @AppStorage(CoverArtworkPreferences.languageKey) private var coverLanguage = ""
+#if os(tvOS)
+  @AppStorage(ArtworkColorBackdropPreference.storageKey)
+  private var tvColorBackdrop = ArtworkColorBackdropPreference.isOn
+  @State private var tvFetchedPosterColors: ArtworkColors?
+#endif
   /// Owns folder state + context-menu wiring for the related-item rows (Similar /
   /// More from Director / More with Actor) as ONE coordinator shared across all of
   /// them — see `MediaItemRelatedRowsSection`. Previously each of those three
@@ -268,6 +273,7 @@ struct MediaItemView: View {
       // Behind the page, not in it: the stack's one backdrop shows this title's
       // picture while the hero and the sections scroll over it.
       .pageBackdrop(tvBackdrop)
+      .task(id: backdropPlaceholders) { await loadTVPosterColors() }
 #endif
       .overlay {
         // Full-page error only when there is nothing to paint. Under a hero drawn from
@@ -1585,7 +1591,29 @@ struct MediaItemView: View {
     )
     return PageBackdrop(id: Route.backdropKey(itemID: itemModel.mediaItemId),
                         imageURLs: urls,
-                        placeholderURLs: backdropPlaceholders)
+                        placeholderURLs: backdropPlaceholders,
+                        meshColors: tvColorBackdrop ? tvPosterColors : nil)
+  }
+
+  /// The poster's colours for the «Цвета картинки» backdrop: known from an earlier
+  /// download of the poster, else the card's (`TitleMetadata.pictureColors`), else asked
+  /// of the worker once (`loadTVPosterColors`).
+  private var tvPosterColors: ArtworkColors? {
+    tvFetchedPosterColors
+      ?? backdropPlaceholders.lazy.compactMap(Artwork.colors(for:)).first
+      ?? itemModel.externalMetadata.pictureColors(kinds: ["poster"], languages: ["und", "ru", "en"])
+        .flatMap(ArtworkColors.init(rawValue:))
+  }
+
+  private func loadTVPosterColors() async {
+    guard tvColorBackdrop, tvPosterColors == nil else { return }
+    for url in backdropPlaceholders {
+      if let colors = await Artwork.fetchColors(for: url) {
+        guard !Task.isCancelled else { return }
+        tvFetchedPosterColors = colors
+        return
+      }
+    }
   }
 
   /// The art the card that opened this page drew — its cover in the viewer's cover
