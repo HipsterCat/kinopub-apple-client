@@ -56,12 +56,27 @@ public struct CachedRemoteImage<Placeholder: View, Failure: View>: View {
       case .failure:
         if let sticky { resized(sticky) } else { failure() }
       case .empty:
-        if let sticky { resized(sticky) } else { placeholder() }
+        if let sticky {
+          resized(sticky)
+        } else if let colors = placeholderColors {
+          ArtworkColorMesh(colors: colors, brightness: ArtworkColorMesh.placeholderBrightness)
+        } else {
+          placeholder()
+        }
       }
     }
     .onChange(of: url) { _, newURL in
       if newURL == nil { sticky = nil }
     }
+  }
+
+  /// A picture seen before (any size: the colours are kept per picture) waits under a mesh
+  /// of its own colours instead of the grey plate, when «Цвета картинки» is chosen
+  /// (Sasha 2026-12-03: «меш … для постер фонов бы и обложек фонов и баннеров фонов»).
+  /// A memo lookup only; it never asks the network.
+  private var placeholderColors: ArtworkColors? {
+    guard let url, ArtworkColors.isPreferred else { return nil }
+    return Artwork.colors(for: url)
   }
 
   private func resized(_ image: Image) -> some View {
