@@ -245,8 +245,13 @@ struct MainView: View {
       },
       contextMenuProvider: { card in
         guard !card.opensCollection else { return [] }
-        // A TMDB card on guest Home: no kino.pub item behind it to play or bookmark.
-        guard ExternalTitle(itemID: card.id) == nil else { return [] }
+        // A TMDB card on guest Home: no kino.pub item behind it to play or bookmark; its
+        // page and Change Images, as on the rows.
+        if ExternalTitle(itemID: card.id) != nil {
+          return MediaCardContextMenus.externalEntries(for: card, menu: cardMenu,
+                                                       onGoToTitle: { _ = openGuestTitle(card) },
+                                                       openURL: { openURL($0) })
+        }
         return menuEntries(for: card, surface: .shelf, isContinueWatching: card.isLandscape)
       },
       onPlay: { card in
@@ -671,9 +676,9 @@ struct MainView: View {
         // A TMDB card (no kino.pub) has no bookmarks, marks or play to offer: its page and
         // its pictures' URLs (Sasha, 2026-12-04: the menu was gone, no poster URL to see).
         if ExternalTitle(itemID: card.id) != nil {
-          return MediaCardContextMenus.entries(for: card, surface: surface,
-                                               onGoToTitle: { _ = openGuestTitle(card) },
-                                               onOpenImageURL: { openURL($0) })
+          return MediaCardContextMenus.externalEntries(for: card, surface: surface, menu: cardMenu,
+                                                       onGoToTitle: { _ = openGuestTitle(card) },
+                                                       openURL: { openURL($0) })
         }
         return menuEntries(for: card, surface: surface, isContinueWatching: card.isLandscape)
       },
