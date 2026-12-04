@@ -667,8 +667,14 @@ struct MainView: View {
       onLoadMoreSections: catalog.hasMoreSections ? { catalog.loadMoreSections() } : nil,
       onSectionsFootVisible: catalog.hasMoreSections ? { catalog.setSectionsFootVisible($0) } : nil,
       contextMenuProvider: { card, surface in
-        // A TMDB card (no kino.pub) has no bookmarks, marks or play to offer.
-        guard !card.opensCollection, ExternalTitle(itemID: card.id) == nil else { return [] }
+        guard !card.opensCollection else { return [] }
+        // A TMDB card (no kino.pub) has no bookmarks, marks or play to offer: its page and
+        // its pictures' URLs (Sasha, 2026-12-04: the menu was gone, no poster URL to see).
+        if ExternalTitle(itemID: card.id) != nil {
+          return MediaCardContextMenus.entries(for: card, surface: surface,
+                                               onGoToTitle: { _ = openGuestTitle(card) },
+                                               onOpenImageURL: { openURL($0) })
+        }
         return menuEntries(for: card, surface: surface, isContinueWatching: card.isLandscape)
       },
       header: sourceConnectHeader

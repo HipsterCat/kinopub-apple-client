@@ -584,6 +584,7 @@ struct GuestListView: View {
   let coming: Bool
 
   @Environment(NavigationState.self) private var navigationState
+  @Environment(\.openURL) private var openURL
   @State private var cards: [MediaCard] = []
   @State private var items: [Int: MediaItem] = [:]
   @State private var nextPage = 1
@@ -624,6 +625,13 @@ struct GuestListView: View {
         },
         navigationLinkProvider: { card in
           items[card.id].map { Route.details($0) } ?? Route.detailsById(card.id)
+        },
+        // As on the guest rows: the title's page and its pictures' URLs.
+        contextMenuProvider: { card in
+          MediaCardContextMenus.entries(
+            for: card,
+            onGoToTitle: { if let item = items[card.id] { navigationState.push(.details(item)) } },
+            onOpenImageURL: { openURL($0) })
         },
         pagination: pagination,
         onRetryPagination: { Task { await loadNext() } }
