@@ -11,7 +11,7 @@
 
 import SwiftUI
 
-#if os(macOS) || os(iOS)
+#if os(macOS) || os(iOS) || os(visionOS)
 /// Accent-coloured text link: dims under the pointer or keyboard focus, dims more pressed.
 /// Works on `Button` and `Link`. Ignores the monochrome app `.tint(.primary)` on purpose:
 /// a link still reads as a link.

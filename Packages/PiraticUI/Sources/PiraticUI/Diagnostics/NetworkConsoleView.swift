@@ -10,10 +10,12 @@
 //  only, and its public initialiser is fenced `#if !os(macOS)`. Capture still runs on
 //  the Mac, so the Mac path is export — the `.pulse` file opens in the standalone Pulse
 //  app, which is the reader Pulse intends there. Re-probe on the next Pulse major.
+//  visionOS takes the same path: PulseUI does not compile there (it calls
+//  `glassEffect`, which visionOS lacks), so the package leaves it unlinked.
 //
 
 import SwiftUI
-#if !os(macOS)
+#if !os(macOS) && !os(visionOS)
 import PulseUI
 #endif
 
@@ -21,7 +23,7 @@ public struct NetworkConsoleView: View {
   public init() {}
 
   public var body: some View {
-#if os(macOS)
+#if os(macOS) || os(visionOS)
     MacNetworkConsolePlaceholder()
 #else
     // Our store, not `LoggerStore.shared` — that is the one with the size caps.
@@ -30,7 +32,7 @@ public struct NetworkConsoleView: View {
   }
 }
 
-#if os(macOS)
+#if os(macOS) || os(visionOS)
 /// Not a dead end: the export is the whole feature on this platform, so it is the
 /// button, not a footnote under an apology.
 private struct MacNetworkConsolePlaceholder: View {
@@ -42,8 +44,13 @@ private struct MacNetworkConsolePlaceholder: View {
       Image(systemName: "doc.badge.arrow.up")
         .font(.largeTitle)
         .foregroundStyle(.secondary)
+#if os(visionOS)
+      Text("The log reader is not available on visionOS")
+        .font(.headline)
+#else
       Text("The log reader is not available on macOS")
         .font(.headline)
+#endif
       Text("Requests are still recorded here. Export the store and open it in the Pulse app.")
         .font(.subheadline)
         .foregroundStyle(.secondary)

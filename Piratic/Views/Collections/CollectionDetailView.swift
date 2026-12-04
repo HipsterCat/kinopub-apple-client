@@ -28,7 +28,7 @@ struct CollectionDetailView: View {
     @Bindable var errorHandler = errorHandler
     content
       .platformNavigationTitle(model.title)
-#if !os(tvOS)
+#if !os(tvOS) && !os(visionOS)
       .navigationSubtitle(
         LibraryBrowserSubtitle.text(
           resultCount: model.isLoading && model.items.isEmpty ? nil : model.items.count,

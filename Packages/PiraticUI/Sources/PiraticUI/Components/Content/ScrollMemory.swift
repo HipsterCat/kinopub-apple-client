@@ -76,7 +76,7 @@ private struct RememberedScroll: ViewModifier {
       .onChange(of: pageScrollRequest) { _, request in
         if let request { scrollView.perform(request.kind) }
       }
-#elseif os(iOS)
+#elseif os(iOS) || os(visionOS)
       // The same, from UIKit's scroll view: `onScrollPhaseChange` with its context reads
       // the scroll geometry, and under a finger it logged «OnScrollPhaseContextChange
       // tried to update multiple times per frame» on the title page (Sasha, 2026-11-23).
@@ -234,7 +234,7 @@ private struct EnclosedScrollViewProbe: NSViewRepresentable {
 }
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 /// Adapter: the page's `UIScrollView`, found beside the SwiftUI `ScrollView` that hosts it
 /// (the one with the same frame — the page's, not a rail's), its offset written to
 /// `memory` from key-value observation, outside SwiftUI's update.

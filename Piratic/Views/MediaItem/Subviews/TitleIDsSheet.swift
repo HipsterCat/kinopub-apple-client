@@ -165,7 +165,7 @@ struct TitleIDsSheet: View {
 #endif
     }
     .task { await load() }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .presentationDragIndicator(.visible)
 #endif
     .macSheetFrame(width: 520, height: 640)
@@ -184,7 +184,7 @@ struct TitleIDsSheet: View {
       .labelsHidden()
       .multilineTextAlignment(.trailing)
       .autocorrectionDisabled()
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       .textInputAutocapitalization(.never)
 #endif
       .monospacedDigit()

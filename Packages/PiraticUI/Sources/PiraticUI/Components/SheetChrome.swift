@@ -44,7 +44,7 @@ public struct SheetCloseLabel: View {
   }
 
   public var body: some View {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     Image(systemName: "xmark")
       .accessibilityLabel(Text(title))
 #else
@@ -62,7 +62,7 @@ public struct SheetConfirmLabel: View {
   }
 
   public var body: some View {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     Image(systemName: "checkmark")
       .accessibilityLabel(Text(title))
 #else
@@ -82,7 +82,7 @@ public extension View {
     @ViewBuilder close: () -> Close,
     @ViewBuilder save: () -> Save
   ) -> some View {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     let close = close()
     let save = save()
     toolbar {
@@ -125,7 +125,7 @@ public extension View {
   /// Inline title on iOS; the Mac sheet and tvOS have no navigation bar title modes.
   @ViewBuilder
   func sheetInlineNavigationTitle() -> some View {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     navigationBarTitleDisplayMode(.inline)
 #else
     self

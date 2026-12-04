@@ -245,18 +245,18 @@ struct IntegrationDetailView: View {
     .formStyle(.grouped)
     .alert(String(format: "Connect %@".localized, integration.name), isPresented: $isEnteringKey) {
       SecureField("API key", text: $keyDraft)
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         .textContentType(.password)
 #endif
       if integration == .openSubtitles {
         TextField("Integration_OpenSubtitles_Username", text: $usernameDraft)
-#if os(iOS)
+#if os(iOS) || os(visionOS)
           .textContentType(.username)
           .textInputAutocapitalization(.never)
 #endif
           .autocorrectionDisabled()
         SecureField("Integration_OpenSubtitles_Password", text: $passwordDraft)
-#if os(iOS)
+#if os(iOS) || os(visionOS)
           .textContentType(.password)
 #endif
       }

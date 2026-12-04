@@ -16,7 +16,7 @@ public extension Notification.Name {
   static let openDownloads = Notification.Name("com.piratic.openDownloads")
 }
 
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(visionOS) || os(macOS)
 import UserNotifications
 
 /// Posts a local notification when a background download finishes or fails, so the user is told

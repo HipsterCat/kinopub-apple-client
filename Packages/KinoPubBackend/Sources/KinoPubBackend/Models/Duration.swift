@@ -13,7 +13,7 @@ public struct Duration: Codable, Hashable, Sendable {
 public extension Duration {
   var totalFormatted: String {
     let formatter = DateComponentsFormatter()
-    #if os(iOS)
+    #if os(iOS) || os(visionOS)
     formatter.allowedUnits = [.hour, .minute, .second, .nanosecond]
     #endif
     formatter.unitsStyle = .positional

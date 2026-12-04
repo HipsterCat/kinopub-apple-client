@@ -193,7 +193,7 @@ struct PlaybackLanguageListEditor: View {
       }
     }
     .formStyle(.grouped)
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .toolbar { EditButton() }
 #endif
     .navigationTitle(kind == .audio ? "Prefer audio in" : "Prefer subtitles in")

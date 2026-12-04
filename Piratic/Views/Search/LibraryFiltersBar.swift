@@ -519,7 +519,9 @@ struct LibraryFiltersToolbar<Catalog: FilterBarDriver>: ToolbarContent {
       LibraryViewOptionsMenu()
     }
     if chrome == .full {
+#if !os(visionOS)
       ToolbarSpacer(.fixed, placement: .primaryAction)
+#endif
       ToolbarItem(placement: .primaryAction) {
         LibraryFiltersButton(
           activeCount: catalog.filter.activeFilterCount,
@@ -529,7 +531,9 @@ struct LibraryFiltersToolbar<Catalog: FilterBarDriver>: ToolbarContent {
       }
     }
     if chrome != .layoutOnly {
+#if !os(visionOS)
       ToolbarSpacer(.fixed, placement: .primaryAction)
+#endif
       ToolbarItem(placement: .primaryAction) {
         LibrarySortMenu(catalog: catalog, showsTitle: showsLabels)
       }

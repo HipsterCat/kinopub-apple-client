@@ -65,7 +65,7 @@ public struct MediaCardsListView: View {
   /// (2.1). Poster grids keep one gutter both ways, and so does the Mac, whose
   /// gutter is already trimmed to sit tight (`ShelfMetrics.macGutterTrim`).
   private var widensStillSpacing: Bool {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     isLandscapeGrid
 #else
     false

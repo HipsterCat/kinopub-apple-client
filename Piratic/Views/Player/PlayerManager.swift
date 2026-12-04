@@ -239,7 +239,7 @@ class PlayerManager: ObservableObject {
   /// The renditions the subtitles are chosen among: the group's, or only those on disk
   /// when the stream is a download (`playableOptions`).
   private var legibleOptions: [AVMediaSelectionOption] = []
-#if os(iOS) || os(tvOS)
+#if os(iOS) || os(visionOS) || os(tvOS)
   /// What the info panel currently shows and the picture already fetched for it, kept
   /// apart so a late enrichment re-stamp doesn't drop the artwork and vice versa.
   private var externalMetadataContext: MediaContext?
@@ -470,7 +470,7 @@ class PlayerManager: ObservableObject {
     // Re-armed for the link itself once it is known.
     armPrepareWatchdog(hasBackup: false)
 
-#if os(iOS) || os(tvOS)
+#if os(iOS) || os(visionOS) || os(tvOS)
     // Before the first frame: without this the iPhone plays a film through the ringer
     // switch, which means no sound at all and no volume key that can bring it back.
     PlaybackAudioSession.activate()
@@ -542,7 +542,7 @@ class PlayerManager: ObservableObject {
 #else
     pinMediaSelection(on: item)
 #endif
-#if os(iOS) || os(tvOS)
+#if os(iOS) || os(visionOS) || os(tvOS)
     // AVPlayerItem.externalMetadata is absent on macOS (AVPlayerView / the window title
     // bar carry the name there instead) — see the customization-surface table in
     // player-and-media.md.
@@ -918,7 +918,7 @@ class PlayerManager: ObservableObject {
     masterLoader = nil
     cueLoadTasks.forEach { $0.cancel() }
     cueLoadTasks = []
-#if os(iOS) || os(tvOS)
+#if os(iOS) || os(visionOS) || os(tvOS)
     metadataEnrichmentTask?.cancel()
     metadataEnrichmentTask = nil
 #endif
@@ -945,7 +945,7 @@ class PlayerManager: ObservableObject {
 #if os(tvOS)
     pendingNextEpisode = nil
 #endif
-#if os(iOS) || os(tvOS)
+#if os(iOS) || os(visionOS) || os(tvOS)
     if clearItem {
       PlaybackAudioSession.deactivate()
     }
@@ -1271,7 +1271,7 @@ class PlayerManager: ObservableObject {
     isPictureInPictureActive = active
   }
 
-#if os(tvOS) || os(iOS)
+#if os(tvOS) || os(iOS) || os(visionOS)
   /// The route that shows this stream full screen again, coming back from Picture in
   /// Picture (`PictureInPictureKeeper`).
   func pictureInPictureRoute(token: UUID) -> Route? {
@@ -1634,7 +1634,7 @@ class PlayerManager: ObservableObject {
 
 }
 
-#if os(iOS) || os(tvOS)
+#if os(iOS) || os(visionOS) || os(tvOS)
 
 // MARK: - Now Playing metadata
 
@@ -3220,7 +3220,7 @@ extension PlayerManager {
   private func setLiveProgram(_ program: EPGProgram?) -> Bool {
     guard liveProgram != program else { return true }
     liveProgram = program
-#if os(iOS) || os(tvOS)
+#if os(iOS) || os(visionOS) || os(tvOS)
     player.currentItem?.externalMetadata = liveChannelMetadata()
 #endif
 #if os(tvOS)

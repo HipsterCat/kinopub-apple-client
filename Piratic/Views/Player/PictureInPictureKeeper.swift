@@ -5,7 +5,7 @@
 //  Picture in Picture on tvOS and iOS, for a player that is a navigation push.
 //
 
-#if os(tvOS) || os(iOS)
+#if os(tvOS) || os(iOS) || os(visionOS)
 import AVKit
 import PiraticLogging
 import OSLog
@@ -93,7 +93,7 @@ final class PictureInPictureKeeper {
     return controller
   }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   /// iOS: the restored stage has presented the held controller — AVKit may animate the
   /// picture back into it now.
   func restoredControllerIsOnScreen() {

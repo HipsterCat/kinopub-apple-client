@@ -8,7 +8,7 @@
 
 import Foundation
 import SwiftUI
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 import UIKit
 #endif
 
@@ -244,7 +244,7 @@ final class SectionVisibilityStore: ObservableObject {
                     localizedTitle: "TV".localized, systemImage: "tv", defaultVisible: true)
     )
 #endif
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     // The followed serials, as a tab of their own: they could not be opened on their own
     // on iPhone (Sasha, 2026-10-30).
     tabs.insert(

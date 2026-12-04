@@ -30,7 +30,7 @@ struct RouteStack<Content: View>: View {
 
   @Environment(NavigationState.self) private var navigationState
   @Namespace private var zoomNamespace
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   @Environment(\.phoneSection) private var phoneSection
 #endif
 
@@ -38,7 +38,7 @@ struct RouteStack<Content: View>: View {
     NavigationStack(path: navigationState.path(for: tab)) {
       content()
         .macSettingsGear()
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         // The iPhone's section menu on the first tab's root page alone: its pages, and
         // any stack inside them, don't see it.
         .environment(\.phoneSection, nil)
@@ -53,7 +53,7 @@ struct RouteStack<Content: View>: View {
         // `Update NavigationRequestObserver tried to update multiple times per frame`.
         .background {
           RouteDestinationRegistry(zoom: zoom ? zoomNamespace : nil)
-#if os(iOS)
+#if os(iOS) || os(visionOS)
             // Pushed pages keep their own titles and no section menu.
             .environment(\.phoneSection, nil)
             .environment(\.barTitleReplaced, false)

@@ -86,7 +86,7 @@ public enum Artwork {
     let megabytes = Int(physicalMemory / (1024 * 1024))
 #if os(tvOS)
     return clampMemoryMegabytes(megabytes / 16, minimum: 64, maximum: 192) * 1024 * 1024
-#elseif os(iOS)
+#elseif os(iOS) || os(visionOS)
     return clampMemoryMegabytes(megabytes / 16, minimum: 128, maximum: 256) * 1024 * 1024
 #else
     return clampMemoryMegabytes(megabytes / 32, minimum: 256, maximum: 512) * 1024 * 1024
@@ -665,7 +665,7 @@ public enum Artwork {
   @MainActor
   private enum DisplayScaleObserver {
     static var token: (any NSObjectProtocol)?
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     static var sceneToken: (any NSObjectProtocol)?
 #endif
   }
@@ -701,8 +701,11 @@ public enum Artwork {
     let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first
     if let scene {
       let window = scene.windows.first(where: \.isKeyWindow) ?? scene.windows.first
+#if !os(visionOS)
+      // visionOS has no `UIScreen`; the traits below carry the scale there.
       let scale = window?.screen.scale ?? scene.screen.scale
       if scale > 0 { return scale }
+#endif
       let traits = window?.traitCollection.displayScale ?? scene.traitCollection.displayScale
       if traits > 0 { return traits }
     }
@@ -727,6 +730,8 @@ public enum Artwork {
       MainActor.assumeIsolated { rememberDisplayScale() }
     }
 #else
+#if !os(visionOS)
+    // visionOS has no `UIScreen` modes; scene activation below covers it.
     DisplayScaleObserver.token = NotificationCenter.default.addObserver(
       forName: UIScreen.modeDidChangeNotification,
       object: nil,
@@ -734,7 +739,8 @@ public enum Artwork {
     ) { _ in
       MainActor.assumeIsolated { rememberDisplayScale() }
     }
-#if os(iOS)
+#endif
+#if os(iOS) || os(visionOS)
     // Foldable / multi-scene: screen mode often does not change when the window
     // geometry does (iPhone Duo). Re-read scale when a scene activates.
     DisplayScaleObserver.sceneToken = NotificationCenter.default.addObserver(
@@ -760,7 +766,7 @@ public enum Artwork {
     scheduleDiskSweep()
     guard !CacheEvictionObserver.started else { return }
     CacheEvictionObserver.started = true
-#if os(iOS) || os(tvOS)
+#if os(iOS) || os(visionOS) || os(tvOS)
     let center = NotificationCenter.default
     CacheEvictionObserver.tokens = [
       center.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification,

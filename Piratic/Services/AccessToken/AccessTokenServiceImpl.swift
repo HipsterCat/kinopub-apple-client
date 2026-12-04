@@ -161,7 +161,7 @@ enum DevSessionMirror {
     let environment = ProcessInfo.processInfo.environment
 #if os(tvOS)
     let platform = "tvOS"
-#elseif os(iOS)
+#elseif os(iOS) || os(visionOS)
     let platform = "iOS"
 #else
     let platform = "macOS"

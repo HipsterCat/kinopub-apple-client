@@ -37,7 +37,7 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     NavigationStack(path: $path) {
       rootContent
         .navigationTitle("Filter_And_Sort")
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { sheetToolbar(isRoot: true) }
 #endif

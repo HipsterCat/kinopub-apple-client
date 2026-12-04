@@ -339,7 +339,7 @@ public struct HomeHeroCarousel: View {
           .padding(.bottom, Metrics.dotsBottom)
       }
     }
-#if os(macOS) || os(iOS)
+#if os(macOS) || os(iOS) || os(visionOS)
     .overlay { pagingArrows }
     .onHover { isHovered = $0 }
 #endif
@@ -381,7 +381,7 @@ public struct HomeHeroCarousel: View {
     .task(id: PagerFrame(width: size.width, inset: pager.reading.inset)) {
       await Task.yield()
       guard !Task.isCancelled, size.width > 0 else { return }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       if !isCompact {
         snap()
         return
@@ -414,7 +414,7 @@ public struct HomeHeroCarousel: View {
     // Left / Right from the keyboard while the page holds focus (Mac sidebar shell).
     .onChange(of: heroStepRequest) { _, request in
       // A rail under the pointer pages itself instead (`PointerRail`).
-#if os(macOS) || os(iOS)
+#if os(macOS) || os(iOS) || os(visionOS)
       guard PointerRail.current == nil else { return }
 #endif
       if let request { step(request.delta) }
@@ -570,7 +570,7 @@ public struct HomeHeroCarousel: View {
     }
   }
 
-#if os(macOS) || os(iOS)
+#if os(macOS) || os(iOS) || os(visionOS)
   /// Previous / next at the very sides while the pointer is over a wide hero (Mac, iPad
   /// with a pointer). The Apple TV app's own arrows are private (none in SwiftUI or
   /// AppKit, checked in the 27.2 SDKs), so these are drawn to their measures (Sasha,
@@ -1014,7 +1014,7 @@ private struct HeroVideoLayer: View {
   let isCompact: Bool
 
   var body: some View {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if isCompact {
       let still = min((width * CompactHeroStill.tallness).rounded(), max(height - topBleed, 0))
       TrailerVideoLayer(player: player)
@@ -1053,7 +1053,7 @@ private struct HeroPagePicture: View {
 
   static func decodeSize(width: CGFloat, height: CGFloat, topBleed: CGFloat,
                          isCompact: Bool) -> CGSize {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if isCompact {
       let still = min((width * CompactHeroStill.tallness).rounded(), max(height - topBleed, 0))
       return CGSize(width: width, height: topBleed + still)
@@ -1079,7 +1079,7 @@ private struct HeroPagePicture: View {
   /// stays framed in the content column.
   @ViewBuilder
   private var picture: some View {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if isCompact {
       CompactHeroPicture(urls: feature.backdropCandidates, width: width,
                          height: height, topBleed: topBleed,
@@ -1118,7 +1118,7 @@ private struct HeroScrim: View {
   }
 }
 
-#if os(macOS) || os(iOS)
+#if os(macOS) || os(iOS) || os(visionOS)
 /// One hover arrow: the glyph shows while the pointer is anywhere on the hero, in the
 /// secondary colour; over the arrow's own 28 × 52 pt box a dark material capsule comes
 /// up 2 pt around the glyph; pressed, the glyph turns primary. The box is what takes the
@@ -1251,7 +1251,7 @@ struct HomeHeroPageDots: View {
   }
 
   var body: some View {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     SystemPageDots(count: count, current: current, shown: shown, advances: advances,
                    dwellReset: dwellReset, dwell: dwell, onAdvance: onAdvance, onSelect: onSelect)
       .fixedSize()
@@ -1262,7 +1262,7 @@ struct HomeHeroPageDots: View {
   }
 }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 private struct SystemPageDots: UIViewRepresentable {
   let count: Int
   let current: Int

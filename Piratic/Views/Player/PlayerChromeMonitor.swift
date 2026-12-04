@@ -157,7 +157,7 @@ final class PlayerChromeMonitor: NSObject, ObservableObject {
   }
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   func attach(manager: PlayerManager, controller: AVPlayerViewController) {
     if self.manager === manager, self.controller === controller, timer != nil { return }
     detach()
@@ -215,7 +215,7 @@ final class PlayerChromeMonitor: NSObject, ObservableObject {
 
   private func tick() {
     refreshMenu()
-    #if os(iOS)
+    #if os(iOS) || os(visionOS)
     if controlsView == nil { observeIOSChrome() }
     #endif
     #if os(macOS)
@@ -727,7 +727,7 @@ final class SkipChipHost {
   }
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   private weak var attachedManager: PlayerManager?
 
   func install(on controller: AVPlayerViewController, manager: PlayerManager) {

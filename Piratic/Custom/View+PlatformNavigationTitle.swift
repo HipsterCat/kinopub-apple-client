@@ -15,7 +15,7 @@ public extension View {
   func platformNavigationTitle(_ title: LocalizedStringKey) -> some View {
 #if os(tvOS)
     self
-#elseif os(iOS)
+#elseif os(iOS) || os(visionOS)
     // Inline large on every page: the large title sits in the bar, beside its buttons,
     // not on a line of its own under them (Sasha, 2026-10-30).
     navigationTitle(title)
@@ -33,7 +33,7 @@ public extension View {
   func platformNavigationTitle(_ title: String) -> some View {
 #if os(tvOS)
     self
-#elseif os(iOS)
+#elseif os(iOS) || os(visionOS)
     // Inline large on every page: the large title sits in the bar, beside its buttons,
     // not on a line of its own under them (Sasha, 2026-10-30).
     navigationTitle(title)
@@ -216,7 +216,7 @@ public extension View {
   /// scroll view turns its swipe down into a refresh instead of a dismiss.
   @ViewBuilder
   func pullToRefresh(_ action: @escaping @Sendable () async -> Void) -> some View {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     refreshable(action: action)
 #else
     self
@@ -224,7 +224,7 @@ public extension View {
   }
 }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 extension EnvironmentValues {
   /// The page is the iPhone's first tab's root, named by the glass section menu
   /// (`PhoneSectionMenuChrome`): its title is kept (the Back menu lists it) but not drawn,

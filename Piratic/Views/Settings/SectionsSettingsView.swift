@@ -18,7 +18,7 @@ struct SectionsSettingsView: View {
   private var continueWatchingBookmarks = true
   @AppStorage(FeatureFlag.homeBanner.defaultsKey)
   private var homeBanner = true
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   @AppStorage(PhoneSection.remembersKey)
   private var phoneSectionRemembers = false
 #endif
@@ -62,7 +62,7 @@ struct SectionsSettingsView: View {
         Toggle("Баннер на Главной", isOn: $homeBanner)
       }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       if UIDevice.current.userInterfaceIdiom == .phone, FeatureFlags.phoneSectionMenuEnabled {
         Section {
           Toggle("Запоминать раздел", isOn: $phoneSectionRemembers)

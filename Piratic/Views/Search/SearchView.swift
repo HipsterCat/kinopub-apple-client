@@ -532,7 +532,7 @@ struct SearchView: View {
       .macToolbarSearch()
       .librarySearchScopes($searchScope)
       .navigationTitle("Search")
-#elseif os(iOS)
+#elseif os(iOS) || os(visionOS)
       // App Store / Music / TV Search: field always under the large title — not pull-to-reveal
       // (`.automatic`), which on iPhone with `.inlineLarge` often painted a dead, non-tappable
       // drawer (KP-53). `navigationBarDrawer` is iOS-only; tvOS keeps `.automatic` below.
@@ -569,7 +569,9 @@ struct SearchView: View {
 #if !os(tvOS)
       // Notes-style count under the title (Всего / Найдено) — restored on Mac + iPad
       // (Sasha, 2026-11-26). Search scopes stay under the centered field.
+#if !os(visionOS)
       .navigationSubtitle(LibraryBrowserSubtitle.text(for: catalog))
+#endif
       .toolbar {
         LibraryFiltersToolbar(catalog: catalog,
                               chrome: .full,

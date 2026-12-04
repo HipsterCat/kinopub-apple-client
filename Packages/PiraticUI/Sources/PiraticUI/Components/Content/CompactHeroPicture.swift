@@ -8,7 +8,7 @@
 
 import SwiftUI
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 /// A 16:10 still under the bars, and the same picture carried on above it (under the
 /// status bar) and below it (under the words) by the system's background extension —
 /// that whole layer blurred into glass, with the sharp still over it fading out toward

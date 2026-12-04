@@ -200,7 +200,7 @@ struct MediaItemView: View {
   @State private var idsTarget: TitleImagePickerTarget?
   /// A series' Download: the seasons → episodes sheet (`DownloadEpisodesSheet`).
   @State private var showsDownloadSheet = false
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
   /// iPhone: the hero is a centred column with Play and Trailer alone; Bookmarks, the
@@ -289,7 +289,7 @@ struct MediaItemView: View {
       // The synopsis popup as the TV app's panel over the page: the page stays live, a
       // click outside closes it (Sasha, 2026-10-30).
       .hostsInfoPopups()
-#elseif os(iOS)
+#elseif os(iOS) || os(visionOS)
       // Edge to edge: the picture runs under the iPad's open sidebar and past the
       // iPhone's notch, the words and the first cards keep clear of both by the page
       // margins measured here (`PageMargins`, Sasha 2026-11-16). Ignoring only the
@@ -317,7 +317,7 @@ struct MediaItemView: View {
       // No navigation bar on this page, on either platform: the artwork runs to the
       // top edge and the title is already spelled out in 100pt over it. What stays is
       // the toolbar itself — Back and the overflow float over the picture.
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       // One back control. Otherwise the bar draws the chevron and the previous
       // screen's name as two pills over the picture.
       .toolbarRole(.editor)
@@ -335,7 +335,7 @@ struct MediaItemView: View {
                                     title: itemModel.mediaItem.displayTitle,
                                     subtitle: macToolbarSubtitle))
 #endif
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(visionOS) || os(macOS)
       .toolbar {
 #if os(macOS)
         // At the trailing edge, as the TV app's title page has its actions, not beside
@@ -356,7 +356,7 @@ struct MediaItemView: View {
           // (Sasha, 2026-11-23: the Mac had them the other way round).
           followToolbarButton
 #endif
-#if os(iOS)
+#if os(iOS) || os(visionOS)
           // iPhone: one button there, not three — the bell; Bookmarks are in the hero's
           // row as on the Home banner, Download in «…» (Sasha, 2026-11-16).
           if barCarriesActions {
@@ -368,7 +368,7 @@ struct MediaItemView: View {
         }
       }
 #endif
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       // Before the page's own group, so it sits to the left of the bell and «…».
       .modifier(HeroTrailerToolbar(trailer: trailer, phase: itemModel.heroPhase,
                                    showsSound: !barCarriesActions))
@@ -460,7 +460,7 @@ struct MediaItemView: View {
         guard FeatureFlags.heroAmbientTrailerEnabled, itemModel.itemLoaded else { return }
         let item = itemModel.mediaItem
         let start = ContinuousClock.now
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         // Autoplay held (Low Power, previews off, Low Data): no TVOE lookup for a preview
         // that may not play — wait for the hold to end, then resolve.
         if !AmbientVideoPolicy.shared.allowsAutoplay {
@@ -484,7 +484,7 @@ struct MediaItemView: View {
       .onDisappear {
         trailer.setSuspended(true)
       }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       // SwiftUI's onDisappear comes only once a swipe Back has finished: the trailer
       // kept playing under the finger (Sasha, 2026-11-30). UIKit's appearance calls
       // come as the swipe starts, and again if it is called off.
@@ -622,7 +622,7 @@ struct MediaItemView: View {
 
 #endif
 
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(visionOS) || os(macOS)
   /// The bell, for a series that can be followed — not while labelled Follow leads the
   /// hero's row (nothing left to play), where it would be said twice.
   @ViewBuilder
@@ -648,7 +648,7 @@ struct MediaItemView: View {
 
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   /// Download (with the flag on), in «…»: a series opens the seasons and episodes sheet,
   /// as the hero's Download does on iPad and the Mac (Sasha, 2026-12-03), with the
   /// new-episodes switch beside it; a film starts or pauses.
@@ -681,14 +681,14 @@ struct MediaItemView: View {
 
 #endif
 
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(visionOS) || os(macOS)
   /// The page's secondary actions, in the one place a platform with a toolbar puts
   /// them. Same list the tvOS hero shows in its overflow circle.
   private var overflowMenu: some View {
     Menu { DeferredMenuContent {
 #if os(macOS)
       watchedMenuItems
-#elseif os(iOS)
+#elseif os(iOS) || os(visionOS)
       // iPad: the Mac's «…» — Mark as Watched here, Download in the hero's row (Sasha,
       // 2026-11-16: the menu differed). iPhone adds Download, its row has no room.
       watchedMenuItems
@@ -696,7 +696,7 @@ struct MediaItemView: View {
         downloadMenuItems
       }
 #endif
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       // The phone's row has no «…» of its own: the title's pages elsewhere, kino.pub's
       // first, are here — from the first frame, the listing has the ids (Sasha, 2026-12-01).
       if barCarriesActions {
@@ -725,7 +725,7 @@ struct MediaItemView: View {
   }
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   /// «Перейти в ›»: kino.pub, TMDB, IMDb and the rest, as the hero's own «…» has it.
   @ViewBuilder
   private var titleLinksMenu: some View {
@@ -745,7 +745,7 @@ struct MediaItemView: View {
   }
 #endif
 
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(visionOS) || os(macOS)
   /// «…» on a title kino.pub does not have: «Перейти в» — TMDB from the start, IMDb, Trakt,
   /// Кинопоиск and the rest as the sources name them.
   private var externalOverflowMenu: some View {
@@ -1873,7 +1873,7 @@ struct ForcedDarkScheme: ViewModifier {
 }
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 /// UIKit's view-controller appearance calls for a SwiftUI page: `viewWillDisappear`
 /// arrives as an interactive pop starts, `viewWillAppear` again if it is cancelled.
 /// A hidden child controller, so the page's hosting controller forwards them to it.
@@ -1954,7 +1954,7 @@ private struct MacTitlePageToolbar: ViewModifier {
 }
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 /// The title page's navigation bar on iPhone and iPad. Over the hero: no title (the hero
 /// spells it out; a blank key drew a lone «.» there), a clear bar and no scroll-edge
 /// effect, so the picture runs to the top edge unbroken as the Home banner's does — the
@@ -1996,8 +1996,11 @@ private struct PhoneTitlePageBar: ViewModifier {
       .toolbarColorScheme(forcesDark ? .dark : nil, for: .tabBar)
       // Soft, said outright: left to `.automatic` the page got the hard edge, an opaque
       // band with a hairline under the bar (2026-12-01, iOS 27.3 simulator).
+#if !os(visionOS)
+      // visionOS has no scroll edge effect.
       .scrollEdgeEffectStyle(.soft, for: .top)
       .scrollEdgeEffectHidden(!past, for: .top)
+#endif
   }
 }
 #endif

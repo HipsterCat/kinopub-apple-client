@@ -92,7 +92,7 @@ public enum DiagnosticReports {
   /// `finishLaunchToContent`, not until the first frame (which is only a skeleton).
   @MainActor
   public static func beginLaunchToContent() {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     do {
       try MXMetricManager.extendLaunchMeasurement(forTaskID: MXLaunchTaskID(rawValue: launchTaskID))
       launchExtended = true
@@ -105,7 +105,7 @@ public enum DiagnosticReports {
   /// Home has its first content. Safe to call more than once; only the first counts.
   @MainActor
   public static func finishLaunchToContent() {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     guard launchExtended else { return }
     launchExtended = false
     try? MXMetricManager.finishExtendedLaunchMeasurement(forTaskID: MXLaunchTaskID(rawValue: launchTaskID))

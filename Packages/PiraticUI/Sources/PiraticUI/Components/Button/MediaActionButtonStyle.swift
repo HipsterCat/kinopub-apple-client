@@ -60,7 +60,7 @@ public enum MediaActionMetrics {
 #if os(macOS)
   public static let controlSize: ControlSize = .extraLarge
      #endif
-     #if os(iOS)
+     #if os(iOS) || os(visionOS)
   public static let controlSize: ControlSize = .large
   /// iPhone: the resume bar as thick as ever, shorter (Sasha, 2026-11-10).
   public static let compactProgressWidth: CGFloat = 24
@@ -208,12 +208,12 @@ public struct MediaActionProgressTrack: View {
   }
 
   @Environment(\.mediaActionLabelColor) private var labelColor
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 #endif
 
   private var width: CGFloat {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     horizontalSizeClass == .compact ? MediaActionMetrics.compactProgressWidth : MediaActionMetrics.progressWidth
 #else
     MediaActionMetrics.progressWidth

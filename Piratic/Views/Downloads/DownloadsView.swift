@@ -401,7 +401,7 @@ struct DownloadedSeriesPage: View {
     }
     .listStyle(.plain)
     .navigationTitle(Text(verbatim: title))
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     // A series' name is often long: inline, it fits (large, it was cut off).
     .navigationBarTitleDisplayMode(.inline)
 #endif
