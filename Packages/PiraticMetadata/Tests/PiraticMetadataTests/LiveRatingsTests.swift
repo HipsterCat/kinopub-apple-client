@@ -13,6 +13,7 @@ final class LiveRatingsTests: XCTestCase {
     XCTAssertEqual(meta.relayedKinopoiskVotes, 685)
     XCTAssertEqual(meta.relayedIMDbRating, 6.1)
     XCTAssertEqual(meta.relayedIMDbVotes, 1200)
+    XCTAssertEqual(meta.kinopoiskID, 1)
   }
 
   /// Kinopoisk's critics as 301 answered (2026-11-29): world 7.9 of 10 from 209, Russia 60 % of 5.
