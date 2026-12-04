@@ -214,7 +214,11 @@ public struct ArtworkColorBackdrop<Fallback: View>: View {
     // The card's colours arriving later only repaint while nothing better is up; they never
     // restart (and so never cancel) the look-up of the picture's own.
     .onChange(of: seed) { old, new in
-      guard Self.known(urls) == nil, colors == nil || colors == old else { return }
+      if let known = Self.known(urls) {
+        colors = known
+        return
+      }
+      guard colors == nil || colors == old else { return }
       colors = new
     }
     .task(id: urls) {
