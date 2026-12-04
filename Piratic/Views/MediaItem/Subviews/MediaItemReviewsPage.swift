@@ -80,7 +80,7 @@ struct MediaItemRatingsAndReviewsPage: View {
     // The switch takes the title's place in the bar, as the episode Info popup's
     // «Сериал | Сезон | Серия» and the «Недосмотрено» filter (Sasha, 2026-11-30). The
     // title stays the page's name for the back button and the Mac's large title.
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .toolbarTitleDisplayMode(both ? .inline : .inlineLarge)
 #endif
     .toolbar {
@@ -550,7 +550,7 @@ private struct MediaReviewSheet: ViewModifier {
 #else
     content.sheet(item: $selection) { review in
       reader(for: review)
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         .modifier(FittedReviewSheet())
 #else
         .frame(idealWidth: InfoPopupMetrics.maxWidth)
@@ -588,7 +588,7 @@ private struct MediaReviewSheet: ViewModifier {
   }
 }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 /// The review sheet takes the review's height, up to the page's (Sasha, 2026-11-30).
 private struct FittedReviewSheet: ViewModifier {
   @State private var height: CGFloat = 0

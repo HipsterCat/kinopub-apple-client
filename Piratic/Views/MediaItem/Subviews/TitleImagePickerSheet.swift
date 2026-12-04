@@ -109,7 +109,7 @@ struct TitleImagePickerSheet: View {
             }
             .disabled(model.isSaving)
           }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
           // Four segments and two buttons: on a phone the buttons keep only their symbols.
           .labelStyle(TitleImagePickerToolbarLabelStyle())
 #endif
@@ -160,7 +160,7 @@ struct TitleImagePickerSheet: View {
 #endif
     .alert(linkAlertTitle, isPresented: $showsLinkEntry) {
       TextField("https://image.tmdb.org/t/p/original/…", text: $linkText)
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         .keyboardType(.URL)
         .textInputAutocapitalization(.never)
 #endif
@@ -176,7 +176,7 @@ struct TitleImagePickerSheet: View {
     } message: {
       Text(linkAlertMessage)
     }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .presentationDragIndicator(.visible)
 #endif
     .presentationSizing(.page)
@@ -616,7 +616,7 @@ private struct TitleImageTile<Caption: View>: View {
   }
 }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 /// Symbol only in a compact width, title and symbol otherwise.
 private struct TitleImagePickerToolbarLabelStyle: LabelStyle {
   @Environment(\.horizontalSizeClass) private var sizeClass
@@ -715,7 +715,7 @@ struct SeasonImageBrowserSheet: View {
       posters = found
       if selected == nil { selected = found.first }
     }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .presentationDragIndicator(.visible)
 #endif
     .presentationSizing(.page)

@@ -297,7 +297,7 @@ struct HistoryView: View {
     .pullToRefresh { await refresh() }
     .platformNavigationTitle("Recently Watched")
     .focusedSceneValue(\.showsListArrangement, true)
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     // iPad and iPhone reach the same two options through the toolbar; macOS has them in
     // the View menu, where a Mac user looks for how a list is arranged.
     .toolbar {

@@ -1,4 +1,4 @@
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 import UIKit
 
 /// Apple API limitation (iPadOS 26/27): in the sidebar's Edit, UIKit draws each shown row's

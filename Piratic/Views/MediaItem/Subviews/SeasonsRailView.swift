@@ -4097,7 +4097,7 @@ private struct EpisodeComments: View {
 
   @ViewBuilder
   private var header: some View {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if hasMore {
       NavigationLink {
         EpisodeCommentsPage(title: title, comments: comments, replies: replies, page: page)
@@ -4144,7 +4144,7 @@ private struct EpisodeCommentsPage: View {
         .padding(.vertical, InfoPopupMetrics.padding * 0.5)
     }
     .navigationTitle(Text(verbatim: title))
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .navigationBarTitleDisplayMode(.inline)
 #endif
   }
@@ -4192,7 +4192,7 @@ private struct EpisodeCommentRow: View {
   var body: some View {
 #if os(tvOS)
     EpisodeCommentView(comment: comment, lineLimit: nil)
-#elseif os(iOS)
+#elseif os(iOS) || os(visionOS)
     NavigationLink {
       ScrollView(.vertical) {
         whole
@@ -5034,7 +5034,7 @@ struct MediaItemVideosPage: View {
         .padding(.vertical, MediaItemLayout.pageSpacing)
     }
     .navigationTitle(Text("MediaItem_TrailersAndVideos"))
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .navigationBarTitleDisplayMode(.inline)
 #endif
   }

@@ -14,7 +14,8 @@ import SwiftUI
 
 // Translation is not available on tvOS and the entire feature is gated by
 // canImport(Translation).  The tvOS variant only shows the fallback UI.
-#if canImport(Translation) && !os(tvOS)
+// visionOS imports the module but marks `TranslationSession` unavailable: fallback too.
+#if canImport(Translation) && !os(tvOS) && !os(visionOS)
 // otherwise - just display the second subtitle track for translation (first one, easier). or use siri. or deep link lol
 
 import Translation

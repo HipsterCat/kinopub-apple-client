@@ -11,7 +11,7 @@ public enum TypeScale {
 #if os(tvOS)
         .body
 #endif
-         #if os(iOS)
+         #if os(iOS) || os(visionOS)
     .subheadline
          #endif
          #if os(macOS)
@@ -24,7 +24,7 @@ public enum TypeScale {
 #if os(tvOS)
         .body
 #endif
-         #if os(iOS)
+         #if os(iOS) || os(visionOS)
     .subheadline
          #endif
          #if os(macOS)
@@ -35,7 +35,7 @@ public enum TypeScale {
 #if os(tvOS)
         .caption
 #endif
-         #if os(iOS)
+         #if os(iOS) || os(visionOS)
     .caption
          #endif
          #if os(macOS)
@@ -46,7 +46,7 @@ public enum TypeScale {
 #if os(tvOS)
         .caption
 #endif
-         #if os(iOS)
+         #if os(iOS) || os(visionOS)
     .caption
          #endif
          #if os(macOS)
@@ -60,7 +60,7 @@ public enum TypeScale {
 #if os(tvOS)
         .headline.weight(.semibold)
 #endif
-         #if os(iOS)
+         #if os(iOS) || os(visionOS)
     .title3.weight(.semibold)
          #endif
          #if os(macOS)
@@ -71,7 +71,7 @@ public enum TypeScale {
      #if os(tvOS)
                .subheadline.weight(.semibold)
 #endif
-         #if os(iOS)
+         #if os(iOS) || os(visionOS)
     .subheadline.weight(.semibold)
          #endif
          #if os(macOS)
@@ -84,7 +84,7 @@ public enum TypeScale {
 #if os(tvOS)
         .headline.weight(.bold)
 #endif
-         #if os(iOS)
+         #if os(iOS) || os(visionOS)
     .subheadline.weight(.semibold)
          #endif
          #if os(macOS)
@@ -128,7 +128,7 @@ public enum TypeScale {
 #if os(tvOS)
          .caption2
 #endif
-         #if os(iOS)
+         #if os(iOS) || os(visionOS)
     .callout
          #endif
          #if os(macOS)

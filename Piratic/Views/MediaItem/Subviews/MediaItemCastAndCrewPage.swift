@@ -34,7 +34,7 @@ struct MediaItemCastAndCrewPage: View {
   @Environment(\.appContext) private var appContext
   @EnvironmentObject private var authState: AuthState
   @Environment(ErrorHandler.self) private var errorHandler
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 #endif
 
@@ -79,7 +79,7 @@ struct MediaItemCastAndCrewPage: View {
         listBody
       }
     }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     // iOS: page-local filter. The Search tab owns its own `.searchable`; this one
     // stays on the cast sheet and does not open catalog Search.
     .searchable(text: $query, prompt: Text("MediaItem_CastAndCrewSearch"))
@@ -212,7 +212,7 @@ struct MediaItemCastAndCrewPage: View {
       }
     }
     .listStyle(.plain)
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .listSectionSpacing(12)
 #endif
   }

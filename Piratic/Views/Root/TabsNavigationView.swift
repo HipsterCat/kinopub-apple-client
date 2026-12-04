@@ -31,7 +31,7 @@ import PiraticMedia
 struct TabsNavigationView: View {
 
   @Environment(\.appContext) var appContext
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 #endif
   @Environment(NavigationState.self) var navigationState
@@ -113,7 +113,7 @@ struct TabsNavigationView: View {
   @State private var newFolderPrompt = false
   @State private var newFolderName = ""
 #endif
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   @State private var sizeClassSwap = SizeClassSwap()
   /// The section the iPhone's first tab shows, picked in its glass «Главная ⌄» menu.
   @State private var phoneSection = PhoneSection()
@@ -226,7 +226,7 @@ struct TabsNavigationView: View {
     guard UserDefaults.standard.string(forKey: "PIRATICInitialTab") == nil,
           UserDefaults.standard.string(forKey: "PIRATICOpenItem") == nil else { return }
 #endif
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     // iPhone opens on Home; the restored place is the sidebar's (iPad).
     guard usesPadShell else { return }
 #endif
@@ -287,7 +287,7 @@ struct TabsNavigationView: View {
           return navigationState.searchReturnTab ?? .home
         }
         return tab
-#elseif os(iOS)
+#elseif os(iOS) || os(visionOS)
         // The iPad shell has no «Моё» page, only the sidebar section (2026-12-02): the
         // iPhone bar's Library, or a stored one, opens Подписки.
         let tab = navigationState.selectedTab
@@ -304,7 +304,7 @@ struct TabsNavigationView: View {
         }
 #endif
         if newValue == .search {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
           // A phone turned between the wide bar and the bottom one (iPhone Air, Pro Max
           // in landscape): the new bar picked its Search tab by itself, and the title
           // page pushed on Home was lost with the switch (2026-11-16). Not the user's.
@@ -378,7 +378,7 @@ struct TabsNavigationView: View {
     case .shelf(let shelf):
       shelfContent(shelf).requiresKinoPub(!(shelf.kind.map(HomeCatalog.guestKinds.contains) ?? false))
     case .library: libraryContent.requiresKinoPub()
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     case .watchlist: WatchlistView().requiresKinoPub()
 #endif
     default: EmptyView()
@@ -408,7 +408,7 @@ struct TabsNavigationView: View {
     } else {
       tvTabBar
     }
-#elseif os(iOS)
+#elseif os(iOS) || os(visionOS)
     // Noted while the body is built, before the new bar exists and calls back.
     let _ = sizeClassSwap.note(horizontalSizeClass)
     if usesPadShell {
@@ -1002,7 +1002,7 @@ struct TabsNavigationView: View {
   }
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   /// iPad top tab bar / sidebar. No Settings tab: it is a sheet from the gear.
   ///
   /// Search deliberately does **not** use `Tab(role: .search)` here — that role pins it
@@ -1132,7 +1132,9 @@ struct TabsNavigationView: View {
     .newBookmarkFolderPrompt(isPresented: $newFolderPrompt, name: $newFolderName, create: createFolder)
     // Always visible for now (2026-08-09) — the system's scroll-driven minimize was
     // reading as random fade in/out. Revisit once detail-page choreography settles.
+#if os(iOS)
     .tabBarMinimizeBehavior(.never)
+#endif
   }
 
   /// «Моё»'s rows: the viewer's places but Подписки, a top-level tab here.
@@ -1235,7 +1237,9 @@ struct TabsNavigationView: View {
       }
     }
     // Always visible for now (2026-08-09) — see `padTabBar`.
+#if os(iOS)
     .tabBarMinimizeBehavior(.never)
+#endif
     .modifier(PhoneSectionSync(section: phoneSection,
                                barTabs: Set(activeBrowseTabs.map(\.tab))))
   }
@@ -1430,7 +1434,7 @@ struct TabsNavigationView: View {
   /// iPhone and iPad: the hero's gear opens Settings as a sheet, as Library's does. The
   /// iPad has no Settings tab (Sasha, 2026-11-16).
   private var shelvesSettings: AnyView? {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     AnyView(settingsContent)
 #else
     nil
@@ -1592,7 +1596,9 @@ struct FilterCatalogTabView: View {
       content
         .platformNavigationTitle("Catalog")
 #if !os(tvOS)
+#if !os(visionOS)
         .navigationSubtitle(LibraryBrowserSubtitle.text(for: catalog))
+#endif
         .toolbar {
           LibraryFiltersToolbar(catalog: catalog, showingFilters: $showingFilters)
         }
@@ -1885,7 +1891,7 @@ private struct MacGenresView: View {
 #endif
 
   var body: some View {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     RouteStack(tab: .genres) {
       List(sections) { section in
         Section(section.kind.title) {
@@ -2245,7 +2251,7 @@ struct SidebarKindGroup: View {
 }
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 /// When the horizontal size class last changed. A reference held in `@State`, written
 /// from the body without invalidating it: the new tab bar calls the selection setter
 /// within the same update, before any `onChange` would run.
@@ -2263,7 +2269,7 @@ final class SizeClassSwap {
 }
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 /// The section the iPhone's first tab shows: Home, or a place its glass menu switched it
 /// to (UHF's «Home ⌄», Sasha 2026-12-01). Remembered across launches.
 @Observable
@@ -2467,7 +2473,7 @@ enum BookmarkFolderSort: String, CaseIterable, Identifiable {
   }
 }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 /// Where the iPad sidebar's own Edit is kept between launches (`TabsNavigationView`'s
 /// `padCustomization`): read once, written back on every change.
 enum PadSidebarCustomization {

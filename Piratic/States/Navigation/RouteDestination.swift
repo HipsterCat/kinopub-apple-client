@@ -224,7 +224,7 @@ private struct ZoomDestinationModifier: ViewModifier {
   func body(content: Content) -> some View {
     // Not tvOS: the zoom has no effect there (Apple's docs), and a preferred transition
     // on the pushed page would stand in front of `TVNavigationZoom`.
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if let namespace, let sourceID = route.zoomSourceID {
       content.navigationTransition(.zoom(sourceID: sourceID, in: namespace))
     } else {

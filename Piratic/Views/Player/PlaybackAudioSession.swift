@@ -5,7 +5,7 @@
 //  The audio session video playback needs, activated around a `PlayerManager`.
 //
 
-#if os(iOS) || os(tvOS)
+#if os(iOS) || os(visionOS) || os(tvOS)
 import AVFoundation
 import PiraticLogging
 import OSLog
@@ -46,7 +46,7 @@ enum PlaybackAudioSession {
   }
 
   private static func setPlaybackCategory(on session: AVAudioSession) throws {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     do {
       try session.setCategory(.playback, mode: .moviePlayback, policy: .longFormVideo)
       return
@@ -57,7 +57,7 @@ enum PlaybackAudioSession {
     try session.setCategory(.playback, mode: .moviePlayback)
   }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   /// The muted trailer behind the title hero: `.ambient` mixes with whatever is already
   /// playing (music, a podcast) instead of stopping it, which a muted `AVPlayer` under
   /// `.playback` or the default `.soloAmbient` still does. Not activated here: the

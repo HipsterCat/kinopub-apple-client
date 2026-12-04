@@ -39,7 +39,7 @@ struct StreamSurveyView: View {
         .padding()
       }
     }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .platformNavigationTitle("Stream survey")
 #endif
   }

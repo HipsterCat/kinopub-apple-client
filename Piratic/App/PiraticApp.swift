@@ -62,7 +62,7 @@ struct PiraticApp: App {
   @AppStorage("ToolbarLabelStyle") private var toolbarLabelStyle: ToolbarLabelStyle = .titleAndIcon
 #endif
   
-#if os(iOS) || os(tvOS)
+#if os(iOS) || os(visionOS) || os(tvOS)
   @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
 #endif
 
@@ -339,7 +339,7 @@ struct PiraticApp: App {
           TopShelfRouter.open(.title(id), navigation: navigation)
         }
       }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       // A Lock Screen «Resume …» Siri Suggestion (`PlayMediaDonation`).
       .onContinueUserActivity(PlayMediaDonation.activityType) { activity in
         guard let id = PlayMediaDonation.itemID(of: activity) else { return }

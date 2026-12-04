@@ -55,7 +55,7 @@ struct PlayerCasesView: View {
         await model.load(context: appContext)
       }
     }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .platformNavigationTitle("Player cases")
 #endif
   }

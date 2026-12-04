@@ -533,7 +533,7 @@ struct SettingsSearchResults: View {
         }
       }
     }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .listStyle(.insetGrouped)
 #elseif os(macOS)
     .listStyle(.sidebar)
@@ -541,7 +541,7 @@ struct SettingsSearchResults: View {
   }
 }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 /// Phone: bottom search (iOS 26). Wide / iPad: nav-bar drawer always — Plozz placement.
 /// Only attaches `.searchable` — the host swaps its body when `query` is non-empty
 /// (overlay + `allowsHitTesting(false)` ate taps on the iPhone search field).

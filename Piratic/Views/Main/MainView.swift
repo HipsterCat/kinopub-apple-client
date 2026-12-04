@@ -9,7 +9,7 @@ struct MainView: View {
   @Environment(\.appContext) var appContext
   @Environment(\.openURL) private var openURL
   @Environment(\.scenePhase) private var scenePhase
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 #endif
 
@@ -119,7 +119,7 @@ struct MainView: View {
         .environment(\.heroVideo, homeTrailer)
         .modifier(HomeHeroTrailerToolbar(source: homeTrailer, showsSound: !isPhoneWidth))
 #endif
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         .modifier(HeroNavigationChrome(isActive: showsHeroChrome,
                                        isPushedOverHero: rowsHero != nil && isPushed))
 #endif
@@ -160,7 +160,7 @@ struct MainView: View {
           await cardMenu.refreshFolders()
         }
         .mediaCardNewFolderAlert(cardMenu)
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         .sheet(isPresented: $showsSettings) {
           settings
             .environment(\.isSettingsSheet, true)
@@ -679,7 +679,7 @@ struct MainView: View {
       },
       header: sourceConnectHeader
     )
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     // Edge to edge, as the title page: the banner's picture runs under the iPad's open
     // sidebar and past the iPhone's notch — it stopped short of both and left bands of
     // page colour (2026-11-16) — while its words and every shelf's first card keep clear
@@ -725,7 +725,7 @@ struct MainView: View {
   /// (Sasha, 2026-10-30) — on a tab's root. Pushed from More, the page keeps the
   /// ordinary bar: a back button and a trailing item went onto two rows there.
   private var showsHeroChrome: Bool {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     rowsHero != nil && !isPushed
 #else
     false
@@ -754,7 +754,7 @@ struct MainView: View {
 
   /// iPhone in portrait: the bar has room for expand alone (as on the title page).
   private var isPhoneWidth: Bool {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     horizontalSizeClass == .compact
 #else
     false
@@ -862,7 +862,7 @@ struct MainView_Previews: PreviewProvider {
   }
 }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 /// The bar over the Home hero: inline-large with no title (Sasha, 2026-10-30), the
 /// picture under it. The Settings button is `MediaRowsView`'s, which
 /// knows when the picture is under the bar.
@@ -896,7 +896,7 @@ private struct PageTitle: ViewModifier {
   let title: LocalizedStringKey
   let isBlank: Bool
   let heroPhase: HomeHeroPhase
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   /// The section menu names the page (`PhoneSectionMenuChrome`).
   @Environment(\.barTitleReplaced) private var titleReplaced
 #endif

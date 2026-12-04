@@ -70,7 +70,7 @@ struct CatalogView: View {
   }
 
   private var sortToolbarPlacement: ToolbarItemPlacement {
-#if os(iOS) || os(tvOS)
+#if os(iOS) || os(visionOS) || os(tvOS)
     .topBarTrailing
 #elseif os(macOS)
     .automatic

@@ -2321,7 +2321,7 @@ struct MediaItemAwardsPage: View {
       }
     }
     .navigationTitle(Text("MediaItem_AwardsAndFestivals"))
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .navigationBarTitleDisplayMode(.inline)
 #endif
   }
@@ -6025,7 +6025,7 @@ struct MediaItemPlotView: View {
 #endif
 
   static var font: Font {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if UIDevice.current.userInterfaceIdiom == .pad { return TypeScale.tabletHeroSynopsis }
 #endif
     return TypeScale.detailBody
@@ -6738,8 +6738,10 @@ struct WhereToWatchSheet: View {
     NavigationStack {
       content
         .navigationTitle(Text("MediaItem_WhereToWatch"))
+#if !os(visionOS)
         .navigationSubtitle(Text(verbatim: "\(title) · \(WhereToWatchPreferences.countryName(country))"))
-#if os(iOS)
+#endif
+#if os(iOS) || os(visionOS)
         .navigationBarTitleDisplayMode(.inline)
 #endif
         .toolbar {
@@ -6870,7 +6872,7 @@ private struct WhereToWatchHeader: View {
 #else
     .onAppear { lookUpIP() }
 #endif
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .sheet(isPresented: $showsSettings) {
       NavigationStack {
         DetailsEnrichmentItemView(item: .whereToWatch)
@@ -7009,7 +7011,7 @@ private struct WatchOfferCard: View {
       withAnimation(.easeOut(duration: 0.15)) { isHovered = inside }
     }
     .accessibilityElement(children: .combine)
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .sheet(isPresented: $showsIntegration) {
       NavigationStack {
         IntegrationDetailView(integration: .soap4me)

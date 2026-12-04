@@ -164,7 +164,7 @@ public enum ScoreSummaryMetrics {
   public static var bodyFont: ScoreFont {
 #if os(tvOS)
     ScoreFont.preferredFont(forTextStyle: .caption2)
-#elseif os(iOS)
+#elseif os(iOS) || os(visionOS)
     ScoreFont.preferredFont(forTextStyle: .callout)
 #else
     ScoreFont.preferredFont(forTextStyle: .body)

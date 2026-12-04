@@ -92,7 +92,7 @@ struct LibraryShellView: View {
     // Only Recently Watched has anything to arrange, so the View menu's items only
     // appear there.
     .focusedSceneValue(\.showsListArrangement, model.selection == .history)
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     // Only Recently Watched has anything to arrange, so the control only appears there.
     // macOS reaches the same two options through the View menu.
     .toolbar {

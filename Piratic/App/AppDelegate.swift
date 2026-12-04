@@ -4,14 +4,14 @@
 
 import Foundation
 import SwiftUI
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 import Intents
 #endif
 #if os(tvOS)
 import PiraticUI
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 class AppDelegate: NSObject, UIApplicationDelegate {
 
   func application(_ application: UIApplication,

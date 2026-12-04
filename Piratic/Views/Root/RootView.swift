@@ -32,7 +32,7 @@ struct RootView: View {
       .onChange(of: displayScale) { _, _ in
         Artwork.rememberDisplayScale()
       }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       // Window geometry (fold / unfold / Stage Manager) — refresh decode scale.
       .onGeometryChange(for: CGSize.self, of: \.size) { _ in
         Artwork.rememberDisplayScale()

@@ -41,7 +41,7 @@ struct GeneralSettingsPane: View {
   }
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   private var iosBody: some View {
     Form {
       accountAndLanguageSections
@@ -137,7 +137,7 @@ struct AccountSettingsPane: View {
           }
         }
         ICloudSyncSection()
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         if isSignedIn {
           Section {
             Button("Logout", role: .destructive) {

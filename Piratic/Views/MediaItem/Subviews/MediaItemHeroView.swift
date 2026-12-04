@@ -7,7 +7,7 @@ import SwiftUI
 import AVKit
 import AVFoundation
 import Combine
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 import Network
 #endif
 import PiraticUI
@@ -61,7 +61,7 @@ final class TrailerPreviewModel: ObservableObject {
   /// player is kept, paused, so coming back resumes it rather than starting over.
   private var isSuspended = false
   private var canPlay: Bool {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if isFullScreen { return !isBackgrounded }
     return isActive && !isSuspended && !isBackgrounded
 #else
@@ -109,7 +109,7 @@ final class TrailerPreviewModel: ObservableObject {
         }
       }
       .store(in: &observations)
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     AmbientVideoPolicy.shared.$allowsAutoplay
       .removeDuplicates()
       .sink { [weak self] allows in
@@ -146,7 +146,7 @@ final class TrailerPreviewModel: ObservableObject {
   }
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   private var isBackgrounded = false
 
   private func setBackgrounded(_ backgrounded: Bool) {
@@ -205,7 +205,7 @@ final class TrailerPreviewModel: ObservableObject {
     if let other = Self.holder, other !== self { other.yieldPlayer() }
     Self.holder = self
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     // `.ambient` before the first frame: a muted player under `.playback` (what the app
     // is left in after a film) or the default `.soloAmbient` still stops the music
     // someone has playing.
@@ -220,7 +220,9 @@ final class TrailerPreviewModel: ObservableObject {
     player.isMuted = true
     isMuted = true
     // Nothing here is worth keeping the screen awake for — the real player is.
+#if !os(visionOS)
     player.preventsDisplaySleepDuringVideoPlayback = false
+#endif
     // The artwork comes back at the end rather than the trailer looping.
     player.actionAtItemEnd = .pause
     self.player = player
@@ -246,7 +248,7 @@ final class TrailerPreviewModel: ObservableObject {
         if self.isFullScreen {
           self.endedWhileFullScreen = true
         } else {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
           // Heard inline (iPad's speaker): hand the sound back so the music resumes.
           if !self.isMuted { PlaybackAudioSession.deactivate() }
 #endif
@@ -301,11 +303,13 @@ final class TrailerPreviewModel: ObservableObject {
     guard isFullScreen != fullScreen else { return }
     isFullScreen = fullScreen
     isExpanded = fullScreen
+#if !os(visionOS)
     player?.preventsDisplaySleepDuringVideoPlayback = fullScreen
+#endif
     if !fullScreen, endedWhileFullScreen {
       endedWhileFullScreen = false
       teardown()
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       PlaybackAudioSession.prepareAmbientPreview()
 #endif
     } else {
@@ -325,7 +329,7 @@ final class TrailerPreviewModel: ObservableObject {
     guard let player else { return }
     player.isMuted = muted
     if isMuted != muted { isMuted = muted }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if muted {
       PlaybackAudioSession.prepareAmbientPreview()
     } else {
@@ -394,7 +398,7 @@ final class TrailerPreviewModel: ObservableObject {
   }
 }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 /// Whether a video may start by itself behind the hero on this iPhone / iPad now — one
 /// instance for every page, so a stack of cached title pages shares one path monitor.
 ///
@@ -458,7 +462,7 @@ final class AmbientVideoPolicy: ObservableObject {
 
 // `TrailerVideoLayer` lives in PiraticUI (`HeroVideo.swift`), shared with the Home hero.
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 /// The hero trailer, opened full screen by the bar's expand button: the system player
 /// (`AVPlayerViewController` — its own transport, scrubbing, AirPlay, swipe-down and ✕ to
 /// close, and HDR / EDR output where the video has it) on the very `AVPlayer` the hero
@@ -528,13 +532,13 @@ struct HeroTrailerToolbar: ViewModifier {
   var phase: MediaItemHeroPhase
   /// iPad (regular width) and the Mac.
   var showsSound: Bool
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   /// A phone on its side has the bar's width for the pair too.
   @Environment(\.verticalSizeClass) private var verticalSizeClass
 #endif
 
   func body(content: Content) -> some View {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     let showsSound = showsSound || verticalSizeClass == .compact
 #endif
     return content.toolbar {
@@ -571,7 +575,9 @@ struct HeroTrailerButtons: ToolbarContent {
       }
       .help("Full Screen")
     }
+#if !os(visionOS)
     ToolbarSpacer(.fixed, placement: placement)
+#endif
   }
 }
 #endif
@@ -734,7 +740,7 @@ struct MediaItemHeroView: View {
   /// Trailer pressed before the details call brought its stream (iOS).
   @State private var awaitsTrailer = false
 #endif
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   @Environment(NavigationState.self) private var navigationState
 #endif
   @State private var showNewFolderAlert = false
@@ -1005,7 +1011,7 @@ struct MediaItemHeroView: View {
 
 #if !os(tvOS)
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   @Environment(\.scenePhase) private var scenePhase
 #endif
   /// The page's side margins on a bleeding page (`PageMargins`), iOS only.
@@ -1018,7 +1024,7 @@ struct MediaItemHeroView: View {
   /// Also when the **content column** is phone-narrow while size class stays
   /// `.regular` — iPhone Duo folded, Split View, Stage Manager (Sasha, 2026-11-26).
   private var phoneHeroGrows: Bool {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if horizontalSizeClass == .compact { return true }
     if let width = pageMargins?.contentWidth, width > 0, width < 520 { return true }
     return false
@@ -1049,7 +1055,7 @@ struct MediaItemHeroView: View {
   static let sidebarOverlayThreshold: CGFloat = 40
 
   private var resolvedBandAspect: CGFloat {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     let covered = pageMargins?.coveredLeading ?? 0
     guard covered >= Self.sidebarOverlayThreshold,
           let margins = pageMargins, margins.contentWidth > 0 else {
@@ -1068,7 +1074,7 @@ struct MediaItemHeroView: View {
   private var heroCanvas: some View {
     Group {
       if phoneHeroGrows {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         phoneHero
 #endif
       } else {
@@ -1097,7 +1103,7 @@ struct MediaItemHeroView: View {
         }
         .background {
           ZStack {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
             GeometryReader { proxy in
               wideScrollingBackdrop(size: proxy.size)
             }
@@ -1121,7 +1127,7 @@ struct MediaItemHeroView: View {
         .clipShape(HeroOverscrollClip())
       }
     }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .onChange(of: scenePhase) { _, phase in
       if phase == .active {
         Artwork.rememberDisplayScale()
@@ -1132,7 +1138,7 @@ struct MediaItemHeroView: View {
 
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   /// iPhone: the Home banner's phone hero (Sasha, 2026-11-10), reworked 2026-11-16 after
   /// a week of use. The picture runs from the top edge, sharp, taller than the banner's
   /// still, and fades into itself as blurred glass under the words — nothing blurred
@@ -1319,7 +1325,7 @@ struct MediaItemHeroView: View {
 
   /// The phone's one centred column (Sasha, 2026-11-10) instead of the leading one.
   private var centersColumn: Bool {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     phoneHeroGrows
 #else
     false
@@ -1331,7 +1337,7 @@ struct MediaItemHeroView: View {
   /// synopsis ran five or six lines into a band only a phone's height tall (Sasha,
   /// 2026-11-29). The phone's own centred hero keeps its two-line slot.
   private var tabletHeroLineLimit: Int? {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if UIDevice.current.userInterfaceIdiom == .pad { return shortBandLineLimit ?? 3 }
     return phoneHeroGrows ? nil : 3
 #elseif os(macOS)
@@ -1472,7 +1478,7 @@ struct MediaItemHeroView: View {
     if let backdropOutcome, backdropOutcome.key == backdropKey {
       return backdropOutcome.loaded
     }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if !phoneHeroGrows { return !backdropCandidates.isEmpty }
 #else
     // The banner's picture is in hand: it is a picture hero from the first frame.
@@ -1636,7 +1642,7 @@ struct MediaItemHeroView: View {
     return Self.backdropCandidates(for: mediaItem, preferredBackdropURL: preferredBackdropURL)
   }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   private func wideScrollingBackdrop(size: CGSize) -> some View {
     ZStack(alignment: .top) {
       if !showsPicture {
@@ -1779,7 +1785,7 @@ struct MediaItemHeroView: View {
       Spacer(minLength: 0)
       heroBottomBlock
     }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     // Clear of the iPad's sidebar and the iPhone's notch, as every section under the
     // hero (`PageMargins`).
     .pageMarginPadding(fallback: Self.horizontalInset)
@@ -1827,7 +1833,7 @@ struct MediaItemHeroView: View {
 
   @ViewBuilder
   private var leadingBottomColumn: some View {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     VStack(alignment: columnAlignment, spacing: Self.contentSpacing) {
       detailColumn
       actions
@@ -1988,7 +1994,7 @@ struct MediaItemHeroView: View {
   /// window the logo stayed 440 pt wide and took the hero (Sasha, 2026-12-01; the Apple TV
   /// app's shrinks with its window).
   private var logoMaxWidth: CGFloat {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if centersColumn, heroBandSize.width > 0 { return (heroBandSize.width * CompactHeroLogo.widthShare).rounded() }
 #endif
 #if !os(tvOS)
@@ -2002,7 +2008,7 @@ struct MediaItemHeroView: View {
   }
 
   private var logoMaxHeight: CGFloat {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if centersColumn, heroBandSize.width > 0 { return (heroBandSize.width * CompactHeroLogo.heightShare).rounded() }
 #endif
 #if !os(tvOS)
@@ -2938,7 +2944,7 @@ struct MediaItemHeroView: View {
     .onChange(of: isInWatchlist) { _, _ in
       loadingActions.remove(.follow)
     }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .onChange(of: mediaItem.trailerURL) { _, url in
       guard awaitsTrailer, url != nil else { return }
       awaitsTrailer = false
@@ -3011,7 +3017,7 @@ struct MediaItemHeroView: View {
   /// a press waits for it, `trailerControl`). Elsewhere once it can play.
   private var showsTrailer: Bool {
     if isExternalTitle { return externalTrailer != nil }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     return mediaItem.trailerURL != nil || mediaItem.trailer != nil
 #else
     return mediaItem.trailerURL != nil
@@ -3061,7 +3067,7 @@ struct MediaItemHeroView: View {
       }
     }
     .map(Self.trailerSaysItsWord)
-#elseif os(iOS)
+#elseif os(iOS) || os(visionOS)
     let row = MediaActionCatalog.row(for: actionContext)
     // iPad: the Mac's row — Mark as Watched is in «…» (Sasha, 2026-11-16).
     guard phoneHeroGrows else { return row.filter { $0.id != .markWatched }.map(Self.trailerSaysItsWord) }
@@ -3095,7 +3101,7 @@ struct MediaItemHeroView: View {
   }
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   /// Play's long press: start over, and a random unwatched episode (Sasha, 2026-11-10).
   /// Starting over is offered where Play shows a resume bar — the same answer as the bar.
   @ViewBuilder
@@ -3258,7 +3264,7 @@ struct MediaItemHeroView: View {
           .frame(minWidth: playMinWidth(appearance))
       }
       .mediaActionStyle(appearance)
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       .contextMenu { DeferredMenuContent { playMenu(for: target, appearance: appearance) }}
 #endif
       .focused($focus, equals: Self.focusTarget(forPlay: appearance.id))
@@ -3355,7 +3361,7 @@ struct MediaItemHeroView: View {
 
   @ViewBuilder
   private func kinopubTrailerControl(_ appearance: MediaActionAppearance) -> some View {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if mediaItem.trailerURL == nil {
       // Shown from the listing, which names the trailer but not its stream (that comes
       // with the details call): a press waits for it, then plays (Sasha, 2026-11-16).
@@ -3396,7 +3402,7 @@ struct MediaItemHeroView: View {
   /// open it hid the HUD saying what happened (Sasha, 2026-11-30).
   @ViewBuilder
   private func bookmarkControl(_ appearance: MediaActionAppearance) -> some View {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if let onBookmarkTap {
       Menu {
         bookmarkMenuContent
@@ -3726,7 +3732,7 @@ struct MediaItemHeroView: View {
 
   /// The content's side inset, as `contentBody` pads it.
   static var contentHorizontalInset: CGFloat {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     horizontalInset
 #else
     bottomInset
@@ -3739,7 +3745,7 @@ struct MediaItemHeroView: View {
   static let secondaryFont: Font = TypeScale.detailBody
 
   private var heroMetadataFont: Font {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if UIDevice.current.userInterfaceIdiom == .pad { return TypeScale.tabletHeroSynopsis }
 #endif
     return Self.secondaryFont

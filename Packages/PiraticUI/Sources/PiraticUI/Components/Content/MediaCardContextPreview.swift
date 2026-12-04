@@ -261,7 +261,7 @@ public struct MediaCardContextPreview: View {
     }
     .frame(width: artFrame.width)
     .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(visionOS) || os(macOS)
     .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
 #endif
     .task(id: spec.artworkURLs) {

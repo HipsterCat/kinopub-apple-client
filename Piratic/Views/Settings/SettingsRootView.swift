@@ -20,7 +20,7 @@ struct SettingsRootView: View {
   @Bindable var model: ProfileModel
   @State private var showLogoutAlert = false
   @State private var avatarImage: Image?
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   /// Over Library on iPhone: TestFlight's sheet, a cross and a small title. The iPad tab
   /// keeps its large one.
   @Environment(\.isSettingsSheet) private var isSheet
@@ -186,7 +186,7 @@ struct SettingsRootView: View {
   }
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   private var iosSplit: some View {
     NavigationSplitView {
       Group {
@@ -408,17 +408,17 @@ struct SettingsRootView: View {
     switch route {
     case .devicesList:
       DevicesListView()
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         .navigationTitle("Devices")
 #endif
     case .storage:
       StorageSettingsView()
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         .navigationTitle("Storage & Data")
 #endif
     case .sections:
       SectionsSettingsView()
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         .navigationTitle("Sections")
 #endif
     case .networkLog:
@@ -426,7 +426,7 @@ struct SettingsRootView: View {
         .navigationTitle("Network log")
     case .featureFlags:
       FeatureFlagsView()
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         .navigationTitle("Feature flags")
 #endif
     case .integration(let integration):
@@ -438,33 +438,33 @@ struct SettingsRootView: View {
       TitleInfoStripSettingsView()
     case .languageList(let kind):
       PlaybackLanguageListEditor(kind: kind)
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         .navigationTitle(kind == .audio ? "Prefer audio in" : "Prefer subtitles in")
 #endif
 #if DEBUG
     case .streamSurvey:
       StreamSurveyView()
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         .navigationTitle("Stream survey")
 #endif
     case .uiLab(let chrome):
       UILabRoot(initialChrome: chrome)
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         .navigationTitle(LocalizedStringKey(chrome.windowTitle))
 #endif
     case .typeStyles:
       SystemTypeStylesCatalogView()
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         .navigationTitle("Type Styles")
 #endif
     case .libraryLab:
       LibrarySidebarLabView()
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         .navigationTitle("Library Sidebar Lab")
 #endif
     case .playerCases:
       PlayerCasesView()
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         .navigationTitle("Player cases")
 #endif
 #endif
@@ -528,7 +528,7 @@ struct SettingsRootView: View {
 }
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 extension EnvironmentValues {
   /// Settings is presented as a sheet (iPhone's Library), not a tab.
   @Entry var isSettingsSheet = false
@@ -570,7 +570,7 @@ private extension View {
   /// Toggles keep unmodified system on-colors; every other control keeps the shell tint.
   @ViewBuilder
   func piraticSettingsChrome() -> some View {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     self.toggleStyle(PiraticSystemToggleStyle())
 #else
     self

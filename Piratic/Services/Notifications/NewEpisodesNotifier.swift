@@ -31,7 +31,7 @@ import UniformTypeIdentifiers
 #if canImport(UserNotifications)
 @preconcurrency import UserNotifications
 #endif
-#if canImport(BackgroundTasks) && os(iOS)
+#if canImport(BackgroundTasks) && (os(iOS) || os(visionOS))
 import BackgroundTasks
 #endif
 
@@ -391,7 +391,7 @@ final class AppNotificationDelegate: NSObject, UNUserNotificationCenterDelegate,
     Task { @MainActor in
       if let mediaId {
         if action == NewEpisodesNotifier.downloadAction, !episodes.isEmpty {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
           // Launched in the background for the button: a few seconds to queue it.
           let work = BackgroundWork("New episode download")
           await NewEpisodesNotifier.shared.downloadEpisodes(mediaId: mediaId, episodes)
@@ -433,7 +433,7 @@ enum NewEpisodesBackgroundRefresh {
 
   /// At launch, before the first scene.
   static func register() {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: .main) { task in
       MainActor.assumeIsolated { handle(task) }
     }
@@ -456,7 +456,7 @@ enum NewEpisodesBackgroundRefresh {
   /// Asks for the next run, `minimumInterval` away at least — when the app goes to the
   /// background.
   static func schedule() {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     let request = BGAppRefreshTaskRequest(identifier: identifier)
     request.earliestBeginDate = Date(timeIntervalSinceNow: minimumInterval)
     do {
@@ -481,7 +481,7 @@ enum NewEpisodesBackgroundRefresh {
     await NewEpisodesNotifier.shared.finishAnnouncing()
   }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   private static func handle(_ task: BGTask) {
     schedule()
     let work = Task { @MainActor in

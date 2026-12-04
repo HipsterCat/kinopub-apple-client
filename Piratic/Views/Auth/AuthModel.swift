@@ -7,7 +7,7 @@ import OSLog
 #if canImport(UIKit)
 import UIKit
 #endif
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 import UserNotifications
 #endif
 #if canImport(AppKit)
@@ -24,12 +24,12 @@ protocol AuthBackgroundTaskManaging: AnyObject {
 
 @MainActor
 final class SystemAuthBackgroundTaskManager: AuthBackgroundTaskManaging {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   private var taskIdentifier: UIBackgroundTaskIdentifier = .invalid
 #endif
 
   func beginBackgroundTask(expirationHandler: @escaping @MainActor () -> Void) {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     endBackgroundTask()
     taskIdentifier = UIApplication.shared.beginBackgroundTask(withName: "PiraticDeviceCodeAuth") { [weak self] in
       Task { @MainActor in
@@ -41,7 +41,7 @@ final class SystemAuthBackgroundTaskManager: AuthBackgroundTaskManaging {
   }
 
   func endBackgroundTask() {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     guard taskIdentifier != .invalid else { return }
     let id = taskIdentifier
     taskIdentifier = .invalid
@@ -60,16 +60,18 @@ protocol AuthFeedbackHandling: AnyObject {
 @MainActor
 final class SystemAuthFeedbackHandler: AuthFeedbackHandling {
   func prepareForActivation() {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     // In context: the banner says «activated» when the person comes back from the site.
     NotificationPermission.shared.requestInContext()
 #endif
   }
 
   func didAuthorize(inBackground: Bool) {
+#if os(iOS) || os(visionOS)
 #if os(iOS)
     let generator = UINotificationFeedbackGenerator()
     generator.notificationOccurred(.success)
+#endif
 
     let shouldNotify = inBackground || UIApplication.shared.applicationState != .active
     guard shouldNotify else { return }
@@ -847,7 +849,7 @@ class AuthModel: ObservableObject {
   }
 
   private func installLifecycleObservers() {
-#if os(iOS) || os(tvOS)
+#if os(iOS) || os(visionOS) || os(tvOS)
     let bg = NotificationCenter.default.addObserver(
       forName: UIApplication.didEnterBackgroundNotification,
       object: nil,

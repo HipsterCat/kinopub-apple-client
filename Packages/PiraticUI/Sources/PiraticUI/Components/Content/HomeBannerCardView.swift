@@ -32,7 +32,7 @@ public struct HomeBannerCardView: View {
 
   /// Phone: one full-width still, title and plot on it. A side poster left no room.
   private var phoneHero: Bool {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     horizontalSizeClass == .compact
 #else
     false

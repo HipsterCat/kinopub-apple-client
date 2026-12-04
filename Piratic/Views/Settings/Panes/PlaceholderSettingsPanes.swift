@@ -125,7 +125,7 @@ struct AppearanceSettingsPane: View {
             Text(preference.titleKey).tag(preference.rawValue)
           }
         }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         .pickerStyle(.navigationLink)
 #else
         .pickerStyle(.menu)

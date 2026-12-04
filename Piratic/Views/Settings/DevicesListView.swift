@@ -52,7 +52,7 @@ struct DevicesListView: View {
         row(for: device)
       }
     }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .listStyle(.insetGrouped)
 #endif
     .overlay {

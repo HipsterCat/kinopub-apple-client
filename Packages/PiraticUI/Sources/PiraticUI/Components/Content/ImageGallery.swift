@@ -16,7 +16,7 @@
 
 #if !os(tvOS)
 import SwiftUI
-#if os(iOS)
+#if os(iOS)  // LazyPager does not compile for visionOS (`UIScreen`); it pages with the ScrollView below.
 import LazyPager
 #endif
 
@@ -43,7 +43,7 @@ public extension View {
                     title: String?,
                     subtitle: String?,
                     transition namespace: Namespace.ID) -> some View {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     fullScreenCover(isPresented: isPresented) {
       ImageGalleryViewer(images: images, index: index, title: title, subtitle: subtitle)
         .navigationTransition(.zoom(sourceID: index.wrappedValue, in: namespace))
@@ -59,7 +59,7 @@ public extension View {
 
   /// The thumbnail the gallery zooms out of and back into (iPhone and iPad).
   func imageGallerySource(index: Int, in namespace: Namespace.ID) -> some View {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     matchedTransitionSource(id: index, in: namespace)
 #else
     self
@@ -103,12 +103,15 @@ public struct ImageGalleryViewer: View {
 #endif
 
   public var body: some View {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     NavigationStack {
       pager
         .background(Color.black.ignoresSafeArea())
         .navigationTitle(title ?? "")
+#if !os(visionOS)
+        // visionOS has no navigation subtitle.
         .navigationSubtitle(subtitleLine)
+#endif
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
           ToolbarItem(placement: .topBarTrailing) {
@@ -124,7 +127,9 @@ public struct ImageGalleryViewer: View {
     // The zoom transition's swipe down won over the zoomed picture's own pan (seen on
     // the iOS 27.3 simulator, 2026-11-30): off while zoomed in.
     .interactiveDismissDisabled(zoomed)
+#if os(iOS)
     .background { DismissPanGate(enabled: !zoomed) }
+#endif
 #else
     VStack(spacing: 0) {
       header

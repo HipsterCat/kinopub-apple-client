@@ -124,7 +124,7 @@ public struct MediaRowsView: View {
   /// The hero is still under the navigation bar / window toolbar: its titles and
   /// buttons go light over the picture.
   @State private var heroUnderBar = true
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 #endif
 
@@ -250,7 +250,7 @@ public struct MediaRowsView: View {
 #if !os(tvOS)
     .remembersScroll()
 #endif
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .onScrollPhaseChange { _, phase in
       if phase == .idle {
         PerfSignpost.endHomeScroll("idle")
@@ -408,7 +408,7 @@ public struct MediaRowsView: View {
 
   /// The phone's centred column: a compact width class (iOS), never on a Mac.
   private var heroIsCompact: Bool {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     horizontalSizeClass == .compact
 #else
     false
@@ -547,7 +547,7 @@ private struct HeroUnderChrome: ViewModifier {
   func body(content: Content) -> some View {
     // Keep the scroll view and its shelves mounted when the hero arrives.
     let showsArtworkUnderBar = isActive && heroUnderBar && hasPicture
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     content
       .toolbar {
         if isActive, let profile {
@@ -564,7 +564,10 @@ private struct HeroUnderChrome: ViewModifier {
       // Apple's own apps. A `.bar` backing drew a hard grey band across the top of Home
       // and, under a title page being swiped back, across both (Sasha, 2026-12-01).
       // Over the picture not even the edge.
+#if !os(visionOS)
+      // visionOS has no scroll edge effect.
       .scrollEdgeEffectHidden(showsArtworkUnderBar, for: .top)
+#endif
       // No scheme of our own either: the glass picks light or dark glyphs from what is
       // under it, as on the Mac. A dark bar scheme over the picture stuck once the rows
       // came under the bar (with no bar backing it is never re-applied), leaving the
@@ -671,7 +674,7 @@ public struct MediaCardContextMenuModifier: ViewModifier {
   @ViewBuilder
   public func body(content: Content) -> some View {
     if isEnabled {
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(visionOS) || os(macOS)
       if previewCard != nil || previewSpecProvider != nil {
         content.contextMenu {
           DeferredMenuContent { menuBody }

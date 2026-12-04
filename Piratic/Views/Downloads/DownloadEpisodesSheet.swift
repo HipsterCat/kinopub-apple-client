@@ -107,7 +107,7 @@ private struct SeasonEpisodesDownloadPage: View {
             model.downloadSeason(season)
           }
         }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         // The header row is no list entry: no separator stubs around it (simulator).
         .listRowSeparator(.hidden)
 #endif
@@ -121,7 +121,7 @@ private struct SeasonEpisodesDownloadPage: View {
         }
 #endif
       }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       .listSectionSeparator(.hidden)
 #endif
       Section {
@@ -141,7 +141,7 @@ private struct SeasonEpisodesDownloadPage: View {
         }
       }
     }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .listStyle(.plain)
 #else
     .listStyle(.inset)

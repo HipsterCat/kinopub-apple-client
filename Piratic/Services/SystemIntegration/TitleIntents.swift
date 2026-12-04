@@ -8,7 +8,7 @@
 
 import AppIntents
 import Foundation
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 import Intents
 #endif
 import KinoPubBackend
@@ -125,7 +125,7 @@ enum TitleIntentDonation {
     Task.detached(priority: .utility) {
       _ = try? await IntentDonationManager.shared.donate(intent: ResumeTitleIntent(title: entity))
     }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     PlayMediaDonation.donate(item, title: entity)
 #endif
   }
@@ -135,13 +135,13 @@ enum TitleIntentDonation {
     Task.detached(priority: .utility) {
       try? await IntentDonationManager.shared.deleteDonations(matching: .intentType(ResumeTitleIntent.self))
     }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     INInteraction.deleteAll()
 #endif
   }
 }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 /// **The Lock Screen's «Resume …» comes from SiriKit, not App Intents.** The podcast apps'
 /// «Resume The Vergecast — <episode>» Siri Suggestion is a donated `INPlayMediaIntent`
 /// with `resumePlayback`; an `AppIntent` donation (`ResumeTitleIntent`) feeds Spotlight
@@ -232,7 +232,7 @@ enum TitleUserActivity {
     activity.targetContentIdentifier = TopShelfLink.title(itemID).url.absoluteString
     activity.isEligibleForSearch = false
     activity.isEligibleForHandoff = true
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     activity.isEligibleForPrediction = true
 #endif
     activity.appEntityIdentifier = EntityIdentifier(for: TitleEntity.self, identifier: String(itemID))

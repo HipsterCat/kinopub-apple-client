@@ -449,7 +449,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
       true
 #endif
     case .phoneSectionMenu:
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       true
 #else
       false

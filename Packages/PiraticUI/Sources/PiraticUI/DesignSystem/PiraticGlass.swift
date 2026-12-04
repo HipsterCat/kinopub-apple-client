@@ -83,7 +83,11 @@ public extension View {
 @MainActor
 public func piraticGlassGroup<Content: View>(spacing: CGFloat? = nil,
                                           @ViewBuilder content: () -> Content) -> some View {
+#if os(visionOS)
+  content()
+#else
   GlassEffectContainer(spacing: spacing, content: content)
+#endif
 }
 
 private struct PiraticGlassModifier<S: Shape>: ViewModifier {
@@ -104,19 +108,57 @@ private struct PiraticGlassModifier<S: Shape>: ViewModifier {
     return overVideo && DevicePower.isLowPowerAppleTV
   }
 
+#if !os(visionOS)
   private var glass: Glass {
     var glass = clear ? Glass.clear : Glass.regular
     if let tint { glass = glass.tint(tint) }
     if interactive { glass = glass.interactive() }
     return glass
   }
+#endif
 
   @ViewBuilder
   func body(content: Content) -> some View {
     if mustNotSample {
       content.background(shape.fill(Color.Piratic.glassSubstitute))
     } else {
+#if os(visionOS)
+      // visionOS glass is a material; it takes no tint (see the mapping below).
+      content.background(.regularMaterial, in: shape)
+#else
       content.glassEffect(glass, in: shape)
+#endif
     }
   }
 }
+
+#if os(visionOS)
+// visionOS has no Liquid Glass: `Glass`, `glassEffect`, `GlassEffectContainer` and the
+// `.glass` / `.glassProminent` button styles are all unavailable there. Its own glass is
+// the window and ornament material — `glassBackgroundEffect` — and the system bordered
+// button styles drawn on it. These map the iOS vocabulary onto that so shared call
+// sites compile unchanged and get visionOS's native look; the SDK's unavailable
+// declarations rank below these in overload resolution. Tints are dropped: visionOS
+// glass is not tinted.
+public extension PrimitiveButtonStyle where Self == BorderedButtonStyle {
+  static var glass: BorderedButtonStyle { .bordered }
+}
+
+public extension PrimitiveButtonStyle where Self == BorderedProminentButtonStyle {
+  static var glassProminent: BorderedProminentButtonStyle { .borderedProminent }
+}
+
+/// Stands in for `Glass` in `glassEffect(_:in:)` call sites on visionOS.
+public struct VisionGlass: Sendable {
+  public static let regular = VisionGlass()
+  public static let clear = VisionGlass()
+  public func tint(_ color: Color?) -> VisionGlass { self }
+  public func interactive(_ isEnabled: Bool = true) -> VisionGlass { self }
+}
+
+public extension View {
+  func glassEffect(_ glass: VisionGlass = .regular, in shape: some InsettableShape) -> some View {
+    glassBackgroundEffect(in: shape)
+  }
+}
+#endif
