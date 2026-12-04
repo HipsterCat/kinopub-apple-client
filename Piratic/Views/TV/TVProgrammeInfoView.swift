@@ -147,7 +147,7 @@ enum TVChannelLogoPlate {
     }
   }
 
-  private static var noLogo: some View {
+  @MainActor private static var noLogo: some View {
     Image(systemName: "tv")
       .font(.title)
       .foregroundStyle(.white.opacity(0.45))
