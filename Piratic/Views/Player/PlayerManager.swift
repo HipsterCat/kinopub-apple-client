@@ -888,6 +888,11 @@ class PlayerManager: ObservableObject {
   /// Saves the watch mark and tears observers down. Pass `clearItem: true` when leaving
   /// the player for good; `false` when the next item will replace the current one in place.
   private func finalizeCurrentPlayback(clearItem: Bool) {
+    // A Plex / Jellyfin channel holds a tuner on the viewer's server until it is closed.
+    if watchMode == .live, let channel = playItem as? TVChannel, TVSourceStore.isOwn(channel) {
+      let id = channel.id
+      Task { @MainActor in TVSourceStore.shared.endSession(channelID: id) }
+    }
     let stoppedAt = player.currentTime().seconds
     if stoppedAt.isFinite, stoppedAt > 0 {
       lastServerMarkPosition = 0

@@ -87,21 +87,51 @@ struct PlexServerClient: Sendable {
 
   struct Lineup: Sendable {
     let dvrKey: String
+    /// The EPG provider's identifier, `tv.plex.providers.epg.cloud:157`: channels are under
+    /// `/{identifier}/lineups/dvr/channels`.
     let identifier: String
+    /// The provider's `grid` feature, `/tv.plex.providers.epg.cloud:157/grid`.
+    let gridPath: String
   }
 
+  /// Each DVR's EPG provider. A DVR's own `lineup` is a `lineup://…` URI, not a path:
+  /// the provider comes from `/media/providers` (an `tv.plex.providers.epg.*` identifier
+  /// ending in `:{dvrKey}`, with a `grid` feature), else from the URI's host plus the
+  /// DVR key, as Rivulet falls back to.
   func lineups() async throws -> [Lineup] {
     let container = try await json("livetv/dvrs")
     let dvrs = Self.dictionaries(container["Dvr"])
+    guard !dvrs.isEmpty else { return [] }
+    var providers: [(identifier: String, grid: String?)] = []
+    if let root = try? await json("media/providers") {
+      for provider in Self.dictionaries(root["MediaProvider"]) {
+        guard let identifier = Self.string(provider["identifier"]),
+              identifier.hasPrefix("tv.plex.providers.epg") else { continue }
+        let grid = Self.dictionaries(provider["Feature"])
+          .first { Self.string($0["type"]) == "grid" }
+          .flatMap { Self.string($0["key"]) }
+        providers.append((identifier, grid))
+      }
+    }
     return dvrs.compactMap { dvr in
-      guard let key = Self.string(dvr["key"]), let lineup = Self.string(dvr["lineup"]) else { return nil }
-      return Lineup(dvrKey: key, identifier: lineup)
+      guard let key = Self.string(dvr["key"]) else { return nil }
+      if let match = providers.first(where: { $0.identifier.hasSuffix(":\(key)") }) {
+        return Lineup(dvrKey: key, identifier: match.identifier,
+                      gridPath: match.grid ?? "/\(match.identifier)/grid")
+      }
+      guard let uri = Self.string(dvr["lineup"]) else { return nil }
+      var base = uri.replacingOccurrences(of: "lineup://", with: "")
+      if let cut = base.firstIndex(where: { $0 == "/" || $0 == "#" }) { base = String(base[..<cut]) }
+      guard !base.isEmpty else { return nil }
+      let identifier = base.contains(":") ? base : "\(base):\(key)"
+      return Lineup(dvrKey: key, identifier: identifier, gridPath: "/\(identifier)/grid")
     }
   }
 
   struct Channel: Sendable {
     let identifier: String
     let dvrKey: String
+    /// The lineup's guide path (`Lineup.gridPath`).
     let lineup: String
     let title: String
     let number: String?
@@ -123,7 +153,7 @@ struct PlexServerClient: Sendable {
           if thumb.hasPrefix("http") { return URL(string: thumb) }
           return transcodedImage(thumb)
         }
-        result.append(Channel(identifier: identifier, dvrKey: lineup.dvrKey, lineup: lineup.identifier,
+        result.append(Channel(identifier: identifier, dvrKey: lineup.dvrKey, lineup: lineup.gridPath,
                               title: Self.string(item["title"] ?? item["callSign"]) ?? identifier,
                               number: Self.string(item["channelVcn"] ?? item["number"]),
                               thumb: thumb))
@@ -132,40 +162,63 @@ struct PlexServerClient: Sendable {
     return result
   }
 
-  /// Each channel's programmes around now, by Plex channel identifier.
-  func programmes(lineups: [String], from: Date, to: Date) async throws -> [String: [EPGProgram]] {
+  /// Each channel's programmes around now, by Plex channel identifier, from each
+  /// lineup's guide (`gridPaths`), read in pages as Plozz does — a big guide is cut
+  /// otherwise.
+  func programmes(gridPaths: [String], from: Date, to: Date) async throws -> [String: [EPGProgram]] {
     var result: [String: [EPGProgram]] = [:]
-    for lineup in lineups {
-      let query = [URLQueryItem(name: "type", value: "1,4"),
-                   URLQueryItem(name: "endsAt>", value: String(Int(from.timeIntervalSince1970))),
-                   URLQueryItem(name: "beginsAt<", value: String(Int(to.timeIntervalSince1970)))]
-      guard let container = try? await json("\(lineup)/grid", query: query) else { continue }
-      var metadata = Self.dictionaries(container["Metadata"])
-      for hub in Self.dictionaries(container["Hub"]) { metadata += Self.dictionaries(hub["Metadata"]) }
-      for item in metadata {
-        let show = Self.string(item["grandparentTitle"])
-        let name = Self.string(item["title"]) ?? ""
-        let title = [show, name].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " — ")
-        guard !title.isEmpty else { continue }
-        for media in Self.dictionaries(item["Media"]) {
-          guard let channel = Self.string(media["channelIdentifier"]),
-                let begins = Self.double(media["beginsAt"]), let ends = Self.double(media["endsAt"]),
-                ends > begins else { continue }
-          result[channel, default: []].append(EPGProgram(
-            title: title,
-            start: Date(timeIntervalSince1970: begins),
-            stop: Date(timeIntervalSince1970: ends),
-            live: Self.string(media["premiere"]) == "1" ? true : nil,
-            summary: Self.string(item["summary"])))
+    let pageSize = 500
+    for gridPath in gridPaths {
+      var start = 0
+      for _ in 0..<20 {
+        let query = [URLQueryItem(name: "type", value: "1,4"),
+                     URLQueryItem(name: "endsAt>", value: String(Int(from.timeIntervalSince1970))),
+                     URLQueryItem(name: "beginsAt<", value: String(Int(to.timeIntervalSince1970))),
+                     URLQueryItem(name: "X-Plex-Container-Start", value: String(start)),
+                     URLQueryItem(name: "X-Plex-Container-Size", value: String(pageSize))]
+        let path = gridPath.hasPrefix("/") ? String(gridPath.dropFirst()) : gridPath
+        guard let container = try? await json(path, query: query) else { break }
+        var metadata = Self.dictionaries(container["Metadata"])
+        for hub in Self.dictionaries(container["Hub"]) { metadata += Self.dictionaries(hub["Metadata"]) }
+        for item in metadata {
+          let show = Self.string(item["grandparentTitle"])
+          let name = Self.string(item["title"]) ?? ""
+          let title = [show, name].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " — ")
+          guard !title.isEmpty else { continue }
+          for media in Self.dictionaries(item["Media"]) {
+            guard let channel = Self.string(media["channelIdentifier"]),
+                  let begins = Self.double(media["beginsAt"]), let ends = Self.double(media["endsAt"]),
+                  ends > begins else { continue }
+            result[channel, default: []].append(EPGProgram(
+              title: title,
+              start: Date(timeIntervalSince1970: begins),
+              stop: Date(timeIntervalSince1970: ends),
+              live: Self.string(media["premiere"]) == "1" ? true : nil,
+              summary: Self.string(item["summary"])))
+          }
         }
+        let total = Self.double(container["totalSize"]).map(Int.init) ?? 0
+        start += pageSize
+        if metadata.count < pageSize || (total > 0 && start >= total) { break }
       }
     }
-    return result.mapValues { $0.sorted { $0.start < $1.start } }
+    return result.mapValues { Array(Set($0)).sorted { $0.start < $1.start } }
   }
 
-  /// Tunes the channel and answers with the session as HLS. Plex keeps a tuner per session
-  /// id; a new play tunes again.
-  func streamURL(dvrKey: String, channel: String) async throws -> URL {
+  /// A tuned channel: the HLS address, and what the keepalive and the stop name.
+  struct LiveStream: Sendable {
+    let url: URL
+    let sessionPath: String
+    let ratingKey: String
+    let sessionIdentifier: String
+    let transcodeSession: String
+  }
+
+  /// Tunes the channel and answers with the session as HLS. The session path is
+  /// `/livetv/sessions/{uuid}` (the grab's `key`, else its `Media.uuid`, as Plozz reads
+  /// it). The client profile asks for H.264/AAC in MPEG-TS segments, so an MPEG-2
+  /// broadcast arrives in a form AVPlayer plays.
+  func tune(dvrKey: String, channel: String) async throws -> LiveStream {
     let session = UUID().uuidString
     let container = try await json("livetv/dvrs/\(dvrKey)/channels/\(channel)/tune",
                                    query: [URLQueryItem(name: "X-Plex-Session-Identifier", value: session)],
@@ -177,7 +230,15 @@ struct PlexServerClient: Sendable {
         .compactMap { ($0["Metadata"] as? [String: Any]) ?? Self.dictionaries($0["Metadata"]).first }
         .first
     }
-    guard let path = metadata.flatMap({ Self.string($0["key"]) }) else { throw ClientError.noStream }
+    guard let metadata else { throw ClientError.noStream }
+    var path = Self.string(metadata["key"])
+    if path?.hasPrefix("/livetv/sessions/") != true,
+       let uuid = Self.dictionaries(metadata["Media"]).compactMap({ Self.string($0["uuid"]) }).first {
+      path = "/livetv/sessions/\(uuid)"
+    }
+    guard let path else { throw ClientError.noStream }
+    let ratingKey = Self.string(metadata["ratingKey"]) ?? channel
+    let transcodeSession = UUID().uuidString
     var parts = URLComponents(url: baseURL.appending(path: "video/:/transcode/universal/start.m3u8"),
                               resolvingAgainstBaseURL: false)
     parts?.queryItems = [
@@ -190,16 +251,41 @@ struct PlexServerClient: Sendable {
       URLQueryItem(name: "directStream", value: "1"),
       URLQueryItem(name: "directStreamAudio", value: "1"),
       URLQueryItem(name: "subtitles", value: "none"),
-      URLQueryItem(name: "session", value: UUID().uuidString),
+      URLQueryItem(name: "session", value: transcodeSession),
       URLQueryItem(name: "X-Plex-Session-Identifier", value: session),
       URLQueryItem(name: "X-Plex-Client-Identifier", value: PlexAccount.clientIdentifier),
       URLQueryItem(name: "X-Plex-Product", value: "Piratic"),
       URLQueryItem(name: "X-Plex-Platform", value: "iOS"),
+      URLQueryItem(name: "X-Plex-Client-Profile-Extra",
+                   value: "add-transcode-target(type=videoProfile&context=streaming&protocol=hls&container=mpegts&videoCodec=h264&audioCodec=aac)"),
       URLQueryItem(name: "X-Plex-Incomplete-Segments", value: "1"),
       URLQueryItem(name: "X-Plex-Token", value: token)
     ]
     guard let url = parts?.url else { throw ClientError.noStream }
-    return url
+    return LiveStream(url: url, sessionPath: path, ratingKey: ratingKey,
+                      sessionIdentifier: session, transcodeSession: transcodeSession)
+  }
+
+  /// The timeline Plex expects every ~10 s from a live player; without it the server ends
+  /// the stream after about a minute and the tuner stays held. `stopped` releases it.
+  func timeline(_ stream: LiveStream, state: String, seconds: TimeInterval) async {
+    let millis = String(Int(max(seconds, 0) * 1000))
+    _ = try? await json(":/timeline", query: [
+      URLQueryItem(name: "ratingKey", value: stream.ratingKey),
+      URLQueryItem(name: "key", value: stream.sessionPath),
+      URLQueryItem(name: "state", value: state),
+      URLQueryItem(name: "time", value: millis),
+      URLQueryItem(name: "duration", value: String(max(Int(seconds * 1000), 1))),
+      URLQueryItem(name: "playbackTime", value: millis),
+      URLQueryItem(name: "X-Plex-Session-Identifier", value: stream.sessionIdentifier)
+    ])
+  }
+
+  /// Stops the transcode and frees the tuner.
+  func stop(_ stream: LiveStream, seconds: TimeInterval) async {
+    await timeline(stream, state: "stopped", seconds: seconds)
+    _ = try? await json("video/:/transcode/universal/stop",
+                        query: [URLQueryItem(name: "session", value: stream.transcodeSession)])
   }
 
   private func transcodedImage(_ path: String) -> URL? {

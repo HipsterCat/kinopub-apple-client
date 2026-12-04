@@ -27,6 +27,8 @@ struct JellyfinClient: Sendable {
     case quickConnectDisabled
     case noStream
     case notJellyfin
+    /// `ErrorCode` in PlaybackInfo: `NotAllowed`, `NoCompatibleStream`, `RateLimitExceeded`.
+    case playback(String)
 
     var errorDescription: String? {
       switch self {
@@ -35,6 +37,8 @@ struct JellyfinClient: Sendable {
       case .quickConnectDisabled: "TVSource_Error_QuickConnectOff".localized
       case .noStream: "TVSource_Error_NoStream".localized
       case .notJellyfin: "TVSource_Error_NotJellyfin".localized
+      case .playback("NotAllowed"): "TVSource_Error_NotAllowed".localized
+      case .playback(let code): String(format: "TVSource_Error_Playback".localized, code)
       }
     }
   }
@@ -211,23 +215,49 @@ struct JellyfinClient: Sendable {
     return plain.date(from: String(text[..<dot]) + (zone.isEmpty ? "Z" : String(zone)))
   }
 
-  /// Opens the channel's tuner and answers with a stream AVPlayer plays: the server's HLS
-  /// transcode (remuxed when the codecs allow), or the channel's own HLS when the server
-  /// passes it through. The token rides in the URL's `api_key` only on the server's host.
-  func streamURL(channelID: String) async throws -> URL {
-    struct Profile: Encodable {
-      struct DirectPlay: Encodable { let Container: String; let AudioCodec: String; let VideoCodec: String; let `Type` = "Video" }
-      struct Transcoding: Encodable {
-        let Container = "ts"; let `Type` = "Video"; let VideoCodec = "hevc,h264"
-        let AudioCodec = "aac,ac3,eac3,mp3"; let `Protocol` = "hls"; let Context = "Streaming"
-        let BreakOnNonKeyFrames = true
-      }
-      let Name = "Piratic Live TV"
-      let MaxStreamingBitrate = 120_000_000
-      let DirectPlayProfiles = [DirectPlay(Container: "hls,mp4,m4v,mov,ts,mpegts", AudioCodec: "aac,ac3,eac3,mp3",
-                                           VideoCodec: "h264,hevc")]
-      let TranscodingProfiles = [Transcoding()]
+  /// An open tuner: the stream, and the ids the session reports and the close name.
+  struct LiveStream: Sendable {
+    let url: URL
+    let itemID: String
+    let playSessionID: String?
+    let mediaSourceID: String?
+    let liveStreamID: String?
+    let isTranscoding: Bool
+  }
+
+  private struct DeviceProfile: Encodable {
+    struct DirectPlay: Encodable { let Container: String; let AudioCodec: String; let VideoCodec: String; let `Type` = "Video" }
+    struct Transcoding: Encodable {
+      let Container = "ts"; let `Type` = "Video"; let VideoCodec = "hevc,h264"
+      let AudioCodec = "aac,ac3,eac3,mp3"; let `Protocol` = "hls"; let Context = "Streaming"
+      let BreakOnNonKeyFrames = true
     }
+    let Name = "Piratic Live TV"
+    let MaxStreamingBitrate = 120_000_000
+    let DirectPlayProfiles = [DirectPlay(Container: "hls,mp4,m4v,mov,ts,mpegts", AudioCodec: "aac,ac3,eac3,mp3",
+                                         VideoCodec: "h264,hevc")]
+    let TranscodingProfiles = [Transcoding()]
+  }
+
+  private struct MediaSource: Decodable {
+    let id: String?
+    let path: String?
+    let container: String?
+    let transcodingURL: String?
+    let liveStreamID: String?
+    let requiresOpening: Bool?
+    let openToken: String?
+    private enum CodingKeys: String, CodingKey {
+      case id = "Id", path = "Path", container = "Container", transcodingURL = "TranscodingUrl"
+      case liveStreamID = "LiveStreamId", requiresOpening = "RequiresOpening", openToken = "OpenToken"
+    }
+  }
+
+  /// Opens the channel's tuner (`PlaybackInfo` with `AutoOpenLiveStream`; a source that
+  /// still `RequiresOpening` goes through `/LiveStreams/Open` with its token, as Plozz
+  /// does) and answers with a stream AVPlayer plays: the server's HLS transcode (remuxed
+  /// when the codecs allow), or the channel's own HLS when the server passes it through.
+  func openStream(channelID: String) async throws -> LiveStream {
     struct Body: Encodable {
       let UserId: String?
       let IsPlayback = true
@@ -238,32 +268,93 @@ struct JellyfinClient: Sendable {
       let AllowVideoStreamCopy = true
       let AllowAudioStreamCopy = true
       let MaxStreamingBitrate = 120_000_000
-      let DeviceProfile = Profile()
+      let DeviceProfile: JellyfinClient.DeviceProfile
     }
     struct Info: Decodable {
-      struct Source: Decodable {
-        let path: String?
-        let container: String?
-        let transcodingURL: String?
-        private enum CodingKeys: String, CodingKey { case path = "Path", container = "Container", transcodingURL = "TranscodingUrl" }
+      let mediaSources: [MediaSource]?
+      let playSessionID: String?
+      let errorCode: String?
+      private enum CodingKeys: String, CodingKey {
+        case mediaSources = "MediaSources", playSessionID = "PlaySessionId", errorCode = "ErrorCode"
       }
-      let mediaSources: [Source]?
-      private enum CodingKeys: String, CodingKey { case mediaSources = "MediaSources" }
+    }
+    struct OpenBody: Encodable {
+      let OpenToken: String
+      let UserId: String?
+      let PlaySessionId: String?
+      let ItemId: String
+      let DeviceProfile: JellyfinClient.DeviceProfile
+    }
+    struct Opened: Decodable {
+      let mediaSource: MediaSource?
+      private enum CodingKeys: String, CodingKey { case mediaSource = "MediaSource" }
     }
     var query: [URLQueryItem] = []
     if let userID { query.append(URLQueryItem(name: "UserId", value: userID)) }
     let info: Info = try await send(["Items", channelID, "PlaybackInfo"], method: "POST",
-                                    body: Body(UserId: userID), query: query)
-    guard let source = info.mediaSources?.first else { throw ClientError.noStream }
+                                    body: Body(UserId: userID, DeviceProfile: DeviceProfile()), query: query)
+    if let code = info.errorCode, !code.isEmpty { throw ClientError.playback(code) }
+    guard var source = info.mediaSources?.first else { throw ClientError.noStream }
+    if source.requiresOpening == true, source.liveStreamID == nil, let token = source.openToken {
+      let opened: Opened = try await send(["LiveStreams", "Open"], method: "POST",
+                                          body: OpenBody(OpenToken: token, UserId: userID,
+                                                         PlaySessionId: info.playSessionID, ItemId: channelID,
+                                                         DeviceProfile: DeviceProfile()),
+                                          query: query)
+      if let fresh = opened.mediaSource { source = fresh }
+    }
+    func stream(_ url: URL, transcoding: Bool) -> LiveStream {
+      LiveStream(url: url, itemID: channelID, playSessionID: info.playSessionID, mediaSourceID: source.id,
+                 liveStreamID: source.liveStreamID, isTranscoding: transcoding)
+    }
     if let transcoding = source.transcodingURL,
        let url = URL(string: transcoding, relativeTo: baseURL.appending(path: "/"))?.absoluteURL {
-      return withToken(url)
+      return stream(withToken(url), transcoding: true)
     }
     if let path = source.path, let url = URL(string: path), ["http", "https"].contains(url.scheme?.lowercased()),
        source.container?.lowercased() == "hls" || url.pathExtension.lowercased() == "m3u8" {
-      return url
+      return stream(url, transcoding: false)
     }
     throw ClientError.noStream
+  }
+
+  private struct PlaybackReport: Encodable {
+    let ItemId: String
+    let MediaSourceId: String?
+    let PlaySessionId: String?
+    let LiveStreamId: String?
+    let PositionTicks: Int64
+    let IsPaused: Bool
+    let PlayMethod: String
+  }
+
+  private func report(_ stream: LiveStream, seconds: TimeInterval) -> PlaybackReport {
+    PlaybackReport(ItemId: stream.itemID, MediaSourceId: stream.mediaSourceID, PlaySessionId: stream.playSessionID,
+                   LiveStreamId: stream.liveStreamID, PositionTicks: Int64(max(seconds, 0) * 10_000_000),
+                   IsPaused: false, PlayMethod: stream.isTranscoding ? "Transcode" : "DirectStream")
+  }
+
+  /// `/Sessions/Playing` once, then `/Progress`: the server's dashboard shows the play,
+  /// and the session is not reaped as idle.
+  func reportPlaying(_ stream: LiveStream, seconds: TimeInterval, first: Bool) async {
+    let path = first ? ["Sessions", "Playing"] : ["Sessions", "Playing", "Progress"]
+    _ = try? await sendRaw(path, method: "POST", body: try? JSONEncoder().encode(report(stream, seconds: seconds)))
+  }
+
+  /// Stops the session and closes the tuner: `Stopped`, `LiveStreams/Close`, and the
+  /// transcode's encoding (strimr and Plozz do the same; a tuner left open stays held).
+  func close(_ stream: LiveStream, seconds: TimeInterval) async {
+    _ = try? await sendRaw(["Sessions", "Playing", "Stopped"], method: "POST",
+                           body: try? JSONEncoder().encode(report(stream, seconds: seconds)))
+    if let liveStreamID = stream.liveStreamID {
+      _ = try? await sendRaw(["LiveStreams", "Close"], method: "POST", body: nil,
+                             query: [URLQueryItem(name: "LiveStreamId", value: liveStreamID)])
+    }
+    if stream.isTranscoding, let playSession = stream.playSessionID {
+      _ = try? await sendRaw(["Videos", "ActiveEncodings"], method: "DELETE", body: nil,
+                             query: [URLQueryItem(name: "DeviceId", value: Self.deviceID),
+                                     URLQueryItem(name: "PlaySessionId", value: playSession)])
+    }
   }
 
   /// AVPlayer sends no headers of ours, so a stream from the server carries `api_key`.

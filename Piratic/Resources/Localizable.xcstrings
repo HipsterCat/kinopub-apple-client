@@ -1,6 +1,20 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "TVSource_Error_NotAllowed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Your Jellyfin account isn't allowed to watch Live TV." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Вашей учётной записи Jellyfin не разрешено смотреть ТВ." } }
+      }
+    },
+    "TVSource_Error_Playback" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The server refused to play this channel (%@)." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Сервер не стал воспроизводить этот канал (%@)." } }
+      }
+    },
     "TVSource_Error_NotPlaylist" : {
       "extractionState" : "manual",
       "localizations" : {

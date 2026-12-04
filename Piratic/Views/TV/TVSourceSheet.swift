@@ -26,7 +26,7 @@ struct TVSourceSheet: View {
       }
       .formStyle(.grouped)
       .navigationTitle(String(format: "TVSource_Add_Title".localized, kind.title))
-#if !os(macOS)
+#if os(iOS) || os(visionOS)
       .navigationBarTitleDisplayMode(.inline)
 #endif
       .toolbar {

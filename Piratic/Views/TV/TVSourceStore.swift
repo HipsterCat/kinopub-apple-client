@@ -74,6 +74,8 @@ struct TVSourceChannel: Codable, Hashable, Sendable {
   var guideID: String?
   var guideNames: [String] = []
   var group: String?
+  /// Plex: the lineup's guide path.
+  var guidePath: String?
 }
 
 private extension Key where Value == [TVSource] {
@@ -113,7 +115,7 @@ final class TVSourceStore {
 
   func origin(of channel: TVChannel) -> TVSourceChannel? { info[channel.id] }
 
-  static func isOwn(_ channel: TVChannel) -> Bool { channel.id < 0 }
+  nonisolated static func isOwn(_ channel: TVChannel) -> Bool { channel.id < 0 }
 
   // MARK: - Editing
 
@@ -202,20 +204,78 @@ final class TVSourceStore {
   }
 
   /// A channel ready for the player: a playlist channel as it is, a server channel tuned.
+  /// The tuner stays open, kept alive every 10 s, until the player leaves the channel
+  /// (`endSession`). A source still closing its previous tuner is waited for first:
+  /// Jellyfin keys a live stream per channel, and opening while a close is in flight
+  /// leaks the tuner (Sodalite's `LiveTunerGate`).
   func playable(_ channel: TVChannel) async throws -> TVChannel {
     guard let origin = info[channel.id], let source = source(id: origin.sourceID) else { return channel }
+    guard source.kind != .playlist else { return channel }
+    if sessions[channel.id] != nil { endSession(channelID: channel.id) }
+    await closing[source.id]?.value
+    let url: URL
+    let session: LiveSession
     switch source.kind {
     case .playlist:
       return channel
     case .jellyfin:
       let client = JellyfinClient(baseURL: source.url, token: source.token, userID: source.accountID)
-      let url = try await client.streamURL(channelID: origin.providerID)
-      return TVChannel(id: channel.id, title: channel.title, name: channel.name, logo: channel.logo, stream: url.absoluteString)
+      let stream = try await client.openStream(channelID: origin.providerID)
+      url = stream.url
+      let started = Date()
+      session = LiveSession(
+        sourceID: source.id,
+        keepalive: Task.detached {
+          await client.reportPlaying(stream, seconds: 0, first: true)
+          while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(10))
+            guard !Task.isCancelled else { break }
+            await client.reportPlaying(stream, seconds: Date().timeIntervalSince(started), first: false)
+          }
+        },
+        stop: { await client.close(stream, seconds: Date().timeIntervalSince(started)) })
     case .plex:
       guard let token = source.token, let dvrKey = origin.dvrKey else { throw PlexServerClient.ClientError.noStream }
       let client = PlexServerClient(baseURL: source.url, token: token)
-      let url = try await client.streamURL(dvrKey: dvrKey, channel: origin.providerID)
-      return TVChannel(id: channel.id, title: channel.title, name: channel.name, logo: channel.logo, stream: url.absoluteString)
+      let stream = try await client.tune(dvrKey: dvrKey, channel: origin.providerID)
+      url = stream.url
+      let started = Date()
+      session = LiveSession(
+        sourceID: source.id,
+        keepalive: Task.detached {
+          try? await Task.sleep(for: .seconds(3))
+          while !Task.isCancelled {
+            await client.timeline(stream, state: "playing", seconds: Date().timeIntervalSince(started))
+            try? await Task.sleep(for: .seconds(10))
+          }
+        },
+        stop: { await client.stop(stream, seconds: Date().timeIntervalSince(started)) })
+    }
+    sessions[channel.id] = session
+    return TVChannel(id: channel.id, title: channel.title, name: channel.name, logo: channel.logo, stream: url.absoluteString)
+  }
+
+  /// One open tuner on a server: its keepalive, and how it is closed.
+  private struct LiveSession {
+    let sourceID: UUID
+    let keepalive: Task<Void, Never>
+    let stop: @Sendable () async -> Void
+  }
+
+  private var sessions: [Int: LiveSession] = [:]
+  /// Each source's closes in flight, in order.
+  private var closing: [UUID: Task<Void, Never>] = [:]
+
+  /// The player left `channelID` (closed, or moved to another item): stop its keepalive
+  /// and close its tuner.
+  func endSession(channelID: Int) {
+    guard let session = sessions.removeValue(forKey: channelID) else { return }
+    session.keepalive.cancel()
+    let previous = closing[session.sourceID]
+    let stop = session.stop
+    closing[session.sourceID] = Task {
+      await previous?.value
+      await stop()
     }
   }
 
@@ -295,7 +355,7 @@ final class TVSourceStore {
           channel: TVChannel(id: id, title: channel.title, name: channel.number,
                              logo: channel.thumb?.absoluteString, stream: ""),
           origin: TVSourceChannel(sourceID: source.id, providerID: channel.identifier,
-                                  dvrKey: channel.dvrKey, group: channel.lineup))
+                                  dvrKey: channel.dvrKey, guidePath: channel.lineup))
       })
     }
   }
@@ -303,7 +363,6 @@ final class TVSourceStore {
   nonisolated private static func fetchGuide(_ source: TVSource, loaded: Loaded) async -> [Int: [EPGProgram]] {
     let now = Date()
     let from = now - XMLTVGuide.window.before
-    let to = now + XMLTVGuide.window.after
     do {
       switch source.kind {
       case .playlist:
@@ -319,8 +378,8 @@ final class TVSourceStore {
       case .plex:
         guard let token = source.token else { return [:] }
         let client = PlexServerClient(baseURL: source.url, token: token)
-        let lineups = Array(Set(loaded.channels.compactMap(\.origin.group)))
-        let byChannel = try await client.programmes(lineups: lineups, from: from, to: now + 12 * 3600)
+        let gridPaths = Array(Set(loaded.channels.compactMap(\.origin.guidePath)))
+        let byChannel = try await client.programmes(gridPaths: gridPaths, from: from, to: now + 12 * 3600)
         return byID(byChannel, loaded: loaded)
       }
     } catch {
