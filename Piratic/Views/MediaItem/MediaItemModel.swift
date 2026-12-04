@@ -243,7 +243,8 @@ class MediaItemModel: ObservableObject {
     if let external {
       guard images.isConfigured else { return externalMetadata.titleLogoURL }
       return latchedHeroURL("logo") {
-        images.url(.logo, tmdb: external.tmdbKey, width: ArtworkPixelWidth.logo)
+        CoverArtwork.editedURL(images.url(.logo, tmdb: external.tmdbKey, width: ArtworkPixelWidth.logo),
+                               titleID: external.itemID)
       }
     }
     guard images.isConfigured else { return externalMetadata.titleLogoURL }
@@ -260,7 +261,8 @@ class MediaItemModel: ObservableObject {
     guard images.isConfigured else { return externalMetadata.backdropURL }
     if let external {
       return latchedHeroURL("backdrop") {
-        images.url(.backdrop, tmdb: external.tmdbKey, width: ArtworkPixelWidth.backdrop)
+        CoverArtwork.editedURL(images.url(.backdrop, tmdb: external.tmdbKey, width: ArtworkPixelWidth.backdrop),
+                               titleID: external.itemID)
       }
     }
     return latchedHeroURL("backdrop") {

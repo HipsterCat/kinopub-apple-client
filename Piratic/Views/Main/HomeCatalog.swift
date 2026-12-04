@@ -1491,10 +1491,12 @@ class HomeCatalog: ObservableObject {
     }
     // A TMDB title (guest Home): the same pictures by its TMDB id.
     if let external = ExternalTitle(itemID: card.id) {
-      bannerBackdrops[card.id] = images.url(.backdrop, tmdb: external.tmdbKey,
-                                            width: ArtworkPixelWidth.backdrop)
-      bannerLogos[card.id] = images.url(.logo, tmdb: external.tmdbKey,
-                                        width: ArtworkPixelWidth.logo).map { .url($0) } ?? .missing
+      // With the title's edit token: a picture changed on its page shows here too.
+      bannerBackdrops[card.id] = CoverArtwork.editedURL(
+        images.url(.backdrop, tmdb: external.tmdbKey, width: ArtworkPixelWidth.backdrop), titleID: card.id)
+      bannerLogos[card.id] = CoverArtwork.editedURL(
+        images.url(.logo, tmdb: external.tmdbKey, width: ArtworkPixelWidth.logo), titleID: card.id)
+        .map { .url($0) } ?? .missing
       return
     }
     bannerBackdrops[card.id] = images.backdrop(kinopubID: card.itemID, imdb: card.imdbID,

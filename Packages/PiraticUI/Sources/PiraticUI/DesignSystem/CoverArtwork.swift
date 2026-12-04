@@ -150,6 +150,13 @@ public enum CoverArtwork {
     }
   }
 
+  /// `url` with the title's edit token, so a picture an admin changed is fetched anew under
+  /// a new address. For the routes built outside the card (a TMDB-only title's hero and
+  /// cards, keyed by its stand-in id).
+  public static func editedURL(_ url: URL?, titleID id: Int) -> URL? {
+    refreshedURL(url, id: id).flatMap(URL.init(string:)) ?? url
+  }
+
   private static func refreshedURL(_ url: URL?, id: Int) -> String? {
     guard let url else { return nil }
     guard let revision = revisions.withLock({ $0[String(id)] }),
@@ -277,7 +284,10 @@ public extension MediaCard {
   /// Vertical cover to decode: the worker's poster route when it is configured, else the
   /// Russian Kinopoisk file or kino.pub's own. Landscape cards keep `landscapeImageURL`.
   var coverURL: String {
-    CoverArtwork.workerPosterURL(for: self) ?? directCoverURL
+    if let worker = CoverArtwork.workerPosterURL(for: self) { return worker }
+    // A TMDB-only title (stand-in id ≤ -1e9): its worker route carries the edit token too.
+    guard itemID <= -1_000_000_000 else { return directCoverURL }
+    return CoverArtwork.editedURL(URL(string: directCoverURL), titleID: itemID)?.absoluteString ?? directCoverURL
   }
 
   /// What a wide card draws first: the worker's cover › backdrop › wide chain for a

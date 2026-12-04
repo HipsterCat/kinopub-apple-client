@@ -391,7 +391,7 @@ struct MediaItemView: View {
         TitleIDsSheet(target: target,
                       images: appContext.metadataService.images,
                       knownIDs: knownTitleIDs,
-                      knownKind: itemModel.mediaItem.isSeries ? "show" : "movie",
+                      knownKind: (itemModel.external?.isSeries ?? itemModel.mediaItem.isSeries) ? "show" : "movie",
                       onSaved: { await itemModel.resetLocalCache() })
       }
 #if DEBUG
@@ -755,6 +755,13 @@ struct MediaItemView: View {
           Button(link.name) { openURL(link.url) }
         }
       }
+      // Change Images, Title IDs and the worker's actions work by the page's stand-in id: the
+      // worker keeps this title's picks by it (Sasha, 2026-12-04: «куда пропали кнопки сменить
+      // изображение»). Nothing without an admin token.
+      if let imageAdminActions {
+        Divider()
+        TitleImageAdminMenuItems(actions: imageAdminActions)
+      }
     } label: {
       Label("More", systemImage: "ellipsis")
     }
@@ -893,7 +900,7 @@ struct MediaItemView: View {
                             ensureBookmarkFoldersLoaded: {
                               await itemModel.ensureBookmarkFoldersLoaded()
                             },
-                            imageAdmin: itemModel.isExternal ? nil : imageAdminActions,
+                            imageAdmin: imageAdminActions,
                             onEpisodeInfo: itemModel.mediaItem.seasons?.isEmpty == false
                               ? { [itemModel] id in itemModel.seasonsRail.episodeInfoRequest = id }
                               : nil,
