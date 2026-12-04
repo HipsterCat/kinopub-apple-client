@@ -217,12 +217,13 @@ public struct ArtworkColorBackdrop<Fallback: View>: View {
     }
     .animation(Self.crossfade, value: colors)
     .task(id: Inputs(urls: urls, seed: seed)) {
-      if let known = Self.known(urls) ?? seed {
+      if let known = Self.known(urls) {
         colors = known
         return
       }
-      // Another picture's colours never stay up behind this one.
-      colors = nil
+      // The card's colours paint now; the picture's own replace them once it says them.
+      // Without a seed, another picture's colours never stay up behind this one.
+      colors = seed
       for url in urls {
         _ = try? await Artwork.image(for: url, size: Self.probe)
         guard !Task.isCancelled else { return }
