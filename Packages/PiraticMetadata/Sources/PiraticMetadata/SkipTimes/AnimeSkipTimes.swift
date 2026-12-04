@@ -67,6 +67,11 @@ public final class AnimeSeasonIDs: Sendable {
 /// AniSkip (aniskip.com): openings, endings and recaps of an anime episode by MyAnimeList
 /// id, read without a key.
 ///
+/// Asked through our worker first (`GET {worker}/v1/skip/anime/{mal}/{episode}`, the same
+/// `{found, results}` shape plus `source`, kept there in KV): its author allowed passing the
+/// timings on (aniskip/aniskip-api#728, MIT, 2026-12-04). When the worker cannot answer,
+/// AniSkip itself is asked as before.
+///
 /// `GET https://api.aniskip.com/v2/skip-times/{mal}/{episode}?types=op&types=ed&types=recap
 /// &types=mixed-op&types=mixed-ed&episodeLength=0` answers `{found, results: [{interval:
 /// {startTime, endTime}, skipType, episodeLength}]}`, times in seconds; `episodeLength=0`
@@ -81,13 +86,15 @@ public final class AniSkipSource: MetadataSource, Sendable {
 
   private let access: SkipTimesAccessProviding
   private let seasons: AnimeSeasonIDs
+  private let worker: MetadataConfiguration?
   private let session: URLSession
   private let cache: MetadataCache
 
-  public init(access: SkipTimesAccessProviding, seasons: AnimeSeasonIDs, session: URLSession = .shared,
-              cache: MetadataCache = MetadataCache()) {
+  public init(access: SkipTimesAccessProviding, seasons: AnimeSeasonIDs, worker: MetadataConfiguration? = nil,
+              session: URLSession = .shared, cache: MetadataCache = MetadataCache()) {
     self.access = access
     self.seasons = seasons
+    self.worker = worker
     self.session = session
     self.cache = cache
   }
@@ -97,14 +104,38 @@ public final class AniSkipSource: MetadataSource, Sendable {
     guard isConfigured else { throw MetadataError.notConfigured }
     guard let mal = identity.mal, mal > 0,
           let ids = await seasons.ids(mal: mal, season: season) else { return nil }
-    let url = Self.url(mal: ids.mal, episode: episode ?? 1)
-    let entry = await cache.deduped(key: "aniskip/\(url.path())?\(url.query ?? "")", ttl: SkipTimes.ttl) { [session] in
+    let number = episode ?? 1
+    guard let dto = await workerResponse(mal: ids.mal, episode: number) ?? directResponse(mal: ids.mal, episode: number)
+    else { return nil }
+    let result = Self.segments(from: dto, durationMs: durationMs)
+    return result.isEmpty ? nil : result
+  }
+
+  /// The worker's copy. Nil when there is no worker or it gave no answer of its own (down,
+  /// or an older deploy without the route), so AniSkip is asked directly.
+  private func workerResponse(mal: Int, episode: Int) async -> AniSkipResponseDTO? {
+    guard let base = worker?.proxyBaseURL else { return nil }
+    let url = Self.workerURL(base: base, mal: mal, episode: episode)
+    let entry = await cache.deduped(key: "aniskip/worker/\(mal)/\(episode)", ttl: SkipTimes.ttl) { [session] in
       await SkipTimes.get(url, session: session)
     }
     guard let entry, !entry.isNegative,
-          let dto = try? JSONDecoder().decode(AniSkipResponseDTO.self, from: entry.payload) else { return nil }
-    let result = Self.segments(from: dto, durationMs: durationMs)
-    return result.isEmpty ? nil : result
+          let dto = try? JSONDecoder().decode(AniSkipResponseDTO.self, from: entry.payload),
+          dto.source != nil else { return nil }
+    return dto
+  }
+
+  private func directResponse(mal: Int, episode: Int) async -> AniSkipResponseDTO? {
+    let url = Self.url(mal: mal, episode: episode)
+    let entry = await cache.deduped(key: "aniskip/\(url.path())?\(url.query ?? "")", ttl: SkipTimes.ttl) { [session] in
+      await SkipTimes.get(url, session: session)
+    }
+    guard let entry, !entry.isNegative else { return nil }
+    return try? JSONDecoder().decode(AniSkipResponseDTO.self, from: entry.payload)
+  }
+
+  static func workerURL(base: URL, mal: Int, episode: Int) -> URL {
+    base.appending(path: "v1/skip/anime/\(mal)/\(episode)")
   }
 
   static func url(mal: Int, episode: Int) -> URL {
@@ -393,8 +424,14 @@ struct AniSkipResponseDTO: Decodable {
     let skipType: String
     let episodeLength: Double?
   }
+  /// Set by our worker only: who the timings come from.
+  struct Source: Decodable {
+    let name: String?
+    let url: String?
+  }
   let found: Bool?
   let results: [Result]?
+  let source: Source?
 }
 
 struct AnimeSkipShowsDTO: Decodable {

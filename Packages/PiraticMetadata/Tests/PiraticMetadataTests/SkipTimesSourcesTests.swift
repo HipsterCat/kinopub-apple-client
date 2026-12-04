@@ -128,6 +128,20 @@ final class MoreSkipTimesSourcesTests: XCTestCase {
     XCTAssertNil(segments.recap)
   }
 
+  func testAniSkipReadsTheWorkersCopy() throws {
+    let body = """
+    {"mal":5114,"episode":1,"found":true,"results":[
+     {"interval":{"startTime":28.783,"endTime":118.783},"skipType":"op","skipId":"a","episodeLength":1500.04}],
+     "source":{"name":"AniSkip","url":"https://aniskip.com","license":"MIT"}}
+    """
+    let dto = try JSONDecoder().decode(AniSkipResponseDTO.self, from: Data(body.utf8))
+    XCTAssertEqual(dto.source?.name, "AniSkip")
+    XCTAssertEqual(AniSkipSource.segments(from: dto, durationMs: 1_500_100).intro,
+                   .init(startMs: 28_783, endMs: 118_783, source: .aniSkip))
+    XCTAssertEqual(AniSkipSource.workerURL(base: URL(string: "https://api.piratic.app")!, mal: 5114, episode: 3)
+      .absoluteString, "https://api.piratic.app/v1/skip/anime/5114/3")
+  }
+
   func testAniSkipURL() {
     XCTAssertEqual(AniSkipSource.url(mal: 5114, episode: 1).absoluteString,
                    "https://api.aniskip.com/v2/skip-times/5114/1?types=op&types=ed&types=recap&types=mixed-op&types=mixed-ed&episodeLength=0")
