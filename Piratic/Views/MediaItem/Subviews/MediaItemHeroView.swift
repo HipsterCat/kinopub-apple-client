@@ -1473,9 +1473,16 @@ struct MediaItemHeroView: View {
   }
 
 #if os(tvOS)
-  /// A title kino.pub does not have asks the backdrop by its TMDB id, as on the Mac: a
-  /// picture hero, no corner poster beside it (Sasha, 2026-12-04: «что за постер на твос»).
-  private var needsPosterAccent: Bool { !mediaItem.posters.hasSpecifiedWide && !isExternalTitle }
+  /// The corner poster only while there is no picture — from the backdrop's own load, as
+  /// on the Mac and the iPad: it stayed beside a wide picture that had come in when kino.pub
+  /// sent no `wide` (Sasha, 2026-12-04: «постер не пропадал после загрузки широкого»).
+  /// Until the backdrop answers, a `wide` or a TMDB-only title (its route by TMDB id) says
+  /// to expect one.
+  private var needsPosterAccent: Bool {
+    let key = Route.backdropKey(itemID: mediaItem.id)
+    let expectsPicture = mediaItem.posters.hasSpecifiedWide || isExternalTitle
+    return !(backdropStage?.hasPicture(for: key) ?? expectsPicture)
+  }
 #else
   /// A picture behind the chrome — from the load, not a guess: loaded is a picture,
   /// failed is a poster. Until it answers, a `wide` from kino.pub says to expect one.
