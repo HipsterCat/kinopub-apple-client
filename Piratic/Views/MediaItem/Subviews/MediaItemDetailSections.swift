@@ -6031,6 +6031,22 @@ struct MediaItemPlotView: View {
     return TypeScale.detailBody
   }
 
+  /// Half the paragraph font's x-height: «ЕЩЁ»'s capsule is centred that far above the
+  /// last line's baseline — the line's optical middle, CSS's `vertical-align: middle`.
+  /// Centred on the line box, the capsule stood on the baseline with its label and read
+  /// high next to lowercase words (Sasha, 2026-12-04: «будто baseline text стоит»). The
+  /// platform font of `font`'s text style, so it follows Dynamic Type.
+  static var lineMiddleAboveBaseline: CGFloat {
+#if os(macOS)
+    NSFont.preferredFont(forTextStyle: .body).xHeight / 2
+#elseif os(tvOS)
+    UIFont.preferredFont(forTextStyle: .caption2).xHeight / 2
+#else
+    UIFont.preferredFont(forTextStyle: UIDevice.current.userInterfaceIdiom == .pad ? .subheadline : .callout)
+      .xHeight / 2
+#endif
+  }
+
   static func moreCapsuleFill(contrast: ColorSchemeContrast) -> Color {
     Color.Piratic.text.opacity(contrast == .increased ? 0.35 : 0.2)
   }
@@ -6058,17 +6074,18 @@ struct PlotParagraph: View {
 
   var body: some View {
     if isTruncated {
-      ZStack(alignment: .bottomTrailing) {
-        paragraph
-          .transaction { $0.animation = nil }
-          .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
-          .plotInvertedMask {
-            moreCutout
-          }
-
-        moreLineBox
-          .allowsHitTesting(false)
-      }
+      framedParagraph
+        .transaction { $0.animation = nil }
+        .plotInvertedMask {
+          moreCutout
+        }
+        // On the last line's middle, not its bottom (`lineMiddleAboveBaseline`); an
+        // overlay, so the capsule never makes the paragraph taller.
+        .overlay(alignment: Self.lastLine) {
+          SynopsisMoreHint()
+            .modifier(OnLineMiddle())
+            .allowsHitTesting(false)
+        }
     } else {
       Self.inlineMoreText(text, capsuleFill: MediaItemPlotView.moreCapsuleFill(contrast: contrast))
         .font(MediaItemPlotView.font)
@@ -6078,7 +6095,8 @@ struct PlotParagraph: View {
         .textRenderer(
           SynopsisMoreTextRenderer(
             insetH: MediaItemPlotView.moreInsetH,
-            insetV: MediaItemPlotView.moreInsetV
+            insetV: MediaItemPlotView.moreInsetV,
+            middleAboveBaseline: MediaItemPlotView.lineMiddleAboveBaseline
           )
         )
         .transaction { $0.animation = nil }
@@ -6095,24 +6113,19 @@ struct PlotParagraph: View {
     return Text("\(Text(text))\(MediaItemPlotView.inlineGapSpaces)\(badge)\u{00A0}\u{00A0}")
   }
 
-  /// Vertically centres «ЕЩЁ» inside one line height of the paragraph font
-  /// (Expandable's `expandButtonContents`).
-  private var moreLineBox: some View {
-    ZStack {
-      Text(verbatim: " ")
-        .font(MediaItemPlotView.font)
-        .hidden()
-      SynopsisMoreHint()
-    }
-  }
+  /// The trailing end of the paragraph's last line, where «ЕЩЁ» goes.
+  private static let lastLine = Alignment(horizontal: .trailing, vertical: .lastTextBaseline)
 
   /// Invisible stand-in for the hint, plus a leading fade, punched out of the text
-  /// (Expandable's `expandButtonCutout`).
+  /// (Expandable's `expandButtonCutout`), placed exactly as the hint is: on a hidden copy
+  /// of the paragraph, whose last baseline it is aligned to.
   private var moreCutout: some View {
-    Color.clear
-      .overlay(alignment: .bottomTrailing) {
-        moreLineBox
+    framedParagraph
+      .hidden()
+      .overlay(alignment: Self.lastLine) {
+        SynopsisMoreHint()
           .opacity(0)
+          .modifier(OnLineMiddle())
           .overlay(Color.black)
           .overlay(alignment: .leading) {
             LinearGradient(
@@ -6125,6 +6138,11 @@ struct PlotParagraph: View {
             .flipsForRightToLeftLayoutDirection(true)
           }
       }
+  }
+
+  private var framedParagraph: some View {
+    paragraph
+      .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
   }
 
   private var paragraph: some View {
@@ -6141,9 +6159,22 @@ private struct SynopsisMoreBadgeAttribute: TextAttribute, Hashable, Sendable {
   let fill: Color
 }
 
+/// The capsule's middle on the paragraph line's middle: its baseline guide sits half an
+/// x-height below its centre (`MediaItemPlotView.lineMiddleAboveBaseline`).
+private struct OnLineMiddle: ViewModifier {
+  func body(content: Content) -> some View {
+    content.alignmentGuide(.lastTextBaseline) { d in
+      d.height / 2 + MediaItemPlotView.lineMiddleAboveBaseline
+    }
+  }
+}
+
 private struct SynopsisMoreTextRenderer: TextRenderer {
   let insetH: CGFloat
   let insetV: CGFloat
+  /// The line's middle above its baseline: the capsule and its label move there from
+  /// the badge run's own box, which stands on the baseline.
+  let middleAboveBaseline: CGFloat
 
   func draw(layout: Text.Layout, in context: inout GraphicsContext) {
     for line in layout {
@@ -6157,15 +6188,16 @@ private struct SynopsisMoreTextRenderer: TextRenderer {
       }
       if let rect = badgeRect, let fill = badgeFill {
         let shift = max(0, insetH - rect.minX)
-        let pill = rect.offsetBy(dx: shift, dy: 0).insetBy(dx: -insetH, dy: -insetV)
+        let lift = line.typographicBounds.origin.y - middleAboveBaseline - rect.midY
+        let pill = rect.offsetBy(dx: shift, dy: lift).insetBy(dx: -insetH, dy: -insetV)
         context.fill(
           Path(roundedRect: pill, cornerRadius: pill.height / 2, style: .continuous),
           with: .color(fill)
         )
         for run in line {
-          if run[SynopsisMoreBadgeAttribute.self] != nil, shift > 0 {
+          if run[SynopsisMoreBadgeAttribute.self] != nil, shift > 0 || lift != 0 {
             var shifted = context
-            shifted.translateBy(x: shift, y: 0)
+            shifted.translateBy(x: shift, y: lift)
             shifted.draw(run)
           } else {
             context.draw(run)
