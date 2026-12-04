@@ -275,9 +275,12 @@ struct PiraticApp: App {
   private func libraryRoot(navigation: NavigationState) -> some View {
     RootView()
       .capturesPageColorScheme()
-#if !os(tvOS)
+#if !os(tvOS) && !os(visionOS)
       // Monochrome accent for now (Sasha, 2026-10-30): black in light, white in dark —
       // the selected tab, list glyphs, links — instead of the system blue.
+      // Not on visionOS: its window glass is always dark, so `.primary` is white and
+      // fills bordered/prominent buttons and toolbar items white-on-white; the system
+      // tint there is already neutral.
       .tint(.primary)
 #endif
       .environment(\.appContext, AppContext.shared)
