@@ -479,11 +479,16 @@ struct TVChannelsView: View {
       } description: {
         Text("TVSource_Empty_Message")
       } actions: {
+        // The empty pages' glass capsule («Продолжить» on an empty «Загружено»,
+        // `UnavailableView`), Sasha 2026-12-04.
         addMenu {
           Text("TVSource_AddMenu")
         }
         .menuStyle(.button)
-        .buttonStyle(.borderedProminent)
+        .menuIndicator(.hidden)
+        .buttonStyle(.glass)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
         .fixedSize()
       }
     } else if hasKinoPub && !sources.hasSources {
