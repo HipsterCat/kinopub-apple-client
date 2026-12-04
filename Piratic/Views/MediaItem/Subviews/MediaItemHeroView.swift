@@ -1046,7 +1046,10 @@ struct MediaItemHeroView: View {
   /// Mac: 16:9, the Home banner's own aspect, so the picture opened from the banner
   /// keeps its framing (and its decode) instead of growing 24 % and losing its sides
   /// (Sasha, 2026-12-01). Taller only when the words need it.
-#if os(macOS)
+///
+/// visionOS takes the Mac's: its default window is itself 16:9, so the iPad's 16:11 band
+/// ran past the window's bottom and hid the actions.
+#if os(macOS) || os(visionOS)
   static let bandAspect: CGFloat = 16 / 9
 #else
   static let bandAspect: CGFloat = 16 / 11
