@@ -123,12 +123,13 @@ enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
     }
   }
 
-  /// Open with no source connected: TMDB's film and series lists, and what this device
-  /// downloaded. Every other place is kino.pub's own, so the sidebars leave it out until
-  /// kino.pub is connected (Sasha, 2026-12-03: the menu follows the connected sources).
+  /// Open with no source connected: TMDB's film and series lists, the kinds TMDB lists by
+  /// genre (`HomeCatalog.guestKinds`, 2026-12-04), and what this device downloaded. Every
+  /// other place is kino.pub's own, so the sidebars leave it out until kino.pub is
+  /// connected (Sasha, 2026-12-03: the menu follows the connected sources).
   var worksWithoutSource: Bool {
     switch self {
-    case .series, .movies, .downloads: true
+    case .series, .movies, .downloads, .anime, .cartoons, .documentaries, .tvShows: true
     default: false
     }
   }
@@ -688,9 +689,12 @@ final class SectionVisibilityStore: ObservableObject {
 
   // MARK: - Sidebar places (Mac, iPad)
 
-  func isSidebarPlaceVisible(_ place: SidebarPlace) -> Bool {
+  /// `withoutSource`: no source connected, where the places TMDB fills (anime, cartoons…)
+  /// are shown until unticked, since the menu would otherwise be two rows.
+  func isSidebarPlaceVisible(_ place: SidebarPlace, withoutSource: Bool = false) -> Bool {
     if let id = place.browseTabID { return isTabVisible(id) }
-    return sidebarPlaceVisibility[place.rawValue] ?? place.defaultVisible
+    return sidebarPlaceVisibility[place.rawValue]
+      ?? (place.defaultVisible || (withoutSource && place.worksWithoutSource))
   }
 
   func setSidebarPlaceVisible(_ visible: Bool, _ place: SidebarPlace) {
@@ -704,9 +708,9 @@ final class SectionVisibilityStore: ObservableObject {
 
   /// Whether a sidebar destination is shown: places by their tick, everything else
   /// (Home, Search, folders) always.
-  func isSidebarTabVisible(_ tab: NavigationTabs) -> Bool {
+  func isSidebarTabVisible(_ tab: NavigationTabs, withoutSource: Bool = false) -> Bool {
     guard let place = SidebarPlace.place(for: tab) else { return true }
-    return isSidebarPlaceVisible(place)
+    return isSidebarPlaceVisible(place, withoutSource: withoutSource)
   }
 
   // MARK: - Home Sections Visibility & Ordering

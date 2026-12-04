@@ -530,9 +530,9 @@ class HomeCatalog: ObservableObject {
   var includesContinueWatching: Bool { kind == nil }
   /// Without kino.pub the hero fronts the page's TMDB trending row (`guestBannerCards`),
   /// with «Инфо» for Play and the connect offer beside it (Sasha, 2026-12-03: the banner
-  /// was missed on guest Home). A kind page has no TMDB lists, so no hero there.
+  /// was missed on guest Home). A kind page has one only where TMDB lists the kind.
   var supportsHeroBanner: Bool {
-    if isGuest { return kind == nil }
+    if isGuest { return kind.map(Self.guestKinds.contains) ?? true }
     return kind != nil || contentType == nil || contentType == .movie || contentType == .serial
   }
 
@@ -2367,16 +2367,21 @@ class HomeCatalog: ObservableObject {
     let id: String
     let path: String
     let titleKey: String
+    /// «Скоро»: only what is still to come, soonest first. Every other list leaves those
+    /// out (Sasha, 2026-12-04: an Avengers months away topped «Популярное»).
+    var coming = false
   }
 
   /// Which TMDB lists a page shows without kino.pub (Sasha, 2026-12-03: browse first,
-  /// connect a source on «Смотреть»). A kind page (anime, documentaries…) has none.
+  /// connect a source on «Смотреть»). Kind pages list TMDB's `discover` by genre
+  /// (2026-12-04); concerts and stand-up have no TMDB genre, so none.
   static func guestLists(contentType: MediaType?, kind: CatalogKind?) -> [GuestList] {
-    guard kind == nil else { return [] }
+    if let kind { return guestKindLists(kind) }
     switch contentType {
     case .movie:
       return [GuestList(id: "guest-trending-movie", path: "trending/movie/week", titleKey: "Home_Guest_Trending"),
               GuestList(id: "guest-now-playing", path: "movie/now_playing", titleKey: "Home_Guest_NowPlaying"),
+              GuestList(id: "guest-upcoming", path: "movie/upcoming", titleKey: "Home_Guest_Upcoming", coming: true),
               GuestList(id: "guest-popular-movie", path: "movie/popular", titleKey: "Home_Guest_Popular"),
               GuestList(id: "guest-top-movie", path: "movie/top_rated", titleKey: "Home_Guest_TopRated")]
     case .serial:
@@ -2386,10 +2391,55 @@ class HomeCatalog: ObservableObject {
               GuestList(id: "guest-top-tv", path: "tv/top_rated", titleKey: "Home_Guest_TopRated")]
     default:
       return [GuestList(id: "guest-trending", path: "trending/all/week", titleKey: "Home_Guest_Trending"),
+              GuestList(id: "guest-upcoming", path: "movie/upcoming", titleKey: "Home_Guest_Upcoming", coming: true),
               GuestList(id: "guest-popular-movie", path: "movie/popular", titleKey: "Home_Guest_PopularMovies"),
               GuestList(id: "guest-popular-tv", path: "tv/popular", titleKey: "Home_Guest_PopularSeries"),
               GuestList(id: "guest-top-movie", path: "movie/top_rated", titleKey: "Home_Guest_TopRatedMovies")]
     }
+  }
+
+  /// The kinds a guest page exists for: what TMDB can list by genre.
+  static let guestKinds: Set<CatalogKind> = [.anime, .cartoons, .documentaries, .tvShows]
+
+  /// TMDB genres: 16 animation, 99 documentary, 10764 reality, 10767 talk; keyword 210024
+  /// is «anime» (Japanese animation is anime, the rest of animation is cartoons).
+  private static func guestKindLists(_ kind: CatalogKind) -> [GuestList] {
+    let popular = "sort_by=popularity.desc"
+    let best = "sort_by=vote_average.desc"
+    func list(_ id: String, _ path: String, _ key: String) -> GuestList {
+      GuestList(id: "guest-\(kind.rawValue)-\(id)", path: path, titleKey: key)
+    }
+    switch kind {
+    case .anime:
+      let anime = "with_genres=16&with_original_language=ja"
+      return [list("tv", "discover/tv?\(anime)&\(popular)", "Home_Guest_PopularSeries"),
+              list("movie", "discover/movie?\(anime)&\(popular)", "Home_Guest_PopularMovies"),
+              list("top", "discover/tv?\(anime)&\(best)&vote_count.gte=500", "Home_Guest_TopRated")]
+    case .cartoons:
+      let cartoons = "with_genres=16&without_keywords=210024"
+      return [list("movie", "discover/movie?\(cartoons)&\(popular)", "Home_Guest_PopularMovies"),
+              list("tv", "discover/tv?\(cartoons)&\(popular)", "Home_Guest_PopularSeries"),
+              list("top", "discover/movie?\(cartoons)&\(best)&vote_count.gte=1000", "Home_Guest_TopRatedMovies")]
+    case .documentaries:
+      return [list("movie", "discover/movie?with_genres=99&\(popular)", "Home_Guest_PopularMovies"),
+              list("tv", "discover/tv?with_genres=99&\(popular)", "Home_Guest_PopularSeries"),
+              list("top", "discover/movie?with_genres=99&\(best)&vote_count.gte=300", "Home_Guest_TopRatedMovies")]
+    case .tvShows:
+      let shows = "with_genres=10764%7C10767"
+      return [list("tv", "discover/tv?\(shows)&\(popular)", "Home_Guest_Popular"),
+              list("top", "discover/tv?\(shows)&\(best)&vote_count.gte=100", "Home_Guest_TopRated")]
+    default:
+      return []
+    }
+  }
+
+  /// A list's titles as the page shows them: out already, or for «Скоро» only what is
+  /// still to come, soonest first.
+  static func guestShown(_ titles: [CatalogTitlesClient.ListTitle], coming: Bool,
+                         today: Date = Date()) -> [CatalogTitlesClient.ListTitle] {
+    guard coming else { return titles.filter { $0.isReleased(today: today) } }
+    return titles.filter { $0.releaseDay != nil && !$0.isReleased(today: today) }
+      .sorted { ($0.releaseDay ?? "") < ($1.releaseDay ?? "") }
   }
 
   /// The guest hero: the first six of the page's first TMDB row (trending), picked once,
@@ -2418,8 +2468,8 @@ class HomeCatalog: ObservableObject {
       rows = []
       isLoaded = true
       hasFetched = true
-      // No lookup at all is the worker missing, worth a Retry; a kind page simply has
-      // no TMDB lists.
+      // No lookup at all is the worker missing, worth a Retry; concerts and stand-up
+      // simply have no TMDB lists.
       loadFailed = metadataService.catalogTitles == nil && !lists.isEmpty
       return
     }
@@ -2435,7 +2485,9 @@ class HomeCatalog: ObservableObject {
     var built: [MediaRow] = []
     var items: [Int: MediaItem] = [:]
     for (index, list) in lists.enumerated() {
-      guard let titles = answers[index], !titles.isEmpty else { continue }
+      guard let answered = answers[index] else { continue }
+      let titles = Self.guestShown(answered, coming: list.coming)
+      guard !titles.isEmpty else { continue }
       let cards = titles.map { Self.guestCard($0, images: images) }
       for (title, card) in zip(titles, cards) {
         let external = ExternalTitle(tmdbID: title.tmdbID, isSeries: title.isSeries)
@@ -2478,7 +2530,7 @@ class HomeCatalog: ObservableObject {
       .absoluteString
       ?? title.posterPath.map { "https://image.tmdb.org/t/p/w500\($0)" }
       ?? ""
-    return MediaCard(
+    var card = MediaCard(
       id: external.itemID,
       posterURL: poster,
       title: title.title,
@@ -2488,6 +2540,9 @@ class HomeCatalog: ObservableObject {
       primaryAction: .openDetail,
       originalTitle: title.originalTitle
     )
+    // A recent or coming one shows its day in place of the year (`releaseDayLabel`).
+    card.releaseDate = title.releaseDate
+    return card
   }
 
   private func subscribeForAuth() {

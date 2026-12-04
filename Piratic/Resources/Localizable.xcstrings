@@ -353,6 +353,23 @@
         }
       }
     },
+    "Home_Guest_Upcoming" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coming soon"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скоро в кино"
+          }
+        }
+      }
+    },
     "Downloads_All" : {
       "extractionState" : "manual",
       "localizations" : {

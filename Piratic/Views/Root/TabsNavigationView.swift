@@ -49,6 +49,11 @@ struct TabsNavigationView: View {
     hasSource || place.worksWithoutSource
   }
 
+  /// Ticked in the sidebar's Edit; without a source the places TMDB fills start ticked.
+  private func isShown(_ place: SidebarPlace) -> Bool {
+    sectionStore.isSidebarPlaceVisible(place, withoutSource: !hasSource)
+  }
+
   @EnvironmentObject var networkMonitor: NetworkMonitor
   @ObservedObject private var sectionStore = SectionVisibilityStore.shared
   @ObservedObject private var downloadsBadge = AppContext.shared.downloadsCenter.badge
@@ -226,13 +231,14 @@ struct TabsNavigationView: View {
     guard usesPadShell else { return }
 #endif
     guard navigationState.selectedTab == .home, let tab = Self.tab(forStorageKey: storedTab) else { return }
-    // Without a source only what works without one is come back to (Downloads is a
-    // sidebar place only, so not on iPhone's bar).
-    guard hasSource || [.home, .movies, .series, .downloads].contains(tab) else { return }
+    // Without a source only what works without one is come back to (Downloads and the
+    // kinds are sidebar places only, so not on iPhone's bar).
+    guard hasSource || tab == .home
+            || SidebarPlace.allCases.contains(where: { $0.tab == tab && $0.worksWithoutSource }) else { return }
 #if os(macOS)
     // A place unticked in the sidebar's Edit is not come back to; on the top-bar shell,
     // nor is one the bar has no tab for (Downloads, a Library row, a folder).
-    guard sectionStore.isSidebarTabVisible(tab) else { return }
+    guard sectionStore.isSidebarTabVisible(tab, withoutSource: !hasSource) else { return }
     guard FeatureFlags.macSidebarEnabled || activeBrowseTabs.contains(where: { $0.tab == tab }) else { return }
 #endif
     navigationState.selectBrowseTab(tab)
@@ -368,7 +374,9 @@ struct TabsNavigationView: View {
     case .series: seriesContent
     case .collections: collectionsContent.requiresKinoPub()
     case .tv: tvContent.requiresKinoPub()
-    case .shelf(let shelf): shelfContent(shelf).requiresKinoPub()
+    // Anime, cartoons, documentaries and TV shows list TMDB by genre without kino.pub.
+    case .shelf(let shelf):
+      shelfContent(shelf).requiresKinoPub(!(shelf.kind.map(HomeCatalog.guestKinds.contains) ?? false))
     case .library: libraryContent.requiresKinoPub()
 #if os(iOS)
     case .watchlist: WatchlistView().requiresKinoPub()
@@ -648,7 +656,7 @@ struct TabsNavigationView: View {
   private func sidebarRows(_ group: SidebarPlace.Group) -> [SidebarPlace] {
     let places = SidebarPlace.places(in: group).filter(isAvailable)
     if sidebarEditing == group { return places }
-    return places.filter { sectionStore.isSidebarPlaceVisible($0) }
+    return places.filter { isShown($0) }
   }
 
   /// One row shape in and out of Edit, as the TV app's: the checkbox comes and goes
@@ -717,7 +725,7 @@ struct TabsNavigationView: View {
 
   private func sidebarPlaceBinding(_ place: SidebarPlace) -> Binding<Bool> {
     Binding(
-      get: { sectionStore.isSidebarPlaceVisible(place) },
+      get: { isShown(place) },
       set: { visible in
         sectionStore.setSidebarPlaceVisible(visible, place)
         // The page of a place just hidden gives way to Home.
@@ -966,7 +974,7 @@ struct TabsNavigationView: View {
   }
 
   private func tvSidebarPlaces(_ group: SidebarPlace.Group) -> [SidebarPlace] {
-    SidebarPlace.places(in: group).filter { isAvailable($0) && sectionStore.isSidebarPlaceVisible($0) }
+    SidebarPlace.places(in: group).filter { isAvailable($0) && isShown($0) }
   }
 
   /// One Library section as a sidebar place: its grid alone, on a stack of its own.
@@ -1141,7 +1149,7 @@ struct TabsNavigationView: View {
   private static func padCustomizationID(_ place: SidebarPlace) -> String { "place.\(place.rawValue)" }
 
   private var padSettingsVisibility: [Bool] {
-    Self.padTickedPlaces.map { sectionStore.isSidebarPlaceVisible($0) }
+    Self.padTickedPlaces.map { isShown($0) }
   }
 
   /// What the Edit shows now; `.automatic` is the place's `defaultVisibility`.
@@ -1166,7 +1174,7 @@ struct TabsNavigationView: View {
   /// A place the store refuses to hide (the last browse tab) comes back in the Edit
   /// through `copySidebarSettingsToPadEdit`.
   private func copyPadEditToSidebarSettings(_ edit: [Bool]) {
-    for (place, shown) in zip(Self.padTickedPlaces, edit) where sectionStore.isSidebarPlaceVisible(place) != shown {
+    for (place, shown) in zip(Self.padTickedPlaces, edit) where isShown(place) != shown {
       sectionStore.setSidebarPlaceVisible(shown, place)
     }
   }

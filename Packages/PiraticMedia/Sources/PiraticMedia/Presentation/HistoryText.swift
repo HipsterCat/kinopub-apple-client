@@ -73,3 +73,21 @@ public struct HistoryDayText: Hashable, Sendable {
     return formatter.string(from: day)
   }
 }
+
+/// **A release day** — «18 декабря 2026», without ru_RU's « г.» (the same fixed pattern
+/// as `HistoryDayText`, minus «Сегодня» / «Вчера»: a premiere is a date, not a play).
+public struct ReleaseDayText: Hashable, Sendable {
+  public let day: Date
+
+  public init(_ day: Date) {
+    self.day = day
+  }
+
+  public func formatted(language: MediaLanguage = .current, calendar: Calendar = .current) -> String {
+    let formatter = DateFormatter()
+    formatter.locale = language.locale
+    formatter.timeZone = calendar.timeZone
+    formatter.dateFormat = "d MMMM yyyy"
+    return formatter.string(from: day)
+  }
+}
