@@ -1873,9 +1873,6 @@ struct MediaItemHeroView: View {
       .heroTextCrossfade(value: heroStatus?.text,
                          alignment: centersColumn ? .center : .leading)
       factsLine
-#if os(tvOS)
-      scoresLine
-#endif
       // No overview at all: no paragraph, so no lone «ЕЩЁ» capsule taking focus
       // (2026-11-08). The popup's facts stay reachable from More.
       if hasSynopsis {
@@ -1910,14 +1907,12 @@ struct MediaItemHeroView: View {
 #endif
       }
       playbackLine
-#if !os(tvOS)
       // After the age, under the playback line — or in the people's column, under the
       // director, when the hero is wide enough for one (Sasha, 2026-12-01).
       // Elsewhere without the column the scores close the playback line (`playbackLine`).
       if !showsCreditsColumn, centersColumn {
         scoresLine
       }
-#endif
     }
     .frame(maxWidth: .infinity, alignment: centersColumn ? .center : .leading)
 #if os(tvOS)
@@ -1977,10 +1972,16 @@ struct MediaItemHeroView: View {
     .id(mediaItem.id)
     .padding(.top, Self.bottomInset / 1.5)
     .accessibilityElement(children: .combine)
-    .accessibilityLabel(mediaItem.displayTitle)
+    .accessibilityLabel(titleAccessibilityLabel)
     .modifier(TitleBlockHorizontalBounds(reservePosterColumn: showsCornerPoster && !centersColumn,
                                          alignment: centersColumn ? .center : .leading,
                                          bandWidth: titleBandWidth))
+  }
+
+  /// The title, and the country now written under it rather than in the facts line.
+  private var titleAccessibilityLabel: String {
+    guard captionCarriesCountry, let country = phoneCountry else { return mediaItem.displayTitle }
+    return "\(mediaItem.displayTitle), \(country)"
   }
 
   /// The band's width for the title's cap; tvOS measures by its container instead.
@@ -2090,24 +2091,13 @@ struct MediaItemHeroView: View {
   }
 
   /// The country beside the other name under the logo, as on the phone — the Mac and the
-  /// iPad too (Sasha, 2026-12-01). tvOS keeps it in the facts line.
-  private var captionCarriesCountry: Bool {
-#if os(tvOS)
-    centersColumn
-#else
-    true
-#endif
-  }
+  /// iPad too (Sasha, 2026-12-01), and the Apple TV since the Mac's hero became the
+  /// reference (Sasha, 2026-12-04: «мак версия актуальнее»).
+  private var captionCarriesCountry: Bool { true }
 
   /// The age rating closes the playback line, as on the phone — the Mac and the iPad too
-  /// (Sasha, 2026-12-01: «16+ и R в нижнюю строчку»). tvOS keeps it in the facts line.
-  private var playbackLineCarriesAge: Bool {
-#if os(tvOS)
-    centersColumn
-#else
-    true
-#endif
-  }
+  /// (Sasha, 2026-12-01: «16+ и R в нижнюю строчку»), and the Apple TV (2026-12-04).
+  private var playbackLineCarriesAge: Bool { true }
 
   /// The first production country.
   private var phoneCountry: String? {
@@ -2555,7 +2545,6 @@ struct MediaItemHeroView: View {
         .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
         // The facts first; the scores take what is left.
         .layoutPriority(1)
-#if !os(tvOS)
         // An episode's own scores after the age marks, on the same line (Sasha,
         // 2026-12-01); the people column keeps the series'.
         if isEpisodeHero {
@@ -2563,8 +2552,12 @@ struct MediaItemHeroView: View {
         } else if showsScoresInPlaybackLine {
           playbackScoresRun
         }
-#endif
       }
+    } else if isEpisodeHero {
+      // Nothing to play from yet (no runtime, age or languages): the scores still show.
+      episodeScoresRun
+    } else if showsScoresInPlaybackLine {
+      playbackScoresRun
     }
   }
 
@@ -2651,16 +2644,13 @@ struct MediaItemHeroView: View {
           .lineSpacing(Self.creditLeading)
           .fixedSize(horizontal: false, vertical: true)
       }
-#if !os(tvOS)
       stackedScores(seriesScores.keeping(scoresPreference.isShown), views: mediaItem.views)
         .padding(.top, Self.contentSpacing / 2)
-#endif
     }
     .font(heroMetadataFont)
     .multilineTextAlignment(.leading)
   }
 
-#if !os(tvOS)
   /// The scores in the people's column, over the cast (Sasha, 2026-12-01). First what
   /// kino.pub's own card carries — IMDb and Kinopoisk with their counts, then the views —
   /// so the line is there from the first frame; under it a line always kept for the
@@ -2793,20 +2783,25 @@ struct MediaItemHeroView: View {
       // Only once the others have come, after them — alone it hung in the air, and its
       // count kept changing as they came (Sasha, 2026-12-01); and only when some are
       // left out (`ScoresTwoLines`).
+#if !os(tvOS)
+      // Not on the Apple TV: a focus stop in the middle of the people's column.
       if badge, !otherItems.isEmpty, ratingsTotal > 0, let onShowRatings {
         // Always the second line's: on the first it jumped down when the others came.
         ratingsBadge(action: onShowRatings)
           .layoutValue(key: ScoreOnSecondLine.self, value: true)
       }
+#endif
     }
   }
 
+#if !os(tvOS)
   /// «323K» after the scores, the section header's count: a click scrolls down to
   /// «Оценки и рецензии» (Sasha, 2026-12-01).
   private func ratingsBadge(action: @escaping () -> Void) -> some View {
     HeroRatingsBadge(total: ratingsTotal, font: Self.secondaryFont, action: action)
       .transition(.opacity)
   }
+#endif
 
   /// Higher goes first when the others do not all fit: everything before the one kept
   /// critics' score, the fewer votes the sooner.
@@ -2852,7 +2847,6 @@ struct MediaItemHeroView: View {
       .sorted { (rank[$0.element.source] ?? .max, $0.offset) < (rank[$1.element.source] ?? .max, $1.offset) }
       .map(\.element)
   }
-#endif
 
   /// One run of attributed text rather than two concatenated `Text`s: the styling
   /// overloads that return `Text` are either iOS 17 or deprecated, and the label has

@@ -1399,7 +1399,11 @@ class MediaItemModel: ObservableObject {
   /// once per step. Nothing is written when nothing changed, so the page draws once a step.
   private func showExternalTitle(_ meta: TitleMetadata, external: ExternalTitle, imdb: String?) {
     let plot = meta.overview ?? meta.overviewEnglish ?? mediaItem.plot
-    let item = external.item(title: mediaItem.localizedTitle, originalTitle: mediaItem.originalTitle,
+    // The opener's names stand; TMDB's fill what it did not know — a page opened by a bare
+    // name lost the original under the logo (Sasha, 2026-12-04: «Whalefall · США» → «США»).
+    let names = ExternalTitle.names(seeded: (mediaItem.localizedTitle, mediaItem.originalTitle),
+                                    localized: meta.localizedName, original: meta.originalName)
+    let item = external.item(title: names.localized, originalTitle: names.original,
                              year: mediaItem.year > 0 ? mediaItem.year : nil,
                              posterURL: mediaItem.posters.big.isEmpty
                                ? meta.artwork.poster?.absoluteString : mediaItem.posters.big,
@@ -2620,6 +2624,26 @@ struct ExternalTitle: Hashable, Sendable {
       guard seen.insert(id).inserted, let genre = GenreVocabulary.genre(id: id) else { return nil }
       let kinopub = GenreVocabulary.kinopubIDs(ofGenre: id).first ?? 0
       return TypeClass(id: kinopub, title: genre.name.ru)
+    }
+  }
+
+  /// The page's two names: the opener's, with TMDB's original where the opener had only
+  /// one name, and TMDB's own name in the app's language where the opener's was that
+  /// original — unless TMDB left it in a script neither Latin nor Cyrillic.
+  static func names(seeded: (localized: String, original: String),
+                    localized: String?, original: String?) -> (localized: String, original: String) {
+    let seededPair = !seeded.original.isEmpty && seeded.original != seeded.localized
+    let original = seededPair ? seeded.original : (original ?? seeded.original)
+    var name = seeded.localized
+    if name.isEmpty || name == original, let localized, !localized.isEmpty, !isUntranslatedScript(localized) {
+      name = localized
+    }
+    return (name.isEmpty ? original : name, original)
+  }
+
+  static func isUntranslatedScript(_ name: String) -> Bool {
+    name.unicodeScalars.contains { scalar in
+      scalar.properties.isAlphabetic && !(scalar.value < 0x0250 || (0x0400...0x052F).contains(scalar.value))
     }
   }
 

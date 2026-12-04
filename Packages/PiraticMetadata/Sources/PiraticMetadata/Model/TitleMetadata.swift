@@ -1150,6 +1150,10 @@ public struct TitleMetadata: Sendable {
   public var trailers: [TrailerRef] = []
   /// ISO 639-1 of the original production, when the source says.
   public var originalLanguage: String?
+  /// TMDB's names: in the app's language (its original name where nobody translated it),
+  /// and the original — what a title kino.pub does not have shows under its logo.
+  public var localizedName: String?
+  public var originalName: String?
   /// ISO 639-1 of every language spoken in it, the original among them (TMDB
   /// `spoken_languages`): Midnight Girls is Tagalog, with Japanese and English.
   public var spokenLanguages: [String] = []
@@ -1315,6 +1319,8 @@ public struct TitleMetadata: Sendable {
     if keywords.isEmpty { keywords = other.keywords }
     if trailers.isEmpty { trailers = other.trailers }
     if originalLanguage == nil { originalLanguage = other.originalLanguage }
+    if localizedName == nil { localizedName = other.localizedName }
+    if originalName == nil { originalName = other.originalName }
     if spokenLanguages.isEmpty { spokenLanguages = other.spokenLanguages }
     if tagline == nil { tagline = other.tagline }
     if homepage == nil { homepage = other.homepage }
