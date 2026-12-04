@@ -201,11 +201,6 @@ public struct ArtworkColorBackdrop<Fallback: View>: View {
     _colors = State(initialValue: Self.known(urls) ?? seed)
   }
 
-  private struct Inputs: Hashable {
-    var urls: [URL]
-    var seed: ArtworkColors?
-  }
-
   public var body: some View {
     ZStack {
       if let colors {
@@ -216,7 +211,13 @@ public struct ArtworkColorBackdrop<Fallback: View>: View {
       }
     }
     .animation(Self.crossfade, value: colors)
-    .task(id: Inputs(urls: urls, seed: seed)) {
+    // The card's colours arriving later only repaint while nothing better is up; they never
+    // restart (and so never cancel) the look-up of the picture's own.
+    .onChange(of: seed) { old, new in
+      guard Self.known(urls) == nil, colors == nil || colors == old else { return }
+      colors = new
+    }
+    .task(id: urls) {
       if let known = Self.known(urls) {
         colors = known
         return
