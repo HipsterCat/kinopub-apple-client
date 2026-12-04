@@ -2378,11 +2378,14 @@ class HomeCatalog: ObservableObject {
   /// (2026-12-04); concerts and stand-up have no TMDB genre, so none.
   static func guestLists(contentType: MediaType?, kind: CatalogKind?) -> [GuestList] {
     if let kind { return guestKindLists(kind) }
+    // «Скоро»: TMDB's films still to come, the awaited first. `movie/upcoming` is a short
+    // window that is mostly out already (9 left of three pages, 2026-12-04).
+    let upcomingPath = "discover/movie?sort_by=popularity.desc&primary_release_date.gte=\(guestTomorrow())"
     switch contentType {
     case .movie:
       return [GuestList(id: "guest-trending-movie", path: "trending/movie/week", titleKey: "Home_Guest_Trending"),
               GuestList(id: "guest-now-playing", path: "movie/now_playing", titleKey: "Home_Guest_NowPlaying"),
-              GuestList(id: "guest-upcoming", path: "movie/upcoming", titleKey: "Home_Guest_Upcoming", coming: true),
+              GuestList(id: "guest-upcoming", path: upcomingPath, titleKey: "Home_Guest_Upcoming", coming: true),
               GuestList(id: "guest-popular-movie", path: "movie/popular", titleKey: "Home_Guest_Popular"),
               GuestList(id: "guest-top-movie", path: "movie/top_rated", titleKey: "Home_Guest_TopRated")]
     case .serial:
@@ -2392,11 +2395,20 @@ class HomeCatalog: ObservableObject {
               GuestList(id: "guest-top-tv", path: "tv/top_rated", titleKey: "Home_Guest_TopRated")]
     default:
       return [GuestList(id: "guest-trending", path: "trending/all/week", titleKey: "Home_Guest_Trending"),
-              GuestList(id: "guest-upcoming", path: "movie/upcoming", titleKey: "Home_Guest_Upcoming", coming: true),
+              GuestList(id: "guest-upcoming", path: upcomingPath, titleKey: "Home_Guest_Upcoming", coming: true),
               GuestList(id: "guest-popular-movie", path: "movie/popular", titleKey: "Home_Guest_PopularMovies"),
               GuestList(id: "guest-popular-tv", path: "tv/popular", titleKey: "Home_Guest_PopularSeries"),
               GuestList(id: "guest-top-movie", path: "movie/top_rated", titleKey: "Home_Guest_TopRatedMovies")]
     }
+  }
+
+  /// Tomorrow as TMDB's `yyyy-MM-dd`: what comes out today is already out.
+  private static func guestTomorrow(now: Date = Date()) -> String {
+    let formatter = DateFormatter()
+    formatter.calendar = Calendar(identifier: .gregorian)
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.dateFormat = "yyyy-MM-dd"
+    return formatter.string(from: now.addingTimeInterval(24 * 3600))
   }
 
   /// The kinds a guest page exists for: what TMDB can list by genre.

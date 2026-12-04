@@ -594,8 +594,8 @@ struct GuestListView: View {
 
   /// TMDB serves at most 500 pages; a grid nobody scrolls that far needs far fewer.
   private static let lastPage = 20
-  /// «Скоро»: the popular head of TMDB's upcoming list (20 a page).
-  private static let comingPages = 3
+  /// «Скоро»: the most awaited 100 of TMDB's films still to come (20 a page).
+  private static let comingPages = 5
 
   var body: some View {
     content
@@ -678,7 +678,7 @@ struct GuestListView: View {
     reachedEnd = true
   }
 
-  /// «Скоро»: TMDB pages it by popularity, so the first pages are the films people wait
+  /// «Скоро»: the list is by popularity, so the first pages are the films people wait
   /// for and the tail is obscure. Those pages at once, then one order by day, soonest
   /// first — a page at a time sorted only each page, and all of them took ~10 s.
   private func loadComing(_ lookup: CatalogTitlesClient, images: TitleImageRoute) async {
