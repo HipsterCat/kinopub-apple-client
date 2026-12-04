@@ -1771,8 +1771,24 @@ struct MediaItemPosterWash: View {
   /// a dim over a poster still loading, or one that failed, was a flat grey band with
   /// white text on the light page (2026-11-09).
   var onOutcome: ((Bool) -> Void)? = nil
+  /// Settings › «Фон детальной страницы» › «Цвета картинки»: the poster's colours as a mesh
+  /// over its blur, not the poster itself (Sasha, 2026-12-04: «цвета постера а не постер
+  /// сам»). The blur stays under it until the colours are known.
+  @AppStorage(ArtworkColorBackdropPreference.storageKey)
+  private var colorBackdrop = ArtworkColorBackdropPreference.isOn
 
   var body: some View {
+    blurredPoster
+      .overlay {
+        if colorBackdrop, let url {
+          ArtworkColorBackdrop(urls: [url]) { Color.clear }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+      }
+  }
+
+  private var blurredPoster: some View {
     Color.clear
       .overlay {
         // Paints from the memory cache on the first frame, as `CachedRemoteImage` did.
