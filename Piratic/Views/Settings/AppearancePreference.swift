@@ -99,6 +99,19 @@ enum TitlePageBackdropPreference {
   }
 }
 
+/// Settings › Appearance: blurred backgrounds (the title page's backdrop and the poster
+/// wash under its hero) drawn instead as a mesh of the picture's four quadrant colours,
+/// which the worker sends with every poster, backdrop and cover (`ArtworkColors`, Sasha
+/// 2026-12-03, Plex UltraBlur). Off by default: an experiment next to the blur, which
+/// stays as it is.
+enum ArtworkColorBackdropPreference {
+  static let storageKey = "artwork.colorBackdrop"
+
+  static var isOn: Bool {
+    UserDefaults.standard.object(forKey: storageKey) as? Bool ?? false
+  }
+}
+
 extension View {
   /// Applies the user's Appearance preference, after DEBUG launch force.
   func piraticAppearancePreference() -> some View {

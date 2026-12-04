@@ -127,10 +127,70 @@ public enum Artwork {
   /// episode captions read this table. It is saved beside the disk cache, so a tile
   /// drawn from disk after a relaunch still knows its cover is lettered (Continue
   /// Watching kept « ∙ Title» on every tile without it, 2026-12-01).
-  private static let workerLanguageByRequestURL = WorkerLanguageMemo(
+  private static let workerLanguageByRequestURL = ArtworkStampMemo<WorkerArtworkLanguageTag>(
     file: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-      .appendingPathComponent("com.soda.piratic.artwork-languages.json")
+      .appendingPathComponent("com.soda.piratic.artwork-languages.json"),
+    queueLabel: "com.soda.piratic.artwork-languages"
   )
+
+  /// Worker poster / backdrop / cover request URL → its four quadrant colours
+  /// (`X-Piratic-Colors`, see ``ArtworkColors``), kept like the language stamps: a cache hit
+  /// has no response headers, and a tile drawn from disk after a relaunch still knows them.
+  static let colorsByRequestURL = ArtworkStampMemo<ArtworkColors>(
+    file: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+      .appendingPathComponent("com.soda.piratic.artwork-colors.json"),
+    queueLabel: "com.soda.piratic.artwork-colors"
+  )
+
+  /// The four quadrant colours the worker sent with this picture, once it has been
+  /// downloaded (this launch or an earlier one). Nil for pictures that are not worker
+  /// posters, backdrops or covers, or that have not been fetched yet.
+  public static func colors(for url: URL) -> ArtworkColors? {
+    colorsByRequestURL.value(for: url)
+  }
+
+  /// The colours for a worker poster, backdrop or cover, asking the worker when they are
+  /// not known. A picture served from the disk cache never meets the network, so a file
+  /// cached before the worker sent colours (or before this build) would never get them:
+  /// one request for the same URL, read up to its headers and cancelled before the body.
+  /// Tried once per URL per launch, plus one retry a few seconds later, because the worker
+  /// measures a new picture in the background and only the next answer carries it.
+  public static func fetchColors(for url: URL) async -> ArtworkColors? {
+    if let known = colors(for: url) { return known }
+    guard measuresColors(url), colorProbes.withLock({ $0.insert(url).inserted }) else { return nil }
+    let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData,
+                             timeoutInterval: requestTimeout)
+    for attempt in 0..<2 {
+      if attempt > 0 {
+        try? await Task.sleep(for: colorRetryDelay)
+      }
+      guard !Task.isCancelled,
+            let (bytes, response) = try? await colorProbeSession.bytes(for: request) else { return nil }
+      bytes.task.cancel()
+      guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
+      if let header = http.value(forHTTPHeaderField: ArtworkColors.header),
+         let colors = ArtworkColors(rawValue: header) {
+        colorsByRequestURL.set(colors, for: url)
+        return colors
+      }
+    }
+    return nil
+  }
+
+  /// Worker routes that carry colours: `/img/{poster|backdrop|cover}/…`.
+  static func measuresColors(_ url: URL) -> Bool {
+    let parts = url.pathComponents
+    return parts.count > 2 && parts[1] == "img" && ["poster", "backdrop", "cover"].contains(parts[2])
+  }
+
+  private static let colorProbes = Mutex<Set<URL>>([])
+  private static let colorRetryDelay: Duration = .seconds(3)
+  private static let colorProbeSession: URLSession = {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.urlCache = nil
+    configuration.timeoutIntervalForRequest = requestTimeout
+    return URLSession(configuration: configuration)
+  }()
 
   /// Original-byte budget. Nuke evicts past this (LRU by last access, down to
   /// 70 % of the limit). tvOS purges `Caches/` when the app is not running, so
@@ -412,7 +472,7 @@ public enum Artwork {
   }
 
   private static func rememberedWorkerLanguage(for requestURL: URL) -> WorkerArtworkLanguageTag? {
-    workerLanguageByRequestURL.language(for: requestURL)
+    workerLanguageByRequestURL.value(for: requestURL)
   }
 
   // MARK: - Accounting, for Settings › Storage
@@ -477,6 +537,7 @@ public enum Artwork {
     diskCache?.removeAll()
     seen.withLock { $0.removeAll() }
     workerLanguageByRequestURL.removeAll()
+    colorsByRequestURL.removeAll()
   }
 
   /// Drops one title's pictures: the decoded sizes this session actually asked for,
@@ -506,6 +567,7 @@ public enum Artwork {
       pipeline.cache[bare] = nil
     }
     workerLanguageByRequestURL.remove(unique)
+    colorsByRequestURL.remove(unique)
   }
 
   private struct SeenVariant: Hashable, Sendable {
@@ -839,6 +901,7 @@ final class ArtworkDataLoader: DataLoading, Sendable {
         if !Task.isCancelled { completion(lastError) }
       })
     }
+    let didReceiveData = Self.notingColors(of: request, didReceiveData)
     guard let url = request.url, NetworkActivity.reportsArtworkRequest(url) else {
       return inner.loadData(with: request, didReceiveData: didReceiveData, completion: completion)
     }
@@ -849,6 +912,35 @@ final class ArtworkDataLoader: DataLoading, Sendable {
       completion(error)
     })
     return box
+  }
+
+  /// Keeps `X-Piratic-Colors` from the first response of a download, under the URL the
+  /// picture was asked for (the key every later lookup uses).
+  private static func notingColors(
+    of request: URLRequest,
+    _ didReceiveData: @escaping @Sendable (Data, URLResponse) -> Void
+  ) -> @Sendable (Data, URLResponse) -> Void {
+    guard let requestURL = request.url else { return didReceiveData }
+    let once = FirstResponse()
+    return { data, response in
+      if once.claim(),
+         let header = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: ArtworkColors.header),
+         let colors = ArtworkColors(rawValue: header) {
+        Artwork.colorsByRequestURL.set(colors, for: requestURL)
+      }
+      didReceiveData(data, response)
+    }
+  }
+
+  private final class FirstResponse: Sendable {
+    private let taken = Mutex(false)
+    /// True exactly once.
+    func claim() -> Bool {
+      taken.withLock { taken in
+        defer { taken = true }
+        return !taken
+      }
+    }
   }
 
   private struct MirrorLoad: Cancellable {
@@ -1069,20 +1161,22 @@ enum WideArtwork {
   }
 }
 
-// MARK: - Worker language memo
+// MARK: - Worker stamp memo
 
-/// The worker's language stamps by request URL, kept in `Caches/` next to the picture
-/// bytes so the two share a lifetime (tvOS purges both when the app is not running).
-/// A few KB of `[url, lang]` pairs, oldest first: read once on first use, written
+/// What the worker said about a picture, by request URL — its language stamp, its
+/// quadrant colours — kept in `Caches/` next to the picture bytes so the two share a
+/// lifetime (tvOS purges both when the app is not running).
+/// A few KB of `[url, value]` pairs, oldest first: read once on first use, written
 /// a second after the last change on a utility queue, never on the hot path.
 /// Not `UserDefaults` — it would grow the preferences plist with cache keys.
-final class WorkerLanguageMemo: Sendable {
+final class ArtworkStampMemo<Value: RawRepresentable & Sendable & Equatable>: Sendable
+  where Value.RawValue == String {
   /// Plenty for every wide cover, logo and backdrop a library shows; past it the
   /// oldest stamps go first, as Nuke's LRU drops their bytes long before.
-  static let limit = 2_000
+  static var limit: Int { 2_000 }
 
   private struct State {
-    var table: [String: WorkerArtworkLanguageTag] = [:]
+    var table: [String: Value] = [:]
     var order: [String] = []
     var loaded = false
     var writeScheduled = false
@@ -1090,26 +1184,27 @@ final class WorkerLanguageMemo: Sendable {
 
   private let state = Mutex(State())
   private let file: URL?
-  private let queue = DispatchQueue(label: "com.soda.piratic.artwork-languages", qos: .utility)
+  private let queue: DispatchQueue
 
-  init(file: URL?) {
+  init(file: URL?, queueLabel: String) {
     self.file = file
+    self.queue = DispatchQueue(label: queueLabel, qos: .utility)
   }
 
-  func language(for url: URL) -> WorkerArtworkLanguageTag? {
+  func value(for url: URL) -> Value? {
     state.withLock { state in
       load(&state)
       return state.table[url.absoluteString]
     }
   }
 
-  func set(_ language: WorkerArtworkLanguageTag, for url: URL) {
+  func set(_ value: Value, for url: URL) {
     let key = url.absoluteString
     let changed = state.withLock { state -> Bool in
       load(&state)
-      guard state.table[key] != language else { return false }
+      guard state.table[key] != value else { return false }
       if state.table[key] == nil { state.order.append(key) }
-      state.table[key] = language
+      state.table[key] = value
       if state.order.count > Self.limit {
         let dropped = state.order.prefix(state.order.count - Self.limit)
         for old in dropped { state.table[old] = nil }
@@ -1148,9 +1243,9 @@ final class WorkerLanguageMemo: Sendable {
     guard let file, let data = try? Data(contentsOf: file),
           let pairs = try? JSONDecoder().decode([[String]].self, from: data) else { return }
     for pair in pairs.suffix(Self.limit) where pair.count == 2 {
-      guard let language = WorkerArtworkLanguageTag(rawValue: pair[1]),
+      guard let value = Value(rawValue: pair[1]),
             state.table[pair[0]] == nil else { continue }
-      state.table[pair[0]] = language
+      state.table[pair[0]] = value
       state.order.append(pair[0])
     }
   }
