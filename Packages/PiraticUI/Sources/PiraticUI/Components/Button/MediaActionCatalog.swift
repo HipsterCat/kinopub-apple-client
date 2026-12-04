@@ -221,11 +221,13 @@ public enum MediaActionCatalog {
     if let title = context.whereToWatchTitle {
       var row = [MediaActionAppearance(id: .play, chrome: .playPill, systemImage: context.whereToWatchSystemImage ?? whereToWatchGlyph,
                                        title: title, accessibilityLabel: title)]
-      if context.showsTrailer { row.append(trailer(for: context)) }
+      // TMDB right after the lead: it is known at once, Trailer comes with the details,
+      // so Trailer is added at the end and nothing already shown moves.
       if let page = context.externalPageTitle {
         row.append(MediaActionAppearance(id: .openExternal, chrome: .pill, systemImage: openElsewhereGlyph,
                                          title: page, accessibilityLabel: page))
       }
+      if context.showsTrailer { row.append(trailer(for: context)) }
       return row
     }
     if context.promoteFollow {

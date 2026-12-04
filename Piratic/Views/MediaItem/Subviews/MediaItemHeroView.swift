@@ -2998,7 +2998,7 @@ struct MediaItemHeroView: View {
         ? (isUnreleasedTitle ? "MediaItem_OpenOnTMDB".localized : "MediaItem_WhereToWatch".localized)
         : nil,
       whereToWatchSystemImage: isExternalTitle && isUnreleasedTitle ? MediaActionCatalog.openElsewhereGlyph : nil,
-      // Out: «Где смотреть» leads, TMDB is a pill after Trailer (Sasha, 2026-12-04).
+      // Out: «Где смотреть» leads, TMDB is a pill beside it (Sasha, 2026-12-04).
       externalPageTitle: isExternalTitle && !isUnreleasedTitle && externalPageURL != nil ? "TMDB" : nil
     )
   }

@@ -445,7 +445,8 @@ final class MediaActionCatalogTests: XCTestCase {
     XCTAssertEqual(MediaActionCatalog.compactPlay(row[0]).title, "Где смотреть")
   }
 
-  /// …and once it is out, its TMDB page is a pill after Trailer, «Где смотреть» still leads.
+  /// …and once it is out, its TMDB page is a pill right after «Где смотреть», Trailer last
+  /// (it arrives later and must not push TMDB along).
   func testExternalPagePillFollowsTrailer() {
     let row = MediaActionCatalog.row(for: MediaActionContext(
       playback: .play(season: nil, episode: nil),
@@ -454,8 +455,8 @@ final class MediaActionCatalogTests: XCTestCase {
       whereToWatchTitle: "Где смотреть",
       externalPageTitle: "TMDB"
     ))
-    XCTAssertEqual(row.map(\.id), [.play, .trailer, .openExternal])
-    XCTAssertEqual(row[2].chrome, .pill)
-    XCTAssertEqual(row[2].systemImage, MediaActionCatalog.openElsewhereGlyph)
+    XCTAssertEqual(row.map(\.id), [.play, .openExternal, .trailer])
+    XCTAssertEqual(row[1].chrome, .pill)
+    XCTAssertEqual(row[1].systemImage, MediaActionCatalog.openElsewhereGlyph)
   }
 }

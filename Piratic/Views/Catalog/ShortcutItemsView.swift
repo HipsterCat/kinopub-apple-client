@@ -590,6 +590,8 @@ struct GuestListView: View {
   @State private var isLoading = false
   @State private var loadFailed = false
   @State private var reachedEnd = false
+  /// «Скоро»'s pages as they come, before the one sort.
+  @State private var upcoming: [MediaCard] = []
 
   /// TMDB serves at most 500 pages; a grid nobody scrolls that far needs far fewer.
   private static let lastPage = 20
@@ -654,13 +656,22 @@ struct GuestListView: View {
       loadFailed = false
       nextPage += 1
       if page.isEmpty { break }
-      let seen = Set(cards.map(\.id))
+      let seen = Set((cards + upcoming).map(\.id))
       let fresh = HomeCatalog.guestShown(page, coming: coming)
         .map { HomeCatalog.guestEntry($0, images: metadata.images) }
         .filter { !seen.contains($0.card.id) }
       for entry in fresh { items[entry.card.id] = entry.item }
+      if coming {
+        // «Скоро» is short (a few pages): all of it, then one order by day, soonest first —
+        // TMDB pages it by popularity, so a page at a time sorted only each page.
+        upcoming += fresh.map(\.card)
+        continue
+      }
       cards += fresh.map(\.card)
       if !fresh.isEmpty { return }
+    }
+    if coming {
+      cards = upcoming.sorted { ($0.releaseDate ?? .distantFuture) < ($1.releaseDate ?? .distantFuture) }
     }
     reachedEnd = true
   }
