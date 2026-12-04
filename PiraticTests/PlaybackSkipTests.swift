@@ -158,6 +158,27 @@ final class PlaybackSkipTests: XCTestCase {
     XCTAssertFalse(SkipDBContribution.isWorthOffering([.introdb: theIntroDB], skipDBEnabled: true))
   }
 
+  func testAniSkipIsOfferedToSkipDBWithTheSeasonsMALAndOurLength() {
+    var aniSkip = SkipSegments()
+    aniSkip[.intro] = .init(startMs: 58_642, endMs: 148_642, source: .aniSkip)
+    XCTAssertTrue(SkipDBContribution.isWorthOffering([.aniSkip: aniSkip], skipDBEnabled: true))
+    var skipDB = SkipSegments()
+    skipDB[.intro] = .init(startMs: 58_000, endMs: 148_000, source: .skipDB)
+    XCTAssertFalse(SkipDBContribution.isWorthOffering([.aniSkip: aniSkip, .skipDB: skipDB], skipDBEnabled: true))
+    // Anime Skip and AniLibria are not passed on.
+    var animeSkip = SkipSegments()
+    animeSkip[.intro] = .init(startMs: 1_000, endMs: 90_000, source: .animeSkip)
+    XCTAssertFalse(SkipDBContribution.isWorthOffering([.animeSkip: animeSkip], skipDBEnabled: true))
+    let base = URL(string: "https://proxy.example")!
+    XCTAssertEqual(SkipDBContribution.url(base: base, imdb: "tt1355642", season: 2, episode: 3,
+                                          seasonMAL: 9999, durationMs: 1_470_000)?.absoluteString,
+                   "https://proxy.example/v1/skipdb/contribute?imdb=tt1355642&s=2&e=3&mal=9999&ms=1470000")
+    // Without our length the MAL id is useless to the worker: left out.
+    XCTAssertEqual(SkipDBContribution.url(base: base, imdb: "tt1355642", season: 2, episode: 3,
+                                          seasonMAL: 9999, durationMs: nil)?.absoluteString,
+                   "https://proxy.example/v1/skipdb/contribute?imdb=tt1355642&s=2&e=3")
+  }
+
   func testContributionURLCarriesIdsOnly() {
     let base = URL(string: "https://proxy.example")!
     XCTAssertEqual(SkipDBContribution.url(base: base, imdb: "tt0903747", season: 1, episode: 2)?.absoluteString,

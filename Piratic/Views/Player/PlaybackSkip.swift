@@ -388,15 +388,22 @@ extension PlaybackMediaContext {
     return ExternalSubtitleTarget(imdb: imdb, season: season, episode: number)
   }
 
-  /// Every source's answer merged in the service's order. What IntroDB knows and SkipDB
-  /// lacks is handed on to SkipDB (`SkipDBContribution`): IntroDB's data is open (ODbL),
-  /// TheIntroDB's may not be passed on (its terms, 4.3), so it never is.
+  /// Every source's answer merged in the service's order. What IntroDB or AniSkip knows and
+  /// SkipDB lacks is handed on to SkipDB (`SkipDBContribution`): IntroDB's data is open
+  /// (ODbL), AniSkip's author allowed it (aniskip-api#728); TheIntroDB's may not be passed
+  /// on (its terms, 4.3), so it never is.
   private static func ask(_ service: MetadataService, identity: MediaIdentity, season: Int?, episode: Int?,
                           durationMs: Int?) async -> SkipSegments? {
     let answers = await service.skipSegmentsBySource(for: identity, season: season, episode: episode,
                                                      durationMs: durationMs)
     if let imdb = identity.imdb {
-      SkipDBContribution.shared.offer(answers, imdb: imdb, season: season, episode: episode)
+      // AniSkip answered by the season's own MAL entry; the worker re-reads that one.
+      var seasonMAL: Int?
+      if answers[.aniSkip] != nil, let mal = identity.mal, mal > 0 {
+        seasonMAL = await SkipDBContribution.seasons.ids(mal: mal, season: season)?.mal
+      }
+      SkipDBContribution.shared.offer(answers, imdb: imdb, season: season, episode: episode,
+                                      seasonMAL: seasonMAL, durationMs: durationMs)
     }
     return MetadataService.merged(answers, order: MetadataService.skipTimesOrder)
   }
@@ -759,38 +766,54 @@ enum SkipCountdownGlyph {
 }
 #endif
 
-/// Tells our worker that IntroDB knows a part of this episode SkipDB has not got, so the
-/// worker hands IntroDB's open (ODbL) times on to SkipDB with Sasha's key (2026-11-29).
-/// Only ids leave the device: the worker reads both databases itself. Once per episode a
-/// launch; the worker looks at an episode once a week at most.
+/// Tells our worker that IntroDB or AniSkip knows a part of this episode SkipDB has not
+/// got, so the worker hands those times on to SkipDB with Sasha's key: IntroDB's are open
+/// (ODbL, 2026-11-29), AniSkip's author allowed it (aniskip-api#728, 2026-12-04). Only ids
+/// and our stream's length leave the device: the worker reads the databases itself and
+/// takes only an AniSkip cut as long as ours. Once per episode a launch; the worker looks
+/// at an episode once a week at most.
 final class SkipDBContribution: @unchecked Sendable {
   static let shared = SkipDBContribution()
+  /// The season's own MAL entry, as AniSkipSource found it (same disk cache).
+  static let seasons = AnimeSeasonIDs()
 
   private let lock = NSLock()
   private var offered: Set<String> = []
 
-  /// Worth a call: IntroDB answered with a kind SkipDB (asked and switched on) lacks.
+  /// Sources whose times may go on to SkipDB. Never TheIntroDB (`.introdb`).
+  static let passedOn: [MetadataSourceID] = [.introDBApp, .aniSkip]
+
+  /// Worth a call: IntroDB or AniSkip answered with a kind SkipDB (asked and switched on) lacks.
   static func isWorthOffering(_ answers: [MetadataSourceID: SkipSegments], skipDBEnabled: Bool) -> Bool {
-    guard skipDBEnabled, let introDB = answers[.introDBApp] else { return false }
+    guard skipDBEnabled else { return false }
     let skipDB = answers[.skipDB]
-    return [SkipSegments.Kind.intro, .recap, .credits].contains { introDB[$0] != nil && skipDB?[$0] == nil }
+    return passedOn.contains { source in
+      guard let known = answers[source] else { return false }
+      return [SkipSegments.Kind.intro, .recap, .credits].contains { known[$0] != nil && skipDB?[$0] == nil }
+    }
   }
 
-  static func url(base: URL, imdb: String, season: Int?, episode: Int?) -> URL? {
+  static func url(base: URL, imdb: String, season: Int?, episode: Int?,
+                  seasonMAL: Int? = nil, durationMs: Int? = nil) -> URL? {
     var components = URLComponents(url: base.appending(path: "v1/skipdb/contribute"), resolvingAgainstBaseURL: false)
     var items = [URLQueryItem(name: "imdb", value: imdb)]
     if let season, let episode {
       items += [URLQueryItem(name: "s", value: String(season)), URLQueryItem(name: "e", value: String(episode))]
     }
+    if let seasonMAL, seasonMAL > 0, let durationMs, durationMs > 0 {
+      items += [URLQueryItem(name: "mal", value: String(seasonMAL)), URLQueryItem(name: "ms", value: String(durationMs))]
+    }
     components?.queryItems = items
     return components?.url
   }
 
-  func offer(_ answers: [MetadataSourceID: SkipSegments], imdb: String, season: Int?, episode: Int?) {
+  func offer(_ answers: [MetadataSourceID: SkipSegments], imdb: String, season: Int?, episode: Int?,
+             seasonMAL: Int? = nil, durationMs: Int? = nil) {
     let skipDBEnabled = SkipTimesMetadataAccess.isEnabled(SkipTimesMetadataAccess.skipDBDefaultsKey)
     guard Self.isWorthOffering(answers, skipDBEnabled: skipDBEnabled),
           let base = BundleConfiguration().tmdbProxyBaseURL.flatMap(URL.init(string:)),
-          let url = Self.url(base: base, imdb: imdb, season: season, episode: episode) else { return }
+          let url = Self.url(base: base, imdb: imdb, season: season, episode: episode,
+                             seasonMAL: seasonMAL, durationMs: durationMs) else { return }
     let key = url.query ?? url.absoluteString
     let isNew = lock.withLock { offered.insert(key).inserted }
     guard isNew else { return }
@@ -798,7 +821,7 @@ final class SkipDBContribution: @unchecked Sendable {
     request.httpMethod = "POST"
     Task.detached(priority: .background) {
       let status = (try? await URLSession.shared.data(for: request)).flatMap { ($0.1 as? HTTPURLResponse)?.statusCode }
-      Logger.app.info("Skip times: offered IntroDB to SkipDB → \(status.map(String.init) ?? "failed", privacy: .public)")
+      Logger.app.info("Skip times: offered IntroDB/AniSkip to SkipDB → \(status.map(String.init) ?? "failed", privacy: .public)")
     }
   }
 }
