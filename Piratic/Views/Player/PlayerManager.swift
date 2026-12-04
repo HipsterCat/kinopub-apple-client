@@ -297,7 +297,9 @@ class PlayerManager: ObservableObject {
   /// Every channel's guide, for both live tabs: asked once per player, kept across
   /// channel switches (it is keyed by channel).
   private var liveTabsGuide: [Int: [EPGProgram]] = [:]
-  private var liveTabsGuideAsked = false
+  /// Channels whose guide the live tabs already asked for: a switch to another source's
+  /// channel asks again for that source's set.
+  private var liveTabsGuideAsked = Set<Int>()
 #endif
   /// After the stream reaches the end: dismiss, or play the next episode in place.
   var onPlaybackEnded: ((PlaybackEndAction) -> Void)?
@@ -2837,10 +2839,10 @@ extension PlayerManager {
   /// One guide call for every channel the Channels tab offers (`EPGServiceImpl` caches
   /// it; the TV grid has usually asked already), then the tabs again.
   private func askLiveTabsGuide(playing: TVChannel) {
-    guard !liveTabsGuideAsked else { return }
-    liveTabsGuideAsked = true
     var channels = MainActor.assumeIsolated { TVChannelsModel.playableChannels(playing: playing) }
     if !channels.contains(where: { $0.id == playing.id }) { channels.append(playing) }
+    guard channels.contains(where: { !liveTabsGuideAsked.contains($0.id) }) else { return }
+    liveTabsGuideAsked.formUnion(channels.map(\.id))
     Task { @MainActor [weak self] in
       let guide = await EPGServiceImpl.shared.schedules(for: channels)
       guard let self else { return }

@@ -146,13 +146,11 @@ struct PlexServerClient: Sendable {
     guard !lineups.isEmpty else { throw ClientError.noLiveTV }
     var result: [Channel] = []
     var seen = Set<String>()
-    var answered = false
     var lastError: Error?
     for lineup in lineups {
       let container: [String: Any]
       do {
         container = try await json("\(lineup.identifier)/lineups/dvr/channels")
-        answered = true
       } catch {
         lastError = error
         continue
@@ -171,8 +169,9 @@ struct PlexServerClient: Sendable {
                               thumb: thumb))
       }
     }
-    // Every lineup failed: an error keeps the channels already cached, an empty list would not.
-    if !answered, let lastError { throw lastError }
+    // Any lineup failed: an error keeps the channels already cached; a partial list would
+    // drop the failed lineup's channels until the next refresh.
+    if let lastError { throw lastError }
     return result
   }
 
