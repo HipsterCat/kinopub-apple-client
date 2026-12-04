@@ -2629,8 +2629,11 @@ struct ExternalTitle: Hashable, Sendable {
     let full = original.isEmpty || original == title ? title : "\(title) / \(original)"
     let poster = posterURL ?? ""
     let seconds = TimeInterval((runtimeMinutes ?? 0) * 60)
+    // Short names as kino.pub writes them («США», not «Соединенные Штаты Америки»): the same
+    // table «Где смотреть» uses (WhereToWatchPreferences.countryName).
     let countries = countryCodes.enumerated().compactMap { index, code -> Country? in
-      guard let name = Locale.current.localizedString(forRegionCode: code) else { return nil }
+      let name = WhereToWatchPreferences.countryName(code.uppercased())
+      guard name != code.uppercased() else { return nil }
       return Country(id: -(index + 1), title: name)
     }
     return MediaItem(
