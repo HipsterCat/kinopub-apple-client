@@ -55,4 +55,21 @@ final class TitleCharactersTests: XCTestCase {
     XCTAssertEqual(list.first?.voice?.localizedName, "Том Хэнкс")
     XCTAssertEqual(list.first?.voice?.tmdbPersonId, 31)
   }
+
+  func testMostlyVoicesIsAnAnimatedCast() {
+    let anime = [
+      CastMember(name: "Natsuki Hanae", character: "Tanjiro Kamado (voice)", department: "Acting", order: 0),
+      CastMember(name: "Takahiro Sakurai", character: "Giyu Tomioka (voice)", department: "Acting", order: 1),
+      CastMember(name: "Akira Ishida", character: "Akaza (voice)", department: "Acting", order: 2),
+      CastMember(name: "Narrator", character: "Narrator", department: "Acting", order: 3),
+    ]
+    XCTAssertTrue(TitleCharacter.isMostlyVoices(anime))
+    let film = [
+      CastMember(name: "Tim Robbins", character: "Andy Dufresne", department: "Acting", order: 0),
+      CastMember(name: "Morgan Freeman", character: "Ellis Boyd 'Red' Redding", department: "Acting", order: 1),
+      CastMember(name: "A", character: "Guard (voice)", department: "Acting", order: 2),
+    ]
+    XCTAssertFalse(TitleCharacter.isMostlyVoices(film))
+    XCTAssertFalse(TitleCharacter.isMostlyVoices([]))
+  }
 }

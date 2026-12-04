@@ -2671,14 +2671,18 @@ struct MediaItemHeroView: View {
   }
 
   private var playbackScoresRun: some View {
-    scoresLines(lineScores, views: heroViews, badge: true, othersCounted: othersShowCounts, probes: false,
-                lineCount: 1)
-      .background {
-        scoresLines(lineScores, views: heroViews, badge: true, othersCounted: true, probes: true, lineCount: 1)
-          .hidden()
-          .accessibilityHidden(true)
-          .onGeometryChange(for: Bool.self) { $0.size.height > 0 } action: { othersShowCounts = $0 }
-      }
+    // The probe is offered the width the line has, not the shown run's: as the run's
+    // background it got the run's own width, and once the counts went (a narrower
+    // window) the counted copy never fitted again — they were gone for good (Sasha,
+    // 2026-12-04: «если подергать размер окна то пропадают раз и навсегда»).
+    ProbedRun {
+      scoresLines(lineScores, views: heroViews, badge: true, othersCounted: othersShowCounts, probes: false,
+                  lineCount: 1)
+      scoresLines(lineScores, views: heroViews, badge: true, othersCounted: true, probes: true, lineCount: 1)
+        .hidden()
+        .accessibilityHidden(true)
+        .onGeometryChange(for: Bool.self) { $0.size.height > 0 } action: { othersShowCounts = $0 }
+    }
       .font(heroCaptionFont)
       .foregroundStyle(heroMetaForeground)
       .heroTextArrival(value: lineScores)
@@ -4205,6 +4209,26 @@ private struct ScoresTwoLines: Layout {
     for index in plan.hidden + plan.parked {
       subviews[index].place(at: CGPoint(x: bounds.maxX + 10_000, y: bounds.minY), anchor: .topLeading,
                             proposal: .unspecified)
+    }
+  }
+}
+
+/// The shown scores run at the leading edge, and a hidden probe behind it offered the whole
+/// width the run was offered (`playbackScoresRun`). It takes that width itself — it closes
+/// the playback line, so nothing comes after it — so its bounds are what the probe is given.
+private struct ProbedRun: Layout {
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let run = subviews.first?.sizeThatFits(proposal) ?? .zero
+    guard let width = proposal.width, width.isFinite else { return run }
+    return CGSize(width: max(width, 0), height: run.height)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    guard let run = subviews.first else { return }
+    let offered = ProposedViewSize(width: bounds.width, height: nil)
+    run.place(at: bounds.origin, proposal: ProposedViewSize(run.sizeThatFits(offered)))
+    for probe in subviews.dropFirst() {
+      probe.place(at: bounds.origin, proposal: offered)
     }
   }
 }

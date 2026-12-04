@@ -11,4 +11,10 @@ public struct TypeClass: Codable, Hashable, Sendable {
     case shortTitle = "short_title"
   }
 
+  public init(id: Int, title: String?, shortTitle: String? = nil) {
+    self.id = id
+    self.title = title
+    self.shortTitle = shortTitle
+  }
+
 }

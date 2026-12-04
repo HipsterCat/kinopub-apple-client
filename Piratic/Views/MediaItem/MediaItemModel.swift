@@ -1399,7 +1399,8 @@ class MediaItemModel: ObservableObject {
                              posterURL: mediaItem.posters.big.isEmpty
                                ? meta.artwork.poster?.absoluteString : mediaItem.posters.big,
                              plot: plot, imdb: imdb, runtimeMinutes: meta.runtime,
-                             countryCodes: meta.productionCountries)
+                             countryCodes: meta.productionCountries,
+                             genres: ExternalTitle.genres(meta))
     if item != mediaItem { mediaItem = item }
     externalMetadata = meta
   }
@@ -2589,10 +2590,33 @@ struct ExternalTitle: Hashable, Sendable {
     return year > Calendar.current.component(.year, from: now)
   }
 
+  /// TMDB's genres, written as kino.pub would file them, so the stand-in is presented by its
+  /// kind like any kino.pub title (`MediaPresentationProfile`): without them every one was a
+  /// film, and an anime showed its voice actors as the cast instead of its characters (Sasha,
+  /// 2026-12-04). A Japanese animation is anime. A cast that is mostly voices is drawn
+  /// whatever TMDB files it under — a documentary's voice is its narrator, so not there:
+  /// «если там так много войсов то это не актерский состав а персонажи по умолчанию».
+  static func genres(_ meta: TitleMetadata) -> [TypeClass] {
+    var ids = meta.genres.filter(\.isMapped).map(\.id)
+    let isDocumentary = ids.contains("documentary")
+    if !isDocumentary, !ids.contains("animation"), TitleCharacter.isMostlyVoices(meta.cast) {
+      ids.append("animation")
+    }
+    if ids.contains("animation"), !ids.contains("anime"), meta.originalLanguage?.lowercased() == "ja" {
+      ids.insert("anime", at: 0)
+    }
+    var seen = Set<String>()
+    return ids.compactMap { id -> TypeClass? in
+      guard seen.insert(id).inserted, let genre = GenreVocabulary.genre(id: id) else { return nil }
+      let kinopub = GenreVocabulary.kinopubIDs(ofGenre: id).first ?? 0
+      return TypeClass(id: kinopub, title: genre.name.ru)
+    }
+  }
+
   /// The stand-in the page draws until TMDB answers, and with TMDB's text after.
   func item(title: String, originalTitle: String?, year: Int?, posterURL: String?,
             plot: String = "", imdb: String? = nil, runtimeMinutes: Int? = nil,
-            countryCodes: [String] = []) -> MediaItem {
+            countryCodes: [String] = [], genres: [TypeClass] = []) -> MediaItem {
     let original = originalTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     let full = original.isEmpty || original == title ? title : "\(title) / \(original)"
     let poster = posterURL ?? ""
@@ -2603,7 +2627,7 @@ struct ExternalTitle: Hashable, Sendable {
     }
     return MediaItem(
       id: itemID, type: isSeries ? "serial" : "movie", subtype: "", title: full, year: year ?? 0,
-      cast: "", director: "", genres: [], countries: countries, voice: nil,
+      cast: "", director: "", genres: genres, countries: countries, voice: nil,
       duration: Duration(average: seconds, total: seconds), langs: 0, quality: 0, plot: plot,
       imdb: imdb.flatMap { Int($0.dropFirst(2)) }, imdbRating: nil, imdbVotes: nil,
       kinopoisk: nil, kinopoiskRating: nil, kinopoiskVotes: nil,

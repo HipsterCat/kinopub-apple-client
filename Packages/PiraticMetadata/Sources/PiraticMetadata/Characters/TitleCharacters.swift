@@ -100,6 +100,23 @@ public extension TitleCharacter {
     }
   }
 
+  /// Whether a cast is voices more than faces: at least three, and half of the billed
+  /// actors (the first 20), credited «(voice)» / «(голос)» (Sasha, 2026-12-04: «если там
+  /// так много войсов то это не актерский состав а персонажи»).
+  public static func isMostlyVoices(_ cast: [CastMember]) -> Bool {
+    let actors = cast.filter { $0.department == nil || $0.department == "Acting" }
+      .sorted { ($0.order ?? .max) < ($1.order ?? .max) }
+      .prefix(20)
+    let voices = actors.filter { isVoiceRole($0.character) }.count
+    return voices >= 3 && voices * 2 >= actors.count
+  }
+
+  /// «Tanjiro Kamado (voice)», «(голос)», «(озвучка)».
+  static func isVoiceRole(_ raw: String?) -> Bool {
+    guard let raw else { return false }
+    return raw.range(of: #"\((voice|голос|озвучка)[^)]*\)"#, options: [.regularExpression, .caseInsensitive]) != nil
+  }
+
   /// TMDB's character credit without its «(voice)» / «(голос)» tag; several roles keep
   /// the first («Mr. Burns / Smithers (voice)» → «Mr. Burns»).
   internal static func characterName(_ raw: String) -> String? {
