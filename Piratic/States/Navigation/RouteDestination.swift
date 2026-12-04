@@ -90,6 +90,8 @@ struct RouteDestination: View {
                              context: appContext,
                              authState: authState,
                              errorHandler: errorHandler)
+    case .tmdbList(let path, let title, let coming):
+      GuestListView(path: path, title: title, coming: coming)
     case .watchlist:
       WatchlistView(embedded: true)
     case .bookmarkFolders(let folders):

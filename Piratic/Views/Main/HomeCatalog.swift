@@ -1168,7 +1168,7 @@ class HomeCatalog: ObservableObject {
     // Without kino.pub the page is TMDB's lists (`fetchGuestRows`); the store's kino.pub
     // rows come back on sign-in.
     if let guestRows {
-      rows = guestRows
+      rows = Self.guestRowsUnderHero(guestRows, hero: bannerCards)
       return
     }
     var assembled: [MediaRow] = []
@@ -1370,6 +1370,7 @@ class HomeCatalog: ObservableObject {
     // No kino.pub: the hero is the TMDB trending row's, not the 4K lists'.
     if isGuest {
       applyGuestBanner(from: guestRows ?? [])
+      if let guestRows { self.rows = Self.guestRowsUnderHero(guestRows, hero: bannerCards) }
       return
     }
     guard supportsHeroBanner, FeatureFlags.homeBannerEnabled else {
@@ -2459,6 +2460,19 @@ class HomeCatalog: ObservableObject {
     if bannerCards != picked { bannerCards = picked }
   }
 
+  /// The rows as drawn under the guest hero: the hero's titles are the top of the first
+  /// row (trending), so that row starts after them instead of repeating the banner card
+  /// for card (Sasha, 2026-12-04). Its «see all» still opens the whole list.
+  static func guestRowsUnderHero(_ rows: [MediaRow], hero: [MediaCard]) -> [MediaRow] {
+    guard let first = rows.first, !hero.isEmpty else { return rows }
+    let shown = Set(hero.map(\.id))
+    let rest = first.cards.filter { !shown.contains($0.id) }
+    guard !rest.isEmpty else { return Array(rows.dropFirst()) }
+    let trimmed = MediaRow(id: first.id, title: first.title, count: first.count, cards: rest,
+                           destination: first.destination, onOpen: first.onOpen)
+    return [trimmed] + rows.dropFirst()
+  }
+
   /// TMDB's lists through the worker, as cards that open the title's page by its TMDB id
   /// (`ExternalTitle`): the page, its scores, trailer and «Где смотреть» need no account.
   private func fetchGuestRows() async {
@@ -2488,17 +2502,12 @@ class HomeCatalog: ObservableObject {
       guard let answered = answers[index] else { continue }
       let titles = Self.guestShown(answered, coming: list.coming)
       guard !titles.isEmpty else { continue }
-      let cards = titles.map { Self.guestCard($0, images: images) }
-      for (title, card) in zip(titles, cards) {
-        let external = ExternalTitle(tmdbID: title.tmdbID, isSeries: title.isSeries)
-        // The card's own poster URL: the page opens on the picture already in the image
-        // cache, not on a second download of the same poster from another address.
-        items[external.itemID] = external.item(
-          title: title.title, originalTitle: title.originalTitle, year: title.year,
-          posterURL: card.posterURL.isEmpty ? nil : card.posterURL,
-          plot: title.overview ?? "")
-      }
-      built.append(MediaRow(id: list.id, title: list.titleKey.localized, cards: cards))
+      let entries = titles.map { Self.guestEntry($0, images: images) }
+      for entry in entries { items[entry.card.id] = entry.item }
+      let title = list.titleKey.localized
+      // The header opens the whole list, page after page (`GuestListView`).
+      built.append(MediaRow(id: list.id, title: title, cards: entries.map(\.card),
+                            destination: Route.tmdbList(path: list.path, title: title, coming: list.coming)))
     }
     // Signed in while the lists were out: kino.pub's rows win.
     guard authState.userState != .authorized else { return }
@@ -2513,13 +2522,26 @@ class HomeCatalog: ObservableObject {
         items[card.id] = guestItems[card.id]
       }
       guestItems = items
-      rows = built
     }
     applyGuestBanner(from: built)
+    if let guestRows { rows = Self.guestRowsUnderHero(guestRows, hero: bannerCards) }
     // Finished either way: an empty answer is an empty page, a failure shows Retry.
     isLoaded = true
     hasFetched = true
     loadFailed = !anyAnswered && rows.isEmpty
+  }
+
+  /// A TMDB list title as a card and the item its page opens with. The card's own poster
+  /// URL: the page opens on the picture already in the image cache, not on a second
+  /// download of the same poster from another address.
+  static func guestEntry(_ title: CatalogTitlesClient.ListTitle,
+                         images: TitleImageRoute) -> (card: MediaCard, item: MediaItem) {
+    let card = guestCard(title, images: images)
+    let item = ExternalTitle(tmdbID: title.tmdbID, isSeries: title.isSeries).item(
+      title: title.title, originalTitle: title.originalTitle, year: title.year,
+      posterURL: card.posterURL.isEmpty ? nil : card.posterURL,
+      plot: title.overview ?? "")
+    return (card, item)
   }
 
   /// A TMDB list title as a card: its page is `ExternalTitle`'s, its poster the worker's
