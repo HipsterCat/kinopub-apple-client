@@ -444,4 +444,18 @@ final class MediaActionCatalogTests: XCTestCase {
     XCTAssertEqual(row[0].title, "Где смотреть")
     XCTAssertEqual(MediaActionCatalog.compactPlay(row[0]).title, "Где смотреть")
   }
+
+  /// …and once it is out, its TMDB page is a pill after Trailer, «Где смотреть» still leads.
+  func testExternalPagePillFollowsTrailer() {
+    let row = MediaActionCatalog.row(for: MediaActionContext(
+      playback: .play(season: nil, episode: nil),
+      isSeries: false,
+      showsTrailer: true,
+      whereToWatchTitle: "Где смотреть",
+      externalPageTitle: "TMDB"
+    ))
+    XCTAssertEqual(row.map(\.id), [.play, .trailer, .openExternal])
+    XCTAssertEqual(row[2].chrome, .pill)
+    XCTAssertEqual(row[2].systemImage, MediaActionCatalog.openElsewhereGlyph)
+  }
 }

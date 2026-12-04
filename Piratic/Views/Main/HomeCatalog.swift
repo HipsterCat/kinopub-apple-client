@@ -2537,7 +2537,10 @@ class HomeCatalog: ObservableObject {
   static func guestEntry(_ title: CatalogTitlesClient.ListTitle,
                          images: TitleImageRoute) -> (card: MediaCard, item: MediaItem) {
     let card = guestCard(title, images: images)
-    let item = ExternalTitle(tmdbID: title.tmdbID, isSeries: title.isSeries).item(
+    let external = ExternalTitle(tmdbID: title.tmdbID, isSeries: title.isSeries)
+    // The page opens knowing whether it is out (`ExternalTitle.releasedHints`).
+    if title.releaseDay != nil { ExternalTitle.releasedHints[external.itemID] = title.isReleased() }
+    let item = external.item(
       title: title.title, originalTitle: title.originalTitle, year: title.year,
       posterURL: card.posterURL.isEmpty ? nil : card.posterURL,
       plot: title.overview ?? "")

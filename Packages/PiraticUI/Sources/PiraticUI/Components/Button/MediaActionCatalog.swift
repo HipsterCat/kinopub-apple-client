@@ -26,6 +26,9 @@ public enum MediaActionID: String, Hashable, Sendable, CaseIterable {
   case download
   case shuffle
   case more
+  /// A title kino.pub does not have: its page elsewhere (TMDB), a secondary pill after
+  /// Trailer while «Где смотреть» leads (Sasha, 2026-12-04).
+  case openExternal
 }
 
 public enum MediaActionChrome: Hashable, Sendable {
@@ -127,6 +130,9 @@ public struct MediaActionContext: Equatable, Sendable {
   /// That pill's glyph when it does something else: «Открыть на TMDB» on a title not out yet
   /// (`openElsewhereGlyph`). Nil is «Где смотреть»'s own.
   public var whereToWatchSystemImage: String?
+  /// A title kino.pub does not have that is out: a pill opening its page elsewhere,
+  /// after Trailer. Nil when Play itself opens it (not out yet) or there is none.
+  public var externalPageTitle: String?
 
   public init(
     playback: PlaybackButtonContent,
@@ -146,7 +152,8 @@ public struct MediaActionContext: Equatable, Sendable {
     loading: Set<MediaActionID> = [],
     seasonCount: Int? = nil,
     whereToWatchTitle: String? = nil,
-    whereToWatchSystemImage: String? = nil
+    whereToWatchSystemImage: String? = nil,
+    externalPageTitle: String? = nil
   ) {
     self.playback = playback
     self.kind = kind
@@ -166,6 +173,7 @@ public struct MediaActionContext: Equatable, Sendable {
     self.seasonCount = seasonCount
     self.whereToWatchTitle = whereToWatchTitle
     self.whereToWatchSystemImage = whereToWatchSystemImage
+    self.externalPageTitle = externalPageTitle
   }
 
   /// Backward-compatible bool for older call sites / tests.
@@ -214,6 +222,10 @@ public enum MediaActionCatalog {
       var row = [MediaActionAppearance(id: .play, chrome: .playPill, systemImage: context.whereToWatchSystemImage ?? whereToWatchGlyph,
                                        title: title, accessibilityLabel: title)]
       if context.showsTrailer { row.append(trailer(for: context)) }
+      if let page = context.externalPageTitle {
+        row.append(MediaActionAppearance(id: .openExternal, chrome: .pill, systemImage: openElsewhereGlyph,
+                                         title: page, accessibilityLabel: page))
+      }
       return row
     }
     if context.promoteFollow {

@@ -2997,7 +2997,9 @@ struct MediaItemHeroView: View {
       whereToWatchTitle: isExternalTitle
         ? (isUnreleasedTitle ? "MediaItem_OpenOnTMDB".localized : "MediaItem_WhereToWatch".localized)
         : nil,
-      whereToWatchSystemImage: isExternalTitle && isUnreleasedTitle ? MediaActionCatalog.openElsewhereGlyph : nil
+      whereToWatchSystemImage: isExternalTitle && isUnreleasedTitle ? MediaActionCatalog.openElsewhereGlyph : nil,
+      // Out: «Где смотреть» leads, TMDB is a pill after Trailer (Sasha, 2026-12-04).
+      externalPageTitle: isExternalTitle && !isUnreleasedTitle && externalPageURL != nil ? "TMDB" : nil
     )
   }
 
@@ -3135,7 +3137,21 @@ struct MediaItemHeroView: View {
       downloadControl(appearance)
     case .shuffle:
       shuffleControl(appearance)
+    case .openExternal:
+      openExternalControl(appearance)
     }
+  }
+
+  /// «TMDB ↗»: the title's page there, beside «Где смотреть» and Trailer.
+  private func openExternalControl(_ appearance: MediaActionAppearance) -> some View {
+    Button {
+      if let externalPageURL { openURL(externalPageURL) }
+    } label: {
+      MediaActionLabel(appearance)
+    }
+    .mediaActionStyle(appearance)
+    .focused($focus, equals: .openExternal)
+    .accessibilityLabel(Text(appearance.accessibilityLabel))
   }
 
   @ViewBuilder
@@ -3254,26 +3270,16 @@ struct MediaItemHeroView: View {
   /// in a sheet of their own like «Choose a Version» (Sasha, 2026-11-30: a scroll to the
   /// section jumped as the sections above it came in); Apple TV keeps the system's list, each
   /// opening its app. Not out yet: «Открыть на TMDB».
-  @ViewBuilder
+  /// One control in both states: when TMDB's answer turns «Где смотреть» into «Открыть на
+  /// TMDB» (a title the list could not date), the button keeps its identity, so focus on
+  /// Apple TV stays on it instead of jumping (Sasha, 2026-12-04).
   private func whereToWatchControl(_ appearance: MediaActionAppearance) -> some View {
-    if isUnreleasedTitle {
-      Button {
-        if let externalPageURL { openURL(externalPageURL) }
-      } label: {
-        MediaActionLabel(appearance)
-          .frame(minWidth: playMinWidth(appearance))
-      }
-      .mediaActionStyle(appearance)
-      .focused($focus, equals: .play)
-      .accessibilityLabel(Text(appearance.accessibilityLabel))
-    } else {
-      whereToWatchButton(appearance)
-    }
-  }
-
-  private func whereToWatchButton(_ appearance: MediaActionAppearance) -> some View {
     Button {
-      showsWhereToWatch = true
+      if isUnreleasedTitle {
+        if let externalPageURL { openURL(externalPageURL) }
+      } else {
+        showsWhereToWatch = true
+      }
     } label: {
       MediaActionLabel(appearance)
         .frame(minWidth: playMinWidth(appearance))

@@ -813,7 +813,8 @@ class MediaItemModel: ObservableObject {
     moreWithActorLoaded = true
     collectionsLoaded = true
     similarLoaded = true
-    isUnreleased = mediaItem.year > Calendar.current.component(.year, from: Date())
+    isUnreleased = ExternalTitle.releasedHints[external.itemID].map { !$0 }
+      ?? (mediaItem.year > Calendar.current.component(.year, from: Date()))
     identity = MediaIdentity(kinopubId: mediaItemId, imdb: nil, kinopoisk: nil,
                              title: mediaItem.localizedTitle, originalTitle: mediaItem.originalTitle,
                              year: mediaItem.year, isSeries: external.isSeries,
@@ -1359,7 +1360,9 @@ class MediaItemModel: ObservableObject {
     }
     self.identity = asking
     tmdb.linkedIMDb = tmdb.linkedIMDb ?? asking.imdb
-    let unreleased = ExternalTitle.isUnreleased(tmdb, year: mediaItem.year)
+    // The list's dating, when the page was opened from one, stands: no button swap.
+    let unreleased = ExternalTitle.releasedHints[external.itemID].map { !$0 }
+      ?? ExternalTitle.isUnreleased(tmdb, year: mediaItem.year)
     if isUnreleased != unreleased { isUnreleased = unreleased }
     showExternalTitle(tmdb, external: external, imdb: asking.imdb)
     if !unreleased {
@@ -2557,6 +2560,11 @@ struct ExternalTitle: Hashable, Sendable {
   var tmdbKey: String { "\(isSeries ? "tv" : "movie")/\(tmdbID)" }
 
   var itemID: Int { -(Self.idBase + tmdbID * 2 + (isSeries ? 1 : 0)) }
+
+  /// Out or not, as the list the title was opened from dated it (TMDB's release day), by
+  /// stand-in item id. The page decides «Где смотреть» or «Открыть на TMDB» from it at
+  /// once, instead of swapping the button when TMDB's details answer (Sasha, 2026-12-04).
+  @MainActor static var releasedHints: [Int: Bool] = [:]
 
   /// TMDB's page of the title, for Play on one not out yet and for «Перейти в».
   var tmdbPageURL: URL? { URL(string: "https://www.themoviedb.org/\(tmdbKey)") }
