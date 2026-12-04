@@ -44,6 +44,11 @@ struct TMDBFindResult: Codable, Sendable {
 
 struct TMDBTitleDetails: Codable, Sendable {
   let id: Int
+  /// The name in the asked language (a film's `title`, a series' `name`), and the original.
+  let title: String?
+  let name: String?
+  let originalTitle: String?
+  let originalName: String?
   let overview: String?
   let tagline: String?
   let homepage: String?
@@ -106,6 +111,9 @@ struct TMDBTitleDetails: Codable, Sendable {
 
   enum CodingKeys: String, CodingKey {
     case id, overview, tagline, homepage, status, genres, budget, revenue, networks, type
+    case title, name
+    case originalTitle = "original_title"
+    case originalName = "original_name"
     case runtime, translations
     case episodeRunTime = "episode_run_time"
     case productionCountries = "production_countries"
