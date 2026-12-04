@@ -209,14 +209,16 @@ enum XMLTVGuide {
     /// A guide that lists programmes before (or without) its channels still matches by id.
     private func targets(for id: String) -> [Int]? {
       let key = id.lowercased()
-      if let found = matched[id] {
-        return found.filter { explicitID[$0] == nil || explicitID[$0] == key || !foundByID.contains($0) }
-      }
-      if let direct = byGuideID[key] ?? byName[XMLTVGuide.normalized(id)] {
+      let found: [Int]
+      if let settled = matched[id] {
+        found = settled
+      } else if let direct = byGuideID[key] ?? byName[XMLTVGuide.normalized(id)] {
         matched[id] = direct
-        return direct
+        found = direct
+      } else {
+        return nil
       }
-      return nil
+      return found.filter { explicitID[$0] == nil || explicitID[$0] == key || !foundByID.contains($0) }
     }
   }
 

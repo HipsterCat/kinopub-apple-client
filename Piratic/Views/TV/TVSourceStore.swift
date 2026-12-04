@@ -225,7 +225,10 @@ final class TVSourceStore {
       let guide = await Self.fetchGuide(source, loaded: loaded)
       guard self.source(id: source.id) != nil else { return }
       schedules.merge(guide) { _, new in new }
-      saveCache(source.id, loaded: loaded, guide: guide)
+      // A guide that failed (empty) leaves the schedules already known, on disk too.
+      var kept: [Int: [EPGProgram]] = [:]
+      for entry in loaded.channels { kept[entry.channel.id] = schedules[entry.channel.id] }
+      saveCache(source.id, loaded: loaded, guide: kept)
     } catch is CancellationError {
       return
     } catch let error as URLError where error.code == .cancelled {

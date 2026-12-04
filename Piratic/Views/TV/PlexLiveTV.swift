@@ -59,12 +59,12 @@ struct PlexServerClient: Sendable {
       guard (device["provides"] as? String)?.contains("server") == true,
             let id = device["clientIdentifier"] as? String else { return nil }
       let connections = (device["connections"] as? [[String: Any]] ?? []).sorted { lhs, rhs in
-        // Local, then remote, then relay; within each, HTTPS first so the token is not
-        // sent in the clear while a secure address exists.
+        // Every HTTPS address (local, remote, relay) before any plain HTTP one, so the token
+        // goes in the clear only to a server that publishes nothing secure.
         func rank(_ c: [String: Any]) -> Int {
-          let secure = (c["protocol"] as? String) == "https" ? 0 : 1
-          if (c["relay"] as? Bool) == true { return 4 + secure }
-          return ((c["local"] as? Bool) == true ? 0 : 2) + secure
+          let secure = (c["protocol"] as? String) == "https" ? 0 : 3
+          if (c["relay"] as? Bool) == true { return secure + 2 }
+          return secure + ((c["local"] as? Bool) == true ? 0 : 1)
         }
         return rank(lhs) < rank(rhs)
       }
@@ -106,7 +106,13 @@ struct PlexServerClient: Sendable {
     let dvrs = Self.dictionaries(container["Dvr"])
     guard !dvrs.isEmpty else { return [] }
     var providers: [(identifier: String, grid: String?)] = []
-    if let root = try? await json("media/providers") {
+    var providersError: Error?
+    let providersRoot: [String: Any]?
+    do { providersRoot = try await json("media/providers") } catch {
+      providersRoot = nil
+      providersError = error
+    }
+    if let root = providersRoot {
       for provider in Self.dictionaries(root["MediaProvider"]) {
         guard let identifier = Self.string(provider["identifier"]),
               identifier.hasPrefix("tv.plex.providers.epg") else { continue }
@@ -116,6 +122,9 @@ struct PlexServerClient: Sendable {
         providers.append((identifier, grid))
       }
     }
+    // A DVR known only through the providers list is lost when that list failed: an
+    // error keeps the cached channels instead of a list without that DVR's.
+    if let providersError, dvrs.contains(where: { Self.string($0["lineup"]) == nil }) { throw providersError }
     return dvrs.compactMap { dvr in
       guard let key = Self.string(dvr["key"]) else { return nil }
       if let match = providers.first(where: { $0.identifier.hasSuffix(":\(key)") }) {
@@ -190,7 +199,9 @@ struct PlexServerClient: Sendable {
                      URLQueryItem(name: "X-Plex-Container-Start", value: String(start)),
                      URLQueryItem(name: "X-Plex-Container-Size", value: String(pageSize))]
         let path = gridPath.hasPrefix("/") ? String(gridPath.dropFirst()) : gridPath
-        guard let container = try? await json(path, query: query) else { break }
+        // A failed page fails the guide: the store keeps the schedule it had instead of a
+        // shorter one.
+        let container = try await json(path, query: query)
         var metadata = Self.dictionaries(container["Metadata"])
         for hub in Self.dictionaries(container["Hub"]) { metadata += Self.dictionaries(hub["Metadata"]) }
         for item in metadata {
