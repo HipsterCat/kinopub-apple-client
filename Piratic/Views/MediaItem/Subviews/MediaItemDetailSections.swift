@@ -6727,37 +6727,22 @@ struct MediaItemWhereToWatchSection: View {
 /// sheet of their own, as «Choose a Version» lists a film's editions (Sasha, 2026-11-30: not a
 /// scroll to the section, which jumped as the sections above it came in). The section's
 /// order and words; a row opens the service, its app when installed.
+///
+/// The body of the shared info sheet (`infoPopup`), not a sheet of its own: the window's
+/// appearance rather than the hero's forced dark, and the glass xmark of Info and the code
+/// sign-in instead of a Done bar (Sasha, 2026-12-04: «а как же наши красивые шиты с
+/// стеклянными крестиками?? темные белые темы??»).
 struct WhereToWatchSheet: View {
   let offers: [WatchOffer]?
   let country: String
-  let title: String
-  @Environment(\.dismiss) private var dismiss
   @Environment(\.openURL) private var openURL
 
-  var body: some View {
-    NavigationStack {
-      content
-        .navigationTitle(Text("MediaItem_WhereToWatch"))
-#if !os(visionOS)
-        .navigationSubtitle(Text(verbatim: "\(title) · \(WhereToWatchPreferences.countryName(country))"))
-#endif
-#if os(iOS) || os(visionOS)
-        .navigationBarTitleDisplayMode(.inline)
-#endif
-        .toolbar {
-          ToolbarItem(placement: .confirmationAction) {
-            Button("Done") { dismiss() }
-          }
-        }
-    }
-    .presentationDetents([.medium, .large])
-#if os(macOS)
-    .frame(minWidth: 420, minHeight: 360)
-#endif
+  /// «Кит во тьме глубин · Россия», under the sheet's title.
+  static func subtitle(title: String, country: String) -> Text {
+    Text(verbatim: "\(title) · \(WhereToWatchPreferences.countryName(country))")
   }
 
-  @ViewBuilder
-  private var content: some View {
+  var body: some View {
     if let offers {
       if offers.isEmpty {
         ContentUnavailableView {
@@ -6769,13 +6754,20 @@ struct WhereToWatchSheet: View {
           }
         }
       } else {
-        List(offers) { offer in
-          row(offer)
+        VStack(alignment: .leading, spacing: 0) {
+          ForEach(Array(offers.enumerated()), id: \.element.id) { index, offer in
+            if index > 0 {
+              // From the name, as a list's separator starts at the text.
+              Divider()
+                .padding(.leading, Self.logoSize + Self.logoSpacing)
+            }
+            row(offer)
+          }
         }
       }
     } else {
       ProgressView()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, minHeight: Self.logoSize * 2)
     }
   }
 
@@ -6783,7 +6775,7 @@ struct WhereToWatchSheet: View {
     Button {
       if let url = offer.url { openURL(url) }
     } label: {
-      HStack(spacing: 12) {
+      HStack(spacing: Self.logoSpacing) {
         WatchProviderLogo(provider: offer.provider, size: Self.logoSize)
         VStack(alignment: .leading, spacing: 2) {
           Text(verbatim: offer.provider.name)
@@ -6799,6 +6791,7 @@ struct WhereToWatchSheet: View {
             .foregroundStyle(.tertiary)
         }
       }
+      .padding(.vertical, 8)
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -6806,6 +6799,7 @@ struct WhereToWatchSheet: View {
   }
 
   static let logoSize: CGFloat = 40
+  static let logoSpacing: CGFloat = 12
 }
 
 /// «Где смотреть в России ⌄»: the section title is a system menu to switch the country —

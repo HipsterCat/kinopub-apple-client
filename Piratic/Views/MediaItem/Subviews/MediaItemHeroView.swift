@@ -3306,8 +3306,12 @@ struct MediaItemHeroView: View {
 #if os(tvOS)
     .modifier(WhereToWatchDialog(isPresented: $showsWhereToWatch, offers: watchOffers))
 #else
-    .sheet(isPresented: $showsWhereToWatch) {
-      WhereToWatchSheet(offers: watchOffers, country: watchCountry, title: mediaItem.displayTitle)
+    // The shared info sheet: the window's appearance, the glass xmark (Sasha, 2026-12-04).
+    .infoPopup(Text("MediaItem_WhereToWatch"),
+               subtitle: WhereToWatchSheet.subtitle(title: mediaItem.displayTitle, country: watchCountry),
+               isPresented: $showsWhereToWatch,
+               refreshKey: watchOffers) {
+      WhereToWatchSheet(offers: watchOffers, country: watchCountry)
     }
 #endif
   }
