@@ -591,6 +591,8 @@ struct GuestListView: View {
   @State private var isLoading = false
   @State private var loadFailed = false
   @State private var reachedEnd = false
+  /// Hosts Change Images for the cards' menus (admin only).
+  @StateObject private var cardMenu = MediaCardMenuCoordinator()
 
   /// TMDB serves at most 500 pages; a grid nobody scrolls that far needs far fewer.
   private static let lastPage = 20
@@ -603,6 +605,7 @@ struct GuestListView: View {
       .platformNavigationTitle(title)
       .background(Color.Piratic.background)
       .task { if cards.isEmpty { await loadNext() } }
+      .mediaCardNewFolderAlert(cardMenu)
   }
 
   @ViewBuilder
@@ -629,10 +632,11 @@ struct GuestListView: View {
         },
         // As on the guest rows: the title's page and its pictures' URLs.
         contextMenuProvider: { card in
-          MediaCardContextMenus.entries(
+          MediaCardContextMenus.externalEntries(
             for: card,
+            menu: cardMenu,
             onGoToTitle: { if let item = items[card.id] { navigationState.push(.details(item)) } },
-            onOpenImageURL: { openURL($0) })
+            openURL: { openURL($0) })
         },
         pagination: pagination,
         onRetryPagination: { Task { await loadNext() } }
