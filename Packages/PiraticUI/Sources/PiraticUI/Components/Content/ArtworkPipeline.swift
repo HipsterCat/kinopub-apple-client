@@ -191,8 +191,16 @@ public enum Artwork {
       if attempt > 0 {
         try? await Task.sleep(for: colorRetryDelay)
       }
-      guard !Task.isCancelled,
-            let (bytes, response) = try? await colorProbeSession.bytes(for: request) else { return nil }
+      // A first probe cut short (the page went away) gives its turn back for the next one;
+      // once an answer has come back the turn is spent, cancelled retry or not.
+      guard !Task.isCancelled else {
+        if attempt == 0 { colorProbes.withLock { _ = $0.remove(url) } }
+        return nil
+      }
+      guard let (bytes, response) = try? await colorProbeSession.bytes(for: request) else {
+        if Task.isCancelled, attempt == 0 { colorProbes.withLock { _ = $0.remove(url) } }
+        return nil
+      }
       bytes.task.cancel()
       guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
       if let header = http.value(forHTTPHeaderField: ArtworkColors.header),
