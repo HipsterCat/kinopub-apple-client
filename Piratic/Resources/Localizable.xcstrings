@@ -614,13 +614,67 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The next %ld episodes of shows in Continue Watching download by themselves and are deleted once you finish them."
+            "value" : "The next %ld episodes from Continue Watching download by themselves and are deleted once you finish them."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Следующие %ld серии сериалов из «Продолжить просмотр» будут загружаться сами и удаляться после просмотра."
+            "value" : "Следующие %ld серии из «Продолжить просмотр» будут загружаться сами и удаляться после просмотра."
+          }
+        }
+      }
+    },
+    "Downloads_EmptyAutoOffMessage" : {
+      "comment" : "Empty Downloads page while Automatic Downloads is off; %ld = episodes ahead.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything you download appears here. With Automatic Downloads, the next %ld episodes from Continue Watching download by themselves and are deleted once watched."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всё, что вы загрузите, появится здесь. А с автоматическими загрузками следующие %ld серии из «Продолжить просмотр» будут загружаться сами и удаляться после просмотра."
+          }
+        }
+      }
+    },
+    "Downloads_EmptyAutoOnMessage" : {
+      "comment" : "Empty Downloads page while Automatic Downloads is on; %ld = episodes ahead.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything you download appears here. Automatic Downloads is on: the next %ld episodes from Continue Watching will download by themselves."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всё, что вы загрузите, появится здесь. Автоматические загрузки включены: следующие %ld серии из «Продолжить просмотр» загрузятся сами."
+          }
+        }
+      }
+    },
+    "Downloads_TurnOnAutomatic" : {
+      "comment" : "Empty Downloads page: action that turns Automatic Downloads on.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn On Automatic Downloads"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить автоматические загрузки"
           }
         }
       }

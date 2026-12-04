@@ -35,6 +35,8 @@ struct DownloadsView: View {
   @AppStorage(DownloadsOptions.sortKey) private var sortRaw = DownloadsSort.downloadDate.rawValue
   @AppStorage(DownloadsOptions.descendingKey) private var sortDescending = true
   @AppStorage(DownloadsOptions.coverStyleKey) private var coverStyleRaw = MediaCardRailStyle.posters.rawValue
+  /// Automatic Downloads, watched so the empty page's offer turns into its «on» line.
+  @AppStorage(AutoContinueDownloads.enabledKey) private var autoDownloadsOn = false
 
   /// Watched downloads, worked out when the list changes (it reads saved payloads).
   @State private var watched: Set<String> = []
@@ -233,18 +235,23 @@ struct DownloadsView: View {
   }
 
   /// Downloads is a local-only feature — nothing here can fail to "load", so this
-  /// is always an empty state, never an error one.
+  /// is always an empty state, never an error one. Automatic Downloads is offered in
+  /// the empty state itself (its action, as the system empty states carry theirs), not
+  /// as a tip above it (Sasha, 2026-12-04); once on, the line says what it does.
   private var emptyView: some View {
-    VStack(spacing: 0) {
-      DownloadsTipsBar()
-      UnavailableView(title: "You don't have any downloads yet",
-                      systemImage: "arrow.down.circle",
-                      message: "Movies and shows you download will appear here.".localized,
-                      retryTitle: "Continue Watching",
-                      onRetry: {
-        navigationState.selectedTab = .home
-      })
-    }
+    let message = String(format: (autoDownloadsOn ? "Downloads_EmptyAutoOnMessage" : "Downloads_EmptyAutoOffMessage").localized,
+                         AutoContinueDownloads.episodesAhead)
+    return UnavailableView(title: "You don't have any downloads yet",
+                           systemImage: "arrow.down.circle",
+                           message: message,
+                           retryTitle: autoDownloadsOn ? nil : "Downloads_TurnOnAutomatic",
+                           onRetry: autoDownloadsOn ? nil : {
+      withAnimation {
+        AutoContinueDownloads.isOn = true
+        AutomaticDownloadsTip.isOff = false
+      }
+    })
+    .animation(.default, value: autoDownloadsOn)
   }
 }
 
