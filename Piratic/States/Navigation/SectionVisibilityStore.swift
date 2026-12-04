@@ -123,6 +123,16 @@ enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
     }
   }
 
+  /// Open with no source connected: TMDB's film and series lists, and what this device
+  /// downloaded. Every other place is kino.pub's own, so the sidebars leave it out until
+  /// kino.pub is connected (Sasha, 2026-12-03: the menu follows the connected sources).
+  var worksWithoutSource: Bool {
+    switch self {
+    case .series, .movies, .downloads: true
+    default: false
+    }
+  }
+
   /// On until the viewer unticks it; the rest wait in Edit.
   var defaultVisible: Bool {
     switch self {

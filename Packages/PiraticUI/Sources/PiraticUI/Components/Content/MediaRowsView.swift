@@ -55,6 +55,9 @@ public struct MediaRowsView: View {
   private let onHeroPlay: ((MediaCard) -> Void)?
   private let onHeroDetails: ((MediaCard) -> Void)?
   private let heroBookmarkEntries: ((MediaCard) -> [MediaCardContextEntry])?
+  /// The hero's second button in Bookmarks' place while no source is connected: its
+  /// words and what it opens.
+  private let heroConnect: (label: String, action: () -> Void)?
   private let heroIsActive: Bool
   /// iOS: the button at the bar's trailing end over the hero (Settings), its
   /// accessibility name and action.
@@ -131,6 +134,7 @@ public struct MediaRowsView: View {
               onHeroPlay: ((MediaCard) -> Void)? = nil,
               onHeroDetails: ((MediaCard) -> Void)? = nil,
               heroBookmarkEntries: ((MediaCard) -> [MediaCardContextEntry])? = nil,
+              heroConnect: (label: String, action: () -> Void)? = nil,
               heroIsActive: Bool = true,
               heroProfile: (label: String, action: () -> Void)? = nil,
               heroIndex: Binding<Int> = .constant(0),
@@ -151,6 +155,7 @@ public struct MediaRowsView: View {
     self.onHeroPlay = onHeroPlay
     self.onHeroDetails = onHeroDetails
     self.heroBookmarkEntries = heroBookmarkEntries
+    self.heroConnect = heroConnect
     self.heroIsActive = heroIsActive
     self.heroProfile = heroProfile
     self.heroIndex = heroIndex
@@ -303,6 +308,7 @@ public struct MediaRowsView: View {
             onPlay: { onHeroPlay?($0) },
             onDetails: { onHeroDetails?($0) },
             bookmarkEntries: heroBookmarkEntries,
+            connect: heroConnect,
             isActive: heroIsActive,
             shownIndex: heroIndex
           )

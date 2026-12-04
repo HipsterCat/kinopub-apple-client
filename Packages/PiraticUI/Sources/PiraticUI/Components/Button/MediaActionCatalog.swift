@@ -400,7 +400,8 @@ public enum MediaActionCatalog {
     guard appearance.id == .play, appearance.title != nil else { return appearance }
     // «Где смотреть» already says only what it does.
     guard appearance.systemImage != whereToWatchGlyph,
-          appearance.systemImage != openElsewhereGlyph else { return appearance }
+          appearance.systemImage != openElsewhereGlyph,
+          appearance.systemImage != infoGlyph else { return appearance }
     var compact = appearance
     if appearance.progress != nil {
       compact.title = MediaActionCopy.localized("Resume")
@@ -411,6 +412,10 @@ public enum MediaActionCatalog {
     }
     return compact
   }
+
+  /// Play's glyph where there is nothing to play yet (guest Home's hero): «Инфо» opens
+  /// the title page.
+  public static let infoGlyph = "info.circle"
 
   /// Play's glyph on a title kino.pub does not have («Где смотреть»).
   public static let whereToWatchGlyph = "play.tv"

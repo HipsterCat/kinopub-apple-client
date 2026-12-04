@@ -198,16 +198,18 @@ private struct SourcePrimaryLabel: ViewModifier {
 
 extension View {
   /// Shows `KinoPubRequiredView` in place of a kino.pub-only section while signed out.
-  func requiresKinoPub() -> some View {
-    modifier(KinoPubRequiredModifier())
+  /// `required: false` leaves a section that works without it (Downloads) as it is.
+  func requiresKinoPub(_ required: Bool = true) -> some View {
+    modifier(KinoPubRequiredModifier(required: required))
   }
 }
 
 private struct KinoPubRequiredModifier: ViewModifier {
+  let required: Bool
   @EnvironmentObject private var authState: AuthState
 
   func body(content: Content) -> some View {
-    if authState.phase == .signedIn {
+    if !required || authState.phase == .signedIn {
       content
     } else {
       KinoPubRequiredView()

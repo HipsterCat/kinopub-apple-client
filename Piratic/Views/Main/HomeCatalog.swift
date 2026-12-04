@@ -528,10 +528,12 @@ class HomeCatalog: ObservableObject {
   /// only their own kind (Sasha, 2026-11-10: instead of the shortcut buttons there).
   /// Not on a kind's page: Continue Watching's cards don't say which kind they are.
   var includesContinueWatching: Bool { kind == nil }
-  /// No hero without kino.pub: its pool is kino.pub's latest 4K releases. The TMDB rows
-  /// start the page instead, with the connect card above them.
+  /// Without kino.pub the hero fronts the page's TMDB trending row (`guestBannerCards`),
+  /// with «Инфо» for Play and the connect offer beside it (Sasha, 2026-12-03: the banner
+  /// was missed on guest Home). A kind page has no TMDB lists, so no hero there.
   var supportsHeroBanner: Bool {
-    !isGuest && (kind != nil || contentType == nil || contentType == .movie || contentType == .serial)
+    if isGuest { return kind == nil }
+    return kind != nil || contentType == nil || contentType == .movie || contentType == .serial
   }
 
   static let continueWatchingRowID = "continue-watching"
@@ -806,6 +808,8 @@ class HomeCatalog: ObservableObject {
 
   private func bannerTrailerURL(itemID: Int) async -> URL? {
     if let known = bannerTrailers[itemID] { return known }
+    // A TMDB title on the guest hero has no kino.pub id to ask TVOE or kino.pub with.
+    guard ExternalTitle(itemID: itemID) == nil else { return nil }
     if let tvoe = await HeroTrailerSource.url(kinopubID: itemID, kinopubTrailer: nil, metadata: metadataService) {
       bannerTrailers[itemID] = tvoe
       return tvoe
@@ -1363,6 +1367,11 @@ class HomeCatalog: ObservableObject {
   }
 
   private func refreshBannerCards(from rows: [MediaRow]) {
+    // No kino.pub: the hero is the TMDB trending row's, not the 4K lists'.
+    if isGuest {
+      applyGuestBanner(from: guestRows ?? [])
+      return
+    }
     guard supportsHeroBanner, FeatureFlags.homeBannerEnabled else {
       if !bannerCards.isEmpty {
         logBanner("disabled — clearing \(bannerCards.count) card(s)")
@@ -1454,6 +1463,14 @@ class HomeCatalog: ObservableObject {
     let entries = localProgressStore.allEntries()
     var play: [Int: MediaActionAppearance] = [:]
     for card in bannerCards {
+      // Nothing to play without a source: the guest hero's button opens the title page.
+      if ExternalTitle(itemID: card.id) != nil {
+        let title = "Info".localized
+        play[card.id] = MediaActionAppearance(id: .play, chrome: .playPill,
+                                              systemImage: MediaActionCatalog.infoGlyph,
+                                              title: title, accessibilityLabel: title)
+        continue
+      }
       let local = entries.first(where: { $0.item.id == card.itemID })
       let startedHere = local.map { !$0.finished } ?? false
       let startedOnShelf = !card.isWatched && ((card.progress ?? 0) > 0
@@ -1469,6 +1486,14 @@ class HomeCatalog: ObservableObject {
   private func applyBannerImages(_ images: TitleImageRoute, to card: MediaCard) {
     guard !card.opensCollection else {
       bannerLogos[card.id] = .missing
+      return
+    }
+    // A TMDB title (guest Home): the same pictures by its TMDB id.
+    if let external = ExternalTitle(itemID: card.id) {
+      bannerBackdrops[card.id] = images.url(.backdrop, tmdb: external.tmdbKey,
+                                            width: ArtworkPixelWidth.backdrop)
+      bannerLogos[card.id] = images.url(.logo, tmdb: external.tmdbKey,
+                                        width: ArtworkPixelWidth.logo).map { .url($0) } ?? .missing
       return
     }
     bannerBackdrops[card.id] = images.backdrop(kinopubID: card.itemID, imdb: card.imdbID,
@@ -2367,6 +2392,23 @@ class HomeCatalog: ObservableObject {
     }
   }
 
+  /// The guest hero: the first six of the page's first TMDB row (trending), picked once,
+  /// as the signed-in hero is drawn once per launch. The banner switch still rules.
+  private func applyGuestBanner(from built: [MediaRow]) {
+    guard supportsHeroBanner, FeatureFlags.homeBannerEnabled else {
+      if !bannerCards.isEmpty { bannerCards = [] }
+      return
+    }
+    // Already showing TMDB titles: a refresh leaves the hero alone.
+    if !bannerCards.isEmpty, bannerCards.allSatisfy({ ExternalTitle(itemID: $0.id) != nil }) {
+      // A refresh may have cleared the logos (`cancelBannerLookups`): set them up again.
+      resolveBannerImages()
+      return
+    }
+    let picked = Array((built.first?.cards ?? []).prefix(6))
+    if bannerCards != picked { bannerCards = picked }
+  }
+
   /// TMDB's lists through the worker, as cards that open the title's page by its TMDB id
   /// (`ExternalTitle`): the page, its scores, trailer and «Где смотреть» need no account.
   private func fetchGuestRows() async {
@@ -2413,10 +2455,15 @@ class HomeCatalog: ObservableObject {
     let anyAnswered = !answers.isEmpty  // a failed list leaves no entry
     if anyAnswered || guestRows?.isEmpty != false {
       guestRows = built
+      // The hero keeps the titles it shows, even when a refreshed list dropped one:
+      // its «Инфо» still needs the title's page.
+      for card in bannerCards where items[card.id] == nil {
+        items[card.id] = guestItems[card.id]
+      }
       guestItems = items
       rows = built
     }
-    if !bannerCards.isEmpty { bannerCards = [] }
+    applyGuestBanner(from: built)
     // Finished either way: an empty answer is an empty page, a failure shows Retry.
     isLoaded = true
     hasFetched = true

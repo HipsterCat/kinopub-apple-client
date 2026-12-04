@@ -415,6 +415,11 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   }
 
   /// Exact-geometry placeholder card for skeleton rows.
+  /// A title the hero can front: kino.pub's (positive id) or a TMDB one on guest Home
+  /// (`ExternalTitle`, ids ≤ -1e9). Skeleton placeholders use the small negative ids in
+  /// between, and draw no words or buttons.
+  public var isHeroTitle: Bool { id > 0 || id <= -1_000_000_000 }
+
   public static func placeholder(id: Int = -1) -> MediaCard {
     MediaCard(
       id: id,

@@ -302,7 +302,7 @@ final class TVPageHeroBackdropView: UIView {
       return
     }
     self.turned = turned
-    guard let feature, feature.card.id > 0 else {
+    guard let feature, feature.card.isHeroTitle else {
       shownID = nil
       loadTask?.cancel()
       loadTask = nil
