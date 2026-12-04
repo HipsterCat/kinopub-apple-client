@@ -70,4 +70,10 @@ final class TrendingKeysTests: XCTestCase {
     XCTAssertEqual(titles.map { $0.isReleased(today: today) }, [true, false, false])
     XCTAssertEqual(titles[0].releaseDate.map { calendar.component(.day, from: $0) }, 20)
   }
+
+  func testUntranslatedScriptNamesAskForEnglish() throws {
+    let json = #"{"results":[{"id":1,"title":"किंग"},{"id":2,"title":"Дюна"},{"id":3,"title":"Recep İvedik 8"},{"id":4,"title":"ちびまる子ちゃん"}]}"#
+    let titles = try XCTUnwrap(CatalogTitlesClient.listTitles(Data(json.utf8), kind: "movie"))
+    XCTAssertEqual(titles.map(CatalogTitlesClient.needsEnglishName), [true, false, false, true])
+  }
 }
