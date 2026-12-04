@@ -121,7 +121,7 @@ private struct PickerSheetPageChrome: ViewModifier {
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .topBarTrailing) {
-          SheetCloseButton(action: close)
+          Button(role: .close, action: close)
         }
       }
 #else
