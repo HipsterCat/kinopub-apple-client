@@ -96,6 +96,14 @@ public final class TitleLogoSession: ObservableObject {
   /// request: already-shown text is kept, and an empty slot stays empty until the
   /// image is ready.
   public func setResolution(_ new: TitleLogoResolution) {
+    // The same logo, already painted: nothing to do. The slot calls this from `onAppear`,
+    // which runs again each time the page shows — closing the full-screen player on
+    // iPhone, for one — and every `@Published` write below re-renders the page under it.
+    // UIKit cells still get their repaint call: a reused cell may have cleared its views.
+    if new == resolution, image != nil, imageReady, deliveredLanguage != nil {
+      onChange?()
+      return
+    }
     let continuing = Self.isContinuation(from: resolution, to: new)
     if !continuing {
       requestID += 1
@@ -264,7 +272,7 @@ public final class TitleLogoSession: ObservableObject {
 
   private func republish() {
     let cached = resolution.url.flatMap { images.cachedImage(for: $0) }
-    mark = policy.mark(
+    let next = policy.mark(
       hasCachedLogo: cached != nil,
       lookupComplete: resolution != .pending,
       hasLogoURL: resolution.url != nil,
@@ -272,6 +280,8 @@ public final class TitleLogoSession: ObservableObject {
       imageFailed: imageFailed || timedOut,
       elapsed: timedOut ? TitleLogoPresentationPolicy.missTimeout : 0
     )
+    // `@Published` announces a write even when the value is the same.
+    if next != mark { mark = next }
     onChange?()
   }
 

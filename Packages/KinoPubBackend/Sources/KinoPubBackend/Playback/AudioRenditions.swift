@@ -140,7 +140,16 @@ public enum AudioRenditions {
   /// (captured 2026-09-28, docs/providers/kinopub/hls.md): `"01. Многоголосый. Rezka (RUS)"`
   /// when the row has a type, `"Track 3 (RUS) AC3"` when it has none.
   public static func sourceIndex(in name: String) -> Int? {
-    if let untyped = name.firstMatch(of: #/^Track (\d+)\b/#) { return Int(untyped.1) }
+    // "Track N" by hand, not a regex literal: this runs on the main thread on every player
+    // tick, and a `#/…/#` literal is compiled again on each call.
+    if name.hasPrefix("Track ") {
+      let tail = name.dropFirst("Track ".count)
+      let number = tail.prefix(while: \.isASCII).prefix(while: \.isNumber)
+      let next = tail.dropFirst(number.count).first
+      if !number.isEmpty, next.map({ !($0.isLetter || $0.isNumber || $0 == "_") }) ?? true {
+        return Int(number)
+      }
+    }
     let digits = name.prefix(while: \.isNumber)
     guard !digits.isEmpty else { return nil }
     let rest = name.dropFirst(digits.count)

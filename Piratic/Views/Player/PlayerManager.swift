@@ -69,6 +69,9 @@ class PlayerManager: ObservableObject {
 
   let player = AVPlayer()
   private var playerTimeObserver: PlayerTimeObserver?
+  /// Playback position of the time observer's previous fire, to tell a regular tick from a
+  /// fire for a seek (see the observer in `init`).
+  private var lastTickTime: TimeInterval?
   private var cueObserverToken: Any?
   /// Watch time and time saved for the profile's stats (`WatchStats.swift`). Readable from
   /// `PlaybackSkip.swift`, which tells it about skips.
@@ -430,6 +433,14 @@ class PlayerManager: ObservableObject {
       guard let self else { return }
       self.saveWatchMark(time: time)
       self.recordWatchStats()
+      // AVFoundation also fires this observer on every time jump — the resume seek right
+      // after the player opens, a scrub — and reading `currentMediaSelection` then waits
+      // (dispatch_sync) on the item's queue while it is still busy: a 0.5 s main-thread
+      // hang on iPhone (hang report 2026-12-02). The selection is read only on a regular
+      // tick: about one period of playback since the previous fire.
+      let previous = self.lastTickTime
+      self.lastTickTime = time
+      guard let previous, abs(time - previous - 10.0) < 2.0 else { return }
       // The pick first, so a pick the selection-change notification missed is recorded as
       // one and not as a play. Subtitles have no plays to count — they are the mode plus
       // the latest pick (docs/product/playback-tracks.md). Ten seconds into a playing
