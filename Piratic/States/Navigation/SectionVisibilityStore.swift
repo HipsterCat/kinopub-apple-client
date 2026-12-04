@@ -129,9 +129,14 @@ enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
   /// connected (Sasha, 2026-12-03: the menu follows the connected sources).
   var worksWithoutSource: Bool {
     switch self {
-    case .series, .movies, .downloads, .anime, .cartoons, .documentaries, .tvShows: true
+    case .series, .movies, .downloads, .anime, .cartoons, .documentaries, .tvShows,
+         .concerts, .standup, .shorts: true
     // The viewer's own channels (a playlist, Plex, Jellyfin) are added on the TV page.
     case .tv: true
+#if !os(tvOS)
+    // TMDB's genres, and franchises / Trakt / kino.pub's collections through the worker.
+    case .genres, .collections: true
+#endif
     default: false
     }
   }
