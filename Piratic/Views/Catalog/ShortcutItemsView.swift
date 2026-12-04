@@ -591,11 +591,11 @@ struct GuestListView: View {
   @State private var isLoading = false
   @State private var loadFailed = false
   @State private var reachedEnd = false
-  /// «Скоро»'s pages as they come, before the one sort.
-  @State private var upcoming: [MediaCard] = []
 
   /// TMDB serves at most 500 pages; a grid nobody scrolls that far needs far fewer.
   private static let lastPage = 20
+  /// «Скоро»: the popular head of TMDB's upcoming list (20 a page).
+  private static let comingPages = 3
 
   var body: some View {
     content
@@ -655,7 +655,10 @@ struct GuestListView: View {
     }
     isLoading = true
     defer { isLoading = false }
-    // «Скоро» drops what is out, so a page can come back empty with more to come.
+    if coming {
+      await loadComing(lookup, images: metadata.images)
+      return
+    }
     while nextPage <= Self.lastPage {
       guard let page = await lookup.tmdbList(path, page: nextPage) else {
         loadFailed = true
@@ -664,23 +667,42 @@ struct GuestListView: View {
       loadFailed = false
       nextPage += 1
       if page.isEmpty { break }
-      let seen = Set((cards + upcoming).map(\.id))
-      let fresh = HomeCatalog.guestShown(page, coming: coming)
+      let seen = Set(cards.map(\.id))
+      let fresh = HomeCatalog.guestShown(page, coming: false)
         .map { HomeCatalog.guestEntry($0, images: metadata.images) }
         .filter { !seen.contains($0.card.id) }
       for entry in fresh { items[entry.card.id] = entry.item }
-      if coming {
-        // «Скоро» is short (a few pages): all of it, then one order by day, soonest first —
-        // TMDB pages it by popularity, so a page at a time sorted only each page.
-        upcoming += fresh.map(\.card)
-        continue
-      }
       cards += fresh.map(\.card)
       if !fresh.isEmpty { return }
     }
-    if coming {
-      cards = upcoming.sorted { ($0.releaseDate ?? .distantFuture) < ($1.releaseDate ?? .distantFuture) }
+    reachedEnd = true
+  }
+
+  /// «Скоро»: TMDB pages it by popularity, so the first pages are the films people wait
+  /// for and the tail is obscure. Those pages at once, then one order by day, soonest
+  /// first — a page at a time sorted only each page, and all of them took ~10 s.
+  private func loadComing(_ lookup: CatalogTitlesClient, images: TitleImageRoute) async {
+    let list = path
+    let pages = await withTaskGroup(of: (Int, [CatalogTitlesClient.ListTitle]?).self) { group in
+      for number in 1...Self.comingPages {
+        group.addTask { (number, await lookup.tmdbList(list, page: number)) }
+      }
+      var out: [Int: [CatalogTitlesClient.ListTitle]] = [:]
+      for await (number, titles) in group { out[number] = titles ?? [] }
+      return out
     }
+    let titles = (1...Self.comingPages).flatMap { pages[$0] ?? [] }
+    guard !titles.isEmpty else {
+      loadFailed = true
+      return
+    }
+    loadFailed = false
+    var seen = Set<Int>()
+    let entries = HomeCatalog.guestShown(titles, coming: true)
+      .map { HomeCatalog.guestEntry($0, images: images) }
+      .filter { seen.insert($0.card.id).inserted }
+    for entry in entries { items[entry.card.id] = entry.item }
+    cards = entries.map(\.card)
     reachedEnd = true
   }
 }
