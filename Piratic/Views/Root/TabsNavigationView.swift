@@ -230,8 +230,10 @@ struct TabsNavigationView: View {
     // sidebar place only, so not on iPhone's bar).
     guard hasSource || [.home, .movies, .series, .downloads].contains(tab) else { return }
 #if os(macOS)
-    // A place unticked in the sidebar's Edit is not come back to.
+    // A place unticked in the sidebar's Edit is not come back to; on the top-bar shell,
+    // nor is one the bar has no tab for (Downloads, a Library row, a folder).
     guard sectionStore.isSidebarTabVisible(tab) else { return }
+    guard FeatureFlags.macSidebarEnabled || activeBrowseTabs.contains(where: { $0.tab == tab }) else { return }
 #endif
     navigationState.selectBrowseTab(tab)
   }
@@ -1783,8 +1785,11 @@ private struct MacSidebarAccount: View {
       .padding(.horizontal, 18)
       .frame(height: rowHeight)
     }
-    .task(id: isSignedIn) {
+    .task {
       // The shared profile: the cached copy at once, `/v1/user` only when it is stale.
+      // Runs once, for a session already signed in at launch. A sign-in later is
+      // reconciled by AuthState itself (it saves the new account's profile and username),
+      // so the foot only reads `UserProfileStore` and never writes identity on that turn.
       guard isSignedIn, let user = await UserProfileStore.shared.refreshIfStale(using: userService) else { return }
       authState.rememberSignedInUsername(user.username)
     }
