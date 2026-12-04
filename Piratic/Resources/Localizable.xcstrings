@@ -41,8 +41,8 @@
     "Settings_Tip_TitlePageBackground" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Blurred picture: a blurred, darkened copy of the picture under the whole page. Picture colours: a soft gradient of its colours, like Plex; cheaper to draw." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Размытая картинка: под всей страницей её размытая затемнённая копия. Цвета картинки: мягкий градиент из её цветов, как у Plex, рисуется дешевле." } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Blurred picture: a blurred, darkened copy of the picture under the whole page. Picture colours: a soft gradient of its colours, like Plex; cheaper to draw. Posters and covers you have seen before wait in the same colours while they load." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Размытая картинка: под всей страницей её размытая затемнённая копия. Цвета картинки: мягкий градиент из её цветов, как у Plex, рисуется дешевле. Уже виденные постеры и обложки, пока грузятся, ждут в тех же цветах." } }
       }
     },
     "Background from picture colours" : {

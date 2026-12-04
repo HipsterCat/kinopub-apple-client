@@ -15,6 +15,10 @@ import SwiftUI
 public struct ArtworkColors: Hashable, Sendable, RawRepresentable {
   /// The response header carrying them.
   public static let header = "X-Piratic-Colors"
+  /// Settings › Appearance › «Фон детальной страницы» = «Цвета картинки» (the app's
+  /// `ArtworkColorBackdropPreference`). Also turns on the coloured stand-ins below.
+  public static let preferenceKey = "artwork.colorBackdrop"
+  static var isPreferred: Bool { UserDefaults.standard.bool(forKey: preferenceKey) }
 
   public struct RGB: Hashable, Sendable {
     public var red: Double
@@ -108,14 +112,21 @@ public struct ArtworkColors: Hashable, Sendable, RawRepresentable {
 /// colours cross-fade without a second layer.
 public struct ArtworkColorMesh: View {
   public let colors: ArtworkColors
+  /// The brightness ceiling (`ArtworkColors.backdrop`). The page background keeps it dark;
+  /// a stand-in for the picture itself (`placeholder`) stays close to the picture.
+  private let brightness: Double
   @Environment(\.colorSchemeContrast) private var contrast
 
-  public init(colors: ArtworkColors) {
+  public init(colors: ArtworkColors, brightness: Double = 0.34) {
     self.colors = colors
+    self.brightness = brightness
   }
 
+  /// Brightness for a mesh standing in for a picture that is still loading.
+  public static let placeholderBrightness = 0.7
+
   public var body: some View {
-    let toned = colors.backdrop(brightness: contrast == .increased ? 0.22 : 0.34)
+    let toned = colors.backdrop(brightness: contrast == .increased ? brightness * 0.65 : brightness)
     MeshGradient(
       width: 3, height: 3,
       points: Self.points,
