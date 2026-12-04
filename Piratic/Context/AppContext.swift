@@ -225,7 +225,8 @@ struct AppContext: AppContextProtocol {
       SkipDBSource(access: SkipTimesMetadataAccess()),
       TheIntroDBSource(access: SkipTimesMetadataAccess()),
       IntroDBAppSource(access: SkipTimesMetadataAccess()),
-      AniSkipSource(access: SkipTimesMetadataAccess(), seasons: animeSeasons),
+      // AniSkip through the worker's KV copy, AniSkip itself when the worker cannot answer.
+      AniSkipSource(access: SkipTimesMetadataAccess(), seasons: animeSeasons, worker: metadataConfig),
       AnimeSkipSource(access: SkipTimesMetadataAccess(), seasons: animeSeasons),
       AniLibriaSkipSource(access: SkipTimesMetadataAccess(), seasons: animeSeasons)
     ], images: TitleImageRoute(baseURL: metadataConfig.proxyBaseURL),
