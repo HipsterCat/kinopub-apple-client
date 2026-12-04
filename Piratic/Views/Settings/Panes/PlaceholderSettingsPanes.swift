@@ -106,6 +106,16 @@ struct AppearanceSettingsPane: View {
     )
   }
 
+  private var titlePageBackground: Binding<TitlePageBackgroundStyle> {
+    Binding(
+      get: { TitlePageBackgroundStyle(blurred: blurredTitleBackdrop, colors: colorBackdrop) },
+      set: { style in
+        blurredTitleBackdrop = style != .none
+        colorBackdrop = style == .colors
+      }
+    )
+  }
+
   var body: some View {
     let _ = coverLanguageToken
     Form {
@@ -120,20 +130,20 @@ struct AppearanceSettingsPane: View {
 #else
         .pickerStyle(.menu)
 #endif
-      } footer: {
-        Text("Settings_Tip_Theme")
       }
 
 #if !os(tvOS)
+      // One choice, two stored switches: the colour mesh replaces the blur, so it only
+      // means something with the blur on (Sasha, 2026-12-04: «выглядели как одно»).
       Section {
-        Toggle("Blurred title page background", isOn: $blurredTitleBackdrop)
+        Picker("Title page background", selection: titlePageBackground) {
+          ForEach(TitlePageBackgroundStyle.allCases) { style in
+            Text(style.titleKey).tag(style)
+          }
+        }
+        .pickerStyle(.menu)
       } footer: {
-        Text("Settings_Tip_BlurredTitleBackdrop")
-      }
-      Section {
-        Toggle("Background from picture colours", isOn: $colorBackdrop)
-      } footer: {
-        Text("Settings_Tip_ArtworkColorBackdrop")
+        Text("Settings_Tip_TitlePageBackground")
       }
 #endif
 
