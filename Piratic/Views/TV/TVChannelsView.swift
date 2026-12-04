@@ -218,6 +218,9 @@ struct TVChannelsView: View {
 
   private var hasKinoPub: Bool { authState.userState == .authorized }
 
+  /// Nothing connected: the page is its empty state.
+  private var isEmptyPage: Bool { !hasKinoPub && !sources.hasSources }
+
   var body: some View {
     RouteStack(tab: .tv) {
       ScrollView {
@@ -260,13 +263,17 @@ struct TVChannelsView: View {
       }
       .platformNavigationTitle("TV".localized)
       .toolbar {
-        // Page buttons left of the shared gear: add, then the order.
-        ToolbarItem(placement: .primaryAction) {
-          addMenu {
-            Label("TVSource_AddMenu".localized, systemImage: "plus")
+        // Page buttons left of the shared gear: add, then the order. Neither while the
+        // page is empty: its own «Добавить каналы» is the one action, nothing to sort.
+        if !isEmptyPage {
+          ToolbarItem(placement: .primaryAction) {
+            addMenu {
+              Label("TVSource_AddMenu".localized, systemImage: "plus")
+            }
+            .help(Text("TVSource_AddMenu"))
           }
-          .help(Text("TVSource_AddMenu"))
         }
+        if !isEmptyPage {
         ToolbarItem(placement: .primaryAction) {
           Menu {
             Picker("Sort_By".localized, selection: $sort) {
@@ -278,13 +285,25 @@ struct TVChannelsView: View {
           }
           .help(Text("Sort_By"))
         }
+        }
       }
       .onAppear { history = TVChannelHistory.ledger() }
       .onChange(of: sort) { history = TVChannelHistory.ledger() }
       .task(id: hasKinoPub) {
         if hasKinoPub { await model.load() }
       }
-      .task { await sources.refresh() }
+      .task {
+        await sources.refresh()
+#if DEBUG
+        // `-PIRATICPlayOwnChannel <n>`: the n-th channel of the first own source, live —
+        // for checking playback without clicking through the page.
+        if let index = Int(UserDefaults.standard.string(forKey: "PIRATICPlayOwnChannel") ?? ""),
+           let source = sources.sources.first, let list = sources.channels[source.id],
+           list.indices.contains(index), let play = playAction(for: list[index]) {
+          play()
+        }
+#endif
+      }
     }
   }
 
@@ -472,7 +491,7 @@ struct TVChannelsView: View {
 
   @ViewBuilder
   private var statusView: some View {
-    if !hasKinoPub && !sources.hasSources {
+    if isEmptyPage {
       // Nothing connected yet: what this page is for, and the way to fill it.
       ContentUnavailableView {
         Label("TVSource_Empty_Title".localized, systemImage: "antenna.radiowaves.left.and.right")

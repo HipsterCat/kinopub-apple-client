@@ -107,6 +107,13 @@ final class TVSourceStore {
     let local: [TVSource] = Self.localStorage.object(for: .tvSources) ?? []
     sources = (synced + local).sorted { $0.addedAt < $1.addedAt }
     for source in sources { restoreCache(source) }
+#if DEBUG
+    // `-PIRATICAddPlaylist <url>`: adds that playlist once (UI checks without typing).
+    if let text = UserDefaults.standard.string(forKey: "PIRATICAddPlaylist"), let url = URL(string: text),
+       !sources.contains(where: { $0.url == url }) {
+      add(TVSource(kind: .playlist, name: url.host() ?? "IPTV", url: url))
+    }
+#endif
   }
 
   var hasSources: Bool { !sources.isEmpty }
