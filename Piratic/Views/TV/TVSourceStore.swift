@@ -111,7 +111,7 @@ final class TVSourceStore {
     // `-PIRATICAddPlaylist <url>`: adds that playlist once (UI checks without typing).
     if let text = UserDefaults.standard.string(forKey: "PIRATICAddPlaylist"), let url = URL(string: text),
        !sources.contains(where: { $0.url == url }) {
-      add(TVSource(kind: .playlist, name: url.host() ?? "IPTV", url: url))
+      add(TVSource(kind: .playlist, name: Self.defaultName(for: url), url: url))
     }
 #endif
   }
@@ -130,6 +130,16 @@ final class TVSourceStore {
     sources.append(source)
     save()
     Task { await load(source, force: true) }
+  }
+
+  /// A playlist's name when the viewer gave none: its file name («ae» for
+  /// …/streams/ae.m3u) on a generic host, else the host — a GitHub or CDN host names
+  /// nothing.
+  nonisolated static func defaultName(for url: URL) -> String {
+    let file = url.deletingPathExtension().lastPathComponent
+    let generic = ["", "/", "playlist", "get", "index", "tv", "iptv", "list"]
+    if !generic.contains(file.lowercased()), !file.contains(".php") { return file }
+    return url.host() ?? "IPTV"
   }
 
   func rename(_ id: UUID, to name: String) {
@@ -170,11 +180,10 @@ final class TVSourceStore {
     for source in synced where !sources.contains(where: { $0.id == source.id }) {
       sources.append(source)
     }
-    await withTaskGroup(of: Void.self) { group in
-      for source in sources {
-        group.addTask { await self.load(source, force: force) }
-      }
-    }
+    // Loads belong to the store, not to the page asking: leaving the page (or its task
+    // being restarted) must not cancel a playlist halfway and show «cancelled».
+    let tasks = sources.map { source in Task { await self.load(source, force: force) } }
+    for task in tasks { await task.value }
   }
 
   func load(_ source: TVSource, force: Bool = false) async {
@@ -192,6 +201,10 @@ final class TVSourceStore {
       guard self.source(id: source.id) != nil else { return }
       schedules.merge(guide) { _, new in new }
       saveCache(source.id, loaded: loaded, guide: guide)
+    } catch is CancellationError {
+      return
+    } catch let error as URLError where error.code == .cancelled {
+      return
     } catch {
       Logger.app.info("TV source \(source.kind.rawValue, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
       errors[source.id] = error.localizedDescription

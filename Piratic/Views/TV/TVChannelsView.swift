@@ -297,10 +297,15 @@ struct TVChannelsView: View {
 #if DEBUG
         // `-PIRATICPlayOwnChannel <n>`: the n-th channel of the first own source, live —
         // for checking playback without clicking through the page.
-        if let index = Int(UserDefaults.standard.string(forKey: "PIRATICPlayOwnChannel") ?? ""),
-           let source = sources.sources.first, let list = sources.channels[source.id],
-           list.indices.contains(index), let play = playAction(for: list[index]) {
-          play()
+        if let index = Int(UserDefaults.standard.string(forKey: "PIRATICPlayOwnChannel") ?? "") {
+          // A playlist added by `-PIRATICAddPlaylist` in this launch is still loading.
+          for _ in 0..<60 {
+            if let source = sources.sources.first, let list = sources.channels[source.id], !list.isEmpty {
+              if list.indices.contains(index), let play = playAction(for: list[index]) { play() }
+              break
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+          }
         }
 #endif
       }

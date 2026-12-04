@@ -97,7 +97,7 @@ private struct PlaylistSourceForm: View {
       guard !parsed.entries.isEmpty else { throw M3UPlaylist.ParseError.notAPlaylist }
       let title = name.trimmingCharacters(in: .whitespaces)
       TVSourceStore.shared.add(TVSource(kind: .playlist,
-                                        name: title.isEmpty ? (url.host() ?? "IPTV") : title,
+                                        name: title.isEmpty ? TVSourceStore.defaultName(for: url) : title,
                                         url: url,
                                         guideURL: URL.typedHTTP(guide)))
       done()
