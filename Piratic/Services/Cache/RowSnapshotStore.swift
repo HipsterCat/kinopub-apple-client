@@ -51,11 +51,6 @@ final class RowSnapshotStore {
   }
 
   private let fileURL: URL
-  private let encoder: JSONEncoder = {
-    let encoder = JSONEncoder()
-    encoder.dateEncodingStrategy = .iso8601
-    return encoder
-  }()
   private let decoder: JSONDecoder = {
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
@@ -93,6 +88,7 @@ final class RowSnapshotStore {
   }
 
   func loadAll() -> [RowKey: RowState] {
+    CacheFileQueue.waitForWrites()
     if let data = try? Data(contentsOf: fileURL),
        let stored = try? decoder.decode([StoredRow].self, from: data) {
       return Dictionary(uniqueKeysWithValues: stored.map { ($0.key, $0.state) })
@@ -106,24 +102,48 @@ final class RowSnapshotStore {
 
   func saveAll(_ rows: [RowKey: RowState]) {
     let stored = rows.map { StoredRow(key: $0.key, state: $0.value) }
-    do {
-      let data = try encoder.encode(stored)
-      try data.write(to: fileURL, options: [.atomic])
-      try? FileManager.default.removeItem(at: legacyURL)
-    } catch {
-      Logger.app.error("RowSnapshotStore: save failed: \(error.localizedDescription)")
+    let fileURL = fileURL
+    let legacyURL = legacyURL
+    // Encoding and writing off the main thread: the save follows every row fetch, and at
+    // launch it was main-thread work (spindump, 2026-12-04). One serial queue for every
+    // cache file, so writes land in order and a read after them sees the last one.
+    CacheFileQueue.write {
+      do {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(stored).write(to: fileURL, options: [.atomic])
+        try? FileManager.default.removeItem(at: legacyURL)
+      } catch {
+        Logger.app.error("RowSnapshotStore: save failed: \(error.localizedDescription)")
+      }
     }
   }
 
   /// Bytes on disk — for the Settings storage screen. 0 when there is no snapshot yet.
   var diskUsage: Int64 {
+    CacheFileQueue.waitForWrites()
     let attributes = try? FileManager.default.attributesOfItem(atPath: fileURL.path)
     return (attributes?[.size] as? Int64) ?? 0
   }
 
   /// Deletes the snapshot file. The next `loadAll()` simply sees an empty cache and refetches.
   func clear() {
+    CacheFileQueue.waitForWrites()
     try? FileManager.default.removeItem(at: fileURL)
     try? FileManager.default.removeItem(at: legacyURL)
+  }
+}
+
+/// The serial queue the content caches write their JSON files on. A read waits for the
+/// writes queued before it, so a reader never sees a file older than the last save.
+enum CacheFileQueue {
+  private static let queue = DispatchQueue(label: "app.piratic.cache-files", qos: .utility)
+
+  static func write(_ work: @escaping @Sendable () -> Void) {
+    queue.async(execute: work)
+  }
+
+  static func waitForWrites() {
+    queue.sync {}
   }
 }
