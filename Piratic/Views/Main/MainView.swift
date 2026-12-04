@@ -30,10 +30,12 @@ struct MainView: View {
   }
 
   /// The hero is up as the carousel, whose second button is the connect offer. The
-  /// contained banner (carousel off) has no such button, so the card stays then.
+  /// contained banner (carousel off) has no such button, so the card stays then. Its
+  /// skeleton counts: it draws the same button, and a card shown only while the page
+  /// loads pushed the shelves down and then took itself away (Sasha, 2026-12-04).
   private var heroOffersConnect: Bool {
     catalog.supportsHeroBanner && homeBannerEnabled && FeatureFlags.homeHeroCarouselEnabled
-      && !catalog.bannerCards.isEmpty
+      && (!catalog.bannerCards.isEmpty || !catalog.hasFetched)
   }
 
   /// The guest hero's second button: the connect offer, in the banner itself (Sasha,
