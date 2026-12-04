@@ -224,7 +224,8 @@ struct TabsNavigationView: View {
   private func restoreSelectedTab() {
 #if DEBUG
     guard UserDefaults.standard.string(forKey: "PIRATICInitialTab") == nil,
-          UserDefaults.standard.string(forKey: "PIRATICOpenItem") == nil else { return }
+          UserDefaults.standard.string(forKey: "PIRATICOpenItem") == nil,
+          UserDefaults.standard.string(forKey: "PIRATICOpenTMDB") == nil else { return }
 #endif
 #if os(iOS)
     // iPhone opens on Home; the restored place is the sidebar's (iPad).

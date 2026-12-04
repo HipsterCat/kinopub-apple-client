@@ -306,10 +306,10 @@ struct PiraticApp: App {
         }
       }
       // `-PIRATICOpenTMDB "movie/1479429:2026:Sandiwara"`: a title kino.pub does not have,
-      // as a filmography «Недоступно» card opens it (`ExternalTitle`).
+      // as a filmography «Недоступно» card opens it (`ExternalTitle`). Signed out too: the
+      // page needs no kino.pub account. Runs again on sign-in, as the shell may remount.
       .task(id: authState.userState) {
-        guard authState.userState == .authorized,
-              let raw = UserDefaults.standard.string(forKey: "PIRATICOpenTMDB") else { return }
+        guard let raw = UserDefaults.standard.string(forKey: "PIRATICOpenTMDB") else { return }
         let parts = raw.split(separator: ":", maxSplits: 2).map(String.init)
         let key = parts[0].split(separator: "/")
         guard key.count == 2, let tmdbID = Int(key[1]) else { return }
