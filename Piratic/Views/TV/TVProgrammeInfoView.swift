@@ -127,9 +127,9 @@ struct TVProgrammeArtwork: View {
 
 /// A channel's logo and plate colour, as its tile draws them.
 enum TVChannelLogoPlate {
-  @ViewBuilder
   /// `size`: the plate's box, to decode a remote logo at it (`.zero`: full size);
   /// `inset`: the margin a mark keeps from the plate's edge.
+  @MainActor @ViewBuilder
   static func logo(for channel: TVChannel, size: CGSize = .zero, inset: CGFloat = 12) -> some View {
     switch TVChannelCatalog.bundledLogo(for: channel.id) {
     case .full(let name):

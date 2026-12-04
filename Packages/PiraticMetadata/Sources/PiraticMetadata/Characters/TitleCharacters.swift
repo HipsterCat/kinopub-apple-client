@@ -103,7 +103,7 @@ public extension TitleCharacter {
   /// Whether a cast is voices more than faces: at least three, and half of the billed
   /// actors (the first 20), credited «(voice)» / «(голос)» (Sasha, 2026-12-04: «если там
   /// так много войсов то это не актерский состав а персонажи»).
-  public static func isMostlyVoices(_ cast: [CastMember]) -> Bool {
+  static func isMostlyVoices(_ cast: [CastMember]) -> Bool {
     let actors = cast.filter { $0.department == nil || $0.department == "Acting" }
       .sorted { ($0.order ?? .max) < ($1.order ?? .max) }
       .prefix(20)

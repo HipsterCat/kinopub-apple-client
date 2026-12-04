@@ -6161,10 +6161,15 @@ private struct SynopsisMoreBadgeAttribute: TextAttribute, Hashable, Sendable {
 
 /// The capsule's middle on the paragraph line's middle: its baseline guide sits half an
 /// x-height below its centre (`MediaItemPlotView.lineMiddleAboveBaseline`).
+/// Read in `body` (main actor) rather than in the guide's Sendable closure; the Dynamic
+/// Type size is read so a text-size change re-evaluates it.
 private struct OnLineMiddle: ViewModifier {
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
   func body(content: Content) -> some View {
-    content.alignmentGuide(.lastTextBaseline) { d in
-      d.height / 2 + MediaItemPlotView.lineMiddleAboveBaseline
+    let middleAboveBaseline = MediaItemPlotView.lineMiddleAboveBaseline
+    return content.alignmentGuide(.lastTextBaseline) { d in
+      d.height / 2 + middleAboveBaseline
     }
   }
 }
