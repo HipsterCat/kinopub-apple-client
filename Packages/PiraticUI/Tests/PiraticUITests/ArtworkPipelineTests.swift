@@ -38,6 +38,16 @@ final class ArtworkPipelineTests: XCTestCase {
     }
   }
 
+  func testOnlyWorkerPosterBackdropAndCoverRoutesAreAskedForColours() throws {
+    for path in ["/img/poster/by/kinopub/1?w=300", "/img/backdrop/by/kinopub/1/und/backdrop.jpg",
+                 "/img/cover/by/tmdb/movie/550"] {
+      XCTAssertTrue(Artwork.measuresColors(try XCTUnwrap(URL(string: "https://w.test" + path))), path)
+    }
+    for path in ["/img/logo/by/kinopub/1", "/img/still/by/kinopub/1", "/t/p/w300/a.jpg", "/"] {
+      XCTAssertFalse(Artwork.measuresColors(try XCTUnwrap(URL(string: "https://w.test" + path))), path)
+    }
+  }
+
   func testPixelSizeZeroStaysFullResolution() {
     XCTAssertEqual(Artwork.pixelSize(forPoints: .zero), .zero)
   }

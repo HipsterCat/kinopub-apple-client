@@ -149,6 +149,49 @@ public enum Artwork {
     colorsByRequestURL.value(for: url)
   }
 
+  /// The colours for a worker poster, backdrop or cover, asking the worker when they are
+  /// not known. A picture served from the disk cache never meets the network, so a file
+  /// cached before the worker sent colours (or before this build) would never get them:
+  /// one request for the same URL, read up to its headers and cancelled before the body.
+  /// Tried once per URL per launch, plus one retry a few seconds later, because the worker
+  /// measures a new picture in the background and only the next answer carries it.
+  public static func fetchColors(for url: URL) async -> ArtworkColors? {
+    if let known = colors(for: url) { return known }
+    guard measuresColors(url), colorProbes.withLock({ $0.insert(url).inserted }) else { return nil }
+    let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData,
+                             timeoutInterval: requestTimeout)
+    for attempt in 0..<2 {
+      if attempt > 0 {
+        try? await Task.sleep(for: colorRetryDelay)
+      }
+      guard !Task.isCancelled,
+            let (bytes, response) = try? await colorProbeSession.bytes(for: request) else { return nil }
+      bytes.task.cancel()
+      guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
+      if let header = http.value(forHTTPHeaderField: ArtworkColors.header),
+         let colors = ArtworkColors(rawValue: header) {
+        colorsByRequestURL.set(colors, for: url)
+        return colors
+      }
+    }
+    return nil
+  }
+
+  /// Worker routes that carry colours: `/img/{poster|backdrop|cover}/…`.
+  static func measuresColors(_ url: URL) -> Bool {
+    let parts = url.pathComponents
+    return parts.count > 2 && parts[1] == "img" && ["poster", "backdrop", "cover"].contains(parts[2])
+  }
+
+  private static let colorProbes = Mutex<Set<URL>>([])
+  private static let colorRetryDelay: Duration = .seconds(3)
+  private static let colorProbeSession: URLSession = {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.urlCache = nil
+    configuration.timeoutIntervalForRequest = requestTimeout
+    return URLSession(configuration: configuration)
+  }()
+
   /// Original-byte budget. Nuke evicts past this (LRU by last access, down to
   /// 70 % of the limit). tvOS purges `Caches/` when the app is not running, so
   /// the TV budget stays a within-session cache.

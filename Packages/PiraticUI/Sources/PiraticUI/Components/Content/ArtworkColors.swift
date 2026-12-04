@@ -217,10 +217,13 @@ public struct ArtworkColorBackdrop<Fallback: View>: View {
       for url in urls {
         _ = try? await Artwork.image(for: url, size: Self.probe)
         guard !Task.isCancelled else { return }
-        if let measured = Artwork.colors(for: url) {
+        // A picture drawn from the disk cache brought no headers: ask the worker once.
+        if let measured = await Artwork.fetchColors(for: url) {
+          guard !Task.isCancelled else { return }
           colors = measured
           return
         }
+        guard !Task.isCancelled else { return }
       }
     }
   }
