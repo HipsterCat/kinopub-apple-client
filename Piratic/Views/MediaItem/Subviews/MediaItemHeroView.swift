@@ -1972,10 +1972,16 @@ struct MediaItemHeroView: View {
     .id(mediaItem.id)
     .padding(.top, Self.bottomInset / 1.5)
     .accessibilityElement(children: .combine)
-    .accessibilityLabel(mediaItem.displayTitle)
+    .accessibilityLabel(titleAccessibilityLabel)
     .modifier(TitleBlockHorizontalBounds(reservePosterColumn: showsCornerPoster && !centersColumn,
                                          alignment: centersColumn ? .center : .leading,
                                          bandWidth: titleBandWidth))
+  }
+
+  /// The title, and the country now written under it rather than in the facts line.
+  private var titleAccessibilityLabel: String {
+    guard captionCarriesCountry, let country = phoneCountry else { return mediaItem.displayTitle }
+    return "\(mediaItem.displayTitle), \(country)"
   }
 
   /// The band's width for the title's cap; tvOS measures by its container instead.
@@ -2547,6 +2553,11 @@ struct MediaItemHeroView: View {
           playbackScoresRun
         }
       }
+    } else if isEpisodeHero {
+      // Nothing to play from yet (no runtime, age or languages): the scores still show.
+      episodeScoresRun
+    } else if showsScoresInPlaybackLine {
+      playbackScoresRun
     }
   }
 
