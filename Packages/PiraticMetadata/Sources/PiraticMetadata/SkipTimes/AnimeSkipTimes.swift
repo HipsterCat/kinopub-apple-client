@@ -105,8 +105,9 @@ public final class AniSkipSource: MetadataSource, Sendable {
     guard let mal = identity.mal, mal > 0,
           let ids = await seasons.ids(mal: mal, season: season) else { return nil }
     let number = episode ?? 1
-    guard let dto = await workerResponse(mal: ids.mal, episode: number) ?? directResponse(mal: ids.mal, episode: number)
-    else { return nil }
+    var dto = await workerResponse(mal: ids.mal, episode: number)
+    if dto == nil { dto = await directResponse(mal: ids.mal, episode: number) }
+    guard let dto else { return nil }
     let result = Self.segments(from: dto, durationMs: durationMs)
     return result.isEmpty ? nil : result
   }
