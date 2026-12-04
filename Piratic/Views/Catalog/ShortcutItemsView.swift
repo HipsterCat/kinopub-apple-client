@@ -594,8 +594,9 @@ struct GuestListView: View {
 
   /// TMDB serves at most 500 pages; a grid nobody scrolls that far needs far fewer.
   private static let lastPage = 20
-  /// «Скоро»: the most awaited 100 of TMDB's films still to come (20 a page).
-  private static let comingPages = 5
+  /// «Скоро»: the most awaited 60 of TMDB's films still to come (20 a page); further down
+  /// TMDB's popularity is noise (2026-12-04: festival shorts led the grid).
+  private static let comingPages = 3
 
   var body: some View {
     content

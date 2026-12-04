@@ -2451,7 +2451,8 @@ class HomeCatalog: ObservableObject {
   static func guestShown(_ titles: [CatalogTitlesClient.ListTitle], coming: Bool,
                          today: Date = Date()) -> [CatalogTitlesClient.ListTitle] {
     guard coming else { return titles.filter { $0.isReleased(today: today) } }
-    return titles.filter { $0.releaseDay != nil && !$0.isReleased(today: today) }
+    // No poster at TMDB yet is a film nobody announced properly: the list's noise.
+    return titles.filter { $0.releaseDay != nil && !$0.isReleased(today: today) && $0.posterPath != nil }
       .sorted { ($0.releaseDay ?? "") < ($1.releaseDay ?? "") }
   }
 
