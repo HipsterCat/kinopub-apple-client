@@ -19,7 +19,7 @@ public enum TMDBImageURL {
     guard let path, !path.isEmpty else { return nil }
     let normalized = path.hasPrefix("/") ? path : "/\(path)"
     let suffix = "\(size.rawValue)\(normalized)"
-    if let proxyBase {
+    if let proxyBase = ImageHost.pictures(from: proxyBase) {
       let base = proxyBase.absoluteString.hasSuffix("/")
         ? String(proxyBase.absoluteString.dropLast())
         : proxyBase.absoluteString
@@ -28,12 +28,12 @@ public enum TMDBImageURL {
     return URL(string: "\(cdnBase)\(suffix)")
   }
 
-  /// External / unavailable filmography poster: `images.weserv.nl` wraps TMDB
-  /// **original** (any width via `w=`). Matched Kinopub titles use the worker
-  /// poster-by-id route instead — do not invent bare size tokens here.
-  public static func weservPoster(path: String?, width: Int = 454) -> URL? {
-    guard let source = url(path: path, size: .backdropOriginal) else { return nil }
-    return WeservImageURL.wrapping(source, width: width)
+  /// External / unavailable filmography poster: TMDB's own `w500` (cards draw ~454 px)
+  /// through our picture host, so it is cached at the edge near the viewer instead of
+  /// being resized by images.weserv.nl in London on every miss (Sasha, 2026-12-03).
+  /// Matched Kinopub titles use the worker poster-by-id route instead.
+  public static func cardPoster(path: String?, proxyBase: URL?) -> URL? {
+    url(path: path, size: .logoW500, proxyBase: proxyBase)
   }
 
   /// A card already carries absolute image URLs. `image.tmdb.org` goes through the
@@ -41,6 +41,7 @@ public enum TMDBImageURL {
   /// that host does not blank the page. Anything else (Kinopoisk, tvoe) stays as given.
   public static func proxied(_ absolute: String?, proxyBase: URL?) -> URL? {
     guard let absolute, !absolute.isEmpty else { return nil }
+    let proxyBase = ImageHost.pictures(from: proxyBase)
     // Worker card / seasons stills are `/img/thumbnail/by/kinopub/…` — join them
     // to the proxy host the same way logo URLs are built from TitleImageRoute.
     if absolute.hasPrefix("/img/"), let proxyBase {

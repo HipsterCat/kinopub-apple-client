@@ -242,4 +242,12 @@ final class AudioRenditionsTests: XCTestCase {
     XCTAssertEqual(menu[0].kindRank, 5)
     XCTAssertNil(menu[0].authorTitle)
   }
+
+  func testSourceIndexReadsUntypedTrackNames() {
+    XCTAssertEqual(AudioRenditions.sourceIndex(in: "Track 3 (RUS) AC3"), 3)
+    XCTAssertEqual(AudioRenditions.sourceIndex(in: "Track 12"), 12)
+    XCTAssertNil(AudioRenditions.sourceIndex(in: "Track 3x"))
+    XCTAssertNil(AudioRenditions.sourceIndex(in: "Track one"))
+    XCTAssertEqual(AudioRenditions.sourceIndex(in: "02. Дубляж (RUS)"), 2)
+  }
 }
