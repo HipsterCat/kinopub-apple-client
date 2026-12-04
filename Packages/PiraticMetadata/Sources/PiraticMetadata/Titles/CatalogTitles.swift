@@ -155,6 +155,15 @@ public final class CatalogTitlesClient: Sendable {
     /// TMDB's release day (a series' first air day), `yyyy-MM-dd`, when it has one.
     public var releaseDay: String? = nil
 
+    /// The same title under another name (the English one where TMDB has no Russian).
+    func renamed(_ name: String) -> ListTitle {
+      var copy = ListTitle(tmdbID: tmdbID, isSeries: isSeries, title: name, originalTitle: originalTitle,
+                           year: year, posterPath: posterPath, voteAverage: voteAverage,
+                           voteCount: voteCount, overview: overview)
+      copy.releaseDay = releaseDay
+      return copy
+    }
+
     /// `movie/603`, `tv/1399`.
     public var key: String { "\(isSeries ? "tv" : "movie")/\(tmdbID)" }
 
@@ -190,22 +199,44 @@ public final class CatalogTitlesClient: Sendable {
     let parts = path.split(separator: "?", maxSplits: 1).map(String.init)
     let route = parts.first ?? path
     guard let base = configuration.proxyBaseURL,
-          var components = URLComponents(url: base.appending(path: "3/\(route)"), resolvingAgainstBaseURL: false)
+          let components = URLComponents(url: base.appending(path: "3/\(route)"), resolvingAgainstBaseURL: false)
     else { return nil }
-    var items = [URLQueryItem(name: "language", value: "ru-RU"),
-                 URLQueryItem(name: "page", value: String(page))]
+    var items = [URLQueryItem(name: "page", value: String(page))]
     if parts.count == 2 { items += URLComponents(string: "?" + parts[1])?.queryItems ?? [] }
     if let query { items.append(URLQueryItem(name: "query", value: query)) }
-    components.queryItems = items
-    guard let url = components.url else { return nil }
-    let cacheKey = "3/\(path)/\(page)/\(query ?? "")"
-    let entry = await cache.deduped(key: cacheKey, ttl: query == nil ? Self.ttl : 60 * 10) { [client] in
-      (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
-    }
-    guard let entry else { return nil }
     let kind: String? = route.hasPrefix("movie/") || route.hasSuffix("/movie/week") || route == "discover/movie" ? "movie"
       : route.hasPrefix("tv/") || route.hasSuffix("/tv/week") || route == "discover/tv" ? "tv" : nil
-    return Self.listTitles(entry.payload, kind: kind)
+    let ttl = query == nil ? Self.ttl : 60 * 10
+    let asked = items
+    func fetch(_ language: String) async -> Data? {
+      var request = components
+      request.queryItems = [URLQueryItem(name: "language", value: language)] + asked
+      guard let url = request.url else { return nil }
+      let suffix = language == "ru-RU" ? "" : "/\(language)"
+      let entry = await cache.deduped(key: "3/\(path)/\(page)/\(query ?? "")\(suffix)", ttl: ttl) { [client] in
+        (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
+      }
+      return entry?.payload
+    }
+    guard let russian = await fetch("ru-RU"), var titles = Self.listTitles(russian, kind: kind) else { return nil }
+    // No Russian name: TMDB answers with the original one, in Hindi or Japanese script.
+    // The same page in English names those (Sasha, 2026-12-04).
+    if titles.contains(where: Self.needsEnglishName),
+       let english = await fetch("en-US"), let named = Self.listTitles(english, kind: kind) {
+      let byKey = Dictionary(named.map { ($0.key, $0.title) }, uniquingKeysWith: { first, _ in first })
+      titles = titles.map { title in
+        guard Self.needsEnglishName(title), let name = byKey[title.key], !name.isEmpty else { return title }
+        return title.renamed(name)
+      }
+    }
+    return titles
+  }
+
+  /// A name TMDB left untranslated in a script neither Latin nor Cyrillic.
+  static func needsEnglishName(_ title: ListTitle) -> Bool {
+    title.title.unicodeScalars.contains { scalar in
+      scalar.properties.isAlphabetic && !(scalar.value < 0x0250 || (0x0400...0x052F).contains(scalar.value))
+    }
   }
 
   /// The movies and series of a TMDB list answer, in its order.
