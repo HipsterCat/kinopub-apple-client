@@ -181,6 +181,12 @@
 		C9CE682D8C8258137DEEF4A2 /* SeasonsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA6A8ABAC811DA0652079639 /* SeasonsModel.swift */; };
 		C9D52BF6C22FC07D9E647D06 /* WorkerImageAdminTokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F169D9FB825CD517F9372E7B /* WorkerImageAdminTokenStore.swift */; };
 		C9F6D2D0D39BF0E969334A88 /* TVChannelsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0CCA4223293A043EC8939B6 /* TVChannelsView.swift */; };
+		33F9C156EFB073F3C00A9C35 /* M3UPlaylist.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7BFAC9186D12E385F33AE1C /* M3UPlaylist.swift */; };
+		EE15611B822CC2FCC22663F4 /* XMLTVGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36D5AE0054ACF421D32EF360 /* XMLTVGuide.swift */; };
+		32BC44C2DF53135093A5DC41 /* JellyfinLiveTV.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1321C44919140EB78C59A93A /* JellyfinLiveTV.swift */; };
+		3800EA9B13DFED45082A897C /* PlexLiveTV.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0385C7D2F45ACE2374097D98 /* PlexLiveTV.swift */; };
+		4598D54AB5B232D6F3122C14 /* TVSourceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1952FAEF15E2D14BC1764BE5 /* TVSourceStore.swift */; };
+		41ECC5C9DDF237C7DE267AF9 /* TVSourceSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C33CADAD57A443061E344A49 /* TVSourceSheet.swift */; };
 		C1D2E3F4A5B6C7D8E9F0A1B2 /* TVProgrammeInfoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C6D7E8F9A0B1C2 /* TVProgrammeInfoView.swift */; };
 		CA1FE7BF7586F6D197B4D1A6 /* MediaItemReviewsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0F08AC6BBC138668423394F /* MediaItemReviewsPage.swift */; };
 		CA75434E771FBB030F7AD136 /* KeychainStorageImpl.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0BB7663DE91B46579420A54 /* KeychainStorageImpl.swift */; };
@@ -444,6 +450,12 @@
 		C0B9F66DB649D0B4B59C8C7B /* MediaItemHeroActionAvailabilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaItemHeroActionAvailabilityTests.swift; sourceTree = "<group>"; };
 		C0BB7663DE91B46579420A54 /* KeychainStorageImpl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStorageImpl.swift; sourceTree = "<group>"; };
 		C0CCA4223293A043EC8939B6 /* TVChannelsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVChannelsView.swift; sourceTree = "<group>"; };
+		C7BFAC9186D12E385F33AE1C /* M3UPlaylist.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = M3UPlaylist.swift; sourceTree = "<group>"; };
+		36D5AE0054ACF421D32EF360 /* XMLTVGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XMLTVGuide.swift; sourceTree = "<group>"; };
+		1321C44919140EB78C59A93A /* JellyfinLiveTV.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JellyfinLiveTV.swift; sourceTree = "<group>"; };
+		0385C7D2F45ACE2374097D98 /* PlexLiveTV.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlexLiveTV.swift; sourceTree = "<group>"; };
+		1952FAEF15E2D14BC1764BE5 /* TVSourceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVSourceStore.swift; sourceTree = "<group>"; };
+		C33CADAD57A443061E344A49 /* TVSourceSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVSourceSheet.swift; sourceTree = "<group>"; };
 		D1E2F3A4B5C6D7E8F9A0B1C2 /* TVProgrammeInfoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVProgrammeInfoView.swift; sourceTree = "<group>"; };
 		C0CE57A7F5BB785053439600 /* LibrarySectionCardsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibrarySectionCardsTests.swift; sourceTree = "<group>"; };
 		C0F08AC6BBC138668423394F /* MediaItemReviewsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaItemReviewsPage.swift; sourceTree = "<group>"; };
@@ -1266,6 +1278,12 @@
 				C57A04DF70CD075B1F88D41B /* TVChannelsModel.swift */,
 				C0CCA4223293A043EC8939B6 /* TVChannelsView.swift */,
 				D1E2F3A4B5C6D7E8F9A0B1C2 /* TVProgrammeInfoView.swift */,
+				C7BFAC9186D12E385F33AE1C /* M3UPlaylist.swift */,
+				36D5AE0054ACF421D32EF360 /* XMLTVGuide.swift */,
+				1321C44919140EB78C59A93A /* JellyfinLiveTV.swift */,
+				0385C7D2F45ACE2374097D98 /* PlexLiveTV.swift */,
+				1952FAEF15E2D14BC1764BE5 /* TVSourceStore.swift */,
+				C33CADAD57A443061E344A49 /* TVSourceSheet.swift */,
 				C950322F7E343810446137E7 /* TVChannelsFixture.swift */,
 			);
 			path = TV;
@@ -2089,6 +2107,12 @@
 				D8D29F53806ABADC3C354868 /* TVChannelsModel.swift in Sources */,
 				C9F6D2D0D39BF0E969334A88 /* TVChannelsView.swift in Sources */,
 				C1D2E3F4A5B6C7D8E9F0A1B2 /* TVProgrammeInfoView.swift in Sources */,
+				33F9C156EFB073F3C00A9C35 /* M3UPlaylist.swift in Sources */,
+				EE15611B822CC2FCC22663F4 /* XMLTVGuide.swift in Sources */,
+				32BC44C2DF53135093A5DC41 /* JellyfinLiveTV.swift in Sources */,
+				3800EA9B13DFED45082A897C /* PlexLiveTV.swift in Sources */,
+				4598D54AB5B232D6F3122C14 /* TVSourceStore.swift in Sources */,
+				41ECC5C9DDF237C7DE267AF9 /* TVSourceSheet.swift in Sources */,
 				C0AC50A126BCA244B8D8BEDF /* TVChannelsFixture.swift in Sources */,
 				FEBDEEF67B516AF438C37461 /* TabsNavigationView.swift in Sources */,
 				C1CB6FBB79C9E28DAE619DB3 /* RootView.swift in Sources */,
@@ -2381,7 +2405,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Piratic;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Streams the app's network log to the Pulse app on your Mac. Only used while you turn it on in Settings › Advanced › Diagnostics.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Plays TV channels from your own Plex or Jellyfin server and IPTV playlists on your network, and streams the app's network log to the Pulse app on your Mac while you turn it on in Settings › Advanced › Diagnostics.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=xros*]" = YES;
@@ -2444,7 +2468,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Piratic;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Streams the app's network log to the Pulse app on your Mac. Only used while you turn it on in Settings › Advanced › Diagnostics.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Plays TV channels from your own Plex or Jellyfin server and IPTV playlists on your network, and streams the app's network log to the Pulse app on your Mac while you turn it on in Settings › Advanced › Diagnostics.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=xros*]" = YES;

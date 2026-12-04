@@ -178,7 +178,7 @@ final class PlayerSidebarModel {
   private func loadLive(_ channel: TVChannel) async {
     clear()
     liveChannel = channel
-    var list = TVChannelsModel.playableChannels()
+    var list = TVChannelsModel.playableChannels(playing: channel)
     if !list.contains(where: { $0.id == channel.id }) { list.insert(channel, at: 0) }
     channels = list
     buildHistory(ownerID: -1)

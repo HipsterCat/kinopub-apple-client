@@ -130,6 +130,8 @@ enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
   var worksWithoutSource: Bool {
     switch self {
     case .series, .movies, .downloads, .anime, .cartoons, .documentaries, .tvShows: true
+    // The viewer's own channels (a playlist, Plex, Jellyfin) are added on the TV page.
+    case .tv: true
     default: false
     }
   }

@@ -2832,7 +2832,7 @@ extension PlayerManager {
   private func askLiveTabsGuide(playing: TVChannel) {
     guard !liveTabsGuideAsked else { return }
     liveTabsGuideAsked = true
-    var channels = MainActor.assumeIsolated { TVChannelsModel.playableChannels() }
+    var channels = MainActor.assumeIsolated { TVChannelsModel.playableChannels(playing: playing) }
     if !channels.contains(where: { $0.id == playing.id }) { channels.append(playing) }
     Task { @MainActor [weak self] in
       let guide = await EPGServiceImpl.shared.schedules(for: channels)
@@ -2901,7 +2901,7 @@ extension PlayerManager {
   /// (`onPlay`, live), as an Up Next tile does.
   @MainActor
   private func makeChannelsTab(playing: TVChannel, now: Date) -> UIViewController? {
-    var channels = TVChannelsModel.playableChannels()
+    var channels = TVChannelsModel.playableChannels(playing: playing)
     if !channels.contains(where: { $0.id == playing.id }) { channels.insert(playing, at: 0) }
     guard channels.count > 1 else {
       channelsSignature = []

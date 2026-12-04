@@ -1,6 +1,307 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "TVSource_Error_NotPlaylist" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This address doesn't answer with an M3U playlist." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "По этому адресу нет плейлиста M3U." } }
+      }
+    },
+    "TVSource_Error_HTTP" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The server answered with error %d." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Сервер ответил ошибкой %d." } }
+      }
+    },
+    "TVSource_Error_Credentials" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Wrong user name or password." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Неверное имя пользователя или пароль." } }
+      }
+    },
+    "TVSource_Error_QuickConnectOff" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Quick Connect is turned off on this server. Sign in with your password, or turn it on in the server's Dashboard." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "На этом сервере выключен Quick Connect. Войдите с паролем или включите его в панели управления сервера." } }
+      }
+    },
+    "TVSource_Error_NoStream" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The server didn't give a stream for this channel." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Сервер не отдал поток для этого канала." } }
+      }
+    },
+    "TVSource_Error_NotJellyfin" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This isn't a Jellyfin server." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Это не сервер Jellyfin." } }
+      }
+    },
+    "TVSource_Error_PlexNoServer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Your Plex account has no servers." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "В вашем аккаунте Plex нет серверов." } }
+      }
+    },
+    "TVSource_Error_Unreachable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Can't reach the server from this device." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "С этого устройства сервер недоступен." } }
+      }
+    },
+    "TVSource_Error_PlexNoLiveTV" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This server has no Live TV: set up Live TV & DVR in Plex first." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "На этом сервере нет эфирного ТВ: сначала настройте «Live TV и DVR» в Plex." } }
+      }
+    },
+    "TVSource_Error_JellyfinNoLiveTV" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This server has no Live TV channels: add a tuner or an M3U tuner in the server's Dashboard." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "На этом сервере нет ТВ-каналов: добавьте тюнер или M3U-тюнер в панели управления сервера." } }
+      }
+    },
+    "TVSource_Kind_Playlist" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "IPTV Playlist" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Плейлист IPTV" } }
+      }
+    },
+    "TVSource_Add_Title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add %@" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Добавить: %@" } }
+      }
+    },
+    "TVSource_PlaylistURL" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Playlist" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Плейлист" } }
+      }
+    },
+    "TVSource_GuideURL" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "TV Guide" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Телепрограмма" } }
+      }
+    },
+    "TVSource_GuideURL_Prompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "XMLTV, optional" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "XMLTV, необязательно" } }
+      }
+    },
+    "TVSource_Name" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Name" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Название" } }
+      }
+    },
+    "TVSource_Name_Prompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Optional" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Необязательно" } }
+      }
+    },
+    "TVSource_Playlist_Footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "An M3U or M3U8 address from your IPTV provider. The TV guide is taken from the playlist when it names one. The address is kept in your iCloud Keychain, so your other devices get the channels too." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Адрес M3U или M3U8 от вашего IPTV-провайдера. Телепрограмма берётся из плейлиста, если он её указывает. Адрес хранится в Связке ключей iCloud, поэтому каналы появятся и на других ваших устройствах." } }
+      }
+    },
+    "TVSource_Add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Добавить" } }
+      }
+    },
+    "TVSource_ServerURL" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Server" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Сервер" } }
+      }
+    },
+    "TVSource_Jellyfin_Footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Your Jellyfin server's address, the one you open it at in a browser." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Адрес вашего сервера Jellyfin, тот, по которому он открывается в браузере." } }
+      }
+    },
+    "TVSource_User" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "User Name" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Имя пользователя" } }
+      }
+    },
+    "TVSource_Password" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Password" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Пароль" } }
+      }
+    },
+    "TVSource_QuickConnect_Code" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Code" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Код" } }
+      }
+    },
+    "TVSource_QuickConnect_Hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "In another Jellyfin app where you're signed in, open your profile › Quick Connect and enter this code." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "В другом приложении Jellyfin, где вы уже вошли, откройте профиль › Quick Connect и введите этот код." } }
+      }
+    },
+    "TVSource_QuickConnect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign In with Quick Connect" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Войти через Quick Connect" } }
+      }
+    },
+    "TVSource_QuickConnect_Header" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Or without a password" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Или без пароля" } }
+      }
+    },
+    "TVSource_Continue" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Continue" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Продолжить" } }
+      }
+    },
+    "TVSource_SignIn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign In" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Войти" } }
+      }
+    },
+    "TVSource_Plex_SignIn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign In to Plex…" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Войти в Plex…" } }
+      }
+    },
+    "TVSource_Plex_Footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign in with a code at plex.tv/link, then pick the server whose Live TV you watch." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Войдите по коду на plex.tv/link и выберите сервер, чьё эфирное ТВ хотите смотреть." } }
+      }
+    },
+    "TVSource_Plex_Servers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Servers of %@" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Серверы %@" } }
+      }
+    },
+    "TVSource_Plex_LiveTVFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Channels come from the server's Live TV & DVR (a tuner, or an M3U tuner)." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Каналы берутся из «Live TV и DVR» сервера (тюнер или M3U-тюнер)." } }
+      }
+    },
+    "TVSource_Remove_Title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Remove “%@”?" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Удалить «%@»?" } }
+      }
+    },
+    "TVSource_Remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Remove" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Удалить" } }
+      }
+    },
+    "TVSource_AddMenu" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add Channels" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Добавить каналы" } }
+      }
+    },
+    "TVSource_AddKind" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%@…" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "%@…" } }
+      }
+    },
+    "TVSource_Group_Other" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Other" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Другое" } }
+      }
+    },
+    "TVSource_Refresh" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Refresh" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Обновить" } }
+      }
+    },
+    "TVSource_SourceMenu" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Source" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Источник" } }
+      }
+    },
+    "TVSource_Empty_Title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Your Channels" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Свои каналы" } }
+      }
+    },
+    "TVSource_Empty_Message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add an IPTV playlist, or the Live TV of your Plex or Jellyfin server." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Добавьте плейлист IPTV или эфирное ТВ своего сервера Plex или Jellyfin." } }
+      }
+    },
+    "TVSource_Empty_MessageTV" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add an IPTV playlist on your iPhone, iPad or Mac: it appears here through iCloud." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Добавьте плейлист IPTV на iPhone, iPad или Mac — он появится здесь через iCloud." } }
+      }
+    },
     "Theme_System" : {
       "comment" : "Theme picker: follow the device appearance.",
       "extractionState" : "manual",
