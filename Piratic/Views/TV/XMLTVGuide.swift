@@ -104,6 +104,11 @@ enum XMLTVGuide {
     private var byName: [String: [Int]] = [:]
     /// Guide channel id → our channel ids, settled as `<channel>` elements are read.
     private var matched: [String: [Int]] = [:]
+    /// Our channels' own tvg-id, and those the guide lists under it: such a channel takes
+    /// no other guide channel by name (`news-west` named «News» for `news-east`). A tvg-id
+    /// the guide does not have still falls back to the name.
+    private var explicitID: [Int: String] = [:]
+    private var foundByID = Set<Int>()
     private let from: Date
     private let to: Date
     private(set) var programmes: [Int: [EPGProgram]] = [:]
@@ -119,7 +124,10 @@ enum XMLTVGuide {
 
     init(wanted: [Wanted], from: Date, to: Date) {
       for entry in wanted {
-        if let id = entry.guideID?.lowercased() { byGuideID[id, default: []].append(entry.channelID) }
+        if let id = entry.guideID?.lowercased(), !id.isEmpty {
+          byGuideID[id, default: []].append(entry.channelID)
+          explicitID[entry.channelID] = id
+        }
         for name in entry.names {
           let key = XMLTVGuide.normalized(name)
           if !key.isEmpty { byName[key, default: []].append(entry.channelID) }
@@ -139,7 +147,7 @@ enum XMLTVGuide {
         channelNames = []
       case "programme":
         guard let id = attributes["channel"],
-              let targets = targets(for: id),
+              let targets = targets(for: id), !targets.isEmpty,
               let start = attributes["start"].flatMap(XMLTVGuide.date),
               let stop = attributes["stop"].flatMap(XMLTVGuide.date),
               stop > from, start < to, stop > start else {
@@ -190,6 +198,7 @@ enum XMLTVGuide {
 
     private func settle(_ id: String) {
       var targets = byGuideID[id.lowercased()] ?? []
+      foundByID.formUnion(targets)
       for name in channelNames {
         targets += byName[XMLTVGuide.normalized(name)] ?? []
       }
@@ -199,8 +208,11 @@ enum XMLTVGuide {
 
     /// A guide that lists programmes before (or without) its channels still matches by id.
     private func targets(for id: String) -> [Int]? {
-      if let found = matched[id] { return found }
-      if let direct = byGuideID[id.lowercased()] ?? byName[XMLTVGuide.normalized(id)] {
+      let key = id.lowercased()
+      if let found = matched[id] {
+        return found.filter { explicitID[$0] == nil || explicitID[$0] == key || !foundByID.contains($0) }
+      }
+      if let direct = byGuideID[key] ?? byName[XMLTVGuide.normalized(id)] {
         matched[id] = direct
         return direct
       }

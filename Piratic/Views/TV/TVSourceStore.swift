@@ -155,6 +155,17 @@ final class TVSourceStore {
 
   func remove(_ id: UUID) {
     guard let source = source(id: id) else { return }
+    forget(source)
+    save()
+    if source.kind == .jellyfin, let token = source.token {
+      let client = JellyfinClient(baseURL: source.url, token: token, userID: source.accountID)
+      Task { await client.signOut() }
+    }
+  }
+
+  /// Drops `source` and everything loaded for it from this device (no save).
+  private func forget(_ source: TVSource) {
+    let id = source.id
     sources.removeAll { $0.id == id }
     for channel in channels[id] ?? [] {
       info[channel.id] = nil
@@ -163,12 +174,7 @@ final class TVSourceStore {
     channels[id] = nil
     errors[id] = nil
     loadedAt[id] = nil
-    save()
     if let url = Self.cacheURL(id) { try? FileManager.default.removeItem(at: url) }
-    if source.kind == .jellyfin, let token = source.token {
-      let client = JellyfinClient(baseURL: source.url, token: token, userID: source.accountID)
-      Task { await client.signOut() }
-    }
   }
 
   private func save() {
@@ -181,9 +187,23 @@ final class TVSourceStore {
   /// Every source whose channels are older than `freshness` (or all, `force`).
   func refresh(force: Bool = false) async {
     // A playlist added on another device arrives through the iCloud Keychain.
-    let synced: [TVSource] = Self.syncedStorage.object(for: .tvSources) ?? []
-    for source in synced where !sources.contains(where: { $0.id == source.id }) {
-      sources.append(source)
+    // Removed or renamed there arrives the same way: the synced part is taken as stored
+    // (else the next save here would bring a removed playlist back); device-only Plex and
+    // Jellyfin sources stay as they are.
+    if let synced: [TVSource] = Self.syncedStorage.object(for: .tvSources) {
+      let syncedIDs = Set(synced.map(\.id))
+      for gone in sources where gone.syncsAcrossDevices && !syncedIDs.contains(gone.id) {
+        forget(gone)
+      }
+      for source in synced {
+        if let index = sources.firstIndex(where: { $0.id == source.id }) {
+          sources[index].name = source.name
+          sources[index].url = source.url
+          if source.guideURL != nil { sources[index].guideURL = source.guideURL }
+        } else {
+          sources.append(source)
+        }
+      }
     }
     // Loads belong to the store, not to the page asking: leaving the page (or its task
     // being restarted) must not cancel a playlist halfway and show «cancelled».
@@ -236,6 +256,16 @@ final class TVSourceStore {
   func playable(_ channel: TVChannel) async throws -> TVChannel {
     guard let origin = info[channel.id], let source = source(id: origin.sourceID) else { return channel }
     guard source.kind != .playlist else { return channel }
+    // A second select of the same channel while it is being tuned joins that tune:
+    // opening another would hold a second tuner nobody closes.
+    if let pending = opening[channel.id] { return try await pending.value }
+    let task = Task { try await self.tune(channel, origin: origin, source: source) }
+    opening[channel.id] = task
+    defer { opening[channel.id] = nil }
+    return try await task.value
+  }
+
+  private func tune(_ channel: TVChannel, origin: TVSourceChannel, source: TVSource) async throws -> TVChannel {
     if sessions[channel.id] != nil { endSession(channelID: channel.id) }
     await closing[source.id]?.value
     let url: URL
@@ -250,6 +280,7 @@ final class TVSourceStore {
       let started = Date()
       session = LiveSession(
         sourceID: source.id,
+        stream: url.absoluteString,
         keepalive: Task.detached {
           await client.reportPlaying(stream, seconds: 0, first: true)
           while !Task.isCancelled {
@@ -267,6 +298,7 @@ final class TVSourceStore {
       let started = Date()
       session = LiveSession(
         sourceID: source.id,
+        stream: url.absoluteString,
         keepalive: Task.detached {
           try? await Task.sleep(for: .seconds(3))
           while !Task.isCancelled {
@@ -276,6 +308,7 @@ final class TVSourceStore {
         },
         stop: { await client.stop(stream, seconds: Date().timeIntervalSince(started)) })
     }
+    if sessions[channel.id] != nil { endSession(channelID: channel.id) }
     sessions[channel.id] = session
     return TVChannel(id: channel.id, title: channel.title, name: channel.name, logo: channel.logo, stream: url.absoluteString)
   }
@@ -283,17 +316,24 @@ final class TVSourceStore {
   /// One open tuner on a server: its keepalive, and how it is closed.
   private struct LiveSession {
     let sourceID: UUID
+    /// The URL the player was given; only that playback may end this session.
+    let stream: String
     let keepalive: Task<Void, Never>
     let stop: @Sendable () async -> Void
   }
 
   private var sessions: [Int: LiveSession] = [:]
+  /// Tunes in flight, per channel.
+  private var opening: [Int: Task<TVChannel, Error>] = [:]
   /// Each source's closes in flight, in order.
   private var closing: [UUID: Task<Void, Never>] = [:]
 
   /// The player left `channelID` (closed, or moved to another item): stop its keepalive
   /// and close its tuner.
-  func endSession(channelID: Int) {
+  /// `stream` names the playback that ended: a channel tuned again since (same id,
+  /// new URL) keeps its new tuner.
+  func endSession(channelID: Int, stream: String? = nil) {
+    guard let current = sessions[channelID], stream == nil || current.stream == stream else { return }
     guard let session = sessions.removeValue(forKey: channelID) else { return }
     session.keepalive.cancel()
     let previous = closing[session.sourceID]

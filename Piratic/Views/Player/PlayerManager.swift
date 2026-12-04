@@ -887,11 +887,13 @@ class PlayerManager: ObservableObject {
 
   /// Saves the watch mark and tears observers down. Pass `clearItem: true` when leaving
   /// the player for good; `false` when the next item will replace the current one in place.
-  private func finalizeCurrentPlayback(clearItem: Bool) {
+  private func finalizeCurrentPlayback(clearItem: Bool, keepsLiveSession: Bool = false) {
     // A Plex / Jellyfin channel holds a tuner on the viewer's server until it is closed.
-    if watchMode == .live, let channel = playItem as? TVChannel, TVSourceStore.isOwn(channel) {
+    // A reload of the same stream still needs it (Plex's URL carries that transcode).
+    if !keepsLiveSession, watchMode == .live, let channel = playItem as? TVChannel, TVSourceStore.isOwn(channel) {
       let id = channel.id
-      Task { @MainActor in TVSourceStore.shared.endSession(channelID: id) }
+      let stream = channel.stream
+      Task { @MainActor in TVSourceStore.shared.endSession(channelID: id, stream: stream) }
     }
     let stoppedAt = player.currentTime().seconds
     if stoppedAt.isFinite, stoppedAt > 0 {
@@ -965,12 +967,12 @@ class PlayerManager: ObservableObject {
   ///
   /// `replaceCurrentItem(with: nil)` is the part that matters: pausing alone leaves a
   /// loaded item, a live resource loader and an active audio session behind.
-  func tearDownForReplacement() {
+  func tearDownForReplacement(keepsLiveSession: Bool = false) {
     // The last tick can be ten seconds behind and the server's mark thirty, and this
     // stream is about to stop existing — so where the viewer actually left off is
     // written down first. Clearing the cadence is what lets that final mark reach the
     // server instead of being dropped as "too soon after the last one".
-    finalizeCurrentPlayback(clearItem: true)
+    finalizeCurrentPlayback(clearItem: true, keepsLiveSession: keepsLiveSession)
   }
 
   /// A stream that failed *through our master rewrite* gets one more try without it,
@@ -1002,7 +1004,7 @@ class PlayerManager: ObservableObject {
   /// resume point included; playback starts itself when the stream is ready.
   @MainActor
   private func reload() {
-    tearDownForReplacement()
+    tearDownForReplacement(keepsLiveSession: true)
     didPreparePlayback = false
     didFetchWatchMark = false
     // The new item settles its own selection before anything counts as a pick; a stale

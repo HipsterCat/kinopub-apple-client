@@ -315,6 +315,8 @@ struct JellyfinClient: Sendable {
        source.container?.lowercased() == "hls" || url.pathExtension.lowercased() == "m3u8" {
       return stream(url, transcoding: false)
     }
+    // Nothing playable, but a tuner may already be held: free it before giving up.
+    if source.liveStreamID != nil { await close(stream(baseURL, transcoding: false), seconds: 0) }
     throw ClientError.noStream
   }
 
@@ -359,7 +361,7 @@ struct JellyfinClient: Sendable {
 
   /// AVPlayer sends no headers of ours, so a stream from the server carries `api_key`.
   private func withToken(_ url: URL) -> URL {
-    guard let token, url.host == baseURL.host,
+    guard let token, Self.sameOrigin(url, baseURL),
           var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
     var items = parts.queryItems ?? []
     if !items.contains(where: { $0.name.lowercased() == "api_key" }) {
@@ -367,6 +369,14 @@ struct JellyfinClient: Sendable {
     }
     parts.queryItems = items
     return parts.url ?? url
+  }
+
+  /// Scheme, host and effective port all match: the token goes to this server only.
+  private static func sameOrigin(_ lhs: URL, _ rhs: URL) -> Bool {
+    func port(_ url: URL) -> Int? { url.port ?? (url.scheme?.lowercased() == "https" ? 443 : 80) }
+    return lhs.scheme?.lowercased() == rhs.scheme?.lowercased()
+      && lhs.host?.lowercased() == rhs.host?.lowercased()
+      && port(lhs) == port(rhs)
   }
 
   // MARK: - HTTP

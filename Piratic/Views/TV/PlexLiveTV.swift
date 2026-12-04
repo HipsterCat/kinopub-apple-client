@@ -59,9 +59,12 @@ struct PlexServerClient: Sendable {
       guard (device["provides"] as? String)?.contains("server") == true,
             let id = device["clientIdentifier"] as? String else { return nil }
       let connections = (device["connections"] as? [[String: Any]] ?? []).sorted { lhs, rhs in
+        // Local, then remote, then relay; within each, HTTPS first so the token is not
+        // sent in the clear while a secure address exists.
         func rank(_ c: [String: Any]) -> Int {
-          if (c["relay"] as? Bool) == true { return 2 }
-          return (c["local"] as? Bool) == true ? 0 : 1
+          let secure = (c["protocol"] as? String) == "https" ? 0 : 1
+          if (c["relay"] as? Bool) == true { return 4 + secure }
+          return ((c["local"] as? Bool) == true ? 0 : 2) + secure
         }
         return rank(lhs) < rank(rhs)
       }
@@ -143,8 +146,17 @@ struct PlexServerClient: Sendable {
     guard !lineups.isEmpty else { throw ClientError.noLiveTV }
     var result: [Channel] = []
     var seen = Set<String>()
+    var answered = false
+    var lastError: Error?
     for lineup in lineups {
-      guard let container = try? await json("\(lineup.identifier)/lineups/dvr/channels") else { continue }
+      let container: [String: Any]
+      do {
+        container = try await json("\(lineup.identifier)/lineups/dvr/channels")
+        answered = true
+      } catch {
+        lastError = error
+        continue
+      }
       for item in Self.dictionaries(container["Channel"] ?? container["Metadata"]) {
         let key = Self.string(item["identifier"])
           ?? Self.string(item["key"]).map { ($0 as NSString).lastPathComponent }
@@ -159,6 +171,8 @@ struct PlexServerClient: Sendable {
                               thumb: thumb))
       }
     }
+    // Every lineup failed: an error keeps the channels already cached, an empty list would not.
+    if !answered, let lastError { throw lastError }
     return result
   }
 
@@ -300,10 +314,8 @@ struct PlexServerClient: Sendable {
   private func json(_ path: String, query: [URLQueryItem] = [], method: String = "GET") async throws -> [String: Any] {
     var url = baseURL.appending(path: path)
     if !query.isEmpty, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+      // `endsAt>` goes as `endsAt%3E`: the server decodes the name back to its operator.
       parts.queryItems = query
-      // `endsAt>` keeps its `>`: Plex reads it as the operator.
-      parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "%3E", with: ">")
-        .replacingOccurrences(of: "%3C", with: "<")
       url = parts.url ?? url
     }
     let data = try await Self.request(url, token: token, method: method)
