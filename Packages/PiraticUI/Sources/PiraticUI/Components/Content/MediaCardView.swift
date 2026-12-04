@@ -56,6 +56,10 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// Every part they had in it, one line each, for the list row («как Dexter Morgan (20 эп.)»,
   /// «Продюсер (20 эп.)»). Not stored.
   public var creditLines: [String] = []
+  /// The day it came out (a series' first air day), when the source says — TMDB lists
+  /// without kino.pub. A recent or coming one is shown as the date in place of the year
+  /// (`releaseDayLabel`). Set after building the card; not stored.
+  public var releaseDate: Date? = nil
 
   /// Convenience for call sites / Codable that still speak in loose doubles.
   public var imdbRating: Double? { scores.imdb }
@@ -253,6 +257,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// A film's year, an ongoing series' year, or `2019–2024` once a show has ended
   /// in a later year. Same year twice is just the year.
   public var yearLabel: String? {
+    if let releaseDayLabel { return releaseDayLabel }
     if isSeries, let start = year, let end = yearEnd, end > start {
       return "\(start)–\(end)"
     }
@@ -401,8 +406,16 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     }
   }
 
-  /// Formats year/span for banner: 2026, 2024–26.
+  /// «18 декабря 2026» for a title out in the last half-year or still to come: there the
+  /// day is the news, an old film's day is noise and keeps the year. Nil without a day.
+  public var releaseDayLabel: String? {
+    guard let releaseDate, releaseDate > Date().addingTimeInterval(-183 * 24 * 3600) else { return nil }
+    return ReleaseDayText(releaseDate).formatted()
+  }
+
+  /// Formats year/span for banner: 2026, 2024–26 — or the release day when recent.
   public var bannerYearSpan: String? {
+    if let releaseDayLabel { return releaseDayLabel }
     guard let start = year else { return nil }
     if isSeries, let end = yearEnd, end > start {
       if start / 100 == end / 100 {

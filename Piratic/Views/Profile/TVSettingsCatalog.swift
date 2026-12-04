@@ -577,7 +577,7 @@ final class TVSettingsCatalog {
                 symbol: $0.systemImage)
         }
       },
-      isVisible: { id in SidebarPlace(rawValue: id).map(store.isSidebarPlaceVisible) ?? false },
+      isVisible: { id in SidebarPlace(rawValue: id).map { store.isSidebarPlaceVisible($0) } ?? false },
       canToggle: { id in
         guard let place = SidebarPlace(rawValue: id) else { return false }
         // A browse tab shared with the top bar keeps the bar's rule: never the last one.

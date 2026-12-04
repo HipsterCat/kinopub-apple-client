@@ -152,9 +152,33 @@ public final class CatalogTitlesClient: Sendable {
     public let voteAverage: Double?
     public let voteCount: Int?
     public let overview: String?
+    /// TMDB's release day (a series' first air day), `yyyy-MM-dd`, when it has one.
+    public var releaseDay: String? = nil
 
     /// `movie/603`, `tv/1399`.
     public var key: String { "\(isSeries ? "tv" : "movie")/\(tmdbID)" }
+
+    /// The release day as a local calendar day (midnight here), for the card's date.
+    public var releaseDate: Date? {
+      guard let releaseDay else { return nil }
+      return Self.dayFormatter.date(from: releaseDay)
+    }
+
+    /// Out already: a release day on or before today. A title with no day at all is
+    /// not announced yet, so it is not out either.
+    public func isReleased(today: Date = Date()) -> Bool {
+      guard let releaseDay else { return false }
+      return releaseDay <= Self.dayFormatter.string(from: today)
+    }
+
+    private static let dayFormatter: DateFormatter = {
+      let formatter = DateFormatter()
+      formatter.calendar = Calendar(identifier: .gregorian)
+      formatter.locale = Locale(identifier: "en_US_POSIX")
+      formatter.timeZone = .current
+      formatter.dateFormat = "yyyy-MM-dd"
+      return formatter
+    }()
   }
 
   /// One page of a TMDB list through the worker's `/3/` relay, in Russian: `trending/all/week`,
@@ -162,11 +186,15 @@ public final class CatalogTitlesClient: Sendable {
   /// typed list (`movie/…`, `tv/…`) names its kind, `all` and `multi` lists carry
   /// `media_type`. Nil when the worker could not be asked.
   public func tmdbList(_ path: String, query: String? = nil, page: Int = 1) async -> [ListTitle]? {
+    // A list may carry its own parameters: `discover/tv?with_genres=16&with_original_language=ja`.
+    let parts = path.split(separator: "?", maxSplits: 1).map(String.init)
+    let route = parts.first ?? path
     guard let base = configuration.proxyBaseURL,
-          var components = URLComponents(url: base.appending(path: "3/\(path)"), resolvingAgainstBaseURL: false)
+          var components = URLComponents(url: base.appending(path: "3/\(route)"), resolvingAgainstBaseURL: false)
     else { return nil }
     var items = [URLQueryItem(name: "language", value: "ru-RU"),
                  URLQueryItem(name: "page", value: String(page))]
+    if parts.count == 2 { items += URLComponents(string: "?" + parts[1])?.queryItems ?? [] }
     if let query { items.append(URLQueryItem(name: "query", value: query)) }
     components.queryItems = items
     guard let url = components.url else { return nil }
@@ -175,8 +203,8 @@ public final class CatalogTitlesClient: Sendable {
       (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
     }
     guard let entry else { return nil }
-    let kind: String? = path.hasPrefix("movie/") || path.hasSuffix("/movie/week") ? "movie"
-      : path.hasPrefix("tv/") || path.hasSuffix("/tv/week") ? "tv" : nil
+    let kind: String? = route.hasPrefix("movie/") || route.hasSuffix("/movie/week") || route == "discover/movie" ? "movie"
+      : route.hasPrefix("tv/") || route.hasSuffix("/tv/week") || route == "discover/tv" ? "tv" : nil
     return Self.listTitles(entry.payload, kind: kind)
   }
 
@@ -188,11 +216,13 @@ public final class CatalogTitlesClient: Sendable {
       let name = (type == "tv" ? result.name : result.title) ?? result.title ?? result.name
       guard let name, !name.isEmpty else { return nil }
       let date = (type == "tv" ? result.first_air_date : result.release_date) ?? ""
-      return ListTitle(tmdbID: result.id, isSeries: type == "tv", title: name,
-                       originalTitle: type == "tv" ? result.original_name : result.original_title,
-                       year: Int(date.prefix(4)), posterPath: result.poster_path,
-                       voteAverage: result.vote_average, voteCount: result.vote_count,
-                       overview: result.overview)
+      var title = ListTitle(tmdbID: result.id, isSeries: type == "tv", title: name,
+                            originalTitle: type == "tv" ? result.original_name : result.original_title,
+                            year: Int(date.prefix(4)), posterPath: result.poster_path,
+                            voteAverage: result.vote_average, voteCount: result.vote_count,
+                            overview: result.overview)
+      title.releaseDay = date.count == 10 ? date : nil
+      return title
     }
   }
 

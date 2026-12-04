@@ -53,4 +53,21 @@ final class TrendingKeysTests: XCTestCase {
     XCTAssertEqual(titles?.first?.key, "tv/1399")
     XCTAssertNil(titles?.first?.year)
   }
+
+  func testListTitleKnowsItsReleaseDay() throws {
+    let json = #"""
+    {"results":[
+      {"id":1,"title":"Out","release_date":"2026-11-20"},
+      {"id":2,"title":"Coming","release_date":"2026-12-18"},
+      {"id":3,"title":"Unannounced","release_date":""}
+    ]}
+    """#
+    let titles = try XCTUnwrap(CatalogTitlesClient.listTitles(Data(json.utf8), kind: "movie"))
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .current
+    let today = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 12)))
+    XCTAssertEqual(titles.map(\.releaseDay), ["2026-11-20", "2026-12-18", nil])
+    XCTAssertEqual(titles.map { $0.isReleased(today: today) }, [true, false, false])
+    XCTAssertEqual(titles[0].releaseDate.map { calendar.component(.day, from: $0) }, 20)
+  }
 }
