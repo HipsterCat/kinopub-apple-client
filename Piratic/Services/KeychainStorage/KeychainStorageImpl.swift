@@ -1,5 +1,6 @@
 import Foundation
 import KeychainAccess
+import Security
 import PiraticLogging
 import OSLog
 import Synchronization
@@ -38,6 +39,100 @@ private final class KeychainAccessStore: KeychainDataStore {
   }
 }
 
+#if os(macOS)
+/// Device-only items in the macOS data protection keychain, taking over an item left in the
+/// file-based keychain once (that read may prompt one last time). A build without the
+/// entitlements for it (unsigned local builds) keeps using the file-based keychain.
+private final class DataProtectionLocalStore: KeychainDataStore {
+  private let service: String
+  private let legacy: KeychainDataStore
+
+  init(service: String, legacy: KeychainDataStore) {
+    self.service = service
+    self.legacy = legacy
+  }
+
+  private func baseQuery(_ key: String? = nil) -> [String: Any] {
+    var query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: service,
+      kSecAttrSynchronizable as String: kCFBooleanFalse as Any,
+      kSecUseDataProtectionKeychain as String: true,
+    ]
+    if let key { query[kSecAttrAccount as String] = key }
+    return query
+  }
+
+  private struct Unavailable: Error {}
+  private struct Failure: Error { let status: OSStatus }
+
+  private static func isUnavailable(_ status: OSStatus) -> Bool {
+    status == errSecMissingEntitlement || status == errSecNotAvailable
+  }
+
+  /// nil = not found; throws Unavailable when this build can't use the store.
+  private func read(_ key: String) throws -> Data? {
+    var query = baseQuery(key)
+    query[kSecReturnData as String] = true
+    query[kSecMatchLimit as String] = kSecMatchLimitOne
+    var result: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &result)
+    switch status {
+    case errSecSuccess: return result as? Data
+    case errSecItemNotFound: return nil
+    case _ where Self.isUnavailable(status): throw Unavailable()
+    default: throw Failure(status: status)
+    }
+  }
+
+  private func write(_ value: Data, key: String) throws {
+    let update = SecItemUpdate(baseQuery(key) as CFDictionary,
+                               [kSecValueData as String: value] as CFDictionary)
+    if update == errSecSuccess { return }
+    if Self.isUnavailable(update) { throw Unavailable() }
+    guard update == errSecItemNotFound else { throw Failure(status: update) }
+    var add = baseQuery(key)
+    add[kSecValueData as String] = value
+    add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+    let status = SecItemAdd(add as CFDictionary, nil)
+    if status == errSecSuccess { return }
+    if Self.isUnavailable(status) { throw Unavailable() }
+    throw Failure(status: status)
+  }
+
+  func getData(_ key: String) throws -> Data? {
+    do {
+      if let data = try read(key) { return data }
+    } catch is Unavailable {
+      return try legacy.getData(key)
+    }
+    guard let old = try legacy.getData(key) else { return nil }
+    if (try? write(old, key: key)) != nil { try? legacy.remove(key) }
+    return old
+  }
+
+  func set(_ value: Data, key: String) throws {
+    do {
+      // A stale file-keychain copy is left alone: touching it could prompt, and the data
+      // protection item is always read first.
+      try write(value, key: key)
+    } catch is Unavailable {
+      try legacy.set(value, key: key)
+    }
+  }
+
+  func remove(_ key: String) throws {
+    _ = SecItemDelete(baseQuery(key) as CFDictionary)
+    try? legacy.remove(key)
+  }
+
+  func removeAll() throws {
+    _ = SecItemDelete(baseQuery() as CFDictionary)
+    try? legacy.removeAll()
+  }
+}
+#endif
+
 final class KeychainStorageImpl: KeychainStorage {
 
   private let synchronizableStore: KeychainDataStore
@@ -55,11 +150,20 @@ final class KeychainStorageImpl: KeychainStorage {
         .synchronizable(true)
         .accessibility(.afterFirstUnlock)
     )
-    self.localStore = KeychainAccessStore(
+    let legacyLocal = KeychainAccessStore(
       keychain: Keychain(service: service)
         .synchronizable(false)
         .accessibility(.afterFirstUnlock)
     )
+    #if os(macOS)
+    // On the Mac a plain local item lands in the file-based login keychain, whose access list
+    // is tied to the app's code signature: «Всегда разрешать» kept being lost and the password
+    // prompt came back on launch. The data protection keychain (the iOS one) decides access by
+    // signature + access group and never prompts.
+    self.localStore = DataProtectionLocalStore(service: service, legacy: legacyLocal)
+    #else
+    self.localStore = legacyLocal
+    #endif
   }
 
   init(synchronizableStore: KeychainDataStore, localStore: KeychainDataStore, syncsAcrossDevices: Bool = true) {
