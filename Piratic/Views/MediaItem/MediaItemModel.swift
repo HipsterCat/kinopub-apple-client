@@ -194,6 +194,11 @@ class MediaItemModel: ObservableObject {
   /// «Где смотреть» in the country Settings names, without the services the viewer unticked.
   /// Nil while asked, when it is off, or when the worker could not be reached.
   @Published var watchOffers: [WatchOffer]?
+  /// The kino.pub card of a page opened without kino.pub (a TMDB list, a guest), when the
+  /// worker's catalogue has the title there: «Где смотреть» then offers kino.pub too, to sign
+  /// in to or to open (Sasha, 2026-12-05: «че он кинопаб то не предлагает … когда он не
+  /// подключен»). Nil on kino.pub's own pages, while asked and when kino.pub lacks it.
+  @Published var kinoPubCatalogID: Int?
   /// An animated title's characters with their art and voices (`/v1/characters`, else TMDB's
   /// voice cast). Empty for everything not animated, while asked, and when Settings turns
   /// Characters off.
@@ -1413,6 +1418,14 @@ class MediaItemModel: ObservableObject {
       ?? ExternalTitle.isUnreleased(tmdb, year: mediaItem.year)
     if isUnreleased != unreleased { isUnreleased = unreleased }
     showExternalTitle(tmdb, external: external, imdb: asking.imdb)
+#if !os(tvOS)
+    // Only «Где смотреть» shows it, and a title not out yet has none (Apple TV: no card yet).
+    if !unreleased {
+      Task { [weak self] in await self?.findOnKinoPub(external, generation: generation) }
+    } else if kinoPubCatalogID != nil {
+      kinoPubCatalogID = nil
+    }
+#endif
     if !unreleased {
       Task { [weak self] in await self?.loadWatchOffers(tmdb, generation: generation) }
     } else if watchOffers != nil {
@@ -1438,6 +1451,15 @@ class MediaItemModel: ObservableObject {
     metadataPathMilliseconds = times
     let line = "metadata result path=tmdb-only \(external.tmdbKey) tmdbMs=\(tmdbMilliseconds) ms=\(times[false] ?? -1) unreleased=\(unreleased) imdb=\(asking.imdb ?? "nil") status=\(all.status ?? "nil")"
     Logger.metadata.info("\(line, privacy: .public)")
+  }
+
+  /// Whether kino.pub has the title, by its TMDB id in the worker's catalogue
+  /// (`/v1/title?tmdb=`, the person page's lookup).
+  private func findOnKinoPub(_ external: ExternalTitle, generation: Int) async {
+    guard let lookup = metadataService.catalogTitles else { return }
+    let found = await lookup.byTMDB([external.tmdbKey])?[external.tmdbKey]?.kinopubIDs.first
+    guard generation == metadataLoadGeneration, found != kinoPubCatalogID else { return }
+    kinoPubCatalogID = found
   }
 
   /// The stand-in item takes what TMDB (and after it Kinopoisk) say: the overview, in English

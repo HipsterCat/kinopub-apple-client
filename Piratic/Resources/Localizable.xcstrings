@@ -1,6 +1,24 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "WatchOffer_SignInNeeded" : {
+      "comment" : "«Где смотреть», kino.pub's card on a title opened without kino.pub: it plays here once signed in. Shown lowercased after «В Пиратике ·».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign In Needed"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нужен вход"
+          }
+        }
+      }
+    },
     "Collections_OpenOnSite" : {
       "comment" : "Context menu of a list: open it on its site; the argument is the host (themoviedb.org, trakt.tv).",
       "extractionState" : "manual",
