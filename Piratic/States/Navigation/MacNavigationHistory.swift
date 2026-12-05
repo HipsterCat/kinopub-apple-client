@@ -154,12 +154,21 @@ private struct MacNavigationHistoryToolbar: ViewModifier {
   @Environment(NavigationState.self) private var navigationState
 
   func body(content: Content) -> some View {
-    content.toolbar {
-      if navigationState.macHistory.hasSteps {
-        ToolbarItem(placement: .navigation) {
-          MacNavigationHistoryButtons()
+    // Off a clear overlay, as the Settings gear (`MacSettingsGear`): items of a view
+    // that holds a dark-forced scroll view (the title page over its blurred picture)
+    // took its dark scheme once rows were under the toolbar, black glass beside the
+    // window's own gear (Sasha, 2026-12-05).
+    content.overlay {
+      Color.clear
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .toolbar {
+          if navigationState.macHistory.hasSteps {
+            ToolbarItem(placement: .navigation) {
+              MacNavigationHistoryButtons()
+            }
+          }
         }
-      }
     }
   }
 }

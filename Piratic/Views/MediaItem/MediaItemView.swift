@@ -341,45 +341,24 @@ struct MediaItemView: View {
                                     title: itemModel.mediaItem.displayTitle,
                                     subtitle: macToolbarSubtitle))
 #endif
-#if os(iOS) || os(visionOS) || os(macOS)
-      .toolbar {
-#if os(macOS)
-        // At the trailing edge, as the TV app's title page has its actions, not beside
-        // Back where the split view puts a primary action.
-        ToolbarSpacer(.flexible)
-#endif
-        // A title kino.pub does not have has no library to follow it in or mark it with: its
-        // «…» only goes to the title's pages elsewhere (Sasha, 2026-11-30).
-        if itemModel.isExternal {
-          ToolbarItem(placement: .primaryAction) {
-            externalOverflowMenu
-          }
-        } else {
-        ToolbarItemGroup(placement: .primaryAction) {
-#if os(macOS)
-          // One glass group, the way Notes pairs Share with its «…»: the bell and More,
-          // as the iPhone's bar has them; Bookmarks are in the hero's row on both
-          // (Sasha, 2026-11-23: the Mac had them the other way round).
-          followToolbarButton
-#endif
 #if os(iOS) || os(visionOS)
-          // iPhone: one button there, not three — the bell; Bookmarks are in the hero's
-          // row as on the Home banner, Download in «…» (Sasha, 2026-11-16).
-          if barCarriesActions {
-            followToolbarButton
-          }
-#endif
-          overflowMenu
-        }
-        }
-      }
-#endif
-#if os(iOS) || os(visionOS)
+      .toolbar { pageToolbarItems }
       // Before the page's own group, so it sits to the left of the bell and «…».
       .modifier(HeroTrailerToolbar(trailer: trailer, phase: itemModel.heroPhase,
                                    showsSound: !barCarriesActions))
 #elseif os(macOS)
-      .modifier(HeroTrailerToolbar(trailer: trailer, phase: itemModel.heroPhase, showsSound: true))
+      // The page's items hang off a clear overlay, as the Settings gear's do
+      // (`MacSettingsGear`), not off the page itself: items of a view that holds the
+      // page's dark-forced scroll view took its dark scheme once rows were under the
+      // toolbar, and turned to black glass beside a gear that stayed the window's
+      // (Sasha, 2026-12-05).
+      .overlay {
+        Color.clear
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+          .toolbar { pageToolbarItems }
+          .modifier(HeroTrailerToolbar(trailer: trailer, phase: itemModel.heroPhase, showsSound: true))
+      }
 #endif
       .sheet(item: $imagePickerTarget) { target in
         TitleImagePickerSheet(target: target,
@@ -1965,6 +1944,44 @@ struct AppearanceTransitionProbe: UIViewControllerRepresentable {
     override func viewWillDisappear(_ animated: Bool) {
       super.viewWillDisappear(animated)
       onWillDisappear?()
+    }
+  }
+}
+#endif
+
+#if os(iOS) || os(visionOS) || os(macOS)
+extension MediaItemView {
+  /// The page's own toolbar items: the bell and «…» (or the external «…»).
+  @ToolbarContentBuilder
+  fileprivate var pageToolbarItems: some ToolbarContent {
+#if os(macOS)
+    // At the trailing edge, as the TV app's title page has its actions, not beside
+    // Back where the split view puts a primary action.
+    ToolbarSpacer(.flexible)
+#endif
+    // A title kino.pub does not have has no library to follow it in or mark it with: its
+    // «…» only goes to the title's pages elsewhere (Sasha, 2026-11-30).
+    if itemModel.isExternal {
+      ToolbarItem(placement: .primaryAction) {
+        externalOverflowMenu
+      }
+    } else {
+    ToolbarItemGroup(placement: .primaryAction) {
+#if os(macOS)
+      // One glass group, the way Notes pairs Share with its «…»: the bell and More,
+      // as the iPhone's bar has them; Bookmarks are in the hero's row on both
+      // (Sasha, 2026-11-23: the Mac had them the other way round).
+      followToolbarButton
+#endif
+#if os(iOS) || os(visionOS)
+      // iPhone: one button there, not three — the bell; Bookmarks are in the hero's
+      // row as on the Home banner, Download in «…» (Sasha, 2026-11-16).
+      if barCarriesActions {
+        followToolbarButton
+      }
+#endif
+      overflowMenu
+    }
     }
   }
 }
