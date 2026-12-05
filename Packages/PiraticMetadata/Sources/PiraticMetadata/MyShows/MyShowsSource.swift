@@ -159,7 +159,6 @@ public final class MyShowsSource: MetadataSource, Sendable {
       }
       meta.debugLog.append(Self.movieDebug("movies.GetById \(movie.id)", true, "Matched before."))
       Self.apply(movie, to: &meta)
-      meta.reviews = await movieComments(id: movie.id)
       return meta
     }
     var queries: [String] = []
@@ -190,9 +189,9 @@ public final class MyShowsSource: MetadataSource, Sendable {
         await cache.store(MetadataCache.Entry(payload: Data(String(movie.id).utf8)), for: matchKey)
         meta.debugLog.append(Self.movieDebug("movies.GetById \(movie.id)", true, "Matched «\(query)»."))
         Self.apply(movie, to: &meta)
-        // Every comment: `movies.Comments` sends the whole thread in one answer, so the
-        // reviews page lists them all (Sasha, 2026-11-30).
-        meta.reviews = await movieComments(id: movie.id)
+        // No comments: the page never shows MyShows' film thread, and `movies.Comments`
+        // cannot page (Одиссея: 316 comments, 336 KB on every first open). The count comes
+        // from the card (`commentsTotal`) (Sasha, 2026-12-05: «нам не нужны комментарии»).
         return meta
       }
     }
@@ -204,21 +203,45 @@ public final class MyShowsSource: MetadataSource, Sendable {
     return meta
   }
 
+  /// One page of a film's comments for its reviews page, the most liked first. MyShows
+  /// sends the whole thread in one answer (`movies.Comments` ignores page / limit), so it
+  /// is asked only when that page opens, kept in memory while it pages, never on disk
+  /// (Sasha, 2026-12-05: «внутри только, и то постранично»).
+  public func movieCommentsPage(id: Int, offset: Int, pageSize: Int = 20) async throws -> ReviewPage {
+    let all: [Review]
+    if let kept = await threads.value(id) {
+      all = kept
+    } else {
+      guard let entry = await Self.call(session: session, url: Self.rpcV3URL, method: "movies.Comments",
+                                        params: ["movieId": id]) else { throw MetadataError.httpStatus(-1) }
+      let list = entry.isNegative ? nil : try? JSONDecoder().decode(MyShowsCommentsDTO.self, from: entry.payload)
+      all = list.map { Self.reviews($0.comments, limit: nil) } ?? []
+      await threads.set(id, all)
+    }
+    let start = min(max(offset, 0), all.count)
+    let end = min(start + pageSize, all.count)
+    return ReviewPage(reviews: Array(all[start..<end]), next: end < all.count ? end : nil, total: all.count)
+  }
+
+  /// Film threads read for the reviews page, while the app runs: the last few only.
+  private actor Threads {
+    private var kept: [(id: Int, reviews: [Review])] = []
+    func value(_ id: Int) -> [Review]? { kept.first { $0.id == id }?.reviews }
+    func set(_ id: Int, _ reviews: [Review]) {
+      kept.removeAll { $0.id == id }
+      kept.append((id, reviews))
+      if kept.count > 3 { kept.removeFirst() }
+    }
+  }
+
+  private let threads = Threads()
+
   private func movie(id: Int) async -> MyShowsMovieDTO? {
     let entry = await cache.deduped(key: "myshows/movie/\(id)", ttl: Self.ttl, serveStale: true) { [session] in
       await Self.call(session: session, url: Self.rpcV3URL, method: "movies.GetById", params: ["movieId": id])
     }
     guard let entry, !entry.isNegative else { return nil }
     return try? JSONDecoder().decode(MyShowsMovieDTO.self, from: entry.payload)
-  }
-
-  private func movieComments(id: Int) async -> [Review] {
-    let entry = await cache.deduped(key: "myshows/movie/\(id)/comments", ttl: Self.episodeTTL, serveStale: true) { [session] in
-      await Self.call(session: session, url: Self.rpcV3URL, method: "movies.Comments", params: ["movieId": id])
-    }
-    guard let entry, !entry.isNegative,
-          let list = try? JSONDecoder().decode(MyShowsCommentsDTO.self, from: entry.payload) else { return [] }
-    return Self.reviews(list.comments, limit: nil)
   }
 
   static func apply(_ movie: MyShowsMovieDTO, to meta: inout TitleMetadata) {
