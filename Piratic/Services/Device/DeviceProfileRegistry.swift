@@ -19,9 +19,19 @@ enum DeviceProfileRegistry {
   /// Bump when the fingerprint's shape changes, so every install re-registers once
   /// instead of trusting a value computed by older code.
   private static let schema = 2
-  private static let storageKey = "com.kunst.kinopub.deviceProfileFingerprint"
+  private static let storageKey = "com.soda.kinopub.deviceProfileFingerprint"
+  /// The name the upstream app (leoru/kinopub-apple-client) used. Read once and moved, so
+  /// an install that already registered does not push its profile again after the rename.
+  private static let legacyStorageKey = "com.kunst.kinopub.deviceProfileFingerprint"
 
-  private static var defaults: UserDefaults { .standard }
+  private static var defaults: UserDefaults {
+    let defaults = UserDefaults.standard
+    if let legacy = defaults.string(forKey: legacyStorageKey) {
+      if defaults.string(forKey: storageKey) == nil { defaults.set(legacy, forKey: storageKey) }
+      defaults.removeObject(forKey: legacyStorageKey)
+    }
+    return defaults
+  }
 
   static func fingerprint(identity: DeviceIdentity.NotifyPayload, supportsHevc: Bool) -> String {
     [
