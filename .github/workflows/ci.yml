@@ -237,6 +237,10 @@ jobs:
       # hard-coded "Apple TV 4K (3rd generation)" is a job that dies on an image refresh.
       # iOS then tvOS on this one runner — a 2-way matrix queued a second Mac that
       # never started.
+      #
+      # Guest Home (no kino.pub session) paints TMDB rows that time out XCTest
+      # snapshot evaluation. LaunchUITests therefore opens a detail fixture, not
+      # the guest shell, to prove a frame painted.
       - name: Test iOS
         id: ios
         run: |

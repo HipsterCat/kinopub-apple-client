@@ -228,7 +228,8 @@ enum RatingSources {
     var drawsFaint: Bool {
       if value == nil { return true }
       switch logo {
-      case .tmdb, .kinopub, .trakt, .letterboxd, .myAnimeList, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .aniList, .shikimori, .aniDB:
+      case .tmdb, .kinopub, .trakt, .letterboxd, .myAnimeList, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .aniList, .shikimori, .aniDB,
+           .crunchyroll:
         return (votes ?? 0) <= MediaScoreItem.faintVoteCeiling
       default:
         return false
@@ -305,7 +306,7 @@ enum RatingSources {
     let hasTomatometer = all.contains { $0.kind == .rottenTomatoes }
     let ratings = hasTomatometer ? all.filter { $0.kind != .kinopoiskCritics } : all
     let order: [ExternalRating.Kind] = [.trakt, .douban, .metacritic, .rottenTomatoes, .rottenTomatoesAudience,
-                                        .letterboxd, .myAnimeList, .aniList, .shikimori, .aniDB, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kinopoiskCritics, .kinopoiskCriticsRussia,
+                                        .letterboxd, .myAnimeList, .aniList, .shikimori, .aniDB, .crunchyroll, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kinopoiskCritics, .kinopoiskCriticsRussia,
                                         .rogerEbert]
     let sorted = ratings.sorted {
       (order.firstIndex(of: $0.kind) ?? order.count) < (order.firstIndex(of: $1.kind) ?? order.count)
@@ -345,6 +346,8 @@ enum RatingSources {
         logo = .shikimori; name = "Shikimori"
       case .aniDB:
         logo = .aniDB; name = "AniDB"
+      case .crunchyroll:
+        logo = .crunchyroll; name = "Crunchyroll"
       case .douban:
         logo = .douban; name = "Douban"
       case .myShows:
@@ -490,7 +493,7 @@ extension RatingSources {
     switch logo {
     case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kinopoiskCritics, .shikimori, .aniDB,
          .yandex: return "/ 10"
-    case .letterboxd, .myShows: return "/ 5"
+    case .letterboxd, .myShows, .crunchyroll: return "/ 5"
     case .rogerEbert: return "/ 4"
     case .metacritic, .metacriticFavorable, .metacriticUnfavorable: return "/ 100"
     default: return nil

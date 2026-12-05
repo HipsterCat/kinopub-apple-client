@@ -597,6 +597,12 @@ class MediaItemModel: ObservableObject {
       isInWatchlist = viewerState(of: knownItem).isFollowing ?? false
       isWatched = viewerState(of: knownItem).isWatched
     }
+#if DEBUG
+    // `-PIRATICDetailFixture`: TMDB stand-in on the first frame, so Follow can
+    // be `defaultFocus` when it leads. The async metadata Task used to land
+    // after Play already had focus, and the 2026-12-01 reclaim loops are gone.
+    _ = applyLaunchedDetailFixtureMetadata()
+#endif
     // Download chrome lives on `libraryState`; republish so the hero circle tracks
     // progress / downloaded without a second observer in the view.
     libraryState.objectWillChange
@@ -655,7 +661,14 @@ class MediaItemModel: ObservableObject {
       loadFailed = false
       loadError = nil
     }
-    externalMetadataLoaded = false
+#if DEBUG
+    let keepFixtureMetadata = applyLaunchedDetailFixtureMetadata()
+#else
+    let keepFixtureMetadata = false
+#endif
+    if !keepFixtureMetadata {
+      externalMetadataLoaded = false
+    }
     moreFromDirector = []
     moreWithActor = []
     moreFromDirectorLoaded = false
@@ -1147,6 +1160,36 @@ class MediaItemModel: ObservableObject {
     return urls
   }
 
+#if DEBUG
+  /// `-PIRATICDetailFixture`: the stand-in TMDB card and episode dates, synchronously,
+  /// so Follow can be the page's `defaultFocus` on the first paint. The usual
+  /// `loadExternalMetadata` Task answers after Play already has focus, and the
+  /// reclaim loops that used to move it were removed (Sasha, 2026-12-01).
+  @discardableResult
+  private func applyLaunchedDetailFixtureMetadata() -> Bool {
+    guard let fixture = DetailFixture.launched, fixture.itemID == mediaItemId,
+          mediaItem.id == fixture.itemID else { return false }
+    identity = MediaIdentity(mediaItem: mediaItem)
+    var meta = fixture.metadata
+    let episodes = fixture.allSchedules
+    if !episodes.isEmpty {
+      var bySeason: [Int: [EpisodeSchedule]] = [:]
+      for episode in episodes {
+        bySeason[episode.seasonNumber, default: []].append(episode)
+      }
+      meta.schedule = bySeason
+      officialEpisodes = episodes
+      loadedOfficialSeasonNumbers = Set(episodes.map(\.seasonNumber))
+      didLoadEpisodeGrid = true
+      applyEpisodeGridLabels(episodes)
+    }
+    externalMetadata = meta
+    externalMetadataLoaded = true
+    episodeGridSettled = true
+    return true
+  }
+#endif
+
   private func loadExternalMetadata() async {
     metadataLoadGeneration += 1
     let generation = metadataLoadGeneration
@@ -1158,6 +1201,9 @@ class MediaItemModel: ObservableObject {
         externalMetadataLoaded = true
       }
     }
+#if DEBUG
+    if applyLaunchedDetailFixtureMetadata() { return }
+#endif
     seedWatchSearch()
     guard DetailsEnrichmentPreferences.metadataFetchingEnabled else {
       Logger.metadata.info("metadata skip kinopub=\(self.mediaItemId): Settings › Details off")

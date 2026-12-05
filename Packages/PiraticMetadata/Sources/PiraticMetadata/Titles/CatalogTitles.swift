@@ -250,6 +250,19 @@ public final class CatalogTitlesClient: Sendable {
     /// A TMDB poster path (`/abc.jpg`) when the source has one.
     public let poster: String?
     public let path: String
+    /// Trakt's chart the list is on: `popular` or `trending`.
+    public let group: String?
+
+    public init(id: String, title: String, subtitle: String? = nil, count: Int? = nil,
+                poster: String? = nil, path: String, group: String? = nil) {
+      self.id = id
+      self.title = title
+      self.subtitle = subtitle
+      self.count = count
+      self.poster = poster
+      self.path = path
+      self.group = group
+    }
   }
 
   public func listSections() async -> [ListSection]? {

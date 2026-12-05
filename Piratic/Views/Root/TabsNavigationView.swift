@@ -4,6 +4,7 @@ import PiraticUI
 import KinoPubBackend
 import PiraticKit
 import PiraticMedia
+import PiraticMetadata
 
 /// Primary chrome — classic system `TabView` tab bar on every platform.
 ///
@@ -2124,18 +2125,49 @@ private struct GuestGenresView: View {
   }
 }
 
-/// «Подборки» without kino.pub (Sasha, 2026-12-04: «да сделай все… как у жанров»): TMDB's
-/// franchises, Trakt's popular lists and kino.pub's own collections (the worker's copy),
-/// each under its heading (`/v1/lists`).
+/// «Подборки» without kino.pub, source › subcategory as kino.pub's page had them (Sasha,
+/// 2026-12-05: «TMDB > Франшизы / Списки, Кинопаб > Коллекции / Категории… субкатегории как
+/// раньше», «и выбран пункт»). Mac: the subcategories down the left under each source, one
+/// always selected, its lists beside them as collection cards; iPad: the same list, each
+/// subcategory pushing its cards. Data: the worker's `/v1/lists`, kino.pub's categories from
+/// the kpapp snapshot (`CollectionCategory`).
 private struct GuestCollectionsView: View {
-  @State private var sections: [GuestSectionsView.Section] = []
+  struct Group: Identifiable {
+    let title: String?
+    let lists: [CatalogTitlesClient.ListEntry]
+    var id: String { title ?? "" }
+  }
+
+  struct Subcategory: Identifiable {
+    let id: String
+    let title: String
+    let symbol: String
+    let groups: [Group]
+    var count: Int { groups.reduce(0) { $0 + $1.lists.count } }
+  }
+
+  struct Source: Identifiable {
+    let title: String
+    let subcategories: [Subcategory]
+    var id: String { title }
+  }
+
+  @State private var sources: [Source] = []
   @State private var failed = false
+  @AppStorage("guestCollectionSubcategory") private var selection: String = "tmdb-franchises"
+#if os(macOS)
+  @FocusState private var gridFocused: Bool
+#endif
+
+  private var subcategories: [Subcategory] { sources.flatMap(\.subcategories) }
+  private var selected: Subcategory? {
+    subcategories.first { $0.id == selection } ?? subcategories.first
+  }
 
   var body: some View {
-    Group {
-      if !sections.isEmpty {
-        GuestSectionsView(tab: .collections, title: "Bundles".localized,
-                          selectionKey: "guestCollectionSelection", sections: sections)
+    SwiftUI.Group {
+      if !sources.isEmpty {
+        content
       } else if failed {
         UnavailableView(title: "Couldn't Load", systemImage: "wifi.exclamationmark",
                         message: "Check your connection and try again.".localized,
@@ -2144,7 +2176,58 @@ private struct GuestCollectionsView: View {
         LoadingIndicatorView()
       }
     }
-    .task { if sections.isEmpty { await load() } }
+    .task { if sources.isEmpty { await load() } }
+  }
+
+  @ViewBuilder
+  private var content: some View {
+#if os(macOS)
+    HStack(spacing: 0) {
+      List(selection: Binding<String?>(get: { selected?.id }, set: { if let id = $0 { selection = id } })) {
+        ForEach(sources) { source in
+          Section(source.title) {
+            ForEach(source.subcategories) { sub in
+              Label(sub.title, systemImage: sub.symbol)
+                .badge(sub.count)
+                .tag(Optional(sub.id))
+            }
+          }
+        }
+      }
+      .listStyle(.sidebar)
+      .scrollContentBackground(.hidden)
+      .frame(width: InnerSidebar.width)
+      Divider()
+      RouteStack(tab: .collections) {
+        if let selected {
+          GuestListGrid(groups: selected.groups)
+            .platformNavigationTitle(selected.title)
+            .id(selected.id)
+        }
+      }
+      .environment(\.macLargePageTitleInToolbar, false)
+      .focusable(interactions: .edit)
+      .focusEffectDisabled()
+      .focused($gridFocused)
+      .environment(\.pageHoldsKeyboardFocus, gridFocused)
+    }
+    .onChange(of: selection) { gridFocused = true }
+#else
+    RouteStack(tab: .collections) {
+      List(sources) { source in
+        Section(source.title) {
+          ForEach(source.subcategories) { sub in
+            NavigationLink {
+              GuestListGrid(groups: sub.groups).platformNavigationTitle(sub.title)
+            } label: {
+              Label(sub.title, systemImage: sub.symbol).badge(sub.count)
+            }
+          }
+        }
+      }
+      .platformNavigationTitle("Bundles".localized)
+    }
+#endif
   }
 
   private func load() async {
@@ -2153,30 +2236,115 @@ private struct GuestCollectionsView: View {
       failed = true
       return
     }
-    sections = found.map { section in
-      GuestSectionsView.Section(title: Self.heading(section.id), rows: section.lists.map { list in
-        GuestSectionsView.Row(id: list.id, title: list.title,
-                              subtitle: list.subtitle,
-                              symbol: Self.symbol(section.id), path: list.path)
-      })
-    }
+    sources = Self.makeSources(from: found)
   }
 
-  private static func heading(_ id: String) -> String {
-    switch id {
-    case "franchises": "Collections_Franchises".localized
-    case "trakt": "Trakt"
-    case "kinopub": "kino.pub"
-    default: id
+  static func makeSources(from sections: [CatalogTitlesClient.ListSection]) -> [Source] {
+    func lists(_ id: String) -> [CatalogTitlesClient.ListEntry] { sections.first { $0.id == id }?.lists ?? [] }
+    var out: [Source] = []
+    let franchises = lists("franchises")
+    if !franchises.isEmpty {
+      out.append(Source(title: "TMDB", subcategories: [
+        Subcategory(id: "tmdb-franchises", title: "Collections_Franchises".localized, symbol: "film.stack",
+                    groups: [Group(title: nil, lists: franchises)]),
+      ]))
+    }
+    let trakt = lists("trakt")
+    if !trakt.isEmpty {
+      let popular = trakt.filter { $0.group != "trending" }
+      let trending = trakt.filter { $0.group == "trending" }
+      out.append(Source(title: "Trakt", subcategories: [
+        Subcategory(id: "trakt-popular", title: "Collections_Popular".localized, symbol: "star",
+                    groups: [Group(title: nil, lists: popular)]),
+        Subcategory(id: "trakt-trending", title: "Collections_Trending".localized, symbol: "flame",
+                    groups: [Group(title: nil, lists: trending)]),
+      ].filter { $0.count > 0 }))
+    }
+    // kino.pub's lists come through the worker's own session: none while it has none.
+    let kinopub = lists("kinopub")
+    if !kinopub.isEmpty {
+      let categories = CollectionCategory.catalog.map { category in
+        Group(title: category.title, lists: category.collections.map { entry in
+          CatalogTitlesClient.ListEntry(id: "kinopub/\(entry.id)", title: entry.title,
+                                        path: "v1/lists/kinopub/\(entry.id)")
+        })
+      }.filter { !$0.lists.isEmpty }
+      out.append(Source(title: "kino.pub", subcategories: [
+        Subcategory(id: "kinopub-popular", title: "Collections_Popular".localized, symbol: "star",
+                    groups: [Group(title: nil, lists: kinopub)]),
+        Subcategory(id: "kinopub-categories", title: "Collections_Categories".localized,
+                    symbol: "square.grid.2x2", groups: categories),
+      ].filter { $0.count > 0 }))
+    }
+    return out
+  }
+}
+
+/// A subcategory's lists as kino.pub's collection cards (`CollectionTile`), under the
+/// group's heading where it has one (kino.pub's categories). A card's covers are asked for
+/// only when it comes into view; nothing else loads until a list is opened.
+private struct GuestListGrid: View {
+  let groups: [GuestCollectionsView.Group]
+
+#if os(macOS)
+  private static let minimum: CGFloat = 240
+  private static let spacing: CGFloat = 20
+  private static let rowSpacing: CGFloat = 24
+  private static let inset: CGFloat = 32
+#else
+  private static let minimum: CGFloat = 160
+  private static let spacing: CGFloat = 14
+  private static let rowSpacing: CGFloat = 20
+  private static let inset: CGFloat = 20
+#endif
+
+  var body: some View {
+    ScrollView {
+      LazyVStack(alignment: .leading, spacing: 28) {
+        ForEach(groups) { group in
+          VStack(alignment: .leading, spacing: 12) {
+            if let title = group.title {
+              SectionHeader(title: title, count: group.lists.count.formatted())
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.minimum), spacing: Self.spacing, alignment: .top)],
+                      alignment: .leading, spacing: Self.rowSpacing) {
+              ForEach(group.lists) { list in
+                GuestListCard(list: list)
+              }
+            }
+          }
+        }
+      }
+      .padding(.horizontal, Self.inset)
+      .padding(.vertical, 12)
     }
   }
+}
 
-  private static func symbol(_ id: String) -> String {
-    switch id {
-    case "franchises": "film.stack"
-    case "trakt": "list.star"
-    default: "rectangle.3.group"
+private struct GuestListCard: View {
+  let list: CatalogTitlesClient.ListEntry
+  @State private var posters: [MediaCard] = []
+  @State private var total: Int?
+
+  var body: some View {
+    NavigationLink(value: Route.tmdbList(path: list.path, title: list.title, coming: false)) {
+      CollectionTile(title: list.title,
+                     total: (list.count ?? total).flatMap { $0 > 0 ? CollectionCounts.titles($0) : nil },
+                     posters: posters)
     }
+    .railCardInnerControl()
+    .buttonStyle(MediaCardButtonStyle())
+    .task(id: list.id) { await loadPosters() }
+  }
+
+  /// The list's first page (cached by the worker and here): its first covers for the fan.
+  private func loadPosters() async {
+    guard posters.isEmpty else { return }
+    let metadata = AppContext.shared.metadataService
+    guard let page = await metadata.catalogTitles?.tmdbList(list.path, page: 1), !Task.isCancelled else { return }
+    let shown = page.filter { $0.posterPath != nil }
+    posters = shown.prefix(4).map { HomeCatalog.guestCard($0, images: metadata.images) }
+    if list.count == nil, page.count < 20 { total = page.count }
   }
 }
 

@@ -1,1221 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "TVSource_Error_NotAllowed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Your Jellyfin account isn't allowed to watch Live TV." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Вашей учётной записи Jellyfin не разрешено смотреть ТВ." } }
-      }
-    },
-    "TVSource_Error_Playback" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "The server refused to play this channel (%@)." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Сервер не стал воспроизводить этот канал (%@)." } }
-      }
-    },
-    "TVSource_Error_NotPlaylist" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "This address doesn't answer with an M3U playlist." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "По этому адресу нет плейлиста M3U." } }
-      }
-    },
-    "TVSource_Error_HTTP" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "The server answered with error %d." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Сервер ответил ошибкой %d." } }
-      }
-    },
-    "TVSource_Error_Credentials" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Wrong user name or password." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Неверное имя пользователя или пароль." } }
-      }
-    },
-    "TVSource_Error_QuickConnectOff" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Quick Connect is turned off on this server. Sign in with your password, or turn it on in the server's Dashboard." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "На этом сервере выключен Quick Connect. Войдите с паролем или включите его в панели управления сервера." } }
-      }
-    },
-    "TVSource_Error_NoStream" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "The server didn't give a stream for this channel." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Сервер не отдал поток для этого канала." } }
-      }
-    },
-    "TVSource_Error_NotJellyfin" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "This isn't a Jellyfin server." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Это не сервер Jellyfin." } }
-      }
-    },
-    "TVSource_Error_PlexNoServer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Your Plex account has no servers." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "В вашем аккаунте Plex нет серверов." } }
-      }
-    },
-    "TVSource_Error_Unreachable" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Can't reach the server from this device." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "С этого устройства сервер недоступен." } }
-      }
-    },
-    "TVSource_Error_PlexNoLiveTV" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "This server has no Live TV: set up Live TV & DVR in Plex first." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "На этом сервере нет эфирного ТВ: сначала настройте «Live TV и DVR» в Plex." } }
-      }
-    },
-    "TVSource_Error_JellyfinNoLiveTV" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "This server has no Live TV channels: add a tuner or an M3U tuner in the server's Dashboard." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "На этом сервере нет ТВ-каналов: добавьте тюнер или M3U-тюнер в панели управления сервера." } }
-      }
-    },
-    "TVSource_Kind_Playlist" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "IPTV Playlist" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Плейлист IPTV" } }
-      }
-    },
-    "TVSource_Add_Title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add %@" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Добавить: %@" } }
-      }
-    },
-    "TVSource_PlaylistURL" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Playlist" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Плейлист" } }
-      }
-    },
-    "TVSource_GuideURL" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "TV Guide" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Телепрограмма" } }
-      }
-    },
-    "TVSource_GuideURL_Prompt" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "XMLTV, optional" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "XMLTV, необязательно" } }
-      }
-    },
-    "TVSource_Name" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Name" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Название" } }
-      }
-    },
-    "TVSource_Name_Prompt" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Optional" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Необязательно" } }
-      }
-    },
-    "TVSource_Playlist_Footer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "An M3U or M3U8 address from your IPTV provider. The TV guide is taken from the playlist when it names one. The address is kept in your iCloud Keychain, so your other devices get the channels too." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Адрес M3U или M3U8 от вашего IPTV-провайдера. Телепрограмма берётся из плейлиста, если он её указывает. Адрес хранится в Связке ключей iCloud, поэтому каналы появятся и на других ваших устройствах." } }
-      }
-    },
-    "TVSource_Add" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Добавить" } }
-      }
-    },
-    "TVSource_ServerURL" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Server" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Сервер" } }
-      }
-    },
-    "TVSource_Jellyfin_Footer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Your Jellyfin server's address, the one you open it at in a browser." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Адрес вашего сервера Jellyfin, тот, по которому он открывается в браузере." } }
-      }
-    },
-    "TVSource_User" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "User Name" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Имя пользователя" } }
-      }
-    },
-    "TVSource_Password" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Password" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Пароль" } }
-      }
-    },
-    "TVSource_QuickConnect_Code" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Code" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Код" } }
-      }
-    },
-    "TVSource_QuickConnect_Hint" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "In another Jellyfin app where you're signed in, open your profile › Quick Connect and enter this code." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "В другом приложении Jellyfin, где вы уже вошли, откройте профиль › Quick Connect и введите этот код." } }
-      }
-    },
-    "TVSource_QuickConnect" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign In with Quick Connect" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Войти через Quick Connect" } }
-      }
-    },
-    "TVSource_QuickConnect_Header" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Or without a password" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Или без пароля" } }
-      }
-    },
-    "TVSource_Continue" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Continue" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Продолжить" } }
-      }
-    },
-    "TVSource_SignIn" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign In" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Войти" } }
-      }
-    },
-    "TVSource_Plex_SignIn" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign In to Plex…" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Войти в Plex…" } }
-      }
-    },
-    "TVSource_Plex_Footer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign in with a code at plex.tv/link, then pick the server whose Live TV you watch." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Войдите по коду на plex.tv/link и выберите сервер, чьё эфирное ТВ хотите смотреть." } }
-      }
-    },
-    "TVSource_Plex_Servers" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Servers of %@" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Серверы %@" } }
-      }
-    },
-    "TVSource_Plex_LiveTVFooter" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Channels come from the server's Live TV & DVR (a tuner, or an M3U tuner)." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Каналы берутся из «Live TV и DVR» сервера (тюнер или M3U-тюнер)." } }
-      }
-    },
-    "TVSource_Remove_Title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Remove “%@”?" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Удалить «%@»?" } }
-      }
-    },
-    "TVSource_Remove" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Remove" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Удалить" } }
-      }
-    },
-    "TVSource_AddMenu" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add Channels" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Добавить каналы" } }
-      }
-    },
-    "TVSource_AddKind" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "%@…" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "%@…" } }
-      }
-    },
-    "TVSource_Group_Other" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Other" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Другое" } }
-      }
-    },
-    "TVSource_Refresh" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Refresh" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Обновить" } }
-      }
-    },
-    "TVSource_SourceMenu" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Source" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Источник" } }
-      }
-    },
-    "TVSource_Empty_Title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Your Channels" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Свои каналы" } }
-      }
-    },
-    "TVSource_Empty_Message" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add an IPTV playlist, or the Live TV of your Plex or Jellyfin server." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Добавьте плейлист IPTV или эфирное ТВ своего сервера Plex или Jellyfin." } }
-      }
-    },
-    "TVSource_Empty_MessageTV" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add an IPTV playlist on your iPhone, iPad or Mac: it appears here through iCloud." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Добавьте плейлист IPTV на iPhone, iPad или Mac — он появится здесь через iCloud." } }
-      }
-    },
-    "Theme_System" : {
-      "comment" : "Theme picker: follow the device appearance.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "System" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Системная" } }
-      }
-    },
-    "Title page background" : {
-      "comment" : "Appearance picker: what is drawn under the title page.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Title page background" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Фон детальной страницы" } }
-      }
-    },
-    "TitlePageBackground_Blurred" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Blurred picture" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Размытая картинка" } }
-      }
-    },
-    "TitlePageBackground_Colors" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Picture colours" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Цвета картинки" } }
-      }
-    },
-    "TitlePageBackground_None" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "None" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Без фона" } }
-      }
-    },
-    "Settings_Tip_TitlePageBackground" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Blurred picture: a blurred, darkened copy of the picture under the whole page. Picture colours: a soft gradient of its colours, like Plex; cheaper to draw. Posters and covers you have seen before wait in the same colours while they load." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Размытая картинка: под всей страницей её размытая затемнённая копия. Цвета картинки: мягкий градиент из её цветов, как у Plex, рисуется дешевле. Уже виденные постеры и обложки, пока грузятся, ждут в тех же цветах." } }
-      }
-    },
-    "Background from picture colours" : {
-      "comment" : "Appearance setting: backgrounds drawn as a gradient of the picture's four quadrant colours instead of a blurred copy.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Background from picture colours"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Фон из цветов картинки"
-          }
-        }
-      }
-    },
-    "Settings_Tip_ArtworkColorBackdrop" : {
-      "comment" : "Footer under the picture-colours background toggle.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Instead of a blurred copy of the picture, the background is a soft gradient of its colours, like Plex. Cheaper to draw and ready as soon as the picture is."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вместо размытой копии картинки фон рисуется мягким градиентом из её цветов, как у Plex. Рисуется дешевле и готов сразу вместе с картинкой."
-          }
-        }
-      }
-    },
-    "Source_ConnectTitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect a source"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подключите источник"
-          }
-        }
-      }
-    },
-    "Source_ConnectMessage" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You can browse without an account. To watch, connect kino.pub."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Смотреть каталог можно и без входа. Чтобы включить фильм или серию, подключите kino.pub."
-          }
-        }
-      }
-    },
-    "Source_ConnectKinoPub" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect kino.pub"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подключить kino.pub"
-          }
-        }
-      }
-    },
-    "Source_Connect" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect a Source"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подключить источник"
-          }
-        }
-      }
-    },
-    "Source_Later" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Later"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Позже"
-          }
-        }
-      }
-    },
-    "Source_KinoPubNotConnected" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kino.pub not connected"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kino.pub не подключён"
-          }
-        }
-      }
-    },
-    "Source_RequiredTitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kino.pub needed"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Нужен kino.pub"
-          }
-        }
-      }
-    },
-    "Source_RequiredMessage" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This section shows your kino.pub catalogue and lists. Connect kino.pub to open it."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Этот раздел показывает каталог и списки kino.pub. Подключите kino.pub, чтобы открыть его."
-          }
-        }
-      }
-    },
-    "Home_Guest_Trending" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trending this week"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Популярное на этой неделе"
-          }
-        }
-      }
-    },
-    "Home_Guest_NowPlaying" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In theatres"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сейчас в кино"
-          }
-        }
-      }
-    },
-    "Home_Guest_OnTheAir" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "On the air"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сейчас выходят"
-          }
-        }
-      }
-    },
-    "Home_Guest_Popular" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Popular"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Популярные"
-          }
-        }
-      }
-    },
-    "Home_Guest_TopRated" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Top rated"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Лучшие по оценкам"
-          }
-        }
-      }
-    },
-    "Home_Guest_PopularMovies" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Popular movies"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Популярные фильмы"
-          }
-        }
-      }
-    },
-    "Home_Guest_PopularSeries" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Popular series"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Популярные сериалы"
-          }
-        }
-      }
-    },
-    "Home_Guest_TopRatedMovies" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Top rated movies"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Лучшие фильмы"
-          }
-        }
-      }
-    },
-    "Collections_Franchises" : {
-      "comment" : "«Подборки» without kino.pub: the heading over TMDB's film franchises.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Franchises"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Франшизы"
-          }
-        }
-      }
-    },
-    "Home_Guest_Upcoming" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Coming soon"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Скоро в кино"
-          }
-        }
-      }
-    },
-    "Downloads_All" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Все"
-          }
-        }
-      }
-    },
-    "Downloads_SortDownloadDate" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Download Date"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Дата загрузки"
-          }
-        }
-      }
-    },
-    "Downloads_SortReleaseDate" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Release Date"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Дата выхода"
-          }
-        }
-      }
-    },
-    "Downloads_DeleteAllTitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete All Downloads?"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Удалить все загрузки?"
-          }
-        }
-      }
-    },
-    "Downloads_DeleteAll" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete All Downloads"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Удалить все загрузки"
-          }
-        }
-      }
-    },
-    "Downloads_DeleteAllMessage" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Downloaded episodes and movies are removed from this device and downloads in progress are cancelled."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Загруженные серии и фильмы удалятся с этого устройства, а идущие загрузки отменятся."
-          }
-        }
-      }
-    },
-    "Downloads_OpenSeries" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Go to Show"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Перейти к сериалу"
-          }
-        }
-      }
-    },
-    "Downloads_HideWatched" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hide Watched"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Скрыть просмотренные"
-          }
-        }
-      }
-    },
-    "Downloads_GroupBySeries" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Group by Show"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Группировать по сериалу"
-          }
-        }
-      }
-    },
-    "Downloads_Covers" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Covers"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Обложки"
-          }
-        }
-      }
-    },
-    "Downloads_CoversPosters" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vertical"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вертикальные"
-          }
-        }
-      }
-    },
-    "Downloads_CoversWide" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Horizontal"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Горизонтальные"
-          }
-        }
-      }
-    },
-    "Downloads_DeleteSeries" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete Show's Downloads"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Удалить загрузки сериала"
-          }
-        }
-      }
-    },
-    "Downloads_AutoTipTitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Automatic Downloads"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Автоматические загрузки"
-          }
-        }
-      }
-    },
-    "Downloads_AutoTipMessage" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The next %ld episodes from Continue Watching download by themselves and are deleted once you finish them."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Следующие %ld серии из «Продолжить просмотр» будут загружаться сами и удаляться после просмотра."
-          }
-        }
-      }
-    },
-    "Downloads_EmptyAutoOffMessage" : {
-      "comment" : "Empty Downloads page while Automatic Downloads is off; %ld = episodes ahead.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Everything you download appears here. With Automatic Downloads, the next %ld episodes from Continue Watching download by themselves and are deleted once watched."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Всё, что вы загрузите, появится здесь. А с автоматическими загрузками следующие %ld серии из «Продолжить просмотр» будут загружаться сами и удаляться после просмотра."
-          }
-        }
-      }
-    },
-    "Downloads_EmptyAutoOnMessage" : {
-      "comment" : "Empty Downloads page while Automatic Downloads is on; %ld = episodes ahead.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Everything you download appears here. Automatic Downloads is on: the next %ld episodes from Continue Watching will download by themselves."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Всё, что вы загрузите, появится здесь. Автоматические загрузки включены: следующие %ld серии из «Продолжить просмотр» загрузятся сами."
-          }
-        }
-      }
-    },
-    "Downloads_TurnOnAutomatic" : {
-      "comment" : "Empty Downloads page: action that turns Automatic Downloads on.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn On Automatic Downloads"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Включить автоматические загрузки"
-          }
-        }
-      }
-    },
-    "Downloads_TurnOn" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn On"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Включить"
-          }
-        }
-      }
-    },
-    "Downloads_TurnOnEllipsis" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn On…"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Включить…"
-          }
-        }
-      }
-    },
-    "Downloads_CleanupTipTitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove Watched Downloads"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Удаление старых загрузок"
-          }
-        }
-      }
-    },
-    "Downloads_CleanupTipMessage" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Free up %@: delete episodes and movies once you have watched them."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Освободите %@: удаляйте серии и фильмы после просмотра."
-          }
-        }
-      }
-    },
-    "Downloads_CleanupConfirmTitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete Watched Downloads?"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Удалять просмотренные загрузки?"
-          }
-        }
-      }
-    },
-    "Downloads_CleanupConfirm" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn On and Delete"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Включить и удалить"
-          }
-        }
-      }
-    },
-    "Downloads_CleanupConfirmMessage" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ is freed now. From then on, watched episodes and movies are deleted by themselves."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сейчас освободится %@. Дальше просмотренные серии и фильмы будут удаляться сами."
-          }
-        }
-      }
-    },
-    "Downloads_DeleteWatchedSetting" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete Watched Downloads"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Удалять просмотренные загрузки"
-          }
-        }
-      }
-    },
-    "Download complete" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Download complete"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Загрузка завершена"
-          }
-        }
-      }
-    },
-    "Download failed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Download failed"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Не удалось загрузить"
-          }
-        }
-      }
-    },
-    "Season downloaded" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Season downloaded"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сезон загружен"
-          }
-        }
-      }
-    },
-    "Downloads_OpenTitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Go to Movie"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Перейти к фильму"
-          }
-        }
-      }
-    },
     "" : {
       "localizations" : {
         "en" : {
@@ -1232,848 +17,12 @@
         }
       }
     },
-    "Channels" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Channels"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Каналы"
-          }
-        }
-      }
-    },
-    "Collections_GroupCategories" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "By Category"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "По категориям"
-          }
-        }
-      }
-    },
-    "Collections_GroupPopular" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Most Viewed"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "По популярности"
-          }
-        }
-      }
-    },
-    "Collections_Grouping" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Group By"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Группировка"
-          }
-        }
-      }
-    },
-    "Collections_LayoutCards" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Grid"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Карточки"
-          }
-        }
-      }
-    },
-    "Collections_LayoutShelves" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sections"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Полки"
-          }
-        }
-      }
-    },
-    "Collections_SubscriberFew" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "subscribers"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "подписчика"
-          }
-        }
-      }
-    },
-    "Collections_SubscriberMany" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "subscribers"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "подписчиков"
-          }
-        }
-      }
-    },
-    "Collections_SubscriberOne" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "subscriber"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "подписчик"
-          }
-        }
-      }
-    },
-    "Collections_Subscribers" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Subscribers on Kinopub"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подписчики"
-          }
-        }
-      }
-    },
-    "Collections_Total" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ in total"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Всего %@"
-          }
-        }
-      }
-    },
-    "Collections_TotalCaption" : {
-      "comment" : "Collection masthead: caption under the number of items. Never «тайтлов».",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "in total"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "всего"
-          }
-        }
-      }
-    },
-    "Go to Live" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Go to Live"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Перейти к эфиру"
-          }
-        }
-      }
-    },
-    "Live Broadcast" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Live Broadcast"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Прямой эфир"
-          }
-        }
-      }
-    },
-    "AppIconBadge_FooterMac" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The Dock icon only. The Watching section keeps its own count."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Только иконка в Доке. У раздела «Смотрю» свой счётчик."
-          }
-        }
-      }
-    },
-    "Notifications_Allow" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Allow Notifications…"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Разрешить уведомления…"
-          }
-        }
-      }
-    },
-    "Notifications_DeniedFooter" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Notifications for Piratic are off in system Settings. New episodes, finished downloads and the app icon badge need them."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Уведомления Piratic выключены в системных настройках. Без них не будет новых серий, сообщений о загрузках и бейджа на иконке."
-          }
-        }
-      }
-    },
-    "Notifications_NotAskedFooter" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Piratic also asks when you follow a series, add a bookmark or start a download."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Piratic спросит и сам, когда вы начнёте отслеживать сериал, добавите закладку или начнёте загрузку."
-          }
-        }
-      }
-    },
-    "Notifications_OpenSettings" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Notification Settings"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Настройки уведомлений"
-          }
-        }
-      }
-    },
-    "Notifications_Permission" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Notifications"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Уведомления"
-          }
-        }
-      }
-    },
-    "Notifications_StatusAllowed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Allowed"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Разрешены"
-          }
-        }
-      }
-    },
-    "Notifications_StatusNotAsked" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not Requested"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Не запрошены"
-          }
-        }
-      }
-    },
-    "Notifications_StatusOff" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Off"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Выключены"
-          }
-        }
-      }
-    },
-    "Notifications_StatusQuiet" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delivered Quietly"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Доставляются тихо"
-          }
-        }
-      }
-    },
-    "Notifications_TurnOnInSettings" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn On in Settings"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Включить в Настройках"
-          }
-        }
-      }
-    },
-    "Pause" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pause"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Пауза"
-          }
-        }
-      }
-    },
-    "Mute" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mute"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Выключить звук"
-          }
-        }
-      }
-    },
-    "Unmute" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unmute"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Включить звук"
-          }
-        }
-      }
-    },
-    "Volume" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Volume"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Громкость"
-          }
-        }
-      }
-    },
-    "Picture in Picture" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Picture in Picture"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Картинка в картинке"
-          }
-        }
-      }
-    },
-    "Skip Back 10 Seconds" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Skip Back 10 Seconds"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Назад на 10 секунд"
-          }
-        }
-      }
-    },
-    "Skip Forward 10 Seconds" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Skip Forward 10 Seconds"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вперёд на 10 секунд"
-          }
-        }
-      }
-    },
-    "Split Bar by Programme" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Split Bar by Programme"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Делить полосу по передачам"
-          }
-        }
-      }
-    },
-    "Customize Controls…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Customize Controls…"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Настроить контролы…"
-          }
-        }
-      }
-    },
-    "Live Controls Tuning" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Live Controls Tuning"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Настройка контролов эфира"
-          }
-        }
-      }
-    },
-    "Reset" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reset"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сбросить"
-          }
-        }
-      }
-    },
-    "Info_Style_Menu" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Info"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Инфо"
-          }
-        }
-      }
-    },
-    "Info_Style_Chevron" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chevron by the Title"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Шеврон у названия"
-          }
-        }
-      }
-    },
-    "Info_Style_Popover" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Button with a Popover"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Кнопка с поповером"
-          }
-        }
-      }
-    },
-    "Backing Under Time" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Backing Under Time"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подложка под временем"
-          }
-        }
-      }
-    },
-    "Channel Logo" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Channel Logo" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Логотип канала" } }
-      }
-    },
-    "Controls stay on while this window is open." : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Controls stay on while this window is open." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Пока это окно открыто, контролы не прячутся." } }
-      }
-    },
-    "Live Edge" : {
-      "comment" : "The live-edge indicator by the bar; AVKit's own wording (PLAYER_CONTROLS_VIEW_CONTROLLER_LIVE_EDGE_TEXT_FIELD_STRING_VALUE).",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Live" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Прямая трансляция" } }
-      }
-    },
-    "Live Channel Controls" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Live Channel Controls"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Контролы эфира"
-          }
-        }
-      }
-    },
-    "Live_Style_iPad" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Like the iPad Player"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Как плеер iPad"
-          }
-        }
-      }
-    },
-    "Live_Style_Mac" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Like the Mac Player"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Как плеер Мака"
-          }
-        }
-      }
-    },
-    "Live_Style_UHF" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Like UHF"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Как UHF"
-          }
-        }
-      }
-    },
-    "No programme guide" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No programme guide"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Нет телепрограммы"
-          }
-        }
-      }
-    },
-    "On Now" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "On Now"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Идёт сейчас"
-          }
-        }
-      }
-    },
-    "Schedule" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schedule"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Программа"
-          }
-        }
-      }
-    },
     "\n\n" : {
 
     },
     " " : {
       "comment" : "A placeholder for the title of a movie.",
       "isCommentAutoGenerated" : true
-    },
-    "TV Guide" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "TV Guide"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Телепрограмма"
-          }
-        }
-      }
     },
     "—" : {
       "comment" : "A placeholder text.",
@@ -3169,6 +1118,9 @@
         }
       }
     },
+    "AirPlay" : {
+
+    },
     "All" : {
       "comment" : "tvOS search scope bar: every kind",
       "extractionState" : "manual",
@@ -3560,6 +1512,23 @@
         }
       }
     },
+    "AppIconBadge_FooterMac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Dock icon only. The Watching section keeps its own count."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только иконка в Доке. У раздела «Смотрю» свой счётчик."
+          }
+        }
+      }
+    },
     "Applies when next opened" : {
 
     },
@@ -3727,6 +1696,23 @@
         }
       }
     },
+    "Auth_CodeValidFor %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code valid for %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Код действителен ещё %@"
+          }
+        }
+      }
+    },
     "Auth_DeviceCode" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3808,23 +1794,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Поделиться"
-          }
-        }
-      }
-    },
-    "Auth_CodeValidFor %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Code valid for %@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Код действителен ещё %@"
           }
         }
       }
@@ -4018,6 +1987,41 @@
         }
       }
     },
+    "Background from picture colours" : {
+      "comment" : "Appearance setting: backgrounds drawn as a gradient of the picture's four quadrant colours instead of a blurred copy.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Background from picture colours"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фон из цветов картинки"
+          }
+        }
+      }
+    },
+    "Backing Under Time" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backing Under Time"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подложка под временем"
+          }
+        }
+      }
+    },
     "Backups" : {
       "comment" : "Display name for the backup settings category.",
       "isCommentAutoGenerated" : true
@@ -4126,6 +2130,7 @@
     },
     "Blurred title page background" : {
       "comment" : "Appearance setting: title page sits on a blurred copy of its picture.",
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -4719,6 +2724,39 @@
         }
       }
     },
+    "Channel Logo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Channel Logo"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Логотип канала"
+          }
+        }
+      }
+    },
+    "Channels" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Channels"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Каналы"
+          }
+        }
+      }
+    },
     "Characters" : {
       "localizations" : {
         "en" : {
@@ -5276,6 +3314,266 @@
         }
       }
     },
+    "Collections_Categories" : {
+      "comment" : "«Подборки» without kino.pub: a subcategory under its source.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Categories"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Категории"
+          }
+        }
+      }
+    },
+    "Collections_Franchises" : {
+      "comment" : "«Подборки» without kino.pub: the heading over TMDB's film franchises.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Franchises"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Франшизы"
+          }
+        }
+      }
+    },
+    "Collections_GroupCategories" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By Category"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По категориям"
+          }
+        }
+      }
+    },
+    "Collections_Grouping" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Group By"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Группировка"
+          }
+        }
+      }
+    },
+    "Collections_GroupPopular" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Most Viewed"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По популярности"
+          }
+        }
+      }
+    },
+    "Collections_LayoutCards" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grid"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Карточки"
+          }
+        }
+      }
+    },
+    "Collections_LayoutShelves" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sections"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Полки"
+          }
+        }
+      }
+    },
+    "Collections_Popular" : {
+      "comment" : "«Подборки» without kino.pub: a subcategory under its source.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Popular"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Популярные"
+          }
+        }
+      }
+    },
+    "Collections_SubscriberFew" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "subscribers"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "подписчика"
+          }
+        }
+      }
+    },
+    "Collections_SubscriberMany" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "subscribers"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "подписчиков"
+          }
+        }
+      }
+    },
+    "Collections_SubscriberOne" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "subscriber"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "подписчик"
+          }
+        }
+      }
+    },
+    "Collections_Subscribers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subscribers on Kinopub"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписчики"
+          }
+        }
+      }
+    },
+    "Collections_Total" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ in total"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всего %@"
+          }
+        }
+      }
+    },
+    "Collections_TotalCaption" : {
+      "comment" : "Collection masthead: caption under the number of items. Never «тайтлов».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "in total"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "всего"
+          }
+        }
+      }
+    },
+    "Collections_Trending" : {
+      "comment" : "«Подборки» without kino.pub: a subcategory under its source.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trending"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В тренде"
+          }
+        }
+      }
+    },
     "Color scheme" : {
       "comment" : "A label for the color scheme of the app.",
       "isCommentAutoGenerated" : true
@@ -5449,6 +3747,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Продолжить"
+          }
+        }
+      }
+    },
+    "Controls stay on while this window is open." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Controls stay on while this window is open."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пока это окно открыто, контролы не прячутся."
           }
         }
       }
@@ -5700,6 +4014,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Фильмография"
+          }
+        }
+      }
+    },
+    "Customize Controls…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Customize Controls…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настроить контролы…"
           }
         }
       }
@@ -6228,6 +4559,40 @@
         }
       }
     },
+    "Download complete" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download complete"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузка завершена"
+          }
+        }
+      }
+    },
+    "Download failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download failed"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить"
+          }
+        }
+      }
+    },
     "Download New Episodes" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6368,6 +4733,348 @@
         }
       }
     },
+    "Downloads_All" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все"
+          }
+        }
+      }
+    },
+    "Downloads_AutoTipMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The next %ld episodes from Continue Watching download by themselves and are deleted once you finish them."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Следующие %ld серии из «Продолжить просмотр» будут загружаться сами и удаляться после просмотра."
+          }
+        }
+      }
+    },
+    "Downloads_AutoTipTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic Downloads"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматические загрузки"
+          }
+        }
+      }
+    },
+    "Downloads_CleanupConfirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn On and Delete"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить и удалить"
+          }
+        }
+      }
+    },
+    "Downloads_CleanupConfirmMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is freed now. From then on, watched episodes and movies are deleted by themselves."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сейчас освободится %@. Дальше просмотренные серии и фильмы будут удаляться сами."
+          }
+        }
+      }
+    },
+    "Downloads_CleanupConfirmTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Watched Downloads?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалять просмотренные загрузки?"
+          }
+        }
+      }
+    },
+    "Downloads_CleanupTipMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Free up %@: delete episodes and movies once you have watched them."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Освободите %@: удаляйте серии и фильмы после просмотра."
+          }
+        }
+      }
+    },
+    "Downloads_CleanupTipTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Watched Downloads"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удаление старых загрузок"
+          }
+        }
+      }
+    },
+    "Downloads_Covers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Covers"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обложки"
+          }
+        }
+      }
+    },
+    "Downloads_CoversPosters" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vertical"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вертикальные"
+          }
+        }
+      }
+    },
+    "Downloads_CoversWide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Horizontal"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Горизонтальные"
+          }
+        }
+      }
+    },
+    "Downloads_DeleteAll" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete All Downloads"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить все загрузки"
+          }
+        }
+      }
+    },
+    "Downloads_DeleteAllMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloaded episodes and movies are removed from this device and downloads in progress are cancelled."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загруженные серии и фильмы удалятся с этого устройства, а идущие загрузки отменятся."
+          }
+        }
+      }
+    },
+    "Downloads_DeleteAllTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete All Downloads?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить все загрузки?"
+          }
+        }
+      }
+    },
+    "Downloads_DeleteSeries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Show's Downloads"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить загрузки сериала"
+          }
+        }
+      }
+    },
+    "Downloads_DeleteWatchedSetting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Watched Downloads"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалять просмотренные загрузки"
+          }
+        }
+      }
+    },
+    "Downloads_EmptyAutoOffMessage" : {
+      "comment" : "Empty Downloads page while Automatic Downloads is off; %ld = episodes ahead.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything you download appears here. With Automatic Downloads, the next %ld episodes from Continue Watching download by themselves and are deleted once watched."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всё, что вы загрузите, появится здесь. А с автоматическими загрузками следующие %ld серии из «Продолжить просмотр» будут загружаться сами и удаляться после просмотра."
+          }
+        }
+      }
+    },
+    "Downloads_EmptyAutoOnMessage" : {
+      "comment" : "Empty Downloads page while Automatic Downloads is on; %ld = episodes ahead.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything you download appears here. Automatic Downloads is on: the next %ld episodes from Continue Watching will download by themselves."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всё, что вы загрузите, появится здесь. Автоматические загрузки включены: следующие %ld серии из «Продолжить просмотр» загрузятся сами."
+          }
+        }
+      }
+    },
+    "Downloads_GroupBySeries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Group by Show"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Группировать по сериалу"
+          }
+        }
+      }
+    },
+    "Downloads_HideWatched" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide Watched"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрыть просмотренные"
+          }
+        }
+      }
+    },
     "Downloads_NoSpace" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6432,6 +5139,126 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Недостаточно места"
+          }
+        }
+      }
+    },
+    "Downloads_OpenSeries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to Show"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перейти к сериалу"
+          }
+        }
+      }
+    },
+    "Downloads_OpenTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to Movie"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перейти к фильму"
+          }
+        }
+      }
+    },
+    "Downloads_SortDownloadDate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download Date"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дата загрузки"
+          }
+        }
+      }
+    },
+    "Downloads_SortReleaseDate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Release Date"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дата выхода"
+          }
+        }
+      }
+    },
+    "Downloads_TurnOn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn On"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить"
+          }
+        }
+      }
+    },
+    "Downloads_TurnOnAutomatic" : {
+      "comment" : "Empty Downloads page: action that turns Automatic Downloads on.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn On Automatic Downloads"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить автоматические загрузки"
+          }
+        }
+      }
+    },
+    "Downloads_TurnOnEllipsis" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn On…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить…"
           }
         }
       }
@@ -8063,6 +6890,23 @@
         }
       }
     },
+    "Go to Live" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to Live"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перейти к эфиру"
+          }
+        }
+      }
+    },
     "Go to Movie" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8552,6 +7396,159 @@
         }
       }
     },
+    "Home_Guest_NowPlaying" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In theatres"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сейчас в кино"
+          }
+        }
+      }
+    },
+    "Home_Guest_OnTheAir" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the air"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сейчас выходят"
+          }
+        }
+      }
+    },
+    "Home_Guest_Popular" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Popular"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Популярные"
+          }
+        }
+      }
+    },
+    "Home_Guest_PopularMovies" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Popular movies"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Популярные фильмы"
+          }
+        }
+      }
+    },
+    "Home_Guest_PopularSeries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Popular series"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Популярные сериалы"
+          }
+        }
+      }
+    },
+    "Home_Guest_TopRated" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top rated"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лучшие по оценкам"
+          }
+        }
+      }
+    },
+    "Home_Guest_TopRatedMovies" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top rated movies"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лучшие фильмы"
+          }
+        }
+      }
+    },
+    "Home_Guest_Trending" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trending this week"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Популярное на этой неделе"
+          }
+        }
+      }
+    },
+    "Home_Guest_Upcoming" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coming soon"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скоро в кино"
+          }
+        }
+      }
+    },
     "Horizontal" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -8901,6 +7898,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Инфо"
+          }
+        }
+      }
+    },
+    "Info_Style_Chevron" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chevron by the Title"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шеврон у названия"
+          }
+        }
+      }
+    },
+    "Info_Style_Menu" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Info"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инфо"
+          }
+        }
+      }
+    },
+    "Info_Style_Popover" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Button with a Popover"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кнопка с поповером"
           }
         }
       }
@@ -12746,6 +11794,125 @@
     },
     "LIVE" : {
 
+    },
+    "Live Broadcast" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Broadcast"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прямой эфир"
+          }
+        }
+      }
+    },
+    "Live Channel Controls" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Channel Controls"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Контролы эфира"
+          }
+        }
+      }
+    },
+    "Live Controls Tuning" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Controls Tuning"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройка контролов эфира"
+          }
+        }
+      }
+    },
+    "Live Edge" : {
+      "comment" : "The live-edge indicator by the bar; AVKit's own wording (PLAYER_CONTROLS_VIEW_CONTROLLER_LIVE_EDGE_TEXT_FIELD_STRING_VALUE).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прямая трансляция"
+          }
+        }
+      }
+    },
+    "Live_Style_iPad" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Like the iPad Player"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Как плеер iPad"
+          }
+        }
+      }
+    },
+    "Live_Style_Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Like the Mac Player"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Как плеер Мака"
+          }
+        }
+      }
+    },
+    "Live_Style_UHF" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Like UHF"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Как UHF"
+          }
+        }
+      }
     },
     "Loading" : {
       "comment" : "A description of a loading screen.",
@@ -19372,6 +18539,23 @@
         }
       }
     },
+    "Mute" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mute"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выключить звук"
+          }
+        }
+      }
+    },
     "MyShows" : {
       "comment" : "The name of the MyShows namespace.",
       "isCommentAutoGenerated" : true
@@ -19918,6 +19102,23 @@
         }
       }
     },
+    "No programme guide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No programme guide"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет телепрограммы"
+          }
+        }
+      }
+    },
     "No requests recorded" : {
 
     },
@@ -20112,6 +19313,176 @@
         }
       }
     },
+    "Notifications_Allow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Notifications…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешить уведомления…"
+          }
+        }
+      }
+    },
+    "Notifications_DeniedFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications for Piratic are off in system Settings. New episodes, finished downloads and the app icon badge need them."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уведомления Piratic выключены в системных настройках. Без них не будет новых серий, сообщений о загрузках и бейджа на иконке."
+          }
+        }
+      }
+    },
+    "Notifications_NotAskedFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Piratic also asks when you follow a series, add a bookmark or start a download."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Piratic спросит и сам, когда вы начнёте отслеживать сериал, добавите закладку или начнёте загрузку."
+          }
+        }
+      }
+    },
+    "Notifications_OpenSettings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notification Settings"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройки уведомлений"
+          }
+        }
+      }
+    },
+    "Notifications_Permission" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уведомления"
+          }
+        }
+      }
+    },
+    "Notifications_StatusAllowed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allowed"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешены"
+          }
+        }
+      }
+    },
+    "Notifications_StatusNotAsked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Requested"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не запрошены"
+          }
+        }
+      }
+    },
+    "Notifications_StatusOff" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выключены"
+          }
+        }
+      }
+    },
+    "Notifications_StatusQuiet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delivered Quietly"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доставляются тихо"
+          }
+        }
+      }
+    },
+    "Notifications_TurnOnInSettings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn On in Settings"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить в Настройках"
+          }
+        }
+      }
+    },
     "Off" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20237,6 +19608,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "При наведении / фокусе"
+          }
+        }
+      }
+    },
+    "On Now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On Now"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Идёт сейчас"
           }
         }
       }
@@ -20663,6 +20051,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вставьте https-ссылку на картинку."
+          }
+        }
+      }
+    },
+    "Pause" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пауза"
           }
         }
       }
@@ -21216,6 +20621,23 @@
         }
       }
     },
+    "Picture in Picture" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picture in Picture"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Картинка в картинке"
+          }
+        }
+      }
+    },
     "Pictures" : {
       "localizations" : {
         "ru" : {
@@ -21362,142 +20784,6 @@
     },
     "Player cases" : {
 
-    },
-    "PlayerSidebar_Hide" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hide Playlist"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Скрыть плейлист"
-          }
-        }
-      }
-    },
-    "PlayerSidebar_HistoryAbove" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "History Above List"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "История над списком"
-          }
-        }
-      }
-    },
-    "PlayerSidebar_UpNextHeader" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Up Next"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Далее"
-          }
-        }
-      }
-    },
-    "PlayerSidebar_List" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "List"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Список"
-          }
-        }
-      }
-    },
-    "PlayerSidebar_NowPlaying" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Now Playing"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сейчас играет"
-          }
-        }
-      }
-    },
-    "PlayerSidebar_OverVideo" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Playlist Over Video"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Плейлист поверх видео"
-          }
-        }
-      }
-    },
-    "PlayerSidebar_Show" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show Playlist"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Показать плейлист"
-          }
-        }
-      }
-    },
-    "PlayerSidebar_Versions" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Versions"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Версии"
-          }
-        }
-      }
     },
     "Player_Skip" : {
       "extractionState" : "manual",
@@ -21648,6 +20934,142 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Смотреть титры"
+          }
+        }
+      }
+    },
+    "PlayerSidebar_Hide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide Playlist"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрыть плейлист"
+          }
+        }
+      }
+    },
+    "PlayerSidebar_HistoryAbove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "History Above List"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "История над списком"
+          }
+        }
+      }
+    },
+    "PlayerSidebar_List" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "List"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Список"
+          }
+        }
+      }
+    },
+    "PlayerSidebar_NowPlaying" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Now Playing"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сейчас играет"
+          }
+        }
+      }
+    },
+    "PlayerSidebar_OverVideo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playlist Over Video"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Плейлист поверх видео"
+          }
+        }
+      }
+    },
+    "PlayerSidebar_Show" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Playlist"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать плейлист"
+          }
+        }
+      }
+    },
+    "PlayerSidebar_UpNextHeader" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up Next"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Далее"
+          }
+        }
+      }
+    },
+    "PlayerSidebar_Versions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versions"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Версии"
           }
         }
       }
@@ -22072,6 +21494,9 @@
           }
         }
       }
+    },
+    "Programme progress" : {
+
     },
     "Progress bar" : {
       "localizations" : {
@@ -22674,6 +22099,23 @@
         }
       }
     },
+    "Reset" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сбросить"
+          }
+        }
+      }
+    },
     "Reset Filters" : {
       "comment" : "tvOS search filters: clears every filter",
       "extractionState" : "manual",
@@ -22942,6 +22384,23 @@
     },
     "Scanning…" : {
 
+    },
+    "Schedule" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schedule"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Программа"
+          }
+        }
+      }
     },
     "Scope_Bar_Everywhere" : {
       "comment" : "Compact searchScopes bar: all fields",
@@ -23416,6 +22875,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Подробности"
+          }
+        }
+      }
+    },
+    "Season downloaded" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Season downloaded"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сезон загружен"
           }
         }
       }
@@ -24444,6 +23920,24 @@
         }
       }
     },
+    "Settings_Tip_ArtworkColorBackdrop" : {
+      "comment" : "Footer under the picture-colours background toggle.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instead of a blurred copy of the picture, the background is a soft gradient of its colours, like Plex. Cheaper to draw and ready as soon as the picture is."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вместо размытой копии картинки фон рисуется мягким градиентом из её цветов, как у Plex. Рисуется дешевле и готов сразу вместе с картинкой."
+          }
+        }
+      }
+    },
     "Settings_Tip_AutoPlayNextEpisode" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -24463,6 +23957,7 @@
     },
     "Settings_Tip_BlurredTitleBackdrop" : {
       "comment" : "Footer under the blurred title page background toggle.",
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -24967,6 +24462,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "«Система» следует оформлению устройства. «Светлая» и «Тёмная» остаются, пока не смените."
+          }
+        }
+      }
+    },
+    "Settings_Tip_TitlePageBackground" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blurred picture: a blurred, darkened copy of the picture under the whole page. Picture colours: a soft gradient of its colours, like Plex; cheaper to draw. Posters and covers you have seen before wait in the same colours while they load."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Размытая картинка: под всей страницей её размытая затемнённая копия. Цвета картинки: мягкий градиент из её цветов, как у Plex, рисуется дешевле. Уже виденные постеры и обложки, пока грузятся, ждут в тех же цветах."
           }
         }
       }
@@ -25584,6 +25096,40 @@
         }
       }
     },
+    "Skip Back 10 Seconds" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skip Back 10 Seconds"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Назад на 10 секунд"
+          }
+        }
+      }
+    },
+    "Skip Forward 10 Seconds" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skip Forward 10 Seconds"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вперёд на 10 секунд"
+          }
+        }
+      }
+    },
     "Skip timings" : {
       "localizations" : {
         "en" : {
@@ -26123,6 +25669,142 @@
         }
       }
     },
+    "Source_Connect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect a Source"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключить источник"
+          }
+        }
+      }
+    },
+    "Source_ConnectKinoPub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect kino.pub"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключить kino.pub"
+          }
+        }
+      }
+    },
+    "Source_ConnectMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can browse without an account. To watch, connect kino.pub."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Смотреть каталог можно и без входа. Чтобы включить фильм или серию, подключите kino.pub."
+          }
+        }
+      }
+    },
+    "Source_ConnectTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect a source"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключите источник"
+          }
+        }
+      }
+    },
+    "Source_KinoPubNotConnected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "kino.pub not connected"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "kino.pub не подключён"
+          }
+        }
+      }
+    },
+    "Source_Later" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Later"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Позже"
+          }
+        }
+      }
+    },
+    "Source_RequiredMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This section shows your kino.pub catalogue and lists. Connect kino.pub to open it."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот раздел показывает каталог и списки kino.pub. Подключите kino.pub, чтобы открыть его."
+          }
+        }
+      }
+    },
+    "Source_RequiredTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "kino.pub needed"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нужен kino.pub"
+          }
+        }
+      }
+    },
     "Sources" : {
       "localizations" : {
         "ru" : {
@@ -26145,6 +25827,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Спецвыпуски"
+          }
+        }
+      }
+    },
+    "Split Bar by Programme" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Split Bar by Programme"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Делить полосу по передачам"
           }
         }
       }
@@ -26796,6 +26495,24 @@
         }
       }
     },
+    "Theme_System" : {
+      "comment" : "Theme picker: follow the device appearance.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Системная"
+          }
+        }
+      }
+    },
     "themoviedb.org" : {
       "comment" : "The name of the TMDB website.",
       "isCommentAutoGenerated" : true
@@ -26960,12 +26677,81 @@
         }
       }
     },
+    "Title page background" : {
+      "comment" : "Appearance picker: what is drawn under the title page.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title page background"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фон детальной страницы"
+          }
+        }
+      }
+    },
     "Title records" : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Карточки фильмов"
+          }
+        }
+      }
+    },
+    "TitlePageBackground_Blurred" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blurred picture"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Размытая картинка"
+          }
+        }
+      }
+    },
+    "TitlePageBackground_Colors" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picture colours"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цвета картинки"
+          }
+        }
+      }
+    },
+    "TitlePageBackground_None" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без фона"
           }
         }
       }
@@ -27644,6 +27430,23 @@
         }
       }
     },
+    "TV Guide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TV Guide"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Телепрограмма"
+          }
+        }
+      }
+    },
     "TV Series" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -27681,48 +27484,6 @@
     "TV Shows" : {
       "comment" : "The TV Shows tab.",
       "isCommentAutoGenerated" : true
-    },
-    "TVMediaItem_Premiere" : {
-      "comment" : "Badge on an episode that is already playable, well before its published premiere.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Premiere"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Премьера"
-          }
-        }
-      }
-    },
-    "TVMediaItem_Watched" : {
-      "comment" : "tvOS media-item rail: top-leading badge for a fully watched tile.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Watched"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Просмотрено"
-          }
-        }
-      }
-    },
-    "TVUIKit Component Gallery" : {
-
-    },
-    "TVUIKit Gallery" : {
-
     },
     "TV_Sort_Frequent" : {
       "comment" : "TV page sort menu",
@@ -27777,6 +27538,813 @@
           }
         }
       }
+    },
+    "TVMediaItem_Premiere" : {
+      "comment" : "Badge on an episode that is already playable, well before its published premiere.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Premiere"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Премьера"
+          }
+        }
+      }
+    },
+    "TVMediaItem_Watched" : {
+      "comment" : "tvOS media-item rail: top-leading badge for a fully watched tile.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watched"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Просмотрено"
+          }
+        }
+      }
+    },
+    "TVSource_Add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить"
+          }
+        }
+      }
+    },
+    "TVSource_Add_Title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить: %@"
+          }
+        }
+      }
+    },
+    "TVSource_AddKind" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@…"
+          }
+        }
+      }
+    },
+    "TVSource_AddMenu" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Channels"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить каналы"
+          }
+        }
+      }
+    },
+    "TVSource_Continue" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продолжить"
+          }
+        }
+      }
+    },
+    "TVSource_Empty_Message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add an IPTV playlist, or the Live TV of your Plex or Jellyfin server."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавьте плейлист IPTV или эфирное ТВ своего сервера Plex или Jellyfin."
+          }
+        }
+      }
+    },
+    "TVSource_Empty_MessageTV" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add an IPTV playlist on your iPhone, iPad or Mac: it appears here through iCloud."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавьте плейлист IPTV на iPhone, iPad или Mac — он появится здесь через iCloud."
+          }
+        }
+      }
+    },
+    "TVSource_Empty_Title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Channels"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свои каналы"
+          }
+        }
+      }
+    },
+    "TVSource_Error_Credentials" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wrong user name or password."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неверное имя пользователя или пароль."
+          }
+        }
+      }
+    },
+    "TVSource_Error_HTTP" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server answered with error %d."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер ответил ошибкой %d."
+          }
+        }
+      }
+    },
+    "TVSource_Error_JellyfinNoLiveTV" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This server has no Live TV channels: add a tuner or an M3U tuner in the server's Dashboard."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На этом сервере нет ТВ-каналов: добавьте тюнер или M3U-тюнер в панели управления сервера."
+          }
+        }
+      }
+    },
+    "TVSource_Error_NoStream" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server didn't give a stream for this channel."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер не отдал поток для этого канала."
+          }
+        }
+      }
+    },
+    "TVSource_Error_NotAllowed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Jellyfin account isn't allowed to watch Live TV."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вашей учётной записи Jellyfin не разрешено смотреть ТВ."
+          }
+        }
+      }
+    },
+    "TVSource_Error_NotJellyfin" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This isn't a Jellyfin server."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это не сервер Jellyfin."
+          }
+        }
+      }
+    },
+    "TVSource_Error_NotPlaylist" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This address doesn't answer with an M3U playlist."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По этому адресу нет плейлиста M3U."
+          }
+        }
+      }
+    },
+    "TVSource_Error_Playback" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server refused to play this channel (%@)."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер не стал воспроизводить этот канал (%@)."
+          }
+        }
+      }
+    },
+    "TVSource_Error_PlexNoLiveTV" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This server has no Live TV: set up Live TV & DVR in Plex first."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На этом сервере нет эфирного ТВ: сначала настройте «Live TV и DVR» в Plex."
+          }
+        }
+      }
+    },
+    "TVSource_Error_PlexNoServer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Plex account has no servers."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В вашем аккаунте Plex нет серверов."
+          }
+        }
+      }
+    },
+    "TVSource_Error_QuickConnectOff" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quick Connect is turned off on this server. Sign in with your password, or turn it on in the server's Dashboard."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На этом сервере выключен Quick Connect. Войдите с паролем или включите его в панели управления сервера."
+          }
+        }
+      }
+    },
+    "TVSource_Error_Unreachable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't reach the server from this device."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С этого устройства сервер недоступен."
+          }
+        }
+      }
+    },
+    "TVSource_Group_Other" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другое"
+          }
+        }
+      }
+    },
+    "TVSource_GuideURL" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TV Guide"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Телепрограмма"
+          }
+        }
+      }
+    },
+    "TVSource_GuideURL_Prompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "XMLTV, optional"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "XMLTV, необязательно"
+          }
+        }
+      }
+    },
+    "TVSource_Jellyfin_Footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Jellyfin server's address, the one you open it at in a browser."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адрес вашего сервера Jellyfin, тот, по которому он открывается в браузере."
+          }
+        }
+      }
+    },
+    "TVSource_Kind_Playlist" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IPTV Playlist"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Плейлист IPTV"
+          }
+        }
+      }
+    },
+    "TVSource_Name" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название"
+          }
+        }
+      }
+    },
+    "TVSource_Name_Prompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Optional"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Необязательно"
+          }
+        }
+      }
+    },
+    "TVSource_Password" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароль"
+          }
+        }
+      }
+    },
+    "TVSource_Playlist_Footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An M3U or M3U8 address from your IPTV provider. The TV guide is taken from the playlist when it names one. The address is kept in your iCloud Keychain, so your other devices get the channels too."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адрес M3U или M3U8 от вашего IPTV-провайдера. Телепрограмма берётся из плейлиста, если он её указывает. Адрес хранится в Связке ключей iCloud, поэтому каналы появятся и на других ваших устройствах."
+          }
+        }
+      }
+    },
+    "TVSource_PlaylistURL" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playlist"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Плейлист"
+          }
+        }
+      }
+    },
+    "TVSource_Plex_Footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in with a code at plex.tv/link, then pick the server whose Live TV you watch."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Войдите по коду на plex.tv/link и выберите сервер, чьё эфирное ТВ хотите смотреть."
+          }
+        }
+      }
+    },
+    "TVSource_Plex_LiveTVFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Channels come from the server's Live TV & DVR (a tuner, or an M3U tuner)."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Каналы берутся из «Live TV и DVR» сервера (тюнер или M3U-тюнер)."
+          }
+        }
+      }
+    },
+    "TVSource_Plex_Servers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Servers of %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Серверы %@"
+          }
+        }
+      }
+    },
+    "TVSource_Plex_SignIn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign In to Plex…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Войти в Plex…"
+          }
+        }
+      }
+    },
+    "TVSource_QuickConnect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign In with Quick Connect"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Войти через Quick Connect"
+          }
+        }
+      }
+    },
+    "TVSource_QuickConnect_Code" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Код"
+          }
+        }
+      }
+    },
+    "TVSource_QuickConnect_Header" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Or without a password"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Или без пароля"
+          }
+        }
+      }
+    },
+    "TVSource_QuickConnect_Hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In another Jellyfin app where you're signed in, open your profile › Quick Connect and enter this code."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В другом приложении Jellyfin, где вы уже вошли, откройте профиль › Quick Connect и введите этот код."
+          }
+        }
+      }
+    },
+    "TVSource_Refresh" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refresh"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновить"
+          }
+        }
+      }
+    },
+    "TVSource_Remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить"
+          }
+        }
+      }
+    },
+    "TVSource_Remove_Title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove “%@”?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить «%@»?"
+          }
+        }
+      }
+    },
+    "TVSource_ServerURL" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер"
+          }
+        }
+      }
+    },
+    "TVSource_SignIn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign In"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Войти"
+          }
+        }
+      }
+    },
+    "TVSource_SourceMenu" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источник"
+          }
+        }
+      }
+    },
+    "TVSource_User" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "User Name"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Имя пользователя"
+          }
+        }
+      }
+    },
+    "TVUIKit Component Gallery" : {
+
+    },
+    "TVUIKit Gallery" : {
+
     },
     "Type" : {
       "localizations" : {
@@ -27986,6 +28554,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Непонятный ответ сервера"
+          }
+        }
+      }
+    },
+    "Unmute" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unmute"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить звук"
           }
         }
       }
@@ -28450,6 +29035,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вид"
+          }
+        }
+      }
+    },
+    "Volume" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volume"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Громкость"
           }
         }
       }
