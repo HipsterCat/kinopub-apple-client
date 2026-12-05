@@ -2602,7 +2602,10 @@ class HomeCatalog: ObservableObject {
     let card = guestCard(title, images: images)
     let external = ExternalTitle(tmdbID: title.tmdbID, isSeries: title.isSeries)
     // The page opens knowing whether it is out (`ExternalTitle.releasedHints`).
-    if title.releaseDay != nil { ExternalTitle.releasedHints[external.itemID] = title.isReleased() }
+    if title.releaseDay != nil {
+      ExternalTitle.releasedHints[external.itemID] = title.isReleased()
+      ExternalTitle.releaseDayHints[external.itemID] = title.releaseDate
+    }
     let item = external.item(
       title: title.title, originalTitle: title.originalTitle, year: title.year,
       posterURL: card.posterURL.isEmpty ? nil : card.posterURL,

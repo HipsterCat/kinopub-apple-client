@@ -653,6 +653,16 @@ class MediaItemModel: ObservableObject {
   /// its Play opens TMDB instead (Sasha, 2026-11-30).
   @Published private(set) var isUnreleased = false
 
+  /// Its release day, as the opener or TMDB named it: the hero's date for one not out yet.
+  @Published private(set) var releaseDay: Date?
+
+  /// In place of the year in the hero's facts, for a title not out yet: its day, its year,
+  /// or «Скоро».
+  var upcomingReleaseText: String? {
+    guard isExternal, isUnreleased else { return nil }
+    return ExternalTitle.upcomingLabel(day: releaseDay, year: mediaItem.year)
+  }
+
   /// Try Again: the failure stays where it is, with a spinner under the button, until
   /// the details answer — not swapped for a loader and back.
   func retry() {
@@ -834,7 +844,9 @@ class MediaItemModel: ObservableObject {
     collectionsLoaded = true
     similarLoaded = true
     isUnreleased = ExternalTitle.releasedHints[external.itemID].map { !$0 }
-      ?? (mediaItem.year > Calendar.current.component(.year, from: Date()))
+      ?? (ExternalTitle.undatedHints.contains(external.itemID)
+          || mediaItem.year > Calendar.current.component(.year, from: Date()))
+    releaseDay = ExternalTitle.releaseDayHints[external.itemID]
     identity = MediaIdentity(kinopubId: mediaItemId, imdb: nil, kinopoisk: nil,
                              title: mediaItem.localizedTitle, originalTitle: mediaItem.originalTitle,
                              year: mediaItem.year, isSeries: external.isSeries,
@@ -1428,6 +1440,9 @@ class MediaItemModel: ObservableObject {
     let unreleased = ExternalTitle.releasedHints[external.itemID].map { !$0 }
       ?? ExternalTitle.isUnreleased(tmdb, year: mediaItem.year)
     if isUnreleased != unreleased { isUnreleased = unreleased }
+    let day = ExternalTitle.releaseDayHints[external.itemID]
+      ?? (external.isSeries ? tmdb.firstAirDate : (tmdb.releaseDate ?? tmdb.firstAirDate))
+    if releaseDay != day { releaseDay = day }
     showExternalTitle(tmdb, external: external, imdb: asking.imdb)
     // Only «Где смотреть» shows it, and a title not out yet has none.
     if !unreleased {
@@ -2712,6 +2727,26 @@ struct ExternalTitle: Hashable, Sendable {
   /// once, instead of swapping the button when TMDB's details answer (Sasha, 2026-12-04).
   @MainActor static var releasedHints: [Int: Bool] = [:]
 
+  /// The day the opener named for a title still to come, by stand-in item id: the hero
+  /// writes it in place of the year from the first frame («18 декабря 2027»).
+  @MainActor static var releaseDayHints: [Int: Date] = [:]
+
+  /// Opened from a list that knew no day and no year for it (a person's credit of a film
+  /// only announced: Fortune, Counting Miracles): not out, «Скоро», from the first frame —
+  /// TMDB's details may still say otherwise, unlike a dated hint (Sasha, 2026-12-05).
+  @MainActor static var undatedHints: Set<Int> = []
+
+  /// Records how the opener dated the title: by its day when it had one, else as undated.
+  @MainActor static func noteRelease(itemID: Int, day: Date?, now: Date = Date()) {
+    if let day {
+      releasedHints[itemID] = day <= now
+      releaseDayHints[itemID] = day
+      undatedHints.remove(itemID)
+    } else {
+      undatedHints.insert(itemID)
+    }
+  }
+
   /// TMDB's page of the title, for Play on one not out yet and for «Перейти в».
   var tmdbPageURL: URL? { URL(string: "https://www.themoviedb.org/\(tmdbKey)") }
 
@@ -2737,10 +2772,26 @@ struct ExternalTitle: Hashable, Sendable {
       }
       // Out somewhere, whatever the date TMDB names in Russia (Sandiwara: «Released» in
       // February, «31 марта 2027» here).
-      if ["released", "ended", "returning series", "canceled"].contains(status) { return false }
+      if ["released", "ended", "canceled"].contains(status) { return false }
+      // «Returning Series» is also what TMDB says of a renewed show whose first episode is
+      // still ahead (Noorzai, «с 2027 · продлён»): its first air day decides.
+      if status == "returning series" {
+        guard let first = meta.firstAirDate else { return false }
+        return first > now
+      }
     }
     if let date = meta.releaseDate ?? meta.firstAirDate { return date > now }
+    // No day and no year anywhere: only announced.
+    guard year > 0 else { return true }
     return year > Calendar.current.component(.year, from: now)
+  }
+
+  /// What the hero writes in place of the year for a title not out yet: its day, else its
+  /// year, else «Скоро» (Sasha, 2026-12-05: «неизвестно когда… показать как дату «Скоро»»).
+  static func upcomingLabel(day: Date?, year: Int) -> String {
+    if let day { return ReleaseDayText(day).formatted() }
+    if year > 0 { return String(year) }
+    return "Coming soon".localized
   }
 
   /// TMDB's genres, written as kino.pub would file them, so the stand-in is presented by its

@@ -930,6 +930,7 @@ struct MediaItemView: View {
                               }
                             },
                             isUnreleasedTitle: itemModel.isUnreleased,
+                            upcomingReleaseText: itemModel.upcomingReleaseText,
                             externalPageURL: itemModel.external?.tmdbPageURL,
                             externalTrailer: itemModel.isExternal ? externalTrailer : nil,
                             ratingsTotal: heroRatingsTotal,

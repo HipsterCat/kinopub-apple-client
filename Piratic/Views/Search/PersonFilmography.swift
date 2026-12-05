@@ -131,9 +131,13 @@ enum PersonFilmography {
   }
 
   /// The page a TMDB-only card opens: its credit as a title kino.pub does not have.
+  /// The page opens knowing whether the title is out, and its day (`ExternalTitle.noteRelease`):
+  /// no «Где смотреть» swapped for «Открыть на TMDB» once TMDB answers (Sasha, 2026-12-05).
+  @MainActor
   static func externalItem(forCardID id: Int, credits: [PersonCredit]) -> MediaItem? {
     guard let title = ExternalTitle(itemID: id),
           let credit = credits.first(where: { external($0) == title }) else { return nil }
+    ExternalTitle.noteRelease(itemID: title.itemID, day: credit.releaseDate)
     return title.item(title: credit.title, originalTitle: credit.originalTitle, year: credit.year,
                       posterURL: credit.posterURL?.absoluteString)
   }

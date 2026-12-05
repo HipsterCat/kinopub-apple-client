@@ -5031,14 +5031,6 @@ struct MediaItemInfoColumns: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: Self.footerSpacing) {
-#if DEBUG
-      // Cycles the four candidate compositions in place, so they can be compared on a
-      // real title instead of in the abstract. Goes away with the losing three.
-      AboutLayoutSwitcher(layout: layout) { next in
-        layoutRaw = next.rawValue
-      }
-#endif
-
       if !tagValues.isEmpty {
         TagStrip(values: tagValues)
       }

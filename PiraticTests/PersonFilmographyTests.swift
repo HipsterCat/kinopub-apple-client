@@ -169,6 +169,7 @@ final class PersonFilmographyTests: XCTestCase {
 
   /// A TMDB-only card's id names its TMDB title, and opens it as a title kino.pub does not
   /// have; two credits on one title are one card.
+  @MainActor
   func testUnavailableCardOpensItsTMDBTitle() throws {
     let credits = [
       PersonCredit(tmdbId: 603, mediaType: "movie", title: "Матрица", originalTitle: "The Matrix",
@@ -190,6 +191,41 @@ final class PersonFilmographyTests: XCTestCase {
     XCTAssertEqual(item.title, "Матрица / The Matrix")
     XCTAssertEqual(item.year, 1999)
     XCTAssertEqual(ExternalTitle(itemID: item.id)?.tmdbKey, "movie/603")
+  }
+
+  /// A credit with no day opens as not out yet («Скоро»); a dated one carries its day.
+  @MainActor
+  func testCreditOpensKnowingItsRelease() throws {
+    let undated = PersonCredit(tmdbId: 990001, mediaType: "movie", title: "Fortune")
+    let dated = PersonCredit(tmdbId: 990002, mediaType: "movie", title: "Later",
+                             releaseDate: date(2031))
+    let credits = [undated, dated]
+    let a = PersonFilmography.external(undated).itemID
+    let b = PersonFilmography.external(dated).itemID
+    _ = PersonFilmography.externalItem(forCardID: a, credits: credits)
+    _ = PersonFilmography.externalItem(forCardID: b, credits: credits)
+    XCTAssertTrue(ExternalTitle.undatedHints.contains(a))
+    XCTAssertNil(ExternalTitle.releasedHints[a])
+    XCTAssertEqual(ExternalTitle.releasedHints[b], false)
+    XCTAssertEqual(ExternalTitle.releaseDayHints[b], date(2031))
+    XCTAssertEqual(ExternalTitle.upcomingLabel(day: nil, year: 0), "Coming soon".localized)
+    XCTAssertEqual(ExternalTitle.upcomingLabel(day: nil, year: 2031), "2031")
+  }
+
+  /// Not out: no day and no year at all; a renewed show whose first day is still ahead.
+  func testUnreleasedRules() {
+    let now = date(2026)
+    var meta = TitleMetadata()
+    XCTAssertTrue(ExternalTitle.isUnreleased(meta, year: 0, now: now))
+    XCTAssertFalse(ExternalTitle.isUnreleased(meta, year: 2020, now: now))
+    meta.status = "Returning Series"
+    meta.firstAirDate = date(2027)
+    XCTAssertTrue(ExternalTitle.isUnreleased(meta, year: 2027, now: now))
+    meta.firstAirDate = date(2020)
+    XCTAssertFalse(ExternalTitle.isUnreleased(meta, year: 2020, now: now))
+    meta.status = "Released"
+    meta.releaseDate = date(2027)
+    XCTAssertFalse(ExternalTitle.isUnreleased(meta, year: 2027, now: now))
   }
 
   /// kino.pub ids, the filmography's old synthetic ids and zero are never external titles.

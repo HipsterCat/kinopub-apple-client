@@ -720,6 +720,8 @@ struct MediaItemHeroView: View {
   var openKinoPub: (Int) -> Void = { _ in }
   /// Such a title not out yet: Play opens `externalPageURL` (TMDB) instead of «Где смотреть».
   var isUnreleasedTitle: Bool = false
+  /// In place of the years for a title not out yet: «18 декабря 2027», «2027» or «Скоро».
+  var upcomingReleaseText: String? = nil
   var externalPageURL: URL? = nil
   /// Such a title's Trailer: TMDB's first video for the title page (it has no kino.pub one).
   var externalTrailer: TrailerRef? = nil
@@ -1204,10 +1206,15 @@ struct MediaItemHeroView: View {
       // Under Play every line keeps its room, filled or not — one line of scores, two of
       // synopsis, one playback line — so the hero ends at one place (Sasha, 2026-11-16).
       // The slots alone give the height; what is drawn in them never changes it.
-      phoneLineSlot(lines: 1, font: Self.phoneMetaFont)
-        .frame(maxWidth: .infinity)
-        .overlay { scoresLine }
-      phoneLineSlot(lines: tabletHeroLineLimit ?? Self.phonePlotLines, font: MediaItemPlotView.font)
+      // A title not out yet has no scores: their line goes to the synopsis (Sasha,
+      // 2026-12-05: «у невышедших можно сверху +1 строку для описания»). Known from the
+      // first frame (`isUnreleasedTitle`), so the slots never trade places.
+      if !hasNoScoresToCome {
+        phoneLineSlot(lines: 1, font: Self.phoneMetaFont)
+          .frame(maxWidth: .infinity)
+          .overlay { scoresLine }
+      }
+      phoneLineSlot(lines: phoneSynopsisLines, font: MediaItemPlotView.font)
         .frame(maxWidth: .infinity)
         .overlay(alignment: .top) {
           if hasSynopsis {
@@ -1215,7 +1222,7 @@ struct MediaItemHeroView: View {
               title: mediaItem.displayTitle,
               plot: synopsis.plot,
               lead: synopsis.lead,
-              maxLines: tabletHeroLineLimit ?? Self.phonePlotLines,
+              maxLines: phoneSynopsisLines,
               centered: true,
               focus: $focus,
               popupSubtitle: popupOriginalTitle,
@@ -1325,6 +1332,14 @@ struct MediaItemHeroView: View {
   static let phonePlayAt: CGFloat = 0.88
   /// A poster-only title's poster, as a share of the picture's height.
   static let phonePosterShare: CGFloat = 0.5
+  /// A title kino.pub does not have that is not out yet: nobody has rated it.
+  private var hasNoScoresToCome: Bool { isExternalTitle && isUnreleasedTitle }
+
+  /// The phone hero's synopsis lines: one more where the scores line has nothing to hold.
+  private var phoneSynopsisLines: Int {
+    (tabletHeroLineLimit ?? Self.phonePlotLines) + (hasNoScoresToCome ? 1 : 0)
+  }
+
   /// Synopsis lines under Play before «ЕЩЁ» (Sasha, 2026-11-16).
   static let phonePlotLines = 2
   /// The shade starts this far down the picture…
@@ -2286,7 +2301,8 @@ struct MediaItemHeroView: View {
       metadata: externalMetadata,
       genreLimit: genreLimit,
       showsPlace: showsPlace,
-      dropsSeriesKind: centersColumn
+      dropsSeriesKind: centersColumn,
+      years: upcomingReleaseText
     )
   }
 
