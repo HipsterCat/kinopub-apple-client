@@ -212,6 +212,15 @@ public enum Artwork {
     return nil
   }
 
+  /// Colours a list sent with a card (`poster_colors`), for its poster at `url`: the plate
+  /// waits in them before the poster comes. The picture's own header, once it has come,
+  /// is not replaced.
+  public static func noteListColors(_ raw: String?, for url: URL?) {
+    guard let raw, let url, colors(for: url) == nil,
+          let colors = ArtworkColors(rawValue: raw) else { return }
+    colorsByRequestURL.set(colors, for: url)
+  }
+
   /// Worker routes that carry colours: `/img/{poster|backdrop|cover}/…`.
   public static func measuresColors(_ url: URL) -> Bool {
     let parts = url.pathComponents

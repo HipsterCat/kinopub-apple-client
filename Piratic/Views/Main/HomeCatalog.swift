@@ -2630,6 +2630,8 @@ class HomeCatalog: ObservableObject {
     )
     // A recent or coming one shows its day in place of the year (`releaseDayLabel`).
     card.releaseDate = title.releaseDate
+    // The list sent the poster's colours: the plate waits in them (`MediaCardView`).
+    Artwork.noteListColors(title.posterColors, for: card.artworkLadder.first)
     return card
   }
 
