@@ -480,8 +480,11 @@ private struct PlexSourceForm: View {
   private func loadServers() async {
     guard account.isSignedIn, let token = PlexAccount.storedToken else { return }
     do {
-      servers = try await PlexServerClient.servers(accountToken: token)
+      let list = try await PlexServerClient.servers(accountToken: token)
+      guard !Task.isCancelled, PlexAccount.storedToken == token else { return }
+      servers = list
     } catch {
+      guard !Task.isCancelled, PlexAccount.storedToken == token else { return }
       servers = []
       self.error = error.localizedDescription
     }

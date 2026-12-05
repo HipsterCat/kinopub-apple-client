@@ -440,7 +440,7 @@ private final class NoDowngradeRedirects: NSObject, URLSessionTaskDelegate, Send
   func urlSession(_ session: URLSession, task: URLSessionTask,
                   willPerformHTTPRedirection response: HTTPURLResponse,
                   newRequest request: URLRequest) async -> URLRequest? {
-    let from = task.originalRequest?.url?.scheme?.lowercased()
+    let from = response.url?.scheme?.lowercased()
     let to = request.url?.scheme?.lowercased()
     return from == "https" && to != "https" ? nil : request
   }
