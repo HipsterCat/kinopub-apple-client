@@ -112,6 +112,20 @@ final class LiveRatingsTests: XCTestCase {
     XCTAssertEqual(ebert.score10, 8.75)
   }
 
+  func testCriticsLiveMapsCrunchyrollStars() throws {
+    let json = #"{"imdb":"tt12343534","rotten_tomatoes":null,"metacritic":null,"letterboxd":null,"crunchyroll":{"url":"https://www.crunchyroll.com/series/GRDV0019R","stars":4.9,"votes":419451,"distribution":null},"sources":["crunchyroll"]}"#
+    let dto = try JSONDecoder().decode(CriticsLiveDTO.self, from: Data(json.utf8))
+    let cr = try XCTUnwrap(CriticsLiveRatingsSource.ratings(dto).first { $0.kind == .crunchyroll })
+    XCTAssertEqual(cr.value, 4.9)
+    XCTAssertEqual(cr.votes, 419_451)
+    XCTAssertEqual(cr.score10, 9.8, accuracy: 0.001)
+    XCTAssertEqual(cr.url?.absoluteString, "https://www.crunchyroll.com/series/GRDV0019R")
+
+    // The worker's null (the unofficial path failed): no badge.
+    let none = try JSONDecoder().decode(CriticsLiveDTO.self, from: Data(#"{"imdb":"tt1","crunchyroll":null}"#.utf8))
+    XCTAssertTrue(CriticsLiveRatingsSource.ratings(none).isEmpty)
+  }
+
   func testLiveCriticsWinOverTraktsRelay() {
     var live = TitleMetadata()
     live.externalRatings = [ExternalRating(kind: .rottenTomatoes, value: 95, votes: 242)]
