@@ -602,6 +602,9 @@ class MediaItemModel: ObservableObject {
       isInWatchlist = viewerState(of: knownItem).isFollowing ?? false
       isWatched = viewerState(of: knownItem).isWatched
     }
+    // Out or not before the first frame: set later in `load()`, the hero drew «Где смотреть»
+    // for a beat and its glyph lagged into «Открыть на TMDB» (Sasha, 2026-12-05).
+    if let external { seedRelease(external) }
 #if DEBUG
     // `-PIRATICDetailFixture`: TMDB stand-in on the first frame, so Follow can
     // be `defaultFocus` when it leads. The async metadata Task used to land
@@ -843,15 +846,23 @@ class MediaItemModel: ObservableObject {
     moreWithActorLoaded = true
     collectionsLoaded = true
     similarLoaded = true
-    isUnreleased = ExternalTitle.releasedHints[external.itemID].map { !$0 }
-      ?? (ExternalTitle.undatedHints.contains(external.itemID)
-          || mediaItem.year > Calendar.current.component(.year, from: Date()))
-    releaseDay = ExternalTitle.releaseDayHints[external.itemID]
+    seedRelease(external)
     identity = MediaIdentity(kinopubId: mediaItemId, imdb: nil, kinopoisk: nil,
                              title: mediaItem.localizedTitle, originalTitle: mediaItem.originalTitle,
                              year: mediaItem.year, isSeries: external.isSeries,
                              linkedTMDB: external.tmdbKey)
     Task { await loadExternalMetadata() }
+  }
+
+  /// How the opener dated the title (`ExternalTitle.releasedHints`, `undatedHints`), else a
+  /// year ahead of this one: what the page draws until TMDB answers.
+  private func seedRelease(_ external: ExternalTitle) {
+    let unreleased = ExternalTitle.releasedHints[external.itemID].map { !$0 }
+      ?? (ExternalTitle.undatedHints.contains(external.itemID)
+          || mediaItem.year > Calendar.current.component(.year, from: Date()))
+    if isUnreleased != unreleased { isUnreleased = unreleased }
+    let day = ExternalTitle.releaseDayHints[external.itemID]
+    if releaseDay != day { releaseDay = day }
   }
 
   /// MyShows' score and comments for one episode, numbered as TMDB / TVmaze number it.
