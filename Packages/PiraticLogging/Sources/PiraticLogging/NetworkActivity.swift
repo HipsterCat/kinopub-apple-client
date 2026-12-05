@@ -89,7 +89,8 @@ public final class NetworkActivity: ObservableObject {
     let path = url?.path ?? ""
     var detail = "\(method) \(host)\(path)"
     // A query carrying a credential (SubDL's `api_key`) is never shown on screen.
-    let credentials = ["api_key", "apikey", "access_token", "refresh_token", "token="]
+    let credentials = ["api_key", "apikey", "access_token", "refresh_token", "token=",
+                       "client_secret", "code="]
     if let query = url?.query, !query.isEmpty, query.count <= 64, !query.contains("append_to_response"),
        !credentials.contains(where: { query.lowercased().contains($0) }) {
       detail += "?\(query)"

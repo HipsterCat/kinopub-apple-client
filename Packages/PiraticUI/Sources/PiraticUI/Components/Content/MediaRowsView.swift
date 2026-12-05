@@ -130,6 +130,10 @@ public struct MediaRowsView: View {
   /// The hero is still under the navigation bar / window toolbar: its titles and
   /// buttons go light over the picture.
   @State private var heroUnderBar = true
+#if os(macOS)
+  /// The rubber band at the page's top, for the hero's picture to fill.
+  @State private var heroStretch = HeroStretch()
+#endif
 #if os(iOS) || os(visionOS)
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 #endif
@@ -264,6 +268,17 @@ public struct MediaRowsView: View {
         PerfSignpost.beginHomeScroll("phase")
       }
     }
+#endif
+#if os(macOS)
+    // Zero except while the page is pulled down past its top, so this reports only
+    // during that rubber band, and only the hero's picture reads it.
+    .onScrollGeometryChange(for: CGFloat.self) { geometry in
+      max(0, -(geometry.contentOffset.y + geometry.contentInsets.top))
+    } action: { _, overscroll in
+      guard showsHero || heroStretch.overscroll != 0 else { return }
+      heroStretch.overscroll = showsHero ? overscroll : 0
+    }
+    .environment(\.heroStretch, heroStretch)
 #endif
 #if os(tvOS)
     .scrollClipDisabled()

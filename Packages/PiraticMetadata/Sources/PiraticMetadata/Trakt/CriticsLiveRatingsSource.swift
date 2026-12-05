@@ -1,7 +1,7 @@
 import Foundation
 
-/// Rotten Tomatoes (critics and audience), Metacritic and Letterboxd as their own sites
-/// show them now, through our worker's `GET /v1/ratings/critics?imdb=` (pages read and
+/// Rotten Tomatoes (critics and audience), Metacritic, Letterboxd and Crunchyroll as their
+/// own sites show them now, through our worker's `GET /v1/ratings/critics?imdb=` (pages read and
 /// kept 24 h there, ids from Wikidata). Trakt and OMDb relay copies that lag by days
 /// (Sasha, 2026-11-29).
 ///
@@ -97,6 +97,12 @@ public final class CriticsLiveRatingsSource: MetadataSource, Sendable {
       list.append(ExternalRating(kind: .letterboxd, value: lb.value, votes: lb.votes,
                                  url: lb.url.flatMap(URL.init(string:))))
     }
+    // Crunchyroll's viewers, five stars (Sasha, 2026-12-05). The worker reads it through an
+    // unofficial path and answers null when that fails, so no badge then.
+    if let cr = dto.crunchyroll, cr.stars > 0, cr.stars <= 5, (cr.votes ?? 0) > 0 {
+      list.append(ExternalRating(kind: .crunchyroll, value: cr.stars, votes: cr.votes,
+                                 url: cr.url.flatMap(URL.init(string:))))
+    }
     return list
   }
 
@@ -138,14 +144,31 @@ struct CriticsLiveDTO: Decodable, Sendable {
     let url: String?
     let stars: Double
   }
+  struct Crunchyroll: Decodable, Sendable {
+    let url: String?
+    let stars: Double
+    let votes: Int?
+  }
   let rottenTomatoes: RottenTomatoes?
   let metacritic: Metacritic?
   let letterboxd: Letterboxd?
   let rogerEbert: RogerEbert?
+  /// Read on its own: a Crunchyroll shape we do not expect drops only Crunchyroll, never
+  /// the sites' scores beside it (the path is unofficial and may change).
+  let crunchyroll: Crunchyroll?
 
   enum CodingKeys: String, CodingKey {
     case rottenTomatoes = "rotten_tomatoes"
     case rogerEbert = "roger_ebert"
-    case metacritic, letterboxd
+    case metacritic, letterboxd, crunchyroll
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    rottenTomatoes = try container.decodeIfPresent(RottenTomatoes.self, forKey: .rottenTomatoes)
+    metacritic = try container.decodeIfPresent(Metacritic.self, forKey: .metacritic)
+    letterboxd = try container.decodeIfPresent(Letterboxd.self, forKey: .letterboxd)
+    rogerEbert = try container.decodeIfPresent(RogerEbert.self, forKey: .rogerEbert)
+    crunchyroll = try? container.decodeIfPresent(Crunchyroll.self, forKey: .crunchyroll)
   }
 }

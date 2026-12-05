@@ -165,13 +165,10 @@ struct AccountSettingsPane: View {
 #endif
     }
     .sheet(isPresented: $showsSignIn) {
-#if os(macOS)
       AuthView(model: AuthModel.shared(authService: appContext.authService, authState: authState),
                onClose: { showsSignIn = false })
+#if os(macOS)
         .frame(width: 440)
-#else
-      AuthView(model: AuthModel(authService: appContext.authService, authState: authState),
-               onClose: { showsSignIn = false })
 #endif
     }
     .onChange(of: authState.phase) { _, phase in

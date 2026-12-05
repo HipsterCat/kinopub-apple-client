@@ -272,6 +272,9 @@ final class PerformanceUITests: XCTestCase {
 
   func testTitlePageOpen() throws {
     launchWithSessionIfAny()
+    guard UITestDevSession.json != nil else {
+      throw XCTSkip("no kino.pub session on this simulator")
+    }
     let card = app.scrollViews.buttons
       .matching(NSPredicate(format: "label CONTAINS ', '"))
       .firstMatch

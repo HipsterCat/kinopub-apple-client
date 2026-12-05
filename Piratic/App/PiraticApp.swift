@@ -413,15 +413,13 @@ struct PiraticApp: App {
         }
       }
 #endif
-      // Register a readable device identity + advertise HEVC/4K/HDR at activation, so
-      // the kino.pub Devices list isn't "unknown / unknown" and streams match what
-      // AVPlayer can open. A launch that only revived a Keychain token sends nothing
-      // unless the profile itself changed (see DeviceProfileRegistry).
+      // Register a readable device identity + advertise HEVC/4K/HDR once per device
+      // record, so the kino.pub Devices list isn't "unknown / unknown" and streams match
+      // what AVPlayer can open. Launches and extra windows send nothing (see
+      // DeviceProfileRegistry).
       .task(id: authState.userState) {
         guard authState.userState == .authorized else { return }
-        await AppContext.shared.deviceService.syncDeviceProfile(
-          activated: authState.didActivateDevice
-        )
+        await AppContext.shared.deviceService.syncDeviceProfile()
       }
 #if os(macOS)
       .sizeIndependentOfContent(minimum: WindowSize.macos)

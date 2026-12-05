@@ -23,6 +23,7 @@ struct MediaItemTVPage: View {
 
   @Environment(NavigationState.self) private var navigationState
   @Environment(\.mediaNavigation) private var mediaNavigation
+  @EnvironmentObject private var authState: AuthState
 
   @State private var revealedFacts: Set<String> = []
   @State private var popup: Popup?
@@ -56,6 +57,8 @@ struct MediaItemTVPage: View {
           skipPreview: model.skipPreview,
           watchOffers: model.watchOffers,
           watchCountry: model.watchCountry,
+          kinoPubCatalogID: model.kinoPubCatalogID,
+          kinoPubConnected: authState.userState == .authorized,
           collectionAwards: model.collectionAwards,
           characters: model.characters)
   }
@@ -167,6 +170,14 @@ struct MediaItemTVPage: View {
               let song = SetlistTrack.tracks(of: model.mediaItem).first(where: { $0.id == index })
         else { break }
         song.play(in: model.mediaItem) { mediaNavigation?(model.linkProvider.player(for: $0)) }
+        break
+      }
+      if track.id == MediaItemTVSections.ID.kinoPubWatch, let id = model.kinoPubCatalogID {
+        if authState.userState == .authorized {
+          mediaNavigation?(Route.detailsById(id))
+        } else {
+          SourceConnection.shared.connectKinoPub()
+        }
         break
       }
       guard track.id.hasPrefix(MediaItemTVSections.ID.watchPrefix) else { break }

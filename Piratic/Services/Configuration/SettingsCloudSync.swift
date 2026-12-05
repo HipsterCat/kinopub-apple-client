@@ -193,14 +193,22 @@ final class SettingsCloudSync {
   private(set) var syncedCount = 0
 
   @ObservationIgnored private let defaults: UserDefaults
+  /// The domain `defaults` saves to: the bundle id for `.standard`, the suite name in tests.
+  @ObservationIgnored private let domain: String?
+  /// The synced settings as the last sync left them. A defaults change that leaves them
+  /// as they were (our own `base`/`lastSync` write, any unrelated key, another instance of
+  /// the app writing the shared prefs file) is not news, so it does not send anything.
+  @ObservationIgnored private var lastLocal: NSDictionary?
   @ObservationIgnored private let cloud: NSUbiquitousKeyValueStore
   @ObservationIgnored private var observers: [NSObjectProtocol] = []
   @ObservationIgnored private var pendingLocalSync: Task<Void, Never>?
   @ObservationIgnored private var isApplying = false
   @ObservationIgnored private var started = false
 
-  init(defaults: UserDefaults = .standard, cloud: NSUbiquitousKeyValueStore = .default) {
+  init(defaults: UserDefaults = .standard, domain: String? = Bundle.main.bundleIdentifier,
+       cloud: NSUbiquitousKeyValueStore = .default) {
     self.defaults = defaults
+    self.domain = domain
     self.cloud = cloud
     isEnabled = CloudDevice.isSyncEnabled(in: defaults)
     lastSync = defaults.object(forKey: Self.lastSyncKey) as? Date
@@ -260,7 +268,7 @@ final class SettingsCloudSync {
     }
     if problem == .noAccount { problem = nil }
 
-    let local = defaults.dictionaryRepresentation().filter { SyncedSettings.includes($0.key) }
+    let local = savedSettings()
     var remote: [String: Any] = [:]
     for (key, value) in cloud.dictionaryRepresentation where key.hasPrefix(Self.cloudPrefix) {
       let setting = String(key.dropFirst(Self.cloudPrefix.count))
@@ -307,6 +315,7 @@ final class SettingsCloudSync {
     if changed || !SettingsMerge.same(result.base as NSDictionary, base as NSDictionary) {
       defaults.set(result.base, forKey: Self.baseKey)
     }
+    lastLocal = savedSettings() as NSDictionary
     if syncedCount != result.base.count { syncedCount = result.base.count }
     // When something last moved. Not touched by a look that found nothing: it is
     // observed (the tvOS row rebuilds on it), and a defaults write wakes every
@@ -318,6 +327,23 @@ final class SettingsCloudSync {
   }
 
   // MARK: - Private
+
+  /// The synced settings as saved on this device. Not `dictionaryRepresentation()`: that
+  /// also holds launch arguments (`-artwork.colorBackdrop NO` for a screenshot run). With a
+  /// second instance started that way, the two fought over the shared prefs file and
+  /// iCloud copy — each re-sent its own value a second after the other's write, forever
+  /// («iCloud settings: sent 1» every second, Sasha's Mac, 2026-12-05).
+  private func savedSettings() -> [String: Any] {
+    let saved = domain.map { defaults.persistentDomain(forName: $0) ?? [:] }
+      ?? defaults.dictionaryRepresentation()
+    return saved.filter { SyncedSettings.includes($0.key) }
+  }
+
+  /// Whether a local look is worth it: some synced setting changed since the last sync.
+  private var localSettingsChanged: Bool {
+    guard let lastLocal else { return true }
+    return !lastLocal.isEqual(to: savedSettings())
+  }
 
   private func observe() {
     guard observers.isEmpty else { return }
@@ -348,8 +374,9 @@ final class SettingsCloudSync {
     pendingLocalSync = Task { [weak self] in
       try? await Task.sleep(for: .seconds(1))
       guard !Task.isCancelled else { return }
-      self?.pendingLocalSync = nil
-      self?.sync()
+      guard let self else { return }
+      self.pendingLocalSync = nil
+      if self.localSettingsChanged { self.sync() }
     }
   }
 
