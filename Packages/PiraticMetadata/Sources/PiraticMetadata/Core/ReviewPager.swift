@@ -45,11 +45,11 @@ public struct ReviewPager: Sendable {
   public func page(_ feed: Feed, cursor: Int) async throws -> ReviewPage {
     switch feed {
     case .kinopoisk(let filmID):
-      try await kinopoisk.reviewPage(filmId: filmID, page: cursor)
+      return try await kinopoisk.reviewPage(filmId: filmID, page: cursor)
     case .trakt(let imdb, let isSeries):
-      try await trakt.commentsPage(imdb: imdb, isSeries: isSeries, page: cursor)
+      return try await trakt.commentsPage(imdb: imdb, isSeries: isSeries, page: cursor)
     case .must(let id, let isShow):
-      try await must.reviewsPage(mustID: id, isShow: isShow, offset: cursor)
+      return try await must.reviewsPage(mustID: id, isShow: isShow, offset: cursor)
     case .myShowsMovie(let id):
       guard let myShows else { throw MetadataError.notConfigured }
       return try await myShows.movieCommentsPage(id: id, offset: cursor)
