@@ -1122,8 +1122,15 @@ private struct HeroStretchEffect: ViewModifier {
   let height: CGFloat
 
   func body(content: Content) -> some View {
-    let overscroll = stretch?.overscroll ?? 0
-    content.scaleEffect(height > 0 && overscroll > 0 ? 1 + overscroll / height : 1, anchor: .bottom)
+    let overscroll = max(stretch?.overscroll ?? 0, 0)
+    // Kept to the hero's own width: zoomed, the picture's sides spilled under the
+    // sidebar's glass and showed through it as a coloured band (Sasha's recording,
+    // 2026-12-05). The mask runs up over the band and no further sideways.
+    content
+      .scaleEffect(height > 0 && overscroll > 0 ? 1 + overscroll / height : 1, anchor: .bottom)
+      .mask(alignment: .bottom) {
+        Rectangle().frame(height: height + overscroll)
+      }
   }
 }
 #endif
