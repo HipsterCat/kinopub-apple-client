@@ -192,6 +192,9 @@ struct TitleSearchSuggestions: View {
   /// Quick results while typing (the Mac's drop-down). iPhone and iPad keep the page under
   /// the field for that: a menu over the live results is in the way there.
   var showsQuickResults = true
+  /// After a pick: the Mac's field gives up focus so its drop-down closes over the page
+  /// the pick opened (it stayed up over the person page, 2026-12-05).
+  var onPick: () -> Void = {}
 
   @Environment(NavigationState.self) private var navigationState
   @EnvironmentObject private var authState: AuthState
@@ -228,19 +231,38 @@ struct TitleSearchSuggestions: View {
 
   private func personRow(_ person: TitleSearch.Person) -> some View {
     Button {
+      onPick()
       navigationState.enterSearch()
       navigationState.push(.person(person.mediaPerson))
     } label: {
-      Label {
-        Text(person.name) + Text(person.caption.map { "  \($0)" } ?? "").foregroundStyle(.secondary)
-      } icon: {
+      row(title: person.name, caption: person.caption) {
         CastAvatarView(name: person.name, photoURL: person.photoURL, style: .circle, diameter: Self.iconSide)
       }
     }
   }
 
+  /// Picture, then the name over its one grey line — every row the same two lines, one
+  /// line each, the picture clear of the words.
+  private func row(title: String, caption: String?, @ViewBuilder icon: () -> some View) -> some View {
+    HStack(spacing: 10) {
+      icon()
+      VStack(alignment: .leading, spacing: 1) {
+        Text(verbatim: title)
+          .lineLimit(1)
+        if let caption {
+          Text(verbatim: caption)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
+      }
+    }
+    .padding(.leading, 2)
+  }
+
   private func titleRow(_ card: MediaCard) -> some View {
     Button {
+      onPick()
       let signedIn = authState.phase == .signedIn
       Task {
         let route = await search.route(for: card, signedIn: signedIn)
@@ -248,9 +270,7 @@ struct TitleSearchSuggestions: View {
         navigationState.push(route)
       }
     } label: {
-      Label {
-        Text(card.title) + Text(Self.caption(card).map { "  \($0)" } ?? "").foregroundStyle(.secondary)
-      } icon: {
+      row(title: card.title, caption: Self.caption(card)) {
         CachedRemoteImage(url: URL(string: card.posterURL),
                           size: CGSize(width: Self.iconSide * 2 / 3, height: Self.iconSide)) {
           Color.Piratic.placeholder
@@ -259,6 +279,8 @@ struct TitleSearchSuggestions: View {
         }
         .frame(width: Self.iconSide * 2 / 3, height: Self.iconSide)
         .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+        // A poster is narrower than a portrait: the same box, so the names line up.
+        .frame(width: Self.iconSide)
       }
     }
   }

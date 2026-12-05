@@ -494,7 +494,7 @@ private struct MacSearchField: ViewModifier {
       ) {
         // Empty: who and what is current right now (TMDB, IMDb, Trakt), not fixed examples.
         // Typing: quick results — people and titles that open in one click (`TitleSearch`).
-        TitleSearchSuggestions(text: navigationState.macSearchFieldText)
+        TitleSearchSuggestions(text: navigationState.macSearchFieldText, onPick: { isFocused = false })
 
         if navigationState.macSearchFieldText.isEmpty, !navigationState.macSearchRecents.isEmpty {
           Section("Recents") {
