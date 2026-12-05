@@ -2272,61 +2272,69 @@ private struct AwardCard: View {
 
 #if !os(tvOS)
 /// Every award, grouped by prize — the busiest prizes first, each newest first with wins
-/// before nominations; who was nominated under each line. What the row's header opens.
+/// before nominations. What the row's header opens. A plain grouped form, the system's own
+/// sections, separators and header style (Sasha, 2026-12-05: every prize alike, rows on the
+/// header's x, no counters, wins and nominations in one text style, a win marked by a trophy).
 struct MediaItemAwardsPage: View {
   let payload: TitleAwards
 
   private var groups: [AwardGroup] { AwardGroup.groups(payload.awards) }
 
-  private var rowInsets: EdgeInsets {
-    EdgeInsets(top: 6, leading: MediaItemLayout.horizontalInset,
-               bottom: 6, trailing: MediaItemLayout.horizontalInset)
-  }
-
   var body: some View {
-    List {
+    Form {
       ForEach(groups) { group in
         Section {
           ForEach(Array(group.entries.enumerated()), id: \.offset) { _, award in
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-              Text(verbatim: award.year.map(String.init) ?? "—")
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-              VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: AwardGroupCard.what(award))
-                  .fontWeight(award.won ? .semibold : .regular)
-                  .foregroundStyle(award.won ? Color.primary : Color.secondary)
-                if !award.persons.isEmpty {
-                  Text(verbatim: award.persons.joined(separator: ", "))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                }
-              }
-            }
-            .listRowInsets(rowInsets)
-            .accessibilityElement(children: .combine)
+            AwardPageRow(award: award)
           }
         } header: {
-          HStack(spacing: 12) {
-            AwardMark(logo: group.logo, won: group.wins > 0, height: 40)
-            VStack(alignment: .leading, spacing: 2) {
-              Text(verbatim: group.name)
-                .font(.headline)
-                .foregroundStyle(.primary)
-              Text(verbatim: AwardGroupCard.counts(group))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            }
-          }
-          .textCase(nil)
-          .padding(.vertical, 4)
+          Text(verbatim: group.name)
+            .textCase(nil)
         }
       }
     }
+    .formStyle(.grouped)
     .navigationTitle(Text("MediaItem_AwardsAndFestivals"))
 #if os(iOS) || os(visionOS)
     .navigationBarTitleDisplayMode(.inline)
 #endif
+  }
+}
+
+/// The category, then the year and who; the outcome on the trailing side in the same
+/// secondary style for both, a win with a trophy.
+private struct AwardPageRow: View {
+  let award: Award
+
+  private var outcome: String {
+    (award.won ? "MediaItem_AwardWinner" : "MediaItem_AwardNominee").localized
+  }
+
+  private var details: String? {
+    let parts = [award.year.map(String.init), award.persons.isEmpty ? nil : award.persons.joined(separator: ", ")]
+      .compactMap { $0 }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+  }
+
+  var body: some View {
+    LabeledContent {
+      if award.won {
+        Label {
+          Text(verbatim: outcome)
+        } icon: {
+          Image(systemName: "trophy.fill")
+            .foregroundStyle(.yellow)
+        }
+      } else {
+        Text(verbatim: outcome)
+      }
+    } label: {
+      Text(verbatim: award.nominationName ?? outcome)
+      if let details {
+        Text(verbatim: details)
+      }
+    }
+    .accessibilityElement(children: .combine)
   }
 }
 #endif
