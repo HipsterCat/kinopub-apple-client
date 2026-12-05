@@ -71,6 +71,8 @@ final class Soap4meAccount {
       let session = Session(token: token, cookies: jar,
                             login: (answer["login"] as? String) ?? login,
                             till: till.flatMap { $0 > 0 ? Date(timeIntervalSince1970: $0) : nil })
+      // The form closed while soap4.me answered: nothing is kept.
+      try Task.checkCancellation()
       Self.storage.setObject(session, for: .soap4meSession)
       self.session = session
     } catch let error as SignInError {
@@ -226,6 +228,8 @@ final class SakhTVAccount: AccountSigningIn {
         guard id != 0 else { continue }
         let name = ["login", "name", "username", "email"].lazy.compactMap { Self.string(user, $0) }
           .first { !$0.isEmpty } ?? "sakh.tv"
+        // Cancelled or replaced while this poll was in flight: nothing is kept.
+        guard !Task.isCancelled else { return }
         Self.storage.setObject(SakhTVStored(token: guest, name: name), for: .sakhTVToken)
         username = name
         signIn = .idle
@@ -235,6 +239,8 @@ final class SakhTVAccount: AccountSigningIn {
     } catch is CancellationError {
       // Cancelled by the viewer; `cancelSignIn` already reset the state.
     } catch {
+      // A cancelled request throws URLError(.cancelled), not CancellationError.
+      if Task.isCancelled { return }
       signIn = .failed(String(format: "Account_Error_Network".localized, "sakh.tv"))
     }
   }

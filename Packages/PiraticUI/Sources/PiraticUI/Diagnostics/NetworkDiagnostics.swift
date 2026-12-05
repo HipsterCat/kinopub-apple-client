@@ -141,9 +141,10 @@ public enum NetworkDiagnostics {
     // The store is exportable and gets shared, so credentials are redacted at capture
     // rather than at export — a redaction you have to remember to apply is one you will
     // forget.
-    configuration.sensitiveHeaders = ["Authorization", "Cookie", "Set-Cookie"]
+    // X-Api-Token: soap4.me's session; X-Plex-Token: Plex's.
+    configuration.sensitiveHeaders = ["Authorization", "Cookie", "Set-Cookie", "X-Api-Token", "X-Plex-Token"]
     configuration.sensitiveQueryItems = ["access_token", "refresh_token", "api_key"]
-    configuration.sensitiveDataFields = ["access_token", "refresh_token", "password"]
+    configuration.sensitiveDataFields = ["access_token", "refresh_token", "password", "token"]
 
     // Exact catalogue hosts keep the sibling API hosts visible in diagnostics.
     // The extension patterns also catch artwork on new hosts.
@@ -154,6 +155,9 @@ public enum NetworkDiagnostics {
       "*.mds.yandex.net"     // Kinopoisk stills, via the proxy
     ])
     configuration.excludedURLs = [
+      // soap4.me's sign-in posts the password form-encoded, which field redaction
+      // (JSON only) would miss: not recorded at all.
+      "*soap4uand.me/v2/auth/*",
       "*/img/*",
       "*.jpg*", "*.jpeg*", "*.png*", "*.webp*", "*.gif*", "*.avif*",
       "*.m3u8*", "*.ts*", "*.mp4*", "*.mkv*", "*.m4s*"

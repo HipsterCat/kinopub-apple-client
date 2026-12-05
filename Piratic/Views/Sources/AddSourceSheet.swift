@@ -107,6 +107,11 @@ struct AddSourceSheet: View {
       .onChange(of: sakhTV.isSignedIn) { _, signedIn in
         if signedIn, flow == .sakhtv { dismiss() }
       }
+      // The code screen's X cancels; a swipe or Esc must too, or the poll would connect
+      // the account after the viewer left.
+      .onChange(of: flow) { previous, current in
+        if previous == .sakhtv, current != .sakhtv, !sakhTV.isSignedIn { sakhTV.cancelSignIn() }
+      }
   }
 
   private var title: String { "Source_Add_Title".localized }
@@ -507,6 +512,7 @@ private struct Soap4meSignInForm: View {
   @State private var password = ""
   @State private var isWorking = false
   @State private var error: String?
+  @State private var task: Task<Void, Never>?
 
   private var canSignIn: Bool {
     !login.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty
@@ -529,7 +535,7 @@ private struct Soap4meSignInForm: View {
           .autocorrectionDisabled()
         SecureField("TVSource_Password".localized, text: $password)
           .textContentType(.password)
-          .onSubmit { if canSignIn { Task { await signIn() } } }
+          .onSubmit { startSignIn() }
       } footer: {
         if let error {
           Text(error).foregroundStyle(.red)
@@ -541,22 +547,30 @@ private struct Soap4meSignInForm: View {
     .disabled(isWorking)
     .onChange(of: login) { error = nil }
     .onChange(of: password) { error = nil }
+    // Closed mid sign-in: the attempt ends with the form, so it can neither keep the
+    // account nor close a flow opened after it.
+    .onDisappear { task?.cancel() }
     .tvSourceConfirm("TVSource_SignIn".localized, isEnabled: canSignIn, isBusy: isWorking) {
-      Task { await signIn() }
+      startSignIn()
     }
   }
 
-  private func signIn() async {
+  private func startSignIn() {
     guard canSignIn, !isWorking else { return }
     isWorking = true
-    defer { isWorking = false }
-    do {
-      try await Soap4meAccount.shared.signIn(login: login.trimmingCharacters(in: .whitespaces),
-                                             password: password)
-      done()
-    } catch is CancellationError {
-    } catch {
-      self.error = error.localizedDescription
+    let login = login.trimmingCharacters(in: .whitespaces)
+    let password = password
+    task = Task {
+      defer { isWorking = false }
+      do {
+        try await Soap4meAccount.shared.signIn(login: login, password: password)
+        guard !Task.isCancelled else { return }
+        done()
+      } catch is CancellationError {
+      } catch {
+        guard !Task.isCancelled else { return }
+        self.error = error.localizedDescription
+      }
     }
   }
 }
