@@ -1103,7 +1103,7 @@ public final class HeroStretch {
 }
 
 private struct HeroStretchKey: EnvironmentKey {
-  static let defaultValue: HeroStretch? = nil
+  static var defaultValue: HeroStretch? { nil }
 }
 
 public extension EnvironmentValues {
