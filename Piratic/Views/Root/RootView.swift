@@ -68,6 +68,9 @@ struct RootView: View {
           .frame(width: 440)
 #endif
       }
+      .sheet(isPresented: $sourceConnection.showsSourcePicker) {
+        AddSourceSheet()
+      }
 #endif
 #if os(macOS)
       .onAppear { PlaybackWindowState.shared.opener = openWindow }
@@ -108,7 +111,7 @@ struct RootView: View {
 #if os(macOS)
       // Under the sign-in sheet the window takes no clicks, but SwiftUI hover still
       // reached it: «Подборки» fanned their covers behind the sheet (Sasha, 2026-12-03).
-      .allowsHitTesting(!signInPresented.wrappedValue)
+      .allowsHitTesting(!signInPresented.wrappedValue && !sourceConnection.showsSourcePicker)
 #endif
   }
 

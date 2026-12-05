@@ -453,6 +453,19 @@ final class SourceConnection {
   /// `RootView` presents `AuthView` while this is on; sign-in success or Close turns it off.
   var showsKinoPubSignIn = false
 
+  /// `RootView` presents «Добавить источник» (`AddSourceSheet`) while this is on.
+  var showsSourcePicker = false
+
   func connectKinoPub() { showsKinoPubSignIn = true }
+  /// The connect offer (Home's card and banner, the Mac sidebar's «Войти…»): every source,
+  /// as Internet Accounts' Add Account (Sasha, 2026-12-05). Apple TV has kino.pub's
+  /// code screen only, for now.
+  func connect() {
+#if os(tvOS)
+    connectKinoPub()
+#else
+    showsSourcePicker = true
+#endif
+  }
   func dismissKinoPubSignIn() { showsKinoPubSignIn = false }
 }
