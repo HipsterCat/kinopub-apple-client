@@ -2631,9 +2631,7 @@ class HomeCatalog: ObservableObject {
     // A recent or coming one shows its day in place of the year (`releaseDayLabel`).
     card.releaseDate = title.releaseDate
     // The list sent the pictures' colours: the plate waits in the poster's (`MediaCardView`).
-    let language = CoverArtworkPreferences.language == .english ? "en" : "ru"
-    Artwork.noteListColors(title.colors(kinds: ["poster"], languages: [language, "ru", "und", "en"]),
-                           for: card.artworkLadder.first)
+    Artwork.noteListColors(title.pictureColors["poster"], for: card.artworkLadder.first)
     return card
   }
 
