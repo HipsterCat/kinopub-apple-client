@@ -6786,19 +6786,7 @@ struct WhereToWatchSheet: View {
           }
         }
       } else {
-        VStack(alignment: .leading, spacing: 0) {
-          if let kinoPubCatalogID {
-            kinoPubRow(kinoPubCatalogID)
-          }
-          ForEach(Array(offers.enumerated()), id: \.element.id) { index, offer in
-            if index > 0 || kinoPubCatalogID != nil {
-              // From the name, as a list's separator starts at the text.
-              Divider()
-                .padding(.leading, Self.logoSize + Self.logoSpacing)
-            }
-            row(offer)
-          }
-        }
+        rows(offers)
       }
     } else {
       ProgressView()
@@ -6806,8 +6794,114 @@ struct WhereToWatchSheet: View {
     }
   }
 
+  // MARK: Rows
+  //
+  // A system list's rows (Sasha, 2026-12-05: «ховера нет стандартного по ячейке»): a rounded
+  // fill under the pointer and, the same, on the row with keyboard focus (focus = hover); a
+  // deeper one while held; the separators on either side of a lit row hidden, as a list
+  // hides them. Every row takes focus, not only with Full Keyboard Access: the sheet opens on
+  // the first one, ↑/↓ and Tab move inside it (Tab wraps rather than leaving for the sidebar
+  // or the search field, which closed the panel), Return or Space opens the row.
+
+  private enum RowID: Hashable {
+    case kinoPub
+    case offer(WatchOffer.ID)
+  }
+
+  @State private var hovered: RowID?
+  @State private var pressed: RowID?
+  @FocusState private var focused: RowID?
+
+  /// The rows that do something, in order: where focus goes.
+  private func focusOrder(_ offers: [WatchOffer]) -> [RowID] {
+    (kinoPubCatalogID != nil ? [.kinoPub] : [])
+      + offers.filter { $0.url != nil }.map { .offer($0.id) }
+  }
+
+  private func isLit(_ id: RowID) -> Bool {
+    pressed == id || hovered == id || focused == id
+  }
+
+  private func rows(_ offers: [WatchOffer]) -> some View {
+    var ids: [RowID] = kinoPubCatalogID != nil ? [.kinoPub] : []
+    ids += offers.map { .offer($0.id) }
+    let order = focusOrder(offers)
+    return VStack(alignment: .leading, spacing: 0) {
+      ForEach(Array(ids.enumerated()), id: \.element) { index, id in
+        if index > 0 {
+          // From the name, as a list's separator starts at the text; gone beside a lit row.
+          Divider()
+            .padding(.leading, Self.logoSize + Self.logoSpacing)
+            .opacity(isLit(ids[index - 1]) || isLit(id) ? 0 : 1)
+        }
+        switch id {
+        case .kinoPub:
+          if let kinoPubCatalogID { kinoPubRow(kinoPubCatalogID) }
+        case .offer(let offerID):
+          if let offer = offers.first(where: { $0.id == offerID }) { row(offer) }
+        }
+      }
+    }
+    .focusSection()
+    .defaultFocus($focused, order.first)
+    .onKeyPress(.downArrow) { move(by: 1, in: order, wraps: false) }
+    .onKeyPress(.upArrow) { move(by: -1, in: order, wraps: false) }
+    .onKeyPress(.tab, phases: .down) { press in
+      move(by: press.modifiers.contains(.shift) ? -1 : 1, in: order, wraps: true)
+    }
+  }
+
+  private func move(by step: Int, in order: [RowID], wraps: Bool) -> KeyPress.Result {
+    guard !order.isEmpty else { return .ignored }
+    guard let focused, let index = order.firstIndex(of: focused) else {
+      self.focused = step > 0 ? order.first : order.last
+      return .handled
+    }
+    var next = index + step
+    if wraps {
+      next = (next + order.count) % order.count
+    } else {
+      next = min(max(next, 0), order.count - 1)
+    }
+    self.focused = order[next]
+    return .handled
+  }
+
+  /// One row's chrome: the fill a little past the logo and the arrow, the content in place.
+  private func rowShell<Label: View>(_ id: RowID, enabled: Bool, action: @escaping () -> Void,
+                                     @ViewBuilder label: () -> Label) -> some View {
+    let shape = RoundedRectangle(cornerRadius: Self.rowCornerRadius, style: .continuous)
+    let fill: AnyShapeStyle = !enabled ? AnyShapeStyle(.clear)
+      : pressed == id ? AnyShapeStyle(.fill.secondary)
+      : hovered == id || focused == id ? AnyShapeStyle(.fill.tertiary)
+      : AnyShapeStyle(.clear)
+    return label()
+      .padding(.vertical, 8)
+      .padding(.horizontal, Self.rowOutset)
+      .background { shape.fill(fill) }
+      .contentShape(shape)
+      .padding(.horizontal, -Self.rowOutset)
+      .focusable(enabled, interactions: .activate)
+      .focused($focused, equals: id)
+      .focusEffectDisabled()
+      .onHover { inside in
+        if inside { hovered = id } else if hovered == id { hovered = nil }
+      }
+      .simultaneousGesture(
+        DragGesture(minimumDistance: 0)
+          .onChanged { _ in if enabled, pressed != id { pressed = id } }
+          .onEnded { _ in pressed = nil }
+      )
+      .onTapGesture { if enabled { action() } }
+      .onKeyPress(.return) { if enabled { action() }; return .handled }
+      .onKeyPress(.space) { if enabled { action() }; return .handled }
+      .accessibilityElement(children: .combine)
+      .accessibilityAddTraits(.isButton)
+      .accessibilityAction { if enabled { action() } }
+  }
+
   private func row(_ offer: WatchOffer) -> some View {
-    Button {
+    rowShell(.offer(offer.id), enabled: offer.url != nil) {
       if let url = offer.url { openURL(url) }
     } label: {
       HStack(spacing: Self.logoSpacing) {
@@ -6826,14 +6920,11 @@ struct WhereToWatchSheet: View {
             .foregroundStyle(.tertiary)
         }
       }
-      .padding(.vertical, 8)
     }
-    .buttonStyle(WatchSheetRowStyle())
-    .disabled(offer.url == nil)
   }
 
   private func kinoPubRow(_ id: Int) -> some View {
-    Button {
+    rowShell(.kinoPub, enabled: true) {
       openKinoPub(id)
     } label: {
       HStack(spacing: Self.logoSpacing) {
@@ -6852,44 +6943,13 @@ struct WhereToWatchSheet: View {
           .font(TypeScale.rowChevron)
           .foregroundStyle(.tertiary)
       }
-      .padding(.vertical, 8)
-      .contentShape(Rectangle())
     }
-    .buttonStyle(.plain)
   }
 
   static let logoSize: CGFloat = 40
   static let logoSpacing: CGFloat = 12
-}
-
-/// A row of Play's «Где смотреть»: the system's quaternary fill on a rounded row under the
-/// pointer, while focused (Tab, the same look — focus = hover) and, darker, while pressed,
-/// as a menu or a sidebar lights its row (Sasha, 2026-12-05: «ховера нет стандартного по
-/// ячейке»). The fill reaches a little past the logo and the arrow; the content stays put.
-private struct WatchSheetRowStyle: ButtonStyle {
-  @State private var isHovered = false
-  @Environment(\.isFocused) private var isFocused
-  @Environment(\.isEnabled) private var isEnabled
-
-  // Spelled out: the app's own `Configuration` protocol shadows the style's.
-  func makeBody(configuration: ButtonStyleConfiguration) -> some View {
-    let lit = isEnabled && (isHovered || isFocused)
-    configuration.label
-      .padding(.horizontal, Self.outset)
-      .background {
-        RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-          .fill(configuration.isPressed ? AnyShapeStyle(.fill.tertiary)
-                : lit ? AnyShapeStyle(.fill.quaternary) : AnyShapeStyle(.clear))
-      }
-      .contentShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
-      .padding(.horizontal, -Self.outset)
-      // The iPad pointer too: the same fill rather than `.hoverEffect(.highlight)` on top.
-      .onHover { isHovered = $0 }
-      .focusEffectDisabled()
-  }
-
-  static let outset: CGFloat = 10
-  static let cornerRadius: CGFloat = 10
+  static let rowOutset: CGFloat = 10
+  static let rowCornerRadius: CGFloat = 10
 }
 
 /// «Где смотреть в России ⌄»: the section title is a system menu to switch the country —
