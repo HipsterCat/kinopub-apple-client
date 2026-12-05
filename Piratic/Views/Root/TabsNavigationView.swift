@@ -1322,9 +1322,15 @@ struct TabsNavigationView: View {
   // MARK: - Tab roots
 
 #if !os(tvOS)
+  /// kino.pub's own search with its filters while it is connected; without it, TMDB's films,
+  /// series and people (with Trakt's hits) through the worker — never «Нужен kino.pub» here.
+  @ViewBuilder
   private var searchContent: some View {
-    SearchView(catalog: sectionModels.model("search") { makeSearchCatalog() })
-      .requiresKinoPub()
+    if authState.phase == .signedIn {
+      SearchView(catalog: sectionModels.model("search") { makeSearchCatalog() })
+    } else {
+      GuestSearchView()
+    }
   }
 #endif
 
@@ -2332,13 +2338,21 @@ private struct GuestListGrid: View {
   private static let minimum: CGFloat = 240
   private static let spacing: CGFloat = 20
   private static let rowSpacing: CGFloat = 24
-  private static let inset: CGFloat = 32
 #else
   private static let minimum: CGFloat = 160
   private static let spacing: CGFloat = 14
   private static let rowSpacing: CGFloat = 20
-  private static let inset: CGFloat = 20
 #endif
+
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @State private var width: CGFloat = 0
+
+  /// The page margin every grid and shelf takes (`ShelfMetrics`: 20 pt on a narrow page,
+  /// 40 pt from 520 pt up), so the cards start where Home's, the catalogue's and Search's do
+  /// — not a margin of this page's own (Sasha, 2026-12-05).
+  private var inset: CGFloat {
+    ShelfMetrics.posters(width: max(width, 1), typeSize: typeSize).inset
+  }
 
   private func sorted(_ lists: [CatalogTitlesClient.ListEntry]) -> [CatalogTitlesClient.ListEntry] {
     switch sort {
@@ -2361,15 +2375,16 @@ private struct GuestListGrid: View {
           VStack(alignment: .leading, spacing: 12) {
             if let title = group.title {
               SectionHeader(title: title, count: group.lists.count.formatted())
-                .padding(.horizontal, layout == .shelves ? Self.inset : 0)
+                .padding(.horizontal, layout == .shelves ? inset : 0)
             }
             section(sorted(group.lists))
           }
         }
       }
-      .padding(.horizontal, layout == .shelves ? 0 : Self.inset)
+      .padding(.horizontal, layout == .shelves ? 0 : inset)
       .padding(.vertical, 12)
     }
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     .toolbar {
       ToolbarItem(placement: .primaryAction) { viewOptions }
     }
