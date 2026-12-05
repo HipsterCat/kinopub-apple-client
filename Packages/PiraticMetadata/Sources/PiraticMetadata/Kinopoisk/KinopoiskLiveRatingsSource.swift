@@ -48,9 +48,17 @@ public final class KinopoiskLiveRatingsSource: MetadataSource, Sendable {
   private func kinopoiskRatings(_ identity: MediaIdentity, base: URL,
                                 kinopub: [URLQueryItem]) async -> (dto: KinopoiskLiveRatingsDTO?, log: [SourceDebugEntry]) {
     guard let kinopoisk = identity.kinopoisk, kinopoisk > 0 else {
+      // A title without kino.pub (TMDB only) has no Kinopoisk id: the worker finds it by the
+      // IMDb id (its titles, Wikidata, kinopoiskapiunofficial). The KP score had vanished
+      // from such pages once the app's kino.pub account went (Sasha, 2026-12-04).
+      if let imdb = identity.imdb, imdb.hasPrefix("tt"), imdb.count > 2 {
+        return await fetch(path: "v1/ratings/kinopoisk/by/imdb/\(imdb)", base: base, query: kinopub,
+                           cacheKey: "kinopoiskLive/imdb/\(imdb)", endpoint: "ratings",
+                           missing: "No Kinopoisk id for this IMDb id, or no rating yet.")
+      }
       return (nil, [SourceDebugEntry(source: .kinopoiskLive, endpoint: "ratings", url: "(no kinopoisk id)",
                                      proxied: true, succeeded: false,
-                                     responseBody: "Skipped — no Kinopoisk id on this title.")])
+                                     responseBody: "Skipped — no Kinopoisk or IMDb id on this title.")])
     }
     return await fetch(path: "v1/ratings/kinopoisk/\(kinopoisk)", base: base, query: kinopub,
                        cacheKey: "kinopoiskLive/\(kinopoisk)", endpoint: "ratings",
@@ -105,6 +113,7 @@ public final class KinopoiskLiveRatingsSource: MetadataSource, Sendable {
   }
 
   static func apply(_ dto: KinopoiskLiveRatingsDTO, to meta: inout TitleMetadata) {
+    if meta.kinopoiskID == nil, let id = dto.kinopoiskId, id > 0 { meta.kinopoiskID = id }
     if let kp = dto.kinopoisk, kp.value > 0 {
       meta.relayedKinopoiskRating = kp.value
       meta.relayedKinopoiskVotes = kp.votes

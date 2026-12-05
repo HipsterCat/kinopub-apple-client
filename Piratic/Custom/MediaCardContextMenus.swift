@@ -373,6 +373,21 @@ enum MediaCardContextMenus {
 #endif
   }
 
+  /// A TMDB-only card (stand-in id, no kino.pub item): its page, Change Images for an admin
+  /// (the worker keeps its picks by the stand-in id) and its pictures' URLs. Nothing to play,
+  /// bookmark or mark (Sasha, 2026-12-04: «а где здесь смена картинки»).
+  @MainActor
+  static func externalEntries(for card: MediaCard,
+                              surface: MediaCardContextSurface = .shelf,
+                              menu: MediaCardMenuCoordinator,
+                              onGoToTitle: @escaping () -> Void,
+                              openURL: @escaping (URL) -> Void) -> [MediaCardContextEntry] {
+    entries(for: card, surface: surface,
+            onGoToTitle: onGoToTitle,
+            onChangeImages: menu.canChangeImages ? { menu.changeImages(card) } : nil,
+            onOpenImageURL: openURL)
+  }
+
   /// Builds entries for a card using the shared coordinator + navigation hooks.
   @MainActor
   static func entries(

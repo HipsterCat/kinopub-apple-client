@@ -224,7 +224,7 @@ private struct ZoomDestinationModifier: ViewModifier {
   func body(content: Content) -> some View {
     // Not tvOS: the zoom has no effect there (Apple's docs), and a preferred transition
     // on the pushed page would stand in front of `TVNavigationZoom`.
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if let namespace, let sourceID = route.zoomSourceID {
       content.navigationTransition(.zoom(sourceID: sourceID, in: namespace))
     } else {
@@ -314,7 +314,8 @@ final class MediaItemModelCache {
   }
 
   func keep(only ids: Set<Int>, on tab: NavigationTabs) {
-    let prefix = "\(tab)#"
+    // A narrowed row (Подборки › Trakt) shares its page's stack, so its titles too.
+    let prefix = "\(tab.stackTab)#"
     for key in models.keys where key.hasPrefix(prefix) {
       if let id = Int(key.dropFirst(prefix.count)), !ids.contains(id) { models[key] = nil }
     }
@@ -322,5 +323,5 @@ final class MediaItemModelCache {
 
   var count: Int { models.count }
 
-  private static func key(_ tab: NavigationTabs, _ id: Int) -> String { "\(tab)#\(id)" }
+  private static func key(_ tab: NavigationTabs, _ id: Int) -> String { "\(tab.stackTab)#\(id)" }
 }

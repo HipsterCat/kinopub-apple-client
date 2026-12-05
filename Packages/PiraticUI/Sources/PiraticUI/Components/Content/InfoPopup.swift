@@ -135,7 +135,7 @@ public struct InfoPopupView<Content: View>: View {
   /// the popup for VoiceOver.
   let header: AnyView?
   let content: () -> Content
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   private let showsToolbarTitle: Bool
   /// `navigationTitle(_:)` takes unstyled text only (it traps on a `Text` with images,
   /// e.g. a review's stars). When `title` is drawn as the principal item, this plain
@@ -171,7 +171,7 @@ public struct InfoPopupView<Content: View>: View {
     self.onDismiss = onDismiss
     self.header = header
     self.content = content
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     self.showsToolbarTitle = showsToolbarTitle
     self.plainTitle = plainTitle
 #endif
@@ -233,7 +233,7 @@ public struct InfoPopupView<Content: View>: View {
 #endif
   }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   @State private var iosContentHeight: CGFloat = 0
 
   /// A navigation stack, so the title, the subtitle («Версия 1.0 · Сборка 1», the
@@ -361,23 +361,9 @@ public struct InfoPopupView<Content: View>: View {
     .padding(.top, 14)
   }
 
-  /// The Notes sheet's glass xmark. Outside a toolbar `Button(role: .close)` draws its
-  /// title («Закрыть») instead of the glyph, and `.buttonStyle(.glass)` takes the app-wide
-  /// `.tint(.primary)` as a solid fill, so the glass is the plain interactive effect on a
-  /// circle and the glyph is given.
+  /// The shared glass xmark (`SheetCloseButton`), also on the code sign-in sheet.
   private func closeButton(fillsHeight: Bool) -> some View {
-    Button(role: .close, action: close) {
-      Label("Close", systemImage: "xmark")
-        .labelStyle(.iconOnly)
-        .font(.title3.weight(.medium))
-        .foregroundStyle(.primary)
-        .padding(9)
-        .frame(maxWidth: fillsHeight ? .infinity : nil, maxHeight: fillsHeight ? .infinity : nil)
-        .contentShape(Circle())
-    }
-    .buttonStyle(.plain)
-    .glassEffect(.regular.interactive(), in: Circle())
-    .keyboardShortcut(.cancelAction)
+    SheetCloseButton(fillsHeight: fillsHeight, action: close)
   }
 #endif
 
@@ -813,17 +799,22 @@ public enum InfoPopupTriggerChrome: Sendable {
 /// `.card` on tvOS, `.plain` elsewhere — the same pairing Apple's own `DestinationVideo`
 /// sample applies to every card in the app, and the one this project already settled on
 /// after a hand-rolled focus style read as non-native.
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 /// `navigationSubtitle` only when there is one: an empty subtitle still takes the line.
 private struct OptionalNavigationSubtitle: ViewModifier {
   let subtitle: Text?
 
   func body(content: Content) -> some View {
+#if os(visionOS)
+    // visionOS has no navigation subtitle.
+    content
+#else
     if let subtitle {
       content.navigationSubtitle(subtitle)
     } else {
       content
     }
+#endif
   }
 }
 #endif
@@ -1015,7 +1006,7 @@ private struct InfoPopupHostOverlay: ViewModifier {
 }
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 /// The full height an iPhone / iPad popup wants: its text plus its bars.
 public struct InfoPopupContentHeightKey: PreferenceKey {
   public static let defaultValue: CGFloat = 0

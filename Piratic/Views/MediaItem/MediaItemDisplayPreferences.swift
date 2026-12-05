@@ -91,7 +91,7 @@ enum MediaItemDisplayPreferences {
 enum TitleScoreFamily: String, CaseIterable, Identifiable {
   case imdb, kinopoisk, tmdb, letterboxd, trakt, rottenTomatoes, popcornmeter, metacritic
   case kinopoiskCritics, rogerEbert, yandex, douban, myShows, must, ivi, okko, soap4me
-  case myAnimeList, aniList, shikimori, aniDB
+  case myAnimeList, aniList, shikimori, aniDB, crunchyroll
 
   var id: String { rawValue }
 
@@ -119,6 +119,7 @@ enum TitleScoreFamily: String, CaseIterable, Identifiable {
     case .aniList: return [.aniList]
     case .shikimori: return [.shikimori]
     case .aniDB: return [.aniDB]
+    case .crunchyroll: return [.crunchyroll]
     }
   }
 
@@ -149,6 +150,7 @@ enum TitleScoreFamily: String, CaseIterable, Identifiable {
     case .aniList: return "AniList"
     case .shikimori: return "ScoreFamily.shikimori".localized
     case .aniDB: return "AniDB"
+    case .crunchyroll: return "Crunchyroll"
     }
   }
 

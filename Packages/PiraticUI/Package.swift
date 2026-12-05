@@ -4,7 +4,7 @@ import PackageDescription
 
 let package = Package(
   name: "PiraticUI",
-  platforms: [.macOS(.v26), .iOS(.v26), .tvOS("26.5")],
+  platforms: [.macOS(.v26), .iOS(.v26), .tvOS("26.5"), .visionOS(.v26)],
   products: [
     .library(
       name: "PiraticUI",
@@ -39,7 +39,9 @@ let package = Package(
         // with `ArtworkImage`.
         .product(name: "NukeExtensions", package: "Nuke"),
         .product(name: "Pulse", package: "Pulse"),
-        .product(name: "PulseUI", package: "Pulse"),
+        // PulseUI does not compile for visionOS (Pulse 5.2.3 calls `glassEffect`, which
+        // visionOS does not have); the Mac-style export placeholder stands in there.
+        .product(name: "PulseUI", package: "Pulse", condition: .when(platforms: [.iOS, .macOS, .tvOS])),
         .product(name: "PulseProxy", package: "Pulse"),
         .product(name: "LazyPager", package: "SwiftUI-LazyPager", condition: .when(platforms: [.iOS]))
       ],

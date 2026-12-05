@@ -59,7 +59,7 @@ public struct MediaActionLabel: View {
     if appearance.chrome != .circle {
 #if os(macOS)
       return TypeScale.largeActionLabel
-#elseif os(iOS)
+#elseif os(iOS) || os(visionOS)
       if UIDevice.current.userInterfaceIdiom == .pad { return TypeScale.largeActionLabel }
 #endif
     }

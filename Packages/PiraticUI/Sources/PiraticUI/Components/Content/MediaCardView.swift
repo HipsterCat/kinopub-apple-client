@@ -958,7 +958,7 @@ public struct MediaCardView: View {
   @Environment(\.catalogCaptionOmittedGenreIDs) private var omittedGenreIDs
   @Environment(\.mediaCardTitleFont) private var titleFont
   @Environment(\.mediaCardWatchedTimeOnly) private var watchedTimeOnly
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   @Environment(\.horizontalSizeClass) private var sizeClass
 #endif
   @Environment(\.titleImageRoute) private var titleImageRoute
@@ -1186,7 +1186,7 @@ public struct MediaCardView: View {
       isWatched: false,
       includeDuration: isPointerActive
     )
-#elseif os(iOS)
+#elseif os(iOS) || os(visionOS)
     return LandscapeTimeBadge(
       durationSeconds: card.durationSeconds,
       progress: card.isWatched ? nil : card.progress,
@@ -1815,7 +1815,7 @@ public struct MediaCardView: View {
   /// Title → line under it. A landscape card on the iPhone sits 3 pt tighter, the
   /// rail and the Continue Watching page alike (Sasha, 2026-11-28).
   private var captionLineSpacing: CGFloat {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     card.usesStillChrome && sizeClass == .compact ? 1 : 4
 #else
     4

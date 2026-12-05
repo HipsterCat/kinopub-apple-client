@@ -14,7 +14,7 @@ extension View {
   func handleError(state: Binding<ErrorHandler.State>) -> some View {
     self.statusToast(isPresented: state.showError, message: state.wrappedValue.error,
                      duration: errorToastDuration)
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     // The haptic belongs to the error surfacing, not to any view component —
     // it fires once when the toast appears, only on platforms that have haptics.
     .sensoryFeedback(.error, trigger: state.wrappedValue.showError) { _, shown in shown }

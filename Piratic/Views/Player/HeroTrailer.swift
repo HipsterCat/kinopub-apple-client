@@ -136,7 +136,7 @@ final class HomeHeroTrailer: HeroVideoSource {
     loadedID = nil
     holdingID = nil
     refresh()
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     // Low Power, Low Data / cellular, Auto-Play Previews off: not even the lookup.
     guard AmbientVideoPolicy.shared.allowsAutoplay else { return }
 #endif
@@ -196,19 +196,19 @@ final class HomeHeroTrailer: HeroVideoSource {
 struct HomeHeroTrailerToolbar: ViewModifier {
   /// iOS: the gear's own placement, so the pair sits to its left and the gear keeps the
   /// trailing end.
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   static var placement: ToolbarItemPlacement { .topBarTrailing }
 #else
   static var placement: ToolbarItemPlacement { .primaryAction }
 #endif
   let source: HomeHeroTrailer?
   var showsSound: Bool
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   @Environment(\.verticalSizeClass) private var verticalSizeClass
 #endif
 
   func body(content: Content) -> some View {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     let showsSound = showsSound || verticalSizeClass == .compact
 #endif
     return content.toolbar {

@@ -28,7 +28,7 @@ import CoreGraphics
 @MainActor
 enum ArtworkPixelWidth {
   /// Full-screen textless backdrop: the screen's native width, capped on MacBook-class
-  /// panels at 2400 and at 1920 on Apple TV 4K to avoid large decodes.
+  /// panels at 1920 and at 1920 on Apple TV 4K to avoid large decodes.
   static var backdrop: Int { rawBackdrop }
 
   /// One logo `w` per platform: the largest slot × scale. Slots are
@@ -84,7 +84,7 @@ enum ArtworkPixelWidth {
   /// UI buffer; an iPhone in portrait still reports its long side, since a banner
   /// rotates with it.
   private static let screen: Int = {
-#if canImport(UIKit)
+#if canImport(UIKit) && !os(visionOS)
     guard let bounds = uiScreen?.nativeBounds.size else { return 1920 }
     return Int(max(bounds.width, bounds.height))
 #elseif canImport(AppKit)
@@ -95,7 +95,8 @@ enum ArtworkPixelWidth {
 #endif
   }()
 
-#if canImport(UIKit)
+// visionOS has no `UIScreen`: its windows take the unknown-screen defaults (1920 pt, 2×).
+#if canImport(UIKit) && !os(visionOS)
   private static var uiScreen: UIScreen? {
     let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
     return scenes.first(where: { $0.activationState == .foregroundActive })?.screen
@@ -127,6 +128,10 @@ enum ArtworkPixelWidth {
     let longSide = screen.map { max($0.frame.width, $0.frame.height) } ?? 1920
     let scale = screen?.backingScaleFactor ?? 2
     let narrowest: CGFloat = 520
+#elseif os(visionOS)
+    let longSide: CGFloat = 1920
+    let scale: CGFloat = 2
+    let narrowest: CGFloat = 320
 #else
     let bounds = uiScreen?.bounds.size ?? CGSize(width: 1024, height: 768)
     let longSide = max(bounds.width, bounds.height)
@@ -141,9 +146,9 @@ enum ArtworkPixelWidth {
 #endif
 
 #if os(macOS)
-  /// Worker `w=` for backdrops on Mac. MacBook panels (~286–360 mm wide) cap at 2400;
+  /// Worker `w=` for backdrops on Mac. MacBook panels (~286–360 mm wide) cap at 1920 (Sasha 2026-12-05: the sidebar always takes part of the width);
   /// iMac / Studio-class (≥ ~400 mm) keep native Retina width so a large desktop is not starved.
-  private static let macBookBackdropCap = 2400
+  private static let macBookBackdropCap = 1920
 
   private static let macBackdrop: Int = {
     guard let screen = NSScreen.main else { return min(Self.screen, macBookBackdropCap) }

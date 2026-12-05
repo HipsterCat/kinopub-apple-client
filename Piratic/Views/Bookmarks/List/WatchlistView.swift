@@ -44,7 +44,7 @@ struct WatchlistView: View {
         // «Подписки» (was «Новые серии», renamed 2026-11-29) and how many — the same number as the tab's badge, so it is
         // clear where that comes from (Sasha, 2026-10-30).
         .platformNavigationTitle("Library_Subscriptions".localized)
-#if !os(tvOS)
+#if !os(tvOS) && !os(visionOS)
         .navigationSubtitle(newEpisodesSubtitle)
 #endif
         .background(Color.Piratic.background)

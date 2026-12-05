@@ -162,7 +162,7 @@ private extension VariableBlurPlatformView {
       with: "variableBlur"
     )?.takeUnretainedValue() as? NSObject else { return }
 
-    let mask = makeGradientMask(startOffset: startOffset, direction: direction)
+    let mask = GradientMaskCache.mask(startOffset: startOffset, direction: direction)
     filter.setValue(maxBlurRadius, forKey: "inputRadius")
     filter.setValue(mask, forKey: "inputMaskImage")
     filter.setValue(true, forKey: "inputNormalizeEdges")
@@ -179,6 +179,30 @@ private extension VariableBlurPlatformView {
 #endif
   }
 }
+
+/// The masks are a 100×100 gradient that depends only on the offset and the direction, so
+/// each one is drawn once. Before this every blur view built its own `CIContext` for it:
+/// ~70 ms of the main thread at iPhone launch (spindump, 2026-12-04).
+@MainActor
+private enum GradientMaskCache {
+  private struct Key: Hashable {
+    var startOffset: CGFloat
+    var direction: ProgressiveBlurDirection
+  }
+
+  private static var masks: [Key: CGImage] = [:]
+
+  static func mask(startOffset: CGFloat, direction: ProgressiveBlurDirection) -> CGImage? {
+    let key = Key(startOffset: startOffset, direction: direction)
+    if let mask = masks[key] { return mask }
+    let mask = makeGradientMask(startOffset: startOffset, direction: direction)
+    masks[key] = mask
+    return mask
+  }
+}
+
+/// One context for every mask: making a `CIContext` is the expensive part.
+private let gradientMaskContext = CIContext(options: [.cacheIntermediates: false])
 
 private func makeGradientMask(width: CGFloat = 100,
                               height: CGFloat = 100,
@@ -200,6 +224,6 @@ private func makeGradientMask(width: CGFloat = 100,
   }
 
   guard let output = filter.outputImage else { return nil }
-  return CIContext().createCGImage(output, from: CGRect(x: 0, y: 0, width: width, height: height))
+  return gradientMaskContext.createCGImage(output, from: CGRect(x: 0, y: 0, width: width, height: height))
 }
 #endif

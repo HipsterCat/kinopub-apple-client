@@ -296,7 +296,7 @@ struct SystemTypeStylesCatalogView: View {
     "macOS"
 #elseif os(tvOS)
     "tvOS"
-#elseif os(iOS)
+#elseif os(iOS) || os(visionOS)
     "iOS"
 #else
     "Unknown"

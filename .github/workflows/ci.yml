@@ -1,13 +1,26 @@
 name: CI
 
-# macos-26 jobs are gated by path filters, not a blanket paths-ignore:
+# macos-26 work is gated by path filters, not a blanket paths-ignore:
 # Fastlane / docs / TestFlight yaml → nothing. xcassets / xcstrings →
 # compile only (a broken catalog still fails xcodebuild). Swift / pbxproj
-# → compile + UI tests. `workflow_dispatch` still runs everything.
+# → compile + tests. `workflow_dispatch` still runs everything.
 #
-# Full matrix only on pull_request, push to main, and workflow_dispatch.
-# Agent branches (`cursor/**`, `claude/**`) get the same jobs from the PR
-# event; a second run on push filled the runner queue and cancelled main.
+# Full run only on pull_request, push to main, and workflow_dispatch.
+# Agent branches (`cursor/**`, `claude/**`) get it from the PR event; a
+# second run on push filled the runner queue and cancelled main.
+#
+# ONE macos-26 job does everything, in order: compile tvOS and iOS *for
+# testing* (that is the compile check for those two), macOS and visionOS,
+# package tests, then the iOS and tvOS tests without building again.
+# Before 2026-12-05 this was Build → Test packages → Test app on three
+# runners: each waited in the hosted-macOS queue again and recompiled
+# the app from nothing (~20 min of the ~2 h). A 3-way matrix asked for
+# three Macs at once and GitHub cancelled the ones it never gave.
+# `macos-26` is the agreed image (Xcode 26.6 GM); not the `xcode-27` pool.
+#
+# Simulator builds name a device (`id=<udid>`), so only arm64 is compiled;
+# `generic/platform=… Simulator` built x86_64 as well. Index store off: CI
+# never reads it.
 
 on:
   push:
@@ -16,12 +29,12 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # Distinct from the old `CI-${{ github.ref }}` group so leftover `xcode-27`
-  # runs cannot serialize this work. `macos-latest` is GitHub's macos-26 arm64
-  # image (Xcode 26.6 GM); the scarce `xcode-27` pool is not used.
-  group: ${{ github.workflow }}-xcode26-v2-${{ github.ref }}
-  # Owner logo/asset pushes must not cancel a main run that finally got a
-  # macos-latest runner. PRs still cancel the previous attempt on the same ref.
+  group: ${{ github.workflow }}-macos26-v3-${{ github.ref }}
+  # main: a running run always finishes (a run is ~1 h and main gets a push
+  # every ~20 min, so cancelling would mean no main run ever completes).
+  # GitHub keeps one *pending* run per group and replaces it with the newest
+  # push, so main always tests its latest commit next. PRs cancel the
+  # previous attempt on the same ref.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -84,22 +97,19 @@ jobs:
             echo "packages=${PACKAGES:-false}" >> "$GITHUB_OUTPUT"
           fi
 
-  build:
-    name: Build (${{ matrix.platform }})
+  build-and-test:
+    name: Build and test
     needs: filter
     if: needs.filter.outputs.compile == 'true'
-    runs-on: macos-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: tvOS
-            destination: 'generic/platform=tvOS Simulator'
-          - platform: iOS
-            destination: 'generic/platform=iOS Simulator'
-          - platform: macOS
-            destination: 'platform=macOS'
+    runs-on: macos-26
+    timeout-minutes: 150
+    # Write only for the screenshot / focus-log refs below.
+    permissions:
+      contents: write
+    env:
+      TEST_APP: ${{ needs.filter.outputs.test_app }}
+      PACKAGES: ${{ needs.filter.outputs.packages }}
+      SPM_DIR: ${{ github.workspace }}/../spm-clones
     steps:
       - uses: actions/checkout@v4
 
@@ -113,65 +123,109 @@ jobs:
           xcodebuild -showsdks | sed -n '1,40p'
 
       # PiraticUI contains a .metal shader. Xcode 26+ moved the Metal toolchain out
-      # into a separate downloadable component; earlier Xcodes bundle it, so this is
-      # a no-op there and a real download on newer runner images.
+      # into a separate downloadable component.
       - name: Ensure Metal toolchain
         run: xcodebuild -downloadComponent MetalToolchain || echo "bundled with this Xcode"
 
-      # Failures are echoed back as ::error:: so they show up as annotations. Job
-      # logs need admin rights to read, annotations do not.
-      - name: xcodebuild
+      # Remote packages cloned once per Package.resolved, not on every run.
+      - name: Package clones cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/../spm-clones
+          key: spm-${{ runner.os }}-${{ hashFiles('Piratic.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+          restore-keys: spm-${{ runner.os }}-
+
+      # By udid, not by name: runner images rename and renumber their devices.
+      - name: Pick simulators
+        id: sim
         run: |
-          set -o pipefail
-          if ! xcodebuild \
-            -project Piratic.xcodeproj \
-            -scheme Piratic \
-            -destination '${{ matrix.destination }}' \
-            -skipMacroValidation \
-            CODE_SIGNING_ALLOWED=NO \
-            build 2>&1 | tee /tmp/build.log
-          then
-            grep -E "error:|error " /tmp/build.log | sort -u | head -15 | while IFS= read -r line; do
-              echo "::error::${{ matrix.platform }}: ${line}"
-            done
+          pick() {
+            xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          devices = json.load(sys.stdin)['devices']
+          for runtime in sorted(devices, reverse=True):
+              if 'SimRuntime.$1' in runtime and devices[runtime]:
+                  print(devices[runtime][0]['udid'])
+                  break
+          "
+          }
+          ios=$(pick iOS); tvos=$(pick tvOS)
+          if [ -z "$ios" ] || [ -z "$tvos" ]; then
+            echo "::error::Missing simulator (iOS '$ios', tvOS '$tvos') on this runner image"
+            xcrun simctl list runtimes
             exit 1
           fi
+          echo "iOS $ios, tvOS $tvos"
+          echo "ios=$ios" >> "$GITHUB_OUTPUT"
+          echo "tvos=$tvos" >> "$GITHUB_OUTPUT"
 
-  # Separate from the compile jobs on purpose: this one boots a simulator and installs the
-  # app, so it is minutes rather than seconds. Compile stays on every *app* change —
-  # that is what catches a symbol fenced to one platform and used on another.
-  test-app:
-    name: Test app (${{ matrix.platform }})
-    needs: [filter, build]
-    if: needs.filter.outputs.test_app == 'true' && needs.build.result == 'success'
-    runs-on: macos-latest
-    timeout-minutes: 90
-    # Write only for the screenshot ref below.
-    permissions:
-      contents: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: tvOS
-            runtime: SimRuntime.tvOS
-          - platform: iOS
-            runtime: SimRuntime.iOS
-    steps:
-      - uses: actions/checkout@v4
+      # Failures are echoed back as ::error:: annotations (readable without log access).
+      # tvOS and iOS are built for testing when tests will run: one compile serves both
+      # the compile check and the test steps below.
+      - name: Compile
+        id: compile
+        env:
+          IOS: ${{ steps.sim.outputs.ios }}
+          TVOS: ${{ steps.sim.outputs.tvos }}
+        run: |
+          set -o pipefail
+          status=0
+          action=build
+          [ "$TEST_APP" = "true" ] && action=build-for-testing
+          build_one() {
+            local platform="$1" destination="$2" what="$3"
+            echo "::group::${platform} ${what}"
+            local start=$SECONDS
+            if ! xcodebuild \
+              -project Piratic.xcodeproj \
+              -scheme Piratic \
+              -destination "$destination" \
+              -clonedSourcePackagesDirPath "$SPM_DIR" \
+              -skipMacroValidation \
+              CODE_SIGNING_ALLOWED=NO \
+              COMPILER_INDEX_STORE_ENABLE=NO \
+              "$what" 2>&1 | tee "/tmp/build-${platform}.log"
+            then
+              grep -E "error:|error " "/tmp/build-${platform}.log" | sort -u | sed -n '1,15p' | while IFS= read -r line; do
+                echo "::error::${platform}: ${line}"
+              done
+              status=1
+              echo "${platform}=failure" >> "$GITHUB_OUTPUT"
+            else
+              echo "${platform}=success" >> "$GITHUB_OUTPUT"
+            fi
+            echo "::endgroup::"
+            echo "${platform} ${what}: $((SECONDS - start)) s"
+          }
+          build_one tvOS "id=$TVOS" "$action"
+          build_one iOS "id=$IOS" "$action"
+          build_one macOS 'platform=macOS' build
+          build_one visionOS 'generic/platform=visionOS Simulator' build
+          exit "$status"
 
-      - name: Select Xcode 26
-        run: .github/scripts/select-xcode-26.sh
-
-      - name: Ensure Metal toolchain
-        run: xcodebuild -downloadComponent MetalToolchain || echo "bundled with this Xcode"
+      # PiraticUI's shader is compiled by `swift test` too.
+      - name: Test packages
+        if: ${{ !cancelled() && env.PACKAGES == 'true' }}
+        run: |
+          set -o pipefail
+          status=0
+          for package in PiraticKit PiraticUI KinoPubBackend PiraticLogging PiraticMedia PiraticMetadata; do
+            echo "::group::swift test --package-path Packages/${package}"
+            if ! swift test --package-path Packages/${package} 2>&1 | tee /tmp/test-${package}.log; then
+              grep -E "error:|error " /tmp/test-${package}.log | sort -u | sed -n '1,15p' | while IFS= read -r line; do
+                echo "::error::${package}: ${line}"
+              done
+              status=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "$status"
 
       # PlayerTabsUITests.testInfoLeadsTheStripOnAnEarlyDown points the fixture
-      # player at http://127.0.0.1:8765/slow.m3u8. Without this the test waits
-      # 20s and fails "the stream never opened". The test skips if the port is
+      # player at http://127.0.0.1:8765/slow.m3u8. The test skips if the port is
       # down, so iOS (and a local run without the script) stay green.
       - name: Slow HLS for the early-Down player test
-        if: matrix.platform == 'tvOS'
+        if: ${{ !cancelled() && env.TEST_APP == 'true' }}
         run: |
           python3 tools/slow-hls-server.py 6 >/tmp/slow-hls-server.log 2>&1 &
           for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -186,46 +240,68 @@ jobs:
           cat /tmp/slow-hls-server.log
           exit 1
 
-      # By udid, not by name: runner images rename and renumber their devices, and a
-      # hard-coded "Apple TV 4K (3rd generation)" is a job that dies on an image refresh.
-      - name: Pick a simulator
-        id: sim
-        run: |
-          UDID=$(xcrun simctl list devices available -j | python3 -c "
-          import json, sys
-          devices = json.load(sys.stdin)['devices']
-          # Newest runtime first: it is the one the selected Xcode ships with.
-          for runtime in sorted(devices, reverse=True):
-              if '${{ matrix.runtime }}' in runtime and devices[runtime]:
-                  print(devices[runtime][0]['udid'])
-                  break
-          ")
-          if [ -z "$UDID" ]; then
-            echo "::error::No ${{ matrix.platform }} simulator on this runner image"
-            xcrun simctl list runtimes
-            exit 1
-          fi
-          echo "Using $UDID"
-          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
-
-      - name: xcodebuild test
+      - name: Test iOS
+        id: ios
+        if: ${{ !cancelled() && env.TEST_APP == 'true' && steps.compile.outputs.iOS == 'success' }}
+        env:
+          UDID: ${{ steps.sim.outputs.ios }}
         run: |
           set -o pipefail
           if ! xcodebuild \
             -project Piratic.xcodeproj \
             -scheme Piratic \
-            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -destination "id=$UDID" \
+            -clonedSourcePackagesDirPath "$SPM_DIR" \
             -skipMacroValidation \
             -test-timeouts-enabled YES \
             -maximum-test-execution-time-allowance 180 \
             CODE_SIGNING_ALLOWED=NO \
-            test 2>&1 | tee /tmp/test-app.log
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            test-without-building 2>&1 | tee /tmp/test-app-ios.log
           then
-            grep -E "error:|error |failed|XCTAssert" /tmp/test-app.log | sort -u | head -15 | while IFS= read -r line; do
-              echo "::error::${{ matrix.platform }}: ${line}"
+            grep -E "error: -\[|failed \(" /tmp/test-app-ios.log | sort -u | sed -n '1,20p' | while IFS= read -r line; do
+              echo "::error::iOS: ${line}"
             done
             exit 1
           fi
+
+      - name: Test tvOS
+        id: tvos
+        if: ${{ !cancelled() && env.TEST_APP == 'true' && steps.compile.outputs.tvOS == 'success' }}
+        env:
+          UDID: ${{ steps.sim.outputs.tvos }}
+        run: |
+          set -o pipefail
+          if ! xcodebuild \
+            -project Piratic.xcodeproj \
+            -scheme Piratic \
+            -destination "id=$UDID" \
+            -clonedSourcePackagesDirPath "$SPM_DIR" \
+            -skipMacroValidation \
+            -test-timeouts-enabled YES \
+            -maximum-test-execution-time-allowance 180 \
+            CODE_SIGNING_ALLOWED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            test-without-building 2>&1 | tee /tmp/test-app.log
+          then
+            grep -E "error: -\[|failed \(" /tmp/test-app.log | sort -u | sed -n '1,20p' | while IFS= read -r line; do
+              echo "::error::tvOS: ${line}"
+            done
+            exit 1
+          fi
+
+      # Slowest tests first, both platforms, so the next person knows where the hour goes.
+      - name: Test durations
+        if: ${{ always() && env.TEST_APP == 'true' }}
+        run: |
+          for log in /tmp/test-app-ios.log /tmp/test-app.log; do
+            [ -f "$log" ] || continue
+            echo "== $log"
+            grep -E "Test Case .*(passed|failed|skipped) \(" "$log" \
+              | sed -E "s/.*\[([^]]+)\]' ([a-z]+) \(([0-9.]+) seconds\).*/\3 \2 \1/" \
+              | sort -rn | head -25
+            echo "idle timeouts: $(grep -c 'idle notification not received' "$log" || true)"
+          done
 
       # The detail-page UI tests check what the remote can query; the badges and the lock
       # are drawn, so their screenshots are the check. Job logs and artifacts are served
@@ -233,7 +309,7 @@ jobs:
       # ref instead (`git fetch origin refs/ci-shots/<run>-<attempt>`), not a branch. Only
       # the newest run's ref is kept.
       - name: Detail page screenshots
-        if: always() && matrix.platform == 'tvOS' && github.event_name != 'pull_request'
+        if: always() && github.event_name != 'pull_request'
         env:
           REF: refs/ci-shots/${{ github.run_id }}-${{ github.run_attempt }}
         run: |
@@ -266,11 +342,15 @@ jobs:
       # kept whole on a hidden ref like the screenshots
       # (`git fetch origin refs/ci-logs/<run>-<attempt>`), newest five kept.
       - name: Focus log
-        if: failure() && matrix.platform == 'tvOS'
+        if: failure()
         env:
           REF: refs/ci-logs/${{ github.run_id }}-${{ github.run_attempt }}
-          UDID: ${{ steps.sim.outputs.udid }}
+          UDID: ${{ steps.sim.outputs.tvos }}
         run: |
+          if [ -z "$UDID" ]; then
+            echo "No tvOS simulator udid; skip focus log"
+            exit 0
+          fi
           out="$RUNNER_TEMP/focus-log"
           mkdir -p "$out"
           xcrun simctl spawn "$UDID" log show --last 2h --style compact --info \
@@ -293,7 +373,7 @@ jobs:
           refs=$(git ls-remote origin 'refs/ci-logs/*' | cut -f2 | sort -t/ -k3 -n)
           count=$(printf '%s\n' "$refs" | grep -c . || true)
           if [ "$count" -gt 5 ]; then
-            for old in $(printf '%s\n' "$refs" | head -n $((count - 5))); do
+            for old in $(printf '%s\n' "$refs" | sed -n "1,$((count - 5))p"); do
               git push origin --delete "$old" || true
             done
           fi
@@ -308,45 +388,7 @@ jobs:
           reports=(~/Library/Logs/DiagnosticReports/*piratic*.ips)
           if [ ${#reports[@]} -eq 0 ]; then
             echo "No Piratic crash report. Newest reports on the runner:"
-            ls -t ~/Library/Logs/DiagnosticReports | head -20
+            ls -t ~/Library/Logs/DiagnosticReports | sed -n '1,20p'
             exit 0
           fi
           python3 .github/scripts/ips-summary.py "${reports[@]}"
-
-  test-packages:
-    name: Test packages
-    needs: [filter, build]
-    if: needs.filter.outputs.packages == 'true' && needs.build.result == 'success'
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Select Xcode 26
-        run: .github/scripts/select-xcode-26.sh
-
-      - name: Toolchain versions
-        run: |
-          xcodebuild -version
-          swift --version
-
-      # PiraticUI's shader is compiled by `swift test` too, so this job needs the
-      # toolchain just as much as the build jobs do.
-      - name: Ensure Metal toolchain
-        run: xcodebuild -downloadComponent MetalToolchain || echo "bundled with this Xcode"
-
-      - name: swift test
-        run: |
-          set -o pipefail
-          status=0
-          for package in PiraticKit PiraticUI KinoPubBackend PiraticLogging PiraticMedia PiraticMetadata; do
-            echo "::group::swift test --package-path Packages/${package}"
-            if ! swift test --package-path Packages/${package} 2>&1 | tee /tmp/test-${package}.log; then
-              grep -E "error:|error " /tmp/test-${package}.log | sort -u | head -15 | while IFS= read -r line; do
-                echo "::error::${package}: ${line}"
-              done
-              status=1
-            fi
-            echo "::endgroup::"
-          done
-          exit "$status"

@@ -9,7 +9,7 @@ struct MainView: View {
   @Environment(\.appContext) var appContext
   @Environment(\.openURL) private var openURL
   @Environment(\.scenePhase) private var scenePhase
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 #endif
 
@@ -30,10 +30,12 @@ struct MainView: View {
   }
 
   /// The hero is up as the carousel, whose second button is the connect offer. The
-  /// contained banner (carousel off) has no such button, so the card stays then.
+  /// contained banner (carousel off) has no such button, so the card stays then. Its
+  /// skeleton counts: it draws the same button, and a card shown only while the page
+  /// loads pushed the shelves down and then took itself away (Sasha, 2026-12-04).
   private var heroOffersConnect: Bool {
     catalog.supportsHeroBanner && homeBannerEnabled && FeatureFlags.homeHeroCarouselEnabled
-      && !catalog.bannerCards.isEmpty
+      && (!catalog.bannerCards.isEmpty || !catalog.hasFetched)
   }
 
   /// The guest hero's second button: the connect offer, in the banner itself (Sasha,
@@ -119,7 +121,7 @@ struct MainView: View {
         .environment(\.heroVideo, homeTrailer)
         .modifier(HomeHeroTrailerToolbar(source: homeTrailer, showsSound: !isPhoneWidth))
 #endif
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         .modifier(HeroNavigationChrome(isActive: showsHeroChrome,
                                        isPushedOverHero: rowsHero != nil && isPushed))
 #endif
@@ -160,7 +162,7 @@ struct MainView: View {
           await cardMenu.refreshFolders()
         }
         .mediaCardNewFolderAlert(cardMenu)
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         .sheet(isPresented: $showsSettings) {
           settings
             .environment(\.isSettingsSheet, true)
@@ -245,8 +247,13 @@ struct MainView: View {
       },
       contextMenuProvider: { card in
         guard !card.opensCollection else { return [] }
-        // A TMDB card on guest Home: no kino.pub item behind it to play or bookmark.
-        guard ExternalTitle(itemID: card.id) == nil else { return [] }
+        // A TMDB card on guest Home: no kino.pub item behind it to play or bookmark; its
+        // page and Change Images, as on the rows.
+        if ExternalTitle(itemID: card.id) != nil {
+          return MediaCardContextMenus.externalEntries(for: card, menu: cardMenu,
+                                                       onGoToTitle: { _ = openGuestTitle(card) },
+                                                       openURL: { openURL($0) })
+        }
         return menuEntries(for: card, surface: .shelf, isContinueWatching: card.isLandscape)
       },
       onPlay: { card in
@@ -592,7 +599,7 @@ struct MainView: View {
   private var rows: some View {
     let hero = rowsHero
     MediaRowsView(
-      rows: homeRows,
+      rows: drawnRows,
       // Gated by `homeBannerEnabled`. When off, HomeCatalog also
       // skips sampling so wide-poster artwork is never requested.
       bannerCards: (catalog.supportsHeroBanner && homeBannerEnabled) ? catalog.bannerCards : [],
@@ -671,15 +678,15 @@ struct MainView: View {
         // A TMDB card (no kino.pub) has no bookmarks, marks or play to offer: its page and
         // its pictures' URLs (Sasha, 2026-12-04: the menu was gone, no poster URL to see).
         if ExternalTitle(itemID: card.id) != nil {
-          return MediaCardContextMenus.entries(for: card, surface: surface,
-                                               onGoToTitle: { _ = openGuestTitle(card) },
-                                               onOpenImageURL: { openURL($0) })
+          return MediaCardContextMenus.externalEntries(for: card, surface: surface, menu: cardMenu,
+                                                       onGoToTitle: { _ = openGuestTitle(card) },
+                                                       openURL: { openURL($0) })
         }
         return menuEntries(for: card, surface: surface, isContinueWatching: card.isLandscape)
       },
       header: sourceConnectHeader
     )
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     // Edge to edge, as the title page: the banner's picture runs under the iPad's open
     // sidebar and past the iPhone's notch — it stopped short of both and left bands of
     // page colour (2026-11-16) — while its words and every shelf's first card keep clear
@@ -699,6 +706,18 @@ struct MainView: View {
     catalog.rows
   }
 
+  /// The rows as drawn: under the hero's skeleton, the shelves' headers over skeleton
+  /// tiles until the first answer (`HomeCatalog.placeholderRows`). tvOS draws its own.
+  private var drawnRows: [MediaRow] {
+#if os(tvOS)
+    homeRows
+#else
+    guard rowsHero?.features.isEmpty == true else { return homeRows }
+    let placeholders = catalog.placeholderRows
+    return placeholders.isEmpty ? homeRows : placeholders
+#endif
+  }
+
   /// The banner titles with what the hero shows for each: the shelf card, the logo and
   /// textless picture from the worker, Play as the title page draws it.
   private var bannerFeatures: [TVPageFeature] {
@@ -709,6 +728,11 @@ struct MainView: View {
                     play: catalog.bannerPlay[$0.id],
                     isBookmarked: !cardMenu.containingFolders(for: $0).isEmpty)
     }
+  }
+
+  /// The guest page's «Инфо» for every title, the skeleton's included; plain Play otherwise.
+  private var heroPlay: MediaActionAppearance? {
+    catalog.isGuest ? HomeCatalog.guestHeroPlay : nil
   }
 
   private var heroLabels: TVPageHero.Labels {
@@ -725,7 +749,7 @@ struct MainView: View {
   /// (Sasha, 2026-10-30) — on a tab's root. Pushed from More, the page keeps the
   /// ordinary bar: a back button and a trailing item went onto two rows there.
   private var showsHeroChrome: Bool {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     rowsHero != nil && !isPushed
 #else
     false
@@ -754,7 +778,7 @@ struct MainView: View {
 
   /// iPhone in portrait: the bar has room for expand alone (as on the title page).
   private var isPhoneWidth: Bool {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     horizontalSizeClass == .compact
 #else
     false
@@ -773,9 +797,9 @@ struct MainView: View {
     // skeleton (`MediaRowsView`), so the page has the hero's bar from its first frame.
     // Only a fetch that came back with no banner titles drops the hero.
     if catalog.bannerCards.isEmpty {
-      return catalog.hasFetched ? nil : HomeHero(features: [], labels: heroLabels)
+      return catalog.hasFetched ? nil : HomeHero(features: [], labels: heroLabels, play: heroPlay)
     }
-    return HomeHero(features: bannerFeatures, labels: heroLabels)
+    return HomeHero(features: bannerFeatures, labels: heroLabels, play: heroPlay)
   }
 
   private func menuEntries(for card: MediaCard,
@@ -862,7 +886,7 @@ struct MainView_Previews: PreviewProvider {
   }
 }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 /// The bar over the Home hero: inline-large with no title (Sasha, 2026-10-30), the
 /// picture under it. The Settings button is `MediaRowsView`'s, which
 /// knows when the picture is under the bar.
@@ -896,7 +920,7 @@ private struct PageTitle: ViewModifier {
   let title: LocalizedStringKey
   let isBlank: Bool
   let heroPhase: HomeHeroPhase
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   /// The section menu names the page (`PhoneSectionMenuChrome`).
   @Environment(\.barTitleReplaced) private var titleReplaced
 #endif

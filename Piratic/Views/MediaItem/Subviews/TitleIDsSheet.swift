@@ -136,7 +136,9 @@ struct TitleIDsSheet: View {
               Text("Movie Kind").tag("movie")
             }
           } header: {
-            Text(verbatim: "kino.pub \(target.kinopubID)")
+            // A TMDB-only page's id is its stand-in: name the TMDB title instead.
+            Text(verbatim: ExternalTitle(itemID: target.kinopubID).map { "TMDB \($0.tmdbKey)" }
+                 ?? "kino.pub \(target.kinopubID)")
           } footer: {
             Text("A changed IMDb or TMDB id downloads the title again; its logo pins are dropped. An empty field keeps the stored id.")
           }
@@ -165,7 +167,7 @@ struct TitleIDsSheet: View {
 #endif
     }
     .task { await load() }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .presentationDragIndicator(.visible)
 #endif
     .macSheetFrame(width: 520, height: 640)
@@ -184,7 +186,7 @@ struct TitleIDsSheet: View {
       .labelsHidden()
       .multilineTextAlignment(.trailing)
       .autocorrectionDisabled()
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       .textInputAutocapitalization(.never)
 #endif
       .monospacedDigit()

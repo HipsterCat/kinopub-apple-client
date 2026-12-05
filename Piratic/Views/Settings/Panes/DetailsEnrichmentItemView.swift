@@ -60,7 +60,7 @@ struct DetailsEnrichmentItemView: View {
     }
     .formStyle(.grouped)
     .navigationTitle(LocalizedStringKey(item.titleKey))
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .navigationBarTitleDisplayMode(.inline)
 #endif
   }
@@ -83,7 +83,7 @@ struct WhereToWatchSettingsSections: View {
           Text(verbatim: option.name).tag(option.code)
         }
       }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       .pickerStyle(.navigationLink)
 #endif
     } footer: {

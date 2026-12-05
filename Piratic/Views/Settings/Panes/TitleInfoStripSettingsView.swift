@@ -70,7 +70,7 @@ struct TitleInfoStripSettingsView: View {
     }
     .formStyle(.grouped)
     .navigationTitle("Age rating badge")
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .navigationBarTitleDisplayMode(.inline)
 #endif
   }
@@ -116,7 +116,7 @@ extension TitleInfoStripSettingsView {
     } footer: {
       Text(footer)
     }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     let mode: EditMode = scoresOrderManually ? .active : .inactive
     return section.environment(\.editMode, Binding<EditMode>.constant(mode))
 #else

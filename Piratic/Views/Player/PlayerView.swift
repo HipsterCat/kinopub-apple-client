@@ -133,7 +133,7 @@ struct PlayerView: View {
       dismissWindow(id: PlaybackWindowState.windowID)
     }
 #endif
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .navigationBarHidden(true)
     .toolbar(.hidden, for: .tabBar)
     // No orientation forcing: the video opens as held — portrait included — and the
@@ -190,7 +190,7 @@ struct PlayerView: View {
   }
 #endif
 
-#if os(tvOS) || os(iOS)
+#if os(tvOS) || os(iOS) || os(visionOS)
   /// Picture in Picture back to full screen: the player's route again, on the tab the
   /// viewer is on now (`PictureInPictureKeeper`) — or, when that tab has no stack to push
   /// on (Settings), on the tab the player was opened from, which is selected first.
@@ -244,7 +244,7 @@ struct PlayerView: View {
         // Playback starts itself once the stream is ready and the resume point applied.
         await playerManager.preparePlayback()
       }
-#elseif os(iOS)
+#elseif os(iOS) || os(visionOS)
     // The system player, presented rather than embedded — that presentation is where the
     // close button comes from. Done ends the film and leaves the route with it.
     SystemVideoPlayer(manager: playerManager, onFinish: {
@@ -508,7 +508,7 @@ private struct TVVideoPlayer: UIViewControllerRepresentable {
 
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 
 /// The system player, presented the way AVKit wants to be presented: modally, full
 /// screen, over everything.
@@ -547,7 +547,9 @@ private struct SystemVideoPlayer: UIViewControllerRepresentable {
     context.coordinator.observeSkip(on: manager)
     // Live Text over a paused frame: the floating text-recognition button and the
     // VisionKit overlay it summons are not part of watching a film.
+#if !os(visionOS)
     host.playerController.allowsVideoFrameAnalysis = false
+#endif
     // **This is the exit signal, and it is UIKit's rather than AVKit's.** Apple API
     // limitation: `playerViewControllerDidEndDismissalTransition` is marked unavailable in
     // the iOS 26 SDK ("cannot override … which has been marked unavailable"), so the
@@ -1527,7 +1529,7 @@ enum PlayerExit {
   @discardableResult
   static func leave(_ navigation: NavigationState, ticket mine: Int) async -> Bool {
     guard mine == generation else { return false }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     // Playing on in Picture in Picture, as the Home button would; closed only when PiP
     // cannot start (`moveOnScreenPlayerToPictureInPicture`).
     await PlayerPresentationController.moveOnScreenPlayerToPictureInPicture()
@@ -1537,7 +1539,7 @@ enum PlayerExit {
     guard mine == generation else { return false }
     // Picture in Picture keeps playing: its route is already gone, so nothing to take.
     navigation.removePlayerRoutes()
-#if os(iOS) || os(tvOS)
+#if os(iOS) || os(visionOS) || os(tvOS)
     // And the film ends with its screen. Dismissed from here, the stage's own exit
     // (`onPlayerDismissed` → `endPlayback`) did not stop the stream on the iOS 27.3 sim:
     // the closed film played on under the new page. Stopping is idempotent — a session

@@ -294,7 +294,7 @@ final class DownloadsCenter: ObservableObject {
     let waits = !simultaneous && isAnyActive
     return Task { @MainActor in
       let ready = await SubtitleSidecarStore.localize(meta)
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       if let hls = URL(string: file.url.hls4), !file.url.hls4.isEmpty {
         let result = await hlsManager.startDownload(meta: ready, hlsURL: hls, startPaused: waits)
         switch result {

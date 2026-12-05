@@ -8,7 +8,7 @@
 
 import Foundation
 import SwiftUI
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 import UIKit
 #endif
 
@@ -129,7 +129,14 @@ enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
   /// connected (Sasha, 2026-12-03: the menu follows the connected sources).
   var worksWithoutSource: Bool {
     switch self {
-    case .series, .movies, .downloads, .anime, .cartoons, .documentaries, .tvShows: true
+    case .series, .movies, .downloads, .anime, .cartoons, .documentaries, .tvShows,
+         .concerts, .standup, .shorts: true
+    // The viewer's own channels (a playlist, Plex, Jellyfin) are added on the TV page.
+    case .tv: true
+#if !os(tvOS)
+    // TMDB's genres, and franchises / Trakt / kino.pub's collections through the worker.
+    case .genres, .collections: true
+#endif
     default: false
     }
   }
@@ -244,7 +251,7 @@ final class SectionVisibilityStore: ObservableObject {
                     localizedTitle: "TV".localized, systemImage: "tv", defaultVisible: true)
     )
 #endif
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     // The followed serials, as a tab of their own: they could not be opened on their own
     // on iPhone (Sasha, 2026-10-30).
     tabs.insert(

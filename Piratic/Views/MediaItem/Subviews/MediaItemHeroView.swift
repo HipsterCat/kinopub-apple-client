@@ -7,7 +7,7 @@ import SwiftUI
 import AVKit
 import AVFoundation
 import Combine
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 import Network
 #endif
 import PiraticUI
@@ -61,7 +61,7 @@ final class TrailerPreviewModel: ObservableObject {
   /// player is kept, paused, so coming back resumes it rather than starting over.
   private var isSuspended = false
   private var canPlay: Bool {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if isFullScreen { return !isBackgrounded }
     return isActive && !isSuspended && !isBackgrounded
 #else
@@ -109,7 +109,7 @@ final class TrailerPreviewModel: ObservableObject {
         }
       }
       .store(in: &observations)
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     AmbientVideoPolicy.shared.$allowsAutoplay
       .removeDuplicates()
       .sink { [weak self] allows in
@@ -146,7 +146,7 @@ final class TrailerPreviewModel: ObservableObject {
   }
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   private var isBackgrounded = false
 
   private func setBackgrounded(_ backgrounded: Bool) {
@@ -205,7 +205,7 @@ final class TrailerPreviewModel: ObservableObject {
     if let other = Self.holder, other !== self { other.yieldPlayer() }
     Self.holder = self
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     // `.ambient` before the first frame: a muted player under `.playback` (what the app
     // is left in after a film) or the default `.soloAmbient` still stops the music
     // someone has playing.
@@ -220,7 +220,9 @@ final class TrailerPreviewModel: ObservableObject {
     player.isMuted = true
     isMuted = true
     // Nothing here is worth keeping the screen awake for — the real player is.
+#if !os(visionOS)
     player.preventsDisplaySleepDuringVideoPlayback = false
+#endif
     // The artwork comes back at the end rather than the trailer looping.
     player.actionAtItemEnd = .pause
     self.player = player
@@ -246,7 +248,7 @@ final class TrailerPreviewModel: ObservableObject {
         if self.isFullScreen {
           self.endedWhileFullScreen = true
         } else {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
           // Heard inline (iPad's speaker): hand the sound back so the music resumes.
           if !self.isMuted { PlaybackAudioSession.deactivate() }
 #endif
@@ -301,11 +303,13 @@ final class TrailerPreviewModel: ObservableObject {
     guard isFullScreen != fullScreen else { return }
     isFullScreen = fullScreen
     isExpanded = fullScreen
+#if !os(visionOS)
     player?.preventsDisplaySleepDuringVideoPlayback = fullScreen
+#endif
     if !fullScreen, endedWhileFullScreen {
       endedWhileFullScreen = false
       teardown()
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       PlaybackAudioSession.prepareAmbientPreview()
 #endif
     } else {
@@ -325,7 +329,7 @@ final class TrailerPreviewModel: ObservableObject {
     guard let player else { return }
     player.isMuted = muted
     if isMuted != muted { isMuted = muted }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if muted {
       PlaybackAudioSession.prepareAmbientPreview()
     } else {
@@ -394,7 +398,7 @@ final class TrailerPreviewModel: ObservableObject {
   }
 }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 /// Whether a video may start by itself behind the hero on this iPhone / iPad now — one
 /// instance for every page, so a stack of cached title pages shares one path monitor.
 ///
@@ -458,7 +462,7 @@ final class AmbientVideoPolicy: ObservableObject {
 
 // `TrailerVideoLayer` lives in PiraticUI (`HeroVideo.swift`), shared with the Home hero.
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 /// The hero trailer, opened full screen by the bar's expand button: the system player
 /// (`AVPlayerViewController` — its own transport, scrubbing, AirPlay, swipe-down and ✕ to
 /// close, and HDR / EDR output where the video has it) on the very `AVPlayer` the hero
@@ -528,13 +532,13 @@ struct HeroTrailerToolbar: ViewModifier {
   var phase: MediaItemHeroPhase
   /// iPad (regular width) and the Mac.
   var showsSound: Bool
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   /// A phone on its side has the bar's width for the pair too.
   @Environment(\.verticalSizeClass) private var verticalSizeClass
 #endif
 
   func body(content: Content) -> some View {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     let showsSound = showsSound || verticalSizeClass == .compact
 #endif
     return content.toolbar {
@@ -571,7 +575,9 @@ struct HeroTrailerButtons: ToolbarContent {
       }
       .help("Full Screen")
     }
+#if !os(visionOS)
     ToolbarSpacer(.fixed, placement: placement)
+#endif
   }
 }
 #endif
@@ -705,6 +711,13 @@ struct MediaItemHeroView: View {
   var watchOffers: [WatchOffer]? = nil
   /// The country `watchOffers` were asked for.
   var watchCountry: String = WhereToWatchPreferences.country
+  /// kino.pub's card of the title when kino.pub has it (`MediaItemModel.kinoPubCatalogID`):
+  /// first in «Где смотреть», to sign in or to open kino.pub's page.
+  var kinoPubCatalogID: Int? = nil
+  /// Signed in to kino.pub: its row opens kino.pub's page rather than the sign-in.
+  var kinoPubConnected = false
+  /// kino.pub's row picked: its page (signed in) or the sign-in, from the page.
+  var openKinoPub: (Int) -> Void = { _ in }
   /// Such a title not out yet: Play opens `externalPageURL` (TMDB) instead of «Где смотреть».
   var isUnreleasedTitle: Bool = false
   var externalPageURL: URL? = nil
@@ -734,7 +747,7 @@ struct MediaItemHeroView: View {
   /// Trailer pressed before the details call brought its stream (iOS).
   @State private var awaitsTrailer = false
 #endif
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   @Environment(NavigationState.self) private var navigationState
 #endif
   @State private var showNewFolderAlert = false
@@ -1005,7 +1018,7 @@ struct MediaItemHeroView: View {
 
 #if !os(tvOS)
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   @Environment(\.scenePhase) private var scenePhase
 #endif
   /// The page's side margins on a bleeding page (`PageMargins`), iOS only.
@@ -1018,7 +1031,7 @@ struct MediaItemHeroView: View {
   /// Also when the **content column** is phone-narrow while size class stays
   /// `.regular` — iPhone Duo folded, Split View, Stage Manager (Sasha, 2026-11-26).
   private var phoneHeroGrows: Bool {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if horizontalSizeClass == .compact { return true }
     if let width = pageMargins?.contentWidth, width > 0, width < 520 { return true }
     return false
@@ -1040,7 +1053,10 @@ struct MediaItemHeroView: View {
   /// Mac: 16:9, the Home banner's own aspect, so the picture opened from the banner
   /// keeps its framing (and its decode) instead of growing 24 % and losing its sides
   /// (Sasha, 2026-12-01). Taller only when the words need it.
-#if os(macOS)
+///
+/// visionOS takes the Mac's: its default window is itself 16:9, so the iPad's 16:11 band
+/// ran past the window's bottom and hid the actions.
+#if os(macOS) || os(visionOS)
   static let bandAspect: CGFloat = 16 / 9
 #else
   static let bandAspect: CGFloat = 16 / 11
@@ -1049,7 +1065,7 @@ struct MediaItemHeroView: View {
   static let sidebarOverlayThreshold: CGFloat = 40
 
   private var resolvedBandAspect: CGFloat {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     let covered = pageMargins?.coveredLeading ?? 0
     guard covered >= Self.sidebarOverlayThreshold,
           let margins = pageMargins, margins.contentWidth > 0 else {
@@ -1068,7 +1084,7 @@ struct MediaItemHeroView: View {
   private var heroCanvas: some View {
     Group {
       if phoneHeroGrows {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         phoneHero
 #endif
       } else {
@@ -1097,7 +1113,7 @@ struct MediaItemHeroView: View {
         }
         .background {
           ZStack {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
             GeometryReader { proxy in
               wideScrollingBackdrop(size: proxy.size)
             }
@@ -1121,7 +1137,7 @@ struct MediaItemHeroView: View {
         .clipShape(HeroOverscrollClip())
       }
     }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .onChange(of: scenePhase) { _, phase in
       if phase == .active {
         Artwork.rememberDisplayScale()
@@ -1132,7 +1148,7 @@ struct MediaItemHeroView: View {
 
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   /// iPhone: the Home banner's phone hero (Sasha, 2026-11-10), reworked 2026-11-16 after
   /// a week of use. The picture runs from the top edge, sharp, taller than the banner's
   /// still, and fades into itself as blurred glass under the words — nothing blurred
@@ -1319,7 +1335,7 @@ struct MediaItemHeroView: View {
 
   /// The phone's one centred column (Sasha, 2026-11-10) instead of the leading one.
   private var centersColumn: Bool {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     phoneHeroGrows
 #else
     false
@@ -1331,7 +1347,7 @@ struct MediaItemHeroView: View {
   /// synopsis ran five or six lines into a band only a phone's height tall (Sasha,
   /// 2026-11-29). The phone's own centred hero keeps its two-line slot.
   private var tabletHeroLineLimit: Int? {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if UIDevice.current.userInterfaceIdiom == .pad { return shortBandLineLimit ?? 3 }
     return phoneHeroGrows ? nil : 3
 #elseif os(macOS)
@@ -1464,7 +1480,16 @@ struct MediaItemHeroView: View {
   }
 
 #if os(tvOS)
-  private var needsPosterAccent: Bool { !mediaItem.posters.hasSpecifiedWide }
+  /// The corner poster only while there is no picture — from the backdrop's own load, as
+  /// on the Mac and the iPad: it stayed beside a wide picture that had come in when kino.pub
+  /// sent no `wide` (Sasha, 2026-12-04: «постер не пропадал после загрузки широкого»).
+  /// Until the backdrop answers, a `wide` or a TMDB-only title (its route by TMDB id) says
+  /// to expect one.
+  private var needsPosterAccent: Bool {
+    let key = Route.backdropKey(itemID: mediaItem.id)
+    let expectsPicture = mediaItem.posters.hasSpecifiedWide || isExternalTitle
+    return !(backdropStage?.hasPicture(for: key) ?? expectsPicture)
+  }
 #else
   /// A picture behind the chrome — from the load, not a guess: loaded is a picture,
   /// failed is a poster. Until it answers, a `wide` from kino.pub says to expect one.
@@ -1472,7 +1497,7 @@ struct MediaItemHeroView: View {
     if let backdropOutcome, backdropOutcome.key == backdropKey {
       return backdropOutcome.loaded
     }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if !phoneHeroGrows { return !backdropCandidates.isEmpty }
 #else
     // The banner's picture is in hand: it is a picture hero from the first frame.
@@ -1636,7 +1661,7 @@ struct MediaItemHeroView: View {
     return Self.backdropCandidates(for: mediaItem, preferredBackdropURL: preferredBackdropURL)
   }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   private func wideScrollingBackdrop(size: CGSize) -> some View {
     ZStack(alignment: .top) {
       if !showsPicture {
@@ -1823,7 +1848,7 @@ struct MediaItemHeroView: View {
 
   @ViewBuilder
   private var leadingBottomColumn: some View {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     VStack(alignment: columnAlignment, spacing: Self.contentSpacing) {
       detailColumn
       actions
@@ -1860,9 +1885,6 @@ struct MediaItemHeroView: View {
       .heroTextCrossfade(value: heroStatus?.text,
                          alignment: centersColumn ? .center : .leading)
       factsLine
-#if os(tvOS)
-      scoresLine
-#endif
       // No overview at all: no paragraph, so no lone «ЕЩЁ» capsule taking focus
       // (2026-11-08). The popup's facts stay reachable from More.
       if hasSynopsis {
@@ -1897,14 +1919,12 @@ struct MediaItemHeroView: View {
 #endif
       }
       playbackLine
-#if !os(tvOS)
       // After the age, under the playback line — or in the people's column, under the
       // director, when the hero is wide enough for one (Sasha, 2026-12-01).
       // Elsewhere without the column the scores close the playback line (`playbackLine`).
       if !showsCreditsColumn, centersColumn {
         scoresLine
       }
-#endif
     }
     .frame(maxWidth: .infinity, alignment: centersColumn ? .center : .leading)
 #if os(tvOS)
@@ -1964,10 +1984,16 @@ struct MediaItemHeroView: View {
     .id(mediaItem.id)
     .padding(.top, Self.bottomInset / 1.5)
     .accessibilityElement(children: .combine)
-    .accessibilityLabel(mediaItem.displayTitle)
+    .accessibilityLabel(titleAccessibilityLabel)
     .modifier(TitleBlockHorizontalBounds(reservePosterColumn: showsCornerPoster && !centersColumn,
                                          alignment: centersColumn ? .center : .leading,
                                          bandWidth: titleBandWidth))
+  }
+
+  /// The title, and the country now written under it rather than in the facts line.
+  private var titleAccessibilityLabel: String {
+    guard captionCarriesCountry, let country = phoneCountry else { return mediaItem.displayTitle }
+    return "\(mediaItem.displayTitle), \(country)"
   }
 
   /// The band's width for the title's cap; tvOS measures by its container instead.
@@ -1984,7 +2010,7 @@ struct MediaItemHeroView: View {
   /// window the logo stayed 440 pt wide and took the hero (Sasha, 2026-12-01; the Apple TV
   /// app's shrinks with its window).
   private var logoMaxWidth: CGFloat {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if centersColumn, heroBandSize.width > 0 { return (heroBandSize.width * CompactHeroLogo.widthShare).rounded() }
 #endif
 #if !os(tvOS)
@@ -1998,7 +2024,7 @@ struct MediaItemHeroView: View {
   }
 
   private var logoMaxHeight: CGFloat {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if centersColumn, heroBandSize.width > 0 { return (heroBandSize.width * CompactHeroLogo.heightShare).rounded() }
 #endif
 #if !os(tvOS)
@@ -2077,24 +2103,13 @@ struct MediaItemHeroView: View {
   }
 
   /// The country beside the other name under the logo, as on the phone — the Mac and the
-  /// iPad too (Sasha, 2026-12-01). tvOS keeps it in the facts line.
-  private var captionCarriesCountry: Bool {
-#if os(tvOS)
-    centersColumn
-#else
-    true
-#endif
-  }
+  /// iPad too (Sasha, 2026-12-01), and the Apple TV since the Mac's hero became the
+  /// reference (Sasha, 2026-12-04: «мак версия актуальнее»).
+  private var captionCarriesCountry: Bool { true }
 
   /// The age rating closes the playback line, as on the phone — the Mac and the iPad too
-  /// (Sasha, 2026-12-01: «16+ и R в нижнюю строчку»). tvOS keeps it in the facts line.
-  private var playbackLineCarriesAge: Bool {
-#if os(tvOS)
-    centersColumn
-#else
-    true
-#endif
-  }
+  /// (Sasha, 2026-12-01: «16+ и R в нижнюю строчку»), and the Apple TV (2026-12-04).
+  private var playbackLineCarriesAge: Bool { true }
 
   /// The first production country.
   private var phoneCountry: String? {
@@ -2542,7 +2557,6 @@ struct MediaItemHeroView: View {
         .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
         // The facts first; the scores take what is left.
         .layoutPriority(1)
-#if !os(tvOS)
         // An episode's own scores after the age marks, on the same line (Sasha,
         // 2026-12-01); the people column keeps the series'.
         if isEpisodeHero {
@@ -2550,8 +2564,12 @@ struct MediaItemHeroView: View {
         } else if showsScoresInPlaybackLine {
           playbackScoresRun
         }
-#endif
       }
+    } else if isEpisodeHero {
+      // Nothing to play from yet (no runtime, age or languages): the scores still show.
+      episodeScoresRun
+    } else if showsScoresInPlaybackLine {
+      playbackScoresRun
     }
   }
 
@@ -2585,7 +2603,9 @@ struct MediaItemHeroView: View {
   /// synopsis: the synopsis and the column both narrow instead (Sasha, 2026-11-09). Beside
   /// a corner poster it sits left of the poster's column.
   private var showsCreditsColumn: Bool {
-    guard !creditLines.isEmpty else { return false }
+    // A title kino.pub does not have keeps the column from the first frame: its people
+    // come with TMDB's answer, and a column arriving then moved the synopsis and scores.
+    guard !creditLines.isEmpty || reservesCreditsColumn else { return false }
 #if os(tvOS)
     return true
 #else
@@ -2593,6 +2613,14 @@ struct MediaItemHeroView: View {
     guard !phoneHeroGrows, let available = creditsRoom else { return false }
     return available >= MediaItemPlotView.maxWidth * 0.65
 #endif
+  }
+
+  /// A TMDB-only film or series whose hero names its people: the column stays whether
+  /// TMDB has answered yet or not (its scores live there either way).
+  private var reservesCreditsColumn: Bool {
+    guard isExternalTitle else { return false }
+    let profile = mediaItem.presentation
+    return profile.showsHeroCastLine || (profile.showsHeroAuthorLine && !isSeries)
   }
 
 #if !os(tvOS)
@@ -2638,16 +2666,13 @@ struct MediaItemHeroView: View {
           .lineSpacing(Self.creditLeading)
           .fixedSize(horizontal: false, vertical: true)
       }
-#if !os(tvOS)
       stackedScores(seriesScores.keeping(scoresPreference.isShown), views: mediaItem.views)
         .padding(.top, Self.contentSpacing / 2)
-#endif
     }
     .font(heroMetadataFont)
     .multilineTextAlignment(.leading)
   }
 
-#if !os(tvOS)
   /// The scores in the people's column, over the cast (Sasha, 2026-12-01). First what
   /// kino.pub's own card carries — IMDb and Kinopoisk with their counts, then the views —
   /// so the line is there from the first frame; under it a line always kept for the
@@ -2780,20 +2805,25 @@ struct MediaItemHeroView: View {
       // Only once the others have come, after them — alone it hung in the air, and its
       // count kept changing as they came (Sasha, 2026-12-01); and only when some are
       // left out (`ScoresTwoLines`).
+#if !os(tvOS)
+      // Not on the Apple TV: a focus stop in the middle of the people's column.
       if badge, !otherItems.isEmpty, ratingsTotal > 0, let onShowRatings {
         // Always the second line's: on the first it jumped down when the others came.
         ratingsBadge(action: onShowRatings)
           .layoutValue(key: ScoreOnSecondLine.self, value: true)
       }
+#endif
     }
   }
 
+#if !os(tvOS)
   /// «323K» after the scores, the section header's count: a click scrolls down to
   /// «Оценки и рецензии» (Sasha, 2026-12-01).
   private func ratingsBadge(action: @escaping () -> Void) -> some View {
     HeroRatingsBadge(total: ratingsTotal, font: Self.secondaryFont, action: action)
       .transition(.opacity)
   }
+#endif
 
   /// Higher goes first when the others do not all fit: everything before the one kept
   /// critics' score, the fewer votes the sooner.
@@ -2839,7 +2869,6 @@ struct MediaItemHeroView: View {
       .sorted { (rank[$0.element.source] ?? .max, $0.offset) < (rank[$1.element.source] ?? .max, $1.offset) }
       .map(\.element)
   }
-#endif
 
   /// One run of attributed text rather than two concatenated `Text`s: the styling
   /// overloads that return `Text` are either iOS 17 or deprecated, and the label has
@@ -2864,19 +2893,41 @@ struct MediaItemHeroView: View {
     var lines: [(String, String)] = []
     let profile = mediaItem.presentation
     let cast: [String] = profile.showsHeroCastLine
-      ? Array(mediaItem.castMembers.prefix(Self.creditNameLimit))
+      ? Array(heroCastNames.prefix(Self.creditNameLimit))
       : []
     if !cast.isEmpty {
       lines.append(("Starring.short", cast.joined(separator: ", ")))
     }
     // A series' creators: nobody picks a show by them (Sasha, 2026-12-01).
     if profile.showsHeroAuthorLine, !isSeries {
-      let makers = Array(mediaItem.directorNames.prefix(Self.authorNameLimit))
+      let makers = Array(heroDirectorNames.prefix(Self.authorNameLimit))
       if !makers.isEmpty {
         lines.append((profile.authorLabelKey(count: makers.count), makers.joined(separator: ", ")))
       }
     }
     return lines
+  }
+
+  /// kino.pub's own «В ролях»; a title kino.pub does not have names TMDB's leads, as its
+  /// cast rail does (`CastRanking.rail`), from the credits the page already loaded
+  /// (Sasha, 2026-12-05: the column was missing on TMDB-only pages).
+  private var heroCastNames: [String] {
+    let listed = mediaItem.castMembers
+    guard listed.isEmpty, !externalMetadata.cast.isEmpty else { return listed }
+    return CastRanking.rail(names: [], metadata: externalMetadata, isEpisodic: isSeries)
+      .prefix(Self.creditNameLimit)
+      .map(\.name)
+  }
+
+  /// kino.pub's director line, else TMDB's directors (Directing without its assistants).
+  private var heroDirectorNames: [String] {
+    let listed = mediaItem.directorNames
+    guard listed.isEmpty else { return listed }
+    var seen = Set<String>()
+    return externalMetadata.crew
+      .filter(TitleMetadata.isDirector)
+      .map(\.name)
+      .filter { seen.insert($0).inserted }
   }
 
   /// One catalog-driven row. Order/chrome from `MediaActionCatalog`; this view wires
@@ -2934,7 +2985,7 @@ struct MediaItemHeroView: View {
     .onChange(of: isInWatchlist) { _, _ in
       loadingActions.remove(.follow)
     }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .onChange(of: mediaItem.trailerURL) { _, url in
       guard awaitsTrailer, url != nil else { return }
       awaitsTrailer = false
@@ -3007,7 +3058,7 @@ struct MediaItemHeroView: View {
   /// a press waits for it, `trailerControl`). Elsewhere once it can play.
   private var showsTrailer: Bool {
     if isExternalTitle { return externalTrailer != nil }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     return mediaItem.trailerURL != nil || mediaItem.trailer != nil
 #else
     return mediaItem.trailerURL != nil
@@ -3057,7 +3108,7 @@ struct MediaItemHeroView: View {
       }
     }
     .map(Self.trailerSaysItsWord)
-#elseif os(iOS)
+#elseif os(iOS) || os(visionOS)
     let row = MediaActionCatalog.row(for: actionContext)
     // iPad: the Mac's row — Mark as Watched is in «…» (Sasha, 2026-11-16).
     guard phoneHeroGrows else { return row.filter { $0.id != .markWatched }.map(Self.trailerSaysItsWord) }
@@ -3091,7 +3142,7 @@ struct MediaItemHeroView: View {
   }
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   /// Play's long press: start over, and a random unwatched episode (Sasha, 2026-11-10).
   /// Starting over is offered where Play shows a resume bar — the same answer as the bar.
   @ViewBuilder
@@ -3254,7 +3305,7 @@ struct MediaItemHeroView: View {
           .frame(minWidth: playMinWidth(appearance))
       }
       .mediaActionStyle(appearance)
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       .contextMenu { DeferredMenuContent { playMenu(for: target, appearance: appearance) }}
 #endif
       .focused($focus, equals: Self.focusTarget(forPlay: appearance.id))
@@ -3288,10 +3339,22 @@ struct MediaItemHeroView: View {
     .focused($focus, equals: .play)
     .accessibilityLabel(Text(appearance.accessibilityLabel))
 #if os(tvOS)
-    .modifier(WhereToWatchDialog(isPresented: $showsWhereToWatch, offers: watchOffers))
+    .modifier(WhereToWatchDialog(isPresented: $showsWhereToWatch, offers: watchOffers,
+                                 kinoPubCatalogID: kinoPubCatalogID, kinoPubConnected: kinoPubConnected,
+                                 openKinoPub: openKinoPub))
 #else
-    .sheet(isPresented: $showsWhereToWatch) {
-      WhereToWatchSheet(offers: watchOffers, country: watchCountry, title: mediaItem.displayTitle)
+    // The shared info sheet: the window's appearance, the glass xmark (Sasha, 2026-12-04).
+    .infoPopup(Text("MediaItem_WhereToWatch"),
+               subtitle: WhereToWatchSheet.subtitle(title: mediaItem.displayTitle, country: watchCountry),
+               isPresented: $showsWhereToWatch,
+               refreshKey: WhereToWatchSheetKey(offers: watchOffers, kinoPubCatalogID: kinoPubCatalogID,
+                                                kinoPubConnected: kinoPubConnected)) {
+      WhereToWatchSheet(offers: watchOffers, country: watchCountry, kinoPubCatalogID: kinoPubCatalogID,
+                        kinoPubConnected: kinoPubConnected,
+                        openKinoPub: { id in
+                          showsWhereToWatch = false
+                          openKinoPub(id)
+                        })
     }
 #endif
   }
@@ -3305,10 +3368,11 @@ struct MediaItemHeroView: View {
 #endif
   }
 
-  static func whereToWatchMessage(offers: [WatchOffer]?, openable: [WatchOffer], country: String) -> String {
+  static func whereToWatchMessage(offers: [WatchOffer]?, openable: [WatchOffer], country: String,
+                                  hasKinoPub: Bool = false) -> String {
     let place = WhereToWatchPreferences.countryName(country)
     guard let offers else { return "MediaItem_WhereToWatchLooking".localized }
-    guard !offers.isEmpty else { return String(format: "MediaItem_WhereToWatchNone".localized, place) }
+    guard !offers.isEmpty || hasKinoPub else { return String(format: "MediaItem_WhereToWatchNone".localized, place) }
     let ids = Set(openable.map(\.id))
     let appless = offers.filter { !ids.contains($0.id) }.map(\.provider.name)
     guard !appless.isEmpty else { return place }
@@ -3351,7 +3415,7 @@ struct MediaItemHeroView: View {
 
   @ViewBuilder
   private func kinopubTrailerControl(_ appearance: MediaActionAppearance) -> some View {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if mediaItem.trailerURL == nil {
       // Shown from the listing, which names the trailer but not its stream (that comes
       // with the details call): a press waits for it, then plays (Sasha, 2026-11-16).
@@ -3392,7 +3456,7 @@ struct MediaItemHeroView: View {
   /// open it hid the HUD saying what happened (Sasha, 2026-11-30).
   @ViewBuilder
   private func bookmarkControl(_ appearance: MediaActionAppearance) -> some View {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if let onBookmarkTap {
       Menu {
         bookmarkMenuContent
@@ -3726,7 +3790,7 @@ struct MediaItemHeroView: View {
   static let secondaryFont: Font = TypeScale.detailBody
 
   private var heroMetadataFont: Font {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if UIDevice.current.userInterfaceIdiom == .pad { return TypeScale.tabletHeroSynopsis }
 #endif
     return Self.secondaryFont
@@ -4048,6 +4112,10 @@ struct HeroVibrantLabel: ViewModifier {
 private struct WhereToWatchDialog: ViewModifier {
   @Binding var isPresented: Bool
   let offers: [WatchOffer]?
+  /// kino.pub first, when it has the title: its sign-in, or its page once signed in.
+  var kinoPubCatalogID: Int? = nil
+  var kinoPubConnected = false
+  var openKinoPub: (Int) -> Void = { _ in }
   @Environment(\.openURL) private var openURL
 
   func body(content: Content) -> some View {
@@ -4056,13 +4124,21 @@ private struct WhereToWatchDialog: ViewModifier {
     content
       .confirmationDialog(Text("MediaItem_WhereToWatch"), isPresented: $isPresented,
                           titleVisibility: .visible) {
+        if let kinoPubCatalogID {
+          Button(kinoPubConnected
+                 ? "KinoPub"
+                 : "KinoPub · " + "WatchOffer_SignInNeeded".localized.lowercased(with: .current)) {
+            openKinoPub(kinoPubCatalogID)
+          }
+        }
         ForEach(openable, id: \.0.id) { offer, url in
           Button(offer.provider.name) { openURL(url) }
         }
         Button("Cancel", role: .cancel) {}
       } message: {
-        Text(verbatim: MediaItemHeroView.whereToWatchMessage(offers: offers, openable: openable.map(\.0),
-                                                             country: country))
+        Text(verbatim: MediaItemHeroView.whereToWatchMessage(
+          offers: offers ?? (kinoPubCatalogID != nil ? [] : nil), openable: openable.map(\.0),
+          country: country, hasKinoPub: kinoPubCatalogID != nil))
       }
   }
 }

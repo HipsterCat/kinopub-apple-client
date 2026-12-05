@@ -11,7 +11,7 @@
 
 import SwiftUI
 
-#if os(macOS) || os(iOS)
+#if os(macOS) || os(iOS) || os(visionOS)
 /// One previous / next arrow: `chevron.compact` on a dark capsule that is there as soon
 /// as the arrow shows, so it reads over any picture. Over the arrow's own box the glyph
 /// turns primary and the capsule lifts a little; pressed, it dims. The whole box takes
@@ -110,7 +110,7 @@ public extension View {
                               artwork: (top: CGFloat, height: CGFloat)? = nil) -> some View {
 #if os(macOS)
     modifier(HorizontalPagingArrows(external: position, artwork: artwork.map { RailArtwork(top: $0.top, height: $0.height) }))
-#elseif os(iOS)
+#elseif os(iOS) || os(visionOS)
     // Only an iPad takes a pointer; an iPhone rail keeps no scroll position for nothing.
     if UIDevice.current.userInterfaceIdiom == .pad {
       modifier(HorizontalPagingArrows(external: position, artwork: artwork.map { RailArtwork(top: $0.top, height: $0.height) }))
@@ -123,7 +123,7 @@ public extension View {
   }
 }
 
-#if os(macOS) || os(iOS)
+#if os(macOS) || os(iOS) || os(visionOS)
 private struct HorizontalPagingArrows: ViewModifier {
   let external: Binding<ScrollPosition>?
   let artwork: RailArtwork?

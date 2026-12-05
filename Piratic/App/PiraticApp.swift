@@ -62,7 +62,7 @@ struct PiraticApp: App {
   @AppStorage("ToolbarLabelStyle") private var toolbarLabelStyle: ToolbarLabelStyle = .titleAndIcon
 #endif
   
-#if os(iOS) || os(tvOS)
+#if os(iOS) || os(visionOS) || os(tvOS)
   @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
 #endif
 
@@ -275,9 +275,12 @@ struct PiraticApp: App {
   private func libraryRoot(navigation: NavigationState) -> some View {
     RootView()
       .capturesPageColorScheme()
-#if !os(tvOS)
+#if !os(tvOS) && !os(visionOS)
       // Monochrome accent for now (Sasha, 2026-10-30): black in light, white in dark —
       // the selected tab, list glyphs, links — instead of the system blue.
+      // Not on visionOS: its window glass is always dark, so `.primary` is white and
+      // fills bordered/prominent buttons and toolbar items white-on-white; the system
+      // tint there is already neutral.
       .tint(.primary)
 #endif
       .environment(\.appContext, AppContext.shared)
@@ -306,10 +309,10 @@ struct PiraticApp: App {
         }
       }
       // `-PIRATICOpenTMDB "movie/1479429:2026:Sandiwara"`: a title kino.pub does not have,
-      // as a filmography «Недоступно» card opens it (`ExternalTitle`).
+      // as a filmography «Недоступно» card opens it (`ExternalTitle`). Signed out too: the
+      // page needs no kino.pub account. Runs again on sign-in, as the shell may remount.
       .task(id: authState.userState) {
-        guard authState.userState == .authorized,
-              let raw = UserDefaults.standard.string(forKey: "PIRATICOpenTMDB") else { return }
+        guard let raw = UserDefaults.standard.string(forKey: "PIRATICOpenTMDB") else { return }
         let parts = raw.split(separator: ":", maxSplits: 2).map(String.init)
         let key = parts[0].split(separator: "/")
         guard key.count == 2, let tmdbID = Int(key[1]) else { return }
@@ -339,7 +342,7 @@ struct PiraticApp: App {
           TopShelfRouter.open(.title(id), navigation: navigation)
         }
       }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       // A Lock Screen «Resume …» Siri Suggestion (`PlayMediaDonation`).
       .onContinueUserActivity(PlayMediaDonation.activityType) { activity in
         guard let id = PlayMediaDonation.itemID(of: activity) else { return }
@@ -410,15 +413,13 @@ struct PiraticApp: App {
         }
       }
 #endif
-      // Register a readable device identity + advertise HEVC/4K/HDR at activation, so
-      // the kino.pub Devices list isn't "unknown / unknown" and streams match what
-      // AVPlayer can open. A launch that only revived a Keychain token sends nothing
-      // unless the profile itself changed (see DeviceProfileRegistry).
+      // Register a readable device identity + advertise HEVC/4K/HDR once per device
+      // record, so the kino.pub Devices list isn't "unknown / unknown" and streams match
+      // what AVPlayer can open. Launches and extra windows send nothing (see
+      // DeviceProfileRegistry).
       .task(id: authState.userState) {
         guard authState.userState == .authorized else { return }
-        await AppContext.shared.deviceService.syncDeviceProfile(
-          activated: authState.didActivateDevice
-        )
+        await AppContext.shared.deviceService.syncDeviceProfile()
       }
 #if os(macOS)
       .sizeIndependentOfContent(minimum: WindowSize.macos)

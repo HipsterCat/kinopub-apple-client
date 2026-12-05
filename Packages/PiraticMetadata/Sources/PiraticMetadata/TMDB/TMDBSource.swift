@@ -849,6 +849,8 @@ public final class TMDBSource: MetadataSource, Sendable {
 
     meta.trailers = (details.videos?.results ?? []).compactMap(Self.trailer(from:))
     meta.originalLanguage = details.originalLanguage
+    meta.localizedName = (details.title ?? details.name).flatMap { $0.isEmpty ? nil : $0 }
+    meta.originalName = (details.originalTitle ?? details.originalName).flatMap { $0.isEmpty ? nil : $0 }
     meta.spokenLanguages = (details.spokenLanguages ?? []).compactMap(\.iso6391).filter { !$0.isEmpty }
 
     meta.ageRating = Self.pickAgeRating(

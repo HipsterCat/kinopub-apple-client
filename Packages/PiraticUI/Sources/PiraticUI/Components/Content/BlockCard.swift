@@ -238,7 +238,7 @@ public struct CardPressStyle: ButtonStyle {
       .environment(\.cardIsPressed, configuration.isPressed)
       .scaleEffect(configuration.isPressed ? 0.95 : 1)
       .animation(.spring(response: 0.25, dampingFraction: 0.8), value: configuration.isPressed)
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, pressed in pressed }
 #endif
   }

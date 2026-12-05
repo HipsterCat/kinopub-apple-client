@@ -1,0 +1,10 @@
+{
+  "version": "1.0",
+  "date": "2026-12-05",
+  "ru": [
+    "Apple TV: в «Где смотреть» и в окне по кнопке «Смотреть» кинопаб тоже идёт первым, если у него есть этот фильм или сериал. Без входа он открывает вход, после входа открывает детальную страницу кинопаба."
+  ],
+  "en": [
+    "Apple TV: Where to Watch and the Play dialog list kino.pub first too when it has the film or series. Signed out it opens the sign-in; signed in it opens kino.pub's page of it."
+  ]
+}

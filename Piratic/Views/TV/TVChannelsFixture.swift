@@ -82,6 +82,7 @@ enum TVChannelsFixture {
 struct TVChannelsFixtureRoot: View {
   @Environment(NavigationState.self) private var navigationState
   @Environment(\.appContext) private var appContext
+  @EnvironmentObject private var authState: AuthState
 
   var body: some View {
     @Bindable var navigationState = navigationState
@@ -97,7 +98,13 @@ struct TVChannelsFixtureRoot: View {
       } label: { Text("TV") }
     }
     .tabViewStyle(.tabBarOnly)
-    .onAppear { navigationState.selectedTab = .tv }
+    .onAppear {
+      // The grid is "the TV tab as a signed-in account has it". kino.pub channels
+      // stay behind `hasKinoPub`; a guest CI run otherwise paints the empty
+      // own-sources page and `piratic.page.tv` never appears.
+      authState.userState = .authorized
+      navigationState.selectedTab = .tv
+    }
   }
 }
 #endif

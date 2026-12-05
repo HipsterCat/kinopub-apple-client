@@ -605,6 +605,8 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
     case shikimori
     /// AniDB's permanent rating, 0…10, with votes. Anime only, through our worker.
     case aniDB
+    /// Crunchyroll's viewers, 0…5 stars, with votes. Series only, through our worker.
+    case crunchyroll
   }
 
   public var id: Kind { kind }
@@ -649,7 +651,7 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
   public var score10: Double {
     switch kind {
     case .rottenTomatoes, .rottenTomatoesAudience, .metacritic, .kinopoiskCriticsRussia, .aniList: value / 10
-    case .letterboxd, .myShows, .yandex: value * 2
+    case .letterboxd, .myShows, .yandex, .crunchyroll: value * 2
     case .rogerEbert: value * 2.5
     case .trakt, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kinopoiskCritics, .shikimori, .aniDB: value
     }
@@ -1150,6 +1152,10 @@ public struct TitleMetadata: Sendable {
   public var trailers: [TrailerRef] = []
   /// ISO 639-1 of the original production, when the source says.
   public var originalLanguage: String?
+  /// TMDB's names: in the app's language (its original name where nobody translated it),
+  /// and the original — what a title kino.pub does not have shows under its logo.
+  public var localizedName: String?
+  public var originalName: String?
   /// ISO 639-1 of every language spoken in it, the original among them (TMDB
   /// `spoken_languages`): Midnight Girls is Tagalog, with Japanese and English.
   public var spokenLanguages: [String] = []
@@ -1315,6 +1321,8 @@ public struct TitleMetadata: Sendable {
     if keywords.isEmpty { keywords = other.keywords }
     if trailers.isEmpty { trailers = other.trailers }
     if originalLanguage == nil { originalLanguage = other.originalLanguage }
+    if localizedName == nil { localizedName = other.localizedName }
+    if originalName == nil { originalName = other.originalName }
     if spokenLanguages.isEmpty { spokenLanguages = other.spokenLanguages }
     if tagline == nil { tagline = other.tagline }
     if homepage == nil { homepage = other.homepage }
@@ -1526,7 +1534,7 @@ public struct TitleMetadata: Sendable {
 
   /// A director's credit: TMDB's Directing department without its assistants, unit and
   /// script staff; the worker card's director section maps to Directing too.
-  static func isDirector(_ member: CastMember) -> Bool {
+  public static func isDirector(_ member: CastMember) -> Bool {
     guard member.department == "Directing" else { return false }
     guard let job = member.character?.lowercased(), !job.isEmpty else { return true }
     return job.contains("director") && !job.contains("assistant") && !job.contains("unit")

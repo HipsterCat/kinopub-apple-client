@@ -111,7 +111,7 @@ enum SeasonTabMetrics {
      #if os(tvOS)
   static let verticalPadding: CGFloat = 10
      #endif
-#if os(iOS)
+#if os(iOS) || os(visionOS)
      static let verticalPadding: CGFloat = 6
 
 #endif
@@ -124,7 +124,7 @@ enum SeasonTabMetrics {
      #if os(tvOS)
      static let horizontalPadding: CGFloat = 24
      #endif
-     #if os(iOS)
+     #if os(iOS) || os(visionOS)
      static let horizontalPadding: CGFloat = 12
      #endif
      #if os(macOS)
@@ -135,7 +135,7 @@ enum SeasonTabMetrics {
           #if os(tvOS)
      static let labelGap: CGFloat = 10
      #endif
-     #if os(iOS)
+     #if os(iOS) || os(visionOS)
      static let labelGap: CGFloat = 8
      #endif
      #if os(macOS)

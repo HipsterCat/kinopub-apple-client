@@ -78,11 +78,6 @@ final class MediaRecordDisk {
   }
 
   private let fileURL: URL
-  private let encoder: JSONEncoder = {
-    let encoder = JSONEncoder()
-    encoder.dateEncodingStrategy = .iso8601
-    return encoder
-  }()
   private let decoder: JSONDecoder = {
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
@@ -96,6 +91,7 @@ final class MediaRecordDisk {
   }
 
   func load() -> [MediaRef: MediaRecord] {
+    CacheFileQueue.waitForWrites()
     guard let data = try? Data(contentsOf: fileURL),
           let stored = try? decoder.decode([Stored].self, from: data) else { return [:] }
     return Dictionary(stored.map { ($0.ref, $0.record) }, uniquingKeysWith: { _, last in last })
@@ -103,19 +99,27 @@ final class MediaRecordDisk {
 
   func save(_ records: [MediaRef: MediaRecord]) {
     let stored = records.map { Stored(ref: $0.key, record: $0.value) }
-    do {
-      try encoder.encode(stored).write(to: fileURL, options: [.atomic])
-    } catch {
-      Logger.app.error("MediaRecordDisk: save failed: \(error.localizedDescription)")
+    let fileURL = fileURL
+    // Off the main thread, on the queue the rows are written on (`CacheFileQueue`).
+    CacheFileQueue.write {
+      do {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(stored).write(to: fileURL, options: [.atomic])
+      } catch {
+        Logger.app.error("MediaRecordDisk: save failed: \(error.localizedDescription)")
+      }
     }
   }
 
   var diskUsage: Int64 {
+    CacheFileQueue.waitForWrites()
     let attributes = try? FileManager.default.attributesOfItem(atPath: fileURL.path)
     return (attributes?[.size] as? Int64) ?? 0
   }
 
   func clear() {
+    CacheFileQueue.waitForWrites()
     try? FileManager.default.removeItem(at: fileURL)
   }
 }

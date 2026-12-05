@@ -75,7 +75,7 @@ enum HLSDownloadKey {
   }
 }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 import UIKit
 
 /// A few seconds of background execution for work that must finish before the system
@@ -746,7 +746,7 @@ public final class HLSAssetDownloadManager: ObservableObject {
 
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 /// **What a download keeps of a stream's tracks.**
 ///
 /// - Audio: every dub in an audio language, and in a subtitle language too — whoever

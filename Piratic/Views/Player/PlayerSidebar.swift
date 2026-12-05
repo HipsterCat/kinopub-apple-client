@@ -178,7 +178,7 @@ final class PlayerSidebarModel {
   private func loadLive(_ channel: TVChannel) async {
     clear()
     liveChannel = channel
-    var list = TVChannelsModel.playableChannels()
+    var list = TVChannelsModel.playableChannels(playing: channel)
     if !list.contains(where: { $0.id == channel.id }) { list.insert(channel, at: 0) }
     channels = list
     buildHistory(ownerID: -1)
@@ -189,6 +189,9 @@ final class PlayerSidebarModel {
     let schedules = await EPGServiceImpl.shared.schedules(for: list)
     guard !Task.isCancelled, liveChannel?.id == channel.id else { return }
     guide = schedules
+    // No guide for this channel (a playlist without XMLTV): the programme tab would only
+    // say so; open on the channels to switch to instead.
+    if tab == .programme, (schedules[channel.id] ?? []).isEmpty, list.count > 1 { tab = .channels }
   }
 
   func channel(_ id: Int) -> TVChannel? { channels.first { $0.id == id } }

@@ -117,11 +117,11 @@ private struct PickerSheetPageChrome: ViewModifier {
   func body(content: Content) -> some View {
     content
       .navigationTitle(Text(verbatim: title))
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .topBarTrailing) {
-          SheetCloseButton(action: close)
+          Button(role: .close, action: close)
         }
       }
 #else

@@ -12,8 +12,9 @@ import KinoPubBackend
 
 @MainActor
 struct BestVideoQualityFinder {
+  // visionOS has no `UIScreen` to cap the rung by, so it takes the top hls4 rung, as the Mac.
 
-#if canImport(UIKit) && !os(macOS)
+#if canImport(UIKit) && !os(macOS) && !os(visionOS)
   /// Vertical display capability in pixels, matched against `FileInfo.resolution` (e.g. 1080 from "1080p").
   /// Uses `nativeBounds` so Apple TV 4K reports ~2160 rather than the 1080pt UI buffer.
   private static var deviceCapabilitySize: CGFloat {
@@ -51,7 +52,7 @@ struct BestVideoQualityFinder {
   static func findBestURL(for files: [FileInfo]) -> String {
     let withHLS4 = files.filter { !$0.url.hls4.isEmpty }
 
-#if canImport(UIKit) && !os(macOS)
+#if canImport(UIKit) && !os(macOS) && !os(visionOS)
     if isConnectionGood(), !withHLS4.isEmpty {
       let capability = Int(deviceCapabilitySize)
       var bestURL = ""

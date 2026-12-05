@@ -13,7 +13,7 @@ struct SettingsSidebarProfileView: View {
   let subtitle: String
   let avatarImage: Image?
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   private let avatarSize: CGFloat = 60
 #else
   private let avatarSize: CGFloat = 36
@@ -34,7 +34,7 @@ struct SettingsSidebarProfileView: View {
         // Regular weight, as TestFlight's and System Settings' account rows set the name
         // (Sasha, 2026-11-10).
         Text(name)
-#if os(iOS)
+#if os(iOS) || os(visionOS)
           .font(.title3)
 #else
           .font(.body)
@@ -42,7 +42,7 @@ struct SettingsSidebarProfileView: View {
           .foregroundStyle(.primary)
           .lineLimit(1)
         Text(subtitle)
-#if os(iOS)
+#if os(iOS) || os(visionOS)
           .font(.subheadline)
 #else
           .font(.callout)

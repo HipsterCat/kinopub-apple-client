@@ -288,7 +288,8 @@ public struct MediaScoreItem: Identifiable, Hashable, Sendable {
   public var drawsFaint: Bool {
     if score == nil { return true }
     switch source {
-    case .tmdb, .kinopub, .trakt, .letterboxd, .myAnimeList, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .aniList, .shikimori, .aniDB:
+    case .tmdb, .kinopub, .trakt, .letterboxd, .myAnimeList, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .aniList, .shikimori, .aniDB,
+         .crunchyroll:
       return (votes ?? 0) <= Self.faintVoteCeiling
     default:
       return false
@@ -491,7 +492,7 @@ public extension MediaScores {
   /// IMDb or Kinopoisk score of `lowTenScale` or under.
   static func phoneScale(_ item: MediaScoreItem) -> String? {
     switch item.source {
-    case .letterboxd, .myShows: return "/5"
+    case .letterboxd, .myShows, .crunchyroll: return "/5"
     case .imdb, .kinopoisk:
       return (item.score ?? 10) <= lowTenScale ? "/10" : nil
     default: return nil
@@ -589,8 +590,8 @@ extension MediaScoreLogo.Source {
     case .metacritic, .metacriticFavorable, .metacriticUnfavorable:
       // Metacritic's own 0…100, no percent sign.
       return "\(Int((score * 10).rounded()))"
-    case .letterboxd, .myShows:
-      // Letterboxd's and MyShows' five stars; a whole number without «.0»: «2/5», not
+    case .letterboxd, .myShows, .crunchyroll:
+      // Letterboxd's, MyShows' and Crunchyroll's five stars; a whole number without «.0»: «2/5», not
       // «2.0/5» (Sasha, 2026-11-30).
       let stars = String(format: "%.1f", score / 2)
       return stars.hasSuffix(".0") ? String(stars.dropLast(2)) : stars

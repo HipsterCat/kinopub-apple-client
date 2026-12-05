@@ -20,13 +20,19 @@ public struct MediaRow: Identifiable {
   public let destination: (any Hashable)?
   /// A "see all" that is not a push. Set this *or* `destination`, never both.
   public let onOpen: (() -> Void)?
+  /// The row's header before its cards: a page that knows its shelves draws them at
+  /// once, skeleton tiles under each title, instead of an empty page under the hero
+  /// (Sasha, 2026-12-04).
+  public let isPlaceholder: Bool
 
   public init(id: String,
               title: String,
               count: String? = nil,
               cards: [MediaCard],
               destination: (any Hashable)? = nil,
-              onOpen: (() -> Void)? = nil) {
+              onOpen: (() -> Void)? = nil,
+              isPlaceholder: Bool = false) {
+    self.isPlaceholder = isPlaceholder
     self.id = id
     self.title = title
     self.count = count
@@ -39,7 +45,7 @@ public struct MediaRow: Identifiable {
   /// a row a store built — the store has no business knowing about tabs.
   public func opening(_ action: @escaping () -> Void) -> MediaRow {
     MediaRow(id: id, title: title, count: count, cards: cards,
-             destination: destination, onOpen: action)
+             destination: destination, onOpen: action, isPlaceholder: isPlaceholder)
   }
 }
 
@@ -124,7 +130,11 @@ public struct MediaRowsView: View {
   /// The hero is still under the navigation bar / window toolbar: its titles and
   /// buttons go light over the picture.
   @State private var heroUnderBar = true
-#if os(iOS)
+#if os(macOS)
+  /// The rubber band at the page's top, for the hero's picture to fill.
+  @State private var heroStretch = HeroStretch()
+#endif
+#if os(iOS) || os(visionOS)
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 #endif
 
@@ -250,7 +260,7 @@ public struct MediaRowsView: View {
 #if !os(tvOS)
     .remembersScroll()
 #endif
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .onScrollPhaseChange { _, phase in
       if phase == .idle {
         PerfSignpost.endHomeScroll("idle")
@@ -259,11 +269,21 @@ public struct MediaRowsView: View {
       }
     }
 #endif
+#if os(macOS)
+    // Zero except while the page is pulled down past its top, so this reports only
+    // during that rubber band, and only the hero's picture reads it.
+    .onScrollGeometryChange(for: CGFloat.self) { geometry in
+      max(0, -(geometry.contentOffset.y + geometry.contentInsets.top))
+    } action: { _, overscroll in
+      guard showsHero || heroStretch.overscroll != 0 else { return }
+      heroStretch.overscroll = showsHero ? overscroll : 0
+    }
+    .environment(\.heroStretch, heroStretch)
+#endif
 #if os(tvOS)
     .scrollClipDisabled()
 #else
     .modifier(HeroUnderChrome(isActive: showsHero, heroUnderBar: heroUnderBar,
-                              hasPicture: !(hero?.features.isEmpty ?? true),
                               profile: heroProfile))
 #endif
   }
@@ -292,11 +312,13 @@ public struct MediaRowsView: View {
       Group {
         if hero.features.isEmpty {
           HomeHeroSkeleton(
+            hero: hero,
             size: heroSize,
             topBleed: barInsets.top,
             sideInset: ShelfMetrics.posters(width: containerWidth, typeSize: typeSize).inset,
             isCompact: heroIsCompact,
-            playLabel: hero.labels.play
+            connect: heroConnect,
+            showsBookmarks: heroBookmarkEntries != nil
           )
         } else {
           HomeHeroCarousel(
@@ -343,7 +365,7 @@ public struct MediaRowsView: View {
 
     // Not under the hero's skeleton on an empty page: there are no sections yet.
 #if os(tvOS)
-    if let onLoadMoreSections, !rows.isEmpty {
+    if let onLoadMoreSections, hasLoadedRows {
       Button(action: onLoadMoreSections) {
         Label("Показать ещё секции", systemImage: "plus.circle")
           .font(TypeScale.cardMeta)
@@ -359,7 +381,7 @@ public struct MediaRowsView: View {
     // shelves load then, instead of behind a button (Sasha, 2026-12-01). It reports
     // being in view and out of it, and the catalog keeps loading while it is in view —
     // an appear per batch alone missed one and left the spinner spinning.
-    if onLoadMoreSections != nil || onSectionsFootVisible != nil, !rows.isEmpty {
+    if onLoadMoreSections != nil || onSectionsFootVisible != nil, hasLoadedRows {
       ProgressView()
         .frame(maxWidth: .infinity)
         .padding(.vertical, 16)
@@ -392,6 +414,11 @@ public struct MediaRowsView: View {
   // MARK: - Hero
 
 
+  /// Shelves with their cards in, not only the headers drawn ahead of them.
+  private var hasLoadedRows: Bool {
+    rows.contains { !$0.isPlaceholder }
+  }
+
   private var showsHero: Bool {
 #if os(tvOS)
     false
@@ -408,7 +435,7 @@ public struct MediaRowsView: View {
 
   /// The phone's centred column: a compact width class (iOS), never on a Mac.
   private var heroIsCompact: Bool {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     horizontalSizeClass == .compact
 #else
     false
@@ -507,10 +534,11 @@ public struct MediaRowsView: View {
       pagination: paginationProvider?(row) ?? .idle,
       onRetryPagination: onRetryPagination.map { retry in { retry(row) } },
       allowsFocus: allowsFocus,
-      prefersInitialFocus: prefersInitialFocus
+      prefersInitialFocus: prefersInitialFocus,
+      isPlaceholder: row.isPlaceholder
     )
     .id(row.id)
-    .onAppear { onRowAppear?(row) }
+    .onAppear { if !row.isPlaceholder { onRowAppear?(row) } }
   }
 
   // MARK: - Metrics
@@ -540,14 +568,13 @@ public struct MediaRowsView: View {
 private struct HeroUnderChrome: ViewModifier {
   let isActive: Bool
   let heroUnderBar: Bool
-  /// False under the skeleton: the bar keeps the page's own scheme over its light fill.
-  let hasPicture: Bool
   let profile: (label: String, action: () -> Void)?
 
   func body(content: Content) -> some View {
-    // Keep the scroll view and its shelves mounted when the hero arrives.
-    let showsArtworkUnderBar = isActive && heroUnderBar && hasPicture
-#if os(iOS)
+    // Keep the scroll view and its shelves mounted when the hero arrives. The skeleton
+    // counts as the picture: it is as dark as the banner (Sasha, 2026-12-04).
+    let showsArtworkUnderBar = isActive && heroUnderBar
+#if os(iOS) || os(visionOS)
     content
       .toolbar {
         if isActive, let profile {
@@ -564,7 +591,10 @@ private struct HeroUnderChrome: ViewModifier {
       // Apple's own apps. A `.bar` backing drew a hard grey band across the top of Home
       // and, under a title page being swiped back, across both (Sasha, 2026-12-01).
       // Over the picture not even the edge.
+#if !os(visionOS)
+      // visionOS has no scroll edge effect.
       .scrollEdgeEffectHidden(showsArtworkUnderBar, for: .top)
+#endif
       // No scheme of our own either: the glass picks light or dark glyphs from what is
       // under it, as on the Mac. A dark bar scheme over the picture stuck once the rows
       // came under the bar (with no bar backing it is never re-applied), leaving the
@@ -671,7 +701,7 @@ public struct MediaCardContextMenuModifier: ViewModifier {
   @ViewBuilder
   public func body(content: Content) -> some View {
     if isEnabled {
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(visionOS) || os(macOS)
       if previewCard != nil || previewSpecProvider != nil {
         content.contextMenu {
           DeferredMenuContent { menuBody }

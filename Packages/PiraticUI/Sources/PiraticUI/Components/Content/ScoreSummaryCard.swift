@@ -164,7 +164,7 @@ public enum ScoreSummaryMetrics {
   public static var bodyFont: ScoreFont {
 #if os(tvOS)
     ScoreFont.preferredFont(forTextStyle: .caption2)
-#elseif os(iOS)
+#elseif os(iOS) || os(visionOS)
     ScoreFont.preferredFont(forTextStyle: .callout)
 #else
     ScoreFont.preferredFont(forTextStyle: .body)
@@ -618,11 +618,12 @@ public struct ScoreSummaryCardContent: View {
     }
   }
 
-  /// One mark, or a folded row's marks side by side — at most four, then «+N». The hero's
-  /// marks (`.line`), so a source looks the same in both places.
+  /// One mark, or a folded row's marks side by side — four, then «+N» for two or more
+  /// (`IconOverflow`: a fifth mark is as wide as «+1»). The hero's marks (`.line`), so a
+  /// source looks the same in both places.
   @ViewBuilder
   private func marks(_ marks: [MediaScoreLogo.Source]) -> some View {
-    let shown = marks.prefix(4)
+    let shown = marks.prefix(IconOverflow.shownCount(total: marks.count, limit: 4))
     HStack(spacing: M.markHeight * 0.2) {
       ForEach(Array(shown.enumerated()), id: \.offset) { _, mark in
         MediaScoreLogo(mark, height: M.markHeight, style: .line)

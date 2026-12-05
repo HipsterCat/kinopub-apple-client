@@ -100,7 +100,6 @@ public final class TrailerLayerHostView: AVPlayerView, @preconcurrency AVPlayerV
     delegate = self
     alphaValue = isReadyForDisplay ? 1 : 0
     readyObservation = observe(\.isReadyForDisplay, options: [.new]) { view, _ in
-      nonisolated(unsafe) let view = view
       DispatchQueue.main.async { MainActor.assumeIsolated { view.showWhenReady() } }
     }
     HeroVideoFullScreen.register(self)

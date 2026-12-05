@@ -239,7 +239,7 @@ class PlayerManager: ObservableObject {
   /// The renditions the subtitles are chosen among: the group's, or only those on disk
   /// when the stream is a download (`playableOptions`).
   private var legibleOptions: [AVMediaSelectionOption] = []
-#if os(iOS) || os(tvOS)
+#if os(iOS) || os(visionOS) || os(tvOS)
   /// What the info panel currently shows and the picture already fetched for it, kept
   /// apart so a late enrichment re-stamp doesn't drop the artwork and vice versa.
   private var externalMetadataContext: MediaContext?
@@ -297,7 +297,9 @@ class PlayerManager: ObservableObject {
   /// Every channel's guide, for both live tabs: asked once per player, kept across
   /// channel switches (it is keyed by channel).
   private var liveTabsGuide: [Int: [EPGProgram]] = [:]
-  private var liveTabsGuideAsked = false
+  /// Channels whose guide the live tabs already asked for: a switch to another source's
+  /// channel asks again for that source's set.
+  private var liveTabsGuideAsked = Set<Int>()
 #endif
   /// After the stream reaches the end: dismiss, or play the next episode in place.
   var onPlaybackEnded: ((PlaybackEndAction) -> Void)?
@@ -470,7 +472,7 @@ class PlayerManager: ObservableObject {
     // Re-armed for the link itself once it is known.
     armPrepareWatchdog(hasBackup: false)
 
-#if os(iOS) || os(tvOS)
+#if os(iOS) || os(visionOS) || os(tvOS)
     // Before the first frame: without this the iPhone plays a film through the ringer
     // switch, which means no sound at all and no volume key that can bring it back.
     PlaybackAudioSession.activate()
@@ -542,7 +544,7 @@ class PlayerManager: ObservableObject {
 #else
     pinMediaSelection(on: item)
 #endif
-#if os(iOS) || os(tvOS)
+#if os(iOS) || os(visionOS) || os(tvOS)
     // AVPlayerItem.externalMetadata is absent on macOS (AVPlayerView / the window title
     // bar carry the name there instead) — see the customization-surface table in
     // player-and-media.md.
@@ -754,6 +756,15 @@ class PlayerManager: ObservableObject {
       : progressive ? Self.progressiveStartTimeout : Self.backupStartTimeout
     prepareWatchdog = Task { @MainActor [weak self] in
       try? await Task.sleep(for: .seconds(timeout))
+      // Time spent away from the app is not the link's fault: in the background (or behind
+      // a system sheet) the audio session cannot go active and AVFoundation stops loading,
+      // so every link "timed out" and the chain ran dry while the viewer was elsewhere
+      // (Sasha's log, 2026-12-05: three links in a row, `Session activation failed`). The
+      // link gets its full time again once the app is back in front.
+      while !Task.isCancelled, !Self.appIsActive {
+        await Self.waitUntilAppIsActive()
+        try? await Task.sleep(for: .seconds(timeout))
+      }
       guard !Task.isCancelled, let self, self.playbackState == .preparing else { return }
       Logger.app.error("Prepare watchdog fired: item \(self.playItem.id) not ready in \(Int(timeout))s")
       if self.tryNextSource(reason: "not ready in \(Int(timeout))s") { return }
@@ -761,6 +772,24 @@ class PlayerManager: ObservableObject {
       self.playbackState = .failed("The stream took too long to respond".localized)
     }
   }
+
+#if canImport(UIKit)
+  @MainActor
+  private static var appIsActive: Bool { UIApplication.shared.applicationState == .active }
+
+  @MainActor
+  private static func waitUntilAppIsActive() async {
+    for await _ in NotificationCenter.default.notifications(named: UIApplication.didBecomeActiveNotification) {
+      return
+    }
+  }
+#else
+  @MainActor
+  private static var appIsActive: Bool { true }
+
+  @MainActor
+  private static func waitUntilAppIsActive() async {}
+#endif
 
   /// A link that never got going hands over to the next one in `sourceChain` — another
   /// kind from another host (`deliveryChain`, scout finding #57). Only before the first
@@ -887,7 +916,14 @@ class PlayerManager: ObservableObject {
 
   /// Saves the watch mark and tears observers down. Pass `clearItem: true` when leaving
   /// the player for good; `false` when the next item will replace the current one in place.
-  private func finalizeCurrentPlayback(clearItem: Bool) {
+  private func finalizeCurrentPlayback(clearItem: Bool, keepsLiveSession: Bool = false) {
+    // A Plex / Jellyfin channel holds a tuner on the viewer's server until it is closed.
+    // A reload of the same stream still needs it (Plex's URL carries that transcode).
+    if !keepsLiveSession, watchMode == .live, let channel = playItem as? TVChannel, TVSourceStore.isOwn(channel) {
+      let id = channel.id
+      let stream = channel.stream
+      Task { @MainActor in TVSourceStore.shared.endSession(channelID: id, stream: stream) }
+    }
     let stoppedAt = player.currentTime().seconds
     if stoppedAt.isFinite, stoppedAt > 0 {
       lastServerMarkPosition = 0
@@ -918,7 +954,7 @@ class PlayerManager: ObservableObject {
     masterLoader = nil
     cueLoadTasks.forEach { $0.cancel() }
     cueLoadTasks = []
-#if os(iOS) || os(tvOS)
+#if os(iOS) || os(visionOS) || os(tvOS)
     metadataEnrichmentTask?.cancel()
     metadataEnrichmentTask = nil
 #endif
@@ -945,7 +981,7 @@ class PlayerManager: ObservableObject {
 #if os(tvOS)
     pendingNextEpisode = nil
 #endif
-#if os(iOS) || os(tvOS)
+#if os(iOS) || os(visionOS) || os(tvOS)
     if clearItem {
       PlaybackAudioSession.deactivate()
     }
@@ -960,12 +996,12 @@ class PlayerManager: ObservableObject {
   ///
   /// `replaceCurrentItem(with: nil)` is the part that matters: pausing alone leaves a
   /// loaded item, a live resource loader and an active audio session behind.
-  func tearDownForReplacement() {
+  func tearDownForReplacement(keepsLiveSession: Bool = false) {
     // The last tick can be ten seconds behind and the server's mark thirty, and this
     // stream is about to stop existing — so where the viewer actually left off is
     // written down first. Clearing the cadence is what lets that final mark reach the
     // server instead of being dropped as "too soon after the last one".
-    finalizeCurrentPlayback(clearItem: true)
+    finalizeCurrentPlayback(clearItem: true, keepsLiveSession: keepsLiveSession)
   }
 
   /// A stream that failed *through our master rewrite* gets one more try without it,
@@ -997,7 +1033,7 @@ class PlayerManager: ObservableObject {
   /// resume point included; playback starts itself when the stream is ready.
   @MainActor
   private func reload() {
-    tearDownForReplacement()
+    tearDownForReplacement(keepsLiveSession: true)
     didPreparePlayback = false
     didFetchWatchMark = false
     // The new item settles its own selection before anything counts as a pick; a stale
@@ -1271,7 +1307,7 @@ class PlayerManager: ObservableObject {
     isPictureInPictureActive = active
   }
 
-#if os(tvOS) || os(iOS)
+#if os(tvOS) || os(iOS) || os(visionOS)
   /// The route that shows this stream full screen again, coming back from Picture in
   /// Picture (`PictureInPictureKeeper`).
   func pictureInPictureRoute(token: UUID) -> Route? {
@@ -1634,7 +1670,7 @@ class PlayerManager: ObservableObject {
 
 }
 
-#if os(iOS) || os(tvOS)
+#if os(iOS) || os(visionOS) || os(tvOS)
 
 // MARK: - Now Playing metadata
 
@@ -2830,10 +2866,10 @@ extension PlayerManager {
   /// One guide call for every channel the Channels tab offers (`EPGServiceImpl` caches
   /// it; the TV grid has usually asked already), then the tabs again.
   private func askLiveTabsGuide(playing: TVChannel) {
-    guard !liveTabsGuideAsked else { return }
-    liveTabsGuideAsked = true
-    var channels = MainActor.assumeIsolated { TVChannelsModel.playableChannels() }
+    var channels = MainActor.assumeIsolated { TVChannelsModel.playableChannels(playing: playing) }
     if !channels.contains(where: { $0.id == playing.id }) { channels.append(playing) }
+    guard channels.contains(where: { !liveTabsGuideAsked.contains($0.id) }) else { return }
+    liveTabsGuideAsked.formUnion(channels.map(\.id))
     Task { @MainActor [weak self] in
       let guide = await EPGServiceImpl.shared.schedules(for: channels)
       guard let self else { return }
@@ -2901,7 +2937,7 @@ extension PlayerManager {
   /// (`onPlay`, live), as an Up Next tile does.
   @MainActor
   private func makeChannelsTab(playing: TVChannel, now: Date) -> UIViewController? {
-    var channels = TVChannelsModel.playableChannels()
+    var channels = TVChannelsModel.playableChannels(playing: playing)
     if !channels.contains(where: { $0.id == playing.id }) { channels.insert(playing, at: 0) }
     guard channels.count > 1 else {
       channelsSignature = []
@@ -3220,7 +3256,7 @@ extension PlayerManager {
   private func setLiveProgram(_ program: EPGProgram?) -> Bool {
     guard liveProgram != program else { return true }
     liveProgram = program
-#if os(iOS) || os(tvOS)
+#if os(iOS) || os(visionOS) || os(tvOS)
     player.currentItem?.externalMetadata = liveChannelMetadata()
 #endif
 #if os(tvOS)

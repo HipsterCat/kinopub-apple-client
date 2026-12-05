@@ -35,9 +35,15 @@ Moved from `docs/research/upcoming/skip-intro/data-sources.md` (2026-11-30), plu
 
 ## Handing data on to SkipDB
 
-Only IntroDB's (ODbL → ODbL). Never TheIntroDB's. The app posts ids to the worker,
+IntroDB's (ODbL → ODbL) and AniSkip's (its author allowed it, aniskip/aniskip-api#728,
+2026-12-04). Never TheIntroDB's, Anime Skip's or AniLibria's. The app posts ids to the worker,
 `POST /v1/skipdb/contribute?imdb=&s=&e=` (`workers/tmdb-proxy/src/skipdb.js`); the worker reads
 IntroDB and SkipDB itself and posts what SkipDB lacks with `SKIPDB_API_KEY` (a worker secret),
 without `duration_ms` because IntroDB does not say which cut it timed. ODbL asks that IntroDB is
 credited in the database that takes its data: that is SkipDB's dataset, so its maintainers should
 know (hello@skipdb.tv).
+
+AniSkip: the app adds `&mal={season's MAL entry}&ms={our stream length}`; the worker reads the
+episode from AniSkip (KV copy of `/v1/skip/anime`) and posts pure op → intro, recap, ed → outro for
+kinds SkipDB lacks and IntroDB did not cover, only from the cut within 20 s of ours, with that
+cut's length as `duration_ms`. The app also reads AniSkip through that worker route first.

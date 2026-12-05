@@ -56,7 +56,7 @@ struct LibraryView: View {
         }
         .mediaCardNewFolderAlert(cardMenu)
         .handleError(state: $errorHandler.state)
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         .toolbar {
           if settings != nil {
             ToolbarItem(placement: .primaryAction) {
@@ -313,7 +313,7 @@ private struct PlaceRowButtonStyle: ButtonStyle {
     configuration.label
       .foregroundStyle(Color.Piratic.text)
       .background(configuration.isPressed ? AnyShapeStyle(.fill) : AnyShapeStyle(.clear))
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       .hoverEffect(.highlight)
 #endif
   }

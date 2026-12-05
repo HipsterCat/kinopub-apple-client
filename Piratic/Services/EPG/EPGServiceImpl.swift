@@ -75,6 +75,13 @@ actor EPGServiceImpl: EPGService {
       guard let programs = fetched[guideID] else { continue }
       for id in channelIDs { result[id] = programs }
     }
+    // The viewer's own channels (a playlist's XMLTV, a Plex or Jellyfin guide) are read by
+    // `TVSourceStore` with their sources; their ids are negative, never in the table.
+    let own = channels.map(\.id).filter { $0 < 0 }
+    if !own.isEmpty {
+      let guides = await MainActor.run { TVSourceStore.shared.schedules(for: own) }
+      result.merge(guides) { _, new in new }
+    }
     return result
   }
 

@@ -35,12 +35,18 @@ public struct PageBackdrop: Equatable, Sendable {
   /// The picture's mean colours, top-leading → bottom-trailing. Drawn under the picture
   /// and on its own where there is none. Empty until a source supplies them.
   public var palette: [Color]
+  /// Settings › «Фон детальной страницы» › «Цвета картинки»: the poster's colours as a mesh
+  /// wherever there is no picture (yet), instead of the blurred poster (Sasha, 2026-12-04:
+  /// «цвета постера а не постер сам»). Nil keeps the blurred placeholder.
+  public var meshColors: ArtworkColors?
 
-  public init(id: String, imageURLs: [URL], placeholderURLs: [URL] = [], palette: [Color] = []) {
+  public init(id: String, imageURLs: [URL], placeholderURLs: [URL] = [], palette: [Color] = [],
+              meshColors: ArtworkColors? = nil) {
     self.id = id
     self.imageURLs = imageURLs
     self.placeholderURLs = placeholderURLs
     self.palette = palette
+    self.meshColors = meshColors
   }
 }
 
@@ -268,6 +274,7 @@ struct PageBackdropHost: View {
     ZStack {
       if let shown {
         PageBackdropLayer(palette: shown.backdrop.palette,
+                          meshColors: shown.backdrop.meshColors,
                           image: shown.image,
                           wash: shown.wash,
                           inDetails: stage.foldBlur == nil && stage.showsDetails,
@@ -434,6 +441,7 @@ enum PageBackdropWash {
 /// instead of a black slab with a scrim over it (Sasha, 2026-10-25).
 private struct PageBackdropLayer: View {
   let palette: [Color]
+  var meshColors: ArtworkColors? = nil
   let image: Image?
   let wash: Image?
   /// Focus is in the sections: the picture gives way to its blurred copy, tinted to the
@@ -442,7 +450,7 @@ private struct PageBackdropLayer: View {
   var colorScheme: ColorScheme = .dark
 
   var body: some View {
-    if image == nil, wash == nil, palette.isEmpty {
+    if image == nil, wash == nil, palette.isEmpty, meshColors == nil {
       Color.clear
     } else {
       layers
@@ -459,7 +467,10 @@ private struct PageBackdropLayer: View {
         only
       }
 
-      if let wash {
+      if image == nil, let meshColors {
+        ArtworkColorMesh(colors: meshColors)
+          .transition(.opacity)
+      } else if let wash {
         Color.clear
           .overlay { wash.resizable().interpolation(.high).aspectRatio(contentMode: .fill) }
           .clipped()

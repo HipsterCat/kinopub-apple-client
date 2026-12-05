@@ -29,7 +29,7 @@ public struct MediaZoomSourceModifier: ViewModifier {
     // focus lift / specular — Home shelves looked cropped while the same
     // `MediaPosterShelf` on detail (no zoom namespace) did not. Zoom morph
     // stays iPhone/iPad only.
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if let namespace {
       content.matchedTransitionSource(id: id, in: namespace)
     } else {

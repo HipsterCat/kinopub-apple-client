@@ -442,7 +442,13 @@ private struct SignInGlassCapsule: ViewModifier {
 
   /// An inactive window draws glass without its tint: Activate's label would be white on
   /// white (black on black in the dark). Untinted, it takes the plain label colour.
+#if os(visionOS)
+  /// visionOS glass takes no tint (`PiraticGlass.swift`), so the label keeps the plain colour.
+  private var activeTint: Color? { nil }
+  private typealias Glass = VisionGlass
+#else
   private var activeTint: Color? { appearsActive ? tint : nil }
+#endif
 
   func body(content: Content) -> some View {
     content

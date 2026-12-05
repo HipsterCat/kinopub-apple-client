@@ -21,6 +21,9 @@ public struct MediaCardsListView: View {
   /// before, and still the default.
   private let sections: [MediaCardSection]
   private let onRetryPagination: (() -> Void)?
+  /// Content above the grid, in the same scroll (Search's people rail). Given the grid's
+  /// leading page margin, so what it draws starts where the first card does.
+  private let header: ((_ inset: CGFloat) -> AnyView)?
 
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.usesTVUIKitPosters) private var usesTVUIKitPosters
@@ -65,7 +68,7 @@ public struct MediaCardsListView: View {
   /// (2.1). Poster grids keep one gutter both ways, and so does the Mac, whose
   /// gutter is already trimmed to sit tight (`ShelfMetrics.macGutterTrim`).
   private var widensStillSpacing: Bool {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     isLandscapeGrid
 #else
     false
@@ -115,7 +118,8 @@ public struct MediaCardsListView: View {
               contextMenuProvider: ((MediaCard) -> [MediaCardContextEntry])? = nil,
               sections: [MediaCardSection] = [],
               pagination: PaginationState = .idle,
-              onRetryPagination: (() -> Void)? = nil) {
+              onRetryPagination: (() -> Void)? = nil,
+              header: ((_ inset: CGFloat) -> AnyView)? = nil) {
     self.cards = cards
     self.onLoadMoreContent = onLoadMoreContent
     self.navigationLinkProvider = navigationLinkProvider
@@ -124,6 +128,7 @@ public struct MediaCardsListView: View {
     self.sections = sections
     self.pagination = pagination
     self.onRetryPagination = onRetryPagination
+    self.header = header
   }
 
   public var body: some View {
@@ -225,6 +230,9 @@ public struct MediaCardsListView: View {
 
   private var swiftUIGrid: some View {
     ScrollView {
+      if let header {
+        header(metrics.inset)
+      }
       if sections.isEmpty {
         pageInset(grid(of: cards))
           .padding(.vertical, Metrics.focusPadding)

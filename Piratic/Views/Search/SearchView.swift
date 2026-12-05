@@ -188,6 +188,7 @@ struct SearchView: View {
       .onChange(of: scenePhase) { _, phase in
         if phase == .background { searchFieldText = "" }
       }
+      .task { TitleSearch.shared.loadTrending() }
       .task(id: trimmedQuery) {
         // Type-ahead after a short pause in typing; a new keystroke cancels this task.
         let query = trimmedQuery
@@ -464,7 +465,7 @@ struct SearchView: View {
     let query = trimmedQuery
     let recents = SearchHistory.recent
     guard !query.isEmpty else {
-      let starters = SearchStarters.queries.filter { starter in
+      let starters = SearchStarters.current.filter { starter in
         !recents.contains { $0.caseInsensitiveCompare(starter) == .orderedSame }
       }
       return (recents.map { TVSearchSuggestion($0, kind: .recent) }
@@ -532,7 +533,7 @@ struct SearchView: View {
       .macToolbarSearch()
       .librarySearchScopes($searchScope)
       .navigationTitle("Search")
-#elseif os(iOS)
+#elseif os(iOS) || os(visionOS)
       // App Store / Music / TV Search: field always under the large title — not pull-to-reveal
       // (`.automatic`), which on iPhone with `.inlineLarge` often painted a dead, non-tappable
       // drawer (KP-53). `navigationBarDrawer` is iOS-only; tvOS keeps `.automatic` below.
@@ -541,16 +542,12 @@ struct SearchView: View {
                   placement: .navigationBarDrawer(displayMode: .always),
                   prompt: Text("Search"))
       .searchSuggestions {
-        // Only while the field is empty: once there is a query, the results below are
-        // the better answer and a menu over them is in the way.
-        if searchFieldText.isEmpty {
-          Section("Try Searching") {
-            ForEach(SearchStarters.queries, id: \.self) { starter in
-              Text(starter).searchCompletion(starter)
-            }
-          }
-        }
+        // Only while the field is empty — who and what is current right now: once there
+        // is a query, the results below are the better answer and a menu over them is in
+        // the way.
+        TitleSearchSuggestions(text: searchFieldText, showsQuickResults: false)
       }
+      .task { TitleSearch.shared.loadTrending() }
       .librarySearchScopes($searchScope)
       .platformNavigationTitle(navigationTitleText)
 #else
@@ -558,7 +555,7 @@ struct SearchView: View {
       .searchSuggestions {
         if searchFieldText.isEmpty {
           Section("Try Searching") {
-            ForEach(SearchStarters.queries, id: \.self) { starter in
+            ForEach(SearchStarters.current, id: \.self) { starter in
               Text(starter).searchCompletion(starter)
             }
           }
@@ -569,7 +566,9 @@ struct SearchView: View {
 #if !os(tvOS)
       // Notes-style count under the title (Всего / Найдено) — restored on Mac + iPad
       // (Sasha, 2026-11-26). Search scopes stay under the centered field.
+#if !os(visionOS)
       .navigationSubtitle(LibraryBrowserSubtitle.text(for: catalog))
+#endif
       .toolbar {
         LibraryFiltersToolbar(catalog: catalog,
                               chrome: .full,
@@ -1195,6 +1194,16 @@ private extension MediaCard {
 /// analytics: `/v1/items/search` matches `title`, `director` and `cast`, so a name is
 /// as good a starting point as a title, and each one lands on a real, populated page.
 enum SearchStarters {
+  /// Who and what is current right now (`TitleSearch`: TMDB, IMDb, Trakt) once the worker
+  /// has answered; the fixed examples until then or offline.
+  @MainActor
+  static var current: [String] {
+    let search = TitleSearch.shared
+    let live = zip(search.trendingPeople.prefix(4).map(\.name), search.trendingCards.prefix(4).map(\.title))
+      .flatMap { [$0, $1] }
+    return live.isEmpty ? queries : live
+  }
+
   static let queries: [String] = [
     "Нолан",
     "Тарантино",

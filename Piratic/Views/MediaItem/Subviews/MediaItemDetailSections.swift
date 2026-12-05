@@ -228,7 +228,8 @@ enum RatingSources {
     var drawsFaint: Bool {
       if value == nil { return true }
       switch logo {
-      case .tmdb, .kinopub, .trakt, .letterboxd, .myAnimeList, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .aniList, .shikimori, .aniDB:
+      case .tmdb, .kinopub, .trakt, .letterboxd, .myAnimeList, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .aniList, .shikimori, .aniDB,
+           .crunchyroll:
         return (votes ?? 0) <= MediaScoreItem.faintVoteCeiling
       default:
         return false
@@ -305,7 +306,7 @@ enum RatingSources {
     let hasTomatometer = all.contains { $0.kind == .rottenTomatoes }
     let ratings = hasTomatometer ? all.filter { $0.kind != .kinopoiskCritics } : all
     let order: [ExternalRating.Kind] = [.trakt, .douban, .metacritic, .rottenTomatoes, .rottenTomatoesAudience,
-                                        .letterboxd, .myAnimeList, .aniList, .shikimori, .aniDB, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kinopoiskCritics, .kinopoiskCriticsRussia,
+                                        .letterboxd, .myAnimeList, .aniList, .shikimori, .aniDB, .crunchyroll, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kinopoiskCritics, .kinopoiskCriticsRussia,
                                         .rogerEbert]
     let sorted = ratings.sorted {
       (order.firstIndex(of: $0.kind) ?? order.count) < (order.firstIndex(of: $1.kind) ?? order.count)
@@ -345,6 +346,8 @@ enum RatingSources {
         logo = .shikimori; name = "Shikimori"
       case .aniDB:
         logo = .aniDB; name = "AniDB"
+      case .crunchyroll:
+        logo = .crunchyroll; name = "Crunchyroll"
       case .douban:
         logo = .douban; name = "Douban"
       case .myShows:
@@ -490,7 +493,7 @@ extension RatingSources {
     switch logo {
     case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kinopoiskCritics, .shikimori, .aniDB,
          .yandex: return "/ 10"
-    case .letterboxd, .myShows: return "/ 5"
+    case .letterboxd, .myShows, .crunchyroll: return "/ 5"
     case .rogerEbert: return "/ 4"
     case .metacritic, .metacriticFavorable, .metacriticUnfavorable: return "/ 100"
     default: return nil
@@ -1681,7 +1684,7 @@ struct CastPortraitView: View {
 
 /// The lift the episode cards use, kept a touch smaller: these sit in a denser
 /// rail, where the same jump reads as a wobble. Pointer platforms also scale on press.
-private struct PortraitButtonStyle: ButtonStyle {
+struct PortraitButtonStyle: ButtonStyle {
   func makeBody(configuration: ButtonStyleConfiguration) -> some View {
     Portrait(configuration: configuration)
   }
@@ -2218,11 +2221,12 @@ struct MediaItemAwardsSection: View {
 
   private var items: [AwardRowItem] { AwardRowItem.items(awards) }
 
-  /// As tall as a summary card with four rows when a prize card needs them; two when every
-  /// card is a single award, so a few awards do not sit in tall empty cards.
+  /// As tall as a summary card with four rows when a prize card needs them; three when every
+  /// card is a single award — its tallest content: the category on two lines and who on one
+  /// (`AwardCard`), so the card's bottom and padding are never cut (Sasha, 2026-12-05).
   private var railHeight: CGFloat {
     let grouped = items.contains { if case .group = $0 { true } else { false } }
-    return SummaryStyleCard<EmptyView, EmptyView>.railHeight(markedRows: grouped ? 4 : 2)
+    return SummaryStyleCard<EmptyView, EmptyView>.railHeight(markedRows: grouped ? 4 : AwardCard.maxRows)
   }
 
   var body: some View {
@@ -2247,6 +2251,9 @@ struct MediaItemAwardsSection: View {
 private struct AwardCard: View {
   let award: Award
 
+  /// The most lines under the header: two for the category, one for who.
+  static let maxRows = 3
+
   var body: some View {
     SummaryStyleCard(Text(verbatim: award.name), subtitle: award.year.map(String.init),
                      mark: AwardMark(logo: award.logo, won: award.won,
@@ -2269,61 +2276,69 @@ private struct AwardCard: View {
 
 #if !os(tvOS)
 /// Every award, grouped by prize — the busiest prizes first, each newest first with wins
-/// before nominations; who was nominated under each line. What the row's header opens.
+/// before nominations. What the row's header opens. A plain grouped form, the system's own
+/// sections, separators and header style (Sasha, 2026-12-05: every prize alike, rows on the
+/// header's x, no counters, wins and nominations in one text style, a win marked by a trophy).
 struct MediaItemAwardsPage: View {
   let payload: TitleAwards
 
   private var groups: [AwardGroup] { AwardGroup.groups(payload.awards) }
 
-  private var rowInsets: EdgeInsets {
-    EdgeInsets(top: 6, leading: MediaItemLayout.horizontalInset,
-               bottom: 6, trailing: MediaItemLayout.horizontalInset)
-  }
-
   var body: some View {
-    List {
+    Form {
       ForEach(groups) { group in
         Section {
           ForEach(Array(group.entries.enumerated()), id: \.offset) { _, award in
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-              Text(verbatim: award.year.map(String.init) ?? "—")
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-              VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: AwardGroupCard.what(award))
-                  .fontWeight(award.won ? .semibold : .regular)
-                  .foregroundStyle(award.won ? Color.primary : Color.secondary)
-                if !award.persons.isEmpty {
-                  Text(verbatim: award.persons.joined(separator: ", "))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                }
-              }
-            }
-            .listRowInsets(rowInsets)
-            .accessibilityElement(children: .combine)
+            AwardPageRow(award: award)
           }
         } header: {
-          HStack(spacing: 12) {
-            AwardMark(logo: group.logo, won: group.wins > 0, height: 40)
-            VStack(alignment: .leading, spacing: 2) {
-              Text(verbatim: group.name)
-                .font(.headline)
-                .foregroundStyle(.primary)
-              Text(verbatim: AwardGroupCard.counts(group))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            }
-          }
-          .textCase(nil)
-          .padding(.vertical, 4)
+          Text(verbatim: group.name)
+            .textCase(nil)
         }
       }
     }
+    .formStyle(.grouped)
     .navigationTitle(Text("MediaItem_AwardsAndFestivals"))
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .navigationBarTitleDisplayMode(.inline)
 #endif
+  }
+}
+
+/// The category, then the year and who; the outcome on the trailing side in the same
+/// secondary style for both, a win with a trophy.
+private struct AwardPageRow: View {
+  let award: Award
+
+  private var outcome: String {
+    (award.won ? "MediaItem_AwardWinner" : "MediaItem_AwardNominee").localized
+  }
+
+  private var details: String? {
+    let parts = [award.year.map(String.init), award.persons.isEmpty ? nil : award.persons.joined(separator: ", ")]
+      .compactMap { $0 }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+  }
+
+  var body: some View {
+    LabeledContent {
+      if award.won {
+        Label {
+          Text(verbatim: outcome)
+        } icon: {
+          Image(systemName: "trophy.fill")
+            .foregroundStyle(.yellow)
+        }
+      } else {
+        Text(verbatim: outcome)
+      }
+    } label: {
+      Text(verbatim: award.nominationName ?? outcome)
+      if let details {
+        Text(verbatim: details)
+      }
+    }
+    .accessibilityElement(children: .combine)
   }
 }
 #endif
@@ -6025,7 +6040,7 @@ struct MediaItemPlotView: View {
 #endif
 
   static var font: Font {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     if UIDevice.current.userInterfaceIdiom == .pad { return TypeScale.tabletHeroSynopsis }
 #endif
     return TypeScale.detailBody
@@ -6161,10 +6176,15 @@ private struct SynopsisMoreBadgeAttribute: TextAttribute, Hashable, Sendable {
 
 /// The capsule's middle on the paragraph line's middle: its baseline guide sits half an
 /// x-height below its centre (`MediaItemPlotView.lineMiddleAboveBaseline`).
+/// Read in `body` (main actor) rather than in the guide's Sendable closure; the Dynamic
+/// Type size is read so a text-size change re-evaluates it.
 private struct OnLineMiddle: ViewModifier {
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
   func body(content: Content) -> some View {
-    content.alignmentGuide(.lastTextBaseline) { d in
-      d.height / 2 + MediaItemPlotView.lineMiddleAboveBaseline
+    let middleAboveBaseline = MediaItemPlotView.lineMiddleAboveBaseline
+    return content.alignmentGuide(.lastTextBaseline) { d in
+      d.height / 2 + middleAboveBaseline
     }
   }
 }
@@ -6673,6 +6693,16 @@ enum WatchOfferText {
   static func line(_ offer: WatchOffer, country: String) -> String {
     [line(offer), flags(offer, country: country)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
   }
+  /// The line under a service's name, on the page's card and in Play's sheet alike: in our
+  /// player (soap4.me) the bolt and «В Пиратике» first, on the same line (Sasha, 2026-11-30:
+  /// «болт символом»; 2026-12-05: the sheet said only «По подписке»).
+  static func caption(_ offer: WatchOffer, country: String, inApp: Bool) -> Text {
+    if inApp {
+      Text("\(Image(systemName: "bolt.fill")) \(Text("WatchOffer_InApp")) · \(line(offer).lowercased(with: .current))")
+    } else {
+      Text(verbatim: line(offer, country: country))
+    }
+  }
 }
 
 #if !os(tvOS)
@@ -6692,12 +6722,17 @@ struct MediaItemWhereToWatchSection: View {
   var playInApp: (WatchOffer) -> Void = { _ in }
   /// kino.pub itself, first, where the title plays here (Sasha, 2026-12-01).
   var kinoPub: KinoPubWatchEntry? = nil
+  /// kino.pub's card of a page opened without kino.pub, when kino.pub has the title: first
+  /// too, signing in to kino.pub or opening its page (Sasha, 2026-12-05).
+  var kinoPubCatalogID: Int? = nil
+
+  private var hasKinoPub: Bool { kinoPub != nil || kinoPubCatalogID != nil }
 
   var body: some View {
-    if let offers, !offers.isEmpty || keepsEmpty || kinoPub != nil {
+    if let offers = offers ?? (kinoPubCatalogID != nil ? [] : nil), !offers.isEmpty || keepsEmpty || hasKinoPub {
       VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
         WhereToWatchHeader(country: country, countryChanged: countryChanged)
-        if offers.isEmpty && kinoPub == nil {
+        if offers.isEmpty && !hasKinoPub {
           Text("WhereToWatch_Nothing")
             .font(.subheadline)
             .foregroundStyle(.secondary)
@@ -6706,6 +6741,8 @@ struct MediaItemWhereToWatchSection: View {
           BlockRail(height: WatchOfferCard.height, inset: MediaItemLayout.horizontalInset) {
             if let kinoPub {
               KinoPubWatchCard(entry: kinoPub)
+            } else if let kinoPubCatalogID {
+              KinoPubConnectCard(kinopubID: kinoPubCatalogID)
             }
             ForEach(offers) { offer in
               WatchOfferCard(offer: offer, country: country,
@@ -6722,37 +6759,36 @@ struct MediaItemWhereToWatchSection: View {
 /// sheet of their own, as «Choose a Version» lists a film's editions (Sasha, 2026-11-30: not a
 /// scroll to the section, which jumped as the sections above it came in). The section's
 /// order and words; a row opens the service, its app when installed.
+///
+/// The body of the shared info sheet (`infoPopup`), not a sheet of its own: the window's
+/// appearance rather than the hero's forced dark, and the glass xmark of Info and the code
+/// sign-in instead of a Done bar (Sasha, 2026-12-04: «а как же наши красивые шиты с
+/// стеклянными крестиками?? темные белые темы??»).
+/// What redraws the open «Где смотреть» sheet: the services, and kino.pub's row coming in.
+struct WhereToWatchSheetKey: Equatable {
+  let offers: [WatchOffer]?
+  let kinoPubCatalogID: Int?
+  let kinoPubConnected: Bool
+}
+
 struct WhereToWatchSheet: View {
   let offers: [WatchOffer]?
   let country: String
-  let title: String
-  @Environment(\.dismiss) private var dismiss
+  /// kino.pub, first, when it has the title (a page opened without kino.pub): signed out its
+  /// row signs in, signed in it opens kino.pub's page (Sasha, 2026-12-05).
+  var kinoPubCatalogID: Int? = nil
+  var kinoPubConnected = false
+  var openKinoPub: (Int) -> Void = { _ in }
   @Environment(\.openURL) private var openURL
 
-  var body: some View {
-    NavigationStack {
-      content
-        .navigationTitle(Text("MediaItem_WhereToWatch"))
-        .navigationSubtitle(Text(verbatim: "\(title) · \(WhereToWatchPreferences.countryName(country))"))
-#if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-#endif
-        .toolbar {
-          ToolbarItem(placement: .confirmationAction) {
-            Button("Done") { dismiss() }
-          }
-        }
-    }
-    .presentationDetents([.medium, .large])
-#if os(macOS)
-    .frame(minWidth: 420, minHeight: 360)
-#endif
+  /// «Кит во тьме глубин · Россия», under the sheet's title.
+  static func subtitle(title: String, country: String) -> Text {
+    Text(verbatim: "\(title) · \(WhereToWatchPreferences.countryName(country))")
   }
 
-  @ViewBuilder
-  private var content: some View {
-    if let offers {
-      if offers.isEmpty {
+  var body: some View {
+    if let offers = offers ?? (kinoPubCatalogID != nil ? [] : nil) {
+      if offers.isEmpty && kinoPubCatalogID == nil {
         ContentUnavailableView {
           Label {
             Text(verbatim: String(format: "MediaItem_WhereToWatchNone".localized,
@@ -6762,26 +6798,152 @@ struct WhereToWatchSheet: View {
           }
         }
       } else {
-        List(offers) { offer in
-          row(offer)
-        }
+        rows(offers)
       }
     } else {
       ProgressView()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, minHeight: Self.logoSize * 2)
     }
   }
 
+  // MARK: Rows
+  //
+  // A system list's rows (Sasha, 2026-12-05: «ховера нет стандартного по ячейке»): a rounded
+  // fill under the pointer and, the same, on the row with keyboard focus (focus = hover); a
+  // deeper one while held; the separators on either side of a lit row hidden, as a list
+  // hides them. Every row takes focus, not only with Full Keyboard Access: the sheet opens on
+  // the first one, ↑/↓ and Tab move inside it (Tab wraps rather than leaving for the sidebar
+  // or the search field, which closed the panel), Return or Space opens the row.
+
+  private enum RowID: Hashable {
+    case kinoPub
+    case offer(WatchOffer.ID)
+  }
+
+  @State private var hovered: RowID?
+  @State private var pressed: RowID?
+  @FocusState private var focused: RowID?
+  /// Focus lights its row only once the keyboard is used: the sheet opens with focus on the
+  /// first row, and a grey KinoPub row on every open read as a permanent background (Sasha,
+  /// 2026-12-05: «не надо всегда фон … это я про ховер только говорил»).
+  @State private var showsFocus = false
+
+  /// The rows that do something, in order: where focus goes.
+  private func focusOrder(_ offers: [WatchOffer]) -> [RowID] {
+    (kinoPubCatalogID != nil ? [.kinoPub] : [])
+      + offers.filter { $0.url != nil }.map { .offer($0.id) }
+  }
+
+  private func isLit(_ id: RowID) -> Bool {
+    pressed == id || hovered == id || (showsFocus && focused == id)
+  }
+
+  private func rows(_ offers: [WatchOffer]) -> some View {
+    var ids: [RowID] = kinoPubCatalogID != nil ? [.kinoPub] : []
+    ids += offers.map { .offer($0.id) }
+    let order = focusOrder(offers)
+    return VStack(alignment: .leading, spacing: 0) {
+      ForEach(Array(ids.enumerated()), id: \.element) { index, id in
+        if index > 0 {
+          // From the name, as a list's separator starts at the text; gone beside a lit row.
+          Divider()
+            .padding(.leading, Self.logoSize + Self.logoSpacing)
+            .opacity(isLit(ids[index - 1]) || isLit(id) ? 0 : 1)
+        }
+        switch id {
+        case .kinoPub:
+          if let kinoPubCatalogID { kinoPubRow(kinoPubCatalogID) }
+        case .offer(let offerID):
+          if let offer = offers.first(where: { $0.id == offerID }) { row(offer) }
+        }
+      }
+    }
+#if os(macOS)
+    .focusSection()
+#endif
+    // Opening the sheet hands it the keyboard, as a system sheet does: the window's keyboard
+    // was still with the sidebar, which took the arrows (↓ changed the section under the
+    // panel). Not `.defaultFocus`: it did not pull focus out of the sidebar, and once focus
+    // was in it kept it on the first row, refusing every move to another (measured
+    // 2026-12-05, macOS 27.3).
+    .onAppear { if focused == nil { focused = order.first } }
+    .onKeyPress(.downArrow) { move(by: 1, in: order, wraps: false) }
+    .onKeyPress(.upArrow) { move(by: -1, in: order, wraps: false) }
+    // Shift-Tab arrives as the back-tab character (U+0019), not as Tab with Shift: matched
+    // on `.tab` alone it went to the system's key loop and left the sheet.
+    .onKeyPress(keys: [.tab, Self.backTab], phases: .down) { press in
+      let back = press.key == Self.backTab || press.modifiers.contains(.shift)
+      return move(by: back ? -1 : 1, in: order, wraps: true)
+    }
+  }
+
+  private func move(by step: Int, in order: [RowID], wraps: Bool) -> KeyPress.Result {
+    guard !order.isEmpty else { return .ignored }
+    // The first key shows where focus already is, the next ones move it.
+    if !showsFocus, let focused, order.contains(focused) {
+      showsFocus = true
+      return .handled
+    }
+    showsFocus = true
+    guard let focused, let index = order.firstIndex(of: focused) else {
+      self.focused = step > 0 ? order.first : order.last
+      return .handled
+    }
+    var next = index + step
+    if wraps {
+      next = (next + order.count) % order.count
+    } else {
+      next = min(max(next, 0), order.count - 1)
+    }
+    self.focused = order[next]
+    return .handled
+  }
+
+  /// One row's chrome: the fill a little past the logo and the arrow, the content in place.
+  private func rowShell<Label: View>(_ id: RowID, enabled: Bool, action: @escaping () -> Void,
+                                     @ViewBuilder label: () -> Label) -> some View {
+    let shape = RoundedRectangle(cornerRadius: Self.rowCornerRadius, style: .continuous)
+    let fill: AnyShapeStyle = !enabled ? AnyShapeStyle(.clear)
+      : pressed == id ? AnyShapeStyle(.fill.secondary)
+      : hovered == id || (showsFocus && focused == id) ? AnyShapeStyle(.fill.tertiary)
+      : AnyShapeStyle(.clear)
+    return label()
+      .padding(.vertical, 8)
+      .padding(.horizontal, Self.rowOutset)
+      .background { shape.fill(fill) }
+      .contentShape(shape)
+      .padding(.horizontal, -Self.rowOutset)
+      // `.edit`: focusable whatever the keyboard-navigation setting; `.activate` takes
+      // focus only with Full Keyboard Access, so the sheet never held the keyboard.
+      .focusable(enabled, interactions: .edit)
+      .focused($focused, equals: id)
+      .focusEffectDisabled()
+      .onHover { inside in
+        if inside { hovered = id } else if hovered == id { hovered = nil }
+      }
+      .simultaneousGesture(
+        DragGesture(minimumDistance: 0)
+          .onChanged { _ in if enabled, pressed != id { pressed = id } }
+          .onEnded { _ in pressed = nil }
+      )
+      .onTapGesture { if enabled { action() } }
+      .onKeyPress(.return) { if enabled { action() }; return .handled }
+      .onKeyPress(.space) { if enabled { action() }; return .handled }
+      .accessibilityElement(children: .combine)
+      .accessibilityAddTraits(.isButton)
+      .accessibilityAction { if enabled { action() } }
+  }
+
   private func row(_ offer: WatchOffer) -> some View {
-    Button {
+    rowShell(.offer(offer.id), enabled: offer.url != nil) {
       if let url = offer.url { openURL(url) }
     } label: {
-      HStack(spacing: 12) {
+      HStack(spacing: Self.logoSpacing) {
         WatchProviderLogo(provider: offer.provider, size: Self.logoSize)
         VStack(alignment: .leading, spacing: 2) {
           Text(verbatim: offer.provider.name)
             .foregroundStyle(.primary)
-          Text(verbatim: WatchOfferText.line(offer, country: country))
+          WatchOfferText.caption(offer, country: country, inApp: WatchOfferCard.playsInApp(offer))
             .font(.subheadline)
             .foregroundStyle(.secondary)
         }
@@ -6792,13 +6954,38 @@ struct WhereToWatchSheet: View {
             .foregroundStyle(.tertiary)
         }
       }
-      .contentShape(Rectangle())
     }
-    .buttonStyle(.plain)
-    .disabled(offer.url == nil)
+  }
+
+  private func kinoPubRow(_ id: Int) -> some View {
+    rowShell(.kinoPub, enabled: true) {
+      openKinoPub(id)
+    } label: {
+      HStack(spacing: Self.logoSpacing) {
+        // The services' logos' size, not the page card's smaller mark (Sasha, 2026-12-05).
+        MediaScoreLogo(.kinopub, height: Self.logoSize, style: .card)
+          .frame(width: Self.logoSize, height: Self.logoSize)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(verbatim: "KinoPub")
+            .foregroundStyle(.primary)
+          let line = kinoPubConnected ? WatchOfferText.kind(.flatrate) : "WatchOffer_SignInNeeded".localized
+          Text("\(Image(systemName: "bolt.fill")) \(Text("WatchOffer_InApp")) · \(line.lowercased(with: .current))")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+        }
+        Spacer(minLength: 0)
+        Image(systemName: "chevron.forward")
+          .font(TypeScale.rowChevron)
+          .foregroundStyle(.tertiary)
+      }
+    }
   }
 
   static let logoSize: CGFloat = 40
+  static let logoSpacing: CGFloat = 12
+  private static let backTab = KeyEquivalent("\u{19}")
+  static let rowOutset: CGFloat = 10
+  static let rowCornerRadius: CGFloat = 10
 }
 
 /// «Где смотреть в России ⌄»: the section title is a system menu to switch the country —
@@ -6865,7 +7052,7 @@ private struct WhereToWatchHeader: View {
 #else
     .onAppear { lookUpIP() }
 #endif
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .sheet(isPresented: $showsSettings) {
       NavigationStack {
         DetailsEnrichmentItemView(item: .whereToWatch)
@@ -6968,13 +7155,7 @@ private struct WatchOfferCard: View {
           // The trailers' and episodes' caption line (Sasha, 2026-11-30).
           // In Piratic: the bolt first, on the same line, so the card keeps every other card's
           // two lines (Sasha, 2026-11-30: a third line grew it; «болт символом»).
-          Group {
-            if inApp {
-              Text("\(Image(systemName: "bolt.fill")) \(Text("WatchOffer_InApp")) · \(WatchOfferText.line(offer).lowercased(with: .current))")
-            } else {
-              Text(verbatim: WatchOfferText.line(offer, country: country))
-            }
-          }
+          WatchOfferText.caption(offer, country: country, inApp: inApp)
             .font(TypeScale.cardMeta)
             .foregroundStyle(.secondary)
             .lineLimit(1)
@@ -7004,7 +7185,7 @@ private struct WatchOfferCard: View {
       withAnimation(.easeOut(duration: 0.15)) { isHovered = inside }
     }
     .accessibilityElement(children: .combine)
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .sheet(isPresented: $showsIntegration) {
       NavigationStack {
         IntegrationDetailView(integration: .soap4me)
@@ -7026,37 +7207,78 @@ private struct KinoPubWatchCard: View {
 
   var body: some View {
     PlayerLink(route: entry.route, item: entry.item, mode: .media) {
-      BlockCard(.flat, width: WatchOfferCard.width, fillsHeight: true) {
-        HStack(alignment: .center, spacing: 12) {
-          MediaScoreLogo(.kinopub, height: WatchOfferCard.logoSize * 0.62, style: .card)
-            .frame(width: WatchOfferCard.logoSize, height: WatchOfferCard.logoSize)
-          VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: "KinoPub")
-              .font(TypeScale.detailBody.weight(.semibold))
-              .foregroundStyle(Color.Piratic.text)
-              .lineLimit(1)
-            Text("\(Image(systemName: "bolt.fill")) \(Text("WatchOffer_InApp")) · \(WatchOfferText.kind(.flatrate).lowercased(with: .current))")
-              .font(TypeScale.cardMeta)
-              .foregroundStyle(.secondary)
-              .lineLimit(1)
-          }
-          Spacer(minLength: 0)
-        }
-        .frame(maxHeight: .infinity)
-        .overlay(alignment: .topTrailing) {
-          Image(systemName: "play.fill")
-            .font(TypeScale.rowChevron)
-            .foregroundStyle(.secondary)
-            .opacity(isHovered ? 0.7 : 0)
-        }
-      }
-      .contentShape(Rectangle())
+      KinoPubWatchLabel(line: WatchOfferText.kind(.flatrate), glyph: "play.fill", isHovered: isHovered)
     }
     .buttonStyle(.plain)
     .onHover { inside in
       withAnimation(.easeOut(duration: 0.15)) { isHovered = inside }
     }
     .accessibilityElement(children: .combine)
+  }
+}
+
+/// kino.pub on «Где смотреть» of a page opened without it, when kino.pub has the title:
+/// signed out, the card opens kino.pub's sign-in («нужен вход»); signed in, kino.pub's own
+/// page of the title, where Play plays it.
+private struct KinoPubConnectCard: View {
+  let kinopubID: Int
+  @EnvironmentObject private var authState: AuthState
+  @Environment(NavigationState.self) private var navigationState
+  @State private var isHovered = false
+
+  private var connected: Bool { authState.userState == .authorized }
+
+  var body: some View {
+    Button {
+      if connected {
+        navigationState.push(Route.detailsById(kinopubID))
+      } else {
+        SourceConnection.shared.connectKinoPub()
+      }
+    } label: {
+      KinoPubWatchLabel(line: connected ? WatchOfferText.kind(.flatrate) : "WatchOffer_SignInNeeded".localized,
+                        glyph: "chevron.forward", isHovered: isHovered)
+    }
+    .buttonStyle(.plain)
+    .onHover { inside in
+      withAnimation(.easeOut(duration: 0.15)) { isHovered = inside }
+    }
+    .accessibilityElement(children: .combine)
+  }
+}
+
+/// The kino.pub card's face: its mark, «KinoPub» and «⚡ В Пиратике · …», as every service's.
+private struct KinoPubWatchLabel: View {
+  let line: String
+  let glyph: String
+  let isHovered: Bool
+
+  var body: some View {
+    BlockCard(.flat, width: WatchOfferCard.width, fillsHeight: true) {
+      HStack(alignment: .center, spacing: 12) {
+        MediaScoreLogo(.kinopub, height: WatchOfferCard.logoSize * 0.62, style: .card)
+          .frame(width: WatchOfferCard.logoSize, height: WatchOfferCard.logoSize)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(verbatim: "KinoPub")
+            .font(TypeScale.detailBody.weight(.semibold))
+            .foregroundStyle(Color.Piratic.text)
+            .lineLimit(1)
+          Text("\(Image(systemName: "bolt.fill")) \(Text("WatchOffer_InApp")) · \(line.lowercased(with: .current))")
+            .font(TypeScale.cardMeta)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
+        Spacer(minLength: 0)
+      }
+      .frame(maxHeight: .infinity)
+      .overlay(alignment: .topTrailing) {
+        Image(systemName: glyph)
+          .font(TypeScale.rowChevron)
+          .foregroundStyle(.secondary)
+          .opacity(isHovered ? 0.7 : 0)
+      }
+    }
+    .contentShape(Rectangle())
   }
 }
 

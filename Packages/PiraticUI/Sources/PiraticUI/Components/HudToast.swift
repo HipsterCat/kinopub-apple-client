@@ -86,7 +86,7 @@ private struct HudToastModifier: ViewModifier {
       .onChange(of: item?.id) { _, _ in
         present(item)
       }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       .sensoryFeedback(.success, trigger: visible?.id) { _, id in id != nil }
 #endif
   }

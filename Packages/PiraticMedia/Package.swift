@@ -8,7 +8,7 @@ import PackageDescription
 /// result. See `docs/media-model.md`.
 let package = Package(
   name: "PiraticMedia",
-  platforms: [.macOS(.v26), .iOS(.v26), .tvOS("26.5")],
+  platforms: [.macOS(.v26), .iOS(.v26), .tvOS("26.5"), .visionOS(.v26)],
   products: [
     .library(
       name: "PiraticMedia",

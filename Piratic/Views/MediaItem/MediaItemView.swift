@@ -200,7 +200,7 @@ struct MediaItemView: View {
   @State private var idsTarget: TitleImagePickerTarget?
   /// A series' Download: the seasons → episodes sheet (`DownloadEpisodesSheet`).
   @State private var showsDownloadSheet = false
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
   /// iPhone: the hero is a centred column with Play and Trailer alone; Bookmarks, the
@@ -235,6 +235,11 @@ struct MediaItemView: View {
   @Environment(\.controlActiveState) private var controlActiveState
 #endif
   @AppStorage(CoverArtworkPreferences.languageKey) private var coverLanguage = ""
+#if os(tvOS)
+  @AppStorage(ArtworkColorBackdropPreference.storageKey)
+  private var tvColorBackdrop = ArtworkColorBackdropPreference.isOn
+  @State private var tvFetchedPosterColors: ArtworkColors?
+#endif
   /// Owns folder state + context-menu wiring for the related-item rows (Similar /
   /// More from Director / More with Actor) as ONE coordinator shared across all of
   /// them — see `MediaItemRelatedRowsSection`. Previously each of those three
@@ -268,6 +273,7 @@ struct MediaItemView: View {
       // Behind the page, not in it: the stack's one backdrop shows this title's
       // picture while the hero and the sections scroll over it.
       .pageBackdrop(tvBackdrop)
+      .task(id: backdropPlaceholders) { await loadTVPosterColors() }
 #endif
       .overlay {
         // Full-page error only when there is nothing to paint. Under a hero drawn from
@@ -289,7 +295,7 @@ struct MediaItemView: View {
       // The synopsis popup as the TV app's panel over the page: the page stays live, a
       // click outside closes it (Sasha, 2026-10-30).
       .hostsInfoPopups()
-#elseif os(iOS)
+#elseif os(iOS) || os(visionOS)
       // Edge to edge: the picture runs under the iPad's open sidebar and past the
       // iPhone's notch, the words and the first cards keep clear of both by the page
       // margins measured here (`PageMargins`, Sasha 2026-11-16). Ignoring only the
@@ -317,7 +323,7 @@ struct MediaItemView: View {
       // No navigation bar on this page, on either platform: the artwork runs to the
       // top edge and the title is already spelled out in 100pt over it. What stays is
       // the toolbar itself — Back and the overflow float over the picture.
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       // One back control. Otherwise the bar draws the chevron and the previous
       // screen's name as two pills over the picture.
       .toolbarRole(.editor)
@@ -333,9 +339,10 @@ struct MediaItemView: View {
       .modifier(MacTitlePageToolbar(phase: itemModel.heroPhase,
                                     itemID: itemModel.mediaItem.id,
                                     title: itemModel.mediaItem.displayTitle,
-                                    subtitle: macToolbarSubtitle))
+                                    subtitle: macToolbarSubtitle,
+                                    forcesDark: usesBlurredBackdrop))
 #endif
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(visionOS) || os(macOS)
       .toolbar {
 #if os(macOS)
         // At the trailing edge, as the TV app's title page has its actions, not beside
@@ -356,7 +363,7 @@ struct MediaItemView: View {
           // (Sasha, 2026-11-23: the Mac had them the other way round).
           followToolbarButton
 #endif
-#if os(iOS)
+#if os(iOS) || os(visionOS)
           // iPhone: one button there, not three — the bell; Bookmarks are in the hero's
           // row as on the Home banner, Download in «…» (Sasha, 2026-11-16).
           if barCarriesActions {
@@ -368,7 +375,7 @@ struct MediaItemView: View {
         }
       }
 #endif
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       // Before the page's own group, so it sits to the left of the bell and «…».
       .modifier(HeroTrailerToolbar(trailer: trailer, phase: itemModel.heroPhase,
                                    showsSound: !barCarriesActions))
@@ -391,7 +398,7 @@ struct MediaItemView: View {
         TitleIDsSheet(target: target,
                       images: appContext.metadataService.images,
                       knownIDs: knownTitleIDs,
-                      knownKind: itemModel.mediaItem.isSeries ? "show" : "movie",
+                      knownKind: (itemModel.external?.isSeries ?? itemModel.mediaItem.isSeries) ? "show" : "movie",
                       onSaved: { await itemModel.resetLocalCache() })
       }
 #if DEBUG
@@ -460,7 +467,7 @@ struct MediaItemView: View {
         guard FeatureFlags.heroAmbientTrailerEnabled, itemModel.itemLoaded else { return }
         let item = itemModel.mediaItem
         let start = ContinuousClock.now
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         // Autoplay held (Low Power, previews off, Low Data): no TVOE lookup for a preview
         // that may not play — wait for the hold to end, then resolve.
         if !AmbientVideoPolicy.shared.allowsAutoplay {
@@ -484,7 +491,7 @@ struct MediaItemView: View {
       .onDisappear {
         trailer.setSuspended(true)
       }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       // SwiftUI's onDisappear comes only once a swipe Back has finished: the trailer
       // kept playing under the finger (Sasha, 2026-11-30). UIKit's appearance calls
       // come as the swipe starts, and again if it is called off.
@@ -622,7 +629,7 @@ struct MediaItemView: View {
 
 #endif
 
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(visionOS) || os(macOS)
   /// The bell, for a series that can be followed — not while labelled Follow leads the
   /// hero's row (nothing left to play), where it would be said twice.
   @ViewBuilder
@@ -648,7 +655,7 @@ struct MediaItemView: View {
 
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   /// Download (with the flag on), in «…»: a series opens the seasons and episodes sheet,
   /// as the hero's Download does on iPad and the Mac (Sasha, 2026-12-03), with the
   /// new-episodes switch beside it; a film starts or pauses.
@@ -681,14 +688,14 @@ struct MediaItemView: View {
 
 #endif
 
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(visionOS) || os(macOS)
   /// The page's secondary actions, in the one place a platform with a toolbar puts
   /// them. Same list the tvOS hero shows in its overflow circle.
   private var overflowMenu: some View {
     Menu { DeferredMenuContent {
 #if os(macOS)
       watchedMenuItems
-#elseif os(iOS)
+#elseif os(iOS) || os(visionOS)
       // iPad: the Mac's «…» — Mark as Watched here, Download in the hero's row (Sasha,
       // 2026-11-16: the menu differed). iPhone adds Download, its row has no room.
       watchedMenuItems
@@ -696,7 +703,7 @@ struct MediaItemView: View {
         downloadMenuItems
       }
 #endif
-#if os(iOS)
+#if os(iOS) || os(visionOS)
       // The phone's row has no «…» of its own: the title's pages elsewhere, kino.pub's
       // first, are here — from the first frame, the listing has the ids (Sasha, 2026-12-01).
       if barCarriesActions {
@@ -725,7 +732,7 @@ struct MediaItemView: View {
   }
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   /// «Перейти в ›»: kino.pub, TMDB, IMDb and the rest, as the hero's own «…» has it.
   @ViewBuilder
   private var titleLinksMenu: some View {
@@ -745,7 +752,7 @@ struct MediaItemView: View {
   }
 #endif
 
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(visionOS) || os(macOS)
   /// «…» on a title kino.pub does not have: «Перейти в» — TMDB from the start, IMDb, Trakt,
   /// Кинопоиск and the rest as the sources name them.
   private var externalOverflowMenu: some View {
@@ -755,8 +762,21 @@ struct MediaItemView: View {
           Button(link.name) { openURL(link.url) }
         }
       }
+      // Change Images, Title IDs and the worker's actions work by the page's stand-in id: the
+      // worker keeps this title's picks by it (Sasha, 2026-12-04: «куда пропали кнопки сменить
+      // изображение»). Nothing without an admin token.
+      if let imageAdminActions {
+        Divider()
+        TitleImageAdminMenuItems(actions: imageAdminActions)
+      }
     } label: {
+#if os(macOS)
+      LoneMenuLabel(phase: itemModel.heroPhase, overDarkPage: usesBlurredBackdrop) {
+        Label("More", systemImage: "ellipsis")
+      }
+#else
       Label("More", systemImage: "ellipsis")
+#endif
     }
 #if os(macOS)
     .menuIndicator(.hidden)
@@ -893,13 +913,22 @@ struct MediaItemView: View {
                             ensureBookmarkFoldersLoaded: {
                               await itemModel.ensureBookmarkFoldersLoaded()
                             },
-                            imageAdmin: itemModel.isExternal ? nil : imageAdminActions,
+                            imageAdmin: imageAdminActions,
                             onEpisodeInfo: itemModel.mediaItem.seasons?.isEmpty == false
                               ? { [itemModel] id in itemModel.seasonsRail.episodeInfoRequest = id }
                               : nil,
                             isExternalTitle: itemModel.isExternal,
                             watchOffers: itemModel.watchOffers,
                             watchCountry: itemModel.watchCountry,
+                            kinoPubCatalogID: itemModel.kinoPubCatalogID,
+                            kinoPubConnected: authState.userState == .authorized,
+                            openKinoPub: { [navigationState, authState] id in
+                              if authState.userState == .authorized {
+                                navigationState.push(Route.detailsById(id))
+                              } else {
+                                SourceConnection.shared.connectKinoPub()
+                              }
+                            },
                             isUnreleasedTitle: itemModel.isUnreleased,
                             externalPageURL: itemModel.external?.tmdbPageURL,
                             externalTrailer: itemModel.isExternal ? externalTrailer : nil,
@@ -908,9 +937,7 @@ struct MediaItemView: View {
                             episodeExtras: heroEpisodeExtras,
                             pageHeight: pageHeight)
             .id(Self.heroAnchor)
-#if !os(tvOS)
             .task(id: heroEpisodeKey) { await loadHeroEpisodeExtras() }
-#endif
 #if os(tvOS)
             // Screen height minus a peek strip: the slice of the first section showing
             // under the hero at rest is what says there is more below.
@@ -1384,7 +1411,8 @@ struct MediaItemView: View {
                                    countryChanged: { itemModel.reloadWatchOffers() },
                                    playsInApp: { itemModel.playsSoap4meInApp($0) },
                                    playInApp: { _ in playSoap4meMovie() },
-                                   kinoPub: itemModel.kinoPubWatchEntry)
+                                   kinoPub: itemModel.kinoPubWatchEntry,
+                                   kinoPubCatalogID: itemModel.kinoPubCatalogID)
         .id(Self.whereToWatchAnchor)
 #else
       // tvOS fallback SwiftUI stack: thumbs live on the TVUIKit card when that flag is on.
@@ -1580,7 +1608,29 @@ struct MediaItemView: View {
     )
     return PageBackdrop(id: Route.backdropKey(itemID: itemModel.mediaItemId),
                         imageURLs: urls,
-                        placeholderURLs: backdropPlaceholders)
+                        placeholderURLs: backdropPlaceholders,
+                        meshColors: tvColorBackdrop ? tvPosterColors : nil)
+  }
+
+  /// The poster's colours for the «Цвета картинки» backdrop: known from an earlier
+  /// download of the poster, else the card's (`TitleMetadata.pictureColors`), else asked
+  /// of the worker once (`loadTVPosterColors`).
+  private var tvPosterColors: ArtworkColors? {
+    tvFetchedPosterColors
+      ?? backdropPlaceholders.lazy.compactMap(Artwork.colors(for:)).first
+      ?? itemModel.externalMetadata.pictureColors(kinds: ["poster"], languages: ["und", "ru", "en"])
+        .flatMap(ArtworkColors.init(rawValue:))
+  }
+
+  private func loadTVPosterColors() async {
+    guard tvColorBackdrop, tvPosterColors == nil else { return }
+    for url in backdropPlaceholders {
+      if let colors = await Artwork.fetchColors(for: url) {
+        guard !Task.isCancelled else { return }
+        tvFetchedPosterColors = colors
+        return
+      }
+    }
   }
 
   /// The art the card that opened this page drew — its cover in the viewer's cover
@@ -1766,8 +1816,24 @@ struct MediaItemPosterWash: View {
   /// a dim over a poster still loading, or one that failed, was a flat grey band with
   /// white text on the light page (2026-11-09).
   var onOutcome: ((Bool) -> Void)? = nil
+  /// Settings › «Фон детальной страницы» › «Цвета картинки»: the poster's colours as a mesh
+  /// over its blur, not the poster itself (Sasha, 2026-12-04: «цвета постера а не постер
+  /// сам»). The blur stays under it until the colours are known.
+  @AppStorage(ArtworkColorBackdropPreference.storageKey)
+  private var colorBackdrop = ArtworkColorBackdropPreference.isOn
 
   var body: some View {
+    blurredPoster
+      .overlay {
+        if colorBackdrop, let url {
+          ArtworkColorBackdrop(urls: [url]) { Color.clear }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+      }
+  }
+
+  private var blurredPoster: some View {
     Color.clear
       .overlay {
         // Paints from the memory cache on the first frame, as `CachedRemoteImage` did.
@@ -1873,7 +1939,7 @@ struct ForcedDarkScheme: ViewModifier {
 }
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 /// UIKit's view-controller appearance calls for a SwiftUI page: `viewWillDisappear`
 /// arrives as an interactive pop starts, `viewWillAppear` again if it is cancelled.
 /// A hidden child controller, so the page's hosting controller forwards them to it.
@@ -1920,6 +1986,23 @@ extension MediaItemView {
   }
 }
 
+/// A lone toolbar Menu's label on the title page. A Menu's glyph does not follow the glass
+/// under it as a plain button's (or a Menu grouped with one) does: «…» stayed black on the
+/// dark glass over the dark page's rows beside the gear's white (Sasha, 2026-12-05). Dark
+/// on the label only then; on the whole Menu it went faint grey, always dark drew white on
+/// the light glass at the top. Reads the phase itself, so the page does not re-run.
+private struct LoneMenuLabel<Content: View>: View {
+  let phase: MediaItemHeroPhase
+  let overDarkPage: Bool
+  @ViewBuilder let content: Content
+  @Environment(\.colorScheme) private var colorScheme
+
+  var body: some View {
+    content
+      .environment(\.colorScheme, overDarkPage && phase.isHeroPastToolbar ? .dark : colorScheme)
+  }
+}
+
 /// The title page's toolbar: dark over the picture, nameless while the hero is on screen,
 /// the system's own once the hero has gone under it. Reads the phase itself, so only
 /// this modifier — not the page — re-runs when the hero crosses.
@@ -1928,6 +2011,8 @@ private struct MacTitlePageToolbar: ViewModifier {
   let itemID: Int
   let title: String
   let subtitle: String
+  /// The page is dark over its blurred picture or colours (`TitlePageBackdropPreference`).
+  var forcesDark = false
   @Environment(NavigationState.self) private var navigationState
 
   func body(content: Content) -> some View {
@@ -1946,6 +2031,9 @@ private struct MacTitlePageToolbar: ViewModifier {
       // A hidden toolbar background took the scroll edge with it: hidden over the
       // picture only, the system's own once the rows are under the toolbar.
       .toolbarBackgroundVisibility(past ? .automatic : .hidden, for: .windowToolbar)
+      // The window's Back / Forward draw for the dark glass once the dark page's rows are
+      // under the toolbar (`MacToolbarOverDarkPageKey`); this page's own «…» does already.
+      .preference(key: MacToolbarOverDarkPageKey.self, value: forcesDark && past)
       // The name for the window's Back / Forward menus.
       .onChange(of: title, initial: true) {
         navigationState.macHistory.remember(title: title, for: itemID)
@@ -1954,7 +2042,7 @@ private struct MacTitlePageToolbar: ViewModifier {
 }
 #endif
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 /// The title page's navigation bar on iPhone and iPad. Over the hero: no title (the hero
 /// spells it out; a blank key drew a lone «.» there), a clear bar and no scroll-edge
 /// effect, so the picture runs to the top edge unbroken as the Home banner's does — the
@@ -1996,8 +2084,11 @@ private struct PhoneTitlePageBar: ViewModifier {
       .toolbarColorScheme(forcesDark ? .dark : nil, for: .tabBar)
       // Soft, said outright: left to `.automatic` the page got the hard edge, an opaque
       // band with a hairline under the bar (2026-12-01, iOS 27.3 simulator).
+#if !os(visionOS)
+      // visionOS has no scroll edge effect.
       .scrollEdgeEffectStyle(.soft, for: .top)
       .scrollEdgeEffectHidden(!past, for: .top)
+#endif
   }
 }
 #endif

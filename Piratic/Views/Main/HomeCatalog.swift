@@ -1466,10 +1466,7 @@ class HomeCatalog: ObservableObject {
     for card in bannerCards {
       // Nothing to play without a source: the guest hero's button opens the title page.
       if ExternalTitle(itemID: card.id) != nil {
-        let title = "Info".localized
-        play[card.id] = MediaActionAppearance(id: .play, chrome: .playPill,
-                                              systemImage: MediaActionCatalog.infoGlyph,
-                                              title: title, accessibilityLabel: title)
+        play[card.id] = Self.guestHeroPlay
         continue
       }
       let local = entries.first(where: { $0.item.id == card.itemID })
@@ -1491,10 +1488,12 @@ class HomeCatalog: ObservableObject {
     }
     // A TMDB title (guest Home): the same pictures by its TMDB id.
     if let external = ExternalTitle(itemID: card.id) {
-      bannerBackdrops[card.id] = images.url(.backdrop, tmdb: external.tmdbKey,
-                                            width: ArtworkPixelWidth.backdrop)
-      bannerLogos[card.id] = images.url(.logo, tmdb: external.tmdbKey,
-                                        width: ArtworkPixelWidth.logo).map { .url($0) } ?? .missing
+      // With the title's edit token: a picture changed on its page shows here too.
+      bannerBackdrops[card.id] = CoverArtwork.editedURL(
+        images.url(.backdrop, tmdb: external.tmdbKey, width: ArtworkPixelWidth.backdrop), titleID: card.id)
+      bannerLogos[card.id] = CoverArtwork.editedURL(
+        images.url(.logo, tmdb: external.tmdbKey, width: ArtworkPixelWidth.logo), titleID: card.id)
+        .map { .url($0) } ?? .missing
       return
     }
     bannerBackdrops[card.id] = images.backdrop(kinopubID: card.itemID, imdb: card.imdbID,
@@ -2375,7 +2374,7 @@ class HomeCatalog: ObservableObject {
 
   /// Which TMDB lists a page shows without kino.pub (Sasha, 2026-12-03: browse first,
   /// connect a source on «Смотреть»). Kind pages list TMDB's `discover` by genre
-  /// (2026-12-04); concerts and stand-up have no TMDB genre, so none.
+  /// (2026-12-04); concerts, stand-up and shorts by keyword and runtime.
   static func guestLists(contentType: MediaType?, kind: CatalogKind?) -> [GuestList] {
     if let kind { return guestKindLists(kind) }
     // «Скоро»: TMDB's films still to come, the awaited first. `movie/upcoming` is a short
@@ -2412,7 +2411,8 @@ class HomeCatalog: ObservableObject {
   }
 
   /// The kinds a guest page exists for: what TMDB can list by genre.
-  static let guestKinds: Set<CatalogKind> = [.anime, .cartoons, .documentaries, .tvShows]
+  static let guestKinds: Set<CatalogKind> = [.anime, .cartoons, .documentaries, .tvShows,
+                                             .concerts, .standup, .shorts]
 
   /// TMDB genres: 16 animation, 99 documentary, 10764 reality, 10767 talk; keyword 210024
   /// is «anime» (Japanese animation is anime, the rest of animation is cartoons).
@@ -2441,6 +2441,19 @@ class HomeCatalog: ObservableObject {
       let shows = "with_genres=10764%7C10767"
       return [list("tv", "discover/tv?\(shows)&\(popular)", "Home_Guest_Popular"),
               list("top", "discover/tv?\(shows)&\(best)&vote_count.gte=100", "Home_Guest_TopRated")]
+    // No TMDB genre for these (Sasha, 2026-12-04: «никогда не поверю что не можем повторить
+    // разделы кинопаба без него»): keyword 156205 «concert film», 9716 «stand-up comedy»;
+    // a short is what kino.pub files as one, under 40 minutes.
+    case .concerts:
+      return [list("movie", "discover/movie?with_keywords=156205&\(popular)", "Home_Guest_Popular"),
+              list("top", "discover/movie?with_keywords=156205&\(best)&vote_count.gte=50", "Home_Guest_TopRated")]
+    case .standup:
+      return [list("movie", "discover/movie?with_keywords=9716&\(popular)", "Home_Guest_Popular"),
+              list("top", "discover/movie?with_keywords=9716&\(best)&vote_count.gte=50", "Home_Guest_TopRated")]
+    case .shorts:
+      let short = "with_runtime.lte=40&with_runtime.gte=1&without_genres=10770"
+      return [list("movie", "discover/movie?\(short)&\(popular)", "Home_Guest_Popular"),
+              list("top", "discover/movie?\(short)&\(best)&vote_count.gte=200", "Home_Guest_TopRated")]
     default:
       return []
     }
@@ -2471,6 +2484,43 @@ class HomeCatalog: ObservableObject {
     }
     let picked = Array((built.first?.cards ?? []).prefix(6))
     if bannerCards != picked { bannerCards = picked }
+  }
+
+  /// The guest hero's first button: «Инфо», the title's page — nothing plays without a
+  /// source. Known before any title is, so the skeleton draws it too.
+  static var guestHeroPlay: MediaActionAppearance {
+    let title = "Info".localized
+    return MediaActionAppearance(id: .play, chrome: .playPill,
+                                 systemImage: MediaActionCatalog.infoGlyph,
+                                 title: title, accessibilityLabel: title)
+  }
+
+  /// The shelves' headers before the first answer, each over skeleton tiles
+  /// (`MediaRow.isPlaceholder`): their names are known before any title is — the guest
+  /// page's TMDB lists, a signed-in page's own sections — so the page under the hero's
+  /// skeleton is laid out at once (Sasha, 2026-12-04). Empty once the page has fetched.
+  var placeholderRows: [MediaRow] {
+    guard !hasFetched, rows.isEmpty else { return [] }
+    if isGuest {
+      return Self.guestLists(contentType: contentType, kind: kind).map { list in
+        let title = list.titleKey.localized
+        return MediaRow(id: list.id, title: title, cards: [],
+                        destination: Route.tmdbList(path: list.path, title: title, coming: list.coming),
+                        isPlaceholder: true)
+      }
+    }
+    // Sections that always come back with titles; Bookmarks may be empty and is left out
+    // rather than drawn and taken away.
+    return activeHomeSections.compactMap { spec in
+      switch spec.source {
+      case .filter, .shortcut:
+        return MediaRow(id: spec.id, title: spec.title, cards: [], isPlaceholder: true)
+      case .collections:
+        return MediaRow(id: Self.collectionsRowID, title: spec.title, cards: [], isPlaceholder: true)
+      case .topBookmarks, .liveTV:
+        return nil
+      }
+    }
   }
 
   /// The rows as drawn under the guest hero: the hero's titles are the top of the first

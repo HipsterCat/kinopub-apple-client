@@ -40,7 +40,7 @@ struct ShortcutSelectionView: View {
           .tag(shortcut)
       }
     }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .pickerStyle(.wheel)
 #elseif os(tvOS)
     .pickerStyle(.menu)
@@ -57,7 +57,7 @@ struct ShortcutSelectionView: View {
           .tag(type)
       }
     }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     .pickerStyle(.wheel)
 #elseif os(tvOS)
     .pickerStyle(.menu)
