@@ -1418,7 +1418,12 @@ class MediaItemModel: ObservableObject {
       ?? ExternalTitle.isUnreleased(tmdb, year: mediaItem.year)
     if isUnreleased != unreleased { isUnreleased = unreleased }
     showExternalTitle(tmdb, external: external, imdb: asking.imdb)
-    Task { [weak self] in await self?.findOnKinoPub(external, generation: generation) }
+#if !os(tvOS)
+    // Only «Где смотреть» shows it, and a title not out yet has none (Apple TV: no card yet).
+    if !unreleased {
+      Task { [weak self] in await self?.findOnKinoPub(external, generation: generation) }
+    }
+#endif
     if !unreleased {
       Task { [weak self] in await self?.loadWatchOffers(tmdb, generation: generation) }
     } else if watchOffers != nil {

@@ -915,6 +915,13 @@ struct MediaItemView: View {
                             watchCountry: itemModel.watchCountry,
                             kinoPubCatalogID: itemModel.kinoPubCatalogID,
                             kinoPubConnected: authState.userState == .authorized,
+                            openKinoPub: { [navigationState, authState] id in
+                              if authState.userState == .authorized {
+                                navigationState.push(Route.detailsById(id))
+                              } else {
+                                SourceConnection.shared.connectKinoPub()
+                              }
+                            },
                             isUnreleasedTitle: itemModel.isUnreleased,
                             externalPageURL: itemModel.external?.tmdbPageURL,
                             externalTrailer: itemModel.isExternal ? externalTrailer : nil,

@@ -716,6 +716,8 @@ struct MediaItemHeroView: View {
   var kinoPubCatalogID: Int? = nil
   /// Signed in to kino.pub: its row opens kino.pub's page rather than the sign-in.
   var kinoPubConnected = false
+  /// kino.pub's row picked: its page (signed in) or the sign-in, from the page.
+  var openKinoPub: (Int) -> Void = { _ in }
   /// Such a title not out yet: Play opens `externalPageURL` (TMDB) instead of «Где смотреть».
   var isUnreleasedTitle: Bool = false
   var externalPageURL: URL? = nil
@@ -3321,11 +3323,7 @@ struct MediaItemHeroView: View {
                         kinoPubConnected: kinoPubConnected,
                         openKinoPub: { id in
                           showsWhereToWatch = false
-                          if kinoPubConnected {
-                            navigationState.push(Route.detailsById(id))
-                          } else {
-                            SourceConnection.shared.connectKinoPub()
-                          }
+                          openKinoPub(id)
                         })
     }
 #endif
