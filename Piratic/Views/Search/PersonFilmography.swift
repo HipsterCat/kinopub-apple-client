@@ -283,23 +283,11 @@ enum PersonFilmography {
     return job
   }
 
-  /// TMDB's character credit in the app's words: «Woody (voice)» → «как Woody (голос)»,
-  /// a bare «(voice)» → «Голос», «Self» / «Himself» → «В роли себя»; «(uncredited)» dropped.
-  static func characterTitle(_ raw: String) -> String {
-    let voice = raw.range(of: #"\((voice|голос|озвучка)[^)]*\)"#,
-                          options: [.regularExpression, .caseInsensitive]) != nil
-    let name = raw.replacingOccurrences(of: #"\s*\((voice|голос|озвучка|uncredited|archive footage)[^)]*\)"#,
-                                        with: "", options: [.regularExpression, .caseInsensitive])
-      .trimmingCharacters(in: .whitespacesAndNewlines)
-    if name.isEmpty {
-      return voice ? "Person_VoiceRole".localized : String(format: "Person_AsCharacter".localized, raw)
-    }
-    if PersonCreditRole.cast(character: name) == nil {
-      return "Person_AsSelf".localized
-    }
-    let title = String(format: "Person_AsCharacter".localized, name)
-    return voice ? String(format: "Person_AsCharacterVoice".localized, title) : title
+  /// TMDB's character credit in the app's words, after «как»: see `CreditWording`.
+  static func characterTitle(_ raw: String, gender: PersonGender? = nil) -> String {
+    CreditWording.filmographyLine(raw, gender: gender)
   }
+
 
   /// Release date still ahead, or calendar year after this year when TMDB has no day.
   static func isUnreleased(_ credit: PersonCredit, now: Date = Date()) -> Bool {
@@ -495,3 +483,66 @@ struct PersonInfoPopupContent: View {
   }
 }
 #endif
+
+/// TMDB's character credits in the app's words, one wording for the person page's
+/// filmography and the title page's cast (Sasha, 2026-12-05: «Creator», «(voice)»,
+/// «Self - Host» came through in English).
+enum CreditWording {
+  /// The cast caption under a face: «Woody (voice)» → «Woody (голос)», a bare «(voice)» →
+  /// «Голос», «Self - Host» → «В роли себя · ведущая»; «(uncredited)» dropped.
+  static func castCaption(_ raw: String?, gender: PersonGender? = nil) -> String? {
+    guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
+    let parsed = parse(raw)
+    if let selfLine = selfLine(parsed.name, gender: gender) { return selfLine }
+    guard let name = parsed.name else { return parsed.voice ? "Person_VoiceRole".localized : raw }
+    return parsed.voice ? String(format: "Person_AsCharacterVoice".localized, name) : name
+  }
+
+  /// A filmography line: «как Woody (голос)», «Голос», «В роли себя · ведущий».
+  static func filmographyLine(_ raw: String, gender: PersonGender? = nil) -> String {
+    let parsed = parse(raw)
+    if let selfLine = selfLine(parsed.name, gender: gender) { return selfLine }
+    guard let name = parsed.name else {
+      return parsed.voice ? "Person_VoiceRole".localized : String(format: "Person_AsCharacter".localized, raw)
+    }
+    let title = String(format: "Person_AsCharacter".localized, name)
+    return parsed.voice ? String(format: "Person_AsCharacterVoice".localized, title) : title
+  }
+
+  private static func parse(_ raw: String) -> (name: String?, voice: Bool) {
+    let voice = raw.range(of: #"\((voice|голос|озвучка)[^)]*\)"#,
+                          options: [.regularExpression, .caseInsensitive]) != nil
+    let name = raw.replacingOccurrences(of: #"\s*\((voice|голос|озвучка|uncredited|archive footage)[^)]*\)"#,
+                                        with: "", options: [.regularExpression, .caseInsensitive])
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    return (name.isEmpty ? nil : name, voice)
+  }
+
+  /// «Self», «Himself - Host», «Herself / Guest»: the person as themselves, then what they
+  /// do there when the app has a word for it, else TMDB's.
+  private static func selfLine(_ name: String?, gender: PersonGender?) -> String? {
+    guard let name,
+          let head = name.range(of: #"^(self|himself|herself|themselves)(\s*[-–—:/,]\s*|$)"#,
+                                options: [.regularExpression, .caseInsensitive])
+    else { return nil }
+    let base = "Person_AsSelf".localized
+    let what = name[head.upperBound...].trimmingCharacters(in: .whitespaces)
+    guard !what.isEmpty else { return base }
+    return "\(base) · \(selfActivity(what, gender: gender))"
+  }
+
+  private static func selfActivity(_ what: String, gender: PersonGender?) -> String {
+    let female = gender == .female
+    switch what.lowercased() {
+    case "host", "presenter": return (female ? "Person_Self_Host_F" : "Person_Self_Host").localized
+    case "co-host", "co-presenter": return (female ? "Person_Self_CoHost_F" : "Person_Self_CoHost").localized
+    case "guest": return "Person_Self_Guest".localized
+    case "musical guest": return "Person_Self_MusicalGuest".localized
+    case "narrator": return (female ? "Person_Self_Narrator_F" : "Person_Self_Narrator").localized
+    case "judge": return "Person_Self_Judge".localized
+    case "contestant", "panelist", "participant":
+      return (female ? "Person_Self_Contestant_F" : "Person_Self_Contestant").localized
+    default: return what
+    }
+  }
+}

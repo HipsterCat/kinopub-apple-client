@@ -1301,8 +1301,7 @@ struct MediaItemCastSection: View {
   /// Character when TMDB has one; episode count when known. Never a generic «Актёр».
   private static func caption(for entry: (person: MediaPerson, member: CastMember)) -> String? {
     var parts: [String] = []
-    if let character = entry.member.character?.trimmingCharacters(in: .whitespacesAndNewlines),
-       !character.isEmpty {
+    if let character = CreditWording.castCaption(entry.member.character, gender: entry.member.gender) {
       parts.append(character)
     }
     if let episodes = entry.member.episodeCount, episodes > 0 {
@@ -1633,9 +1632,7 @@ struct CastPortraitView: View {
   }
 
   private var characterLine: String? {
-    let character = member.character?.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard let character, !character.isEmpty else { return nil }
-    return character
+    CreditWording.castCaption(member.character, gender: member.gender)
   }
 
   var body: some View {

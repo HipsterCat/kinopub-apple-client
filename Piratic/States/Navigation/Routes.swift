@@ -463,7 +463,10 @@ struct CastAndCrew: Hashable {
     let person = MediaPerson.from(member, role: role, photoURL: photo,
                                   sourceItemID: item.id)
     let roleLine = member.character?.trimmingCharacters(in: .whitespacesAndNewlines)
-    let cleaned = (roleLine?.isEmpty == false) ? roleLine : nil
+    // An actor's character in the app's words («Self - Host» → «В роли себя · ведущая»).
+    let cleaned = role == .actor
+      ? CreditWording.castCaption(roleLine, gender: member.gender)
+      : ((roleLine?.isEmpty == false) ? roleLine : nil)
     let episodes: String?
     if let count = member.episodeCount, count > 0 {
       episodes = localizedEpisodeCount(count)

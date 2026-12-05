@@ -203,7 +203,17 @@ final class PersonFilmographyTests: XCTestCase {
     XCTAssertEqual(PersonFilmography.characterTitle("(voice)"), "Person_VoiceRole".localized)
     XCTAssertEqual(PersonFilmography.characterTitle("Neo (uncredited)"), asNeo)
     XCTAssertEqual(PersonFilmography.characterTitle("Self"), "Person_AsSelf".localized)
-    XCTAssertEqual(PersonFilmography.characterTitle("Himself - Host"), "Person_AsSelf".localized)
+    XCTAssertEqual(PersonFilmography.characterTitle("Himself - Host"),
+                   "Person_AsSelf".localized + " · " + "Person_Self_Host".localized)
+    XCTAssertNil(CreditWording.castCaption("  "))
+    XCTAssertEqual(CreditWording.castCaption("Self - Host", gender: .female),
+                   "Person_AsSelf".localized + " · " + "Person_Self_Host_F".localized)
+    XCTAssertEqual(CreditWording.castCaption("Herself - Judge Mentor"),
+                   "Person_AsSelf".localized + " · Judge Mentor")
+    XCTAssertEqual(CreditWording.castCaption("Selfie Guy"), "Selfie Guy")
+    XCTAssertEqual(CreditWording.castCaption("Woody (voice)"),
+                   String(format: "Person_AsCharacterVoice".localized, "Woody"))
+    XCTAssertEqual(CreditWording.castCaption("(voice)"), "Person_VoiceRole".localized)
     var creator = PersonCredit(tmdbId: 1, mediaType: "tv", title: "Noorzai", job: "Creator",
                                department: "Writing", releaseDate: date(2027))
     creator.parts = [PersonCreditPart(job: "Creator", department: "Writing"),
