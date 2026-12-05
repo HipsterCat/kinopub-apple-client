@@ -306,7 +306,7 @@ final class NavigationState {
       // A section's stack torn down on leaving it writes back an empty path; that is
       // not the viewer going back. Its titles stay for the next visit (Sasha,
       // 2026-10-31: a title opened in Search was gone).
-      if routes.isEmpty, tab != selectedTab, !self[keyPath: keyPath].isEmpty { return }
+      if routes.isEmpty, tab.stackTab != selectedTab.stackTab, !self[keyPath: keyPath].isEmpty { return }
       guard self[keyPath: keyPath] != routes else { return }
       let previous = self[keyPath: keyPath]
       self[keyPath: keyPath] = routes

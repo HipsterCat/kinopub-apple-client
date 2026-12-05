@@ -664,6 +664,14 @@ struct TabsNavigationView: View {
         }
     }
     .modifier(MacSidebarSearchIfOn())
+    // Signed in, kino.pub's own subcategory rows leave the sidebar: their page is
+    // «Подборки» itself.
+    .onChange(of: hasSource) { _, signedIn in
+      if signedIn, case .collectionsGroup(let id) = navigationState.selectedTab,
+         GuestCollectionsView.SubcategoryInfo.find(id)?.isKinoPub == true {
+        navigationState.selectedTab = .collections
+      }
+    }
   }
 
   /// A click on the row already selected: back to its root, or up to its top. The list
