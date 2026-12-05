@@ -2378,23 +2378,12 @@ struct MediaItemHeroView: View {
     if centersColumn, lineScores.hasDisplayableScore || mediaItem.views > 0 {
       // The phone: IMDb first, scales after numbers that could mislead, no vote counts,
       // the views last; the tail gives way when the line is full (Sasha, 2026-11-16).
-      let others = phoneOthersByWeight
+      // One flat list with its own ids: a ForEach nested in ForEach under ViewThatFits
+      // repeated an id (0 for both passes) and SwiftUI stopped the app (2026-12-06).
       ViewThatFits(in: .horizontal) {
-        // IMDb's and Kinopoisk's own counts, as on the Home banner; then one total.
-        ForEach([false, true], id: \.self) { total in
-          phoneScoresRow(limit: nil, views: true, votes: true, totalVotes: total)
-          phoneScoresRow(limit: nil, views: false, votes: true, totalVotes: total)
-          // The niche audiences (Douban, MyShows, Trakt…) give way before the critics and
-          // before the counts — one at a time, the fewest voters first.
-          ForEach(Array(stride(from: others.count - 1, through: 0, by: -1)), id: \.self) { kept in
-            phoneScoresRow(limit: nil, views: true, others: Set(others.prefix(kept)),
-                           votes: true, totalVotes: total)
-          }
-          phoneScoresRow(limit: nil, views: false, others: [], votes: true, totalVotes: total)
-        }
-        phoneScoresRow(limit: nil, views: false, others: [])
-        ForEach([3, 2, 1], id: \.self) { limit in
-          phoneScoresRow(limit: limit, views: false, others: [])
+        ForEach(phoneScoresVariants) { variant in
+          phoneScoresRow(limit: variant.limit, views: variant.views, others: variant.others,
+                         votes: variant.votes, totalVotes: variant.totalVotes)
         }
       }
       .font(Self.phoneMetaFont)
@@ -2423,6 +2412,42 @@ struct MediaItemHeroView: View {
     if between > 0 { return between }
 #endif
     return .infinity
+  }
+
+  /// One way the phone's scores line can be drawn, in the order `ViewThatFits` tries them.
+  struct PhoneScoresVariant: Identifiable {
+    let id: Int
+    var limit: Int?
+    var views: Bool
+    var others: Set<MediaScoreLogo.Source>?
+    var votes = false
+    var totalVotes = false
+  }
+
+  /// IMDb's and Kinopoisk's own counts, as on the Home banner; then one total. The niche
+  /// audiences (Douban, MyShows, Trakt…) give way before the critics and before the
+  /// counts — one at a time, the fewest voters first; then the views; then the tail.
+  private var phoneScoresVariants: [PhoneScoresVariant] {
+    let others = phoneOthersByWeight
+    var variants: [PhoneScoresVariant] = []
+    func add(limit: Int? = nil, views: Bool, others: Set<MediaScoreLogo.Source>? = nil,
+             votes: Bool = false, totalVotes: Bool = false) {
+      variants.append(.init(id: variants.count, limit: limit, views: views, others: others,
+                            votes: votes, totalVotes: totalVotes))
+    }
+    for total in [false, true] {
+      add(views: true, votes: true, totalVotes: total)
+      add(views: false, votes: true, totalVotes: total)
+      for kept in stride(from: others.count - 1, through: 0, by: -1) {
+        add(views: true, others: Set(others.prefix(kept)), votes: true, totalVotes: total)
+      }
+      add(views: false, others: [], votes: true, totalVotes: total)
+    }
+    add(views: false, others: [])
+    for limit in [3, 2, 1] {
+      add(limit: limit, views: false, others: [])
+    }
+    return variants
   }
 
   /// `others`: which of the other audiences stay (nil: all of them).
