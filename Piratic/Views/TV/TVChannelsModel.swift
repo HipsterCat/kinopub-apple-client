@@ -57,8 +57,12 @@ final class TVChannelsModel: ObservableObject {
   private static var lastPlayable: [TVChannel] = []
 
   /// Channels the player can switch to: the grid's list, or the last one saved under
-  /// Caches when the player was opened without the grid (Top Shelf, a relaunch).
-  static func playableChannels() -> [TVChannel] {
+  /// Caches when the player was opened without the grid (Top Shelf, a relaunch). A channel
+  /// of the viewer's own playlist offers the rest of that playlist.
+  static func playableChannels(playing: TVChannel? = nil) -> [TVChannel] {
+    if let playing, TVSourceStore.isOwn(playing) {
+      return TVSourceStore.shared.siblings(of: playing) ?? [playing]
+    }
     if !lastPlayable.isEmpty { return lastPlayable }
     guard let url = defaultDiskCacheURL, let data = try? Data(contentsOf: url),
           let cached = try? JSONDecoder().decode(CachedList.self, from: data) else { return [] }

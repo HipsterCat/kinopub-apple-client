@@ -340,9 +340,9 @@ struct TabsNavigationView: View {
 
   private var activeBrowseTabs: [TabSpec] {
     sectionStore.visibleBrowseTabs
-      // No source: the bars keep what works without one (Home, Movies, Series), as the
+      // No source: the bars keep what works without one (Home, Movies, Series, TV), as the
       // sidebars do (`SidebarPlace.worksWithoutSource`).
-      .filter { hasSource || [.home, .movies, .series].contains($0.tab) }
+      .filter { hasSource || [.home, .movies, .series, .tv].contains($0.tab) }
       .map { TabSpec(tab: $0.tab, title: $0.titleKey, systemImage: $0.systemImage) }
   }
 
@@ -380,7 +380,8 @@ struct TabsNavigationView: View {
     case .collections:
       if hasSource { collectionsContent } else { GuestCollectionsView() }
 #endif
-    case .tv: tvContent.requiresKinoPub()
+    // The page where the viewer's own channels are added, so it is there without kino.pub.
+    case .tv: tvContent
     // Anime, cartoons, documentaries and TV shows list TMDB by genre without kino.pub.
     case .shelf(let shelf):
       shelfContent(shelf).requiresKinoPub(!(shelf.kind.map(HomeCatalog.guestKinds.contains) ?? false))

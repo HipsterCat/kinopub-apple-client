@@ -20,10 +20,14 @@ struct EPGProgram: Hashable, Codable, Sendable {
   var live: Bool? = nil
   /// What the programme is about, when the guide says (`desc`).
   var summary: String? = nil
+  /// A finished picture URL, as an XMLTV `<icon src>` gives it (a viewer's own playlist's
+  /// guide) — no size alias to add.
+  var picture: URL? = nil
 
-  /// Yandex's picture at a size alias it serves («640x360», «1280x720», «orig»).
+  /// Yandex's picture at a size alias it serves («640x360», «1280x720», «orig»), or the
+  /// guide's own finished picture.
   func image(alias: String) -> URL? {
-    image?.appendingPathComponent(alias)
+    image?.appendingPathComponent(alias) ?? picture
   }
 
   /// On air at `date`.

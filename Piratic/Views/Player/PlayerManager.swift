@@ -297,7 +297,9 @@ class PlayerManager: ObservableObject {
   /// Every channel's guide, for both live tabs: asked once per player, kept across
   /// channel switches (it is keyed by channel).
   private var liveTabsGuide: [Int: [EPGProgram]] = [:]
-  private var liveTabsGuideAsked = false
+  /// Channels whose guide the live tabs already asked for: a switch to another source's
+  /// channel asks again for that source's set.
+  private var liveTabsGuideAsked = Set<Int>()
 #endif
   /// After the stream reaches the end: dismiss, or play the next episode in place.
   var onPlaybackEnded: ((PlaybackEndAction) -> Void)?
@@ -887,7 +889,14 @@ class PlayerManager: ObservableObject {
 
   /// Saves the watch mark and tears observers down. Pass `clearItem: true` when leaving
   /// the player for good; `false` when the next item will replace the current one in place.
-  private func finalizeCurrentPlayback(clearItem: Bool) {
+  private func finalizeCurrentPlayback(clearItem: Bool, keepsLiveSession: Bool = false) {
+    // A Plex / Jellyfin channel holds a tuner on the viewer's server until it is closed.
+    // A reload of the same stream still needs it (Plex's URL carries that transcode).
+    if !keepsLiveSession, watchMode == .live, let channel = playItem as? TVChannel, TVSourceStore.isOwn(channel) {
+      let id = channel.id
+      let stream = channel.stream
+      Task { @MainActor in TVSourceStore.shared.endSession(channelID: id, stream: stream) }
+    }
     let stoppedAt = player.currentTime().seconds
     if stoppedAt.isFinite, stoppedAt > 0 {
       lastServerMarkPosition = 0
@@ -960,12 +969,12 @@ class PlayerManager: ObservableObject {
   ///
   /// `replaceCurrentItem(with: nil)` is the part that matters: pausing alone leaves a
   /// loaded item, a live resource loader and an active audio session behind.
-  func tearDownForReplacement() {
+  func tearDownForReplacement(keepsLiveSession: Bool = false) {
     // The last tick can be ten seconds behind and the server's mark thirty, and this
     // stream is about to stop existing — so where the viewer actually left off is
     // written down first. Clearing the cadence is what lets that final mark reach the
     // server instead of being dropped as "too soon after the last one".
-    finalizeCurrentPlayback(clearItem: true)
+    finalizeCurrentPlayback(clearItem: true, keepsLiveSession: keepsLiveSession)
   }
 
   /// A stream that failed *through our master rewrite* gets one more try without it,
@@ -997,7 +1006,7 @@ class PlayerManager: ObservableObject {
   /// resume point included; playback starts itself when the stream is ready.
   @MainActor
   private func reload() {
-    tearDownForReplacement()
+    tearDownForReplacement(keepsLiveSession: true)
     didPreparePlayback = false
     didFetchWatchMark = false
     // The new item settles its own selection before anything counts as a pick; a stale
@@ -2830,10 +2839,10 @@ extension PlayerManager {
   /// One guide call for every channel the Channels tab offers (`EPGServiceImpl` caches
   /// it; the TV grid has usually asked already), then the tabs again.
   private func askLiveTabsGuide(playing: TVChannel) {
-    guard !liveTabsGuideAsked else { return }
-    liveTabsGuideAsked = true
-    var channels = MainActor.assumeIsolated { TVChannelsModel.playableChannels() }
+    var channels = MainActor.assumeIsolated { TVChannelsModel.playableChannels(playing: playing) }
     if !channels.contains(where: { $0.id == playing.id }) { channels.append(playing) }
+    guard channels.contains(where: { !liveTabsGuideAsked.contains($0.id) }) else { return }
+    liveTabsGuideAsked.formUnion(channels.map(\.id))
     Task { @MainActor [weak self] in
       let guide = await EPGServiceImpl.shared.schedules(for: channels)
       guard let self else { return }
@@ -2901,7 +2910,7 @@ extension PlayerManager {
   /// (`onPlay`, live), as an Up Next tile does.
   @MainActor
   private func makeChannelsTab(playing: TVChannel, now: Date) -> UIViewController? {
-    var channels = TVChannelsModel.playableChannels()
+    var channels = TVChannelsModel.playableChannels(playing: playing)
     if !channels.contains(where: { $0.id == playing.id }) { channels.insert(playing, at: 0) }
     guard channels.count > 1 else {
       channelsSignature = []
