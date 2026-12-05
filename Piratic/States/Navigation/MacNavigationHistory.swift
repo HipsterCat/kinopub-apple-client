@@ -150,33 +150,50 @@ extension View {
   }
 }
 
+/// The page under the toolbar is dark-forced and its rows are under the toolbar (the
+/// title page over its blurred picture, scrolled): Back / Forward draw their glyphs for
+/// that dark glass. Set by the page, read by the window's history items.
+struct MacToolbarOverDarkPageKey: PreferenceKey {
+  static let defaultValue = false
+  static func reduce(value: inout Bool, nextValue: () -> Bool) {
+    value = value || nextValue()
+  }
+}
+
 private struct MacNavigationHistoryToolbar: ViewModifier {
   @Environment(NavigationState.self) private var navigationState
+  @State private var overDarkPage = false
 
   func body(content: Content) -> some View {
-    // Off a clear overlay, as the Settings gear (`MacSettingsGear`): items of a view
-    // that holds a dark-forced scroll view (the title page over its blurred picture)
-    // took its dark scheme once rows were under the toolbar, black glass beside the
-    // window's own gear (Sasha, 2026-12-05).
-    content.overlay {
-      Color.clear
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .toolbar {
-          if navigationState.macHistory.hasSteps {
-            ToolbarItem(placement: .navigation) {
-              MacNavigationHistoryButtons()
+    // Off a clear overlay, as the Settings gear (`MacSettingsGear`), so the pair's glass
+    // is the gear's.
+    content
+      .onPreferenceChange(MacToolbarOverDarkPageKey.self) { overDarkPage = $0 }
+      .overlay {
+        Color.clear
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+          .toolbar {
+            if navigationState.macHistory.hasSteps {
+              ToolbarItem(placement: .navigation) {
+                MacNavigationHistoryButtons(overDarkPage: overDarkPage)
+              }
             }
           }
-        }
-    }
+      }
   }
 }
 
 /// Back and Forward in one capsule at the toolbar's leading end, as Finder's. Each is a
 /// pull-down: a click steps once, a press and hold lists where it goes.
 struct MacNavigationHistoryButtons: View {
+  /// Over a dark-forced page's rows (`MacToolbarOverDarkPageKey`). A Menu's glyph does not
+  /// follow the glass under it as a plain button's does: the chevrons stayed black on the
+  /// dark glass beside the gear's white (Sasha, 2026-12-05). Dark on the group alone; on
+  /// the inner labels it did nothing, on light glass at the top it drew white on white.
+  var overDarkPage = false
   @Environment(NavigationState.self) private var navigationState
+  @Environment(\.colorScheme) private var colorScheme
 
   var body: some View {
     let history = navigationState.macHistory
@@ -212,6 +229,7 @@ struct MacNavigationHistoryButtons: View {
     .controlGroupStyle(.navigation)
     .menuIndicator(.hidden)
     .labelStyle(.iconOnly)
+    .environment(\.colorScheme, overDarkPage ? .dark : colorScheme)
   }
 
   private func entry(_ location: NavigationLocation, action: @escaping () -> Void) -> some View {

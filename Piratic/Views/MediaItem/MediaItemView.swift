@@ -339,26 +339,48 @@ struct MediaItemView: View {
       .modifier(MacTitlePageToolbar(phase: itemModel.heroPhase,
                                     itemID: itemModel.mediaItem.id,
                                     title: itemModel.mediaItem.displayTitle,
-                                    subtitle: macToolbarSubtitle))
+                                    subtitle: macToolbarSubtitle,
+                                    forcesDark: usesBlurredBackdrop))
+#endif
+#if os(iOS) || os(visionOS) || os(macOS)
+      .toolbar {
+#if os(macOS)
+        // At the trailing edge, as the TV app's title page has its actions, not beside
+        // Back where the split view puts a primary action.
+        ToolbarSpacer(.flexible)
+#endif
+        // A title kino.pub does not have has no library to follow it in or mark it with: its
+        // «…» only goes to the title's pages elsewhere (Sasha, 2026-11-30).
+        if itemModel.isExternal {
+          ToolbarItem(placement: .primaryAction) {
+            externalOverflowMenu
+          }
+        } else {
+        ToolbarItemGroup(placement: .primaryAction) {
+#if os(macOS)
+          // One glass group, the way Notes pairs Share with its «…»: the bell and More,
+          // as the iPhone's bar has them; Bookmarks are in the hero's row on both
+          // (Sasha, 2026-11-23: the Mac had them the other way round).
+          followToolbarButton
 #endif
 #if os(iOS) || os(visionOS)
-      .toolbar { pageToolbarItems }
+          // iPhone: one button there, not three — the bell; Bookmarks are in the hero's
+          // row as on the Home banner, Download in «…» (Sasha, 2026-11-16).
+          if barCarriesActions {
+            followToolbarButton
+          }
+#endif
+          overflowMenu
+        }
+        }
+      }
+#endif
+#if os(iOS) || os(visionOS)
       // Before the page's own group, so it sits to the left of the bell and «…».
       .modifier(HeroTrailerToolbar(trailer: trailer, phase: itemModel.heroPhase,
                                    showsSound: !barCarriesActions))
 #elseif os(macOS)
-      // The page's items hang off a clear overlay, as the Settings gear's do
-      // (`MacSettingsGear`), not off the page itself: items of a view that holds the
-      // page's dark-forced scroll view took its dark scheme once rows were under the
-      // toolbar, and turned to black glass beside a gear that stayed the window's
-      // (Sasha, 2026-12-05).
-      .overlay {
-        Color.clear
-          .allowsHitTesting(false)
-          .accessibilityHidden(true)
-          .toolbar { pageToolbarItems }
-          .modifier(HeroTrailerToolbar(trailer: trailer, phase: itemModel.heroPhase, showsSound: true))
-      }
+      .modifier(HeroTrailerToolbar(trailer: trailer, phase: itemModel.heroPhase, showsSound: true))
 #endif
       .sheet(item: $imagePickerTarget) { target in
         TitleImagePickerSheet(target: target,
@@ -1949,44 +1971,6 @@ struct AppearanceTransitionProbe: UIViewControllerRepresentable {
 }
 #endif
 
-#if os(iOS) || os(visionOS) || os(macOS)
-extension MediaItemView {
-  /// The page's own toolbar items: the bell and «…» (or the external «…»).
-  @ToolbarContentBuilder
-  fileprivate var pageToolbarItems: some ToolbarContent {
-#if os(macOS)
-    // At the trailing edge, as the TV app's title page has its actions, not beside
-    // Back where the split view puts a primary action.
-    ToolbarSpacer(.flexible)
-#endif
-    // A title kino.pub does not have has no library to follow it in or mark it with: its
-    // «…» only goes to the title's pages elsewhere (Sasha, 2026-11-30).
-    if itemModel.isExternal {
-      ToolbarItem(placement: .primaryAction) {
-        externalOverflowMenu
-      }
-    } else {
-    ToolbarItemGroup(placement: .primaryAction) {
-#if os(macOS)
-      // One glass group, the way Notes pairs Share with its «…»: the bell and More,
-      // as the iPhone's bar has them; Bookmarks are in the hero's row on both
-      // (Sasha, 2026-11-23: the Mac had them the other way round).
-      followToolbarButton
-#endif
-#if os(iOS) || os(visionOS)
-      // iPhone: one button there, not three — the bell; Bookmarks are in the hero's
-      // row as on the Home banner, Download in «…» (Sasha, 2026-11-16).
-      if barCarriesActions {
-        followToolbarButton
-      }
-#endif
-      overflowMenu
-    }
-    }
-  }
-}
-#endif
-
 #if os(macOS)
 extension MediaItemView {
   /// The original name under the toolbar title when it is not the same words.
@@ -2004,6 +1988,8 @@ private struct MacTitlePageToolbar: ViewModifier {
   let itemID: Int
   let title: String
   let subtitle: String
+  /// The page is dark over its blurred picture or colours (`TitlePageBackdropPreference`).
+  var forcesDark = false
   @Environment(NavigationState.self) private var navigationState
 
   func body(content: Content) -> some View {
@@ -2022,6 +2008,9 @@ private struct MacTitlePageToolbar: ViewModifier {
       // A hidden toolbar background took the scroll edge with it: hidden over the
       // picture only, the system's own once the rows are under the toolbar.
       .toolbarBackgroundVisibility(past ? .automatic : .hidden, for: .windowToolbar)
+      // The window's Back / Forward draw for the dark glass once the dark page's rows are
+      // under the toolbar (`MacToolbarOverDarkPageKey`); this page's own «…» does already.
+      .preference(key: MacToolbarOverDarkPageKey.self, value: forcesDark && past)
       // The name for the window's Back / Forward menus.
       .onChange(of: title, initial: true) {
         navigationState.macHistory.remember(title: title, for: itemID)
