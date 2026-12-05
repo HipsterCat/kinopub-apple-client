@@ -298,11 +298,16 @@ private struct JellyfinSourceForm: View {
           SecureField("TVSource_Password".localized, text: $password)
             .textContentType(.password)
         } footer: {
-          if let error {
-            Text(error).foregroundStyle(.red)
-          } else if server?.url.scheme?.lowercased() == "http" {
-            Label("TVSource_InsecureWarning", systemImage: "exclamationmark.triangle.fill")
-              .foregroundStyle(.orange)
+          // The warning stays under an error too: Sign In can still be retried over the
+          // same plain connection.
+          VStack(alignment: .leading, spacing: 6) {
+            if let error {
+              Text(error).foregroundStyle(.red)
+            }
+            if server?.url.scheme?.lowercased() == "http" {
+              Label("TVSource_InsecureWarning", systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+            }
           }
         }
         Section {
@@ -464,6 +469,10 @@ private struct PlexSourceForm: View {
       Text("TVSource_InsecureWarning")
     }
     .task(id: account.isSignedIn) { await loadServers() }
+    // A pending HTTP consent belongs to the session that found the server: a sign-out or
+    // account switch drops it rather than sending the old token.
+    .onChange(of: account.isSignedIn) { insecureServer = nil }
+    .onChange(of: account.username) { insecureServer = nil }
   }
 
   private func loadServers() async {
@@ -539,7 +548,8 @@ extension URL {
   var hasPlausibleHost: Bool {
     guard let host = host(percentEncoded: false), !host.isEmpty else { return false }
     if host.lowercased() == "localhost" || host.contains(":") || port != nil { return true }
-    let labels = host.split(separator: ".", omittingEmptySubsequences: false)
+    var labels = host.split(separator: ".", omittingEmptySubsequences: false)
+    if labels.last?.isEmpty == true { labels.removeLast() }  // fully qualified «example.com.»
     return labels.count >= 2 && labels.allSatisfy { !$0.isEmpty }
   }
 
