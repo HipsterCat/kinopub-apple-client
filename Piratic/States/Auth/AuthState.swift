@@ -45,8 +45,7 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
   /// Back-compat for call sites that still read the flag; mirrors `phase == .signedOut`.
   @Published var shouldShowAuthentication: Bool
   /// True when this session began by exchanging a device code rather than by reviving a
-  /// Keychain token — the moment kino.pub expects a full device profile, and the only
-  /// one that re-registers it unconditionally.
+  /// Keychain token — a new kino.pub device record, which gets the profile once.
   @Published private(set) var didActivateDevice = false
 
   private var authService: AuthorizationService
@@ -187,6 +186,9 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
     if !keepsRetryBackoff { refreshRetryAttempt = 0 }
     if activated {
       didActivateDevice = true
+      // A device code makes a new kino.pub device record: it gets the profile once.
+      // Before `userState` flips, which is what starts the registration.
+      DeviceProfileRegistry.reset()
       didBootstrap = true
       // Device-code success after a ban / forced sign-out: wipe personal data only when
       // the new account is not the one we had.

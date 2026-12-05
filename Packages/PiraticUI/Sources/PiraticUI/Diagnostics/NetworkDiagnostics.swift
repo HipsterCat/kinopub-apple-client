@@ -23,6 +23,7 @@
 
 import CoreData
 import Foundation
+import PiraticLogging
 import PiraticMetadata
 import Pulse
 import PulseProxy
@@ -142,8 +143,9 @@ public enum NetworkDiagnostics {
     // rather than at export — a redaction you have to remember to apply is one you will
     // forget.
     configuration.sensitiveHeaders = ["Authorization", "Cookie", "Set-Cookie"]
-    configuration.sensitiveQueryItems = ["access_token", "refresh_token", "api_key"]
-    configuration.sensitiveDataFields = ["access_token", "refresh_token", "password"]
+    configuration.sensitiveQueryItems = Set(LogRedaction.sensitiveQueryItems)
+    configuration.sensitiveDataFields = ["access_token", "refresh_token", "password",
+                                         "client_secret", "code", "device_code"]
 
     // Exact catalogue hosts keep the sibling API hosts visible in diagnostics.
     // The extension patterns also catch artwork on new hosts.

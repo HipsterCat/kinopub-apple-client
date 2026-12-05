@@ -11,6 +11,7 @@ import PiraticLogging
 final class DeviceServiceImpl: DeviceService, Sendable {
 
   private let apiClient: APIClient
+  private let registrationGate = SerialGate()
 
   init(apiClient: APIClient) {
     self.apiClient = apiClient
@@ -58,7 +59,13 @@ final class DeviceServiceImpl: DeviceService, Sendable {
     )
   }
 
-  func syncDeviceProfile(activated: Bool) async {
+  func syncDeviceProfile() async {
+    // Every window (Mac windows, iPad scenes) runs this when the session starts: the
+    // first one registers, the rest wait for it and then find the device registered.
+    await registrationGate.run { [self] in await registerIfNeeded() }
+  }
+
+  private func registerIfNeeded() async {
     let identity = await DeviceIdentity.current
     let supportsHevc = DeviceCapabilities.supportsHEVC
     let fingerprint = DeviceProfileRegistry.fingerprint(
@@ -66,11 +73,11 @@ final class DeviceServiceImpl: DeviceService, Sendable {
       supportsHevc: supportsHevc
     )
 
-    // Activation always registers. Otherwise the profile only goes out when it says
-    // something new — a launch on an unchanged device must not overwrite settings the
-    // user edited in Settings › Device since.
-    guard activated || !DeviceProfileRegistry.isRegistered(fingerprint) else {
-      Logger.app.debug("device profile unchanged — nothing to register")
+    // Once per device record: activation clears the registry (a new kino.pub device),
+    // after that only a renamed device or different hardware sends it again. Launches,
+    // app updates and OS updates send nothing (Sasha, 2026-12-05: «одного достаточно»).
+    guard !DeviceProfileRegistry.isRegistered(fingerprint) else {
+      Logger.app.debug("device profile already registered — nothing to send")
       return
     }
 
@@ -108,5 +115,22 @@ final class DeviceServiceImpl: DeviceService, Sendable {
     guard DeviceCapabilities.applyUniversalProfile(to: &settings) else { return }
     try await updateSettings(deviceId: device.id, settings: settings)
     Logger.app.debug("device capabilities synced to universal Apple profile (4K + HDR + HEVC + SSL + mixedPlaylist)")
+  }
+}
+
+/// Runs one operation at a time; a caller arriving while one runs waits for it instead
+/// of starting its own (the registry then tells it there is nothing left to do).
+private actor SerialGate {
+  private var running: Task<Void, Never>?
+
+  func run(_ operation: @escaping @Sendable () async -> Void) async {
+    if let running {
+      await running.value
+      return
+    }
+    let task = Task { await operation() }
+    running = task
+    await task.value
+    running = nil
   }
 }

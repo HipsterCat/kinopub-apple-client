@@ -121,14 +121,9 @@ struct RootView: View {
   /// not on every evaluation of this view.
   @ViewBuilder
   private var signInView: some View {
-#if os(macOS)
-    // Every Mac window presents the sheet; one shared model, one code, one poll loop.
+    // Every window presents the sheet; one shared model, one code, one poll loop.
     AuthView(model: AuthModel.shared(authService: appContext.authService, authState: authState),
              onClose: { sourceConnection.dismissKinoPubSignIn() })
-#else
-    AuthView(model: AuthModel(authService: appContext.authService, authState: authState),
-             onClose: { sourceConnection.dismissKinoPubSignIn() })
-#endif
   }
 
   /// Open while asked for (`SourceConnection`) and still signed out; the debug launch

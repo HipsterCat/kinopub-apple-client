@@ -23,14 +23,15 @@ extension URLRequest {
   public func cURL(pretty: Bool = false) -> String {
     let newLine = pretty ? "\\\n" : ""
     let method = (pretty ? "--request " : "-X ") + "\(self.httpMethod ?? "GET") \(newLine)"
-    let url: String = (pretty ? "--url " : "") + "\'\(self.url?.absoluteString ?? "")\' \(newLine)"
+    let url: String = (pretty ? "--url " : "") + "\'\(LogRedaction.redacted(self.url))\' \(newLine)"
 
     var cURL = "curl "
     var header = ""
     var data: String = ""
 
     if let httpHeaders = self.allHTTPHeaderFields, httpHeaders.keys.count > 0 {
-      for (key, value) in httpHeaders {
+      for (key, rawValue) in httpHeaders {
+        let value = key.caseInsensitiveCompare("Authorization") == .orderedSame ? "***" : rawValue
         header += (pretty ? "--header " : "-H ") + "\'\(key): \(value)\' \(newLine)"
       }
     }
