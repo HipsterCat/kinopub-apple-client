@@ -620,7 +620,8 @@ struct GuestListView: View {
       .task { if cards.isEmpty { await loadNext() } }
       // Any order but the list's own needs the whole list (≤ 20 pages): a sorted page
       // would otherwise end on a card that stays last and never asks for more.
-      .task(id: sort) {
+      // Keyed by the failure too: a successful retry starts the loop again.
+      .task(id: "\(sort.rawValue)|\(loadFailed)") {
         guard sort != .listOrder else { return }
         while !reachedEnd && !loadFailed && !Task.isCancelled {
           if isLoading { try? await Task.sleep(for: .milliseconds(200)); continue }
