@@ -343,7 +343,7 @@ struct PlexServerClient: Sendable {
     request.setValue(token, forHTTPHeaderField: "X-Plex-Token")
     request.setValue("Piratic", forHTTPHeaderField: "X-Plex-Product")
     request.setValue(PlexAccount.clientIdentifier, forHTTPHeaderField: "X-Plex-Client-Identifier")
-    let (data, response) = try await URLSession.shared.data(for: request)
+    let (data, response) = try await URLSession.shared.data(for: request, delegate: NoDowngradeRedirects.shared)
     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
     guard (200..<300).contains(status) else { throw ClientError.http(status) }
     return data
