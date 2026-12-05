@@ -505,6 +505,8 @@ public actor MetadataService {
     var parts: [Int: TitleMetadata] = [:]
     var sourceMilliseconds: [Int: Int] = [:]
     let needed = Set(configured.indices.filter { earlyNeeds.contains(configured[$0].id) })
+    // When the page was drawn from what was in: the early step, else the end.
+    var drawnAt: Int?
     await withTaskGroup(of: (Int, TitleMetadata?, Int).self) { group in
       // The early step's clock: index -1, never a source.
       if let earlyAfter, onEarly != nil {
@@ -550,7 +552,9 @@ public actor MetadataService {
           sentEarly = true
           let waiting = configured.indices.filter { sourceMilliseconds[$0] == nil }
             .map { configured[$0].id.rawValue }.joined(separator: " ")
-          Logger.metadata.info("metadata early at \(MetadataTiming.milliseconds(since: started)) ms, still waiting: \(waiting)")
+          let at = MetadataTiming.milliseconds(since: started)
+          drawnAt = at
+          Logger.metadata.info("metadata early at \(at) ms, still waiting: \(waiting)")
           await onEarly(Self.assembled(base: base, parts: parts, configured: configured))
         }
       }
@@ -569,9 +573,18 @@ public actor MetadataService {
       .joined(separator: " ")
     let merge = MetadataTiming.milliseconds(since: mergeStarted)
     let total = MetadataTiming.milliseconds(since: started)
-    if total >= Self.slowLoadMilliseconds {
+    let drawn = drawnAt ?? total
+    if drawn >= Self.slowLoadMilliseconds {
       // An error, so a slow page stands out in Xcode's console (Sasha, 2026-11-29).
       Logger.metadata.error("metadata SLOW total=\(total) ms: \(bySource) merge=\(merge)")
+    } else if drawn < total, total >= Self.slowLoadMilliseconds {
+      // The page was drawn at `drawn`; only the stragglers arrived late (Sasha,
+      // 2026-12-05: a SLOW line for a page drawn at 2 s read as a slow page).
+      let late = sourceMilliseconds.keys.sorted()
+        .filter { (sourceMilliseconds[$0] ?? 0) > drawn }
+        .map { "\(configured[$0].id.rawValue)=\(sourceMilliseconds[$0] ?? -1)" }
+        .joined(separator: " ")
+      Logger.metadata.info("metadata drawn at \(drawn) ms, done at \(total) ms; late: \(late) merge=\(merge)")
     } else {
       Logger.metadata.info("metadata timing total=\(total) \(bySource) merge=\(merge)")
     }

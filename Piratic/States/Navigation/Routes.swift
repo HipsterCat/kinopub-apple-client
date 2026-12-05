@@ -405,6 +405,8 @@ struct TitleVideos: Hashable {
   let item: MediaItem
   let videos: [TrailerRef]
   let stillURLs: [URL]
+  /// YouTube videos the title page had not checked yet (`MediaItemVideosPage` does).
+  var pending: [TrailerRef] = []
 }
 
 struct CastAndCrew: Hashable {

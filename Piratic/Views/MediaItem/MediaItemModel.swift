@@ -1255,6 +1255,8 @@ class MediaItemModel: ObservableObject {
     }
     guard generation == metadataLoadGeneration else { return }
     let early = earlyMetadata
+    // When the page was drawn from the early step: the stragglers after it held nothing.
+    let drawnMilliseconds = early == nil ? nil : earlyDrawnMilliseconds
     earlyMetadata = nil
     externalMetadata = meta
     // Drawn early already: only what the late sources changed is asked again.
@@ -1269,8 +1271,9 @@ class MediaItemModel: ObservableObject {
     var times = metadataPathMilliseconds
     times[usesTitleCard] = MetadataTiming.milliseconds(since: started)
     metadataPathMilliseconds = times
-    let resultLine = "metadata result path=\(self.usesTitleCard ? "v2" : "tmdb") kinopub=\(self.mediaItemId) ms=\(times[self.usesTitleCard] ?? -1) tmdbId=\(meta.tmdbId.map(String.init) ?? "nil") cast=\(meta.cast.count) photos=\(meta.cast.filter { $0.photo != nil }.count) logo=\(meta.titleLogoURL?.absoluteString ?? "nil") next=\(meta.nextEpisode.map { "S\($0.seasonNumber)E\($0.episodeNumber)" } ?? "nil") status=\(meta.status ?? "nil")"
-    if (times[usesTitleCard] ?? 0) >= MetadataService.slowLoadMilliseconds {
+    let resultLine = "metadata result path=\(self.usesTitleCard ? "v2" : "tmdb") kinopub=\(self.mediaItemId) ms=\(times[self.usesTitleCard] ?? -1) tmdbId=\(meta.tmdbId.map(String.init) ?? "nil") cast=\(meta.cast.count) photos=\(meta.cast.filter { $0.photo != nil }.count) drawn=\(drawnMilliseconds.map(String.init) ?? "end") logo=\(self.heroLogoURL?.absoluteString ?? "nil") next=\(meta.nextEpisode.map { "S\($0.seasonNumber)E\($0.episodeNumber)" } ?? "nil") status=\(meta.status ?? "nil")"
+    // `logo=` is the hero's own picture (the worker's sized route), not TMDB's w500 copy.
+    if (drawnMilliseconds ?? times[usesTitleCard] ?? 0) >= MetadataService.slowLoadMilliseconds {
       // An error, so a slow page stands out in Xcode's console; «metadata SLOW» or
       // «metadata timing» above says which source held it.
       Logger.metadata.error("\(resultLine, privacy: .public) SLOW")
@@ -1304,17 +1307,25 @@ class MediaItemModel: ObservableObject {
   /// `metadataEarlyAfter`, then everything. One slow source (douban 5.4 s, yandex 1.9 s,
   /// criticsLive 2.7 s on an iPad, 2026-12-02) held the whole page.
   private func stagedMetadata(for asking: MediaIdentity, generation: Int) async -> TitleMetadata {
-    await metadataService.metadata(
+    let began = ContinuousClock.now
+    earlyDrawnMilliseconds = nil
+    return await metadataService.metadata(
       for: asking, only: nil, excluding: [], base: nil,
       earlyAfter: Self.metadataEarlyAfter, earlyNeeds: [.tmdb]
     ) { [weak self] early in
-      await self?.showEarlyMetadata(early, asking: asking, generation: generation)
+      let drawn = MetadataTiming.milliseconds(since: began)
+      await self?.showEarlyMetadata(early, asking: asking, generation: generation, drawnMilliseconds: drawn)
     }
   }
 
-  private func showEarlyMetadata(_ early: TitleMetadata, asking: MediaIdentity, generation: Int) {
+  /// When `showEarlyMetadata` drew the page, for the result line.
+  private var earlyDrawnMilliseconds: Int?
+
+  private func showEarlyMetadata(_ early: TitleMetadata, asking: MediaIdentity, generation: Int,
+                                 drawnMilliseconds: Int) {
     // Without TMDB the caller asks again by the worker's ids; nothing to draw yet.
     guard generation == metadataLoadGeneration, early.tmdbId != nil else { return }
+    earlyDrawnMilliseconds = drawnMilliseconds
     var early = early
     identity = asking
     if (mediaItem.imdb ?? 0) <= 0 { early.linkedIMDb = asking.imdb }
@@ -1527,10 +1538,72 @@ class MediaItemModel: ObservableObject {
                                           appLanguage: Bundle.main.preferredLocalizations.first ?? "ru",
                                           originalLanguage: meta.originalLanguage)
     // TVOE's trailers (HLS, Russian audio, play in our player) lead, after kino.pub's own.
-    async let tvoe = tvoeTrailers()
-    let probed = ordered.isEmpty ? [] : await YouTubeThumbnailProbe.available(ordered)
-    let available = await tvoe + probed
-    guard generation == metadataLoadGeneration, available != titlePageVideos else { return }
+    let tvoe = await tvoeTrailers()
+    guard generation == metadataLoadGeneration else { return }
+    if ordered != videoCandidates {
+      videoProbe?.cancel()
+      videoProbe = nil
+      videoCandidates = ordered
+      videoChecked = 0
+      videoAvailable = []
+    }
+    videoTVOE = tvoe
+    publishTitlePageVideos()
+    probeTitlePageVideosIfNeeded(generation: generation)
+  }
+
+  /// A card of «Трейлеры и видео» came on screen (`entryIndex` counts kino.pub's card): the
+  /// YouTube videos up to a couple past it get their stills checked. Only what the rail
+  /// shows is asked: a title can list 80+ videos, two or three fit on screen (Sasha,
+  /// 2026-12-05: «нафига 12 если видно 4 максимум»).
+  func titlePageVideoShown(_ entryIndex: Int) {
+    let wanted = entryIndex + 1 + Self.titlePageVideosAhead
+    guard wanted > videoWanted else { return }
+    videoWanted = wanted
+    probeTitlePageVideosIfNeeded(generation: metadataLoadGeneration)
+  }
+
+  /// Checked past the last card on screen; before the rail shows, the first ones.
+  private static let titlePageVideosAhead = 2
+
+  /// TMDB's YouTube videos in rail order, not yet all checked (`YouTubeThumbnailProbe`).
+  private var videoCandidates: [TrailerRef] = []
+  /// How many of `videoCandidates` are checked; `videoAvailable` the ones that stay.
+  private var videoChecked = 0
+  private var videoAvailable: [TrailerRef] = []
+  private var videoTVOE: [TrailerRef] = []
+  /// How many cards the rail wants ready: grows as it scrolls.
+  private var videoWanted = 1 + MediaItemModel.titlePageVideosAhead
+  private var videoProbe: Task<Void, Never>?
+
+  /// Every video the header counts: the checked ones that stay, plus those not checked yet.
+  @Published public private(set) var titlePageVideosTotal = 0
+  /// The ones not checked yet, for the videos page, which checks them itself.
+  var titlePageVideosPending: [TrailerRef] { Array(videoCandidates.dropFirst(videoChecked)) }
+
+  private func probeTitlePageVideosIfNeeded(generation: Int) {
+    let ready = videoTVOE.count + videoAvailable.count
+    guard videoProbe == nil, ready < videoWanted, videoChecked < videoCandidates.count else { return }
+    let end = min(videoCandidates.count, videoChecked + (videoWanted - ready))
+    let batch = Array(videoCandidates[videoChecked..<end])
+    let candidates = videoCandidates
+    videoProbe = Task { [weak self] in
+      let available = await YouTubeThumbnailProbe.available(batch)
+      guard let self, generation == self.metadataLoadGeneration, candidates == self.videoCandidates,
+            !Task.isCancelled else { return }
+      self.videoChecked += batch.count
+      self.videoAvailable += available
+      self.videoProbe = nil
+      self.publishTitlePageVideos()
+      self.probeTitlePageVideosIfNeeded(generation: generation)
+    }
+  }
+
+  private func publishTitlePageVideos() {
+    let available = videoTVOE + videoAvailable
+    let total = available.count + videoCandidates.count - videoChecked
+    if titlePageVideosTotal != total { titlePageVideosTotal = total }
+    guard available != titlePageVideos else { return }
     titlePageVideos = available
   }
 

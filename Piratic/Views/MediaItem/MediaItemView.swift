@@ -1347,7 +1347,10 @@ struct MediaItemView: View {
                          videos: titlePageVideos,
                          linkProvider: itemModel.linkProvider,
                          stillURLs: trailerStillURLs,
-                         showsChrome: true)
+                         showsChrome: true,
+                         totalCount: itemModel.titlePageVideosTotal,
+                         pendingVideos: itemModel.titlePageVideosPending,
+                         onCardShown: { [weak model = itemModel] index in model?.titlePageVideoShown(index) })
       }
 
 #if os(tvOS)
