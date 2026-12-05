@@ -220,6 +220,8 @@ final class SakhTVAccount: AccountSigningIn {
       link.queryItems = [URLQueryItem(name: "code", value: code)]
       // The site names no lifetime for the code; ten minutes, then a new one.
       let expiresAt = Date().addingTimeInterval(600)
+      // Cancelled while the code arrived: a stale code would stop the next open from asking.
+      guard !Task.isCancelled else { return }
       signIn = .awaitingUser(code: code, url: link.url!, expiresAt: expiresAt)
       while Date() < expiresAt {
         try await Task.sleep(for: .seconds(3))
