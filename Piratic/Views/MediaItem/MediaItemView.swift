@@ -339,7 +339,8 @@ struct MediaItemView: View {
       .modifier(MacTitlePageToolbar(phase: itemModel.heroPhase,
                                     itemID: itemModel.mediaItem.id,
                                     title: itemModel.mediaItem.displayTitle,
-                                    subtitle: macToolbarSubtitle))
+                                    subtitle: macToolbarSubtitle,
+                                    forcesDark: usesBlurredBackdrop))
 #endif
 #if os(iOS) || os(visionOS) || os(macOS)
       .toolbar {
@@ -769,7 +770,13 @@ struct MediaItemView: View {
         TitleImageAdminMenuItems(actions: imageAdminActions)
       }
     } label: {
+#if os(macOS)
+      LoneMenuLabel(phase: itemModel.heroPhase, overDarkPage: usesBlurredBackdrop) {
+        Label("More", systemImage: "ellipsis")
+      }
+#else
       Label("More", systemImage: "ellipsis")
+#endif
     }
 #if os(macOS)
     .menuIndicator(.hidden)
@@ -1979,6 +1986,23 @@ extension MediaItemView {
   }
 }
 
+/// A lone toolbar Menu's label on the title page. A Menu's glyph does not follow the glass
+/// under it as a plain button's (or a Menu grouped with one) does: «…» stayed black on the
+/// dark glass over the dark page's rows beside the gear's white (Sasha, 2026-12-05). Dark
+/// on the label only then; on the whole Menu it went faint grey, always dark drew white on
+/// the light glass at the top. Reads the phase itself, so the page does not re-run.
+private struct LoneMenuLabel<Content: View>: View {
+  let phase: MediaItemHeroPhase
+  let overDarkPage: Bool
+  @ViewBuilder let content: Content
+  @Environment(\.colorScheme) private var colorScheme
+
+  var body: some View {
+    content
+      .environment(\.colorScheme, overDarkPage && phase.isHeroPastToolbar ? .dark : colorScheme)
+  }
+}
+
 /// The title page's toolbar: dark over the picture, nameless while the hero is on screen,
 /// the system's own once the hero has gone under it. Reads the phase itself, so only
 /// this modifier — not the page — re-runs when the hero crosses.
@@ -1987,6 +2011,8 @@ private struct MacTitlePageToolbar: ViewModifier {
   let itemID: Int
   let title: String
   let subtitle: String
+  /// The page is dark over its blurred picture or colours (`TitlePageBackdropPreference`).
+  var forcesDark = false
   @Environment(NavigationState.self) private var navigationState
 
   func body(content: Content) -> some View {
@@ -2005,6 +2031,9 @@ private struct MacTitlePageToolbar: ViewModifier {
       // A hidden toolbar background took the scroll edge with it: hidden over the
       // picture only, the system's own once the rows are under the toolbar.
       .toolbarBackgroundVisibility(past ? .automatic : .hidden, for: .windowToolbar)
+      // The window's Back / Forward draw for the dark glass once the dark page's rows are
+      // under the toolbar (`MacToolbarOverDarkPageKey`); this page's own «…» does already.
+      .preference(key: MacToolbarOverDarkPageKey.self, value: forcesDark && past)
       // The name for the window's Back / Forward menus.
       .onChange(of: title, initial: true) {
         navigationState.macHistory.remember(title: title, for: itemID)
