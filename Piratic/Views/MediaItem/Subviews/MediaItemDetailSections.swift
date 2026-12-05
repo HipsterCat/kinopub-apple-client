@@ -6846,12 +6846,22 @@ struct WhereToWatchSheet: View {
         }
       }
     }
+#if os(macOS)
     .focusSection()
-    .defaultFocus($focused, order.first)
+#endif
+    // Opening the sheet hands it the keyboard, as a system sheet does: the window's keyboard
+    // was still with the sidebar, which took the arrows (↓ changed the section under the
+    // panel). Not `.defaultFocus`: it did not pull focus out of the sidebar, and once focus
+    // was in it kept it on the first row, refusing every move to another (measured
+    // 2026-12-05, macOS 27.3).
+    .onAppear { if focused == nil { focused = order.first } }
     .onKeyPress(.downArrow) { move(by: 1, in: order, wraps: false) }
     .onKeyPress(.upArrow) { move(by: -1, in: order, wraps: false) }
-    .onKeyPress(.tab, phases: .down) { press in
-      move(by: press.modifiers.contains(.shift) ? -1 : 1, in: order, wraps: true)
+    // Shift-Tab arrives as the back-tab character (U+0019), not as Tab with Shift: matched
+    // on `.tab` alone it went to the system's key loop and left the sheet.
+    .onKeyPress(keys: [.tab, Self.backTab], phases: .down) { press in
+      let back = press.key == Self.backTab || press.modifiers.contains(.shift)
+      return move(by: back ? -1 : 1, in: order, wraps: true)
     }
   }
 
@@ -6891,7 +6901,9 @@ struct WhereToWatchSheet: View {
       .background { shape.fill(fill) }
       .contentShape(shape)
       .padding(.horizontal, -Self.rowOutset)
-      .focusable(enabled, interactions: .activate)
+      // `.edit`: focusable whatever the keyboard-navigation setting; `.activate` takes
+      // focus only with Full Keyboard Access, so the sheet never held the keyboard.
+      .focusable(enabled, interactions: .edit)
       .focused($focused, equals: id)
       .focusEffectDisabled()
       .onHover { inside in
@@ -6959,6 +6971,7 @@ struct WhereToWatchSheet: View {
 
   static let logoSize: CGFloat = 40
   static let logoSpacing: CGFloat = 12
+  private static let backTab = KeyEquivalent("\u{19}")
   static let rowOutset: CGFloat = 10
   static let rowCornerRadius: CGFloat = 10
 }
