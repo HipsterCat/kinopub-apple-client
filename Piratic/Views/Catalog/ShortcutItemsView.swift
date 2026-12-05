@@ -402,28 +402,9 @@ struct UnfinishedListView: View {
       UnavailableView(title: "Library_EmptyContinue",
                       systemImage: "play.circle",
                       message: "Library_EmptyContinueMessage".localized)
-    } else if MediaGridLayout.resolved(from: layoutRaw) == .list {
-      ContentItemsListView(
-        items: .constant(shownCards.compactMap { items[$0.id] }),
-        onLoadMoreContent: { item in
-          guard item.id == shownCards.last?.id else { return }
-          Task { await loadNext() }
-        },
-        navigationLinkProvider: { item in Route.details(item) },
-        contextMenuProvider: { item in
-          guard let card = cards.first(where: { $0.id == item.id }) else { return [] }
-          return MediaCardContextMenus.externalEntries(
-            for: card,
-            menu: cardMenu,
-            onGoToTitle: { navigationState.push(.details(item)) },
-            openURL: { openURL($0) })
-        },
-        pagination: pagination,
-        onRetryPagination: { Task { await loadNext() } }
-      ) { EmptyView() }
     } else {
       MediaCardsListView(
-        cards: shownCards,
+        cards: cards,
         onLoadMoreContent: { _ in },
         navigationLinkProvider: { card in
           Route.detailsById(card.itemID)
@@ -526,28 +507,9 @@ struct ContinueWatchingListView: View {
                       onRetry: { Task { await load() } })
     } else if cards.isEmpty {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack")
-    } else if MediaGridLayout.resolved(from: layoutRaw) == .list {
-      ContentItemsListView(
-        items: .constant(shownCards.compactMap { items[$0.id] }),
-        onLoadMoreContent: { item in
-          guard item.id == shownCards.last?.id else { return }
-          Task { await loadNext() }
-        },
-        navigationLinkProvider: { item in Route.details(item) },
-        contextMenuProvider: { item in
-          guard let card = cards.first(where: { $0.id == item.id }) else { return [] }
-          return MediaCardContextMenus.externalEntries(
-            for: card,
-            menu: cardMenu,
-            onGoToTitle: { navigationState.push(.details(item)) },
-            openURL: { openURL($0) })
-        },
-        pagination: pagination,
-        onRetryPagination: { Task { await loadNext() } }
-      ) { EmptyView() }
     } else {
       MediaCardsListView(
-        cards: shownCards,
+        cards: cards,
         onLoadMoreContent: { _ in },
         navigationLinkProvider: { card in
           Route.detailsById(card.itemID)
@@ -706,10 +668,11 @@ struct GuestListView: View {
     } else if cards.isEmpty {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack")
     } else if MediaGridLayout.resolved(from: layoutRaw) == .list {
+      let shown = shownCards
       ContentItemsListView(
-        items: .constant(shownCards.compactMap { items[$0.id] }),
+        items: .constant(shown.compactMap { items[$0.id] }),
         onLoadMoreContent: { item in
-          guard item.id == shownCards.last?.id else { return }
+          guard item.id == shown.last?.id else { return }
           Task { await loadNext() }
         },
         navigationLinkProvider: { item in Route.details(item) },
@@ -725,10 +688,11 @@ struct GuestListView: View {
         onRetryPagination: { Task { await loadNext() } }
       ) { EmptyView() }
     } else {
+      let shown = shownCards
       MediaCardsListView(
-        cards: shownCards,
+        cards: shown,
         onLoadMoreContent: { card in
-          guard card.id == shownCards.last?.id else { return }
+          guard card.id == shown.last?.id else { return }
           Task { await loadNext() }
         },
         navigationLinkProvider: { card in

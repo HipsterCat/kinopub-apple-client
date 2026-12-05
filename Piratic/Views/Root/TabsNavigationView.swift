@@ -2384,7 +2384,10 @@ private struct GuestListGrid: View {
         ForEach(lists) { list in GuestListCard(list: list) }
       }
     case .shelves:
-      ForEach(lists) { list in GuestListShelf(list: list) }
+      // Lazy: a shelf asks for its titles only as it nears the viewport.
+      LazyVStack(alignment: .leading, spacing: 28) {
+        ForEach(lists) { list in GuestListShelf(list: list) }
+      }
     case .list:
       LazyVStack(alignment: .leading, spacing: 8) {
         ForEach(lists) { list in GuestListRow(list: list) }
@@ -2498,20 +2501,27 @@ private struct GuestListShelf: View {
   let list: CatalogTitlesClient.ListEntry
   @State private var cards: [MediaCard]?
   @State private var total: Int?
+  @State private var failed = false
 
   var body: some View {
     MediaPosterShelf<Int>(
       title: list.title,
       count: (list.count ?? total).flatMap { $0 > 0 ? $0.formatted() : nil },
-      // Placeholder posters until the titles come, so the shelf keeps its height.
-      cards: cards ?? (0..<8).map { MediaCard.placeholder(id: -1 - $0) },
+      cards: cards ?? [],
       destination: list.route,
-      navigationLinkProvider: { card in Route.detailsById(card.id) }
+      navigationLinkProvider: { card in Route.detailsById(card.id) },
+      // Skeleton tiles (not tappable) until the titles come, so the shelf keeps its height;
+      // a failed fetch leaves just the header, which still opens the list.
+      isPlaceholder: cards == nil && !failed
     )
     .task(id: list.id) {
-      guard cards == nil, let page = await GuestListFirstPage.load(list) else { return }
-      cards = page.cards
-      total = page.total
+      guard cards == nil else { return }
+      if let page = await GuestListFirstPage.load(list) {
+        cards = page.cards
+        total = page.total
+      } else if !Task.isCancelled {
+        failed = true
+      }
     }
   }
 }

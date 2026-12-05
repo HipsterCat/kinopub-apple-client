@@ -91,10 +91,7 @@ private final class DataProtectionLocalStore: KeychainDataStore {
     if update == errSecSuccess { return }
     if Self.isUnavailable(update) { throw Unavailable() }
     guard update == errSecItemNotFound else { throw Failure(status: update) }
-    var add = baseQuery(key)
-    add[kSecValueData as String] = value
-    add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-    let status = SecItemAdd(add as CFDictionary, nil)
+    let status = insert(value, key: key)
     if status == errSecSuccess { return }
     if Self.isUnavailable(status) { throw Unavailable() }
     throw Failure(status: status)
@@ -107,8 +104,24 @@ private final class DataProtectionLocalStore: KeychainDataStore {
       return try legacy.getData(key)
     }
     guard let old = try legacy.getData(key) else { return nil }
-    if (try? write(old, key: key)) != nil { try? legacy.remove(key) }
-    return old
+    // Add-only: a `set` that landed since the read above wins over the old copy.
+    switch insert(old, key: key) {
+    case errSecSuccess:
+      try? legacy.remove(key)
+      return old
+    case errSecDuplicateItem:
+      try? legacy.remove(key)
+      return (try? read(key)) ?? old
+    default:
+      return old
+    }
+  }
+
+  private func insert(_ value: Data, key: String) -> OSStatus {
+    var add = baseQuery(key)
+    add[kSecValueData as String] = value
+    add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+    return SecItemAdd(add as CFDictionary, nil)
   }
 
   func set(_ value: Data, key: String) throws {
