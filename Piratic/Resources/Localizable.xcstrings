@@ -1,6 +1,104 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Source_None" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No sources connected" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Нет источников" } }
+      }
+    },
+    "Source_Section" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sources" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Источники" } }
+      }
+    },
+    "Source_AddEllipsis" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add Source…" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Добавить источник…" } }
+      }
+    },
+    "Source_Add_Title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add Source" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Добавить источник" } }
+      }
+    },
+    "Source_Add_Choose" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Choose your source" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Выберите источник" } }
+      }
+    },
+    "Source_Add_Playlist" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add IPTV Playlist…" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Добавить IPTV-плейлист…" } }
+      }
+    },
+    "Source_Add_Footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Plex and Jellyfin connect their Live TV channels for now." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Plex и Jellyfin пока подключают только телеканалы (Live TV)." } }
+      }
+    },
+    "Source_Connected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Connected" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Подключено" } }
+      }
+    },
+    "Source_SignOut_Title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign out of %@?" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Выйти из %@?" } }
+      }
+    },
+    "Source_SignOut" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign Out" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Выйти" } }
+      }
+    },
+    "Source_Login" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Login or Email" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Логин или e-mail" } }
+      }
+    },
+    "Source_Soap4me_Footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Your soap4.me account stays on this device only." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Аккаунт soap4.me хранится только на этом устройстве." } }
+      }
+    },
+    "Source_Soap4me_Error_Credentials" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Wrong login or password." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Неверный логин или пароль." } }
+      }
+    },
+    "Source_ConnectEllipsis" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Connect a Source…" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Подключить источник…" } }
+      }
+    },
     "WatchOffer_SignInNeeded" : {
       "comment" : "«Где смотреть», kino.pub's card on a title opened without kino.pub: it plays here once signed in. Shown lowercased after «В Пиратике ·».",
       "extractionState" : "manual",
@@ -25885,13 +25983,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You can browse without an account. To watch, connect kino.pub."
+            "value" : "You can browse without an account. To watch, connect a source."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Смотреть каталог можно и без входа. Чтобы включить фильм или серию, подключите kino.pub."
+            "value" : "Смотреть каталог можно и без входа. Чтобы включить фильм или серию, подключите источник."
           }
         }
       }
@@ -28378,6 +28476,55 @@
             "value" : "Или без пароля"
           }
         }
+      }
+    },
+    "TVSource_Playlist_BadURL" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This isn't a web address. Paste the full playlist link, like https://example.com/playlist.m3u8." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Это не адрес. Вставьте ссылку на плейлист целиком, например https://example.com/playlist.m3u8." } }
+      }
+    },
+    "TVSource_Playlist_NotM3U" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The address doesn't end in .m3u or .m3u8. That's fine for many providers: the playlist is checked before it's added." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Адрес не заканчивается на .m3u или .m3u8. У многих провайдеров так и есть: плейлист проверим перед добавлением." } }
+      }
+    },
+    "TVSource_Guide_BadURL" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The TV guide isn't a web address. Paste the full XMLTV link or leave the field empty." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Телепрограмма — не адрес. Вставьте ссылку на XMLTV целиком или оставьте поле пустым." } }
+      }
+    },
+    "TVSource_Guide_NotXMLTV" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The TV guide address doesn't end in .xml or .xml.gz. It may still work." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Адрес телепрограммы не заканчивается на .xml или .xml.gz. Возможно, он всё равно подойдёт." } }
+      }
+    },
+    "TVSource_InsecureWarning" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This server uses plain HTTP: your password and sign-in travel unencrypted, so anyone on the same network can read them." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Сервер работает по обычному HTTP: пароль и вход передаются без шифрования, их может прочитать любой в той же сети." } }
+      }
+    },
+    "TVSource_Plex_InsecureTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Connect over plain HTTP?" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Подключиться по обычному HTTP?" } }
+      }
+    },
+    "TVSource_Plex_InsecureConnect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Connect Anyway" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Всё равно подключиться" } }
       }
     },
     "TVSource_QuickConnect_Hint" : {

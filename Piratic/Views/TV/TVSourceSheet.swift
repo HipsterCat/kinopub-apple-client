@@ -3,8 +3,9 @@
 //  Piratic
 //
 //  Adding one of the viewer's own TV sources from the TV page's «+» menu: a form sheet per
-//  kind, as Settings › Accounts asks for an account — system Form, Cancel / Add in the
-//  bar, the error under the field that caused it. Plex signs in with its PIN on the shared
+//  kind, as Settings › Accounts asks for an account — system Form, close X / Add in the
+//  bar (on the Mac the Info sheet's header: glass xmark, title, glass checkmark), the
+//  error under the field that caused it. Plex signs in with its PIN on the shared
 //  code screen (`AccountSignInView`), Jellyfin with name + password or Quick Connect.
 //
 
@@ -13,31 +14,167 @@ import PiraticUI
 
 struct TVSourceSheet: View {
   let kind: TVSource.Kind
+  /// Called once a source was added, after this sheet closed: «Добавить источник»
+  /// closes with it, as Internet Accounts' sheet does (`AddSourceSheet`).
+  var onAdded: (() -> Void)? = nil
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
-    NavigationStack {
-      Group {
-        switch kind {
-        case .playlist: PlaylistSourceForm(done: { dismiss() })
-        case .jellyfin: JellyfinSourceForm(done: { dismiss() })
-        case .plex: PlexSourceForm(done: { dismiss() })
-        }
+    SourceFormSheet(title: String(format: "TVSource_Add_Title".localized, kind.title)) {
+      switch kind {
+      case .playlist: PlaylistSourceForm(done: added)
+      case .jellyfin: JellyfinSourceForm(done: added)
+      case .plex: PlexSourceForm(done: added)
       }
-      .formStyle(.grouped)
-      .navigationTitle(String(format: "TVSource_Add_Title".localized, kind.title))
-#if os(iOS) || os(visionOS)
-      .navigationBarTitleDisplayMode(.inline)
+    }
+  }
+
+  private func added() {
+    dismiss()
+    onAdded?()
+  }
+}
+
+/// A source's sign-in or add form in a sheet: on the Mac the Info sheet's header (glass
+/// xmark leading, title centred, the form's glass checkmark trailing), elsewhere a
+/// navigation bar with the system close X and the confirm button. Shared by the TV
+/// page's «+» forms and «Добавить источник» (soap4.me's sign-in).
+struct SourceFormSheet<Content: View>: View {
+  let title: String
+  @ViewBuilder let content: Content
+  @Environment(\.dismiss) private var dismiss
+#if os(macOS)
+  @State private var confirm: TVSourceConfirm?
 #endif
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Cancel".localized, role: .cancel) { dismiss() }
+
+  var body: some View {
+#if os(macOS)
+    // The Info sheet's shape (Sasha 2026-12-05): the glass xmark leading, the title
+    // centred, the confirm checkmark trailing, in a header bar the form scrolls under;
+    // no Cancel / Add row at the bottom.
+    form
+      .scrollBounceBehavior(.basedOnSize)
+      // A grouped Form on the Mac draws the hard edge effect: a divider line through the
+      // glass xmark and checkmark. The Info sheet's ScrollView gets the soft one.
+      .scrollEdgeEffectStyle(.soft, for: .top)
+      .safeAreaBar(edge: .top) { macHeader }
+      .onPreferenceChange(TVSourceConfirmKey.self) { confirm = $0 }
+      .frame(width: 480)
+      .frame(minHeight: 360)
+#else
+    NavigationStack {
+      form
+        .navigationTitle(title)
+#if os(iOS) || os(visionOS)
+        .navigationBarTitleDisplayMode(.inline)
+#endif
+        .toolbar {
+          // The system's glass X, not a Cancel word (Sasha 2026-12-05: «кенсел не нравится»).
+          ToolbarItem(placement: .cancellationAction) {
+            Button(role: .close) { dismiss() }
+          }
+        }
+    }
+#endif
+  }
+
+  private var form: some View {
+    content.formStyle(.grouped)
+  }
+
+#if os(macOS)
+  private var macHeader: some View {
+    HStack {
+      SheetCloseButton { dismiss() }
+      Spacer(minLength: 0)
+      if let confirm {
+        TVSourceConfirmButton(confirm: confirm)
+      }
+    }
+    .overlay {
+      Text(verbatim: title)
+        .font(.headline)
+        .lineLimit(1)
+        .padding(.horizontal, 56)
+    }
+    .padding(.horizontal, SheetCloseButton.inset)
+    .padding(.top, SheetCloseButton.inset)
+  }
+#endif
+}
+
+/// A form's confirm step (Add, Continue, Sign In): a toolbar button on iOS, the header's
+/// glass checkmark on the Mac (`SourceFormSheet.macHeader`).
+struct TVSourceConfirm: Equatable {
+  let title: String
+  let isEnabled: Bool
+  let isBusy: Bool
+  let action: @MainActor () -> Void
+
+  static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.title == rhs.title && lhs.isEnabled == rhs.isEnabled && lhs.isBusy == rhs.isBusy
+  }
+}
+
+struct TVSourceConfirmKey: PreferenceKey {
+  static let defaultValue: TVSourceConfirm? = nil
+  static func reduce(value: inout TVSourceConfirm?, nextValue: () -> TVSourceConfirm?) {
+    value = nextValue() ?? value
+  }
+}
+
+#if os(macOS)
+/// The checkmark on the same interactive glass circle as `SheetCloseButton`; a spinner
+/// in its place while the step runs. Return triggers it.
+private struct TVSourceConfirmButton: View {
+  let confirm: TVSourceConfirm
+
+  private var isActive: Bool { confirm.isEnabled && !confirm.isBusy }
+
+  var body: some View {
+    Button { confirm.action() } label: {
+      ZStack {
+        Label(confirm.title, systemImage: "checkmark")
+          .labelStyle(.iconOnly)
+          .font(.title3.weight(.semibold))
+          .opacity(confirm.isBusy ? 0 : 1)
+        if confirm.isBusy { ProgressView().controlSize(.small) }
+      }
+      // Prominent while it can run (a sheet's confirm action is the accent-filled
+      // button); the plain glass circle of the xmark while the form isn't ready.
+      .foregroundStyle(isActive ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+      .padding(9)
+      .contentShape(Circle())
+    }
+    .buttonStyle(.plain)
+    .piraticGlass(in: Circle(), tint: isActive ? .accentColor : nil, interactive: true)
+    .disabled(!confirm.isEnabled || confirm.isBusy)
+    .opacity(confirm.isEnabled || confirm.isBusy ? 1 : 0.4)
+    .keyboardShortcut(.defaultAction)
+    .help(confirm.title)
+  }
+}
+#endif
+
+extension View {
+  /// Publishes the form's confirm step: the header checkmark on the Mac, a confirmation
+  /// toolbar button elsewhere.
+  @ViewBuilder
+  func tvSourceConfirm(_ title: String, isEnabled: Bool, isBusy: Bool,
+                       action: @escaping @MainActor () -> Void) -> some View {
+#if os(macOS)
+    preference(key: TVSourceConfirmKey.self,
+               value: TVSourceConfirm(title: title, isEnabled: isEnabled, isBusy: isBusy, action: action))
+#else
+    toolbar {
+      ToolbarItem(placement: .confirmationAction) {
+        if isBusy {
+          ProgressView().controlSize(.small)
+        } else {
+          Button(title, action: action).disabled(!isEnabled)
         }
       }
     }
-#if os(macOS)
-    .frame(width: 480)
-    .frame(minHeight: 360)
 #endif
   }
 }
@@ -61,24 +198,54 @@ private struct PlaylistSourceForm: View {
           .urlField()
         TextField("TVSource_Name".localized, text: $name, prompt: Text("TVSource_Name_Prompt"))
       } footer: {
-        if let error {
-          Text(error).foregroundStyle(.red)
-        } else {
-          Text("TVSource_Playlist_Footer")
+        VStack(alignment: .leading, spacing: 6) {
+          ForEach(issues) { issue in
+            Label(issue.text, systemImage: issue.blocks ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
+              .foregroundStyle(issue.blocks ? .red : .orange)
+          }
+          if let error {
+            Text(error).foregroundStyle(.red)
+          } else {
+            Text("TVSource_Playlist_Footer")
+          }
         }
       }
     }
     .disabled(isChecking)
-    .toolbar {
-      ToolbarItem(placement: .confirmationAction) {
-        if isChecking {
-          ProgressView().controlSize(.small)
-        } else {
-          Button("TVSource_Add".localized) { Task { await add() } }
-            .disabled(URL.typedHTTP(playlist) == nil)
-        }
+    .onChange(of: playlist) { error = nil }
+    .onChange(of: guide) { error = nil }
+    .tvSourceConfirm("TVSource_Add".localized, isEnabled: canAdd, isBusy: isChecking) {
+      Task { await add() }
+    }
+  }
+
+  private var playlistURL: URL? { URL.typedHTTP(playlist) }
+  private var guideText: String { guide.trimmingCharacters(in: .whitespacesAndNewlines) }
+  private var guideURL: URL? { URL.typedHTTP(guide) }
+
+  /// Playlist set and a real address; the guide either empty or a real address.
+  private var canAdd: Bool { playlistURL != nil && (guideText.isEmpty || guideURL != nil) }
+
+  /// Shown as soon as something is typed: a wrong address blocks the checkmark, an
+  /// address that doesn't look like M3U / XMLTV only warns (the playlist is read before
+  /// saving anyway).
+  private var issues: [FieldIssue] {
+    var list: [FieldIssue] = []
+    if !playlist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      if let url = playlistURL {
+        if !url.looksLikeM3U { list.append(FieldIssue(text: "TVSource_Playlist_NotM3U".localized, blocks: false)) }
+      } else {
+        list.append(FieldIssue(text: "TVSource_Playlist_BadURL".localized, blocks: true))
       }
     }
+    if !guideText.isEmpty {
+      if let url = guideURL {
+        if !url.looksLikeXMLTV { list.append(FieldIssue(text: "TVSource_Guide_NotXMLTV".localized, blocks: false)) }
+      } else {
+        list.append(FieldIssue(text: "TVSource_Guide_BadURL".localized, blocks: true))
+      }
+    }
+    return list
   }
 
   /// Reads the playlist once before saving it, so a wrong address says so here.
@@ -105,6 +272,13 @@ private struct PlaylistSourceForm: View {
       self.error = error.localizedDescription
     }
   }
+}
+
+/// A line under the playlist fields: `blocks` disables the checkmark, otherwise a warning.
+private struct FieldIssue: Identifiable {
+  let text: String
+  let blocks: Bool
+  var id: String { text }
 }
 
 // MARK: - Jellyfin
@@ -144,7 +318,17 @@ private struct JellyfinSourceForm: View {
           SecureField("TVSource_Password".localized, text: $password)
             .textContentType(.password)
         } footer: {
-          if let error { Text(error).foregroundStyle(.red) }
+          // The warning stays under an error too: Sign In can still be retried over the
+          // same plain connection.
+          VStack(alignment: .leading, spacing: 6) {
+            if let error {
+              Text(error).foregroundStyle(.red)
+            }
+            if server?.url.scheme?.lowercased() == "http" {
+              Label("TVSource_InsecureWarning", systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+            }
+          }
         }
         Section {
           if let quickCode {
@@ -166,18 +350,11 @@ private struct JellyfinSourceForm: View {
     }
     .disabled(isWorking)
     .onDisappear { quickConnectTask?.cancel() }
-    .toolbar {
-      ToolbarItem(placement: .confirmationAction) {
-        if isWorking {
-          ProgressView().controlSize(.small)
-        } else if server == nil {
-          Button("TVSource_Continue".localized) { Task { await findServer() } }
-            .disabled(JellyfinClient.serverURL(from: address) == nil)
-        } else {
-          Button("TVSource_SignIn".localized) { Task { await signIn() } }
-            .disabled(user.trimmingCharacters(in: .whitespaces).isEmpty)
-        }
-      }
+    .tvSourceConfirm(server == nil ? "TVSource_Continue".localized : "TVSource_SignIn".localized,
+                     isEnabled: server == nil ? JellyfinClient.serverURL(from: address) != nil
+                                              : !user.trimmingCharacters(in: .whitespaces).isEmpty,
+                     isBusy: isWorking) {
+      if server == nil { Task { await findServer() } } else { Task { await signIn() } }
     }
   }
 
@@ -260,6 +437,8 @@ private struct PlexSourceForm: View {
   @State private var servers: [PlexServerClient.Server]?
   @State private var connecting: String?
   @State private var error: String?
+  /// A server that answers only over plain HTTP, waiting for the viewer's OK.
+  @State private var insecureServer: PlexServerClient.Server?
 
   var body: some View {
     Form {
@@ -302,24 +481,51 @@ private struct PlexSourceForm: View {
     .sheet(isPresented: $showsSignIn) {
       AccountSignInView(integration: .plex)
     }
-    .task(id: account.isSignedIn) { await loadServers() }
+    .confirmationDialog("TVSource_Plex_InsecureTitle".localized,
+                        isPresented: Binding(get: { insecureServer != nil }, set: { if !$0 { insecureServer = nil } }),
+                        titleVisibility: .visible, presenting: insecureServer) { server in
+      Button("TVSource_Plex_InsecureConnect".localized) { Task { await connect(server, allowsInsecure: true) } }
+    } message: { _ in
+      Text("TVSource_InsecureWarning")
+    }
+    // A pending HTTP consent and the listed servers belong to the session that found them:
+    // a sign-out or account switch drops both and lists the new account's servers.
+    .task(id: "\(account.isSignedIn)|\(account.username ?? "")") {
+      insecureServer = nil
+      servers = nil
+      await loadServers()
+    }
   }
 
   private func loadServers() async {
     guard account.isSignedIn, let token = PlexAccount.storedToken else { return }
     do {
-      servers = try await PlexServerClient.servers(accountToken: token)
+      let list = try await PlexServerClient.servers(accountToken: token)
+      guard !Task.isCancelled, PlexAccount.storedToken == token else { return }
+      servers = list
     } catch {
+      guard !Task.isCancelled, PlexAccount.storedToken == token else { return }
       servers = []
       self.error = error.localizedDescription
     }
   }
 
-  private func connect(_ server: PlexServerClient.Server) async {
+  private func connect(_ server: PlexServerClient.Server, allowsInsecure: Bool = false) async {
+    // The Plex session that found the server; a sign-out or switch while a probe runs
+    // drops the result instead of reusing the old server token.
+    let session = PlexAccount.storedToken
+    guard account.isSignedIn, session != nil, servers?.contains(server) == true else { return }
     connecting = server.id
     defer { connecting = nil }
-    guard let address = await PlexServerClient.reachableAddress(of: server) else {
-      error = "TVSource_Error_Unreachable".localized
+    let address = await PlexServerClient.reachableAddress(of: server, allowsInsecure: allowsInsecure)
+    guard account.isSignedIn, PlexAccount.storedToken == session, servers?.contains(server) == true else { return }
+    guard let address else {
+      // No secure address answers: plain HTTP only after the viewer agrees.
+      if !allowsInsecure, server.addresses.contains(where: { $0.scheme?.lowercased() == "http" }) {
+        insecureServer = server
+      } else {
+        error = "TVSource_Error_Unreachable".localized
+      }
       return
     }
     do {
@@ -360,9 +566,36 @@ extension URL {
     var value = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !value.isEmpty else { return nil }
     if !value.contains("://") { value = "http://" + value }
-    guard let url = URL(string: value), ["http", "https"].contains(url.scheme?.lowercased()), url.host() != nil else {
+    guard let url = URL(string: value), ["http", "https"].contains(url.scheme?.lowercased()),
+          url.hasPlausibleHost else {
       return nil
     }
     return url
+  }
+
+  /// A host that can be an address, not a word typed by mistake («ва»): a dotted name
+  /// or IPv4, an IPv6 literal, `localhost`, or a bare LAN name with an explicit port
+  /// (`nas:8096`).
+  var hasPlausibleHost: Bool {
+    guard let host = host(percentEncoded: false), !host.isEmpty else { return false }
+    if host.lowercased() == "localhost" || host.contains(":") || port != nil { return true }
+    var labels = host.split(separator: ".", omittingEmptySubsequences: false)
+    if labels.last?.isEmpty == true { labels.removeLast() }  // fully qualified «example.com.»
+    return labels.count >= 2 && labels.allSatisfy { !$0.isEmpty }
+  }
+
+  /// The path looks like an M3U playlist: `.m3u` / `.m3u8`, or an Xtream-style
+  /// `get.php?…type=m3u…`. Anything else is only warned about: plenty of providers
+  /// hand out bare tokens.
+  var looksLikeM3U: Bool {
+    let ext = pathExtension.lowercased()
+    if ext == "m3u" || ext == "m3u8" { return true }
+    return (query(percentEncoded: false) ?? "").lowercased().contains("m3u")
+  }
+
+  /// The path looks like an XMLTV guide: `.xml`, `.xml.gz`, `.gz`, or `xmltv.php`.
+  var looksLikeXMLTV: Bool {
+    let path = path(percentEncoded: false).lowercased()
+    return path.hasSuffix(".xml") || path.hasSuffix(".gz") || path.contains("xmltv")
   }
 }

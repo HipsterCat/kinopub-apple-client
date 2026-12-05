@@ -1864,7 +1864,7 @@ private struct MacSidebarAccount: View {
         if isSignedIn {
           openWindow(id: SettingsWindow.id)
         } else {
-          SourceConnection.shared.connectKinoPub()
+          SourceConnection.shared.connect()
         }
       } label: {
         HStack(spacing: 10) {

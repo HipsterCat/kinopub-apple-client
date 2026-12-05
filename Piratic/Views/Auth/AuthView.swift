@@ -134,8 +134,8 @@ struct SourceConnectCard: View {
 
   private var buttons: some View {
     HStack(spacing: 10) {
-      Button { SourceConnection.shared.connectKinoPub() } label: {
-        Text("Source_ConnectKinoPub").modifier(SourcePrimaryLabel())
+      Button { SourceConnection.shared.connect() } label: {
+        Text("Source_Connect").modifier(SourcePrimaryLabel())
       }
       .modifier(SourcePrimaryButton())
       Button("Source_Later") {
