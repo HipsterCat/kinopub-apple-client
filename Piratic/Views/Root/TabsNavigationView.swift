@@ -4,6 +4,7 @@ import PiraticUI
 import KinoPubBackend
 import PiraticKit
 import PiraticMedia
+import PiraticMetadata
 
 /// Primary chrome — classic system `TabView` tab bar on every platform.
 ///
@@ -2235,10 +2236,10 @@ private struct GuestCollectionsView: View {
       failed = true
       return
     }
-    sources = Self.sources(from: found)
+    sources = Self.makeSources(from: found)
   }
 
-  static func sources(from sections: [CatalogTitlesClient.ListSection]) -> [Source] {
+  static func makeSources(from sections: [CatalogTitlesClient.ListSection]) -> [Source] {
     func lists(_ id: String) -> [CatalogTitlesClient.ListEntry] { sections.first { $0.id == id }?.lists ?? [] }
     var out: [Source] = []
     let franchises = lists("franchises")
