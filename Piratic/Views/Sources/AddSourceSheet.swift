@@ -326,7 +326,7 @@ struct SourceLogo: View {
 private struct SourceCellButtonStyle: ButtonStyle {
   var isCompact = false
 
-  func makeBody(configuration: Configuration) -> some View {
+  func makeBody(configuration: ButtonStyleConfiguration) -> some View {
     SourceCell(configuration: configuration, isCompact: isCompact)
   }
 
