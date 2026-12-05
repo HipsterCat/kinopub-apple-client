@@ -1804,17 +1804,13 @@ struct MediaItemHeroView: View {
       Spacer(minLength: 0)
       heroBottomBlock
     }
-#if os(iOS) || os(visionOS)
-    // Clear of the iPad's sidebar and the iPhone's notch, as every section under the
-    // hero (`PageMargins`).
+    // On the page margin every section under the hero starts at — clear of the iPad's
+    // sidebar and the iPhone's notch (`PageMargins`), the sections' own inset elsewhere.
+    // The Mac had the bottom gap on the sides too, 28 pt against the sections' 40, so
+    // logo and buttons stood left of «Трейлеры и видео» (Sasha, 2026-12-04). The gap
+    // under Play stays the short one (Sasha, 2026-12-01: it was too tall).
     .pageMarginPadding(fallback: Self.horizontalInset)
     .padding(.bottom, Self.bottomInset)
-#else
-    // As close under the buttons as at their sides (Sasha, 2026-12-01: the gap under
-    // Play was too tall).
-    .padding(.bottom, Self.bottomInset)
-    .padding(.horizontal, Self.bottomInset)
-#endif
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: centersColumn ? .top : .topLeading)
   }
 
@@ -2631,7 +2627,7 @@ struct MediaItemHeroView: View {
   /// The band between the page margins — keyed on this, not on the band: the band is as
   /// wide with the iPad's sidebar open as closed, the room beside it is not.
   private var bandWidthBetweenMargins: CGFloat {
-    let margins = pageMargins.map { $0.leading + $0.trailing } ?? 2 * Self.contentHorizontalInset
+    let margins = pageMargins.map { $0.leading + $0.trailing } ?? 2 * Self.horizontalInset
     return (heroBandSize.width - margins).rounded()
   }
 
@@ -2639,7 +2635,7 @@ struct MediaItemHeroView: View {
   /// written column and the people's column share.
   private var creditsRoom: CGFloat? {
     guard heroBandSize.width > 0 else { return nil }
-    let margins = pageMargins.map { $0.leading + $0.trailing } ?? 2 * Self.contentHorizontalInset
+    let margins = pageMargins.map { $0.leading + $0.trailing } ?? 2 * Self.horizontalInset
     var available = heroBandSize.width - margins - Self.columnGutter
     if showsCornerPoster { available -= posterColumnWidth }
     return available
@@ -3788,15 +3784,6 @@ struct MediaItemHeroView: View {
   static let voicingSymbol = "waveform"
   static let glyphSpacing: CGFloat = 6
 
-  /// The content's side inset, as `contentBody` pads it.
-  static var contentHorizontalInset: CGFloat {
-#if os(iOS) || os(visionOS)
-    horizontalInset
-#else
-    bottomInset
-#endif
-  }
-
   /// Everything under the title is one size — real body text, not a caption — and it
   /// is the same size the ratings captions and the information table use further down
   /// the page. See `TypeScale.detailBody`, which is where that decision lives.
@@ -3824,7 +3811,7 @@ struct MediaItemHeroView: View {
   // Unused for layout — the slideshow slide sizes the hero. Kept so shared metrics
   // below stay in one `#if` block.
   static let heroHeight: CGFloat = 1280
-  static let horizontalInset: CGFloat = 80
+  static let horizontalInset = MediaItemLayout.horizontalInset
   static let bottomInset: CGFloat = 80
   static let contentSpacing: CGFloat = 12
   static let leadingWidth: CGFloat = .infinity
@@ -3841,7 +3828,7 @@ struct MediaItemHeroView: View {
 #elseif os(macOS)
   /// Preview / fallback only — live layout uses `.aspectRatio(16/9)`.
   static let heroHeight: CGFloat = 420
-  static let horizontalInset: CGFloat = 40
+  static let horizontalInset = MediaItemLayout.horizontalInset
   static let bottomInset: CGFloat = 28
   static let contentSpacing: CGFloat = 8
   static let leadingWidth: CGFloat = 400
@@ -3857,7 +3844,7 @@ struct MediaItemHeroView: View {
 #else
   /// Preview / fallback only — live layout uses `.aspectRatio(16/9)`.
   static let heroHeight: CGFloat = 380
-  static let horizontalInset: CGFloat = 20
+  static let horizontalInset = MediaItemLayout.horizontalInset
   static let bottomInset: CGFloat = 20
   static let contentSpacing: CGFloat = 8
   static let leadingWidth: CGFloat = 560
