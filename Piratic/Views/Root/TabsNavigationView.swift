@@ -2609,26 +2609,41 @@ private struct GuestListMenu: ViewModifier {
   }
 }
 
-/// A list's first page (cached by the worker and here): what its card fans and its shelf shows.
+/// A list's first page (cached by the worker and here): what its card fans and its shelf shows,
+/// and the counts under its name. The worker sends the whole list's size (`item_count`) and
+/// kino.pub's subscribers and views; a page from before it did is sized only when it is the
+/// whole list (fewer than 20 rows).
 @MainActor
 private enum GuestListFirstPage {
-  static func load(_ list: CatalogTitlesClient.ListEntry) async -> (cards: [MediaCard], total: Int?)? {
+  struct Loaded {
+    let cards: [MediaCard]
+    let total: Int?
+    let watchers: Int?
+    let views: Int?
+  }
+
+  static func load(_ list: CatalogTitlesClient.ListEntry) async -> Loaded? {
     let metadata = AppContext.shared.metadataService
-    guard let page = await metadata.catalogTitles?.tmdbList(list.path, page: 1), !Task.isCancelled else { return nil }
-    let cards = page.filter { $0.posterPath != nil }.map { HomeCatalog.guestCard($0, images: metadata.images) }
-    return (cards, list.count == nil && page.count < 20 ? page.count : nil)
+    guard let page = await metadata.catalogTitles?.tmdbListPage(list.path, page: 1), !Task.isCancelled else { return nil }
+    let cards = page.titles.filter { $0.posterPath != nil }.map { HomeCatalog.guestCard($0, images: metadata.images) }
+    // Trakt pages drop people, so a short page alone proves nothing when the index has a size.
+    let total = page.itemCount ?? (list.count == nil && page.titles.count < 20 ? page.titles.count : nil)
+    return Loaded(cards: cards, total: total, watchers: page.watchers, views: page.views)
   }
 }
 
 private struct GuestListCard: View {
   let list: CatalogTitlesClient.ListEntry
   @State private var posters: [MediaCard] = []
-  @State private var total: Int?
+  @State private var loaded: GuestListFirstPage.Loaded?
 
   var body: some View {
     NavigationLink(value: list.route) {
+      // The same words as the signed-in kino.pub card: «Всего 48», subscribers, views.
       CollectionTile(title: list.title,
-                     total: (list.count ?? total).flatMap { $0 > 0 ? CollectionCounts.titles($0) : nil },
+                     total: (list.count ?? loaded?.total).flatMap { $0 > 0 ? CollectionCounts.titles($0) : nil },
+                     stats: CollectionCounts.stats(watchers: loaded?.watchers ?? list.watchers,
+                                                   views: loaded?.views ?? list.views),
                      posters: posters)
     }
     .railCardInnerControl()
@@ -2637,7 +2652,7 @@ private struct GuestListCard: View {
     .task(id: list.id) {
       guard posters.isEmpty, let page = await GuestListFirstPage.load(list) else { return }
       posters = Array(page.cards.prefix(4))
-      total = page.total
+      loaded = page
     }
   }
 }

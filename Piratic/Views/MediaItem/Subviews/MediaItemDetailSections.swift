@@ -7029,13 +7029,11 @@ private struct WhereToWatchHeader: View {
         Text("WhereToWatch_Customize")
       }
     } label: {
-      HStack(alignment: .firstTextBaseline, spacing: 6) {
-        SectionHeader(title: WhereToWatchPreferences.headerTitle(country))
-        Image(systemName: "chevron.down")
-          .font(TypeScale.rowChevron)
-          .foregroundStyle(.secondary)
-      }
-      .contentShape(Rectangle())
+      // The menu's chevron is the header's own inline glyph, after the last word.
+      SectionHeader(title: WhereToWatchPreferences.headerTitle(country),
+                    showsChevron: true, chevronSymbol: "chevron.down")
+        // Always shown, not only on a focused shelf header (tvOS hides those).
+        .environment(\.cardFocused, true)
     }
     .menuStyle(.button)
     .buttonStyle(.plain)
