@@ -124,7 +124,8 @@ final class Soap4meAccount {
       request.httpBody = Data(body.utf8)
       request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
     }
-    let (data, response) = try await URLSession.shared.data(for: request)
+    // The password never follows a redirect down to plain HTTP.
+    let (data, response) = try await URLSession.shared.data(for: request, delegate: NoDowngradeRedirects.shared)
     let http = response as? HTTPURLResponse
     if let http, let url = http.url {
       let fields = http.allHeaderFields.reduce(into: [String: String]()) { result, pair in
