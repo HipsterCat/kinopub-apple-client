@@ -43,7 +43,12 @@ struct RootView: View {
       .focusDebugOverlay(isEnabled: showsFocusOverlay)
 #endif
       .task {
-        if DebugLaunch.detailFixture == nil { await authState.check() }
+        // Detail and TV-channel fixtures own sign-in themselves. `check()` on a
+        // CI simulator with no token would drop the TV fixture back to guest
+        // and hide kino.pub's grid.
+        if DebugLaunch.detailFixture == nil, !DebugLaunch.tvChannelsFixture {
+          await authState.check()
+        }
       }
       // The session ended under a playing film (Sasha, 2026-12-01: the activation screen
       // came up and the film played on behind it). kino.pub's streams stop with it; the
