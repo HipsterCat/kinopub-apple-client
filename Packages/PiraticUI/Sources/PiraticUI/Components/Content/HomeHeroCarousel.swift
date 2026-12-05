@@ -297,7 +297,7 @@ public struct HomeHeroCarousel: View {
     }
     .id(generation)
     .scrollIndicators(.hidden)
-    .scrollTargetBehavior(.paging)
+    .scrollTargetBehavior(HeroOnePagePaging(isLimited: isHandDriven))
     .scrollPosition($scroll)
     .onScrollGeometryChange(for: HeroPager.Reading.self) { geometry in
       HeroPager.Reading(geometry)
@@ -334,8 +334,12 @@ public struct HomeHeroCarousel: View {
       if phase == .idle {
         isTurning = false
         PerfSignpost.endHeroPage("idle")
+        // Off the hand before settling: the jump back onto the middle lap must not be
+        // held to one page by `HeroOnePagePaging`.
+        let wasHandDriven = isHandDriven
+        isHandDriven = false
         settle()
-        endHand()
+        if wasHandDriven { endHand() }
       }
     }
     .frame(width: size.width, height: size.height)
@@ -613,8 +617,6 @@ public struct HomeHeroCarousel: View {
   /// The scroll is idle: the hand's turn is over. A turn onto a new title leaves the
   /// words hidden until that title's words are put in (`task(id: currentIndex)`).
   private func endHand() {
-    guard isHandDriven else { return }
-    isHandDriven = false
     pager.hand = nil
     handTurned = current.index != wordsIndex
     var transaction = Transaction()
@@ -1125,6 +1127,26 @@ private struct HeroStretchEffect: ViewModifier {
   }
 }
 #endif
+
+/// The system's paging, held to the next or previous page under a hand: a fast flick
+/// sailed through several titles (Sasha, 2026-12-05), where the Apple TV app's hero
+/// stops on the next one. Code turns (`isLimited` false) go wherever they are sent —
+/// the jump back onto the middle lap crosses a whole lap.
+private struct HeroOnePagePaging: ScrollTargetBehavior {
+  let isLimited: Bool
+
+  func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+    PagingScrollTargetBehavior.paging.updateTarget(&target, context: context)
+    let width = context.containerSize.width
+    guard isLimited, width > 0 else { return }
+    let start = context.originalTarget.rect.minX
+    // Pages from the gesture's start to where paging would land, whole pages: the
+    // paged target is on a page edge even when the gesture began part-way.
+    let pages = ((target.rect.minX - start) / width).rounded()
+    let base = target.rect.minX - pages * width
+    target.rect.origin.x = base + min(max(pages, -1), 1) * width
+  }
+}
 
 /// The incoming frame stays transparent until its bitmap is ready. Only the old
 /// frame and one incoming frame are mounted, even when the gesture changes direction.
