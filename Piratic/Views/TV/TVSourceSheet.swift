@@ -4,7 +4,8 @@
 //
 //  Adding one of the viewer's own TV sources from the TV page's «+» menu: a form sheet per
 //  kind, as Settings › Accounts asks for an account — system Form, Cancel / Add in the
-//  bar, the error under the field that caused it. Plex signs in with its PIN on the shared
+//  bar (on the Mac the Info sheet's header: glass xmark, title, glass checkmark), the
+//  error under the field that caused it. Plex signs in with its PIN on the shared
 //  code screen (`AccountSignInView`), Jellyfin with name + password or Quick Connect.
 //
 
@@ -14,30 +15,139 @@ import PiraticUI
 struct TVSourceSheet: View {
   let kind: TVSource.Kind
   @Environment(\.dismiss) private var dismiss
+#if os(macOS)
+  @State private var confirm: TVSourceConfirm?
+#endif
 
   var body: some View {
+#if os(macOS)
+    // The Info sheet's shape (Sasha 2026-12-05): the glass xmark leading, the title
+    // centred, the confirm checkmark trailing, in a header bar the form scrolls under;
+    // no Cancel / Add row at the bottom.
+    form
+      .scrollBounceBehavior(.basedOnSize)
+      .safeAreaBar(edge: .top) { macHeader }
+      .onPreferenceChange(TVSourceConfirmKey.self) { confirm = $0 }
+      .frame(width: 480)
+      .frame(minHeight: 360)
+#else
     NavigationStack {
-      Group {
-        switch kind {
-        case .playlist: PlaylistSourceForm(done: { dismiss() })
-        case .jellyfin: JellyfinSourceForm(done: { dismiss() })
-        case .plex: PlexSourceForm(done: { dismiss() })
-        }
-      }
-      .formStyle(.grouped)
-      .navigationTitle(String(format: "TVSource_Add_Title".localized, kind.title))
+      form
+        .navigationTitle(title)
 #if os(iOS) || os(visionOS)
-      .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.inline)
 #endif
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Cancel".localized, role: .cancel) { dismiss() }
+        .toolbar {
+          ToolbarItem(placement: .cancellationAction) {
+            Button("Cancel".localized, role: .cancel) { dismiss() }
+          }
+        }
+    }
+#endif
+  }
+
+  private var title: String { String(format: "TVSource_Add_Title".localized, kind.title) }
+
+  private var form: some View {
+    Group {
+      switch kind {
+      case .playlist: PlaylistSourceForm(done: { dismiss() })
+      case .jellyfin: JellyfinSourceForm(done: { dismiss() })
+      case .plex: PlexSourceForm(done: { dismiss() })
+      }
+    }
+    .formStyle(.grouped)
+  }
+
+#if os(macOS)
+  private var macHeader: some View {
+    HStack {
+      SheetCloseButton { dismiss() }
+      Spacer(minLength: 0)
+      if let confirm {
+        TVSourceConfirmButton(confirm: confirm)
+      }
+    }
+    .overlay {
+      Text(verbatim: title)
+        .font(.headline)
+        .lineLimit(1)
+        .padding(.horizontal, 56)
+    }
+    .padding(.horizontal, SheetCloseButton.inset)
+    .padding(.top, SheetCloseButton.inset)
+  }
+#endif
+}
+
+/// A form's confirm step (Add, Continue, Sign In): a toolbar button on iOS, the header's
+/// glass checkmark on the Mac (`TVSourceSheet.macHeader`).
+struct TVSourceConfirm: Equatable {
+  let title: String
+  let isEnabled: Bool
+  let isBusy: Bool
+  let action: @MainActor () -> Void
+
+  static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.title == rhs.title && lhs.isEnabled == rhs.isEnabled && lhs.isBusy == rhs.isBusy
+  }
+}
+
+struct TVSourceConfirmKey: PreferenceKey {
+  static let defaultValue: TVSourceConfirm? = nil
+  static func reduce(value: inout TVSourceConfirm?, nextValue: () -> TVSourceConfirm?) {
+    value = nextValue() ?? value
+  }
+}
+
+#if os(macOS)
+/// The checkmark on the same interactive glass circle as `SheetCloseButton`; a spinner
+/// in its place while the step runs. Return triggers it.
+private struct TVSourceConfirmButton: View {
+  let confirm: TVSourceConfirm
+
+  var body: some View {
+    Button { confirm.action() } label: {
+      ZStack {
+        Label(confirm.title, systemImage: "checkmark")
+          .labelStyle(.iconOnly)
+          .font(.title3.weight(.semibold))
+          .opacity(confirm.isBusy ? 0 : 1)
+        if confirm.isBusy { ProgressView().controlSize(.small) }
+      }
+      .foregroundStyle(.primary)
+      .padding(9)
+      .contentShape(Circle())
+    }
+    .buttonStyle(.plain)
+    .glassEffect(.regular.interactive(), in: Circle())
+    .disabled(!confirm.isEnabled || confirm.isBusy)
+    .opacity(confirm.isEnabled || confirm.isBusy ? 1 : 0.4)
+    .keyboardShortcut(.defaultAction)
+    .help(confirm.title)
+  }
+}
+#endif
+
+extension View {
+  /// Publishes the form's confirm step: the header checkmark on the Mac, a confirmation
+  /// toolbar button elsewhere.
+  @ViewBuilder
+  func tvSourceConfirm(_ title: String, isEnabled: Bool, isBusy: Bool,
+                       action: @escaping @MainActor () -> Void) -> some View {
+#if os(macOS)
+    preference(key: TVSourceConfirmKey.self,
+               value: TVSourceConfirm(title: title, isEnabled: isEnabled, isBusy: isBusy, action: action))
+#else
+    toolbar {
+      ToolbarItem(placement: .confirmationAction) {
+        if isBusy {
+          ProgressView().controlSize(.small)
+        } else {
+          Button(title, action: action).disabled(!isEnabled)
         }
       }
     }
-#if os(macOS)
-    .frame(width: 480)
-    .frame(minHeight: 360)
 #endif
   }
 }
@@ -69,15 +179,8 @@ private struct PlaylistSourceForm: View {
       }
     }
     .disabled(isChecking)
-    .toolbar {
-      ToolbarItem(placement: .confirmationAction) {
-        if isChecking {
-          ProgressView().controlSize(.small)
-        } else {
-          Button("TVSource_Add".localized) { Task { await add() } }
-            .disabled(URL.typedHTTP(playlist) == nil)
-        }
-      }
+    .tvSourceConfirm("TVSource_Add".localized, isEnabled: URL.typedHTTP(playlist) != nil, isBusy: isChecking) {
+      Task { await add() }
     }
   }
 
@@ -171,18 +274,12 @@ private struct JellyfinSourceForm: View {
     }
     .disabled(isWorking)
     .onDisappear { quickConnectTask?.cancel() }
-    .toolbar {
-      ToolbarItem(placement: .confirmationAction) {
-        if isWorking {
-          ProgressView().controlSize(.small)
-        } else if server == nil {
-          Button("TVSource_Continue".localized) { Task { await findServer() } }
-            .disabled(JellyfinClient.serverURL(from: address) == nil)
-        } else {
-          Button("TVSource_SignIn".localized) { Task { await signIn() } }
-            .disabled(user.trimmingCharacters(in: .whitespaces).isEmpty)
-        }
-      }
+    .tvSourceConfirm(server == nil ? "TVSource_Continue".localized : "TVSource_SignIn".localized,
+                     isEnabled: server == nil ? JellyfinClient.serverURL(from: address) != nil
+                                              : !user.trimmingCharacters(in: .whitespaces).isEmpty,
+                     isBusy: isWorking) {
+      if server == nil { Task { await findServer() } } else { Task { await signIn() } }
+    }
     }
   }
 
