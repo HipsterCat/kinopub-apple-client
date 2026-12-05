@@ -268,7 +268,8 @@ public final class CatalogTitlesClient: Sendable {
   public func listSections() async -> [ListSection]? {
     guard let base = configuration.proxyBaseURL else { return nil }
     let url = base.appending(path: "v1/lists")
-    let entry = await cache.deduped(key: "v1/lists", ttl: Self.ttl) { [client] in
+    // "#2": an answer kept from before the Trakt lists carried `group` showed one Trakt row.
+    let entry = await cache.deduped(key: "v1/lists#2", ttl: Self.ttl) { [client] in
       (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
     }
     struct Body: Decodable { let sections: [ListSection] }

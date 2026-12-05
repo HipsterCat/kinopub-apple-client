@@ -2280,11 +2280,53 @@ private struct GuestCollectionsView: View {
   }
 }
 
-/// A subcategory's lists as kino.pub's collection cards (`CollectionTile`), under the
-/// group's heading where it has one (kino.pub's categories). A card's covers are asked for
-/// only when it comes into view; nothing else loads until a list is opened.
+/// How the guest «Подборки» order a subcategory's lists (the View menu's Sort submenu).
+/// Popularity is the source's own order (TMDB, Trakt, kino.pub views).
+enum GuestListsSort: String, CaseIterable, Hashable {
+  case popularity
+  case title
+  case count
+
+  static let storageKey = "guestCollections.sort"
+  static let descendingKey = "guestCollections.sortDescending"
+
+  var titleKey: String {
+    switch self {
+    case .popularity: return "Sort_Popularity"
+    case .title: return "Sort_Title"
+    case .count: return "Sort_ItemCount"
+    }
+  }
+  var descendingTitleKey: String { self == .title ? "Sort_ZtoA" : "Sort_HighToLow" }
+  var ascendingTitleKey: String { self == .title ? "Sort_AtoZ" : "Sort_LowToHigh" }
+  var prefersDescending: Bool { self != .title }
+}
+
+extension CatalogTitlesClient.ListEntry {
+  /// The list's own page on its site, where it has one: a TMDB collection, a Trakt list.
+  var webURL: URL? {
+    let parts = path.split(separator: "/")
+    guard parts.count == 4, parts[0] == "v1", parts[1] == "lists" else { return nil }
+    switch parts[2] {
+    case "collection": return URL(string: "https://www.themoviedb.org/collection/\(parts[3])")
+    case "trakt": return URL(string: "https://trakt.tv/lists/\(parts[3])")
+    default: return nil
+    }
+  }
+
+  var route: Route { Route.tmdbList(path: path, title: title, coming: false) }
+}
+
+/// A subcategory's lists in the look the kino.pub «Подборки» page offers (`CollectionsLayout`:
+/// fanned cards, shelves or rows), under the group's heading where it has one (kino.pub's
+/// categories), with the same View menu: look, then Sort. A list's covers are asked for only
+/// when it comes into view; nothing else loads until a list is opened.
 private struct GuestListGrid: View {
   let groups: [GuestCollectionsView.Group]
+
+  @AppStorage("guestCollections.layout") private var layout = CollectionsLayout.cards
+  @AppStorage(GuestListsSort.storageKey) private var sort = GuestListsSort.popularity
+  @AppStorage(GuestListsSort.descendingKey) private var descending = true
 
 #if os(macOS)
   private static let minimum: CGFloat = 240
@@ -2298,26 +2340,134 @@ private struct GuestListGrid: View {
   private static let inset: CGFloat = 20
 #endif
 
+  private func sorted(_ lists: [CatalogTitlesClient.ListEntry]) -> [CatalogTitlesClient.ListEntry] {
+    switch sort {
+    case .popularity:
+      return descending ? lists : lists.reversed()
+    case .title:
+      let ordered = lists.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+      return descending ? ordered.reversed() : ordered
+    case .count:
+      // Lists whose size the source does not say stay last either way.
+      let known = lists.filter { $0.count != nil }.sorted { ($0.count ?? 0) < ($1.count ?? 0) }
+      return (descending ? known.reversed() : known) + lists.filter { $0.count == nil }
+    }
+  }
+
   var body: some View {
     ScrollView {
-      LazyVStack(alignment: .leading, spacing: 28) {
+      LazyVStack(alignment: .leading, spacing: layout == .list ? 20 : 28) {
         ForEach(groups) { group in
           VStack(alignment: .leading, spacing: 12) {
             if let title = group.title {
               SectionHeader(title: title, count: group.lists.count.formatted())
+                .padding(.horizontal, layout == .shelves ? Self.inset : 0)
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.minimum), spacing: Self.spacing, alignment: .top)],
-                      alignment: .leading, spacing: Self.rowSpacing) {
-              ForEach(group.lists) { list in
-                GuestListCard(list: list)
-              }
-            }
+            section(sorted(group.lists))
           }
         }
       }
-      .padding(.horizontal, Self.inset)
+      .padding(.horizontal, layout == .shelves ? 0 : Self.inset)
       .padding(.vertical, 12)
     }
+    .toolbar {
+      ToolbarItem(placement: .primaryAction) { viewOptions }
+    }
+  }
+
+  @ViewBuilder
+  private func section(_ lists: [CatalogTitlesClient.ListEntry]) -> some View {
+    switch layout {
+    case .cards:
+      LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.minimum), spacing: Self.spacing, alignment: .top)],
+                alignment: .leading, spacing: Self.rowSpacing) {
+        ForEach(lists) { list in GuestListCard(list: list) }
+      }
+    case .shelves:
+      ForEach(lists) { list in GuestListShelf(list: list) }
+    case .list:
+      LazyVStack(alignment: .leading, spacing: 8) {
+        ForEach(lists) { list in GuestListRow(list: list) }
+      }
+    }
+  }
+
+  /// The kino.pub «Подборки» View menu (`CollectionsView.viewOptions`): look, then Sort.
+  private var viewOptions: some View {
+    Menu {
+      Picker(selection: $layout) {
+        ForEach(CollectionsLayout.allCases) { layout in
+          Label(layout.titleKey, systemImage: layout.systemImage).tag(layout)
+        }
+      } label: {
+        Text("View Options")
+      }
+      .pickerStyle(.inline)
+      Divider()
+      Menu {
+        SortMenuSections(fields: GuestListsSort.allCases,
+                         field: Binding(get: { sort }, set: { sort = $0; descending = $0.prefersDescending }),
+                         descending: $descending,
+                         titleKey: \.titleKey,
+                         descendingTitleKey: \.descendingTitleKey,
+                         ascendingTitleKey: \.ascendingTitleKey,
+                         prefersDescending: \.prefersDescending)
+      } label: {
+        Label("Sort_By", systemImage: "arrow.up.arrow.down")
+      }
+    } label: {
+      Label(layout.titleKey, systemImage: layout.systemImage)
+        .labelStyle(.iconOnly)
+    }
+    .help(Text(layout.titleKey))
+    .accessibilityLabel(Text("View Options"))
+  }
+}
+
+/// A list's right-click menu: open it, its page on TMDB / Trakt, its link.
+private struct GuestListMenu: ViewModifier {
+  let list: CatalogTitlesClient.ListEntry
+  @Environment(NavigationState.self) private var navigationState
+  @Environment(\.openURL) private var openURL
+
+  func body(content: Content) -> some View {
+    content.contextMenu {
+      Button {
+        navigationState.push(list.route)
+      } label: {
+        Label("Open", systemImage: "arrow.up.forward.square")
+      }
+      if let url = list.webURL {
+        Divider()
+        Button {
+          openURL(url)
+        } label: {
+          Label(String(format: "Collections_OpenOnSite".localized, url.host()?.replacingOccurrences(of: "www.", with: "") ?? ""),
+                systemImage: "safari")
+        }
+        Button {
+#if os(macOS)
+          NSPasteboard.general.clearContents()
+          NSPasteboard.general.setString(url.absoluteString, forType: .string)
+#elseif canImport(UIKit)
+          UIPasteboard.general.string = url.absoluteString
+#endif
+        } label: {
+          Label("Copy Link", systemImage: "link")
+        }
+      }
+    }
+  }
+}
+
+/// A list's first page (cached by the worker and here): what its card fans and its shelf shows.
+@MainActor
+private enum GuestListFirstPage {
+  static func load(_ list: CatalogTitlesClient.ListEntry) async -> (cards: [MediaCard], total: Int?)? {
+    let metadata = AppContext.shared.metadataService
+    guard let page = await metadata.catalogTitles?.tmdbList(list.path, page: 1), !Task.isCancelled else { return nil }
+    let cards = page.filter { $0.posterPath != nil }.map { HomeCatalog.guestCard($0, images: metadata.images) }
+    return (cards, list.count == nil && page.count < 20 ? page.count : nil)
   }
 }
 
@@ -2327,25 +2477,62 @@ private struct GuestListCard: View {
   @State private var total: Int?
 
   var body: some View {
-    NavigationLink(value: Route.tmdbList(path: list.path, title: list.title, coming: false)) {
+    NavigationLink(value: list.route) {
       CollectionTile(title: list.title,
                      total: (list.count ?? total).flatMap { $0 > 0 ? CollectionCounts.titles($0) : nil },
                      posters: posters)
     }
     .railCardInnerControl()
     .buttonStyle(MediaCardButtonStyle())
-    .task(id: list.id) { await loadPosters() }
+    .modifier(GuestListMenu(list: list))
+    .task(id: list.id) {
+      guard posters.isEmpty, let page = await GuestListFirstPage.load(list) else { return }
+      posters = Array(page.cards.prefix(4))
+      total = page.total
+    }
   }
+}
 
-  /// The list's first page (cached by the worker and here): its first covers for the fan.
-  private func loadPosters() async {
-    guard posters.isEmpty else { return }
-    let metadata = AppContext.shared.metadataService
-    guard let page = await metadata.catalogTitles?.tmdbList(list.path, page: 1), !Task.isCancelled else { return }
-    let shown = page.filter { $0.posterPath != nil }
-    posters = shown.prefix(4).map { HomeCatalog.guestCard($0, images: metadata.images) }
-    if list.count == nil, page.count < 20 { total = page.count }
+/// A list as a shelf of its first titles; the header opens the whole list.
+private struct GuestListShelf: View {
+  let list: CatalogTitlesClient.ListEntry
+  @State private var cards: [MediaCard]?
+  @State private var total: Int?
+
+  var body: some View {
+    MediaPosterShelf<Int>(
+      title: list.title,
+      count: (list.count ?? total).flatMap { $0 > 0 ? $0.formatted() : nil },
+      // Placeholder posters until the titles come, so the shelf keeps its height.
+      cards: cards ?? (0..<8).map { MediaCard.placeholder(id: -1 - $0) },
+      destination: list.route,
+      navigationLinkProvider: { card in Route.detailsById(card.id) }
+    )
+    .task(id: list.id) {
+      guard cards == nil, let page = await GuestListFirstPage.load(list) else { return }
+      cards = page.cards
+      total = page.total
+    }
   }
+}
+
+/// A list as one row: its name and size, as the kino.pub page's list look.
+private struct GuestListRow: View {
+  let list: CatalogTitlesClient.ListEntry
+
+  var body: some View {
+    NavigationLink(value: list.route) {
+      MediaListRowView(title: list.title,
+                       meta: [list.count.flatMap { $0 > 0 ? CollectionCounts.titles($0) : nil }, list.subtitle]
+                        .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ").nilIfEmpty)
+    }
+    .buttonStyle(.plain)
+    .modifier(GuestListMenu(list: list))
+  }
+}
+
+private extension String {
+  var nilIfEmpty: String? { isEmpty ? nil : self }
 }
 
 /// A glyph per genre — kino.pub sends no icons. Every name kino.pub's config lists
