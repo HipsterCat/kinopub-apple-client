@@ -756,6 +756,15 @@ class PlayerManager: ObservableObject {
       : progressive ? Self.progressiveStartTimeout : Self.backupStartTimeout
     prepareWatchdog = Task { @MainActor [weak self] in
       try? await Task.sleep(for: .seconds(timeout))
+      // Time spent away from the app is not the link's fault: in the background (or behind
+      // a system sheet) the audio session cannot go active and AVFoundation stops loading,
+      // so every link "timed out" and the chain ran dry while the viewer was elsewhere
+      // (Sasha's log, 2026-12-05: three links in a row, `Session activation failed`). The
+      // link gets its full time again once the app is back in front.
+      while !Task.isCancelled, !Self.appIsActive {
+        await Self.waitUntilAppIsActive()
+        try? await Task.sleep(for: .seconds(timeout))
+      }
       guard !Task.isCancelled, let self, self.playbackState == .preparing else { return }
       Logger.app.error("Prepare watchdog fired: item \(self.playItem.id) not ready in \(Int(timeout))s")
       if self.tryNextSource(reason: "not ready in \(Int(timeout))s") { return }
@@ -763,6 +772,24 @@ class PlayerManager: ObservableObject {
       self.playbackState = .failed("The stream took too long to respond".localized)
     }
   }
+
+#if canImport(UIKit)
+  @MainActor
+  private static var appIsActive: Bool { UIApplication.shared.applicationState == .active }
+
+  @MainActor
+  private static func waitUntilAppIsActive() async {
+    for await _ in NotificationCenter.default.notifications(named: UIApplication.didBecomeActiveNotification) {
+      return
+    }
+  }
+#else
+  @MainActor
+  private static var appIsActive: Bool { true }
+
+  @MainActor
+  private static func waitUntilAppIsActive() async {}
+#endif
 
   /// A link that never got going hands over to the next one in `sourceChain` — another
   /// kind from another host (`deliveryChain`, scout finding #57). Only before the first
