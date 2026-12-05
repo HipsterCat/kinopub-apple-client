@@ -275,6 +275,137 @@ struct AddSourceSheet: View {
   }
 }
 
+// MARK: - Connected sources
+
+/// One connected account or address, as a row of Internet Accounts' list.
+struct ConnectedSource: Identifiable, Hashable {
+  let id: String
+  let provider: SourceProvider
+  /// The service's name, or a TV source's own.
+  let title: String
+  /// Whose account, or what kind of TV source.
+  let detail: String?
+  var tvSourceID: UUID?
+}
+
+extension ConnectedSource {
+  /// Everything connected now, kino.pub first.
+  @MainActor
+  static func all(kinoPubUser: String?) -> [ConnectedSource] {
+    var rows: [ConnectedSource] = []
+    if let kinoPubUser {
+      rows.append(ConnectedSource(id: "kinopub", provider: .kinopub, title: SourceProvider.kinopub.name,
+                                  detail: kinoPubUser.isEmpty ? nil : kinoPubUser))
+    }
+    if let session = Soap4meAccount.shared.session {
+      rows.append(ConnectedSource(id: "soap4me", provider: .soap4me, title: SourceProvider.soap4me.name,
+                                  detail: session.login))
+    }
+    if let name = SakhTVAccount.shared.username {
+      rows.append(ConnectedSource(id: "sakhtv", provider: .sakhtv, title: SourceProvider.sakhtv.name, detail: name))
+    }
+    for source in TVSourceStore.shared.sources {
+      let provider: SourceProvider = switch source.kind {
+      case .plex: .plex
+      case .jellyfin: .jellyfin
+      case .playlist: .playlist
+      }
+      rows.append(ConnectedSource(id: source.id.uuidString, provider: provider, title: source.name,
+                                  detail: [source.kind.title, source.userName].compactMap { $0 }.joined(separator: " · "),
+                                  tvSourceID: source.id))
+    }
+    return rows
+  }
+
+  /// The Settings profile row's second line without kino.pub: which sources, or none.
+  @MainActor
+  static func summary(kinoPubUser: String?) -> String {
+    let names = all(kinoPubUser: kinoPubUser).map(\.provider).reduce(into: [String]()) { names, provider in
+      let name = provider == .playlist ? "IPTV" : provider.name
+      if !names.contains(name) { names.append(name) }
+    }
+    return names.isEmpty ? "Source_None".localized : names.joined(separator: ", ")
+  }
+}
+
+/// Settings › account: the connected sources as rows (mark, name, whose), then «Добавить
+/// источник…», as Internet Accounts lists accounts above Add Account (Sasha, 2026-12-05:
+/// not kino.pub alone). A row's click offers to disconnect it.
+struct SourceAccountsSection: View {
+  /// kino.pub's user name while signed in.
+  let kinoPubUser: String?
+  let onAdd: () -> Void
+  /// kino.pub's own logout (its alert also ends the session's data).
+  let onKinoPubLogout: () -> Void
+  @State private var soap4me = Soap4meAccount.shared
+  @State private var sakhTV = SakhTVAccount.shared
+  @State private var tvSources = TVSourceStore.shared
+  @State private var removing: ConnectedSource?
+
+  var body: some View {
+    let rows = ConnectedSource.all(kinoPubUser: kinoPubUser)
+    Section {
+      ForEach(rows) { row in
+        Button { removing = row } label: {
+          HStack(spacing: 10) {
+            SourceMark(provider: row.provider, side: 28)
+            VStack(alignment: .leading, spacing: 1) {
+              Text(verbatim: row.title)
+                .foregroundStyle(.primary)
+              if let detail = row.detail, !detail.isEmpty {
+                Text(verbatim: detail)
+                  .font(.caption)
+                  .foregroundStyle(.secondary)
+              }
+            }
+            Spacer(minLength: 0)
+          }
+          .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+      }
+#if !os(macOS)
+      // iOS Settings' Accounts: «Add Account» is the list's last row.
+      Button("Source_AddEllipsis", action: onAdd)
+#endif
+    } header: {
+      Text("Source_Section")
+    } footer: {
+#if os(macOS)
+      // A Mac button stands on its own under the group, trailing, never inside a
+      // row's box (System Settings › Internet Accounts' «Add Account…»; Sasha 2026-12-05).
+      HStack(alignment: .firstTextBaseline, spacing: 12) {
+        if rows.isEmpty { Text("Source_ConnectMessage") }
+        Spacer(minLength: 0)
+        Button("Source_AddEllipsis", action: onAdd)
+      }
+#else
+      if rows.isEmpty { Text("Source_ConnectMessage") }
+#endif
+    }
+    .confirmationDialog(
+      removing.map { String(format: "Source_SignOut_Title".localized, $0.title) } ?? "",
+      isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+      titleVisibility: .visible,
+      presenting: removing
+    ) { row in
+      Button(row.tvSourceID == nil ? "Source_SignOut" : "TVSource_Remove", role: .destructive) {
+        disconnect(row)
+      }
+    }
+  }
+
+  private func disconnect(_ row: ConnectedSource) {
+    if let id = row.tvSourceID { tvSources.remove(id); return }
+    switch row.provider {
+    case .kinopub: onKinoPubLogout()
+    case .soap4me: soap4me.signOut()
+    case .sakhtv: sakhTV.signOut()
+    default: break
+    }
+  }
+}
+
 // MARK: - Logo
 
 /// A source's logo in its cell: the full wordmark when the asset exists, else the square
@@ -303,19 +434,29 @@ struct SourceLogo: View {
     }
   }
 
-  @ViewBuilder
   private var mark: some View {
+    SourceMark(provider: provider, side: height)
+  }
+}
+
+/// A source's square mark (the app's asset), or its symbol on a tile.
+struct SourceMark: View {
+  let provider: SourceProvider
+  let side: CGFloat
+
+  var body: some View {
     if let image = provider.markName.flatMap(ProviderMark.image(named:)) {
       image
         .resizable()
         .scaledToFit()
-        .clipShape(.rect(cornerRadius: height * 0.22, style: .continuous))
+        .frame(width: side, height: side)
+        .clipShape(.rect(cornerRadius: side * 0.22, style: .continuous))
     } else {
       Image(systemName: provider.symbol)
-        .font(.system(size: height * 0.48, weight: .semibold))
+        .font(.system(size: side * 0.48, weight: .semibold))
         .foregroundStyle(.secondary)
-        .frame(width: height, height: height)
-        .background(.fill.tertiary, in: .rect(cornerRadius: height * 0.22, style: .continuous))
+        .frame(width: side, height: side)
+        .background(.fill.tertiary, in: .rect(cornerRadius: side * 0.22, style: .continuous))
     }
   }
 }

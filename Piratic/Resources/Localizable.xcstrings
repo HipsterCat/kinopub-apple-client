@@ -1,6 +1,27 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Source_None" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No sources connected" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Нет источников" } }
+      }
+    },
+    "Source_Section" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sources" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Источники" } }
+      }
+    },
+    "Source_AddEllipsis" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add Source…" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Добавить источник…" } }
+      }
+    },
     "Source_Add_Title" : {
       "extractionState" : "manual",
       "localizations" : {

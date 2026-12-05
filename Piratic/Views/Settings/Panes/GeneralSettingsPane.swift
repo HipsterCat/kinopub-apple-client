@@ -129,13 +129,12 @@ struct AccountSettingsPane: View {
             LabeledContent("Registration Date", value: model.userData.registrationDateFormatted)
           }
         }
-        // Browsing needs no account since 2026-12-03; watching needs a source. Every
-        // source from one place, Internet Accounts' Add Account (Sasha, 2026-12-05).
-        Section {
-          Button("Source_ConnectEllipsis") { showsSignIn = true }
-        } footer: {
-          if !isSignedIn { Text("Source_ConnectMessage") }
-        }
+        // Browsing needs no account since 2026-12-03; watching needs a source. The
+        // connected ones as rows and Add Source under them, as Internet Accounts
+        // (Sasha, 2026-12-05: «раз у нас много провайдеров», not kino.pub alone).
+        SourceAccountsSection(kinoPubUser: isSignedIn ? model.userData.username : nil,
+                              onAdd: { showsSignIn = true },
+                              onKinoPubLogout: { showLogoutAlert = true })
         ICloudSyncSection()
 #if os(iOS) || os(visionOS)
         if isSignedIn {
