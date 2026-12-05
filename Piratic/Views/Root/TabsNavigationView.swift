@@ -4,6 +4,7 @@ import PiraticUI
 import KinoPubBackend
 import PiraticKit
 import PiraticMedia
+import PiraticMetadata
 
 /// Primary chrome — classic system `TabView` tab bar on every platform.
 ///
@@ -97,6 +98,8 @@ struct TabsNavigationView: View {
   /// defaults write would otherwise rebuild this whole view (the Mac toolbar hitch).
   @State private var unfinishedExpanded = UserDefaults.standard.bool(forKey: Self.unfinishedExpandedKey)
   private static let unfinishedExpandedKey = "sidebarUnfinishedExpanded"
+  @State private var collectionsExpanded = UserDefaults.standard.bool(forKey: Self.collectionsExpandedKey)
+  private static let collectionsExpandedKey = "sidebarCollectionsExpanded"
   /// The section header under the pointer: its accessory (Edit menu, New Folder) shows
   /// only then, as Finder's and Music's header controls do (Sasha, 2026-11-30).
   @State private var hoveredSidebarHeader: String?
@@ -231,11 +234,15 @@ struct TabsNavigationView: View {
     // iPhone opens on Home; the restored place is the sidebar's (iPad).
     guard usesPadShell else { return }
 #endif
-    guard navigationState.selectedTab == .home, let tab = Self.tab(forStorageKey: storedTab) else { return }
+    guard navigationState.selectedTab == .home, var tab = Self.tab(forStorageKey: storedTab) else { return }
+    // kino.pub's own subcategory rows are «Подборки» itself while it is connected.
+    if hasSource, case .collectionsGroup(let id) = tab, GuestCollectionsView.SubcategoryInfo.find(id)?.isKinoPub == true {
+      tab = .collections
+    }
     // Without a source only what works without one is come back to (Downloads and the
     // kinds are sidebar places only, so not on iPhone's bar).
     guard hasSource || tab == .home
-            || SidebarPlace.allCases.contains(where: { $0.tab == tab && $0.worksWithoutSource }) else { return }
+            || SidebarPlace.allCases.contains(where: { $0.tab == tab.stackTab && $0.worksWithoutSource }) else { return }
 #if os(macOS)
     // A place unticked in the sidebar's Edit is not come back to; on the top-bar shell,
     // nor is one the bar has no tab for (Downloads, a Library row, a folder).
@@ -255,6 +262,7 @@ struct TabsNavigationView: View {
     case .movies: "movies"
     case .series: "series"
     case .collections: "collections"
+    case .collectionsGroup(let id): "collections:\(id)"
     case .tv: "tv"
     case .library: "library"
     case .watchlist: "watchlist"
@@ -270,6 +278,10 @@ struct TabsNavigationView: View {
 
   static func tab(forStorageKey key: String) -> NavigationTabs? {
     if key.hasPrefix("bookmark:"), let id = Int(key.dropFirst("bookmark:".count)) { return .bookmark(id) }
+    if key.hasPrefix("collections:") {
+      let id = String(key.dropFirst("collections:".count))
+      return GuestCollectionsView.SubcategoryInfo.find(id) == nil ? .collections : .collectionsGroup(id)
+    }
     let all: [NavigationTabs] = [.home, .catalog, .movies, .series, .collections, .tv, .library, .watchlist,
                                  .recentlyWatched, .continueWatching, .genres, .downloads, .bookmarks]
       + MediaKindFilter.kinds.map { .continueWatchingKind($0) }
@@ -480,7 +492,11 @@ struct TabsNavigationView: View {
 
         Section {
           ForEach(sidebarRows(.browse)) { place in
-            macSidebarRow(place)
+            if place == .collections {
+              collectionsSidebarGroup(place)
+            } else {
+              macSidebarRow(place)
+            }
           }
         } header: {
           macSidebarHeader("Catalog".localized, group: .browse)
@@ -648,6 +664,14 @@ struct TabsNavigationView: View {
         }
     }
     .modifier(MacSidebarSearchIfOn())
+    // Signed in, kino.pub's own subcategory rows leave the sidebar: their page is
+    // «Подборки» itself.
+    .onChange(of: hasSource) { _, signedIn in
+      if signedIn, case .collectionsGroup(let id) = navigationState.selectedTab,
+         GuestCollectionsView.SubcategoryInfo.find(id)?.isKinoPub == true {
+        navigationState.selectedTab = .collections
+      }
+    }
   }
 
   /// A click on the row already selected: back to its root, or up to its top. The list
@@ -685,6 +709,38 @@ struct TabsNavigationView: View {
     .badge(editing ? 0 : sidebarBadge(place))
     .tag(place.tab)
     .sidebarReselect(place.tab, using: sidebarReselect)
+  }
+
+  /// «Подборки» with its arrow always there, signed in or not (Sasha, 2026-12-05: «давай в
+  /// подборках тогда сделаем это стрелкой всегда будет стрелка»): the subcategories the
+  /// page's own left column had — TMDB › Франшизы, Trakt › Популярные / В тренде, kino.pub ›
+  /// Популярные / Категории — are rows under it. An arrow in the list is also what moves
+  /// every row's content in; without one (signed out, «Недосмотрено» gone) Edit's checkboxes
+  /// sat against the sidebar's edge. So the arrow stays in Edit too, closed.
+  private func collectionsSidebarGroup(_ place: SidebarPlace) -> some View {
+    let editing = sidebarEditing == place.group
+    return DisclosureGroup(isExpanded: editing ? .constant(false) : collectionsExpandedBinding) {
+      if !editing {
+        GuestCollectionsSidebarRows(withKinoPub: hasSource, reselect: sidebarReselect)
+      }
+    } label: {
+      macSidebarRow(place)
+    }
+  }
+
+  /// Open when a subcategory is the selection (restored at launch), so it is never hidden.
+  private var collectionsExpandedBinding: Binding<Bool> {
+    Binding(
+      get: {
+        if case .collectionsGroup = navigationState.selectedTab { return true }
+        return collectionsExpanded
+      },
+      set: { open in
+        guard open != collectionsExpanded else { return }
+        collectionsExpanded = open
+        UserDefaults.standard.set(open, forKey: Self.collectionsExpandedKey)
+      }
+    )
   }
 
   /// How far a row's content starts in from its section header's text; the TV app's
@@ -769,6 +825,9 @@ struct TabsNavigationView: View {
     case .continueWatching: return ("Library_Unfinished".localized, "play.circle")
     case .continueWatchingKind(let kind):
       return ("Library_Unfinished".localized + " › " + kind.title, kind.systemImage)
+    case .collectionsGroup(let id):
+      let info = GuestCollectionsView.SubcategoryInfo.find(id)
+      return (info?.sidebarTitle ?? "Bundles".localized, info?.symbol ?? "rectangle.3.group")
     case .recentlyWatched: return ("History".localized, "clock.arrow.circlepath")
     case .downloads: return ("Downloaded".localized, "arrow.down.circle")
     case .bookmark(let id):
@@ -821,6 +880,12 @@ struct TabsNavigationView: View {
           return
         }
         sidebarReselectGuard.pickedAt = .now
+        // A row beside the one shown on the same stack (Подборки › Trakt, Недосмотрено ›
+        // Фильмы) opens at its root, not under a page pushed from the other row.
+        let shown = navigationState.selectedTab
+        if shown.stackTab == tab.stackTab {
+          navigationState.popToRoot(for: tab.stackTab)
+        }
         // A plain switch: every section keeps its stack, and Search its query and
         // results. `selectBrowseTab` empties Search on the way out — the tab bar's
         // «leave Search» gesture, not a sidebar's (Sasha, 2026-10-31).
@@ -855,6 +920,14 @@ struct TabsNavigationView: View {
       .requiresKinoPub()
     case .genres:
       genresContent
+    // kino.pub's own page signed in; a subcategory row (and the page without kino.pub)
+    // is the worker's lists (`GuestCollectionsView`).
+    case .collections where hasSource:
+      collectionsContent
+    case .collections:
+      GuestCollectionsView(subcategory: nil)
+    case .collectionsGroup(let id):
+      GuestCollectionsView(subcategory: id)
     case .downloads:
       DownloadsView()
     case .bookmark(let id):
@@ -1321,9 +1394,15 @@ struct TabsNavigationView: View {
   // MARK: - Tab roots
 
 #if !os(tvOS)
+  /// kino.pub's own search with its filters while it is connected; without it, TMDB's films,
+  /// series and people (with Trakt's hits) through the worker — never «Нужен kino.pub» here.
+  @ViewBuilder
   private var searchContent: some View {
-    SearchView(catalog: sectionModels.model("search") { makeSearchCatalog() })
-      .requiresKinoPub()
+    if authState.phase == .signedIn {
+      SearchView(catalog: sectionModels.model("search") { makeSearchCatalog() })
+    } else {
+      GuestSearchView()
+    }
   }
 #endif
 
@@ -2124,60 +2203,492 @@ private struct GuestGenresView: View {
   }
 }
 
-/// «Подборки» without kino.pub (Sasha, 2026-12-04: «да сделай все… как у жанров»): TMDB's
-/// franchises, Trakt's popular lists and kino.pub's own collections (the worker's copy),
-/// each under its heading (`/v1/lists`).
-private struct GuestCollectionsView: View {
-  @State private var sections: [GuestSectionsView.Section] = []
-  @State private var failed = false
+/// The worker's lists for «Подборки», loaded once and shared by the page and the Mac
+/// sidebar's subcategory rows under it.
+@MainActor
+final class GuestCollectionsStore: ObservableObject {
+  static let shared = GuestCollectionsStore()
 
-  var body: some View {
-    Group {
-      if !sections.isEmpty {
-        GuestSectionsView(tab: .collections, title: "Bundles".localized,
-                          selectionKey: "guestCollectionSelection", sections: sections)
-      } else if failed {
-        UnavailableView(title: "Couldn't Load", systemImage: "wifi.exclamationmark",
-                        message: "Check your connection and try again.".localized,
-                        retryTitle: "Try Again", onRetry: { Task { await load() } })
-      } else {
-        LoadingIndicatorView()
-      }
-    }
-    .task { if sections.isEmpty { await load() } }
+  @Published private(set) var sources: [GuestCollectionsView.Source] = []
+  @Published private(set) var failed = false
+  private var loading = false
+
+  func loadIfNeeded() async {
+    guard sources.isEmpty, !loading else { return }
+    await load()
   }
 
-  private func load() async {
+  func load() async {
+    loading = true
+    defer { loading = false }
     failed = false
     guard let found = await AppContext.shared.metadataService.catalogTitles?.listSections(), !found.isEmpty else {
       failed = true
       return
     }
-    sections = found.map { section in
-      GuestSectionsView.Section(title: Self.heading(section.id), rows: section.lists.map { list in
-        GuestSectionsView.Row(id: list.id, title: list.title,
-                              subtitle: list.subtitle,
-                              symbol: Self.symbol(section.id), path: list.path)
-      })
+    sources = GuestCollectionsView.makeSources(from: found)
+  }
+}
+
+/// «Подборки» from the worker's lists, source › subcategory as kino.pub's page had them
+/// (Sasha, 2026-12-05: «TMDB > Франшизы / Списки, Кинопаб > Коллекции / Категории… субкатегории
+/// как раньше»). Mac: the subcategories are rows under «Подборки» in the window's own sidebar
+/// («давай в подборках тогда сделаем это стрелкой»), the page shows the chosen one's lists as
+/// collection cards, or every subcategory under its heading for «Подборки» itself; iPad: a
+/// list, each subcategory pushing its cards. Data: the worker's `/v1/lists`, kino.pub's
+/// categories from the kpapp snapshot (`CollectionCategory`).
+struct GuestCollectionsView: View {
+  struct Group: Identifiable {
+    let title: String?
+    let lists: [CatalogTitlesClient.ListEntry]
+    var id: String { title ?? "" }
+  }
+
+  /// A subcategory's name and glyph, known before its lists arrive, so the sidebar rows are
+  /// there from the first frame.
+  struct SubcategoryInfo: Identifiable, Hashable {
+    let id: String
+    let source: String
+    let titleKey: String
+    let symbol: String
+    /// kino.pub's own lists: its page is «Подборки» itself while kino.pub is connected.
+    var isKinoPub: Bool { source == "kino.pub" }
+    var title: String { titleKey.localized }
+    var sidebarTitle: String { source + " › " + title }
+
+    static let all: [SubcategoryInfo] = [
+      SubcategoryInfo(id: "tmdb-franchises", source: "TMDB", titleKey: "Collections_Franchises", symbol: "film.stack"),
+      SubcategoryInfo(id: "trakt-popular", source: "Trakt", titleKey: "Collections_Popular", symbol: "star"),
+      SubcategoryInfo(id: "trakt-trending", source: "Trakt", titleKey: "Collections_Trending", symbol: "flame"),
+      SubcategoryInfo(id: "kinopub-popular", source: "kino.pub", titleKey: "Collections_Popular", symbol: "star"),
+      SubcategoryInfo(id: "kinopub-categories", source: "kino.pub", titleKey: "Collections_Categories",
+                      symbol: "square.grid.2x2"),
+    ]
+
+    static func find(_ id: String) -> SubcategoryInfo? { all.first { $0.id == id } }
+  }
+
+  struct Subcategory: Identifiable {
+    let info: SubcategoryInfo
+    let groups: [Group]
+    var id: String { info.id }
+    var title: String { info.title }
+    var symbol: String { info.symbol }
+    var count: Int { groups.reduce(0) { $0 + $1.lists.count } }
+
+    init(_ id: String, groups: [Group]) {
+      info = SubcategoryInfo.find(id)!
+      self.groups = groups
     }
   }
 
-  private static func heading(_ id: String) -> String {
-    switch id {
-    case "franchises": "Collections_Franchises".localized
-    case "trakt": "Trakt"
-    case "kinopub": "kino.pub"
-    default: id
+  struct Source: Identifiable {
+    let title: String
+    let subcategories: [Subcategory]
+    var id: String { title }
+  }
+
+  /// The Mac sidebar's rows under «Подборки»: kino.pub's own are the page itself while it is
+  /// connected; once the lists are in, a subcategory with none is left out.
+  static func sidebarEntries(withKinoPub: Bool, loaded: [Source]) -> [SubcategoryInfo] {
+    let present = Set(loaded.flatMap(\.subcategories).map(\.id))
+    return SubcategoryInfo.all.filter { info in
+      !(withKinoPub && info.isKinoPub) && (loaded.isEmpty || present.contains(info.id))
     }
   }
 
-  private static func symbol(_ id: String) -> String {
-    switch id {
-    case "franchises": "film.stack"
-    case "trakt": "list.star"
-    default: "rectangle.3.group"
+  /// nil: «Подборки» itself, every subcategory under its heading (Mac).
+  var subcategory: String? = nil
+
+  @ObservedObject private var store = GuestCollectionsStore.shared
+
+  private var subcategories: [Subcategory] { store.sources.flatMap(\.subcategories) }
+
+  var body: some View {
+    SwiftUI.Group {
+      if !store.sources.isEmpty {
+        content
+      } else if store.failed {
+        UnavailableView(title: "Couldn't Load", systemImage: "wifi.exclamationmark",
+                        message: "Check your connection and try again.".localized,
+                        retryTitle: "Try Again", onRetry: { Task { await store.load() } })
+      } else {
+        LoadingIndicatorView()
+      }
+    }
+    .task { await store.loadIfNeeded() }
+  }
+
+  @ViewBuilder
+  private var content: some View {
+#if os(macOS)
+    let selected = subcategory.flatMap { id in subcategories.first { $0.id == id } }
+    RouteStack(tab: .collections) {
+      if let selected {
+        GuestListGrid(groups: selected.groups)
+          .platformNavigationTitle(selected.info.sidebarTitle)
+          .id(selected.id)
+      } else {
+        GuestListGrid(groups: overviewGroups)
+          .platformNavigationTitle("Bundles".localized)
+          .id("all")
+      }
+    }
+#else
+    RouteStack(tab: .collections) {
+      List(store.sources) { source in
+        Section(source.title) {
+          ForEach(source.subcategories) { sub in
+            NavigationLink {
+              GuestListGrid(groups: sub.groups).platformNavigationTitle(sub.title)
+            } label: {
+              Label(sub.title, systemImage: sub.symbol).badge(sub.count)
+            }
+          }
+        }
+      }
+      .platformNavigationTitle("Bundles".localized)
+    }
+#endif
+  }
+
+  /// Every subcategory's lists under its own heading (kino.pub's categories under theirs).
+  private var overviewGroups: [Group] {
+    subcategories.flatMap { sub -> [Group] in
+      if sub.groups.count == 1, sub.groups[0].title == nil {
+        return [Group(title: sub.info.sidebarTitle, lists: sub.groups[0].lists)]
+      }
+      return sub.groups
     }
   }
+
+  static func makeSources(from sections: [CatalogTitlesClient.ListSection]) -> [Source] {
+    func lists(_ id: String) -> [CatalogTitlesClient.ListEntry] { sections.first { $0.id == id }?.lists ?? [] }
+    var out: [Source] = []
+    let franchises = lists("franchises")
+    if !franchises.isEmpty {
+      out.append(Source(title: "TMDB", subcategories: [
+        Subcategory("tmdb-franchises", groups: [Group(title: nil, lists: franchises)]),
+      ]))
+    }
+    let trakt = lists("trakt")
+    if !trakt.isEmpty {
+      let popular = trakt.filter { $0.group != "trending" }
+      let trending = trakt.filter { $0.group == "trending" }
+      out.append(Source(title: "Trakt", subcategories: [
+        Subcategory("trakt-popular", groups: [Group(title: nil, lists: popular)]),
+        Subcategory("trakt-trending", groups: [Group(title: nil, lists: trending)]),
+      ].filter { $0.count > 0 }))
+    }
+    // kino.pub's lists come through the worker's own session: none while it has none.
+    let kinopub = lists("kinopub")
+    if !kinopub.isEmpty {
+      let categories = CollectionCategory.catalog.map { category in
+        Group(title: category.title, lists: category.collections.map { entry in
+          CatalogTitlesClient.ListEntry(id: "kinopub/\(entry.id)", title: entry.title,
+                                        path: "v1/lists/kinopub/\(entry.id)")
+        })
+      }.filter { !$0.lists.isEmpty }
+      out.append(Source(title: "kino.pub", subcategories: [
+        Subcategory("kinopub-popular", groups: [Group(title: nil, lists: kinopub)]),
+        Subcategory("kinopub-categories", groups: categories),
+      ].filter { $0.count > 0 }))
+    }
+    return out
+  }
+}
+
+#if os(macOS)
+/// The rows under «Подборки» in the Mac sidebar. A view of its own so the lists arriving
+/// redraw these rows, not the whole window's shell.
+struct GuestCollectionsSidebarRows: View {
+  let withKinoPub: Bool
+  let reselect: (NavigationTabs) -> Void
+  @ObservedObject private var store = GuestCollectionsStore.shared
+
+  var body: some View {
+    ForEach(GuestCollectionsView.sidebarEntries(withKinoPub: withKinoPub, loaded: store.sources)) { entry in
+      Label(entry.sidebarTitle, systemImage: entry.symbol)
+        .tag(NavigationTabs.collectionsGroup(entry.id))
+        .sidebarReselect(.collectionsGroup(entry.id), using: reselect)
+    }
+    .task { await store.loadIfNeeded() }
+  }
+}
+#endif
+
+/// How the guest «Подборки» order a subcategory's lists (the View menu's Sort submenu).
+/// Popularity is the source's own order (TMDB, Trakt, kino.pub views).
+enum GuestListsSort: String, CaseIterable, Hashable {
+  case popularity
+  case title
+  case count
+
+  static let storageKey = "guestCollections.sort"
+  static let descendingKey = "guestCollections.sortDescending"
+
+  var titleKey: String {
+    switch self {
+    case .popularity: return "Sort_Popularity"
+    case .title: return "Sort_Title"
+    case .count: return "Sort_ItemCount"
+    }
+  }
+  var descendingTitleKey: String { self == .title ? "Sort_ZtoA" : "Sort_HighToLow" }
+  var ascendingTitleKey: String { self == .title ? "Sort_AtoZ" : "Sort_LowToHigh" }
+  var prefersDescending: Bool { self != .title }
+}
+
+extension CatalogTitlesClient.ListEntry {
+  /// The list's own page on its site, where it has one: a TMDB collection, a Trakt list.
+  var webURL: URL? {
+    let parts = path.split(separator: "/")
+    guard parts.count == 4, parts[0] == "v1", parts[1] == "lists" else { return nil }
+    switch parts[2] {
+    case "collection": return URL(string: "https://www.themoviedb.org/collection/\(parts[3])")
+    case "trakt": return URL(string: "https://trakt.tv/lists/\(parts[3])")
+    default: return nil
+    }
+  }
+
+  var route: Route { Route.tmdbList(path: path, title: title, coming: false) }
+}
+
+/// A subcategory's lists in the look the kino.pub «Подборки» page offers (`CollectionsLayout`:
+/// fanned cards, shelves or rows), under the group's heading where it has one (kino.pub's
+/// categories), with the same View menu: look, then Sort. A list's covers are asked for only
+/// when it comes into view; nothing else loads until a list is opened.
+private struct GuestListGrid: View {
+  let groups: [GuestCollectionsView.Group]
+
+  @AppStorage("guestCollections.layout") private var layout = CollectionsLayout.cards
+  @AppStorage(GuestListsSort.storageKey) private var sort = GuestListsSort.popularity
+  @AppStorage(GuestListsSort.descendingKey) private var descending = true
+
+#if os(macOS)
+  private static let minimum: CGFloat = 240
+  private static let spacing: CGFloat = 20
+  private static let rowSpacing: CGFloat = 24
+#else
+  private static let minimum: CGFloat = 160
+  private static let spacing: CGFloat = 14
+  private static let rowSpacing: CGFloat = 20
+#endif
+
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @State private var width: CGFloat = 0
+
+  /// The page margin every grid and shelf takes (`ShelfMetrics`: 20 pt on a narrow page,
+  /// 40 pt from 520 pt up), so the cards start where Home's, the catalogue's and Search's do
+  /// — not a margin of this page's own (Sasha, 2026-12-05).
+  private var inset: CGFloat {
+    ShelfMetrics.posters(width: max(width, 1), typeSize: typeSize).inset
+  }
+
+  private func sorted(_ lists: [CatalogTitlesClient.ListEntry]) -> [CatalogTitlesClient.ListEntry] {
+    switch sort {
+    case .popularity:
+      return descending ? lists : lists.reversed()
+    case .title:
+      let ordered = lists.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+      return descending ? ordered.reversed() : ordered
+    case .count:
+      // Lists whose size the source does not say stay last either way.
+      let known = lists.filter { $0.count != nil }.sorted { ($0.count ?? 0) < ($1.count ?? 0) }
+      return (descending ? known.reversed() : known) + lists.filter { $0.count == nil }
+    }
+  }
+
+  var body: some View {
+    ScrollView {
+      LazyVStack(alignment: .leading, spacing: layout == .list ? 20 : 28) {
+        ForEach(groups) { group in
+          VStack(alignment: .leading, spacing: 12) {
+            if let title = group.title {
+              SectionHeader(title: title, count: group.lists.count.formatted())
+                .padding(.horizontal, layout == .shelves ? inset : 0)
+            }
+            section(sorted(group.lists))
+          }
+        }
+      }
+      .padding(.horizontal, layout == .shelves ? 0 : inset)
+      .padding(.vertical, 12)
+    }
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    .toolbar {
+      ToolbarItem(placement: .primaryAction) { viewOptions }
+    }
+  }
+
+  @ViewBuilder
+  private func section(_ lists: [CatalogTitlesClient.ListEntry]) -> some View {
+    switch layout {
+    case .cards:
+      LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.minimum), spacing: Self.spacing, alignment: .top)],
+                alignment: .leading, spacing: Self.rowSpacing) {
+        ForEach(lists) { list in GuestListCard(list: list) }
+      }
+    case .shelves:
+      // Lazy: a shelf asks for its titles only as it nears the viewport.
+      LazyVStack(alignment: .leading, spacing: 28) {
+        ForEach(lists) { list in GuestListShelf(list: list) }
+      }
+    case .list:
+      LazyVStack(alignment: .leading, spacing: 8) {
+        ForEach(lists) { list in GuestListRow(list: list) }
+      }
+    }
+  }
+
+  /// The kino.pub «Подборки» View menu (`CollectionsView.viewOptions`): look, then Sort.
+  private var viewOptions: some View {
+    Menu {
+      Picker(selection: $layout) {
+        ForEach(CollectionsLayout.allCases) { layout in
+          Label(layout.titleKey, systemImage: layout.systemImage).tag(layout)
+        }
+      } label: {
+        Text("View Options")
+      }
+      .pickerStyle(.inline)
+      Divider()
+      Menu {
+        SortMenuSections(fields: GuestListsSort.allCases,
+                         field: Binding(get: { sort }, set: { sort = $0; descending = $0.prefersDescending }),
+                         descending: $descending,
+                         titleKey: \.titleKey,
+                         descendingTitleKey: \.descendingTitleKey,
+                         ascendingTitleKey: \.ascendingTitleKey,
+                         prefersDescending: \.prefersDescending)
+      } label: {
+        Label("Sort_By", systemImage: "arrow.up.arrow.down")
+      }
+    } label: {
+      Label(layout.titleKey, systemImage: layout.systemImage)
+        .labelStyle(.iconOnly)
+    }
+    .help(Text(layout.titleKey))
+    .accessibilityLabel(Text("View Options"))
+  }
+}
+
+/// A list's right-click menu: open it, its page on TMDB / Trakt, its link.
+private struct GuestListMenu: ViewModifier {
+  let list: CatalogTitlesClient.ListEntry
+  @Environment(NavigationState.self) private var navigationState
+  @Environment(\.openURL) private var openURL
+
+  func body(content: Content) -> some View {
+    content.contextMenu {
+      Button {
+        navigationState.push(list.route)
+      } label: {
+        Label("Open", systemImage: "arrow.up.forward.square")
+      }
+      if let url = list.webURL {
+        Divider()
+        Button {
+          openURL(url)
+        } label: {
+          Label(String(format: "Collections_OpenOnSite".localized, url.host()?.replacingOccurrences(of: "www.", with: "") ?? ""),
+                systemImage: "safari")
+        }
+        Button {
+#if os(macOS)
+          NSPasteboard.general.clearContents()
+          NSPasteboard.general.setString(url.absoluteString, forType: .string)
+#elseif canImport(UIKit)
+          UIPasteboard.general.string = url.absoluteString
+#endif
+        } label: {
+          Label("Copy Link", systemImage: "link")
+        }
+      }
+    }
+  }
+}
+
+/// A list's first page (cached by the worker and here): what its card fans and its shelf shows.
+@MainActor
+private enum GuestListFirstPage {
+  static func load(_ list: CatalogTitlesClient.ListEntry) async -> (cards: [MediaCard], total: Int?)? {
+    let metadata = AppContext.shared.metadataService
+    guard let page = await metadata.catalogTitles?.tmdbList(list.path, page: 1), !Task.isCancelled else { return nil }
+    let cards = page.filter { $0.posterPath != nil }.map { HomeCatalog.guestCard($0, images: metadata.images) }
+    return (cards, list.count == nil && page.count < 20 ? page.count : nil)
+  }
+}
+
+private struct GuestListCard: View {
+  let list: CatalogTitlesClient.ListEntry
+  @State private var posters: [MediaCard] = []
+  @State private var total: Int?
+
+  var body: some View {
+    NavigationLink(value: list.route) {
+      CollectionTile(title: list.title,
+                     total: (list.count ?? total).flatMap { $0 > 0 ? CollectionCounts.titles($0) : nil },
+                     posters: posters)
+    }
+    .railCardInnerControl()
+    .buttonStyle(MediaCardButtonStyle())
+    .modifier(GuestListMenu(list: list))
+    .task(id: list.id) {
+      guard posters.isEmpty, let page = await GuestListFirstPage.load(list) else { return }
+      posters = Array(page.cards.prefix(4))
+      total = page.total
+    }
+  }
+}
+
+/// A list as a shelf of its first titles; the header opens the whole list.
+private struct GuestListShelf: View {
+  let list: CatalogTitlesClient.ListEntry
+  @State private var cards: [MediaCard]?
+  @State private var total: Int?
+  @State private var failed = false
+
+  var body: some View {
+    MediaPosterShelf<Int>(
+      title: list.title,
+      count: (list.count ?? total).flatMap { $0 > 0 ? $0.formatted() : nil },
+      cards: cards ?? [],
+      destination: list.route,
+      navigationLinkProvider: { card in Route.detailsById(card.id) },
+      // Skeleton tiles (not tappable) until the titles come, so the shelf keeps its height;
+      // a failed fetch leaves just the header, which still opens the list.
+      isPlaceholder: cards == nil && !failed
+    )
+    .task(id: list.id) {
+      guard cards == nil else { return }
+      if let page = await GuestListFirstPage.load(list) {
+        cards = page.cards
+        total = page.total
+      } else if !Task.isCancelled {
+        failed = true
+      }
+    }
+  }
+}
+
+/// A list as one row: its name and size, as the kino.pub page's list look.
+private struct GuestListRow: View {
+  let list: CatalogTitlesClient.ListEntry
+
+  var body: some View {
+    NavigationLink(value: list.route) {
+      MediaListRowView(title: list.title,
+                       meta: [list.count.flatMap { $0 > 0 ? CollectionCounts.titles($0) : nil }, list.subtitle]
+                        .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ").nilIfEmpty)
+    }
+    .buttonStyle(.plain)
+    .modifier(GuestListMenu(list: list))
+  }
+}
+
+private extension String {
+  var nilIfEmpty: String? { isEmpty ? nil : self }
 }
 
 /// A glyph per genre — kino.pub sends no icons. Every name kino.pub's config lists

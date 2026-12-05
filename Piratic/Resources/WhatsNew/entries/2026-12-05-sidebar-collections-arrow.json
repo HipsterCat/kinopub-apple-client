@@ -1,0 +1,6 @@
+{
+  "version": "1.0",
+  "date": "2026-12-05",
+  "ru": ["Mac: у «Подборок» в боковом меню всегда есть стрелка, под ней TMDB › Франшизы, Trakt › Популярные и В тренде, kino.pub › Популярные и Категории. Галочки в режиме правки больше не прижаты к краю без входа в kino.pub."],
+  "en": ["Mac: Collections in the sidebar always has a disclosure arrow, with TMDB › Franchises, Trakt › Popular and Trending, kino.pub › Popular and Categories under it. Edit checkboxes no longer sit against the edge when kino.pub isn't connected."]
+}

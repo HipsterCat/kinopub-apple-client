@@ -23,6 +23,7 @@
 
 import CoreData
 import Foundation
+import PiraticLogging
 import PiraticMetadata
 import Pulse
 import PulseProxy
@@ -143,8 +144,9 @@ public enum NetworkDiagnostics {
     // forget.
     // X-Api-Token: soap4.me's session; X-Plex-Token: Plex's.
     configuration.sensitiveHeaders = ["Authorization", "Cookie", "Set-Cookie", "X-Api-Token", "X-Plex-Token"]
-    configuration.sensitiveQueryItems = ["access_token", "refresh_token", "api_key"]
-    configuration.sensitiveDataFields = ["access_token", "refresh_token", "password", "token"]
+    configuration.sensitiveQueryItems = Set(LogRedaction.sensitiveQueryItems)
+    configuration.sensitiveDataFields = ["access_token", "refresh_token", "password", "token",
+                                         "client_secret", "code", "device_code"]
 
     // Exact catalogue hosts keep the sibling API hosts visible in diagnostics.
     // The extension patterns also catch artwork on new hosts.

@@ -57,6 +57,8 @@ public struct MediaScoreLogo: View {
     case shikimori
     /// AniDB's permanent rating, out of 10. Anime only.
     case aniDB
+    /// Crunchyroll's viewers, five stars, through our worker. Series only.
+    case crunchyroll
 
     /// Sasha's full-colour marks for the sources that have no small set.
     fileprivate var extraAssetName: String? {
@@ -85,6 +87,7 @@ public struct MediaScoreLogo: View {
       case .aniList: return "anilist"
       case .shikimori: return "shikimori"
       case .aniDB: return "anidb"
+      case .crunchyroll: return "crunchyroll"
       }
     }
 

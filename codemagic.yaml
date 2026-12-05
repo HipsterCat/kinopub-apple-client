@@ -1,7 +1,7 @@
 # Codemagic: a second CI next to GitHub Actions, for when the hosted macos-latest queue
 # stalls (2026-12-02: every Actions run sat queued for 40+ minutes, status page green).
 #
-# Same checks as `.github/workflows/ci.yml` `build` + `test-app` + `test-packages`, minus
+# Same checks as `.github/workflows/ci.yml` `build-and-test`, minus
 # UI tests, screenshots, signing and TestFlight: those stay on Actions. The free tier is
 # about 500 Mac minutes a month, so this runs on pull requests only, not on every push.
 #

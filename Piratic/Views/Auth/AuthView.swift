@@ -158,11 +158,18 @@ struct KinoPubRequiredView: View {
     } description: {
       Text("Source_RequiredMessage")
     } actions: {
-      Button { SourceConnection.shared.connectKinoPub() } label: {
-        Text("Source_ConnectKinoPub").modifier(SourcePrimaryLabel())
-      }
-      .modifier(SourcePrimaryButton())
+      // Glass, as the system's own buttons over content (Sasha, 2026-12-05: not the
+      // black bordered capsule).
+      Button("Source_ConnectKinoPub") { SourceConnection.shared.connectKinoPub() }
+#if !os(tvOS)
+        .buttonStyle(.glass)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
+#endif
     }
+    // The whole page, so it sits in the middle of it — not in the corner of a stack that
+    // hugs its content (Mac, 2026-12-05).
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 }
 

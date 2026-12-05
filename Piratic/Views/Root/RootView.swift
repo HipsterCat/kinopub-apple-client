@@ -43,7 +43,12 @@ struct RootView: View {
       .focusDebugOverlay(isEnabled: showsFocusOverlay)
 #endif
       .task {
-        if DebugLaunch.detailFixture == nil { await authState.check() }
+        // Detail and TV-channel fixtures own sign-in themselves. `check()` on a
+        // CI simulator with no token would drop the TV fixture back to guest
+        // and hide kino.pub's grid.
+        if DebugLaunch.detailFixture == nil, !DebugLaunch.tvChannelsFixture {
+          await authState.check()
+        }
       }
       // The session ended under a playing film (Sasha, 2026-12-01: the activation screen
       // came up and the film played on behind it). kino.pub's streams stop with it; the
@@ -119,14 +124,9 @@ struct RootView: View {
   /// not on every evaluation of this view.
   @ViewBuilder
   private var signInView: some View {
-#if os(macOS)
-    // Every Mac window presents the sheet; one shared model, one code, one poll loop.
+    // Every window presents the sheet; one shared model, one code, one poll loop.
     AuthView(model: AuthModel.shared(authService: appContext.authService, authState: authState),
              onClose: { sourceConnection.dismissKinoPubSignIn() })
-#else
-    AuthView(model: AuthModel(authService: appContext.authService, authState: authState),
-             onClose: { sourceConnection.dismissKinoPubSignIn() })
-#endif
   }
 
   /// Open while asked for (`SourceConnection`) and still signed out; the debug launch

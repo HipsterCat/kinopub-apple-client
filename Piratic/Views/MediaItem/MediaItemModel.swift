@@ -194,6 +194,11 @@ class MediaItemModel: ObservableObject {
   /// «Где смотреть» in the country Settings names, without the services the viewer unticked.
   /// Nil while asked, when it is off, or when the worker could not be reached.
   @Published var watchOffers: [WatchOffer]?
+  /// The kino.pub card of a page opened without kino.pub (a TMDB list, a guest), when the
+  /// worker's catalogue has the title there: «Где смотреть» then offers kino.pub too, to sign
+  /// in to or to open (Sasha, 2026-12-05: «че он кинопаб то не предлагает … когда он не
+  /// подключен»). Nil on kino.pub's own pages, while asked and when kino.pub lacks it.
+  @Published var kinoPubCatalogID: Int?
   /// An animated title's characters with their art and voices (`/v1/characters`, else TMDB's
   /// voice cast). Empty for everything not animated, while asked, and when Settings turns
   /// Characters off.
@@ -597,6 +602,12 @@ class MediaItemModel: ObservableObject {
       isInWatchlist = viewerState(of: knownItem).isFollowing ?? false
       isWatched = viewerState(of: knownItem).isWatched
     }
+#if DEBUG
+    // `-PIRATICDetailFixture`: TMDB stand-in on the first frame, so Follow can
+    // be `defaultFocus` when it leads. The async metadata Task used to land
+    // after Play already had focus, and the 2026-12-01 reclaim loops are gone.
+    _ = applyLaunchedDetailFixtureMetadata()
+#endif
     // Download chrome lives on `libraryState`; republish so the hero circle tracks
     // progress / downloaded without a second observer in the view.
     libraryState.objectWillChange
@@ -655,7 +666,14 @@ class MediaItemModel: ObservableObject {
       loadFailed = false
       loadError = nil
     }
-    externalMetadataLoaded = false
+#if DEBUG
+    let keepFixtureMetadata = applyLaunchedDetailFixtureMetadata()
+#else
+    let keepFixtureMetadata = false
+#endif
+    if !keepFixtureMetadata {
+      externalMetadataLoaded = false
+    }
     moreFromDirector = []
     moreWithActor = []
     moreFromDirectorLoaded = false
@@ -1147,6 +1165,36 @@ class MediaItemModel: ObservableObject {
     return urls
   }
 
+#if DEBUG
+  /// `-PIRATICDetailFixture`: the stand-in TMDB card and episode dates, synchronously,
+  /// so Follow can be the page's `defaultFocus` on the first paint. The usual
+  /// `loadExternalMetadata` Task answers after Play already has focus, and the
+  /// reclaim loops that used to move it were removed (Sasha, 2026-12-01).
+  @discardableResult
+  private func applyLaunchedDetailFixtureMetadata() -> Bool {
+    guard let fixture = DetailFixture.launched, fixture.itemID == mediaItemId,
+          mediaItem.id == fixture.itemID else { return false }
+    identity = MediaIdentity(mediaItem: mediaItem)
+    var meta = fixture.metadata
+    let episodes = fixture.allSchedules
+    if !episodes.isEmpty {
+      var bySeason: [Int: [EpisodeSchedule]] = [:]
+      for episode in episodes {
+        bySeason[episode.seasonNumber, default: []].append(episode)
+      }
+      meta.schedule = bySeason
+      officialEpisodes = episodes
+      loadedOfficialSeasonNumbers = Set(episodes.map(\.seasonNumber))
+      didLoadEpisodeGrid = true
+      applyEpisodeGridLabels(episodes)
+    }
+    externalMetadata = meta
+    externalMetadataLoaded = true
+    episodeGridSettled = true
+    return true
+  }
+#endif
+
   private func loadExternalMetadata() async {
     metadataLoadGeneration += 1
     let generation = metadataLoadGeneration
@@ -1158,6 +1206,9 @@ class MediaItemModel: ObservableObject {
         externalMetadataLoaded = true
       }
     }
+#if DEBUG
+    if applyLaunchedDetailFixtureMetadata() { return }
+#endif
     seedWatchSearch()
     guard DetailsEnrichmentPreferences.metadataFetchingEnabled else {
       Logger.metadata.info("metadata skip kinopub=\(self.mediaItemId): Settings › Details off")
@@ -1367,6 +1418,12 @@ class MediaItemModel: ObservableObject {
       ?? ExternalTitle.isUnreleased(tmdb, year: mediaItem.year)
     if isUnreleased != unreleased { isUnreleased = unreleased }
     showExternalTitle(tmdb, external: external, imdb: asking.imdb)
+    // Only «Где смотреть» shows it, and a title not out yet has none.
+    if !unreleased {
+      Task { [weak self] in await self?.findOnKinoPub(external, generation: generation) }
+    } else if kinoPubCatalogID != nil {
+      kinoPubCatalogID = nil
+    }
     if !unreleased {
       Task { [weak self] in await self?.loadWatchOffers(tmdb, generation: generation) }
     } else if watchOffers != nil {
@@ -1392,6 +1449,15 @@ class MediaItemModel: ObservableObject {
     metadataPathMilliseconds = times
     let line = "metadata result path=tmdb-only \(external.tmdbKey) tmdbMs=\(tmdbMilliseconds) ms=\(times[false] ?? -1) unreleased=\(unreleased) imdb=\(asking.imdb ?? "nil") status=\(all.status ?? "nil")"
     Logger.metadata.info("\(line, privacy: .public)")
+  }
+
+  /// Whether kino.pub has the title, by its TMDB id in the worker's catalogue
+  /// (`/v1/title?tmdb=`, the person page's lookup).
+  private func findOnKinoPub(_ external: ExternalTitle, generation: Int) async {
+    guard let lookup = metadataService.catalogTitles else { return }
+    let found = await lookup.byTMDB([external.tmdbKey])?[external.tmdbKey]?.kinopubIDs.first
+    guard generation == metadataLoadGeneration, found != kinoPubCatalogID else { return }
+    kinoPubCatalogID = found
   }
 
   /// The stand-in item takes what TMDB (and after it Kinopoisk) say: the overview, in English

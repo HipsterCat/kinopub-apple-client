@@ -600,12 +600,69 @@ struct GuestListView: View {
   /// TMDB's popularity is noise (2026-12-04: festival shorts led the grid).
   private static let comingPages = 3
 
+  /// Posters or rows, the one switch every listing shares (`MediaGridLayout`).
+  @AppStorage(MediaGridLayout.storageKey) private var layoutRaw = MediaGridLayout.posters.rawValue
+  @AppStorage(GuestListItemSort.storageKey) private var sort = GuestListItemSort.listOrder
+  @AppStorage(GuestListItemSort.descendingKey) private var descending = false
+
   var body: some View {
     content
       .platformNavigationTitle(title)
       .background(Color.Piratic.background)
+#if !os(tvOS)
+      // As a kino.pub collection's page: View (posters / list), then Sort.
+      .toolbar {
+        ToolbarItem(placement: .primaryAction) { LibraryViewOptionsMenu() }
+        ToolbarItem(placement: .primaryAction) { sortMenu }
+      }
+      .catalogGridChrome()
+#endif
       .task { if cards.isEmpty { await loadNext() } }
+      // Any order but the list's own needs the whole list (≤ 20 pages): a sorted page
+      // would otherwise end on a card that stays last and never asks for more.
+      // Keyed by the failure too: a successful retry starts the loop again.
+      .task(id: "\(sort.rawValue)|\(loadFailed)") {
+        guard sort != .listOrder else { return }
+        while !reachedEnd && !loadFailed && !Task.isCancelled {
+          if isLoading { try? await Task.sleep(for: .milliseconds(200)); continue }
+          await loadNext()
+        }
+      }
       .mediaCardNewFolderAlert(cardMenu)
+  }
+
+#if !os(tvOS)
+  private var sortMenu: some View {
+    Menu {
+      SortMenuSections(fields: GuestListItemSort.allCases,
+                       field: Binding(get: { sort }, set: { sort = $0; descending = $0.prefersDescending }),
+                       descending: $descending,
+                       titleKey: \.titleKey,
+                       descendingTitleKey: \.descendingTitleKey,
+                       ascendingTitleKey: \.ascendingTitleKey,
+                       prefersDescending: \.prefersDescending)
+    } label: {
+      Label("Sort_By", systemImage: "arrow.up.arrow.down")
+        .labelStyle(.iconOnly)
+    }
+    .help(Text("Sort_By"))
+  }
+#endif
+
+  /// The loaded cards in the chosen order; the list's own order is the source's.
+  private var shownCards: [MediaCard] {
+    let ordered: [MediaCard]
+    switch sort {
+    case .listOrder:
+      ordered = cards
+    case .title:
+      ordered = cards.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    case .year:
+      ordered = cards.sorted { ($0.year ?? 0) < ($1.year ?? 0) }
+    case .rating:
+      ordered = cards.sorted { ($0.scores.tmdb ?? 0) < ($1.scores.tmdb ?? 0) }
+    }
+    return descending ? ordered.reversed() : ordered
   }
 
   @ViewBuilder
@@ -620,11 +677,35 @@ struct GuestListView: View {
                       onRetry: { Task { await loadNext() } })
     } else if cards.isEmpty {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack")
+    } else if MediaGridLayout.resolved(from: layoutRaw) == .list {
+      let shown = shownCards
+      let cardsByID = Dictionary(shown.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+      ContentItemsListView(
+        items: .constant(shown.compactMap { items[$0.id] }),
+        onLoadMoreContent: { item in
+          guard item.id == shown.last?.id else { return }
+          Task { await loadNext() }
+        },
+        navigationLinkProvider: { item in Route.details(item) },
+        contextMenuProvider: { item in
+          guard let card = cardsByID[item.id] else { return [] }
+          return MediaCardContextMenus.externalEntries(
+            for: card,
+            menu: cardMenu,
+            onGoToTitle: { navigationState.push(.details(item)) },
+            openURL: { openURL($0) })
+        },
+        pagination: pagination,
+        onRetryPagination: { Task { await loadNext() } },
+        // The rows keep the cards' TMDB scores and dates.
+        rowCard: { item in cardsByID[item.id] ?? MediaCard(item) }
+      ) { EmptyView() }
     } else {
+      let shown = shownCards
       MediaCardsListView(
-        cards: cards,
+        cards: shown,
         onLoadMoreContent: { card in
-          guard card.id == cards.last?.id else { return }
+          guard card.id == shown.last?.id else { return }
           Task { await loadNext() }
         },
         navigationLinkProvider: { card in
@@ -678,6 +759,8 @@ struct GuestListView: View {
         .filter { !seen.contains($0.card.id) }
       for entry in fresh { items[entry.card.id] = entry.item }
       cards += fresh.map(\.card)
+      // A short page is the last (a franchise, a list's tail): no empty page asked after it.
+      if page.count < 20 { break }
       if !fresh.isEmpty { return }
     }
     reachedEnd = true
@@ -710,4 +793,40 @@ struct GuestListView: View {
     cards = entries.map(\.card)
     reachedEnd = true
   }
+}
+
+/// How an opened guest list orders what it has loaded (its Sort menu). The list's own
+/// order first: a franchise in story order, a curator's ranking.
+enum GuestListItemSort: String, CaseIterable, Hashable {
+  case listOrder
+  case title
+  case year
+  case rating
+
+  static let storageKey = "guestList.sort"
+  static let descendingKey = "guestList.sortDescending"
+
+  var titleKey: String {
+    switch self {
+    case .listOrder: return "Sort_ListOrder"
+    case .title: return "Sort_Title"
+    case .year: return "Sort_Year"
+    case .rating: return "Sort_TMDBRating"
+    }
+  }
+  var descendingTitleKey: String {
+    switch self {
+    case .title: return "Sort_ZtoA"
+    case .year: return "Sort_LatestFirst"
+    default: return "Sort_HighToLow"
+    }
+  }
+  var ascendingTitleKey: String {
+    switch self {
+    case .title: return "Sort_AtoZ"
+    case .year: return "Sort_EarliestFirst"
+    default: return "Sort_LowToHigh"
+    }
+  }
+  var prefersDescending: Bool { self == .year || self == .rating }
 }

@@ -31,12 +31,19 @@ final class SystemAuthBackgroundTaskManager: AuthBackgroundTaskManaging {
   func beginBackgroundTask(expirationHandler: @escaping @MainActor () -> Void) {
 #if os(iOS) || os(visionOS)
     endBackgroundTask()
-    taskIdentifier = UIApplication.shared.beginBackgroundTask(withName: "PiraticDeviceCodeAuth") { [weak self] in
-      Task { @MainActor in
-        self?.endBackgroundTask()
+    // The expiration handler must end the task before it returns. Hopping to a `Task`
+    // first ended it a run-loop turn too late: «Background task still not ended after
+    // expiration handlers were called … will likely be terminated» (Sasha's log,
+    // 2026-12-05). UIKit calls the handler on the main thread.
+    let id = UIApplication.shared.beginBackgroundTask(withName: "PiraticDeviceCodeAuth") { [weak self] in
+      MainActor.assumeIsolated {
         expirationHandler()
+        self?.endBackgroundTask()
       }
     }
+    taskIdentifier = id
+    // Nothing granted (background time already spent): end at once, don't keep polling.
+    if id == .invalid { expirationHandler() }
 #endif
   }
 
@@ -250,18 +257,17 @@ class AuthModel: ObservableObject {
     }
   }
 
-#if os(macOS)
-  private static var macShared: AuthModel?
+  private static var sharedModel: AuthModel?
 
-  /// Every Mac window shows the activation sheet; they all show this one model, so there
-  /// is one code and one poll loop per app, not per window.
+  /// Every activation screen in the app (Mac windows, iPad scenes, the root sheet and
+  /// the one in Settings) shows this one model: one code and one poll loop per app.
+  /// Separate models each polled kino.pub and installed their own lifecycle observers.
   static func shared(authService: AuthorizationService, authState: AuthState) -> AuthModel {
-    if let macShared { return macShared }
+    if let sharedModel { return sharedModel }
     let model = AuthModel(authService: authService, authState: authState)
-    macShared = model
+    sharedModel = model
     return model
   }
-#endif
 
   isolated deinit {
     for observer in lifecycleObservers {

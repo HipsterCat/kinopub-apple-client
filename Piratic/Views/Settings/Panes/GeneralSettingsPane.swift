@@ -165,7 +165,7 @@ struct AccountSettingsPane: View {
     }
     .sheet(isPresented: $showsSignIn) {
 #if os(tvOS)
-      AuthView(model: AuthModel(authService: appContext.authService, authState: authState),
+      AuthView(model: AuthModel.shared(authService: appContext.authService, authState: authState),
                onClose: { showsSignIn = false })
 #else
       AddSourceSheet()

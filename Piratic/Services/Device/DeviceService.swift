@@ -14,10 +14,10 @@ protocol DeviceService: Sendable {
   /// `POST /v1/device/notify`, plus the streaming profile (HEVC/4K/HDR + `mixedPlaylist`)
   /// this hardware can actually decode.
   ///
-  /// Pass `activated: true` on the sign-in that just exchanged a device code — that is
-  /// the point kino.pub expects a full profile. Every other call is a no-op unless the
-  /// profile changed since the last successful registration.
-  func syncDeviceProfile(activated: Bool) async
+  /// Sent once per device record: after a device-code activation (which clears
+  /// `DeviceProfileRegistry`) or when the device name / hardware changed. Every other call
+  /// — each launch, each window — is a no-op.
+  func syncDeviceProfile() async
   /// Account device list — service ready; Settings UI is DESIGN TBD.
   func listDevices() async throws -> [ManagedDevice]
   func removeDevice(id: Int) async throws
@@ -39,7 +39,7 @@ struct DeviceServiceMock: DeviceService {
 
   func updateSettings(deviceId: Int, settings: DeviceSettings) async throws {}
 
-  func syncDeviceProfile(activated: Bool) async {}
+  func syncDeviceProfile() async {}
 
   func listDevices() async throws -> [ManagedDevice] { [] }
 

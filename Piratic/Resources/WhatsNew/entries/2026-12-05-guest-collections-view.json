@@ -1,0 +1,14 @@
+{
+  "version": "1.0",
+  "date": "2026-12-05",
+  "ru": [
+    "«Подборки» без кинопаба: меню «Вид» (карточки, полки, список) и сортировка, как у подборок кинопаба; правой кнопкой по карточке или строке открывается меню: открыть, открыть на TMDB или Trakt, скопировать ссылку.",
+    "Открытый список можно показать постерами или списком и отсортировать по названию, году или рейтингу TMDB.",
+    "Mac больше не спрашивает пароль связки ключей при каждом запуске."
+  ],
+  "en": [
+    "Collections without kino.pub: a View menu (cards, shelves, list) and sorting, as on kino.pub collections; right-clicking a card or row opens a menu: open, open on TMDB or Trakt, copy link.",
+    "An opened list shows posters or rows and sorts by name, year or TMDB score.",
+    "The Mac no longer asks for the keychain password on every launch."
+  ]
+}

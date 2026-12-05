@@ -711,6 +711,13 @@ struct MediaItemHeroView: View {
   var watchOffers: [WatchOffer]? = nil
   /// The country `watchOffers` were asked for.
   var watchCountry: String = WhereToWatchPreferences.country
+  /// kino.pub's card of the title when kino.pub has it (`MediaItemModel.kinoPubCatalogID`):
+  /// first in «Где смотреть», to sign in or to open kino.pub's page.
+  var kinoPubCatalogID: Int? = nil
+  /// Signed in to kino.pub: its row opens kino.pub's page rather than the sign-in.
+  var kinoPubConnected = false
+  /// kino.pub's row picked: its page (signed in) or the sign-in, from the page.
+  var openKinoPub: (Int) -> Void = { _ in }
   /// Such a title not out yet: Play opens `externalPageURL` (TMDB) instead of «Где смотреть».
   var isUnreleasedTitle: Bool = false
   var externalPageURL: URL? = nil
@@ -1797,17 +1804,13 @@ struct MediaItemHeroView: View {
       Spacer(minLength: 0)
       heroBottomBlock
     }
-#if os(iOS) || os(visionOS)
-    // Clear of the iPad's sidebar and the iPhone's notch, as every section under the
-    // hero (`PageMargins`).
+    // On the page margin every section under the hero starts at — clear of the iPad's
+    // sidebar and the iPhone's notch (`PageMargins`), the sections' own inset elsewhere.
+    // The Mac had the bottom gap on the sides too, 28 pt against the sections' 40, so
+    // logo and buttons stood left of «Трейлеры и видео» (Sasha, 2026-12-04). The gap
+    // under Play stays the short one (Sasha, 2026-12-01: it was too tall).
     .pageMarginPadding(fallback: Self.horizontalInset)
     .padding(.bottom, Self.bottomInset)
-#else
-    // As close under the buttons as at their sides (Sasha, 2026-12-01: the gap under
-    // Play was too tall).
-    .padding(.bottom, Self.bottomInset)
-    .padding(.horizontal, Self.bottomInset)
-#endif
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: centersColumn ? .top : .topLeading)
   }
 
@@ -2600,7 +2603,9 @@ struct MediaItemHeroView: View {
   /// synopsis: the synopsis and the column both narrow instead (Sasha, 2026-11-09). Beside
   /// a corner poster it sits left of the poster's column.
   private var showsCreditsColumn: Bool {
-    guard !creditLines.isEmpty else { return false }
+    // A title kino.pub does not have keeps the column from the first frame: its people
+    // come with TMDB's answer, and a column arriving then moved the synopsis and scores.
+    guard !creditLines.isEmpty || reservesCreditsColumn else { return false }
 #if os(tvOS)
     return true
 #else
@@ -2610,11 +2615,19 @@ struct MediaItemHeroView: View {
 #endif
   }
 
+  /// A TMDB-only film or series whose hero names its people: the column stays whether
+  /// TMDB has answered yet or not (its scores live there either way).
+  private var reservesCreditsColumn: Bool {
+    guard isExternalTitle else { return false }
+    let profile = mediaItem.presentation
+    return profile.showsHeroCastLine || (profile.showsHeroAuthorLine && !isSeries)
+  }
+
 #if !os(tvOS)
   /// The band between the page margins — keyed on this, not on the band: the band is as
   /// wide with the iPad's sidebar open as closed, the room beside it is not.
   private var bandWidthBetweenMargins: CGFloat {
-    let margins = pageMargins.map { $0.leading + $0.trailing } ?? 2 * Self.contentHorizontalInset
+    let margins = pageMargins.map { $0.leading + $0.trailing } ?? 2 * Self.horizontalInset
     return (heroBandSize.width - margins).rounded()
   }
 
@@ -2622,7 +2635,7 @@ struct MediaItemHeroView: View {
   /// written column and the people's column share.
   private var creditsRoom: CGFloat? {
     guard heroBandSize.width > 0 else { return nil }
-    let margins = pageMargins.map { $0.leading + $0.trailing } ?? 2 * Self.contentHorizontalInset
+    let margins = pageMargins.map { $0.leading + $0.trailing } ?? 2 * Self.horizontalInset
     var available = heroBandSize.width - margins - Self.columnGutter
     if showsCornerPoster { available -= posterColumnWidth }
     return available
@@ -2880,19 +2893,41 @@ struct MediaItemHeroView: View {
     var lines: [(String, String)] = []
     let profile = mediaItem.presentation
     let cast: [String] = profile.showsHeroCastLine
-      ? Array(mediaItem.castMembers.prefix(Self.creditNameLimit))
+      ? Array(heroCastNames.prefix(Self.creditNameLimit))
       : []
     if !cast.isEmpty {
       lines.append(("Starring.short", cast.joined(separator: ", ")))
     }
     // A series' creators: nobody picks a show by them (Sasha, 2026-12-01).
     if profile.showsHeroAuthorLine, !isSeries {
-      let makers = Array(mediaItem.directorNames.prefix(Self.authorNameLimit))
+      let makers = Array(heroDirectorNames.prefix(Self.authorNameLimit))
       if !makers.isEmpty {
         lines.append((profile.authorLabelKey(count: makers.count), makers.joined(separator: ", ")))
       }
     }
     return lines
+  }
+
+  /// kino.pub's own «В ролях»; a title kino.pub does not have names TMDB's leads, as its
+  /// cast rail does (`CastRanking.rail`), from the credits the page already loaded
+  /// (Sasha, 2026-12-05: the column was missing on TMDB-only pages).
+  private var heroCastNames: [String] {
+    let listed = mediaItem.castMembers
+    guard listed.isEmpty, !externalMetadata.cast.isEmpty else { return listed }
+    return CastRanking.rail(names: [], metadata: externalMetadata, isEpisodic: isSeries)
+      .prefix(Self.creditNameLimit)
+      .map(\.name)
+  }
+
+  /// kino.pub's director line, else TMDB's directors (Directing without its assistants).
+  private var heroDirectorNames: [String] {
+    let listed = mediaItem.directorNames
+    guard listed.isEmpty else { return listed }
+    var seen = Set<String>()
+    return externalMetadata.crew
+      .filter(TitleMetadata.isDirector)
+      .map(\.name)
+      .filter { seen.insert($0).inserted }
   }
 
   /// One catalog-driven row. Order/chrome from `MediaActionCatalog`; this view wires
@@ -3304,14 +3339,22 @@ struct MediaItemHeroView: View {
     .focused($focus, equals: .play)
     .accessibilityLabel(Text(appearance.accessibilityLabel))
 #if os(tvOS)
-    .modifier(WhereToWatchDialog(isPresented: $showsWhereToWatch, offers: watchOffers))
+    .modifier(WhereToWatchDialog(isPresented: $showsWhereToWatch, offers: watchOffers,
+                                 kinoPubCatalogID: kinoPubCatalogID, kinoPubConnected: kinoPubConnected,
+                                 openKinoPub: openKinoPub))
 #else
     // The shared info sheet: the window's appearance, the glass xmark (Sasha, 2026-12-04).
     .infoPopup(Text("MediaItem_WhereToWatch"),
                subtitle: WhereToWatchSheet.subtitle(title: mediaItem.displayTitle, country: watchCountry),
                isPresented: $showsWhereToWatch,
-               refreshKey: watchOffers) {
-      WhereToWatchSheet(offers: watchOffers, country: watchCountry)
+               refreshKey: WhereToWatchSheetKey(offers: watchOffers, kinoPubCatalogID: kinoPubCatalogID,
+                                                kinoPubConnected: kinoPubConnected)) {
+      WhereToWatchSheet(offers: watchOffers, country: watchCountry, kinoPubCatalogID: kinoPubCatalogID,
+                        kinoPubConnected: kinoPubConnected,
+                        openKinoPub: { id in
+                          showsWhereToWatch = false
+                          openKinoPub(id)
+                        })
     }
 #endif
   }
@@ -3325,10 +3368,11 @@ struct MediaItemHeroView: View {
 #endif
   }
 
-  static func whereToWatchMessage(offers: [WatchOffer]?, openable: [WatchOffer], country: String) -> String {
+  static func whereToWatchMessage(offers: [WatchOffer]?, openable: [WatchOffer], country: String,
+                                  hasKinoPub: Bool = false) -> String {
     let place = WhereToWatchPreferences.countryName(country)
     guard let offers else { return "MediaItem_WhereToWatchLooking".localized }
-    guard !offers.isEmpty else { return String(format: "MediaItem_WhereToWatchNone".localized, place) }
+    guard !offers.isEmpty || hasKinoPub else { return String(format: "MediaItem_WhereToWatchNone".localized, place) }
     let ids = Set(openable.map(\.id))
     let appless = offers.filter { !ids.contains($0.id) }.map(\.provider.name)
     guard !appless.isEmpty else { return place }
@@ -3740,15 +3784,6 @@ struct MediaItemHeroView: View {
   static let voicingSymbol = "waveform"
   static let glyphSpacing: CGFloat = 6
 
-  /// The content's side inset, as `contentBody` pads it.
-  static var contentHorizontalInset: CGFloat {
-#if os(iOS) || os(visionOS)
-    horizontalInset
-#else
-    bottomInset
-#endif
-  }
-
   /// Everything under the title is one size — real body text, not a caption — and it
   /// is the same size the ratings captions and the information table use further down
   /// the page. See `TypeScale.detailBody`, which is where that decision lives.
@@ -3776,7 +3811,7 @@ struct MediaItemHeroView: View {
   // Unused for layout — the slideshow slide sizes the hero. Kept so shared metrics
   // below stay in one `#if` block.
   static let heroHeight: CGFloat = 1280
-  static let horizontalInset: CGFloat = 80
+  static let horizontalInset = MediaItemLayout.horizontalInset
   static let bottomInset: CGFloat = 80
   static let contentSpacing: CGFloat = 12
   static let leadingWidth: CGFloat = .infinity
@@ -3793,7 +3828,7 @@ struct MediaItemHeroView: View {
 #elseif os(macOS)
   /// Preview / fallback only — live layout uses `.aspectRatio(16/9)`.
   static let heroHeight: CGFloat = 420
-  static let horizontalInset: CGFloat = 40
+  static let horizontalInset = MediaItemLayout.horizontalInset
   static let bottomInset: CGFloat = 28
   static let contentSpacing: CGFloat = 8
   static let leadingWidth: CGFloat = 400
@@ -3809,7 +3844,7 @@ struct MediaItemHeroView: View {
 #else
   /// Preview / fallback only — live layout uses `.aspectRatio(16/9)`.
   static let heroHeight: CGFloat = 380
-  static let horizontalInset: CGFloat = 20
+  static let horizontalInset = MediaItemLayout.horizontalInset
   static let bottomInset: CGFloat = 20
   static let contentSpacing: CGFloat = 8
   static let leadingWidth: CGFloat = 560
@@ -4077,6 +4112,10 @@ struct HeroVibrantLabel: ViewModifier {
 private struct WhereToWatchDialog: ViewModifier {
   @Binding var isPresented: Bool
   let offers: [WatchOffer]?
+  /// kino.pub first, when it has the title: its sign-in, or its page once signed in.
+  var kinoPubCatalogID: Int? = nil
+  var kinoPubConnected = false
+  var openKinoPub: (Int) -> Void = { _ in }
   @Environment(\.openURL) private var openURL
 
   func body(content: Content) -> some View {
@@ -4085,13 +4124,21 @@ private struct WhereToWatchDialog: ViewModifier {
     content
       .confirmationDialog(Text("MediaItem_WhereToWatch"), isPresented: $isPresented,
                           titleVisibility: .visible) {
+        if let kinoPubCatalogID {
+          Button(kinoPubConnected
+                 ? "KinoPub"
+                 : "KinoPub · " + "WatchOffer_SignInNeeded".localized.lowercased(with: .current)) {
+            openKinoPub(kinoPubCatalogID)
+          }
+        }
         ForEach(openable, id: \.0.id) { offer, url in
           Button(offer.provider.name) { openURL(url) }
         }
         Button("Cancel", role: .cancel) {}
       } message: {
-        Text(verbatim: MediaItemHeroView.whereToWatchMessage(offers: offers, openable: openable.map(\.0),
-                                                             country: country))
+        Text(verbatim: MediaItemHeroView.whereToWatchMessage(
+          offers: offers ?? (kinoPubCatalogID != nil ? [] : nil), openable: openable.map(\.0),
+          country: country, hasKinoPub: kinoPubCatalogID != nil))
       }
   }
 }

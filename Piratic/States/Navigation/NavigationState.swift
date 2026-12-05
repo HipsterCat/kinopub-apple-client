@@ -254,7 +254,7 @@ final class NavigationState {
     case .catalog: \.catalogRoutes
     case .movies: \.moviesRoutes
     case .series: \.seriesRoutes
-    case .collections: \.collectionsRoutes
+    case .collections, .collectionsGroup: \.collectionsRoutes
     case .tv: \.tvRoutes
     case .library: \.libraryRoutes
     case .watchlist: \.watchlistRoutes
@@ -306,7 +306,7 @@ final class NavigationState {
       // A section's stack torn down on leaving it writes back an empty path; that is
       // not the viewer going back. Its titles stay for the next visit (Sasha,
       // 2026-10-31: a title opened in Search was gone).
-      if routes.isEmpty, tab != selectedTab, !self[keyPath: keyPath].isEmpty { return }
+      if routes.isEmpty, tab.stackTab != selectedTab.stackTab, !self[keyPath: keyPath].isEmpty { return }
       guard self[keyPath: keyPath] != routes else { return }
       let previous = self[keyPath: keyPath]
       self[keyPath: keyPath] = routes
@@ -492,18 +492,11 @@ private struct MacSearchField: ViewModifier {
         placement: inSidebar ? .sidebar : .toolbar,
         prompt: "Search"
       ) {
-        // A field that has just been focused has something to offer even on a first
-        // run — recents cannot answer until there are recents. Examples only while the
-        // field is empty; once there is a query the results are the better answer.
-        if navigationState.macSearchFieldText.isEmpty {
-          Section("Try Searching") {
-            ForEach(SearchStarters.queries, id: \.self) { starter in
-              Text(starter).searchCompletion(starter)
-            }
-          }
-        }
+        // Empty: who and what is current right now (TMDB, IMDb, Trakt), not fixed examples.
+        // Typing: quick results — people and titles that open in one click (`TitleSearch`).
+        TitleSearchSuggestions(text: navigationState.macSearchFieldText, onPick: { isFocused = false })
 
-        if !navigationState.macSearchRecents.isEmpty {
+        if navigationState.macSearchFieldText.isEmpty, !navigationState.macSearchRecents.isEmpty {
           Section("Recents") {
             ForEach(navigationState.macSearchRecents, id: \.self) { recent in
               Text(recent).searchCompletion(recent)
@@ -514,9 +507,11 @@ private struct MacSearchField: ViewModifier {
           }
         }
       }
-      .onChange(of: navigationState.macSearchFieldText) { _, _ in
+      .onChange(of: navigationState.macSearchFieldText) { _, text in
         navigationState.beginToolbarSearchIfNeeded()
+        TitleSearch.shared.update(query: text)
       }
+      .task { TitleSearch.shared.loadTrending() }
       .onSubmit(of: .search) {
         navigationState.submitToolbarSearch()
       }
