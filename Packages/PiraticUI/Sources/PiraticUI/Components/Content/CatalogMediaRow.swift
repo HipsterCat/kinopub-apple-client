@@ -112,13 +112,20 @@ public struct CatalogMediaRow: View {
   /// the row's size: two `CachedRemoteImage`s without a size left rows blank when both
   /// first picks failed, while the grid's loader went on down the ladder.
   private var poster: some View {
-    ZStack {
-      Rectangle().fill(.fill.tertiary)
-      Image(systemName: card.isSeries ? "tv" : "film")
-        .font(.system(size: 18, weight: .regular))
-        .foregroundStyle(.tertiary)
-        .accessibilityHidden(true)
-      let ladder = card.artworkLadder
+    let ladder = card.artworkLadder
+    // The cover's colours, once any launch has seen them, instead of the grey plate
+    // (the poster grid's plate does the same, `MediaCardView`).
+    let colors = ladder.lazy.compactMap { Artwork.colors(for: $0) }.first
+    return ZStack {
+      if let colors {
+        ArtworkColorMesh(colors: colors, brightness: ArtworkColorMesh.placeholderBrightness)
+      } else {
+        Rectangle().fill(.fill.tertiary)
+        Image(systemName: card.isSeries ? "tv" : "film")
+          .font(.system(size: 18, weight: .regular))
+          .foregroundStyle(.tertiary)
+          .accessibilityHidden(true)
+      }
       if !ladder.isEmpty {
         FallbackRemoteImage(
           urls: ladder,

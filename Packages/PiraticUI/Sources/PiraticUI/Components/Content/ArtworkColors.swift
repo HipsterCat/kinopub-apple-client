@@ -16,9 +16,9 @@ public struct ArtworkColors: Hashable, Sendable, RawRepresentable {
   /// The response header carrying them.
   public static let header = "X-Piratic-Colors"
   /// Settings › Appearance › «Фон детальной страницы» = «Цвета картинки» (the app's
-  /// `ArtworkColorBackdropPreference`). Also turns on the coloured stand-ins below.
+  /// `ArtworkColorBackdropPreference`). The coloured stand-ins for loading pictures do
+  /// not depend on it.
   public static let preferenceKey = "artwork.colorBackdrop"
-  static var isPreferred: Bool { UserDefaults.standard.bool(forKey: preferenceKey) }
 
   public struct RGB: Hashable, Sendable {
     public var red: Double
