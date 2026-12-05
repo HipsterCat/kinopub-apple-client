@@ -209,11 +209,13 @@ final class SakhTVAccount: AccountSigningIn {
   }
 
   private func runSignIn() async {
+    guard !Task.isCancelled else { return }
     signIn = .requestingCode
     do {
       guard let guest = try await get("v1/users/get_token").flatMap({ Self.string($0, "token") }), !guest.isEmpty,
             let code = try await get("v1/users/get_device_code", token: guest).flatMap({ Self.string($0, "code") }),
             !code.isEmpty else {
+        guard !Task.isCancelled else { return }
         signIn = .failed(String(format: "Account_Error_Network".localized, "sakh.tv"))
         return
       }
@@ -238,6 +240,7 @@ final class SakhTVAccount: AccountSigningIn {
         signIn = .idle
         return
       }
+      guard !Task.isCancelled else { return }
       signIn = .failed("Trakt_Error_CodeExpired".localized)
     } catch is CancellationError {
       // Cancelled by the viewer; `cancelSignIn` already reset the state.
