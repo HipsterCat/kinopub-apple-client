@@ -6681,6 +6681,16 @@ enum WatchOfferText {
   static func line(_ offer: WatchOffer, country: String) -> String {
     [line(offer), flags(offer, country: country)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
   }
+  /// The line under a service's name, on the page's card and in Play's sheet alike: in our
+  /// player (soap4.me) the bolt and «В Пиратике» first, on the same line (Sasha, 2026-11-30:
+  /// «болт символом»; 2026-12-05: the sheet said only «По подписке»).
+  static func caption(_ offer: WatchOffer, country: String, inApp: Bool) -> Text {
+    if inApp {
+      Text("\(Image(systemName: "bolt.fill")) \(Text("WatchOffer_InApp")) · \(line(offer).lowercased(with: .current))")
+    } else {
+      Text(verbatim: line(offer, country: country))
+    }
+  }
 }
 
 #if !os(tvOS)
@@ -6805,7 +6815,7 @@ struct WhereToWatchSheet: View {
         VStack(alignment: .leading, spacing: 2) {
           Text(verbatim: offer.provider.name)
             .foregroundStyle(.primary)
-          Text(verbatim: WatchOfferText.line(offer, country: country))
+          WatchOfferText.caption(offer, country: country, inApp: WatchOfferCard.playsInApp(offer))
             .font(.subheadline)
             .foregroundStyle(.secondary)
         }
@@ -6817,9 +6827,8 @@ struct WhereToWatchSheet: View {
         }
       }
       .padding(.vertical, 8)
-      .contentShape(Rectangle())
     }
-    .buttonStyle(.plain)
+    .buttonStyle(WatchSheetRowStyle())
     .disabled(offer.url == nil)
   }
 
@@ -6851,6 +6860,36 @@ struct WhereToWatchSheet: View {
 
   static let logoSize: CGFloat = 40
   static let logoSpacing: CGFloat = 12
+}
+
+/// A row of Play's «Где смотреть»: the system's quaternary fill on a rounded row under the
+/// pointer, while focused (Tab, the same look — focus = hover) and, darker, while pressed,
+/// as a menu or a sidebar lights its row (Sasha, 2026-12-05: «ховера нет стандартного по
+/// ячейке»). The fill reaches a little past the logo and the arrow; the content stays put.
+private struct WatchSheetRowStyle: ButtonStyle {
+  @State private var isHovered = false
+  @Environment(\.isFocused) private var isFocused
+  @Environment(\.isEnabled) private var isEnabled
+
+  // Spelled out: the app's own `Configuration` protocol shadows the style's.
+  func makeBody(configuration: ButtonStyleConfiguration) -> some View {
+    let lit = isEnabled && (isHovered || isFocused)
+    configuration.label
+      .padding(.horizontal, Self.outset)
+      .background {
+        RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+          .fill(configuration.isPressed ? AnyShapeStyle(.fill.tertiary)
+                : lit ? AnyShapeStyle(.fill.quaternary) : AnyShapeStyle(.clear))
+      }
+      .contentShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
+      .padding(.horizontal, -Self.outset)
+      // The iPad pointer too: the same fill rather than `.hoverEffect(.highlight)` on top.
+      .onHover { isHovered = $0 }
+      .focusEffectDisabled()
+  }
+
+  static let outset: CGFloat = 10
+  static let cornerRadius: CGFloat = 10
 }
 
 /// «Где смотреть в России ⌄»: the section title is a system menu to switch the country —
@@ -7020,13 +7059,7 @@ private struct WatchOfferCard: View {
           // The trailers' and episodes' caption line (Sasha, 2026-11-30).
           // In Piratic: the bolt first, on the same line, so the card keeps every other card's
           // two lines (Sasha, 2026-11-30: a third line grew it; «болт символом»).
-          Group {
-            if inApp {
-              Text("\(Image(systemName: "bolt.fill")) \(Text("WatchOffer_InApp")) · \(WatchOfferText.line(offer).lowercased(with: .current))")
-            } else {
-              Text(verbatim: WatchOfferText.line(offer, country: country))
-            }
-          }
+          WatchOfferText.caption(offer, country: country, inApp: inApp)
             .font(TypeScale.cardMeta)
             .foregroundStyle(.secondary)
             .lineLimit(1)
