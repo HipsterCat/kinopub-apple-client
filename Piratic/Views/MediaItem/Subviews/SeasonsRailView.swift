@@ -3210,6 +3210,11 @@ extension SeasonsRailView {
     private var metrics: ShelfMetrics { .landscape(width: layoutWidth, typeSize: typeSize) }
     private var pageInset: CGFloat { pageMargins?.leading ?? MediaItemLayout.horizontalInset }
 
+    /// An episode card with an empty caption line: the caption's height, no words. The
+    /// caption template said «1 серия» under every card (Sasha, 2026-12-05).
+    static let blankCard = MediaCard(id: -1, posterURL: "", title: "\u{00A0}",
+                                     landscapeImageURL: "", isSeries: true)
+
     var body: some View {
       VStack(alignment: .leading, spacing: SeasonsRailView.stripToRailSpacing) {
         // The season line's height, with nothing in it: how many seasons is not known.
@@ -3218,7 +3223,7 @@ extension SeasonsRailView {
         ScrollView(.horizontal, showsIndicators: false) {
           HStack(alignment: .top, spacing: metrics.gutter) {
             ForEach(0..<max(metrics.columns, 1) + 1, id: \.self) { _ in
-              MediaCardView(card: SeasonsRailView.captionTemplate, caption: .always)
+              MediaCardView(card: Self.blankCard, caption: .always)
                 .frame(width: metrics.cardWidth(in: layoutWidth))
             }
           }
