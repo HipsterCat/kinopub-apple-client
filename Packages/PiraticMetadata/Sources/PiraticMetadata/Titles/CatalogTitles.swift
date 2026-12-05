@@ -154,10 +154,21 @@ public final class CatalogTitlesClient: Sendable {
     public let overview: String?
     /// TMDB's release day (a series' first air day), `yyyy-MM-dd`, when it has one.
     public var releaseDay: String? = nil
-    /// The poster's four colours, `tl,tr,bl,br`, when the worker has measured it: our lists
-    /// send them with each row (`poster_colors`, piratic-watch src/rowcolors.js), so a card
-    /// waits in its poster's colours before the poster comes.
-    public var posterColors: String? = nil
+    /// The four colours (`tl,tr,bl,br`) of every picture of this title the worker has measured,
+    /// by kind and language: `["poster": ["ru": …], "cover": …, "backdrop": …]`, the card's own
+    /// shape. Our lists send them with each row (`colors`, piratic-watch src/rowcolors.js), so
+    /// a card waits in its picture's colours before the picture comes (Sasha 2026-12-05).
+    public var pictureColors: [String: [String: String]] = [:]
+
+    /// The colours of the first of `kinds` measured, in the first of `languages` there.
+    public func colors(kinds: [String], languages: [String]) -> String? {
+      for kind in kinds {
+        guard let byLanguage = pictureColors[kind], !byLanguage.isEmpty else { continue }
+        for language in languages { if let raw = byLanguage[language] { return raw } }
+        return byLanguage.keys.sorted().first.flatMap { byLanguage[$0] }
+      }
+      return nil
+    }
 
     /// The same title under another name (the English one where TMDB has no Russian).
     func renamed(_ name: String) -> ListTitle {
@@ -165,7 +176,7 @@ public final class CatalogTitlesClient: Sendable {
                            year: year, posterPath: posterPath, voteAverage: voteAverage,
                            voteCount: voteCount, overview: overview)
       copy.releaseDay = releaseDay
-      copy.posterColors = posterColors
+      copy.pictureColors = pictureColors
       return copy
     }
 
@@ -453,7 +464,7 @@ public final class CatalogTitlesClient: Sendable {
                             voteAverage: result.vote_average, voteCount: result.vote_count,
                             overview: result.overview)
       title.releaseDay = date.count == 10 ? date : nil
-      title.posterColors = result.poster_colors
+      title.pictureColors = result.colors ?? [:]
       return title
     }
   }
@@ -472,7 +483,7 @@ public final class CatalogTitlesClient: Sendable {
       let vote_average: Double?
       let vote_count: Int?
       let overview: String?
-      let poster_colors: String?
+      let colors: [String: [String: String]]?
     }
     let results: [Result]
   }

@@ -212,8 +212,8 @@ public enum Artwork {
     return nil
   }
 
-  /// Colours a list sent with a card (`poster_colors`), for its poster at `url`: the plate
-  /// waits in them before the poster comes. The picture's own header, once it has come,
+  /// Colours a list sent with a card (row `colors`), for its picture at `url`: the plate
+  /// waits in them before the picture comes. The picture's own header, once it has come,
   /// is not replaced.
   public static func noteListColors(_ raw: String?, for url: URL?) {
     guard let raw, let url, colors(for: url) == nil,
