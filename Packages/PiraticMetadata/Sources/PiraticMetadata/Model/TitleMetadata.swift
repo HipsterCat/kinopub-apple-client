@@ -1534,7 +1534,7 @@ public struct TitleMetadata: Sendable {
 
   /// A director's credit: TMDB's Directing department without its assistants, unit and
   /// script staff; the worker card's director section maps to Directing too.
-  static func isDirector(_ member: CastMember) -> Bool {
+  public static func isDirector(_ member: CastMember) -> Bool {
     guard member.department == "Directing" else { return false }
     guard let job = member.character?.lowercased(), !job.isEmpty else { return true }
     return job.contains("director") && !job.contains("assistant") && !job.contains("unit")

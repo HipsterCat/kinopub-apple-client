@@ -2607,7 +2607,9 @@ struct MediaItemHeroView: View {
   /// synopsis: the synopsis and the column both narrow instead (Sasha, 2026-11-09). Beside
   /// a corner poster it sits left of the poster's column.
   private var showsCreditsColumn: Bool {
-    guard !creditLines.isEmpty else { return false }
+    // A title kino.pub does not have keeps the column from the first frame: its people
+    // come with TMDB's answer, and a column arriving then moved the synopsis and scores.
+    guard !creditLines.isEmpty || reservesCreditsColumn else { return false }
 #if os(tvOS)
     return true
 #else
@@ -2615,6 +2617,14 @@ struct MediaItemHeroView: View {
     guard !phoneHeroGrows, let available = creditsRoom else { return false }
     return available >= MediaItemPlotView.maxWidth * 0.65
 #endif
+  }
+
+  /// A TMDB-only film or series whose hero names its people: the column stays whether
+  /// TMDB has answered yet or not (its scores live there either way).
+  private var reservesCreditsColumn: Bool {
+    guard isExternalTitle else { return false }
+    let profile = mediaItem.presentation
+    return profile.showsHeroCastLine || (profile.showsHeroAuthorLine && !isSeries)
   }
 
 #if !os(tvOS)
@@ -2887,19 +2897,41 @@ struct MediaItemHeroView: View {
     var lines: [(String, String)] = []
     let profile = mediaItem.presentation
     let cast: [String] = profile.showsHeroCastLine
-      ? Array(mediaItem.castMembers.prefix(Self.creditNameLimit))
+      ? Array(heroCastNames.prefix(Self.creditNameLimit))
       : []
     if !cast.isEmpty {
       lines.append(("Starring.short", cast.joined(separator: ", ")))
     }
     // A series' creators: nobody picks a show by them (Sasha, 2026-12-01).
     if profile.showsHeroAuthorLine, !isSeries {
-      let makers = Array(mediaItem.directorNames.prefix(Self.authorNameLimit))
+      let makers = Array(heroDirectorNames.prefix(Self.authorNameLimit))
       if !makers.isEmpty {
         lines.append((profile.authorLabelKey(count: makers.count), makers.joined(separator: ", ")))
       }
     }
     return lines
+  }
+
+  /// kino.pub's own «В ролях»; a title kino.pub does not have names TMDB's leads, as its
+  /// cast rail does (`CastRanking.rail`), from the credits the page already loaded
+  /// (Sasha, 2026-12-05: the column was missing on TMDB-only pages).
+  private var heroCastNames: [String] {
+    let listed = mediaItem.castMembers
+    guard listed.isEmpty, !externalMetadata.cast.isEmpty else { return listed }
+    return CastRanking.rail(names: [], metadata: externalMetadata, isEpisodic: isSeries)
+      .prefix(Self.creditNameLimit)
+      .map(\.name)
+  }
+
+  /// kino.pub's director line, else TMDB's directors (Directing without its assistants).
+  private var heroDirectorNames: [String] {
+    let listed = mediaItem.directorNames
+    guard listed.isEmpty else { return listed }
+    var seen = Set<String>()
+    return externalMetadata.crew
+      .filter(TitleMetadata.isDirector)
+      .map(\.name)
+      .filter { seen.insert($0).inserted }
   }
 
   /// One catalog-driven row. Order/chrome from `MediaActionCatalog`; this view wires
