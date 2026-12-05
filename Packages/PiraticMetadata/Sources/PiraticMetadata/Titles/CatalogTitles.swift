@@ -230,7 +230,10 @@ public final class CatalogTitlesClient: Sendable {
       request.queryItems = [URLQueryItem(name: "language", value: language)] + asked
       guard let url = request.url else { return nil }
       let suffix = language == "ru-RU" ? "" : "/\(language)"
-      let entry = await cache.deduped(key: "3/\(path)/\(page)/\(query ?? "")\(suffix)", ttl: ttl) { [client] in
+      // "#2" on the worker's own lists: pages kept before they carried `item_count` /
+      // `watchers` / `views` would leave the collection cards without counts for six hours.
+      let version = route.hasPrefix("v1/lists/") ? "#2" : ""
+      let entry = await cache.deduped(key: "3/\(path)/\(page)/\(query ?? "")\(suffix)\(version)", ttl: ttl) { [client] in
         (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
       }
       return entry?.payload
