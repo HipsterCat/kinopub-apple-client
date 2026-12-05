@@ -679,6 +679,7 @@ struct GuestListView: View {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack")
     } else if MediaGridLayout.resolved(from: layoutRaw) == .list {
       let shown = shownCards
+      let cardsByID = Dictionary(shown.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
       ContentItemsListView(
         items: .constant(shown.compactMap { items[$0.id] }),
         onLoadMoreContent: { item in
@@ -687,7 +688,7 @@ struct GuestListView: View {
         },
         navigationLinkProvider: { item in Route.details(item) },
         contextMenuProvider: { item in
-          guard let card = cards.first(where: { $0.id == item.id }) else { return [] }
+          guard let card = cardsByID[item.id] else { return [] }
           return MediaCardContextMenus.externalEntries(
             for: card,
             menu: cardMenu,
@@ -695,7 +696,9 @@ struct GuestListView: View {
             openURL: { openURL($0) })
         },
         pagination: pagination,
-        onRetryPagination: { Task { await loadNext() } }
+        onRetryPagination: { Task { await loadNext() } },
+        // The rows keep the cards' TMDB scores and dates.
+        rowCard: { item in cardsByID[item.id] ?? MediaCard(item) }
       ) { EmptyView() }
     } else {
       let shown = shownCards

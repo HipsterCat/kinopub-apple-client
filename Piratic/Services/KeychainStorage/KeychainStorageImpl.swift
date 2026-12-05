@@ -91,7 +91,12 @@ private final class DataProtectionLocalStore: KeychainDataStore {
     if update == errSecSuccess { return }
     if Self.isUnavailable(update) { throw Unavailable() }
     guard update == errSecItemNotFound else { throw Failure(status: update) }
-    let status = insert(value, key: key)
+    var status = insert(value, key: key)
+    if status == errSecDuplicateItem {
+      // A takeover inserted the old copy in between: this newer value replaces it.
+      status = SecItemUpdate(baseQuery(key) as CFDictionary,
+                             [kSecValueData as String: value] as CFDictionary)
+    }
     if status == errSecSuccess { return }
     if Self.isUnavailable(status) { throw Unavailable() }
     throw Failure(status: status)
