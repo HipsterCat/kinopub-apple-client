@@ -2341,8 +2341,34 @@ struct MediaItemHeroView: View {
       // Swapped whole only when the set of sources changes; a count or a score that
       // updates changes in place — keyed on the scores, the whole line blinked when
       // Kinopoisk's count moved by a thousand (Sasha, 2026-12-01).
-      .heroTextCrossfade(value: lineScores.allItems.map(\.source) + lineScores.extras.map(\.source),
+      .heroTextCrossfade(value: scoresLineCrossfadeKey,
                          alignment: centersColumn ? .center : .leading)
+  }
+
+  /// What swaps the scores line whole. On the phone only the scores it can draw: a source
+  /// with voters and no number, or one that came in with nothing to show, faded the line
+  /// out and back with the same marks in it (Sasha, 2026-12-05: «моргают даже если ничего
+  /// не меняется»).
+  private var scoresLineCrossfadeKey: [MediaScoreLogo.Source] {
+    if centersColumn {
+      return lineScores.phoneLine().map(\.source)
+    }
+    return lineScores.allItems.map(\.source) + lineScores.extras.map(\.source)
+  }
+
+  /// The phone line's other audiences (TMDB, MyShows, AniList…) in the order they give way
+  /// when the line is full: the fewest voters first, one at a time. Dropped all at once, a
+  /// late fifth score left IMDb alone on a line that had held four (Sasha, 2026-12-05).
+  private var phoneOthersByWeight: [MediaScoreLogo.Source] {
+    let core = Set(lineScores.phoneLine(includesOthers: false).map(\.source))
+    return lineScores.phoneLine()
+      .filter { !core.contains($0.source) }
+      .enumerated()
+      .sorted { lhs, rhs in
+        let l = lhs.element.votes ?? 0, r = rhs.element.votes ?? 0
+        return l != r ? l > r : lhs.offset < rhs.offset
+      }
+      .map(\.element.source)
   }
 
   @ViewBuilder
@@ -2352,19 +2378,23 @@ struct MediaItemHeroView: View {
     if centersColumn, lineScores.hasDisplayableScore || mediaItem.views > 0 {
       // The phone: IMDb first, scales after numbers that could mislead, no vote counts,
       // the views last; the tail gives way when the line is full (Sasha, 2026-11-16).
+      let others = phoneOthersByWeight
       ViewThatFits(in: .horizontal) {
         // IMDb's and Kinopoisk's own counts, as on the Home banner; then one total.
         ForEach([false, true], id: \.self) { total in
           phoneScoresRow(limit: nil, views: true, votes: true, totalVotes: total)
           phoneScoresRow(limit: nil, views: false, votes: true, totalVotes: total)
           // The niche audiences (Douban, MyShows, Trakt…) give way before the critics and
-          // before the counts.
-          phoneScoresRow(limit: nil, views: true, others: false, votes: true, totalVotes: total)
-          phoneScoresRow(limit: nil, views: false, others: false, votes: true, totalVotes: total)
+          // before the counts — one at a time, the fewest voters first.
+          ForEach(Array(stride(from: others.count - 1, through: 0, by: -1)), id: \.self) { kept in
+            phoneScoresRow(limit: nil, views: true, others: Set(others.prefix(kept)),
+                           votes: true, totalVotes: total)
+          }
+          phoneScoresRow(limit: nil, views: false, others: [], votes: true, totalVotes: total)
         }
-        phoneScoresRow(limit: nil, views: false, others: false)
+        phoneScoresRow(limit: nil, views: false, others: [])
         ForEach([3, 2, 1], id: \.self) { limit in
-          phoneScoresRow(limit: limit, views: false, others: false)
+          phoneScoresRow(limit: limit, views: false, others: [])
         }
       }
       .font(Self.phoneMetaFont)
@@ -2395,14 +2425,21 @@ struct MediaItemHeroView: View {
     return .infinity
   }
 
-  private func phoneScoresRow(limit: Int?, views showsViews: Bool, others: Bool = true,
+  /// `others`: which of the other audiences stay (nil: all of them).
+  private func phoneScoresRow(limit: Int?, views showsViews: Bool,
+                              others: Set<MediaScoreLogo.Source>? = nil,
                               votes: Bool = false, totalVotes: Bool = false) -> some View {
     let views = mediaItem.views
     // No scores at all: the views are the line.
     let viewsShown = showsViews || !lineScores.hasDisplayableScore
+    var scores = lineScores
+    if let others {
+      let dropped = Set(phoneOthersByWeight).subtracting(others)
+      if !dropped.isEmpty { scores = scores.keeping { !dropped.contains($0) } }
+    }
     return HStack(spacing: Self.metaSpacing) {
-      MediaScoresView(lineScores, limit: limit, showsVotes: votes, phoneLine: true,
-                      phoneLineOthers: others, phoneLineTotalVotes: totalVotes,
+      MediaScoresView(scores, limit: limit, showsVotes: votes, phoneLine: true,
+                      phoneLineOthers: true, phoneLineTotalVotes: totalVotes,
                       sourceOrder: scoresPreference.sourceOrder)
       if viewsShown, views > 0 {
         HStack(spacing: Self.glyphSpacing) {
