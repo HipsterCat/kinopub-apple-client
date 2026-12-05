@@ -272,14 +272,14 @@ final class PerformanceUITests: XCTestCase {
 
   func testTitlePageOpen() throws {
     launchWithSessionIfAny()
-    guard UITestDevSession.json != nil else {
-      throw XCTSkip("no kino.pub session on this simulator")
-    }
-    let card = app.scrollViews.buttons
-      .matching(NSPredicate(format: "label CONTAINS ', '"))
-      .firstMatch
-    guard card.waitForExistence(timeout: 30) else {
-      throw XCTSkip("no Home cards — no kino.pub session on this simulator")
+    // A Home card: a kino.pub one carries the bilingual pair ("Мятеж, Mutiny"), a guest
+    // TMDB one its rating as the value. The first one on screen, not one a shelf has
+    // scrolled past the edge (no hit point there).
+    let cards = app.scrollViews.buttons
+      .matching(NSPredicate(format: "label CONTAINS ', ' OR value BEGINSWITH 'Rating'"))
+    guard cards.firstMatch.waitForExistence(timeout: 30),
+          let card = cards.allElementsBoundByIndex.prefix(12).first(where: { $0.isHittable }) else {
+      throw XCTSkip("no Home cards on this simulator")
     }
 
     measure(metrics: hitchMetrics(
