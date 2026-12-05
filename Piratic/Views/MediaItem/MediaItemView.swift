@@ -770,7 +770,13 @@ struct MediaItemView: View {
         TitleImageAdminMenuItems(actions: imageAdminActions)
       }
     } label: {
+#if os(macOS)
+      LoneMenuLabel(phase: itemModel.heroPhase, overDarkPage: usesBlurredBackdrop) {
+        Label("More", systemImage: "ellipsis")
+      }
+#else
       Label("More", systemImage: "ellipsis")
+#endif
     }
 #if os(macOS)
     .menuIndicator(.hidden)
@@ -1977,6 +1983,23 @@ extension MediaItemView {
   fileprivate var macToolbarSubtitle: String {
     let item = itemModel.mediaItem
     return item.originalTitle != item.displayTitle ? item.originalTitle : ""
+  }
+}
+
+/// A lone toolbar Menu's label on the title page. A Menu's glyph does not follow the glass
+/// under it as a plain button's (or a Menu grouped with one) does: «…» stayed black on the
+/// dark glass over the dark page's rows beside the gear's white (Sasha, 2026-12-05). Dark
+/// on the label only then; on the whole Menu it went faint grey, always dark drew white on
+/// the light glass at the top. Reads the phase itself, so the page does not re-run.
+private struct LoneMenuLabel<Content: View>: View {
+  let phase: MediaItemHeroPhase
+  let overDarkPage: Bool
+  @ViewBuilder let content: Content
+  @Environment(\.colorScheme) private var colorScheme
+
+  var body: some View {
+    content
+      .environment(\.colorScheme, overDarkPage && phase.isHeroPastToolbar ? .dark : colorScheme)
   }
 }
 
