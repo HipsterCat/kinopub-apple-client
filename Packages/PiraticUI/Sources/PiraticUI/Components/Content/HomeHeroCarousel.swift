@@ -93,9 +93,10 @@ public struct HomeHeroCarousel: View {
   /// so it changes nothing on screen (the words vanished on every scroll down before,
   /// Sasha 2026-12-05).
   @State private var isHandDriven = false
-  /// The hand has taken the pager far enough off its page that its words are gone
-  /// (`handWordsGone`). Flipped without animation: the hand's own fade is at zero there.
-  @State private var handHidWords = false
+  /// Under a hand, the page whose words show: the nearest one. Its title's words are put
+  /// in at the turn's midpoint, where both titles' words are faded out, and come in
+  /// with the scroll — not after it stops (Sasha, 2026-12-05).
+  @State private var handWordsSlot: Int?
   /// The last turn was a hand's: its picture is already in, so the words come in at once.
   @State private var handTurned = false
   @State private var isMenuOpen = false
@@ -253,7 +254,8 @@ public struct HomeHeroCarousel: View {
   /// The words stand only over their own title's picture and only while nothing turns.
   /// Under a hand they stay, and `HeroWordsHandFade` fades them with the scroll.
   private var wordsVisible: Bool {
-    guard !isCodePaging, !handHidWords, wordsIndex == currentIndex, features.indices.contains(currentIndex) else {
+    if isHandDriven { return features.indices.contains(wordsIndex) }
+    guard !isCodePaging, wordsIndex == currentIndex, features.indices.contains(currentIndex) else {
       return false
     }
     return artworkID == features[currentIndex].card.id
@@ -269,7 +271,7 @@ public struct HomeHeroCarousel: View {
   }
 
   /// How far off its page (in pages) the hand has taken the pager when the words are gone.
-  static let handWordsGone: CGFloat = 0.25
+  static let handWordsGone: CGFloat = 0.4
 
   private var isWindowKey: Bool {
 #if os(macOS)
@@ -594,34 +596,35 @@ public struct HomeHeroCarousel: View {
     }
   }
 
-  /// The page whose words a hand is fading: the one it started on. Nil off a hand.
+  /// The page whose words a hand is fading in and out. Nil off a hand.
   private var handWordsPage: Int? {
-    guard isHandDriven, wordsIndex == current.index else { return nil }
-    return slots.firstIndex(of: current)
+    guard isHandDriven else { return nil }
+    return handWordsSlot
   }
 
-  /// A frame under a hand: the pair of pages it is between, and whether the words of the
-  /// page it started on are gone. Each written only when it changes.
+  /// A frame under a hand: the pair of pages it is between, and the nearest page, whose
+  /// words show. Each written only when it changes. The words swap at the midpoint,
+  /// where `HeroWordsHandFade` has both titles' words at zero.
   private func followHand(_ position: CGFloat) {
     let span = HeroPager.span(at: position, pages: slots.count)
     if pager.hand != span { pager.hand = span }
-    let base = slots.firstIndex(of: current).map(CGFloat.init) ?? position
-    let gone = abs(position - base) >= Self.handWordsGone
-    if gone != handHidWords {
-      var transaction = Transaction()
-      transaction.disablesAnimations = true
-      withTransaction(transaction) { handHidWords = gone }
+    guard !slots.isEmpty else { return }
+    let nearest = min(max(Int(position.rounded()), 0), slots.count - 1)
+    guard nearest != handWordsSlot else { return }
+    var transaction = Transaction()
+    transaction.disablesAnimations = true
+    withTransaction(transaction) {
+      handWordsSlot = nearest
+      if wordsIndex != slots[nearest].index { wordsIndex = slots[nearest].index }
     }
   }
 
-  /// The scroll is idle: the hand's turn is over. A turn onto a new title leaves the
-  /// words hidden until that title's words are put in (`task(id: currentIndex)`).
+  /// The scroll is idle: the hand's turn is over. The words of the page it stopped on
+  /// are already in.
   private func endHand() {
     pager.hand = nil
+    handWordsSlot = nil
     handTurned = current.index != wordsIndex
-    var transaction = Transaction()
-    transaction.disablesAnimations = true
-    withTransaction(transaction) { handHidWords = false }
   }
 
   /// The scroll is at rest exactly on the current page — or has not reported yet, in
