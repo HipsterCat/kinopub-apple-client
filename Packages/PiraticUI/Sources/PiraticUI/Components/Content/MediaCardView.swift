@@ -929,6 +929,8 @@ public struct MediaCardView: View {
   /// exactly one layout pass; `frame(height: nil)` leaves the natural size meanwhile.
   @State private var artworkWidth: CGFloat?
   @State private var coverRevision = 0
+  /// The plate's glyph and name keep it, except over the cover's colours (dark there).
+  @Environment(\.colorScheme) private var colorScheme
 
   private var ratingPlacementRaw: String { displaySettings.ratingPlacementRaw }
   private var ratingSourceRaw: String { displaySettings.ratingSourceRaw }
@@ -1687,8 +1689,25 @@ public struct MediaCardView: View {
     let ladder = card.artworkLadder
     artworkPlate
       .overlay {
-        FallbackRemoteImage(urls: ladder, size: size, keepsImageWhileReloading: true)
+        FallbackRemoteImage(urls: ladder, size: size, keepsImageWhileReloading: true,
+                            onLoaded: { Self.noteColors(of: ladder) })
       }
+  }
+
+  /// A cover drawn from the disk cache brought no response headers, so its colours were
+  /// never kept and the plate stayed grey on the next launch. Asks the worker once for
+  /// them (headers only, ``Artwork/fetchColors(for:)``); nothing on screen changes now.
+  private static func noteColors(of ladder: [URL]) {
+    guard let first = ladder.first, Artwork.colors(for: first) == nil,
+          Artwork.measuresColors(first) else { return }
+    Task.detached(priority: .utility) { _ = await Artwork.fetchColors(for: first) }
+  }
+
+  /// The cover's four colours, when a launch has already seen them (kept per picture in
+  /// Application Support): the plate waits in them instead of grey (Sasha 2026-12-05:
+  /// «до их загрузки хочу видеть цвета»). A memo lookup; never the network.
+  private var plateColors: ArtworkColors? {
+    card.artworkLadder.lazy.compactMap { Artwork.colors(for: $0) }.first
   }
 
   @ViewBuilder
@@ -1706,8 +1725,13 @@ public struct MediaCardView: View {
   /// A poster nobody has (or that has not come yet): the kind's glyph and the name on the
   /// plate, as the TV app draws it — not a blank grey tile (Sasha, 2026-11-30).
   private var posterIconicPlaceholder: some View {
-    ZStack {
-      Rectangle().fill(.fill.tertiary)
+    let colors = plateColors
+    return ZStack {
+      if let colors {
+        ArtworkColorMesh(colors: colors, brightness: ArtworkColorMesh.placeholderBrightness)
+      } else {
+        Rectangle().fill(.fill.tertiary)
+      }
       VStack(spacing: 8) {
         Image(systemName: card.isSeries ? "tv" : "film")
           .font(.system(size: 26, weight: .regular))
@@ -1720,6 +1744,8 @@ public struct MediaCardView: View {
           .minimumScaleFactor(0.8)
       }
       .padding(10)
+      // Over the picture's colours the glyph and name read as over a dark plate.
+      .environment(\.colorScheme, colors == nil ? colorScheme : .dark)
     }
     .accessibilityHidden(true)
   }

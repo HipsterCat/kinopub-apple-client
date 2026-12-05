@@ -71,11 +71,11 @@ public struct CachedRemoteImage<Placeholder: View, Failure: View>: View {
   }
 
   /// A picture seen before (any size: the colours are kept per picture) waits under a mesh
-  /// of its own colours instead of the grey plate, when «Цвета картинки» is chosen
-  /// (Sasha 2026-12-03: «меш … для постер фонов бы и обложек фонов и баннеров фонов»).
-  /// A memo lookup only; it never asks the network.
+  /// of its own colours instead of the grey plate (Sasha 2026-12-03: «меш … для постер фонов
+  /// бы и обложек фонов и баннеров фонов»). Whatever the title page's background setting:
+  /// gated by it, nobody ever saw one (Sasha 2026-12-05). A memo lookup; never the network.
   private var placeholderColors: ArtworkColors? {
-    guard let url, ArtworkColors.isPreferred else { return nil }
+    guard let url else { return nil }
     return Artwork.colors(for: url)
   }
 

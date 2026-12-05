@@ -213,7 +213,7 @@ public enum Artwork {
   }
 
   /// Worker routes that carry colours: `/img/{poster|backdrop|cover}/…`.
-  static func measuresColors(_ url: URL) -> Bool {
+  public static func measuresColors(_ url: URL) -> Bool {
     let parts = url.pathComponents
     return parts.count > 2 && parts[1] == "img" && ["poster", "backdrop", "cover"].contains(parts[2])
   }

@@ -126,6 +126,11 @@ public struct FallbackRemoteImage: View {
 
   @MainActor
   private func load() async {
+#if DEBUG
+    // `-debug.artwork.hold YES`: no picture ever arrives, so the stand-ins under them
+    // (grey plate or the picture's colours) can be looked at and captured.
+    if UserDefaults.standard.bool(forKey: "debug.artwork.hold") { return }
+#endif
     let box = decodeSize
     guard box.width > 1, box.height > 1 else { return }
     let key = listKey as NSString
