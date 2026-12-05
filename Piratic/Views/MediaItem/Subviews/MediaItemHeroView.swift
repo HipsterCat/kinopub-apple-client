@@ -711,6 +711,11 @@ struct MediaItemHeroView: View {
   var watchOffers: [WatchOffer]? = nil
   /// The country `watchOffers` were asked for.
   var watchCountry: String = WhereToWatchPreferences.country
+  /// kino.pub's card of the title when kino.pub has it (`MediaItemModel.kinoPubCatalogID`):
+  /// first in «Где смотреть», to sign in or to open kino.pub's page.
+  var kinoPubCatalogID: Int? = nil
+  /// Signed in to kino.pub: its row opens kino.pub's page rather than the sign-in.
+  var kinoPubConnected = false
   /// Such a title not out yet: Play opens `externalPageURL` (TMDB) instead of «Где смотреть».
   var isUnreleasedTitle: Bool = false
   var externalPageURL: URL? = nil
@@ -3310,8 +3315,18 @@ struct MediaItemHeroView: View {
     .infoPopup(Text("MediaItem_WhereToWatch"),
                subtitle: WhereToWatchSheet.subtitle(title: mediaItem.displayTitle, country: watchCountry),
                isPresented: $showsWhereToWatch,
-               refreshKey: watchOffers) {
-      WhereToWatchSheet(offers: watchOffers, country: watchCountry)
+               refreshKey: WhereToWatchSheetKey(offers: watchOffers, kinoPubCatalogID: kinoPubCatalogID,
+                                                kinoPubConnected: kinoPubConnected)) {
+      WhereToWatchSheet(offers: watchOffers, country: watchCountry, kinoPubCatalogID: kinoPubCatalogID,
+                        kinoPubConnected: kinoPubConnected,
+                        openKinoPub: { id in
+                          showsWhereToWatch = false
+                          if kinoPubConnected {
+                            navigationState.push(Route.detailsById(id))
+                          } else {
+                            SourceConnection.shared.connectKinoPub()
+                          }
+                        })
     }
 #endif
   }

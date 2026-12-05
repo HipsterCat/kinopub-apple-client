@@ -913,6 +913,8 @@ struct MediaItemView: View {
                             isExternalTitle: itemModel.isExternal,
                             watchOffers: itemModel.watchOffers,
                             watchCountry: itemModel.watchCountry,
+                            kinoPubCatalogID: itemModel.kinoPubCatalogID,
+                            kinoPubConnected: authState.userState == .authorized,
                             isUnreleasedTitle: itemModel.isUnreleased,
                             externalPageURL: itemModel.external?.tmdbPageURL,
                             externalTrailer: itemModel.isExternal ? externalTrailer : nil,
@@ -1395,7 +1397,8 @@ struct MediaItemView: View {
                                    countryChanged: { itemModel.reloadWatchOffers() },
                                    playsInApp: { itemModel.playsSoap4meInApp($0) },
                                    playInApp: { _ in playSoap4meMovie() },
-                                   kinoPub: itemModel.kinoPubWatchEntry)
+                                   kinoPub: itemModel.kinoPubWatchEntry,
+                                   kinoPubCatalogID: itemModel.kinoPubCatalogID)
         .id(Self.whereToWatchAnchor)
 #else
       // tvOS fallback SwiftUI stack: thumbs live on the TVUIKit card when that flag is on.

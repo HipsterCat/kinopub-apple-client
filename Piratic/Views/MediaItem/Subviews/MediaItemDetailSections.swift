@@ -6700,12 +6700,17 @@ struct MediaItemWhereToWatchSection: View {
   var playInApp: (WatchOffer) -> Void = { _ in }
   /// kino.pub itself, first, where the title plays here (Sasha, 2026-12-01).
   var kinoPub: KinoPubWatchEntry? = nil
+  /// kino.pub's card of a page opened without kino.pub, when kino.pub has the title: first
+  /// too, signing in to kino.pub or opening its page (Sasha, 2026-12-05).
+  var kinoPubCatalogID: Int? = nil
+
+  private var hasKinoPub: Bool { kinoPub != nil || kinoPubCatalogID != nil }
 
   var body: some View {
-    if let offers, !offers.isEmpty || keepsEmpty || kinoPub != nil {
+    if let offers = offers ?? (kinoPubCatalogID != nil ? [] : nil), !offers.isEmpty || keepsEmpty || hasKinoPub {
       VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
         WhereToWatchHeader(country: country, countryChanged: countryChanged)
-        if offers.isEmpty && kinoPub == nil {
+        if offers.isEmpty && !hasKinoPub {
           Text("WhereToWatch_Nothing")
             .font(.subheadline)
             .foregroundStyle(.secondary)
@@ -6714,6 +6719,8 @@ struct MediaItemWhereToWatchSection: View {
           BlockRail(height: WatchOfferCard.height, inset: MediaItemLayout.horizontalInset) {
             if let kinoPub {
               KinoPubWatchCard(entry: kinoPub)
+            } else if let kinoPubCatalogID {
+              KinoPubConnectCard(kinopubID: kinoPubCatalogID)
             }
             ForEach(offers) { offer in
               WatchOfferCard(offer: offer, country: country,
@@ -6735,9 +6742,21 @@ struct MediaItemWhereToWatchSection: View {
 /// appearance rather than the hero's forced dark, and the glass xmark of Info and the code
 /// sign-in instead of a Done bar (Sasha, 2026-12-04: «а как же наши красивые шиты с
 /// стеклянными крестиками?? темные белые темы??»).
+/// What redraws the open «Где смотреть» sheet: the services, and kino.pub's row coming in.
+struct WhereToWatchSheetKey: Equatable {
+  let offers: [WatchOffer]?
+  let kinoPubCatalogID: Int?
+  let kinoPubConnected: Bool
+}
+
 struct WhereToWatchSheet: View {
   let offers: [WatchOffer]?
   let country: String
+  /// kino.pub, first, when it has the title (a page opened without kino.pub): signed out its
+  /// row signs in, signed in it opens kino.pub's page (Sasha, 2026-12-05).
+  var kinoPubCatalogID: Int? = nil
+  var kinoPubConnected = false
+  var openKinoPub: (Int) -> Void = { _ in }
   @Environment(\.openURL) private var openURL
 
   /// «Кит во тьме глубин · Россия», under the sheet's title.
@@ -6746,8 +6765,8 @@ struct WhereToWatchSheet: View {
   }
 
   var body: some View {
-    if let offers {
-      if offers.isEmpty {
+    if let offers = offers ?? (kinoPubCatalogID != nil ? [] : nil) {
+      if offers.isEmpty && kinoPubCatalogID == nil {
         ContentUnavailableView {
           Label {
             Text(verbatim: String(format: "MediaItem_WhereToWatchNone".localized,
@@ -6758,8 +6777,11 @@ struct WhereToWatchSheet: View {
         }
       } else {
         VStack(alignment: .leading, spacing: 0) {
+          if let kinoPubCatalogID {
+            kinoPubRow(kinoPubCatalogID)
+          }
           ForEach(Array(offers.enumerated()), id: \.element.id) { index, offer in
-            if index > 0 {
+            if index > 0 || kinoPubCatalogID != nil {
               // From the name, as a list's separator starts at the text.
               Divider()
                 .padding(.leading, Self.logoSize + Self.logoSpacing)
@@ -6799,6 +6821,32 @@ struct WhereToWatchSheet: View {
     }
     .buttonStyle(.plain)
     .disabled(offer.url == nil)
+  }
+
+  private func kinoPubRow(_ id: Int) -> some View {
+    Button {
+      openKinoPub(id)
+    } label: {
+      HStack(spacing: Self.logoSpacing) {
+        MediaScoreLogo(.kinopub, height: Self.logoSize * 0.62, style: .card)
+          .frame(width: Self.logoSize, height: Self.logoSize)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(verbatim: "KinoPub")
+            .foregroundStyle(.primary)
+          let line = kinoPubConnected ? WatchOfferText.kind(.flatrate) : "WatchOffer_SignInNeeded".localized
+          Text("\(Image(systemName: "bolt.fill")) \(Text("WatchOffer_InApp")) · \(line.lowercased(with: .current))")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+        }
+        Spacer(minLength: 0)
+        Image(systemName: "chevron.forward")
+          .font(TypeScale.rowChevron)
+          .foregroundStyle(.tertiary)
+      }
+      .padding(.vertical, 8)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
   }
 
   static let logoSize: CGFloat = 40
@@ -7030,37 +7078,78 @@ private struct KinoPubWatchCard: View {
 
   var body: some View {
     PlayerLink(route: entry.route, item: entry.item, mode: .media) {
-      BlockCard(.flat, width: WatchOfferCard.width, fillsHeight: true) {
-        HStack(alignment: .center, spacing: 12) {
-          MediaScoreLogo(.kinopub, height: WatchOfferCard.logoSize * 0.62, style: .card)
-            .frame(width: WatchOfferCard.logoSize, height: WatchOfferCard.logoSize)
-          VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: "KinoPub")
-              .font(TypeScale.detailBody.weight(.semibold))
-              .foregroundStyle(Color.Piratic.text)
-              .lineLimit(1)
-            Text("\(Image(systemName: "bolt.fill")) \(Text("WatchOffer_InApp")) · \(WatchOfferText.kind(.flatrate).lowercased(with: .current))")
-              .font(TypeScale.cardMeta)
-              .foregroundStyle(.secondary)
-              .lineLimit(1)
-          }
-          Spacer(minLength: 0)
-        }
-        .frame(maxHeight: .infinity)
-        .overlay(alignment: .topTrailing) {
-          Image(systemName: "play.fill")
-            .font(TypeScale.rowChevron)
-            .foregroundStyle(.secondary)
-            .opacity(isHovered ? 0.7 : 0)
-        }
-      }
-      .contentShape(Rectangle())
+      KinoPubWatchLabel(line: WatchOfferText.kind(.flatrate), glyph: "play.fill", isHovered: isHovered)
     }
     .buttonStyle(.plain)
     .onHover { inside in
       withAnimation(.easeOut(duration: 0.15)) { isHovered = inside }
     }
     .accessibilityElement(children: .combine)
+  }
+}
+
+/// kino.pub on «Где смотреть» of a page opened without it, when kino.pub has the title:
+/// signed out, the card opens kino.pub's sign-in («нужен вход»); signed in, kino.pub's own
+/// page of the title, where Play plays it.
+private struct KinoPubConnectCard: View {
+  let kinopubID: Int
+  @EnvironmentObject private var authState: AuthState
+  @Environment(NavigationState.self) private var navigationState
+  @State private var isHovered = false
+
+  private var connected: Bool { authState.userState == .authorized }
+
+  var body: some View {
+    Button {
+      if connected {
+        navigationState.push(Route.detailsById(kinopubID))
+      } else {
+        SourceConnection.shared.connectKinoPub()
+      }
+    } label: {
+      KinoPubWatchLabel(line: connected ? WatchOfferText.kind(.flatrate) : "WatchOffer_SignInNeeded".localized,
+                        glyph: "chevron.forward", isHovered: isHovered)
+    }
+    .buttonStyle(.plain)
+    .onHover { inside in
+      withAnimation(.easeOut(duration: 0.15)) { isHovered = inside }
+    }
+    .accessibilityElement(children: .combine)
+  }
+}
+
+/// The kino.pub card's face: its mark, «KinoPub» and «⚡ В Пиратике · …», as every service's.
+private struct KinoPubWatchLabel: View {
+  let line: String
+  let glyph: String
+  let isHovered: Bool
+
+  var body: some View {
+    BlockCard(.flat, width: WatchOfferCard.width, fillsHeight: true) {
+      HStack(alignment: .center, spacing: 12) {
+        MediaScoreLogo(.kinopub, height: WatchOfferCard.logoSize * 0.62, style: .card)
+          .frame(width: WatchOfferCard.logoSize, height: WatchOfferCard.logoSize)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(verbatim: "KinoPub")
+            .font(TypeScale.detailBody.weight(.semibold))
+            .foregroundStyle(Color.Piratic.text)
+            .lineLimit(1)
+          Text("\(Image(systemName: "bolt.fill")) \(Text("WatchOffer_InApp")) · \(line.lowercased(with: .current))")
+            .font(TypeScale.cardMeta)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
+        Spacer(minLength: 0)
+      }
+      .frame(maxHeight: .infinity)
+      .overlay(alignment: .topTrailing) {
+        Image(systemName: glyph)
+          .font(TypeScale.rowChevron)
+          .foregroundStyle(.secondary)
+          .opacity(isHovered ? 0.7 : 0)
+      }
+    }
+    .contentShape(Rectangle())
   }
 }
 
