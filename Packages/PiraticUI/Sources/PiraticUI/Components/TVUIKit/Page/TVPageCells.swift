@@ -406,7 +406,14 @@ final class TVPageMenuButton: UIButton {
                                        willEndFor configuration: UIContextMenuConfiguration,
                                        animator: (any UIContextMenuInteractionAnimating)?) {
     super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
-    onMenuDidEnd?()
+    // After the dismissal, not at its start: a pick's handler runs while the menu is
+    // still animating away, and a `menu` set then was dropped — «По категориям» picked
+    // and its checkmark never came (2026-12-03). The cell holds that chip until here.
+    guard let animator else {
+      onMenuDidEnd?()
+      return
+    }
+    animator.addCompletion { [weak self] in self?.onMenuDidEnd?() }
   }
 }
 
