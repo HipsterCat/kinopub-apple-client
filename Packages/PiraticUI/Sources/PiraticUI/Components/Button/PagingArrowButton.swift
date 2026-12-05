@@ -103,20 +103,32 @@ public extension View {
   /// Pass `position` when the scroll view already has a `scrollPosition` of its own; the
   /// arrows then scroll through it instead of adding a second one.
   ///
-  /// Pass `artwork` (the card picture's top and height inside the scroll view) on a rail
-  /// whose cards carry captions, so the arrows sit on the picture's middle, not the cell's.
+  /// The arrows sit on the middle of the cards' picture when a card marks it with
+  /// `railArtwork()` (`MediaCardView`, the cast portraits do), so a caption under the
+  /// picture never pulls them down; on the middle of the whole rail otherwise.
   @ViewBuilder
-  func horizontalPagingArrows(position: Binding<ScrollPosition>? = nil,
-                              artwork: (top: CGFloat, height: CGFloat)? = nil) -> some View {
+  func horizontalPagingArrows(position: Binding<ScrollPosition>? = nil) -> some View {
 #if os(macOS)
-    modifier(HorizontalPagingArrows(external: position, artwork: artwork.map { RailArtwork(top: $0.top, height: $0.height) }))
+    modifier(HorizontalPagingArrows(external: position))
 #elseif os(iOS) || os(visionOS)
     // Only an iPad takes a pointer; an iPhone rail keeps no scroll position for nothing.
     if UIDevice.current.userInterfaceIdiom == .pad {
-      modifier(HorizontalPagingArrows(external: position, artwork: artwork.map { RailArtwork(top: $0.top, height: $0.height) }))
+      modifier(HorizontalPagingArrows(external: position))
     } else {
       self
     }
+#else
+    self
+#endif
+  }
+
+  /// Marks a rail card's picture, so the rail's paging arrows (`horizontalPagingArrows`)
+  /// sit on the picture's middle, not on the middle of the picture and its caption
+  /// (Sasha, 2026-12-05: the cast rail's arrow hung low over the photo's edge). Outside a
+  /// rail with arrows it adds nothing.
+  func railArtwork() -> some View {
+#if os(macOS) || os(iOS) || os(visionOS)
+    modifier(RailArtworkReporter())
 #else
     self
 #endif
@@ -126,7 +138,6 @@ public extension View {
 #if os(macOS) || os(iOS) || os(visionOS)
 private struct HorizontalPagingArrows: ViewModifier {
   let external: Binding<ScrollPosition>?
-  let artwork: RailArtwork?
 
   @Environment(\.pageMargins) private var pageMargins
   @Environment(\.dynamicTypeSize) private var typeSize
@@ -140,11 +151,15 @@ private struct HorizontalPagingArrows: ViewModifier {
   /// Last geometry, kept out of view state: written on every scrolled frame, read only
   /// when an arrow is clicked, so scrolling never re-evaluates this view.
   @State private var geometry = RailGeometryBox()
+  /// Where the cards' picture sits in the rail, as the first card that marks it reports.
+  @State private var artwork = RailArtworkSink()
 
   private var position: Binding<ScrollPosition> { external ?? $own }
 
   func body(content: Content) -> some View {
     tracked(content)
+      .coordinateSpace(.named(RailArtworkSink.space))
+      .environment(\.railArtworkSink, artwork)
       .onScrollGeometryChange(for: RailEdges.self) { geo in
         geometry.value = geo
         return RailEdges(geo)
@@ -180,7 +195,7 @@ private struct HorizontalPagingArrows: ViewModifier {
 
   @ViewBuilder
   private var arrows: some View {
-    if let artwork {
+    if let artwork = artwork.frame {
       VStack(spacing: 0) {
         arrowRow.frame(height: artwork.height)
         Spacer(minLength: 0)
@@ -252,9 +267,40 @@ public enum PointerRail {
   public static var current: UUID?
 }
 
-struct RailArtwork {
+struct RailArtwork: Equatable {
   var top: CGFloat
   var height: CGFloat
+}
+
+/// One per rail: its cards write where their picture sits (top and height in the scroll
+/// view, which a horizontal scroll never changes), its arrows read it. A reference in the
+/// environment, so a card reports without re-evaluating the rail, and the arrows redraw
+/// only on a new value: once, when the first card lays out.
+@MainActor @Observable
+final class RailArtworkSink {
+  static let space = "piratic.rail"
+  var frame: RailArtwork?
+}
+
+extension EnvironmentValues {
+  @Entry var railArtworkSink: RailArtworkSink? = nil
+}
+
+private struct RailArtworkReporter: ViewModifier {
+  @Environment(\.railArtworkSink) private var sink
+
+  func body(content: Content) -> some View {
+    if let sink {
+      content.onGeometryChange(for: RailArtwork.self) { proxy in
+        let frame = proxy.frame(in: .named(RailArtworkSink.space))
+        return RailArtwork(top: frame.minY, height: frame.height)
+      } action: { new in
+        if sink.frame != new { sink.frame = new }
+      }
+    } else {
+      content
+    }
+  }
 }
 
 private struct RailEdges: Equatable {

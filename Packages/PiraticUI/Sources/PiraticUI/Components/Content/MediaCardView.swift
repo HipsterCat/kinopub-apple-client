@@ -1399,6 +1399,8 @@ public struct MediaCardView: View {
 #else
     .clipShape(Self.artworkShape)
     .piraticGlassRim(in: Self.artworkShape)
+    // The rail's paging arrows centre on the picture, not on picture and caption.
+    .railArtwork()
 //#if os(macOS)
     .onHover { isHovered = $0 }
     .animation(.easeOut(duration: 0.15), value: isEngaged)

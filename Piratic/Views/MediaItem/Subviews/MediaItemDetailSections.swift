@@ -1457,6 +1457,7 @@ struct CastAvatarView: View {
   var diameter: CGFloat? = nil
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.openURL) private var openURL
+  @Environment(\.portraitEngaged) private var portraitEngaged
   @State private var image: Image?
   @State private var loadedName: String?
   @State private var loadedURL: URL?
@@ -1489,10 +1490,17 @@ struct CastAvatarView: View {
       } else {
         placeholder(shape: shape)
       }
+#if !os(tvOS)
+      // The poster cards' hover dim (`MediaCardView`), on the face only, not the names.
+      Color.black.opacity(portraitEngaged ? 0.1 : 0)
+        .allowsHitTesting(false)
+#endif
     }
     .frame(width: width, height: height)
     .clipShape(shape)
     .piraticGlassRim(in: shape)
+    // The rail's paging arrows centre on the face, not on face and names.
+    .railArtwork()
     .animation(.easeOut(duration: 0.2), value: image == nil && cachedImage == nil)
   }
 
@@ -1707,10 +1715,17 @@ private struct PortraitButtonStyle: ButtonStyle {
         .animation(.easeOut(duration: 0.15), value: isHovered)
         .animation(.spring(response: 0.15, dampingFraction: 0.9), value: configuration.isPressed)
 #if !os(tvOS)
+        // Hover and keyboard focus dim the face as they dim a poster (Sasha, 2026-12-05).
+        .environment(\.portraitEngaged, isHovered || isFocused)
         .onHover { isHovered = $0 }
 #endif
     }
   }
+}
+
+extension EnvironmentValues {
+  /// The portrait's card is under the pointer or holds keyboard focus (`PortraitButtonStyle`).
+  @Entry var portraitEngaged: Bool = false
 }
 
 // MARK: - Related rows (Similar / More from director / More with actor)

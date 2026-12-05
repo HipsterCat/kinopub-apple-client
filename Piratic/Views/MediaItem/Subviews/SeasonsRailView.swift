@@ -2169,8 +2169,7 @@ struct SeasonsRailView: View {
       .environment(\.mediaCardTitleFont, TypeScale.episodeCardTitle)
     }
     .keyboardFocusRail()
-    .horizontalPagingArrows(position: $railPosition,
-                            artwork: (top: Metrics.landscapeFocusPadding, height: stillHeight))
+    .horizontalPagingArrows(position: $railPosition)
     // Content margins, not padding: `scrollTo(anchor: .leading)` would otherwise park
     // the first episode of a season under the page inset instead of beside it.
     .pageContentMargins(fallback: pageInset)
@@ -4630,8 +4629,7 @@ struct VersionsRailView: View {
       .padding(.vertical, Metrics.landscapeFocusPadding)
     }
     .keyboardFocusRail()
-    .horizontalPagingArrows(artwork: (top: Metrics.landscapeFocusPadding,
-                                      height: cardWidth / CardAspect.landscape.ratio))
+    .horizontalPagingArrows()
     .pageContentMargins(fallback: pageInset)
   }
 #endif
@@ -4915,8 +4913,7 @@ struct TrailersRailView: View {
       .padding(.vertical, Metrics.landscapeFocusPadding)
     }
     .keyboardFocusRail()
-    .horizontalPagingArrows(artwork: (top: Metrics.landscapeFocusPadding,
-                                      height: cardWidth / CardAspect.landscape.ratio))
+    .horizontalPagingArrows()
     // Content margins, not padding, so a snapped card lands on the page margin.
     .pageContentMargins(fallback: pageInset)
     .scrollTargetBehavior(.viewAligned(limitBehavior: .never))

@@ -409,7 +409,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
 #endif
     }
     .keyboardFocusRail()
-    .horizontalPagingArrows(artwork: (top: railFocusPadding, height: tailTileHeight))
+    .horizontalPagingArrows()
 #if os(tvOS)
     .buttonStyle(.borderless)
     .scrollClipDisabled()
