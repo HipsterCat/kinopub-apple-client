@@ -2221,11 +2221,12 @@ struct MediaItemAwardsSection: View {
 
   private var items: [AwardRowItem] { AwardRowItem.items(awards) }
 
-  /// As tall as a summary card with four rows when a prize card needs them; two when every
-  /// card is a single award, so a few awards do not sit in tall empty cards.
+  /// As tall as a summary card with four rows when a prize card needs them; three when every
+  /// card is a single award — its tallest content: the category on two lines and who on one
+  /// (`AwardCard`), so the card's bottom and padding are never cut (Sasha, 2026-12-05).
   private var railHeight: CGFloat {
     let grouped = items.contains { if case .group = $0 { true } else { false } }
-    return SummaryStyleCard<EmptyView, EmptyView>.railHeight(markedRows: grouped ? 4 : 2)
+    return SummaryStyleCard<EmptyView, EmptyView>.railHeight(markedRows: grouped ? 4 : AwardCard.maxRows)
   }
 
   var body: some View {
@@ -2249,6 +2250,9 @@ struct MediaItemAwardsSection: View {
 /// One award: the prize's mark, its name, the year; what was won or nominated, and who.
 private struct AwardCard: View {
   let award: Award
+
+  /// The most lines under the header: two for the category, one for who.
+  static let maxRows = 3
 
   var body: some View {
     SummaryStyleCard(Text(verbatim: award.name), subtitle: award.year.map(String.init),
