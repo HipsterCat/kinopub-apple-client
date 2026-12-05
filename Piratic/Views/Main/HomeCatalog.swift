@@ -2603,6 +2603,9 @@ class HomeCatalog: ObservableObject {
     let external = ExternalTitle(tmdbID: title.tmdbID, isSeries: title.isSeries)
     // The page opens knowing whether it is out (`ExternalTitle.releasedHints`).
     if title.releaseDay != nil { ExternalTitle.releasedHints[external.itemID] = title.isReleased() }
+    if let rating = title.voteAverage, rating > 0 {
+      ExternalTitle.scoreHints[external.itemID] = (rating, title.voteCount)
+    }
     let item = external.item(
       title: title.title, originalTitle: title.originalTitle, year: title.year,
       posterURL: card.posterURL.isEmpty ? nil : card.posterURL,

@@ -2161,9 +2161,15 @@ struct MediaItemHeroView: View {
     MediaScores(mediaItem)
       .preferringIMDb(externalMetadata.relayedIMDbRating, votes: externalMetadata.relayedIMDbVotes)
       .preferringKinopoisk(externalMetadata.relayedKinopoiskRating, votes: externalMetadata.relayedKinopoiskVotes)
-      .adding(tmdb: externalMetadata.tmdbRating,
-              tmdbVotes: externalMetadata.tmdbVotes)
+      .adding(tmdb: externalMetadata.tmdbRating ?? openingTMDBScore?.rating,
+              tmdbVotes: externalMetadata.tmdbRating == nil ? openingTMDBScore?.votes : externalMetadata.tmdbVotes)
       .adding(extras: RatingSources.lineExtras(externalMetadata))
+  }
+
+  /// A title kino.pub does not have: TMDB's score from the list it was opened from, until
+  /// the details bring their own (`ExternalTitle.scoreHints`).
+  private var openingTMDBScore: (rating: Double, votes: Int?)? {
+    isExternalTitle ? ExternalTitle.scoreHints[mediaItem.id] : nil
   }
 
   // MARK: - Facts, scores, playback, people
@@ -2567,6 +2573,14 @@ struct MediaItemHeroView: View {
       episodeScoresRun
     } else if showsScoresInPlaybackLine {
       playbackScoresRun
+    } else {
+      // Nothing yet (a TMDB-only title before its details): the line keeps its height, so
+      // the synopsis and the logo above it do not drop when the runtime and the scores come
+      // (Sasha, 2026-12-05: «нижней строки нет поэтому и описание … прыгает»).
+      Text(verbatim: " ")
+        .font(heroCaptionFont)
+        .hidden()
+        .accessibilityHidden(true)
     }
   }
 

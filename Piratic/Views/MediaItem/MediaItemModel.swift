@@ -2620,6 +2620,11 @@ struct ExternalTitle: Hashable, Sendable {
   /// once, instead of swapping the button when TMDB's details answer (Sasha, 2026-12-04).
   @MainActor static var releasedHints: [Int: Bool] = [:]
 
+  /// TMDB's score and its voters as the list carried them, by stand-in item id: the hero
+  /// shows it from the first frame instead of when the details answer (Sasha, 2026-12-05:
+  /// «будто не знает что можно оценку тмдб сразу показать»).
+  @MainActor static var scoreHints: [Int: (rating: Double, votes: Int?)] = [:]
+
   /// TMDB's page of the title, for Play on one not out yet and for «Перейти в».
   var tmdbPageURL: URL? { URL(string: "https://www.themoviedb.org/\(tmdbKey)") }
 
