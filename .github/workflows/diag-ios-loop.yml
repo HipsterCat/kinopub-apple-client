@@ -1,0 +1,51 @@
+name: Diag iOS observation loop
+# Throwaway: runs only on a push to claude/ios-loop-diag. Builds the iOS app with
+# the CI toolchain, launches guest Home on the iOS 26.5 simulator and records who
+# writes @Observable state and who triggers UIKit observation invalidations.
+on:
+  push:
+    branches: [claude/ios-loop-diag]
+jobs:
+  diag:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: .github/scripts/select-xcode-26.sh
+      - run: xcodebuild -downloadComponent MetalToolchain || true
+      - name: Pick iPhone
+        id: sim
+        run: |
+          ios=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          d = json.load(sys.stdin)['devices']
+          for r in sorted(d, reverse=True):
+              if 'SimRuntime.iOS' in r and d[r]:
+                  print(d[r][0]['udid']); break
+          ")
+          echo "ios=$ios" >> "$GITHUB_OUTPUT"
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild -project Piratic.xcodeproj -scheme Piratic -destination "id=${{ steps.sim.outputs.ios }}" \
+            -derivedDataPath /tmp/dd -skipMacroValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build | tail -5
+      - name: Trace guest Home
+        env:
+          UDID: ${{ steps.sim.outputs.ios }}
+        run: |
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b > /dev/null
+          xcrun simctl install "$UDID" /tmp/dd/Build/Products/Debug-iphonesimulator/Piratic.app
+          run() {
+            label="$1"; regex="$2"; module="$3"
+            xcrun simctl terminate "$UDID" com.soda.kinopub 2>/dev/null || true
+            pid=$(xcrun simctl launch "$UDID" com.soda.kinopub -ui-testing | awk '{print $2}')
+            sleep 20
+            echo "::group::$label (pid $pid)"
+            timeout 240 python3 .github/diag/trace.py "$pid" "$regex" "$module" 15 || echo "trace exit $?"
+            echo "::endgroup::"
+          }
+          xcrun simctl launch "$UDID" com.soda.kinopub -ui-testing > /dev/null; sleep 25
+          xcrun simctl spawn "$UDID" log show --last 30s --style compact --predicate 'process == "Piratic"' | grep -E "feedback loop|Invalidat" | head -20 || true
+          run "setters" "shouldNotifyObservers|withMutation" Piratic.debug.dylib
+          run "uikit-invalidations" "UIObservationTrackingInvalidated|UIObservationTrackingFeedbackLoopDetected" -
