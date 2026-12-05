@@ -1538,24 +1538,72 @@ class MediaItemModel: ObservableObject {
                                           appLanguage: Bundle.main.preferredLocalizations.first ?? "ru",
                                           originalLanguage: meta.originalLanguage)
     // TVOE's trailers (HLS, Russian audio, play in our player) lead, after kino.pub's own.
-    async let tvoe = tvoeTrailers()
-    // The first few the rail shows are checked first and drawn; the rest follow, a few at
-    // a time (`YouTubeThumbnailProbe.concurrency`), not 80+ HEADs at once while the
-    // page's metadata is still loading (Sasha, 2026-12-05).
-    let head = Array(ordered.prefix(Self.titlePageVideosFirstBatch))
-    let firstProbed = head.isEmpty ? [] : await YouTubeThumbnailProbe.available(head)
-    let trailersFromTVOE = await tvoe
-    publishTitlePageVideos(trailersFromTVOE + firstProbed, generation: generation)
-    guard ordered.count > head.count else { return }
-    let restProbed = await YouTubeThumbnailProbe.available(Array(ordered.dropFirst(head.count)))
-    publishTitlePageVideos(trailersFromTVOE + firstProbed + restProbed, generation: generation)
+    let tvoe = await tvoeTrailers()
+    guard generation == metadataLoadGeneration else { return }
+    if ordered != videoCandidates {
+      videoProbe?.cancel()
+      videoProbe = nil
+      videoCandidates = ordered
+      videoChecked = 0
+      videoAvailable = []
+    }
+    videoTVOE = tvoe
+    publishTitlePageVideos()
+    probeTitlePageVideosIfNeeded(generation: generation)
   }
 
-  /// How many YouTube videos are checked before the rail is first drawn.
-  private static let titlePageVideosFirstBatch = 12
+  /// A card of «Трейлеры и видео» came on screen (`entryIndex` counts kino.pub's card): the
+  /// YouTube videos up to a couple past it get their stills checked. Only what the rail
+  /// shows is asked: a title can list 80+ videos, two or three fit on screen (Sasha,
+  /// 2026-12-05: «нафига 12 если видно 4 максимум»).
+  func titlePageVideoShown(_ entryIndex: Int) {
+    let wanted = entryIndex + 1 + Self.titlePageVideosAhead
+    guard wanted > videoWanted else { return }
+    videoWanted = wanted
+    probeTitlePageVideosIfNeeded(generation: metadataLoadGeneration)
+  }
 
-  private func publishTitlePageVideos(_ available: [TrailerRef], generation: Int) {
-    guard generation == metadataLoadGeneration, available != titlePageVideos else { return }
+  /// Checked past the last card on screen; before the rail shows, the first ones.
+  private static let titlePageVideosAhead = 2
+
+  /// TMDB's YouTube videos in rail order, not yet all checked (`YouTubeThumbnailProbe`).
+  private var videoCandidates: [TrailerRef] = []
+  /// How many of `videoCandidates` are checked; `videoAvailable` the ones that stay.
+  private var videoChecked = 0
+  private var videoAvailable: [TrailerRef] = []
+  private var videoTVOE: [TrailerRef] = []
+  /// How many cards the rail wants ready: grows as it scrolls.
+  private var videoWanted = 1 + MediaItemModel.titlePageVideosAhead
+  private var videoProbe: Task<Void, Never>?
+
+  /// Every video the header counts: the checked ones that stay, plus those not checked yet.
+  @Published public private(set) var titlePageVideosTotal = 0
+  /// The ones not checked yet, for the videos page, which checks them itself.
+  var titlePageVideosPending: [TrailerRef] { Array(videoCandidates.dropFirst(videoChecked)) }
+
+  private func probeTitlePageVideosIfNeeded(generation: Int) {
+    let ready = videoTVOE.count + videoAvailable.count
+    guard videoProbe == nil, ready < videoWanted, videoChecked < videoCandidates.count else { return }
+    let end = min(videoCandidates.count, videoChecked + (videoWanted - ready))
+    let batch = Array(videoCandidates[videoChecked..<end])
+    let candidates = videoCandidates
+    videoProbe = Task { [weak self] in
+      let available = await YouTubeThumbnailProbe.available(batch)
+      guard let self, generation == self.metadataLoadGeneration, candidates == self.videoCandidates,
+            !Task.isCancelled else { return }
+      self.videoChecked += batch.count
+      self.videoAvailable += available
+      self.videoProbe = nil
+      self.publishTitlePageVideos()
+      self.probeTitlePageVideosIfNeeded(generation: generation)
+    }
+  }
+
+  private func publishTitlePageVideos() {
+    let available = videoTVOE + videoAvailable
+    let total = available.count + videoCandidates.count - videoChecked
+    if titlePageVideosTotal != total { titlePageVideosTotal = total }
+    guard available != titlePageVideos else { return }
     titlePageVideos = available
   }
 
