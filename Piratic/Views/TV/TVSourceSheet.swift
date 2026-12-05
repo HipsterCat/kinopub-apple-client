@@ -280,7 +280,6 @@ private struct JellyfinSourceForm: View {
                      isBusy: isWorking) {
       if server == nil { Task { await findServer() } } else { Task { await signIn() } }
     }
-    }
   }
 
   private func findServer() async {
