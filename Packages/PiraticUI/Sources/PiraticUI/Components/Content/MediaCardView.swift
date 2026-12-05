@@ -929,8 +929,6 @@ public struct MediaCardView: View {
   /// exactly one layout pass; `frame(height: nil)` leaves the natural size meanwhile.
   @State private var artworkWidth: CGFloat?
   @State private var coverRevision = 0
-  /// The poster's colours from the worker's batch, for a card no launch has seen.
-  @State private var batchColors: ArtworkColors?
   /// The plate's glyph and name keep it, except over the cover's colours (dark there).
   @Environment(\.colorScheme) private var colorScheme
 
@@ -1709,17 +1707,7 @@ public struct MediaCardView: View {
   /// Application Support): the plate waits in them instead of grey (Sasha 2026-12-05:
   /// «до их загрузки хочу видеть цвета»). A memo lookup; never the network.
   private var plateColors: ArtworkColors? {
-    card.artworkLadder.lazy.compactMap { Artwork.colors(for: $0) }.first ?? batchColors
-  }
-
-  /// A card no launch has seen yet: its poster's colours as the worker keeps them, asked
-  /// together with the other cards appearing now (``CardColorBatch``).
-  private func askPlateColors() async {
-    guard batchColors == nil, card.itemID > 0, let cover = card.artworkLadder.first,
-          Artwork.measuresColors(cover), plateColors == nil else { return }
-    let colors = await CardColorBatch.shared.colors(kinopubID: card.itemID, cover: cover)
-    guard !Task.isCancelled, let colors else { return }
-    withAnimation(.easeOut(duration: 0.25)) { batchColors = colors }
+    card.artworkLadder.lazy.compactMap { Artwork.colors(for: $0) }.first
   }
 
   @ViewBuilder
@@ -1760,7 +1748,6 @@ public struct MediaCardView: View {
       .environment(\.colorScheme, colors == nil ? colorScheme : .dark)
     }
     .accessibilityHidden(true)
-    .task(id: card.itemID) { await askPlateColors() }
   }
 
   /// What the pointer brings up over the title's cover. Sneak Peek shares this

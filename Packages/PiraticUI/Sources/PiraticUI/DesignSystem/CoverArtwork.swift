@@ -178,11 +178,6 @@ public enum CoverArtwork {
   /// Read from cell configuration on any thread; written once at launch.
   private static let worker = Mutex<Worker?>(nil)
 
-  /// The worker's base URL while its poster route is on (`/v1/colors`, ``CardColorBatch``).
-  static var workerBaseURL: URL? { worker.withLock { $0?.route.baseURL } }
-  /// The cover language's code, for picking a poster's colours by language.
-  static var coverLanguageCodeForColors: String { coverLanguageCode }
-
   /// Turns the worker's poster route on for every ``MediaCard/coverURL``. `pixelWidth` is
   /// the one width every poster asks for, so the grid, the banner, the peek and Top Shelf
   /// share one URL (and one cache entry) per title. A route with no base URL turns it off.
