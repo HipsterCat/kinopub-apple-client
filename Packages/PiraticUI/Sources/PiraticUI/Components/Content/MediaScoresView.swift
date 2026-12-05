@@ -670,25 +670,41 @@ private struct ScoresWrapLayout: Layout {
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     let width = proposal.width ?? .infinity
     let rows = rows(subviews, width: width)
-    let widest = rows.map { row in
-      row.reduce(0) { $0 + $1.1.width } + spacing * CGFloat(max(row.count - 1, 0))
-    }.max() ?? 0
-    let height = rows.map { $0.map(\.1.height).max() ?? 0 }.reduce(0, +)
-      + lineSpacing * CGFloat(max(rows.count - 1, 0))
-    return CGSize(width: proposal.width.map { min($0, widest) } ?? widest, height: height)
+    // Named intermediates: visionOS's type checker timed out on the nested
+    // map/reduce/key-path form (Xcode 26.6, "unable to type-check this
+    // expression in reasonable time"). Same widths and heights.
+    var widest: CGFloat = 0
+    var stackedHeight: CGFloat = 0
+    for row in rows {
+      var contentWidth: CGFloat = 0
+      var rowHeight: CGFloat = 0
+      for item in row {
+        contentWidth += item.1.width
+        rowHeight = max(rowHeight, item.1.height)
+      }
+      let gaps = spacing * CGFloat(max(row.count - 1, 0))
+      widest = max(widest, contentWidth + gaps)
+      stackedHeight += rowHeight
+    }
+    let height = stackedHeight + lineSpacing * CGFloat(max(rows.count - 1, 0))
+    let fittedWidth = proposal.width.map { min($0, widest) } ?? widest
+    return CGSize(width: fittedWidth, height: height)
   }
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
     var y = bounds.minY
     for row in rows(subviews, width: bounds.width) {
-      let height = row.map(\.1.height).max() ?? 0
-      var x = bounds.minX
-      for (index, size) in row {
-        subviews[index].place(at: CGPoint(x: x, y: y + height / 2), anchor: .leading,
-                              proposal: ProposedViewSize(size))
-        x += size.width + spacing
+      var rowHeight: CGFloat = 0
+      for item in row {
+        rowHeight = max(rowHeight, item.1.height)
       }
-      y += height + lineSpacing
+      var x = bounds.minX
+      for item in row {
+        let origin = CGPoint(x: x, y: y + rowHeight / 2)
+        subviews[item.0].place(at: origin, anchor: .leading, proposal: ProposedViewSize(item.1))
+        x += item.1.width + spacing
+      }
+      y += rowHeight + lineSpacing
     }
   }
 }
