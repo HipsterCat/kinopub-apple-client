@@ -28,7 +28,7 @@ import CoreGraphics
 @MainActor
 enum ArtworkPixelWidth {
   /// Full-screen textless backdrop: the screen's native width, capped on MacBook-class
-  /// panels at 2400 and at 1920 on Apple TV 4K to avoid large decodes.
+  /// panels at 2000 and at 1920 on Apple TV 4K to avoid large decodes.
   static var backdrop: Int { rawBackdrop }
 
   /// One logo `w` per platform: the largest slot × scale. Slots are
@@ -146,9 +146,11 @@ enum ArtworkPixelWidth {
 #endif
 
 #if os(macOS)
-  /// Worker `w=` for backdrops on Mac. MacBook panels (~286–360 mm wide) cap at 2400;
-  /// iMac / Studio-class (≥ ~400 mm) keep native Retina width so a large desktop is not starved.
-  private static let macBookBackdropCap = 2400
+  /// Worker `w=` for backdrops on Mac. MacBook panels (~286–360 mm wide) cap at 2000:
+  /// the screen is ~1500–1700 pt and the sidebar always takes its share, so the hero is
+  /// never drawn near 2400 px (Sasha 2026-12-05). iMac / Studio-class (≥ ~400 mm) keep
+  /// native Retina width so a large desktop is not starved.
+  private static let macBookBackdropCap = 2000
 
   private static let macBackdrop: Int = {
     guard let screen = NSScreen.main else { return min(Self.screen, macBookBackdropCap) }
