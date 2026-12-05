@@ -1422,6 +1422,8 @@ class MediaItemModel: ObservableObject {
     // Only «Где смотреть» shows it, and a title not out yet has none (Apple TV: no card yet).
     if !unreleased {
       Task { [weak self] in await self?.findOnKinoPub(external, generation: generation) }
+    } else if kinoPubCatalogID != nil {
+      kinoPubCatalogID = nil
     }
 #endif
     if !unreleased {
