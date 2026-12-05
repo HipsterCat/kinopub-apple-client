@@ -23,6 +23,9 @@ public struct ContentItemsListView<Header: View>: View {
   /// A line under the last row (a collection's count). Shown with room to spare below it,
   /// so the end of a list reads as an end, not a cut.
   private let footer: Text?
+  /// The card a list row draws, where the page holds richer cards than `MediaCard(item)`
+  /// (a TMDB-only list: its scores live on the card, not on the stand-in item).
+  private let rowCard: ((MediaItem) -> MediaCard)?
 
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.usesTVUIKitPosters) private var usesTVUIKitPosters
@@ -93,7 +96,9 @@ public struct ContentItemsListView<Header: View>: View {
               pagination: PaginationState = .idle,
               onRetryPagination: (() -> Void)? = nil,
               footer: Text? = nil,
+              rowCard: ((MediaItem) -> MediaCard)? = nil,
               @ViewBuilder header: () -> Header) {
+    self.rowCard = rowCard
     self._items = items
     self.onLoadMoreContent = onLoadMoreContent
     self.navigationLinkProvider = navigationLinkProvider
@@ -271,7 +276,7 @@ public struct ContentItemsListView<Header: View>: View {
         } else {
           ForEach(items, id: \.id) { item in
             NavigationLink(value: navigationLinkProvider(item)) {
-              CatalogMediaRow(item: item)
+              CatalogMediaRow(card: rowCard?(item) ?? MediaCard(item))
                 .onAppear { onLoadMoreContent(item) }
             }
 #if os(tvOS)
@@ -283,7 +288,7 @@ public struct ContentItemsListView<Header: View>: View {
             .modifier(MediaCardContextMenuModifier(
               isEnabled: contextMenuProvider != nil,
               entriesProvider: { contextMenuProvider?(item) ?? [] },
-              previewCard: MediaCard(item),
+              previewCard: rowCard?(item) ?? MediaCard(item),
               previewSurface: .shelf
             ))
             Divider().opacity(0.35)
