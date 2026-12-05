@@ -33,6 +33,9 @@ public final class MyShowsSource: MetadataSource, Sendable {
   private static let ttl: TimeInterval = 60 * 60 * 24
   /// Episode scores and comments move faster than a show's card.
   private static let episodeTTL: TimeInterval = 60 * 60 * 6
+  /// Which MyShows film a Kinopoisk / IMDb id is, or that none is: a week (a new film can
+  /// appear there later).
+  private static let matchTTL: TimeInterval = 60 * 60 * 24 * 7
   /// Comments shown with an episode or a film: the most liked first.
   static let commentLimit = 10
 
@@ -144,18 +147,35 @@ public final class MyShowsSource: MetadataSource, Sendable {
       meta.debugLog.append(Self.movieDebug("(no ids)", false, "Skipped — the film has no Kinopoisk or IMDb id."))
       return meta
     }
+    // The film this Kinopoisk / IMDb id matched before, or that none did: the search
+    // below opens up to three films per name, and a miss used to repeat it on every open
+    // (Sasha 2026-12-05: myShows 4.6 s on «Одиссея» with everything else cached).
+    let matchKey = "myshows/movie/match/\(kinopoisk.map(String.init) ?? "")/\(imdb ?? "")"
+    if let known = await cache.entry(for: matchKey, ttl: Self.matchTTL) {
+      guard !known.isNegative, let id = Int(String(decoding: known.payload, as: UTF8.self)),
+            let movie = await movie(id: id) else {
+        meta.debugLog.append(Self.movieDebug("movies.GetCatalog", false, "No MyShows film names this Kinopoisk / IMDb id (remembered)."))
+        return meta
+      }
+      meta.debugLog.append(Self.movieDebug("movies.GetById \(movie.id)", true, "Matched before."))
+      Self.apply(movie, to: &meta)
+      meta.reviews = await movieComments(id: movie.id)
+      return meta
+    }
     var queries: [String] = []
     for raw in [identity.originalTitle, identity.title] {
       let query = raw.trimmingCharacters(in: .whitespacesAndNewlines)
       if !query.isEmpty, !queries.contains(query) { queries.append(query) }
     }
     var tried = Set<Int>()
+    var searchedAll = true
     for query in queries {
       let key = "myshows/movies/search/\(query.lowercased())"
       let entry = await cache.deduped(key: key, ttl: Self.ttl, serveStale: true) { [session] in
         await Self.call(session: session, url: Self.rpcV3URL, method: "movies.GetCatalog",
                         params: ["search": ["query": query], "page": 0, "pageSize": 10])
       }
+      if entry == nil { searchedAll = false }
       guard let entry, !entry.isNegative,
             let hits = try? JSONDecoder().decode([MyShowsCatalogHitDTO].self, from: entry.payload) else { continue }
       // Only films of about the same year are opened: each one is a call.
@@ -163,10 +183,11 @@ public final class MyShowsSource: MetadataSource, Sendable {
         .filter { identity.year <= 0 || abs(($0.year ?? 0) - identity.year) <= 1 }
         .prefix(3)
       for candidate in candidates where tried.insert(candidate.id).inserted {
-        guard let movie = await movie(id: candidate.id) else { continue }
+        guard let movie = await movie(id: candidate.id) else { searchedAll = false; continue }
         let sameKinopoisk = kinopoisk != nil && movie.kinopoiskId == kinopoisk
         let sameIMDb = imdb != nil && movie.imdbId?.lowercased() == imdb
         guard sameKinopoisk || sameIMDb else { continue }
+        await cache.store(MetadataCache.Entry(payload: Data(String(movie.id).utf8)), for: matchKey)
         meta.debugLog.append(Self.movieDebug("movies.GetById \(movie.id)", true, "Matched «\(query)»."))
         Self.apply(movie, to: &meta)
         // Every comment: `movies.Comments` sends the whole thread in one answer, so the
@@ -174,6 +195,10 @@ public final class MyShowsSource: MetadataSource, Sendable {
         meta.reviews = await movieComments(id: movie.id)
         return meta
       }
+    }
+    // Remembered only when every search answered: a network failure is no verdict.
+    if searchedAll {
+      await cache.store(MetadataCache.Entry(payload: Data(), isNegative: true), for: matchKey)
     }
     meta.debugLog.append(Self.movieDebug("movies.GetCatalog", false, "No MyShows film names this Kinopoisk / IMDb id."))
     return meta
