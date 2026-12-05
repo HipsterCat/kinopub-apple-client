@@ -254,7 +254,7 @@ final class NavigationState {
     case .catalog: \.catalogRoutes
     case .movies: \.moviesRoutes
     case .series: \.seriesRoutes
-    case .collections: \.collectionsRoutes
+    case .collections, .collectionsGroup: \.collectionsRoutes
     case .tv: \.tvRoutes
     case .library: \.libraryRoutes
     case .watchlist: \.watchlistRoutes

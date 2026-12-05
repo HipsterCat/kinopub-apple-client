@@ -8,6 +8,9 @@ enum NavigationTabs: Hashable {
   case movies
   case series
   case collections
+  /// A subcategory of «Подборки» as a child row under it in the Mac sidebar (TMDB ›
+  /// Франшизы, Trakt › Популярные…), by `GuestCollectionsView.SubcategoryInfo.id`.
+  case collectionsGroup(String)
   /// kino.pub's live TV channels (`GET /v1/tv`). tvOS for now.
   case tv
   /// Combined Watchlist + History + Bookmarks (tvOS / iOS / iPad).
@@ -33,6 +36,7 @@ enum NavigationTabs: Hashable {
   /// it «Недосмотрено › Фильмы» drew nothing on the Mac (`navigationStackActive`).
   var stackTab: NavigationTabs {
     if case .continueWatchingKind = self { return .continueWatching }
+    if case .collectionsGroup = self { return .collections }
     return self
   }
 }
