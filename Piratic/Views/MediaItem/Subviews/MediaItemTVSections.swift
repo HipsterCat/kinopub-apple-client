@@ -61,6 +61,10 @@ enum MediaItemTVSections {
     /// «Где смотреть» (`MediaItemModel.watchOffers`) and the country it was asked for.
     var watchOffers: [WatchOffer]?
     var watchCountry: String = WhereToWatchPreferences.country
+    /// kino.pub's card of a page opened without kino.pub, when kino.pub has the title
+    /// (`MediaItemModel.kinoPubCatalogID`): first on «Где смотреть» (Sasha, 2026-12-05).
+    var kinoPubCatalogID: Int?
+    var kinoPubConnected = false
     /// kino.pub's Oscar and festival collections as awards (`MediaItemModel.collectionAwards`):
     /// used where Kinopoisk lists none.
     var collectionAwards: [Award] = []
@@ -81,6 +85,8 @@ enum MediaItemTVSections {
     static let kinoPubScore = "KinoPub"
     /// A service on «Где смотреть»: this, then its provider id.
     static let watchPrefix = "watch."
+    /// kino.pub's card on «Где смотреть» of a page opened without it.
+    static let kinoPubWatch = "watch-kinopub"
     /// A song of the setlist: this, then its place in the order (`SetlistTrack.id`).
     static let songPrefix = "song."
     /// A character card: this, then `TitleCharacter.id`. Select opens its voice's page.
@@ -128,8 +134,21 @@ enum MediaItemTVSections {
   /// One card per service, best way in first, its logo where the number of a song would be;
   /// the country beside the title. Absent while asked and where nobody has the title.
   static func whereToWatch(_ input: Input) -> [TVPageSection] {
-    guard let offers = input.watchOffers, !offers.isEmpty else { return [] }
-    let items: [TVPageItem] = offers.map { offer in
+    let offers = input.watchOffers ?? []
+    guard !offers.isEmpty || input.kinoPubCatalogID != nil else { return [] }
+    var items: [TVPageItem] = []
+    if input.kinoPubCatalogID != nil {
+      // Signed out it opens kino.pub's sign-in, signed in kino.pub's page of the title.
+      let line = input.kinoPubConnected ? WatchOfferText.kind(.flatrate) : "WatchOffer_SignInNeeded".localized
+      items.append(.info(.track(TVPageInfoCard.Track(
+        id: ID.kinoPubWatch,
+        number: "",
+        title: "KinoPub",
+        subtitle: "WatchOffer_InApp".localized + " · " + line.lowercased(with: .current),
+        artwork: nil,
+        artworkInitial: "K"))))
+    }
+    items += offers.map { offer in
       let lines = [WatchOfferText.line(offer, country: input.watchCountry)]
         .compactMap { $0 }.filter { !$0.isEmpty }
       return .info(.track(TVPageInfoCard.Track(

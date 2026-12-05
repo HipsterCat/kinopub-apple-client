@@ -3343,7 +3343,9 @@ struct MediaItemHeroView: View {
     .focused($focus, equals: .play)
     .accessibilityLabel(Text(appearance.accessibilityLabel))
 #if os(tvOS)
-    .modifier(WhereToWatchDialog(isPresented: $showsWhereToWatch, offers: watchOffers))
+    .modifier(WhereToWatchDialog(isPresented: $showsWhereToWatch, offers: watchOffers,
+                                 kinoPubCatalogID: kinoPubCatalogID, kinoPubConnected: kinoPubConnected,
+                                 openKinoPub: openKinoPub))
 #else
     // The shared info sheet: the window's appearance, the glass xmark (Sasha, 2026-12-04).
     .infoPopup(Text("MediaItem_WhereToWatch"),
@@ -3370,10 +3372,11 @@ struct MediaItemHeroView: View {
 #endif
   }
 
-  static func whereToWatchMessage(offers: [WatchOffer]?, openable: [WatchOffer], country: String) -> String {
+  static func whereToWatchMessage(offers: [WatchOffer]?, openable: [WatchOffer], country: String,
+                                  hasKinoPub: Bool = false) -> String {
     let place = WhereToWatchPreferences.countryName(country)
     guard let offers else { return "MediaItem_WhereToWatchLooking".localized }
-    guard !offers.isEmpty else { return String(format: "MediaItem_WhereToWatchNone".localized, place) }
+    guard !offers.isEmpty || hasKinoPub else { return String(format: "MediaItem_WhereToWatchNone".localized, place) }
     let ids = Set(openable.map(\.id))
     let appless = offers.filter { !ids.contains($0.id) }.map(\.provider.name)
     guard !appless.isEmpty else { return place }
@@ -4122,6 +4125,10 @@ struct HeroVibrantLabel: ViewModifier {
 private struct WhereToWatchDialog: ViewModifier {
   @Binding var isPresented: Bool
   let offers: [WatchOffer]?
+  /// kino.pub first, when it has the title: its sign-in, or its page once signed in.
+  var kinoPubCatalogID: Int? = nil
+  var kinoPubConnected = false
+  var openKinoPub: (Int) -> Void = { _ in }
   @Environment(\.openURL) private var openURL
 
   func body(content: Content) -> some View {
@@ -4130,13 +4137,21 @@ private struct WhereToWatchDialog: ViewModifier {
     content
       .confirmationDialog(Text("MediaItem_WhereToWatch"), isPresented: $isPresented,
                           titleVisibility: .visible) {
+        if let kinoPubCatalogID {
+          Button(kinoPubConnected
+                 ? "KinoPub"
+                 : "KinoPub · " + "WatchOffer_SignInNeeded".localized.lowercased(with: .current)) {
+            openKinoPub(kinoPubCatalogID)
+          }
+        }
         ForEach(openable, id: \.0.id) { offer, url in
           Button(offer.provider.name) { openURL(url) }
         }
         Button("Cancel", role: .cancel) {}
       } message: {
-        Text(verbatim: MediaItemHeroView.whereToWatchMessage(offers: offers, openable: openable.map(\.0),
-                                                             country: country))
+        Text(verbatim: MediaItemHeroView.whereToWatchMessage(
+          offers: offers ?? (kinoPubCatalogID != nil ? [] : nil), openable: openable.map(\.0),
+          country: country, hasKinoPub: kinoPubCatalogID != nil))
       }
   }
 }
