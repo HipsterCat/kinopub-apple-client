@@ -124,6 +124,10 @@ final class LiveRatingsTests: XCTestCase {
     // The worker's null (the unofficial path failed): no badge.
     let none = try JSONDecoder().decode(CriticsLiveDTO.self, from: Data(#"{"imdb":"tt1","crunchyroll":null}"#.utf8))
     XCTAssertTrue(CriticsLiveRatingsSource.ratings(none).isEmpty)
+
+    // An unexpected Crunchyroll shape drops only Crunchyroll.
+    let odd = try JSONDecoder().decode(CriticsLiveDTO.self, from: Data(#"{"metacritic":{"score":82},"crunchyroll":{"stars":"x"}}"#.utf8))
+    XCTAssertEqual(CriticsLiveRatingsSource.ratings(odd).map(\.kind), [.metacritic])
   }
 
   func testLiveCriticsWinOverTraktsRelay() {
