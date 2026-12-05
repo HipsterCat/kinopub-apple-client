@@ -285,7 +285,7 @@ public final class TraktSource: MetadataSource, Sendable {
                                                         proxied: false, succeeded: false, responseBody: "Bad URL."))
     }
     let start = ContinuousClock().now
-    let entry = await cache.deduped(key: key, ttl: ttl) { [client] in
+    let entry = await cache.deduped(key: key, ttl: ttl, serveStale: true) { [client] in
       do {
         let data = try await client.getData(url: url, headers: headers)
         return MetadataCache.Entry(payload: data)

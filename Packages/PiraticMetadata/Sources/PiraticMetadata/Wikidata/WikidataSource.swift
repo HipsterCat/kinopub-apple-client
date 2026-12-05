@@ -159,7 +159,7 @@ public final class WikidataSource: MetadataSource, Sendable {
   }
 
   private func fetch(_ url: URL, key: String) async -> Data? {
-    let entry = await cache.deduped(key: key, ttl: Self.ttl) { [client] in
+    let entry = await cache.deduped(key: key, ttl: Self.ttl, serveStale: true) { [client] in
       guard let data = try? await client.getData(url: url, headers: Self.headers) else { return nil }
       return MetadataCache.Entry(payload: data)
     }

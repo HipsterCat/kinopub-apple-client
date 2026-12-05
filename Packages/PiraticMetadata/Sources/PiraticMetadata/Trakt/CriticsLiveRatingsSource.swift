@@ -47,7 +47,7 @@ public final class CriticsLiveRatingsSource: MetadataSource, Sendable {
     }
     guard let url = components?.url else { return meta }
     let start = ContinuousClock().now
-    let entry = await cache.deduped(key: "criticsLive/\(imdb)", ttl: Self.ttl) { [client] in
+    let entry = await cache.deduped(key: "criticsLive/\(imdb)", ttl: Self.ttl, serveStale: true) { [client] in
       do {
         return MetadataCache.Entry(payload: try await client.getData(url: url))
       } catch MetadataError.httpStatus(404) {

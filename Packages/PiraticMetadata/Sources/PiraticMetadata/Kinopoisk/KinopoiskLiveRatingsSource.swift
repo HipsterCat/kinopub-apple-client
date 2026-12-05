@@ -81,7 +81,7 @@ public final class KinopoiskLiveRatingsSource: MetadataSource, Sendable {
     if !query.isEmpty { components?.queryItems = query }
     guard let url = components?.url else { return (nil, []) }
     let start = ContinuousClock().now
-    let entry = await cache.deduped(key: cacheKey, ttl: Self.ttl) { [client] in
+    let entry = await cache.deduped(key: cacheKey, ttl: Self.ttl, serveStale: true) { [client] in
       do {
         return MetadataCache.Entry(payload: try await client.getData(url: url))
       } catch MetadataError.httpStatus(404) {

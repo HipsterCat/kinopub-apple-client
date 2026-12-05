@@ -57,7 +57,7 @@ public final class MustSource: MetadataSource, Sendable {
        let dto = try? client.decode(MustTitleDTO.self, from: held.payload), dto.isPending {
       ttl = Self.pendingTTL
     }
-    let entry = await cache.deduped(key: key, ttl: ttl) { [client] in
+    let entry = await cache.deduped(key: key, ttl: ttl, serveStale: true) { [client] in
       do {
         // Its own cache above (12 h, a pending answer 10 min): not URLSession's hour on top.
         return MetadataCache.Entry(payload: try await client.getData(url: url, cachePolicy: .reloadIgnoringLocalCacheData))

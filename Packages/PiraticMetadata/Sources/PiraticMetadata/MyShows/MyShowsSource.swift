@@ -56,7 +56,7 @@ public final class MyShowsSource: MetadataSource, Sendable {
 
     for lookup in lookups {
       let key = "myshows/\(lookup.source)/\(lookup.id)"
-      let entry = await cache.deduped(key: key, ttl: Self.ttl) { [session] in
+      let entry = await cache.deduped(key: key, ttl: Self.ttl, serveStale: true) { [session] in
         await Self.call(session: session, method: "shows.GetByExternalId",
                         params: ["id": lookup.id, "source": lookup.source])
       }
@@ -80,7 +80,7 @@ public final class MyShowsSource: MetadataSource, Sendable {
   /// when the worker knows the id. The same call the episodes use, so they come cached.
   public func showMetadata(showID: Int) async -> TitleMetadata? {
     guard isConfigured else { return nil }
-    let entry = await cache.deduped(key: "myshows/show/\(showID)/episodes", ttl: Self.ttl) { [session] in
+    let entry = await cache.deduped(key: "myshows/show/\(showID)/episodes", ttl: Self.ttl, serveStale: true) { [session] in
       await Self.call(session: session, method: "shows.GetById", params: ["showId": showID, "withEpisodes": true])
     }
     guard let entry, !entry.isNegative,
@@ -96,7 +96,7 @@ public final class MyShowsSource: MetadataSource, Sendable {
   /// («Рейтинг сезона 4.203 (29 025)»): v3 `shows.SeasonRatings {showId}`, no sign-in
   /// (Sasha, 2026-12-01). Not the episodes' average: MyShows asks for a season's rating apart.
   private func addSeasonRatings(showID: Int, into meta: inout TitleMetadata) async {
-    let entry = await cache.deduped(key: "myshows/show/\(showID)/season-ratings", ttl: Self.ttl) { [session] in
+    let entry = await cache.deduped(key: "myshows/show/\(showID)/season-ratings", ttl: Self.ttl, serveStale: true) { [session] in
       await Self.call(session: session, url: Self.rpcV3URL, method: "shows.SeasonRatings", params: ["showId": showID])
     }
     guard let entry, !entry.isNegative,
@@ -152,7 +152,7 @@ public final class MyShowsSource: MetadataSource, Sendable {
     var tried = Set<Int>()
     for query in queries {
       let key = "myshows/movies/search/\(query.lowercased())"
-      let entry = await cache.deduped(key: key, ttl: Self.ttl) { [session] in
+      let entry = await cache.deduped(key: key, ttl: Self.ttl, serveStale: true) { [session] in
         await Self.call(session: session, url: Self.rpcV3URL, method: "movies.GetCatalog",
                         params: ["search": ["query": query], "page": 0, "pageSize": 10])
       }
@@ -180,7 +180,7 @@ public final class MyShowsSource: MetadataSource, Sendable {
   }
 
   private func movie(id: Int) async -> MyShowsMovieDTO? {
-    let entry = await cache.deduped(key: "myshows/movie/\(id)", ttl: Self.ttl) { [session] in
+    let entry = await cache.deduped(key: "myshows/movie/\(id)", ttl: Self.ttl, serveStale: true) { [session] in
       await Self.call(session: session, url: Self.rpcV3URL, method: "movies.GetById", params: ["movieId": id])
     }
     guard let entry, !entry.isNegative else { return nil }
@@ -188,7 +188,7 @@ public final class MyShowsSource: MetadataSource, Sendable {
   }
 
   private func movieComments(id: Int) async -> [Review] {
-    let entry = await cache.deduped(key: "myshows/movie/\(id)/comments", ttl: Self.episodeTTL) { [session] in
+    let entry = await cache.deduped(key: "myshows/movie/\(id)/comments", ttl: Self.episodeTTL, serveStale: true) { [session] in
       await Self.call(session: session, url: Self.rpcV3URL, method: "movies.Comments", params: ["movieId": id])
     }
     guard let entry, !entry.isNegative,
@@ -222,7 +222,7 @@ public final class MyShowsSource: MetadataSource, Sendable {
   /// numbered as on TVmaze, which MyShows follows (its episodes link there).
   public func episodeInfo(showID: Int, season: Int, episode: Int) async -> MyShowsEpisodeInfo? {
     guard isConfigured else { return nil }
-    let list = await cache.deduped(key: "myshows/show/\(showID)/episodes", ttl: Self.ttl) { [session] in
+    let list = await cache.deduped(key: "myshows/show/\(showID)/episodes", ttl: Self.ttl, serveStale: true) { [session] in
       await Self.call(session: session, method: "shows.GetById", params: ["showId": showID, "withEpisodes": true])
     }
     guard let list, !list.isNegative,
@@ -231,10 +231,10 @@ public final class MyShowsSource: MetadataSource, Sendable {
             $0.seasonNumber == season && $0.episodeNumber == episode && $0.isSpecial != true
           }) else { return nil }
     let id = listed.id
-    async let cardEntry = cache.deduped(key: "myshows/episode/\(id)", ttl: Self.episodeTTL) { [session] in
+    async let cardEntry = cache.deduped(key: "myshows/episode/\(id)", ttl: Self.episodeTTL, serveStale: true) { [session] in
       await Self.call(session: session, method: "shows.Episode", params: ["id": id])
     }
-    async let commentsEntry = cache.deduped(key: "myshows/episode/\(id)/comments", ttl: Self.episodeTTL) { [session] in
+    async let commentsEntry = cache.deduped(key: "myshows/episode/\(id)/comments", ttl: Self.episodeTTL, serveStale: true) { [session] in
       await Self.call(session: session, method: "shows.EpisodeComments", params: ["episodeId": id])
     }
     let (card, comments) = await (cardEntry, commentsEntry)
