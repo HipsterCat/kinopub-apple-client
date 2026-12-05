@@ -195,6 +195,20 @@ public final class CatalogTitlesClient: Sendable {
   /// typed list (`movie/…`, `tv/…`) names its kind, `all` and `multi` lists carry
   /// `media_type`. Nil when the worker could not be asked.
   public func tmdbList(_ path: String, query: String? = nil, page: Int = 1) async -> [ListTitle]? {
+    await tmdbListPage(path, query: query, page: page)?.titles
+  }
+
+  /// A list page with the counts the worker's own lists (`v1/lists/…`) send beside the rows:
+  /// the whole list's size and, for kino.pub's, its subscribers and views — what a collection
+  /// card says under its name («Всего 48», Sasha 2026-12-05). TMDB's own lists have none.
+  public struct ListPage: Sendable {
+    public let titles: [ListTitle]
+    public let itemCount: Int?
+    public let watchers: Int?
+    public let views: Int?
+  }
+
+  public func tmdbListPage(_ path: String, query: String? = nil, page: Int = 1) async -> ListPage? {
     // A list may carry its own parameters: `discover/tv?with_genres=16&with_original_language=ja`.
     let parts = path.split(separator: "?", maxSplits: 1).map(String.init)
     let route = parts.first ?? path
@@ -222,6 +236,7 @@ public final class CatalogTitlesClient: Sendable {
       return entry?.payload
     }
     guard let russian = await fetch("ru-RU"), var titles = Self.listTitles(russian, kind: kind) else { return nil }
+    let counts = try? JSONDecoder().decode(ListCountsBody.self, from: russian)
     // No Russian name: TMDB answers with the original one, in Hindi or Japanese script.
     // The same page in English names those (Sasha, 2026-12-04).
     if titles.contains(where: Self.needsEnglishName),
@@ -232,7 +247,13 @@ public final class CatalogTitlesClient: Sendable {
         return title.renamed(name)
       }
     }
-    return titles
+    return ListPage(titles: titles, itemCount: counts?.item_count, watchers: counts?.watchers, views: counts?.views)
+  }
+
+  private struct ListCountsBody: Decodable {
+    let item_count: Int?
+    let watchers: Int?
+    let views: Int?
   }
 
   /// «Подборки» without kino.pub: the worker's `/v1/lists` — TMDB franchises, Trakt's lists,
@@ -252,9 +273,15 @@ public final class CatalogTitlesClient: Sendable {
     public let path: String
     /// Trakt's chart the list is on: `popular` or `trending`.
     public let group: String?
+    /// kino.pub's subscriber and view counts, for its own lists.
+    public let watchers: Int?
+    public let views: Int?
 
     public init(id: String, title: String, subtitle: String? = nil, count: Int? = nil,
-                poster: String? = nil, path: String, group: String? = nil) {
+                poster: String? = nil, path: String, group: String? = nil,
+                watchers: Int? = nil, views: Int? = nil) {
+      self.watchers = watchers
+      self.views = views
       self.id = id
       self.title = title
       self.subtitle = subtitle
