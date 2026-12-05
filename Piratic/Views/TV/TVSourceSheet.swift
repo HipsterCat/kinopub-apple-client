@@ -468,11 +468,13 @@ private struct PlexSourceForm: View {
     } message: { _ in
       Text("TVSource_InsecureWarning")
     }
-    .task(id: account.isSignedIn) { await loadServers() }
-    // A pending HTTP consent belongs to the session that found the server: a sign-out or
-    // account switch drops it rather than sending the old token.
-    .onChange(of: account.isSignedIn) { insecureServer = nil }
-    .onChange(of: account.username) { insecureServer = nil }
+    // A pending HTTP consent and the listed servers belong to the session that found them:
+    // a sign-out or account switch drops both and lists the new account's servers.
+    .task(id: "\(account.isSignedIn)|\(account.username ?? "")") {
+      insecureServer = nil
+      servers = nil
+      await loadServers()
+    }
   }
 
   private func loadServers() async {
@@ -486,9 +488,15 @@ private struct PlexSourceForm: View {
   }
 
   private func connect(_ server: PlexServerClient.Server, allowsInsecure: Bool = false) async {
+    // The Plex session that found the server; a sign-out or switch while a probe runs
+    // drops the result instead of reusing the old server token.
+    let session = PlexAccount.storedToken
+    guard account.isSignedIn, session != nil, servers?.contains(server) == true else { return }
     connecting = server.id
     defer { connecting = nil }
-    guard let address = await PlexServerClient.reachableAddress(of: server, allowsInsecure: allowsInsecure) else {
+    let address = await PlexServerClient.reachableAddress(of: server, allowsInsecure: allowsInsecure)
+    guard account.isSignedIn, PlexAccount.storedToken == session, servers?.contains(server) == true else { return }
+    guard let address else {
       // No secure address answers: plain HTTP only after the viewer agrees.
       if !allowsInsecure, server.addresses.contains(where: { $0.scheme?.lowercased() == "http" }) {
         insecureServer = server
