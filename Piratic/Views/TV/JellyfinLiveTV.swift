@@ -58,7 +58,7 @@ struct JellyfinClient: Sendable {
     guard !value.isEmpty else { return nil }
     if !value.contains("://") { value = "http://" + value }
     while value.hasSuffix("/") { value.removeLast() }
-    guard let url = URL(string: value), url.host != nil else { return nil }
+    guard let url = URL(string: value), url.hasPlausibleHost else { return nil }
     return url
   }
 

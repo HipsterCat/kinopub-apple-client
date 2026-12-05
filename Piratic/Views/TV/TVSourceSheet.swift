@@ -26,6 +26,9 @@ struct TVSourceSheet: View {
     // no Cancel / Add row at the bottom.
     form
       .scrollBounceBehavior(.basedOnSize)
+      // A grouped Form on the Mac draws the hard edge effect: a divider line through the
+      // glass xmark and checkmark. The Info sheet's ScrollView gets the soft one.
+      .scrollEdgeEffectStyle(.soft, for: .top)
       .safeAreaBar(edge: .top) { macHeader }
       .onPreferenceChange(TVSourceConfirmKey.self) { confirm = $0 }
       .frame(width: 480)
@@ -106,6 +109,8 @@ struct TVSourceConfirmKey: PreferenceKey {
 private struct TVSourceConfirmButton: View {
   let confirm: TVSourceConfirm
 
+  private var isActive: Bool { confirm.isEnabled && !confirm.isBusy }
+
   var body: some View {
     Button { confirm.action() } label: {
       ZStack {
@@ -115,12 +120,14 @@ private struct TVSourceConfirmButton: View {
           .opacity(confirm.isBusy ? 0 : 1)
         if confirm.isBusy { ProgressView().controlSize(.small) }
       }
-      .foregroundStyle(.primary)
+      // Prominent while it can run (a sheet's confirm action is the accent-filled
+      // button); the plain glass circle of the xmark while the form isn't ready.
+      .foregroundStyle(isActive ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
       .padding(9)
       .contentShape(Circle())
     }
     .buttonStyle(.plain)
-    .piraticGlass(in: Circle(), interactive: true)
+    .piraticGlass(in: Circle(), tint: isActive ? .accentColor : nil, interactive: true)
     .disabled(!confirm.isEnabled || confirm.isBusy)
     .opacity(confirm.isEnabled || confirm.isBusy ? 1 : 0.4)
     .keyboardShortcut(.defaultAction)
@@ -171,17 +178,54 @@ private struct PlaylistSourceForm: View {
           .urlField()
         TextField("TVSource_Name".localized, text: $name, prompt: Text("TVSource_Name_Prompt"))
       } footer: {
-        if let error {
-          Text(error).foregroundStyle(.red)
-        } else {
-          Text("TVSource_Playlist_Footer")
+        VStack(alignment: .leading, spacing: 6) {
+          ForEach(issues) { issue in
+            Label(issue.text, systemImage: issue.blocks ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
+              .foregroundStyle(issue.blocks ? .red : .orange)
+          }
+          if let error {
+            Text(error).foregroundStyle(.red)
+          } else {
+            Text("TVSource_Playlist_Footer")
+          }
         }
       }
     }
     .disabled(isChecking)
-    .tvSourceConfirm("TVSource_Add".localized, isEnabled: URL.typedHTTP(playlist) != nil, isBusy: isChecking) {
+    .onChange(of: playlist) { error = nil }
+    .onChange(of: guide) { error = nil }
+    .tvSourceConfirm("TVSource_Add".localized, isEnabled: canAdd, isBusy: isChecking) {
       Task { await add() }
     }
+  }
+
+  private var playlistURL: URL? { URL.typedHTTP(playlist) }
+  private var guideText: String { guide.trimmingCharacters(in: .whitespacesAndNewlines) }
+  private var guideURL: URL? { URL.typedHTTP(guide) }
+
+  /// Playlist set and a real address; the guide either empty or a real address.
+  private var canAdd: Bool { playlistURL != nil && (guideText.isEmpty || guideURL != nil) }
+
+  /// Shown as soon as something is typed: a wrong address blocks the checkmark, an
+  /// address that doesn't look like M3U / XMLTV only warns (the playlist is read before
+  /// saving anyway).
+  private var issues: [FieldIssue] {
+    var list: [FieldIssue] = []
+    if !playlist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      if let url = playlistURL {
+        if !url.looksLikeM3U { list.append(FieldIssue(text: "TVSource_Playlist_NotM3U".localized, blocks: false)) }
+      } else {
+        list.append(FieldIssue(text: "TVSource_Playlist_BadURL".localized, blocks: true))
+      }
+    }
+    if !guideText.isEmpty {
+      if let url = guideURL {
+        if !url.looksLikeXMLTV { list.append(FieldIssue(text: "TVSource_Guide_NotXMLTV".localized, blocks: false)) }
+      } else {
+        list.append(FieldIssue(text: "TVSource_Guide_BadURL".localized, blocks: true))
+      }
+    }
+    return list
   }
 
   /// Reads the playlist once before saving it, so a wrong address says so here.
@@ -208,6 +252,13 @@ private struct PlaylistSourceForm: View {
       self.error = error.localizedDescription
     }
   }
+}
+
+/// A line under the playlist fields: `blocks` disables the checkmark, otherwise a warning.
+private struct FieldIssue: Identifiable {
+  let text: String
+  let blocks: Bool
+  var id: String { text }
 }
 
 // MARK: - Jellyfin
@@ -475,9 +526,35 @@ extension URL {
     var value = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !value.isEmpty else { return nil }
     if !value.contains("://") { value = "http://" + value }
-    guard let url = URL(string: value), ["http", "https"].contains(url.scheme?.lowercased()), url.host() != nil else {
+    guard let url = URL(string: value), ["http", "https"].contains(url.scheme?.lowercased()),
+          url.hasPlausibleHost else {
       return nil
     }
     return url
+  }
+
+  /// A host that can be an address, not a word typed by mistake («ва»): a dotted name
+  /// or IPv4, an IPv6 literal, `localhost`, or a bare LAN name with an explicit port
+  /// (`nas:8096`).
+  var hasPlausibleHost: Bool {
+    guard let host = host(percentEncoded: false), !host.isEmpty else { return false }
+    if host.lowercased() == "localhost" || host.contains(":") || port != nil { return true }
+    let labels = host.split(separator: ".", omittingEmptySubsequences: false)
+    return labels.count >= 2 && labels.allSatisfy { !$0.isEmpty }
+  }
+
+  /// The path looks like an M3U playlist: `.m3u` / `.m3u8`, or an Xtream-style
+  /// `get.php?…type=m3u…`. Anything else is only warned about: plenty of providers
+  /// hand out bare tokens.
+  var looksLikeM3U: Bool {
+    let ext = pathExtension.lowercased()
+    if ext == "m3u" || ext == "m3u8" { return true }
+    return (query(percentEncoded: false) ?? "").lowercased().contains("m3u")
+  }
+
+  /// The path looks like an XMLTV guide: `.xml`, `.xml.gz`, `.gz`, or `xmltv.php`.
+  var looksLikeXMLTV: Bool {
+    let path = path(percentEncoded: false).lowercased()
+    return path.hasSuffix(".xml") || path.hasSuffix(".gz") || path.contains("xmltv")
   }
 }

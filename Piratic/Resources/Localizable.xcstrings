@@ -204,6 +204,34 @@
         "ru" : { "stringUnit" : { "state" : "translated", "value" : "Или без пароля" } }
       }
     },
+    "TVSource_Playlist_BadURL" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This isn't a web address. Paste the full playlist link, like https://example.com/playlist.m3u8." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Это не адрес. Вставьте ссылку на плейлист целиком, например https://example.com/playlist.m3u8." } }
+      }
+    },
+    "TVSource_Playlist_NotM3U" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The address doesn't end in .m3u or .m3u8. That's fine for many providers: the playlist is checked before it's added." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Адрес не заканчивается на .m3u или .m3u8. У многих провайдеров так и есть: плейлист проверим перед добавлением." } }
+      }
+    },
+    "TVSource_Guide_BadURL" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The TV guide isn't a web address. Paste the full XMLTV link or leave the field empty." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Телепрограмма — не адрес. Вставьте ссылку на XMLTV целиком или оставьте поле пустым." } }
+      }
+    },
+    "TVSource_Guide_NotXMLTV" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The TV guide address doesn't end in .xml or .xml.gz. It may still work." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Адрес телепрограммы не заканчивается на .xml или .xml.gz. Возможно, он всё равно подойдёт." } }
+      }
+    },
     "TVSource_InsecureWarning" : {
       "extractionState" : "manual",
       "localizations" : {
