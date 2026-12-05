@@ -19,9 +19,9 @@ enum DeviceProfileRegistry {
   /// Bump when the fingerprint's shape changes, so every install re-registers once
   /// instead of trusting a value computed by older code.
   private static let schema = 2
-  private static let storageKey = "piratic.deviceProfileFingerprint"
-  /// The name the key had in the app this one grew from; read once and moved, so an
-  /// update does not re-register a device kino.pub already knows.
+  private static let storageKey = "com.soda.kinopub.deviceProfileFingerprint"
+  /// The name the upstream app (leoru/kinopub-apple-client) used. Read once and moved, so
+  /// an install that already registered does not push its profile again after the rename.
   private static let legacyStorageKey = "com.kunst.kinopub.deviceProfileFingerprint"
 
   private static var defaults: UserDefaults {
