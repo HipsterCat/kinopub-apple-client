@@ -492,18 +492,11 @@ private struct MacSearchField: ViewModifier {
         placement: inSidebar ? .sidebar : .toolbar,
         prompt: "Search"
       ) {
-        // A field that has just been focused has something to offer even on a first
-        // run — recents cannot answer until there are recents. Examples only while the
-        // field is empty; once there is a query the results are the better answer.
-        if navigationState.macSearchFieldText.isEmpty {
-          Section("Try Searching") {
-            ForEach(SearchStarters.queries, id: \.self) { starter in
-              Text(starter).searchCompletion(starter)
-            }
-          }
-        }
+        // Empty: who and what is current right now (TMDB, IMDb, Trakt), not fixed examples.
+        // Typing: quick results — people and titles that open in one click (`TitleSearch`).
+        TitleSearchSuggestions(text: navigationState.macSearchFieldText)
 
-        if !navigationState.macSearchRecents.isEmpty {
+        if navigationState.macSearchFieldText.isEmpty, !navigationState.macSearchRecents.isEmpty {
           Section("Recents") {
             ForEach(navigationState.macSearchRecents, id: \.self) { recent in
               Text(recent).searchCompletion(recent)
@@ -514,9 +507,11 @@ private struct MacSearchField: ViewModifier {
           }
         }
       }
-      .onChange(of: navigationState.macSearchFieldText) { _, _ in
+      .onChange(of: navigationState.macSearchFieldText) { _, text in
         navigationState.beginToolbarSearchIfNeeded()
+        TitleSearch.shared.update(query: text)
       }
+      .task { TitleSearch.shared.loadTrending() }
       .onSubmit(of: .search) {
         navigationState.submitToolbarSearch()
       }

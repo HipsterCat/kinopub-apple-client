@@ -1322,9 +1322,15 @@ struct TabsNavigationView: View {
   // MARK: - Tab roots
 
 #if !os(tvOS)
+  /// kino.pub's own search with its filters while it is connected; without it, TMDB's films,
+  /// series and people (with Trakt's hits) through the worker — never «Нужен kino.pub» here.
+  @ViewBuilder
   private var searchContent: some View {
-    SearchView(catalog: sectionModels.model("search") { makeSearchCatalog() })
-      .requiresKinoPub()
+    if authState.phase == .signedIn {
+      SearchView(catalog: sectionModels.model("search") { makeSearchCatalog() })
+    } else {
+      GuestSearchView()
+    }
   }
 #endif
 

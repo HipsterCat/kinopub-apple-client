@@ -1684,7 +1684,7 @@ struct CastPortraitView: View {
 
 /// The lift the episode cards use, kept a touch smaller: these sit in a denser
 /// rail, where the same jump reads as a wobble. Pointer platforms also scale on press.
-private struct PortraitButtonStyle: ButtonStyle {
+struct PortraitButtonStyle: ButtonStyle {
   func makeBody(configuration: ButtonStyleConfiguration) -> some View {
     Portrait(configuration: configuration)
   }
