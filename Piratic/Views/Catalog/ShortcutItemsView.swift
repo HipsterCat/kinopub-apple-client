@@ -678,6 +678,8 @@ struct GuestListView: View {
         .filter { !seen.contains($0.card.id) }
       for entry in fresh { items[entry.card.id] = entry.item }
       cards += fresh.map(\.card)
+      // A short page is the last (a franchise, a list's tail): no empty page asked after it.
+      if page.count < 20 { break }
       if !fresh.isEmpty { return }
     }
     reachedEnd = true

@@ -686,6 +686,60 @@
         }
       }
     },
+    "Collections_Popular" : {
+      "comment" : "«Подборки» without kino.pub: a subcategory under its source.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Popular"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Популярные"
+          }
+        }
+      }
+    },
+    "Collections_Trending" : {
+      "comment" : "«Подборки» without kino.pub: a subcategory under its source.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trending"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В тренде"
+          }
+        }
+      }
+    },
+    "Collections_Categories" : {
+      "comment" : "«Подборки» without kino.pub: a subcategory under its source.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Categories"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Категории"
+          }
+        }
+      }
+    },
     "Home_Guest_Upcoming" : {
       "extractionState" : "manual",
       "localizations" : {
