@@ -286,7 +286,7 @@ final class PerformanceUITests: XCTestCase {
     // first open, which is what this measures.
     let labels = cards.allElementsBoundByIndex.prefix(12)
       .filter { $0.isHittable }
-      .map(\.label)
+      .map { $0.label }
     guard !labels.isEmpty else { throw XCTSkip("no Home card on screen") }
     var pass = 0
 
