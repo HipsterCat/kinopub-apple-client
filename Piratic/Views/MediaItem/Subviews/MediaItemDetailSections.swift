@@ -6811,6 +6811,10 @@ struct WhereToWatchSheet: View {
   @State private var hovered: RowID?
   @State private var pressed: RowID?
   @FocusState private var focused: RowID?
+  /// Focus lights its row only once the keyboard is used: the sheet opens with focus on the
+  /// first row, and a grey KinoPub row on every open read as a permanent background (Sasha,
+  /// 2026-12-05: «не надо всегда фон … это я про ховер только говорил»).
+  @State private var showsFocus = false
 
   /// The rows that do something, in order: where focus goes.
   private func focusOrder(_ offers: [WatchOffer]) -> [RowID] {
@@ -6819,7 +6823,7 @@ struct WhereToWatchSheet: View {
   }
 
   private func isLit(_ id: RowID) -> Bool {
-    pressed == id || hovered == id || focused == id
+    pressed == id || hovered == id || (showsFocus && focused == id)
   }
 
   private func rows(_ offers: [WatchOffer]) -> some View {
@@ -6853,6 +6857,12 @@ struct WhereToWatchSheet: View {
 
   private func move(by step: Int, in order: [RowID], wraps: Bool) -> KeyPress.Result {
     guard !order.isEmpty else { return .ignored }
+    // The first key shows where focus already is, the next ones move it.
+    if !showsFocus, let focused, order.contains(focused) {
+      showsFocus = true
+      return .handled
+    }
+    showsFocus = true
     guard let focused, let index = order.firstIndex(of: focused) else {
       self.focused = step > 0 ? order.first : order.last
       return .handled
@@ -6873,7 +6883,7 @@ struct WhereToWatchSheet: View {
     let shape = RoundedRectangle(cornerRadius: Self.rowCornerRadius, style: .continuous)
     let fill: AnyShapeStyle = !enabled ? AnyShapeStyle(.clear)
       : pressed == id ? AnyShapeStyle(.fill.secondary)
-      : hovered == id || focused == id ? AnyShapeStyle(.fill.tertiary)
+      : hovered == id || (showsFocus && focused == id) ? AnyShapeStyle(.fill.tertiary)
       : AnyShapeStyle(.clear)
     return label()
       .padding(.vertical, 8)
@@ -6928,7 +6938,8 @@ struct WhereToWatchSheet: View {
       openKinoPub(id)
     } label: {
       HStack(spacing: Self.logoSpacing) {
-        MediaScoreLogo(.kinopub, height: Self.logoSize * 0.62, style: .card)
+        // The services' logos' size, not the page card's smaller mark (Sasha, 2026-12-05).
+        MediaScoreLogo(.kinopub, height: Self.logoSize, style: .card)
           .frame(width: Self.logoSize, height: Self.logoSize)
         VStack(alignment: .leading, spacing: 2) {
           Text(verbatim: "KinoPub")
