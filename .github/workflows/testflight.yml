@@ -3,7 +3,7 @@
 # Secrets, first-time Apple setup, and how to trigger a run: docs/testflight.md.
 # Missing secrets skip this workflow with a notice; they do not fail the run.
 #
-# Archives run on `macos-latest` (macos-26 arm64, Xcode 26.x GM). App Store
+# Archives run on `macos-26` (arm64, Xcode 26.x GM). App Store
 # Connect rejects beta Xcodes; do not move these jobs onto `xcode-27`.
 
 name: TestFlight
@@ -109,7 +109,7 @@ jobs:
     name: Upload ${{ matrix.platform }}
     needs: [gate, prepare]
     if: needs.gate.outputs.should_upload == 'true'
-    runs-on: macos-latest
+    runs-on: macos-26
     timeout-minutes: 75
     strategy:
       fail-fast: false

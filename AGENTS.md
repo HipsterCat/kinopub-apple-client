@@ -241,10 +241,12 @@ xcodebuild -scheme Piratic -destination 'platform=tvOS Simulator,name=Apple TV' 
 ```
 
 - **The project file is `Piratic.xcodeproj/project.pbxproj`** (Xcode 14-compatible;
-  objectVersion 56). Xcode 26.x opens it; do not convert back to Xcode 27's `project.xcproj`
-  (that pinned CI to the scarce `xcode-27` runner pool). A new `.swift` file is not compiled
-  until it is a `PBXBuildFile` in the target's Sources phase — the symptom is
-  `Cannot find 'TypeName' in scope` everywhere it is used.
+ objectVersion 56). Xcode 26.x opens it; do not convert back to Xcode 27's `project.xcproj`
+ (that pinned CI to the scarce `xcode-27` runner pool). CI and TestFlight run on
+ `macos-26` (Xcode 26.6 GM): one sequential compile job, then tests. A 3-way macos
+ matrix starved the hosted cap and queued jobs were cancelled before a step ran.
+ A new `.swift` file is not compiled until it is a `PBXBuildFile` in the target's
+ Sources phase — the symptom is `Cannot find 'TypeName' in scope` everywhere it is used.
 - **TestFlight:** `.github/workflows/testflight.yml`, at most one automatic upload a day, iOS +
   tvOS + macOS. Details and secrets: [docs/testflight.md](docs/testflight.md). Sasha tests on the
   Apple TV through TestFlight.
