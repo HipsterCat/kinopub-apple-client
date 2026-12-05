@@ -46,6 +46,10 @@ public struct HomeHeroCarousel: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   /// The page's side margins where it measured them (`PageMargins`).
   @Environment(\.pageMargins) private var pageMargins
+#if os(macOS)
+  /// The page's rubber band at its top, for the picture to fill (`HeroStretchEffect`).
+  @Environment(\.heroStretch) private var heroStretch
+#endif
 
   /// What the pager is laid out in: a change of either can leave it off its page.
   private struct PagerFrame: Equatable {
@@ -82,6 +86,18 @@ public struct HomeHeroCarousel: View {
   /// when the window is not drawn (a locked screen held the hero for good, trace
   /// 2026-11-04), so only a hand on it holds the clock and the next step.
   @State private var isDragging = false
+  /// A hand drives the pager, from its first touch until the scroll is idle — through
+  /// the release and the snap onto a page. The pictures and words follow the scroll
+  /// position meanwhile (`HeroPager.position`), not a timed dissolve. A plain vertical
+  /// scroll over the hero reports the same phases with the pager standing on its page,
+  /// so it changes nothing on screen (the words vanished on every scroll down before,
+  /// Sasha 2026-12-05).
+  @State private var isHandDriven = false
+  /// The hand has taken the pager far enough off its page that its words are gone
+  /// (`handWordsGone`). Flipped without animation: the hand's own fade is at zero there.
+  @State private var handHidWords = false
+  /// The last turn was a hand's: its picture is already in, so the words come in at once.
+  @State private var handTurned = false
   @State private var isMenuOpen = false
   @State private var isHovered = false
   /// A turn the code animates is on its way; the scroll may report no phase for it.
@@ -235,8 +251,9 @@ public struct HomeHeroCarousel: View {
   }
 
   /// The words stand only over their own title's picture and only while nothing turns.
+  /// Under a hand they stay, and `HeroWordsHandFade` fades them with the scroll.
   private var wordsVisible: Bool {
-    guard !isPaging, wordsIndex == currentIndex, features.indices.contains(currentIndex) else {
+    guard !isCodePaging, !handHidWords, wordsIndex == currentIndex, features.indices.contains(currentIndex) else {
       return false
     }
     return artworkID == features[currentIndex].card.id
@@ -245,6 +262,14 @@ public struct HomeHeroCarousel: View {
   private var isPaging: Bool {
     isScrolling || isTurning || current.index != displayedIndex
   }
+
+  /// A turn not under a hand: a code turn on its way, or the scroll animating one.
+  private var isCodePaging: Bool {
+    (isScrolling && !isHandDriven) || isTurning || current.index != displayedIndex
+  }
+
+  /// How far off its page (in pages) the hand has taken the pager when the words are gone.
+  static let handWordsGone: CGFloat = 0.25
 
   private var isWindowKey: Bool {
 #if os(macOS)
@@ -285,17 +310,32 @@ public struct HomeHeroCarousel: View {
       if new.page != old.page {
         PerfSignpost.noteHeroPage(from: old.page, to: new.page)
       }
+      // The dwell starts again only when a hand really moves the pager off its page.
+      if isHandDriven, old.isAtRest, !new.isAtRest { dwellReset += 1 }
+    }
+    // Every frame the pager moves: only `pager.position` and, when it changes, the pair of
+    // pages a hand is between. Nothing reads the position off a hand.
+    .onScrollGeometryChange(for: CGFloat.self) { geometry in
+      HeroPager.position(geometry)
+    } action: { _, position in
+      pager.position = position
+      guard isHandDriven else { return }
+      followHand(position)
     }
     .onScrollPhaseChange { _, phase in
       heroLog("scroll phase \(phase)")
       isScrolling = phase != .idle
       let dragging = phase != .idle && phase != .animating
-      if dragging && !isDragging { dwellReset += 1 }
       isDragging = dragging
+      if dragging && !isHandDriven {
+        isHandDriven = true
+        followHand(pager.position)
+      }
       if phase == .idle {
         isTurning = false
         PerfSignpost.endHeroPage("idle")
         settle()
+        endHand()
       }
     }
     .frame(width: size.width, height: size.height)
@@ -307,6 +347,9 @@ public struct HomeHeroCarousel: View {
                               width: size.width, height: size.height + topBleed,
                               topBleed: topBleed, isCompact: isCompact,
                               video: heroVideo?.playing)
+#if os(macOS)
+          .modifier(HeroStretchEffect(stretch: heroStretch, height: size.height + topBleed))
+#endif
           .allowsHitTesting(false)
       }
     }
@@ -318,10 +361,11 @@ public struct HomeHeroCarousel: View {
         // Only the opacity is animated: the content put in while hidden must not
         // cross-fade with the content it replaces.
         wordsBlock(features[wordsIndex])
-          .animation(reduceMotion ? nil : (wordsVisible ? Self.wordsIn : Self.wordsOut)) {
+          .animation(reduceMotion ? nil : (wordsVisible ? (handTurned ? Self.wordsInAfterHand : Self.wordsIn) : Self.wordsOut)) {
             $0.opacity(wordsVisible ? 1 : 0)
           }
-          .allowsHitTesting(wordsVisible)
+          .modifier(HeroWordsHandFade(pager: pager, page: handWordsPage))
+          .allowsHitTesting(wordsVisible && pager.reading.isAtRest)
           .accessibilityHidden(!wordsVisible)
       }
     }
@@ -422,10 +466,11 @@ public struct HomeHeroCarousel: View {
     .onChange(of: displayedIndex) { _, index in
       if index != shownIndex { shownIndex = index }
     }
-    // The next title's words go in once the old ones have faded out.
+    // The next title's words go in once the old ones have faded out — at once after a
+    // hand's turn, which faded them out on its way.
     .task(id: currentIndex) {
       guard wordsIndex != currentIndex else { return }
-      if !reduceMotion { try? await Task.sleep(for: .seconds(Self.wordsOutDuration)) }
+      if !reduceMotion, !handTurned { try? await Task.sleep(for: .seconds(Self.wordsOutDuration)) }
       guard !Task.isCancelled else { return }
       wordsIndex = currentIndex
     }
@@ -459,6 +504,8 @@ public struct HomeHeroCarousel: View {
   static let wordsOutDuration: TimeInterval = 0.15
   static let wordsOut = Animation.easeOut(duration: wordsOutDuration)
   static let wordsIn = Animation.easeOut(duration: 0.3).delay(0.3)
+  /// After a hand's turn the picture is already in: the words need not wait for it.
+  static let wordsInAfterHand = Animation.easeOut(duration: 0.3)
 
   // MARK: Paging
 
@@ -494,6 +541,7 @@ public struct HomeHeroCarousel: View {
 
   private func move(to slot: Slot, animated: Bool) {
     current = slot
+    handTurned = false
     turnID += 1
     let turn = turnID
     heroLog("move to \(slot.lap):\(slot.index) animated=\(animated) turn=\(turn)")
@@ -540,6 +588,38 @@ public struct HomeHeroCarousel: View {
     } else {
       snap()
     }
+  }
+
+  /// The page whose words a hand is fading: the one it started on. Nil off a hand.
+  private var handWordsPage: Int? {
+    guard isHandDriven, wordsIndex == current.index else { return nil }
+    return slots.firstIndex(of: current)
+  }
+
+  /// A frame under a hand: the pair of pages it is between, and whether the words of the
+  /// page it started on are gone. Each written only when it changes.
+  private func followHand(_ position: CGFloat) {
+    let span = HeroPager.span(at: position, pages: slots.count)
+    if pager.hand != span { pager.hand = span }
+    let base = slots.firstIndex(of: current).map(CGFloat.init) ?? position
+    let gone = abs(position - base) >= Self.handWordsGone
+    if gone != handHidWords {
+      var transaction = Transaction()
+      transaction.disablesAnimations = true
+      withTransaction(transaction) { handHidWords = gone }
+    }
+  }
+
+  /// The scroll is idle: the hand's turn is over. A turn onto a new title leaves the
+  /// words hidden until that title's words are put in (`task(id: currentIndex)`).
+  private func endHand() {
+    guard isHandDriven else { return }
+    isHandDriven = false
+    pager.hand = nil
+    handTurned = current.index != wordsIndex
+    var transaction = Transaction()
+    transaction.disablesAnimations = true
+    withTransaction(transaction) { handHidWords = false }
   }
 
   /// The scroll is at rest exactly on the current page — or has not reported yet, in
@@ -924,7 +1004,127 @@ final class HeroPager {
 
   var reading = Reading()
   var page: Int { reading.page }
+
+  /// The two pages a hand on the pager is between (the same page twice at rest on one).
+  /// Set only while a finger or trackpad drives the pager, and only when it changes.
+  struct HandSpan: Equatable {
+    var lower: Int
+    var upper: Int
+  }
+
+  var hand: HandSpan?
+  /// The continuous scroll position in pages, every frame the scroll moves. Read only by
+  /// the small modifiers that fade and scale under a hand (`HeroHandMotion`,
+  /// `HeroWordsHandFade`), and by them only while a hand drives the pager, so a frame of
+  /// scrolling re-evaluates those modifiers and nothing else.
+  var position: CGFloat = 0
+
+  static func position(_ geometry: ScrollGeometry) -> CGFloat {
+    let width = geometry.containerSize.width
+    guard width > 0 else { return 0 }
+    return (geometry.contentOffset.x + geometry.contentInsets.leading) / width
+  }
+
+  static func span(at position: CGFloat, pages: Int) -> HandSpan? {
+    guard pages > 0 else { return nil }
+    let last = pages - 1
+    let lower = min(max(Int((position + 0.001).rounded(.down)), 0), last)
+    let upper = min(max(Int((position - 0.001).rounded(.up)), lower), last)
+    return HandSpan(lower: lower, upper: upper)
+  }
 }
+
+/// A picture's fade and drift while a hand turns the hero: a pure function of where the
+/// pager is between its two pages, so the turn follows the finger and goes back with it.
+/// Off a hand, the timed values the dissolve animates.
+private struct HeroHandMotion: ViewModifier {
+  struct Role: Equatable {
+    var lower: Int
+    var isUpper: Bool
+    var isSingle: Bool
+    var isReady: Bool
+    var isOtherReady: Bool
+  }
+
+  let pager: HeroPager
+  let role: Role?
+  let timedScale: CGFloat
+  let timedAnchor: UnitPoint
+  let timedOpacity: Double
+  let animation: Animation?
+
+  func body(content: Content) -> some View {
+    let values = role.map(handValues) ?? (timedScale, timedAnchor, timedOpacity)
+    content
+      .animation(role == nil ? animation : nil) {
+        $0.scaleEffect(values.0, anchor: values.1)
+      }
+      .opacity(values.2)
+  }
+
+  private func handValues(_ role: Role) -> (CGFloat, UnitPoint, Double) {
+    if role.isSingle { return (1, .center, 1) }
+    let progress = min(max(pager.position - CGFloat(role.lower), 0), 1)
+    if role.isUpper {
+      // The next page's picture: in as the pager comes to it, settling from larger.
+      let opacity: Double = role.isReady ? (role.isOtherReady ? Double(progress) : 1) : 0
+      return (1 + HeroArtworkTransition.drift * (1 - progress), .leading, opacity)
+    }
+    // The page the pager leaves forward: under the other one, growing a little.
+    return (1 + HeroArtworkTransition.outgoingDrift * progress, .trailing, role.isReady ? 1 : 0)
+  }
+}
+
+/// The words of the page the hand started on, fading as the pager leaves it: gone a
+/// quarter of the way, back as it returns.
+private struct HeroWordsHandFade: ViewModifier {
+  let pager: HeroPager
+  /// The page whose words show; nil when no hand drives the pager.
+  let page: Int?
+
+  func body(content: Content) -> some View {
+    content.opacity(opacity)
+  }
+
+  private var opacity: Double {
+    guard let page else { return 1 }
+    let distance = abs(pager.position - CGFloat(page))
+    return Double(max(0, 1 - distance / HomeHeroCarousel.handWordsGone))
+  }
+}
+
+#if os(macOS)
+/// How far the page is pulled down past its top (the rubber band), every frame of it.
+/// Written by the page's scroll view, read only by `HeroStretchEffect`.
+@Observable
+public final class HeroStretch {
+  public var overscroll: CGFloat = 0
+  public init() {}
+}
+
+private struct HeroStretchKey: EnvironmentKey {
+  static let defaultValue: HeroStretch? = nil
+}
+
+public extension EnvironmentValues {
+  var heroStretch: HeroStretch? {
+    get { self[HeroStretchKey.self] }
+    set { self[HeroStretchKey.self] = newValue }
+  }
+}
+
+/// The picture zooms from its foot to fill the rubber band above it, as the Apple TV
+/// app's does, instead of the hero coming down off a white gap (Sasha, 2026-12-05).
+private struct HeroStretchEffect: ViewModifier {
+  let stretch: HeroStretch?
+  let height: CGFloat
+
+  func body(content: Content) -> some View {
+    let overscroll = stretch?.overscroll ?? 0
+    content.scaleEffect(height > 0 && overscroll > 0 ? 1 + overscroll / height : 1, anchor: .bottom)
+  }
+}
+#endif
 
 /// The incoming frame stays transparent until its bitmap is ready. Only the old
 /// frame and one incoming frame are mounted, even when the gesture changes direction.
@@ -946,6 +1146,15 @@ private struct HeroArtworkTransition: View {
   @State private var shown: HomeHeroFeature?
   @State private var fading: HomeHeroFeature?
   @State private var revealsIncoming = false
+  /// Pictures that have painted: a hand's turn fades in only a picture that is there.
+  @State private var readyIDs: Set<Int> = []
+
+  /// The two pages a hand has the pager between, as titles: the lower page's below.
+  private var handPair: (lower: HomeHeroFeature, upper: HomeHeroFeature, span: HeroPager.HandSpan)? {
+    guard let span = pager.hand, slots.indices.contains(span.lower), slots.indices.contains(span.upper)
+    else { return nil }
+    return (features[slots[span.lower].index], features[slots[span.upper].index], span)
+  }
 
   private var target: HomeHeroFeature {
     if isPaging, pager.reading.isMeasured, slots.indices.contains(pager.page) {
@@ -957,16 +1166,24 @@ private struct HeroArtworkTransition: View {
   var body: some View {
     let current = shown ?? target
     let desired = fading ?? target
-    let incoming = desired.card.id == current.card.id ? nil : desired
+    let hand = handPair
+    let incoming: HomeHeroFeature? = hand != nil ? nil : (desired.card.id == current.card.id ? nil : desired)
+    // Under a hand, the two pages it is between; otherwise the settled picture and the
+    // one dissolving in. One `ForEach` keyed by title for both, so a picture keeps its
+    // view (and its decoded bitmap) when the hand lets go or takes hold.
+    let layers: [HomeHeroFeature] = if let hand {
+      hand.lower.card.id == hand.upper.card.id ? [hand.lower] : [hand.lower, hand.upper]
+    } else {
+      [current] + (incoming.map { [$0] } ?? [])
+    }
     ZStack {
-      ForEach([current] + (incoming.map { [$0] } ?? []), id: \.card.id) { feature in
+      ForEach(layers, id: \.card.id) { feature in
         let isIncoming = feature.card.id != current.card.id
         let waits = isIncoming && !revealsIncoming
         HeroPagePicture(feature: feature, width: width, height: height, topBleed: topBleed,
                         isCompact: isCompact,
-                        underVideo: !isIncoming && incoming == nil && video?.cardID == feature.card.id,
-                        onReady: { present(feature) })
-          .opacity(waits ? 0 : 1)
+                        underVideo: hand == nil && !isIncoming && incoming == nil && video?.cardID == feature.card.id,
+                        onReady: { pictureReady(feature) })
           // The turn reads as movement, with no edge in the frame: both pictures drift
           // the way the page turns by scaling from one side, never below 1×, so each
           // always covers the hero. The incoming one settles from a little larger, the
@@ -975,10 +1192,15 @@ private struct HeroArtworkTransition: View {
           // Longer than the dissolve and easing out, so the travel is still seen once
           // the new picture is fully in (at the dissolve's own pace it was over before
           // it could be seen — about 1 % on the Mac, 2026-12-01).
-          .animation(reduceMotion ? nil : driftMotion) {
-            $0.scaleEffect(driftScale(for: feature, isIncoming: isIncoming, incoming: incoming, current: current),
-                           anchor: driftAnchor(for: feature, isIncoming: isIncoming, incoming: incoming, current: current))
-          }
+          // Under a hand the same fade and drift follow the scroll position instead
+          // (Sasha, 2026-12-05: swipes never followed the finger).
+          .modifier(HeroHandMotion(
+            pager: pager,
+            role: hand.map { handRole(for: feature, in: $0) },
+            timedScale: driftScale(for: feature, isIncoming: isIncoming, incoming: incoming, current: current),
+            timedAnchor: driftAnchor(for: feature, isIncoming: isIncoming, incoming: incoming, current: current),
+            timedOpacity: waits ? 0 : 1,
+            animation: reduceMotion ? nil : driftMotion))
           .transition(.identity)
       }
       // Over the settled picture only, fading in once it is ready and out at its end or
@@ -1002,6 +1224,53 @@ private struct HeroArtworkTransition: View {
     .onChange(of: target) { _, feature in
       if shown?.card.id == feature.card.id { shown = feature }
     }
+    .onChange(of: pager.hand) { _, span in
+      if span == nil {
+        // The hand let go off a page it could not show yet: the settled title
+        // dissolves in once its picture is there, as after a code turn.
+        if readyIDs.contains(target.card.id) { present(target) }
+      } else {
+        commitIfResting()
+      }
+    }
+  }
+
+  private func handRole(for feature: HomeHeroFeature,
+                        in hand: (lower: HomeHeroFeature, upper: HomeHeroFeature, span: HeroPager.HandSpan))
+    -> HeroHandMotion.Role {
+    let isUpper = feature.card.id == hand.upper.card.id && hand.lower.card.id != hand.upper.card.id
+    let other = isUpper ? hand.lower : hand.upper
+    return HeroHandMotion.Role(lower: hand.span.lower,
+                               isUpper: isUpper,
+                               isSingle: hand.lower.card.id == hand.upper.card.id,
+                               isReady: readyIDs.contains(feature.card.id),
+                               isOtherReady: readyIDs.contains(other.card.id))
+  }
+
+  private func pictureReady(_ feature: HomeHeroFeature) {
+    if !readyIDs.contains(feature.card.id) { readyIDs.insert(feature.card.id) }
+    if pager.hand != nil {
+      commitIfResting()
+    } else {
+      present(feature)
+    }
+  }
+
+  /// A hand has the pager at rest on one page whose picture is in: that picture is the
+  /// shown one now. It already stands there at full, so nothing changes on screen.
+  private func commitIfResting() {
+    guard let hand = handPair, hand.span.lower == hand.span.upper,
+          readyIDs.contains(hand.lower.card.id) else { return }
+    let feature = hand.lower
+    guard shown?.card.id != feature.card.id || fading != nil else { return }
+    var transaction = Transaction()
+    transaction.disablesAnimations = true
+    withTransaction(transaction) {
+      shown = feature
+      fading = nil
+      revealsIncoming = false
+    }
+    presentedID = feature.card.id
   }
 
   /// How much larger the incoming picture starts…
@@ -1009,9 +1278,11 @@ private struct HeroArtworkTransition: View {
   /// …and how much the outgoing one grows as it goes.
   static let outgoingDrift: CGFloat = 0.06
 
+  /// At once, whatever turned the page: the arrows' turns used to wait for the words to
+  /// fade first, and read as a pause before anything moved (Sasha, 2026-12-05). The
+  /// words fade out over the dissolve's first part instead.
   private var driftMotion: Animation {
-    let motion = Animation.easeOut(duration: 1.1)
-    return isPaging ? motion : motion.delay(HomeHeroCarousel.wordsOutDuration)
+    Animation.easeOut(duration: 1.1)
   }
 
   private func driftScale(for feature: HomeHeroFeature, isIncoming: Bool,
@@ -1042,16 +1313,17 @@ private struct HeroArtworkTransition: View {
   }
 
   private func present(_ feature: HomeHeroFeature) {
-    guard let shown, feature.card.id != shown.card.id, feature.card.id == target.card.id,
-          fading == nil else { return }
+    guard pager.hand == nil, let shown, feature.card.id != shown.card.id,
+          feature.card.id == target.card.id, fading == nil else { return }
     fading = feature
     presentedID = feature.card.id
-    // A cross-dissolve as long as the Apple TV app's (about half a second). A code turn
-    // waits for the old words to fade first; a finger on the pager does not wait.
-    let dissolve = Animation.easeInOut(duration: 0.5)
-    withAnimation(reduceMotion ? nil : (isPaging ? dissolve : dissolve.delay(HomeHeroCarousel.wordsOutDuration))) {
+    // A cross-dissolve as long as the Apple TV app's (about half a second), starting
+    // with the old words' fade, not after it.
+    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.5)) {
       revealsIncoming = true
     } completion: {
+      // A hand that took hold meanwhile has shown its own page.
+      guard fading?.card.id == feature.card.id else { return }
       self.shown = feature
       fading = nil
       revealsIncoming = false
