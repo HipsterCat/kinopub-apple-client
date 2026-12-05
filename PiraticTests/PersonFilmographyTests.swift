@@ -14,6 +14,37 @@ import PiraticMetadata
 
 final class PersonFilmographyTests: XCTestCase {
 
+  // MARK: TMDB list stand-ins name their kind from the first frame (Sasha, 2026-12-05)
+
+  @MainActor
+  func testListTitleStandInSaysItsKindBeforeDetails() throws {
+    let json = #"""
+    {"results":[
+      {"id":1,"name":"Фрирен","genre_ids":[16,10759],"original_language":"ja"},
+      {"id":2,"name":"Симпсоны","genre_ids":[16,35],"original_language":"en"},
+      {"id":3,"name":"Планета Земля","genre_ids":[99],"original_language":"en"},
+      {"id":4,"name":"Драма","genre_ids":[18],"original_language":"en"}
+    ]}
+    """#
+    let titles = try XCTUnwrap(CatalogTitlesClient.listTitles(Data(json.utf8), kind: "tv"))
+    let kinds = titles.map { title in
+      HomeCatalog.guestEntry(title, images: TitleImageRoute(baseURL: nil)).item
+        .presentation.kindTitleKey(isSeries: true)
+    }
+    XCTAssertEqual(kinds, ["Kind_animeSeries_One", "Kind_animatedSeries_One",
+                           "Kind_documentarySeries_One", "Kind_series_One"])
+    let card = HomeCatalog.guestCard(titles[0], images: TitleImageRoute(baseURL: nil))
+    XCTAssertEqual(card.seriesKindKey, "Kind_animeSeries_One")
+  }
+
+  func testDetailsKeepTheCardsGenreOrder() {
+    let card = [TypeClass(id: 1, title: "A"), TypeClass(id: 2, title: "B")]
+    let details = [TypeClass(id: 2, title: "B"), TypeClass(id: 1, title: "A")]
+    XCTAssertEqual(ExternalTitle.keepingOrder(of: card, details).map(\.id), [1, 2])
+    let more = details + [TypeClass(id: 3, title: "C")]
+    XCTAssertEqual(ExternalTitle.keepingOrder(of: card, more).map(\.id), [2, 1, 3])
+  }
+
   func testYearWindowWithholdsOlderCreditsUntilLoaded() {
     let kinopub = [
       sampleItem(title: "New Film / New Film", year: 2024),

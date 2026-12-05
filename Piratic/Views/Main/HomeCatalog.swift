@@ -2606,7 +2606,7 @@ class HomeCatalog: ObservableObject {
     let item = external.item(
       title: title.title, originalTitle: title.originalTitle, year: title.year,
       posterURL: card.posterURL.isEmpty ? nil : card.posterURL,
-      plot: title.overview ?? "")
+      plot: title.overview ?? "", genres: ExternalTitle.genres(title))
     return (card, item)
   }
 
@@ -2625,6 +2625,8 @@ class HomeCatalog: ObservableObject {
       scores: MediaScores(tmdb: title.voteAverage, tmdbVotes: title.voteCount),
       isSeries: title.isSeries,
       year: title.year,
+      // The kind the page it opens says: «2024 Аниме-сериал», as a kino.pub card does.
+      genres: KinoPubMediaMapping.genres(ExternalTitle.genres(title), type: title.isSeries ? "serial" : "movie"),
       primaryAction: .openDetail,
       originalTitle: title.originalTitle
     )

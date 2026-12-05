@@ -154,6 +154,11 @@ public final class CatalogTitlesClient: Sendable {
     public let overview: String?
     /// TMDB's release day (a series' first air day), `yyyy-MM-dd`, when it has one.
     public var releaseDay: String? = nil
+    /// TMDB's genre ids as the list names them (`16` animation, `99` documentary…) and the
+    /// original language: the page a card opens says «Аниме-сериал» from its first frame,
+    /// not once the details arrive (Sasha, 2026-12-05).
+    public var genreIDs: [Int] = []
+    public var originalLanguage: String? = nil
 
     /// The same title under another name (the English one where TMDB has no Russian).
     func renamed(_ name: String) -> ListTitle {
@@ -161,6 +166,8 @@ public final class CatalogTitlesClient: Sendable {
                            year: year, posterPath: posterPath, voteAverage: voteAverage,
                            voteCount: voteCount, overview: overview)
       copy.releaseDay = releaseDay
+      copy.genreIDs = genreIDs
+      copy.originalLanguage = originalLanguage
       return copy
     }
 
@@ -297,6 +304,8 @@ public final class CatalogTitlesClient: Sendable {
                             voteAverage: result.vote_average, voteCount: result.vote_count,
                             overview: result.overview)
       title.releaseDay = date.count == 10 ? date : nil
+      title.genreIDs = result.genre_ids ?? []
+      title.originalLanguage = result.original_language
       return title
     }
   }
@@ -315,6 +324,8 @@ public final class CatalogTitlesClient: Sendable {
       let vote_average: Double?
       let vote_count: Int?
       let overview: String?
+      let genre_ids: [Int]?
+      let original_language: String?
     }
     let results: [Result]
   }

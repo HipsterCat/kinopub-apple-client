@@ -1455,7 +1455,8 @@ class MediaItemModel: ObservableObject {
                                ? meta.artwork.poster?.absoluteString : mediaItem.posters.big,
                              plot: plot, imdb: imdb, runtimeMinutes: meta.runtime,
                              countryCodes: meta.productionCountries,
-                             genres: ExternalTitle.genres(meta))
+                             genres: ExternalTitle.keepingOrder(of: mediaItem.genres,
+                                                                 ExternalTitle.genres(meta)))
     if item != mediaItem { mediaItem = item }
     externalMetadata = meta
   }
@@ -2657,12 +2658,32 @@ struct ExternalTitle: Hashable, Sendable {
   /// whatever TMDB files it under — a documentary's voice is its narrator, so not there:
   /// «если там так много войсов то это не актерский состав а персонажи по умолчанию».
   static func genres(_ meta: TitleMetadata) -> [TypeClass] {
-    var ids = meta.genres.filter(\.isMapped).map(\.id)
+    genres(ids: meta.genres.filter(\.isMapped).map(\.id), originalLanguage: meta.originalLanguage,
+           mostlyVoices: TitleCharacter.isMostlyVoices(meta.cast))
+  }
+
+  /// The same from a TMDB list's own genre ids and language, which the card already holds:
+  /// the page it opens names its kind — «Аниме-сериал», «Мультсериал», «Документальный
+  /// сериал» — from the first frame (Sasha, 2026-12-05: «не показывает что это
+  /// Аниме-сериал сразу»).
+  static func genres(_ title: CatalogTitlesClient.ListTitle) -> [TypeClass] {
+    var ids: [String] = []
+    for id in title.genreIDs {
+      for genre in GenreVocabulary.tmdb(id: id, name: nil) where genre.isMapped && !ids.contains(genre.id) {
+        ids.append(genre.id)
+      }
+    }
+    return genres(ids: ids, originalLanguage: title.originalLanguage, mostlyVoices: false)
+  }
+
+  private static func genres(ids mapped: [String], originalLanguage: String?,
+                             mostlyVoices: Bool) -> [TypeClass] {
+    var ids = mapped
     let isDocumentary = ids.contains("documentary")
-    if !isDocumentary, !ids.contains("animation"), TitleCharacter.isMostlyVoices(meta.cast) {
+    if !isDocumentary, !ids.contains("animation"), mostlyVoices {
       ids.append("animation")
     }
-    if ids.contains("animation"), !ids.contains("anime"), meta.originalLanguage?.lowercased() == "ja" {
+    if ids.contains("animation"), !ids.contains("anime"), originalLanguage?.lowercased() == "ja" {
       ids.insert("anime", at: 0)
     }
     var seen = Set<String>()
@@ -2671,6 +2692,12 @@ struct ExternalTitle: Hashable, Sendable {
       let kinopub = GenreVocabulary.kinopubIDs(ofGenre: id).first ?? 0
       return TypeClass(id: kinopub, title: genre.name.ru)
     }
+  }
+
+  /// TMDB's details may list the genres the card already had in another order: the
+  /// card's order stands then, so the facts line does not reshuffle under the logo.
+  static func keepingOrder(of seeded: [TypeClass], _ genres: [TypeClass]) -> [TypeClass] {
+    Set(seeded.map(\.id)) == Set(genres.map(\.id)) && seeded.count == genres.count ? seeded : genres
   }
 
   /// The page's two names: the opener's, with TMDB's original where the opener had only

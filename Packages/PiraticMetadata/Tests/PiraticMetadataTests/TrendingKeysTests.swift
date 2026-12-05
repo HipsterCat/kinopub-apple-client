@@ -76,4 +76,14 @@ final class TrendingKeysTests: XCTestCase {
     let titles = try XCTUnwrap(CatalogTitlesClient.listTitles(Data(json.utf8), kind: "movie"))
     XCTAssertEqual(titles.map(CatalogTitlesClient.needsEnglishName), [true, false, false, true])
   }
+
+  func testListTitleKeepsGenresAndOriginalLanguage() throws {
+    let json = #"{"results":[{"id":1,"name":"Фрирен","genre_ids":[16,10759],"original_language":"ja"},{"id":2,"name":"B"}]}"#
+    let titles = try XCTUnwrap(CatalogTitlesClient.listTitles(Data(json.utf8), kind: "tv"))
+    XCTAssertEqual(titles[0].genreIDs, [16, 10759])
+    XCTAssertEqual(titles[0].originalLanguage, "ja")
+    XCTAssertEqual(titles[0].renamed("Frieren").genreIDs, [16, 10759])
+    XCTAssertEqual(titles[1].genreIDs, [])
+    XCTAssertNil(titles[1].originalLanguage)
+  }
 }
