@@ -204,6 +204,27 @@
         "ru" : { "stringUnit" : { "state" : "translated", "value" : "Или без пароля" } }
       }
     },
+    "TVSource_InsecureWarning" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This server uses plain HTTP: your password and sign-in travel unencrypted, so anyone on the same network can read them." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Сервер работает по обычному HTTP: пароль и вход передаются без шифрования, их может прочитать любой в той же сети." } }
+      }
+    },
+    "TVSource_Plex_InsecureTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Connect over plain HTTP?" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Подключиться по обычному HTTP?" } }
+      }
+    },
+    "TVSource_Plex_InsecureConnect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Connect Anyway" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Всё равно подключиться" } }
+      }
+    },
     "TVSource_Continue" : {
       "extractionState" : "manual",
       "localizations" : {

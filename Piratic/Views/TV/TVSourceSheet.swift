@@ -144,7 +144,12 @@ private struct JellyfinSourceForm: View {
           SecureField("TVSource_Password".localized, text: $password)
             .textContentType(.password)
         } footer: {
-          if let error { Text(error).foregroundStyle(.red) }
+          if let error {
+            Text(error).foregroundStyle(.red)
+          } else if server?.url.scheme?.lowercased() == "http" {
+            Label("TVSource_InsecureWarning", systemImage: "exclamationmark.triangle.fill")
+              .foregroundStyle(.orange)
+          }
         }
         Section {
           if let quickCode {
@@ -260,6 +265,8 @@ private struct PlexSourceForm: View {
   @State private var servers: [PlexServerClient.Server]?
   @State private var connecting: String?
   @State private var error: String?
+  /// A server that answers only over plain HTTP, waiting for the viewer's OK.
+  @State private var insecureServer: PlexServerClient.Server?
 
   var body: some View {
     Form {
@@ -302,6 +309,13 @@ private struct PlexSourceForm: View {
     .sheet(isPresented: $showsSignIn) {
       AccountSignInView(integration: .plex)
     }
+    .confirmationDialog("TVSource_Plex_InsecureTitle".localized,
+                        isPresented: Binding(get: { insecureServer != nil }, set: { if !$0 { insecureServer = nil } }),
+                        titleVisibility: .visible, presenting: insecureServer) { server in
+      Button("TVSource_Plex_InsecureConnect".localized) { Task { await connect(server, allowsInsecure: true) } }
+    } message: { _ in
+      Text("TVSource_InsecureWarning")
+    }
     .task(id: account.isSignedIn) { await loadServers() }
   }
 
@@ -315,11 +329,16 @@ private struct PlexSourceForm: View {
     }
   }
 
-  private func connect(_ server: PlexServerClient.Server) async {
+  private func connect(_ server: PlexServerClient.Server, allowsInsecure: Bool = false) async {
     connecting = server.id
     defer { connecting = nil }
-    guard let address = await PlexServerClient.reachableAddress(of: server) else {
-      error = "TVSource_Error_Unreachable".localized
+    guard let address = await PlexServerClient.reachableAddress(of: server, allowsInsecure: allowsInsecure) else {
+      // No secure address answers: plain HTTP only after the viewer agrees.
+      if !allowsInsecure, server.addresses.contains(where: { $0.scheme?.lowercased() == "http" }) {
+        insecureServer = server
+      } else {
+        error = "TVSource_Error_Unreachable".localized
+      }
       return
     }
     do {
