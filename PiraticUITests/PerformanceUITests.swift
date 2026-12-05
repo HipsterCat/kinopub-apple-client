@@ -277,15 +277,27 @@ final class PerformanceUITests: XCTestCase {
     // scrolled past the edge (no hit point there).
     let cards = app.scrollViews.buttons
       .matching(NSPredicate(format: "label CONTAINS ', ' OR value BEGINSWITH 'Rating'"))
-    guard cards.firstMatch.waitForExistence(timeout: 30),
-          let card = cards.allElementsBoundByIndex.prefix(12).first(where: { $0.isHittable }) else {
+    guard cards.firstMatch.waitForExistence(timeout: 30) else {
       throw XCTSkip("no Home cards on this simulator")
     }
+    // A different title on every iteration: a page opened a second time paints its
+    // pictures from the synchronous cache probe, asks the pipeline for nothing, and
+    // `artwork.request` then has no samples (CI 094accdd, guest Home). Each pass is a
+    // first open, which is what this measures.
+    let labels = cards.allElementsBoundByIndex.prefix(12)
+      .filter { $0.isHittable }
+      .map(\.label)
+    guard !labels.isEmpty else { throw XCTSkip("no Home card on screen") }
+    var pass = 0
 
     measure(metrics: hitchMetrics(
       signpost("page", "page.title"),
       signpost("artwork", "artwork.request")
     ), options: measureOptions) {
+      let label = labels[pass % labels.count]
+      pass += 1
+      let card = cards.matching(NSPredicate(format: "label == %@", label)).firstMatch
+      XCTAssertTrue(card.waitForExistence(timeout: 10), "card \(label) is gone from Home")
       card.tap()
       let play = app.buttons
         .matching(NSPredicate(format: "identifier == 'piratic.hero.play' OR label BEGINSWITH 'Play' OR label BEGINSWITH 'Смотреть'"))

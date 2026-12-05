@@ -53,8 +53,10 @@ final class TVChannelsUITests: XCTestCase {
                    "Down from the tab bar: \(focusedDescription)")
     // The fixture's guide puts a programme on every other channel (including the first):
     // that string is the under-tile caption.
+    // The guide arrives after the channels (its own async fetch), so wait for it.
     XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@",
-                                                       "Программа на \(firstChannel)")).firstMatch.exists,
+                                                       "Программа на \(firstChannel)")).firstMatch
+                    .waitForExistence(timeout: 10),
                   "no programme on the first channel")
 
     for step in 1..<columns {
