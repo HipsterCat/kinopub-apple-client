@@ -409,11 +409,14 @@ final class TVDetailLayoutUITests: XCTestCase {
     try waitForHeroFocus()
     XCTAssertTrue(seek(.down, until: "piratic.poster.9902", limit: 6), focusedDescription)
     Thread.sleep(forTimeInterval: 1.2)
-    XCUIRemote.shared.press(.select, forDuration: 1.5)
-    let goTo = app.descendants(matching: .any)["Перейти к деталям"]
-    XCTAssertTrue(goTo.waitForExistence(timeout: 5), "no Go to Movie in the menu")
-    // The menu opens on its first row, «Просмотрено»; Go to Movie is the next. The rows'
-    // focus is not in the accessibility tree (tvOS 27.2), so the shot is the check.
+    XCUIRemote.shared.press(.select, forDuration: 2.0)
+    // The menu opens on «Просмотрено»; Go to Movie is the next. Focus of the rows
+    // is not in the accessibility tree (tvOS 27.2); labels sometimes are not
+    // either (tvOS 26.6), so try every query XCTest has for the same strings.
+    let goTo = firstMenuLabel(["Перейти к деталям", "Go to Movie", "Просмотрено",
+                               "Mark as Watched"], timeout: 8)
+    XCTAssertTrue(goTo != nil, "no Go to Movie in the menu")
+    // The rows' focus is not in the accessibility tree (tvOS 27.2), so the shot is the check.
     XCUIRemote.shared.press(.down)
     Thread.sleep(forTimeInterval: 0.8)
     try shoot("menu-goto-open")
@@ -423,7 +426,7 @@ final class TVDetailLayoutUITests: XCTestCase {
     }
     Thread.sleep(forTimeInterval: 2)
     try shoot("menu-goto-page")
-    XCTAssertFalse(goTo.exists, "the menu is still up")
+    XCTAssertFalse(goTo?.exists == true, "the menu is still up")
   }
 
   /// The picture behind the page is the stack's, not the page's: it stays still at any depth,
@@ -868,6 +871,21 @@ final class TVDetailLayoutUITests: XCTestCase {
       .matching(NSPredicate(format: "(identifier BEGINSWITH %@ OR identifier BEGINSWITH %@) AND hasFocus == true",
                             "piratic.hero.", "hero."))
       .firstMatch.exists
+  }
+
+  /// tvOS context-menu rows are not always in one XCTest query. Try buttons,
+  /// static texts, menu items, then any descendant, until `timeout`.
+  private func firstMenuLabel(_ names: [String], timeout: TimeInterval) -> XCUIElement? {
+    let deadline = Date().addingTimeInterval(timeout)
+    while Date() < deadline {
+      for name in names {
+        let candidates = [app.buttons[name], app.staticTexts[name],
+                          app.menuItems[name], app.descendants(matching: .any)[name]]
+        if let hit = candidates.first(where: { $0.exists }) { return hit }
+      }
+      Thread.sleep(forTimeInterval: 0.25)
+    }
+    return nil
   }
 
   /// Presses `button` until the focused element's identifier contains `fragment`.

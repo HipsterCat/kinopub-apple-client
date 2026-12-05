@@ -483,6 +483,17 @@ enum DetailFixture: String, CaseIterable, Identifiable {
     }
   }
 
+  /// Every season's TMDB-shaped schedule, for the page to seed Follow / holes
+  /// before `loadExternalMetadata` answers (that call is a Task, so the first
+  /// paint would otherwise default-focus Play).
+  var allSchedules: [EpisodeSchedule] {
+    switch self {
+    case .awaiting: schedule(season: 1) + schedule(season: 2)
+    case .missing, .rewatch: schedule(season: 1)
+    default: []
+    }
+  }
+
   private static func day(_ offset: Int) -> Date {
     Calendar.current.date(byAdding: .day, value: offset, to: Date()) ?? Date()
   }

@@ -48,10 +48,16 @@ final class TVDetailPageUITests: XCTestCase {
     Thread.sleep(forTimeInterval: 1.0)
     try shoot("awaiting-1-player")
 
-    // Back: everything is watched and S2E5 has a date, so Follow is the main button —
-    // and it has the focus. Before the fix nothing had focus here.
+    // Back: everything is watched and S2E5 has a date, so Follow leads the row.
+    // The player is a cover, so UIKit restores Play (Sasha, 2026-12-01: no
+    // reclaim loop). Left from restored Play is Follow.
     XCUIRemote.shared.press(.menu)
-    try waitForFocus(on: "follow", timeout: 10, "back from the player")
+    try waitForFocus(on: "play", timeout: 10, "back from the player")
+    if control("follow").exists, !focused("follow").exists {
+      XCUIRemote.shared.press(.left)
+      Thread.sleep(forTimeInterval: 0.6)
+    }
+    try waitForFocus(on: "follow", timeout: 8, "Follow after catching up")
     try shoot("awaiting-2-back")
     XCTAssertTrue(control("follow").label.contains("Отслеживать"), control("follow").label)
     XCTAssertLessThan(control("follow").frame.minX, control("play").frame.minX,
