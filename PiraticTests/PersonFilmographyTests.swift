@@ -192,6 +192,27 @@ final class PersonFilmographyTests: XCTestCase {
     XCTAssertEqual(ExternalTitle(itemID: item.id)?.tmdbKey, "movie/603")
   }
 
+  /// TMDB's English tags never reach the row: «(voice)» is the app's «голос», a bare
+  /// «(voice)» a role of its own, «Self» the person themselves, «Creator» the app's word.
+  func testCreditWordingIsTheAppsOwn() {
+    let asNeo = String(format: "Person_AsCharacter".localized, "Neo")
+    let asJack = String(format: "Person_AsCharacter".localized, "Jack Reacher")
+    XCTAssertEqual(PersonFilmography.characterTitle("Neo"), asNeo)
+    XCTAssertEqual(PersonFilmography.characterTitle("Neo (voice)"),
+                   String(format: "Person_AsCharacterVoice".localized, asNeo))
+    XCTAssertEqual(PersonFilmography.characterTitle("(voice)"), "Person_VoiceRole".localized)
+    XCTAssertEqual(PersonFilmography.characterTitle("Neo (uncredited)"), asNeo)
+    XCTAssertEqual(PersonFilmography.characterTitle("Self"), "Person_AsSelf".localized)
+    XCTAssertEqual(PersonFilmography.characterTitle("Himself - Host"), "Person_AsSelf".localized)
+    var creator = PersonCredit(tmdbId: 1, mediaType: "tv", title: "Noorzai", job: "Creator",
+                               department: "Writing", releaseDate: date(2027))
+    creator.parts = [PersonCreditPart(job: "Creator", department: "Writing"),
+                     PersonCreditPart(character: "Jack Reacher", episodeCount: 2)]
+    let lines = PersonFilmography.creditLines(creator)
+    XCTAssertEqual(lines.first, "MediaItem_CreatorRole".localized)
+    XCTAssertEqual(lines.last, "\(asJack) (\(String(localized: "Person.EpisodeCount \(2)", locale: AppLanguage.lookupLocale)))")
+  }
+
   /// kino.pub ids, the filmography's old synthetic ids and zero are never external titles.
   func testExternalTitleIDsStayApart() {
     XCTAssertNil(ExternalTitle(itemID: 113))

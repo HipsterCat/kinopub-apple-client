@@ -38,25 +38,35 @@ public struct CatalogMediaRow: View {
           .lineLimit(2)
           .multilineTextAlignment(.leading)
 
-        if let meta = metaLine, !meta.isEmpty {
-          Text(meta)
-            .font(TypeScale.cardMeta)
-            .foregroundStyle(Color.Piratic.subtitle)
-            .lineLimit(1)
-        }
-
-        // The same scores the poster caption carries: the list is the dense view, not a
-        // poorer one (Sasha, 2026-11-30).
-        if scores.hasDisplayableScore {
-          MediaScoresView(
-            scores,
-            showsVotes: settings.showVoteCount,
-            collapsesVotesToFit: true,
-            sortByVotes: settings.sortRatingsByVotes,
-            fadedIcons: settings.fadedRatingIcons
-          )
+        // Year, genre and the scores on one line (Sasha, 2026-12-05: «надо тогда в строке
+        // с комедией жанром… и так чтобы не прыгало»). The marks are shorter than the
+        // meta type, so the line is the text's height with or without scores; the meta
+        // keeps its width and the scores drop votes to fit what is left.
+        let meta = metaLine.flatMap { $0.isEmpty ? nil : $0 }
+        let showsScores = scores.hasDisplayableScore
+        if meta != nil || showsScores {
+          HStack(spacing: MediaScoresView.captionGroupSpacing) {
+            if let meta {
+              Text(meta)
+                .lineLimit(1)
+                .layoutPriority(1)
+            }
+            // The same scores the poster caption carries: the list is the dense view,
+            // not a poorer one (Sasha, 2026-11-30).
+            if showsScores {
+              MediaScoresView(
+                scores,
+                showsVotes: settings.showVoteCount,
+                collapsesVotesToFit: true,
+                sortByVotes: settings.sortRatingsByVotes,
+                fadedIcons: settings.fadedRatingIcons,
+                fitAlignment: .leading
+              )
+            }
+          }
           .font(TypeScale.cardMeta)
           .foregroundStyle(Color.Piratic.subtitle)
+          .frame(maxWidth: .infinity, alignment: .leading)
         }
 
         // A filmography row: every part they had, one per line.

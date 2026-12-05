@@ -20297,6 +20297,42 @@
         }
       }
     },
+    "Person_AsCharacterVoice" : {
+      "comment" : "Person page filmography row: a voiced character; %@ is «as Woody».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (voice)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (голос)"
+          }
+        }
+      }
+    },
+    "Person_AsSelf" : {
+      "comment" : "Person page filmography row: the person plays themselves (TMDB «Self»).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "as themselves"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В роли себя"
+          }
+        }
+      }
+    },
     "Person_AvailableOfTotal" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20348,6 +20384,42 @@
         }
       }
     },
+    "Person_Job_Stunts" : {
+      "comment" : "Person page filmography row: TMDB crew job Stunts.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stunts"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Каскадёр"
+          }
+        }
+      }
+    },
+    "Person_Job_Thanks" : {
+      "comment" : "Person page filmography row: TMDB crew job Thanks.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thanks"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Благодарность"
+          }
+        }
+      }
+    },
     "Person_OnKinopub" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20361,23 +20433,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ на Кинопабе"
-          }
-        }
-      }
-    },
-    "Person_PartEpisodes" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ (%2$lld eps.)"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ (%2$lld эп.)"
           }
         }
       }
@@ -20603,6 +20658,24 @@
         }
       }
     },
+    "Person_VoiceRole" : {
+      "comment" : "Person page filmography row: a voice part TMDB gives no character name for.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Голос"
+          }
+        }
+      }
+    },
     "Person_Waiting_Catalogue" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20681,25 +20754,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld эпизода"
+                  "value" : "%lld серии"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld эпизодов"
+                  "value" : "%lld серий"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld эпизод"
+                  "value" : "%lld серия"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld эпизода"
+                  "value" : "%lld серии"
                 }
               }
             }

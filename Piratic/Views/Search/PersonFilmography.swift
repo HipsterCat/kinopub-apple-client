@@ -236,7 +236,7 @@ enum PersonFilmography {
     }
     if let character = credit.character?.trimmingCharacters(in: .whitespacesAndNewlines),
        !character.isEmpty {
-      card.creditRole = String(format: "Person_AsCharacter".localized, character)
+      card.creditRole = characterTitle(character)
     } else if let job = credit.job {
       card.creditRole = partTitle(job: job, department: credit.department)
     }
@@ -250,26 +250,55 @@ enum PersonFilmography {
     for part in credit.parts {
       let title: String
       if let character = part.character {
-        title = String(format: "Person_AsCharacter".localized, character)
+        title = characterTitle(character)
       } else if let job = part.job {
         title = partTitle(job: job, department: part.department)
       } else {
         continue
       }
+      // «как Jack Reacher (2 серии)», declined like the card's own count.
       let line = part.episodeCount.map {
-        String(format: "Person_PartEpisodes".localized, title, $0)
+        "\(title) (\(String(localized: "Person.EpisodeCount \($0)", locale: AppLanguage.lookupLocale)))"
       } ?? title
       if !lines.contains(line) { lines.append(line) }
     }
     if lines.isEmpty, let role = credit.character.flatMap({ $0.isEmpty ? nil : $0 }) {
-      lines.append(String(format: "Person_AsCharacter".localized, role))
+      lines.append(characterTitle(role))
     }
     return lines
   }
 
   private static func partTitle(job: String, department: String?) -> String {
-    let role = PersonCreditRole.crew(job: job, department: department)
-    return role.map { PersonRoleLine.title($0, gender: nil) } ?? job
+    // TMDB jobs outside the header's roles, in the app's words, not TMDB's English
+    // (Sasha, 2026-12-05: «• Creator»). «Creator» comes under Writing: named first.
+    switch job {
+    case "Creator": return "MediaItem_CreatorRole".localized
+    case "Stunts", "Stunt Double", "Stunt Coordinator": return "Person_Job_Stunts".localized
+    case "Thanks", "Special Thanks": return "Person_Job_Thanks".localized
+    default: break
+    }
+    if let role = PersonCreditRole.crew(job: job, department: department) {
+      return PersonRoleLine.title(role, gender: nil)
+    }
+    return job
+  }
+
+  /// TMDB's character credit in the app's words: «Woody (voice)» → «как Woody (голос)»,
+  /// a bare «(voice)» → «Голос», «Self» / «Himself» → «В роли себя»; «(uncredited)» dropped.
+  static func characterTitle(_ raw: String) -> String {
+    let voice = raw.range(of: #"\((voice|голос|озвучка)[^)]*\)"#,
+                          options: [.regularExpression, .caseInsensitive]) != nil
+    let name = raw.replacingOccurrences(of: #"\s*\((voice|голос|озвучка|uncredited|archive footage)[^)]*\)"#,
+                                        with: "", options: [.regularExpression, .caseInsensitive])
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    if name.isEmpty {
+      return voice ? "Person_VoiceRole".localized : String(format: "Person_AsCharacter".localized, raw)
+    }
+    if PersonCreditRole.cast(character: name) == nil {
+      return "Person_AsSelf".localized
+    }
+    let title = String(format: "Person_AsCharacter".localized, name)
+    return voice ? String(format: "Person_AsCharacterVoice".localized, title) : title
   }
 
   /// Release date still ahead, or calendar year after this year when TMDB has no day.
