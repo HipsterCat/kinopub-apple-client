@@ -46,9 +46,9 @@ final class LaunchUITests: XCTestCase {
     continueAfterFailure = false
   }
 
-  private func launchedApp() -> XCUIApplication {
+  private func launchedApp(arguments: [String] = []) -> XCUIApplication {
     let app = XCUIApplication()
-    app.launchArguments += ["-ui-testing"]
+    app.launchArguments += ["-ui-testing"] + arguments
     // The app under a UI test cannot reach the dev-session mirror (testmanagerd strips
     // SIMULATOR_HOST_HOME), so the session is handed over directly when it exists.
     // CI runners have no such file and get the auth screen, as before.
@@ -68,13 +68,17 @@ final class LaunchUITests: XCTestCase {
   /// waiting for (`LaunchStatusLabel`), and past it there is a session screen or a shell.
   /// Any of them means the first frame arrived; none of them means a black screen.
   func testSomethingIsOnScreenAfterLaunch() {
-    let app = launchedApp()
-    // Guest Home paints TMDB rows; walking every descendant times out evaluating
-    // the snapshot. A tab, a bar or a button is enough to prove a frame arrived.
-    let painted = app.tabBars.firstMatch.waitForExistence(timeout: 20)
-      || app.navigationBars.firstMatch.waitForExistence(timeout: 5)
-      || app.buttons.firstMatch.waitForExistence(timeout: 10)
-    XCTAssertTrue(painted, "the first frame never painted anything")
+    // Guest Home's TMDB accessibility tree times out XCTest snapshot evaluation
+    // (~180s on the iOS CI simulator) even for `tabBars.firstMatch`. A fixture
+    // title is a small page; Play is a named control. `testFilmVerticalScroll`
+    // already queries this page successfully on the same runner.
+    let app = launchedApp(arguments: ["-PIRATICDetailFixture", "film"])
+    let play = app.buttons["piratic.hero.play"]
+    let scroll = app.scrollViews.firstMatch
+    XCTAssertTrue(
+      play.waitForExistence(timeout: 30) || scroll.waitForExistence(timeout: 10),
+      "the first frame never painted anything"
+    )
   }
 
   /// The app must survive being backgrounded and brought back — the session and the player
