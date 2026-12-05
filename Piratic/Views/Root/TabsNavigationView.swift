@@ -3011,7 +3011,18 @@ final class PhoneSection {
   static let remembersKey = "phoneSectionRemembers"
 
   var place: SidebarPlace? {
-    didSet { UserDefaults.standard.set(place?.rawValue, forKey: Self.storageKey) }
+    didSet {
+      // Only a real change reaches the defaults. `@State` builds a fresh instance on every
+      // init of `TabsNavigationView`, i.e. on every `RootView` body, and with the Xcode 26
+      // toolchain `init` goes through this setter. An unconditional write was a defaults
+      // change on each body; `RootView`'s `@AppStorage` heard it and ran its body again:
+      // `RootView` re-laid itself out forever on guest Home, with UIKit asserting
+      // «Observation tracking feedback loop detected» and the main thread never idle
+      // (iOS 26.5 CI: XCUITest idle waits timed out, the unit-test host never connected).
+      let raw = place?.rawValue
+      guard UserDefaults.standard.string(forKey: Self.storageKey) != raw else { return }
+      UserDefaults.standard.set(raw, forKey: Self.storageKey)
+    }
   }
 
   init() {
