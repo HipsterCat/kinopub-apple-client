@@ -69,9 +69,12 @@ final class LaunchUITests: XCTestCase {
   /// Any of them means the first frame arrived; none of them means a black screen.
   func testSomethingIsOnScreenAfterLaunch() {
     let app = launchedApp()
-    let anyContent = app.descendants(matching: .any).firstMatch
-    XCTAssertTrue(anyContent.waitForExistence(timeout: 30),
-                  "the first frame never painted anything")
+    // Guest Home paints TMDB rows; walking every descendant times out evaluating
+    // the snapshot. A tab, a bar or a button is enough to prove a frame arrived.
+    let painted = app.tabBars.firstMatch.waitForExistence(timeout: 20)
+      || app.navigationBars.firstMatch.waitForExistence(timeout: 5)
+      || app.buttons.firstMatch.waitForExistence(timeout: 10)
+    XCTAssertTrue(painted, "the first frame never painted anything")
   }
 
   /// The app must survive being backgrounded and brought back — the session and the player
@@ -97,6 +100,12 @@ final class LaunchUITests: XCTestCase {
   /// all?) and whether the overflow menu summons the soft keyboard (the iOS 26 type-ahead
   /// field grabbing first responder).
   func testPlayerChromeDiagnostic() throws {
+    // Guest Home now has TMDB cards without a session; this dump still needs
+    // a kino.pub stream. Skip before walking the tree — debugDescription of
+    // guest Home times out evaluating the snapshot on the CI simulator.
+    guard UITestDevSession.json != nil else {
+      throw XCTSkip("no home content — no dev session on this machine")
+    }
     let app = launchedApp()
     var dump = ""
 
