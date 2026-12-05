@@ -120,7 +120,7 @@ private struct TVSourceConfirmButton: View {
       .contentShape(Circle())
     }
     .buttonStyle(.plain)
-    .glassEffect(.regular.interactive(), in: Circle())
+    .piraticGlass(in: Circle(), interactive: true)
     .disabled(!confirm.isEnabled || confirm.isBusy)
     .opacity(confirm.isEnabled || confirm.isBusy ? 1 : 0.4)
     .keyboardShortcut(.defaultAction)
