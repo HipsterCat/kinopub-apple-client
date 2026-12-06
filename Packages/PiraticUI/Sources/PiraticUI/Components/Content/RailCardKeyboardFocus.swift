@@ -133,7 +133,12 @@ private struct KeyboardFocusCard: ViewModifier {
       .environment(\.keyboardCardFocused, isFocused && isKeyboardFocus)
       .environment(\.pageHoldsKeyboardFocus, true)
       .background { KeyboardFocusProbe(onChange: focusChanged) }
-      .background { KeyboardRevealAnchor(trigger: reveal) }
+      // Only on the card that holds the keyboard: an `NSView` behind every card was
+      // placed again by AppKit on every frame of the page's scroll — dozens of
+      // representables re-laid per frame on Home (Instruments, 2026-12-06).
+      .background {
+        if isKeyboardFocus { KeyboardRevealAnchor(trigger: reveal) }
+      }
       .focusable(interactions: .edit)
       // The card's own keys, before anything around it: the episode rail's scroll view
       // took the arrows, and the page never heard them (measured 2026-12-02).
@@ -219,10 +224,16 @@ private struct KeyboardRevealAnchor: NSViewRepresentable {
     guard trigger != context.coordinator.trigger else { return }
     context.coordinator.trigger = trigger
     // After this update's layout, so the frame is the one on screen.
-    Task { @MainActor in Self.reveal(view) }
+    // A just-made anchor may not be in the window yet.
+    Task { @MainActor in
+      if view.window == nil { await Task.yield() }
+      Self.reveal(view)
+    }
   }
 
-  func makeCoordinator() -> Coordinator { Coordinator(trigger: trigger) }
+  /// Made when the card takes the keyboard, with a reveal already asked for: the first
+  /// update reveals.
+  func makeCoordinator() -> Coordinator { Coordinator(trigger: 0) }
 
   final class Coordinator {
     var trigger: Int
