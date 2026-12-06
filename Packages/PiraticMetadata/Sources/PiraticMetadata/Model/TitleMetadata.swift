@@ -1416,6 +1416,10 @@ public struct TitleMetadata: Sendable {
        (other.relayedKinopoiskVotes ?? 0) >= (relayedKinopoiskVotes ?? 0) || relayedKinopoiskRating == nil {
       relayedKinopoiskRating = rating
       relayedKinopoiskVotes = other.relayedKinopoiskVotes
+    } else if relayedKinopoiskRating == nil, other.relayedKinopoiskRating == nil,
+              let votes = other.relayedKinopoiskVotes, votes > (relayedKinopoiskVotes ?? 0) {
+      // Kinopoisk's votes without a score yet: the larger count, never over a score.
+      relayedKinopoiskVotes = votes
     }
     if hasAfterCreditsScene == nil { hasAfterCreditsScene = other.hasAfterCreditsScene }
     if hasDuringCreditsScene == nil { hasDuringCreditsScene = other.hasDuringCreditsScene }

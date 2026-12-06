@@ -4508,7 +4508,7 @@ enum TitleLinks {
       ("metacritic", ExternalLink.Site.metacritic.name, { "https://www.metacritic.com/\($0)/" }),
       ("letterboxd", ExternalLink.Site.letterboxd.name, { "https://letterboxd.com/film/\($0)/" }),
       ("trakt_slug", ExternalLink.Site.trakt.name, { "https://trakt.tv/\(isSeries ? "shows" : "movies")/\($0)" }),
-      ("myshows", ExternalLink.Site.myShows.name, { "https://myshows.me/view/\($0)/" }),
+      ("myshows", ExternalLink.Site.myShows.name, { "https://myshows.me/\(isSeries ? "view" : "movie")/\($0)/" }),
       ("must", "Must", { "https://mustapp.com/p/\($0)" }),
       ("simkl", "Simkl", { "https://simkl.com/\(isSeries ? "tv" : "movies")/\($0)" }),
       ("douban", ExternalLink.Site.douban.name, { "https://movie.douban.com/subject/\($0)/" }),

@@ -126,6 +126,12 @@ public final class CatalogTitlesClient: Sendable {
     return await fetch(["kinopub:\(id)"], parameter: "any")?.first
   }
 
+  /// Drops the kept answers for one title, so a Title IDs save reads its ids anew.
+  public func forget(kinopub id: Int, tmdbKey: String?) async {
+    await cache.remove(key: "v1/title/any/kinopub:\(id)")
+    if let tmdbKey { await cache.remove(key: "v1/title/tmdb/\(tmdbKey)") }
+  }
+
   /// Which of TMDB's trending lists: everything, films only, series only.
   public enum TrendingKind: String, Sendable {
     case all, movie, tv

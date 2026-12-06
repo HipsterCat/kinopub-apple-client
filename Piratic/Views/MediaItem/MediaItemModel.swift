@@ -1163,6 +1163,8 @@ class MediaItemModel: ObservableObject {
       kinopoisk: mediaItem.kinopoisk,
       tmdbID: externalMetadata.tmdbId
     )
+    // The worker title's ids («Перейти в») are kept six hours by the catalogue client.
+    await metadataService.catalogTitles?.forget(kinopub: mediaItemId, tmdbKey: external?.tmdbKey)
     // A concert's music is keyed by its query, not a title id: drop it by name.
     if mediaItem.presentation.showsSetlist, let query = concertMusicQuery {
       await metadataService.concertMusic?.forget(query)
@@ -1187,7 +1189,10 @@ class MediaItemModel: ObservableObject {
   /// A reload's partial step with what the page already showed under it, so scores and
   /// sections update in place rather than vanish and come back.
   private func interim(_ meta: TitleMetadata) -> TitleMetadata {
-    guard let previous = refreshingFrom else { return meta }
+    // A relink to another TMDB title keeps nothing of the old one (its episode groups and
+    // seasons would stand in for the new match's).
+    guard let previous = refreshingFrom,
+          meta.tmdbId == nil || previous.tmdbId == nil || meta.tmdbId == previous.tmdbId else { return meta }
     var meta = meta
     meta.merge(previous)
     return meta

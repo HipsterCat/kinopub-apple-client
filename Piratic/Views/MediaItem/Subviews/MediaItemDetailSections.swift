@@ -532,7 +532,9 @@ extension RatingSources {
     let all = scores(for: mediaItem, metadata: metadata, likeCount: likeCount, dislikeCount: dislikeCount)
       .filter { !$0.isPlaceholder }
     let audience = all.filter { !isCritic($0.logo) }
-    let critics = all.filter { isCritic($0.logo) && $0.value != nil }
+    // Metacritic's «tbd» reviews count too (its tones are in `criticTones`); only the score
+    // leaves it out.
+    let critics = all.filter { isCritic($0.logo) && ($0.value != nil || ($0.logo == .metacritic && ($0.votes ?? 0) > 0)) }
     let tally = ReviewTally(metadata: metadata)
 
     let viewers = viewersSummary(audience, tally: tally, rowLimit: rowLimit)
