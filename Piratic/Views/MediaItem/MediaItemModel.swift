@@ -700,6 +700,8 @@ class MediaItemModel: ObservableObject {
     similarLoaded = false
     collectionsLoaded = false
     if let external {
+      applyBookmarkState()
+      followBookmarkFolders()
       loadExternalTitle(external)
       return
     }
@@ -1714,7 +1716,11 @@ class MediaItemModel: ObservableObject {
   }
 
   private func applyBookmarkState() {
-    if let bookmarks = mediaItem.bookmarks {
+    if external != nil {
+      // A TMDB page is bookmarked on the device (`LocalBookmarkStore`), account or not.
+      folderIDsContainingItem = LocalBookmarkStore.shared.contains(mediaItemId)
+        ? [LocalBookmarkStore.folderID] : []
+    } else if let bookmarks = mediaItem.bookmarks {
       let ids = Set(bookmarks.map(\.id))
       folderIDsContainingItem = ids
       BookmarkMembershipStore.shared.replace(itemID: mediaItemId, folderIDs: ids)
@@ -2216,7 +2222,10 @@ class MediaItemModel: ObservableObject {
   /// Safari's banner to move it elsewhere. Picking folders is the long press and «…»
   /// (Sasha, 2026-12-06).
   func toggleBookmark() {
-    guard external == nil else { return }
+    if external != nil {
+      toggleLocalBookmark()
+      return
+    }
     BookmarkQuickAdd.toggle(
       itemID: mediaItemId,
       current: folderIDsContainingItem,
@@ -2226,6 +2235,21 @@ class MediaItemModel: ObservableObject {
       hud: { [weak self] in self?.hudToast = $0 },
       onError: { [weak self] in self?.errorHandler.setError($0) }
     )
+  }
+
+  /// A TMDB page's Bookmarks: in or out of the device's «Закладки», synced by iCloud.
+  /// The banner has no folder menu — there is only the one list.
+  private func toggleLocalBookmark() {
+    guard let entry = LocalBookmark(item: mediaItem) else { return }
+    let added = LocalBookmarkStore.shared.toggle(entry)
+    folderIDsContainingItem = added ? [LocalBookmarkStore.folderID] : []
+    if added {
+      bookmarkBanner = BookmarkAddedBanner(itemID: mediaItemId, folderID: LocalBookmarkStore.folderID,
+                                           folderTitle: BookmarkQuickAdd.defaultFolderTitle,
+                                           isLocal: true)
+    } else {
+      presentHud(systemImage: "bookmark", title: "Removed")
+    }
   }
 
   /// Create a bookmark folder and put this item in it.

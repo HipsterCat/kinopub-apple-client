@@ -231,6 +231,18 @@ final class MediaCardMenuCoordinator: ObservableObject {
     objectWillChange.send()
   }
 
+  /// A TMDB title's card: in or out of the device's «Закладки» (`LocalBookmarkStore`).
+  func toggleLocalBookmark(_ entry: LocalBookmark) {
+    if LocalBookmarkStore.shared.toggle(entry) {
+      bookmarkBanner = BookmarkAddedBanner(itemID: entry.itemID, folderID: LocalBookmarkStore.folderID,
+                                           folderTitle: BookmarkQuickAdd.defaultFolderTitle,
+                                           isLocal: true)
+    } else {
+      hudToast = HudToast(systemImage: "bookmark", title: "Removed".localized)
+    }
+    objectWillChange.send()
+  }
+
   /// «Убрать из закладок»: out of every folder that holds the title.
   func removeFromAllBookmarks(itemID: Int, serverHint: Set<Int> = []) {
     BookmarkQuickAdd.removeAll(

@@ -3128,7 +3128,8 @@ struct MediaItemHeroView: View {
         : nil,
       whereToWatchSystemImage: isExternalTitle && isUnreleasedTitle ? MediaActionCatalog.openElsewhereGlyph : nil,
       // Out: «Где смотреть» leads, TMDB is a pill beside it (Sasha, 2026-12-04).
-      externalPageTitle: isExternalTitle && !isUnreleasedTitle && externalPageURL != nil ? "TMDB" : nil
+      externalPageTitle: isExternalTitle && !isUnreleasedTitle && externalPageURL != nil ? "TMDB" : nil,
+      showsBookmark: isExternalTitle && onBookmarkTap != nil
     )
   }
 
@@ -3534,7 +3535,18 @@ struct MediaItemHeroView: View {
   /// jumps back to Play after one checkmark.
   @ViewBuilder
   private func bookmarkControl(_ appearance: MediaActionAppearance) -> some View {
-    if let onBookmarkTap {
+    if isExternalTitle, let onBookmarkTap {
+      // The device's own «Закладки» is one list: a press, no folders to pick.
+      Button(action: onBookmarkTap) {
+        MediaActionLabel(appearance)
+      }
+#if os(macOS)
+      .help("Bookmarks")
+#endif
+      .mediaActionStyle(appearance)
+      .focused($focus, equals: .bookmark)
+      .accessibilityLabel(Text(appearance.accessibilityLabel))
+    } else if let onBookmarkTap {
       Menu {
         bookmarkMenuContent
       } label: {
@@ -3736,7 +3748,7 @@ struct MediaItemHeroView: View {
                             onWatchedToggle: onWatchedToggle,
                             onClearFromContinueWatching: onClearFromContinueWatching,
                             onBrowseWatchlist: onBrowseWatchlist)
-      if onBookmarkTap != nil {
+      if onBookmarkTap != nil, !isExternalTitle {
         // The folders the Bookmarks circle no longer opens on a press (Safari's «Add
         // Bookmark to…»).
         Menu {

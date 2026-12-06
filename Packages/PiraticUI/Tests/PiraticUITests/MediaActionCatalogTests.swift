@@ -459,4 +459,19 @@ final class MediaActionCatalogTests: XCTestCase {
     XCTAssertEqual(row[1].chrome, .pill)
     XCTAssertEqual(row[1].systemImage, MediaActionCatalog.openElsewhereGlyph)
   }
+
+  /// A TMDB title's Bookmarks (the device's own list): after TMDB, before the late Trailer.
+  func testExternalBookmarkStandsBeforeTrailer() {
+    let row = MediaActionCatalog.row(for: MediaActionContext(
+      playback: .play(season: nil, episode: nil),
+      isSeries: false,
+      isBookmarked: true,
+      showsTrailer: true,
+      whereToWatchTitle: "Где смотреть",
+      externalPageTitle: "TMDB",
+      showsBookmark: true
+    ))
+    XCTAssertEqual(row.map(\.id), [.play, .openExternal, .bookmark, .trailer])
+    XCTAssertEqual(row[2].chrome, .circle)
+  }
 }

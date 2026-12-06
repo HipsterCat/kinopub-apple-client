@@ -22,6 +22,8 @@ struct BookmarkAddedBanner: Identifiable, Equatable {
   let folderTitle: String
   /// Shown after a move from the banner itself: «Перенесено в …».
   var moved = false
+  /// The device's own «Закладки» (`LocalBookmarkStore`): one list, so no folder menu.
+  var isLocal = false
 }
 
 @MainActor
@@ -322,12 +324,27 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
   @ViewBuilder
   private func bannerView(_ banner: BookmarkAddedBanner) -> some View {
 #if os(tvOS)
+    plainBanner(banner)
+#else
+    if banner.isLocal {
+      plainBanner(banner)
+    } else {
+      menuBanner(banner)
+    }
+#endif
+  }
+
+  /// Words only: tvOS, and the device's own list, which has no other folder to move to.
+  private func plainBanner(_ banner: BookmarkAddedBanner) -> some View {
     label(banner, chevron: false)
       .padding(.horizontal, Metrics.horizontalPadding)
       .padding(.vertical, Metrics.verticalPadding)
       .piraticGlass(in: Capsule())
       .allowsHitTesting(false)
-#else
+  }
+
+#if !os(tvOS)
+  private func menuBanner(_ banner: BookmarkAddedBanner) -> some View {
     Menu {
       Section {
         ForEach(folders.folders.recentlyUpdatedFirst(), id: \.id) { folder in
@@ -367,8 +384,8 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
     .piraticGlass(in: Capsule(), interactive: true)
     .shadow(color: .black.opacity(0.12), radius: 20, y: 4)
     .accessibilityIdentifier("piratic.bookmark.addedBanner")
-#endif
   }
+#endif
 
   private func label(_ banner: BookmarkAddedBanner, chevron: Bool) -> some View {
     HStack(spacing: Metrics.spacing) {

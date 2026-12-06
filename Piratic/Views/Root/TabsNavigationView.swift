@@ -357,8 +357,14 @@ struct TabsNavigationView: View {
     sectionStore.visibleBrowseTabs
       // No source: the bars keep what works without one (Home, Movies, Series, TV), as the
       // sidebars do (`SidebarPlace.worksWithoutSource`).
-      .filter { hasSource || [.home, .movies, .series, .tv].contains($0.tab) }
-      .map { TabSpec(tab: $0.tab, title: $0.titleKey, systemImage: $0.systemImage) }
+      .filter { hasSource || [.home, .movies, .series, .tv, .library].contains($0.tab) }
+      .map { spec in
+        // Without kino.pub the Library tab is the device's own «Закладки» (2026-12-06).
+        if !hasSource, spec.tab == .library {
+          return TabSpec(tab: .library, title: "Bookmarks", systemImage: "bookmark")
+        }
+        return TabSpec(tab: spec.tab, title: spec.titleKey, systemImage: spec.systemImage)
+      }
   }
 
   @ViewBuilder
@@ -400,7 +406,11 @@ struct TabsNavigationView: View {
     // Anime, cartoons, documentaries and TV shows list TMDB by genre without kino.pub.
     case .shelf(let shelf):
       shelfContent(shelf).requiresKinoPub(!(shelf.kind.map(HomeCatalog.guestKinds.contains) ?? false))
-    case .library: libraryContent.requiresKinoPub()
+    case .library where hasSource: libraryContent
+    case .library:
+      RouteStack(tab: .library) {
+        LocalBookmarksView()
+      }
 #if os(iOS) || os(visionOS)
     case .watchlist: WatchlistView().requiresKinoPub()
 #endif
@@ -547,6 +557,16 @@ struct TabsNavigationView: View {
             .help(Text("New Folder".localized))
           }
         }
+        } else {
+          // Without kino.pub: the device's own list, synced by iCloud (Sasha, 2026-12-06:
+          // «не скрывай»).
+          Section {
+            Label("Bookmarks".localized, systemImage: "bookmark")
+              .tag(NavigationTabs.bookmarks)
+              .sidebarReselect(.bookmarks, using: sidebarReselect)
+          } header: {
+            macSidebarHeader("BookmarkCollections".localized) { EmptyView() }
+          }
         }
       }
       .listStyle(.sidebar)
@@ -938,6 +958,10 @@ struct TabsNavigationView: View {
       GuestCollectionsView(subcategory: id)
     case .downloads:
       DownloadsView()
+    case .bookmarks where !hasSource:
+      RouteStack(tab: .bookmarks) {
+        LocalBookmarksView()
+      }
     case .bookmark(let id):
       if let folder = sidebarFolders.first(where: { $0.id == id }) {
         RouteStack(tab: .bookmark(id)) {
@@ -1052,6 +1076,13 @@ struct TabsNavigationView: View {
             }
           }
         }
+        } else {
+          // Without kino.pub: the device's own list, synced by iCloud.
+          Tab("Bookmarks".localized, systemImage: "bookmark", value: NavigationTabs.bookmarks) {
+            RouteStack(tab: .bookmarks) {
+              LocalBookmarksView()
+            }
+          }
         }
 
         Tab("Settings", systemImage: "gear", value: NavigationTabs.settings) {
@@ -1127,14 +1158,20 @@ struct TabsNavigationView: View {
       .hidden(!hasSource)
 
       Tab("Bookmarks".localized, systemImage: "bookmark", value: NavigationTabs.bookmarks) {
-        BookmarksView(catalog: BookmarksCatalog(itemsService: appContext.contentService,
-                                                authState: authState,
-                                                errorHandler: errorHandler))
-          .requiresKinoPub()
+        if hasSource {
+          BookmarksView(catalog: BookmarksCatalog(itemsService: appContext.contentService,
+                                                  authState: authState,
+                                                  errorHandler: errorHandler))
+            .requiresKinoPub()
+        } else {
+          // Without kino.pub: the device's own list, synced by iCloud (Sasha, 2026-12-06).
+          RouteStack(tab: .bookmarks) {
+            LocalBookmarksView()
+          }
+        }
       }
       .customizationID("tab.bookmarks")
       .customizationBehavior(.disabled, for: .sidebar, .tabBar)
-      .hidden(!hasSource)
 
       // What kino.pub has, under the lists as on the Mac. Top-level tabs, not a
       // `TabSection`, so the viewer can still drag one into the bar; by default they are

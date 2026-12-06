@@ -52,6 +52,40 @@
         }
       }
     },
+    "LocalBookmarks_Empty_Message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press the bookmark on a title's page to keep it here. Bookmarks sync to your other devices through iCloud."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нажмите закладку на детальной странице, чтобы сохранить фильм или сериал здесь. Закладки синхронизируются с другими устройствами через iCloud."
+          }
+        }
+      }
+    },
+    "LocalBookmarks_Empty_Title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Bookmarks Yet"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закладок пока нет"
+          }
+        }
+      }
+    },
     "Move to Folder" : {
       "extractionState" : "manual",
       "localizations" : {

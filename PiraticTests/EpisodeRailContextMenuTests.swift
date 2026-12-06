@@ -132,3 +132,54 @@ final class BookmarkQuickAddTests: XCTestCase {
     XCTAssertFalse(entries.map(\.id).contains("remove-from-bookmarks"))
   }
 }
+
+/// The device's own «Закладки» (no account, TMDB pages): toggle and iCloud merge.
+@MainActor
+final class LocalBookmarkStoreTests: XCTestCase {
+
+  private func makeStore() -> LocalBookmarkStore {
+    let defaults = UserDefaults(suiteName: "LocalBookmarkStoreTests-\(UUID().uuidString)")!
+    return LocalBookmarkStore(defaults: defaults, cloud: nil, mirrorsToSources: false)
+  }
+
+  private func entry(_ tmdbID: Int, changedAt: Date = Date(), removed: Bool = false) -> LocalBookmark {
+    LocalBookmark(itemID: ExternalTitle(tmdbID: tmdbID, isSeries: false).itemID, title: "T\(tmdbID)",
+                  year: 2020, posterURL: nil, isSeries: false, changedAt: changedAt, removed: removed)
+  }
+
+  func testToggleAddsThenRemoves() {
+    let store = makeStore()
+    let film = entry(603)
+    XCTAssertTrue(store.toggle(film))
+    XCTAssertTrue(store.contains(film.itemID))
+    XCTAssertEqual(store.bookmarks.map(\.itemID), [film.itemID])
+    XCTAssertFalse(store.toggle(film))
+    XCTAssertFalse(store.contains(film.itemID))
+    XCTAssertTrue(store.bookmarks.isEmpty)
+  }
+
+  /// A removal on one device is not undone by another device's older copy, and titles
+  /// changed on different devices are both kept.
+  func testMergeKeepsNewerChangePerTitle() {
+    let old = Date(timeIntervalSince1970: 1_000)
+    let new = Date(timeIntervalSince1970: 2_000)
+    let a = entry(1, changedAt: old)
+    let aRemoved = entry(1, changedAt: new, removed: true)
+    let b = entry(2, changedAt: old)
+    let merged = LocalBookmarkStore.merged([a.itemID: a], [aRemoved.itemID: aRemoved, b.itemID: b])
+    XCTAssertEqual(merged[a.itemID]?.removed, true)
+    XCTAssertEqual(merged[b.itemID]?.removed, false)
+  }
+
+  func testPlexMatchRatingKey() {
+    let json = #"{"MediaContainer":{"size":1,"Metadata":[{"ratingKey":"5d7768ad96b655001fdc1d0c","type":"movie"}]}}"#
+    XCTAssertEqual(BookmarkSourceMirror.ratingKey(in: Data(json.utf8)), "5d7768ad96b655001fdc1d0c")
+    XCTAssertNil(BookmarkSourceMirror.ratingKey(in: Data(#"{"MediaContainer":{"size":0}}"#.utf8)))
+  }
+
+  func testOnlyTMDBTitlesMakeLocalBookmarks() {
+    XCTAssertNil(LocalBookmark(card: MediaCard(id: 5, posterURL: "", title: "Film")))
+    let tmdb = ExternalTitle(tmdbID: 603, isSeries: true).itemID
+    XCTAssertEqual(LocalBookmark(card: MediaCard(id: tmdb, posterURL: "", title: "Film"))?.isSeries, true)
+  }
+}

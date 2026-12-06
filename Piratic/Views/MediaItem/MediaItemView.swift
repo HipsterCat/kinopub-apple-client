@@ -729,7 +729,9 @@ struct MediaItemView: View {
                             onWatchedToggle: { itemModel.toggleWatched() },
                             onClearFromContinueWatching: { itemModel.clearFromContinueWatching() },
                             onBrowseWatchlist: { Self.openWatchlist(navigationState) })
-      addBookmarkToMenu
+      if !itemModel.isExternal {
+        addBookmarkToMenu
+      }
     }} label: {
       Label("More", systemImage: "ellipsis")
     }
