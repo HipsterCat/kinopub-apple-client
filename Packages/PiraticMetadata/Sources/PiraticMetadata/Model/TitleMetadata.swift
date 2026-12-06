@@ -1438,7 +1438,7 @@ public struct TitleMetadata: Sendable {
     if let index = externalRatings.firstIndex(where: { $0.kind == rating.kind }) {
       // A score over a scoreless copy (Metacritic's «tbd» from the worker, its Metascore from
       // Trakt or OMDb): the score wins, the page link stays if the scored copy has none.
-      if externalRatings[index].value <= 0, rating.value > 0 {
+      if rating.kind == .metacritic, externalRatings[index].value <= 0, rating.value > 0 {
         let pending = externalRatings[index]
         var scored = ExternalRating(kind: rating.kind, value: rating.value, votes: rating.votes ?? pending.votes,
                                     state: rating.state, url: rating.url ?? pending.url,

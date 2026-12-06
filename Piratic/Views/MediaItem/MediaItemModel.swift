@@ -184,8 +184,10 @@ class MediaItemModel: ObservableObject {
     } else {
       title = await lookup.byKinopub(mediaItemId)
     }
-    guard generation == metadataLoadGeneration, let ids = title?.ids, !ids.isEmpty else { return }
-    catalogIDs = ids
+    // A title the worker answered for sets the ids even when it holds none; no answer keeps them.
+    guard generation == metadataLoadGeneration, let title else { return }
+    catalogIDs = title.ids
+    if title.ids.isEmpty { externalMetadata.catalogIDs = [:] }
   }
 
   /// soap4.me's files of each episode (audio × quality), keyed `Soap4meSource.episodeKey`,

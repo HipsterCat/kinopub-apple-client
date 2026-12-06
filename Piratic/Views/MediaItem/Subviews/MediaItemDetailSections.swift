@@ -271,7 +271,7 @@ enum RatingSources {
             value: bundle.kinopoiskScore,
             votes: bundle.kinopoiskVotes,
             url: kinopoiskURL(mediaItem, metadata: metadata),
-            known: (mediaItem.kinopoisk ?? 0) > 0),
+            known: (mediaItem.kinopoisk ?? 0) > 0 || (metadata.kinopoiskID ?? 0) > 0),
       score(id: "TMDB",
             logo: .tmdb,
             value: bundle.tmdbScore,
