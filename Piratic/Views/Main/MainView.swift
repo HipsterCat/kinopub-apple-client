@@ -382,7 +382,9 @@ struct MainView: View {
 #else
     // Automatic Downloads is offered over Continue Watching, where the episodes it
     // fetches come from (Sasha, 2026-12-06), not only on the Downloads page.
-    let offersAutoDownloads = FeatureFlags.downloadsEnabled
+    // Home only: Movies' and Series' rows hand it no episodes.
+    let offersAutoDownloads = tab == .home
+      && FeatureFlags.downloadsEnabled
       && homeRows.contains { $0.id == HomeCatalog.continueWatchingRowID }
     guard showsSourceConnect || offersAutoDownloads else { return nil }
     return AnyView(VStack(spacing: 12) {

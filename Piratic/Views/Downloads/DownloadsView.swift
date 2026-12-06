@@ -188,6 +188,13 @@ struct DownloadsView: View {
         mediaNavigation?(Route.detailsById(group.id))
       }))
     ]
+    // The poster opens the title page; the copy on the device plays from here, offline too.
+    if !group.isSeries, let meta = group.entries.first(where: { $0.downloadedTitle != nil })?.meta {
+      entries.insert(.action(MediaCardContextAction(id: "play", title: "Play".localized,
+                                                    systemImage: "play.fill", handler: {
+        play(meta)
+      })), at: 0)
+    }
     entries.append(.action(MediaCardContextAction(id: "delete", title: "Delete Download".localized,
                                                   systemImage: "trash", role: .destructive, handler: {
       remove(group.entries)
