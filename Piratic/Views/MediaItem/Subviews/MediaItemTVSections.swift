@@ -392,7 +392,7 @@ enum MediaItemTVSections {
                                     photoURL: member.photo ?? ActorImageProvider.photoURL(for: member.name),
                                     sourceItemID: input.mediaItem.id)
       var parts: [String] = []
-      if let character = CreditWording.castCaption(member.character, gender: member.gender) {
+      if let character = CreditWording.castCaption(member.character, gender: member.gender, compact: true) {
         parts.append(character)
       }
       if let episodes = member.episodeCount, episodes > 0 {

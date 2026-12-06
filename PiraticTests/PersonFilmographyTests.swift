@@ -211,6 +211,10 @@ final class PersonFilmographyTests: XCTestCase {
     XCTAssertEqual(CreditWording.castCaption("Herself - Judge Mentor"),
                    "Person_AsSelf".localized + " · Judge Mentor")
     XCTAssertEqual(CreditWording.castCaption("Selfie Guy"), "Selfie Guy")
+    let host = "Person_Self_Host_F".localized
+    XCTAssertEqual(CreditWording.castCaption("Self - Host", gender: .female, compact: true),
+                   host.prefix(1).uppercased() + host.dropFirst())
+    XCTAssertEqual(CreditWording.castCaption("Self", compact: true), "Person_AsSelf".localized)
     XCTAssertEqual(CreditWording.castCaption("Woody (voice)"),
                    String(format: "Person_AsCharacterVoice".localized, "Woody"))
     XCTAssertEqual(CreditWording.castCaption("(voice)"), "Person_VoiceRole".localized)

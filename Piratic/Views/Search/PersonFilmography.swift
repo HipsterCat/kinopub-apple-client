@@ -490,10 +490,12 @@ struct PersonInfoPopupContent: View {
 enum CreditWording {
   /// The cast caption under a face: «Woody (voice)» → «Woody (голос)», a bare «(voice)» →
   /// «Голос», «Self - Host» → «В роли себя · ведущая»; «(uncredited)» dropped.
-  static func castCaption(_ raw: String?, gender: PersonGender? = nil) -> String? {
+  /// `compact`: a rail's narrow caption keeps only what they do («Ведущая»): the full
+  /// «В роли себя · ведущая» was cut to «В роли себя ·…» under a portrait.
+  static func castCaption(_ raw: String?, gender: PersonGender? = nil, compact: Bool = false) -> String? {
     guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
     let parsed = parse(raw)
-    if let selfLine = selfLine(parsed.name, gender: gender) { return selfLine }
+    if let selfLine = selfLine(parsed.name, gender: gender, compact: compact) { return selfLine }
     guard let name = parsed.name else { return parsed.voice ? "Person_VoiceRole".localized : raw }
     return parsed.voice ? String(format: "Person_AsCharacterVoice".localized, name) : name
   }
@@ -520,7 +522,7 @@ enum CreditWording {
 
   /// «Self», «Himself - Host», «Herself / Guest»: the person as themselves, then what they
   /// do there when the app has a word for it, else TMDB's.
-  private static func selfLine(_ name: String?, gender: PersonGender?) -> String? {
+  private static func selfLine(_ name: String?, gender: PersonGender?, compact: Bool = false) -> String? {
     guard let name,
           let head = name.range(of: #"^(self|himself|herself|themselves)(\s*[-–—:/,]\s*|$)"#,
                                 options: [.regularExpression, .caseInsensitive])
@@ -528,7 +530,9 @@ enum CreditWording {
     let base = "Person_AsSelf".localized
     let what = name[head.upperBound...].trimmingCharacters(in: .whitespaces)
     guard !what.isEmpty else { return base }
-    return "\(base) · \(selfActivity(what, gender: gender))"
+    let activity = selfActivity(what, gender: gender)
+    if compact { return activity.prefix(1).uppercased() + activity.dropFirst() }
+    return "\(base) · \(activity)"
   }
 
   private static func selfActivity(_ what: String, gender: PersonGender?) -> String {
