@@ -961,7 +961,7 @@ public struct MediaCardView: View {
   private var showGenre: Bool { displaySettings.showGenre }
   @Environment(\.catalogCaptionOmittedGenreIDs) private var omittedGenreIDs
   @Environment(\.mediaCardTitleFont) private var titleFont
-  @Environment(\.mediaCardWatchedTimeOnly) private var watchedTimeOnly
+  @Environment(\.mediaCardWatchedStyle) private var watchedStyle
 #if os(iOS) || os(visionOS)
   @Environment(\.horizontalSizeClass) private var sizeClass
 #endif
@@ -1870,7 +1870,7 @@ public struct MediaCardView: View {
       // the original-title rule below deliberately excludes — a history row without a
       // date is the one thing this caption exists to say.
       if let watched = HistoryEventText(card.watchedAt) {
-        Text(watchedTimeOnly ? watched.time() : watched.formatted())
+        Text(watched.text(watchedStyle))
           .font(TypeScale.cardMeta)
           .foregroundStyle(Color.Piratic.subtitle)
           .lineLimit(1)
@@ -2404,9 +2404,10 @@ public extension EnvironmentValues {
   /// The caption title's style for the cards under it; nil is `TypeScale.cardTitle`.
   /// The title page's episodes are a step up (`TypeScale.episodeCardTitle`).
   @Entry var mediaCardTitleFont: Font? = nil
-  /// History grouped by day: the section header already names the day, so a card's
-  /// watched line is the time alone («20:39»), not the date again (Sasha, 2026-12-02).
-  @Entry var mediaCardWatchedTimeOnly: Bool = false
+  /// How much a card's watched line says under its dated heading: the time alone under
+  /// «Сегодня» («8:39 PM»), the weekday under «Предыдущие 7 дней», the day otherwise —
+  /// never the heading's own words again (Sasha, 2026-12-02 / 2026-12-06).
+  @Entry var mediaCardWatchedStyle: HistoryEventText.Style = .dayAndTime
   /// The worker's image route, so a card's hover picture comes from the same place the
   /// title page takes it (`MediaCardView.hoverArtwork`). Unconfigured: kino.pub's own.
   @Entry var titleImageRoute: TitleImageRoute = TitleImageRoute(baseURL: nil, language: nil)
