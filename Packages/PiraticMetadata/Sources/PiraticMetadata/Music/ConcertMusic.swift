@@ -106,9 +106,9 @@ public struct ConcertMusic: Sendable, Hashable {
   public let members: [Member]
   public let event: Event?
   public let setlist: Setlist?
-  public let release: Release?
   /// One per track the app sent, in its order; nil where Apple Music has no match.
   public let songs: [Song?]
+  public let release: Release?
 }
 
 public extension ConcertMusic {
