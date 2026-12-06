@@ -18,37 +18,65 @@ final class DeviceSettingsPaneModel: ObservableObject {
   @Published private(set) var deviceTitle = ""
   /// Flips true briefly after a successful save to swap the footer to a confirmation.
   @Published private(set) var didSave = false
+  /// The last load failed: the pane offers Retry instead of a spinner that never ends.
+  @Published private(set) var loadFailed = false
+
+  /// What the account last confirmed. A failed save puts the controls back to it, so they
+  /// never show a value the account does not have.
+  private var confirmed = DeviceSettings()
+  /// A change made while a save was on its way: sent, as the latest whole profile, once
+  /// that save is back, so the last change is always the last one the account keeps.
+  private var needsAnotherSave = false
 
   private var deviceId: Int?
 
   func load(deviceService: DeviceService, errorHandler: ErrorHandler) async {
     isLoading = true
+    loadFailed = false
     defer { isLoading = false }
     do {
       let device = try await deviceService.fetchCurrentDevice()
+      let fetched = try await deviceService.fetchSettings(deviceId: device.id)
+      // Id and values together, so a failed second step never pairs a new device's id
+      // with the values of the one before.
       deviceId = device.id
       deviceTitle = device.title ?? ""
-      settings = try await deviceService.fetchSettings(deviceId: device.id)
+      settings = fetched
+      confirmed = fetched
     } catch {
+      loadFailed = true
       errorHandler.setError(error)
     }
   }
 
   func save(deviceService: DeviceService, errorHandler: ErrorHandler) async {
     guard let deviceId else { return }
+    // One save at a time; changes made meanwhile go out together right after it.
+    guard !isSaving else {
+      needsAnotherSave = true
+      return
+    }
     isSaving = true
     defer { isSaving = false }
-    do {
-      try await deviceService.updateSettings(deviceId: deviceId, settings: settings)
-      // Links already fetched point at the old server or stream type: the next play asks
-      // again, so a switch shows on the very next video.
-      MediaLinksResolver.shared.clear()
-      // Optimistic — do not re-fetch. The server can be briefly eventually-consistent,
-      // and re-reading right after a save made toggles appear to snap back.
-      confirmSaved()
-    } catch {
-      errorHandler.setError(error)
-    }
+    repeat {
+      needsAnotherSave = false
+      let sent = settings
+      do {
+        try await deviceService.updateSettings(deviceId: deviceId, settings: sent)
+        confirmed = sent
+      } catch {
+        needsAnotherSave = false
+        settings = confirmed
+        errorHandler.setError(error)
+        return
+      }
+    } while needsAnotherSave
+    // Links already fetched point at the old server or stream type: the next play asks
+    // again, so a switch shows on the very next video.
+    MediaLinksResolver.shared.clear()
+    // Optimistic — do not re-fetch. The server can be briefly eventually-consistent,
+    // and re-reading right after a save made toggles appear to snap back.
+    confirmSaved()
   }
 
   /// A control's value, saved to the account as soon as it changes, as every row in
@@ -97,12 +125,9 @@ struct DevicesSettingsPane: View {
             .foregroundStyle(.secondary)
         }
       } else if !model.isReady {
+        DeviceSettingsLoadingSection(model: model)
         Section {
-          HStack {
-            Spacer()
-            ProgressView()
-            Spacer()
-          }
+          NavigationLink("Manage devices", value: SettingsDetailRoute.devicesList)
         }
       } else {
         Section {
@@ -133,6 +158,38 @@ struct DevicesSettingsPane: View {
 
   private func capability(_ keyPath: WritableKeyPath<DeviceSettings, Bool>) -> Binding<Bool> {
     model.binding(keyPath, deviceService: appContext.deviceService, errorHandler: errorHandler)
+  }
+}
+
+/// While Kinopub has not answered: a spinner, or after a failure the reason and Retry.
+struct DeviceSettingsLoadingSection: View {
+  @ObservedObject var model: DeviceSettingsPaneModel
+  @Environment(\.appContext) private var appContext
+  @Environment(ErrorHandler.self) private var errorHandler
+
+  var body: some View {
+    Section {
+      if model.loadFailed && !model.isLoading {
+        // A trailing button in its row, as System Settings' «Details…».
+        LabeledContent {
+          retryButton
+        } label: {
+          Text("Settings_Devices_LoadFailed")
+        }
+      } else {
+        HStack {
+          Spacer()
+          ProgressView()
+          Spacer()
+        }
+      }
+    }
+  }
+
+  private var retryButton: some View {
+    Button("Retry") {
+      Task { await model.load(deviceService: appContext.deviceService, errorHandler: errorHandler) }
+    }
   }
 }
 

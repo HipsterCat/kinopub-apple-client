@@ -337,6 +337,19 @@ private struct MediaCardStylePreview: View {
 struct SidebarSettingsPane: View {
   @ObservedObject private var store = SectionVisibilityStore.shared
   @EnvironmentObject private var authState: AuthState
+#if os(iOS)
+  /// An iPad at compact width (Split View, Slide Over) has the phone's tab bar.
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+#endif
+
+  /// The tab bar's order, wherever the tab bar is the shell.
+  private var showsTabs: Bool {
+#if os(iOS)
+    !SettingsCategory.hasSidebar || horizontalSizeClass == .compact
+#else
+    false
+#endif
+  }
 
   var body: some View {
     Form {
@@ -344,7 +357,7 @@ struct SidebarSettingsPane: View {
         placesSection(.browse, header: "Catalog")
         placesSection(.library, header: "Library")
       }
-      SectionsSettingsSections(showsTabs: !SettingsCategory.hasSidebar)
+      SectionsSettingsSections(showsTabs: showsTabs)
     }
     .formStyle(.grouped)
   }
@@ -671,10 +684,21 @@ struct NetworkSettingsPane: View {
         Text("Settings_Network_NeedsKinopub")
           .foregroundStyle(.secondary)
       } else if !device.isReady {
-        HStack {
-          Spacer()
-          ProgressView()
-          Spacer()
+        if device.loadFailed && !device.isLoading {
+          // A trailing button in its row, as System Settings' «Details…».
+          LabeledContent {
+            Button("Retry") {
+              Task { await device.load(deviceService: appContext.deviceService, errorHandler: errorHandler) }
+            }
+          } label: {
+            Text("Settings_Devices_LoadFailed")
+          }
+        } else {
+          HStack {
+            Spacer()
+            ProgressView()
+            Spacer()
+          }
         }
       } else {
         Picker("Server location", selection: device.binding(\.serverLocation,

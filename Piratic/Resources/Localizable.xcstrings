@@ -1,6 +1,13 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Settings_Devices_LoadFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Kinopub didn't answer." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Кинопаб не ответил." } }
+      }
+    },
     "Settings_Tip_Tabs" : {
       "extractionState" : "manual",
       "localizations" : {
