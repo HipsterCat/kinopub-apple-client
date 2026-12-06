@@ -7,10 +7,11 @@
 //  источники то там это есть»): Plex's Watchlist and Trakt's. Fire and forget: the local
 //  list is the answer on screen, a source that refuses only logs.
 //
-//  Not here (no account the app holds that has such a list): Jellyfin (favourites live on
-//  each server, and the app keeps no Jellyfin user session outside Live TV), TMDB (its
-//  watchlist needs a TMDB user session the app does not sign in to), soap4.me (not a
-//  connected source yet).
+//  Jellyfin servers connected on the TV page (password or Quick Connect) get the title
+//  as a Favourite when their library has it.
+//
+//  Not here: TMDB (its watchlist needs a TMDB user session the app does not sign in to),
+//  soap4.me (not a connected source yet).
 //
 
 import Foundation
@@ -31,12 +32,15 @@ enum BookmarkSourceMirror {
     let adding = !bookmark.removed
     let toTrakt = TraktAccount.shared.isSignedIn
     let plexToken = PlexAccount.storedToken
-    guard toTrakt || plexToken != nil else { return }
+    let jellyfins = TVSourceStore.shared.sources.filter { $0.kind == .jellyfin && $0.token != nil }
+      .map { JellyfinClient(baseURL: $0.url, token: $0.token, userID: $0.accountID) }
+    guard toTrakt || plexToken != nil || !jellyfins.isEmpty else { return }
     let previous = chains[bookmark.itemID]
     let task = Task {
       await previous?.value
       if toTrakt { await trakt(external, adding: adding) }
       if let plexToken { await plex(external, adding: adding, token: plexToken) }
+      for client in jellyfins { await jellyfin(external, adding: adding, client: client) }
     }
     chains[bookmark.itemID] = task
     Task {
@@ -62,6 +66,21 @@ enum BookmarkSourceMirror {
     let status = (try? await URLSession.shared.data(for: request))
       .flatMap { ($0.1 as? HTTPURLResponse)?.statusCode } ?? 0
     log.info("trakt watchlist \(adding ? "add" : "remove", privacy: .public) \(title.tmdbKey, privacy: .public) status=\(status)")
+  }
+
+  // MARK: - Jellyfin
+
+  nonisolated private static func jellyfin(_ title: ExternalTitle, adding: Bool, client: JellyfinClient) async {
+    do {
+      guard let item = try await client.libraryItemID(tmdbID: title.tmdbID, isSeries: title.isSeries) else {
+        log.info("jellyfin favourite: \(title.tmdbKey, privacy: .public) not in library")
+        return
+      }
+      try await client.setFavorite(item, adding)
+      log.info("jellyfin favourite \(adding ? "add" : "remove", privacy: .public) \(title.tmdbKey, privacy: .public)")
+    } catch {
+      log.info("jellyfin favourite failed \(title.tmdbKey, privacy: .public): \(error.localizedDescription, privacy: .public)")
+    }
   }
 
   // MARK: - Plex
