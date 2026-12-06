@@ -406,7 +406,14 @@ final class TVPageMenuButton: UIButton {
                                        willEndFor configuration: UIContextMenuConfiguration,
                                        animator: (any UIContextMenuInteractionAnimating)?) {
     super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
-    onMenuDidEnd?()
+    // After the dismissal, not at its start: a pick's handler runs while the menu is
+    // still animating away, and a `menu` set then was dropped — «По категориям» picked
+    // and its checkmark never came (2026-12-03). The cell holds that chip until here.
+    guard let animator else {
+      onMenuDidEnd?()
+      return
+    }
+    animator.addCompletion { [weak self] in self?.onMenuDidEnd?() }
   }
 }
 
@@ -573,10 +580,12 @@ final class TVPageChipCell: UICollectionViewCell {
         if !option.isEnabled { attributes.insert(.disabled) }
         if option.isDestructive { attributes.insert(.destructive) }
         if menu.keepsPresented { attributes.insert(.keepsMenuPresented) }
-        return UIAction(title: option.title, image: option.systemImage.flatMap { UIImage(systemName: $0) },
-                        identifier: UIAction.Identifier(option.id),
-                        attributes: attributes,
-                        state: isSelected ? .on : .off) { _ in onOption(option.id) }
+        let action = UIAction(title: option.title, image: option.systemImage.flatMap { UIImage(systemName: $0) },
+                              identifier: UIAction.Identifier(option.id),
+                              attributes: attributes,
+                              state: isSelected ? .on : .off) { _ in onOption(option.id) }
+        action.subtitle = option.subtitle
+        return action
       case let .section(title, children):
         return UIMenu(title: title ?? "", options: .displayInline, children: children.map(element))
       case let .submenu(title, subtitle, children):

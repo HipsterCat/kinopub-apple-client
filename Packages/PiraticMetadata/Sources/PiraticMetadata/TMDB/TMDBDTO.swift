@@ -298,9 +298,10 @@ struct TMDBCredit: Codable, Sendable {
   let order: Int?
   let episodeCount: Int?
   let roles: [TMDBRole]?
+  let gender: Int?
 
   enum CodingKeys: String, CodingKey {
-    case id, name, character, job, department, order, roles
+    case id, name, character, job, department, order, roles, gender
     case profilePath = "profile_path"
     case episodeCount = "episode_count"
   }

@@ -126,6 +126,11 @@ public struct FallbackRemoteImage: View {
 
   @MainActor
   private func load() async {
+#if DEBUG
+    // `-debug.artwork.hold YES`: no picture ever arrives, so the stand-ins under them
+    // (grey plate or the picture's colours) can be looked at and captured.
+    if UserDefaults.standard.bool(forKey: "debug.artwork.hold") { return }
+#endif
     let box = decodeSize
     guard box.width > 1, box.height > 1 else { return }
     let key = listKey as NSString
@@ -147,6 +152,10 @@ public struct FallbackRemoteImage: View {
       return
     }
 
+    // Whether something was on screen before the fetch: read now, because a fetched
+    // picture is in the memory cache by the time it is returned, and `cachedImage` would
+    // then always say yes and skip the fade.
+    let paintedBeforeFetch = image != nil || cachedImage != nil
     for (rung, url) in urls.enumerated() {
       if Task.isCancelled { return }
       do {
@@ -154,7 +163,7 @@ public struct FallbackRemoteImage: View {
         guard !Task.isCancelled else { return }
         Artwork.noteDisplayed(loaded, url: url, size: box)
         let fades = !keepsImageWhileReloading
-          && (!paintsFromMemory || (fadesInFetched && image == nil && cachedImage == nil))
+          && (!paintsFromMemory || (fadesInFetched && !paintedBeforeFetch))
         if !fades {
           image = Image(platformImage: loaded)
           shownURL = url

@@ -266,6 +266,9 @@ struct RatingsAndReviews: Hashable {
   let kinopoiskID: Int?
   let mustID: Int?
   let mustIsShow: Bool
+  /// MyShows' own id, for a film's comments, asked only on its reviews page.
+  let myShowsID: Int?
+  let myShowsIsMovie: Bool
   /// Which side the page opens on: the section's title opens all of it, the viewers' and
   /// critics' cards their own (Sasha, 2026-11-09).
   var tab: RatingsTab = .all
@@ -301,6 +304,8 @@ struct RatingsAndReviews: Hashable {
     self.kinopoiskID = metadata.kinopoiskID
     self.mustID = metadata.mustID
     self.mustIsShow = metadata.mustIsShow
+    self.myShowsID = metadata.myShowsID
+    self.myShowsIsMovie = metadata.myShowsIsMovie
   }
 
   /// The zoom source a summary card marks and its tab's page grows out of (iPhone, iPad).
@@ -334,6 +339,8 @@ struct RatingsAndReviews: Hashable {
     meta.kinopoiskID = kinopoiskID
     meta.mustID = mustID
     meta.mustIsShow = mustIsShow
+    meta.myShowsID = myShowsID
+    meta.myShowsIsMovie = myShowsIsMovie
     return meta
   }
 }
@@ -405,6 +412,8 @@ struct TitleVideos: Hashable {
   let item: MediaItem
   let videos: [TrailerRef]
   let stillURLs: [URL]
+  /// YouTube videos the title page had not checked yet (`MediaItemVideosPage` does).
+  var pending: [TrailerRef] = []
 }
 
 struct CastAndCrew: Hashable {
@@ -454,7 +463,10 @@ struct CastAndCrew: Hashable {
     let person = MediaPerson.from(member, role: role, photoURL: photo,
                                   sourceItemID: item.id)
     let roleLine = member.character?.trimmingCharacters(in: .whitespacesAndNewlines)
-    let cleaned = (roleLine?.isEmpty == false) ? roleLine : nil
+    // An actor's character in the app's words («Self - Host» → «В роли себя · ведущая»).
+    let cleaned = role == .actor
+      ? CreditWording.castCaption(roleLine, gender: member.gender)
+      : ((roleLine?.isEmpty == false) ? roleLine : nil)
     let episodes: String?
     if let count = member.episodeCount, count > 0 {
       episodes = localizedEpisodeCount(count)

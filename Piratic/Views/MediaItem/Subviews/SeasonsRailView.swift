@@ -3210,6 +3210,11 @@ extension SeasonsRailView {
     private var metrics: ShelfMetrics { .landscape(width: layoutWidth, typeSize: typeSize) }
     private var pageInset: CGFloat { pageMargins?.leading ?? MediaItemLayout.horizontalInset }
 
+    /// An episode card with an empty caption line: the caption's height, no words. The
+    /// caption template said «1 серия» under every card (Sasha, 2026-12-05).
+    static let blankCard = MediaCard(id: -1, posterURL: "", title: "\u{00A0}",
+                                     landscapeImageURL: "", isSeries: true)
+
     var body: some View {
       VStack(alignment: .leading, spacing: SeasonsRailView.stripToRailSpacing) {
         // The season line's height, with nothing in it: how many seasons is not known.
@@ -3218,7 +3223,7 @@ extension SeasonsRailView {
         ScrollView(.horizontal, showsIndicators: false) {
           HStack(alignment: .top, spacing: metrics.gutter) {
             ForEach(0..<max(metrics.columns, 1) + 1, id: \.self) { _ in
-              MediaCardView(card: SeasonsRailView.captionTemplate, caption: .always)
+              MediaCardView(card: Self.blankCard, caption: .always)
                 .frame(width: metrics.cardWidth(in: layoutWidth))
             }
           }
@@ -4458,7 +4463,7 @@ enum TitleLinks {
       links.append(SeasonLinks.Link(name: name, url: url))
     }
     if let kinopubID, kinopubID > 0 {
-      add("kino.pub", URL(string: "https://kino.watch/item/view/\(kinopubID)"))
+      add("Collection_SourceName".localized, URL(string: "https://kino.watch/item/view/\(kinopubID)"))
     }
     if let tmdb = metadata.tmdbId {
       add("TMDB", URL(string: "https://www.themoviedb.org/\(isSeries ? "tv" : "movie")/\(tmdb)"))
@@ -4655,6 +4660,14 @@ struct TrailersRailView: View {
   var showsChrome: Bool = true
   /// The videos page (`MediaItemVideosPage`): every card in a grid instead of the rail.
   var isGrid: Bool = false
+  /// Every video the header counts, those whose stills are not checked yet included;
+  /// nil counts the cards.
+  var totalCount: Int? = nil
+  /// YouTube videos not checked yet, handed to the videos page.
+  var pendingVideos: [TrailerRef] = []
+  /// A card came on screen (its index in the rail): the page checks the stills of the
+  /// next few (`MediaItemModel.titlePageVideoShown`).
+  var onCardShown: (@MainActor (Int) -> Void)? = nil
 
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.openURL) private var openURL
@@ -4747,10 +4760,16 @@ struct TrailersRailView: View {
     SectionHeader(title: "MediaItem_TrailersAndVideos".localized, leadingInset: pageInset)
 #else
     MediaItemSectionHeader("MediaItem_TrailersAndVideos",
-                           count: entries.count.formatted(.number.grouping(.automatic)),
+                           count: headerCount.formatted(.number.grouping(.automatic)),
                            destination: linkProvider.videos(TitleVideos(item: item, videos: videos,
-                                                                        stillURLs: stillURLs)))
+                                                                        stillURLs: stillURLs,
+                                                                        pending: pendingVideos)))
 #endif
+  }
+
+  private var headerCount: Int {
+    guard let totalCount else { return entries.count }
+    return (item.trailerURL != nil ? 1 : 0) + totalCount
   }
 
   private func caption(for entry: Entry) -> String {
@@ -4897,7 +4916,9 @@ struct TrailersRailView: View {
         case .kinopub: mediaNavigation?(linkProvider.trailerPlayer(for: item))
         case .external(let video): press(video)
         }
-      }
+      },
+      // UIKit's willDisplay, on the main thread.
+      onNearEnd: { index in MainActor.assumeIsolated { onCardShown?(index) } }
     )
     .focusSection()
   }
@@ -4909,6 +4930,7 @@ struct TrailersRailView: View {
         ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
           cardView(for: entry, index: index)
             .frame(width: cardWidth)
+            .onAppear { onCardShown?(index) }
         }
       }
       .scrollTargetLayout()
@@ -5022,16 +5044,24 @@ struct TrailersRailView: View {
 struct MediaItemVideosPage: View {
   let payload: TitleVideos
   let linkProvider: NavigationLinkProvider
+  /// The rail's videos plus the ones it had not checked yet, as their stills check out.
+  @State private var checked: [TrailerRef]?
 
   var body: some View {
     ScrollView {
       TrailersRailView(item: payload.item,
-                       videos: payload.videos,
+                       videos: checked ?? payload.videos,
                        linkProvider: linkProvider,
                        stillURLs: payload.stillURLs,
                        showsChrome: false,
                        isGrid: true)
         .padding(.vertical, MediaItemLayout.pageSpacing)
+    }
+    .task {
+      // The whole grid shows, so every remaining still is checked, a few at a time.
+      guard !payload.pending.isEmpty else { return }
+      let more = await YouTubeThumbnailProbe.available(payload.pending)
+      checked = payload.videos + more
     }
     .navigationTitle(Text("MediaItem_TrailersAndVideos"))
 #if os(iOS) || os(visionOS)

@@ -33,6 +33,9 @@ public final class MyShowsSource: MetadataSource, Sendable {
   private static let ttl: TimeInterval = 60 * 60 * 24
   /// Episode scores and comments move faster than a show's card.
   private static let episodeTTL: TimeInterval = 60 * 60 * 6
+  /// Which MyShows film a Kinopoisk / IMDb id is, or that none is: a week (a new film can
+  /// appear there later).
+  private static let matchTTL: TimeInterval = 60 * 60 * 24 * 7
   /// Comments shown with an episode or a film: the most liked first.
   static let commentLimit = 10
 
@@ -56,7 +59,7 @@ public final class MyShowsSource: MetadataSource, Sendable {
 
     for lookup in lookups {
       let key = "myshows/\(lookup.source)/\(lookup.id)"
-      let entry = await cache.deduped(key: key, ttl: Self.ttl) { [session] in
+      let entry = await cache.deduped(key: key, ttl: Self.ttl, serveStale: true) { [session] in
         await Self.call(session: session, method: "shows.GetByExternalId",
                         params: ["id": lookup.id, "source": lookup.source])
       }
@@ -80,7 +83,7 @@ public final class MyShowsSource: MetadataSource, Sendable {
   /// when the worker knows the id. The same call the episodes use, so they come cached.
   public func showMetadata(showID: Int) async -> TitleMetadata? {
     guard isConfigured else { return nil }
-    let entry = await cache.deduped(key: "myshows/show/\(showID)/episodes", ttl: Self.ttl) { [session] in
+    let entry = await cache.deduped(key: "myshows/show/\(showID)/episodes", ttl: Self.ttl, serveStale: true) { [session] in
       await Self.call(session: session, method: "shows.GetById", params: ["showId": showID, "withEpisodes": true])
     }
     guard let entry, !entry.isNegative,
@@ -96,7 +99,7 @@ public final class MyShowsSource: MetadataSource, Sendable {
   /// («Рейтинг сезона 4.203 (29 025)»): v3 `shows.SeasonRatings {showId}`, no sign-in
   /// (Sasha, 2026-12-01). Not the episodes' average: MyShows asks for a season's rating apart.
   private func addSeasonRatings(showID: Int, into meta: inout TitleMetadata) async {
-    let entry = await cache.deduped(key: "myshows/show/\(showID)/season-ratings", ttl: Self.ttl) { [session] in
+    let entry = await cache.deduped(key: "myshows/show/\(showID)/season-ratings", ttl: Self.ttl, serveStale: true) { [session] in
       await Self.call(session: session, url: Self.rpcV3URL, method: "shows.SeasonRatings", params: ["showId": showID])
     }
     guard let entry, !entry.isNegative,
@@ -144,18 +147,34 @@ public final class MyShowsSource: MetadataSource, Sendable {
       meta.debugLog.append(Self.movieDebug("(no ids)", false, "Skipped — the film has no Kinopoisk or IMDb id."))
       return meta
     }
+    // The film this Kinopoisk / IMDb id matched before, or that none did: the search
+    // below opens up to three films per name, and a miss used to repeat it on every open
+    // (Sasha 2026-12-05: myShows 4.6 s on «Одиссея» with everything else cached).
+    let matchKey = "myshows/movie/match/\(kinopoisk.map(String.init) ?? "")/\(imdb ?? "")"
+    if let known = await cache.entry(for: matchKey, ttl: Self.matchTTL) {
+      guard !known.isNegative, let id = Int(String(decoding: known.payload, as: UTF8.self)),
+            let movie = await movie(id: id) else {
+        meta.debugLog.append(Self.movieDebug("movies.GetCatalog", false, "No MyShows film names this Kinopoisk / IMDb id (remembered)."))
+        return meta
+      }
+      meta.debugLog.append(Self.movieDebug("movies.GetById \(movie.id)", true, "Matched before."))
+      Self.apply(movie, to: &meta)
+      return meta
+    }
     var queries: [String] = []
     for raw in [identity.originalTitle, identity.title] {
       let query = raw.trimmingCharacters(in: .whitespacesAndNewlines)
       if !query.isEmpty, !queries.contains(query) { queries.append(query) }
     }
     var tried = Set<Int>()
+    var searchedAll = true
     for query in queries {
       let key = "myshows/movies/search/\(query.lowercased())"
-      let entry = await cache.deduped(key: key, ttl: Self.ttl) { [session] in
+      let entry = await cache.deduped(key: key, ttl: Self.ttl, serveStale: true) { [session] in
         await Self.call(session: session, url: Self.rpcV3URL, method: "movies.GetCatalog",
                         params: ["search": ["query": query], "page": 0, "pageSize": 10])
       }
+      if entry == nil { searchedAll = false }
       guard let entry, !entry.isNegative,
             let hits = try? JSONDecoder().decode([MyShowsCatalogHitDTO].self, from: entry.payload) else { continue }
       // Only films of about the same year are opened: each one is a call.
@@ -163,37 +182,66 @@ public final class MyShowsSource: MetadataSource, Sendable {
         .filter { identity.year <= 0 || abs(($0.year ?? 0) - identity.year) <= 1 }
         .prefix(3)
       for candidate in candidates where tried.insert(candidate.id).inserted {
-        guard let movie = await movie(id: candidate.id) else { continue }
+        guard let movie = await movie(id: candidate.id) else { searchedAll = false; continue }
         let sameKinopoisk = kinopoisk != nil && movie.kinopoiskId == kinopoisk
         let sameIMDb = imdb != nil && movie.imdbId?.lowercased() == imdb
         guard sameKinopoisk || sameIMDb else { continue }
+        await cache.store(MetadataCache.Entry(payload: Data(String(movie.id).utf8)), for: matchKey)
         meta.debugLog.append(Self.movieDebug("movies.GetById \(movie.id)", true, "Matched «\(query)»."))
         Self.apply(movie, to: &meta)
-        // Every comment: `movies.Comments` sends the whole thread in one answer, so the
-        // reviews page lists them all (Sasha, 2026-11-30).
-        meta.reviews = await movieComments(id: movie.id)
+        // No comments: the page never shows MyShows' film thread, and `movies.Comments`
+        // cannot page (Одиссея: 316 comments, 336 KB on every first open). The count comes
+        // from the card (`commentsTotal`) (Sasha, 2026-12-05: «нам не нужны комментарии»).
         return meta
       }
+    }
+    // Remembered only when every search answered: a network failure is no verdict.
+    if searchedAll {
+      await cache.store(MetadataCache.Entry(payload: Data(), isNegative: true), for: matchKey)
     }
     meta.debugLog.append(Self.movieDebug("movies.GetCatalog", false, "No MyShows film names this Kinopoisk / IMDb id."))
     return meta
   }
 
+  /// One page of a film's comments for its reviews page, the most liked first. MyShows
+  /// sends the whole thread in one answer (`movies.Comments` ignores page / limit), so it
+  /// is asked only when that page opens, kept in memory while it pages, never on disk
+  /// (Sasha, 2026-12-05: «внутри только, и то постранично»).
+  public func movieCommentsPage(id: Int, offset: Int, pageSize: Int = 20) async throws -> ReviewPage {
+    let all: [Review]
+    if let kept = await threads.value(id) {
+      all = kept
+    } else {
+      guard let entry = await Self.call(session: session, url: Self.rpcV3URL, method: "movies.Comments",
+                                        params: ["movieId": id]) else { throw MetadataError.httpStatus(-1) }
+      let list = entry.isNegative ? nil : try? JSONDecoder().decode(MyShowsCommentsDTO.self, from: entry.payload)
+      all = list.map { Self.reviews($0.comments, limit: nil) } ?? []
+      await threads.set(id, all)
+    }
+    let start = min(max(offset, 0), all.count)
+    let end = min(start + pageSize, all.count)
+    return ReviewPage(reviews: Array(all[start..<end]), next: end < all.count ? end : nil, total: all.count)
+  }
+
+  /// Film threads read for the reviews page, while the app runs: the last few only.
+  private actor Threads {
+    private var kept: [(id: Int, reviews: [Review])] = []
+    func value(_ id: Int) -> [Review]? { kept.first { $0.id == id }?.reviews }
+    func set(_ id: Int, _ reviews: [Review]) {
+      kept.removeAll { $0.id == id }
+      kept.append((id, reviews))
+      if kept.count > 3 { kept.removeFirst() }
+    }
+  }
+
+  private let threads = Threads()
+
   private func movie(id: Int) async -> MyShowsMovieDTO? {
-    let entry = await cache.deduped(key: "myshows/movie/\(id)", ttl: Self.ttl) { [session] in
+    let entry = await cache.deduped(key: "myshows/movie/\(id)", ttl: Self.ttl, serveStale: true) { [session] in
       await Self.call(session: session, url: Self.rpcV3URL, method: "movies.GetById", params: ["movieId": id])
     }
     guard let entry, !entry.isNegative else { return nil }
     return try? JSONDecoder().decode(MyShowsMovieDTO.self, from: entry.payload)
-  }
-
-  private func movieComments(id: Int) async -> [Review] {
-    let entry = await cache.deduped(key: "myshows/movie/\(id)/comments", ttl: Self.episodeTTL) { [session] in
-      await Self.call(session: session, url: Self.rpcV3URL, method: "movies.Comments", params: ["movieId": id])
-    }
-    guard let entry, !entry.isNegative,
-          let list = try? JSONDecoder().decode(MyShowsCommentsDTO.self, from: entry.payload) else { return [] }
-    return Self.reviews(list.comments, limit: nil)
   }
 
   static func apply(_ movie: MyShowsMovieDTO, to meta: inout TitleMetadata) {
@@ -222,7 +270,7 @@ public final class MyShowsSource: MetadataSource, Sendable {
   /// numbered as on TVmaze, which MyShows follows (its episodes link there).
   public func episodeInfo(showID: Int, season: Int, episode: Int) async -> MyShowsEpisodeInfo? {
     guard isConfigured else { return nil }
-    let list = await cache.deduped(key: "myshows/show/\(showID)/episodes", ttl: Self.ttl) { [session] in
+    let list = await cache.deduped(key: "myshows/show/\(showID)/episodes", ttl: Self.ttl, serveStale: true) { [session] in
       await Self.call(session: session, method: "shows.GetById", params: ["showId": showID, "withEpisodes": true])
     }
     guard let list, !list.isNegative,
@@ -231,10 +279,10 @@ public final class MyShowsSource: MetadataSource, Sendable {
             $0.seasonNumber == season && $0.episodeNumber == episode && $0.isSpecial != true
           }) else { return nil }
     let id = listed.id
-    async let cardEntry = cache.deduped(key: "myshows/episode/\(id)", ttl: Self.episodeTTL) { [session] in
+    async let cardEntry = cache.deduped(key: "myshows/episode/\(id)", ttl: Self.episodeTTL, serveStale: true) { [session] in
       await Self.call(session: session, method: "shows.Episode", params: ["id": id])
     }
-    async let commentsEntry = cache.deduped(key: "myshows/episode/\(id)/comments", ttl: Self.episodeTTL) { [session] in
+    async let commentsEntry = cache.deduped(key: "myshows/episode/\(id)/comments", ttl: Self.episodeTTL, serveStale: true) { [session] in
       await Self.call(session: session, method: "shows.EpisodeComments", params: ["episodeId": id])
     }
     let (card, comments) = await (cardEntry, commentsEntry)

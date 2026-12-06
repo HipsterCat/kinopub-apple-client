@@ -317,6 +317,8 @@ struct PiraticApp: App {
         let key = parts[0].split(separator: "/")
         guard key.count == 2, let tmdbID = Int(key[1]) else { return }
         let title = ExternalTitle(tmdbID: tmdbID, isSeries: key[0] == "tv")
+        // Year 0: opened as a credit with no day is (`ExternalTitle.undatedHints`).
+        if parts.count > 1, Int(parts[1]) == 0 { ExternalTitle.noteRelease(itemID: title.itemID, day: nil) }
         navigation.selectBrowseTab(.home)
         navigation.mainRoutes = [.details(title.item(title: parts.count > 2 ? parts[2] : "",
                                                      originalTitle: nil,

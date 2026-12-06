@@ -338,6 +338,9 @@ public struct MediaScoresView: View {
   /// On the phone's line, every source with its own count, not only IMDb's and
   /// Kinopoisk's: an episode's TMDB and MyShows (Sasha, 2026-11-30).
   public var phoneLineAllCounts: Bool
+  /// Where a `collapsesVotesToFit` line sits in its width: centred under a poster, leading
+  /// beside the text of a list row (Sasha, 2026-12-05: «че рейтинги висят»).
+  public var fitAlignment: Alignment
 
   public init(
     _ scores: MediaScores,
@@ -355,9 +358,11 @@ public struct MediaScoresView: View {
     phoneLineTotalVotes: Bool = false,
     phoneLineAllCounts: Bool = false,
     sourceOrder: [MediaScoreLogo.Source]? = nil,
-    wraps: Bool = false
+    wraps: Bool = false,
+    fitAlignment: Alignment = .center
   ) {
     self.scores = scores
+    self.fitAlignment = fitAlignment
     self.sourceOrder = sourceOrder
     self.wraps = wraps
     self.phoneLineAllCounts = phoneLineAllCounts
@@ -450,7 +455,7 @@ public struct MediaScoresView: View {
         }
         scoresRow(slice, votes: .none).fixedSize(horizontal: true, vertical: false)
       }
-      .frame(maxWidth: .infinity, alignment: .center)
+      .frame(maxWidth: .infinity, alignment: fitAlignment)
     } else {
       scoresRow(slice, votes: showsVotes ? .each : .none)
     }

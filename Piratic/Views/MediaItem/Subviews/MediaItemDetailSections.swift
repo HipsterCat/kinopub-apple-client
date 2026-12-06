@@ -1301,8 +1301,7 @@ struct MediaItemCastSection: View {
   /// Character when TMDB has one; episode count when known. Never a generic «Актёр».
   private static func caption(for entry: (person: MediaPerson, member: CastMember)) -> String? {
     var parts: [String] = []
-    if let character = entry.member.character?.trimmingCharacters(in: .whitespacesAndNewlines),
-       !character.isEmpty {
+    if let character = CreditWording.castCaption(entry.member.character, gender: entry.member.gender, compact: true) {
       parts.append(character)
     }
     if let episodes = entry.member.episodeCount, episodes > 0 {
@@ -1633,9 +1632,7 @@ struct CastPortraitView: View {
   }
 
   private var characterLine: String? {
-    let character = member.character?.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard let character, !character.isEmpty else { return nil }
-    return character
+    CreditWording.castCaption(member.character, gender: member.gender, compact: true)
   }
 
   var body: some View {
@@ -5031,14 +5028,6 @@ struct MediaItemInfoColumns: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: Self.footerSpacing) {
-#if DEBUG
-      // Cycles the four candidate compositions in place, so they can be compared on a
-      // real title instead of in the abstract. Goes away with the losing three.
-      AboutLayoutSwitcher(layout: layout) { next in
-        layoutRaw = next.rawValue
-      }
-#endif
-
       if !tagValues.isEmpty {
         TagStrip(values: tagValues)
       }
@@ -5935,7 +5924,7 @@ struct MediaItemPlotView: View {
       // With a lead the plot is an episode's, not kino.pub's.
       SeriesInfoPopupContent(model: .init(title: title, originalTitle: popupSubtitle,
                                           plot: popupPlot,
-                                          source: lead == nil && plot == summary.mediaItem.plot ? "kino.pub" : nil,
+                                          source: lead == nil && plot == summary.mediaItem.plot ? "Collection_SourceName".localized : nil,
                                           summary: summary))
     } else {
       expandedPlot
@@ -6400,7 +6389,7 @@ struct SeriesInfoPopupContent: View {
       let plot = summary.mediaItem.plot.trimmingCharacters(in: .whitespacesAndNewlines)
       if !plot.isEmpty {
         self.plot = plot
-        self.source = "kino.pub"
+        self.source = "Collection_SourceName".localized
       } else {
         self.plot = summary.metadata.overview ?? ""
         self.source = nil
@@ -6966,7 +6955,7 @@ struct WhereToWatchSheet: View {
         MediaScoreLogo(.kinopub, height: Self.logoSize, style: .card)
           .frame(width: Self.logoSize, height: Self.logoSize)
         VStack(alignment: .leading, spacing: 2) {
-          Text(verbatim: "KinoPub")
+          Text("KinoPub")
             .foregroundStyle(.primary)
           let line = kinoPubConnected ? WatchOfferText.kind(.flatrate) : "WatchOffer_SignInNeeded".localized
           Text("\(Image(systemName: "bolt.fill")) \(Text("WatchOffer_InApp")) · \(line.lowercased(with: .current))")
@@ -7029,13 +7018,11 @@ private struct WhereToWatchHeader: View {
         Text("WhereToWatch_Customize")
       }
     } label: {
-      HStack(alignment: .firstTextBaseline, spacing: 6) {
-        SectionHeader(title: WhereToWatchPreferences.headerTitle(country))
-        Image(systemName: "chevron.down")
-          .font(TypeScale.rowChevron)
-          .foregroundStyle(.secondary)
-      }
-      .contentShape(Rectangle())
+      // The menu's chevron is the header's own inline glyph, after the last word.
+      SectionHeader(title: WhereToWatchPreferences.headerTitle(country),
+                    showsChevron: true, chevronSymbol: "chevron.down")
+        // Always shown, not only on a focused shelf header (tvOS hides those).
+        .environment(\.cardFocused, true)
     }
     .menuStyle(.button)
     .buttonStyle(.plain)
@@ -7259,7 +7246,7 @@ private struct KinoPubWatchLabel: View {
         MediaScoreLogo(.kinopub, height: WatchOfferCard.logoSize * 0.62, style: .card)
           .frame(width: WatchOfferCard.logoSize, height: WatchOfferCard.logoSize)
         VStack(alignment: .leading, spacing: 2) {
-          Text(verbatim: "KinoPub")
+          Text("KinoPub")
             .font(TypeScale.detailBody.weight(.semibold))
             .foregroundStyle(Color.Piratic.text)
             .lineLimit(1)

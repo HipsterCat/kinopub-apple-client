@@ -143,7 +143,7 @@ enum MediaItemTVSections {
       items.append(.info(.track(TVPageInfoCard.Track(
         id: ID.kinoPubWatch,
         number: "",
-        title: "KinoPub",
+        title: "KinoPub".localized,
         subtitle: "WatchOffer_InApp".localized + " · " + line.lowercased(with: .current),
         artwork: nil,
         artworkInitial: "K"))))
@@ -392,7 +392,7 @@ enum MediaItemTVSections {
                                     photoURL: member.photo ?? ActorImageProvider.photoURL(for: member.name),
                                     sourceItemID: input.mediaItem.id)
       var parts: [String] = []
-      if let character = member.character?.trimmingCharacters(in: .whitespacesAndNewlines), !character.isEmpty {
+      if let character = CreditWording.castCaption(member.character, gender: member.gender, compact: true) {
         parts.append(character)
       }
       if let episodes = member.episodeCount, episodes > 0 {

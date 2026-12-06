@@ -212,8 +212,17 @@ public enum Artwork {
     return nil
   }
 
+  /// Colours a list sent with a card (row `colors`), for its picture at `url`: the plate
+  /// waits in them before the picture comes. The picture's own header, once it has come,
+  /// is not replaced.
+  public static func noteListColors(_ raw: String?, for url: URL?) {
+    guard let raw, let url, colors(for: url) == nil,
+          let colors = ArtworkColors(rawValue: raw) else { return }
+    colorsByRequestURL.set(colors, for: url)
+  }
+
   /// Worker routes that carry colours: `/img/{poster|backdrop|cover}/…`.
-  static func measuresColors(_ url: URL) -> Bool {
+  public static func measuresColors(_ url: URL) -> Bool {
     let parts = url.pathComponents
     return parts.count > 2 && parts[1] == "img" && ["poster", "backdrop", "cover"].contains(parts[2])
   }
@@ -573,6 +582,9 @@ public enum Artwork {
     seen.withLock { $0.removeAll() }
     workerLanguageByRequestURL.removeAll()
     colorsByRequestURL.removeAll()
+#if os(tvOS)
+    TVUIKitCollectionFan.clearCache()
+#endif
   }
 
   /// Drops one title's pictures: the decoded sizes this session actually asked for,

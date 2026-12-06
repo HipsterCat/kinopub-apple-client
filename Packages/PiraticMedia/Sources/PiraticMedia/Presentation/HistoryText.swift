@@ -66,11 +66,8 @@ public struct HistoryDayText: Hashable, Sendable {
     // Fixed pattern, not `setLocalizedDateFormatFromTemplate("d MMMM yyyy")` —
     // ru_RU's template appends " г." ("10 сентября 2026 г."). Product copy is
     // the date without that suffix («15 сентября 2026»).
-    let formatter = DateFormatter()
-    formatter.locale = language.locale
-    formatter.timeZone = calendar.timeZone
-    formatter.dateFormat = "d MMMM yyyy"
-    return formatter.string(from: day)
+    return FixedPatternDates.string(from: day, pattern: "d MMMM yyyy",
+                                    locale: language.locale, timeZone: calendar.timeZone)
   }
 }
 
@@ -84,10 +81,39 @@ public struct ReleaseDayText: Hashable, Sendable {
   }
 
   public func formatted(language: MediaLanguage = .current, calendar: Calendar = .current) -> String {
+    FixedPatternDates.string(from: day, pattern: "d MMMM yyyy",
+                             locale: language.locale, timeZone: calendar.timeZone)
+  }
+}
+
+/// One `DateFormatter` per fixed pattern, locale and time zone, kept. Card captions format
+/// their release day in `body`, and a new formatter on every call was the most expensive
+/// thing a shelf card did while Home scrolled on the Mac (Instruments, 2026-12-06).
+/// `DateFormatter.string(from:)` is thread-safe; only the cache needs the lock.
+enum FixedPatternDates {
+  private struct Key: Hashable {
+    let pattern: String
+    let locale: String
+    let timeZone: String
+  }
+
+  nonisolated(unsafe) private static var cache: [Key: DateFormatter] = [:]
+  private static let lock = NSLock()
+
+  static func string(from date: Date, pattern: String, locale: Locale, timeZone: TimeZone) -> String {
+    formatter(pattern: pattern, locale: locale, timeZone: timeZone).string(from: date)
+  }
+
+  private static func formatter(pattern: String, locale: Locale, timeZone: TimeZone) -> DateFormatter {
+    let key = Key(pattern: pattern, locale: locale.identifier, timeZone: timeZone.identifier)
+    lock.lock()
+    defer { lock.unlock() }
+    if let formatter = cache[key] { return formatter }
     let formatter = DateFormatter()
-    formatter.locale = language.locale
-    formatter.timeZone = calendar.timeZone
-    formatter.dateFormat = "d MMMM yyyy"
-    return formatter.string(from: day)
+    formatter.locale = locale
+    formatter.timeZone = timeZone
+    formatter.dateFormat = pattern
+    cache[key] = formatter
+    return formatter
   }
 }

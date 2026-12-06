@@ -69,6 +69,7 @@ struct TabsNavigationView: View {
   @State private var heroStep: HeroStepRequest?
   @State private var pageScroll: PageScrollRequest?
   @Environment(\.openWindow) private var openWindow
+  @Environment(\.windowUnderModalSheet) private var windowUnderModalSheet
 #endif
   @State private var sidebarSyncedAt: Date?
   /// Bumped at every sign-out: a list asked for before it is the old account's, even if
@@ -98,8 +99,10 @@ struct TabsNavigationView: View {
   /// defaults write would otherwise rebuild this whole view (the Mac toolbar hitch).
   @State private var unfinishedExpanded = UserDefaults.standard.bool(forKey: Self.unfinishedExpandedKey)
   private static let unfinishedExpandedKey = "sidebarUnfinishedExpanded"
-  @State private var collectionsExpanded = UserDefaults.standard.bool(forKey: Self.collectionsExpandedKey)
-  private static let collectionsExpandedKey = "sidebarCollectionsExpanded"
+  /// «Подборки»'s subcategory rows: closed at every launch (Sasha, 2026-12-06: «скрой по
+  /// умолчанию подборки»), not remembered; opened only by the arrow, or at launch when a
+  /// subcategory is the restored selection, so the selected row is never hidden.
+  @State private var collectionsExpanded = false
   /// The section header under the pointer: its accessory (Edit menu, New Folder) shows
   /// only then, as Finder's and Music's header controls do (Sasha, 2026-11-30).
   @State private var hoveredSidebarHeader: String?
@@ -579,6 +582,13 @@ struct TabsNavigationView: View {
       // and the keyboard works the page — Left / Right turn the Home hero (Sasha,
       // 2026-10-30). Taken on launch and after every pick in the sidebar.
       macSidebarDetail
+        // Under the kino.pub sign-in sheet the page takes no clicks and no hover: the
+        // window ignores clicks, but SwiftUI hover still fanned «Подборки» behind the sheet
+        // (Sasha, 2026-12-03, again 12-06). Here, inside the column: the column is a
+        // hosting view of its own, so the modifier on the whole split view never reached
+        // the page — and there it dropped the sidebar's top inset, the search field
+        // sliding up under the window's buttons the moment the sheet opened (12-05).
+        .allowsHitTesting(!windowUnderModalSheet)
         // The column is a hosting view of its own: answer its size questions without
         // measuring the page (`SizeIndependentOfContent`).
         .sizeIndependentOfContent()
@@ -726,19 +736,17 @@ struct TabsNavigationView: View {
     } label: {
       macSidebarRow(place)
     }
+    .onAppear {
+      if case .collectionsGroup = navigationState.selectedTab { collectionsExpanded = true }
+    }
   }
 
-  /// Open when a subcategory is the selection (restored at launch), so it is never hidden.
   private var collectionsExpandedBinding: Binding<Bool> {
     Binding(
-      get: {
-        if case .collectionsGroup = navigationState.selectedTab { return true }
-        return collectionsExpanded
-      },
+      get: { collectionsExpanded },
       set: { open in
         guard open != collectionsExpanded else { return }
         collectionsExpanded = open
-        UserDefaults.standard.set(open, forKey: Self.collectionsExpandedKey)
       }
     )
   }
@@ -2252,7 +2260,7 @@ struct GuestCollectionsView: View {
     let titleKey: String
     let symbol: String
     /// kino.pub's own lists: its page is «Подборки» itself while kino.pub is connected.
-    var isKinoPub: Bool { source == "kino.pub" }
+    var isKinoPub: Bool { id.hasPrefix("kinopub-") }
     var title: String { titleKey.localized }
     var sidebarTitle: String { source + " › " + title }
 
@@ -2260,8 +2268,8 @@ struct GuestCollectionsView: View {
       SubcategoryInfo(id: "tmdb-franchises", source: "TMDB", titleKey: "Collections_Franchises", symbol: "film.stack"),
       SubcategoryInfo(id: "trakt-popular", source: "Trakt", titleKey: "Collections_Popular", symbol: "star"),
       SubcategoryInfo(id: "trakt-trending", source: "Trakt", titleKey: "Collections_Trending", symbol: "flame"),
-      SubcategoryInfo(id: "kinopub-popular", source: "kino.pub", titleKey: "Collections_Popular", symbol: "star"),
-      SubcategoryInfo(id: "kinopub-categories", source: "kino.pub", titleKey: "Collections_Categories",
+      SubcategoryInfo(id: "kinopub-popular", source: "Collection_SourceName".localized, titleKey: "Collections_Popular", symbol: "star"),
+      SubcategoryInfo(id: "kinopub-categories", source: "Collection_SourceName".localized, titleKey: "Collections_Categories",
                       symbol: "square.grid.2x2"),
     ]
 
@@ -2389,7 +2397,7 @@ struct GuestCollectionsView: View {
                                         path: "v1/lists/kinopub/\(entry.id)")
         })
       }.filter { !$0.lists.isEmpty }
-      out.append(Source(title: "kino.pub", subcategories: [
+      out.append(Source(title: "Collection_SourceName".localized, subcategories: [
         Subcategory("kinopub-popular", groups: [Group(title: nil, lists: kinopub)]),
         Subcategory("kinopub-categories", groups: categories),
       ].filter { $0.count > 0 }))
@@ -2559,8 +2567,7 @@ private struct GuestListGrid: View {
                          descending: $descending,
                          titleKey: \.titleKey,
                          descendingTitleKey: \.descendingTitleKey,
-                         ascendingTitleKey: \.ascendingTitleKey,
-                         prefersDescending: \.prefersDescending)
+                         ascendingTitleKey: \.ascendingTitleKey)
       } label: {
         Label("Sort_By", systemImage: "arrow.up.arrow.down")
       }
@@ -2609,26 +2616,41 @@ private struct GuestListMenu: ViewModifier {
   }
 }
 
-/// A list's first page (cached by the worker and here): what its card fans and its shelf shows.
+/// A list's first page (cached by the worker and here): what its card fans and its shelf shows,
+/// and the counts under its name. The worker sends the whole list's size (`item_count`) and
+/// kino.pub's subscribers and views; a page from before it did is sized only when it is the
+/// whole list (fewer than 20 rows).
 @MainActor
 private enum GuestListFirstPage {
-  static func load(_ list: CatalogTitlesClient.ListEntry) async -> (cards: [MediaCard], total: Int?)? {
+  struct Loaded {
+    let cards: [MediaCard]
+    let total: Int?
+    let watchers: Int?
+    let views: Int?
+  }
+
+  static func load(_ list: CatalogTitlesClient.ListEntry) async -> Loaded? {
     let metadata = AppContext.shared.metadataService
-    guard let page = await metadata.catalogTitles?.tmdbList(list.path, page: 1), !Task.isCancelled else { return nil }
-    let cards = page.filter { $0.posterPath != nil }.map { HomeCatalog.guestCard($0, images: metadata.images) }
-    return (cards, list.count == nil && page.count < 20 ? page.count : nil)
+    guard let page = await metadata.catalogTitles?.tmdbListPage(list.path, page: 1), !Task.isCancelled else { return nil }
+    let cards = page.titles.filter { $0.posterPath != nil }.map { HomeCatalog.guestCard($0, images: metadata.images) }
+    // Trakt pages drop people, so a short page alone proves nothing when the index has a size.
+    let total = page.itemCount ?? (list.count == nil && page.titles.count < 20 ? page.titles.count : nil)
+    return Loaded(cards: cards, total: total, watchers: page.watchers, views: page.views)
   }
 }
 
 private struct GuestListCard: View {
   let list: CatalogTitlesClient.ListEntry
   @State private var posters: [MediaCard] = []
-  @State private var total: Int?
+  @State private var loaded: GuestListFirstPage.Loaded?
 
   var body: some View {
     NavigationLink(value: list.route) {
+      // The same words as the signed-in kino.pub card: «Всего 48», subscribers, views.
       CollectionTile(title: list.title,
-                     total: (list.count ?? total).flatMap { $0 > 0 ? CollectionCounts.titles($0) : nil },
+                     total: (list.count ?? loaded?.total).flatMap { $0 > 0 ? CollectionCounts.titles($0) : nil },
+                     stats: CollectionCounts.stats(watchers: loaded?.watchers ?? list.watchers,
+                                                   views: loaded?.views ?? list.views),
                      posters: posters)
     }
     .railCardInnerControl()
@@ -2637,7 +2659,7 @@ private struct GuestListCard: View {
     .task(id: list.id) {
       guard posters.isEmpty, let page = await GuestListFirstPage.load(list) else { return }
       posters = Array(page.cards.prefix(4))
-      total = page.total
+      loaded = page
     }
   }
 }
@@ -2996,7 +3018,18 @@ final class PhoneSection {
   static let remembersKey = "phoneSectionRemembers"
 
   var place: SidebarPlace? {
-    didSet { UserDefaults.standard.set(place?.rawValue, forKey: Self.storageKey) }
+    didSet {
+      // Only a real change reaches the defaults. `@State` builds a fresh instance on every
+      // init of `TabsNavigationView`, i.e. on every `RootView` body, and with the Xcode 26
+      // toolchain `init` goes through this setter. An unconditional write was a defaults
+      // change on each body; `RootView`'s `@AppStorage` heard it and ran its body again:
+      // `RootView` re-laid itself out forever on guest Home, with UIKit asserting
+      // «Observation tracking feedback loop detected» and the main thread never idle
+      // (iOS 26.5 CI: XCUITest idle waits timed out, the unit-test host never connected).
+      let raw = place?.rawValue
+      guard UserDefaults.standard.string(forKey: Self.storageKey) != raw else { return }
+      UserDefaults.standard.set(raw, forKey: Self.storageKey)
+    }
   }
 
   init() {

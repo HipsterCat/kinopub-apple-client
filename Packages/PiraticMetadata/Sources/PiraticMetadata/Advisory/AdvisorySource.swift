@@ -100,7 +100,7 @@ public final class AdvisorySource: MetadataSource, Sendable {
     let url = Self.url(base, path)
     let start = ContinuousClock().now
     // advisory3: builds before the query fix kept /v1/boxoffice's 404 as a day-long miss.
-    let entry = await cache.deduped(key: "advisory3/\(path)", ttl: Self.ttl) { [client] in
+    let entry = await cache.deduped(key: "advisory3/\(path)", ttl: Self.ttl, serveStale: true) { [client] in
       do {
         return MetadataCache.Entry(payload: try await client.getData(url: url))
       } catch MetadataError.httpStatus(404) {
@@ -295,7 +295,7 @@ public final class ContentTopicsClient: Sendable {
   public func topics() async -> [ContentTopic]? {
     guard let base = configuration.proxyBaseURL else { return nil }
     let url = base.appending(path: "v1/dtdd/topics")
-    let entry = await cache.deduped(key: "dtdd/topics/2", ttl: Self.ttl) { [client] in
+    let entry = await cache.deduped(key: "dtdd/topics/2", ttl: Self.ttl, serveStale: true) { [client] in
       (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
     }
     guard let data = entry?.payload,

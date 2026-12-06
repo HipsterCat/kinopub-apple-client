@@ -192,6 +192,30 @@ private struct PlaylistSourceForm: View {
   var body: some View {
     Form {
       Section {
+        ForEach(PlaylistPreset.all) { preset in
+          Button { pick(preset) } label: {
+            HStack {
+              VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: preset.title)
+                Text(verbatim: preset.subtitle)
+                  .font(.caption)
+                  .foregroundStyle(.secondary)
+              }
+              Spacer(minLength: 8)
+              if URL.typedHTTP(playlist) == preset.playlist {
+                Image(systemName: "checkmark").foregroundStyle(.tint)
+              }
+            }
+            .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+        }
+      } header: {
+        Text("TVSource_Presets_Header")
+      } footer: {
+        Text("TVSource_Presets_Footer")
+      }
+      Section {
         TextField("TVSource_PlaylistURL".localized, text: $playlist, prompt: Text(verbatim: "https://…/playlist.m3u8"))
           .urlField()
         TextField("TVSource_GuideURL".localized, text: $guide, prompt: Text("TVSource_GuideURL_Prompt"))
@@ -217,6 +241,15 @@ private struct PlaylistSourceForm: View {
     .tvSourceConfirm("TVSource_Add".localized, isEnabled: canAdd, isBusy: isChecking) {
       Task { await add() }
     }
+  }
+
+  /// A ready-made playlist fills the fields; the checkmark still adds it, so the address
+  /// can be looked at (or the name changed) first.
+  private func pick(_ preset: PlaylistPreset) {
+    playlist = preset.playlist.absoluteString
+    guide = preset.guide.absoluteString
+    name = preset.title
+    error = nil
   }
 
   private var playlistURL: URL? { URL.typedHTTP(playlist) }
@@ -271,6 +304,44 @@ private struct PlaylistSourceForm: View {
     } catch {
       self.error = error.localizedDescription
     }
+  }
+}
+
+/// Open playlists offered in the form (Sasha 2026-12-06): iptv-org's public lists of
+/// free-to-air streams, with the iptv.online XMLTV guide. The viewer's own country first
+/// (the system region), then Russia, then everything grouped by category or by country.
+struct PlaylistPreset: Identifiable {
+  let id: String
+  let title: String
+  let subtitle: String
+  let playlist: URL
+  let guide: URL
+
+  private static let base = "https://iptv-org.github.io/iptv/"
+  static let guideURL = URL(string: "https://iptv.online/epg/epg.xml")!
+
+  static var all: [PlaylistPreset] {
+    var codes = ["ru"]
+    if let region = Locale.current.region?.identifier.lowercased(), region.count == 2, region != "ru" {
+      codes.insert(region, at: 0)
+    }
+    let countries = codes.compactMap { code -> PlaylistPreset? in
+      // iptv-org names the United Kingdom «uk».
+      let file = code == "gb" ? "uk" : code
+      guard let url = URL(string: base + "countries/\(file).m3u") else { return nil }
+      let country = Locale.current.localizedString(forRegionCode: code.uppercased()) ?? code.uppercased()
+      return PlaylistPreset(id: "country-\(code)", title: "iptv-org · \(country)",
+                            subtitle: "TVSource_Preset_Country".localized,
+                            playlist: url, guide: guideURL)
+    }
+    return countries + [
+      PlaylistPreset(id: "category", title: "TVSource_Preset_ByCategory".localized,
+                     subtitle: "TVSource_Preset_All".localized,
+                     playlist: URL(string: base + "index.category.m3u")!, guide: guideURL),
+      PlaylistPreset(id: "country", title: "TVSource_Preset_ByCountry".localized,
+                     subtitle: "TVSource_Preset_All".localized,
+                     playlist: URL(string: base + "index.country.m3u")!, guide: guideURL),
+    ]
   }
 }
 

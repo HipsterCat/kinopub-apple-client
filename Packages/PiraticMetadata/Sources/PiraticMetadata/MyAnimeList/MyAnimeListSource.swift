@@ -99,7 +99,7 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
       return meta
     }
     let start = ContinuousClock().now
-    let entry = await cache.deduped(key: "mal/worker/\(url.query ?? "")", ttl: 60 * 60) { [client] in
+    let entry = await cache.deduped(key: "mal/worker/\(url.query ?? "")", ttl: 60 * 60, serveStale: true) { [client] in
       do {
         return MetadataCache.Entry(payload: try await client.getData(url: url))
       } catch MetadataError.httpStatus(404) {
@@ -140,7 +140,7 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
     let query = "query($mal:Int){Media(idMal:$mal,type:ANIME){id siteUrl averageScore meanScore popularity favourites stats{scoreDistribution{score amount}}}}"
     guard let body = try? JSONSerialization.data(withJSONObject: ["query": query, "variables": ["mal": mal]])
     else { return nil }
-    let entry = await cache.deduped(key: "anilist/score/\(mal)", ttl: Self.ttl) {
+    let entry = await cache.deduped(key: "anilist/score/\(mal)", ttl: Self.ttl, serveStale: true) {
       var request = URLRequest(url: Self.aniListEndpoint, timeoutInterval: 8)
       request.httpMethod = "POST"
       request.httpBody = body
@@ -209,7 +209,7 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
     guard let url = components?.url else { return nil }
     let key = "mal/search/\(query.lowercased())/\(identity.year)"
     let start = ContinuousClock().now
-    let entry = await cache.deduped(key: key, ttl: Self.searchTTL) { [client] in
+    let entry = await cache.deduped(key: key, ttl: Self.searchTTL, serveStale: true) { [client] in
       do {
         return MetadataCache.Entry(payload: try await client.getData(url: url, headers: headers))
       } catch MetadataError.httpStatus(404) {
@@ -276,7 +276,7 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
     components?.queryItems = [URLQueryItem(name: "fields", value: Self.detailFields)]
     guard let url = components?.url else { return }
     let start = ContinuousClock().now
-    let entry = await cache.deduped(key: "mal/anime/\(animeID)", ttl: Self.ttl) { [client] in
+    let entry = await cache.deduped(key: "mal/anime/\(animeID)", ttl: Self.ttl, serveStale: true) { [client] in
       do {
         return MetadataCache.Entry(payload: try await client.getData(url: url, headers: headers))
       } catch MetadataError.httpStatus(404) {

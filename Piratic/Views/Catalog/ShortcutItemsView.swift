@@ -613,16 +613,34 @@ struct GuestListView: View {
       // As a kino.pub collection's page: View (posters / list), then Sort.
       .toolbar {
         ToolbarItem(placement: .primaryAction) { LibraryViewOptionsMenu() }
-        ToolbarItem(placement: .primaryAction) { sortMenu }
+        // TMDB's trending / popular / top lists come in their own order only: no Sort.
+        if offeredSorts.count > 1 {
+          ToolbarItem(placement: .primaryAction) { sortMenu }
+        }
       }
       .catalogGridChrome()
 #endif
       .task { if cards.isEmpty { await loadNext() } }
-      // Any order but the list's own needs the whole list (≤ 20 pages): a sorted page
-      // would otherwise end on a card that stays last and never asks for more.
+      // TMDB's discover sorts on the server (Sasha, 2026-12-06: loading every page and
+      // sorting here made the grid jump until the last one, then a giant list): another
+      // order is another list, from its first page.
+      .onChange(of: serverPath) {
+        cards = []
+        items = [:]
+        nextPage = 1
+        reachedEnd = false
+        loadFailed = false
+        Task {
+          // A page of the old order still on its way gives up when it lands (`loadNext`).
+          while isLoading { try? await Task.sleep(for: .milliseconds(100)) }
+          await loadNext()
+        }
+      }
+      // The worker's own lists are short (a franchise, a curator's list): sorted here,
+      // they load whole first and show once, in order (`shownCards`).
       // Keyed by the failure too: a successful retry starts the loop again.
-      .task(id: "\(sort.rawValue)|\(loadFailed)") {
-        guard sort != .listOrder else { return }
+      .task(id: "\(effectiveSort.rawValue)|\(loadFailed)") {
+        guard sorting == .device, effectiveSort != .listOrder else { return }
         while !reachedEnd && !loadFailed && !Task.isCancelled {
           if isLoading { try? await Task.sleep(for: .milliseconds(200)); continue }
           await loadNext()
@@ -634,13 +652,13 @@ struct GuestListView: View {
 #if !os(tvOS)
   private var sortMenu: some View {
     Menu {
-      SortMenuSections(fields: GuestListItemSort.allCases,
-                       field: Binding(get: { sort }, set: { sort = $0; descending = $0.prefersDescending }),
+      SortMenuSections(fields: offeredSorts,
+                       field: Binding(get: { effectiveSort }, set: { sort = $0; descending = $0.prefersDescending }),
                        descending: $descending,
                        titleKey: \.titleKey,
                        descendingTitleKey: \.descendingTitleKey,
                        ascendingTitleKey: \.ascendingTitleKey,
-                       prefersDescending: \.prefersDescending)
+                       hasDirection: { $0 != .listOrder })
     } label: {
       Label("Sort_By", systemImage: "arrow.up.arrow.down")
         .labelStyle(.iconOnly)
@@ -651,10 +669,13 @@ struct GuestListView: View {
 
   /// The loaded cards in the chosen order; the list's own order is the source's.
   private var shownCards: [MediaCard] {
+    // Sorted on the server, or the list's own order: as it came.
+    guard sorting == .device else { return cards }
     let ordered: [MediaCard]
-    switch sort {
+    switch effectiveSort {
     case .listOrder:
-      ordered = cards
+      // No direction, as Podcasts' «Manual»: the source's order as it is.
+      return cards
     case .title:
       ordered = cards.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     case .year:
@@ -665,9 +686,39 @@ struct GuestListView: View {
     return descending ? ordered.reversed() : ordered
   }
 
+  private var sorting: GuestListItemSort.Source { .of(path: path, coming: coming) }
+
+  /// The orders this list can really be shown in (`GuestListItemSort.Source`).
+  /// tvOS draws no Sort here, so a choice made on another device does not reorder it.
+  private var offeredSorts: [GuestListItemSort] {
+#if os(tvOS)
+    []
+#else
+    sorting.offered
+#endif
+  }
+
+  /// The stored order, where this list offers it (the choice is shared by every guest
+  /// list); the list's own order where it does not.
+  private var effectiveSort: GuestListItemSort {
+    offeredSorts.contains(sort) ? sort : .listOrder
+  }
+
+  /// The list as asked of TMDB: discover's own `sort_by` for the chosen order.
+  private var serverPath: String {
+    guard sorting == .server else { return path }
+    return GuestListItemSort.serverPath(path, sort: effectiveSort, descending: descending)
+  }
+
+  /// A list sorted here shows nothing until it is whole: no grid that jumps as each
+  /// page lands in the middle of it.
+  private var waitsForWholeList: Bool {
+    sorting == .device && effectiveSort != .listOrder && !reachedEnd && !loadFailed
+  }
+
   @ViewBuilder
   private var content: some View {
-    if cards.isEmpty && (isLoading || (!loadFailed && !reachedEnd)) {
+    if (cards.isEmpty && (isLoading || (!loadFailed && !reachedEnd))) || waitsForWholeList {
       LoadingIndicatorView()
     } else if cards.isEmpty && loadFailed {
       UnavailableView(title: "Couldn't Load",
@@ -745,11 +796,15 @@ struct GuestListView: View {
       await loadComing(lookup, images: metadata.images)
       return
     }
+    let list = serverPath
     while nextPage <= Self.lastPage {
-      guard let page = await lookup.tmdbList(path, page: nextPage) else {
+      guard let page = await lookup.tmdbList(list, page: nextPage) else {
+        guard list == serverPath else { return }
         loadFailed = true
         return
       }
+      // The order changed while this page was on its way: it belongs to the old list.
+      guard list == serverPath else { return }
       loadFailed = false
       nextPage += 1
       if page.isEmpty { break }
@@ -829,4 +884,76 @@ enum GuestListItemSort: String, CaseIterable, Hashable {
     }
   }
   var prefersDescending: Bool { self == .year || self == .rating }
+
+  /// Where a list's order can come from — only orders that really work are offered
+  /// (Sasha, 2026-12-06).
+  enum Source: Equatable {
+    /// TMDB's discover: `sort_by` on the server, page after page as before. No
+    /// «Название»: a whole genre from «0» to «Я» is a list nobody reads.
+    case server
+    /// The worker's own lists (`v1/lists/…`: franchises, Trakt, Кинопаб's copies) are
+    /// short: loaded whole, sorted here.
+    case device
+    /// TMDB's trending / popular / top rated / now playing and «Скоро»: one order.
+    case none
+
+    static func of(path: String, coming: Bool) -> Source {
+      if coming { return .none }
+      if path.hasPrefix("discover/") { return .server }
+      if path.hasPrefix("v1/lists/") { return .device }
+      return .none
+    }
+
+    var offered: [GuestListItemSort] {
+      switch self {
+      case .server: return [.listOrder, .year, .rating]
+      case .device: return GuestListItemSort.allCases
+      case .none: return []
+      }
+    }
+  }
+
+  /// A discover list with the order's own `sort_by`: release date up to today (no
+  /// announced films with no date or poster ahead of the released), rating among titles
+  /// with enough votes (a single 10 is not a top). The list's own order is the path.
+  static func serverPath(_ path: String, sort: GuestListItemSort, descending: Bool,
+                         today: Date = Date()) -> String {
+    guard sort != .listOrder else { return path }
+    let parts = path.split(separator: "?", maxSplits: 1).map(String.init)
+    let route = parts[0]
+    var query = parts.count == 2 ? parts[1].split(separator: "&").map(String.init) : []
+    func value(_ key: String) -> String? {
+      query.first { $0.hasPrefix(key + "=") }.map { String($0.dropFirst(key.count + 1)) }
+    }
+    func set(_ key: String, _ newValue: String) {
+      query.removeAll { $0.hasPrefix(key + "=") }
+      query.append("\(key)=\(newValue)")
+    }
+    func atLeast(_ key: String, _ floor: Int) {
+      if let current = value(key).flatMap(Int.init), current >= floor { return }
+      set(key, String(floor))
+    }
+    let direction = descending ? "desc" : "asc"
+    switch sort {
+    case .year:
+      let field = route == "discover/tv" ? "first_air_date" : "primary_release_date"
+      set("sort_by", "\(field).\(direction)")
+      if value("\(field).lte") == nil { set("\(field).lte", dayString(today)) }
+      atLeast("vote_count.gte", 20)
+    case .rating:
+      set("sort_by", "vote_average.\(direction)")
+      atLeast("vote_count.gte", 100)
+    case .title, .listOrder:
+      return path
+    }
+    return route + "?" + query.joined(separator: "&")
+  }
+
+  private static func dayString(_ date: Date) -> String {
+    let formatter = DateFormatter()
+    formatter.calendar = Calendar(identifier: .gregorian)
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.dateFormat = "yyyy-MM-dd"
+    return formatter.string(from: date)
+  }
 }

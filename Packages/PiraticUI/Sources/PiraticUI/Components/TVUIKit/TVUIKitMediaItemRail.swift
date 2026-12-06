@@ -183,6 +183,9 @@ public struct TVUIKitMediaItem: Identifiable, Equatable {
   /// tile keeps `piratic.tile.{tile.id}` so caption copy (programme vs channel name)
   /// cannot hide the cell from tests.
   public let accessibilityID: String?
+  /// Set, the tile is a collection's card: its picture is the fan of the collection's
+  /// covers (`TVUIKitCollectionFan`), at rest and hopped apart while focused.
+  public var fanID: Int?
 
   /// A season's card on the episode rail. Each line comes as a list of candidates, longest
   /// first: the card is a poster's width, so the cell draws the first that fits.
@@ -1258,6 +1261,10 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   private var focusArtwork: UIImage?
   private var focusTask: Task<Void, Never>?
   private var focusLoadedFor: URL?
+  /// Appearance › Covers the fan on this cell was drawn (or is loading) for.
+  private var fanLanguage: String?
+  /// The fan on show has every cover (`TVUIKitCollectionFan.Pair.complete`).
+  private var fanComplete = true
   private let overlay = TVUIKitMediaItemOverlayView()
   /// DEBUG `-PIRATICFocusFirstPoster` sets this false on the CW landscape rail.
   private var cellAllowsFocus = true
@@ -1285,10 +1292,13 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     let keepsArtwork = self.item?.imageURL == item.imageURL
       && self.item?.bundledImageName == item.bundledImageName
       && self.item?.focusBackgroundName == item.focusBackgroundName
-      && (item.bundledImageName == nil
+      && self.item?.fanID == item.fanID
+      && (item.fanID != nil ? (artwork != nil || imageTask != nil)
+            && fanLanguage == TVUIKitCollectionFan.coverLanguage
+          : item.bundledImageName == nil
           ? loadedURL == item.imageURL
           : loadedBundledName == item.bundledImageName)
-    if self.item?.focusImageURL != item.focusImageURL {
+    if self.item?.focusImageURL != item.focusImageURL || self.item?.fanID != item.fanID {
       focusTask?.cancel()
       focusTask = nil
       focusArtwork = nil
@@ -1299,10 +1309,15 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     if isFocused { loadFocusArtwork(for: item) }
     if !keepsArtwork {
       artwork = nil
+      // A fan's focus picture is its spread half: it goes with the rest picture.
+      if item.fanID != nil { focusArtwork = nil }
       markImage = nil
       focusBackgroundImage = nil
       loadedBundledName = nil
       loadArtwork(for: item)
+    } else if let fanID = item.fanID, artwork != nil, !fanComplete, imageTask == nil {
+      // A fan drawn without a late cover stays up while it is drawn again whole.
+      loadFan(fanID, for: item)
     }
     setNeedsUpdateConfiguration()
   }
@@ -1344,6 +1359,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     let caption = state.isFocused && focusArtwork != nil
       ? item.caption : item.caption(over: artworkLanguage)
     config.text = hideCaption ? nil : (state.isFocused ? item.focusedCaption ?? caption : caption)
+      .map { Self.fitting($0, font: config.textProperties.font, width: contentView.bounds.width) }
     config.textProperties.color = state.isFocused || item.isNowPlaying ? .label : .secondaryLabel
     // Library still grids ask for the system's second line (title + remaining / when).
     // Home's rail leaves `detail` nil and stays one line. `updated(for:)` is the
@@ -1351,8 +1367,11 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     // `wideCell()` and it painted nothing.
     let showDetail = item.detail != nil && (!item.detailOnFocus || state.isFocused)
     config.secondaryText = hideCaption || !showDetail ? nil : item.detail
-    if showDetail {
-      config.secondaryTextProperties.color = state.isFocused ? .secondaryLabel : .tertiaryLabel
+    // At rest only. Focused, the system draws the second line on its own focused plate
+    // and colours it for that plate; our `.secondaryLabel` read grey on grey there in
+    // Light appearance (collection cards, 2026-12-03).
+    if showDetail, !state.isFocused {
+      config.secondaryTextProperties.color = .tertiaryLabel
     }
     // Zero on purpose: the system's bar only appears on the focused tile, and "you
     // started this and did not finish it" is exactly what an *idle* rail has to say.
@@ -1467,6 +1486,10 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   }
 
   private func fallbackImage(for item: TVUIKitMediaItem) -> UIImage {
+    // A collection whose covers are on their way: three grey cards, the Mac fan's placeholder.
+    if item.fanID != nil {
+      return TVUIKitCollectionFan.placeholder(traits: traitCollection)
+    }
     // YouTube trailers with no still: brand mark, not a generic play SF Symbol
     // (Sasha, 2026-11-14).
     if item.focusGlyph == .youtube || item.focusGlyph == .loading {
@@ -1493,6 +1516,10 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     loadedURL = nil
     artworkLanguage = nil
     loadedBundledName = nil
+    if let fanID = item.fanID {
+      loadFan(fanID, for: item)
+      return
+    }
     // Bundled channel logos from `Media.xcassets/tv` — sync, no Nuke.
     if let name = item.bundledImageName {
       let mark = UIImage(named: name, in: .module, compatibleWith: traitCollection)
@@ -1567,6 +1594,83 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     }
   }
 
+  /// The width the caption was last cut for: a cell sized after its first configuration
+  /// cuts it again.
+  private var captionWidth: CGFloat = 0
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    let width = contentView.bounds.width
+    if abs(width - captionWidth) > 0.5 {
+      captionWidth = width
+      setNeedsUpdateConfiguration()
+    }
+  }
+
+  /// The caption cut to the card's width with «…». The configuration's text properties
+  /// are font, colour and case only (tvOS 27 SDK): no line break mode, so a long name
+  /// («250 лучших фильмов по верси») was clipped mid-word.
+  static func fitting(_ text: String, font: UIFont, width: CGFloat) -> String {
+    guard width > 1 else { return text }
+    let attributes: [NSAttributedString.Key: Any] = [.font: font]
+    func fits(_ candidate: String) -> Bool {
+      (candidate as NSString).size(withAttributes: attributes).width <= width
+    }
+    if fits(text) { return text }
+    let characters = Array(text)
+    var low = 0
+    var high = characters.count
+    while low < high {
+      let mid = (low + high + 1) / 2
+      let candidate = String(characters[..<mid]).trimmingCharacters(in: .whitespaces) + "…"
+      if fits(candidate) { low = mid } else { high = mid - 1 }
+    }
+    let kept = String(characters[..<low])
+    // A cut that leaves a word or two after the last « • » drops that part whole
+    // («8: Джудит и Майкл • …» read as broken): the line ends at the part before it.
+    for separator in [" •", " ·", " ∙"] {
+      if let range = kept.range(of: separator, options: .backwards),
+         kept[range.upperBound...].trimmingCharacters(in: .whitespaces).count < 6 {
+        let head = String(kept[..<range.lowerBound])
+        if fits(head), !head.isEmpty { return head }
+      }
+    }
+    let trimmed = kept.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "•·∙,:—-")))
+    return trimmed + "…"
+  }
+
+  /// A collection's fan: drawn at rest and spread, the spread one as the focus picture —
+  /// focus = hover. A drawn fan in memory goes up with the configuration; otherwise the
+  /// grey fan stays until the covers are in, then the real one crossfades over it.
+  private func loadFan(_ id: Int, for item: TVUIKitMediaItem) {
+    fanLanguage = TVUIKitCollectionFan.coverLanguage
+    if let hit = TVUIKitCollectionFan.cached(id: id, traits: traitCollection) {
+      artwork = hit.rest
+      focusArtwork = hit.spread
+      fanComplete = true
+      setNeedsUpdateConfiguration()
+      return
+    }
+    let traits = traitCollection
+    imageTask = Task { [weak self] in
+      let pair = await TVUIKitCollectionFan.load(id: id, traits: traits)
+      guard let self, !Task.isCancelled, self.item?.id == item.id, self.item?.fanID == id else { return }
+      guard let pair else {
+        // No covers yet (preview not fetched, or failed): a later configure tries again.
+        self.imageTask = nil
+        return
+      }
+      self.imageTask = nil
+      self.fanComplete = pair.complete
+      self.artwork = pair.rest
+      self.focusArtwork = pair.spread
+      UIView.transition(with: self.contentView, duration: 0.3,
+                        options: [.transitionCrossDissolve, .allowUserInteraction]) {
+        self.updateConfiguration(using: self.configurationState)
+      }
+    }
+  }
+
   /// Focus = hover: the episode still the Mac card shows under the pointer. Loaded the
   /// first time the tile is focused (a cache hit swaps in with the focus itself), then
   /// crossfaded in if focus is still here when it lands.
@@ -1635,6 +1739,8 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     focusTask = nil
     focusArtwork = nil
     focusLoadedFor = nil
+    fanLanguage = nil
+    fanComplete = true
     item = nil
     artwork = nil
     markImage = nil

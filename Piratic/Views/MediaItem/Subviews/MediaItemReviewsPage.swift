@@ -159,12 +159,19 @@ struct MediaItemRatingsAndReviewsPage: View {
       if groups[key] == nil { order.append(key) }
       groups[key, default: []].append(review)
     }
+    // A MyShows film's comments are not loaded with the title: its header (count and
+    // chevron) stands alone and its page asks for them (Sasha, 2026-12-05).
+    let myShows = ReviewSourceKey(id: .myShows)
+    if groups[myShows] == nil, (payload.reviewTotals[.myShows] ?? 0) > 0,
+       Self.feed(for: myShows, payload: payload) != nil {
+      order.append(myShows)
+    }
     return order.map { ReviewGroup(key: $0, reviews: groups[$0] ?? []) }
   }
 
   @ViewBuilder
   private var reviewSections: some View {
-    if reviews.isEmpty {
+    if reviewGroups.isEmpty {
       emptyNote
     } else {
       ForEach(reviewGroups) { group in
@@ -199,6 +206,9 @@ struct MediaItemRatingsAndReviewsPage: View {
       return .trakt(imdb: TMDBIDFormatter.imdbString(from: imdb), isSeries: payload.item.isSeries)
     case .must:
       return payload.mustID.map { .must(id: $0, isShow: payload.mustIsShow) }
+    case .myShows:
+      guard payload.myShowsIsMovie, let id = payload.myShowsID else { return nil }
+      return .myShowsMovie(id: id)
     default:
       return nil
     }

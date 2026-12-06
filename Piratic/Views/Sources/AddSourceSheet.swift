@@ -33,10 +33,10 @@ enum SourceProvider: String, CaseIterable, Identifiable {
   /// «Add Other Account…».
   static let cells: [SourceProvider] = [.kinopub, .soap4me, .sakhtv, .plex, .jellyfin]
 
-  /// Brand names as their owners write them.
+  /// Brand names as their owners write them; kino.pub is «Кинопаб» / Kinopub in the UI.
   var name: String {
     switch self {
-    case .kinopub: "kino.pub"
+    case .kinopub: "KinoPub".localized
     case .soap4me: "soap4.me"
     case .sakhtv: "sakh.tv"
     case .plex: "Plex"

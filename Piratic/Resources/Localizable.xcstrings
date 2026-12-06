@@ -99,6 +99,97 @@
         "ru" : { "stringUnit" : { "state" : "translated", "value" : "Подключить источник…" } }
       }
     },
+    "TVSource_Guide_BadURL" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The TV guide isn't a web address. Paste the full XMLTV link or leave the field empty." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Телепрограмма — не адрес. Вставьте ссылку на XMLTV целиком или оставьте поле пустым." } }
+      }
+    },
+    "TVSource_Guide_NotXMLTV" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The TV guide address doesn't end in .xml or .xml.gz. It may still work." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Адрес телепрограммы не заканчивается на .xml или .xml.gz. Возможно, он всё равно подойдёт." } }
+      }
+    },
+    "TVSource_Presets_Header" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ready-made playlists" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Готовые подборки" } }
+      }
+    },
+    "TVSource_Presets_Footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open iptv-org playlists of channels that stream for free, with the iptv.online TV guide. Some streams may not play. Pick one and press the checkmark." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Открытые плейлисты iptv-org с каналами, которые сами вещают бесплатно, и телепрограмма iptv.online. Часть потоков может не работать. Выберите подборку и нажмите галочку." } }
+      }
+    },
+    "TVSource_Preset_Country" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Free channels of the country" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Бесплатные каналы страны" } }
+      }
+    },
+    "TVSource_Preset_ByCategory" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "iptv-org · By category" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "iptv-org · По категориям" } }
+      }
+    },
+    "TVSource_Preset_ByCountry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "iptv-org · By country" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "iptv-org · По странам" } }
+      }
+    },
+    "TVSource_Preset_All" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Every channel worldwide, thousands of streams: loads longer" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Все каналы мира, тысячи потоков: загружается дольше" } }
+      }
+    },
+    "TVSource_InsecureWarning" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This server uses plain HTTP: your password and sign-in travel unencrypted, so anyone on the same network can read them." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Сервер работает по обычному HTTP: пароль и вход передаются без шифрования, их может прочитать любой в той же сети." } }
+      }
+    },
+    "TVSource_Playlist_BadURL" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This isn't a web address. Paste the full playlist link, like https://example.com/playlist.m3u8." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Это не адрес. Вставьте ссылку на плейлист целиком, например https://example.com/playlist.m3u8." } }
+      }
+    },
+    "TVSource_Playlist_NotM3U" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The address doesn't end in .m3u or .m3u8. That's fine for many providers: the playlist is checked before it's added." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Адрес не заканчивается на .m3u или .m3u8. У многих провайдеров так и есть: плейлист проверим перед добавлением." } }
+      }
+    },
+    "TVSource_Plex_InsecureConnect" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Connect Anyway" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Всё равно подключиться" } }
+      }
+    },
+    "TVSource_Plex_InsecureTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Connect over plain HTTP?" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Подключиться по обычному HTTP?" } }
+      }
+    },
     "WatchOffer_SignInNeeded" : {
       "comment" : "«Где смотреть», kino.pub's card on a title opened without kino.pub: it plays here once signed in. Shown lowercased after «В Пиратике ·».",
       "extractionState" : "manual",
@@ -1857,7 +1948,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This device needs activation. Go to your kino.pub profile, choose My Devices and enter this code to watch in Piratic."
+            "value" : "This device needs activation. Go to your Kinopub profile, choose My Devices and enter this code to watch in Piratic."
           }
         },
         "ru" : {
@@ -1874,7 +1965,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activate kino.pub"
+            "value" : "Activate Kinopub"
           }
         },
         "ru" : {
@@ -2010,7 +2101,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activate kino.pub at %1$@ with code: %2$@"
+            "value" : "Activate Kinopub at %1$@ with code: %2$@"
           }
         },
         "ru" : {
@@ -2061,13 +2152,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Series with Download New Episodes on (in the title's Download menu) get each new episode as soon as it is on kino.pub, if there is room for it."
+            "value" : "Series with Download New Episodes on (in the title's Download menu) get each new episode as soon as it is on Kinopub, if there is room for it."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сериалы с включённым «Скачивать новые серии» (меню «Скачать» на странице сериала) получают каждую новую серию, как только она появится на kino.pub, если для неё хватает места."
+            "value" : "Сериалы с включённым «Скачивать новые серии» (меню «Скачать» на странице сериала) получают каждую новую серию, как только она появится на Кинопабе, если для неё хватает места."
           }
         }
       }
@@ -2595,13 +2686,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Can't Reach kino.pub"
+            "value" : "Can't Reach Kinopub"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не удаётся связаться с kino.pub"
+            "value" : "Не удаётся связаться с Кинопабом"
           }
         }
       }
@@ -3607,6 +3698,34 @@
         }
       }
     },
+    "Collections_FanStyle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Covers" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Обложки" } }
+      }
+    },
+    "Collections_FanStyleFan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Fan" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Веер" } }
+      }
+    },
+    "Collections_FanStyleStack" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Stack" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Стопка" } }
+      }
+    },
+    "Collections_Open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Открыть" } }
+      }
+    },
     "Collections_LayoutCards" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3619,7 +3738,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Карточки"
+            "value" : "Сетка"
           }
         }
       }
@@ -3636,7 +3755,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Полки"
+            "value" : "Секции"
           }
         }
       }
@@ -8594,13 +8713,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Works by default. Kinopoisk's and IMDb's scores with their vote counts come live from Kinopoisk itself through our server (kept 6 hours; Kinopoisk Unofficial API as the spare), so a new title shows its score even before kino.pub has it. Facts, stills, reviews and some cast details come from a third-party Kinopoisk data proxy (kpapp.link). Your own free Kinopoisk Unofficial API key (kinopoiskapiunofficial.tech, not an official Kinopoisk product) adds awards and richer metadata, with higher limits."
+            "value" : "Works by default. Kinopoisk's and IMDb's scores with their vote counts come live from Kinopoisk itself through our server (kept 6 hours; Kinopoisk Unofficial API as the spare), so a new title shows its score even before Kinopub has it. Facts, stills, reviews and some cast details come from a third-party Kinopoisk data proxy (kpapp.link). Your own free Kinopoisk Unofficial API key (kinopoiskapiunofficial.tech, not an official Kinopoisk product) adds awards and richer metadata, with higher limits."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Работает по умолчанию. Оценки Кинопоиска и IMDb с числом голосов приходят живыми с самого Кинопоиска через наш сервер (хранятся 6 часов, запасной — Kinopoisk Unofficial API), поэтому у новинки оценка видна раньше, чем на kino.pub. Факты, кадры, рецензии и часть данных об актёрах приходят из стороннего прокси данных Кинопоиска (kpapp.link). Собственный бесплатный ключ Kinopoisk Unofficial API (kinopoiskapiunofficial.tech, не официальный продукт Кинопоиска) добавляет награды и больше данных, с бо́льшими лимитами."
+            "value" : "Работает по умолчанию. Оценки Кинопоиска и IMDb с числом голосов приходят живыми с самого Кинопоиска через наш сервер (хранятся 6 часов, запасной — Kinopoisk Unofficial API), поэтому у новинки оценка видна раньше, чем на Кинопабе. Факты, кадры, рецензии и часть данных об актёрах приходят из стороннего прокси данных Кинопоиска (kpapp.link). Собственный бесплатный ключ Kinopoisk Unofficial API (kinopoiskapiunofficial.tech, не официальный продукт Кинопоиска) добавляет награды и больше данных, с бо́льшими лимитами."
           }
         }
       }
@@ -9016,13 +9135,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The largest subtitle library. When kino.pub has no subtitles in a language from your list, the player offers OpenSubtitles' track in its Subtitles menu."
+            "value" : "The largest subtitle library. When Kinopub has no subtitles in a language from your list, the player offers OpenSubtitles' track in its Subtitles menu."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Крупнейшая база субтитров. Когда у kino.pub нет субтитров на языке из вашего списка, плеер предложит дорожку OpenSubtitles в меню «Субтитры»."
+            "value" : "Крупнейшая база субтитров. Когда у Кинопаба нет субтитров на языке из вашего списка, плеер предложит дорожку OpenSubtitles в меню «Субтитры»."
           }
         }
       }
@@ -9730,13 +9849,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Subtitles kino.pub doesn't have"
+            "value" : "Subtitles Kinopub doesn't have"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Субтитры, которых нет у kino.pub"
+            "value" : "Субтитры, которых нет у Кинопаба"
           }
         }
       }
@@ -10103,13 +10222,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A subtitle library that also has season packs. When kino.pub has no subtitles in a language from your list, the player offers SubDL's track in its Subtitles menu."
+            "value" : "A subtitle library that also has season packs. When Kinopub has no subtitles in a language from your list, the player offers SubDL's track in its Subtitles menu."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "База субтитров, в том числе целыми сезонами. Когда у kino.pub нет субтитров на языке из вашего списка, плеер предложит дорожку SubDL в меню «Субтитры»."
+            "value" : "База субтитров, в том числе целыми сезонами. Когда у Кинопаба нет субтитров на языке из вашего списка, плеер предложит дорожку SubDL в меню «Субтитры»."
           }
         }
       }
@@ -10137,13 +10256,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The successor to Subscene. When kino.pub has no subtitles in a language from your list, the player offers SubSource's track in its Subtitles menu."
+            "value" : "The successor to Subscene. When Kinopub has no subtitles in a language from your list, the player offers SubSource's track in its Subtitles menu."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Преемник Subscene. Когда у kino.pub нет субтитров на языке из вашего списка, плеер предложит дорожку SubSource в меню «Субтитры»."
+            "value" : "Преемник Subscene. Когда у Кинопаба нет субтитров на языке из вашего списка, плеер предложит дорожку SubSource в меню «Субтитры»."
           }
         }
       }
@@ -10171,13 +10290,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your API key from the service's account page. Subtitles are searched with it only when kino.pub has none in your language."
+            "value" : "Your API key from the service's account page. Subtitles are searched with it only when Kinopub has none in your language."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "API-ключ из личного кабинета сервиса. Субтитры ищутся с ним только когда у kino.pub нет их на вашем языке."
+            "value" : "API-ключ из личного кабинета сервиса. Субтитры ищутся с ним только когда у Кинопаба нет их на вашем языке."
           }
         }
       }
@@ -11209,13 +11328,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kino.pub asks to slow down. Try again in a minute."
+            "value" : "Kinopub asks to slow down. Try again in a minute."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kino.pub просит запрашивать реже. Попробуйте через минуту."
+            "value" : "Кинопаб просит запрашивать реже. Попробуйте через минуту."
           }
         }
       }
@@ -11226,13 +11345,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kino.pub doesn't have this, or it was removed."
+            "value" : "Kinopub doesn't have this, or it was removed."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "На kino.pub этого нет, или это удалили."
+            "value" : "На Кинопабе этого нет, или это удалили."
           }
         }
       }
@@ -11243,13 +11362,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kino.pub Isn't Responding"
+            "value" : "Kinopub Isn't Responding"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kino.pub не отвечает"
+            "value" : "Кинопаб не отвечает"
           }
         }
       }
@@ -11260,13 +11379,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kino.pub refused this request."
+            "value" : "Kinopub refused this request."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kino.pub отклонил этот запрос."
+            "value" : "Кинопаб отклонил этот запрос."
           }
         }
       }
@@ -17966,7 +18085,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kino.pub"
+            "value" : "Kinopub"
           }
         },
         "ru" : {
@@ -18068,7 +18187,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kino.pub won't let you change it. That's why it isn't counted in the combined score."
+            "value" : "Kinopub won't let you change it. That's why it isn't counted in the combined score."
           }
         },
         "ru" : {
@@ -18119,7 +18238,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You won't be able to change it. kino.pub doesn't allow that, so it isn't part of the combined score."
+            "value" : "You won't be able to change it. Kinopub doesn't allow that, so it isn't part of the combined score."
           }
         },
         "ru" : {
@@ -19035,13 +19154,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A notification when a series you follow gets a new episode on kino.pub. Checked when you open the app and in the background, when the system allows."
+            "value" : "A notification when a series you follow gets a new episode on Kinopub. Checked when you open the app and in the background, when the system allows."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Уведомление, когда у сериала из подписок на kino.pub выходит новая серия. Проверяется при открытии приложения и в фоне, когда это разрешает система."
+            "value" : "Уведомление, когда у сериала из подписок на Кинопабе выходит новая серия. Проверяется при открытии приложения и в фоне, когда это разрешает система."
           }
         }
       }
@@ -19728,13 +19847,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Off stops outside metadata on title pages. kino.pub data still loads."
+            "value" : "Off stops outside metadata on title pages. Kinopub data still loads."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Выкл. останавливает внешние метаданные на страницах фильмов. Данные kino.pub остаются."
+            "value" : "Выкл. останавливает внешние метаданные на страницах фильмов. Данные Кинопаба остаются."
           }
         }
       }
@@ -20367,6 +20486,42 @@
         }
       }
     },
+    "Person_AsCharacterVoice" : {
+      "comment" : "Person page filmography row: a voiced character; %@ is «as Woody».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (voice)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (голос)"
+          }
+        }
+      }
+    },
+    "Person_AsSelf" : {
+      "comment" : "Person page filmography row: the person plays themselves (TMDB «Self»).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "as themselves"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В роли себя"
+          }
+        }
+      }
+    },
     "Person_AvailableOfTotal" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20418,6 +20573,42 @@
         }
       }
     },
+    "Person_Job_Stunts" : {
+      "comment" : "Person page filmography row: TMDB crew job Stunts.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stunts"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Каскадёр"
+          }
+        }
+      }
+    },
+    "Person_Job_Thanks" : {
+      "comment" : "Person page filmography row: TMDB crew job Thanks.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thanks"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Благодарность"
+          }
+        }
+      }
+    },
     "Person_OnKinopub" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20431,23 +20622,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ на Кинопабе"
-          }
-        }
-      }
-    },
-    "Person_PartEpisodes" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ (%2$lld eps.)"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ (%2$lld эп.)"
           }
         }
       }
@@ -20588,6 +20762,204 @@
         }
       }
     },
+    "Person_Self_CoHost" : {
+      "comment" : "Cast caption / filmography: what a person does on a show where they appear as themselves (TMDB «Self - Co-Host»), after «В роли себя ·».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "co-host"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "соведущий"
+          }
+        }
+      }
+    },
+    "Person_Self_CoHost_F" : {
+      "comment" : "Cast caption / filmography: what a person does on a show where they appear as themselves (TMDB «Self - Co-Host, a woman»), after «В роли себя ·».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "co-host"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "соведущая"
+          }
+        }
+      }
+    },
+    "Person_Self_Contestant" : {
+      "comment" : "Cast caption / filmography: what a person does on a show where they appear as themselves (TMDB «Self - Contestant»), after «В роли себя ·».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "contestant"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "участник"
+          }
+        }
+      }
+    },
+    "Person_Self_Contestant_F" : {
+      "comment" : "Cast caption / filmography: what a person does on a show where they appear as themselves (TMDB «Self - Contestant, a woman»), after «В роли себя ·».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "contestant"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "участница"
+          }
+        }
+      }
+    },
+    "Person_Self_Guest" : {
+      "comment" : "Cast caption / filmography: what a person does on a show where they appear as themselves (TMDB «Self - Guest»), after «В роли себя ·».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "guest"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "гость"
+          }
+        }
+      }
+    },
+    "Person_Self_Host" : {
+      "comment" : "Cast caption / filmography: what a person does on a show where they appear as themselves (TMDB «Self - Host»), after «В роли себя ·».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "host"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ведущий"
+          }
+        }
+      }
+    },
+    "Person_Self_Host_F" : {
+      "comment" : "Cast caption / filmography: what a person does on a show where they appear as themselves (TMDB «Self - Host, a woman»), after «В роли себя ·».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "host"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ведущая"
+          }
+        }
+      }
+    },
+    "Person_Self_Judge" : {
+      "comment" : "Cast caption / filmography: what a person does on a show where they appear as themselves (TMDB «Self - Judge»), after «В роли себя ·».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "judge"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "судья"
+          }
+        }
+      }
+    },
+    "Person_Self_MusicalGuest" : {
+      "comment" : "Cast caption / filmography: what a person does on a show where they appear as themselves (TMDB «Self - Musical Guest»), after «В роли себя ·».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "musical guest"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "музыкальный гость"
+          }
+        }
+      }
+    },
+    "Person_Self_Narrator" : {
+      "comment" : "Cast caption / filmography: what a person does on a show where they appear as themselves (TMDB «Self - Narrator»), after «В роли себя ·».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "narrator"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "рассказчик"
+          }
+        }
+      }
+    },
+    "Person_Self_Narrator_F" : {
+      "comment" : "Cast caption / filmography: what a person does on a show where they appear as themselves (TMDB «Self - Narrator, a woman»), after «В роли себя ·».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "narrator"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "рассказчица"
+          }
+        }
+      }
+    },
     "Person_Series" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20673,6 +21045,24 @@
         }
       }
     },
+    "Person_VoiceRole" : {
+      "comment" : "Person page filmography row: a voice part TMDB gives no character name for.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Голос"
+          }
+        }
+      }
+    },
     "Person_Waiting_Catalogue" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20696,13 +21086,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Loading kino.pub…"
+            "value" : "Loading Kinopub…"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Загружаем kino.pub…"
+            "value" : "Загружаем Кинопаб…"
           }
         }
       }
@@ -20751,25 +21141,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld эпизода"
+                  "value" : "%lld серии"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld эпизодов"
+                  "value" : "%lld серий"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld эпизод"
+                  "value" : "%lld серия"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld эпизода"
+                  "value" : "%lld серии"
                 }
               }
             }
@@ -22995,7 +23385,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Views on kino.pub"
+            "value" : "Views on Kinopub"
           }
         },
         "ru" : {
@@ -24132,13 +24522,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your kino.pub account on this Apple TV, and signing out."
+            "value" : "Your Kinopub account on this Apple TV, and signing out."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ваш аккаунт kino.pub на этом Apple TV и выход из него."
+            "value" : "Ваш аккаунт Кинопаб на этом Apple TV и выход из него."
           }
         }
       }
@@ -24354,13 +24744,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "What this Apple TV tells kino.pub it can play: 4K, HEVC, HDR."
+            "value" : "What this Apple TV tells Kinopub it can play: 4K, HEVC, HDR."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Что этот Apple TV сообщает kino.pub о своих возможностях: 4K, HEVC, HDR."
+            "value" : "Что этот Apple TV сообщает Кинопабу о своих возможностях: 4K, HEVC, HDR."
           }
         }
       }
@@ -24388,13 +24778,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inspect what streams kino.pub actually delivers."
+            "value" : "Inspect what streams Kinopub actually delivers."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Проверить, какие потоки kino.pub реально отдаёт."
+            "value" : "Проверить, какие потоки Кинопаб реально отдаёт."
           }
         }
       }
@@ -24643,13 +25033,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "How kino.pub streams to this device: stream type and server location. Saved to your account."
+            "value" : "How Kinopub streams to this device: stream type and server location. Saved to your account."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Как kino.pub отдаёт видео на это устройство: тип потока и расположение сервера. Сохраняется в аккаунте."
+            "value" : "Как Кинопаб отдаёт видео на это устройство: тип потока и расположение сервера. Сохраняется в аккаунте."
           }
         }
       }
@@ -25966,13 +26356,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connect kino.pub"
+            "value" : "Connect Kinopub"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Подключить kino.pub"
+            "value" : "Подключить Кинопаб"
           }
         }
       }
@@ -26017,13 +26407,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kino.pub not connected"
+            "value" : "Kinopub not connected"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kino.pub не подключён"
+            "value" : "Кинопаб не подключён"
           }
         }
       }
@@ -26051,13 +26441,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This section shows your kino.pub catalogue and lists. Connect kino.pub to open it."
+            "value" : "This section shows your Kinopub catalogue and lists. Connect Kinopub to open it."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Этот раздел показывает каталог и списки kino.pub. Подключите kino.pub, чтобы открыть его."
+            "value" : "Этот раздел показывает каталог и списки Кинопаба. Подключите Кинопаб, чтобы открыть его."
           }
         }
       }
@@ -26068,13 +26458,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kino.pub needed"
+            "value" : "Kinopub needed"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Нужен kino.pub"
+            "value" : "Нужен Кинопаб"
           }
         }
       }
@@ -27163,7 +27553,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Recently on kino.pub"
+            "value" : "Recently on Kinopub"
           }
         },
         "ru" : {
@@ -27808,7 +28198,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Как на kino.pub"
+            "value" : "Как на Кинопабе"
           }
         }
       }
@@ -28476,55 +28866,6 @@
             "value" : "Или без пароля"
           }
         }
-      }
-    },
-    "TVSource_Playlist_BadURL" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "This isn't a web address. Paste the full playlist link, like https://example.com/playlist.m3u8." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Это не адрес. Вставьте ссылку на плейлист целиком, например https://example.com/playlist.m3u8." } }
-      }
-    },
-    "TVSource_Playlist_NotM3U" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "The address doesn't end in .m3u or .m3u8. That's fine for many providers: the playlist is checked before it's added." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Адрес не заканчивается на .m3u или .m3u8. У многих провайдеров так и есть: плейлист проверим перед добавлением." } }
-      }
-    },
-    "TVSource_Guide_BadURL" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "The TV guide isn't a web address. Paste the full XMLTV link or leave the field empty." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Телепрограмма — не адрес. Вставьте ссылку на XMLTV целиком или оставьте поле пустым." } }
-      }
-    },
-    "TVSource_Guide_NotXMLTV" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "The TV guide address doesn't end in .xml or .xml.gz. It may still work." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Адрес телепрограммы не заканчивается на .xml или .xml.gz. Возможно, он всё равно подойдёт." } }
-      }
-    },
-    "TVSource_InsecureWarning" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "This server uses plain HTTP: your password and sign-in travel unencrypted, so anyone on the same network can read them." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Сервер работает по обычному HTTP: пароль и вход передаются без шифрования, их может прочитать любой в той же сети." } }
-      }
-    },
-    "TVSource_Plex_InsecureTitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Connect over plain HTTP?" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Подключиться по обычному HTTP?" } }
-      }
-    },
-    "TVSource_Plex_InsecureConnect" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Connect Anyway" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Всё равно подключиться" } }
       }
     },
     "TVSource_QuickConnect_Hint" : {

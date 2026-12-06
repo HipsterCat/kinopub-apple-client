@@ -38,25 +38,35 @@ public struct CatalogMediaRow: View {
           .lineLimit(2)
           .multilineTextAlignment(.leading)
 
-        if let meta = metaLine, !meta.isEmpty {
-          Text(meta)
-            .font(TypeScale.cardMeta)
-            .foregroundStyle(Color.Piratic.subtitle)
-            .lineLimit(1)
-        }
-
-        // The same scores the poster caption carries: the list is the dense view, not a
-        // poorer one (Sasha, 2026-11-30).
-        if scores.hasDisplayableScore {
-          MediaScoresView(
-            scores,
-            showsVotes: settings.showVoteCount,
-            collapsesVotesToFit: true,
-            sortByVotes: settings.sortRatingsByVotes,
-            fadedIcons: settings.fadedRatingIcons
-          )
+        // Year, genre and the scores on one line (Sasha, 2026-12-05: «надо тогда в строке
+        // с комедией жанром… и так чтобы не прыгало»). The marks are shorter than the
+        // meta type, so the line is the text's height with or without scores; the meta
+        // keeps its width and the scores drop votes to fit what is left.
+        let meta = metaLine.flatMap { $0.isEmpty ? nil : $0 }
+        let showsScores = scores.hasDisplayableScore
+        if meta != nil || showsScores {
+          HStack(spacing: MediaScoresView.captionGroupSpacing) {
+            if let meta {
+              Text(meta)
+                .lineLimit(1)
+                .layoutPriority(1)
+            }
+            // The same scores the poster caption carries: the list is the dense view,
+            // not a poorer one (Sasha, 2026-11-30).
+            if showsScores {
+              MediaScoresView(
+                scores,
+                showsVotes: settings.showVoteCount,
+                collapsesVotesToFit: true,
+                sortByVotes: settings.sortRatingsByVotes,
+                fadedIcons: settings.fadedRatingIcons,
+                fitAlignment: .leading
+              )
+            }
+          }
           .font(TypeScale.cardMeta)
           .foregroundStyle(Color.Piratic.subtitle)
+          .frame(maxWidth: .infinity, alignment: .leading)
         }
 
         // A filmography row: every part they had, one per line.
@@ -112,13 +122,20 @@ public struct CatalogMediaRow: View {
   /// the row's size: two `CachedRemoteImage`s without a size left rows blank when both
   /// first picks failed, while the grid's loader went on down the ladder.
   private var poster: some View {
-    ZStack {
-      Rectangle().fill(.fill.tertiary)
-      Image(systemName: card.isSeries ? "tv" : "film")
-        .font(.system(size: 18, weight: .regular))
-        .foregroundStyle(.tertiary)
-        .accessibilityHidden(true)
-      let ladder = card.artworkLadder
+    let ladder = card.artworkLadder
+    // The cover's colours, once any launch has seen them, instead of the grey plate
+    // (the poster grid's plate does the same, `MediaCardView`).
+    let colors = ladder.lazy.compactMap { Artwork.colors(for: $0) }.first
+    return ZStack {
+      if let colors {
+        ArtworkColorMesh(colors: colors, brightness: ArtworkColorMesh.placeholderBrightness)
+      } else {
+        Rectangle().fill(.fill.tertiary)
+        Image(systemName: card.isSeries ? "tv" : "film")
+          .font(.system(size: 18, weight: .regular))
+          .foregroundStyle(.tertiary)
+          .accessibilityHidden(true)
+      }
       if !ladder.isEmpty {
         FallbackRemoteImage(
           urls: ladder,
