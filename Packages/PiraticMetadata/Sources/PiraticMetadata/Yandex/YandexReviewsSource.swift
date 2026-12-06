@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Whether the viewer has Yandex switched on in Settings › Integrations.
@@ -53,7 +54,7 @@ public final class YandexReviewsSource: MetadataSource, Sendable {
     components?.queryItems = items
     guard let url = components?.url else { return meta }
     let start = ContinuousClock().now
-    let entry = await cache.deduped(key: "yandex2/\(kinopoisk ?? 0)/\(imdb ?? "")/\(identity.originalTitle)/\(identity.title)", ttl: Self.ttl, serveStale: true) { [client] in
+    let entry = await cache.deduped(key: "yandex3/\(kinopoisk ?? 0)/\(imdb ?? "")/\(Self.queryDigest(url))", ttl: Self.ttl, serveStale: true) { [client] in
       do {
         return MetadataCache.Entry(payload: try await client.getData(url: url))
       } catch MetadataError.httpStatus(404) {
@@ -76,6 +77,12 @@ public final class YandexReviewsSource: MetadataSource, Sendable {
       responseBody: String(data: entry.payload, encoding: .utf8) ?? "", elapsedMilliseconds: elapsed)]
     Self.apply(dto, title: identity.title, to: &meta)
     return meta
+  }
+
+  /// The whole query (names, year, type) as a short hex digest: one cache entry per lookup the
+  /// worker could answer differently, with nothing the disk cache's file names would mangle.
+  static func queryDigest(_ url: URL) -> String {
+    SHA256.hash(data: Data((url.query ?? "").utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
   }
 
   static func apply(_ dto: YandexReviewsDTO, title: String, to meta: inout TitleMetadata) {
