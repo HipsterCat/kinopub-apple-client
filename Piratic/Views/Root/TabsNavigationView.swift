@@ -2279,14 +2279,18 @@ struct GuestCollectionsView: View {
   struct Subcategory: Identifiable {
     let info: SubcategoryInfo
     let groups: [Group]
+    /// The same lists a section per category (kino.pub's popular), behind the View menu's
+    /// «По категориям» toggle; nil: the subcategory has no such grouping.
+    let categorized: [Group]?
     var id: String { info.id }
     var title: String { info.title }
     var symbol: String { info.symbol }
     var count: Int { groups.reduce(0) { $0 + $1.lists.count } }
 
-    init(_ id: String, groups: [Group]) {
+    init(_ id: String, groups: [Group], categorized: [Group]? = nil) {
       info = SubcategoryInfo.find(id)!
       self.groups = groups
+      self.categorized = categorized
     }
   }
 
@@ -2333,11 +2337,11 @@ struct GuestCollectionsView: View {
     let selected = subcategory.flatMap { id in subcategories.first { $0.id == id } }
     RouteStack(tab: .collections) {
       if let selected {
-        GuestListGrid(groups: selected.groups)
+        GuestListGrid(groups: selected.groups, categorized: selected.categorized)
           .platformNavigationTitle(selected.info.sidebarTitle)
           .id(selected.id)
       } else {
-        GuestListGrid(groups: overviewGroups)
+        GuestListGrid(groups: overviewGroups(categorized: false), categorized: overviewCategorized)
           .platformNavigationTitle("Bundles".localized)
           .id("all")
       }
@@ -2348,7 +2352,7 @@ struct GuestCollectionsView: View {
         Section(source.title) {
           ForEach(source.subcategories) { sub in
             NavigationLink {
-              GuestListGrid(groups: sub.groups).platformNavigationTitle(sub.title)
+              GuestListGrid(groups: sub.groups, categorized: sub.categorized).platformNavigationTitle(sub.title)
             } label: {
               Label(sub.title, systemImage: sub.symbol).badge(sub.count)
             }
@@ -2360,9 +2364,21 @@ struct GuestCollectionsView: View {
 #endif
   }
 
+  /// The overview with «По категориям» on: kino.pub's popular lists in their categories, in
+  /// place of the one long run (and of the whole-snapshot categories, which would repeat the
+  /// headings). nil while no subcategory has a grouping.
+  private var overviewCategorized: [Group]? {
+    subcategories.contains { $0.categorized != nil } ? overviewGroups(categorized: true) : nil
+  }
+
   /// Every subcategory's lists under its own heading (kino.pub's categories under theirs).
-  private var overviewGroups: [Group] {
-    subcategories.flatMap { sub -> [Group] in
+  private func overviewGroups(categorized: Bool) -> [Group] {
+    let replaced = categorized && subcategories.contains { $0.categorized != nil }
+    return subcategories.flatMap { sub -> [Group] in
+      if replaced {
+        if let groups = sub.categorized { return groups }
+        if sub.id == "kinopub-categories" { return [] }
+      }
       if sub.groups.count == 1, sub.groups[0].title == nil {
         return [Group(title: sub.info.sidebarTitle, lists: sub.groups[0].lists)]
       }
@@ -2389,20 +2405,57 @@ struct GuestCollectionsView: View {
       ].filter { $0.count > 0 }))
     }
     // kino.pub's lists come through the worker's own session: none while it has none.
-    let kinopub = lists("kinopub")
+    // The worker copies kino.pub's raw names; Sasha's own (the snapshot's) win, as on the
+    // signed-in page (2026-12-06: «лейблы тут не такие как локально я писал»).
+    let kinopub = lists("kinopub").map(kinoPubNamed)
     if !kinopub.isEmpty {
+      let known = Dictionary(kinopub.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
       let categories = CollectionCategory.catalog.map { category in
         Group(title: category.title, lists: category.collections.map { entry in
-          CatalogTitlesClient.ListEntry(id: "kinopub/\(entry.id)", title: entry.title,
-                                        path: "v1/lists/kinopub/\(entry.id)")
+          known["kinopub/\(entry.id)"]
+            ?? CatalogTitlesClient.ListEntry(id: "kinopub/\(entry.id)", title: entry.title,
+                                             path: "v1/lists/kinopub/\(entry.id)")
         })
       }.filter { !$0.lists.isEmpty }
       out.append(Source(title: "Collection_SourceName".localized, subcategories: [
-        Subcategory("kinopub-popular", groups: [Group(title: nil, lists: kinopub)]),
+        Subcategory("kinopub-popular", groups: [Group(title: nil, lists: kinopub)],
+                    categorized: kinoPubCategorized(kinopub)),
         Subcategory("kinopub-categories", groups: categories),
       ].filter { $0.count > 0 }))
     }
     return out
+  }
+
+  /// A kino.pub list from the worker under the name the app shows for that collection.
+  private static func kinoPubNamed(_ list: CatalogTitlesClient.ListEntry) -> CatalogTitlesClient.ListEntry {
+    guard list.id.hasPrefix("kinopub/"), let id = Int(list.id.dropFirst("kinopub/".count)) else { return list }
+    let title = CollectionCategory.displayTitle(forCollectionID: id, serverTitle: list.title)
+    guard title != list.title else { return list }
+    return CatalogTitlesClient.ListEntry(id: list.id, title: title, subtitle: list.subtitle, count: list.count,
+                                         poster: list.poster, path: list.path, group: list.group,
+                                         watchers: list.watchers, views: list.views)
+  }
+
+  /// kino.pub's popular lists cut into a section per kpapp category, as the signed-in page's
+  /// «По категориям» does (`CollectionsModel.categorySections`): kpapp's order, a list the
+  /// snapshot doesn't know goes to its last category, «Другие».
+  private static func kinoPubCategorized(_ lists: [CatalogTitlesClient.ListEntry]) -> [Group] {
+    var byCategory: [String: [CatalogTitlesClient.ListEntry]] = [:]
+    var uncategorised: [CatalogTitlesClient.ListEntry] = []
+    for list in lists {
+      if let id = Int(list.id.dropFirst("kinopub/".count)),
+         let category = CollectionCategory.containing(collectionID: id) {
+        byCategory[category.id, default: []].append(list)
+      } else {
+        uncategorised.append(list)
+      }
+    }
+    let lastID = CollectionCategory.catalog.last?.id
+    return CollectionCategory.catalog.compactMap { category in
+      var members = byCategory[category.id] ?? []
+      if category.id == lastID { members += uncategorised }
+      return members.isEmpty ? nil : Group(title: category.title, lists: members)
+    }
   }
 }
 
@@ -2467,7 +2520,19 @@ extension CatalogTitlesClient.ListEntry {
 /// categories), with the same View menu: look, then Sort. A list's covers are asked for only
 /// when it comes into view; nothing else loads until a list is opened.
 private struct GuestListGrid: View {
-  let groups: [GuestCollectionsView.Group]
+  private let ungrouped: [GuestCollectionsView.Group]
+  private let categorized: [GuestCollectionsView.Group]?
+
+  init(groups: [GuestCollectionsView.Group], categorized: [GuestCollectionsView.Group]? = nil) {
+    ungrouped = groups
+    self.categorized = categorized
+  }
+
+  /// The signed-in page's «По категориям» toggle, the same setting.
+  @AppStorage(CollectionsGrouping.storageKey) private var groupsByCategory = false
+  private var groups: [GuestCollectionsView.Group] {
+    groupsByCategory ? (categorized ?? ungrouped) : ungrouped
+  }
 
   @AppStorage("guestCollections.layout") private var layout = CollectionsLayout.cards
   @AppStorage(GuestListsSort.storageKey) private var sort = GuestListsSort.popularity
@@ -2561,6 +2626,11 @@ private struct GuestListGrid: View {
       }
       .pickerStyle(.inline)
       Divider()
+      if categorized != nil {
+        Toggle(isOn: $groupsByCategory) {
+          Text("Collections_GroupCategories")
+        }
+      }
       Menu {
         SortMenuSections(fields: GuestListsSort.allCases,
                          field: Binding(get: { sort }, set: { sort = $0; descending = $0.prefersDescending }),

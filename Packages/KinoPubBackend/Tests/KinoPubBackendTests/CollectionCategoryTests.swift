@@ -21,4 +21,14 @@ final class CollectionCategoryTests: XCTestCase {
     XCTAssertEqual(CollectionCategory.containing(collectionID: 231)?.title, "Суб-жанры")
     XCTAssertNil(CollectionCategory.containing(collectionID: 999_999))
   }
+
+  func testDisplayTitlePrefersSashasNamesThenTypesets() {
+    // The worker's copy carries kino.pub's raw names; the snapshot's win.
+    XCTAssertEqual(CollectionCategory.displayTitle(forCollectionID: 182, serverTitle: "Фильмы - головоломки"),
+                   "Фильмы-головоломки")
+    XCTAssertEqual(CollectionCategory.displayTitle(forCollectionID: 310, serverTitle: "В озвучке Goblina"),
+                   "Гоблин, Дмитрий Пучков")
+    XCTAssertEqual(CollectionCategory.displayTitle(forCollectionID: 999_999, serverTitle: "Фильмы - о будущем "),
+                   "Фильмы — о будущем")
+  }
 }
