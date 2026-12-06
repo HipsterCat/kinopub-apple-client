@@ -24,6 +24,16 @@ struct BookmarkAddedBanner: Identifiable, Equatable {
   var moved = false
   /// The device's own «Закладки» (`LocalBookmarkStore`): one list, so no folder menu.
   var isLocal = false
+  /// «Удалено из Закладки»: the same banner after a press that took the title out, its words
+  /// changing in place rather than a second toast elsewhere (Sasha, 2026-12-06).
+  var removed = false
+}
+
+extension BookmarkAddedBanner {
+  /// «Добавлено в» / «Перенесено в» / «Удалено из».
+  var verb: String {
+    (removed ? "Bookmark_RemovedFrom" : moved ? "Bookmark_MovedTo" : "Bookmark_AddedTo").localized
+  }
 }
 
 @MainActor
@@ -64,10 +74,9 @@ enum BookmarkQuickAdd {
                      services: Services = .app,
                      update: @escaping @MainActor (Set<Int>) -> Void,
                      banner: @escaping @MainActor (BookmarkAddedBanner) -> Void,
-                     hud: @escaping @MainActor (HudToast) -> Void,
                      onError: @escaping @MainActor (Error) -> Void) {
     if !current.isEmpty {
-      remove(itemID: itemID, from: current, services: services, update: update, hud: hud, onError: onError)
+      remove(itemID: itemID, from: current, services: services, update: update, banner: banner, onError: onError)
       return
     }
     // Folder names are on hand almost always (restored from disk); only a cold install
@@ -109,10 +118,19 @@ enum BookmarkQuickAdd {
 
   private static func remove(itemID: Int, from current: Set<Int>, services: Services,
                              update: @escaping @MainActor (Set<Int>) -> Void,
-                             hud: @escaping @MainActor (HudToast) -> Void,
+                             banner: @escaping @MainActor (BookmarkAddedBanner) -> Void,
                              onError: @escaping @MainActor (Error) -> Void) {
     removeAll(itemID: itemID, from: current, services: services, update: update, onError: onError)
-    hud(HudToast(systemImage: "bookmark", title: "Removed".localized))
+    banner(removedBanner(itemID: itemID, from: current))
+  }
+
+  /// «Удалено из Закладки»: the one folder's name, or «Закладки» when it was in several.
+  static func removedBanner(itemID: Int, from folderIDs: Set<Int>) -> BookmarkAddedBanner {
+    let folders = BookmarkFoldersStore.shared.folders
+    let title = folderIDs.count == 1
+      ? folders.first { $0.id == folderIDs.first }?.title ?? defaultFolderTitle
+      : defaultFolderTitle
+    return BookmarkAddedBanner(itemID: itemID, folderID: folderIDs.first ?? 0, folderTitle: title, removed: true)
   }
 
   /// Out of every folder in `current`: gone at once on screen, then one request per folder
@@ -256,6 +274,8 @@ enum BookmarkQuickAdd {
 
   /// Titles with a banner move still out (`move`).
   private static var movingItems: Set<Int> = []
+  /// A move still out: removing now would race its add/remove pair.
+  static func isMoving(_ itemID: Int) -> Bool { movingItems.contains(itemID) }
 
   private static func postChange(itemID: Int, folderIDs: Set<Int>) {
     NotificationCenter.default.post(name: .bookmarkMembershipDidChange, object: nil,
@@ -299,7 +319,7 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
         .padding(.bottom, Metrics.bottomInset)
         .padding(.horizontal, Metrics.sideInset)
       }
-      .animation(.spring(duration: 0.35), value: visible?.id)
+      .animation(.spring(duration: 0.35), value: visible)
       .onChange(of: item?.id) { _, _ in present(item) }
       .onChange(of: menuOpen) { _, open in
         // Left alone while the folder menu is open; the clock starts again once it closes.
@@ -317,7 +337,7 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
       }
 #endif
 #if os(iOS) || os(visionOS)
-      .sensoryFeedback(.success, trigger: visible?.id) { _, id in id != nil }
+      .sensoryFeedback(.success, trigger: visible?.id) { _, id in id != nil && visible?.removed == false }
 #endif
   }
 
@@ -326,15 +346,12 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
 #if os(tvOS)
     plainBanner(banner)
 #else
-    if banner.isLocal {
-      plainBanner(banner)
-    } else {
-      menuBanner(banner)
-    }
+    // One view for added, moved and removed, so its words change in place.
+    menuBanner(banner)
 #endif
   }
 
-  /// Words only: tvOS, and the device's own list, which has no other folder to move to.
+  /// Words only: tvOS, where the banner takes no focus.
   private func plainBanner(_ banner: BookmarkAddedBanner) -> some View {
     label(banner, chevron: false)
       .padding(.horizontal, Metrics.horizontalPadding)
@@ -346,32 +363,53 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
 #if !os(tvOS)
   private func menuBanner(_ banner: BookmarkAddedBanner) -> some View {
     Menu {
-      Section {
-        ForEach(folders.folders.recentlyUpdatedFirst(), id: \.id) { folder in
-          Button {
-            BookmarkQuickAdd.move(banner, to: folder,
-                                  banner: { item = $0 }, onError: onError)
-          } label: {
-            if folder.id == banner.folderID {
-              Label(folder.title, systemImage: "checkmark")
-            } else {
-              Text(folder.title)
+      if banner.isLocal {
+        // The device's own list has no other folder: the chevron offers taking it out.
+        Button(role: .destructive) {
+          LocalBookmarkStore.shared.remove(banner.itemID)
+          item = BookmarkQuickAdd.removedBanner(itemID: banner.itemID, from: [LocalBookmarkStore.folderID])
+        } label: {
+          Label("Remove from Bookmarks", systemImage: "bookmark.slash")
+        }
+        .onAppear { menuOpen = true }
+        .onDisappear { menuOpen = false }
+      } else {
+        Section {
+          ForEach(folders.folders.recentlyUpdatedFirst(), id: \.id) { folder in
+            Button {
+              BookmarkQuickAdd.move(banner, to: folder,
+                                    banner: { item = $0 }, onError: onError)
+            } label: {
+              if folder.id == banner.folderID {
+                Label(folder.title, systemImage: "checkmark")
+              } else {
+                Text(folder.title)
+              }
             }
           }
+        } header: {
+          Text("Move to Folder")
         }
-      } header: {
-        Text("Move to Folder")
-      }
-      .onAppear { menuOpen = true }
-      .onDisappear { menuOpen = false }
-      Button {
-        newFolderName = ""
-        newFolderPrompt = true
-      } label: {
-        Label("New Folder", systemImage: "folder.badge.plus")
+        .onAppear { menuOpen = true }
+        .onDisappear { menuOpen = false }
+        Button {
+          newFolderName = ""
+          newFolderPrompt = true
+        } label: {
+          Label("New Folder", systemImage: "folder.badge.plus")
+        }
+        Divider()
+        Button(role: .destructive) {
+          guard !BookmarkQuickAdd.isMoving(banner.itemID) else { return }
+          let current = BookmarkMembershipStore.shared.folderIDs(for: banner.itemID)
+          BookmarkQuickAdd.removeAll(itemID: banner.itemID, from: current, update: { _ in }, onError: onError)
+          item = BookmarkQuickAdd.removedBanner(itemID: banner.itemID, from: current)
+        } label: {
+          Label("Remove from Bookmarks", systemImage: "bookmark.slash")
+        }
       }
     } label: {
-      label(banner, chevron: true)
+      label(banner, chevron: !banner.removed)
         .padding(.horizontal, Metrics.horizontalPadding)
         .padding(.vertical, Metrics.verticalPadding)
         .contentShape(Capsule())
@@ -381,6 +419,7 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
 #if os(macOS)
     .menuIndicator(.hidden)
 #endif
+    .allowsHitTesting(!banner.removed) // not `.disabled`: that greys the words
     .piraticGlass(in: Capsule(), interactive: true)
     .shadow(color: .black.opacity(0.12), radius: 20, y: 4)
     .accessibilityIdentifier("piratic.bookmark.addedBanner")
@@ -389,16 +428,18 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
 
   private func label(_ banner: BookmarkAddedBanner, chevron: Bool) -> some View {
     HStack(spacing: Metrics.spacing) {
-      Text((banner.moved ? "Bookmark_MovedTo" : "Bookmark_AddedTo").localized)
+      Text(banner.verb)
         .foregroundStyle(.secondary)
-      Label(banner.folderTitle, systemImage: "bookmark.fill")
+        .contentTransition(.interpolate)
+      Label(banner.folderTitle, systemImage: banner.removed ? "bookmark" : "bookmark.fill")
         .labelStyle(BannerFolderLabelStyle())
-        .contentTransition(.opacity)
+        .contentTransition(.interpolate)
       if chevron {
         Image(systemName: "chevron.down")
           .font(.footnote.weight(.semibold))
           .foregroundStyle(.secondary)
           .accessibilityHidden(true)
+          .transition(.opacity.combined(with: .scale(scale: 0.6)))
       }
     }
     .font(.body.weight(.semibold))
@@ -412,7 +453,7 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
     visible = banner
     item = nil
     AccessibilityNotification.Announcement(
-      "\((banner.moved ? "Bookmark_MovedTo" : "Bookmark_AddedTo").localized) \(banner.folderTitle)"
+      "\(banner.verb) \(banner.folderTitle)"
     ).post()
     scheduleDismiss()
   }
