@@ -489,9 +489,32 @@ struct AniListScoreDTO: Decodable {
   let popularity: Int?
   let favourites: Int?
   /// Votes per score, 10…100 in steps of 10.
-  var distribution: [AniListScoreResponseDTO.Media.Stats.Row]? = nil
+  let distribution: [AniListScoreResponseDTO.Media.Stats.Row]?
 
   enum CodingKeys: String, CodingKey { case id, url, score, votes, popularity, favourites, distribution }
+
+  init(id: Int, url: String?, score: Double?, votes: Int?, popularity: Int?, favourites: Int?,
+       distribution: [AniListScoreResponseDTO.Media.Stats.Row]? = nil) {
+    self.id = id
+    self.url = url
+    self.score = score
+    self.votes = votes
+    self.popularity = popularity
+    self.favourites = favourites
+    self.distribution = distribution
+  }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    id = try c.decode(Int.self, forKey: .id)
+    url = try c.decodeIfPresent(String.self, forKey: .url)
+    score = try c.decodeIfPresent(Double.self, forKey: .score)
+    votes = try c.decodeIfPresent(Int.self, forKey: .votes)
+    popularity = try c.decodeIfPresent(Int.self, forKey: .popularity)
+    favourites = try c.decodeIfPresent(Int.self, forKey: .favourites)
+    // The bars are extra: an odd shape drops only them.
+    distribution = try? c.decodeIfPresent([AniListScoreResponseDTO.Media.Stats.Row].self, forKey: .distribution)
+  }
 
   /// Ten bars, 10 first; nil without votes.
   var bars: [Int]? {
@@ -560,6 +583,20 @@ struct AniLibriaReleaseDTO: Decodable {
   /// Its viewers' average, 0…10, and how many voted.
   let score: Double?
   let votes: Int?
+
+  enum CodingKeys: String, CodingKey { case id, alias, url, episodes, ongoing, score, votes }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    id = try c.decode(Int.self, forKey: .id)
+    alias = try c.decode(String.self, forKey: .alias)
+    url = try c.decodeIfPresent(String.self, forKey: .url)
+    episodes = try c.decodeIfPresent(Int.self, forKey: .episodes)
+    ongoing = try c.decodeIfPresent(Bool.self, forKey: .ongoing)
+    // The score is extra: an odd shape drops only it, never the release.
+    score = try? c.decodeIfPresent(Double.self, forKey: .score)
+    votes = try? c.decodeIfPresent(Int.self, forKey: .votes)
+  }
 }
 
 struct MALStatisticsDTO: Decodable {

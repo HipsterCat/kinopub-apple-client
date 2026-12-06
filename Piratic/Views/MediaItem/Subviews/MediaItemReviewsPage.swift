@@ -790,6 +790,7 @@ struct SourceBarsCard: View {
   let votes: Int?
   let bars: [Int]
   let tint: Color
+  var labelStep = 1
 
   init(name: String, score: String, votes: Int?, bars: [Int], tint: Color) {
     self.name = name
@@ -802,7 +803,7 @@ struct SourceBarsCard: View {
   init(rating: ExternalRating, bars: [Int]) {
     switch rating.kind {
     case .aniList:
-      name = "AniList"; score = "\(Int(rating.value.rounded()))%"; tint = .blue
+      name = "AniList"; score = "\(Int(rating.value.rounded()))%"; tint = .blue; labelStep = 10
     case .crunchyroll:
       name = "Crunchyroll"; score = String(format: "%.1f", rating.value); tint = .orange
     default:
@@ -817,7 +818,8 @@ struct SourceBarsCard: View {
                            score: score,
                            votes: votes,
                            buckets: bars.map(Double.init),
-                           tint: tint)
+                           tint: tint,
+                           labelStep: labelStep) { EmptyView() }
   }
 }
 
@@ -855,6 +857,8 @@ struct RatingDistributionCard<Footer: View>: View {
   /// Votes or shares per bar, 1★…5★; only their proportions matter.
   let buckets: [Double]
   let tint: Color
+  /// What one bar is worth on the source's own scale: AniList's ten bars read 10…100.
+  var labelStep: Int = 1
   @ViewBuilder var footer: Footer
 
   var body: some View {
@@ -891,13 +895,13 @@ struct RatingDistributionCard<Footer: View>: View {
                     }
                   }
                   .frame(height: 72)
-                  Text(verbatim: "\(index + 1)")
+                  Text(verbatim: "\((index + 1) * labelStep)")
                     .font(TypeScale.detailBody)
                     .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: 56)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: "\(index + 1): \(Int((value / max(buckets.reduce(0, +), 1) * 100).rounded()))%"))
+                .accessibilityLabel(Text(verbatim: "\((index + 1) * labelStep): \(Int((value / max(buckets.reduce(0, +), 1) * 100).rounded()))%"))
               }
             }
             .frame(maxWidth: .infinity)

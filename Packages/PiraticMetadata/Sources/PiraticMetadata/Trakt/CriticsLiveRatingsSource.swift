@@ -143,7 +143,7 @@ public final class CriticsLiveRatingsSource: MetadataSource, Sendable {
   /// The worker's `{"1": 2, … "5": 93}`: each star's share in percent, 1★ first, as whole
   /// percents (only proportions are drawn).
   static func crunchyrollBars(_ raw: [String: Double]) -> [Int]? {
-    let shares = (1...5).map { raw[String($0)] ?? 0 }
+    let shares = (1...5).map { min(max(raw[String($0)] ?? 0, 0), 100) }
     return shares.contains(where: { $0 > 0 }) ? shares.map { Int($0.rounded()) } : nil
   }
 
@@ -165,6 +165,19 @@ struct CriticsLiveDTO: Decodable, Sendable {
       let negative: Int?
       /// Critics Consensus / Audience Says.
       let consensus: String?
+
+      enum CodingKeys: String, CodingKey { case score, votes, certified, positive, negative, consensus }
+
+      init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        score = try c.decode(Double.self, forKey: .score)
+        votes = try c.decodeIfPresent(Int.self, forKey: .votes)
+        certified = try c.decodeIfPresent(Bool.self, forKey: .certified)
+        positive = try c.decodeIfPresent(Int.self, forKey: .positive)
+        negative = try c.decodeIfPresent(Int.self, forKey: .negative)
+        // Enrichment: an odd shape drops only the line, never the score.
+        consensus = try? c.decodeIfPresent(String.self, forKey: .consensus)
+      }
     }
     let url: String?
     let critics: Side?
@@ -183,6 +196,16 @@ struct CriticsLiveDTO: Decodable, Sendable {
     let value: Double
     let votes: Int?
     let reviews: Int?
+
+    enum CodingKeys: String, CodingKey { case url, value, votes, reviews }
+
+    init(from decoder: Decoder) throws {
+      let c = try decoder.container(keyedBy: CodingKeys.self)
+      url = try c.decodeIfPresent(String.self, forKey: .url)
+      value = try c.decode(Double.self, forKey: .value)
+      votes = try c.decodeIfPresent(Int.self, forKey: .votes)
+      reviews = try? c.decodeIfPresent(Int.self, forKey: .reviews)
+    }
   }
   struct FilmRu: Decodable, Sendable {
     let url: String?
