@@ -308,7 +308,7 @@ struct ConcertMusicDTO: Decodable {
       return ConcertMusic.Release(
         title: title ?? "", date: date, isLive: secondary?.contains("Live") ?? false,
         cover: ConcertMusicDTO.url(cover), musicBrainz: ConcertMusicDTO.url(musicbrainz),
-        metacritic: metacritic.flatMap { (1...100).contains($0.score) ? Score(value: $0.score, votes: $0.votes, url: ConcertMusicDTO.url($0.url)) : nil },
+        metacritic: metacritic.flatMap { (1...100).contains($0.score) ? Score(value: $0.score, votes: $0.votes.flatMap { (0...10_000_000).contains($0) ? $0 : nil }, url: ConcertMusicDTO.url($0.url)) : nil },
         // The worker sends the link without an average below five voters.
         discogs: discogs.map { d in Score(value: d.average ?? 0, votes: d.votes, url: ConcertMusicDTO.url(d.url)) },
         musicBrainzRating: musicbrainz_rating.map { Score(value: $0.value, votes: $0.votes, url: ConcertMusicDTO.url(musicbrainz)) },
