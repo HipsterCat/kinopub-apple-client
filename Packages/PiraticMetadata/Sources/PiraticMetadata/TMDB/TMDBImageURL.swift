@@ -6,6 +6,7 @@ public enum TMDBImageSize: String, Sendable {
   case logoW500 = "w500"
   case stillW300 = "w300"
   case posterW780 = "w780"
+  case backdropW1280 = "w1280"
   case backdropOriginal = "original"
 }
 

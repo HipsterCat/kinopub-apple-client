@@ -168,17 +168,30 @@ extension View {
 }
 
 #if os(macOS)
+/// An inner page that goes without the gear: Sasha's rule (2026-12-06) keeps it on the
+/// first-level pages, and an inner page whose picture runs under the toolbar (a
+/// collection's header) drops it. Set by the page, read by `MacSettingsGear`.
+struct MacHidesSettingsGearKey: PreferenceKey {
+  static let defaultValue = false
+  static func reduce(value: inout Bool, nextValue: () -> Bool) {
+    value = value || nextValue()
+  }
+}
+
 private struct MacSettingsGear: ViewModifier {
   @Environment(NavigationState.self) private var navigationState
   @Environment(\.openWindow) private var openWindow
+  @State private var hidden = false
 
   func body(content: Content) -> some View {
-    content.overlay {
+    content
+      .onPreferenceChange(MacHidesSettingsGearKey.self) { hidden = $0 }
+      .overlay {
       Color.clear
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .toolbar {
-          if FeatureFlags.macSidebarEnabled, navigationState.selectedTab != .search {
+          if FeatureFlags.macSidebarEnabled, navigationState.selectedTab != .search, !hidden {
             // A capsule of its own, not one group with the page's items.
             ToolbarSpacer(.fixed)
             ToolbarItem(placement: .primaryAction) {

@@ -1,6 +1,168 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Collection.MovieCount %lld" : {
+      "comment" : "Collection page header subtitle: how many films a franchise holds («Франшиза · 6 фильмов».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld movie"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld movies"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld фильма"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld фильмов"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld фильм"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld фильма"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Collection.Kind.Franchise" : {
+      "comment" : "Collection page header: a TMDB collection.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Franchise"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Франшиза"
+          }
+        }
+      }
+    },
+    "Collection.Kind.TraktList" : {
+      "comment" : "Collection page header: a Trakt list.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trakt List"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Список Trakt"
+          }
+        }
+      }
+    },
+    "Collection.Kind.Kinopub" : {
+      "comment" : "Collection page header: a Kinopub collection.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub Collection"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подборка Кинопаба"
+          }
+        }
+      }
+    },
+    "Collection.Kind.List" : {
+      "comment" : "Collection page header: any other list.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "List"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Список"
+          }
+        }
+      }
+    },
+    "Collection.Cover.Choose" : {
+      "comment" : "Collection page header menu: pick your own picture for the header.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Cover…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрать обложку…"
+          }
+        }
+      }
+    },
+    "Collection.Cover.Reset" : {
+      "comment" : "Collection page header menu: back to the list's own picture.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Cover"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вернуть обложку"
+          }
+        }
+      }
+    },
     "WatchOffer_SignInNeeded" : {
       "comment" : "«Где смотреть», kino.pub's card on a title opened without kino.pub: it plays here once signed in. Shown lowercased after «В Пиратике ·».",
       "extractionState" : "manual",

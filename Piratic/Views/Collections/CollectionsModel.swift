@@ -557,3 +557,96 @@ enum CollectionCoverArt {
 #endif
   }
 }
+
+// MARK: - Collection page header covers
+
+/// The picture of a collection page's header (`PageBannerHeader`) when it is not the
+/// list's own (Sasha, 2026-12-06: «чтобы туда можно было картинку добавить»). In order:
+///
+/// 1. one the person chose on this device (the header's context menu, «Выбрать обложку…»),
+///    kept in Application Support › CollectionHeaders;
+/// 2. an image set in the asset catalog, `collection-header-<key>` — `collection-header-
+///    collection-86311` for TMDB's «Мстители» — and for a Кинопаб collection its card's
+///    `collection-art-<id>` (`CollectionCoverArt`).
+///
+/// `key` is the list's path after `v1/lists/` with `/` as `-` (`collection-86311`,
+/// `trakt-123`, `kinopub-45`); any other list's path made safe for a file name.
+@MainActor
+@Observable
+final class CollectionHeaderCovers {
+  static let shared = CollectionHeaderCovers()
+
+  /// Pictures read once per key; `nil` stored as a miss.
+  @ObservationIgnored private var loaded: [String: Image?] = [:]
+  /// Bumped on every change, so the headers that read a key draw again.
+  private var revision = 0
+
+  static func key(for path: String) -> String {
+    let trimmed = path.hasPrefix("v1/lists/") ? String(path.dropFirst("v1/lists/".count)) : path
+    let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
+    return String(trimmed.unicodeScalars.map { allowed.contains($0) ? Character($0) : "-" })
+  }
+
+  func image(for key: String) -> Image? {
+    _ = revision
+    if let cached = loaded[key] { return cached }
+    let image = ownImage(for: key) ?? Self.assetImage(for: key)
+    loaded[key] = image
+    return image
+  }
+
+  func hasOwnCover(for key: String) -> Bool {
+    _ = revision
+    return FileManager.default.fileExists(atPath: fileURL(for: key).path)
+  }
+
+  func setCover(_ data: Data, for key: String) {
+    guard Self.platformImage(data) != nil else { return }
+    let url = fileURL(for: key)
+    try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try? data.write(to: url, options: .atomic)
+    loaded[key] = nil
+    revision += 1
+  }
+
+  func removeCover(for key: String) {
+    try? FileManager.default.removeItem(at: fileURL(for: key))
+    loaded[key] = nil
+    revision += 1
+  }
+
+  private func ownImage(for key: String) -> Image? {
+    guard let data = try? Data(contentsOf: fileURL(for: key)) else { return nil }
+    return Self.platformImage(data)
+  }
+
+  private func fileURL(for key: String) -> URL {
+    let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+      ?? FileManager.default.temporaryDirectory
+    return base.appending(path: "CollectionHeaders", directoryHint: .isDirectory).appending(path: key)
+  }
+
+  private static func assetImage(for key: String) -> Image? {
+    if let image = named("collection-header-\(key)") { return image }
+    if key.hasPrefix("kinopub-"), let id = Int(key.dropFirst("kinopub-".count)) {
+      return named("collection-art-\(id)")
+    }
+    return nil
+  }
+
+  private static func named(_ name: String) -> Image? {
+#if os(macOS)
+    NSImage(named: name).map(Image.init(nsImage:))
+#else
+    UIImage(named: name).map(Image.init(uiImage:))
+#endif
+  }
+
+  private static func platformImage(_ data: Data) -> Image? {
+#if os(macOS)
+    NSImage(data: data).map(Image.init(nsImage:))
+#else
+    UIImage(data: data).map(Image.init(uiImage:))
+#endif
+  }
+}

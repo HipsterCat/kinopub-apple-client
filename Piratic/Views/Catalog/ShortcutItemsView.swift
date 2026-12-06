@@ -593,6 +593,23 @@ struct GuestListView: View {
   @State private var reachedEnd = false
   /// Hosts Change Images for the cards' menus (admin only).
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
+  /// What the list says about itself on its first page: the header's picture and words
+  /// (a TMDB collection's), and the whole list's size.
+  @State private var listInfo: CatalogTitlesClient.ListInfo?
+  @State private var itemCount: Int?
+  /// The first titles' TMDB keys: their backdrops are the header's picture when the list
+  /// has none of its own.
+  @State private var bannerKeys: [String] = []
+  @State private var bannerBackdropPaths: [String] = []
+#if !os(tvOS)
+  @State private var pageWidth: CGFloat = 0
+  /// How far the toolbar / bar reaches over the page's top.
+  @State private var topChromeInset: CGFloat = 0
+  /// The header has gone under the toolbar: the toolbar gets its title and backing back.
+  @State private var bannerPast = false
+  @State private var showsCoverImporter = false
+  private let covers = CollectionHeaderCovers.shared
+#endif
 
   /// TMDB serves at most 500 pages; a grid nobody scrolls that far needs far fewer.
   private static let lastPage = 20
@@ -606,8 +623,7 @@ struct GuestListView: View {
   @AppStorage(GuestListItemSort.descendingKey) private var descending = false
 
   var body: some View {
-    content
-      .platformNavigationTitle(title)
+    page
       .background(Color.Piratic.background)
 #if !os(tvOS)
       // As a kino.pub collection's page: View (posters / list), then Sort.
@@ -631,7 +647,129 @@ struct GuestListView: View {
       .mediaCardNewFolderAlert(cardMenu)
   }
 
+  /// The page with its header and title chrome: a list of the worker's own («Подборки») or
+  /// a genre runs its picture band up under the toolbar, Apple's genre / channel page;
+  /// anything else is the plain titled grid.
+  @ViewBuilder
+  private var page: some View {
+#if os(tvOS)
+    content
+#else
+    if hasBanner {
+      content
+        // No header yet (loading, empty): the plain titled toolbar.
+        .modifier(BannerPageChrome(title: title, isPast: bannerPast || cards.isEmpty))
+        .ignoresSafeArea(edges: .top)
+        // Measured on the full-window frame, which overlaps the bars by exactly this much.
+        .onGeometryChange(for: CGFloat.self, of: { $0.safeAreaInsets.top }) { inset in
+          if abs(inset - topChromeInset) > 0.5 { topChromeInset = inset }
+        }
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
+          if abs(width - pageWidth) > 0.5 { pageWidth = width }
+        }
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+          let height = bannerHeight
+          return height > 0 && geometry.contentOffset.y + geometry.contentInsets.top >= height - topChromeInset
+        } action: { _, past in
+          if past != bannerPast { bannerPast = past }
+        }
+        .fileImporter(isPresented: $showsCoverImporter, allowedContentTypes: [.image]) { result in
+          guard case .success(let url) = result else { return }
+          let scoped = url.startAccessingSecurityScopedResource()
+          defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+          if let data = try? Data(contentsOf: url) {
+            withAnimation { covers.setCover(data, for: coverKey) }
+          }
+        }
+    } else {
+      content
+        .platformNavigationTitle(title)
+    }
+#endif
+  }
+
 #if !os(tvOS)
+  /// The worker's own lists («Подборки»: franchises, Trakt, Кинопаб) and genre lists get
+  /// the picture header; trending rows' «see all» and «Скоро» stay plain grids.
+  private var hasBanner: Bool {
+    !coming && (isWorkerList || path.contains("with_genres="))
+  }
+
+  private var bannerHeight: CGFloat {
+    pageWidth > 0 ? PageBannerHeader<EmptyView>.height(width: pageWidth, topInset: topChromeInset) : 0
+  }
+
+  /// The custom cover's name: the list's path after `v1/lists/`, `collection-86311`, or the
+  /// genre list's path.
+  private var coverKey: String { CollectionHeaderCovers.key(for: path) }
+
+  /// What the band says under the name: the kind of list and its size, «Франшиза · 6 фильмов».
+  private var bannerSubtitle: String? {
+    var parts: [String] = []
+    if let kind = listKindLabel { parts.append(kind) }
+    if let count = itemCount ?? (reachedEnd ? cards.count : nil), count > 0 {
+      let films = !cards.isEmpty && cards.allSatisfy { !$0.isSeries }
+      parts.append(films
+                   ? String(localized: "Collection.MovieCount \(count)")
+                   : String(localized: "Collection.TitleCount \(count)"))
+    }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+  }
+
+  private var listKindLabel: String? {
+    guard isWorkerList else { return nil }
+    let source = path.dropFirst("v1/lists/".count).split(separator: "/").first.map(String.init)
+    switch source {
+    case "collection": return "Collection.Kind.Franchise".localized
+    case "trakt": return "Collection.Kind.TraktList".localized
+    case "kinopub": return "Collection.Kind.Kinopub".localized
+    default: return "Collection.Kind.List".localized
+    }
+  }
+
+  /// The list's own backdrop first (a TMDB collection's), then its first titles': the
+  /// worker's textless backdrop by TMDB id, TMDB's own as the last rung.
+  private var bannerURLs: [URL] {
+    let images = AppContext.shared.metadataService.images
+    var urls: [URL] = []
+    if let own = listInfo?.backdrop_path,
+       let url = TMDBImageURL.url(path: own, size: .backdropW1280, proxyBase: images.baseURL) {
+      urls.append(url)
+    }
+    for key in bannerKeys.prefix(2) {
+      if let url = images.url(.backdrop, tmdb: key, width: Self.bannerPixelWidth) { urls.append(url) }
+    }
+    for path in bannerBackdropPaths.prefix(1) {
+      if let url = TMDBImageURL.url(path: path, size: .backdropW1280, proxyBase: images.baseURL) { urls.append(url) }
+    }
+    return urls
+  }
+
+  /// The band is the page's width; a wide window draws it near 2000 px.
+  private static let bannerPixelWidth = 1920
+
+  private func banner(inset: CGFloat) -> some View {
+    PageBannerHeader(title: listInfo?.name.flatMap { $0.isEmpty ? nil : $0 } ?? title,
+                     subtitle: bannerSubtitle,
+                     urls: bannerURLs,
+                     image: covers.image(for: coverKey),
+                     height: bannerHeight,
+                     topInset: topChromeInset,
+                     inset: inset) {
+      Button("Collection.Cover.Choose") { showsCoverImporter = true }
+      if covers.hasOwnCover(for: coverKey) {
+        Button("Collection.Cover.Reset") { withAnimation { covers.removeCover(for: coverKey) } }
+      }
+    }
+    .animation(.default, value: bannerSubtitle)
+  }
+
+  /// The header for the grid / list: only on a banner page, and once the page is measured.
+  private var gridHeader: ((CGFloat) -> AnyView)? {
+    guard hasBanner, bannerHeight > 0 else { return nil }
+    return { inset in AnyView(banner(inset: inset)) }
+  }
+
   private var sortMenu: some View {
     Menu {
       SortMenuSections(fields: GuestListItemSort.allCases,
@@ -650,6 +788,10 @@ struct GuestListView: View {
 #endif
 
   /// The loaded cards in the chosen order; the list's own order is the source's.
+  /// One of the worker's own lists: a curated list whose count includes its films still
+  /// to come, so it shows them too (dated), where TMDB's charts show only what is out.
+  private var isWorkerList: Bool { path.hasPrefix("v1/lists/") }
+
   private var shownCards: [MediaCard] {
     let ordered: [MediaCard]
     switch sort {
@@ -700,7 +842,11 @@ struct GuestListView: View {
         onRetryPagination: { Task { await loadNext() } },
         // The rows keep the cards' TMDB scores and dates.
         rowCard: { item in cardsByID[item.id] ?? MediaCard(item) }
-      ) { EmptyView() }
+      ) {
+#if !os(tvOS)
+        if let gridHeader { ListHeaderInset { gridHeader($0) } }
+#endif
+      }
     } else {
       let shown = shownCards
       MediaCardsListView(
@@ -721,9 +867,18 @@ struct GuestListView: View {
             openURL: { openURL($0) })
         },
         pagination: pagination,
-        onRetryPagination: { Task { await loadNext() } }
+        onRetryPagination: { Task { await loadNext() } },
+        header: headerForGrid
       )
     }
+  }
+
+  private var headerForGrid: ((CGFloat) -> AnyView)? {
+#if os(tvOS)
+    nil
+#else
+    gridHeader
+#endif
   }
 
   private var pagination: PaginationState {
@@ -747,15 +902,26 @@ struct GuestListView: View {
       return
     }
     while nextPage <= Self.lastPage {
-      guard let page = await lookup.tmdbList(path, page: nextPage) else {
+      guard let listPage = await lookup.tmdbListPage(path, page: nextPage) else {
         loadFailed = true
         return
       }
+      let page = listPage.titles
       loadFailed = false
+      if nextPage == 1 {
+        listInfo = listPage.info
+        itemCount = listPage.itemCount
+        let released = page.filter { $0.isReleased() }
+        bannerKeys = (released.isEmpty ? page : released).map(\.key)
+        bannerBackdropPaths = (released.isEmpty ? page : released).compactMap(\.backdropPath)
+      }
       nextPage += 1
       if page.isEmpty { break }
       let seen = Set(cards.map(\.id))
-      let fresh = HomeCatalog.guestShown(page, coming: false)
+      // The worker's own lists whole, films to come included: their card counts them
+      // («Всего 6» for «Мстители», 4 out and 2 coming), so the page shows the same six
+      // (Sasha, 2026-12-06: «6??»). TMDB's charts keep only what is out.
+      let fresh = (isWorkerList ? page : HomeCatalog.guestShown(page, coming: false))
         .map { HomeCatalog.guestEntry($0, images: metadata.images) }
         .filter { !seen.contains($0.card.id) }
       for entry in fresh { items[entry.card.id] = entry.item }
@@ -795,6 +961,49 @@ struct GuestListView: View {
     reachedEnd = true
   }
 }
+
+#if !os(tvOS)
+/// A list's header drawn at the list's own leading margin, which `ContentItemsListView`
+/// publishes for its header (`shelfGridInset`).
+private struct ListHeaderInset<Header: View>: View {
+  @ViewBuilder let header: (CGFloat) -> Header
+  @Environment(\.shelfGridInset) private var inset
+
+  var body: some View { header(inset) }
+}
+
+/// The toolbar (Mac) or bar (iPhone, iPad) of a page whose picture header runs up under
+/// it, as the title page's: bare over the picture — no title, no backing, no scroll edge —
+/// and the system's own, with the page's name, once the picture has gone under it. Reads
+/// one flag, so only this modifier re-runs when the header crosses.
+private struct BannerPageChrome: ViewModifier {
+  let title: String
+  let isPast: Bool
+
+  func body(content: Content) -> some View {
+#if os(macOS)
+    content
+      // An inner page: no Settings gear (Sasha, 2026-12-06).
+      .preference(key: MacHidesSettingsGearKey.self, value: true)
+      .navigationTitle(isPast ? title : "")
+      .scrollEdgeEffectStyle(.soft, for: .top)
+      .scrollEdgeEffectHidden(!isPast, for: .top)
+      // A hidden toolbar background took the scroll edge with it: hidden over the
+      // picture only.
+      .toolbarBackgroundVisibility(isPast ? .automatic : .hidden, for: .windowToolbar)
+#else
+    // The title is always set (the Back menu lists it) and only taken off the bar over
+    // the picture; a blank one drew a lone «.».
+    content
+      .navigationTitle(title)
+      .toolbarTitleDisplayMode(.inline)
+      .toolbar(removing: isPast ? nil : .title)
+      .scrollEdgeEffectHidden(!isPast, for: .top)
+      .toolbarBackgroundVisibility(isPast ? .automatic : .hidden, for: .navigationBar)
+#endif
+  }
+}
+#endif
 
 /// How an opened guest list orders what it has loaded (its Sort menu). The list's own
 /// order first: a franchise in story order, a curator's ranking.

@@ -152,6 +152,8 @@ public final class CatalogTitlesClient: Sendable {
     public let voteAverage: Double?
     public let voteCount: Int?
     public let overview: String?
+    /// TMDB's textless backdrop path, when the list sent one (the worker's own lists do).
+    public var backdropPath: String? = nil
     /// TMDB's release day (a series' first air day), `yyyy-MM-dd`, when it has one.
     public var releaseDay: String? = nil
     /// The four colours (`tl,tr,bl,br`) of each picture of this title the worker has measured,
@@ -167,6 +169,7 @@ public final class CatalogTitlesClient: Sendable {
                            voteCount: voteCount, overview: overview)
       copy.releaseDay = releaseDay
       copy.pictureColors = pictureColors
+      copy.backdropPath = backdropPath
       return copy
     }
 
@@ -212,6 +215,18 @@ public final class CatalogTitlesClient: Sendable {
     public let itemCount: Int?
     public let watchers: Int?
     public let views: Int?
+    /// The list's own picture and words for its page's header (a TMDB collection's).
+    public var info: ListInfo? = nil
+  }
+
+  /// What a worker list says about itself (`list` on a `v1/lists/collection/…` page):
+  /// the collection page's header — its name, TMDB's overview and pictures.
+  public struct ListInfo: Sendable, Hashable, Decodable {
+    public let kind: String?
+    public let name: String?
+    public let overview: String?
+    public let backdrop_path: String?
+    public let poster_path: String?
   }
 
   public func tmdbListPage(_ path: String, query: String? = nil, page: Int = 1) async -> ListPage? {
@@ -238,7 +253,8 @@ public final class CatalogTitlesClient: Sendable {
       let suffix = language == "ru-RU" ? "" : "/\(language)"
       // "#2" on the worker's own lists: pages kept before they carried `item_count` /
       // `watchers` / `views` would leave the collection cards without counts for six hours.
-      let version = route.hasPrefix("v1/lists/") ? "#2" : ""
+      // "#3": pages from before the collection's header (`list`).
+      let version = route.hasPrefix("v1/lists/") ? "#3" : ""
       let entry = await cache.deduped(key: "3/\(path)/\(page)/\(query ?? "")\(suffix)\(version)", ttl: ttl) { [client] in
         (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
       }
@@ -256,13 +272,16 @@ public final class CatalogTitlesClient: Sendable {
         return title.renamed(name)
       }
     }
-    return ListPage(titles: titles, itemCount: counts?.item_count, watchers: counts?.watchers, views: counts?.views)
+    var listPage = ListPage(titles: titles, itemCount: counts?.item_count, watchers: counts?.watchers, views: counts?.views)
+    listPage.info = counts?.list
+    return listPage
   }
 
   private struct ListCountsBody: Decodable {
     let item_count: Int?
     let watchers: Int?
     let views: Int?
+    let list: ListInfo?
   }
 
   /// «Подборки» without kino.pub: the worker's `/v1/lists` — TMDB franchises, Trakt's lists,
@@ -454,6 +473,7 @@ public final class CatalogTitlesClient: Sendable {
                             voteAverage: result.vote_average, voteCount: result.vote_count,
                             overview: result.overview)
       title.releaseDay = date.count == 10 ? date : nil
+      title.backdropPath = result.backdrop_path
       title.pictureColors = result.colors ?? [:]
       return title
     }
@@ -470,6 +490,7 @@ public final class CatalogTitlesClient: Sendable {
       let release_date: String?
       let first_air_date: String?
       let poster_path: String?
+      let backdrop_path: String?
       let vote_average: Double?
       let vote_count: Int?
       let overview: String?
