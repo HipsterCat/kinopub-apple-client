@@ -378,7 +378,15 @@ struct MainView: View {
 #if os(tvOS)
     nil // tvOS offers it as the page's chips (`sourceConnectSection`).
 #else
-    showsSourceConnect ? AnyView(SourceConnectCard()) : nil
+    // Automatic Downloads is offered over Continue Watching, where the episodes it
+    // fetches come from (Sasha, 2026-12-06), not only on the Downloads page.
+    let offersAutoDownloads = FeatureFlags.downloadsEnabled
+      && homeRows.contains { $0.id == HomeCatalog.continueWatchingRowID }
+    guard showsSourceConnect || offersAutoDownloads else { return nil }
+    return AnyView(VStack(spacing: 12) {
+      if showsSourceConnect { SourceConnectCard() }
+      if offersAutoDownloads { AutomaticDownloadsInlineTip() }
+    })
 #endif
   }
 
