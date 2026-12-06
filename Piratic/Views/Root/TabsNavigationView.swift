@@ -98,8 +98,10 @@ struct TabsNavigationView: View {
   /// defaults write would otherwise rebuild this whole view (the Mac toolbar hitch).
   @State private var unfinishedExpanded = UserDefaults.standard.bool(forKey: Self.unfinishedExpandedKey)
   private static let unfinishedExpandedKey = "sidebarUnfinishedExpanded"
-  @State private var collectionsExpanded = UserDefaults.standard.bool(forKey: Self.collectionsExpandedKey)
-  private static let collectionsExpandedKey = "sidebarCollectionsExpanded"
+  /// «Подборки»'s subcategory rows: closed at every launch (Sasha, 2026-12-06: «скрой по
+  /// умолчанию подборки»), not remembered; opened only by the arrow, or at launch when a
+  /// subcategory is the restored selection, so the selected row is never hidden.
+  @State private var collectionsExpanded = false
   /// The section header under the pointer: its accessory (Edit menu, New Folder) shows
   /// only then, as Finder's and Music's header controls do (Sasha, 2026-11-30).
   @State private var hoveredSidebarHeader: String?
@@ -726,19 +728,17 @@ struct TabsNavigationView: View {
     } label: {
       macSidebarRow(place)
     }
+    .onAppear {
+      if case .collectionsGroup = navigationState.selectedTab { collectionsExpanded = true }
+    }
   }
 
-  /// Open when a subcategory is the selection (restored at launch), so it is never hidden.
   private var collectionsExpandedBinding: Binding<Bool> {
     Binding(
-      get: {
-        if case .collectionsGroup = navigationState.selectedTab { return true }
-        return collectionsExpanded
-      },
+      get: { collectionsExpanded },
       set: { open in
         guard open != collectionsExpanded else { return }
         collectionsExpanded = open
-        UserDefaults.standard.set(open, forKey: Self.collectionsExpandedKey)
       }
     )
   }
