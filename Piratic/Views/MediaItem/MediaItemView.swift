@@ -508,6 +508,7 @@ struct MediaItemView: View {
       }
       .handleError(state: $errorHandler.state)
       .hudToast($itemModel.hudToast)
+      .bookmarkAddedBanner($itemModel.bookmarkBanner) { errorHandler.setError($0) }
       .modifier(VoteChoicePresentation(isPresented: $itemModel.showsVoteChoice,
                                        onVote: { itemModel.vote(up: $0) }))
       .alert("MediaItem_VoteChoice".localized, isPresented: $itemModel.showsVoteConfirm) {

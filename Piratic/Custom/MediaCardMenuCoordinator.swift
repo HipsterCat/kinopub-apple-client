@@ -22,6 +22,8 @@ final class MediaCardMenuCoordinator: ObservableObject {
   @Published var newFolderName: String = ""
   /// What a bookmark toggle says, the same HUD the detail page shows.
   @Published var hudToast: HudToast?
+  /// «Добавлено в Закладки ⌄» after a one-press add (`BookmarkQuickAdd`).
+  @Published var bookmarkBanner: BookmarkAddedBanner?
   /// The Change Images sheet a card's menu asked for (admin only).
   @Published var imagePickerTarget: TitleImagePickerTarget?
 
@@ -50,6 +52,10 @@ final class MediaCardMenuCoordinator: ObservableObject {
 
   func bind(errorHandler: ErrorHandler) {
     self.errorHandler = errorHandler
+  }
+
+  func report(_ error: Error) {
+    errorHandler?.setError(error)
   }
 
   /// Bookmark folders, from the store shared by every coordinator in the app.
@@ -196,6 +202,21 @@ final class MediaCardMenuCoordinator: ObservableObject {
       self?.errorHandler?.setError(error)
     }
     hudToast = outcome.hud
+    objectWillChange.send()
+  }
+
+  /// Safari's one press, from a card menu or the Home hero's Bookmarks: out of every
+  /// folder, or into «Закладки» with the banner (`BookmarkQuickAdd`).
+  func quickToggleBookmark(itemID: Int, serverHint: Set<Int> = []) {
+    BookmarkQuickAdd.toggle(
+      itemID: itemID,
+      current: membership.folderIDs(for: itemID, serverHint: serverHint),
+      services: .init(content: contentService, actions: actionsService, contentStore: contentStore),
+      update: { [weak self] _ in self?.objectWillChange.send() },
+      banner: { [weak self] in self?.bookmarkBanner = $0 },
+      hud: { [weak self] in self?.hudToast = $0 },
+      onError: { [weak self] in self?.errorHandler?.setError($0) }
+    )
     objectWillChange.send()
   }
 

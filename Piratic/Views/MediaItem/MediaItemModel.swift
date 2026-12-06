@@ -153,6 +153,8 @@ class MediaItemModel: ObservableObject {
   /// Glyph + Title confirmation for hero library actions. Cleared by the view
   /// modifier as soon as presentation starts.
   @Published public var hudToast: HudToast?
+  /// «Добавлено в Закладки ⌄» after a one-press add (`BookmarkQuickAdd`).
+  @Published var bookmarkBanner: BookmarkAddedBanner?
 
   /// TMDB (and later other sources) overlay. Empty when the proxy is unset or the
   /// title has no IMDb id — the page then draws exactly as before.
@@ -1655,6 +1657,17 @@ class MediaItemModel: ObservableObject {
     folderSubscription = BookmarkFoldersStore.shared.$folders
       .dropFirst()
       .sink { [weak self] in self?.folders = $0 }
+    // A move from the bottom banner, or a card menu on this page, changes the folders
+    // without going through this model: the menu's checkmarks follow.
+    membershipSubscription = NotificationCenter.default
+      .publisher(for: .bookmarkMembershipDidChange)
+      .compactMap { BookmarkFolderToggle.change(from: $0) }
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] change in
+        guard let self, change.itemID == self.mediaItemId,
+              change.folderIDs != self.folderIDsContainingItem else { return }
+        self.folderIDsContainingItem = change.folderIDs
+      }
   }
 
   /// Detail pages read the store and never poll; call once from the hero so a cold
@@ -1666,6 +1679,7 @@ class MediaItemModel: ObservableObject {
   }
 
   private var folderSubscription: AnyCancellable?
+  private var membershipSubscription: AnyCancellable?
   private var libraryCancellables = Set<AnyCancellable>()
 
   // MARK: - Local watch progress
@@ -2197,31 +2211,24 @@ class MediaItemModel: ObservableObject {
     }
   }
 
-  /// Create a bookmark folder and put this item in it.
-  /// A tap on the hero's Bookmarks (iPhone/iPad): out of every folder that holds the
-  /// title, or into the folder added to last — kino.pub's own «Закладки» for most. No
-  /// folder yet: one by that name. Picking folders is the long press (Sasha, 2026-11-30).
+  /// A press of the hero's Bookmarks, on every platform: out of every folder that holds
+  /// the title, or into «Закладки» (made in the viewer's language the first time), with
+  /// Safari's banner to move it elsewhere. Picking folders is the long press and «…»
+  /// (Sasha, 2026-12-06).
   func toggleBookmark() {
     guard external == nil else { return }
-    if !folderIDsContainingItem.isEmpty {
-      for folderID in folderIDsContainingItem {
-        let outcome = BookmarkFolderToggle.toggle(
-          itemID: mediaItemId, folderID: folderID, current: folderIDsContainingItem,
-          service: itemsService, contentStore: contentStore
-        ) { [weak self] previous, error in
-          self?.folderIDsContainingItem.formUnion(previous)
-          self?.errorHandler.setError(error)
-        }
-        folderIDsContainingItem = outcome.folderIDs
-        hudToast = outcome.hud
-      }
-    } else if let folder = folders.recentlyUpdatedFirst().first {
-      toggleFolder(folder)
-    } else {
-      createFolderAndAdd(named: "Bookmarks".localized)
-    }
+    BookmarkQuickAdd.toggle(
+      itemID: mediaItemId,
+      current: folderIDsContainingItem,
+      services: .init(content: itemsService, actions: actionsService, contentStore: contentStore),
+      update: { [weak self] in self?.folderIDsContainingItem = $0 },
+      banner: { [weak self] in self?.bookmarkBanner = $0 },
+      hud: { [weak self] in self?.hudToast = $0 },
+      onError: { [weak self] in self?.errorHandler.setError($0) }
+    )
   }
 
+  /// Create a bookmark folder and put this item in it.
   func createFolderAndAdd(named name: String) {
     let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !title.isEmpty else { return }

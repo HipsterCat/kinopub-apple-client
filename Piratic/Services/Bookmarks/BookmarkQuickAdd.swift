@@ -1,0 +1,380 @@
+//
+//  BookmarkQuickAdd.swift
+//  Piratic
+//
+//  Safari's Bookmark button: a press adds or removes at once, no menu (Sasha,
+//  2026-12-06). The folder is the viewer's «Закладки», made in the system language on the
+//  first add when the account has none. A banner at the bottom says where it went, and
+//  its chevron moves it to another folder or a new one. Picking folders by hand stays in
+//  the long press and in «…».
+//
+
+import Foundation
+import SwiftUI
+import KinoPubBackend
+import PiraticUI
+
+/// «Добавлено в Закладки ⌄» — the bottom banner after a one-press add.
+struct BookmarkAddedBanner: Identifiable, Equatable {
+  let id = UUID()
+  let itemID: Int
+  let folderID: Int
+  let folderTitle: String
+  /// Shown after a move from the banner itself: «Перенесено в …».
+  var moved = false
+}
+
+@MainActor
+enum BookmarkQuickAdd {
+
+  /// The services a one-press toggle talks to.
+  struct Services {
+    var content: VideoContentService
+    var actions: UserActionsService
+    var contentStore: ContentStore
+
+    static var app: Services {
+      let context = AppContext.shared
+      return Services(content: context.contentService, actions: context.actionsService,
+                      contentStore: context.contentStore)
+    }
+  }
+
+  /// What the viewer's language calls the default folder (`Bookmarks` → «Закладки»).
+  static var defaultFolderTitle: String { "Bookmarks".localized }
+
+  /// The folder a one-press add goes to: one already called «Закладки» / «Bookmarks»
+  /// (either language, so a folder made before switching language still counts).
+  static func defaultFolder(in folders: [Bookmark]) -> Bookmark? {
+    let names = Set([defaultFolderTitle, "Закладки", "Bookmarks"].map { normalized($0) })
+    return folders.first { names.contains(normalized($0.title)) }
+  }
+
+  private static func normalized(_ title: String) -> String {
+    title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+  }
+
+  /// One press of Bookmarks. In any folder → out of every folder, with the «Убрано» HUD.
+  /// In none → into «Закладки» (made first if missing), with the banner.
+  /// `update` gets the membership each time it changes, including a put-back on failure.
+  static func toggle(itemID: Int,
+                     current: Set<Int>,
+                     services: Services = .app,
+                     update: @escaping @MainActor (Set<Int>) -> Void,
+                     banner: @escaping @MainActor (BookmarkAddedBanner) -> Void,
+                     hud: @escaping @MainActor (HudToast) -> Void,
+                     onError: @escaping @MainActor (Error) -> Void) {
+    if !current.isEmpty {
+      remove(itemID: itemID, from: current, services: services, update: update, hud: hud, onError: onError)
+      return
+    }
+    // Folder names are on hand almost always (restored from disk); only a cold install
+    // asks before deciding, so it does not make a second «Закладки» next to kino.pub's.
+    let known = BookmarkFoldersStore.shared.folders
+    if let folder = defaultFolder(in: known) {
+      add(itemID: itemID, to: folder, current: current, services: services,
+          update: update, banner: banner, onError: onError)
+      return
+    }
+    Task {
+      let folders = known.isEmpty
+        ? await BookmarkFoldersStore.shared.ensureLoaded(using: services.content)
+        : known
+      if let folder = defaultFolder(in: folders) {
+        add(itemID: itemID, to: folder, current: current, services: services,
+            update: update, banner: banner, onError: onError)
+      } else {
+        await createAndAdd(itemID: itemID, title: defaultFolderTitle, current: current,
+                           services: services, update: update, banner: banner, onError: onError)
+      }
+    }
+  }
+
+  private static func add(itemID: Int, to folder: Bookmark, current: Set<Int>, services: Services,
+                          update: @escaping @MainActor (Set<Int>) -> Void,
+                          banner: @escaping @MainActor (BookmarkAddedBanner) -> Void,
+                          onError: @escaping @MainActor (Error) -> Void) {
+    let outcome = BookmarkFolderToggle.toggle(
+      itemID: itemID, folderID: folder.id, current: current,
+      service: services.content, contentStore: services.contentStore
+    ) { previous, error in
+      update(previous)
+      onError(error)
+    }
+    update(outcome.folderIDs)
+    banner(BookmarkAddedBanner(itemID: itemID, folderID: folder.id, folderTitle: folder.title))
+  }
+
+  private static func remove(itemID: Int, from current: Set<Int>, services: Services,
+                             update: @escaping @MainActor (Set<Int>) -> Void,
+                             hud: @escaping @MainActor (HudToast) -> Void,
+                             onError: @escaping @MainActor (Error) -> Void) {
+    var running = current
+    var lastHud: HudToast?
+    for folderID in current.sorted() {
+      let outcome = BookmarkFolderToggle.toggle(
+        itemID: itemID, folderID: folderID, current: running,
+        service: services.content, contentStore: services.contentStore
+      ) { _, error in
+        // Put back only the folder that refused; the others did leave.
+        let now = BookmarkMembershipStore.shared.folderIDs(for: itemID).union([folderID])
+        BookmarkMembershipStore.shared.replace(itemID: itemID, folderIDs: now)
+        update(now)
+        onError(error)
+      }
+      running = outcome.folderIDs
+      lastHud = outcome.hud
+    }
+    update(running)
+    if let lastHud { hud(lastHud) }
+  }
+
+  /// A new folder with this title, and the title in it — the banner's «Новая папка» and
+  /// the very first add on an account with no «Закладки».
+  static func createAndAdd(itemID: Int, title: String, current: Set<Int>, services: Services = .app,
+                           removingFrom oldFolderID: Int? = nil,
+                           update: @escaping @MainActor (Set<Int>) -> Void,
+                           banner: @escaping @MainActor (BookmarkAddedBanner) -> Void,
+                           onError: @escaping @MainActor (Error) -> Void) async {
+    let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !title.isEmpty else { return }
+    do {
+      let folderID = try await services.actions.createBookmarkFolder(title: title)
+      try await services.content.toggleBookmark(itemId: itemID, folderId: folderID)
+      NotificationPermission.shared.requestInContext()
+      var next = BookmarkMembershipStore.shared.folderIDs(for: itemID, serverHint: current)
+      next.insert(folderID)
+      BookmarkMembershipStore.shared.replace(itemID: itemID, folderIDs: next)
+      BookmarkMembershipStore.shared.confirmToggle(itemID: itemID, folderID: folderID, addedAt: Date())
+      update(next)
+      postChange(itemID: itemID, folderIDs: next)
+      banner(BookmarkAddedBanner(itemID: itemID, folderID: folderID, folderTitle: title,
+                                 moved: oldFolderID != nil))
+      if let oldFolderID, next.contains(oldFolderID) {
+        let outcome = BookmarkFolderToggle.toggle(
+          itemID: itemID, folderID: oldFolderID, current: next,
+          service: services.content, contentStore: services.contentStore
+        ) { previous, error in
+          update(previous)
+          onError(error)
+        }
+        update(outcome.folderIDs)
+      }
+      // The folder list itself changed: the one case that fetches it again.
+      await BookmarkFoldersStore.shared.reload(using: services.content)
+      services.contentStore.invalidateBookmarkMembership()
+    } catch {
+      onError(error)
+    }
+  }
+
+  /// The banner's folder pick: into `folder`, out of the one the banner names.
+  static func move(_ shown: BookmarkAddedBanner, to folder: Bookmark, services: Services = .app,
+                   banner: @escaping @MainActor (BookmarkAddedBanner) -> Void,
+                   onError: @escaping @MainActor (Error) -> Void) {
+    guard folder.id != shown.folderID else { return }
+    var current = BookmarkMembershipStore.shared.folderIDs(for: shown.itemID)
+    if !current.contains(folder.id) {
+      current = BookmarkFolderToggle.toggle(
+        itemID: shown.itemID, folderID: folder.id, current: current,
+        service: services.content, contentStore: services.contentStore
+      ) { _, error in onError(error) }.folderIDs
+    }
+    if current.contains(shown.folderID) {
+      _ = BookmarkFolderToggle.toggle(
+        itemID: shown.itemID, folderID: shown.folderID, current: current,
+        service: services.content, contentStore: services.contentStore
+      ) { _, error in onError(error) }
+    }
+    banner(BookmarkAddedBanner(itemID: shown.itemID, folderID: folder.id,
+                               folderTitle: folder.title, moved: true))
+  }
+
+  private static func postChange(itemID: Int, folderIDs: Set<Int>) {
+    NotificationCenter.default.post(name: .bookmarkMembershipDidChange, object: nil,
+                                    userInfo: [BookmarkFolderToggle.itemIDKey: itemID,
+                                               BookmarkFolderToggle.folderIDsKey: folderIDs])
+  }
+}
+
+// MARK: - Banner
+
+extension View {
+  /// The one-press add's banner at the bottom of the page: «Добавлено в Закладки ⌄», the
+  /// chevron a menu of folders to move it to and «Новая папка». tvOS shows the same words
+  /// without the menu (focus would have to leave the button the viewer pressed); folders
+  /// there are the long press.
+  func bookmarkAddedBanner(_ banner: Binding<BookmarkAddedBanner?>,
+                           onError: @escaping @MainActor (Error) -> Void) -> some View {
+    modifier(BookmarkAddedBannerModifier(item: banner, onError: onError))
+  }
+}
+
+private struct BookmarkAddedBannerModifier: ViewModifier {
+  @Binding var item: BookmarkAddedBanner?
+  var onError: @MainActor (Error) -> Void
+  @State private var visible: BookmarkAddedBanner?
+  @State private var dismissTask: Task<Void, Never>?
+  @State private var menuOpen = false
+  @State private var newFolderPrompt = false
+  @State private var newFolderName = ""
+  @ObservedObject private var folders = BookmarkFoldersStore.shared
+
+  func body(content: Content) -> some View {
+    content
+      .overlay(alignment: .bottom) {
+        ZStack {
+          if let visible {
+            bannerView(visible)
+              .transition(.move(edge: .bottom).combined(with: .opacity))
+          }
+        }
+        .padding(.bottom, Metrics.bottomInset)
+        .padding(.horizontal, Metrics.sideInset)
+      }
+      .animation(.spring(duration: 0.35), value: visible?.id)
+      .onChange(of: item?.id) { _, _ in present(item) }
+      .onChange(of: menuOpen) { _, open in
+        // Left alone while the folder menu is open; the clock starts again once it closes.
+        if open { dismissTask?.cancel() } else if !newFolderPrompt { scheduleDismiss() }
+      }
+#if !os(tvOS)
+      .alert("New Folder", isPresented: $newFolderPrompt) {
+        TextField("Folder name", text: $newFolderName)
+        Button("Create") { createFolder() }
+        Button("Cancel", role: .cancel) { scheduleDismiss() }
+      }
+#endif
+#if os(iOS) || os(visionOS)
+      .sensoryFeedback(.success, trigger: visible?.id) { _, id in id != nil }
+#endif
+  }
+
+  @ViewBuilder
+  private func bannerView(_ banner: BookmarkAddedBanner) -> some View {
+#if os(tvOS)
+    label(banner, chevron: false)
+      .padding(.horizontal, Metrics.horizontalPadding)
+      .padding(.vertical, Metrics.verticalPadding)
+      .piraticGlass(in: Capsule())
+      .allowsHitTesting(false)
+#else
+    Menu {
+      Section {
+        ForEach(folders.folders.recentlyUpdatedFirst(), id: \.id) { folder in
+          Button {
+            BookmarkQuickAdd.move(banner, to: folder,
+                                  banner: { item = $0 }, onError: onError)
+          } label: {
+            if folder.id == banner.folderID {
+              Label(folder.title, systemImage: "checkmark")
+            } else {
+              Text(folder.title)
+            }
+          }
+        }
+      } header: {
+        Text("Move to Folder")
+      }
+      .onAppear { menuOpen = true }
+      .onDisappear { menuOpen = false }
+      Button {
+        newFolderName = ""
+        newFolderPrompt = true
+      } label: {
+        Label("New Folder", systemImage: "folder.badge.plus")
+      }
+    } label: {
+      label(banner, chevron: true)
+        .padding(.horizontal, Metrics.horizontalPadding)
+        .padding(.vertical, Metrics.verticalPadding)
+        .contentShape(Capsule())
+    }
+    .menuStyle(.button)
+    .buttonStyle(.plain)
+#if os(macOS)
+    .menuIndicator(.hidden)
+#endif
+    .piraticGlass(in: Capsule(), interactive: true)
+    .shadow(color: .black.opacity(0.12), radius: 20, y: 4)
+    .accessibilityIdentifier("piratic.bookmark.addedBanner")
+#endif
+  }
+
+  private func label(_ banner: BookmarkAddedBanner, chevron: Bool) -> some View {
+    HStack(spacing: Metrics.spacing) {
+      Text((banner.moved ? "Bookmark_MovedTo" : "Bookmark_AddedTo").localized)
+        .foregroundStyle(.secondary)
+      Label(banner.folderTitle, systemImage: "bookmark.fill")
+        .labelStyle(BannerFolderLabelStyle())
+        .contentTransition(.opacity)
+      if chevron {
+        Image(systemName: "chevron.down")
+          .font(.footnote.weight(.semibold))
+          .foregroundStyle(.secondary)
+          .accessibilityHidden(true)
+      }
+    }
+    .font(.body.weight(.semibold))
+    .lineLimit(1)
+    .foregroundStyle(Color.Piratic.text)
+    .accessibilityElement(children: .combine)
+  }
+
+  private func present(_ banner: BookmarkAddedBanner?) {
+    guard let banner else { return }
+    visible = banner
+    item = nil
+    AccessibilityNotification.Announcement(
+      "\((banner.moved ? "Bookmark_MovedTo" : "Bookmark_AddedTo").localized) \(banner.folderTitle)"
+    ).post()
+    scheduleDismiss()
+  }
+
+  private func scheduleDismiss() {
+    dismissTask?.cancel()
+    dismissTask = Task { @MainActor in
+      try? await Task.sleep(for: .seconds(Metrics.visibleSeconds))
+      guard !Task.isCancelled, !menuOpen, !newFolderPrompt else { return }
+      visible = nil
+    }
+  }
+
+  private func createFolder() {
+    guard let shown = visible else { return }
+    let name = newFolderName
+    newFolderName = ""
+    Task {
+      await BookmarkQuickAdd.createAndAdd(
+        itemID: shown.itemID, title: name, current: [],
+        removingFrom: shown.folderID,
+        update: { _ in }, banner: { item = $0 }, onError: onError)
+    }
+  }
+
+  private enum Metrics {
+    static let spacing: CGFloat = 6
+    static let horizontalPadding: CGFloat = 18
+    static let verticalPadding: CGFloat = 12
+#if os(tvOS)
+    static let bottomInset: CGFloat = 60
+    static let sideInset: CGFloat = 80
+#else
+    static let bottomInset: CGFloat = 16
+    static let sideInset: CGFloat = 16
+#endif
+    static let visibleSeconds: Double = 4
+  }
+}
+
+/// The folder in the banner as Safari draws it: the glyph in the tint, the name beside it.
+private struct BannerFolderLabelStyle: LabelStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    HStack(spacing: 4) {
+      configuration.icon
+        .foregroundStyle(.tint)
+        .imageScale(.small)
+      configuration.title
+    }
+  }
+}

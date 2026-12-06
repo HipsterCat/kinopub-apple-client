@@ -50,7 +50,7 @@ struct MainView: View {
     guard !catalog.isGuest else { return nil }
     return { card in
       menuEntries(for: card, surface: .banner, isContinueWatching: false)
-        .filter { $0.id == MediaCardContextMenus.bookmarksMenuID }
+        .filter { $0.id == MediaCardContextMenus.bookmarksMenuID || $0.id == MediaCardContextEntry.quickBookmarkID }
     }
   }
 
@@ -865,6 +865,10 @@ struct MainView: View {
                                 serverHint: card.viewerState.bookmarkFolderIDs ?? [])
       },
       onCreateBookmarkFolder: { cardMenu.promptNewFolder(for: card.itemID) },
+      onQuickToggleBookmark: {
+        cardMenu.quickToggleBookmark(itemID: card.itemID,
+                                     serverHint: card.viewerState.bookmarkFolderIDs ?? [])
+      },
       onToggleWatched: onToggleWatched,
       watchedSubmenu: watchedSubmenu,
       onHide: isContinueWatching ? { catalog.hide(card) } : nil,

@@ -78,3 +78,57 @@ final class EpisodeRailContextMenuTests: XCTestCase {
     XCTAssertTrue(info)
   }
 }
+
+/// Safari's one-press bookmark (Sasha, 2026-12-06): which folder it goes to, and the
+/// card menu's «Add to Bookmarks» / «Add Bookmark to…» pair.
+@MainActor
+final class BookmarkQuickAddTests: XCTestCase {
+
+  private func folder(_ id: Int, _ title: String) -> Bookmark {
+    Bookmark(id: id, title: title, views: 0, count: "0", created: 0, updated: id)
+  }
+
+  func testDefaultFolderIsTheOneCalledBookmarksInEitherLanguage() {
+    XCTAssertEqual(BookmarkQuickAdd.defaultFolder(in: [folder(1, "Аниме"), folder(2, " закладки ")])?.id, 2)
+    XCTAssertEqual(BookmarkQuickAdd.defaultFolder(in: [folder(3, "Bookmarks")])?.id, 3)
+  }
+
+  func testNoDefaultFolderWhenNoneIsCalledBookmarks() {
+    XCTAssertNil(BookmarkQuickAdd.defaultFolder(in: [folder(1, "Аниме"), folder(2, "Фильмы")]))
+    XCTAssertNil(BookmarkQuickAdd.defaultFolder(in: []))
+  }
+
+  func testCardMenuOffersOnePressAddBeforeTheFolderSubmenu() {
+    let card = MediaCard(id: 5, posterURL: "", title: "Film")
+    var pressed = false
+    let entries = MediaCardContextMenus.entries(
+      for: card,
+      bookmarkFolders: [.init(id: 1, title: "Закладки", isContaining: false)],
+      onToggleBookmarkFolder: { _ in },
+      onCreateBookmarkFolder: {},
+      onQuickToggleBookmark: { pressed = true }
+    )
+    let ids = entries.map(\.id)
+    let quick = try? XCTUnwrap(MediaCardContextEntry.quickBookmark(in: entries))
+    XCTAssertEqual(quick?.title, "Add to Bookmarks".localized)
+    XCTAssertLessThan(ids.firstIndex(of: MediaCardContextEntry.quickBookmarkID) ?? .max,
+                      ids.firstIndex(of: MediaCardContextMenus.bookmarksMenuID) ?? .min)
+    XCTAssertFalse(ids.contains("remove-from-bookmarks"))
+    quick?.handler()
+    XCTAssertTrue(pressed)
+  }
+
+  func testCardMenuOnePressRemovesWhenTheTitleIsInAFolder() {
+    let card = MediaCard(id: 5, posterURL: "", title: "Film")
+    let entries = MediaCardContextMenus.entries(
+      for: card,
+      bookmarkFolders: [.init(id: 1, title: "Закладки", isContaining: true)],
+      onToggleBookmarkFolder: { _ in },
+      onRemoveFromBookmarks: { XCTFail("the one-press row replaces it") },
+      onQuickToggleBookmark: {}
+    )
+    XCTAssertEqual(MediaCardContextEntry.quickBookmark(in: entries)?.title,
+                   "Remove from Bookmarks".localized)
+    XCTAssertFalse(entries.map(\.id).contains("remove-from-bookmarks"))
+  }
+}

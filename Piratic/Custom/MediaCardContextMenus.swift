@@ -55,6 +55,10 @@ enum MediaCardContextMenus {
     onCreateBookmarkFolder: (() -> Void)? = nil,
     /// Shown only while some folder holds the title: says plainly how to take it out.
     onRemoveFromBookmarks: (() -> Void)? = nil,
+    /// Safari's one press: «Add to Bookmarks» into «Закладки», or «Remove from Bookmarks»
+    /// out of every folder (`BookmarkQuickAdd`). With it the folder submenu reads «Add
+    /// Bookmark to…», and it replaces `onRemoveFromBookmarks`.
+    onQuickToggleBookmark: (() -> Void)? = nil,
     onToggleWatched: (() -> Void)? = nil,
     /// When set (and the card is not already watched), Watched is a submenu like «…».
     watchedSubmenu: WatchedSubmenu? = nil,
@@ -229,14 +233,24 @@ enum MediaCardContextMenus {
         } else {
           footer = []
         }
+        let isBookmarked = bookmarkFolders.contains(where: \.isContaining)
+        if let onQuickToggleBookmark {
+          entries.append(.action(MediaCardContextAction(
+            id: MediaCardContextEntry.quickBookmarkID,
+            title: (isBookmarked ? "Remove from Bookmarks" : "Add to Bookmarks").localized,
+            systemImage: isBookmarked ? "bookmark.slash" : "bookmark",
+            role: isBookmarked ? .destructive : nil,
+            handler: onQuickToggleBookmark
+          )))
+        }
         entries.append(.submenu(
           id: bookmarksMenuID,
-          title: "Add to Bookmarks".localized,
-          systemImage: "bookmark",
+          title: (onQuickToggleBookmark != nil ? "Add Bookmark to…" : "Add to Bookmarks").localized,
+          systemImage: onQuickToggleBookmark != nil ? "folder.badge.plus" : "bookmark",
           children: children,
           footer: footer
         ))
-        if let onRemoveFromBookmarks, bookmarkFolders.contains(where: \.isContaining) {
+        if onQuickToggleBookmark == nil, let onRemoveFromBookmarks, isBookmarked {
           entries.append(.action(MediaCardContextAction(
             id: "remove-from-bookmarks",
             title: "Remove from Bookmarks".localized,
@@ -449,7 +463,7 @@ enum MediaCardContextMenus {
         menu.toggleBookmark(itemID: card.itemID, folder: folder, serverHint: hint)
       },
       onCreateBookmarkFolder: { menu.promptNewFolder(for: card.itemID) },
-      onRemoveFromBookmarks: { menu.removeFromAllBookmarks(itemID: card.itemID, serverHint: hint) },
+      onQuickToggleBookmark: { menu.quickToggleBookmark(itemID: card.itemID, serverHint: hint) },
       onToggleWatched: canMarkWatched && watchedSubmenu == nil
         ? { menu.toggleWatched(card, removeFromContinueWatching: isContinueWatchingStyle) }
         : nil,
