@@ -160,6 +160,12 @@ enum BookmarkQuickAdd {
                            onError: @escaping @MainActor (Error) -> Void) async {
     let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !title.isEmpty else { return }
+    // A move into a new folder takes the same one-at-a-time slot as a move to an old one.
+    if oldFolderID != nil {
+      guard !movingItems.contains(itemID) else { return }
+      movingItems.insert(itemID)
+    }
+    let finish: @MainActor () -> Void = { if oldFolderID != nil { movingItems.remove(itemID) } }
     do {
       let folderID = try await services.actions.createBookmarkFolder(title: title)
       try await services.content.toggleBookmark(itemId: itemID, folderId: folderID)
@@ -170,22 +176,32 @@ enum BookmarkQuickAdd {
       BookmarkMembershipStore.shared.confirmToggle(itemID: itemID, folderID: folderID, addedAt: Date())
       update(next)
       postChange(itemID: itemID, folderIDs: next)
-      banner(BookmarkAddedBanner(itemID: itemID, folderID: folderID, folderTitle: title,
-                                 moved: oldFolderID != nil))
+      let shown = BookmarkAddedBanner(itemID: itemID, folderID: folderID, folderTitle: title,
+                                      moved: oldFolderID != nil)
       if let oldFolderID, next.contains(oldFolderID) {
+        // «Перенесено» once the old folder has let it go too.
         let outcome = BookmarkFolderToggle.toggle(
           itemID: itemID, folderID: oldFolderID, current: next,
-          service: services.content, contentStore: services.contentStore
+          service: services.content, contentStore: services.contentStore,
+          onSuccess: {
+            finish()
+            banner(shown)
+          }
         ) { previous, error in
+          finish()
           update(previous)
           onError(error)
         }
         update(outcome.folderIDs)
+      } else {
+        finish()
+        banner(shown)
       }
       // The folder list itself changed: the one case that fetches it again.
       await BookmarkFoldersStore.shared.reload(using: services.content)
       services.contentStore.invalidateBookmarkMembership()
     } catch {
+      finish()
       onError(error)
     }
   }
