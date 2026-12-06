@@ -1454,6 +1454,7 @@ struct MediaItemView: View {
                                  isGroup: itemModel.concertMusic?.artist?.kind == .group,
                                  mediaItemID: itemModel.mediaItem.id,
                                  linkProvider: itemModel.linkProvider)
+      MediaItemRecordSection(release: itemModel.concertMusic?.release)
 #endif
       // A title not out yet has nothing to rate (Sasha, 2026-11-30).
       if !itemModel.isUnreleased {

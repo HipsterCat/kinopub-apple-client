@@ -61,10 +61,52 @@ public struct ConcertMusic: Sendable, Hashable {
     public let songs: [String]
   }
 
+  /// The record this concert came out as (MusicBrainz release group) and what people make
+  /// of it (scout #108): critics on Metacritic, Discogs' community, MusicBrainz's own rating
+  /// only from five votes, ListenBrainz plays, Spotify popularity, a YouTube recording's views.
+  public struct Release: Sendable, Hashable {
+    public struct Score: Sendable, Hashable {
+      /// On the source's own scale: Metacritic 0…100, Discogs and MusicBrainz 0…5.
+      public let value: Double
+      public let votes: Int?
+      public let url: URL?
+    }
+    public struct Video: Sendable, Hashable {
+      public let url: URL
+      public let title: String?
+      public let channel: String?
+      public let views: Int?
+      public let likes: Int?
+    }
+    public let title: String
+    /// «2026-11-20», «2008».
+    public let date: String?
+    public let isLive: Bool
+    public let cover: URL?
+    public let musicBrainz: URL?
+    public let metacritic: Score?
+    public let discogs: Score?
+    public let musicBrainzRating: Score?
+    public let listens: Int?
+    public let listeners: Int?
+    public let spotify: URL?
+    /// Spotify's own 0…100.
+    public let spotifyPopularity: Int?
+    public let video: Video?
+    public let allMusic: URL?
+    public let rateYourMusic: URL?
+
+    /// The Metascore as the page's other critics' scores are kept.
+    public var metacriticRating: ExternalRating? {
+      metacritic.map { ExternalRating(kind: .metacritic, value: $0.value, votes: $0.votes, url: $0.url) }
+    }
+  }
+
   public let artist: Artist?
   public let members: [Member]
   public let event: Event?
   public let setlist: Setlist?
+  public let release: Release?
   /// One per track the app sent, in its order; nil where Apple Music has no match.
   public let songs: [Song?]
 }
@@ -90,7 +132,11 @@ public extension ConcertMusic {
       add("MusicBrainz · \(name)", artistPage)
     }
     add("Apple Music", artist?.appleMusic)
-    add("Spotify", artist?.spotify)
+    add("Spotify", release?.spotify ?? artist?.spotify)
+    add("Discogs", release?.discogs?.url)
+    add("YouTube", release?.video?.url)
+    add("AllMusic", release?.allMusic)
+    add("Rate Your Music", release?.rateYourMusic)
     if let homepage = artist?.homepage { add(homepage.host() ?? homepage.absoluteString, homepage) }
     return links
   }
@@ -143,7 +189,7 @@ public final class ConcertMusicClient: Sendable {
     let pairs = items.map { [$0.name, $0.value ?? ""] }
     let data = (try? JSONEncoder().encode(pairs)) ?? Data()
     let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-    return "concertMusic/1/" + digest
+    return "concertMusic/2/" + digest
   }
 
   /// Drops the stored answer for this query, so the next `music(_:)` asks the worker again.
@@ -222,6 +268,54 @@ struct ConcertMusicDTO: Decodable {
   let event: Event?
   let setlist: Setlist?
   let tracks: [Track?]?
+  let release: Release?
+
+  struct Release: Decodable {
+    struct Metacritic: Decodable { let url: String?; let score: Double; let votes: Int? }
+    struct Discogs: Decodable { let url: String?; let average: Double?; let votes: Int? }
+    struct Brainz: Decodable { let value: Double; let votes: Int? }
+    struct Listens: Decodable { let listens: Int?; let listeners: Int? }
+    struct Spotify: Decodable { let url: String?; let popularity: Int? }
+    struct Video: Decodable {
+      let url: String
+      let title: String?
+      let channel: String?
+      let views: Int?
+      let likes: Int?
+    }
+    struct Links: Decodable { let allmusic: String?; let rateyourmusic: String? }
+    let title: String?
+    let date: String?
+    let secondary: [String]?
+    let cover: String?
+    let musicbrainz: String?
+    let metacritic: Metacritic?
+    let discogs: Discogs?
+    let musicbrainz_rating: Brainz?
+    let listenbrainz: Listens?
+    let spotify: Spotify?
+    let video: Video?
+    let links: Links?
+
+    var model: ConcertMusic.Release {
+      typealias Score = ConcertMusic.Release.Score
+      return ConcertMusic.Release(
+        title: title ?? "", date: date, isLive: secondary?.contains("Live") ?? false,
+        cover: ConcertMusicDTO.url(cover), musicBrainz: ConcertMusicDTO.url(musicbrainz),
+        metacritic: metacritic.flatMap { $0.score > 0 ? Score(value: $0.score, votes: $0.votes, url: ConcertMusicDTO.url($0.url)) : nil },
+        // The worker sends the link without an average below five voters.
+        discogs: discogs.map { d in Score(value: d.average ?? 0, votes: d.votes, url: ConcertMusicDTO.url(d.url)) },
+        musicBrainzRating: musicbrainz_rating.map { Score(value: $0.value, votes: $0.votes, url: ConcertMusicDTO.url(musicbrainz)) },
+        listens: listenbrainz?.listens, listeners: listenbrainz?.listeners,
+        spotify: ConcertMusicDTO.url(spotify?.url), spotifyPopularity: spotify?.popularity,
+        video: video.flatMap { v in
+          ConcertMusicDTO.url(v.url).map {
+            ConcertMusic.Release.Video(url: $0, title: v.title, channel: v.channel, views: v.views, likes: v.likes)
+          }
+        },
+        allMusic: ConcertMusicDTO.url(links?.allmusic), rateYourMusic: ConcertMusicDTO.url(links?.rateyourmusic))
+    }
+  }
 
   var model: ConcertMusic {
     ConcertMusic(
@@ -251,10 +345,11 @@ struct ConcertMusicDTO: Decodable {
           ConcertMusic.Song(title: $0.title, album: $0.album, year: $0.year,
                             artwork: Self.url($0.artwork), appleMusic: Self.url($0.apple_music))
         }
-      })
+      },
+      release: release.map(\.model))
   }
 
-  private static func url(_ string: String?) -> URL? {
+  fileprivate static func url(_ string: String?) -> URL? {
     guard let string, !string.isEmpty else { return nil }
     return URL(string: string)
   }

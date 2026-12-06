@@ -2413,6 +2413,148 @@ struct MediaItemPerformersSection: View {
 }
 #endif
 
+#if !os(tvOS)
+// MARK: - Record
+
+/// The record a concert came out as (MusicBrainz) and what people make of it, scout #108
+/// (Sasha, 2026-12-06: «Альбомы: Metacritic, когда он есть, позже Discogs. Рейтинг
+/// MusicBrainz только если у него хотя бы 5–10 голосов… Концерты: звёзды не придумываем…
+/// просмотры на YouTube»). The Metascore joins the page's ratings (`withConcertRatings`);
+/// here stand the album with its cover, Discogs' and MusicBrainz's community averages (the
+/// worker sends them only from five voters), ListenBrainz plays, and a recording's views
+/// on YouTube, which a taped concert has instead of a score. Rows open their source.
+struct MediaItemRecordSection: View {
+  let release: ConcertMusic.Release?
+  @Environment(\.openURL) private var openURL
+  @ScaledMetric(relativeTo: .body) private var coverSide: CGFloat = 72
+
+  var body: some View {
+    if let release, hasContent(release) {
+      VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
+        MediaItemSectionHeader(LocalizedStringKey(release.isLive ? "MediaItem_LiveAlbum" : "MediaItem_Album"))
+        VStack(alignment: .leading, spacing: 0) {
+          if !release.title.isEmpty {
+            row(url: release.musicBrainz) { album(release) }
+          }
+          if let video = release.video {
+            row(url: video.url) { videoLine(video) }
+          }
+        }
+        .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
+      }
+    }
+  }
+
+  private func hasContent(_ release: ConcertMusic.Release) -> Bool {
+    !release.title.isEmpty || release.video != nil
+  }
+
+  private func row<Content: View>(url: URL?, @ViewBuilder content: () -> Content) -> some View {
+    Button { if let url { openURL(url) } } label: {
+      content()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .disabled(url == nil)
+  }
+
+  private func album(_ release: ConcertMusic.Release) -> some View {
+    HStack(alignment: .center, spacing: 12) {
+      cover(release.cover)
+      VStack(alignment: .leading, spacing: 3) {
+        Text(release.title)
+          .font(.headline)
+          .foregroundStyle(Color.Piratic.text)
+          .lineLimit(2)
+        if let year = release.date?.prefix(4), !year.isEmpty {
+          Text(String(year)).font(.subheadline).foregroundStyle(.secondary)
+        }
+        let facts = Self.facts(release)
+        if !facts.isEmpty {
+          Text(facts.joined(separator: " · "))
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .lineLimit(2)
+            .contentTransition(.numericText())
+        }
+      }
+    }
+    .accessibilityElement(children: .combine)
+  }
+
+  /// «Discogs 4,5 (12) · MusicBrainz 4,8 (7) · Прослушивания 87»: numbers in the user's own format.
+  static func facts(_ release: ConcertMusic.Release) -> [String] {
+    var facts: [String] = []
+    func score(_ name: String, _ score: ConcertMusic.Release.Score?) {
+      guard let score, score.value > 0 else { return }
+      let value = score.value.formatted(.number.precision(.fractionLength(1)))
+      if let votes = score.votes, votes > 0 {
+        facts.append("\(name) \(value) (\(votes.formatted()))")
+      } else {
+        facts.append("\(name) \(value)")
+      }
+    }
+    score("Discogs", release.discogs)
+    score("MusicBrainz", release.musicBrainzRating)
+    if let listens = release.listens, listens > 0 {
+      facts.append(String(format: "MediaItem_RecordListens %@".localized,
+                          listens.formatted(.number.notation(.compactName))))
+    }
+    return facts
+  }
+
+  private func videoLine(_ video: ConcertMusic.Release.Video) -> some View {
+    HStack(alignment: .center, spacing: 12) {
+      Image(systemName: "play.rectangle.fill")
+        .font(.title2)
+        .foregroundStyle(.secondary)
+        .frame(width: coverSide)
+      VStack(alignment: .leading, spacing: 3) {
+        Text(video.title ?? "YouTube")
+          .font(.headline)
+          .foregroundStyle(Color.Piratic.text)
+          .lineLimit(2)
+        let line = [video.channel,
+                    video.views.map { String(format: "MediaItem_RecordViews %@".localized,
+                                             $0.formatted(.number.notation(.compactName))) }]
+          .compactMap { $0 }
+        if !line.isEmpty {
+          Text(line.joined(separator: " · "))
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
+      }
+    }
+    .accessibilityElement(children: .combine)
+  }
+
+  private func cover(_ url: URL?) -> some View {
+    let shape = RoundedRectangle(cornerRadius: coverSide * 0.08, style: .continuous)
+    return CachedRemoteImage(url: url, size: CGSize(width: coverSide, height: coverSide)) {
+      plate
+    } failure: {
+      plate
+    }
+    .frame(width: coverSide, height: coverSide)
+    .clipShape(shape)
+    .overlay(shape.strokeBorder(.quaternary, lineWidth: 0.5))
+    .accessibilityHidden(true)
+  }
+
+  private var plate: some View {
+    Rectangle()
+      .fill(.fill.tertiary)
+      .overlay {
+        Image(systemName: "opticaldisc").font(.title2).foregroundStyle(.tertiary)
+      }
+  }
+}
+
+#endif
+
 // MARK: - Awards
 
 /// One festival or prize and everything the title won or was nominated for there.

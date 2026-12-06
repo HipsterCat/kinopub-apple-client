@@ -1300,7 +1300,7 @@ class MediaItemModel: ObservableObject {
     // When the page was drawn from the early step: the stragglers after it held nothing.
     let drawnMilliseconds = early == nil ? nil : earlyDrawnMilliseconds
     earlyMetadata = nil
-    externalMetadata = meta
+    externalMetadata = withConcertRatings(meta)
     // Drawn early already: only what the late sources changed is asked again.
     if early == nil || early?.trailers != meta.trailers {
       Task { [weak self] in await self?.checkTitlePageVideos(meta, generation: generation) }
@@ -1372,7 +1372,7 @@ class MediaItemModel: ObservableObject {
     identity = asking
     if (mediaItem.imdb ?? 0) <= 0 { early.linkedIMDb = asking.imdb }
     earlyMetadata = early
-    externalMetadata = early
+    externalMetadata = withConcertRatings(early)
     externalMetadataLoaded = true
     Task { [weak self] in await self?.checkTitlePageVideos(early, generation: generation) }
     Task { [weak self] in await self?.loadWatchOffers(early, generation: generation) }
@@ -1443,6 +1443,20 @@ class MediaItemModel: ObservableObject {
     guard generation == metadataLoadGeneration else { return }
     if music != concertMusic { concertMusic = music }
     if !concertMusicSettled { concertMusicSettled = true }
+    let scored = withConcertRatings(externalMetadata)
+    if scored.externalRatings != externalMetadata.externalRatings { externalMetadata = scored }
+  }
+
+  /// The concert's record's critics beside the page's own scores (scout #108, Sasha
+  /// 2026-12-06: «Альбомы: Metacritic, когда он есть»): its Metascore where the page has none
+  /// of its own (a concert film keeps the film's). Discogs, MusicBrainz and the YouTube views
+  /// stand in the music section, never as a star the concert did not get.
+  private func withConcertRatings(_ meta: TitleMetadata) -> TitleMetadata {
+    guard let rating = concertMusic?.release?.metacriticRating,
+          !meta.externalRatings.contains(where: { $0.kind == .metacritic }) else { return meta }
+    var meta = meta
+    meta.externalRatings.append(rating)
+    return meta
   }
 
   /// Characters for an animated title only (`MediaPresentationProfile.showsCharacters`): the
@@ -1561,7 +1575,7 @@ class MediaItemModel: ObservableObject {
                              countryCodes: meta.productionCountries,
                              genres: ExternalTitle.genres(meta))
     if item != mediaItem { mediaItem = item }
-    externalMetadata = meta
+    externalMetadata = withConcertRatings(meta)
   }
 
   private func loadWatchOffers(_ meta: TitleMetadata, generation: Int) async {
