@@ -1452,12 +1452,22 @@ class MediaItemModel: ObservableObject {
   /// of its own (a concert film keeps the film's). Discogs, MusicBrainz and the YouTube views
   /// stand in the music section, never as a star the concert did not get.
   private func withConcertRatings(_ meta: TitleMetadata) -> TitleMetadata {
+    var meta = meta
+    // The album's score added before (an earlier release, or this page before a reload) goes
+    // first, so it is never taken for the page's own Metacritic.
+    if let applied = appliedAlbumRating {
+      meta.externalRatings.removeAll { $0 == applied }
+      appliedAlbumRating = nil
+    }
     guard let rating = concertMusic?.release?.metacriticRating,
           !meta.externalRatings.contains(where: { $0.kind == .metacritic }) else { return meta }
-    var meta = meta
     meta.externalRatings.append(rating)
+    appliedAlbumRating = rating
     return meta
   }
+
+  /// The album Metascore `withConcertRatings` put among the page's ratings, to take it back out.
+  private var appliedAlbumRating: ExternalRating?
 
   /// Characters for an animated title only (`MediaPresentationProfile.showsCharacters`): the
   /// worker's (MAL + Shikimori for anime, TheTVDB otherwise), each voice matched to the

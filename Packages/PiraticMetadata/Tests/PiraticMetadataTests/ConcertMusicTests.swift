@@ -68,6 +68,13 @@ final class ConcertMusicTests: XCTestCase {
     XCTAssertEqual(music.links.map(\.name), ["Spotify", "Discogs", "YouTube", "AllMusic"])
   }
 
+  func testABrokenRecordKeepsTheRest() throws {
+    let json = #"{"artist":{"name":"Slift"},"members":[],"event":null,"setlist":null,"tracks":[],"release":{"title":"X","video":{"url":42}}}"#
+    let music = try JSONDecoder().decode(ConcertMusicDTO.self, from: Data(json.utf8)).model
+    XCTAssertEqual(music.artist?.name, "Slift")
+    XCTAssertNil(music.release)
+  }
+
   func testTheQuerySendsEverySongInOrder() {
     let query = ConcertMusicQuery(artist: "Cradle of Filth", show: "Graspop Metal Meeting", year: 2026,
                                   tracks: ["Intro", "", "Demagoguery"])

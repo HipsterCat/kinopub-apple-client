@@ -268,7 +268,13 @@ struct ConcertMusicDTO: Decodable {
   let event: Event?
   let setlist: Setlist?
   let tracks: [Track?]?
-  let release: Release?
+  /// Optional enrichment: a release the app cannot read is dropped, never the whole answer.
+  let release: Lossy<Release>?
+
+  struct Lossy<Value: Decodable>: Decodable {
+    let value: Value?
+    init(from decoder: Decoder) throws { value = try? Value(from: decoder) }
+  }
 
   struct Release: Decodable {
     struct Metacritic: Decodable { let url: String?; let score: Double; let votes: Int? }
@@ -346,7 +352,7 @@ struct ConcertMusicDTO: Decodable {
                             artwork: Self.url($0.artwork), appleMusic: Self.url($0.apple_music))
         }
       },
-      release: release.map(\.model))
+      release: release?.value.map(\.model))
   }
 
   fileprivate static func url(_ string: String?) -> URL? {
