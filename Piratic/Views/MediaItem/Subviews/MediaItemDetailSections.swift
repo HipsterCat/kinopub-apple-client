@@ -4801,6 +4801,8 @@ struct MediaItemInfoColumns: View {
   var externalMetadata: TitleMetadata = TitleMetadata()
   /// The Debug sheet's TMDB / v2 picker. Nil: the sheet shows the log alone.
   var metadataPath: MetadataPathSwitch?
+  /// A concert's music pages (`ConcertMusic.links`), beside the title's other sites.
+  var musicLinks: [ConcertMusic.Link] = []
 
   /// System preferred languages plus the app's second-subtitle choice — the set the
   /// Languages column keeps expanded by default.
@@ -5246,7 +5248,8 @@ struct MediaItemInfoColumns: View {
                  isSeries: mediaItem.isSeries,
                  debugLog: externalMetadata.debugLog,
                  metadataPath: metadataPath,
-                 links: externalMetadata.externalLinks)
+                 links: externalMetadata.externalLinks,
+                 musicLinks: musicLinks)
     }
     .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
   }
@@ -5507,6 +5510,8 @@ struct MediaItemInfoColumns: View {
     var metadataPath: MetadataPathSwitch?
     /// The title on other sites, from Wikidata. Not on tvOS: there is no browser.
     var links: [ExternalLink] = []
+    /// A concert's MusicBrainz, setlist.fm, Apple Music… pages, after the title's own sites.
+    var musicLinks: [ConcertMusic.Link] = []
     @Environment(\.openURL) private var openURL
     @State private var showsDebugSheet = false
 
@@ -5514,10 +5519,13 @@ struct MediaItemInfoColumns: View {
       VStack(alignment: .leading, spacing: 10) {
         credits
 #if !os(tvOS)
-        if !links.isEmpty {
+        if !links.isEmpty || !musicLinks.isEmpty {
           AboutFlowLayout(spacing: 10) {
             ForEach(links) { link in
               sourceButton(title: link.site.name, url: link.url)
+            }
+            ForEach(musicLinks, id: \.url) { link in
+              sourceButton(title: link.name, url: link.url)
             }
           }
           .font(MediaItemInfoColumns.captionFont)

@@ -686,9 +686,6 @@ struct MediaItemHeroView: View {
   var ageRating: String? = nil
   /// TMDB's answer — air dates and status for the synopsis popup's facts line.
   var externalMetadata: TitleMetadata = TitleMetadata()
-  /// A concert's music pages for «Перейти в» (`ConcertMusic.links`): MusicBrainz,
-  /// setlist.fm, Apple Music, Spotify, the artist's site.
-  var musicLinks: [ConcertMusic.Link] = []
   @Environment(\.openURL) private var openURL
   /// False until external metadata settles. While false, the title slot stays empty
   /// (a logo is expected). Defaults to `false` so a missed flag cannot paint the
@@ -3689,7 +3686,6 @@ struct MediaItemHeroView: View {
     let players = ExternalPlayer.installed
     let links = TitleLinks.links(metadata: externalMetadata, isSeries: isSeries, imdbID: mediaItem.imdb,
                                  kinopubID: mediaItem.id)
-      + musicLinks.map { SeasonLinks.Link(name: $0.name, url: $0.url) }
     if !players.isEmpty || !links.isEmpty {
       Divider()
     }

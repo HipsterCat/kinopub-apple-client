@@ -50,4 +50,15 @@ final class ConcertMusicTests: XCTestCase {
     XCTAssertEqual(query.items.map(\.name), ["artist", "show", "year", "track", "track", "track"])
     XCTAssertEqual(query.items.compactMap(\.value).suffix(3), ["Intro", "", "Demagoguery"])
   }
+
+  func testTheCacheKeyStaysShortForALongSetList() {
+    let long = ConcertMusicQuery(artist: "Cradle of Filth", show: "Graspop 2026", year: 2026,
+                                 tracks: (1...80).map { "A rather long song name number \($0)" })
+    let short = ConcertMusicQuery(artist: "Cradle of Filth", show: "Graspop 2026", year: 2026,
+                                  tracks: ["Intro"])
+    let key = ConcertMusicClient.cacheKey(long.items)
+    XCTAssertEqual(key.utf8.count, "concertMusic/1/".utf8.count + 64)
+    XCTAssertEqual(key, ConcertMusicClient.cacheKey(long.items))
+    XCTAssertNotEqual(key, ConcertMusicClient.cacheKey(short.items))
+  }
 }

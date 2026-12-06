@@ -1239,13 +1239,15 @@ class MediaItemModel: ObservableObject {
 #if DEBUG
     if applyLaunchedDetailFixtureMetadata() { return }
 #endif
-    // Needs only kino.pub's own fields, so it does not wait for the other sources.
-    Task { [weak self] in await self?.loadConcertMusic(generation: generation) }
     seedWatchSearch()
     guard DetailsEnrichmentPreferences.metadataFetchingEnabled else {
       Logger.metadata.info("metadata skip kinopub=\(self.mediaItemId): Settings › Details off")
+      concertMusicSettled = true
       return
     }
+    // Needs only kino.pub's own fields, so it does not wait for the other sources. Off with
+    // Settings › Details, like every other outside source.
+    Task { [weak self] in await self?.loadConcertMusic(generation: generation) }
     guard let identity else {
       Logger.metadata.info("metadata skip kinopub=\(self.mediaItemId): no identity")
       return

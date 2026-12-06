@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// A concert's music from the worker's `GET /v1/music/concert` (Sasha, 2026-12-06: «а чего
@@ -135,6 +136,14 @@ public final class ConcertMusicClient: Sendable {
     self.cache = cache
   }
 
+  /// A digest of the whole query: up to 80 track names would overflow the cache's file
+  /// name (255 bytes), and the file would never be written.
+  static func cacheKey(_ items: [URLQueryItem]) -> String {
+    let query = items.map { "\($0.name)=\($0.value ?? "")" }.joined(separator: "&")
+    let digest = SHA256.hash(data: Data(query.utf8)).map { String(format: "%02x", $0) }.joined()
+    return "concertMusic/1/" + digest
+  }
+
   /// Nil when the worker could not be asked or knows nothing of the artist.
   public func music(_ query: ConcertMusicQuery) async -> ConcertMusic? {
     let artist = query.artist.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -144,7 +153,7 @@ public final class ConcertMusicClient: Sendable {
     let items = query.items
     components.queryItems = items
     guard let url = components.url else { return nil }
-    let key = "concertMusic/1/" + items.map { "\($0.name)=\($0.value ?? "")" }.joined(separator: "&")
+    let key = Self.cacheKey(items)
     let entry = await cache.deduped(key: key, ttl: Self.ttl, serveStale: true) { [client] in
       (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
     }
