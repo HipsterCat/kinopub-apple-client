@@ -961,7 +961,7 @@ public struct MediaCardView: View {
   private var showGenre: Bool { displaySettings.showGenre }
   @Environment(\.catalogCaptionOmittedGenreIDs) private var omittedGenreIDs
   @Environment(\.mediaCardTitleFont) private var titleFont
-  @Environment(\.mediaCardWatchedStyle) private var watchedStyle
+  @Environment(\.mediaCardWatchedStyle) private var watchedLineStyle
 #if os(iOS) || os(visionOS)
   @Environment(\.horizontalSizeClass) private var sizeClass
 #endif
@@ -1870,7 +1870,7 @@ public struct MediaCardView: View {
       // the original-title rule below deliberately excludes — a history row without a
       // date is the one thing this caption exists to say.
       if let watched = HistoryEventText(card.watchedAt) {
-        Text(watched.text(watchedStyle))
+        Text(watched.text(watchedLineStyle))
           .font(TypeScale.cardMeta)
           .foregroundStyle(Color.Piratic.subtitle)
           .lineLimit(1)

@@ -273,14 +273,14 @@ final class MediaTextTests: XCTestCase {
     // 2026-01-30 was a Friday.
     let date = calendar.date(from: DateComponents(year: 2026, month: 1, day: 30, hour: 20, minute: 54))!
     let event = HistoryEventText(date)!
-    XCTAssertEqual(event.time(language: .ru, timeZone: timeZone, hourCycle: .oneToTwelve), "8:54 PM")
+    XCTAssertEqual(event.time(language: .ru, timeZone: timeZone, hourCycle: .oneToTwelve), "8:54\u{202F}PM")
     XCTAssertEqual(event.time(language: .ru, timeZone: timeZone, hourCycle: .zeroToTwentyThree), "20:54")
     XCTAssertEqual(event.text(.weekdayAndTime, language: .ru, timeZone: timeZone, hourCycle: .zeroToTwentyThree),
                    "Пятница в 20:54")
     XCTAssertEqual(event.text(.weekdayAndTime, language: .en, timeZone: timeZone, hourCycle: .oneToTwelve),
-                   "Friday at 8:54 PM")
+                   "Friday at 8:54\u{202F}PM")
     XCTAssertEqual(event.text(.dayAndTime, language: .ru, timeZone: timeZone, hourCycle: .oneToTwelve),
-                   "30 января в 8:54 PM")
+                   "30 января в 8:54\u{202F}PM")
   }
 
   func testHistoryPeriodsLikeNotes() {
