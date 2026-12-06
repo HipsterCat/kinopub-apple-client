@@ -243,6 +243,12 @@ enum RatingSources {
   ///
   /// The sources the page shows. kino.pub is among them and is not weighed: a thumb
   /// cannot be changed, so it is not a rating. It sorts last.
+  /// A source's name for people: the settings' name for its family («Кинопоиск»,
+  /// «Rotten Tomatoes»), else `fallback` localized («KinoPub» → «Кинопаб»).
+  static func serviceName(_ logo: MediaScoreLogo.Source, fallback: String) -> String {
+    TitleScoreFamily.family(of: logo)?.title ?? fallback.localized
+  }
+
   static func scores(for mediaItem: MediaItem,
                      metadata: TitleMetadata = TitleMetadata(),
                      likeCount: Int = 0,
@@ -877,6 +883,8 @@ struct MediaItemRatingsSection: View {
 
   /// A hovered tile's service name → the top of its mark.
   static let nameGap: CGFloat = 4
+  /// Side padding of the name's capsule over the hero's marks.
+  static let namePlatePadding: CGFloat = 6
 
   /// A link tile under the pointer: the whole tile fades a little, mark and caption alike.
   static let hoverOpacity: Double = 0.6
@@ -1016,7 +1024,7 @@ private struct RatingTile: View {
   /// The name shown over the mark: the settings' name for the family («Кинопоиск»,
   /// «Rotten Tomatoes»), else the tile's own («KinoPub» → «Кинопаб»).
   private var serviceName: String {
-    TitleScoreFamily.family(of: score.logo)?.title ?? score.id.localized
+    RatingSources.serviceName(score.logo, fallback: score.id)
   }
 
   private var scoreHeader: some View {
@@ -1236,22 +1244,29 @@ private struct ViewsRatingTile: View {
 }
 
 #if !os(tvOS)
-private extension View {
-  /// The service's name over its mark while the tile is hovered or holds the keyboard:
-  /// a logo alone is not always clear (Sasha, 2026-12-06). An overlay that fades, so
-  /// nothing moves; the row keeps the room for it (`MediaItemRatingsSection.nameRoom`).
-  func ratingServiceName(_ name: String, shows: Bool) -> some View {
+extension View {
+  /// The service's name over its mark while the mark is hovered or holds the keyboard:
+  /// a logo alone is not always clear (Sasha, 2026-12-06). An overlay that rises and fades,
+  /// so nothing moves; the ratings row keeps the room for it
+  /// (`MediaItemRatingsSection.nameRoom`). `markInset`: how far below this view's top the
+  /// mark starts. `onPlate`: on a material capsule, for marks with text right above them
+  /// (the hero's scores lines).
+  func ratingServiceName(_ name: String, shows: Bool,
+                         markInset: CGFloat = MediaItemRatingsSection.markInset,
+                         onPlate: Bool = false) -> some View {
     overlay(alignment: .top) {
       Text(verbatim: name)
         .font(MediaItemRatingsSection.captionFont)
         .foregroundStyle(Color.Piratic.text)
         .lineLimit(1)
         .fixedSize()
-        // Its bottom a little over the mark's top (Sasha, 2026-12-06: «выше чутка»); the
-        // mark is centred in the taller number line.
-        .alignmentGuide(.top) {
-          $0[.bottom] - MediaItemRatingsSection.markInset + MediaItemRatingsSection.nameGap
+        .padding(.horizontal, onPlate ? MediaItemRatingsSection.namePlatePadding : 0)
+        .padding(.vertical, onPlate ? MediaItemRatingsSection.namePlatePadding / 3 : 0)
+        .background {
+          if onPlate { Capsule(style: .continuous).fill(.regularMaterial) }
         }
+        // Its bottom a little over the mark's top (Sasha, 2026-12-06: «выше чутка»).
+        .alignmentGuide(.top) { $0[.bottom] - markInset + MediaItemRatingsSection.nameGap }
         // Rises off the mark and grows as it comes (Sasha, 2026-12-06: «от низа
         // отодвигалась бы со скейлом»); transforms only, so the layout never changes.
         .scaleEffect(shows ? 1 : 0.7, anchor: .bottom)
@@ -1261,6 +1276,33 @@ private extension View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
+  }
+}
+
+/// A hero score mark that behaves as its tile in «Рейтинги» does: hovered (or holding the
+/// keyboard) it names its service over itself, clicked it opens that service's page
+/// (Sasha, 2026-12-06: «при наведении на оценки тоже переход/показывать»).
+struct ScoreMarkLink<Label: View>: View {
+  let name: String
+  let url: URL?
+  @ViewBuilder let label: Label
+  @Environment(\.openURL) private var openURL
+  @State private var isHovered = false
+
+  var body: some View {
+    Group {
+      if let url {
+        Button { openURL(url) } label: { label.contentShape(Rectangle()) }
+          .buttonStyle(.plain)
+          .pointingHandCursorOnHover()
+      } else {
+        label
+      }
+    }
+    .opacity(url != nil && isHovered ? MediaItemRatingsSection.hoverOpacity : 1)
+    .animation(.easeOut(duration: 0.15), value: isHovered)
+    .onHover { isHovered = $0 }
+    .ratingServiceName(name, shows: isHovered, markInset: 0, onPlate: true)
   }
 }
 #endif

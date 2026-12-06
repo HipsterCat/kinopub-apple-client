@@ -2799,9 +2799,9 @@ struct MediaItemHeroView: View {
           .onGeometryChange(for: Bool.self) { $0.size.height > 0 } action: { othersShowCounts = $0 }
       }
       // What fits on neither line is laid out past the edge; the clip hides it. Padded so
-      // a rolling digit is not cut.
+      // a rolling digit is not cut; open above, where a hovered mark names its service.
       .padding(.vertical, Self.scoresClipSlop)
-      .clipped()
+      .clipShape(ScoresClipShape())
       .padding(.vertical, -Self.scoresClipSlop)
       .font(Self.secondaryFont)
       .foregroundStyle(heroMetaForeground)
@@ -2831,6 +2831,35 @@ struct MediaItemHeroView: View {
     }
   }
 
+  /// Each source's page, as its tile in «Рейтинги» opens it.
+  private var scoreLinks: [MediaScoreLogo.Source: URL] {
+#if os(tvOS)
+    [:]
+#else
+    Dictionary(RatingSources.scores(for: mediaItem, metadata: externalMetadata)
+                 .compactMap { score in score.url.map { (score.logo, $0) } },
+               uniquingKeysWith: { first, _ in first })
+#endif
+  }
+
+  /// A score in the lines: named on hover and opening its source, as in «Рейтинги»
+  /// (Sasha, 2026-12-06). Plain on tvOS and in the hidden probes.
+  @ViewBuilder
+  private func scoreMark(_ item: MediaScoreItem, links: [MediaScoreLogo.Source: URL], linked: Bool,
+                         @ViewBuilder mark: () -> some View) -> some View {
+#if os(tvOS)
+    mark()
+#else
+    if linked {
+      ScoreMarkLink(name: RatingSources.serviceName(item.source,
+                                                    fallback: item.source == .kinopub ? "KinoPub" : item.source.rawValue),
+                    url: links[item.source]) { mark() }
+    } else {
+      mark()
+    }
+#endif
+  }
+
   private func scoresLines(_ scores: MediaScores, views: Int, badge: Bool, othersCounted: Bool, probes: Bool,
                            lineCount: Int = 2) -> some View {
     let order = scoresPreference.sourceOrder
@@ -2841,6 +2870,8 @@ struct MediaItemHeroView: View {
     // One critics' score is kept, the first; a second gives way like an audience
     // (Sasha, 2026-12-01: «одну из критиков, а не обе сразу»).
     let keptCritic = otherItems.first { RatingSources.isCritic($0.source) }?.id
+    // The hidden probes measure; only the shown copy links.
+    let links = probes ? [:] : scoreLinks
     return ScoresTwoLines(spacing: Self.metaSpacing, lineSpacing: Self.scoresLineSpacing,
                           centers: centersColumn, reportsOverflow: probes, lineCount: lineCount) {
       // The line's height, kept while nothing has come (`ScoresTwoLines` reads it first).
@@ -2848,8 +2879,10 @@ struct MediaItemHeroView: View {
         .hidden()
         .accessibilityHidden(true)
       ForEach(firstItems) { item in
-        MediaScoresView(first.keeping { $0 == item.source }, showsVotes: true, detailLine: true)
-          .fixedSize()
+        scoreMark(item, links: links, linked: !probes) {
+          MediaScoresView(first.keeping { $0 == item.source }, showsVotes: true, detailLine: true)
+            .fixedSize()
+        }
           .help(Self.scoreTooltip(item, withVotes: false))
           .accessibilityElement(children: .ignore)
           .accessibilityLabel(Self.scoreAccessibilityLabel(item))
@@ -2872,8 +2905,10 @@ struct MediaItemHeroView: View {
       // their order by count (Sasha, 2026-12-01). When they do not all fit, the smallest
       // go first and one critics' score stays: «критики/зрители».
       ForEach(otherItems) { item in
-        MediaScoresView(others.keeping { $0 == item.source }, showsVotes: othersCounted, detailLine: true)
-          .fixedSize()
+        scoreMark(item, links: links, linked: !probes) {
+          MediaScoresView(others.keeping { $0 == item.source }, showsVotes: othersCounted, detailLine: true)
+            .fixedSize()
+        }
           .help(Self.scoreTooltip(item, withVotes: !othersCounted))
           .accessibilityElement(children: .ignore)
           .accessibilityLabel(Self.scoreAccessibilityLabel(item))
@@ -4269,6 +4304,14 @@ private struct NewFolderAlert: ViewModifier {
 /// line while it fits, then on the second; what fits on neither goes past the trailing
 /// edge, where the caller's clip hides it. When something would be left out, the
 /// subview with the highest `ScoreDropPriority` goes instead, until the rest fit.
+/// The scores lines' clip: their own box at the sides and bottom, where what does not fit
+/// goes, and open above it by as much again, for a hovered mark's name.
+private struct ScoresClipShape: Shape {
+  func path(in rect: CGRect) -> Path {
+    Path(CGRect(x: rect.minX, y: rect.minY - rect.height, width: rect.width, height: rect.height * 2))
+  }
+}
+
 private struct ScoresTwoLines: Layout {
   var spacing: CGFloat
   var lineSpacing: CGFloat
