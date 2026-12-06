@@ -33,8 +33,9 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
   }
 
   static var hasSidebar: Bool {
-#if os(iOS)
-    UIDevice.current.userInterfaceIdiom != .phone
+#if os(iOS) || os(visionOS)
+    // Only the iPad shell has a sidebar; iPhone and Vision Pro run the tab bar.
+    UIDevice.current.userInterfaceIdiom == .pad
 #else
     true
 #endif

@@ -338,14 +338,14 @@ private struct MediaCardStylePreview: View {
 struct SidebarSettingsPane: View {
   @ObservedObject private var store = SectionVisibilityStore.shared
   @EnvironmentObject private var authState: AuthState
-#if os(iOS)
+#if os(iOS) || os(visionOS)
   /// An iPad at compact width (Split View, Slide Over) has the phone's tab bar.
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 #endif
 
   /// The tab bar's order, wherever the tab bar is the shell.
   private var showsTabs: Bool {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     !SettingsCategory.hasSidebar || horizontalSizeClass == .compact
 #else
     false

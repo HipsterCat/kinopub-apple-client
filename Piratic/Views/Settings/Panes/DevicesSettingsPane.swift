@@ -64,6 +64,10 @@ final class DeviceSettingsPaneModel: ObservableObject {
       do {
         try await deviceService.updateSettings(deviceId: deviceId, settings: sent)
         confirmed = sent
+        // Links already fetched point at the old server or stream type: the next play
+        // asks again. Cleared after every accepted write, so a later failed one in the
+        // same batch cannot leave links for the route the account no longer uses.
+        MediaLinksResolver.shared.clear()
       } catch {
         needsAnotherSave = false
         settings = confirmed
@@ -71,9 +75,6 @@ final class DeviceSettingsPaneModel: ObservableObject {
         return
       }
     } while needsAnotherSave
-    // Links already fetched point at the old server or stream type: the next play asks
-    // again, so a switch shows on the very next video.
-    MediaLinksResolver.shared.clear()
     // Optimistic — do not re-fetch. The server can be briefly eventually-consistent,
     // and re-reading right after a save made toggles appear to snap back.
     confirmSaved()
