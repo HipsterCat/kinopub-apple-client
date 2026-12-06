@@ -267,6 +267,9 @@ struct MediaItemView: View {
       // Over the blurred picture the page is dark, as everything drawn over a title's
       // picture is (`TitlePageBackdropPreference`).
       .modifier(ForcedDarkScheme(isOn: usesBlurredBackdrop))
+      // …and its secondary lines (trailer dates, vote counts) look as the hero's
+      // «1ч 48 мин» does (Sasha, 2026-12-06).
+      .environment(\.secondaryLabelsOverArt, usesBlurredBackdrop)
 #endif
       .background(pageBackground)
       // Siri and Apple Intelligence see which title is on screen; Siri Suggestions learn

@@ -2090,18 +2090,19 @@ struct MediaItemHeroView: View {
       // One text, so the other name arriving morphs into it rather than
       // fading in over the country; a long name gives way in its middle and the
       // country at the end stays.
+      // The meta line's look, «1ч 48 мин» (Sasha, 2026-12-06).
       Text(verbatim: caption)
         .lineLimit(tabletHeroLineLimit ?? 1)
         .truncationMode(.middle)
         .contentTransition(.interpolate)
         .font(heroCaptionFont)
-        .foregroundStyle(heroSecondaryForeground)
+        .foregroundStyle(heroMetaForeground)
         .shadow(color: .black.opacity(titleShadowOpacity), radius: 8, x: 0, y: 2)
     } else if let line = supplementaryUnderTitle {
       Text(line)
         .lineLimit(tabletHeroLineLimit)
         .font(heroCaptionFont)
-        .foregroundStyle(heroSecondaryForeground)
+        .foregroundStyle(heroMetaForeground)
         .multilineTextAlignment(columnTextAlignment)
         .fixedSize(horizontal: false, vertical: true)
         .shadow(color: .black.opacity(titleShadowOpacity), radius: 8, x: 0, y: 2)
@@ -3001,8 +3002,9 @@ struct MediaItemHeroView: View {
   /// overloads that return `Text` are either iOS 17 or deprecated, and the label has
   /// to flow into the names on the same line anyway.
   private func creditLine(_ line: (role: String, names: String)) -> AttributedString {
+    // «В ролях» / «Режиссёр» in the meta line's colour, «1ч 48 мин» (Sasha, 2026-12-06).
     var label = AttributedString(line.role.localized + " ")
-    label.foregroundColor = heroSecondaryForeground
+    label.foregroundColor = heroMetaForeground
 
     var names = AttributedString(line.names)
     names.foregroundColor = heroPrimaryForeground

@@ -1022,7 +1022,7 @@ private struct RatingTile: View {
       } else if let caption {
         Text(caption)
           .font(MediaItemRatingsSection.captionFont)
-          .foregroundStyle(Color.Piratic.subtitle)
+          .secondaryLabelStyle()
           .fixedSize(horizontal: false, vertical: true)
       }
     }
@@ -1231,7 +1231,7 @@ private struct ViewsRatingTile: View {
 #endif
       Text("MediaItem_Views")
         .font(MediaItemRatingsSection.captionFont)
-        .foregroundStyle(Color.Piratic.subtitle)
+        .secondaryLabelStyle()
     }
 #if os(tvOS)
     .padding(MediaItemRatingsSection.tilePadding)
