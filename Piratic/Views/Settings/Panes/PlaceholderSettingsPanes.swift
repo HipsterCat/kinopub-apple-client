@@ -373,8 +373,10 @@ struct SidebarSettingsPane: View {
           Label {
             Text(verbatim: place.title)
           } icon: {
+            // One column for every glyph, so the names line up.
             Image(systemName: place.systemImage)
               .foregroundStyle(.tint)
+              .frame(width: SettingsLeadingIcon.width, alignment: .center)
           }
         }
 #if os(macOS)

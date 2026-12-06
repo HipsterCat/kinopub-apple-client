@@ -47,22 +47,23 @@ struct SectionsSettingsSections: View {
           HStack {
             Toggle(spec.titleKey, isOn: tabBinding(for: spec))
               .disabled(!spec.canHide)
-            if idx > 0 {
-              Button {
+            Button {
                 store.moveTabUp(id: spec.id)
               } label: {
                 Image(systemName: "arrow.up")
               }
               .buttonStyle(.borderless)
-            }
-            if idx < store.orderedBrowseTabs.count - 1 {
-              Button {
+              // Kept, invisible, on the first row so every switch lines up.
+              .opacity(idx > 0 ? 1 : 0)
+              .disabled(!(idx > 0))
+            Button {
                 store.moveTabDown(id: spec.id)
               } label: {
                 Image(systemName: "arrow.down")
               }
               .buttonStyle(.borderless)
-            }
+              .opacity(idx < store.orderedBrowseTabs.count - 1 ? 1 : 0)
+              .disabled(!(idx < store.orderedBrowseTabs.count - 1))
           }
         }
         .onMove { indices, newOffset in
@@ -109,29 +110,25 @@ struct SectionsSettingsSections: View {
         ForEach(Array(store.orderedHomeSections.enumerated()), id: \.element.id) { idx, section in
           HStack {
             Toggle(isOn: homeSectionBinding(for: section)) {
-              VStack(alignment: .leading, spacing: 2) {
-                Text(section.title)
-                Text(section.subtitle)
-                  .font(.caption)
-                  .foregroundStyle(.secondary)
-              }
+              Text(section.title)
             }
-            if idx > 0 {
-              Button {
+            Button {
                 store.moveHomeSectionUp(id: section.id)
               } label: {
                 Image(systemName: "arrow.up")
               }
               .buttonStyle(.borderless)
-            }
-            if idx < store.orderedHomeSections.count - 1 {
-              Button {
+              // Kept, invisible, on the first row so every switch lines up.
+              .opacity(idx > 0 ? 1 : 0)
+              .disabled(!(idx > 0))
+            Button {
                 store.moveHomeSectionDown(id: section.id)
               } label: {
                 Image(systemName: "arrow.down")
               }
               .buttonStyle(.borderless)
-            }
+              .opacity(idx < store.orderedHomeSections.count - 1 ? 1 : 0)
+              .disabled(!(idx < store.orderedHomeSections.count - 1))
           }
         }
         .onMove { indices, newOffset in
@@ -145,29 +142,25 @@ struct SectionsSettingsSections: View {
         ForEach(Array(store.orderedMovieSections.enumerated()), id: \.element.id) { idx, section in
           HStack {
             Toggle(isOn: movieSectionBinding(for: section)) {
-              VStack(alignment: .leading, spacing: 2) {
-                Text(section.title)
-                Text(section.subtitle)
-                  .font(.caption)
-                  .foregroundStyle(.secondary)
-              }
+              Text(section.title)
             }
-            if idx > 0 {
-              Button {
+            Button {
                 store.moveMovieSectionUp(id: section.id)
               } label: {
                 Image(systemName: "arrow.up")
               }
               .buttonStyle(.borderless)
-            }
-            if idx < store.orderedMovieSections.count - 1 {
-              Button {
+              // Kept, invisible, on the first row so every switch lines up.
+              .opacity(idx > 0 ? 1 : 0)
+              .disabled(!(idx > 0))
+            Button {
                 store.moveMovieSectionDown(id: section.id)
               } label: {
                 Image(systemName: "arrow.down")
               }
               .buttonStyle(.borderless)
-            }
+              .opacity(idx < store.orderedMovieSections.count - 1 ? 1 : 0)
+              .disabled(!(idx < store.orderedMovieSections.count - 1))
           }
         }
         .onMove { indices, newOffset in
@@ -181,29 +174,25 @@ struct SectionsSettingsSections: View {
         ForEach(Array(store.orderedSeriesSections.enumerated()), id: \.element.id) { idx, section in
           HStack {
             Toggle(isOn: seriesSectionBinding(for: section)) {
-              VStack(alignment: .leading, spacing: 2) {
-                Text(section.title)
-                Text(section.subtitle)
-                  .font(.caption)
-                  .foregroundStyle(.secondary)
-              }
+              Text(section.title)
             }
-            if idx > 0 {
-              Button {
+            Button {
                 store.moveSeriesSectionUp(id: section.id)
               } label: {
                 Image(systemName: "arrow.up")
               }
               .buttonStyle(.borderless)
-            }
-            if idx < store.orderedSeriesSections.count - 1 {
-              Button {
+              // Kept, invisible, on the first row so every switch lines up.
+              .opacity(idx > 0 ? 1 : 0)
+              .disabled(!(idx > 0))
+            Button {
                 store.moveSeriesSectionDown(id: section.id)
               } label: {
                 Image(systemName: "arrow.down")
               }
               .buttonStyle(.borderless)
-            }
+              .opacity(idx < store.orderedSeriesSections.count - 1 ? 1 : 0)
+              .disabled(!(idx < store.orderedSeriesSections.count - 1))
           }
         }
         .onMove { indices, newOffset in
