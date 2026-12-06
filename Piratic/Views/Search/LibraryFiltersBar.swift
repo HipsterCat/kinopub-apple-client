@@ -371,6 +371,8 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
         Label(label, systemImage: icon)
           .labelStyle(.titleAndIcon)
           .lineLimit(1)
+          // Fills the row's height, as `filterMenu`'s label: one height for every chip.
+          .frame(maxHeight: .infinity)
       }
       .modifier(LibraryFilterGlassStyle(isProminent: isActive, useSolid: false))
     }

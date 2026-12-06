@@ -1,0 +1,12 @@
+{
+  "version": "1.0",
+  "date": "2026-12-06",
+  "ru": [
+    "«Моё» на iPhone: строки «История» и «Загружено» как в Музыке, фильтры закладок одной высоты, а когда закладок нет — понятная заглушка вместо пустого места.",
+    "«Загружено»: подсказка про автоматические загрузки прокручивается вместе со списком, а на Главной её теперь видно прямо над «Продолжить просмотр». Загруженное на постерах отмечено белым значком."
+  ],
+  "en": [
+    "Library on iPhone: History and Downloaded rows look like Music's, bookmark filters are all one height, and an empty bookmarks list now says so.",
+    "Downloaded: the Automatic Downloads tip scrolls with the list and now also appears on Home above Continue Watching. Downloaded titles carry a white badge on their posters."
+  ]
+}
