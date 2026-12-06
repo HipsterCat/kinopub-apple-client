@@ -498,7 +498,20 @@ class PlayerManager: ObservableObject {
     )
     armPrepareWatchdog(hasBackup: sourceIndex + 1 < chainCount,
                        progressive: source.pathExtension.lowercased() == "mp4")
-    let item = AVPlayerItem(asset: playbackAsset(for: source))
+    let asset = playbackAsset(for: source)
+#if !os(tvOS)
+    // Chapters are read once, by whoever loads the asset first: an item made at once left
+    // `availableChapterLocales` empty for good and AVKit's Chapters hidden, though the
+    // loader served the JSON (Mac probe, 2026-12-06). Loading them first is the master
+    // fetch the item would make anyway, then the item reuses it.
+    if let loader = masterLoader, loader.carriesChapters, asset.resourceLoader.delegate === loader {
+      let locales = try? await asset.load(.availableChapterLocales)
+      // Another play started meanwhile: it owns the player now.
+      guard masterLoader === loader else { return }
+      Logger.app.info("Setlist chapters: \(locales?.count ?? 0) chapter locales before the item")
+    }
+#endif
+    let item = AVPlayerItem(asset: asset)
     // Cap adaptive HLS to the user's chosen quality. Harmless for local/trailer playback.
     if watchMode == .media, let maxResolution = StreamQuality.current.maxResolution {
       item.preferredMaximumResolution = maxResolution
@@ -621,18 +634,27 @@ class PlayerManager: ObservableObject {
   /// seconds in, past a cut or a fade-in at the song's very start — the same songs and
   /// frames tvOS hands to `navigationMarkerGroups` (`applySetlistChapters`).
   private func setlistStreamChapters() -> HLSChapters? {
-    guard watchMode == .media, let title = titleContext else { return nil }
+    // `titleContext`'s lookup, which is fenced away from the Mac.
+    guard watchMode == .media,
+          let title = (playItem as? MediaItem)
+            ?? AppContext.shared.localProgressStore.snapshot(for: playItem.metadata.id) else { return nil }
     let number = playItem.metadata.video ?? 1
     let songs = SetlistTrack.chapters(of: title, video: number)
     guard !songs.isEmpty else { return nil }
     let thumbnail = title.videos?.first(where: { $0.number == number })?.thumbnail
       ?? title.videos?.first?.thumbnail
-    let chapters = songs.indices.compactMap { index -> HLSChapters.Chapter? in
-      guard let start = songs[index].startTime else { return nil }
-      let next = index + 1 < songs.count ? songs[index + 1].startTime : nil
-      let at = next.map { min(start + 5, (start + $0) / 2) } ?? start + 5
-      let image = thumbnail.flatMap { KinoPubFrame.url(thumbnail: $0, at: at, width: HLSChapters.imageWidth) }
-      return HLSChapters.Chapter(title: songs[index].title, start: start, image: image)
+    var chapters: [HLSChapters.Chapter] = []
+    for index in songs.indices {
+      guard let start = songs[index].startTime else { continue }
+      var at: TimeInterval = start + 5
+      if index + 1 < songs.count, let next = songs[index + 1].startTime {
+        at = min(at, (start + next) / 2)
+      }
+      var image: URL?
+      if let thumbnail {
+        image = KinoPubFrame.url(thumbnail: thumbnail, at: at, width: HLSChapters.imageWidth)
+      }
+      chapters.append(HLSChapters.Chapter(title: songs[index].title, start: start, image: image))
     }
     let result = HLSChapters(chapters: chapters)
     if let result {

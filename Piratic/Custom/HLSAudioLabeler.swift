@@ -362,6 +362,9 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
   /// by this loader too.
   private let chapters: HLSChapters?
 
+  /// The master this loader serves names chapters: load them before the item is made.
+  var carriesChapters: Bool { chapters != nil }
+
   init(remote: URL, tracks: [AudioTrackInfo], userAgent: String? = nil,
        relabels: Bool = true, subtitles: ExternalSubtitleInjection? = nil,
        chapters: HLSChapters? = nil,
