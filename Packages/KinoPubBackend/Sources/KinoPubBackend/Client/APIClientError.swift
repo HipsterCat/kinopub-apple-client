@@ -70,3 +70,31 @@ public extension APIClientError {
     }
   }
 }
+
+public extension APIClientError {
+  /// Every host's front answered 502/503/504: kino.pub's backend behind the mirrors is
+  /// down or overloaded (2026-12-06: history, watching, bookmarks all 502 everywhere,
+  /// some calls slipping through). Worth one gentle retry later, not a hammering.
+  var isGatewayFailure: Bool {
+    if case .httpStatus(let code, _) = self { return APIHostPool.isGatewayFailure(code) }
+    return false
+  }
+}
+
+/// A soft retry for a list page that failed on a gateway error. The host pool has
+/// already walked every mirror, so this only waits and asks once more — twice at most,
+/// with growing pauses and jitter, so a whole audience coming back after an outage does
+/// not land on kino.pub in the same second.
+public enum GatewayPageRetry {
+  /// Pauses before the 1st and 2nd retry. After those the surface shows its Try Again.
+  static let baseDelays: [Double] = [4, 12]
+
+  /// How long to wait before retry number `attempt` (0-based), or nil to give up.
+  public static func delay(beforeRetry attempt: Int, after error: Error,
+                           jitter: Double = Double.random(in: 0...0.5)) -> Duration? {
+    guard (error as? APIClientError)?.isGatewayFailure == true,
+          baseDelays.indices.contains(attempt) else { return nil }
+    let base = baseDelays[attempt]
+    return .milliseconds(Int(base * (1 + jitter) * 1000))
+  }
+}

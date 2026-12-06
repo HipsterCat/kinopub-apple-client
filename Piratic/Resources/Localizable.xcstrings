@@ -20590,6 +20590,23 @@
         }
       }
     },
+    "Pagination_Failed" : {
+      "comment" : "Footer under a grid when the next page could not be loaded; a Try Again button follows",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't load the rest."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить остальное."
+          }
+        }
+      }
+    },
     "Pagination_Failed_Short" : {
       "comment" : "Pagination state shown at the end of a paginated grid or rail",
       "extractionState" : "stale",

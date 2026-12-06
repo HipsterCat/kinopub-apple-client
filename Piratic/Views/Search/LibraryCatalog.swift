@@ -337,7 +337,6 @@ class LibraryCatalog: ObservableObject {
       } else {
         paginationFailed = true
         Logger.app.debug("Library page fetch failed, keeping loaded items: \(error)")
-        errorHandler.setError(error)
       }
     }
   }
