@@ -6760,9 +6760,9 @@ struct MediaItemSynopsisPopupContent: View {
     }
     // The budget even when no gross is known (`resolvedBoxOffice` needs a gross).
     let money = metadata.resolvedBoxOffice
-    if let budget = money?.budget {
+    if let budget = money?.budget ?? metadata.boxOffice?.budget {
       rows.append(("MediaItem_Budget", MediaItemBoxOffice.text(budget)))
-    } else if let budget = metadata.budget {
+    } else if let budget = metadata.budget, budget > 0 {
       rows.append(("MediaItem_Budget", MediaItemBoxOffice.text(budget)))
     }
     if let money {
