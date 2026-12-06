@@ -718,11 +718,10 @@ struct MediaItemHeroView: View {
   var kinoPubConnected = false
   /// kino.pub's row picked: its page (signed in) or the sign-in, from the page.
   var openKinoPub: (Int) -> Void = { _ in }
-  /// Such a title not out yet: Play opens `externalPageURL` (TMDB) instead of «Где смотреть».
+  /// Such a title not out yet: Play is its Bookmarks («Добавить в закладки») instead of «Где смотреть».
   var isUnreleasedTitle: Bool = false
   /// In place of the years for a title not out yet: «18 декабря 2027», «2027» or «Скоро».
   var upcomingReleaseText: String? = nil
-  var externalPageURL: URL? = nil
   /// Such a title's Trailer: TMDB's first video for the title page (it has no kino.pub one).
   var externalTrailer: TrailerRef? = nil
   /// Every vote and review behind «Оценки и рецензии» (that section's header count): the
@@ -3174,13 +3173,11 @@ struct MediaItemHeroView: View {
       choosesVersion: presentsVersionPicker,
       loading: loadingActions,
       seasonCount: mediaItem.seasons?.count,
-      whereToWatchTitle: isExternalTitle
-        ? (isUnreleasedTitle ? "MediaItem_OpenOnTMDB".localized : "MediaItem_WhereToWatch".localized)
-        : nil,
-      whereToWatchSystemImage: isExternalTitle && isUnreleasedTitle ? MediaActionCatalog.openElsewhereGlyph : nil,
-      // Out: «Где смотреть» leads, TMDB is a pill beside it (Sasha, 2026-12-04).
-      externalPageTitle: isExternalTitle && !isUnreleasedTitle && externalPageURL != nil ? "TMDB" : nil,
-      showsBookmark: isExternalTitle && onBookmarkTap != nil
+      whereToWatchTitle: isExternalTitle ? "MediaItem_WhereToWatch".localized : nil,
+      showsBookmark: isExternalTitle && onBookmarkTap != nil,
+      // Not out yet: nothing to watch, so Bookmarks is the big button (Sasha, 2026-12-06).
+      // TMDB's page is in «…» › «Перейти в» on every page, not in the row.
+      bookmarkLeads: isExternalTitle && isUnreleasedTitle && onBookmarkTap != nil
     )
   }
 
@@ -3318,21 +3315,7 @@ struct MediaItemHeroView: View {
       downloadControl(appearance)
     case .shuffle:
       shuffleControl(appearance)
-    case .openExternal:
-      openExternalControl(appearance)
     }
-  }
-
-  /// «TMDB ↗»: the title's page there, beside «Где смотреть» and Trailer.
-  private func openExternalControl(_ appearance: MediaActionAppearance) -> some View {
-    Button {
-      if let externalPageURL { openURL(externalPageURL) }
-    } label: {
-      MediaActionLabel(appearance)
-    }
-    .mediaActionStyle(appearance)
-    .focused($focus, equals: .openExternal)
-    .accessibilityLabel(Text(appearance.accessibilityLabel))
   }
 
   @ViewBuilder
@@ -3450,14 +3433,15 @@ struct MediaItemHeroView: View {
   /// Play on a title kino.pub does not have. Out: «Где смотреть» — the services that have it,
   /// in a sheet of their own like «Choose a Version» (Sasha, 2026-11-30: a scroll to the
   /// section jumped as the sections above it came in); Apple TV keeps the system's list, each
-  /// opening its app. Not out yet: «Открыть на TMDB».
-  /// One control in both states: when TMDB's answer turns «Где смотреть» into «Открыть на
-  /// TMDB» (a title the list could not date), the button keeps its identity, so focus on
+  /// opening its app. Not out yet: «Добавить в закладки», the title's Bookmarks press
+  /// (Sasha, 2026-12-06).
+  /// One control in both states: when TMDB's answer turns «Где смотреть» into Bookmarks
+  /// (a title the list could not date), the button keeps its identity, so focus on
   /// Apple TV stays on it instead of jumping (Sasha, 2026-12-04).
   private func whereToWatchControl(_ appearance: MediaActionAppearance) -> some View {
     Button {
-      if isUnreleasedTitle {
-        if let externalPageURL { openURL(externalPageURL) }
+      if isUnreleasedTitle, let onBookmarkTap {
+        onBookmarkTap()
       } else {
         showsWhereToWatch = true
       }
