@@ -114,10 +114,7 @@ struct DownloadsView: View {
     if center.activities.isEmpty && center.downloaded.isEmpty {
       emptyView
     } else if groupsBySeries {
-      VStack(spacing: 0) {
-        DownloadsTipsBar()
-        grid(entries)
-      }
+      grid(entries)
     } else {
       list(entries)
     }
@@ -145,7 +142,10 @@ struct DownloadsView: View {
       contextMenuProvider: { card in
         guard let group = byID[card.itemID] else { return [] }
         return contextEntries(for: group)
-      })
+      },
+      // The tips scroll with the grid, as Podcasts' card scrolls with its Library — not
+      // a bar pinned over it (Sasha, 2026-12-06).
+      header: { inset in AnyView(DownloadsTipsBar(horizontalInset: inset)) })
   }
 
   /// A series opens its seasons; a film plays (it is on the device), its caption the
@@ -198,7 +198,7 @@ struct DownloadsView: View {
   private func list(_ entries: [DownloadEntry]) -> some View {
     let sorted = DownloadsLibrary.sorted(entries, by: sort, descending: sortDescending)
     return List {
-      DownloadsTipsBar()
+      DownloadsTipsBar(horizontalInset: 16)
         // The bar has the page margin of its own, as above the grid.
         .listRowInsets(EdgeInsets())
 #if !os(tvOS)

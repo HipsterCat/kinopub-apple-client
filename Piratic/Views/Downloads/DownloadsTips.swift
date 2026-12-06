@@ -90,6 +90,8 @@ enum DownloadsTips {
 /// The tips at the top of Downloads, inline, one under the other. Remove Watched asks
 /// before it deletes, saying how much goes now.
 struct DownloadsTipsBar: View {
+  /// The page margin the grid or list below uses.
+  var horizontalInset: CGFloat
   @State private var confirmsCleanup = false
   private let automatic = AutomaticDownloadsTip()
   private let cleanup = RemoveWatchedDownloadsTip()
@@ -109,9 +111,9 @@ struct DownloadsTipsBar: View {
     }
     // The app's accent is the label colour (white in Dark), and the tip paints its action
     // as a capsule of that colour under a white title: a blank white pill (simulator).
-    // Gray reads in both appearances and stays monochrome.
-    .tint(.gray)
-    .padding(.horizontal)
+    // The system accent instead, as Podcasts' own tip draws «Включить…» (Sasha, 2026-12-06).
+    .tint(.accentColor)
+    .padding(.horizontal, horizontalInset)
     .padding(.vertical, 4)
     .confirmationDialog("Downloads_CleanupConfirmTitle".localized,
                         isPresented: $confirmsCleanup, titleVisibility: .visible) {

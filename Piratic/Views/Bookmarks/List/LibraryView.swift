@@ -25,6 +25,10 @@ struct LibraryView: View {
   @StateObject private var bookmarks: LibrarySectionCatalog
   @State private var bookmarksSection: LibrarySection = .allBookmarks
   @State private var width: CGFloat = 390
+  /// The Library cell's proportions, as Music's and Podcasts' (iOS 26).
+  @ScaledMetric(relativeTo: .body) private var placeRowHeight: CGFloat = 52
+  @ScaledMetric(relativeTo: .title2) private var placeIconColumn: CGFloat = 30
+  @ScaledMetric(relativeTo: .body) private var placeIconSpacing: CGFloat = 11
 
   /// iPhone: Settings behind a gear in the bar, not a tab of its own.
   private let settings: AnyView?
@@ -121,14 +125,12 @@ struct LibraryView: View {
       // «Загружено», as the TV app's Library has it on iPhone: the phone has no sidebar
       // to hold Downloads, so this row is its one way in.
       if FeatureFlags.downloadsEnabled {
-        Divider().padding(.leading, metrics.inset)
         placeRow(title: "Downloaded".localized, systemImage: "arrow.down.circle",
                  route: .downloads) {
           DownloadsPlaceCount()
         }
       }
       if folders.count > 1 {
-        Divider().padding(.leading, metrics.inset)
         placeRow(title: "BookmarkCollections".localized, systemImage: "square.stack",
                  count: "\(folders.count)", route: .bookmarkFolders(folders))
       }
@@ -144,22 +146,32 @@ struct LibraryView: View {
     }
   }
 
+  /// Music's and Podcasts' Library cell (Sasha, 2026-12-06): the glyph large in a column
+  /// of its own, the title lined up after it, the count in the secondary colour, and a
+  /// separator under every row from the title to the trailing margin.
   private func placeRow<Value: View>(title: String, systemImage: String, route: Route,
                                      @ViewBuilder value: () -> Value) -> some View {
     NavigationLink(value: route) {
-      HStack {
-        LabeledContent {
+      HStack(spacing: placeIconSpacing) {
+        Image(systemName: systemImage)
+          .font(.title2)
+          .frame(width: placeIconColumn)
+        HStack {
+          Text(title)
+            .frame(maxWidth: .infinity, alignment: .leading)
           value()
-        } label: {
-          Label(title, systemImage: systemImage)
+            .foregroundStyle(.secondary)
+          Image(systemName: "chevron.forward")
+            .font(.body.weight(.semibold))
+            .imageScale(.small)
+            .foregroundStyle(.tertiary)
         }
-        Image(systemName: "chevron.forward")
-          .font(.footnote.weight(.semibold))
-          .foregroundStyle(.tertiary)
+        .frame(maxHeight: .infinity)
+        .overlay(alignment: .bottom) { Divider() }
       }
-      .padding(.vertical, 11)
       .padding(.horizontal, metrics.inset)
-      .frame(maxWidth: .infinity, minHeight: 44)
+      .frame(maxWidth: .infinity, minHeight: placeRowHeight)
+      .fixedSize(horizontal: false, vertical: true)
       .contentShape(.rect)
     }
     .buttonStyle(PlaceRowButtonStyle())
@@ -174,9 +186,18 @@ struct LibraryView: View {
   private var allBookmarks: some View {
     VStack(alignment: .leading, spacing: 6) {
       SectionHeader(title: "Library_AllBookmarks".localized, leadingInset: metrics.inset)
-      filterRow
+      if showsFilterRow {
+        filterRow
+      }
       bookmarksGrid
     }
+  }
+
+  /// Nothing to filter, nothing to sort: no bookmarks at all, with no filter or folder
+  /// picked that could be the reason (Sasha, 2026-12-06). A pick that empties the grid
+  /// keeps the row, so it can be undone.
+  private var showsFilterRow: Bool {
+    !bookmarks.cards.isEmpty || bookmarks.filter.hasActiveFilters || bookmarksSection != .allBookmarks
   }
 
   /// The folder picker and the filter chips in one row that scrolls edge to edge: the
@@ -189,6 +210,9 @@ struct LibraryView: View {
         }
         LibraryFiltersBar(catalog: bookmarks).menus
       }
+      // One height for every chip: a taller glyph (theatermasks) no longer makes its
+      // capsule the odd one out; each label fills the row's height (`filterMenu`).
+      .fixedSize(horizontal: false, vertical: true)
       .padding(.vertical, LibraryFilterMetrics.verticalPadding)
     }
     .contentMargins(.horizontal, metrics.inset, for: .scrollContent)
@@ -207,6 +231,7 @@ struct LibraryView: View {
     } label: {
       Label(folderTitle, systemImage: "chevron.down")
         .labelStyle(.titleAndIcon)
+        .frame(maxHeight: .infinity)
     }
     .modifier(LibraryFilterGlassStyle(isProminent: bookmarksSection != .allBookmarks))
   }
@@ -222,11 +247,19 @@ struct LibraryView: View {
     if bookmarks.cards.isEmpty {
       if bookmarks.isLoading || !bookmarks.isLoaded {
         ProgressView().frame(maxWidth: .infinity).padding()
+      } else if showsFilterRow {
+        // A filter or folder emptied the grid: say so and offer the way back.
+        UnavailableView(title: "No Results",
+                        systemImage: "line.3.horizontal.decrease.circle",
+                        message: "Library_NoMatchesMessage".localized,
+                        retryTitle: bookmarks.filter.hasActiveFilters ? "Reset Filters" : nil,
+                        onRetry: bookmarks.filter.hasActiveFilters ? { bookmarks.clearFilters() } : nil)
+          .padding(.vertical, 24)
       } else {
-        Text("No Results")
-          .foregroundStyle(Color.Piratic.subtitle)
-          .frame(maxWidth: .infinity)
-          .padding()
+        UnavailableView(title: "No Bookmarks",
+                        systemImage: "bookmark",
+                        message: "Library_NoBookmarksMessage".localized)
+          .padding(.vertical, 24)
       }
     } else {
       LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: metrics.gutter, alignment: .top),

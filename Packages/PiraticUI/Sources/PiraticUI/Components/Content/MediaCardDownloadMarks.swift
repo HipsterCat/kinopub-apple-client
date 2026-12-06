@@ -74,9 +74,9 @@ public final class MediaCardDownloadMarks {
   }
 }
 
-/// The glyph a card wears for a download: the system's own symbols, white on the
-/// artwork's shared badge plate. Downloaded is the filled circle the TV app's rows show;
-/// on its way, the dotted one.
+/// The glyph a card wears for a download: the system's own symbols. Downloaded is the
+/// filled circle the TV app's rows show, a white disc with the arrow dark in it (Sasha,
+/// 2026-12-06); on its way, the dotted one, white on the artwork's shared badge plate.
 public struct MediaCardDownloadGlyph: View {
   let mark: MediaCardDownloadMarks.Mark
 
@@ -85,12 +85,21 @@ public struct MediaCardDownloadGlyph: View {
   }
 
   public var body: some View {
-    Image(systemName: mark == .downloaded ? "arrow.down.circle.fill" : "arrow.down.circle.dotted")
-      .font(.caption.weight(.semibold))
-      .symbolRenderingMode(.hierarchical)
-      .foregroundStyle(.white)
-      .padding(3)
-      .modifier(ArtworkBadgeBackground(shape: Circle(), tint: .black, opacity: 0.45))
-      .accessibilityLabel(Text(mark == .downloaded ? "Downloaded" : "Downloading"))
+    Group {
+      if mark == .downloaded {
+        Image(systemName: "arrow.down.circle.fill")
+          // As tall as the dotted glyph on its plate.
+          .font(.body)
+          .symbolRenderingMode(.palette)
+          .foregroundStyle(.black.opacity(0.75), .white)
+      } else {
+        Image(systemName: "arrow.down.circle.dotted")
+          .font(.caption.weight(.semibold))
+          .foregroundStyle(.white)
+          .padding(3)
+          .modifier(ArtworkBadgeBackground(shape: Circle(), tint: .black, opacity: 0.45))
+      }
+    }
+    .accessibilityLabel(Text(mark == .downloaded ? "Downloaded" : "Downloading"))
   }
 }

@@ -97,6 +97,8 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
     HStack(spacing: LibraryFilterMetrics.spacing) {
       menus
     }
+    // Every chip as tall as the tallest (`filterMenu`'s label fills the row).
+    .fixedSize(horizontal: false, vertical: true)
 #if os(macOS)
     .padding(.horizontal, LibraryFilterMetrics.horizontalInset)
     .padding(.vertical, LibraryFilterMetrics.verticalPadding)
@@ -390,6 +392,10 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
       Label(label, systemImage: icon)
         .labelStyle(.titleAndIcon)
         .lineLimit(1)
+        // Fills the height a row of chips settles on (`fixedSize` vertically there), so a
+        // taller glyph does not leave one capsule bigger than the rest. Every row of chips
+        // must be fixed vertically, or the label takes all the height it is offered.
+        .frame(maxHeight: .infinity)
     }
     .modifier(LibraryFilterGlassStyle(
       isProminent: isActive,
