@@ -159,6 +159,19 @@ struct PlaybackLanguageListEditor: View {
   @State private var codes: [String] = []
   @State private var isCustom = false
 
+  private var addLanguageMenu: some View {
+    Menu("Add Language…") {
+      ForEach(PlaybackLanguageList.addable(to: kind), id: \.self) { code in
+        Button(LanguageNames.name(for: code)) { PlaybackLanguageList.add(code, to: kind); reload() }
+      }
+    }
+  }
+
+  private var footerNote: some View {
+    Text(isCustom ? "The first language on the list that a title offers wins."
+                  : "Following the system's languages until you change the list.")
+  }
+
   var body: some View {
     Form {
       Section {
@@ -182,14 +195,19 @@ struct PlaybackLanguageListEditor: View {
           PlaybackLanguageList.set(kind, codes.enumerated().filter { !offsets.contains($0.offset) }.map(\.element))
           reload()
         }
-        Menu("Add Language…") {
-          ForEach(PlaybackLanguageList.addable(to: kind), id: \.self) { code in
-            Button(LanguageNames.name(for: code)) { PlaybackLanguageList.add(code, to: kind); reload() }
-          }
-        }
+#if !os(macOS)
+        addLanguageMenu
+#endif
       } footer: {
-        Text(isCustom ? "The first language on the list that a title offers wins."
-                      : "Following the system's languages until you change the list.")
+#if os(macOS)
+        SettingsGroupFooter {
+          footerNote
+        } buttons: {
+          addLanguageMenu
+        }
+#else
+        footerNote
+#endif
       }
     }
     .formStyle(.grouped)

@@ -93,9 +93,11 @@ struct WhereToWatchSettingsSections: View {
 
     Section {
       if let providers {
+#if !os(macOS)
         Button(LocalizedStringKey(allTicked(providers) ? "Settings_WhereToWatch_DeselectAll" : "Settings_WhereToWatch_SelectAll")) {
           setHidden(allTicked(providers) ? Set(providers.map(\.id)) : [])
         }
+#endif
         ForEach(providers) { provider in
           Toggle(isOn: ticked(provider)) {
             HStack(spacing: 10) {
@@ -111,7 +113,20 @@ struct WhereToWatchSettingsSections: View {
     } header: {
       Text("Settings_WhereToWatch_Services")
     } footer: {
+#if os(macOS)
+      // A Mac button stands under the group, trailing, never inside a row's box (Sasha 2026-12-05).
+      HStack(alignment: .firstTextBaseline, spacing: 12) {
+        Text("Settings_WhereToWatch_ServicesFooter")
+        Spacer(minLength: 0)
+        if let providers {
+          Button(LocalizedStringKey(allTicked(providers) ? "Settings_WhereToWatch_DeselectAll" : "Settings_WhereToWatch_SelectAll")) {
+            setHidden(allTicked(providers) ? Set(providers.map(\.id)) : [])
+          }
+        }
+      }
+#else
       Text("Settings_WhereToWatch_ServicesFooter")
+#endif
     }
     .disabled(!enabled)
     .task(id: country) {
@@ -181,13 +196,26 @@ struct SensitiveTopicsSettingsSections: View {
     Section {
       TextField("Settings_SensitiveTopics_Filter", text: $filter)
         .autocorrectionDisabled()
+#if !os(macOS)
       if !watched.isEmpty {
         Button("Settings_SensitiveTopics_Clear", role: .destructive) { set([]) }
       }
+#endif
     } header: {
       Text("Settings_SensitiveTopics_Title")
     } footer: {
+#if os(macOS)
+      // A Mac button stands under the group, trailing, never inside a row's box (Sasha 2026-12-05).
+      HStack(alignment: .firstTextBaseline, spacing: 12) {
+        Text("Settings_SensitiveTopics_Explain")
+        Spacer(minLength: 0)
+        if !watched.isEmpty {
+          Button("Settings_SensitiveTopics_Clear", role: .destructive) { set([]) }
+        }
+      }
+#else
       Text("Settings_SensitiveTopics_Explain")
+#endif
     }
     .disabled(!enabled)
 

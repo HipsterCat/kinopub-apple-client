@@ -656,10 +656,11 @@ public extension View {
     subtitle: Text? = nil,
     isEnabled: Bool = true,
     chrome: InfoPopupTriggerChrome = .card,
+    openRequest: Int = 0,
     @ViewBuilder expanded: @escaping () -> Expanded
   ) -> some View {
     modifier(InfoPopupTrigger(title: title, subtitle: subtitle, isEnabled: isEnabled,
-                              chrome: chrome, expanded: expanded))
+                              chrome: chrome, openRequest: openRequest, expanded: expanded))
   }
 }
 
@@ -782,6 +783,8 @@ private struct InfoPopupTrigger<Expanded: View>: ViewModifier {
   let subtitle: Text?
   let isEnabled: Bool
   let chrome: InfoPopupTriggerChrome
+  /// Bumped by a control elsewhere that opens the same popup (the hero's logo).
+  var openRequest: Int = 0
   @ViewBuilder let expanded: () -> Expanded
 
   @State private var isPresented = false
@@ -792,6 +795,7 @@ private struct InfoPopupTrigger<Expanded: View>: ViewModifier {
         .infoPopup(title, subtitle: subtitle, isPresented: $isPresented) {
           expanded()
         }
+        .onChange(of: openRequest) { _, _ in isPresented = true }
 #if DEBUG
         // `-PIRATICOpenSynopsis YES`: the hero synopsis opens its popup, for screenshots.
         .task {

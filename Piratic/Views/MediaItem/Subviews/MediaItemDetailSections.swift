@@ -243,6 +243,12 @@ enum RatingSources {
   ///
   /// The sources the page shows. kino.pub is among them and is not weighed: a thumb
   /// cannot be changed, so it is not a rating. It sorts last.
+  /// A source's name for people: the settings' name for its family («Кинопоиск»,
+  /// «Rotten Tomatoes»), else `fallback` localized («KinoPub» → «Кинопаб»).
+  static func serviceName(_ logo: MediaScoreLogo.Source, fallback: String) -> String {
+    TitleScoreFamily.family(of: logo)?.title ?? fallback.localized
+  }
+
   static func scores(for mediaItem: MediaItem,
                      metadata: TitleMetadata = TitleMetadata(),
                      likeCount: Int = 0,
@@ -722,6 +728,8 @@ struct MediaItemRatingsSection: View {
   /// tvOS: when non-nil, the first tile accepts `.content` page entry focus.
   var pageEntryFocus: FocusState<MediaItemFocusTarget?>.Binding? = nil
   @Environment(\.openURL) private var openURL
+  /// One caption line: the room over the marks for a hovered tile's service name.
+  @State private var nameRoom: CGFloat = 0
 
   private var bundle: MediaScores {
     MediaScores.detail(mediaItem,
@@ -797,6 +805,9 @@ struct MediaItemRatingsSection: View {
           // where every other section's cards start (measured 2026-11-30: 22 pt vs 15).
           .padding(.top, MediaItemLayout.railPadding - MediaItemRatingsSection.markInset)
           .padding(.bottom, MediaItemLayout.railPadding)
+          // Room for the hovered tile's service name, inside the row so it is not clipped;
+          // the row reaches up into the header gap by as much, so the marks stay put.
+          .padding(.top, nameRoom)
 #endif
           .animation(.easeOut(duration: 0.35),
                      value: scores.map { "\($0.id):\($0.isPlaceholder)" }.joined(separator: "|"))
@@ -806,6 +817,10 @@ struct MediaItemRatingsSection: View {
           .padding(.vertical, DetailTileStyle.focusPadding)
 #endif
         }
+#if !os(tvOS)
+        .padding(.top, -nameRoom)
+        .keyboardFocusRail()
+#endif
         .horizontalPagingArrows()
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         // `showsIndicators: false` is `.hidden`, which macOS ignores with a mouse or
@@ -817,6 +832,14 @@ struct MediaItemRatingsSection: View {
 #endif
       }
       .animation(.easeOut(duration: 0.35), value: showsHeader)
+#if !os(tvOS)
+      .background {
+        Text(verbatim: "Ag")
+          .font(MediaItemRatingsSection.captionFont)
+          .hidden()
+          .onGeometryChange(for: CGFloat.self, of: { $0.size.height + Self.nameGap }) { nameRoom = $0 }
+      }
+#endif
     }
   }
 
@@ -838,8 +861,12 @@ struct MediaItemRatingsSection: View {
   static let valueFont: Font = .system(size: 32, weight: .regular, design: .rounded)
   static let valueUIFont = ScoreValueTypography.rounded(size: 32, weight: .regular)
   static let titleFont: Font = .system(size: 14, weight: .semibold)
-  /// Vote counts and source notes — the page's one running-text size.
-  static let captionFont: Font = TypeScale.detailBody
+  /// Vote counts and source notes: the line under a trailer card's title, size and colour
+  /// alike. The page's running-text size made «126 003 оценки» wider than its mark and
+  /// number (Sasha, 2026-12-06).
+  static let captionFont: Font = TypeScale.cardMeta
+  /// kino.pub's thumbs are controls, so they keep the running-text size they were tuned at.
+  static let thumbsFont: Font = TypeScale.detailBody
 #endif
 
   /// The mark-and-number line of every tile, the same height whether a number is on it
@@ -853,6 +880,11 @@ struct MediaItemRatingsSection: View {
 
   /// How far below the top of `lineHeight` a mark starts: it is centred in that line.
   static let markInset: CGFloat = (lineHeight - iconSize) / 2
+
+  /// A hovered tile's service name → the top of its mark.
+  static let nameGap: CGFloat = 4
+  /// Side padding of the name's capsule over the hero's marks.
+  static let namePlatePadding: CGFloat = 6
 
   /// A link tile under the pointer: the whole tile fades a little, mark and caption alike.
   static let hoverOpacity: Double = 0.6
@@ -948,19 +980,26 @@ private struct RatingTile: View {
   private var tileContent: some View {
     // Centred under the mark and the number, as on the tvOS card.
     VStack(alignment: .center, spacing: 6) {
-      Group {
-        if let url {
-          Button { openURL(url) } label: { scoreHeader }
-            .buttonStyle(.plain)
-            .pointingHandCursorOnHover()
-        } else {
-          scoreHeader
+      // One keyboard stop per tile on the Mac, lit as hover is (Sasha, 2026-12-01).
+      CardFocusReader { keyboardFocused in
+        let engaged = isHovered || keyboardFocused
+        Group {
+          if let url {
+            Button { openURL(url) } label: { scoreHeader }
+              .buttonStyle(.plain)
+              .pointingHandCursorOnHover()
+              .railCardInnerControl()
+          } else {
+            scoreHeader
+          }
         }
+        .opacity(isLink && engaged && hoveredThumb == nil
+                 ? MediaItemRatingsSection.hoverOpacity : 1)
+        .animation(.easeOut(duration: 0.15), value: engaged)
+        .ratingServiceName(serviceName, shows: engaged || hoveredThumb != nil)
       }
-      .opacity(isLink && isHovered && hoveredThumb == nil
-               ? MediaItemRatingsSection.hoverOpacity : 1)
+      .keyboardFocusCard(score.id, action: openAction)
       .onHover { isHovered = $0 }
-      .animation(.easeOut(duration: 0.15), value: isHovered)
 
       if let thumbs {
         // The pills' own vertical padding sat on top of the stack spacing; pull the
@@ -974,6 +1013,18 @@ private struct RatingTile: View {
           .fixedSize(horizontal: false, vertical: true)
       }
     }
+  }
+
+  /// Return / Space on the tile's keyboard stop: what a click on its mark does.
+  private var openAction: (() -> Void)? {
+    guard let url else { return nil }
+    return { openURL(url) }
+  }
+
+  /// The name shown over the mark: the settings' name for the family («Кинопоиск»,
+  /// «Rotten Tomatoes»), else the tile's own («KinoPub» → «Кинопаб»).
+  private var serviceName: String {
+    RatingSources.serviceName(score.logo, fallback: score.id)
   }
 
   private var scoreHeader: some View {
@@ -996,7 +1047,7 @@ private struct RatingTile: View {
       thumbControl(up: true, count: thumbs.up, chosen: thumbs.mine == .up, thumbs: thumbs)
       thumbControl(up: false, count: thumbs.down, chosen: thumbs.mine == .down, thumbs: thumbs)
     }
-    .font(MediaItemRatingsSection.captionFont)
+    .font(MediaItemRatingsSection.thumbsFont)
     .onHover { hovering in
       if !hovering { hoveredThumb = nil }
     }
@@ -1114,7 +1165,7 @@ private struct PiraticThumbButtonStyle: ButtonStyle {
     let showPill = chosen || (isEnabled && (pressed || neighborPill || emphasized))
     let strong = chosen || pressed || emphasized
     configuration.label
-      .font(MediaItemRatingsSection.captionFont)
+      .font(MediaItemRatingsSection.thumbsFont)
       .foregroundStyle(chosen ? Color.white
                         : (showPill ? Color.Piratic.text : Color.Piratic.subtitle))
       .padding(.horizontal, 10)
@@ -1137,6 +1188,7 @@ private struct PiraticThumbButtonStyle: ButtonStyle {
 private struct ViewsRatingTile: View {
   let views: Int
   var pageEntryFocus: FocusState<MediaItemFocusTarget?>.Binding? = nil
+  @State private var isHovered = false
 
   var body: some View {
 #if os(tvOS)
@@ -1154,6 +1206,26 @@ private struct ViewsRatingTile: View {
   /// same fixed line, «Просмотры» under them as a score's voters are (Sasha, 2026-11-04).
   private var content: some View {
     VStack(alignment: .center, spacing: 6) {
+#if os(tvOS)
+      viewsLine
+#else
+      CardFocusReader { keyboardFocused in
+        viewsLine
+          .ratingServiceName("KinoPub".localized, shows: isHovered || keyboardFocused)
+      }
+      .keyboardFocusCard("views", action: nil)
+      .onHover { isHovered = $0 }
+#endif
+      Text("MediaItem_Views")
+        .font(MediaItemRatingsSection.captionFont)
+        .foregroundStyle(Color.Piratic.subtitle)
+    }
+#if os(tvOS)
+    .padding(MediaItemRatingsSection.tilePadding)
+#endif
+  }
+
+  private var viewsLine: some View {
       HStack(alignment: .center, spacing: 5) {
 //        Image(systemName: "eye.fill")
            Image(systemName: "eyes")
@@ -1168,15 +1240,72 @@ private struct ViewsRatingTile: View {
           .accessibilityLabel(views.formatted(.number.grouping(.automatic)))
       }
       .frame(height: MediaItemRatingsSection.lineHeight)
-      Text("MediaItem_Views")
-        .font(MediaItemRatingsSection.captionFont)
-        .foregroundStyle(Color.Piratic.subtitle)
-    }
-#if os(tvOS)
-    .padding(MediaItemRatingsSection.tilePadding)
-#endif
   }
 }
+
+#if !os(tvOS)
+extension View {
+  /// The service's name over its mark while the mark is hovered or holds the keyboard:
+  /// a logo alone is not always clear (Sasha, 2026-12-06). An overlay that rises and fades,
+  /// so nothing moves; the ratings row keeps the room for it
+  /// (`MediaItemRatingsSection.nameRoom`). `markInset`: how far below this view's top the
+  /// mark starts. `onPlate`: on a material capsule, for marks with text right above them
+  /// (the hero's scores lines).
+  func ratingServiceName(_ name: String, shows: Bool,
+                         markInset: CGFloat = MediaItemRatingsSection.markInset,
+                         onPlate: Bool = false) -> some View {
+    overlay(alignment: .top) {
+      Text(verbatim: name)
+        .font(MediaItemRatingsSection.captionFont)
+        .foregroundStyle(Color.Piratic.text)
+        .lineLimit(1)
+        .fixedSize()
+        .padding(.horizontal, onPlate ? MediaItemRatingsSection.namePlatePadding : 0)
+        .padding(.vertical, onPlate ? MediaItemRatingsSection.namePlatePadding / 3 : 0)
+        .background {
+          if onPlate { Capsule(style: .continuous).fill(.regularMaterial) }
+        }
+        // Its bottom a little over the mark's top (Sasha, 2026-12-06: «выше чутка»).
+        .alignmentGuide(.top) { $0[.bottom] - markInset + MediaItemRatingsSection.nameGap }
+        // Rises off the mark and grows as it comes (Sasha, 2026-12-06: «от низа
+        // отодвигалась бы со скейлом»); transforms only, so the layout never changes.
+        .scaleEffect(shows ? 1 : 0.7, anchor: .bottom)
+        .offset(y: shows ? 0 : MediaItemRatingsSection.nameGap)
+        .opacity(shows ? 1 : 0)
+        .animation(.spring(duration: 0.3, bounce: 0.2), value: shows)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+  }
+}
+
+/// A hero score mark that behaves as its tile in «Рейтинги» does: hovered (or holding the
+/// keyboard) it names its service over itself, clicked it opens that service's page
+/// (Sasha, 2026-12-06: «при наведении на оценки тоже переход/показывать»).
+struct ScoreMarkLink<Label: View>: View {
+  let name: String
+  let url: URL?
+  @ViewBuilder let label: Label
+  @Environment(\.openURL) private var openURL
+  @State private var isHovered = false
+
+  var body: some View {
+    Group {
+      if let url {
+        Button { openURL(url) } label: { label.contentShape(Rectangle()) }
+          .buttonStyle(.plain)
+          .pointingHandCursorOnHover()
+      } else {
+        label
+      }
+    }
+    .opacity(url != nil && isHovered ? MediaItemRatingsSection.hoverOpacity : 1)
+    .animation(.easeOut(duration: 0.15), value: isHovered)
+    .onHover { isHovered = $0 }
+    .ratingServiceName(name, shows: isHovered, markInset: 0, onPlate: true)
+  }
+}
+#endif
 
 /// Press feedback only — no hover shadow on the score tiles.
 private struct RatingTileButtonStyle: ButtonStyle {
@@ -5818,6 +5947,9 @@ struct MediaItemPlotView: View {
   /// Opens something else in place of this view's own popup: the episode's Info with its
   /// «Сериал | Сезон | Серия» tabs when the synopsis is that episode's (Sasha, 2026-11-29).
   var onOpen: (() -> Void)? = nil
+  /// Bumped from outside — a tap on the hero's logo or facts — to open the same Info as
+  /// a tap on the synopsis.
+  var openRequest: Int = 0
 
   /// Clamped and unconstrained heights of the synopsis *including* the trailing «ЕЩЁ»
   /// token, updated directly via `onGeometryChange` (as in ryanashcraft/Expandable).
@@ -5898,10 +6030,12 @@ struct MediaItemPlotView: View {
           .modifier(PlotHoverPlate())
       }
       .buttonStyle(InfoPopupTriggerStyle.textButtonStyle)
+      .onChange(of: openRequest) { _, _ in onOpen() }
     } else {
       PlotParagraph(text: paragraphText, isTruncated: isTruncated, lineLimit: lineLimit)
         .modifier(PlotHoverPlate())
-        .expandsIntoInfoPopup(title: popupTitle, subtitle: popupBarSubtitle, chrome: .text) {
+        .expandsIntoInfoPopup(title: popupTitle, subtitle: popupBarSubtitle, chrome: .text,
+                              openRequest: openRequest) {
           popupContent
         }
     }
