@@ -1443,7 +1443,7 @@ class MediaItemModel: ObservableObject {
     guard generation == metadataLoadGeneration else { return }
     if music != concertMusic { concertMusic = music }
     if !concertMusicSettled { concertMusicSettled = true }
-    let scored = withConcertRatings(externalMetadata)
+    let scored = withConcertRatings(externalMetadata, published: true)
     if scored.externalRatings != externalMetadata.externalRatings { externalMetadata = scored }
   }
 
@@ -1451,12 +1451,14 @@ class MediaItemModel: ObservableObject {
   /// 2026-12-06: «Альбомы: Metacritic, когда он есть»): its Metascore where the page has none
   /// of its own (a concert film keeps the film's). Discogs, MusicBrainz and the YouTube views
   /// stand in the music section, never as a star the concert did not get.
-  private func withConcertRatings(_ meta: TitleMetadata) -> TitleMetadata {
+  /// `published`: `meta` is the page's own published copy, which may carry the album score
+  /// added before; fresh title metadata never does, so its own Metascore is never taken out.
+  private func withConcertRatings(_ meta: TitleMetadata, published: Bool = false) -> TitleMetadata {
     var meta = meta
-    // The album's score added before (an earlier release, or this page before a reload) goes
-    // first, so it is never taken for the page's own Metacritic.
+    // The album's score added before (an earlier release) goes first, so it is never taken for
+    // the page's own Metacritic.
     if let applied = appliedAlbumRating {
-      meta.externalRatings.removeAll { $0 == applied }
+      if published { meta.externalRatings.removeAll { $0 == applied } }
       appliedAlbumRating = nil
     }
     guard let rating = concertMusic?.release?.metacriticRating,
