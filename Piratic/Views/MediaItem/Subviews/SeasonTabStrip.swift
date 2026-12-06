@@ -373,15 +373,19 @@ struct SeasonPill: View {
 
   /// The word as one moving object: the copy leaving the old pill and the one arriving in
   /// the new pill share a frame through the strip's namespace, so both ride from the old
-  /// place to the new one together, on top of each other, with the capsule. The leaving
-  /// copy has to stay for the animation (default transition): removed at once
-  /// (`.identity`), there was no frame to start from and the word jumped ahead of the
-  /// capsule (checked frame by frame on the Mac, 2026-12-06).
+  /// place to the new one with the capsule. The leaving copy has to stay for the animation:
+  /// removed at once (`.identity`), there was no frame to start from and the word jumped
+  /// ahead of the capsule. At full strength in flight it was drawn over the numbers it
+  /// passed («се2он»), so it dims as it leaves and comes back as it lands (checked frame by
+  /// frame on the Mac, 2026-12-06).
   @ViewBuilder
   private func matchedWord(_ text: String, id: String) -> some View {
     if let selection {
       Text(verbatim: text)
         .matchedGeometryEffect(id: id, in: selection)
+        .transition(.asymmetric(
+          insertion: .opacity.animation(.easeIn(duration: 0.15).delay(0.18)),
+          removal: .opacity.animation(.easeOut(duration: 0.1))))
     } else {
       Text(verbatim: text)
     }
