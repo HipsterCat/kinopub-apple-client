@@ -367,10 +367,12 @@ struct MediaItemView: View {
           followToolbarButton
 #endif
 #if os(iOS) || os(visionOS)
-          // iPhone: one button there, not three — the bell; Bookmarks are in the hero's
-          // row as on the Home banner, Download in «…» (Sasha, 2026-11-16).
+          // iPhone: the bell and Download beside «…», in its glass group the way Podcasts
+          // and the TV app have them (Sasha, 2026-12-06: Download was only inside «…»);
+          // Bookmarks are in the hero's row as on the Home banner.
           if barCarriesActions {
             followToolbarButton
+            downloadToolbarButton
           }
 #endif
           overflowMenu
@@ -665,32 +667,49 @@ struct MediaItemView: View {
 #endif
 
 #if os(iOS) || os(visionOS)
-  /// Download (with the flag on), in «…»: a series opens the seasons and episodes sheet,
-  /// as the hero's Download does on iPad and the Mac (Sasha, 2026-12-03), with the
-  /// new-episodes switch beside it; a film starts or pauses.
+  /// A series' «Download New Episodes» switch in «…»: Download itself is the bar's own
+  /// button beside it (`downloadToolbarButton`), not said twice.
   @ViewBuilder
   private var downloadMenuItems: some View {
     if itemModel.downloadPhase != nil, itemModel.mediaItem.isSeries,
        !(itemModel.mediaItem.seasons ?? []).isEmpty {
-      Button {
-        showsDownloadSheet = true
-      } label: {
-        Label("Download", systemImage: "arrow.down.to.line")
-      }
       Toggle(isOn: AutoDownloads.shared.binding(for: itemModel.mediaItemId)) {
         Label("Download New Episodes", systemImage: "arrow.down.circle.dotted")
       }
-    } else if let phase = itemModel.downloadPhase, phase != .downloaded {
-      let downloading: Bool = if case .downloading = phase { true } else { false }
-      Button {
-        if downloading {
-          itemModel.pauseCurrentDownload()
-        } else {
-          itemModel.startCurrentDownload()
+      Divider()
+    }
+  }
+
+  /// iPhone's Download in the bar, left of «…»: a series opens the seasons and episodes
+  /// sheet, as the hero's Download does on iPad and the Mac; a film starts, pauses or
+  /// continues, and once on the device offers to delete it. From the first frame, so the
+  /// group does not grow under the finger when the details arrive.
+  @ViewBuilder
+  private var downloadToolbarButton: some View {
+    if let phase = itemModel.downloadPhase {
+      let isSeries = itemModel.mediaItem.isSeries && !(itemModel.mediaItem.seasons ?? []).isEmpty
+      if phase == .downloaded, !isSeries {
+        Menu {
+          Button(role: .destructive) {
+            itemModel.deleteCurrentDownload()
+          } label: {
+            Label("Delete Download", systemImage: "trash")
+          }
+        } label: {
+          ToolbarDownloadLabel(phase: phase, mediaItem: itemModel.mediaItem)
         }
-      } label: {
-        Label(downloading ? LocalizedStringKey("Pause Download") : LocalizedStringKey("Download"),
-              systemImage: downloading ? "pause.circle" : "arrow.down.to.line")
+      } else {
+        Button {
+          if isSeries {
+            showsDownloadSheet = true
+          } else if case .downloading = phase {
+            itemModel.pauseCurrentDownload()  // pauses, or continues a paused one
+          } else if phase != .preparing {
+            itemModel.startCurrentDownload()
+          }
+        } label: {
+          ToolbarDownloadLabel(phase: phase, mediaItem: itemModel.mediaItem)
+        }
       }
     }
   }
@@ -782,8 +801,10 @@ struct MediaItemView: View {
   @ViewBuilder
   private var titleLinksMenu: some View {
     let item = itemModel.mediaItem
+    // A concert's music pages (MusicBrainz, setlist.fm, Apple Music…) after the title's own.
     let links = TitleLinks.links(metadata: itemModel.externalMetadata, isSeries: item.isEpisodic,
                                  imdbID: item.imdb, kinopubID: item.id)
+      + (itemModel.concertMusic?.links ?? []).map { SeasonLinks.Link(name: $0.name, url: $0.url) }
     if !links.isEmpty {
       Menu {
         ForEach(links) { link in
@@ -837,6 +858,7 @@ struct MediaItemView: View {
     if !links.contains(where: { $0.name == "TMDB" }), let url = itemModel.external?.tmdbPageURL {
       links.insert(SeasonLinks.Link(name: "TMDB", url: url), at: 0)
     }
+    links += (itemModel.concertMusic?.links ?? []).map { SeasonLinks.Link(name: $0.name, url: $0.url) }
     return links
   }
 #endif
@@ -1424,9 +1446,21 @@ struct MediaItemView: View {
     VStack(alignment: .leading, spacing: MediaItemLayout.sectionSpacing) {
 #if !os(tvOS)
       // A concert's songs, first under its videos, as on tvOS (`MediaItemTVSections.make`).
-      MediaItemSetlistSection(tracks: SetlistTrack.tracks(of: itemModel.mediaItem)) { track in
+      let setlist = SetlistTrack.tracks(of: itemModel.mediaItem, music: itemModel.concertMusic)
+      MediaItemSetlistSection(
+        tracks: setlist,
+        // A cover slot while the covers are asked for, and for good once any song has one.
+        showsArtwork: (!itemModel.concertMusicSettled && itemModel.concertMusic == nil
+                       && DetailsEnrichmentPreferences.metadataFetchingEnabled)
+          || setlist.contains { $0.song?.artwork != nil }
+      ) { track in
         track.play(in: itemModel.mediaItem) { navigationState.push(.player($0, token: UUID())) }
       }
+      MediaItemPerformersSection(performers: ConcertPerformer.performers(itemModel.concertMusic),
+                                 isGroup: itemModel.concertMusic?.artist?.kind == .group,
+                                 mediaItemID: itemModel.mediaItem.id,
+                                 linkProvider: itemModel.linkProvider)
+      MediaItemRecordSection(release: itemModel.concertMusic?.release)
 #endif
       // A title not out yet has nothing to rate (Sasha, 2026-11-30).
       if !itemModel.isUnreleased {
@@ -1530,7 +1564,8 @@ struct MediaItemView: View {
 #endif
       MediaItemInfoColumns(mediaItem: itemModel.mediaItem,
                            externalMetadata: itemModel.externalMetadata,
-                           metadataPath: MetadataPathSwitch(model: itemModel))
+                           metadataPath: MetadataPathSwitch(model: itemModel),
+                           musicLinks: itemModel.concertMusic?.links ?? [])
         .detailFocusSection()
     }
   }
@@ -2144,6 +2179,81 @@ private struct PhoneTitlePageBar: ViewModifier {
       .scrollEdgeEffectStyle(.soft, for: .top)
       .scrollEdgeEffectHidden(!past, for: .top)
 #endif
+  }
+}
+#endif
+
+#if os(iOS) || os(visionOS)
+/// The bar's Download glyph: an arrow, a spinner while the links are fetched, the App
+/// Store ring with a small pause (an arrow when paused) while it runs, and the filled
+/// disc the cards show once it is on the device. Observes `DownloadsCenter` itself, as
+/// `HeroDownloadLabel` does: the library store does not republish mp4 progress ticks.
+private struct ToolbarDownloadLabel: View {
+  let phase: MediaActionDownloadPhase
+  let mediaItem: MediaItem
+  @ObservedObject private var center = AppContext.shared.downloadsCenter
+
+  var body: some View {
+    Label {
+      Text(title)
+    } icon: {
+      icon
+    }
+    .accessibilityLabel(Text(title))
+  }
+
+  @ViewBuilder
+  private var icon: some View {
+    switch phase {
+    case .idle:
+      Image(systemName: "arrow.down.to.line")
+    case .preparing:
+      // The circle the ring will fill holds the place, so the group keeps its width.
+      Image(systemName: "circle")
+        .hidden()
+        .overlay { ProgressView().controlSize(.small) }
+    case .downloading(let progress):
+      let live = activity
+      Image(systemName: "circle")
+        .hidden()
+        .overlay {
+          CircularProgressRing(progress: live?.progress ?? progress,
+                               lineWidth: MediaActionMetrics.downloadRingWidth)
+            .animation(.linear(duration: 0.25), value: live?.progress ?? progress)
+        }
+        .overlay {
+          Image(systemName: live?.isActive == false ? "arrow.down" : "pause.fill")
+            .scaleEffect(0.5)
+            .contentTransition(.symbolEffect(.replace))
+        }
+    case .downloaded:
+      Image(systemName: "arrow.down.circle.fill")
+    }
+  }
+
+  private var title: String {
+    switch phase {
+    case .idle, .preparing: String(localized: "Download")
+    case .downloading: activity?.isActive == false ? String(localized: "Resume Download")
+                                                   : String(localized: "Pause Download")
+    case .downloaded: String(localized: "Delete Download")
+    }
+  }
+
+  private var activity: DownloadActivity? {
+    guard case .downloading = phase else { return nil }
+    let video: Int?
+    let season: Int?
+    if let (s, e) = mediaItem.primaryEpisode {
+      video = e.number
+      season = s.number
+    } else {
+      video = mediaItem.primaryVideo?.number
+      season = nil
+    }
+    return center.activities.first {
+      $0.meta.id == mediaItem.id && $0.meta.metadata.video == video && $0.meta.metadata.season == season
+    }
   }
 }
 #endif

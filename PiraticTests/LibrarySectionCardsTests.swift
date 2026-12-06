@@ -291,26 +291,36 @@ final class LibrarySectionCardsTests: XCTestCase {
     XCTAssertNil(card.overlayLabel)
   }
 
-  func testHistoryGroupsByDayWithTodayYesterdayAndTheDate() {
-    let calendar = Calendar.current
-    let now = Date()
-    let today = now
-    let yesterday = calendar.date(byAdding: .day, value: -1, to: now)!
-    let older = calendar.date(from: DateComponents(year: 2026, month: 9, day: 15, hour: 10))!
+  /// Notes-style headings: today, yesterday, the week, the month, this year's months,
+  /// earlier years — each card's watched line saying only what its heading doesn't.
+  func testHistoryGroupsByDateLikeNotes() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    func at(_ y: Int, _ m: Int, _ d: Int) -> TimeInterval {
+      calendar.date(from: DateComponents(year: y, month: m, day: d, hour: 12))!.timeIntervalSince1970
+    }
+    let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 6, hour: 18))!
     let cards = [
-      historyCard(id: 1, lastSeen: today.timeIntervalSince1970),
-      historyCard(id: 2, lastSeen: yesterday.timeIntervalSince1970),
-      historyCard(id: 3, lastSeen: older.timeIntervalSince1970)
+      historyCard(id: 1, lastSeen: at(2026, 12, 6)),
+      historyCard(id: 2, lastSeen: at(2026, 12, 5)),
+      historyCard(id: 3, lastSeen: at(2026, 12, 2)),
+      historyCard(id: 4, lastSeen: at(2026, 12, 1)),
+      historyCard(id: 5, lastSeen: at(2026, 11, 20)),
+      historyCard(id: 6, lastSeen: at(2026, 10, 3)),
+      historyCard(id: 7, lastSeen: at(2025, 4, 1))
     ]
-    let sections = HistorySectioning.day.sections(for: cards)
-    XCTAssertEqual(sections.map(\.id), [
-      "\(calendar.startOfDay(for: today).timeIntervalSince1970)",
-      "\(calendar.startOfDay(for: yesterday).timeIntervalSince1970)",
-      "\(calendar.startOfDay(for: older).timeIntervalSince1970)"
-    ])
-    XCTAssertEqual(sections[0].title, HistoryDayText(calendar.startOfDay(for: today)).formatted())
-    XCTAssertEqual(sections[1].title, HistoryDayText(calendar.startOfDay(for: yesterday)).formatted())
-    XCTAssertEqual(sections[2].title, HistoryDayText(calendar.startOfDay(for: older)).formatted())
+    let sections = HistorySectioning.byDate.sections(for: cards, now: now, calendar: calendar)
+    XCTAssertEqual(sections.map(\.id),
+                   ["today", "yesterday", "previous7", "previous30", "month-10", "year-2025"])
+    XCTAssertEqual(sections.map { $0.cards.map(\.id) }, [[1], [2], [3, 4], [5], [6], [7]])
+    XCTAssertEqual(sections.map(\.watchedStyle),
+                   [.time, .time, .weekdayAndTime, .dayAndTime, .dayAndTime, .dayAndTime])
+    XCTAssertEqual(sections[5].title, "2025")
+  }
+
+  /// A stored «day» (the old per-day headings) reads as the new dated headings.
+  func testStoredDaySectioningIsByDate() {
+    XCTAssertEqual(HistorySectioning(rawValue: "day"), .byDate)
   }
 
   private func historyCard(id: Int, lastSeen: TimeInterval) -> MediaCard {

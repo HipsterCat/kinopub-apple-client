@@ -219,6 +219,8 @@ enum RatingSources {
     /// «Критики RT», «Зрители RT», «Metacritic». Fixed: a label that changed under the
     /// pointer moved the row (Sasha, 2026-11-09).
     var label: String?
+    /// Written reviews beside the votes, where the site counts them apart (Letterboxd).
+    var reviews: Int?
     /// The source is known — an id, or kino.pub itself — and nobody has rated it yet.
     /// The card is the mark and «No ratings», so a vote still has somewhere to land.
     var isPlaceholder = false
@@ -229,7 +231,7 @@ enum RatingSources {
       if value == nil { return true }
       switch logo {
       case .tmdb, .kinopub, .trakt, .letterboxd, .myAnimeList, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .aniList, .shikimori, .aniDB,
-           .crunchyroll:
+           .crunchyroll, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .aniLibria:
         return (votes ?? 0) <= MediaScoreItem.faintVoteCeiling
       default:
         return false
@@ -243,6 +245,12 @@ enum RatingSources {
   ///
   /// The sources the page shows. kino.pub is among them and is not weighed: a thumb
   /// cannot be changed, so it is not a rating. It sorts last.
+  /// A source's name for people: the settings' name for its family («Кинопоиск»,
+  /// «Rotten Tomatoes»), else `fallback` localized («KinoPub» → «Кинопаб»).
+  static func serviceName(_ logo: MediaScoreLogo.Source, fallback: String) -> String {
+    TitleScoreFamily.family(of: logo)?.title ?? fallback.localized
+  }
+
   static func scores(for mediaItem: MediaItem,
                      metadata: TitleMetadata = TitleMetadata(),
                      likeCount: Int = 0,
@@ -306,7 +314,7 @@ enum RatingSources {
     let hasTomatometer = all.contains { $0.kind == .rottenTomatoes }
     let ratings = hasTomatometer ? all.filter { $0.kind != .kinopoiskCritics } : all
     let order: [ExternalRating.Kind] = [.trakt, .douban, .metacritic, .rottenTomatoes, .rottenTomatoesAudience,
-                                        .letterboxd, .myAnimeList, .aniList, .shikimori, .aniDB, .crunchyroll, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kinopoiskCritics, .kinopoiskCriticsRussia,
+                                        .letterboxd, .metacriticUser, .myAnimeList, .aniList, .shikimori, .aniDB, .crunchyroll, .aniLibria, .filmRu, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kinopoiskCritics, .kinopoiskCriticsRussia,
                                         .rogerEbert]
     let sorted = ratings.sorted {
       (order.firstIndex(of: $0.kind) ?? order.count) < (order.firstIndex(of: $1.kind) ?? order.count)
@@ -348,6 +356,15 @@ enum RatingSources {
         logo = .aniDB; name = "AniDB"
       case .crunchyroll:
         logo = .crunchyroll; name = "Crunchyroll"
+      case .metacriticUser:
+        // Metacritic's own user-score colours: 7.5 and up green, 5 and up yellow.
+        logo = rating.value >= 7.5 ? .metacriticUserFavorable
+          : rating.value >= 5 ? .metacriticUser : .metacriticUserUnfavorable
+        name = "MediaItem_RatingMetacriticUsers".localized
+      case .filmRu:
+        logo = .filmRu; name = "Film.ru"
+      case .aniLibria:
+        logo = .aniLibria; name = "AniLibria"
       case .douban:
         logo = .douban; name = "Douban"
       case .myShows:
@@ -375,6 +392,7 @@ enum RatingSources {
       var tile = score(id: name, logo: logo, value: rating.score10, votes: rating.votes,
                        url: relayedURL(rating), known: false)
       tile?.label = label
+      tile?.reviews = rating.reviews
       return tile
     }
   }
@@ -389,7 +407,8 @@ enum RatingSources {
   static func lineExtras(_ metadata: TitleMetadata) -> [MediaScores.Extra] {
     // Kinopoisk's critics stay on the cards: a second and third Kinopoisk mark on the
     // synopsis line would read as Kinopoisk's own score.
-    relayed(metadata.externalRatings.filter { ![.kinopoiskCritics, .kinopoiskCriticsRussia, .rogerEbert].contains($0.kind) })
+    // Metacritic's users too: their mark is the Metascore's, and two of it read as one score twice.
+    relayed(metadata.externalRatings.filter { ![.kinopoiskCritics, .kinopoiskCriticsRussia, .rogerEbert, .metacriticUser].contains($0.kind) })
       .compactMap { score in
         score.value.map { MediaScores.Extra(source: score.logo, score: $0, votes: score.votes) }
       }
@@ -492,7 +511,7 @@ extension RatingSources {
   static func scale(of logo: MediaScoreLogo.Source) -> String? {
     switch logo {
     case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kinopoiskCritics, .shikimori, .aniDB,
-         .yandex: return "/ 10"
+         .yandex, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .aniLibria: return "/ 10"
     case .letterboxd, .myShows, .crunchyroll: return "/ 5"
     case .rogerEbert: return "/ 4"
     case .metacritic, .metacriticFavorable, .metacriticUnfavorable: return "/ 100"
@@ -722,6 +741,8 @@ struct MediaItemRatingsSection: View {
   /// tvOS: when non-nil, the first tile accepts `.content` page entry focus.
   var pageEntryFocus: FocusState<MediaItemFocusTarget?>.Binding? = nil
   @Environment(\.openURL) private var openURL
+  /// One caption line: the room over the marks for a hovered tile's service name.
+  @State private var nameRoom: CGFloat = 0
 
   private var bundle: MediaScores {
     MediaScores.detail(mediaItem,
@@ -797,6 +818,9 @@ struct MediaItemRatingsSection: View {
           // where every other section's cards start (measured 2026-11-30: 22 pt vs 15).
           .padding(.top, MediaItemLayout.railPadding - MediaItemRatingsSection.markInset)
           .padding(.bottom, MediaItemLayout.railPadding)
+          // Room for the hovered tile's service name, inside the row so it is not clipped;
+          // the row reaches up into the header gap by as much, so the marks stay put.
+          .padding(.top, nameRoom)
 #endif
           .animation(.easeOut(duration: 0.35),
                      value: scores.map { "\($0.id):\($0.isPlaceholder)" }.joined(separator: "|"))
@@ -806,6 +830,10 @@ struct MediaItemRatingsSection: View {
           .padding(.vertical, DetailTileStyle.focusPadding)
 #endif
         }
+#if !os(tvOS)
+        .padding(.top, -nameRoom)
+        .keyboardFocusRail()
+#endif
         .horizontalPagingArrows()
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         // `showsIndicators: false` is `.hidden`, which macOS ignores with a mouse or
@@ -817,6 +845,14 @@ struct MediaItemRatingsSection: View {
 #endif
       }
       .animation(.easeOut(duration: 0.35), value: showsHeader)
+#if !os(tvOS)
+      .background {
+        Text(verbatim: "Ag")
+          .font(MediaItemRatingsSection.captionFont)
+          .hidden()
+          .onGeometryChange(for: CGFloat.self, of: { $0.size.height + Self.nameGap }) { nameRoom = $0 }
+      }
+#endif
     }
   }
 
@@ -838,8 +874,12 @@ struct MediaItemRatingsSection: View {
   static let valueFont: Font = .system(size: 32, weight: .regular, design: .rounded)
   static let valueUIFont = ScoreValueTypography.rounded(size: 32, weight: .regular)
   static let titleFont: Font = .system(size: 14, weight: .semibold)
-  /// Vote counts and source notes — the page's one running-text size.
-  static let captionFont: Font = TypeScale.detailBody
+  /// Vote counts and source notes: the line under a trailer card's title, size and colour
+  /// alike. The page's running-text size made «126 003 оценки» wider than its mark and
+  /// number (Sasha, 2026-12-06).
+  static let captionFont: Font = TypeScale.cardMeta
+  /// kino.pub's thumbs are controls, so they keep the running-text size they were tuned at.
+  static let thumbsFont: Font = TypeScale.detailBody
 #endif
 
   /// The mark-and-number line of every tile, the same height whether a number is on it
@@ -853,6 +893,11 @@ struct MediaItemRatingsSection: View {
 
   /// How far below the top of `lineHeight` a mark starts: it is centred in that line.
   static let markInset: CGFloat = (lineHeight - iconSize) / 2
+
+  /// A hovered tile's service name → the top of its mark.
+  static let nameGap: CGFloat = 4
+  /// Side padding of the name's capsule over the hero's marks.
+  static let namePlatePadding: CGFloat = 6
 
   /// A link tile under the pointer: the whole tile fades a little, mark and caption alike.
   static let hoverOpacity: Double = 0.6
@@ -948,19 +993,26 @@ private struct RatingTile: View {
   private var tileContent: some View {
     // Centred under the mark and the number, as on the tvOS card.
     VStack(alignment: .center, spacing: 6) {
-      Group {
-        if let url {
-          Button { openURL(url) } label: { scoreHeader }
-            .buttonStyle(.plain)
-            .pointingHandCursorOnHover()
-        } else {
-          scoreHeader
+      // One keyboard stop per tile on the Mac, lit as hover is (Sasha, 2026-12-01).
+      CardFocusReader { keyboardFocused in
+        let engaged = isHovered || keyboardFocused
+        Group {
+          if let url {
+            Button { openURL(url) } label: { scoreHeader }
+              .buttonStyle(.plain)
+              .pointingHandCursorOnHover()
+              .railCardInnerControl()
+          } else {
+            scoreHeader
+          }
         }
+        .opacity(isLink && engaged && hoveredThumb == nil
+                 ? MediaItemRatingsSection.hoverOpacity : 1)
+        .animation(.easeOut(duration: 0.15), value: engaged)
+        .ratingServiceName(serviceName, shows: engaged || hoveredThumb != nil)
       }
-      .opacity(isLink && isHovered && hoveredThumb == nil
-               ? MediaItemRatingsSection.hoverOpacity : 1)
+      .keyboardFocusCard(score.id, action: openAction)
       .onHover { isHovered = $0 }
-      .animation(.easeOut(duration: 0.15), value: isHovered)
 
       if let thumbs {
         // The pills' own vertical padding sat on top of the stack spacing; pull the
@@ -974,6 +1026,18 @@ private struct RatingTile: View {
           .fixedSize(horizontal: false, vertical: true)
       }
     }
+  }
+
+  /// Return / Space on the tile's keyboard stop: what a click on its mark does.
+  private var openAction: (() -> Void)? {
+    guard let url else { return nil }
+    return { openURL(url) }
+  }
+
+  /// The name shown over the mark: the settings' name for the family («Кинопоиск»,
+  /// «Rotten Tomatoes»), else the tile's own («KinoPub» → «Кинопаб»).
+  private var serviceName: String {
+    RatingSources.serviceName(score.logo, fallback: score.id)
   }
 
   private var scoreHeader: some View {
@@ -996,7 +1060,7 @@ private struct RatingTile: View {
       thumbControl(up: true, count: thumbs.up, chosen: thumbs.mine == .up, thumbs: thumbs)
       thumbControl(up: false, count: thumbs.down, chosen: thumbs.mine == .down, thumbs: thumbs)
     }
-    .font(MediaItemRatingsSection.captionFont)
+    .font(MediaItemRatingsSection.thumbsFont)
     .onHover { hovering in
       if !hovering { hoveredThumb = nil }
     }
@@ -1114,7 +1178,7 @@ private struct PiraticThumbButtonStyle: ButtonStyle {
     let showPill = chosen || (isEnabled && (pressed || neighborPill || emphasized))
     let strong = chosen || pressed || emphasized
     configuration.label
-      .font(MediaItemRatingsSection.captionFont)
+      .font(MediaItemRatingsSection.thumbsFont)
       .foregroundStyle(chosen ? Color.white
                         : (showPill ? Color.Piratic.text : Color.Piratic.subtitle))
       .padding(.horizontal, 10)
@@ -1137,6 +1201,7 @@ private struct PiraticThumbButtonStyle: ButtonStyle {
 private struct ViewsRatingTile: View {
   let views: Int
   var pageEntryFocus: FocusState<MediaItemFocusTarget?>.Binding? = nil
+  @State private var isHovered = false
 
   var body: some View {
 #if os(tvOS)
@@ -1154,6 +1219,26 @@ private struct ViewsRatingTile: View {
   /// same fixed line, «Просмотры» under them as a score's voters are (Sasha, 2026-11-04).
   private var content: some View {
     VStack(alignment: .center, spacing: 6) {
+#if os(tvOS)
+      viewsLine
+#else
+      CardFocusReader { keyboardFocused in
+        viewsLine
+          .ratingServiceName("KinoPub".localized, shows: isHovered || keyboardFocused)
+      }
+      .keyboardFocusCard("views", action: nil)
+      .onHover { isHovered = $0 }
+#endif
+      Text("MediaItem_Views")
+        .font(MediaItemRatingsSection.captionFont)
+        .foregroundStyle(Color.Piratic.subtitle)
+    }
+#if os(tvOS)
+    .padding(MediaItemRatingsSection.tilePadding)
+#endif
+  }
+
+  private var viewsLine: some View {
       HStack(alignment: .center, spacing: 5) {
 //        Image(systemName: "eye.fill")
            Image(systemName: "eyes")
@@ -1168,15 +1253,72 @@ private struct ViewsRatingTile: View {
           .accessibilityLabel(views.formatted(.number.grouping(.automatic)))
       }
       .frame(height: MediaItemRatingsSection.lineHeight)
-      Text("MediaItem_Views")
-        .font(MediaItemRatingsSection.captionFont)
-        .foregroundStyle(Color.Piratic.subtitle)
-    }
-#if os(tvOS)
-    .padding(MediaItemRatingsSection.tilePadding)
-#endif
   }
 }
+
+#if !os(tvOS)
+extension View {
+  /// The service's name over its mark while the mark is hovered or holds the keyboard:
+  /// a logo alone is not always clear (Sasha, 2026-12-06). An overlay that rises and fades,
+  /// so nothing moves; the ratings row keeps the room for it
+  /// (`MediaItemRatingsSection.nameRoom`). `markInset`: how far below this view's top the
+  /// mark starts. `onPlate`: on a material capsule, for marks with text right above them
+  /// (the hero's scores lines).
+  func ratingServiceName(_ name: String, shows: Bool,
+                         markInset: CGFloat = MediaItemRatingsSection.markInset,
+                         onPlate: Bool = false) -> some View {
+    overlay(alignment: .top) {
+      Text(verbatim: name)
+        .font(MediaItemRatingsSection.captionFont)
+        .foregroundStyle(Color.Piratic.text)
+        .lineLimit(1)
+        .fixedSize()
+        .padding(.horizontal, onPlate ? MediaItemRatingsSection.namePlatePadding : 0)
+        .padding(.vertical, onPlate ? MediaItemRatingsSection.namePlatePadding / 3 : 0)
+        .background {
+          if onPlate { Capsule(style: .continuous).fill(.regularMaterial) }
+        }
+        // Its bottom a little over the mark's top (Sasha, 2026-12-06: «выше чутка»).
+        .alignmentGuide(.top) { $0[.bottom] - markInset + MediaItemRatingsSection.nameGap }
+        // Rises off the mark and grows as it comes (Sasha, 2026-12-06: «от низа
+        // отодвигалась бы со скейлом»); transforms only, so the layout never changes.
+        .scaleEffect(shows ? 1 : 0.7, anchor: .bottom)
+        .offset(y: shows ? 0 : MediaItemRatingsSection.nameGap)
+        .opacity(shows ? 1 : 0)
+        .animation(.spring(duration: 0.3, bounce: 0.2), value: shows)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+  }
+}
+
+/// A hero score mark that behaves as its tile in «Рейтинги» does: hovered (or holding the
+/// keyboard) it names its service over itself, clicked it opens that service's page
+/// (Sasha, 2026-12-06: «при наведении на оценки тоже переход/показывать»).
+struct ScoreMarkLink<Label: View>: View {
+  let name: String
+  let url: URL?
+  @ViewBuilder let label: Label
+  @Environment(\.openURL) private var openURL
+  @State private var isHovered = false
+
+  var body: some View {
+    Group {
+      if let url {
+        Button { openURL(url) } label: { label.contentShape(Rectangle()) }
+          .buttonStyle(.plain)
+          .pointingHandCursorOnHover()
+      } else {
+        label
+      }
+    }
+    .opacity(url != nil && isHovered ? MediaItemRatingsSection.hoverOpacity : 1)
+    .animation(.easeOut(duration: 0.15), value: isHovered)
+    .onHover { isHovered = $0 }
+    .ratingServiceName(name, shows: isHovered, markInset: 0, onPlate: true)
+  }
+}
+#endif
 
 /// Press feedback only — no hover shadow on the score tiles.
 private struct RatingTileButtonStyle: ButtonStyle {
@@ -1853,19 +1995,38 @@ struct SetlistTrack: Identifiable, Hashable {
   /// Which of the concert's videos (1-based) `startTime` is in. Nil where the times do not
   /// come out one run per video (`timedRuns`): then a time says nothing certain.
   var video: Int? = nil
+  /// The song on Apple Music (`ConcertMusic.songs`, Sasha 2026-12-06): its album's cover,
+  /// the album, and the link. Nil while asked and where Apple Music has no match.
+  var song: ConcertMusic.Song? = nil
 
   /// Select plays it: a song with a time and a video it belongs to.
   var isPlayable: Bool { startTime != nil && video != nil }
 
-  static func tracks(of mediaItem: MediaItem) -> [SetlistTrack] {
+  /// The line under the name: the time or part kino.pub wrote, then the album, as Music's
+  /// song rows say «Album · Year».
+  var detail: String? {
+    let parts = [subtitle, song?.album].compactMap { $0 }.filter { !$0.isEmpty }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+  }
+
+  /// The names the worker matches on Apple Music, one per song in order; an unnamed one as
+  /// "", so the answer lines up with `tracks(of:)` by index.
+  static func queryTitles(of mediaItem: MediaItem) -> [String] {
     guard mediaItem.presentation.showsSetlist else { return [] }
+    return mediaItem.mediaEntity.setlist.map { $0.lines?.title ?? "" }
+  }
+
+  static func tracks(of mediaItem: MediaItem, music: ConcertMusic? = nil) -> [SetlistTrack] {
+    guard mediaItem.presentation.showsSetlist else { return [] }
+    let songs = music?.songs ?? []
     var tracks = mediaItem.mediaEntity.setlist.enumerated().map { index, song in
       let lines = song.lines
       return SetlistTrack(id: index,
                           number: "\(index + 1).",
                           title: lines?.title ?? "MediaItem_UntitledTrack".localized,
                           subtitle: lines?.subtitle,
-                          startTime: song.startTime)
+                          startTime: song.startTime,
+                          song: index < songs.count ? songs[index] : nil)
     }
     let runs = timedRuns(tracks)
     let videos = max(mediaItem.videos?.count ?? 1, 1)
@@ -1950,6 +2111,8 @@ enum KinoPubFrame {
 /// YouTube's chapters (Sasha, 2026-11-29).
 struct MediaItemSetlistSection: View {
   let tracks: [SetlistTrack]
+  /// Each row leads with its song's album cover, as Music's Top Songs (Sasha, 2026-12-06).
+  var showsArtwork: Bool = false
   /// Select on a song with a time (`SetlistTrack.isPlayable`).
   var onPlay: (SetlistTrack) -> Void = { _ in }
 
@@ -1978,7 +2141,7 @@ struct MediaItemSetlistSection: View {
   var body: some View {
     if !tracks.isEmpty {
       // Every row keeps the second line when any song has one, so the columns stay one grid.
-      let reservesSubtitle = tracks.contains { $0.subtitle != nil }
+      let reservesSubtitle = tracks.contains { $0.detail != nil }
       let widestNumber = tracks.last?.number ?? ""
       VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
         MediaItemSectionHeader("MediaItem_Setlist")
@@ -1990,6 +2153,7 @@ struct MediaItemSetlistSection: View {
                   SetlistRow(track: track,
                              widestNumber: widestNumber,
                              reservesSubtitle: reservesSubtitle,
+                             showsArtwork: showsArtwork,
                              showsDivider: track.id != column.last?.id,
                              onPlay: onPlay)
                 }
@@ -2017,57 +2181,378 @@ struct MediaItemSetlistSection: View {
   }
 }
 
-/// «1.  Distance / 07:14» — the number quiet in a column as wide as the longest one, so the
-/// names line up; the name on one line, the line under it on one, and a hairline under the
-/// text as in Music's track lists.
+/// «[cover]  1.  Distance / 07:14 · Album» — Music's Top Songs row: the album cover first
+/// (`showsArtwork`), the number quiet in a column as wide as the longest one, so the names
+/// line up; the name on one line, the line under it on one, and a hairline under the text.
+/// Its menu opens the song in Apple Music.
 private struct SetlistRow: View {
   let track: SetlistTrack
   let widestNumber: String
   let reservesSubtitle: Bool
+  let showsArtwork: Bool
   let showsDivider: Bool
   let onPlay: (SetlistTrack) -> Void
 
+  @Environment(\.openURL) private var openURL
+  /// Music's song-row cover, with the text size.
+#if os(macOS)
+  @ScaledMetric(relativeTo: .body) private var artworkSide: CGFloat = 36
+#else
+  @ScaledMetric(relativeTo: .body) private var artworkSide: CGFloat = 44
+#endif
+
   var body: some View {
-    if track.isPlayable {
-      // A plain button, as Music's song rows: the row as it was, the whole of it the target.
-      Button { onPlay(track) } label: { row }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(.startsMediaSession)
-    } else {
-      row
+    Group {
+      if track.isPlayable {
+        // A plain button, as Music's song rows: the row as it was, the whole of it the target.
+        Button { onPlay(track) } label: { row }
+          .buttonStyle(.plain)
+          .accessibilityAddTraits(.startsMediaSession)
+      } else {
+        row
+      }
+    }
+    .contextMenu {
+      if let link = track.song?.appleMusic {
+        Button { openURL(link) } label: {
+          Label("MediaItem_OpenInAppleMusic", systemImage: "music.note")
+        }
+      }
     }
   }
 
   private var row: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 12) {
-      Text(widestNumber)
-        .hidden()
-        .overlay(alignment: .trailing) {
-          Text(track.number).foregroundStyle(.secondary)
-        }
-        .monospacedDigit()
-        .accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 0) {
-        VStack(alignment: .leading, spacing: 2) {
-          Text(track.title)
-            .foregroundStyle(Color.Piratic.text)
-          if reservesSubtitle {
-            Text(track.subtitle ?? " ")
-              .font(.subheadline)
-              .foregroundStyle(.secondary)
+    HStack(alignment: .center, spacing: 12) {
+      if showsArtwork {
+        artwork
+      }
+      HStack(alignment: .firstTextBaseline, spacing: 12) {
+        Text(widestNumber)
+          .hidden()
+          .overlay(alignment: .trailing) {
+            Text(track.number).foregroundStyle(.secondary)
           }
+          .monospacedDigit()
+          .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 0) {
+          VStack(alignment: .leading, spacing: 2) {
+            Text(track.title)
+              .foregroundStyle(Color.Piratic.text)
+            if reservesSubtitle {
+              Text(track.detail ?? " ")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            }
+          }
+          .lineLimit(1)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.vertical, 8)
+          Divider().opacity(showsDivider ? 1 : 0)
         }
-        .lineLimit(1)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 8)
-        Divider().opacity(showsDivider ? 1 : 0)
       }
     }
     .contentShape(Rectangle())
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel([track.number, track.title, track.subtitle].compactMap { $0 }.joined(separator: " "))
+    .accessibilityLabel([track.number, track.title, track.detail].compactMap { $0 }.joined(separator: " "))
+  }
+
+  /// The album cover; a quiet note plate while it comes and where Apple Music has none.
+  private var artwork: some View {
+    let shape = RoundedRectangle(cornerRadius: artworkSide * 0.12, style: .continuous)
+    return CachedRemoteImage(url: track.song?.artwork,
+                             size: CGSize(width: artworkSide, height: artworkSide)) {
+      notePlate
+    } failure: {
+      notePlate
+    }
+    .frame(width: artworkSide, height: artworkSide)
+    .clipShape(shape)
+    .overlay(shape.strokeBorder(.quaternary, lineWidth: 0.5))
+    .accessibilityHidden(true)
+  }
+
+  private var notePlate: some View {
+    Rectangle()
+      .fill(.fill.tertiary)
+      .overlay {
+        Image(systemName: "music.note")
+          .font(.body)
+          .foregroundStyle(.tertiary)
+      }
   }
 }
+#endif
+
+// MARK: - Performers
+
+/// One person or group on a concert's line-up rail (Sasha, 2026-12-06: «и артистов понять
+/// сможем и отличить музыкальную группу, а значит выводить как актёров красиво»): the
+/// artist first, then a group's members now, then its members before, each with what they
+/// play and, for one who left, their years. From `ConcertMusic` (MusicBrainz, photos and
+/// Russian names from Wikidata). tvOS draws the same people in `MediaItemTVSections.performers`.
+struct ConcertPerformer: Identifiable, Hashable {
+  let id: String
+  let name: String
+  let photo: URL?
+  let caption: String?
+  /// Spellings the person page looks them up by (the source's own, then the Russian).
+  let catalogNames: [String]
+
+  /// The rail: nothing for an artist alone without a face (one initials circle says nothing
+  /// the hero does not).
+  static func performers(_ music: ConcertMusic?) -> [ConcertPerformer] {
+    guard let music, let artist = music.artist else { return [] }
+    let russian = AppLanguage.resolvedStoredCode() == "ru"
+    func shown(_ name: String, _ localized: String?) -> String {
+      if russian, let localized, !localized.isEmpty { return localized }
+      return name
+    }
+    var list = [ConcertPerformer(
+      id: "artist", name: shown(artist.name, artist.localizedName), photo: artist.image,
+      caption: (artist.kind == .group ? "MediaItem_PerformerGroup" : "MediaItem_PerformerArtist").localized,
+      catalogNames: [artist.name, artist.localizedName].compactMap { $0 })]
+    let members = music.members.filter(\.isCurrent) + music.members.filter { !$0.isCurrent }
+    for member in members.prefix(maxMembers) {
+      list.append(ConcertPerformer(
+        id: member.mbid, name: shown(member.name, member.localizedName), photo: member.image,
+        caption: caption(member, russian: russian),
+        catalogNames: [member.name, member.localizedName].compactMap { $0 }))
+    }
+    if list.count == 1 && artist.image == nil { return [] }
+    return list
+  }
+
+  /// A long-lived band lists dozens who came and went.
+  static let maxMembers = 24
+
+  /// «вокал, гитара» — two at most; «гитара · 1992–2014» for one who left.
+  static func caption(_ member: ConcertMusic.Member, russian: Bool) -> String? {
+    var roles: [String] = []
+    for role in member.roles {
+      let name = russian ? (russianRoles[role.lowercased()] ?? role) : englishRole(role)
+      if !roles.contains(name) { roles.append(name) }
+    }
+    var parts: [String] = []
+    if !roles.isEmpty { parts.append(roles.prefix(2).joined(separator: ", ")) }
+    if !member.isCurrent, let years = years(member) { parts.append(years) }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+  }
+
+  /// «1992–2014», «–2014», «1992–»; years only.
+  static func years(_ member: ConcertMusic.Member) -> String? {
+    let begin = member.begin.map { String($0.prefix(4)) }
+    let end = member.end.map { String($0.prefix(4)) }
+    guard begin != nil || end != nil else { return nil }
+    if begin == end { return begin }
+    return "\(begin ?? "")–\(end ?? "")"
+  }
+
+  /// MusicBrainz's «drums (drum set)» → «drums».
+  private static func englishRole(_ role: String) -> String {
+    role.replacingOccurrences(of: #"\s*\([^)]*\)"#, with: "", options: .regularExpression)
+  }
+
+  /// MusicBrainz's instrument names, the common ones, as a Russian line-up says them.
+  static let russianRoles: [String: String] = [
+    "lead vocals": "вокал", "vocals": "вокал", "background vocals": "бэк-вокал",
+    "guitar": "гитара", "electric guitar": "гитара", "lead guitar": "соло-гитара",
+    "rhythm guitar": "ритм-гитара", "acoustic guitar": "акустическая гитара",
+    "bass guitar": "бас-гитара", "electric bass guitar": "бас-гитара", "bass": "бас",
+    "double bass": "контрабас", "drums (drum set)": "ударные", "drums": "ударные",
+    "drum set": "ударные", "percussion": "перкуссия", "keyboard": "клавишные",
+    "keyboards": "клавишные", "piano": "фортепиано", "synthesizer": "синтезатор",
+    "organ": "орган", "violin": "скрипка", "viola": "альт", "cello": "виолончель",
+    "saxophone": "саксофон", "trumpet": "труба", "trombone": "тромбон", "flute": "флейта",
+    "clarinet": "кларнет", "harmonica": "губная гармошка", "banjo": "банджо",
+    "mandolin": "мандолина", "accordion": "аккордеон", "turntables": "вертушки",
+    "programming": "программирование", "sampler": "сэмплер", "harp": "арфа",
+  ]
+
+  /// The person page for this performer, from the concert's page.
+  func person(sourceItemID: Int) -> MediaPerson {
+    MediaPerson(name: name, role: .actor, photoURL: photo, catalogNames: catalogNames, sourceItemID: sourceItemID)
+  }
+}
+
+#if !os(tvOS)
+/// A concert's line-up on the cast rail's round portraits (`ConcertPerformer`), right under
+/// the set list. Each one opens its person page.
+struct MediaItemPerformersSection: View {
+  let performers: [ConcertPerformer]
+  /// «Состав» for a group, «Исполнитель» for a person.
+  let isGroup: Bool
+  let mediaItemID: Int
+  let linkProvider: NavigationLinkProvider
+  @Environment(\.mediaNavigation) private var mediaNavigation
+
+  var body: some View {
+    if !performers.isEmpty {
+      VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
+        MediaItemSectionHeader(LocalizedStringKey(isGroup ? "MediaItem_LineUp" : "MediaItem_Performers"))
+        ScrollView(.horizontal, showsIndicators: false) {
+          LazyHStack(alignment: .top, spacing: MediaItemCastSection.spacing) {
+            ForEach(performers) { performer in
+              let person = performer.person(sourceItemID: mediaItemID)
+              let route = linkProvider.person(for: person)
+              NavigationLink(value: route) {
+                CastPortraitView(person: person, member: CastMember(name: performer.name, character: performer.caption))
+              }
+              .railCardInnerControl()
+              .keyboardFocusCard(performer.id) { mediaNavigation?(route) }
+              .buttonStyle(PortraitButtonStyle())
+            }
+          }
+          .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
+          .padding(.vertical, MediaItemCastSection.focusPadding)
+        }
+        .keyboardFocusRail()
+        .horizontalPagingArrows()
+      }
+    }
+  }
+}
+#endif
+
+#if !os(tvOS)
+// MARK: - Record
+
+/// The record a concert came out as (MusicBrainz) and what people make of it, scout #108
+/// (Sasha, 2026-12-06: «Альбомы: Metacritic, когда он есть, позже Discogs. Рейтинг
+/// MusicBrainz только если у него хотя бы 5–10 голосов… Концерты: звёзды не придумываем…
+/// просмотры на YouTube»). The Metascore joins the page's ratings (`withConcertRatings`);
+/// here stand the album with its cover, Discogs' and MusicBrainz's community averages (the
+/// worker sends them only from five voters), ListenBrainz plays, and a recording's views
+/// on YouTube, which a taped concert has instead of a score. Rows open their source.
+struct MediaItemRecordSection: View {
+  let release: ConcertMusic.Release?
+  @Environment(\.openURL) private var openURL
+  @ScaledMetric(relativeTo: .body) private var coverSide: CGFloat = 72
+
+  var body: some View {
+    if let release, hasContent(release) {
+      VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
+        MediaItemSectionHeader(LocalizedStringKey(release.isLive ? "MediaItem_LiveAlbum" : "MediaItem_Album"))
+        VStack(alignment: .leading, spacing: 0) {
+          if !release.title.isEmpty {
+            row(url: release.musicBrainz) { album(release) }
+          }
+          if let video = release.video {
+            row(url: video.url) { videoLine(video) }
+          }
+        }
+        .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
+      }
+    }
+  }
+
+  private func hasContent(_ release: ConcertMusic.Release) -> Bool {
+    !release.title.isEmpty || release.video != nil
+  }
+
+  private func row<Content: View>(url: URL?, @ViewBuilder content: () -> Content) -> some View {
+    Button { if let url { openURL(url) } } label: {
+      content()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .disabled(url == nil)
+  }
+
+  private func album(_ release: ConcertMusic.Release) -> some View {
+    HStack(alignment: .center, spacing: 12) {
+      cover(release.cover)
+      VStack(alignment: .leading, spacing: 3) {
+        Text(release.title)
+          .font(.headline)
+          .foregroundStyle(Color.Piratic.text)
+          .lineLimit(2)
+        if let year = release.date?.prefix(4), !year.isEmpty {
+          Text(String(year)).font(.subheadline).foregroundStyle(.secondary)
+        }
+        let facts = Self.facts(release)
+        if !facts.isEmpty {
+          Text(facts.joined(separator: " · "))
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .lineLimit(2)
+            .contentTransition(.numericText())
+        }
+      }
+    }
+    .accessibilityElement(children: .combine)
+  }
+
+  /// «Discogs 4,5 (12) · MusicBrainz 4,8 (7) · Прослушивания 87»: numbers in the user's own format.
+  static func facts(_ release: ConcertMusic.Release) -> [String] {
+    var facts: [String] = []
+    func score(_ name: String, _ score: ConcertMusic.Release.Score?) {
+      guard let score, score.value > 0 else { return }
+      let value = score.value.formatted(.number.precision(.fractionLength(1)))
+      if let votes = score.votes, votes > 0 {
+        facts.append("\(name) \(value) (\(votes.formatted()))")
+      } else {
+        facts.append("\(name) \(value)")
+      }
+    }
+    score("Discogs", release.discogs)
+    score("MusicBrainz", release.musicBrainzRating)
+    if let listens = release.listens, listens > 0 {
+      facts.append(String(format: "MediaItem_RecordListens %@".localized,
+                          listens.formatted(.number.notation(.compactName))))
+    }
+    return facts
+  }
+
+  private func videoLine(_ video: ConcertMusic.Release.Video) -> some View {
+    HStack(alignment: .center, spacing: 12) {
+      Image(systemName: "play.rectangle.fill")
+        .font(.title2)
+        .foregroundStyle(.secondary)
+        .frame(width: coverSide)
+      VStack(alignment: .leading, spacing: 3) {
+        Text(video.title ?? "YouTube")
+          .font(.headline)
+          .foregroundStyle(Color.Piratic.text)
+          .lineLimit(2)
+        let line = [video.channel,
+                    video.views.map { String(format: "MediaItem_RecordViews %@".localized,
+                                             $0.formatted(.number.notation(.compactName))) }]
+          .compactMap { $0 }
+        if !line.isEmpty {
+          Text(line.joined(separator: " · "))
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
+      }
+    }
+    .accessibilityElement(children: .combine)
+  }
+
+  private func cover(_ url: URL?) -> some View {
+    let shape = RoundedRectangle(cornerRadius: coverSide * 0.08, style: .continuous)
+    return CachedRemoteImage(url: url, size: CGSize(width: coverSide, height: coverSide)) {
+      plate
+    } failure: {
+      plate
+    }
+    .frame(width: coverSide, height: coverSide)
+    .clipShape(shape)
+    .overlay(shape.strokeBorder(.quaternary, lineWidth: 0.5))
+    .accessibilityHidden(true)
+  }
+
+  private var plate: some View {
+    Rectangle()
+      .fill(.fill.tertiary)
+      .overlay {
+        Image(systemName: "opticaldisc").font(.title2).foregroundStyle(.tertiary)
+      }
+  }
+}
+
 #endif
 
 // MARK: - Awards
@@ -3494,7 +3979,12 @@ struct MediaItemRatingSourceRows: View {
     if score.isPlaceholder {
       text = Text("MediaItem_NoRatings")
     } else if let votes = score.votesGrouped {
-      text = Text(votes)
+      // Letterboxd counts its written reviews apart from its ratings (Sasha, 2026-12-06).
+      if let reviews = score.reviews, reviews > 0 {
+        text = Text(verbatim: "\(votes) · \(reviews.formatted(.number.grouping(.automatic))) \(localizedReviewsUnit(reviews))")
+      } else {
+        text = Text(votes)
+      }
     } else if score.value == nil {
       text = Text("MediaItem_NotEnoughRatings")
     } else {
@@ -4600,6 +5090,8 @@ struct MediaItemInfoColumns: View {
   var externalMetadata: TitleMetadata = TitleMetadata()
   /// The Debug sheet's TMDB / v2 picker. Nil: the sheet shows the log alone.
   var metadataPath: MetadataPathSwitch?
+  /// A concert's music pages (`ConcertMusic.links`), beside the title's other sites.
+  var musicLinks: [ConcertMusic.Link] = []
 
   /// System preferred languages plus the app's second-subtitle choice — the set the
   /// Languages column keeps expanded by default.
@@ -5045,7 +5537,8 @@ struct MediaItemInfoColumns: View {
                  isSeries: mediaItem.isSeries,
                  debugLog: externalMetadata.debugLog,
                  metadataPath: metadataPath,
-                 links: externalMetadata.externalLinks)
+                 links: externalMetadata.externalLinks,
+                 musicLinks: musicLinks)
     }
     .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
   }
@@ -5306,6 +5799,8 @@ struct MediaItemInfoColumns: View {
     var metadataPath: MetadataPathSwitch?
     /// The title on other sites, from Wikidata. Not on tvOS: there is no browser.
     var links: [ExternalLink] = []
+    /// A concert's MusicBrainz, setlist.fm, Apple Music… pages, after the title's own sites.
+    var musicLinks: [ConcertMusic.Link] = []
     @Environment(\.openURL) private var openURL
     @State private var showsDebugSheet = false
 
@@ -5313,10 +5808,13 @@ struct MediaItemInfoColumns: View {
       VStack(alignment: .leading, spacing: 10) {
         credits
 #if !os(tvOS)
-        if !links.isEmpty {
+        if !links.isEmpty || !musicLinks.isEmpty {
           AboutFlowLayout(spacing: 10) {
             ForEach(links) { link in
               sourceButton(title: link.site.name, url: link.url)
+            }
+            ForEach(musicLinks, id: \.url) { link in
+              sourceButton(title: link.name, url: link.url)
             }
           }
           .font(MediaItemInfoColumns.captionFont)
@@ -5818,6 +6316,9 @@ struct MediaItemPlotView: View {
   /// Opens something else in place of this view's own popup: the episode's Info with its
   /// «Сериал | Сезон | Серия» tabs when the synopsis is that episode's (Sasha, 2026-11-29).
   var onOpen: (() -> Void)? = nil
+  /// Bumped from outside — a tap on the hero's logo or facts — to open the same Info as
+  /// a tap on the synopsis.
+  var openRequest: Int = 0
 
   /// Clamped and unconstrained heights of the synopsis *including* the trailing «ЕЩЁ»
   /// token, updated directly via `onGeometryChange` (as in ryanashcraft/Expandable).
@@ -5898,10 +6399,12 @@ struct MediaItemPlotView: View {
           .modifier(PlotHoverPlate())
       }
       .buttonStyle(InfoPopupTriggerStyle.textButtonStyle)
+      .onChange(of: openRequest) { _, _ in onOpen() }
     } else {
       PlotParagraph(text: paragraphText, isTruncated: isTruncated, lineLimit: lineLimit)
         .modifier(PlotHoverPlate())
-        .expandsIntoInfoPopup(title: popupTitle, subtitle: popupBarSubtitle, chrome: .text) {
+        .expandsIntoInfoPopup(title: popupTitle, subtitle: popupBarSubtitle, chrome: .text,
+                              openRequest: openRequest) {
           popupContent
         }
     }

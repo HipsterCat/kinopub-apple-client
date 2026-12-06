@@ -1,6 +1,243 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Download Won't Open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download Won't Open"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузка не открывается"
+          }
+        }
+      }
+    },
+    "MediaItem_LineUp" : {
+      "comment" : "Header of a band's line-up on a concert page: the band and its members.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Line-up"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Состав"
+          }
+        }
+      }
+    },
+    "MediaItem_Album" : {
+      "comment" : "Header of a concert page's record section: the album the concert came out as.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Album" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Альбом" } }
+      }
+    },
+    "MediaItem_LiveAlbum" : {
+      "comment" : "Header of a concert page's record section when the record is a live album.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Live Album" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Концертный альбом" } }
+      }
+    },
+    "MediaItem_RecordListens %@" : {
+      "comment" : "A concert's record: how many times ListenBrainz users played it. %@ is a number in the user's format.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Listens: %@" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Прослушиваний: %@" } }
+      }
+    },
+    "MediaItem_RecordViews %@" : {
+      "comment" : "A concert recording on YouTube: its view count. %@ is a number in the user's format.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Views: %@" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Просмотров: %@" } }
+      }
+    },
+    "MediaItem_OpenInAppleMusic" : {
+      "comment" : "A set-list song's menu: open the song in Apple Music.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in Apple Music"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть в Apple Music"
+          }
+        }
+      }
+    },
+    "MediaItem_PerformerArtist" : {
+      "comment" : "Caption under a concert's artist on the line-up rail when it is a person.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artist"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исполнитель"
+          }
+        }
+      }
+    },
+    "MediaItem_PerformerGroup" : {
+      "comment" : "Caption under a concert's artist on the line-up rail when it is a band.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Band"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Группа"
+          }
+        }
+      }
+    },
+    "MediaItem_Performers" : {
+      "comment" : "Header of a concert's performers when the artist is a person.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Performers"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исполнители"
+          }
+        }
+      }
+    },
+    "Source_None" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No sources connected" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Нет источников" } }
+      }
+    },
+    "Source_Section" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sources" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Источники" } }
+      }
+    },
+    "Source_AddEllipsis" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add Source…" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Добавить источник…" } }
+      }
+    },
+    "Source_Add_Title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add Source" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Добавить источник" } }
+      }
+    },
+    "Source_Add_Choose" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Choose your source" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Выберите источник" } }
+      }
+    },
+    "Source_Add_Playlist" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add IPTV Playlist…" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Добавить IPTV-плейлист…" } }
+      }
+    },
+    "Source_Add_Footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Plex and Jellyfin connect their Live TV channels for now." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Plex и Jellyfin пока подключают только телеканалы (Live TV)." } }
+      }
+    },
+    "Source_Connected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Connected" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Подключено" } }
+      }
+    },
+    "Source_SignOut_Title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign out of %@?" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Выйти из %@?" } }
+      }
+    },
+    "Source_SignOut" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign Out" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Выйти" } }
+      }
+    },
+    "Source_Login" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Login or Email" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Логин или e-mail" } }
+      }
+    },
+    "Source_Soap4me_Footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Your soap4.me account stays on this device only." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Аккаунт soap4.me хранится только на этом устройстве." } }
+      }
+    },
+    "Source_Soap4me_Error_Credentials" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Wrong login or password." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Неверный логин или пароль." } }
+      }
+    },
+    "Source_ConnectEllipsis" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Connect a Source…" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Подключить источник…" } }
+      }
+    },
     "Add Bookmark to…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -209,6 +446,40 @@
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Connect over plain HTTP?" } },
         "ru" : { "stringUnit" : { "state" : "translated", "value" : "Подключиться по обычному HTTP?" } }
+      }
+    },
+    "This download can't be played. You can watch online or delete the download." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This download can't be played. You can watch online or delete the download."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Эту загрузку не удаётся воспроизвести. Можно смотреть онлайн или удалить загрузку."
+          }
+        }
+      }
+    },
+    "Watch Online" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watch Online"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Смотреть онлайн"
+          }
+        }
       }
     },
     "WatchOffer_SignInNeeded" : {
@@ -4275,11 +4546,27 @@
     },
     "Cover" : {
       "comment" : "The title of the cover image picker.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обложка"
+          }
+        }
+      }
     },
     "Cover by Link" : {
       "comment" : "A button that links to a cover image.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обложка по ссылке"
+          }
+        }
+      }
     },
     "Covers" : {
       "localizations" : {
@@ -6425,7 +6712,15 @@
     },
     "Forget Cover" : {
       "comment" : "A button that deletes the cover image for a title.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Забыть обложку"
+          }
+        }
+      }
     },
     "Forget Logo" : {
       "localizations" : {
@@ -6445,7 +6740,15 @@
     },
     "Forget Poster" : {
       "comment" : "A button that deletes the poster for a title.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Забыть постер"
+          }
+        }
+      }
     },
     "Forget remembered tracks" : {
       "extractionState" : "manual",
@@ -15868,6 +16171,23 @@
         }
       }
     },
+    "MediaItem_RatingMetacriticUsers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metacritic users"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metacritic · зрители"
+          }
+        }
+      }
+    },
     "MediaItem_RatingKinopoiskCritics" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17464,6 +17784,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Трейлеры и видео"
+          }
+        }
+      }
+    },
+    "MediaItem_SourceRatingTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ rating"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценки %@"
+          }
+        }
+      }
+    },
+    "MediaItem_RTCriticsConsensus" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Critics Consensus"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вердикт критиков"
+          }
+        }
+      }
+    },
+    "MediaItem_RTAudienceSays" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audience Says"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Мнение зрителей"
           }
         }
       }
@@ -21761,11 +22132,27 @@
     },
     "Poster" : {
       "comment" : "A title for the poster picker.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Постер"
+          }
+        }
+      }
     },
     "Poster by Link" : {
       "comment" : "A button that links to a poster.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Постер по ссылке"
+          }
+        }
+      }
     },
     "Poster grid stand-in." : {
       "comment" : "A description of the content of a library item.",
@@ -22414,7 +22801,15 @@
     },
     "Refresh Cover" : {
       "comment" : "A button that refreshes the cover image for a title.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновить обложку"
+          }
+        }
+      }
     },
     "Refresh Logo" : {
       "localizations" : {
@@ -22434,7 +22829,15 @@
     },
     "Refresh Poster" : {
       "comment" : "A button that refreshes the poster for a title.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновить постер"
+          }
+        }
+      }
     },
     "Registration Date" : {
       "localizations" : {
@@ -23205,6 +23608,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rotten Tomatoes: зрители"
+          }
+        }
+      }
+    },
+    "ScoreFamily.metacriticUser" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metacritic users"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metacritic: зрители"
           }
         }
       }
@@ -26394,13 +26814,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You can browse without an account. To watch, connect Kinopub."
+            "value" : "You can browse without an account. To watch, connect a source."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Смотреть каталог можно и без входа. Чтобы включить фильм или серию, подключите Кинопаб."
+            "value" : "Смотреть каталог можно и без входа. Чтобы включить фильм или серию, подключите источник."
           }
         }
       }

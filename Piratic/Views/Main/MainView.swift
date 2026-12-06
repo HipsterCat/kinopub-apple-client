@@ -42,7 +42,7 @@ struct MainView: View {
   /// 2026-12-03). The card above the rows stays only for a page with no hero.
   private var heroConnect: (label: String, action: () -> Void)? {
     guard catalog.isGuest else { return nil }
-    return (label: "Source_Connect".localized, action: { SourceConnection.shared.connectKinoPub() })
+    return (label: "Source_Connect".localized, action: { SourceConnection.shared.connect() })
   }
 
   /// The hero's Bookmarks menu; none for a TMDB title, which has no kino.pub folders.
@@ -225,7 +225,7 @@ struct MainView: View {
         if section.id == Self.heroSectionID {
           // The guest hero's second button is the connect offer (`heroLabels.details`).
           if catalog.isGuest, ExternalTitle(itemID: card.id) != nil {
-            SourceConnection.shared.connectKinoPub()
+            SourceConnection.shared.connect()
             return
           }
           navigationState.push(Route.detailsFromBanner(card.itemID))
