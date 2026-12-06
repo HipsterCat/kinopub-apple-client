@@ -27448,14 +27448,6 @@
         "ru" : { "stringUnit" : { "state" : "translated", "value" : "Это устройство" } }
       }
     },
-    "This Device" : {
-      "comment" : "A label for the current device.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "This Device" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Это устройство" } }
-      }
-    },
     "This file is not a picture." : {
       "localizations" : {
         "en" : {

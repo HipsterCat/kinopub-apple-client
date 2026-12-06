@@ -96,7 +96,7 @@ struct DevicesListView: View {
       }
       Spacer()
       if isCurrent {
-        Text("This Device")
+        Text("This device")
           .font(.caption)
           .foregroundStyle(Color.Piratic.subtitle)
       } else {
