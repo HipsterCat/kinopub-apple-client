@@ -1203,6 +1203,7 @@ struct MediaItemView: View {
   /// titles that have none. **Temporary diagnostic, delete with the flag.**
   private var seasonsForDisplay: [Season]? {
     if let real = itemModel.mediaItem.seasons, !real.isEmpty { return real }
+    if let external = itemModel.externalSeasons { return external }
     guard FeatureFlags.fakeSeasonsOnMovies, itemModel.itemLoaded else { return nil }
     return Self.probeSeason(for: itemModel.mediaItem).map { [$0] }
   }
@@ -1296,8 +1297,11 @@ struct MediaItemView: View {
                           itemModel.hudToast = HudToast(systemImage: systemImage, title: message)
                         },
                         isFollowing: itemModel.isInWatchlist,
-                        onToggleFollow: itemModel.itemLoaded ? { itemModel.toggleWatchlist() } : nil,
+                        // A title kino.pub does not have has no «Подписки» to follow it in.
+                        onToggleFollow: itemModel.itemLoaded && !itemModel.isExternal
+                          ? { itemModel.toggleWatchlist() } : nil,
                         onFindElsewhere: findElsewhereAction,
+                        isCatalogOnly: itemModel.isExternal,
                         onHide: { episode, season in
                           itemModel.hide(episode: episode, season: season)
                         },
