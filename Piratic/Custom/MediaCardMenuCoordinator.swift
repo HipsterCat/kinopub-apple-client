@@ -6,6 +6,7 @@
 // mark watched, hide from Continue Watching. Views only pass navigation / openURL.
 //
 
+import Combine
 import Foundation
 import KinoPubBackend
 import PiraticUI
@@ -22,6 +23,8 @@ final class MediaCardMenuCoordinator: ObservableObject {
   @Published var newFolderName: String = ""
   /// What a bookmark toggle says, the same HUD the detail page shows.
   @Published var hudToast: HudToast?
+  /// «Добавлено в Закладки ⌄» after a one-press add (`BookmarkQuickAdd`).
+  @Published var bookmarkBanner: BookmarkAddedBanner?
   /// The Change Images sheet a card's menu asked for (admin only).
   @Published var imagePickerTarget: TitleImagePickerTarget?
 
@@ -50,6 +53,20 @@ final class MediaCardMenuCoordinator: ObservableObject {
 
   func bind(errorHandler: ErrorHandler) {
     self.errorHandler = errorHandler
+    // A folder made anywhere (the one-press add's «Закладки», the banner's «Новая папка»)
+    // reaches this menu's list without waiting for its view to appear again. The first
+    // value is the list on hand, already given by `refreshFolders()`.
+    guard folderSubscription == nil else { return }
+    folderSubscription = BookmarkFoldersStore.shared.$folders
+      .dropFirst()
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] in self?.folders = $0.recentlyUpdatedFirst() }
+  }
+
+  private var folderSubscription: AnyCancellable?
+
+  func report(_ error: Error) {
+    errorHandler?.setError(error)
   }
 
   /// Bookmark folders, from the store shared by every coordinator in the app.
@@ -199,12 +216,44 @@ final class MediaCardMenuCoordinator: ObservableObject {
     objectWillChange.send()
   }
 
+  /// Safari's one press, from a card menu or the Home hero's Bookmarks: out of every
+  /// folder, or into «Закладки» with the banner (`BookmarkQuickAdd`).
+  func quickToggleBookmark(itemID: Int, serverHint: Set<Int> = []) {
+    BookmarkQuickAdd.toggle(
+      itemID: itemID,
+      current: membership.folderIDs(for: itemID, serverHint: serverHint),
+      services: .init(content: contentService, actions: actionsService, contentStore: contentStore),
+      update: { [weak self] _ in self?.objectWillChange.send() },
+      banner: { [weak self] in self?.bookmarkBanner = $0 },
+      hud: { [weak self] in self?.hudToast = $0 },
+      onError: { [weak self] in self?.errorHandler?.setError($0) }
+    )
+    objectWillChange.send()
+  }
+
+  /// A TMDB title's card: in or out of the device's «Закладки» (`LocalBookmarkStore`).
+  func toggleLocalBookmark(_ entry: LocalBookmark) {
+    if LocalBookmarkStore.shared.toggle(entry) {
+      bookmarkBanner = BookmarkAddedBanner(itemID: entry.itemID, folderID: LocalBookmarkStore.folderID,
+                                           folderTitle: BookmarkQuickAdd.defaultFolderTitle,
+                                           isLocal: true)
+    } else {
+      hudToast = HudToast(systemImage: "bookmark", title: "Removed".localized)
+    }
+    objectWillChange.send()
+  }
+
   /// «Убрать из закладок»: out of every folder that holds the title.
   func removeFromAllBookmarks(itemID: Int, serverHint: Set<Int> = []) {
-    let current = membership.folderIDs(for: itemID, serverHint: serverHint)
-    for folder in folders where current.contains(folder.id) {
-      toggleBookmark(itemID: itemID, folder: folder, serverHint: serverHint)
-    }
+    BookmarkQuickAdd.removeAll(
+      itemID: itemID,
+      from: membership.folderIDs(for: itemID, serverHint: serverHint),
+      services: .init(content: contentService, actions: actionsService, contentStore: contentStore),
+      update: { [weak self] _ in self?.objectWillChange.send() },
+      onError: { [weak self] in self?.errorHandler?.setError($0) }
+    )
+    hudToast = HudToast(systemImage: "bookmark", title: "Removed".localized)
+    objectWillChange.send()
   }
 
   /// Mark watched / new. `removeFromContinueWatching` for CW / episode rails only.
