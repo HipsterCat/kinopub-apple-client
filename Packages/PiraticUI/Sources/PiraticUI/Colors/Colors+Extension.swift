@@ -64,3 +64,44 @@ extension Color {
       public static let subtitle = Color.secondary
   }
 }
+
+// MARK: - Secondary labels over a picture
+
+public extension EnvironmentValues {
+  /// The page sits on a picture (the title page's blurred backdrop): its secondary labels
+  /// take the hero's meta-line look (`secondaryLabelStyle`).
+  @Entry var secondaryLabelsOverArt: Bool = false
+}
+
+public extension View {
+  /// A card's or a row's secondary line — a date, a vote count, a role. On a plain page
+  /// it is `Color.Piratic.subtitle`; over a picture (`secondaryLabelsOverArt`) it is the
+  /// hero's «1ч 48 мин» line: the text colour at `metaOpacity`, vibrant (plus-lighter), so
+  /// it takes the picture's tint instead of reading grey (Sasha, 2026-12-06). Increase
+  /// Contrast keeps the colour without the blend.
+  func secondaryLabelStyle() -> some View {
+    modifier(SecondaryLabelStyle())
+  }
+}
+
+public enum SecondaryLabelMetrics {
+  /// The hero meta line's colour over a picture: the text colour at this opacity.
+  public static let metaOpacity: Double = 0.85
+  /// …drawn plus-lighter at this opacity.
+  public static let vibrantOpacity: Double = 0.78
+}
+
+private struct SecondaryLabelStyle: ViewModifier {
+  @Environment(\.secondaryLabelsOverArt) private var overArt
+  @Environment(\.colorSchemeContrast) private var contrast
+
+  func body(content: Content) -> some View {
+    let vibrant = overArt && contrast != .increased
+    // One chain whatever the state, so a backdrop arriving never re-identifies the label.
+    content
+      .foregroundStyle(overArt ? Color.Piratic.text.opacity(SecondaryLabelMetrics.metaOpacity)
+                               : Color.Piratic.subtitle)
+      .opacity(vibrant ? SecondaryLabelMetrics.vibrantOpacity : 1)
+      .blendMode(vibrant ? .plusLighter : .normal)
+  }
+}
