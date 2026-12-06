@@ -219,6 +219,8 @@ enum RatingSources {
     /// «Критики RT», «Зрители RT», «Metacritic». Fixed: a label that changed under the
     /// pointer moved the row (Sasha, 2026-11-09).
     var label: String?
+    /// Written reviews beside the votes, where the site counts them apart (Letterboxd).
+    var reviews: Int?
     /// The source is known — an id, or kino.pub itself — and nobody has rated it yet.
     /// The card is the mark and «No ratings», so a vote still has somewhere to land.
     var isPlaceholder = false
@@ -229,7 +231,7 @@ enum RatingSources {
       if value == nil { return true }
       switch logo {
       case .tmdb, .kinopub, .trakt, .letterboxd, .myAnimeList, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .aniList, .shikimori, .aniDB,
-           .crunchyroll:
+           .crunchyroll, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .aniLibria:
         return (votes ?? 0) <= MediaScoreItem.faintVoteCeiling
       default:
         return false
@@ -312,7 +314,7 @@ enum RatingSources {
     let hasTomatometer = all.contains { $0.kind == .rottenTomatoes }
     let ratings = hasTomatometer ? all.filter { $0.kind != .kinopoiskCritics } : all
     let order: [ExternalRating.Kind] = [.trakt, .douban, .metacritic, .rottenTomatoes, .rottenTomatoesAudience,
-                                        .letterboxd, .myAnimeList, .aniList, .shikimori, .aniDB, .crunchyroll, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kinopoiskCritics, .kinopoiskCriticsRussia,
+                                        .letterboxd, .metacriticUser, .myAnimeList, .aniList, .shikimori, .aniDB, .crunchyroll, .aniLibria, .filmRu, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kinopoiskCritics, .kinopoiskCriticsRussia,
                                         .rogerEbert]
     let sorted = ratings.sorted {
       (order.firstIndex(of: $0.kind) ?? order.count) < (order.firstIndex(of: $1.kind) ?? order.count)
@@ -354,6 +356,15 @@ enum RatingSources {
         logo = .aniDB; name = "AniDB"
       case .crunchyroll:
         logo = .crunchyroll; name = "Crunchyroll"
+      case .metacriticUser:
+        // Metacritic's own user-score colours: 7.5 and up green, 5 and up yellow.
+        logo = rating.value >= 7.5 ? .metacriticUserFavorable
+          : rating.value >= 5 ? .metacriticUser : .metacriticUserUnfavorable
+        name = "MediaItem_RatingMetacriticUsers".localized
+      case .filmRu:
+        logo = .filmRu; name = "Film.ru"
+      case .aniLibria:
+        logo = .aniLibria; name = "AniLibria"
       case .douban:
         logo = .douban; name = "Douban"
       case .myShows:
@@ -381,6 +392,7 @@ enum RatingSources {
       var tile = score(id: name, logo: logo, value: rating.score10, votes: rating.votes,
                        url: relayedURL(rating), known: false)
       tile?.label = label
+      tile?.reviews = rating.reviews
       return tile
     }
   }
@@ -395,7 +407,8 @@ enum RatingSources {
   static func lineExtras(_ metadata: TitleMetadata) -> [MediaScores.Extra] {
     // Kinopoisk's critics stay on the cards: a second and third Kinopoisk mark on the
     // synopsis line would read as Kinopoisk's own score.
-    relayed(metadata.externalRatings.filter { ![.kinopoiskCritics, .kinopoiskCriticsRussia, .rogerEbert].contains($0.kind) })
+    // Metacritic's users too: their mark is the Metascore's, and two of it read as one score twice.
+    relayed(metadata.externalRatings.filter { ![.kinopoiskCritics, .kinopoiskCriticsRussia, .rogerEbert, .metacriticUser].contains($0.kind) })
       .compactMap { score in
         score.value.map { MediaScores.Extra(source: score.logo, score: $0, votes: score.votes) }
       }
@@ -498,7 +511,7 @@ extension RatingSources {
   static func scale(of logo: MediaScoreLogo.Source) -> String? {
     switch logo {
     case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kinopoiskCritics, .shikimori, .aniDB,
-         .yandex: return "/ 10"
+         .yandex, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .aniLibria: return "/ 10"
     case .letterboxd, .myShows, .crunchyroll: return "/ 5"
     case .rogerEbert: return "/ 4"
     case .metacritic, .metacriticFavorable, .metacriticUnfavorable: return "/ 100"
@@ -1982,19 +1995,38 @@ struct SetlistTrack: Identifiable, Hashable {
   /// Which of the concert's videos (1-based) `startTime` is in. Nil where the times do not
   /// come out one run per video (`timedRuns`): then a time says nothing certain.
   var video: Int? = nil
+  /// The song on Apple Music (`ConcertMusic.songs`, Sasha 2026-12-06): its album's cover,
+  /// the album, and the link. Nil while asked and where Apple Music has no match.
+  var song: ConcertMusic.Song? = nil
 
   /// Select plays it: a song with a time and a video it belongs to.
   var isPlayable: Bool { startTime != nil && video != nil }
 
-  static func tracks(of mediaItem: MediaItem) -> [SetlistTrack] {
+  /// The line under the name: the time or part kino.pub wrote, then the album, as Music's
+  /// song rows say «Album · Year».
+  var detail: String? {
+    let parts = [subtitle, song?.album].compactMap { $0 }.filter { !$0.isEmpty }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+  }
+
+  /// The names the worker matches on Apple Music, one per song in order; an unnamed one as
+  /// "", so the answer lines up with `tracks(of:)` by index.
+  static func queryTitles(of mediaItem: MediaItem) -> [String] {
     guard mediaItem.presentation.showsSetlist else { return [] }
+    return mediaItem.mediaEntity.setlist.map { $0.lines?.title ?? "" }
+  }
+
+  static func tracks(of mediaItem: MediaItem, music: ConcertMusic? = nil) -> [SetlistTrack] {
+    guard mediaItem.presentation.showsSetlist else { return [] }
+    let songs = music?.songs ?? []
     var tracks = mediaItem.mediaEntity.setlist.enumerated().map { index, song in
       let lines = song.lines
       return SetlistTrack(id: index,
                           number: "\(index + 1).",
                           title: lines?.title ?? "MediaItem_UntitledTrack".localized,
                           subtitle: lines?.subtitle,
-                          startTime: song.startTime)
+                          startTime: song.startTime,
+                          song: index < songs.count ? songs[index] : nil)
     }
     let runs = timedRuns(tracks)
     let videos = max(mediaItem.videos?.count ?? 1, 1)
@@ -2079,6 +2111,8 @@ enum KinoPubFrame {
 /// YouTube's chapters (Sasha, 2026-11-29).
 struct MediaItemSetlistSection: View {
   let tracks: [SetlistTrack]
+  /// Each row leads with its song's album cover, as Music's Top Songs (Sasha, 2026-12-06).
+  var showsArtwork: Bool = false
   /// Select on a song with a time (`SetlistTrack.isPlayable`).
   var onPlay: (SetlistTrack) -> Void = { _ in }
 
@@ -2107,7 +2141,7 @@ struct MediaItemSetlistSection: View {
   var body: some View {
     if !tracks.isEmpty {
       // Every row keeps the second line when any song has one, so the columns stay one grid.
-      let reservesSubtitle = tracks.contains { $0.subtitle != nil }
+      let reservesSubtitle = tracks.contains { $0.detail != nil }
       let widestNumber = tracks.last?.number ?? ""
       VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
         MediaItemSectionHeader("MediaItem_Setlist")
@@ -2119,6 +2153,7 @@ struct MediaItemSetlistSection: View {
                   SetlistRow(track: track,
                              widestNumber: widestNumber,
                              reservesSubtitle: reservesSubtitle,
+                             showsArtwork: showsArtwork,
                              showsDivider: track.id != column.last?.id,
                              onPlay: onPlay)
                 }
@@ -2146,55 +2181,234 @@ struct MediaItemSetlistSection: View {
   }
 }
 
-/// «1.  Distance / 07:14» — the number quiet in a column as wide as the longest one, so the
-/// names line up; the name on one line, the line under it on one, and a hairline under the
-/// text as in Music's track lists.
+/// «[cover]  1.  Distance / 07:14 · Album» — Music's Top Songs row: the album cover first
+/// (`showsArtwork`), the number quiet in a column as wide as the longest one, so the names
+/// line up; the name on one line, the line under it on one, and a hairline under the text.
+/// Its menu opens the song in Apple Music.
 private struct SetlistRow: View {
   let track: SetlistTrack
   let widestNumber: String
   let reservesSubtitle: Bool
+  let showsArtwork: Bool
   let showsDivider: Bool
   let onPlay: (SetlistTrack) -> Void
 
+  @Environment(\.openURL) private var openURL
+  /// Music's song-row cover, with the text size.
+#if os(macOS)
+  @ScaledMetric(relativeTo: .body) private var artworkSide: CGFloat = 36
+#else
+  @ScaledMetric(relativeTo: .body) private var artworkSide: CGFloat = 44
+#endif
+
   var body: some View {
-    if track.isPlayable {
-      // A plain button, as Music's song rows: the row as it was, the whole of it the target.
-      Button { onPlay(track) } label: { row }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(.startsMediaSession)
-    } else {
-      row
+    Group {
+      if track.isPlayable {
+        // A plain button, as Music's song rows: the row as it was, the whole of it the target.
+        Button { onPlay(track) } label: { row }
+          .buttonStyle(.plain)
+          .accessibilityAddTraits(.startsMediaSession)
+      } else {
+        row
+      }
+    }
+    .contextMenu {
+      if let link = track.song?.appleMusic {
+        Button { openURL(link) } label: {
+          Label("MediaItem_OpenInAppleMusic", systemImage: "music.note")
+        }
+      }
     }
   }
 
   private var row: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 12) {
-      Text(widestNumber)
-        .hidden()
-        .overlay(alignment: .trailing) {
-          Text(track.number).foregroundStyle(.secondary)
-        }
-        .monospacedDigit()
-        .accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 0) {
-        VStack(alignment: .leading, spacing: 2) {
-          Text(track.title)
-            .foregroundStyle(Color.Piratic.text)
-          if reservesSubtitle {
-            Text(track.subtitle ?? " ")
-              .font(.subheadline)
-              .foregroundStyle(.secondary)
+    HStack(alignment: .center, spacing: 12) {
+      if showsArtwork {
+        artwork
+      }
+      HStack(alignment: .firstTextBaseline, spacing: 12) {
+        Text(widestNumber)
+          .hidden()
+          .overlay(alignment: .trailing) {
+            Text(track.number).foregroundStyle(.secondary)
           }
+          .monospacedDigit()
+          .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 0) {
+          VStack(alignment: .leading, spacing: 2) {
+            Text(track.title)
+              .foregroundStyle(Color.Piratic.text)
+            if reservesSubtitle {
+              Text(track.detail ?? " ")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            }
+          }
+          .lineLimit(1)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.vertical, 8)
+          Divider().opacity(showsDivider ? 1 : 0)
         }
-        .lineLimit(1)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 8)
-        Divider().opacity(showsDivider ? 1 : 0)
       }
     }
     .contentShape(Rectangle())
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel([track.number, track.title, track.subtitle].compactMap { $0 }.joined(separator: " "))
+    .accessibilityLabel([track.number, track.title, track.detail].compactMap { $0 }.joined(separator: " "))
+  }
+
+  /// The album cover; a quiet note plate while it comes and where Apple Music has none.
+  private var artwork: some View {
+    let shape = RoundedRectangle(cornerRadius: artworkSide * 0.12, style: .continuous)
+    return CachedRemoteImage(url: track.song?.artwork,
+                             size: CGSize(width: artworkSide, height: artworkSide)) {
+      notePlate
+    } failure: {
+      notePlate
+    }
+    .frame(width: artworkSide, height: artworkSide)
+    .clipShape(shape)
+    .overlay(shape.strokeBorder(.quaternary, lineWidth: 0.5))
+    .accessibilityHidden(true)
+  }
+
+  private var notePlate: some View {
+    Rectangle()
+      .fill(.fill.tertiary)
+      .overlay {
+        Image(systemName: "music.note")
+          .font(.body)
+          .foregroundStyle(.tertiary)
+      }
+  }
+}
+#endif
+
+// MARK: - Performers
+
+/// One person or group on a concert's line-up rail (Sasha, 2026-12-06: «и артистов понять
+/// сможем и отличить музыкальную группу, а значит выводить как актёров красиво»): the
+/// artist first, then a group's members now, then its members before, each with what they
+/// play and, for one who left, their years. From `ConcertMusic` (MusicBrainz, photos and
+/// Russian names from Wikidata). tvOS draws the same people in `MediaItemTVSections.performers`.
+struct ConcertPerformer: Identifiable, Hashable {
+  let id: String
+  let name: String
+  let photo: URL?
+  let caption: String?
+  /// Spellings the person page looks them up by (the source's own, then the Russian).
+  let catalogNames: [String]
+
+  /// The rail: nothing for an artist alone without a face (one initials circle says nothing
+  /// the hero does not).
+  static func performers(_ music: ConcertMusic?) -> [ConcertPerformer] {
+    guard let music, let artist = music.artist else { return [] }
+    let russian = AppLanguage.resolvedStoredCode() == "ru"
+    func shown(_ name: String, _ localized: String?) -> String {
+      if russian, let localized, !localized.isEmpty { return localized }
+      return name
+    }
+    var list = [ConcertPerformer(
+      id: "artist", name: shown(artist.name, artist.localizedName), photo: artist.image,
+      caption: (artist.kind == .group ? "MediaItem_PerformerGroup" : "MediaItem_PerformerArtist").localized,
+      catalogNames: [artist.name, artist.localizedName].compactMap { $0 })]
+    let members = music.members.filter(\.isCurrent) + music.members.filter { !$0.isCurrent }
+    for member in members.prefix(maxMembers) {
+      list.append(ConcertPerformer(
+        id: member.mbid, name: shown(member.name, member.localizedName), photo: member.image,
+        caption: caption(member, russian: russian),
+        catalogNames: [member.name, member.localizedName].compactMap { $0 }))
+    }
+    if list.count == 1 && artist.image == nil { return [] }
+    return list
+  }
+
+  /// A long-lived band lists dozens who came and went.
+  static let maxMembers = 24
+
+  /// «вокал, гитара» — two at most; «гитара · 1992–2014» for one who left.
+  static func caption(_ member: ConcertMusic.Member, russian: Bool) -> String? {
+    var roles: [String] = []
+    for role in member.roles {
+      let name = russian ? (russianRoles[role.lowercased()] ?? role) : englishRole(role)
+      if !roles.contains(name) { roles.append(name) }
+    }
+    var parts: [String] = []
+    if !roles.isEmpty { parts.append(roles.prefix(2).joined(separator: ", ")) }
+    if !member.isCurrent, let years = years(member) { parts.append(years) }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+  }
+
+  /// «1992–2014», «–2014», «1992–»; years only.
+  static func years(_ member: ConcertMusic.Member) -> String? {
+    let begin = member.begin.map { String($0.prefix(4)) }
+    let end = member.end.map { String($0.prefix(4)) }
+    guard begin != nil || end != nil else { return nil }
+    if begin == end { return begin }
+    return "\(begin ?? "")–\(end ?? "")"
+  }
+
+  /// MusicBrainz's «drums (drum set)» → «drums».
+  private static func englishRole(_ role: String) -> String {
+    role.replacingOccurrences(of: #"\s*\([^)]*\)"#, with: "", options: .regularExpression)
+  }
+
+  /// MusicBrainz's instrument names, the common ones, as a Russian line-up says them.
+  static let russianRoles: [String: String] = [
+    "lead vocals": "вокал", "vocals": "вокал", "background vocals": "бэк-вокал",
+    "guitar": "гитара", "electric guitar": "гитара", "lead guitar": "соло-гитара",
+    "rhythm guitar": "ритм-гитара", "acoustic guitar": "акустическая гитара",
+    "bass guitar": "бас-гитара", "electric bass guitar": "бас-гитара", "bass": "бас",
+    "double bass": "контрабас", "drums (drum set)": "ударные", "drums": "ударные",
+    "drum set": "ударные", "percussion": "перкуссия", "keyboard": "клавишные",
+    "keyboards": "клавишные", "piano": "фортепиано", "synthesizer": "синтезатор",
+    "organ": "орган", "violin": "скрипка", "viola": "альт", "cello": "виолончель",
+    "saxophone": "саксофон", "trumpet": "труба", "trombone": "тромбон", "flute": "флейта",
+    "clarinet": "кларнет", "harmonica": "губная гармошка", "banjo": "банджо",
+    "mandolin": "мандолина", "accordion": "аккордеон", "turntables": "вертушки",
+    "programming": "программирование", "sampler": "сэмплер", "harp": "арфа",
+  ]
+
+  /// The person page for this performer, from the concert's page.
+  func person(sourceItemID: Int) -> MediaPerson {
+    MediaPerson(name: name, role: .actor, photoURL: photo, catalogNames: catalogNames, sourceItemID: sourceItemID)
+  }
+}
+
+#if !os(tvOS)
+/// A concert's line-up on the cast rail's round portraits (`ConcertPerformer`), right under
+/// the set list. Each one opens its person page.
+struct MediaItemPerformersSection: View {
+  let performers: [ConcertPerformer]
+  /// «Состав» for a group, «Исполнитель» for a person.
+  let isGroup: Bool
+  let mediaItemID: Int
+  let linkProvider: NavigationLinkProvider
+  @Environment(\.mediaNavigation) private var mediaNavigation
+
+  var body: some View {
+    if !performers.isEmpty {
+      VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
+        MediaItemSectionHeader(LocalizedStringKey(isGroup ? "MediaItem_LineUp" : "MediaItem_Performers"))
+        ScrollView(.horizontal, showsIndicators: false) {
+          LazyHStack(alignment: .top, spacing: MediaItemCastSection.spacing) {
+            ForEach(performers) { performer in
+              let person = performer.person(sourceItemID: mediaItemID)
+              let route = linkProvider.person(for: person)
+              NavigationLink(value: route) {
+                CastPortraitView(person: person, member: CastMember(name: performer.name, character: performer.caption))
+              }
+              .railCardInnerControl()
+              .keyboardFocusCard(performer.id) { mediaNavigation?(route) }
+              .buttonStyle(PortraitButtonStyle())
+            }
+          }
+          .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
+          .padding(.vertical, MediaItemCastSection.focusPadding)
+        }
+        .keyboardFocusRail()
+        .horizontalPagingArrows()
+      }
+    }
   }
 }
 #endif
@@ -3623,7 +3837,12 @@ struct MediaItemRatingSourceRows: View {
     if score.isPlaceholder {
       text = Text("MediaItem_NoRatings")
     } else if let votes = score.votesGrouped {
-      text = Text(votes)
+      // Letterboxd counts its written reviews apart from its ratings (Sasha, 2026-12-06).
+      if let reviews = score.reviews, reviews > 0 {
+        text = Text(verbatim: "\(votes) · \(reviews.formatted(.number.grouping(.automatic))) \(localizedReviewsUnit(reviews))")
+      } else {
+        text = Text(votes)
+      }
     } else if score.value == nil {
       text = Text("MediaItem_NotEnoughRatings")
     } else {
@@ -4729,6 +4948,8 @@ struct MediaItemInfoColumns: View {
   var externalMetadata: TitleMetadata = TitleMetadata()
   /// The Debug sheet's TMDB / v2 picker. Nil: the sheet shows the log alone.
   var metadataPath: MetadataPathSwitch?
+  /// A concert's music pages (`ConcertMusic.links`), beside the title's other sites.
+  var musicLinks: [ConcertMusic.Link] = []
 
   /// System preferred languages plus the app's second-subtitle choice — the set the
   /// Languages column keeps expanded by default.
@@ -5174,7 +5395,8 @@ struct MediaItemInfoColumns: View {
                  isSeries: mediaItem.isSeries,
                  debugLog: externalMetadata.debugLog,
                  metadataPath: metadataPath,
-                 links: externalMetadata.externalLinks)
+                 links: externalMetadata.externalLinks,
+                 musicLinks: musicLinks)
     }
     .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
   }
@@ -5435,6 +5657,8 @@ struct MediaItemInfoColumns: View {
     var metadataPath: MetadataPathSwitch?
     /// The title on other sites, from Wikidata. Not on tvOS: there is no browser.
     var links: [ExternalLink] = []
+    /// A concert's MusicBrainz, setlist.fm, Apple Music… pages, after the title's own sites.
+    var musicLinks: [ConcertMusic.Link] = []
     @Environment(\.openURL) private var openURL
     @State private var showsDebugSheet = false
 
@@ -5442,10 +5666,13 @@ struct MediaItemInfoColumns: View {
       VStack(alignment: .leading, spacing: 10) {
         credits
 #if !os(tvOS)
-        if !links.isEmpty {
+        if !links.isEmpty || !musicLinks.isEmpty {
           AboutFlowLayout(spacing: 10) {
             ForEach(links) { link in
               sourceButton(title: link.site.name, url: link.url)
+            }
+            ForEach(musicLinks, id: \.url) { link in
+              sourceButton(title: link.name, url: link.url)
             }
           }
           .font(MediaItemInfoColumns.captionFont)

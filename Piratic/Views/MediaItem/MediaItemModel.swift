@@ -205,6 +205,13 @@ class MediaItemModel: ObservableObject {
   /// voice cast). Empty for everything not animated, while asked, and when Settings turns
   /// Characters off.
   @Published var characters: [TitleCharacter] = []
+  /// A concert's music (`/v1/music/concert`): each set-list song's Apple Music cover and
+  /// link, the artist (a group or a person), a group's members with photos, the event.
+  /// Nil for everything not a concert, while asked, and when the worker has nothing.
+  @Published var concertMusic: ConcertMusic?
+  /// The worker answered (or could not) for `concertMusic`: until then the set list keeps a
+  /// cover slot on every row, so the covers land without moving the names.
+  @Published var concertMusicSettled = false
   /// Trailers the characters' sources carry (MAL's PV, TheTVDB) beyond the metadata's own;
   /// `checkTitlePageVideos` adds them to «Трейлеры и видео».
   private var sourceTrailers: [TrailerRef] = []
@@ -1135,6 +1142,10 @@ class MediaItemModel: ObservableObject {
       kinopoisk: mediaItem.kinopoisk,
       tmdbID: externalMetadata.tmdbId
     )
+    // A concert's music is keyed by its query, not a title id: drop it by name.
+    if mediaItem.presentation.showsSetlist, let query = concertMusicQuery {
+      await metadataService.concertMusic?.forget(query)
+    }
     seasonSchedules = [:]
     officialEpisodes = []
     seasonLabels = [:]
@@ -1239,8 +1250,12 @@ class MediaItemModel: ObservableObject {
     seedWatchSearch()
     guard DetailsEnrichmentPreferences.metadataFetchingEnabled else {
       Logger.metadata.info("metadata skip kinopub=\(self.mediaItemId): Settings › Details off")
+      concertMusicSettled = true
       return
     }
+    // Needs only kino.pub's own fields, so it does not wait for the other sources. Off with
+    // Settings › Details, like every other outside source.
+    Task { [weak self] in await self?.loadConcertMusic(generation: generation) }
     guard let identity else {
       Logger.metadata.info("metadata skip kinopub=\(self.mediaItemId): no identity")
       return
@@ -1400,6 +1415,34 @@ class MediaItemModel: ObservableObject {
       watchOffers = seed
       watchCountry = WhereToWatchPreferences.country
     }
+  }
+
+  /// A concert's music, asked with kino.pub's «Artist / Show», the year and the songs in
+  /// order (Sasha, 2026-12-06). The rows keep their place while it comes: the cover slot is
+  /// there from the first frame.
+  /// What the worker is asked for a concert: kino.pub's title as the artist, the original
+  /// title as the show, the set list's song names in order.
+  private var concertMusicQuery: ConcertMusicQuery? {
+    let artist = mediaItem.localizedTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !artist.isEmpty else { return nil }
+    let show = mediaItem.originalTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+    return ConcertMusicQuery(artist: artist,
+                             show: show == artist ? nil : show,
+                             year: mediaItem.year > 0 ? mediaItem.year : nil,
+                             tracks: SetlistTrack.queryTitles(of: mediaItem))
+  }
+
+  private func loadConcertMusic(generation: Int) async {
+    // After the details: a card's copy has no setlist yet.
+    guard itemLoaded, mediaItem.presentation.showsSetlist else { return }
+    guard let client = metadataService.concertMusic, let query = concertMusicQuery else {
+      concertMusicSettled = true
+      return
+    }
+    let music = await client.music(query)
+    guard generation == metadataLoadGeneration else { return }
+    if music != concertMusic { concertMusic = music }
+    if !concertMusicSettled { concertMusicSettled = true }
   }
 
   /// Characters for an animated title only (`MediaPresentationProfile.showsCharacters`): the
