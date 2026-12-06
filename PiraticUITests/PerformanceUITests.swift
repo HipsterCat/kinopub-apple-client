@@ -284,9 +284,17 @@ final class PerformanceUITests: XCTestCase {
     // pictures from the synchronous cache probe, asks the pipeline for nothing, and
     // `artwork.request` then has no samples (CI 094accdd, guest Home). Each pass is a
     // first open, which is what this measures.
-    let labels = cards.allElementsBoundByIndex.prefix(12)
-      .filter { $0.isHittable }
-      .map { $0.label }
+    // On screen by frame, not `isHittable`: that throws («Activation point invalid») for
+    // a card a shelf has scrolled past the edge (CI 734e1674).
+    let screen = app.windows.firstMatch.frame
+    func onScreen(_ element: XCUIElement) -> Bool {
+      let frame = element.frame
+      return !frame.isEmpty && screen.contains(CGPoint(x: frame.midX, y: frame.midY))
+    }
+    var labels: [String] = []
+    for element in cards.allElementsBoundByIndex.prefix(12) where onScreen(element) {
+      if !labels.contains(element.label) { labels.append(element.label) }
+    }
     guard !labels.isEmpty else { throw XCTSkip("no Home card on screen") }
     var pass = 0
 
@@ -296,8 +304,13 @@ final class PerformanceUITests: XCTestCase {
     ), options: measureOptions) {
       let label = labels[pass % labels.count]
       pass += 1
-      let card = cards.matching(NSPredicate(format: "label == %@", label)).firstMatch
-      XCTAssertTrue(card.waitForExistence(timeout: 10), "card \(label) is gone from Home")
+      // The same title can sit in two shelves; tap the copy that is on screen.
+      let copies = cards.matching(NSPredicate(format: "label == %@", label))
+      XCTAssertTrue(copies.firstMatch.waitForExistence(timeout: 10), "card \(label) is gone from Home")
+      guard let card = copies.allElementsBoundByIndex.first(where: onScreen) else {
+        XCTFail("card \(label) is no longer on screen")
+        return
+      }
       card.tap()
       let play = app.buttons
         .matching(NSPredicate(format: "identifier == 'piratic.hero.play' OR label BEGINSWITH 'Play' OR label BEGINSWITH 'Смотреть'"))

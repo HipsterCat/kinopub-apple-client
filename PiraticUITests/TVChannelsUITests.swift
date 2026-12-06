@@ -53,9 +53,14 @@ final class TVChannelsUITests: XCTestCase {
                    "Down from the tab bar: \(focusedDescription)")
     // The fixture's guide puts a programme on every other channel (including the first):
     // that string is the under-tile caption.
-    // The guide arrives after the channels (its own async fetch), so wait for it.
-    XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@",
-                                                       "Программа на \(firstChannel)")).firstMatch
+    // The guide is its own async fetch after the channels, so wait for it. Any element,
+    // word by word: on CI 734e1674 the caption was drawn («Программа на МАТЧ!…» in the
+    // shot) yet no static text matched the whole string.
+    let words = ["Программа"] + firstChannel.split(separator: " ").map(String.init)
+    let caption = NSCompoundPredicate(andPredicateWithSubpredicates: words.map {
+      NSPredicate(format: "label CONTAINS[c] %@", $0)
+    })
+    XCTAssertTrue(app.descendants(matching: .any).matching(caption).firstMatch
                     .waitForExistence(timeout: 10),
                   "no programme on the first channel")
 
