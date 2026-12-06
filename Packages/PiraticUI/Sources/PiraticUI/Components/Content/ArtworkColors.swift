@@ -31,6 +31,18 @@ public struct ArtworkColors: Hashable, Sendable, RawRepresentable {
       self.blue = blue
     }
 
+    /// Relative luminance (Rec. 709 weights on the sRGB values), 0 black … 1 white: how
+    /// light the picture is there, for choosing ink over it.
+    public var luminance: Double { 0.2126 * red + 0.7152 * green + 0.0722 * blue }
+
+    /// The average of `colors` (an empty list is black).
+    public static func average(_ colors: [RGB]) -> RGB {
+      let n = Double(max(colors.count, 1))
+      return RGB(red: colors.map(\.red).reduce(0, +) / n,
+                 green: colors.map(\.green).reduce(0, +) / n,
+                 blue: colors.map(\.blue).reduce(0, +) / n)
+    }
+
     init?(hex: Substring) {
       guard hex.count == 6, let value = UInt32(hex, radix: 16) else { return nil }
       red = Double((value >> 16) & 0xff) / 255
