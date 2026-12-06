@@ -471,7 +471,7 @@ private struct AboutCommands: Commands {
 /// Both are plain check items, no submenus (Sasha, 2026-12-02).
 private struct ListArrangementCommands: Commands {
   @AppStorage(HistoryGrouping.storageKey) private var grouping: String = HistoryGrouping.none.rawValue
-  @AppStorage(HistorySectioning.storageKey) private var sectioning: String = HistorySectioning.day.rawValue
+  @AppStorage(HistorySectioning.storageKey) private var sectioning: String = HistorySectioning.byDate.rawValue
   @FocusedValue(\.showsListArrangement) private var showsArrangement: Bool?
 
   var body: some Commands {

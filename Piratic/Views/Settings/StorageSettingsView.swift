@@ -481,7 +481,7 @@ struct StorageSettingsView: View {
       if model.hasLog {
         LabeledContent("Created",
                        value: model.log.created.formattedForDisplay(.init(date: .abbreviated, time: .standard,
-                                                                          locale: AppLanguage.lookupLocale)))
+                                                                          locale: AppLanguage.lookupLocale.systemClock)))
       }
 #if !os(macOS)
       openLogControl

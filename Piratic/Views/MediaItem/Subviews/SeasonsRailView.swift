@@ -4312,7 +4312,7 @@ private struct EpisodeCommentView: View {
   private var date: String? {
     guard let postedAt = comment.postedAt else { return comment.date.map { String($0.prefix(10)) } }
     return postedAt.formattedForDisplay(
-      .dateTime.day().month(.abbreviated).year().hour().minute().locale(locale))
+      .dateTime.day().month(.abbreviated).year().hour().minute().locale(locale.systemClock))
   }
 }
 
