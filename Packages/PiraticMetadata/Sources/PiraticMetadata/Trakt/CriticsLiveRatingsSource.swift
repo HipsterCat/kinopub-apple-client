@@ -103,13 +103,13 @@ public final class CriticsLiveRatingsSource: MetadataSource, Sendable {
     }
     // Metacritic's users, out of 10, under «Зрители» (Sasha, 2026-12-06).
     if let users = dto.metacriticUser, users.score > 0, users.score <= 10, (users.votes ?? 0) > 0 {
-      list.append(ExternalRating(kind: .metacriticUser, value: users.score, votes: users.votes,
+      list.append(ExternalRating(kind: .metacriticUser, value: users.score, votes: users.votes.map { Self.bounded($0) },
                                  url: users.url.flatMap(URL.init(string:)),
                                  tones: tones(positive: users.positive, mixed: users.mixed, negative: users.negative)))
     }
     // film.ru's viewers, out of 10, with their 1…10 bars (Sasha, 2026-12-06).
     if let filmRu = dto.filmRu, filmRu.value > 0, filmRu.value <= 10 {
-      var rating = ExternalRating(kind: .filmRu, value: filmRu.value, votes: filmRu.votes,
+      var rating = ExternalRating(kind: .filmRu, value: filmRu.value, votes: filmRu.votes.map { Self.bounded($0) },
                                   url: filmRu.url.flatMap(URL.init(string:)))
       rating.distribution = Self.bars(filmRu.distribution, count: 10)
       list.append(rating)
@@ -154,7 +154,7 @@ public final class CriticsLiveRatingsSource: MetadataSource, Sendable {
   }
 
   /// A review count kept in 0…1e9, so a bad reply can never overflow the total.
-  private static func bounded(_ value: Int?) -> Int { min(max(value ?? 0, 0), 1_000_000_000) }
+  static func bounded(_ value: Int?) -> Int { min(max(value ?? 0, 0), 1_000_000_000) }
 }
 
 struct CriticsLiveDTO: Decodable, Sendable {
@@ -215,6 +215,17 @@ struct CriticsLiveDTO: Decodable, Sendable {
     let value: Double
     let votes: Int?
     let distribution: [Int]?
+
+    enum CodingKeys: String, CodingKey { case url, value, votes, distribution }
+
+    init(from decoder: Decoder) throws {
+      let c = try decoder.container(keyedBy: CodingKeys.self)
+      url = try c.decodeIfPresent(String.self, forKey: .url)
+      value = try c.decode(Double.self, forKey: .value)
+      votes = try c.decodeIfPresent(Int.self, forKey: .votes)
+      // The bars are extra: an odd shape drops only them, never the score.
+      distribution = try? c.decodeIfPresent([Int].self, forKey: .distribution)
+    }
   }
   struct RogerEbert: Decodable, Sendable {
     let url: String?

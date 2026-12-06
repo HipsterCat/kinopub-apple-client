@@ -351,7 +351,7 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
       // AniLibria's viewers, out of 10, under «Зрители» (Sasha, 2026-12-06).
       if let score = release.score, score > 0, score <= 10 {
         meta.externalRatings.append(ExternalRating(
-          kind: .aniLibria, value: score, votes: release.votes.flatMap { $0 > 0 ? $0 : nil }, url: page))
+          kind: .aniLibria, value: score, votes: release.votes.flatMap { $0 > 0 ? min($0, 1_000_000_000) : nil }, url: page))
       }
     }
     // AniList's own score, which the worker reads by the MAL id (no key).
