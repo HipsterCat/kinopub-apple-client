@@ -60,5 +60,8 @@ final class ConcertMusicTests: XCTestCase {
     XCTAssertEqual(key.utf8.count, "concertMusic/1/".utf8.count + 64)
     XCTAssertEqual(key, ConcertMusicClient.cacheKey(long.items))
     XCTAssertNotEqual(key, ConcertMusicClient.cacheKey(short.items))
+    let glued = ConcertMusicQuery(artist: "A", show: nil, year: nil, tracks: ["Intro&track=Finale"])
+    let split = ConcertMusicQuery(artist: "A", show: nil, year: nil, tracks: ["Intro", "Finale"])
+    XCTAssertNotEqual(ConcertMusicClient.cacheKey(glued.items), ConcertMusicClient.cacheKey(split.items))
   }
 }

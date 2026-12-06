@@ -139,8 +139,10 @@ public final class ConcertMusicClient: Sendable {
   /// A digest of the whole query: up to 80 track names would overflow the cache's file
   /// name (255 bytes), and the file would never be written.
   static func cacheKey(_ items: [URLQueryItem]) -> String {
-    let query = items.map { "\($0.name)=\($0.value ?? "")" }.joined(separator: "&")
-    let digest = SHA256.hash(data: Data(query.utf8)).map { String(format: "%02x", $0) }.joined()
+    // Each item as its own JSON pair, so a song named «A&track=B» never hashes like two songs.
+    let pairs = items.map { [$0.name, $0.value ?? ""] }
+    let data = (try? JSONEncoder().encode(pairs)) ?? Data()
+    let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     return "concertMusic/1/" + digest
   }
 
