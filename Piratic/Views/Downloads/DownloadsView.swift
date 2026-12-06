@@ -132,7 +132,8 @@ struct DownloadsView: View {
     return MediaCardsListView(
       cards: groups.map(card(for:)),
       onLoadMoreContent: { _ in },
-      navigationLinkProvider: { Route.downloadedSeries($0.itemID) },
+      // A series opens its downloaded seasons; a film its title page.
+      navigationLinkProvider: { $0.isSeries ? Route.downloadedSeries($0.itemID) : Route.detailsById($0.itemID) },
       onPlay: { card in
         // A finished copy, not one still on its way (in-flight entries come first).
         if let meta = byID[card.itemID]?.entries.first(where: { $0.downloadedTitle != nil })?.meta {

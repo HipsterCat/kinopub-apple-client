@@ -231,7 +231,9 @@ struct MainView: View {
           navigationState.push(Route.detailsFromBanner(card.itemID))
           return
         }
-        if card.opensPlayerOnSelect {
+        // Only a horizontal tile plays — the shape the row draws, which its first card
+        // decides; a poster opens the title page (Sasha, 2026-12-06).
+        if card.primaryAction == .play, section.kind == .still {
           cardMenu.play(card) { navigationState.push($0) }
         } else if card.opensCollection {
           navigationState.push(Route.collection(CollectionMediaCard.routeCollection(from: card)))

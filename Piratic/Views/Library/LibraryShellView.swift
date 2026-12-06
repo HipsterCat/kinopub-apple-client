@@ -317,9 +317,10 @@ struct LibraryShellView: View {
       status: libraryStatus,
       sideInset: sideInset,
       accessibilityID: "piratic.page.library",
-      onSelect: { _, item in
+      onSelect: { section, item in
         guard case .card(let card) = item else { return }
-        if card.opensPlayerOnSelect {
+        // Only a horizontal tile plays — the shape the section draws (Sasha, 2026-12-06).
+        if card.primaryAction == .play, section.kind == .still {
           cardMenu.play(card) { navigationState.push($0) }
         } else {
           navigationState.push(.detailsById(card.itemID))
