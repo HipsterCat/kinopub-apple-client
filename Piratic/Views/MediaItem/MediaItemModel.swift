@@ -1041,10 +1041,14 @@ class MediaItemModel: ObservableObject {
       "TMDB episode grid kinopub=\(self.mediaItemId) fetch=\(toFetch.sorted()) prefer=\(preferred.map(String.init) ?? "nil")"
     )
     let fresh = await metadataService.episodeGrid(for: identity, seasons: Array(toFetch))
-    loadedOfficialSeasonNumbers.formUnion(toFetch)
+    // Nothing came (a failed fetch reads the same as an empty season): asked again when
+    // the tab comes back, not recorded as loaded.
+    if !fresh.isEmpty || external == nil { loadedOfficialSeasonNumbers.formUnion(toFetch) }
     officialEpisodes = Self.mergingOfficialEpisodes(officialEpisodes, fresh)
     didLoadEpisodeGrid = true
     applyEpisodeGridLabels(officialEpisodes)
+    // A page built from TMDB has no Kinopub load to settle the grid: its first season does.
+    if external != nil, !episodeGridSettled { episodeGridSettled = true }
   }
 
   /// TMDB season numbers still needed for this kino block. A mapped block loads one
@@ -2097,6 +2101,7 @@ class MediaItemModel: ObservableObject {
   /// to the opposite of what it mostly is — so a part-watched season completes rather
   /// than resetting. The response carries no per-episode flags, hence the refetch.
   func toggleWatched(season: Season) {
+    guard !isExternal else { return }
     let season = mediaItem.seasons?.first { $0.id == season.id } ?? season
     let target = season.episodes.contains { !$0.isWatched } ? 1 : 0
     let previous = Dictionary(season.episodes.map { ($0.id, $0.watched) }, uniquingKeysWith: { first, _ in first })
@@ -2677,6 +2682,7 @@ class MediaItemModel: ObservableObject {
   }
 
   func downloadSeason(_ season: Season) {
+    guard !isExternal else { return }
     startSeasonDownload(
       mediaId: mediaItemId,
       seriesTitle: mediaItem.localizedTitle,

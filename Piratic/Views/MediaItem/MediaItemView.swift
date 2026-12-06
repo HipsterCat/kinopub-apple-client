@@ -1327,10 +1327,12 @@ struct MediaItemView: View {
                                               season: season, episode: episode,
                                               pixelWidth: pixels, kinopubThumb: thumb, tmdbStill: tmdbStill)
                         },
-                        onToggleSeasonWatched: { season in
+                        // Kinopub's own season actions: nothing to mark or download on a page
+                        // built from TMDB.
+                        onToggleSeasonWatched: itemModel.isExternal ? nil : { season in
                           itemModel.toggleWatched(season: season)
                         },
-                        onDownloadSeason: { season in
+                        onDownloadSeason: itemModel.isExternal ? nil : { season in
                           itemModel.downloadSeason(season)
                         },
                         seasonPosters: { [itemModel] number in
