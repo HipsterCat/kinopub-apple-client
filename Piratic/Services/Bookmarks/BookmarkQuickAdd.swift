@@ -195,17 +195,31 @@ enum BookmarkQuickAdd {
   static func move(_ shown: BookmarkAddedBanner, to folder: Bookmark, services: Services = .app,
                    banner: @escaping @MainActor (BookmarkAddedBanner) -> Void,
                    onError: @escaping @MainActor (Error) -> Void) {
-    guard folder.id != shown.folderID else { return }
+    guard folder.id != shown.folderID, !movingItems.contains(shown.itemID) else { return }
+    // One move at a time per title: a second pick while the first is out would read the
+    // first's unconfirmed membership and could take the title out of its only folder.
+    movingItems.insert(shown.itemID)
+    let finish: @MainActor () -> Void = { movingItems.remove(shown.itemID) }
     let removeSource: @MainActor () -> Void = {
       let now = BookmarkMembershipStore.shared.folderIDs(for: shown.itemID)
-      if now.contains(shown.folderID) {
-        _ = BookmarkFolderToggle.toggle(
-          itemID: shown.itemID, folderID: shown.folderID, current: now,
-          service: services.content, contentStore: services.contentStore
-        ) { _, error in onError(error) }
+      guard now.contains(shown.folderID) else {
+        finish()
+        banner(BookmarkAddedBanner(itemID: shown.itemID, folderID: folder.id,
+                                   folderTitle: folder.title, moved: true))
+        return
       }
-      banner(BookmarkAddedBanner(itemID: shown.itemID, folderID: folder.id,
-                                 folderTitle: folder.title, moved: true))
+      _ = BookmarkFolderToggle.toggle(
+        itemID: shown.itemID, folderID: shown.folderID, current: now,
+        service: services.content, contentStore: services.contentStore,
+        onSuccess: {
+          finish()
+          banner(BookmarkAddedBanner(itemID: shown.itemID, folderID: folder.id,
+                                     folderTitle: folder.title, moved: true))
+        }
+      ) { _, error in
+        finish()
+        onError(error)
+      }
     }
     let current = BookmarkMembershipStore.shared.folderIDs(for: shown.itemID)
     if current.contains(folder.id) {
@@ -216,8 +230,14 @@ enum BookmarkQuickAdd {
       itemID: shown.itemID, folderID: folder.id, current: current,
       service: services.content, contentStore: services.contentStore,
       onSuccess: removeSource
-    ) { _, error in onError(error) }
+    ) { _, error in
+      finish()
+      onError(error)
+    }
   }
+
+  /// Titles with a banner move still out (`move`).
+  private static var movingItems: Set<Int> = []
 
   private static func postChange(itemID: Int, folderIDs: Set<Int>) {
     NotificationCenter.default.post(name: .bookmarkMembershipDidChange, object: nil,
