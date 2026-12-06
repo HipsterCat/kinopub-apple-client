@@ -4204,8 +4204,8 @@ private struct WhereToWatchDialog: ViewModifier {
                           titleVisibility: .visible) {
         if let kinoPubCatalogID {
           Button(kinoPubConnected
-                 ? "KinoPub"
-                 : "KinoPub · " + "WatchOffer_SignInNeeded".localized.lowercased(with: .current)) {
+                 ? "KinoPub".localized
+                 : "KinoPub".localized + " · " + "WatchOffer_SignInNeeded".localized.lowercased(with: .current)) {
             openKinoPub(kinoPubCatalogID)
           }
         }

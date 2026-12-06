@@ -1759,7 +1759,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This device needs activation. Go to your kino.pub profile, choose My Devices and enter this code to watch in Piratic."
+            "value" : "This device needs activation. Go to your Kinopub profile, choose My Devices and enter this code to watch in Piratic."
           }
         },
         "ru" : {
@@ -1776,7 +1776,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activate kino.pub"
+            "value" : "Activate Kinopub"
           }
         },
         "ru" : {
@@ -1912,7 +1912,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Activate kino.pub at %1$@ with code: %2$@"
+            "value" : "Activate Kinopub at %1$@ with code: %2$@"
           }
         },
         "ru" : {
@@ -1963,13 +1963,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Series with Download New Episodes on (in the title's Download menu) get each new episode as soon as it is on kino.pub, if there is room for it."
+            "value" : "Series with Download New Episodes on (in the title's Download menu) get each new episode as soon as it is on Kinopub, if there is room for it."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сериалы с включённым «Скачивать новые серии» (меню «Скачать» на странице сериала) получают каждую новую серию, как только она появится на kino.pub, если для неё хватает места."
+            "value" : "Сериалы с включённым «Скачивать новые серии» (меню «Скачать» на странице сериала) получают каждую новую серию, как только она появится на Кинопабе, если для неё хватает места."
           }
         }
       }
@@ -2497,13 +2497,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Can't Reach kino.pub"
+            "value" : "Can't Reach Kinopub"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не удаётся связаться с kino.pub"
+            "value" : "Не удаётся связаться с Кинопабом"
           }
         }
       }
@@ -8524,13 +8524,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Works by default. Kinopoisk's and IMDb's scores with their vote counts come live from Kinopoisk itself through our server (kept 6 hours; Kinopoisk Unofficial API as the spare), so a new title shows its score even before kino.pub has it. Facts, stills, reviews and some cast details come from a third-party Kinopoisk data proxy (kpapp.link). Your own free Kinopoisk Unofficial API key (kinopoiskapiunofficial.tech, not an official Kinopoisk product) adds awards and richer metadata, with higher limits."
+            "value" : "Works by default. Kinopoisk's and IMDb's scores with their vote counts come live from Kinopoisk itself through our server (kept 6 hours; Kinopoisk Unofficial API as the spare), so a new title shows its score even before Kinopub has it. Facts, stills, reviews and some cast details come from a third-party Kinopoisk data proxy (kpapp.link). Your own free Kinopoisk Unofficial API key (kinopoiskapiunofficial.tech, not an official Kinopoisk product) adds awards and richer metadata, with higher limits."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Работает по умолчанию. Оценки Кинопоиска и IMDb с числом голосов приходят живыми с самого Кинопоиска через наш сервер (хранятся 6 часов, запасной — Kinopoisk Unofficial API), поэтому у новинки оценка видна раньше, чем на kino.pub. Факты, кадры, рецензии и часть данных об актёрах приходят из стороннего прокси данных Кинопоиска (kpapp.link). Собственный бесплатный ключ Kinopoisk Unofficial API (kinopoiskapiunofficial.tech, не официальный продукт Кинопоиска) добавляет награды и больше данных, с бо́льшими лимитами."
+            "value" : "Работает по умолчанию. Оценки Кинопоиска и IMDb с числом голосов приходят живыми с самого Кинопоиска через наш сервер (хранятся 6 часов, запасной — Kinopoisk Unofficial API), поэтому у новинки оценка видна раньше, чем на Кинопабе. Факты, кадры, рецензии и часть данных об актёрах приходят из стороннего прокси данных Кинопоиска (kpapp.link). Собственный бесплатный ключ Kinopoisk Unofficial API (kinopoiskapiunofficial.tech, не официальный продукт Кинопоиска) добавляет награды и больше данных, с бо́льшими лимитами."
           }
         }
       }
@@ -8946,13 +8946,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The largest subtitle library. When kino.pub has no subtitles in a language from your list, the player offers OpenSubtitles' track in its Subtitles menu."
+            "value" : "The largest subtitle library. When Kinopub has no subtitles in a language from your list, the player offers OpenSubtitles' track in its Subtitles menu."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Крупнейшая база субтитров. Когда у kino.pub нет субтитров на языке из вашего списка, плеер предложит дорожку OpenSubtitles в меню «Субтитры»."
+            "value" : "Крупнейшая база субтитров. Когда у Кинопаба нет субтитров на языке из вашего списка, плеер предложит дорожку OpenSubtitles в меню «Субтитры»."
           }
         }
       }
@@ -9660,13 +9660,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Subtitles kino.pub doesn't have"
+            "value" : "Subtitles Kinopub doesn't have"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Субтитры, которых нет у kino.pub"
+            "value" : "Субтитры, которых нет у Кинопаба"
           }
         }
       }
@@ -10033,13 +10033,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A subtitle library that also has season packs. When kino.pub has no subtitles in a language from your list, the player offers SubDL's track in its Subtitles menu."
+            "value" : "A subtitle library that also has season packs. When Kinopub has no subtitles in a language from your list, the player offers SubDL's track in its Subtitles menu."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "База субтитров, в том числе целыми сезонами. Когда у kino.pub нет субтитров на языке из вашего списка, плеер предложит дорожку SubDL в меню «Субтитры»."
+            "value" : "База субтитров, в том числе целыми сезонами. Когда у Кинопаба нет субтитров на языке из вашего списка, плеер предложит дорожку SubDL в меню «Субтитры»."
           }
         }
       }
@@ -10067,13 +10067,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The successor to Subscene. When kino.pub has no subtitles in a language from your list, the player offers SubSource's track in its Subtitles menu."
+            "value" : "The successor to Subscene. When Kinopub has no subtitles in a language from your list, the player offers SubSource's track in its Subtitles menu."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Преемник Subscene. Когда у kino.pub нет субтитров на языке из вашего списка, плеер предложит дорожку SubSource в меню «Субтитры»."
+            "value" : "Преемник Subscene. Когда у Кинопаба нет субтитров на языке из вашего списка, плеер предложит дорожку SubSource в меню «Субтитры»."
           }
         }
       }
@@ -10101,13 +10101,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your API key from the service's account page. Subtitles are searched with it only when kino.pub has none in your language."
+            "value" : "Your API key from the service's account page. Subtitles are searched with it only when Kinopub has none in your language."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "API-ключ из личного кабинета сервиса. Субтитры ищутся с ним только когда у kino.pub нет их на вашем языке."
+            "value" : "API-ключ из личного кабинета сервиса. Субтитры ищутся с ним только когда у Кинопаба нет их на вашем языке."
           }
         }
       }
@@ -11139,13 +11139,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kino.pub asks to slow down. Try again in a minute."
+            "value" : "Kinopub asks to slow down. Try again in a minute."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kino.pub просит запрашивать реже. Попробуйте через минуту."
+            "value" : "Кинопаб просит запрашивать реже. Попробуйте через минуту."
           }
         }
       }
@@ -11156,13 +11156,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kino.pub doesn't have this, or it was removed."
+            "value" : "Kinopub doesn't have this, or it was removed."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "На kino.pub этого нет, или это удалили."
+            "value" : "На Кинопабе этого нет, или это удалили."
           }
         }
       }
@@ -11173,13 +11173,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kino.pub Isn't Responding"
+            "value" : "Kinopub Isn't Responding"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kino.pub не отвечает"
+            "value" : "Кинопаб не отвечает"
           }
         }
       }
@@ -11190,13 +11190,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kino.pub refused this request."
+            "value" : "Kinopub refused this request."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kino.pub отклонил этот запрос."
+            "value" : "Кинопаб отклонил этот запрос."
           }
         }
       }
@@ -17896,7 +17896,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kino.pub"
+            "value" : "Kinopub"
           }
         },
         "ru" : {
@@ -17998,7 +17998,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kino.pub won't let you change it. That's why it isn't counted in the combined score."
+            "value" : "Kinopub won't let you change it. That's why it isn't counted in the combined score."
           }
         },
         "ru" : {
@@ -18049,7 +18049,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You won't be able to change it. kino.pub doesn't allow that, so it isn't part of the combined score."
+            "value" : "You won't be able to change it. Kinopub doesn't allow that, so it isn't part of the combined score."
           }
         },
         "ru" : {
@@ -18965,13 +18965,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A notification when a series you follow gets a new episode on kino.pub. Checked when you open the app and in the background, when the system allows."
+            "value" : "A notification when a series you follow gets a new episode on Kinopub. Checked when you open the app and in the background, when the system allows."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Уведомление, когда у сериала из подписок на kino.pub выходит новая серия. Проверяется при открытии приложения и в фоне, когда это разрешает система."
+            "value" : "Уведомление, когда у сериала из подписок на Кинопабе выходит новая серия. Проверяется при открытии приложения и в фоне, когда это разрешает система."
           }
         }
       }
@@ -19658,13 +19658,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Off stops outside metadata on title pages. kino.pub data still loads."
+            "value" : "Off stops outside metadata on title pages. Kinopub data still loads."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Выкл. останавливает внешние метаданные на страницах фильмов. Данные kino.pub остаются."
+            "value" : "Выкл. останавливает внешние метаданные на страницах фильмов. Данные Кинопаба остаются."
           }
         }
       }
@@ -20897,13 +20897,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Loading kino.pub…"
+            "value" : "Loading Kinopub…"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Загружаем kino.pub…"
+            "value" : "Загружаем Кинопаб…"
           }
         }
       }
@@ -23196,7 +23196,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Views on kino.pub"
+            "value" : "Views on Kinopub"
           }
         },
         "ru" : {
@@ -24333,13 +24333,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your kino.pub account on this Apple TV, and signing out."
+            "value" : "Your Kinopub account on this Apple TV, and signing out."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ваш аккаунт kino.pub на этом Apple TV и выход из него."
+            "value" : "Ваш аккаунт Кинопаб на этом Apple TV и выход из него."
           }
         }
       }
@@ -24555,13 +24555,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "What this Apple TV tells kino.pub it can play: 4K, HEVC, HDR."
+            "value" : "What this Apple TV tells Kinopub it can play: 4K, HEVC, HDR."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Что этот Apple TV сообщает kino.pub о своих возможностях: 4K, HEVC, HDR."
+            "value" : "Что этот Apple TV сообщает Кинопабу о своих возможностях: 4K, HEVC, HDR."
           }
         }
       }
@@ -24589,13 +24589,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inspect what streams kino.pub actually delivers."
+            "value" : "Inspect what streams Kinopub actually delivers."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Проверить, какие потоки kino.pub реально отдаёт."
+            "value" : "Проверить, какие потоки Кинопаб реально отдаёт."
           }
         }
       }
@@ -24844,13 +24844,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "How kino.pub streams to this device: stream type and server location. Saved to your account."
+            "value" : "How Kinopub streams to this device: stream type and server location. Saved to your account."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Как kino.pub отдаёт видео на это устройство: тип потока и расположение сервера. Сохраняется в аккаунте."
+            "value" : "Как Кинопаб отдаёт видео на это устройство: тип потока и расположение сервера. Сохраняется в аккаунте."
           }
         }
       }
@@ -26167,13 +26167,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connect kino.pub"
+            "value" : "Connect Kinopub"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Подключить kino.pub"
+            "value" : "Подключить Кинопаб"
           }
         }
       }
@@ -26184,13 +26184,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You can browse without an account. To watch, connect kino.pub."
+            "value" : "You can browse without an account. To watch, connect Kinopub."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Смотреть каталог можно и без входа. Чтобы включить фильм или серию, подключите kino.pub."
+            "value" : "Смотреть каталог можно и без входа. Чтобы включить фильм или серию, подключите Кинопаб."
           }
         }
       }
@@ -26218,13 +26218,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kino.pub not connected"
+            "value" : "Kinopub not connected"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kino.pub не подключён"
+            "value" : "Кинопаб не подключён"
           }
         }
       }
@@ -26252,13 +26252,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This section shows your kino.pub catalogue and lists. Connect kino.pub to open it."
+            "value" : "This section shows your Kinopub catalogue and lists. Connect Kinopub to open it."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Этот раздел показывает каталог и списки kino.pub. Подключите kino.pub, чтобы открыть его."
+            "value" : "Этот раздел показывает каталог и списки Кинопаба. Подключите Кинопаб, чтобы открыть его."
           }
         }
       }
@@ -26269,13 +26269,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "kino.pub needed"
+            "value" : "Kinopub needed"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Нужен kino.pub"
+            "value" : "Нужен Кинопаб"
           }
         }
       }
@@ -27364,7 +27364,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Recently on kino.pub"
+            "value" : "Recently on Kinopub"
           }
         },
         "ru" : {
@@ -28009,7 +28009,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Как на kino.pub"
+            "value" : "Как на Кинопабе"
           }
         }
       }

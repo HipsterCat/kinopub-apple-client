@@ -109,7 +109,7 @@ struct TVChannelsView: View {
   private func sections(at date: Date) -> [TVPageSection] {
     let own = ownSections(at: date)
     guard hasKinoPub else { return own }
-    let title: String? = own.isEmpty ? nil : "kino.pub"
+    let title: String? = own.isEmpty ? nil : "Collection_SourceName".localized
     if model.channels.isEmpty && model.isLoading {
       // The same cells the baked list paints, so a cold load is not a shorter grid.
       return [.placeholder(id: "channels", title: title, kind: .still, columns: Self.columns,
@@ -234,7 +234,7 @@ struct TVChannelsView: View {
                 }
               } header: {
                 if sources.hasSources {
-                  sectionHeader(title: "kino.pub", error: model.channels.contains { !$0.stream.isEmpty }
+                  sectionHeader(title: "Collection_SourceName".localized, error: model.channels.contains { !$0.stream.isEmpty }
                                 ? nil : model.loadError?.userFacingMessage)
                 }
               }

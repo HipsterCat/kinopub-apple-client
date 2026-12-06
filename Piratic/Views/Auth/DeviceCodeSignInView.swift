@@ -431,11 +431,12 @@ struct DeviceCodeSignInView<Logo: View>: View {
 /// The Mac's two sign-in capsules, one recipe so they are the same height. `.glass` on a
 /// Mac sheet is a solid light slab, and its extra-large size stood taller than
 /// `.glassProminent` beside it (Sasha, 2026-12-03): the glass surface itself, clear for
-/// Share and tinted for Activate.
+/// Share and tinted for Activate. Also the «Подключить Кинопаб» button of
+/// `KinoPubRequiredView`.
 ///
 /// System `glassEffect` directly, not `piraticGlass`: under Increase Contrast that one
 /// swaps in the player's dark substitute fill, and Share's black label vanished into it.
-private struct SignInGlassCapsule: ViewModifier {
+struct SignInGlassCapsule: ViewModifier {
   let tint: Color?
   @Environment(\.isEnabled) private var isEnabled
   @Environment(\.appearsActive) private var appearsActive

@@ -4463,7 +4463,7 @@ enum TitleLinks {
       links.append(SeasonLinks.Link(name: name, url: url))
     }
     if let kinopubID, kinopubID > 0 {
-      add("kino.pub", URL(string: "https://kino.watch/item/view/\(kinopubID)"))
+      add("Collection_SourceName".localized, URL(string: "https://kino.watch/item/view/\(kinopubID)"))
     }
     if let tmdb = metadata.tmdbId {
       add("TMDB", URL(string: "https://www.themoviedb.org/\(isSeries ? "tv" : "movie")/\(tmdb)"))

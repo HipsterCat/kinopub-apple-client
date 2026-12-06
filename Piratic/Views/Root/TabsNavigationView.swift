@@ -2252,7 +2252,7 @@ struct GuestCollectionsView: View {
     let titleKey: String
     let symbol: String
     /// kino.pub's own lists: its page is «Подборки» itself while kino.pub is connected.
-    var isKinoPub: Bool { source == "kino.pub" }
+    var isKinoPub: Bool { id.hasPrefix("kinopub-") }
     var title: String { titleKey.localized }
     var sidebarTitle: String { source + " › " + title }
 
@@ -2260,8 +2260,8 @@ struct GuestCollectionsView: View {
       SubcategoryInfo(id: "tmdb-franchises", source: "TMDB", titleKey: "Collections_Franchises", symbol: "film.stack"),
       SubcategoryInfo(id: "trakt-popular", source: "Trakt", titleKey: "Collections_Popular", symbol: "star"),
       SubcategoryInfo(id: "trakt-trending", source: "Trakt", titleKey: "Collections_Trending", symbol: "flame"),
-      SubcategoryInfo(id: "kinopub-popular", source: "kino.pub", titleKey: "Collections_Popular", symbol: "star"),
-      SubcategoryInfo(id: "kinopub-categories", source: "kino.pub", titleKey: "Collections_Categories",
+      SubcategoryInfo(id: "kinopub-popular", source: "Collection_SourceName".localized, titleKey: "Collections_Popular", symbol: "star"),
+      SubcategoryInfo(id: "kinopub-categories", source: "Collection_SourceName".localized, titleKey: "Collections_Categories",
                       symbol: "square.grid.2x2"),
     ]
 
@@ -2389,7 +2389,7 @@ struct GuestCollectionsView: View {
                                         path: "v1/lists/kinopub/\(entry.id)")
         })
       }.filter { !$0.lists.isEmpty }
-      out.append(Source(title: "kino.pub", subcategories: [
+      out.append(Source(title: "Collection_SourceName".localized, subcategories: [
         Subcategory("kinopub-popular", groups: [Group(title: nil, lists: kinopub)]),
         Subcategory("kinopub-categories", groups: categories),
       ].filter { $0.count > 0 }))

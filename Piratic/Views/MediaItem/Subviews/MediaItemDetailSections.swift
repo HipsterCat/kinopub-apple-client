@@ -5924,7 +5924,7 @@ struct MediaItemPlotView: View {
       // With a lead the plot is an episode's, not kino.pub's.
       SeriesInfoPopupContent(model: .init(title: title, originalTitle: popupSubtitle,
                                           plot: popupPlot,
-                                          source: lead == nil && plot == summary.mediaItem.plot ? "kino.pub" : nil,
+                                          source: lead == nil && plot == summary.mediaItem.plot ? "Collection_SourceName".localized : nil,
                                           summary: summary))
     } else {
       expandedPlot
@@ -6389,7 +6389,7 @@ struct SeriesInfoPopupContent: View {
       let plot = summary.mediaItem.plot.trimmingCharacters(in: .whitespacesAndNewlines)
       if !plot.isEmpty {
         self.plot = plot
-        self.source = "kino.pub"
+        self.source = "Collection_SourceName".localized
       } else {
         self.plot = summary.metadata.overview ?? ""
         self.source = nil
@@ -6955,7 +6955,7 @@ struct WhereToWatchSheet: View {
         MediaScoreLogo(.kinopub, height: Self.logoSize, style: .card)
           .frame(width: Self.logoSize, height: Self.logoSize)
         VStack(alignment: .leading, spacing: 2) {
-          Text(verbatim: "KinoPub")
+          Text("KinoPub")
             .foregroundStyle(.primary)
           let line = kinoPubConnected ? WatchOfferText.kind(.flatrate) : "WatchOffer_SignInNeeded".localized
           Text("\(Image(systemName: "bolt.fill")) \(Text("WatchOffer_InApp")) · \(line.lowercased(with: .current))")
@@ -7246,7 +7246,7 @@ private struct KinoPubWatchLabel: View {
         MediaScoreLogo(.kinopub, height: WatchOfferCard.logoSize * 0.62, style: .card)
           .frame(width: WatchOfferCard.logoSize, height: WatchOfferCard.logoSize)
         VStack(alignment: .leading, spacing: 2) {
-          Text(verbatim: "KinoPub")
+          Text("KinoPub")
             .font(TypeScale.detailBody.weight(.semibold))
             .foregroundStyle(Color.Piratic.text)
             .lineLimit(1)
