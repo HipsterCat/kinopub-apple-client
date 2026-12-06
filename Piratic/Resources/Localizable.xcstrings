@@ -12557,6 +12557,7 @@
     "Logout…" : {
       "comment" : "The title of a button that logs out the user.",
       "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Log Out…" } },
         "ru" : { "stringUnit" : { "state" : "translated", "value" : "Выйти…" } }
