@@ -1872,7 +1872,7 @@ public struct MediaCardView: View {
       if let watched = HistoryEventText(card.watchedAt) {
         Text(watched.text(watchedLineStyle))
           .font(TypeScale.cardMeta)
-          .foregroundStyle(Color.Piratic.subtitle)
+          .secondaryLabelStyle()
           .lineLimit(1)
           .frame(maxWidth: .infinity, alignment: .center)
       }
@@ -1887,7 +1887,7 @@ public struct MediaCardView: View {
          subtitle != card.title {
         Text(subtitle)
           .font(TypeScale.cardSubtitle)
-          .foregroundStyle(Color.Piratic.subtitle)
+          .secondaryLabelStyle()
           .lineLimit(1)
           .multilineTextAlignment(.center)
           .frame(maxWidth: .infinity, alignment: .center)
@@ -1899,7 +1899,7 @@ public struct MediaCardView: View {
          let text = EpisodesLeftText(unwatchedEpisodeCount)?.formatted() {
         Text(text)
           .font(TypeScale.cardMeta)
-          .foregroundStyle(Color.Piratic.subtitle)
+          .secondaryLabelStyle()
           .lineLimit(1)
           .multilineTextAlignment(.center)
           .frame(maxWidth: .infinity, alignment: .center)
@@ -1908,7 +1908,7 @@ public struct MediaCardView: View {
       if card.usesStillChrome, let line = landscapeEpisodeLine {
         Text(line)
           .font(TypeScale.cardMeta)
-          .foregroundStyle(Color.Piratic.subtitle)
+          .secondaryLabelStyle()
           .lineLimit(1)
           .multilineTextAlignment(.center)
           .frame(maxWidth: .infinity, alignment: .center)
@@ -1917,7 +1917,7 @@ public struct MediaCardView: View {
       if showsCreditRoleLine, let role = card.creditRole {
         Text(verbatim: role)
           .font(TypeScale.cardMeta)
-          .foregroundStyle(Color.Piratic.subtitle)
+          .secondaryLabelStyle()
           .lineLimit(1)
           .truncationMode(.tail)
           .frame(maxWidth: .infinity, alignment: .center)
@@ -1932,7 +1932,7 @@ public struct MediaCardView: View {
           fadedIcons: fadedRatingIcons
         )
           .font(TypeScale.cardMeta)
-          .foregroundStyle(Color.Piratic.subtitle)
+          .secondaryLabelStyle()
       }
 
       if !card.usesStillChrome, !card.captionStats.isEmpty {

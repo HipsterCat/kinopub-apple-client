@@ -1197,8 +1197,12 @@ struct SeasonsRailView: View {
     guard let match else { return }
     debugOpenedEpisodeInfo = true
     presentEpisodeInfo(entryID: match.id)
-    // `-PIRATICOpenInfoTab season`: on the «Сезон» tab.
-    if UserDefaults.standard.string(forKey: "PIRATICOpenInfoTab") == "season" { infoTab = .season }
+    // `-PIRATICOpenInfoTab season` / `series`: on the «Сезон» / «Сериал» tab.
+    switch UserDefaults.standard.string(forKey: "PIRATICOpenInfoTab") {
+    case "season": infoTab = .season
+    case "series": infoTab = .series
+    default: break
+    }
   }
 
 #endif

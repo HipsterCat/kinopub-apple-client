@@ -1224,9 +1224,13 @@ enum TitleImageSource {
     case "tmdb": "TMDB"
     case "fanart": "fanart.tv"
     case "tvmaze": "TVmaze"
+    case "apple": "Apple TV"
     case "tvdb": "TheTVDB"
     case "tvoe": "TVOE"
     case "kinopoisk": String(localized: "Kinopoisk")
+    case "filmru": "Film.ru"
+    case "start": "START"
+    case "ivi": "Иви"
     case "wikidata": "Wikidata"
     case "tpdb": "ThePosterDB"
     case "upload": String(localized: "Uploaded")

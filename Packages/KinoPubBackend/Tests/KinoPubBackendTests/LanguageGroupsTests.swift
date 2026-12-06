@@ -48,6 +48,24 @@ final class LanguageGroupsTests: XCTestCase {
     ])
   }
 
+  func testAudioGroupKindsCarryTagAndStudios() {
+    let tracks = [
+      track(lang: "rus", typeId: 2, typeTitle: "Многоголосый", author: "заКАДРЫ", index: 1),
+      track(lang: "rus", typeId: 2, typeTitle: "Многоголосый", author: nil, index: 2),
+      track(lang: "eng", typeId: 6, typeTitle: "Оригинал", author: nil, index: 3)
+    ]
+    let groups = AudioTracks.languageGroups(for: tracks, preferredLanguages: preferredRUThenEN)
+    let russian = groups[0].kinds
+    XCTAssertEqual(russian.count, 1)
+    XCTAssertEqual(russian[0].tag, "MVO")
+    XCTAssertEqual(russian[0].studios.first, "заКАДРЫ")
+    XCTAssertEqual(russian[0].studios.count, 2)
+    let english = groups[1].kinds
+    XCTAssertEqual(english.count, 1)
+    XCTAssertNil(english[0].tag)
+    XCTAssertTrue(english[0].studios.isEmpty)
+  }
+
   func testSingleAnonymousKindOmitsUnknownStudio() {
     let tracks = [track(lang: "eng", typeId: 6, typeTitle: "Оригинал", author: nil, index: 1)]
     let lines = AudioTracks.kindSummaryLines(for: tracks)
