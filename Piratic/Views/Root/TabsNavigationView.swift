@@ -2240,17 +2240,25 @@ private struct GuestSectionsView: View {
     }
 #else
     InnerSidebarSplit {
-      List(selection: $selection) {
-        ForEach(sections) { section in
-          SwiftUI.Section(section.title) {
-            ForEach(section.rows) { row in
-              label(row).tag(Optional(row.id))
+      ScrollViewReader { proxy in
+        List(selection: $selection) {
+          ForEach(sections) { section in
+            SwiftUI.Section(section.title) {
+              ForEach(section.rows) { row in
+                label(row).tag(Optional(row.id)).id(row.id)
+              }
             }
           }
         }
+        .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
+        // The remembered row is in view when the list opens, as on Genres: a series genre
+        // at the bottom of the list was selected but out of sight.
+        .onAppear {
+          guard let selection else { return }
+          proxy.scrollTo(selection, anchor: .center)
+        }
       }
-      .listStyle(.sidebar)
-      .scrollContentBackground(.hidden)
     } detail: {
       RouteStack(tab: tab) {
         if let row = rows.first(where: { $0.id == selection }) ?? rows.first {
