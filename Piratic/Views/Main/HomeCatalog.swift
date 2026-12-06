@@ -1045,6 +1045,11 @@ class HomeCatalog: ObservableObject {
     cursors[rowID] = cursor
     let next = cursor.loaded + 1
 
+    if isGuest {
+      Task { [weak self] in await self?.loadMoreGuest(rowID: rowID, from: next) }
+      return
+    }
+
     Task { [weak self] in
       guard let self else { return }
       defer { self.cursors[rowID]?.isLoading = false }
@@ -2551,6 +2556,7 @@ class HomeCatalog: ObservableObject {
       return
     }
     let images = metadataService.images
+    var guestCursorSeeds: [String: PageCursor] = [:]
     let answers = await withTaskGroup(of: (Int, [CatalogTitlesClient.ListTitle]?).self) { group in
       for (index, list) in lists.enumerated() {
         group.addTask { (index, await lookup.tmdbList(list.path)) }
@@ -2568,6 +2574,15 @@ class HomeCatalog: ObservableObject {
       let entries = titles.map { Self.guestEntry($0, images: images) }
       for entry in entries { items[entry.card.id] = entry.item }
       let title = list.titleKey.localized
+      // The rail pages on like the opened list (`GuestListView`): one TMDB page is 20,
+      // and after the hero's six and the unreleased ones the trending rail was ~11
+      // titles and ended (Sasha, 2026-12-06). «Скоро» is sorted by day across its first
+      // pages, so its rail stays one page; its header opens the rest.
+      if !list.coming {
+        guestCursorSeeds[list.id] = answered.count >= Self.guestPageSize
+          ? PageCursor(loaded: 1, total: Self.guestLastPage)
+          : PageCursor(loaded: 1, total: 1)
+      }
       // The header opens the whole list, page after page (`GuestListView`).
       built.append(MediaRow(id: list.id, title: title, cards: entries.map(\.card),
                             destination: Route.tmdbList(path: list.path, title: title, coming: list.coming)))
@@ -2579,6 +2594,8 @@ class HomeCatalog: ObservableObject {
     let anyAnswered = !answers.isEmpty  // a failed list leaves no entry
     if anyAnswered || guestRows?.isEmpty != false {
       guestRows = built
+      // The rows start again at their first page, and so do their cursors.
+      for (id, seed) in guestCursorSeeds { cursors[id] = seed }
       // The hero keeps the titles it shows, even when a refreshed list dropped one:
       // its «Инфо» still needs the title's page.
       for card in bannerCards where items[card.id] == nil {
@@ -2592,6 +2609,54 @@ class HomeCatalog: ObservableObject {
     isLoaded = true
     hasFetched = true
     loadFailed = !anyAnswered && rows.isEmpty
+  }
+
+  /// TMDB answers 20 titles a page; a shorter page is the list's last.
+  private static let guestPageSize = 20
+  /// As far as a guest rail pages on, as the opened list does (`GuestListView.lastPage`).
+  private static let guestLastPage = 20
+
+  /// The next TMDB page of a guest rail, appended after what it shows. A page whose
+  /// titles are all unreleased or already on the rail asks for the one after it, so the
+  /// scroll that reached the end gets something (the shelf asks again only on a new last card).
+  private func loadMoreGuest(rowID: String, from first: Int) async {
+    defer { cursors[rowID]?.isLoading = false }
+    guard let list = Self.guestLists(contentType: contentType, kind: kind).first(where: { $0.id == rowID }),
+          let lookup = metadataService.catalogTitles
+    else {
+      cursors[rowID]?.total = cursors[rowID]?.loaded ?? 1
+      return
+    }
+    let images = metadataService.images
+    var page = first
+    while page <= Self.guestLastPage {
+      guard let titles = await lookup.tmdbList(list.path, page: page) else {
+        cursors[rowID]?.didFail = true
+        return
+      }
+      // Signed in meanwhile, or the rows were refreshed: this page belongs to nothing.
+      guard isGuest, cursors[rowID]?.isLoading == true,
+            let index = guestRows?.firstIndex(where: { $0.id == rowID }),
+            let row = guestRows?[index]
+      else { return }
+      cursors[rowID]?.loaded = page
+      cursors[rowID]?.didFail = false
+      if titles.count < Self.guestPageSize { cursors[rowID]?.total = page }
+      let seen = Set(row.cards.map(\.id))
+      let fresh = Self.guestShown(titles, coming: false)
+        .map { Self.guestEntry($0, images: images) }
+        .filter { !seen.contains($0.card.id) }
+      if !fresh.isEmpty {
+        for entry in fresh { guestItems[entry.card.id] = entry.item }
+        guestRows?[index] = MediaRow(id: row.id, title: row.title, count: row.count,
+                                     cards: row.cards + fresh.map(\.card),
+                                     destination: row.destination, onOpen: row.onOpen)
+        if let guestRows { rows = Self.guestRowsUnderHero(guestRows, hero: bannerCards) }
+        return
+      }
+      guard cursors[rowID]?.hasMore == true else { return }
+      page += 1
+    }
   }
 
   /// A TMDB list title as a card and the item its page opens with. The card's own poster
