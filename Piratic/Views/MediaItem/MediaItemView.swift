@@ -801,8 +801,10 @@ struct MediaItemView: View {
   @ViewBuilder
   private var titleLinksMenu: some View {
     let item = itemModel.mediaItem
+    // A concert's music pages (MusicBrainz, setlist.fm, Apple Music…) after the title's own.
     let links = TitleLinks.links(metadata: itemModel.externalMetadata, isSeries: item.isEpisodic,
                                  imdbID: item.imdb, kinopubID: item.id)
+      + (itemModel.concertMusic?.links ?? []).map { SeasonLinks.Link(name: $0.name, url: $0.url) }
     if !links.isEmpty {
       Menu {
         ForEach(links) { link in
@@ -856,6 +858,7 @@ struct MediaItemView: View {
     if !links.contains(where: { $0.name == "TMDB" }), let url = itemModel.external?.tmdbPageURL {
       links.insert(SeasonLinks.Link(name: "TMDB", url: url), at: 0)
     }
+    links += (itemModel.concertMusic?.links ?? []).map { SeasonLinks.Link(name: $0.name, url: $0.url) }
     return links
   }
 #endif
@@ -1437,9 +1440,20 @@ struct MediaItemView: View {
     VStack(alignment: .leading, spacing: MediaItemLayout.sectionSpacing) {
 #if !os(tvOS)
       // A concert's songs, first under its videos, as on tvOS (`MediaItemTVSections.make`).
-      MediaItemSetlistSection(tracks: SetlistTrack.tracks(of: itemModel.mediaItem)) { track in
+      let setlist = SetlistTrack.tracks(of: itemModel.mediaItem, music: itemModel.concertMusic)
+      MediaItemSetlistSection(
+        tracks: setlist,
+        // A cover slot while the covers are asked for, and for good once any song has one.
+        showsArtwork: (!itemModel.concertMusicSettled && itemModel.concertMusic == nil
+                       && DetailsEnrichmentPreferences.metadataFetchingEnabled)
+          || setlist.contains { $0.song?.artwork != nil }
+      ) { track in
         track.play(in: itemModel.mediaItem) { navigationState.push(.player($0, token: UUID())) }
       }
+      MediaItemPerformersSection(performers: ConcertPerformer.performers(itemModel.concertMusic),
+                                 isGroup: itemModel.concertMusic?.artist?.kind == .group,
+                                 mediaItemID: itemModel.mediaItem.id,
+                                 linkProvider: itemModel.linkProvider)
 #endif
       // A title not out yet has nothing to rate (Sasha, 2026-11-30).
       if !itemModel.isUnreleased {
@@ -1543,7 +1557,8 @@ struct MediaItemView: View {
 #endif
       MediaItemInfoColumns(mediaItem: itemModel.mediaItem,
                            externalMetadata: itemModel.externalMetadata,
-                           metadataPath: MetadataPathSwitch(model: itemModel))
+                           metadataPath: MetadataPathSwitch(model: itemModel),
+                           musicLinks: itemModel.concertMusic?.links ?? [])
         .detailFocusSection()
     }
   }

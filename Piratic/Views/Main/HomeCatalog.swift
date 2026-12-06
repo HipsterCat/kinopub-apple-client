@@ -573,7 +573,9 @@ class HomeCatalog: ObservableObject {
 
     /// The picture comes from the worker by IMDb id, not kino.pub's wide still: trending
     /// and the kinds (anime and documentaries seldom have kino.pub wide art).
-    var needsKinopubWide: Bool { self == .movies || self == .series }
+    /// Concerts too: kino.pub's concerts have no IMDb id for the worker to find art by, so
+    /// their hero shows kino.pub's own wide still.
+    var needsKinopubWide: Bool { self == .movies || self == .series || self == .concerts }
 
     var filter: LibraryFilter {
       if let kind {
@@ -622,11 +624,15 @@ class HomeCatalog: ObservableObject {
   }
 
   /// A title the hero may show: it has an IMDb id (the worker finds its art by it), is
-  /// no concert, and is recent — a film at most two years old, a series at most six and
+  /// no concert (but on the Concerts page), and is recent — a film at most two years old, a series at most six and
   /// still running. Whether the viewer follows, bookmarked or finished it does not
   /// matter: a series watched to the end may be getting new episodes now.
   nonisolated static func isHeroWorthy(_ item: MediaItem, source: HeroSource,
                                        year now: Int = Calendar.current.component(.year, from: Date())) -> Bool {
+    // The Concerts page's own hero: its most watched concerts this month, by kino.pub's wide
+    // still (`needsKinopubWide`). It drew its skeleton and then nothing, because every
+    // concert failed the IMDb test below (Sasha, 2026-12-06).
+    if source == .concerts { return item.type == MediaType.concert.rawValue }
     guard let imdb = item.imdb, imdb > 0, item.type != MediaType.concert.rawValue else { return false }
     switch source {
     case .trending:

@@ -22,6 +22,8 @@ public actor MetadataService {
   public nonisolated let contentTopics: ContentTopicsClient?
   /// TVOE's trailers as HLS, by kino.pub id (`/v1/trailers/tvoe`). Nil without the worker.
   public nonisolated let tvoeTrailers: TVOETrailersClient?
+  /// A concert's music: song covers, artist, members, event (`/v1/music/concert`). Nil without the worker.
+  public nonisolated let concertMusic: ConcertMusicClient?
 
   public init(sources: [any MetadataSource],
               cache: MetadataCache = MetadataCache(),
@@ -31,7 +33,8 @@ public actor MetadataService {
               catalogTitles: CatalogTitlesClient? = nil,
               characters: CharactersClient? = nil,
               contentTopics: ContentTopicsClient? = nil,
-              tvoeTrailers: TVOETrailersClient? = nil) {
+              tvoeTrailers: TVOETrailersClient? = nil,
+              concertMusic: ConcertMusicClient? = nil) {
     self.sources = sources
     self.cache = cache
     self.images = images
@@ -41,6 +44,7 @@ public actor MetadataService {
     self.characters = characters
     self.contentTopics = contentTopics
     self.tvoeTrailers = tvoeTrailers
+    self.concertMusic = concertMusic
   }
 
   /// The detail page's other path: one title card, plus the Kinopoisk proxy
