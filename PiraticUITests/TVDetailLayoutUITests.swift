@@ -426,7 +426,18 @@ final class TVDetailLayoutUITests: XCTestCase {
     }
     Thread.sleep(forTimeInterval: 2)
     try shoot("menu-goto-page")
-    XCTAssertFalse(goTo?.exists == true, "the menu is still up")
+    // Not `goTo.exists`: when the menu's own labels are missing from the tree the match
+    // above falls back to «Просмотрено», and the new page's hero has a button with that
+    // very label. The menu is gone when its Go to labels are and the new page's hero has
+    // focus (focus never reaches the page under an open menu).
+    let goToLabels = ["Перейти к деталям", "Go to Movie"]
+    XCTAssertFalse(goToLabels.contains { app.descendants(matching: .any)[$0].exists },
+                   "the menu is still up")
+    let heroFocus = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "identifier BEGINSWITH %@ AND hasFocus == true", "piratic.hero."))
+      .firstMatch
+    XCTAssertTrue(heroFocus.waitForExistence(timeout: 10),
+                  "the title's page never took focus — focused: \(focusedDescription)")
   }
 
   /// The picture behind the page is the stack's, not the page's: it stays still at any depth,
