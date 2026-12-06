@@ -1,4 +1,11 @@
-<svg width="32" height="32" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
-<path d="M8,0h104c4.4,0,8,3.6,8,8v104c0,4.4-3.6,8-8,8H8c-4.4,0-8-3.6-8-8V8C0,3.6,3.6,0,8,0z" fill="#FFFFFF"/>
-<polygon fill="#000000" points="97.4,47.5 97.4,22.7 72,22.7 22.6,22.7 22.6,47.5 22.6,59.6 22.6,72.5 22.6,97.3 69,97.3 69,79.9 86.9,79.9 86.9,61.4 69,61.4 69,47.5"/>
+<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_798_9561)">
+<rect width="32" height="32" rx="2.12" fill="white"/>
+<path d="M5 5H27.4378L26.5333 11.7266H16.672V14.171H26.215L25.3942 20.2735H16.672V27H5V5Z" fill="black"/>
+</g>
+<defs>
+<clipPath id="clip0_798_9561">
+<rect width="32" height="32" fill="white"/>
+</clipPath>
+</defs>
 </svg>
