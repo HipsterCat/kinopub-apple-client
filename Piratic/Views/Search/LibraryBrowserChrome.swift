@@ -199,6 +199,9 @@ struct LibraryFiltersButton: View {
         Label("Filters", systemImage: symbol)
           .labelStyle(.titleAndIcon)
           .lineLimit(1)
+          // A Mac toolbar draws a Button's title semibold but a Menu's regular;
+          // keep «Фильтры» the same weight as the Sort menu beside it.
+          .fontWeight(.regular)
       } else {
         Label("Filters", systemImage: symbol)
           .labelStyle(.iconOnly)
