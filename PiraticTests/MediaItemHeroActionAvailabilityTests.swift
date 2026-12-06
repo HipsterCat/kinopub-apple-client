@@ -69,4 +69,19 @@ final class TitleIDInputTests: XCTestCase {
       XCTAssertEqual(TitleIDInput.normalized(key, raw), expected, "\(key): \(raw)")
     }
   }
+
+#if !os(tvOS)
+  /// «Перейти в» links every id the worker's title holds; an old «film/slug» still makes one link.
+  func testCatalogIDsBecomeGoToLinks() {
+    let links = TitleLinks.catalogLinks(["letterboxd": "film/trust-me-im-a-doctor", "kinopoisk": "13889733",
+                                         "metacritic": "movie/trust-me-im-a-doctor", "must": "30654109",
+                                         "yandex": "kin013889733"], isSeries: false)
+    let byName = Dictionary(uniqueKeysWithValues: links.map { ($0.0, $0.1.absoluteString) })
+    XCTAssertEqual(byName["Letterboxd"], "https://letterboxd.com/film/trust-me-im-a-doctor/")
+    XCTAssertEqual(byName["Кинопоиск"], "https://www.kinopoisk.ru/film/13889733/")
+    XCTAssertEqual(byName["Metacritic"], "https://www.metacritic.com/movie/trust-me-im-a-doctor/")
+    XCTAssertEqual(byName["Must"], "https://mustapp.com/p/30654109")
+    XCTAssertEqual(links.count, 4, "Яндекс has no page by its id")
+  }
+#endif
 }

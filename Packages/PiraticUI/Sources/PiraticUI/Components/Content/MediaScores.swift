@@ -158,6 +158,12 @@ public struct MediaScores: Hashable, Codable, Sendable {
   /// Kinopoisk's score as Kinopoisk shows it now (worker `/v1/ratings/kinopoisk`) over
   /// kino.pub's copy, unless kino.pub's has more votes (Sasha, 2026-11-29).
   public func preferringKinopoisk(_ rating: Double?, votes: Int?) -> MediaScores {
+    // Votes and no score yet («недостаточно оценок»): the count, where nothing else is known.
+    if (rating ?? 0) <= 0, let votes, votes > 0, kinopoiskScore == nil, (kinopoiskVotes ?? 0) < votes {
+      return MediaScores(imdb: imdb, imdbVotes: imdbVotes, kinopoisk: nil, kinopoiskVotes: votes,
+                         tmdb: tmdb, tmdbVotes: tmdbVotes, kinopubLikes: kinopubLikes,
+                         kinopubDislikes: kinopubDislikes, extras: extras)
+    }
     guard let rating, rating > 0,
           kinopoiskScore == nil || (votes ?? 0) >= (kinopoiskVotes ?? 0) else { return self }
     return MediaScores(imdb: imdb, imdbVotes: imdbVotes, kinopoisk: rating, kinopoiskVotes: votes,

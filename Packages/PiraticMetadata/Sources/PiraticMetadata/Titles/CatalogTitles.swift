@@ -26,6 +26,8 @@ public struct CatalogTitle: Hashable, Sendable, Decodable {
   public let ratings: [String: Rating]
   /// kino.pub cards, first is the one the name and poster come from. Several for versions.
   public let kinopubIDs: [Int]
+  /// Every source's id the title holds (`ids`), as strings.
+  public var ids: [String: String] = [:]
 
   public init(query: String, kind: String? = nil, type: String? = nil, title: Name? = nil, year: Int? = nil,
               genres: [String] = [], ratings: [String: Rating] = [:], kinopubIDs: [Int]) {
@@ -39,7 +41,18 @@ public struct CatalogTitle: Hashable, Sendable, Decodable {
     self.kinopubIDs = kinopubIDs
   }
 
-  enum CodingKeys: String, CodingKey { case query, kind, type, title, year, genres, ratings, watch }
+  enum CodingKeys: String, CodingKey { case query, kind, type, title, year, genres, ratings, watch, ids }
+
+  /// A value of `ids`: a string, or a number some sources are stored as.
+  private struct IDValue: Decodable {
+    let text: String
+    init(from decoder: Decoder) throws {
+      let c = try decoder.singleValueContainer()
+      if let string = try? c.decode(String.self) { text = string }
+      else if let number = try? c.decode(Int.self) { text = String(number) }
+      else { text = "" }
+    }
+  }
 
   struct Offer: Decodable {
     let provider: String
@@ -57,6 +70,8 @@ public struct CatalogTitle: Hashable, Sendable, Decodable {
     ratings = (try? c.decodeIfPresent([String: Rating].self, forKey: .ratings)) ?? [:]
     let watch = (try? c.decodeIfPresent([Offer].self, forKey: .watch)) ?? []
     kinopubIDs = watch.filter { $0.provider == "kinopub" }.compactMap(\.id).filter { $0 > 0 }
+    let raw = (try? c.decodeIfPresent([String: IDValue].self, forKey: .ids)) ?? [:]
+    ids = raw.compactMapValues { $0.text.isEmpty ? nil : $0.text }
   }
 }
 

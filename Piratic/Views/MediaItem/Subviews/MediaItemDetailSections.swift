@@ -270,7 +270,7 @@ enum RatingSources {
             logo: .kinopoisk,
             value: bundle.kinopoiskScore,
             votes: bundle.kinopoiskVotes,
-            url: kinopoiskURL(mediaItem),
+            url: kinopoiskURL(mediaItem, metadata: metadata),
             known: (mediaItem.kinopoisk ?? 0) > 0),
       score(id: "TMDB",
             logo: .tmdb,
@@ -341,7 +341,9 @@ enum RatingSources {
         name = "Popcornmeter"
         label = "MediaItem_RatingAudience".localized
       case .metacritic:
-        logo = rating.value > 60 ? .metacriticFavorable : rating.value > 30 ? .metacritic : .metacriticUnfavorable
+        // No Metascore yet («tbd»): the plain mark, «?» and its reviews.
+        logo = rating.value <= 0 ? .metacritic
+          : rating.value > 60 ? .metacriticFavorable : rating.value > 30 ? .metacritic : .metacriticUnfavorable
         name = "Metacritic"
         label = "Metacritic"
       case .letterboxd:
@@ -452,7 +454,7 @@ enum RatingSources {
 
 #if os(tvOS)
   private static func imdbURL(_ mediaItem: MediaItem, metadata: TitleMetadata) -> URL? { nil }
-  private static func kinopoiskURL(_ mediaItem: MediaItem) -> URL? { nil }
+  private static func kinopoiskURL(_ mediaItem: MediaItem, metadata: TitleMetadata) -> URL? { nil }
   private static func tmdbURL(_ mediaItem: MediaItem, metadata: TitleMetadata) -> URL? { nil }
   private static func kinopubURL(_ mediaItem: MediaItem) -> URL? { nil }
 #else
@@ -465,8 +467,9 @@ enum RatingSources {
     return URL(string: "https://www.imdb.com/title/tt\(String(format: "%07d", id))/")
   }
 
-  private static func kinopoiskURL(_ mediaItem: MediaItem) -> URL? {
-    guard let id = mediaItem.kinopoisk, id > 0 else { return nil }
+  /// kino.pub's Kinopoisk id, else the one the worker found (a title kino.pub does not have).
+  private static func kinopoiskURL(_ mediaItem: MediaItem, metadata: TitleMetadata) -> URL? {
+    guard let id = (mediaItem.kinopoisk ?? 0) > 0 ? mediaItem.kinopoisk : metadata.kinopoiskID, id > 0 else { return nil }
     let kind = mediaItem.isSeries ? "series" : "film"
     return URL(string: "https://www.kinopoisk.ru/\(kind)/\(id)/")
   }

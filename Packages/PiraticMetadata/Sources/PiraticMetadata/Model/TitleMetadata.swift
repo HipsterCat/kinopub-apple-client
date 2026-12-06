@@ -1199,6 +1199,9 @@ public struct TitleMetadata: Sendable {
   /// Kinopoisk film id the title card carried, when the page still needs the proxy
   /// and the kino.pub item did not have one.
   public var kinopoiskID: Int?
+  /// Every id our worker's title holds (`/v1/title` `ids`: kinopoisk, letterboxd, metacritic,
+  /// must…), hand-set ones included: «Перейти в» links them all (Sasha 2026-12-06).
+  public var catalogIDs: [String: String] = [:]
   /// TMDB's own audience score (0…10) and its vote count. A third rating source
   /// beside kino.pub's IMDb and Kinopoisk numbers — **not** folded into the aggregate
   /// `Rating`, which stays the two sources it has always weighed.
@@ -1357,6 +1360,7 @@ public struct TitleMetadata: Sendable {
     if linkedIMDb == nil { linkedIMDb = other.linkedIMDb }
     if tmdbIMDb == nil { tmdbIMDb = other.tmdbIMDb }
     if kinopoiskID == nil { kinopoiskID = other.kinopoiskID }
+    if catalogIDs.isEmpty { catalogIDs = other.catalogIDs }
     if tmdbRating == nil { tmdbRating = other.tmdbRating }
     if tmdbVotes == nil { tmdbVotes = other.tmdbVotes }
     for rating in other.externalRatings {
@@ -1428,6 +1432,19 @@ public struct TitleMetadata: Sendable {
   /// fresher (official API vs Trakt-relayed).
   private mutating func mergeExternalRating(_ rating: ExternalRating) {
     if let index = externalRatings.firstIndex(where: { $0.kind == rating.kind }) {
+      // A score over a scoreless copy (Metacritic's «tbd» from the worker, its Metascore from
+      // Trakt or OMDb): the score wins, the page link stays if the scored copy has none.
+      if externalRatings[index].value <= 0, rating.value > 0 {
+        let pending = externalRatings[index]
+        var scored = ExternalRating(kind: rating.kind, value: rating.value, votes: rating.votes ?? pending.votes,
+                                    state: rating.state, url: rating.url ?? pending.url,
+                                    tones: rating.tones ?? pending.tones)
+        scored.distribution = rating.distribution
+        scored.consensus = rating.consensus
+        scored.reviews = rating.reviews
+        externalRatings[index] = scored
+        return
+      }
       if rating.kind == .myAnimeList,
          (rating.votes ?? 0) > (externalRatings[index].votes ?? 0) {
         externalRatings[index] = rating

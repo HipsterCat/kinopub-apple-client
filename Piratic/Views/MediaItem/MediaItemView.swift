@@ -826,9 +826,15 @@ struct MediaItemView: View {
   /// Кинопоиск and the rest as the sources name them.
   private var externalOverflowMenu: some View {
     Menu {
-      Section("Go To") {
-        ForEach(externalLinks) { link in
-          Button(link.name) { openURL(link.url) }
+      // A submenu like «Ещё», not a section: with every id of the title the list is long
+      // (Sasha 2026-12-06).
+      if !externalLinks.isEmpty {
+        Menu {
+          ForEach(externalLinks) { link in
+            Button(link.name) { openURL(link.url) }
+          }
+        } label: {
+          Label("Go To", systemImage: "arrow.up.forward")
         }
       }
       // Change Images, Title IDs and the worker's actions work by the page's stand-in id: the
