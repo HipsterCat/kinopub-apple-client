@@ -56,18 +56,26 @@ enum LibraryBrowserSubtitle {
     let types = filter.contentTypes.isEmpty ? filter.contentType.map { [$0] } ?? [] : Array(filter.contentTypes)
     names += types.sorted { $0.rawValue < $1.rawValue }.map { $0.titleKey.localized }
     let genreIDs = filter.genreIDs.isEmpty ? filter.genreID.map { [$0] } ?? [] : filter.genreIDs
-    names += genreIDs.compactMap { id in genres.first { $0.id == id }?.title }
+    let genreNames = genreIDs.compactMap { id in genres.first { $0.id == id }?.title }
+    names += genreNames
     let countryIDs = filter.countryIDs.isEmpty ? filter.countryID.map { [$0] } ?? [] : Array(filter.countryIDs)
-    names += countryIDs.sorted().compactMap { id in countries.first { $0.id == id }?.title }
+    let countryNames = countryIDs.sorted().compactMap { id in countries.first { $0.id == id }?.title }
+    names += countryNames
     if let years = filter.years {
       names.append(years.title)
-    } else if filter.yearFrom != nil || filter.yearTo != nil {
-      names.append(YearRange(from: filter.yearFrom ?? filter.yearTo ?? 0, to: filter.yearTo ?? filter.yearFrom ?? 0).title)
+    } else {
+      switch (filter.yearFrom, filter.yearTo) {
+      case let (from?, to?): names.append(YearRange(from: from, to: to).title)
+      case let (from?, nil): names.append(String(format: "from %lld".localized, from))
+      case let (nil, to?): names.append(String(format: "to %lld".localized, to))
+      default: break
+      }
     }
     if let quality = filter.minimumQuality { names.append(quality.title) } else if filter.want4K { names.append("4K") }
     // The rest have no short name of their own: counted, so nothing narrows unsaid.
-    let named = (types.isEmpty && filter.kinds.isEmpty ? 0 : 1) + (genreIDs.isEmpty ? 0 : 1)
-      + (countryIDs.isEmpty ? 0 : 1)
+    // A genre or country not in the loaded lists is not named: it stays in the count.
+    let named = (types.isEmpty && filter.kinds.isEmpty ? 0 : 1) + (genreNames.isEmpty ? 0 : 1)
+      + (countryNames.isEmpty ? 0 : 1)
       + (filter.years != nil || filter.yearFrom != nil || filter.yearTo != nil ? 1 : 0)
       + (filter.minimumQuality != nil || filter.want4K ? 1 : 0)
     let others = filter.activeFilterCount - named

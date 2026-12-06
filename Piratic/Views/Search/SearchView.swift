@@ -581,16 +581,21 @@ struct SearchView: View {
                               showingFilters: $showingFilters)
       }
       .catalogGridChrome()
+#if os(macOS)
+      // The Mac's four places (directors too) go straight to the field's menu; the
+      // three-way scope bar's mapping folded «Режиссёры» into actors.
+      .onChange(of: catalog.searchField) { _, field in
+        if navigationState.macSearchField != field { navigationState.macSearchField = field }
+      }
+#else
       .onChange(of: searchScope) { _, scope in
         catalog.updateSearchField(scope.field)
       }
       .onChange(of: catalog.searchField) { _, field in
         let mapped = LibrarySearchScope.from(field)
         if searchScope != mapped { searchScope = mapped }
-#if os(macOS)
-        if navigationState.macSearchField != field { navigationState.macSearchField = field }
-#endif
       }
+#endif
       .sheet(isPresented: $showingFilters) {
         LibraryFilterSheet(catalog: catalog)
 #if os(macOS)
@@ -657,8 +662,11 @@ struct SearchView: View {
     catalog.items.isEmpty && catalog.isLoading
   }
 
+  /// A typed query that found nothing, or filters that left nothing (a genre jump, no
+  /// query): both say so, the latter with «Сбросить все фильтры».
   private var showsEmptyMessage: Bool {
-    catalog.items.isEmpty && catalog.isSearching && !catalog.isLoading
+    catalog.items.isEmpty && !catalog.isLoading
+      && (catalog.isSearching || catalog.filter.hasActiveFilters)
   }
 }
 
