@@ -2301,7 +2301,6 @@ class MediaItemModel: ObservableObject {
       services: .init(content: itemsService, actions: actionsService, contentStore: contentStore),
       update: { [weak self] in self?.folderIDsContainingItem = $0 },
       banner: { [weak self] in self?.bookmarkBanner = $0 },
-      hud: { [weak self] in self?.hudToast = $0 },
       onError: { [weak self] in self?.errorHandler.setError($0) }
     )
   }
@@ -2317,7 +2316,7 @@ class MediaItemModel: ObservableObject {
                                            folderTitle: BookmarkQuickAdd.defaultFolderTitle,
                                            isLocal: true)
     } else {
-      presentHud(systemImage: "bookmark", title: "Removed")
+      bookmarkBanner = BookmarkQuickAdd.removedBanner(itemID: mediaItemId, from: [LocalBookmarkStore.folderID])
     }
   }
 
