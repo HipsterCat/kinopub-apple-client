@@ -195,11 +195,24 @@ struct SectionsSettingsView: View {
         Text("Секции Сериалов и Шоу (Series)")
       }
 
+#if os(macOS)
+      Section {
+      } footer: {
+        // A Mac button stands under the group, trailing, never inside a row's box (Sasha 2026-12-05).
+        HStack {
+          Spacer(minLength: 0)
+          Button("Сбросить по умолчанию", role: .destructive) {
+            store.resetToDefaults()
+          }
+        }
+      }
+#else
       Section {
         Button("Сбросить по умолчанию", role: .destructive) {
           store.resetToDefaults()
         }
       }
+#endif
     }
     .formStyle(.grouped)
     .platformNavigationTitle("Sections")

@@ -395,6 +395,61 @@ struct JellyfinClient: Sendable {
     return value
   }
 
+  // MARK: Favourites (bookmarks mirrored from the device's «Закладки»)
+
+  private struct ItemsPage: Decodable {
+    struct Item: Decodable {
+      let id: String
+      let providerIDs: [String: String]?
+      private enum CodingKeys: String, CodingKey { case id = "Id", providerIDs = "ProviderIds" }
+    }
+    let items: [Item]
+    let total: Int?
+    private enum CodingKeys: String, CodingKey { case items = "Items", total = "TotalRecordCount" }
+  }
+
+  /// The server's own item for a TMDB title, if its library has it. The answer is checked
+  /// against the item's TMDB id: a server that ignores the filter lists anything.
+  func libraryItemID(tmdbID: Int, isSeries: Bool) async throws -> String? {
+    guard let userID else { return nil }
+    // Some versions ignore `AnyProviderIdEquals` and list the whole library, so the pages
+    // are read until the exact id turns up (capped, a huge library is not walked forever).
+    let pageSize = 200
+    var start = 0
+    while start < 20_000 {
+      let page: ItemsPage = try await get(["Items"], query: [
+        URLQueryItem(name: "userId", value: userID),
+        URLQueryItem(name: "Recursive", value: "true"),
+        URLQueryItem(name: "IncludeItemTypes", value: isSeries ? "Series" : "Movie"),
+        URLQueryItem(name: "AnyProviderIdEquals", value: "Tmdb.\(tmdbID)"),
+        URLQueryItem(name: "HasTmdbId", value: "true"),
+        URLQueryItem(name: "Fields", value: "ProviderIds"),
+        URLQueryItem(name: "EnableImages", value: "false"),
+        URLQueryItem(name: "StartIndex", value: String(start)),
+        URLQueryItem(name: "Limit", value: String(pageSize)),
+      ])
+      if let match = page.items.first(where: { item in
+        item.providerIDs?.first { $0.key.lowercased() == "tmdb" }?.value == String(tmdbID)
+      }) { return match.id }
+      start += pageSize
+      if page.items.count < pageSize || start >= (page.total ?? 0) { return nil }
+    }
+    return nil
+  }
+
+  /// Marks or unmarks a favourite: `/UserFavoriteItems/{id}` (10.9+), else the older
+  /// `/Users/{user}/FavoriteItems/{id}`.
+  func setFavorite(_ itemID: String, _ favorite: Bool) async throws {
+    guard let userID else { return }
+    let method = favorite ? "POST" : "DELETE"
+    do {
+      try await sendRaw(["UserFavoriteItems", itemID], method: method, body: nil,
+                        query: [URLQueryItem(name: "userId", value: userID)])
+    } catch ClientError.http(404) {
+      try await sendRaw(["Users", userID, "FavoriteItems", itemID], method: method, body: nil)
+    }
+  }
+
   private func get<Value: Decodable>(_ path: [String], query: [URLQueryItem] = []) async throws -> Value {
     let data = try await sendRaw(path, method: "GET", body: nil, query: query)
     return try JSONDecoder().decode(Value.self, from: data)

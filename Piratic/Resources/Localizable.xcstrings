@@ -1,6 +1,223 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Source_None" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No sources connected" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Нет источников" } }
+      }
+    },
+    "Source_Section" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sources" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Источники" } }
+      }
+    },
+    "Source_AddEllipsis" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add Source…" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Добавить источник…" } }
+      }
+    },
+    "Source_Add_Title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add Source" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Добавить источник" } }
+      }
+    },
+    "Source_Add_Choose" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Choose your source" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Выберите источник" } }
+      }
+    },
+    "Source_Add_Playlist" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add IPTV Playlist…" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Добавить IPTV-плейлист…" } }
+      }
+    },
+    "Source_Add_Footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Plex and Jellyfin connect their Live TV channels for now." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Plex и Jellyfin пока подключают только телеканалы (Live TV)." } }
+      }
+    },
+    "Source_Connected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Connected" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Подключено" } }
+      }
+    },
+    "Source_SignOut_Title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign out of %@?" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Выйти из %@?" } }
+      }
+    },
+    "Source_SignOut" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign Out" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Выйти" } }
+      }
+    },
+    "Source_Login" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Login or Email" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Логин или e-mail" } }
+      }
+    },
+    "Source_Soap4me_Footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Your soap4.me account stays on this device only." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Аккаунт soap4.me хранится только на этом устройстве." } }
+      }
+    },
+    "Source_Soap4me_Error_Credentials" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Wrong login or password." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Неверный логин или пароль." } }
+      }
+    },
+    "Source_ConnectEllipsis" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Connect a Source…" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Подключить источник…" } }
+      }
+    },
+    "Add Bookmark to…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Bookmark to…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить в папку…"
+          }
+        }
+      }
+    },
+    "Bookmark_AddedTo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added to"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавлено в"
+          }
+        }
+      }
+    },
+    "Bookmark_MovedTo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moved to"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перенесено в"
+          }
+        }
+      }
+    },
+    "LocalBookmarks_Empty_Message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press the bookmark on a title's page to keep it here. Bookmarks sync to your other devices through iCloud."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нажмите закладку на детальной странице, чтобы сохранить фильм или сериал здесь. Закладки синхронизируются с другими устройствами через iCloud."
+          }
+        }
+      }
+    },
+    "LocalBookmarks_Empty_Title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Bookmarks Yet"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закладок пока нет"
+          }
+        }
+      }
+    },
+    "LocalBookmarks_NotOnKinopub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not on Kinopub"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не на Кинопабе"
+          }
+        }
+      }
+    },
+    "Move to Folder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move to Folder"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переложить в папку"
+          }
+        }
+      }
+    },
     "TVSource_Guide_BadURL" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -26275,13 +26492,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You can browse without an account. To watch, connect Kinopub."
+            "value" : "You can browse without an account. To watch, connect a source."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Смотреть каталог можно и без входа. Чтобы включить фильм или серию, подключите Кинопаб."
+            "value" : "Смотреть каталог можно и без входа. Чтобы включить фильм или серию, подключите источник."
           }
         }
       }
