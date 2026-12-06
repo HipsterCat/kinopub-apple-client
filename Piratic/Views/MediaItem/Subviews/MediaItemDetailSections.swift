@@ -6593,13 +6593,14 @@ struct MediaItemSynopsisPopupContent: View {
       let subtitles = subtitleLanguages
       if !subtitles.isEmpty {
         InfoPopupSection(Text("Subtitles")) {
-          if subtitles.contains(where: \.hasMarks) {
-            // A language with CC / forced tracks gets its own row with the mark.
-            ForEach(subtitles) { language in
-              InfoPopupSubtitleLanguage(language: language)
-            }
-          } else {
-            Text(verbatim: subtitles.map(\.name).joined(separator: ", "))
+          // A language with CC / forced tracks gets its own row with the mark; the rest
+          // stay one comma line.
+          ForEach(subtitles.filter(\.hasMarks)) { language in
+            InfoPopupSubtitleLanguage(language: language)
+          }
+          let plain = subtitles.filter { !$0.hasMarks }.map(\.name)
+          if !plain.isEmpty {
+            Text(verbatim: plain.joined(separator: ", "))
               .font(InfoPopupMetrics.rowFont)
               .foregroundStyle(Color.Piratic.text)
               .fixedSize(horizontal: false, vertical: true)
@@ -6757,10 +6758,14 @@ struct MediaItemSynopsisPopupContent: View {
         rows.append(("MediaItem_TotalDuration", totalText))
       }
     }
-    if let money = metadata.resolvedBoxOffice {
-      if let budget = money.budget {
-        rows.append(("MediaItem_Budget", MediaItemBoxOffice.text(budget)))
-      }
+    // The budget even when no gross is known (`resolvedBoxOffice` needs a gross).
+    let money = metadata.resolvedBoxOffice
+    if let budget = money?.budget {
+      rows.append(("MediaItem_Budget", MediaItemBoxOffice.text(budget)))
+    } else if let budget = metadata.budget {
+      rows.append(("MediaItem_Budget", MediaItemBoxOffice.text(budget)))
+    }
+    if let money {
       if let worldwide = money.worldwide {
         rows.append(("MediaItem_BoxOfficeWorldwide", MediaItemBoxOffice.text(worldwide)))
       } else if let domestic = money.domestic {
