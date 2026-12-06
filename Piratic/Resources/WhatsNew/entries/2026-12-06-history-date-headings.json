@@ -1,0 +1,12 @@
+{
+  "version": "1.0",
+  "date": "2026-12-06",
+  "ru": [
+    "История разбита по датам, как в Заметках: «Сегодня», «Вчера», «Предыдущие 7 дней», месяцы и годы. Заголовок остаётся сверху при прокрутке.",
+    "Время везде следует настройкам системы: 12- или 24-часовой формат."
+  ],
+  "en": [
+    "History is grouped by date like Notes: Today, Yesterday, Previous 7 Days, months and years. The heading stays on top while you scroll.",
+    "Times everywhere follow your system's 12- or 24-hour setting."
+  ]
+}
