@@ -2220,8 +2220,13 @@ final class TVSettingsCatalog {
     let snapshot = AppContext.apiHosts.snapshot()
     let outcomes = snapshot.outcomes
     let labels = Dictionary(uniqueKeysWithValues: snapshot.hosts.map { ($0.id, $0.label) })
+    // Кинопаб's status page (kinopub.online) first: when every host says 502, it says why.
+    let status = KinopubStatusMonitor.shared.current
+    Task.detached(priority: .utility) { await KinopubStatusMonitor.shared.refresh() }
+    let statusLine = String(localized: "Kinopub status") + ": " + KinopubOutageText.summary(status)
+      + (KinopubOutageText.lastOutage(status).map { "\n" + $0 } ?? "")
     return TSKRow(title: "API server".localized,
-                  description: APIHostStatusText.footer(snapshot),
+                  description: statusLine + "\n\n" + APIHostStatusText.footer(snapshot),
                   kind: .choice(key: "apiHost",
                                 values: snapshot.hosts.map { $0.id as NSString },
                                 label: { value in

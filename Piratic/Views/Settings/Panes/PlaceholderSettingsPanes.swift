@@ -680,6 +680,7 @@ struct NetworkSettingsPane: View {
   @StateObject private var device = DeviceSettingsPaneModel()
   @State private var hosts = AppContext.apiHosts.snapshot()
   @State private var probe = APIHostProbe()
+  @State private var serviceStatus = KinopubStatusMonitor.shared.current
 
   var body: some View {
     Form {
@@ -749,8 +750,39 @@ struct NetworkSettingsPane: View {
     }
   }
 
+  /// Кинопаб's own status page (kinopub.online): when every server below says 502, this
+  /// row says why.
+  private var statusRow: some View {
+    Link(destination: KinopubStatusMonitor.pageURL) {
+      HStack {
+        VStack(alignment: .leading, spacing: 2) {
+          Text("Kinopub status")
+            .foregroundStyle(.primary)
+          Text(KinopubOutageText.summary(serviceStatus))
+            .font(.caption)
+            .foregroundStyle(serviceStatus?.operational == false ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+            .contentTransition(.opacity)
+          if let last = KinopubOutageText.lastOutage(serviceStatus) {
+            Text(last)
+              .font(.caption)
+              .foregroundStyle(.secondary)
+          }
+        }
+        Spacer()
+        Image(systemName: "arrow.up.forward")
+          .font(.caption)
+          .foregroundStyle(.tertiary)
+      }
+      .contentShape(Rectangle())
+      .animation(.easeOut(duration: 0.2), value: serviceStatus)
+    }
+    .buttonStyle(.plain)
+    .task { serviceStatus = await KinopubStatusMonitor.shared.refresh() }
+  }
+
   private var apiHostsSection: some View {
     Section {
+      statusRow
       ForEach(Array(hosts.hosts.enumerated()), id: \.element.id) { index, host in
         Button {
           AppContext.apiHosts.select(host)
