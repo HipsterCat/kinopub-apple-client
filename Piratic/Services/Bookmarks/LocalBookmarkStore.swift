@@ -76,7 +76,10 @@ final class LocalBookmarkStore: ObservableObject {
   }
 
   private let defaults: UserDefaults
-  private let cloud: NSUbiquitousKeyValueStore?
+  /// The iCloud store, whether or not sync is on now; `cloud` is it while sync is on.
+  private let cloudStore: NSUbiquitousKeyValueStore?
+  private var syncEnabled: Bool
+  private var cloud: NSUbiquitousKeyValueStore? { syncEnabled ? cloudStore : nil }
   static let storageKey = "localBookmarks.v1"
   private var cloudObserver: NSObjectProtocol?
 
@@ -87,15 +90,25 @@ final class LocalBookmarkStore: ObservableObject {
        mirrorsToSources: Bool = true) {
     self.defaults = defaults
     self.mirrorsToSources = mirrorsToSources
-    self.cloud = CloudDevice.isSyncEnabled(in: defaults) ? cloud : nil
+    self.cloudStore = cloud
+    self.syncEnabled = CloudDevice.isSyncEnabled(in: defaults)
     records = Self.decode(defaults.data(forKey: Self.storageKey))
-    guard let cloud = self.cloud else { return }
+    guard let cloud else { return }
+    // Always listening; `mergeFromCloud` does nothing while sync is off.
     cloudObserver = NotificationCenter.default.addObserver(
       forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: cloud, queue: .main
     ) { [weak self] _ in
       MainActor.assumeIsolated { self?.mergeFromCloud() }
     }
     mergeFromCloud()
+  }
+
+  /// The Settings switch (`SettingsCloudSync.setEnabled`): off stops reading and writing
+  /// iCloud at once; on merges what the other devices kept meanwhile.
+  func setCloudSyncEnabled(_ enabled: Bool) {
+    guard enabled != syncEnabled else { return }
+    syncEnabled = enabled
+    if enabled { mergeFromCloud() }
   }
 
   func contains(_ itemID: Int) -> Bool {
@@ -146,8 +159,13 @@ final class LocalBookmarkStore: ObservableObject {
     let theirs = Self.decode(cloud.data(forKey: Self.storageKey))
     let next = Self.merged(records, theirs)
     if next != records {
+      let before = records
       records = next
       defaults.set(Self.encode(records), forKey: Self.storageKey)
+      // An open TMDB page follows a change made on another device.
+      for (itemID, record) in next where (before[itemID].map { !$0.removed } ?? false) != !record.removed {
+        announce(itemID)
+      }
     }
     if next != theirs { cloud.set(Self.encode(next), forKey: Self.storageKey) }
   }

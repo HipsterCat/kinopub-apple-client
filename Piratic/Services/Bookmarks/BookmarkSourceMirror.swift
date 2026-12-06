@@ -21,15 +21,27 @@ enum BookmarkSourceMirror {
 
   nonisolated private static let log = Logger(subsystem: "com.soda.kinopub", category: "bookmarks")
 
+  /// The last change sent per title. Each waits for the one before it, so a quick add
+  /// then remove reaches the watchlists in that order and they end as the list does.
+  private static var chains: [Int: Task<Void, Never>] = [:]
+
   /// Copies one change of the local list to every signed-in source.
   static func mirror(_ bookmark: LocalBookmark) {
     guard let external = ExternalTitle(itemID: bookmark.itemID) else { return }
     let adding = !bookmark.removed
-    if TraktAccount.shared.isSignedIn {
-      Task { await trakt(external, adding: adding) }
+    let toTrakt = TraktAccount.shared.isSignedIn
+    let plexToken = PlexAccount.storedToken
+    guard toTrakt || plexToken != nil else { return }
+    let previous = chains[bookmark.itemID]
+    let task = Task {
+      await previous?.value
+      if toTrakt { await trakt(external, adding: adding) }
+      if let plexToken { await plex(external, adding: adding, token: plexToken) }
     }
-    if let token = PlexAccount.storedToken {
-      Task.detached { await plex(external, adding: adding, token: token) }
+    chains[bookmark.itemID] = task
+    Task {
+      await task.value
+      if chains[bookmark.itemID] == task { chains[bookmark.itemID] = nil }
     }
   }
 

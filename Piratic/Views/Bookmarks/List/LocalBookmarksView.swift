@@ -17,10 +17,12 @@ struct LocalBookmarksView: View {
   @Environment(\.openURL) private var openURL
   /// Hosts Change Images for the cards' menus (admin only).
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
+  /// «Закладки» without kino.pub; «Не на Кинопабе» beside its folders when signed in.
+  var title: String = "Bookmarks".localized
 
   var body: some View {
     content
-      .platformNavigationTitle("Bookmarks".localized)
+      .platformNavigationTitle(title)
       .background(Color.Piratic.background)
 #if !os(tvOS)
       .catalogGridChrome()

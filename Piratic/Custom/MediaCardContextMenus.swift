@@ -408,7 +408,7 @@ enum MediaCardContextMenus {
                               isBookmarked: Bool? = nil) -> [MediaCardContextEntry] {
     // A TMDB title goes in the device's own «Закладки» unless the caller says otherwise.
     let local = onQuickToggleBookmark == nil ? LocalBookmark(card: card) : nil
-    entries(for: card, surface: surface,
+    return entries(for: card, surface: surface,
             onGoToTitle: onGoToTitle,
             onQuickToggleBookmark: onQuickToggleBookmark ?? local.map { entry in { menu.toggleLocalBookmark(entry) } },
             isBookmarked: isBookmarked ?? local.map { LocalBookmarkStore.shared.contains($0.itemID) },

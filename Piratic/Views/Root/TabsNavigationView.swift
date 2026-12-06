@@ -57,6 +57,10 @@ struct TabsNavigationView: View {
 
   @EnvironmentObject var networkMonitor: NetworkMonitor
   @ObservedObject private var sectionStore = SectionVisibilityStore.shared
+  /// Signed in, TMDB pages' bookmarks still live on the device: their row shows once there
+  /// is one (`.bookmark(LocalBookmarkStore.folderID)`, beside kino.pub's folders).
+  @ObservedObject private var localBookmarks = LocalBookmarkStore.shared
+  private var showsLocalBookmarksRow: Bool { hasSource && !localBookmarks.bookmarks.isEmpty }
   @ObservedObject private var downloadsBadge = AppContext.shared.downloadsCenter.badge
 
   @State private var sidebarFolders: [Bookmark] = []
@@ -307,7 +311,7 @@ struct TabsNavigationView: View {
         // The iPad shell has no «Моё» page, only the sidebar section (2026-12-02): the
         // iPhone bar's Library, or a stored one, opens Подписки.
         let tab = navigationState.selectedTab
-        return usesPadShell && tab == .library ? .watchlist : tab
+        return usesPadShell && tab == .library ? (hasSource ? .watchlist : .bookmarks) : tab
 #else
         navigationState.selectedTab
 #endif
@@ -547,6 +551,11 @@ struct TabsNavigationView: View {
               .tag(NavigationTabs.bookmark(folder.id))
               .sidebarReselect(.bookmark(folder.id), using: sidebarReselect)
           }
+          if showsLocalBookmarksRow {
+            Label("LocalBookmarks_NotOnKinopub".localized, systemImage: "bookmark")
+              .tag(NavigationTabs.bookmark(LocalBookmarkStore.folderID))
+              .sidebarReselect(.bookmark(LocalBookmarkStore.folderID), using: sidebarReselect)
+          }
         } header: {
           macSidebarHeader("BookmarkCollections".localized) {
             Button("New Folder", systemImage: "folder.badge.plus") {
@@ -697,6 +706,10 @@ struct TabsNavigationView: View {
     // Signed in, kino.pub's own subcategory rows leave the sidebar: their page is
     // «Подборки» itself.
     .onChange(of: hasSource) { _, signedIn in
+      // The device's «Закладки» row is the guest's; signed in, the folders take its place.
+      if signedIn, navigationState.selectedTab == .bookmarks {
+        navigationState.selectedTab = .home
+      }
       if signedIn, case .collectionsGroup(let id) = navigationState.selectedTab,
          GuestCollectionsView.SubcategoryInfo.find(id)?.isKinoPub == true {
         navigationState.selectedTab = .collections
@@ -962,6 +975,10 @@ struct TabsNavigationView: View {
       RouteStack(tab: .bookmarks) {
         LocalBookmarksView()
       }
+    case .bookmark(LocalBookmarkStore.folderID):
+      RouteStack(tab: .bookmark(LocalBookmarkStore.folderID)) {
+        LocalBookmarksView(title: "LocalBookmarks_NotOnKinopub".localized)
+      }
     case .bookmark(let id):
       if let folder = sidebarFolders.first(where: { $0.id == id }) {
         RouteStack(tab: .bookmark(id)) {
@@ -1073,6 +1090,14 @@ struct TabsNavigationView: View {
             Tab(folder.title, systemImage: "folder", value: NavigationTabs.bookmark(folder.id)) {
               pinnedLibrary(.folder(folder.id), tab: .bookmark(folder.id))
                 .requiresKinoPub()
+            }
+          }
+          if showsLocalBookmarksRow {
+            Tab("LocalBookmarks_NotOnKinopub".localized, systemImage: "folder",
+                value: NavigationTabs.bookmark(LocalBookmarkStore.folderID)) {
+              RouteStack(tab: .bookmark(LocalBookmarkStore.folderID)) {
+                LocalBookmarksView(title: "LocalBookmarks_NotOnKinopub".localized)
+              }
             }
           }
         }
@@ -1219,6 +1244,15 @@ struct TabsNavigationView: View {
           // customization and outrank every later choice in the menu.
           .customizationBehavior(.disabled, for: .sidebar, .tabBar)
         }
+        Tab("LocalBookmarks_NotOnKinopub".localized, systemImage: "bookmark",
+            value: NavigationTabs.bookmark(LocalBookmarkStore.folderID)) {
+          RouteStack(tab: .bookmark(LocalBookmarkStore.folderID)) {
+            LocalBookmarksView(title: "LocalBookmarks_NotOnKinopub".localized)
+          }
+        }
+        .customizationID("folder.local")
+        .customizationBehavior(.disabled, for: .sidebar, .tabBar)
+        .hidden(!showsLocalBookmarksRow)
       }
       .customizationID("section.folders")
       .defaultVisibility(.hidden, for: .tabBar)
