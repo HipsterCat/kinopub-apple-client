@@ -38,6 +38,8 @@ public struct CastMember: Sendable, Hashable, Identifiable {
   public var tmdbPersonId: Int?
   public var episodeCount: Int?
   public var order: Int?
+  /// TMDB's credit gender, to word a role («ведущая»); nil when the source does not say.
+  public var gender: PersonGender?
 
   public init(
     name: String,
@@ -47,8 +49,10 @@ public struct CastMember: Sendable, Hashable, Identifiable {
     department: String? = nil,
     tmdbPersonId: Int? = nil,
     episodeCount: Int? = nil,
-    order: Int? = nil
+    order: Int? = nil,
+    gender: PersonGender? = nil
   ) {
+    self.gender = gender
     self.name = name
     self.localizedName = localizedName
     self.character = character
@@ -1622,7 +1626,8 @@ public struct TitleMetadata: Sendable {
           department: roleDepartment ?? hit.department,
           tmdbPersonId: hit.tmdbPersonId,
           episodeCount: hit.episodeCount,
-          order: hit.order
+          order: hit.order,
+          gender: hit.gender
         )
       }
       return CastMember(name: name, department: roleDepartment)

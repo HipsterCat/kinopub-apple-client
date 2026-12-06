@@ -911,7 +911,8 @@ public final class TMDBSource: MetadataSource, Sendable {
       department: credit.knownDepartmentOrActing,
       tmdbPersonId: credit.id,
       episodeCount: episodeCount,
-      order: credit.order
+      order: credit.order,
+      gender: PersonGender(tmdb: credit.gender)
     )
   }
 
