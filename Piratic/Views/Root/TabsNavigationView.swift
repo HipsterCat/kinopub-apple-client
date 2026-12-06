@@ -1796,6 +1796,9 @@ struct FilterCatalogTabView: View {
         },
         placeholderCount: (catalog.items.isEmpty && catalog.isLoading) ? 12 : 0,
         emptyMessage: (catalog.items.isEmpty && !catalog.isLoading) ? "No Results" : nil,
+        // Podcasts' «No Episodes · Clear All Filters».
+        emptyAction: catalog.filter.hasActiveFilters
+          ? (title: "Clear All Filters", action: { catalog.clearFilters() }) : nil,
         pagination: catalog.paginationState,
         onRetryPagination: {
           catalog.retryPagination()
@@ -1962,6 +1965,27 @@ enum InnerSidebar {
   static let width: CGFloat = 220
 }
 
+/// A page with a list column of its own beside the window's sidebar, as Music's Artists
+/// and Notes' list: the column, a hairline from the window's top edge to its bottom —
+/// through the toolbar, so the column reads as a column of the window — and the page.
+/// One component for Genres, the TMDB lists and the cast (Sasha, 2026-12-06: «в жанрах не
+/// такой сайдбар как у актеров, не отделен»).
+struct InnerSidebarSplit<Column: View, Detail: View>: View {
+  @ViewBuilder var column: () -> Column
+  @ViewBuilder var detail: () -> Detail
+
+  var body: some View {
+    HStack(spacing: 0) {
+      column()
+        .frame(width: InnerSidebar.width)
+      Divider()
+        .ignoresSafeArea(edges: .vertical)
+      detail()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+  }
+}
+
 /// Genres as the TV app has them. Mac: the list in a column of its own beside the
 /// sidebar, the selected genre's titles beside it. iPad: the list, each genre pushing its
 /// titles.
@@ -2001,7 +2025,7 @@ private struct MacGenresView: View {
     }
     .task { await loadGenres() }
 #else
-    HStack(spacing: 0) {
+    InnerSidebarSplit {
       ScrollViewReader { proxy in
         List(selection: $selection) {
           ForEach(sections) { section in
@@ -2023,8 +2047,7 @@ private struct MacGenresView: View {
           proxy.scrollTo(selection, anchor: .center)
         }
       }
-      .frame(width: InnerSidebar.width)
-      Divider()
+    } detail: {
       RouteStack(tab: .genres) {
         if let selection, let genre = genres.first(where: { $0.id == selection }) {
           FilteredShelfView.make(filter: filter(for: genre),
@@ -2037,8 +2060,6 @@ private struct MacGenresView: View {
           Color.clear
         }
       }
-      // Its title stays on the page: the toolbar's would sit over the genre list.
-      .environment(\.macLargePageTitleInToolbar, false)
       // Focus goes to the titles after a pick, as the sidebar hands it to the page: the
       // pick then stays grey under bold type, not the blue of a focused list.
       .focusable(interactions: .edit)
@@ -2140,7 +2161,7 @@ private struct GuestSectionsView: View {
       .platformNavigationTitle(title)
     }
 #else
-    HStack(spacing: 0) {
+    InnerSidebarSplit {
       List(selection: $selection) {
         ForEach(sections) { section in
           SwiftUI.Section(section.title) {
@@ -2152,8 +2173,7 @@ private struct GuestSectionsView: View {
       }
       .listStyle(.sidebar)
       .scrollContentBackground(.hidden)
-      .frame(width: InnerSidebar.width)
-      Divider()
+    } detail: {
       RouteStack(tab: tab) {
         if let row = rows.first(where: { $0.id == selection }) ?? rows.first {
           GuestListView(path: row.path, title: row.title, coming: false)
@@ -2162,13 +2182,18 @@ private struct GuestSectionsView: View {
           Color.clear
         }
       }
-      .environment(\.macLargePageTitleInToolbar, false)
       .focusable(interactions: .edit)
       .focusEffectDisabled()
       .focused($gridFocused)
       .environment(\.pageHoldsKeyboardFocus, gridFocused)
     }
     .onChange(of: selection) { gridFocused = true }
+    // The page shows the first list when nothing is remembered: the list says so, as
+    // Music's Artists opens with its first row selected (Sasha, 2026-12-06: «не выбрано в
+    // меню при открытии»).
+    .onAppear {
+      if !rows.contains(where: { $0.id == selection }) { selection = rows.first?.id }
+    }
 #endif
   }
 }

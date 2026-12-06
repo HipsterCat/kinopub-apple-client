@@ -1,6 +1,78 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Catalog_FilteredBy" : {
+      "comment" : "Toolbar subtitle after the count: the active filters by name",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtered by: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отфильтровано: %@"
+          }
+        }
+      }
+    },
+    "Catalog_MoreFilters" : {
+      "comment" : "Toolbar subtitle: filters without a short name, counted",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld more"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ещё %lld"
+          }
+        }
+      }
+    },
+    "Clear All Filters" : {
+      "comment" : "Empty filtered listing: button that removes every filter (Podcasts)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear All Filters"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сбросить все фильтры"
+          }
+        }
+      }
+    },
+    "MediaItem_CastAll" : {
+      "comment" : "Cast & Crew list: top row showing everyone, as Music's All Artists",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Cast & Crew"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Весь состав"
+          }
+        }
+      }
+    },
     "WatchOffer_SignInNeeded" : {
       "comment" : "«Где смотреть», kino.pub's card on a title opened without kino.pub: it plays here once signed in. Shown lowercased after «В Пиратике ·».",
       "extractionState" : "manual",

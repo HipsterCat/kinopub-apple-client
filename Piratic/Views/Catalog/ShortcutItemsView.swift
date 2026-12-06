@@ -114,29 +114,22 @@ struct FilteredShelfView: View {
   @Environment(\.openURL) private var openURL
   @StateObject private var catalog: FilteredShelfCatalog
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
-#if os(macOS)
-  /// Off where the page is a column beside its own list (Genres): the name is the
-  /// column's heading, with a hairline under it, as Music's Artists (Sasha, 2026-12-01).
-  @Environment(\.macLargePageTitleInToolbar) private var titleInToolbar
-#endif
 
   init(title: String, catalog: @autoclosure @escaping () -> FilteredShelfCatalog) {
     self.title = title
     _catalog = StateObject(wrappedValue: catalog())
   }
 
-  /// The page names itself in its column, not in the window toolbar.
-  private var headsColumn: Bool {
-#if os(macOS)
-    !titleInToolbar
-#else
-    false
-#endif
-  }
-
   var body: some View {
     @Bindable var errorHandler = errorHandler
-    titled(content.pullToRefresh { await catalog.reload() })
+    content.pullToRefresh { await catalog.reload() }
+      .platformNavigationTitle(title)
+#if os(macOS)
+      // Podcasts' count under the page's name in the toolbar («Всего 1 234»).
+      .navigationSubtitle(catalog.resultCount.map {
+        String(format: String(localized: "Catalog_Total"), $0.formatted(.number.grouping(.automatic)))
+      } ?? "")
+#endif
       .background(Color.Piratic.background)
       .task {
         cardMenu.bind(errorHandler: errorHandler)
@@ -178,25 +171,10 @@ struct FilteredShelfView: View {
         },
         pagination: catalog.paginationState,
         onRetryPagination: { catalog.retryPagination() }
-      ) {
-        if headsColumn {
-          PaneHeading(Text(verbatim: title))
-        }
-      }
+      )
       // Inside Anime or a genre's page every cover would say it: the caption names the
       // next genre, as the TV catalog does («2026 Фэнтези», not «2026 Аниме-сериал»).
       .environment(\.catalogCaptionOmittedGenreIDs, catalog.filter.captionOmittedGenreIDs)
-    }
-  }
-
-  /// The toolbar's title sits at the window's leading edge, over the genre list beside
-  /// this column: a column page leaves it blank and heads itself.
-  @ViewBuilder
-  private func titled<Content: View>(_ content: Content) -> some View {
-    if headsColumn {
-      content.navigationTitle(Text(verbatim: ""))
-    } else {
-      content.platformNavigationTitle(title)
     }
   }
 
@@ -228,6 +206,11 @@ final class FilteredShelfCatalog: ObservableObject {
   private let errorHandler: ErrorHandler
   private let perPage: Int
   private var isFetching = false
+
+  /// How many titles the listing holds, once page 1 says.
+  var resultCount: Int? {
+    pagination?.resultCount(loadedItemCount: items.count)
+  }
 
   var paginationState: PaginationState {
     if isLoadingMore { return PaginationState(phase: .loading, loadedCount: items.count) }
