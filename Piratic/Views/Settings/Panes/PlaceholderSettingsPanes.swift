@@ -10,6 +10,7 @@
 import SwiftUI
 import UserNotifications
 import PiraticUI
+import KinoPubBackend
 
 #if !os(tvOS)
 
