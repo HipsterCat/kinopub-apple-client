@@ -45,10 +45,14 @@ struct MediaItemCastAndCrewPage: View {
     _tab = State(initialValue: payload.tab)
     let sections = payload.sections(for: .all)
     allSections = sections
-    // The header that opened the page picks its first person: crew from «Режиссёр».
-    let first = payload.sections(for: payload.tab).first?.rows.first
-    _selectedID = State(initialValue: (first ?? sections.first?.rows.first)?.id)
+    // Music's Artists opens on «All Artists»; the header that opened the page still picks
+    // its first person when it named one part: crew from «Режиссёр».
+    let first = payload.tab == .crew ? payload.sections(for: .crew).first?.rows.first : nil
+    _selectedID = State(initialValue: first?.id ?? Self.allID)
   }
+
+  /// The «Весь состав» row above the people, as Music's «All Artists» (Sasha, 2026-12-06).
+  static let allID = "piratic.cast.all"
 
   /// People on the left, the chosen one on the right: the Mac, and an iPad wide enough.
   private var isSplit: Bool {
@@ -131,6 +135,8 @@ struct MediaItemCastAndCrewPage: View {
 
   private var peopleColumn: some View {
     List(selection: $selectedID) {
+      Label("MediaItem_CastAll", systemImage: "person.2")
+        .tag(Self.allID)
       ForEach(splitSections) { section in
         Section(section.titleWithCount) {
           ForEach(section.rows) { entry in
@@ -146,7 +152,11 @@ struct MediaItemCastAndCrewPage: View {
 
   @ViewBuilder
   private var personPane: some View {
-    if let entry = selectedEntry {
+    if selectedID == Self.allID {
+      CastAndCrewAllPane(sections: splitSections,
+                         title: payload.item.displayTitle,
+                         onPick: { selectedID = $0 })
+    } else if let entry = selectedEntry {
       PersonItemsView.make(person: entry.person,
                            linkProvider: linkProvider,
                            context: appContext,
@@ -229,6 +239,63 @@ struct MediaItemCastAndCrewPage: View {
     .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
   }
 #endif
+}
+
+/// «Весь состав»: everyone at once, a face, the name and the part, under the list's own
+/// sections — what Music's «All Artists» is to its artists. A face opens that person in
+/// the pane, as picking them in the list does.
+private struct CastAndCrewAllPane: View {
+  let sections: [CastAndCrew.Section]
+  let title: String
+  let onPick: (CastAndCrew.Entry.ID) -> Void
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @State private var containerWidth: CGFloat = 0
+  /// A face's column grows with the type, as the faces do.
+  @ScaledMetric(relativeTo: .body) private var minimumColumn: CGFloat = 132
+
+  private var inset: CGFloat {
+    ShelfMetrics.posters(width: containerWidth, typeSize: dynamicTypeSize).gridInset(in: containerWidth)
+  }
+
+  var body: some View {
+    ScrollView {
+      LazyVStack(alignment: .leading, spacing: MediaItemLayout.sectionSpacing) {
+        ForEach(sections) { section in
+          VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: section.title, count: "\(section.rows.count)")
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: minimumColumn), spacing: 16, alignment: .top)],
+                      alignment: .leading, spacing: 20) {
+              ForEach(section.rows) { entry in
+                Button { onPick(entry.id) } label: {
+                  VStack(spacing: 6) {
+                    CastAvatarView(name: entry.person.name, photoURL: entry.person.photoURL, style: .circle)
+                    Text(entry.person.name)
+                      .font(.callout.weight(.semibold))
+                      .foregroundStyle(Color.Piratic.text)
+                      .lineLimit(2)
+                      .multilineTextAlignment(.center)
+                    if let role = entry.roleLine {
+                      Text(role)
+                        .font(.footnote)
+                        .foregroundStyle(Color.Piratic.subtitle)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                    }
+                  }
+                  .frame(maxWidth: .infinity)
+                  .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+              }
+            }
+          }
+        }
+      }
+      .padding(.horizontal, inset)
+      .padding(.vertical, MediaItemLayout.sectionSpacing / 2)
+    }
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { containerWidth = $0 }
+  }
 }
 
 /// A person in the split layout's sidebar: a small round face, the name, the part.
