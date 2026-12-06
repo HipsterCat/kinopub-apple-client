@@ -149,9 +149,12 @@ public final class CriticsLiveRatingsSource: MetadataSource, Sendable {
 
   /// Nil unless the site counted at least one review.
   private static func tones(positive: Int?, mixed: Int?, negative: Int?) -> ExternalRating.Tones? {
-    let tones = ExternalRating.Tones(positive: positive ?? 0, mixed: mixed ?? 0, negative: negative ?? 0)
+    let tones = ExternalRating.Tones(positive: bounded(positive), mixed: bounded(mixed), negative: bounded(negative))
     return tones.total > 0 ? tones : nil
   }
+
+  /// A review count kept in 0…1e9, so a bad reply can never overflow the total.
+  private static func bounded(_ value: Int?) -> Int { min(max(value ?? 0, 0), 1_000_000_000) }
 }
 
 struct CriticsLiveDTO: Decodable, Sendable {

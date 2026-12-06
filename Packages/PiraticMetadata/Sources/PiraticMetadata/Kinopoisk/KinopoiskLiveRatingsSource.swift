@@ -107,7 +107,7 @@ public final class KinopoiskLiveRatingsSource: MetadataSource, Sendable {
   /// IMDb's own reading over Kinopoisk's copy of it when it has at least as many votes.
   static func applyIMDb(_ dto: KinopoiskLiveRatingsDTO, to meta: inout TitleMetadata) {
     // IMDb's 1…10 bars (Sasha, 2026-12-06), whoever's copy of the score wins.
-    if let bars = dto.distribution, bars.count == 10, bars.contains(where: { $0 > 0 }) {
+    if let bars = dto.distribution, bars.count == 10, bars.allSatisfy({ $0 >= 0 }), bars.contains(where: { $0 > 0 }) {
       meta.imdbDistribution = bars
     }
     guard let imdb = dto.imdb, imdb.value > 0, let votes = imdb.votes, votes > 0,

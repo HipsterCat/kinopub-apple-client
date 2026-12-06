@@ -521,7 +521,8 @@ struct AniListScoreDTO: Decodable {
     var counts = Array(repeating: 0, count: 10)
     for row in distribution ?? [] {
       guard let score = row.score, let amount = row.amount, score >= 10, score <= 100, score % 10 == 0 else { continue }
-      counts[score / 10 - 1] += max(amount, 0)
+      // Bounded so repeated rows can never overflow a bucket.
+      counts[score / 10 - 1] = min(counts[score / 10 - 1] + min(max(amount, 0), 1_000_000_000), 1_000_000_000)
     }
     return counts.contains(where: { $0 > 0 }) ? counts : nil
   }
