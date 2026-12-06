@@ -739,6 +739,8 @@ struct MediaItemHeroView: View {
   @State private var isTrailerFullScreen = false
   /// The people column's other scores fit with their counts (`stackedScores`).
   @State private var othersShowCounts = false
+  /// Which quarter of the hero's picture the caption under the logo sits in.
+  @State private var captionPlace = HeroArtPlace()
   /// Multi-version film: one Play opens «Choose a Version» instead of several pills.
   @State private var showsVersionPicker = false
   /// Bumped by a tap on the logo or the lines under it: the synopsis opens its Info, as
@@ -1102,6 +1104,7 @@ struct MediaItemHeroView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .frame(maxWidth: .infinity)
+        .coordinateSpace(.named(HeroArtPlace.space))
         .onGeometryChange(for: CGSize.self, of: \.size) { heroBandSize = $0 }
         .background(alignment: .topTrailing) {
           // Top-trailing, below the toolbar, in the band's upper half: it was centred
@@ -2096,18 +2099,49 @@ struct MediaItemHeroView: View {
         .truncationMode(.middle)
         .contentTransition(.interpolate)
         .font(heroCaptionFont)
-        .foregroundStyle(heroMetaForeground)
-        .shadow(color: .black.opacity(titleShadowOpacity), radius: 8, x: 0, y: 2)
+        .modifier(captionInk)
     } else if let line = supplementaryUnderTitle {
       Text(line)
         .lineLimit(tabletHeroLineLimit)
         .font(heroCaptionFont)
-        .foregroundStyle(heroMetaForeground)
         .multilineTextAlignment(columnTextAlignment)
         .fixedSize(horizontal: false, vertical: true)
-        .shadow(color: .black.opacity(titleShadowOpacity), radius: 8, x: 0, y: 2)
+        .modifier(captionInk)
     }
   }
+
+  /// The caption's colour and shadow: the meta line's light ink, or dark ink where the
+  /// picture under it is light — «TRON: Ares · США» on a bright fog was unreadable (Sasha,
+  /// 2026-12-06: «шрифтец делать черным», «у нас же цвета есть»). How light comes from
+  /// the worker's four quadrant colours for the picture (`ArtworkColors`), the quarter the
+  /// caption is in; no colours, no change.
+  private var captionInk: HeroCaptionInk {
+    HeroCaptionInk(onLightArt: captionOnLightArt,
+                   lightInk: heroMetaForeground,
+                   shadowOpacity: titleShadowOpacity,
+                   place: $captionPlace)
+  }
+
+  private var captionOnLightArt: Bool {
+#if os(tvOS)
+    false
+#else
+    guard isChromeOverArt, !usesAdaptivePosterHero,
+          let raw = externalMetadata.pictureColors(kinds: showsPicture ? ["backdrop", "cover"] : ["poster"],
+                                                   languages: ["und", "ru", "en"]),
+          let colors = ArtworkColors(rawValue: raw) else { return false }
+    let row = captionPlace.lowerHalf
+      ? [colors.bottomLeading, colors.bottomTrailing]
+      : [colors.topLeading, colors.topTrailing]
+    let under = centersColumn ? ArtworkColors.RGB.average(row) : (row.first ?? colors.topLeading)
+    return under.luminance > Self.lightArtLuminance
+#endif
+  }
+
+  /// Above this the picture is light enough for dark ink (WCAG: white and black text
+  /// contrast equally on a background of luminance ~0.18 linear ≈ 0.46 sRGB; the
+  /// meta line is translucent, so it gives way a little later).
+  static let lightArtLuminance: Double = 0.55
 
   /// Cached logo paints before ``TitleLogoSlot`` calls ``onMarkChange`` — treat as `.logo`.
   private var resolvedTitleLogoMark: TitleLogoMark {
@@ -4320,6 +4354,35 @@ private struct NewFolderAlert: ViewModifier {
 /// line while it fits, then on the second; what fits on neither goes past the trailing
 /// edge, where the caller's clip hides it. When something would be left out, the
 /// subview with the highest `ScoreDropPriority` goes instead, until the rest fit.
+/// Where in the hero's picture a view sits: the lower half or the upper.
+struct HeroArtPlace: Equatable {
+  var lowerHalf = false
+  /// The hero's canvas, as a coordinate space, for the caption to place itself in.
+  static let space = "heroArtCanvas"
+}
+
+/// The caption under the logo: light ink with a dark shadow, or dark ink without one over
+/// a light picture. Reports where it sits in the hero (`HeroArtPlace`).
+struct HeroCaptionInk: ViewModifier {
+  let onLightArt: Bool
+  let lightInk: Color
+  let shadowOpacity: Double
+  @Binding var place: HeroArtPlace
+
+  func body(content: Content) -> some View {
+    content
+      .foregroundStyle(onLightArt ? Color.black.opacity(SecondaryLabelMetrics.metaOpacity) : lightInk)
+      .shadow(color: .black.opacity(onLightArt ? 0 : shadowOpacity), radius: 8, x: 0, y: 2)
+      .animation(.easeOut(duration: 0.25), value: onLightArt)
+      .onGeometryChange(for: Bool.self) { proxy in
+        guard let canvas = proxy.bounds(of: .named(HeroArtPlace.space)) else { return false }
+        return proxy.frame(in: .named(HeroArtPlace.space)).midY > canvas.midY
+      } action: { lower in
+        if place.lowerHalf != lower { place.lowerHalf = lower }
+      }
+  }
+}
+
 /// The scores lines' clip, for what fits on neither line (`ScoresTwoLines` lays it out
 /// 10 000 pt past the trailing edge). Its own box grown by its size on every side, so a
 /// hovered mark's name is never cut: «Rotten Tomatoes: зрители» over the first mark ran
