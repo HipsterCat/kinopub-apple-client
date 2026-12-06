@@ -831,7 +831,7 @@ struct MediaItemRatingsSection: View {
         Text(verbatim: "Ag")
           .font(MediaItemRatingsSection.captionFont)
           .hidden()
-          .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { nameRoom = $0 }
+          .onGeometryChange(for: CGFloat.self, of: { $0.size.height + Self.nameGap }) { nameRoom = $0 }
       }
 #endif
     }
@@ -874,6 +874,9 @@ struct MediaItemRatingsSection: View {
 
   /// How far below the top of `lineHeight` a mark starts: it is centred in that line.
   static let markInset: CGFloat = (lineHeight - iconSize) / 2
+
+  /// A hovered tile's service name → the top of its mark.
+  static let nameGap: CGFloat = 4
 
   /// A link tile under the pointer: the whole tile fades a little, mark and caption alike.
   static let hoverOpacity: Double = 0.6
@@ -1244,10 +1247,17 @@ private extension View {
         .foregroundStyle(Color.Piratic.text)
         .lineLimit(1)
         .fixedSize()
-        // Its bottom on the mark's top: the mark is centred in the taller number line.
-        .alignmentGuide(.top) { $0[.bottom] - MediaItemRatingsSection.markInset }
+        // Its bottom a little over the mark's top (Sasha, 2026-12-06: «выше чутка»); the
+        // mark is centred in the taller number line.
+        .alignmentGuide(.top) {
+          $0[.bottom] - MediaItemRatingsSection.markInset + MediaItemRatingsSection.nameGap
+        }
+        // Rises off the mark and grows as it comes (Sasha, 2026-12-06: «от низа
+        // отодвигалась бы со скейлом»); transforms only, so the layout never changes.
+        .scaleEffect(shows ? 1 : 0.7, anchor: .bottom)
+        .offset(y: shows ? 0 : MediaItemRatingsSection.nameGap)
         .opacity(shows ? 1 : 0)
-        .animation(.easeOut(duration: 0.15), value: shows)
+        .animation(.spring(duration: 0.3, bounce: 0.2), value: shows)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
