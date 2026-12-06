@@ -15868,6 +15868,23 @@
         }
       }
     },
+    "MediaItem_RatingMetacriticUsers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metacritic users"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metacritic · зрители"
+          }
+        }
+      }
+    },
     "MediaItem_RatingKinopoiskCritics" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17464,6 +17481,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Трейлеры и видео"
+          }
+        }
+      }
+    },
+    "MediaItem_SourceRatingTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ rating"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценки %@"
+          }
+        }
+      }
+    },
+    "MediaItem_RTCriticsConsensus" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Critics Consensus"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вердикт критиков"
+          }
+        }
+      }
+    },
+    "MediaItem_RTAudienceSays" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audience Says"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Мнение зрителей"
           }
         }
       }
@@ -23205,6 +23273,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rotten Tomatoes: зрители"
+          }
+        }
+      }
+    },
+    "ScoreFamily.metacriticUser" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metacritic users"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metacritic: зрители"
           }
         }
       }

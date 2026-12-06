@@ -249,6 +249,8 @@ struct RatingsAndReviews: Hashable {
   let linkedIMDb: String?
   /// Trakt: how its votes fall, what its users do, what its reviews praise and fault.
   let traktDistribution: [Int: Int]
+  /// IMDb's votes per score, 1★ first.
+  let imdbDistribution: [Int]
   let audienceStats: AudienceStats?
   let reviewInsights: ReviewInsights?
   let doubanStats: DoubanStats?
@@ -288,6 +290,7 @@ struct RatingsAndReviews: Hashable {
     self.tmdbID = metadata.tmdbId
     self.linkedIMDb = metadata.linkedIMDb
     self.traktDistribution = metadata.traktDistribution
+    self.imdbDistribution = metadata.imdbDistribution
     self.audienceStats = metadata.audienceStats
     self.reviewInsights = metadata.reviewInsights
     self.doubanStats = metadata.doubanStats
@@ -325,6 +328,7 @@ struct RatingsAndReviews: Hashable {
     meta.tmdbId = tmdbID
     meta.linkedIMDb = linkedIMDb
     meta.traktDistribution = traktDistribution
+    meta.imdbDistribution = imdbDistribution
     meta.audienceStats = audienceStats
     meta.reviewInsights = reviewInsights
     meta.doubanStats = doubanStats

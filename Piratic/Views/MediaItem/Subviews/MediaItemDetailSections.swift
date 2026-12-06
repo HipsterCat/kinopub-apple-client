@@ -219,6 +219,8 @@ enum RatingSources {
     /// «Критики RT», «Зрители RT», «Metacritic». Fixed: a label that changed under the
     /// pointer moved the row (Sasha, 2026-11-09).
     var label: String?
+    /// Written reviews beside the votes, where the site counts them apart (Letterboxd).
+    var reviews: Int?
     /// The source is known — an id, or kino.pub itself — and nobody has rated it yet.
     /// The card is the mark and «No ratings», so a vote still has somewhere to land.
     var isPlaceholder = false
@@ -229,7 +231,7 @@ enum RatingSources {
       if value == nil { return true }
       switch logo {
       case .tmdb, .kinopub, .trakt, .letterboxd, .myAnimeList, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .aniList, .shikimori, .aniDB,
-           .crunchyroll:
+           .crunchyroll, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .aniLibria:
         return (votes ?? 0) <= MediaScoreItem.faintVoteCeiling
       default:
         return false
@@ -306,7 +308,7 @@ enum RatingSources {
     let hasTomatometer = all.contains { $0.kind == .rottenTomatoes }
     let ratings = hasTomatometer ? all.filter { $0.kind != .kinopoiskCritics } : all
     let order: [ExternalRating.Kind] = [.trakt, .douban, .metacritic, .rottenTomatoes, .rottenTomatoesAudience,
-                                        .letterboxd, .myAnimeList, .aniList, .shikimori, .aniDB, .crunchyroll, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kinopoiskCritics, .kinopoiskCriticsRussia,
+                                        .letterboxd, .metacriticUser, .myAnimeList, .aniList, .shikimori, .aniDB, .crunchyroll, .aniLibria, .filmRu, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kinopoiskCritics, .kinopoiskCriticsRussia,
                                         .rogerEbert]
     let sorted = ratings.sorted {
       (order.firstIndex(of: $0.kind) ?? order.count) < (order.firstIndex(of: $1.kind) ?? order.count)
@@ -348,6 +350,15 @@ enum RatingSources {
         logo = .aniDB; name = "AniDB"
       case .crunchyroll:
         logo = .crunchyroll; name = "Crunchyroll"
+      case .metacriticUser:
+        // Metacritic's own user-score colours: 7.5 and up green, 5 and up yellow.
+        logo = rating.value >= 7.5 ? .metacriticUserFavorable
+          : rating.value >= 5 ? .metacriticUser : .metacriticUserUnfavorable
+        name = "MediaItem_RatingMetacriticUsers".localized
+      case .filmRu:
+        logo = .filmRu; name = "Film.ru"
+      case .aniLibria:
+        logo = .aniLibria; name = "AniLibria"
       case .douban:
         logo = .douban; name = "Douban"
       case .myShows:
@@ -375,6 +386,7 @@ enum RatingSources {
       var tile = score(id: name, logo: logo, value: rating.score10, votes: rating.votes,
                        url: relayedURL(rating), known: false)
       tile?.label = label
+      tile?.reviews = rating.reviews
       return tile
     }
   }
@@ -389,7 +401,8 @@ enum RatingSources {
   static func lineExtras(_ metadata: TitleMetadata) -> [MediaScores.Extra] {
     // Kinopoisk's critics stay on the cards: a second and third Kinopoisk mark on the
     // synopsis line would read as Kinopoisk's own score.
-    relayed(metadata.externalRatings.filter { ![.kinopoiskCritics, .kinopoiskCriticsRussia, .rogerEbert].contains($0.kind) })
+    // Metacritic's users too: their mark is the Metascore's, and two of it read as one score twice.
+    relayed(metadata.externalRatings.filter { ![.kinopoiskCritics, .kinopoiskCriticsRussia, .rogerEbert, .metacriticUser].contains($0.kind) })
       .compactMap { score in
         score.value.map { MediaScores.Extra(source: score.logo, score: $0, votes: score.votes) }
       }
@@ -492,7 +505,7 @@ extension RatingSources {
   static func scale(of logo: MediaScoreLogo.Source) -> String? {
     switch logo {
     case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kinopoiskCritics, .shikimori, .aniDB,
-         .yandex: return "/ 10"
+         .yandex, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .aniLibria: return "/ 10"
     case .letterboxd, .myShows, .crunchyroll: return "/ 5"
     case .rogerEbert: return "/ 4"
     case .metacritic, .metacriticFavorable, .metacriticUnfavorable: return "/ 100"
@@ -3494,7 +3507,12 @@ struct MediaItemRatingSourceRows: View {
     if score.isPlaceholder {
       text = Text("MediaItem_NoRatings")
     } else if let votes = score.votesGrouped {
-      text = Text(votes)
+      // Letterboxd counts its written reviews apart from its ratings (Sasha, 2026-12-06).
+      if let reviews = score.reviews, reviews > 0 {
+        text = Text(verbatim: "\(votes) · \(reviews.formatted(.number.grouping(.automatic))) \(localizedReviewsUnit(reviews))")
+      } else {
+        text = Text(votes)
+      }
     } else if score.value == nil {
       text = Text("MediaItem_NotEnoughRatings")
     } else {

@@ -138,4 +138,59 @@ final class LiveRatingsTests: XCTestCase {
     live.merge(trakt)
     XCTAssertEqual(live.externalRatings.first { $0.kind == .rottenTomatoes }?.value, 95)
   }
+  func testCriticsLiveMapsUsersConsensusFilmRuAndBars() throws {
+    let json = #"""
+    {"imdb":"tt15239678",
+     "rotten_tomatoes":{"url":"https://www.rottentomatoes.com/m/dune_part_two",
+       "critics":{"score":92,"votes":466,"certified":true,"positive":429,"negative":37,"consensus":"Visually thrilling."},
+       "audience":{"score":95,"votes":5000,"consensus":"Nearly three hours of epic."}},
+     "metacritic":{"score":79,"votes":62},
+     "metacritic_user":{"url":"https://www.metacritic.com/movie/dune-part-two/user-reviews/","score":8.4,"votes":1805,"positive":1564,"mixed":121,"negative":120},
+     "filmru":{"url":"https://www.film.ru/movies/dyuna-chast-2","value":8.09,"votes":1127,"distribution":[67,32,16,18,24,38,96,194,180,462]},
+     "letterboxd":{"value":4.4,"votes":3000000,"reviews":370726},
+     "crunchyroll":{"stars":4.9,"votes":861453,"distribution":{"1":2,"2":1,"3":1,"4":3,"5":93}}}
+    """#
+    let dto = try JSONDecoder().decode(CriticsLiveDTO.self, from: Data(json.utf8))
+    let ratings = CriticsLiveRatingsSource.ratings(dto)
+    XCTAssertEqual(ratings.first { $0.kind == .rottenTomatoes }?.consensus, "Visually thrilling.")
+    XCTAssertEqual(ratings.first { $0.kind == .rottenTomatoesAudience }?.consensus, "Nearly three hours of epic.")
+    let users = try XCTUnwrap(ratings.first { $0.kind == .metacriticUser })
+    XCTAssertEqual(users.value, 8.4)
+    XCTAssertEqual(users.votes, 1805)
+    XCTAssertEqual(users.score10, 8.4)
+    let filmRu = try XCTUnwrap(ratings.first { $0.kind == .filmRu })
+    XCTAssertEqual(filmRu.value, 8.09)
+    XCTAssertEqual(filmRu.distribution?.last, 462)
+    XCTAssertEqual(ratings.first { $0.kind == .letterboxd }?.reviews, 370_726)
+    XCTAssertEqual(ratings.first { $0.kind == .crunchyroll }?.distribution, [2, 1, 1, 3, 93])
+
+    // A user score Metacritic has not published («tbd») is no badge.
+    let tbd = try JSONDecoder().decode(CriticsLiveDTO.self, from: Data(#"{"metacritic_user":{"score":8,"votes":0}}"#.utf8))
+    XCTAssertTrue(CriticsLiveRatingsSource.ratings(tbd).isEmpty)
+  }
+
+  func testIMDbDistributionLandsBesideTheScore() throws {
+    let json = #"{"imdb_id":"tt15239678","imdb":{"value":8.4,"votes":812215},"distribution":[10763,3902,3462,6460,11659,29476,81746,216061,220956,227730],"source":"graphql"}"#
+    let dto = try JSONDecoder().decode(KinopoiskLiveRatingsDTO.self, from: Data(json.utf8))
+    var meta = TitleMetadata()
+    KinopoiskLiveRatingsSource.applyIMDb(dto, to: &meta)
+    XCTAssertEqual(meta.imdbDistribution.count, 10)
+    XCTAssertEqual(meta.imdbDistribution.last, 227_730)
+    // A merged copy without bars keeps them; the later copy fills a kept rating's bars.
+    var later = TitleMetadata()
+    later.merge(meta)
+    XCTAssertEqual(later.imdbDistribution.first, 10_763)
+  }
+
+  func testKeptRatingTakesBarsFromTheLaterCopy() {
+    var first = TitleMetadata()
+    first.externalRatings = [ExternalRating(kind: .aniList, value: 91, votes: 7)]
+    var device = TitleMetadata()
+    var withBars = ExternalRating(kind: .aniList, value: 90, votes: 7)
+    withBars.distribution = [0, 0, 0, 0, 0, 0, 0, 0, 2, 5]
+    device.externalRatings = [withBars]
+    first.merge(device)
+    XCTAssertEqual(first.externalRatings.first?.value, 91)
+    XCTAssertEqual(first.externalRatings.first?.distribution, [0, 0, 0, 0, 0, 0, 0, 0, 2, 5])
+  }
 }
