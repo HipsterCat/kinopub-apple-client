@@ -455,7 +455,8 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
 
 /// The folder in the banner as Safari draws it: the glyph in the tint, the name beside it.
 private struct BannerFolderLabelStyle: LabelStyle {
-  func makeBody(configuration: Configuration) -> some View {
+  // Spelled out: the app has a `Configuration` type of its own that shadows the alias.
+  func makeBody(configuration: LabelStyleConfiguration) -> some View {
     HStack(spacing: 4) {
       configuration.icon
         .foregroundStyle(.tint)
