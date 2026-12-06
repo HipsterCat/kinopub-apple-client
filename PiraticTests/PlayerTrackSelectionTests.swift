@@ -610,3 +610,46 @@ final class MenuTypeSelectSuppressionTests: XCTestCase {
   }
 }
 #endif
+
+/// A concert's songs reach the stream as Apple's JSON chapters (`HLSChapters`): the master
+/// gets one session-data line on the loader's scheme, and the JSON keeps Apple's key names.
+final class HLSChaptersTests: XCTestCase {
+
+  private let songs = [
+    HLSChapters.Chapter(title: "Overture", start: 0, image: URL(string: "https://cdn/thumb/a/bb/h/5000/480.jpg")),
+    HLSChapters.Chapter(title: "Second Song", start: 226.5, image: nil),
+  ]
+
+  func testOneSongIsNoChapters() {
+    XCTAssertNil(HLSChapters(chapters: Array(songs.prefix(1))))
+  }
+
+  func testMasterGetsTheSessionDataLineAfterTheHeader() throws {
+    let chapters = try XCTUnwrap(HLSChapters(chapters: songs))
+    let master = "#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-STREAM-INF:BANDWIDTH=1\nhttps://cdn/1080.m3u8\n"
+    let lines = chapters.augment(master).components(separatedBy: "\n")
+    XCTAssertEqual(lines[0], "#EXTM3U")
+    XCTAssertEqual(lines[1], "#EXT-X-SESSION-DATA:DATA-ID=\"com.apple.hls.chapters\",URI=\"\(chapters.url.absoluteString)\"")
+    XCTAssertEqual(chapters.url.scheme, HLSMasterResourceLoader.scheme)
+    XCTAssertTrue(chapters.handles(chapters.url))
+    XCTAssertFalse(chapters.handles(URL(string: "\(HLSMasterResourceLoader.scheme)://chapters/other.json")!))
+    // A master with chapters of its own keeps them.
+    let own = "#EXTM3U\n#EXT-X-SESSION-DATA:DATA-ID=\"com.apple.hls.chapters\",URI=\"c.json\"\n"
+    XCTAssertEqual(chapters.augment(own), own)
+  }
+
+  func testJSONUsesApplesKeys() throws {
+    let chapters = try XCTUnwrap(HLSChapters(chapters: songs))
+    let list = try XCTUnwrap(JSONSerialization.jsonObject(with: chapters.json) as? [[String: Any]])
+    XCTAssertEqual(list.count, 2)
+    XCTAssertEqual(list[1]["start-time"] as? Double, 226.5)
+    XCTAssertEqual(list[0]["chapter"] as? Int, 1)
+    let titles = try XCTUnwrap(list[0]["titles"] as? [[String: String]])
+    XCTAssertEqual(titles.first, ["language": "und", "title": "Overture"])
+    let image = try XCTUnwrap((list[0]["images"] as? [[String: Any]])?.first)
+    XCTAssertEqual(image["image-category"] as? String, "chapter")
+    XCTAssertEqual(image["pixel-width"] as? Int, HLSChapters.imageWidth)
+    XCTAssertEqual(image["url"] as? String, "https://cdn/thumb/a/bb/h/5000/480.jpg")
+    XCTAssertNil(list[1]["images"])
+  }
+}
