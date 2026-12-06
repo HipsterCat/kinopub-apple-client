@@ -4952,7 +4952,7 @@ struct MediaItemInfoColumns: View {
 
   /// With the time when the source knows the minute it airs (TVmaze), in the viewer's
   /// time zone: «7 декабря 2026, 05:00».
-  private static func longDate(_ date: Date, withTime: Bool = false) -> String {
+  static func longDate(_ date: Date, withTime: Bool = false) -> String {
     let locale = AppLanguage.lookupLocale
     let style = Date.FormatStyle.dateTime.day().month(.wide).year()
       .locale(withTime ? locale.systemClock : locale)
@@ -6335,7 +6335,7 @@ struct InfoPopupHeading: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
       Text(verbatim: title)
-        .font(InfoPopupMetrics.titleFont)
+        .font(InfoPopupMetrics.headingFont)
         .foregroundStyle(Color.Piratic.text)
         .fixedSize(horizontal: false, vertical: true)
       if let subtitle {
@@ -6442,28 +6442,46 @@ struct MediaItemSynopsisPopupContent: View {
 
       stripLine
 
+      // A rule between the title's own lines and its sections (Sasha, 2026-12-06).
+      if hasSections {
+        Divider()
+          .padding(.top, InfoPopupMetrics.sectionTopSpacing)
+      }
+
       if !audioGroups.isEmpty {
         InfoPopupSection(Text("Audio")) {
           ForEach(audioGroups) { group in
-            InfoPopupFact(Text(verbatim: group.name),
-                          value: group.detailLines.joined(separator: "\n"))
+            InfoPopupAudioLanguage(group: group)
           }
         }
       }
 
-      if !subtitleNames.isEmpty {
+      let subtitles = subtitleLanguages
+      if !subtitles.isEmpty {
         InfoPopupSection(Text("Subtitles")) {
-          Text(verbatim: subtitleNames.joined(separator: ", "))
-            .font(InfoPopupMetrics.bodyFont)
-            .foregroundStyle(Color.Piratic.text)
-            .fixedSize(horizontal: false, vertical: true)
+          if subtitles.contains(where: \.hasMarks) {
+            // A language with CC / forced tracks gets its own row with the mark.
+            ForEach(subtitles) { language in
+              InfoPopupSubtitleLanguage(language: language)
+            }
+          } else {
+            Text(verbatim: subtitles.map(\.name).joined(separator: ", "))
+              .font(InfoPopupMetrics.rowFont)
+              .foregroundStyle(Color.Piratic.text)
+              .fixedSize(horizontal: false, vertical: true)
+          }
         }
       }
 
       if !videoLines.isEmpty {
         InfoPopupSection(Text("MediaItem_SpecVideo")) {
+          // Every quality there is, as the hero draws its best one: [HD] [4K].
+          if !videoBadges.isEmpty {
+            MediaBadgeImages(videoBadges)
+          }
+        } content: {
           Text(verbatim: videoLines.joined(separator: "\n"))
-            .font(InfoPopupMetrics.bodyFont)
+            .font(InfoPopupMetrics.rowFont)
             .foregroundStyle(Color.Piratic.text)
             .fixedSize(horizontal: false, vertical: true)
         }
@@ -6478,6 +6496,10 @@ struct MediaItemSynopsisPopupContent: View {
         }
       }
     }
+  }
+
+  private var hasSections: Bool {
+    !audioGroups.isEmpty || !subtitleLanguages.isEmpty || !videoLines.isEmpty || !facts.isEmpty
   }
 
   // MARK: Strip (mirrors the title page)
@@ -6528,8 +6550,33 @@ struct MediaItemSynopsisPopupContent: View {
                              languages: metadata.titleLanguages)
   }
 
-  private var subtitleNames: [String] {
-    item.subtitleLanguageGroups(preferredLanguages: preferredLanguages).map(\.name)
+  /// Each subtitle language with whether it has CC / forced tracks.
+  private var subtitleLanguages: [InfoPopupSubtitleLanguage.Language] {
+    let tracks = item.detailSubtitleTracks
+    return item.subtitleLanguageGroups(preferredLanguages: preferredLanguages).map { group in
+      let own = tracks.filter { SubtitleTracks.languageKey($0.lang) == group.key }
+      return .init(key: group.key, name: group.name,
+                   hasCC: own.contains(where: \.isCC),
+                   hasForced: own.contains(where: \.isForced))
+    }
+  }
+
+  /// The quality tiers the files come in, lowest first: «HD», or «HD» and «4K» when there
+  /// are both (Sasha, 2026-12-06). Width counts too: a 1920×800 scope file is HD.
+  private var videoBadges: [String] {
+    guard MediaItemDisplayPreferences.showQualityBadges else { return [] }
+    var tiers = Set<String>()
+    for file in item.detailFiles {
+      if file.w >= 3840 || file.h >= 2160 { tiers.insert("4K") }
+      else if file.w >= 1280 || file.h >= 720 { tiers.insert("HD") }
+      else if file.w > 0 || file.h > 0 { tiers.insert("SD") }
+    }
+    if tiers.isEmpty { return TitleInfoStripFacts.qualityBadgeAssets(mediaItem: item).filter { ["SD", "HD", "4K"].contains($0) } }
+    // SD only when it is all there is: beside HD it tells nobody anything.
+    if tiers.count > 1 { tiers.remove("SD") }
+    var marks = ["SD", "HD", "4K"].filter(tiers.contains)
+    if item.is3D { marks.append("3D") }
+    return marks
   }
 
   private var videoLines: [String] {
@@ -6543,6 +6590,21 @@ struct MediaItemSynopsisPopupContent: View {
     if !item.countryNames.isEmpty {
       rows.append((item.countryNames.count == 1 ? "MediaItem_CountryOfOrigin" : "MediaItem_CountriesOfOrigin",
                    item.countryNames.joined(separator: ", ")))
+    }
+    // Who it is on (a series' networks: Netflix, HBO) or who made it (a film's studios),
+    // as TMDB names them (Sasha, 2026-12-06: the sheet should carry what we know).
+    let companies = metadata.productionCompanies.map(\.name)
+    if !companies.isEmpty {
+      let key = item.isSeries
+        ? (companies.count == 1 ? "SeasonInfo_Network" : "SeasonInfo_Networks")
+        : (companies.count == 1 ? "InfoSheet_Studio" : "Studios")
+      rows.append((key, companies.joined(separator: ", ")))
+    }
+    if let release = releaseText {
+      rows.append(("MediaItem_Release", release))
+    }
+    if item.isSeries, let status = SeriesFacts.statusKey(item, metadata) {
+      rows.append(("MediaItem_Status", status.localized))
     }
     if !item.directorNames.isEmpty {
       rows.append((item.presentation.authorCaptionKey, item.directorNames.joined(separator: ", ")))
@@ -6559,7 +6621,128 @@ struct MediaItemSynopsisPopupContent: View {
         rows.append(("MediaItem_TotalDuration", totalText))
       }
     }
+    if let money = metadata.resolvedBoxOffice {
+      if let budget = money.budget {
+        rows.append(("MediaItem_Budget", MediaItemBoxOffice.text(budget)))
+      }
+      if let worldwide = money.worldwide {
+        rows.append(("MediaItem_BoxOfficeWorldwide", MediaItemBoxOffice.text(worldwide)))
+      } else if let domestic = money.domestic {
+        rows.append(("MediaItem_BoxOffice", MediaItemBoxOffice.text(domestic)))
+      }
+    }
     return rows
+  }
+
+  /// A film's release day; a series' run — «с 21 сентября 2020», «2019 – 2023» by dates.
+  private var releaseText: String? {
+    if !item.isSeries {
+      return metadata.releaseDate.map { MediaItemInfoColumns.longDate($0) }
+    }
+    guard let first = metadata.firstAirDate else { return nil }
+    let finished = SeriesFacts.isFinished(item, metadata)
+    if finished, let last = metadata.lastAirDate, last != first {
+      return "\(MediaItemInfoColumns.longDate(first)) – \(MediaItemInfoColumns.longDate(last))"
+    }
+    if finished { return MediaItemInfoColumns.longDate(first) }
+    return String(format: "MediaItem_SinceDate".localized, MediaItemInfoColumns.longDate(first))
+  }
+}
+
+/// One language under «Аудио»: its name, then a line per dub kind with kino.pub's mark
+/// for it — «[MVO] Многоголосый: заКАДРЫ, неизвестно». The mark beside the word says what
+/// «MVO» on the title page means, and the colon keeps the kind from reading as one more
+/// studio in the list (Sasha, 2026-12-06).
+struct InfoPopupAudioLanguage: View {
+  let group: MediaLanguageGroup
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(verbatim: group.name)
+#if os(tvOS)
+        // tvOS keeps `InfoPopupFact`'s look there: a grey caption over the lines.
+        .font(InfoPopupMetrics.captionFont)
+        .foregroundStyle(Color.Piratic.subtitle)
+#else
+        .foregroundStyle(Color.Piratic.text)
+#endif
+      if group.kinds.isEmpty {
+        // Nothing parsed into kinds: the summary lines as they were.
+        ForEach(group.detailLines, id: \.self) { line in
+          Text(verbatim: line)
+            .foregroundStyle(Color.Piratic.subtitle)
+        }
+      } else {
+        ForEach(group.kinds, id: \.self) { kind in
+          HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if let tag = kind.tag {
+              VoicingMark(tag: tag)
+            }
+            Text(verbatim: Self.line(kind))
+          }
+          .foregroundStyle(Color.Piratic.subtitle)
+        }
+        ForEach(group.notes, id: \.self) { note in
+          Text(verbatim: note)
+            .foregroundStyle(Color.Piratic.subtitle)
+        }
+      }
+    }
+    .font(InfoPopupMetrics.rowFont)
+    .fixedSize(horizontal: false, vertical: true)
+  }
+
+  static func line(_ kind: MediaLanguageGroup.Kind) -> String {
+    kind.studios.isEmpty ? kind.label : "\(kind.label): \(kind.studios.joined(separator: ", "))"
+  }
+}
+
+/// One subtitle language when some carry marks: its name, then «[CC] Для глухих и
+/// слабослышащих» / «Форсированные: …» under it.
+struct InfoPopupSubtitleLanguage: View {
+  struct Language: Identifiable {
+    var id: String { key }
+    let key: String
+    let name: String
+    let hasCC: Bool
+    let hasForced: Bool
+    var hasMarks: Bool { hasCC || hasForced }
+  }
+
+  let language: Language
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(verbatim: language.name)
+        .foregroundStyle(Color.Piratic.text)
+      if language.hasCC {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+          MediaBadgeImages(["CC"])
+          Text("InfoSheet_CCExplained")
+        }
+        .foregroundStyle(Color.Piratic.subtitle)
+      }
+      if language.hasForced {
+        Text("InfoSheet_ForcedExplained")
+          .foregroundStyle(Color.Piratic.subtitle)
+      }
+    }
+    .font(InfoPopupMetrics.rowFont)
+    .fixedSize(horizontal: false, vertical: true)
+  }
+}
+
+/// kino.pub's voicing mark as the hero's playback line draws it: drawn where `badges/` has
+/// it («dub»), typed otherwise («MVO»).
+struct VoicingMark: View {
+  let tag: String
+
+  var body: some View {
+    if let asset = MediaItemHeroView.voicingBadgeAssets[tag] {
+      MediaBadgeImages([asset])
+    } else {
+      PlaybackTag(tag)
+    }
   }
 }
 

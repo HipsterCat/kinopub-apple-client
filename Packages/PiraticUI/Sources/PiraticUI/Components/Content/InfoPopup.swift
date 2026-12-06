@@ -44,6 +44,14 @@ public enum InfoPopupMetrics {
   public static let captionFont: Font = .caption2
   /// A section heading inside the popup («Информация»).
   public static let sectionFont: Font = .headline
+  /// `InfoPopupSection`'s heading. tvOS keeps the section font.
+  public static let sectionHeadingFont: Font = sectionFont
+  /// The subject's name at the top of the body (`InfoPopupHeading`).
+  public static let headingFont: Font = titleFont
+  /// A row inside a section: a language, a video line, a fact.
+  public static let rowFont: Font = bodyFont
+  /// The gap above a section's heading, on top of `contentSpacing`.
+  public static let sectionTopSpacing: CGFloat = 14
   public static let contentSpacing: CGFloat = 28
   public static let scrimOpacity: Double = 0.5
   /// A frame in a row of an episode's stills.
@@ -57,6 +65,12 @@ public enum InfoPopupMetrics {
   public static let bodyFont: Font = .body
   public static let captionFont: Font = .footnote
   public static let sectionFont: Font = .title2.weight(.semibold)
+  /// «Аудио», «Видео», «Информация» one step under `sectionFont`, the rows one step
+  /// under the body, the name one step over the title (Sasha, 2026-12-06).
+  public static let sectionHeadingFont: Font = .title3.weight(.semibold)
+  public static let headingFont: Font = .title.weight(.semibold)
+  public static let rowFont: Font = .callout
+  public static let sectionTopSpacing: CGFloat = 12
   public static let contentSpacing: CGFloat = 12
   public static let scrimOpacity: Double = 0.5
   public static let frameCornerRadius: CGFloat = 8
@@ -69,6 +83,12 @@ public enum InfoPopupMetrics {
   public static let bodyFont: Font = .body
   public static let captionFont: Font = .footnote
      public static let sectionFont: Font = .title2.weight(.semibold)
+  /// «Аудио», «Видео», «Информация» one step under `sectionFont`, the rows one step
+  /// under the body, the name one step over the title (Sasha, 2026-12-06).
+  public static let sectionHeadingFont: Font = .title3.weight(.semibold)
+  public static let headingFont: Font = .title.weight(.semibold)
+  public static let rowFont: Font = .callout
+  public static let sectionTopSpacing: CGFloat = 18
   public static let contentSpacing: CGFloat = 18
   public static let scrimOpacity: Double = 0.5
   public static let frameCornerRadius: CGFloat = 10
@@ -470,29 +490,44 @@ public struct InfoPopupView<Content: View>: View {
   }
 }
 
-/// A headed block inside the popup — «Информация» under a synopsis.
-public struct InfoPopupSection<Content: View>: View {
+/// A headed block inside the popup — «Информация» under a synopsis. `accessory` sits on
+/// the heading's line after it: the quality marks beside «Видео».
+public struct InfoPopupSection<Content: View, Accessory: View>: View {
   let title: Text
+  let accessory: () -> Accessory
   let content: () -> Content
 
-  public init(_ title: Text, @ViewBuilder content: @escaping () -> Content) {
+  public init(_ title: Text,
+              @ViewBuilder accessory: @escaping () -> Accessory,
+              @ViewBuilder content: @escaping () -> Content) {
     self.title = title
+    self.accessory = accessory
     self.content = content
   }
 
   public var body: some View {
     VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing * 0.75) {
-      title
-        .font(InfoPopupMetrics.sectionFont)
+      HStack(alignment: .firstTextBaseline, spacing: 10) {
+        title
 #if os(tvOS)
-        .foregroundStyle(Color.Piratic.subtitle)
+          .foregroundStyle(Color.Piratic.subtitle)
 #else
-        // The TV app's sheet: «Информация», «Языки» in bold primary.
-        .foregroundStyle(Color.Piratic.text)
+          // The TV app's sheet: «Информация», «Языки» in bold primary.
+          .foregroundStyle(Color.Piratic.text)
 #endif
+        accessory()
+          .foregroundStyle(Color.Piratic.subtitle)
+      }
+      .font(InfoPopupMetrics.sectionHeadingFont)
       content()
     }
-    .padding(.top, InfoPopupMetrics.contentSpacing * 0.5)
+    .padding(.top, InfoPopupMetrics.sectionTopSpacing)
+  }
+}
+
+public extension InfoPopupSection where Accessory == EmptyView {
+  init(_ title: Text, @ViewBuilder content: @escaping () -> Content) {
+    self.init(title, accessory: { EmptyView() }, content: content)
   }
 }
 
@@ -522,11 +557,11 @@ public struct InfoPopupFact: View {
       // The TV app's sheet: the row's name primary, what it says secondary («Премьера»
       // over «2026»). A row with nothing to say is its name alone, not a name over a gap.
       label
-        .font(InfoPopupMetrics.bodyFont)
+        .font(InfoPopupMetrics.rowFont)
         .foregroundStyle(Color.Piratic.text)
       if !value.isEmpty {
         Text(verbatim: value)
-          .font(InfoPopupMetrics.bodyFont)
+          .font(InfoPopupMetrics.rowFont)
           .foregroundStyle(Color.Piratic.subtitle)
           .fixedSize(horizontal: false, vertical: true)
       }

@@ -222,15 +222,21 @@ public enum AudioTracks {
         let voiced = group.filter { kindRank(of: $0) != originalKindRank }
         return MediaLanguageGroup(key: key,
                                   name: originalLanguageName,
-                                  detailLines: kindSummaryLines(for: voiced) + [languageNotSpecified])
+                                  detailLines: kindSummaryLines(for: voiced) + [languageNotSpecified],
+                                  kinds: kinds(for: voiced),
+                                  notes: [languageNotSpecified])
       }
       var lines = kindSummaryLines(for: group)
+      var notes: [String] = []
       if key == languages.originalKey, let spoken = alsoSpokenLine(languages, besides: key) {
         lines.append(spoken)
+        notes.append(spoken)
       }
       return MediaLanguageGroup(key: key,
                                 name: LanguageNames.name(for: first.lang),
-                                detailLines: lines)
+                                detailLines: lines,
+                                kinds: kinds(for: group),
+                                notes: notes)
     }
   }
 
@@ -317,6 +323,43 @@ public enum AudioTracks {
       guard let group = byKind[rank] else { return nil }
       return kindSummaryLine(rank: rank, tracks: group)
     }
+  }
+
+  /// `kindSummaryLines` in parts: the kind, its short mark, its studios — without the
+  /// count, which the list of studios already says.
+  public static func kinds(for tracks: [AudioTrackInfo]) -> [MediaLanguageGroup.Kind] {
+    var kindOrder: [Int] = []
+    var byKind: [Int: [AudioTrackInfo]] = [:]
+    for track in tracks {
+      let rank = kindRank(of: track)
+      if byKind[rank] == nil { kindOrder.append(rank) }
+      byKind[rank, default: []].append(track)
+    }
+    return kindOrder.compactMap { rank -> MediaLanguageGroup.Kind? in
+      guard let group = byKind[rank], let first = group.first else { return nil }
+      let label = localizedKindLabel(typeId: first.typeId, typeTitle: first.typeTitle,
+                                     typeShortTitle: first.typeShortTitle) ?? ""
+      guard !label.isEmpty else { return nil }
+      var seen = Set<String>()
+      var authors: [String?] = []
+      for track in group {
+        let author = normalizedAuthor(track.authorTitle)
+        guard seen.insert(author?.lowercased() ?? "").inserted else { continue }
+        authors.append(author)
+      }
+      var studios = authors.compactMap { $0 }
+      // A lone anonymous one is the kind alone, as in `kindSummaryLine`.
+      if !studios.isEmpty, authors.contains(where: { $0 == nil }) {
+        studios.append(String(localized: "Unknown", bundle: .module))
+      }
+      return MediaLanguageGroup.Kind(label: label, tag: kindTag(rank: rank), studios: studios)
+    }
+  }
+
+  /// «DUB», «MVO», «DVO», «VO», «AVO» for a voiced kind; nil for the original and unknown.
+  public static func kindTag(rank: Int) -> String? {
+    let voiced: [VoiceType] = [.dub, .multiVoice, .twoVoice, .singleVoice, .author]
+    return voiced.first { $0.preferenceRank == rank }?.shortTitle
   }
 
   private static func kindSummaryLine(rank: Int, tracks: [AudioTrackInfo]) -> String? {
