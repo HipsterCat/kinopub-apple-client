@@ -44,6 +44,37 @@ final class ConcertMusicTests: XCTestCase {
     XCTAssertEqual(music.songs.count, 1)
   }
 
+  func testTheRecordReads() throws {
+    let json = #"""
+    {"artist":null,"members":[],"event":null,"setlist":null,"tracks":[],
+     "release":{"mbid":"fe51","title":"Live in Mexico City","type":"Album","secondary":["Live"],"date":"2026-11-20",
+       "musicbrainz":"https://musicbrainz.org/release-group/fe51","cover":"https://coverartarchive.org/x-500.jpg",
+       "metacritic":{"url":"https://www.metacritic.com/music/x/y/","score":82,"votes":12},
+       "discogs":{"url":"https://www.discogs.com/master/4413759","average":4.5,"votes":12,"have":50,"want":9},
+       "musicbrainz_rating":null,"listenbrainz":{"listens":87,"listeners":34},
+       "spotify":{"url":"https://open.spotify.com/album/2W","popularity":61},
+       "video":{"url":"https://www.youtube.com/watch?v=n0FdkbeiThs","id":"n0FdkbeiThs","title":"SLIFT","channel":"KEXP","seconds":2767,"views":486934,"likes":15451},
+       "links":{"allmusic":"https://www.allmusic.com/album/mw0004891647","rateyourmusic":null,"discogs":null,"apple_music":null,"bandcamp":null,"wikidata":null}}}
+    """#
+    let music = try JSONDecoder().decode(ConcertMusicDTO.self, from: Data(json.utf8)).model
+    let release = try XCTUnwrap(music.release)
+    XCTAssertTrue(release.isLive)
+    XCTAssertEqual(release.metacriticRating?.kind, .metacritic)
+    XCTAssertEqual(release.metacriticRating?.value, 82)
+    XCTAssertEqual(release.discogs?.value, 4.5)
+    XCTAssertNil(release.musicBrainzRating, "the worker sends none below five votes")
+    XCTAssertEqual(release.listens, 87)
+    XCTAssertEqual(release.video?.views, 486934)
+    XCTAssertEqual(music.links.map(\.name), ["Spotify", "Discogs", "YouTube", "AllMusic"])
+  }
+
+  func testABrokenRecordKeepsTheRest() throws {
+    let json = #"{"artist":{"name":"Slift"},"members":[],"event":null,"setlist":null,"tracks":[],"release":{"title":"X","video":{"url":42}}}"#
+    let music = try JSONDecoder().decode(ConcertMusicDTO.self, from: Data(json.utf8)).model
+    XCTAssertEqual(music.artist?.name, "Slift")
+    XCTAssertNil(music.release)
+  }
+
   func testTheQuerySendsEverySongInOrder() {
     let query = ConcertMusicQuery(artist: "Cradle of Filth", show: "Graspop Metal Meeting", year: 2026,
                                   tracks: ["Intro", "", "Demagoguery"])
@@ -57,7 +88,7 @@ final class ConcertMusicTests: XCTestCase {
     let short = ConcertMusicQuery(artist: "Cradle of Filth", show: "Graspop 2026", year: 2026,
                                   tracks: ["Intro"])
     let key = ConcertMusicClient.cacheKey(long.items)
-    XCTAssertEqual(key.utf8.count, "concertMusic/1/".utf8.count + 64)
+    XCTAssertEqual(key.utf8.count, "concertMusic/2/".utf8.count + 64)
     XCTAssertEqual(key, ConcertMusicClient.cacheKey(long.items))
     XCTAssertNotEqual(key, ConcertMusicClient.cacheKey(short.items))
     let glued = ConcertMusicQuery(artist: "A", show: nil, year: nil, tracks: ["Intro&track=Finale"])

@@ -1300,7 +1300,7 @@ class MediaItemModel: ObservableObject {
     // When the page was drawn from the early step: the stragglers after it held nothing.
     let drawnMilliseconds = early == nil ? nil : earlyDrawnMilliseconds
     earlyMetadata = nil
-    externalMetadata = meta
+    externalMetadata = withConcertRatings(meta)
     // Drawn early already: only what the late sources changed is asked again.
     if early == nil || early?.trailers != meta.trailers {
       Task { [weak self] in await self?.checkTitlePageVideos(meta, generation: generation) }
@@ -1372,7 +1372,7 @@ class MediaItemModel: ObservableObject {
     identity = asking
     if (mediaItem.imdb ?? 0) <= 0 { early.linkedIMDb = asking.imdb }
     earlyMetadata = early
-    externalMetadata = early
+    externalMetadata = withConcertRatings(early)
     externalMetadataLoaded = true
     Task { [weak self] in await self?.checkTitlePageVideos(early, generation: generation) }
     Task { [weak self] in await self?.loadWatchOffers(early, generation: generation) }
@@ -1443,7 +1443,33 @@ class MediaItemModel: ObservableObject {
     guard generation == metadataLoadGeneration else { return }
     if music != concertMusic { concertMusic = music }
     if !concertMusicSettled { concertMusicSettled = true }
+    let scored = withConcertRatings(externalMetadata, published: true)
+    if scored.externalRatings != externalMetadata.externalRatings { externalMetadata = scored }
   }
+
+  /// The concert's record's critics beside the page's own scores (scout #108, Sasha
+  /// 2026-12-06: «Альбомы: Metacritic, когда он есть»): its Metascore where the page has none
+  /// of its own (a concert film keeps the film's). Discogs, MusicBrainz and the YouTube views
+  /// stand in the music section, never as a star the concert did not get.
+  /// `published`: `meta` is the page's own published copy, which may carry the album score
+  /// added before; fresh title metadata never does, so its own Metascore is never taken out.
+  private func withConcertRatings(_ meta: TitleMetadata, published: Bool = false) -> TitleMetadata {
+    var meta = meta
+    // The album's score added before (an earlier release) goes first, so it is never taken for
+    // the page's own Metacritic.
+    if let applied = appliedAlbumRating {
+      if published { meta.externalRatings.removeAll { $0 == applied } }
+      appliedAlbumRating = nil
+    }
+    guard let rating = concertMusic?.release?.metacriticRating,
+          !meta.externalRatings.contains(where: { $0.kind == .metacritic }) else { return meta }
+    meta.externalRatings.append(rating)
+    appliedAlbumRating = rating
+    return meta
+  }
+
+  /// The album Metascore `withConcertRatings` put among the page's ratings, to take it back out.
+  private var appliedAlbumRating: ExternalRating?
 
   /// Characters for an animated title only (`MediaPresentationProfile.showsCharacters`): the
   /// worker's (MAL + Shikimori for anime, TheTVDB otherwise), each voice matched to the
@@ -1561,7 +1587,7 @@ class MediaItemModel: ObservableObject {
                              countryCodes: meta.productionCountries,
                              genres: ExternalTitle.genres(meta))
     if item != mediaItem { mediaItem = item }
-    externalMetadata = meta
+    externalMetadata = withConcertRatings(meta)
   }
 
   private func loadWatchOffers(_ meta: TitleMetadata, generation: Int) async {

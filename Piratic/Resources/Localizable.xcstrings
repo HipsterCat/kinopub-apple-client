@@ -36,6 +36,38 @@
         }
       }
     },
+    "MediaItem_Album" : {
+      "comment" : "Header of a concert page's record section: the album the concert came out as.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Album" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Альбом" } }
+      }
+    },
+    "MediaItem_LiveAlbum" : {
+      "comment" : "Header of a concert page's record section when the record is a live album.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Live Album" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Концертный альбом" } }
+      }
+    },
+    "MediaItem_RecordListens %@" : {
+      "comment" : "A concert's record: how many times ListenBrainz users played it. %@ is a number in the user's format.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Listens: %@" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Прослушиваний: %@" } }
+      }
+    },
+    "MediaItem_RecordViews %@" : {
+      "comment" : "A concert recording on YouTube: its view count. %@ is a number in the user's format.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Views: %@" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Просмотров: %@" } }
+      }
+    },
     "MediaItem_OpenInAppleMusic" : {
       "comment" : "A set-list song's menu: open the song in Apple Music.",
       "extractionState" : "manual",
