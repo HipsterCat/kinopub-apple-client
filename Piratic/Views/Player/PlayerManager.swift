@@ -517,7 +517,7 @@ class PlayerManager: ObservableObject {
     // whose links belong to another account — and the viewer hears why at once rather
     // than after the full wait.
     armPrepareWatchdog(hasBackup: sourceIndex + 1 < chainCount || source.isFileURL,
-                       progressive: source.pathExtension.lowercased() == "mp4")
+                       progressive: !source.isFileURL && source.pathExtension.lowercased() == "mp4")
     if source.isFileURL {
       let offline = AVURLAsset(url: source).assetCache.map { $0.isPlayableOffline ? "yes" : "no" } ?? "-"
       Logger.app.info("play download item=\(self.playItem.id) playableOffline=\(offline, privacy: .public)")
@@ -756,12 +756,53 @@ class PlayerManager: ObservableObject {
 
   /// The failure alert's «Смотреть онлайн»: the same item from the stream links, past the
   /// copy on disk. An episode that came without links asks for them first
-  /// (`resolveStreamLinksIfNeeded`), the way a stream with no download does.
+  /// (`resolveStreamLinksIfNeeded`), the way a stream with no download does. Opened from
+  /// the Downloads page the item is the download's own record, whose links were signed
+  /// when it was downloaded and have long expired: the title is fetched afresh and its
+  /// episode or version played instead.
   @MainActor
   func playOnlineAfterDownloadFailure() {
     skipsDownloads = true
     failedDownloadURL = nil
-    retryAfterFailure()
+    guard let meta = playItem as? DownloadMeta else {
+      retryAfterFailure()
+      return
+    }
+    playbackState = .preparing
+    Task { @MainActor [weak self] in
+      guard let self else { return }
+      let fresh = await Self.onlinePlayable(for: meta, using: self.contentService)
+      // Retargeted while the title was on its way: not ours to replace any more.
+      guard (self.playItem as? DownloadMeta) == meta else { return }
+      if let fresh {
+        self.playItem = fresh
+        self.configureSubtitles()
+      }
+      self.retryAfterFailure()
+    }
+  }
+
+  /// The download's episode, or the film's version, from a fresh details call with links.
+  @MainActor
+  private static func onlinePlayable(for meta: DownloadMeta,
+                                     using service: VideoContentService) async -> (any PlayableItem)? {
+    do {
+      var item = try await service.fetchDetails(for: "\(meta.id)", excludeLinks: false).item
+      item.stampSeasons()
+      if let seasonNumber = meta.metadata.season, let number = meta.metadata.video {
+        guard let season = item.seasons?.first(where: { $0.number == seasonNumber }),
+              let episode = season.episodes.first(where: { $0.number == number }) else { return nil }
+        return episode.stamped(season: season.number, mediaId: item.id, seriesTitle: item.localizedTitle)
+      }
+      if let number = meta.metadata.video,
+         let variant = item.playbackVariants.first(where: { $0.number == number }) {
+        return variant
+      }
+      return item
+    } catch {
+      Logger.app.error("Watch Online: details for \(meta.id) failed: \(error.localizedDescription, privacy: .public)")
+      return nil
+    }
   }
 
   /// The failure alert's «Удалить загрузку»: the copy that would not open goes, the way the
