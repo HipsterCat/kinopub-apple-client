@@ -78,30 +78,24 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     // switch. Player, Settings, About and Activity still set `tabbingMode = .disallowed`.
     NSWindow.allowsAutomaticWindowTabbing = false
     NewEpisodesBackgroundRefresh.register()
+    // A sheet stops ⌘Q, the Dock's Quit and logout by default
+    // (`preventsApplicationTerminationWhenModal`): with kino.pub's activation sheet up
+    // Quit came back cancelled and the app stayed (Sasha, 2026-12-06). Nothing in a
+    // sheet here needs saving, so every window lets Quit through — set as it comes on
+    // screen (occlusion, also in the background) or becomes key.
+    for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.didBecomeKeyNotification] {
+      NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { note in
+        guard let window = note.object as? NSWindow else { return }
+        nonisolated(unsafe) let shown = window
+        MainActor.assumeIsolated {
+          shown.preventsApplicationTerminationWhenModal = false
+        }
+      }
+    }
     MainActor.assumeIsolated {
       DownloadsTips.configure()
       AutoContinueDownloads.install()
     }
-  }
-
-  /// Quit closes every window, and AppKit will not close a window that has a sheet on it:
-  /// with kino.pub's activation sheet up, ⌘Q and the Dock's Quit came back cancelled and
-  /// the app stayed (Sasha, 2026-12-06). Nothing in a sheet here needs saving, so the
-  /// sheets go first and Quit goes on.
-  @MainActor
-  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-    for window in sender.windows where window.sheetParent == nil {
-      endSheets(on: window)
-    }
-    return .terminateNow
-  }
-
-  /// Deepest first: a sheet that has its own sheet does not end either.
-  @MainActor
-  private func endSheets(on window: NSWindow) {
-    guard let sheet = window.attachedSheet else { return }
-    endSheets(on: sheet)
-    window.endSheet(sheet)
   }
 
   /// Recently played titles above the Dock menu's window list, as IINA has them.
