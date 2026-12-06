@@ -143,11 +143,54 @@ struct LogoContrastProcessor: ImageProcessing, Sendable {
     }
   }
 
-  private static func cgImage(of image: PlatformImage) -> CGImage? {
+  static func cgImage(of image: PlatformImage) -> CGImage? {
 #if canImport(UIKit)
     image.cgImage
 #else
     image.cgImage(forProposedRect: nil, context: nil, hints: nil)
 #endif
+  }
+}
+
+/// How light a picture is in a part of it: for choosing ink over it (the title page's
+/// caption under the logo, Sasha 2026-12-06). The worker's quadrant colours
+/// (`ArtworkColors`) average a whole quarter — TRON: Ares' dark towers outvoted the bright
+/// fog right under the caption — so the decoded picture itself is read, in the caption's
+/// own box, shrunk to a few pixels.
+public enum ArtworkLuminance {
+  /// Mean relative luminance (Rec. 709 weights on sRGB, 0 black … 1 white) of `image`
+  /// inside `unitRect`: shares of its width and height, origin top-left. Nil for an empty
+  /// box. A 16×4 redraw: cheap enough to run whenever the picture or the box changes,
+  /// never per frame.
+  public static func mean(of image: CGImage, in unitRect: CGRect) -> Double? {
+    let width = CGFloat(image.width), height = CGFloat(image.height)
+    let box = CGRect(x: unitRect.minX * width, y: unitRect.minY * height,
+                     width: unitRect.width * width, height: unitRect.height * height)
+      .integral
+      .intersection(CGRect(x: 0, y: 0, width: width, height: height))
+    guard !box.isEmpty, let crop = image.cropping(to: box),
+          let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+    let columns = 16, rows = 4
+    var pixels = [UInt8](repeating: 0, count: columns * rows * 4)
+    let drawn: Bool = pixels.withUnsafeMutableBytes { buffer in
+      guard let context = CGContext(data: buffer.baseAddress, width: columns, height: rows,
+                                    bitsPerComponent: 8, bytesPerRow: columns * 4, space: space,
+                                    bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+      context.interpolationQuality = .medium
+      context.draw(crop, in: CGRect(x: 0, y: 0, width: columns, height: rows))
+      return true
+    }
+    guard drawn else { return nil }
+    var sum = 0.0
+    for index in stride(from: 0, to: pixels.count, by: 4) {
+      sum += 0.2126 * Double(pixels[index]) + 0.7152 * Double(pixels[index + 1])
+        + 0.0722 * Double(pixels[index + 2])
+    }
+    return sum / Double(columns * rows) / 255
+  }
+
+  /// The bitmap behind a decoded picture.
+  public static func cgImage(of image: PlatformImage) -> CGImage? {
+    LogoContrastProcessor.cgImage(of: image)
   }
 }
