@@ -35,29 +35,51 @@ protocol AccountSigningIn: AnyObject, Observable {
 struct AccountSignInView: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.openURL) private var openURL
-  let integration: Integration
   private let account: any AccountSigningIn
+  private let title: String
+  private let name: String
+  private let host: String
+  private let mark: Image?
+  private let fallbackIcon: Integration?
+  private let placeholderTiles: Int
   @State private var hudToast: HudToast?
   /// When the code on screen arrived: the start of the ring.
   @State private var codeShownAt = Date()
 
   init(integration: Integration) {
-    self.integration = integration
     self.account = integration.account ?? TraktAccount.shared
+    self.title = integration == .trakt ? "Trakt_SignIn_Title".localized
+      : String(format: "Account_SignIn_Title".localized, integration.name)
+    self.name = integration.name
+    self.host = integration.host
+    self.mark = integration.markImage
+    self.fallbackIcon = integration
+    // Plex PINs are four characters, our Shikimori codes six, Trakt's and Simkl's eight.
+    self.placeholderTiles = integration == .plex ? 4 : integration == .shikimori ? 6 : 8
+  }
+
+  /// A playback source's account that is no metadata integration (sakh.tv's device code,
+  /// from «Добавить источник»).
+  init(account: any AccountSigningIn, name: String, host: String, mark: Image?, placeholderTiles: Int) {
+    self.account = account
+    self.title = String(format: "Account_SignIn_Title".localized, name)
+    self.name = name
+    self.host = host
+    self.mark = mark
+    self.fallbackIcon = nil
+    self.placeholderTiles = placeholderTiles
   }
 
   var body: some View {
     DeviceCodeSignInView(
-      title: integration == .trakt ? "Trakt_SignIn_Title".localized
-        : String(format: "Account_SignIn_Title".localized, integration.name),
+      title: title,
       message: "Account_SignIn_Instructions".localized,
       activateTitle: "Auth_Activate".localized,
       state: state,
-      // Plex PINs are four characters, our Shikimori codes six, Trakt's and Simkl's eight.
-      placeholderTiles: integration == .plex ? 4 : integration == .shikimori ? 6 : 8,
-      shareURL: awaiting?.url ?? URL(string: "https://\(integration.host)")!,
+      placeholderTiles: placeholderTiles,
+      shareURL: awaiting?.url ?? URL(string: "https://\(host)")!,
       shareMessage: String(format: "Account_SignIn_ShareMessage %@ %@ %@".localized,
-                           integration.name, state.displayURL, state.code),
+                           name, state.displayURL, state.code),
       actions: .init(
         copy: copyCode,
         activate: {
@@ -73,10 +95,10 @@ struct AccountSignInView: View {
         }
       )
     ) {
-      if let mark = integration.markImage {
+      if let mark {
         DeviceCodeSignInLogo(image: mark)
-      } else {
-        IntegrationIconView(integration: integration, size: DeviceCodeSignInLogo.baseSide)
+      } else if let fallbackIcon {
+        IntegrationIconView(integration: fallbackIcon, size: DeviceCodeSignInLogo.baseSide)
       }
     }
     .hudToast($hudToast)
@@ -132,7 +154,7 @@ struct AccountSignInView: View {
   }
 
   private func displayHost(_ url: URL) -> String {
-    let host = url.host()?.replacingOccurrences(of: "www.", with: "") ?? integration.host
+    let host = url.host()?.replacingOccurrences(of: "www.", with: "") ?? self.host
     let path = url.path()
     return path.isEmpty || path == "/" ? host : host + path
   }

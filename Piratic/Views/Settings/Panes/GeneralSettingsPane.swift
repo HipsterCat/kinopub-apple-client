@@ -92,7 +92,7 @@ struct AccountSettingsPane: View {
   @Binding var showLogoutAlert: Bool
   @EnvironmentObject private var authState: AuthState
   @Environment(\.appContext) private var appContext
-  /// kino.pub's sign-in, from here: over Settings (a sheet on iPhone, its own window on
+  /// «Добавить источник», from here: over Settings (a sheet on iPhone, its own window on
   /// the Mac) the app's own sheet could not come up.
   @State private var showsSignIn = false
 
@@ -128,14 +128,13 @@ struct AccountSettingsPane: View {
             LabeledContent("User Subscription", value: model.userData.subscription.settingsValue)
             LabeledContent("Registration Date", value: model.userData.registrationDateFormatted)
           }
-        } else {
-          // Browsing needs no account since 2026-12-03; watching needs a source.
-          Section {
-            Button("Source_ConnectKinoPub") { showsSignIn = true }
-          } footer: {
-            Text("Source_ConnectMessage")
-          }
         }
+        // Browsing needs no account since 2026-12-03; watching needs a source. The
+        // connected ones as rows and Add Source under them, as Internet Accounts
+        // (Sasha, 2026-12-05: «раз у нас много провайдеров», not kino.pub alone).
+        SourceAccountsSection(kinoPubUser: isSignedIn ? model.userData.username : nil,
+                              onAdd: { showsSignIn = true },
+                              onKinoPubLogout: { showLogoutAlert = true })
         ICloudSyncSection()
 #if os(iOS) || os(visionOS)
         if isSignedIn {
@@ -165,14 +164,12 @@ struct AccountSettingsPane: View {
 #endif
     }
     .sheet(isPresented: $showsSignIn) {
+#if os(tvOS)
       AuthView(model: AuthModel.shared(authService: appContext.authService, authState: authState),
                onClose: { showsSignIn = false })
-#if os(macOS)
-        .frame(width: 440)
+#else
+      AddSourceSheet()
 #endif
-    }
-    .onChange(of: authState.phase) { _, phase in
-      if phase == .signedIn { showsSignIn = false }
     }
   }
 }
