@@ -15,6 +15,48 @@
         "ru" : { "stringUnit" : { "state" : "translated", "value" : "Адрес телепрограммы не заканчивается на .xml или .xml.gz. Возможно, он всё равно подойдёт." } }
       }
     },
+    "TVSource_Presets_Header" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ready-made playlists" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Готовые подборки" } }
+      }
+    },
+    "TVSource_Presets_Footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open iptv-org playlists of channels that stream for free, with the iptv.online TV guide. Some streams may not play. Pick one and press the checkmark." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Открытые плейлисты iptv-org с каналами, которые сами вещают бесплатно, и телепрограмма iptv.online. Часть потоков может не работать. Выберите подборку и нажмите галочку." } }
+      }
+    },
+    "TVSource_Preset_Country" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Free channels of the country" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Бесплатные каналы страны" } }
+      }
+    },
+    "TVSource_Preset_ByCategory" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "iptv-org · By category" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "iptv-org · По категориям" } }
+      }
+    },
+    "TVSource_Preset_ByCountry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "iptv-org · By country" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "iptv-org · По странам" } }
+      }
+    },
+    "TVSource_Preset_All" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Every channel worldwide, thousands of streams: loads longer" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Все каналы мира, тысячи потоков: загружается дольше" } }
+      }
+    },
     "TVSource_InsecureWarning" : {
       "extractionState" : "manual",
       "localizations" : {
