@@ -2409,17 +2409,12 @@ struct GuestCollectionsView: View {
     // signed-in page (2026-12-06: «лейблы тут не такие как локально я писал»).
     let kinopub = lists("kinopub").map(kinoPubNamed)
     if !kinopub.isEmpty {
-      let known = Dictionary(kinopub.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-      let categories = CollectionCategory.catalog.map { category in
-        Group(title: category.title, lists: category.collections.map { entry in
-          known["kinopub/\(entry.id)"]
-            ?? CatalogTitlesClient.ListEntry(id: "kinopub/\(entry.id)", title: entry.title,
-                                             path: "v1/lists/kinopub/\(entry.id)")
-        })
-      }.filter { !$0.lists.isEmpty }
+      let categories = kinoPubCategorized(kinopub)
       out.append(Source(title: "Collection_SourceName".localized, subcategories: [
+        // «По категориям» shows every collection kpapp files (531), not only the worker's
+        // popular 50: those alone left most headings with one card (2026-12-06).
         Subcategory("kinopub-popular", groups: [Group(title: nil, lists: kinopub)],
-                    categorized: kinoPubCategorized(kinopub)),
+                    categorized: categories),
         Subcategory("kinopub-categories", groups: categories),
       ].filter { $0.count > 0 }))
     }
@@ -2436,23 +2431,22 @@ struct GuestCollectionsView: View {
                                          watchers: list.watchers, views: list.views)
   }
 
-  /// kino.pub's popular lists cut into a section per kpapp category, as the signed-in page's
-  /// «По категориям» does (`CollectionsModel.categorySections`): kpapp's order, a list the
-  /// snapshot doesn't know goes to its last category, «Другие».
+  /// Every kpapp category with all its collections, as the signed-in page's «По категориям»
+  /// (`CollectionsModel.categorySections`): kpapp's order, the worker's entry (counts) where
+  /// it has the list, and a popular list the snapshot doesn't know goes to the last
+  /// category, «Другие».
   private static func kinoPubCategorized(_ lists: [CatalogTitlesClient.ListEntry]) -> [Group] {
-    var byCategory: [String: [CatalogTitlesClient.ListEntry]] = [:]
-    var uncategorised: [CatalogTitlesClient.ListEntry] = []
-    for list in lists {
-      if let id = Int(list.id.dropFirst("kinopub/".count)),
-         let category = CollectionCategory.containing(collectionID: id) {
-        byCategory[category.id, default: []].append(list)
-      } else {
-        uncategorised.append(list)
-      }
+    let known = Dictionary(lists.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    let uncategorised = lists.filter { list in
+      Int(list.id.dropFirst("kinopub/".count)).flatMap { CollectionCategory.containing(collectionID: $0) } == nil
     }
     let lastID = CollectionCategory.catalog.last?.id
     return CollectionCategory.catalog.compactMap { category in
-      var members = byCategory[category.id] ?? []
+      var members = category.collections.map { entry in
+        known["kinopub/\(entry.id)"]
+          ?? CatalogTitlesClient.ListEntry(id: "kinopub/\(entry.id)", title: entry.title,
+                                           path: "v1/lists/kinopub/\(entry.id)")
+      }
       if category.id == lastID { members += uncategorised }
       return members.isEmpty ? nil : Group(title: category.title, lists: members)
     }
