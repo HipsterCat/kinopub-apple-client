@@ -48,6 +48,21 @@ public struct CollectionCategory: Decodable, Hashable, Sendable, Identifiable {
     titleByCollectionID[id]
   }
 
+  /// The name to show for a kino.pub collection wherever it comes from (the API, the worker's
+  /// copy of the list): the snapshot's when it lists the id, otherwise kino.pub's own with its
+  /// typography fixed (a spaced hyphen becomes a dash: «Фильмы - головоломки» → «Фильмы —
+  /// головоломки»). Sasha, 2026-12-06: the worker's copy showed kino.pub's raw names.
+  public static func displayTitle(forCollectionID id: Int, serverTitle: String) -> String {
+    title(forCollectionID: id) ?? typeset(serverTitle)
+  }
+
+  static func typeset(_ title: String) -> String {
+    title
+      .replacingOccurrences(of: " - ", with: " — ")
+      .replacingOccurrences(of: " -- ", with: " — ")
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
   private static let titleByCollectionID: [Int: String] = {
     var map: [Int: String] = [:]
     for category in catalog {

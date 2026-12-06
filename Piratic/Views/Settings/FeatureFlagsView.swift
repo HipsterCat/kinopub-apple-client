@@ -19,26 +19,42 @@ struct FeatureFlagsView: View {
     flags.contains { $0.appliesAtLaunch && values[$0] != $0.isEnabled }
   }
 
+  @ViewBuilder
+  private var flagButtons: some View {
+    if hasPendingApply {
+      Button("Apply") {
+        Task {
+          await FeatureFlag.applyPendingAsync()
+          values = Self.storedValues()
+        }
+      }
+    }
+    Button("Reset to defaults", role: .destructive) {
+      FeatureFlag.resetAll()
+      values = Self.storedValues()
+    }
+  }
+
   var body: some View {
     Form {
       flagSection(appliesAtLaunch: true)
       flagSection(appliesAtLaunch: false)
 
       Section {
-        if hasPendingApply {
-          Button("Apply") {
-            Task {
-              await FeatureFlag.applyPendingAsync()
-              values = Self.storedValues()
-            }
-          }
-        }
-        Button("Reset to defaults", role: .destructive) {
-          FeatureFlag.resetAll()
-          values = Self.storedValues()
-        }
+#if !os(macOS)
+        flagButtons
+#endif
       } footer: {
+#if os(macOS)
+        // A Mac button stands under the group, trailing, never inside a row's box (Sasha 2026-12-05).
+        VStack(alignment: .trailing, spacing: 10) {
+          HStack { Spacer(minLength: 0); flagButtons }
+          Text("Stored on this device only. A build ships with the defaults. Shell switches need Apply — the interface rebuilds without quitting.")
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+#else
         Text("Stored on this device only. A build ships with the defaults. Shell switches need Apply — the interface rebuilds without quitting.")
+#endif
       }
     }
     .formStyle(.grouped)
