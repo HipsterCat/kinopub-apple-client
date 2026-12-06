@@ -464,23 +464,44 @@ struct NotificationsSettingsPane: View {
           Text(LocalizedStringKey(Self.statusKey(status)))
             .contentTransition(.opacity)
         }
-        if status == .notDetermined {
-          Button("Notifications_Allow") {
-            Task { await permission.request() }
-          }
-        } else if let url = NotificationPermission.systemSettingsURL {
-          Button(status == .denied ? "Notifications_TurnOnInSettings" : "Notifications_OpenSettings") {
-            openURL(url)
-          }
-        }
+#if !os(macOS)
+        permissionButton(status)
+#endif
       } footer: {
-        if status == .denied {
-          Text("Notifications_DeniedFooter")
-        } else if status == .notDetermined {
-          Text("Notifications_NotAskedFooter")
+#if os(macOS)
+        // A Mac button stands under the group, trailing, never inside a row's box (Sasha 2026-12-05).
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+          permissionFooterText(status)
+          Spacer(minLength: 0)
+          permissionButton(status)
         }
+#else
+        permissionFooterText(status)
+#endif
       }
       .animation(.default, value: status)
+    }
+  }
+
+  @ViewBuilder
+  private func permissionButton(_ status: UNAuthorizationStatus) -> some View {
+    if status == .notDetermined {
+      Button("Notifications_Allow") {
+        Task { await permission.request() }
+      }
+    } else if let url = NotificationPermission.systemSettingsURL {
+      Button(status == .denied ? "Notifications_TurnOnInSettings" : "Notifications_OpenSettings") {
+        openURL(url)
+      }
+    }
+  }
+
+  @ViewBuilder
+  private func permissionFooterText(_ status: UNAuthorizationStatus) -> some View {
+    if status == .denied {
+      Text("Notifications_DeniedFooter")
+    } else if status == .notDetermined {
+      Text("Notifications_NotAskedFooter")
     }
   }
 

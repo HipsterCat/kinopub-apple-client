@@ -153,6 +153,8 @@ class MediaItemModel: ObservableObject {
   /// Glyph + Title confirmation for hero library actions. Cleared by the view
   /// modifier as soon as presentation starts.
   @Published public var hudToast: HudToast?
+  /// «Добавлено в Закладки ⌄» after a one-press add (`BookmarkQuickAdd`).
+  @Published var bookmarkBanner: BookmarkAddedBanner?
 
   /// TMDB (and later other sources) overlay. Empty when the proxy is unset or the
   /// title has no IMDb id — the page then draws exactly as before.
@@ -203,6 +205,13 @@ class MediaItemModel: ObservableObject {
   /// voice cast). Empty for everything not animated, while asked, and when Settings turns
   /// Characters off.
   @Published var characters: [TitleCharacter] = []
+  /// A concert's music (`/v1/music/concert`): each set-list song's Apple Music cover and
+  /// link, the artist (a group or a person), a group's members with photos, the event.
+  /// Nil for everything not a concert, while asked, and when the worker has nothing.
+  @Published var concertMusic: ConcertMusic?
+  /// The worker answered (or could not) for `concertMusic`: until then the set list keeps a
+  /// cover slot on every row, so the covers land without moving the names.
+  @Published var concertMusicSettled = false
   /// Trailers the characters' sources carry (MAL's PV, TheTVDB) beyond the metadata's own;
   /// `checkTitlePageVideos` adds them to «Трейлеры и видео».
   private var sourceTrailers: [TrailerRef] = []
@@ -698,6 +707,8 @@ class MediaItemModel: ObservableObject {
     similarLoaded = false
     collectionsLoaded = false
     if let external {
+      applyBookmarkState()
+      followBookmarkFolders()
       loadExternalTitle(external)
       return
     }
@@ -1131,6 +1142,10 @@ class MediaItemModel: ObservableObject {
       kinopoisk: mediaItem.kinopoisk,
       tmdbID: externalMetadata.tmdbId
     )
+    // A concert's music is keyed by its query, not a title id: drop it by name.
+    if mediaItem.presentation.showsSetlist, let query = concertMusicQuery {
+      await metadataService.concertMusic?.forget(query)
+    }
     seasonSchedules = [:]
     officialEpisodes = []
     seasonLabels = [:]
@@ -1235,8 +1250,12 @@ class MediaItemModel: ObservableObject {
     seedWatchSearch()
     guard DetailsEnrichmentPreferences.metadataFetchingEnabled else {
       Logger.metadata.info("metadata skip kinopub=\(self.mediaItemId): Settings › Details off")
+      concertMusicSettled = true
       return
     }
+    // Needs only kino.pub's own fields, so it does not wait for the other sources. Off with
+    // Settings › Details, like every other outside source.
+    Task { [weak self] in await self?.loadConcertMusic(generation: generation) }
     guard let identity else {
       Logger.metadata.info("metadata skip kinopub=\(self.mediaItemId): no identity")
       return
@@ -1281,7 +1300,7 @@ class MediaItemModel: ObservableObject {
     // When the page was drawn from the early step: the stragglers after it held nothing.
     let drawnMilliseconds = early == nil ? nil : earlyDrawnMilliseconds
     earlyMetadata = nil
-    externalMetadata = meta
+    externalMetadata = withConcertRatings(meta)
     // Drawn early already: only what the late sources changed is asked again.
     if early == nil || early?.trailers != meta.trailers {
       Task { [weak self] in await self?.checkTitlePageVideos(meta, generation: generation) }
@@ -1353,7 +1372,7 @@ class MediaItemModel: ObservableObject {
     identity = asking
     if (mediaItem.imdb ?? 0) <= 0 { early.linkedIMDb = asking.imdb }
     earlyMetadata = early
-    externalMetadata = early
+    externalMetadata = withConcertRatings(early)
     externalMetadataLoaded = true
     Task { [weak self] in await self?.checkTitlePageVideos(early, generation: generation) }
     Task { [weak self] in await self?.loadWatchOffers(early, generation: generation) }
@@ -1397,6 +1416,60 @@ class MediaItemModel: ObservableObject {
       watchCountry = WhereToWatchPreferences.country
     }
   }
+
+  /// A concert's music, asked with kino.pub's «Artist / Show», the year and the songs in
+  /// order (Sasha, 2026-12-06). The rows keep their place while it comes: the cover slot is
+  /// there from the first frame.
+  /// What the worker is asked for a concert: kino.pub's title as the artist, the original
+  /// title as the show, the set list's song names in order.
+  private var concertMusicQuery: ConcertMusicQuery? {
+    let artist = mediaItem.localizedTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !artist.isEmpty else { return nil }
+    let show = mediaItem.originalTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+    return ConcertMusicQuery(artist: artist,
+                             show: show == artist ? nil : show,
+                             year: mediaItem.year > 0 ? mediaItem.year : nil,
+                             tracks: SetlistTrack.queryTitles(of: mediaItem))
+  }
+
+  private func loadConcertMusic(generation: Int) async {
+    // After the details: a card's copy has no setlist yet.
+    guard itemLoaded, mediaItem.presentation.showsSetlist else { return }
+    guard let client = metadataService.concertMusic, let query = concertMusicQuery else {
+      concertMusicSettled = true
+      return
+    }
+    let music = await client.music(query)
+    guard generation == metadataLoadGeneration else { return }
+    if music != concertMusic { concertMusic = music }
+    if !concertMusicSettled { concertMusicSettled = true }
+    let scored = withConcertRatings(externalMetadata, published: true)
+    if scored.externalRatings != externalMetadata.externalRatings { externalMetadata = scored }
+  }
+
+  /// The concert's record's critics beside the page's own scores (scout #108, Sasha
+  /// 2026-12-06: «Альбомы: Metacritic, когда он есть»): its Metascore where the page has none
+  /// of its own (a concert film keeps the film's). Discogs, MusicBrainz and the YouTube views
+  /// stand in the music section, never as a star the concert did not get.
+  /// `published`: `meta` is the page's own published copy, which may carry the album score
+  /// added before; fresh title metadata never does, so its own Metascore is never taken out.
+  private func withConcertRatings(_ meta: TitleMetadata, published: Bool = false) -> TitleMetadata {
+    var meta = meta
+    // The album's score added before (an earlier release) goes first, so it is never taken for
+    // the page's own Metacritic.
+    if let applied = appliedAlbumRating {
+      if published { meta.externalRatings.removeAll { $0 == applied } }
+      appliedAlbumRating = nil
+    }
+    guard let rating = concertMusic?.release?.metacriticRating,
+          !meta.externalRatings.contains(where: { $0.kind == .metacritic }) else { return meta }
+    meta.externalRatings.append(rating)
+    appliedAlbumRating = rating
+    return meta
+  }
+
+  /// The album Metascore `withConcertRatings` put among the page's ratings, to take it back out.
+  private var appliedAlbumRating: ExternalRating?
 
   /// Characters for an animated title only (`MediaPresentationProfile.showsCharacters`): the
   /// worker's (MAL + Shikimori for anime, TheTVDB otherwise), each voice matched to the
@@ -1514,7 +1587,7 @@ class MediaItemModel: ObservableObject {
                              countryCodes: meta.productionCountries,
                              genres: ExternalTitle.genres(meta))
     if item != mediaItem { mediaItem = item }
-    externalMetadata = meta
+    externalMetadata = withConcertRatings(meta)
   }
 
   private func loadWatchOffers(_ meta: TitleMetadata, generation: Int) async {
@@ -1655,6 +1728,17 @@ class MediaItemModel: ObservableObject {
     folderSubscription = BookmarkFoldersStore.shared.$folders
       .dropFirst()
       .sink { [weak self] in self?.folders = $0 }
+    // A move from the bottom banner, or a card menu on this page, changes the folders
+    // without going through this model: the menu's checkmarks follow.
+    membershipSubscription = NotificationCenter.default
+      .publisher(for: .bookmarkMembershipDidChange)
+      .compactMap { BookmarkFolderToggle.change(from: $0) }
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] change in
+        guard let self, change.itemID == self.mediaItemId,
+              change.folderIDs != self.folderIDsContainingItem else { return }
+        self.folderIDsContainingItem = change.folderIDs
+      }
   }
 
   /// Detail pages read the store and never poll; call once from the hero so a cold
@@ -1666,6 +1750,7 @@ class MediaItemModel: ObservableObject {
   }
 
   private var folderSubscription: AnyCancellable?
+  private var membershipSubscription: AnyCancellable?
   private var libraryCancellables = Set<AnyCancellable>()
 
   // MARK: - Local watch progress
@@ -1700,7 +1785,11 @@ class MediaItemModel: ObservableObject {
   }
 
   private func applyBookmarkState() {
-    if let bookmarks = mediaItem.bookmarks {
+    if external != nil {
+      // A TMDB page is bookmarked on the device (`LocalBookmarkStore`), account or not.
+      folderIDsContainingItem = LocalBookmarkStore.shared.contains(mediaItemId)
+        ? [LocalBookmarkStore.folderID] : []
+    } else if let bookmarks = mediaItem.bookmarks {
       let ids = Set(bookmarks.map(\.id))
       folderIDsContainingItem = ids
       BookmarkMembershipStore.shared.replace(itemID: mediaItemId, folderIDs: ids)
@@ -2197,31 +2286,41 @@ class MediaItemModel: ObservableObject {
     }
   }
 
-  /// Create a bookmark folder and put this item in it.
-  /// A tap on the hero's Bookmarks (iPhone/iPad): out of every folder that holds the
-  /// title, or into the folder added to last — kino.pub's own «Закладки» for most. No
-  /// folder yet: one by that name. Picking folders is the long press (Sasha, 2026-11-30).
+  /// A press of the hero's Bookmarks, on every platform: out of every folder that holds
+  /// the title, or into «Закладки» (made in the viewer's language the first time), with
+  /// Safari's banner to move it elsewhere. Picking folders is the long press and «…»
+  /// (Sasha, 2026-12-06).
   func toggleBookmark() {
-    guard external == nil else { return }
-    if !folderIDsContainingItem.isEmpty {
-      for folderID in folderIDsContainingItem {
-        let outcome = BookmarkFolderToggle.toggle(
-          itemID: mediaItemId, folderID: folderID, current: folderIDsContainingItem,
-          service: itemsService, contentStore: contentStore
-        ) { [weak self] previous, error in
-          self?.folderIDsContainingItem.formUnion(previous)
-          self?.errorHandler.setError(error)
-        }
-        folderIDsContainingItem = outcome.folderIDs
-        hudToast = outcome.hud
-      }
-    } else if let folder = folders.recentlyUpdatedFirst().first {
-      toggleFolder(folder)
+    if external != nil {
+      toggleLocalBookmark()
+      return
+    }
+    BookmarkQuickAdd.toggle(
+      itemID: mediaItemId,
+      current: folderIDsContainingItem,
+      services: .init(content: itemsService, actions: actionsService, contentStore: contentStore),
+      update: { [weak self] in self?.folderIDsContainingItem = $0 },
+      banner: { [weak self] in self?.bookmarkBanner = $0 },
+      onError: { [weak self] in self?.errorHandler.setError($0) }
+    )
+  }
+
+  /// A TMDB page's Bookmarks: in or out of the device's «Закладки», synced by iCloud.
+  /// The banner has no folder menu — there is only the one list.
+  private func toggleLocalBookmark() {
+    guard let entry = LocalBookmark(item: mediaItem) else { return }
+    let added = LocalBookmarkStore.shared.toggle(entry)
+    folderIDsContainingItem = added ? [LocalBookmarkStore.folderID] : []
+    if added {
+      bookmarkBanner = BookmarkAddedBanner(itemID: mediaItemId, folderID: LocalBookmarkStore.folderID,
+                                           folderTitle: BookmarkQuickAdd.defaultFolderTitle,
+                                           isLocal: true)
     } else {
-      createFolderAndAdd(named: "Bookmarks".localized)
+      bookmarkBanner = BookmarkQuickAdd.removedBanner(itemID: mediaItemId, from: [LocalBookmarkStore.folderID])
     }
   }
 
+  /// Create a bookmark folder and put this item in it.
   func createFolderAndAdd(named name: String) {
     let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !title.isEmpty else { return }

@@ -3,7 +3,7 @@
 //  Piratic
 //
 //  Adding one of the viewer's own TV sources from the TV page's «+» menu: a form sheet per
-//  kind, as Settings › Accounts asks for an account — system Form, Cancel / Add in the
+//  kind, as Settings › Accounts asks for an account — system Form, close X / Add in the
 //  bar (on the Mac the Info sheet's header: glass xmark, title, glass checkmark), the
 //  error under the field that caused it. Plex signs in with its PIN on the shared
 //  code screen (`AccountSignInView`), Jellyfin with name + password or Quick Connect.
@@ -14,6 +14,34 @@ import PiraticUI
 
 struct TVSourceSheet: View {
   let kind: TVSource.Kind
+  /// Called once a source was added, after this sheet closed: «Добавить источник»
+  /// closes with it, as Internet Accounts' sheet does (`AddSourceSheet`).
+  var onAdded: (() -> Void)? = nil
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    SourceFormSheet(title: String(format: "TVSource_Add_Title".localized, kind.title)) {
+      switch kind {
+      case .playlist: PlaylistSourceForm(done: added)
+      case .jellyfin: JellyfinSourceForm(done: added)
+      case .plex: PlexSourceForm(done: added)
+      }
+    }
+  }
+
+  private func added() {
+    dismiss()
+    onAdded?()
+  }
+}
+
+/// A source's sign-in or add form in a sheet: on the Mac the Info sheet's header (glass
+/// xmark leading, title centred, the form's glass checkmark trailing), elsewhere a
+/// navigation bar with the system close X and the confirm button. Shared by the TV
+/// page's «+» forms and «Добавить источник» (soap4.me's sign-in).
+struct SourceFormSheet<Content: View>: View {
+  let title: String
+  @ViewBuilder let content: Content
   @Environment(\.dismiss) private var dismiss
 #if os(macOS)
   @State private var confirm: TVSourceConfirm?
@@ -41,25 +69,17 @@ struct TVSourceSheet: View {
         .navigationBarTitleDisplayMode(.inline)
 #endif
         .toolbar {
+          // The system's glass X, not a Cancel word (Sasha 2026-12-05: «кенсел не нравится»).
           ToolbarItem(placement: .cancellationAction) {
-            Button("Cancel".localized, role: .cancel) { dismiss() }
+            Button(role: .close) { dismiss() }
           }
         }
     }
 #endif
   }
 
-  private var title: String { String(format: "TVSource_Add_Title".localized, kind.title) }
-
   private var form: some View {
-    Group {
-      switch kind {
-      case .playlist: PlaylistSourceForm(done: { dismiss() })
-      case .jellyfin: JellyfinSourceForm(done: { dismiss() })
-      case .plex: PlexSourceForm(done: { dismiss() })
-      }
-    }
-    .formStyle(.grouped)
+    content.formStyle(.grouped)
   }
 
 #if os(macOS)
@@ -84,7 +104,7 @@ struct TVSourceSheet: View {
 }
 
 /// A form's confirm step (Add, Continue, Sign In): a toolbar button on iOS, the header's
-/// glass checkmark on the Mac (`TVSourceSheet.macHeader`).
+/// glass checkmark on the Mac (`SourceFormSheet.macHeader`).
 struct TVSourceConfirm: Equatable {
   let title: String
   let isEnabled: Bool

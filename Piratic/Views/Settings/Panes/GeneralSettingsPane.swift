@@ -77,7 +77,7 @@ struct AccountSettingsPane: View {
   @Binding var showLogoutAlert: Bool
   @EnvironmentObject private var authState: AuthState
   @Environment(\.appContext) private var appContext
-  /// kino.pub's sign-in, from here: over Settings (a sheet on iPhone, its own window on
+  /// «Добавить источник», from here: over Settings (a sheet on iPhone, its own window on
   /// the Mac) the app's own sheet could not come up.
   @State private var showsSignIn = false
 
@@ -106,20 +106,6 @@ struct AccountSettingsPane: View {
           .frame(maxWidth: .infinity)
           .padding(.top, 8)
           .padding(.bottom, 10)
-        } footer: {
-          if !isSignedIn {
-            // Browsing needs no account since 2026-12-03; watching needs a source. The
-            // button stands under the text, as System Settings' «Sign In…», not in a row.
-            VStack(alignment: .leading, spacing: 12) {
-              Text("Source_ConnectMessage")
-              Button("Source_ConnectKinoPub") { showsSignIn = true }
-#if os(macOS)
-                .buttonStyle(.bordered)
-#else
-                .buttonStyle(.borderedProminent)
-#endif
-            }
-          }
         }
         if isSignedIn {
           Section {
@@ -128,6 +114,12 @@ struct AccountSettingsPane: View {
             LabeledContent("Registration Date", value: model.userData.registrationDateFormatted)
           }
         }
+        // Browsing needs no account since 2026-12-03; watching needs a source. The
+        // connected ones as rows and Add Source under them, as Internet Accounts
+        // (Sasha, 2026-12-05: «раз у нас много провайдеров», not kino.pub alone).
+        SourceAccountsSection(kinoPubUser: isSignedIn ? model.userData.username : nil,
+                              onAdd: { showsSignIn = true },
+                              onKinoPubLogout: { showLogoutAlert = true })
 #if os(iOS) || os(visionOS)
         if isSignedIn {
           Section {
@@ -156,14 +148,12 @@ struct AccountSettingsPane: View {
 #endif
     }
     .sheet(isPresented: $showsSignIn) {
+#if os(tvOS)
       AuthView(model: AuthModel.shared(authService: appContext.authService, authState: authState),
                onClose: { showsSignIn = false })
-#if os(macOS)
-        .frame(width: 440)
+#else
+      AddSourceSheet()
 #endif
-    }
-    .onChange(of: authState.phase) { _, phase in
-      if phase == .signedIn { showsSignIn = false }
     }
   }
 }

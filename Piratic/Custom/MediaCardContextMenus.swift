@@ -55,6 +55,13 @@ enum MediaCardContextMenus {
     onCreateBookmarkFolder: (() -> Void)? = nil,
     /// Shown only while some folder holds the title: says plainly how to take it out.
     onRemoveFromBookmarks: (() -> Void)? = nil,
+    /// Safari's one press: «Add to Bookmarks» into «Закладки», or «Remove from Bookmarks»
+    /// out of every folder (`BookmarkQuickAdd`). With it the folder submenu reads «Add
+    /// Bookmark to…», and it replaces `onRemoveFromBookmarks`.
+    onQuickToggleBookmark: (() -> Void)? = nil,
+    /// Whether any folder holds the title, from membership itself: the folder options can
+    /// lag a folder just made. Nil reads it from `bookmarkFolders`.
+    isBookmarked: Bool? = nil,
     onToggleWatched: (() -> Void)? = nil,
     /// When set (and the card is not already watched), Watched is a submenu like «…».
     watchedSubmenu: WatchedSubmenu? = nil,
@@ -182,7 +189,9 @@ enum MediaCardContextMenus {
     // MARK: Library
     // Episode rail: bookmarks / Follow belong on the series, not one episode tile.
     let showBookmarks = surface != .episodeRail
-      && (onToggleBookmarkFolder != nil || onCreateBookmarkFolder != nil)
+      && (onToggleBookmarkFolder != nil || onCreateBookmarkFolder != nil || onQuickToggleBookmark != nil)
+    // The local «Закладки» (no source, a TMDB page) is one list: no folders to pick.
+    let showsFolderMenu = onToggleBookmarkFolder != nil || onCreateBookmarkFolder != nil
     // Follow is a series' alone; a film is kept with bookmarks (user's call, 2026-10-03).
     let onToggleFollow = surface != .episodeRail && card.isSeries ? onToggleWatchlist : nil
     // Read when the menu opens, not from the card: a follow toggled since the row was
@@ -229,14 +238,26 @@ enum MediaCardContextMenus {
         } else {
           footer = []
         }
-        entries.append(.submenu(
-          id: bookmarksMenuID,
-          title: "Add to Bookmarks".localized,
-          systemImage: "bookmark",
-          children: children,
-          footer: footer
-        ))
-        if let onRemoveFromBookmarks, bookmarkFolders.contains(where: \.isContaining) {
+        let isBookmarked = isBookmarked ?? bookmarkFolders.contains(where: \.isContaining)
+        if let onQuickToggleBookmark {
+          entries.append(.action(MediaCardContextAction(
+            id: MediaCardContextEntry.quickBookmarkID,
+            title: (isBookmarked ? "Remove from Bookmarks" : "Add to Bookmarks").localized,
+            systemImage: isBookmarked ? "bookmark.slash" : "bookmark",
+            role: isBookmarked ? .destructive : nil,
+            handler: onQuickToggleBookmark
+          )))
+        }
+        if showsFolderMenu {
+          entries.append(.submenu(
+            id: bookmarksMenuID,
+            title: (onQuickToggleBookmark != nil ? "Add Bookmark to…" : "Add to Bookmarks").localized,
+            systemImage: onQuickToggleBookmark != nil ? "folder.badge.plus" : "bookmark",
+            children: children,
+            footer: footer
+          ))
+        }
+        if onQuickToggleBookmark == nil, let onRemoveFromBookmarks, isBookmarked {
           entries.append(.action(MediaCardContextAction(
             id: "remove-from-bookmarks",
             title: "Remove from Bookmarks".localized,
@@ -374,16 +395,23 @@ enum MediaCardContextMenus {
   }
 
   /// A TMDB-only card (stand-in id, no kino.pub item): its page, Change Images for an admin
-  /// (the worker keeps its picks by the stand-in id) and its pictures' URLs. Nothing to play,
-  /// bookmark or mark (Sasha, 2026-12-04: «а где здесь смена картинки»).
+  /// (the worker keeps its picks by the stand-in id) and its pictures' URLs (Sasha,
+  /// 2026-12-04: «а где здесь смена картинки»), and «Добавить в закладки» into the device's
+  /// own list (2026-12-06). Nothing to play or mark.
   @MainActor
   static func externalEntries(for card: MediaCard,
                               surface: MediaCardContextSurface = .shelf,
                               menu: MediaCardMenuCoordinator,
                               onGoToTitle: @escaping () -> Void,
-                              openURL: @escaping (URL) -> Void) -> [MediaCardContextEntry] {
-    entries(for: card, surface: surface,
+                              openURL: @escaping (URL) -> Void,
+                              onQuickToggleBookmark: (() -> Void)? = nil,
+                              isBookmarked: Bool? = nil) -> [MediaCardContextEntry] {
+    // A TMDB title goes in the device's own «Закладки» unless the caller says otherwise.
+    let local = onQuickToggleBookmark == nil ? LocalBookmark(card: card) : nil
+    return entries(for: card, surface: surface,
             onGoToTitle: onGoToTitle,
+            onQuickToggleBookmark: onQuickToggleBookmark ?? local.map { entry in { menu.toggleLocalBookmark(entry) } },
+            isBookmarked: isBookmarked ?? local.map { LocalBookmarkStore.shared.contains($0.itemID) },
             onChangeImages: menu.canChangeImages ? { menu.changeImages(card) } : nil,
             onOpenImageURL: openURL)
   }
@@ -449,7 +477,8 @@ enum MediaCardContextMenus {
         menu.toggleBookmark(itemID: card.itemID, folder: folder, serverHint: hint)
       },
       onCreateBookmarkFolder: { menu.promptNewFolder(for: card.itemID) },
-      onRemoveFromBookmarks: { menu.removeFromAllBookmarks(itemID: card.itemID, serverHint: hint) },
+      onQuickToggleBookmark: { menu.quickToggleBookmark(itemID: card.itemID, serverHint: hint) },
+      isBookmarked: !containing.isEmpty,
       onToggleWatched: canMarkWatched && watchedSubmenu == nil
         ? { menu.toggleWatched(card, removeFromContinueWatching: isContinueWatchingStyle) }
         : nil,

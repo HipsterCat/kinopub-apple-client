@@ -364,7 +364,14 @@ struct SettingsRootView: View {
   }
 
   private var profileSubtitle: String {
-    guard authState.phase == .signedIn else { return "Source_KinoPubNotConnected".localized }
+    guard authState.phase == .signedIn else {
+#if os(tvOS)
+      return "Source_KinoPubNotConnected".localized
+#else
+      // The other sources' names, or «Нет источников» (Sasha, 2026-12-05).
+      return ConnectedSource.summary(kinoPubUser: nil)
+#endif
+    }
     return model.userData.subscription.summary
   }
 

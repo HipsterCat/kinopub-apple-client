@@ -163,6 +163,15 @@ private struct BadgeImagesFitText: Layout {
     return CGSize(width: width, height: line)
   }
 
+  /// The ruler's baseline, so a row aligned on text baselines sets the marks on the line
+  /// with the words beside them (the box is exactly one line of the ruler tall).
+  func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
+                         subviews: Subviews, cache: inout ()) -> CGFloat? {
+    guard guide == .firstTextBaseline || guide == .lastTextBaseline,
+          let ruler = subviews.first else { return nil }
+    return bounds.minY + ruler.dimensions(in: .unspecified)[guide]
+  }
+
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
     let (_, items) = sizes(subviews)
     subviews.first?.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading,

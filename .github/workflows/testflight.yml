@@ -156,3 +156,18 @@ jobs:
 
       - name: Build and upload to TestFlight
         run: bundle exec fastlane ios beta
+
+      # The archive is thrown away with the runner. Without its dSYMs a hang or crash
+      # report from a TestFlight build cannot be symbolicated (2026-12-06 fence hang:
+      # every app frame came back as a bare offset). Match a report to its artifact by
+      # the app image UUID in the .ips: `dwarfdump --uuid <dSYM>`.
+      - name: Keep dSYMs for symbolication
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dSYMs-${{ matrix.platform }}-${{ env.BUILD_NUMBER }}-${{ github.sha }}
+          path: |
+            fastlane/build/*.xcarchive/dSYMs
+            build/*.xcarchive/dSYMs
+          if-no-files-found: warn
+          retention-days: 30
