@@ -58,7 +58,7 @@ struct JellyfinClient: Sendable {
     guard !value.isEmpty else { return nil }
     if !value.contains("://") { value = "http://" + value }
     while value.hasSuffix("/") { value.removeLast() }
-    guard let url = URL(string: value), url.host != nil else { return nil }
+    guard let url = URL(string: value), url.hasPlausibleHost else { return nil }
     return url
   }
 
@@ -423,9 +423,25 @@ struct JellyfinClient: Sendable {
       request.httpBody = body
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     }
-    let (data, response) = try await URLSession.shared.data(for: request)
+    let (data, response) = try await URLSession.shared.data(for: request, delegate: NoDowngradeRedirects.shared)
     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
     guard (200..<300).contains(status) else { throw ClientError.http(status) }
     return data
+  }
+}
+
+/// Refuses a redirect from HTTPS to plain HTTP (Jellyfin and Plex requests), so the password and token never leave a
+/// secure address unencrypted behind the viewer's back (a 307/308 resends the body). The
+/// 3xx then surfaces as an HTTP error. A plain-HTTP server the viewer typed is warned about
+/// in the form instead.
+final class NoDowngradeRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+  static let shared = NoDowngradeRedirects()
+
+  func urlSession(_ session: URLSession, task: URLSessionTask,
+                  willPerformHTTPRedirection response: HTTPURLResponse,
+                  newRequest request: URLRequest) async -> URLRequest? {
+    let from = response.url?.scheme?.lowercased()
+    let to = request.url?.scheme?.lowercased()
+    return from == "https" && to != "https" ? nil : request
   }
 }
