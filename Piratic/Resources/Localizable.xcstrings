@@ -1,6 +1,23 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Download Won't Open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download Won't Open"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузка не открывается"
+          }
+        }
+      }
+    },
     "Source_None" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -307,6 +324,40 @@
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Connect over plain HTTP?" } },
         "ru" : { "stringUnit" : { "state" : "translated", "value" : "Подключиться по обычному HTTP?" } }
+      }
+    },
+    "This download can't be played. You can watch online or delete the download." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This download can't be played. You can watch online or delete the download."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Эту загрузку не удаётся воспроизвести. Можно смотреть онлайн или удалить загрузку."
+          }
+        }
+      }
+    },
+    "Watch Online" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watch Online"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Смотреть онлайн"
+          }
+        }
       }
     },
     "WatchOffer_SignInNeeded" : {

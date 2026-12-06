@@ -74,8 +74,17 @@ struct PlayerView: View {
     // buffers, Done/Menu/the window close button to get out. The one thing it can't
     // show on its own is *why* a stream failed, so that alone gets a system alert, and
     // we stay in the player rather than bouncing back to the page underneath it.
-    .alert("Couldn't Load", isPresented: $showsFailureAlert, presenting: failureMessage) { _ in
-      Button("Try Again") { playerManager.retryAfterFailure() }
+    .alert((playerManager.failedDownloadURL == nil ? "Couldn't Load" : "Download Won't Open").localized,
+           isPresented: $showsFailureAlert, presenting: failureMessage) { _ in
+      if playerManager.failedDownloadURL != nil {
+        Button("Watch Online") { playerManager.playOnlineAfterDownloadFailure() }
+        Button("Delete Download", role: .destructive) {
+          playerManager.deleteFailedDownload()
+          closeAfterFailure()
+        }
+      } else {
+        Button("Try Again") { playerManager.retryAfterFailure() }
+      }
       Button("Close", role: .cancel) { closeAfterFailure() }
     } message: { message in
       Text(message)
@@ -95,7 +104,16 @@ struct PlayerView: View {
           return
         }
 #endif
+#if os(iOS) || os(visionOS)
+        // The player is AVKit's full-screen presentation over this view: an alert from
+        // here waited under it, or took the player down to get on screen, and then went
+        // with the session the close ended — up only after the film was gone, and gone
+        // before it could be read (Sasha, 2026-12-06). The presented player raises its
+        // own (`SystemVideoPlayer.Coordinator.presentFailure`).
+        return
+#else
         showsFailureAlert = true
+#endif
 #if os(macOS)
         // Alert alone was easy to miss in the player window — toast the reason too (KP-35).
         errorHandler.setMessage(message)
@@ -545,6 +563,7 @@ private struct SystemVideoPlayer: UIViewControllerRepresentable {
     host.playerController.speeds = AVPlaybackSpeed.systemDefaultSpeeds
     context.coordinator.installEndHandler(on: manager)
     context.coordinator.observeSkip(on: manager)
+    context.coordinator.observeFailure(on: manager)
     // Live Text over a paused frame: the floating text-recognition button and the
     // VisionKit overlay it summons are not part of watching a film.
 #if !os(visionOS)
@@ -623,11 +642,85 @@ private struct SystemVideoPlayer: UIViewControllerRepresentable {
       )
       installEndHandler(on: next)
       observeSkip(on: next)
+      observeFailure(on: next)
       // Auto-play inside the floating window: the next episode is the one PiP now shows.
       PictureInPictureKeeper.shared.managerDidChange(from: manager, to: next)
       controller?.player = next.player
       manager = next
       Task { await next.preparePlayback() }
+    }
+
+    // MARK: Failure
+
+    private var failureObservation: AnyCancellable?
+    private weak var failureAlert: UIAlertController?
+
+    /// A stream or a download that failed for good gets its alert over the presented
+    /// player, where the viewer is looking — and it stays until they answer it.
+    func observeFailure(on manager: PlayerManager) {
+      failureObservation = manager.$playbackState
+        .receive(on: DispatchQueue.main)
+        .sink { [weak self, weak manager] state in
+          guard let self, let manager, case .failed = state else { return }
+          self.presentFailure(manager: manager, attempt: 0)
+        }
+    }
+
+    /// The download case offers what the viewer came for: the same title online, or the
+    /// broken copy gone (Sasha, 2026-12-06). Anything else is the stream's own failure:
+    /// Try Again walks the links afresh.
+    private func presentFailure(manager: PlayerManager, attempt: Int) {
+      guard failureAlert == nil, !didFinish, let player = controller,
+            case .failed(let message) = manager.playbackState else { return }
+      // A failure before the player is up («no playable link» answers at once) waits for
+      // the presentation to land, a few beats at most.
+      guard player.presentingViewController != nil, !player.isBeingPresented, !player.isBeingDismissed else {
+        guard attempt < 8 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self, weak manager] in
+          guard let self, let manager else { return }
+          self.presentFailure(manager: manager, attempt: attempt + 1)
+        }
+        return
+      }
+      let isDownload = manager.failedDownloadURL != nil
+      let alert = UIAlertController(
+        title: (isDownload ? "Download Won't Open" : "Couldn't Load").localized,
+        message: message, preferredStyle: .alert)
+      if isDownload {
+        alert.addAction(UIAlertAction(title: "Watch Online".localized, style: .default) { [weak manager] _ in
+          manager?.playOnlineAfterDownloadFailure()
+        })
+        alert.addAction(UIAlertAction(title: "Delete Download".localized, style: .destructive) { [weak self, weak manager] _ in
+          manager?.deleteFailedDownload()
+          self?.closeUnderAlert()
+        })
+      } else {
+        alert.addAction(UIAlertAction(title: "Try Again".localized, style: .default) { [weak manager] _ in
+          manager?.retryAfterFailure()
+        })
+      }
+      alert.addAction(UIAlertAction(title: "Close".localized, style: .cancel) { [weak self] _ in
+        self?.closeUnderAlert()
+      })
+      alert.preferredAction = alert.actions.first
+      failureAlert = alert
+      // Over whatever AVKit has up itself (an audio menu, say), still inside the player.
+      var top: UIViewController = player
+      while let presented = top.presentedViewController, !presented.isBeingDismissed { top = presented }
+      top.present(alert, animated: true)
+    }
+
+    /// Close from the alert: the stage takes down everything it presented — the player and
+    /// anything still over it — the way Done does, then leaves the route. `dismiss` sent to
+    /// the player itself would only take the alert off it.
+    private func closeUnderAlert() {
+      guard let host, host.presentedViewController != nil else {
+        finish()
+        return
+      }
+      host.dismiss(animated: true) { [weak self] in
+        self?.finish()
+      }
     }
 
     // MARK: Skip
