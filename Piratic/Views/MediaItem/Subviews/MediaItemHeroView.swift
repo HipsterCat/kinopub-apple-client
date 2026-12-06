@@ -2136,6 +2136,9 @@ struct MediaItemHeroView: View {
   private func measureCaptionArt() {
     guard let bitmap = heroArtBitmap, captionPlace.canvas.width > 1, captionPlace.canvas.height > 1,
           !captionPlace.frame.isEmpty else {
+#if DEBUG
+      print("[CaptionInk] skip bitmap=\(heroArtBitmap != nil) place=\(captionPlace)")
+#endif
       if captionArtLuminance != nil { captionArtLuminance = nil }
       return
     }
@@ -2147,6 +2150,9 @@ struct MediaItemHeroView: View {
     let unit = CGRect(x: (box.minX - originX) / drawn.width, y: box.minY / drawn.height,
                       width: box.width / drawn.width, height: box.height / drawn.height)
     let measured = ArtworkLuminance.mean(of: bitmap, in: unit)
+#if DEBUG
+    print("[CaptionInk] bitmap=\(bitmap.width)x\(bitmap.height) canvas=\(captionPlace.canvas) frame=\(box) unit=\(unit) luminance=\(measured.map { String(format: "%.2f", $0) } ?? "nil")")
+#endif
     if captionArtLuminance != measured { captionArtLuminance = measured }
   }
 
