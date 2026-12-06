@@ -69,6 +69,7 @@ struct TabsNavigationView: View {
   @State private var heroStep: HeroStepRequest?
   @State private var pageScroll: PageScrollRequest?
   @Environment(\.openWindow) private var openWindow
+  @Environment(\.windowUnderModalSheet) private var windowUnderModalSheet
 #endif
   @State private var sidebarSyncedAt: Date?
   /// Bumped at every sign-out: a list asked for before it is the old account's, even if
@@ -581,6 +582,13 @@ struct TabsNavigationView: View {
       // and the keyboard works the page — Left / Right turn the Home hero (Sasha,
       // 2026-10-30). Taken on launch and after every pick in the sidebar.
       macSidebarDetail
+        // Under the kino.pub sign-in sheet the page takes no clicks and no hover: the
+        // window ignores clicks, but SwiftUI hover still fanned «Подборки» behind the sheet
+        // (Sasha, 2026-12-03, again 12-06). Here, inside the column: the column is a
+        // hosting view of its own, so the modifier on the whole split view never reached
+        // the page — and there it dropped the sidebar's top inset, the search field
+        // sliding up under the window's buttons the moment the sheet opened (12-05).
+        .allowsHitTesting(!windowUnderModalSheet)
         // The column is a hosting view of its own: answer its size questions without
         // measuring the page (`SizeIndependentOfContent`).
         .sizeIndependentOfContent()
