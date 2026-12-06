@@ -231,7 +231,9 @@ struct MainView: View {
           navigationState.push(Route.detailsFromBanner(card.itemID))
           return
         }
-        if card.primaryAction == .play {
+        // Only a horizontal tile plays — the shape the row draws, which its first card
+        // decides; a poster opens the title page (Sasha, 2026-12-06).
+        if card.primaryAction == .play, section.kind == .still {
           cardMenu.play(card) { navigationState.push($0) }
         } else if card.opensCollection {
           navigationState.push(Route.collection(CollectionMediaCard.routeCollection(from: card)))
@@ -378,7 +380,17 @@ struct MainView: View {
 #if os(tvOS)
     nil // tvOS offers it as the page's chips (`sourceConnectSection`).
 #else
-    showsSourceConnect ? AnyView(SourceConnectCard()) : nil
+    // Automatic Downloads is offered over Continue Watching, where the episodes it
+    // fetches come from (Sasha, 2026-12-06), not only on the Downloads page.
+    // Home only: Movies' and Series' rows hand it no episodes.
+    let offersAutoDownloads = tab == .home
+      && FeatureFlags.downloadsEnabled
+      && homeRows.contains { $0.id == HomeCatalog.continueWatchingRowID }
+    guard showsSourceConnect || offersAutoDownloads else { return nil }
+    return AnyView(VStack(spacing: 12) {
+      if showsSourceConnect { SourceConnectCard() }
+      if offersAutoDownloads { AutomaticDownloadsInlineTip() }
+    })
 #endif
   }
 

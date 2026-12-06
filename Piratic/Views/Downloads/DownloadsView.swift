@@ -114,10 +114,7 @@ struct DownloadsView: View {
     if center.activities.isEmpty && center.downloaded.isEmpty {
       emptyView
     } else if groupsBySeries {
-      VStack(spacing: 0) {
-        DownloadsTipsBar()
-        grid(entries)
-      }
+      grid(entries)
     } else {
       list(entries)
     }
@@ -135,7 +132,8 @@ struct DownloadsView: View {
     return MediaCardsListView(
       cards: groups.map(card(for:)),
       onLoadMoreContent: { _ in },
-      navigationLinkProvider: { Route.downloadedSeries($0.itemID) },
+      // A series opens its downloaded seasons; a film its title page.
+      navigationLinkProvider: { $0.isSeries ? Route.downloadedSeries($0.itemID) : Route.detailsById($0.itemID) },
       onPlay: { card in
         // A finished copy, not one still on its way (in-flight entries come first).
         if let meta = byID[card.itemID]?.entries.first(where: { $0.downloadedTitle != nil })?.meta {
@@ -145,7 +143,10 @@ struct DownloadsView: View {
       contextMenuProvider: { card in
         guard let group = byID[card.itemID] else { return [] }
         return contextEntries(for: group)
-      })
+      },
+      // The tips scroll with the grid, as Podcasts' card scrolls with its Library — not
+      // a bar pinned over it (Sasha, 2026-12-06).
+      header: { inset in AnyView(DownloadsTipsBar(horizontalInset: inset)) })
   }
 
   /// A series opens its seasons; a film plays (it is on the device), its caption the
@@ -171,7 +172,8 @@ struct DownloadsView: View {
                          title: group.title,
                          itemID: group.id,
                          isSeries: group.isSeries,
-                         // A film plays once it is on the device; on its way, its page.
+                         // A film plays once it is on the device; on its way, its page. As a
+                         // poster it opens its page all the same (`opensPlayerOnSelect`).
                          primaryAction: group.isSeries || !group.entries.contains { $0.downloadedTitle != nil }
                            ? .openDetail : .play,
                          captionStats: stats)
@@ -186,6 +188,13 @@ struct DownloadsView: View {
         mediaNavigation?(Route.detailsById(group.id))
       }))
     ]
+    // The poster opens the title page; the copy on the device plays from here, offline too.
+    if !group.isSeries, let meta = group.entries.first(where: { $0.downloadedTitle != nil })?.meta {
+      entries.insert(.action(MediaCardContextAction(id: "play", title: "Play".localized,
+                                                    systemImage: "play.fill", handler: {
+        play(meta)
+      })), at: 0)
+    }
     entries.append(.action(MediaCardContextAction(id: "delete", title: "Delete Download".localized,
                                                   systemImage: "trash", role: .destructive, handler: {
       remove(group.entries)
@@ -198,7 +207,7 @@ struct DownloadsView: View {
   private func list(_ entries: [DownloadEntry]) -> some View {
     let sorted = DownloadsLibrary.sorted(entries, by: sort, descending: sortDescending)
     return List {
-      DownloadsTipsBar()
+      DownloadsTipsBar(horizontalInset: 16)
         // The bar has the page margin of its own, as above the grid.
         .listRowInsets(EdgeInsets())
 #if !os(tvOS)

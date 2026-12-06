@@ -87,31 +87,46 @@ enum DownloadsTips {
   }
 }
 
+/// Automatic Downloads as an inline tip: at the top of Downloads, and over Continue
+/// Watching on Home, where the episodes it fetches come from (Sasha, 2026-12-06). One
+/// tip: turned on or closed in one place, it is gone from both.
+struct AutomaticDownloadsInlineTip: View {
+  private let tip = AutomaticDownloadsTip()
+
+  var body: some View {
+    TipView(tip) { action in
+      guard action.id == "enable" else { return }
+      AutoContinueDownloads.isOn = true
+      AutomaticDownloadsTip.isOff = false
+      tip.invalidate(reason: .actionPerformed)
+    }
+    // The app's accent is the label colour, which paints the action as a blank pill
+    // (white in Dark): the system accent, as Podcasts' own tip draws «Включить…».
+    .tint(.accentColor)
+    // Home may show it before Downloads ever counted anything: the setting decides.
+    .onAppear { AutomaticDownloadsTip.isOff = !AutoContinueDownloads.isOn }
+  }
+}
+
 /// The tips at the top of Downloads, inline, one under the other. Remove Watched asks
 /// before it deletes, saying how much goes now.
 struct DownloadsTipsBar: View {
+  /// The page margin the grid or list below uses.
+  var horizontalInset: CGFloat
   @State private var confirmsCleanup = false
-  private let automatic = AutomaticDownloadsTip()
   private let cleanup = RemoveWatchedDownloadsTip()
 
   var body: some View {
     VStack(spacing: 12) {
-      TipView(automatic) { action in
-        guard action.id == "enable" else { return }
-        AutoContinueDownloads.isOn = true
-        AutomaticDownloadsTip.isOff = false
-        automatic.invalidate(reason: .actionPerformed)
-      }
+      AutomaticDownloadsInlineTip()
       TipView(cleanup) { action in
         guard action.id == "enable" else { return }
         confirmsCleanup = true
       }
     }
-    // The app's accent is the label colour (white in Dark), and the tip paints its action
-    // as a capsule of that colour under a white title: a blank white pill (simulator).
-    // Gray reads in both appearances and stays monochrome.
-    .tint(.gray)
-    .padding(.horizontal)
+    // The system accent for both tips' actions (see `AutomaticDownloadsInlineTip`).
+    .tint(.accentColor)
+    .padding(.horizontal, horizontalInset)
     .padding(.vertical, 4)
     .confirmationDialog("Downloads_CleanupConfirmTitle".localized,
                         isPresented: $confirmsCleanup, titleVisibility: .visible) {
