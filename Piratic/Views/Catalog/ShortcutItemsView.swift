@@ -639,7 +639,8 @@ struct GuestListView: View {
                        descending: $descending,
                        titleKey: \.titleKey,
                        descendingTitleKey: \.descendingTitleKey,
-                       ascendingTitleKey: \.ascendingTitleKey)
+                       ascendingTitleKey: \.ascendingTitleKey,
+                       hasDirection: { $0 != .listOrder })
     } label: {
       Label("Sort_By", systemImage: "arrow.up.arrow.down")
         .labelStyle(.iconOnly)
@@ -653,7 +654,8 @@ struct GuestListView: View {
     let ordered: [MediaCard]
     switch sort {
     case .listOrder:
-      ordered = cards
+      // No direction, as Podcasts' «Manual»: the source's order as it is.
+      return cards
     case .title:
       ordered = cards.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     case .year:
