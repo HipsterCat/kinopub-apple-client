@@ -274,6 +274,8 @@ enum BookmarkQuickAdd {
 
   /// Titles with a banner move still out (`move`).
   private static var movingItems: Set<Int> = []
+  /// A move still out: removing now would race its add/remove pair.
+  static func isMoving(_ itemID: Int) -> Bool { movingItems.contains(itemID) }
 
   private static func postChange(itemID: Int, folderIDs: Set<Int>) {
     NotificationCenter.default.post(name: .bookmarkMembershipDidChange, object: nil,
@@ -398,6 +400,7 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
         }
         Divider()
         Button(role: .destructive) {
+          guard !BookmarkQuickAdd.isMoving(banner.itemID) else { return }
           let current = BookmarkMembershipStore.shared.folderIDs(for: banner.itemID)
           BookmarkQuickAdd.removeAll(itemID: banner.itemID, from: current, update: { _ in }, onError: onError)
           item = BookmarkQuickAdd.removedBanner(itemID: banner.itemID, from: current)
