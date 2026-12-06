@@ -1182,8 +1182,12 @@ struct SeasonsRailView: View {
     guard let match else { return }
     debugOpenedEpisodeInfo = true
     presentEpisodeInfo(entryID: match.id)
-    // `-PIRATICOpenInfoTab season`: on the «Сезон» tab.
-    if UserDefaults.standard.string(forKey: "PIRATICOpenInfoTab") == "season" { infoTab = .season }
+    // `-PIRATICOpenInfoTab season` / `series`: on the «Сезон» / «Сериал» tab.
+    switch UserDefaults.standard.string(forKey: "PIRATICOpenInfoTab") {
+    case "season": infoTab = .season
+    case "series": infoTab = .series
+    default: break
+    }
   }
 
 #endif
@@ -4312,7 +4316,7 @@ private struct EpisodeCommentView: View {
   private var date: String? {
     guard let postedAt = comment.postedAt else { return comment.date.map { String($0.prefix(10)) } }
     return postedAt.formattedForDisplay(
-      .dateTime.day().month(.abbreviated).year().hour().minute().locale(locale))
+      .dateTime.day().month(.abbreviated).year().hour().minute().locale(locale.systemClock))
   }
 }
 

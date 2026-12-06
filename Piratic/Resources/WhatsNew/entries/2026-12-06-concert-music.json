@@ -1,0 +1,12 @@
+{
+  "version": "1.0",
+  "date": "2026-12-06",
+  "ru": [
+    "Концерты: у песен сет-листа обложки альбомов и пункт «Открыть в Apple Music», под сет-листом состав группы с фото и инструментами, а в «Перейти в» — setlist.fm и MusicBrainz.",
+    "У раздела «Концерты» появился баннер с самыми популярными концертами месяца."
+  ],
+  "en": [
+    "Concerts: set-list songs show their album covers and open in Apple Music, the band's line-up with photos and instruments sits under the set list, and Go To offers setlist.fm and MusicBrainz.",
+    "The Concerts section now has a banner of the month's most watched concerts."
+  ]
+}

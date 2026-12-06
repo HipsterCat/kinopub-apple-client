@@ -269,12 +269,7 @@ struct TitlePlaybackItems: View {
       // a wider gap before the ages read as a misplaced badge (Sasha, 2026-12-01).
       HStack(spacing: Self.badgeSpacing) {
         if let voicing = facts.voicing {
-          // Drawn where `badges/` has the mark («dub»), typed otherwise («MVO», «VO»).
-          if let asset = MediaItemHeroView.voicingBadgeAssets[voicing] {
-            MediaBadgeImages([asset])
-          } else {
-            PlaybackTag(voicing)
-          }
+          VoicingMark(tag: voicing)
         }
         if facts.captions {
           MediaBadgeImages(["CC"])

@@ -106,6 +106,10 @@ public final class KinopoiskLiveRatingsSource: MetadataSource, Sendable {
 
   /// IMDb's own reading over Kinopoisk's copy of it when it has at least as many votes.
   static func applyIMDb(_ dto: KinopoiskLiveRatingsDTO, to meta: inout TitleMetadata) {
+    // IMDb's 1…10 bars (Sasha, 2026-12-06), whoever's copy of the score wins.
+    if let bars = dto.distribution, bars.count == 10, bars.allSatisfy({ $0 >= 0 }), bars.contains(where: { $0 > 0 }) {
+      meta.imdbDistribution = bars
+    }
     guard let imdb = dto.imdb, imdb.value > 0, let votes = imdb.votes, votes > 0,
           votes >= (meta.relayedIMDbVotes ?? 0) else { return }
     meta.relayedIMDbRating = imdb.value
@@ -149,9 +153,22 @@ struct KinopoiskLiveRatingsDTO: Decodable, Sendable {
   let critics: Critics?
   let source: String?
   let kinopoiskId: Int?
+  /// `/v1/ratings/imdb` only: IMDb's votes per score, 1★ first.
+  let distribution: [Int]?
 
   enum CodingKeys: String, CodingKey {
-    case kinopoisk, imdb, critics, source
+    case kinopoisk, imdb, critics, source, distribution
     case kinopoiskId = "kinopoisk_id"
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    kinopoisk = try container.decodeIfPresent(Value.self, forKey: .kinopoisk)
+    imdb = try container.decodeIfPresent(Value.self, forKey: .imdb)
+    critics = try container.decodeIfPresent(Critics.self, forKey: .critics)
+    source = try container.decodeIfPresent(String.self, forKey: .source)
+    kinopoiskId = try container.decodeIfPresent(Int.self, forKey: .kinopoiskId)
+    // Read on its own: an odd shape drops only the bars.
+    distribution = try? container.decodeIfPresent([Int].self, forKey: .distribution)
   }
 }
