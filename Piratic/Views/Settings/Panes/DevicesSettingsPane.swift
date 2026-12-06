@@ -71,15 +71,16 @@ final class DeviceSettingsPaneModel: ObservableObject {
       } catch {
         needsAnotherSave = false
         errorHandler.setError(error)
+        MediaLinksResolver.shared.clear()
         // A lost answer does not mean the write was refused: read the account back so
         // the controls show what Kinopub really holds, and fall back to the last
         // acknowledged values only when that read fails too.
+        let actual = try? await deviceService.fetchSettings(deviceId: deviceId)
+        if let actual { confirmed = actual }
+        // A control changed during that read is the viewer's newest word: keep it on
+        // screen and send it, rather than overwrite it with the read-back.
+        if needsAnotherSave { continue }
         settings = confirmed
-        if let actual = try? await deviceService.fetchSettings(deviceId: deviceId) {
-          settings = actual
-          confirmed = actual
-        }
-        MediaLinksResolver.shared.clear()
         return
       }
     } while needsAnotherSave
