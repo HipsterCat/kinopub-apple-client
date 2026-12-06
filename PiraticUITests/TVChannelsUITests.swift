@@ -52,17 +52,15 @@ final class TVChannelsUITests: XCTestCase {
     XCTAssertEqual(focusedTileID, "piratic.tile.\(firstChannelID)",
                    "Down from the tab bar: \(focusedDescription)")
     // The fixture's guide puts a programme on every other channel (including the first):
-    // that string is the under-tile caption.
-    // The guide is its own async fetch after the channels, so wait for it. Any element,
-    // word by word: on CI 734e1674 the caption was drawn («Программа на МАТЧ!…» in the
-    // shot) yet no static text matched the whole string.
-    let words = ["Программа"] + firstChannel.split(separator: " ").map(String.init)
-    let caption = NSCompoundPredicate(andPredicateWithSubpredicates: words.map {
-      NSPredicate(format: "label CONTAINS[c] %@", $0)
-    })
-    XCTAssertTrue(app.descendants(matching: .any).matching(caption).firstMatch
-                    .waitForExistence(timeout: 10),
-                  "no programme on the first channel")
+    // that string is the under-tile caption, a static text inside the tile.
+    // The guide is its own async fetch after the channels, so wait for it. Only the
+    // prefix: the rail cuts the caption to the cell's width *in the string*
+    // (`TVUIKitMediaItemRail.fitting`), so XCUI reads «Программа на МАТЧ!…» and the
+    // whole name is never there to match.
+    let programme = cell(id: firstChannelID).staticTexts
+      .matching(NSPredicate(format: "label BEGINSWITH %@", "Программа на ")).firstMatch
+    XCTAssertTrue(programme.waitForExistence(timeout: 10),
+                  "no programme on the first channel: \(focusedDescription)")
 
     for step in 1..<columns {
       try press(.right, expectingMove: true, note: "right \(step)")
