@@ -2813,7 +2813,7 @@ struct MediaItemHeroView: View {
           .onGeometryChange(for: Bool.self) { $0.size.height > 0 } action: { othersShowCounts = $0 }
       }
       // What fits on neither line is laid out past the edge; the clip hides it. Padded so
-      // a rolling digit is not cut; open above, where a hovered mark names its service.
+      // a rolling digit is not cut; open around it, where a hovered mark names its service.
       .padding(.vertical, Self.scoresClipSlop)
       .clipShape(ScoresClipShape())
       .padding(.vertical, -Self.scoresClipSlop)
@@ -4318,11 +4318,13 @@ private struct NewFolderAlert: ViewModifier {
 /// line while it fits, then on the second; what fits on neither goes past the trailing
 /// edge, where the caller's clip hides it. When something would be left out, the
 /// subview with the highest `ScoreDropPriority` goes instead, until the rest fit.
-/// The scores lines' clip: their own box at the sides and bottom, where what does not fit
-/// goes, and open above it by as much again, for a hovered mark's name.
+/// The scores lines' clip, for what fits on neither line (`ScoresTwoLines` lays it out
+/// 10 000 pt past the trailing edge). Its own box grown by its size on every side, so a
+/// hovered mark's name is never cut: «Rotten Tomatoes: зрители» over the first mark ran
+/// past the column's leading edge and lost its start (Sasha, 2026-12-06).
 private struct ScoresClipShape: Shape {
   func path(in rect: CGRect) -> Path {
-    Path(CGRect(x: rect.minX, y: rect.minY - rect.height, width: rect.width, height: rect.height * 2))
+    Path(rect.insetBy(dx: -rect.width, dy: -rect.height))
   }
 }
 
