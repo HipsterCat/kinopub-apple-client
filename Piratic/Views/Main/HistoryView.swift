@@ -382,7 +382,7 @@ struct HistoryView: View {
 
     do {
       let page = isFirstPage ? nil : pagination.map { $0.current + 1 }
-      let data = try await appContext.contentService.fetchHistory(page: page, perPage: LibrarySectionCatalog.historyPerPage)
+      let data = try await fetchHistoryRetryingGateway(page: page)
       let newCards = Self.cards(from: data.history, grouping: grouping)
       if isFirstPage {
         cards = newCards
@@ -403,11 +403,29 @@ struct HistoryView: View {
         loadError = error
         Logger.app.error("History first page fetch failed: \(error)")
       } else {
+        // The footer already says it failed and offers Try Again; a toast on top
+        // repeated the same thing over the button.
         paginationFailed = true
         Logger.app.debug("History page fetch failed, keeping loaded items: \(error)")
-        errorHandler.setError(error)
       }
       isLoaded = true
+    }
+  }
+
+  /// One page, waited for and asked again (twice at most) when kino.pub's backend
+  /// answers 502–504 on every mirror. The footer keeps its spinner meanwhile.
+  private func fetchHistoryRetryingGateway(page: Int?) async throws -> HistoryData {
+    var attempt = 0
+    while true {
+      do {
+        return try await appContext.contentService.fetchHistory(
+          page: page, perPage: LibrarySectionCatalog.historyPerPage)
+      } catch {
+        guard let delay = GatewayPageRetry.delay(beforeRetry: attempt, after: error) else { throw error }
+        Logger.app.info("History page \(page ?? 1, privacy: .public) got a gateway error, retry \(attempt + 1, privacy: .public) in \(delay, privacy: .public)")
+        try await Task.sleep(for: delay)
+        attempt += 1
+      }
     }
   }
 

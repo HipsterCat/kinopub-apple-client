@@ -273,7 +273,6 @@ final class FilteredShelfCatalog: ObservableObject {
         loadError = error
       } else {
         paginationFailed = true
-        errorHandler.setError(error)
       }
     }
   }
