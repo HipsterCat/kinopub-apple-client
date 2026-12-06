@@ -32,6 +32,7 @@ struct TitleIDsSheet: View {
   @State private var kind = "show"
   @State private var isSaving = false
   @State private var error: String?
+  @FocusState private var focusedKey: String?
 
   private enum Phase: Equatable { case loading, loaded, failed(String) }
 
@@ -111,7 +112,7 @@ struct TitleIDsSheet: View {
   private var changes: [String: String] {
     var result: [String: String] = [:]
     for key in sections.flatMap(\.rows).map(\.key) {
-      let value = (fields[key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+      let value = TitleIDInput.normalized(key, fields[key] ?? "")
       if !value.isEmpty, value != loaded.ids[key]?.value { result[key] = value }
     }
     return result
@@ -191,6 +192,12 @@ struct TitleIDsSheet: View {
       .textInputAutocapitalization(.never)
 #endif
       .monospacedDigit()
+      // A pasted link shows as the id that will be saved once the field is left.
+      .onSubmit { tidy(namespace.key) }
+      .onChange(of: focusedKey) { old, _ in
+        if old == namespace.key { tidy(namespace.key) }
+      }
+      .focused($focusedKey, equals: namespace.key)
     } label: {
       VStack(alignment: .leading, spacing: 2) {
         Text(verbatim: namespace.title)
@@ -201,6 +208,12 @@ struct TitleIDsSheet: View {
         }
       }
     }
+  }
+
+  private func tidy(_ key: String) {
+    guard let value = fields[key] else { return }
+    let tidied = TitleIDInput.normalized(key, value)
+    if tidied != value { fields[key] = tidied }
   }
 
   private var closeButton: some View {
@@ -273,5 +286,77 @@ struct TitleIDsSheet: View {
       URLCache.shared.removeAllCachedResponses()
       await onSaved()
     }
+  }
+}
+
+/// What a person types or pastes into a Title IDs row, turned into the form the worker
+/// stores: a pasted link becomes its id, and a prefix the row does not keep is dropped
+/// (Sasha 2026-12-06: Letterboxd «film/trust-me-im-a-doctor» broke the badge's link, and the
+/// prompts don't say which rows want a prefix). Anything it cannot read stays as typed.
+enum TitleIDInput {
+  /// Rows that hold a bare number: a link gives its first all-digit path segment.
+  private static let numeric: Set<String> = [
+    "kinopoisk", "tvmaze", "trakt", "myshows", "must", "simkl", "douban", "mal", "anilist", "anidb",
+  ]
+  /// Rows that keep `kind/slug`, and how many path segments that is.
+  private static let kindPaths: [String: Int] = [
+    "rottentomatoes": 2, "metacritic": 2, "sakhtv": 2, "okko": 2,
+  ]
+  /// Rows that keep a bare slug, and the kind segments a link puts before it.
+  private static let slugPrefixes: [String: Set<String>] = [
+    "letterboxd": ["film"],
+    "trakt_slug": ["shows", "movies"],
+    "plex_slug": ["movie", "show"],
+    "tvoe_alias": ["p"], // tvoe.live/p/fonari
+  ]
+
+  static func normalized(_ key: String, _ raw: String) -> String {
+    let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !value.isEmpty else { return value }
+    let segments = pathSegments(value)
+    switch key {
+    case "imdb":
+      return firstMatch(#"tt\d{5,10}"#, in: value) ?? value
+    case "wikidata":
+      return firstMatch(#"Q\d+"#, in: value) ?? value
+    case "tmdb":
+      // themoviedb.org/movie/1249202-trust-me-im-a-doctor → movie/1249202
+      if let kind = segments.first(where: { $0 == "movie" || $0 == "tv" }),
+         let index = segments.firstIndex(of: kind), index + 1 < segments.count,
+         let id = segments[index + 1].split(separator: "-").first, id.allSatisfy(\.isNumber) {
+        return "\(kind)/\(id)"
+      }
+      return value
+    default:
+      break
+    }
+    if numeric.contains(key) {
+      if value.allSatisfy(\.isNumber) { return value }
+      return segments.first(where: { !$0.isEmpty && $0.allSatisfy(\.isNumber) }) ?? value
+    }
+    if let count = kindPaths[key] {
+      return segments.isEmpty ? value : segments.prefix(count).joined(separator: "/")
+    }
+    if let prefixes = slugPrefixes[key] {
+      let slug = segments.drop(while: { prefixes.contains($0.lowercased()) }).first
+      return slug ?? value
+    }
+    return value
+  }
+
+  /// The path of a link (host dropped) or of a typed `a/b/`, split, without query or fragment.
+  private static func pathSegments(_ value: String) -> [String] {
+    var path = value
+    if let url = URL(string: value), url.scheme != nil, url.host != nil {
+      path = url.path
+    } else if let range = value.range(of: #"^[a-z0-9.-]+\.[a-z]{2,}/"#, options: [.regularExpression, .caseInsensitive]) {
+      path = String(value[range.upperBound...]) // pasted without https://
+    }
+    path = String(path.split(whereSeparator: { $0 == "?" || $0 == "#" }).first ?? "")
+    return path.split(separator: "/").map(String.init)
+  }
+
+  private static func firstMatch(_ pattern: String, in value: String) -> String? {
+    value.range(of: pattern, options: .regularExpression).map { String(value[$0]) }
   }
 }
