@@ -189,6 +189,10 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
 
   public var isLandscape: Bool { landscapeImageURL != nil }
 
+  /// A tap plays only a horizontal preview; a poster always opens the detail page,
+  /// whatever its primary action says (Sasha, 2026-12-06).
+  public var opensPlayerOnSelect: Bool { primaryAction == .play && isLandscape }
+
   /// A wide still (Continue Watching, History, episodes): the landscape caption — title
   /// and one episode/date line — and the play chrome. A wide *title* card is not one.
   var usesStillChrome: Bool { isLandscape && !isWideTitleCard }
@@ -1008,7 +1012,7 @@ public struct MediaCardView: View {
 
   private var aspect: CardAspect { card.isLandscape ? .landscape : .poster }
 
-  private var playsOnSelect: Bool { card.primaryAction == .play }
+  private var playsOnSelect: Bool { card.opensPlayerOnSelect }
 
   private var activeRating: Rating? {
     card.displayRating(source: ratingSource)

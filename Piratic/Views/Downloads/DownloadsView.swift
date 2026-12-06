@@ -171,7 +171,8 @@ struct DownloadsView: View {
                          title: group.title,
                          itemID: group.id,
                          isSeries: group.isSeries,
-                         // A film plays once it is on the device; on its way, its page.
+                         // A film plays once it is on the device; on its way, its page. As a
+                         // poster it opens its page all the same (`opensPlayerOnSelect`).
                          primaryAction: group.isSeries || !group.entries.contains { $0.downloadedTitle != nil }
                            ? .openDetail : .play,
                          captionStats: stats)

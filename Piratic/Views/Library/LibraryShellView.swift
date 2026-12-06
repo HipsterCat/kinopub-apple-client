@@ -319,7 +319,7 @@ struct LibraryShellView: View {
       accessibilityID: "piratic.page.library",
       onSelect: { _, item in
         guard case .card(let card) = item else { return }
-        if card.primaryAction == .play {
+        if card.opensPlayerOnSelect {
           cardMenu.play(card) { navigationState.push($0) }
         } else {
           navigationState.push(.detailsById(card.itemID))

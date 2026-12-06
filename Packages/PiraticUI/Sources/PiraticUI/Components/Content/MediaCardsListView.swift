@@ -152,7 +152,7 @@ public struct MediaCardsListView: View {
         containerWidth: containerWidth,
         typeSize: dynamicTypeSize,
         onSelect: { card in
-          if card.primaryAction == .play, let onPlay {
+          if card.opensPlayerOnSelect, let onPlay {
             onPlay(card)
           } else {
             mediaNavigation?(navigationLinkProvider(card))
@@ -205,7 +205,7 @@ public struct MediaCardsListView: View {
         detail: navigationLinkProvider(card),
         onPlay: { onPlay(card) }
       )
-    } else if card.primaryAction == .play, let onPlay {
+    } else if card.opensPlayerOnSelect, let onPlay {
       Button {
         onPlay(card)
       } label: {

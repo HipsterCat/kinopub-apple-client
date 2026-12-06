@@ -231,7 +231,7 @@ struct MainView: View {
           navigationState.push(Route.detailsFromBanner(card.itemID))
           return
         }
-        if card.primaryAction == .play {
+        if card.opensPlayerOnSelect {
           cardMenu.play(card) { navigationState.push($0) }
         } else if card.opensCollection {
           navigationState.push(Route.collection(CollectionMediaCard.routeCollection(from: card)))
