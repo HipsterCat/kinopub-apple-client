@@ -192,9 +192,26 @@ public actor MetadataCache {
   }
 
   /// Runs `produce` at most once per key while in flight; callers share the result.
-  public func deduped(key: String, ttl: TimeInterval, produce: @escaping @Sendable () async -> Entry?) async -> Entry? {
+  ///
+  /// `serveStale`: an entry past `ttl` is returned at once and `produce` runs in the
+  /// background to replace it for the next look, so a score or review list we already
+  /// hold never makes the page wait on its source again (Sasha, 2026-12-05: yandex, ivi,
+  /// myShows, tvmaze held title pages 7–9 s). Only a key never fetched waits.
+  public func deduped(key: String, ttl: TimeInterval, serveStale: Bool = false,
+                      produce: @escaping @Sendable () async -> Entry?) async -> Entry? {
     if let cached = entry(for: key, ttl: ttl) {
       return cached
+    }
+    if serveStale, let stale = entry(for: key, ttl: .infinity) {
+      if inflight[key] == nil {
+        let task = Task<Entry?, Never> { await produce() }
+        inflight[key] = task
+        Task { [weak self] in
+          let result = await task.value
+          await self?.finishRefresh(key: key, result: result, replacing: stale)
+        }
+      }
+      return stale
     }
     if let existing = inflight[key] {
       return await existing.value
@@ -211,6 +228,13 @@ public actor MetadataCache {
     return result
   }
 
+  /// A background refresh's answer: stored unless it failed, or is a miss over a hit.
+  private func finishRefresh(key: String, result: Entry?, replacing stale: Entry) {
+    inflight[key] = nil
+    guard let result, !(result.isNegative && !stale.isNegative) else { return }
+    store(result, for: key)
+  }
+
   public func encode<T: Encodable>(_ value: T) throws -> Data {
     try encoder.encode(value)
   }
@@ -224,6 +248,15 @@ public actor MetadataCache {
     inflight.values.forEach { $0.cancel() }
     inflight.removeAll()
     removeFiles(where: { _ in true })
+  }
+
+  /// One answer, from memory and disk: what a title page's «reset» drops for a key no
+  /// title id is in (a concert's music is keyed by its query's digest).
+  public func remove(key: String) {
+    memory[key] = nil
+    inflight[key]?.cancel()
+    inflight[key] = nil
+    try? FileManager.default.removeItem(at: fileURL(for: key))
   }
 
   private func remove(where predicate: @Sendable (String) -> Bool) {

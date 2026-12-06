@@ -23,7 +23,8 @@ enum TitleInfoStripFacts {
     metadata: TitleMetadata,
     genreLimit: Int? = nil,
     showsPlace: Bool = true,
-    dropsSeriesKind: Bool = false
+    dropsSeriesKind: Bool = false,
+    years yearsOverride: String? = nil
   ) -> [String] {
     let card = MediaCard(mediaItem)
     let profile = mediaItem.presentation
@@ -33,10 +34,11 @@ enum TitleInfoStripFacts {
     let kindKey = profile.kindTitleKey(isSeries: isSeries)
     let dropsKind = kindKey == "Kind_movies_One" || (dropsSeriesKind && isSeries)
     let kind = dropsKind ? nil : kindKey.localized
-    let years = isSeries
+    let years = yearsOverride ?? (isSeries
       ? SeriesFacts.heroYears(mediaItem, metadata, fallbackSpan: card.bannerYearSpan)
-      : (mediaItem.year > 0 ? String(mediaItem.year) : nil)
-    let statusKey = isSeries ? SeriesFacts.shortStatusKey(mediaItem, metadata) : nil
+      : (mediaItem.year > 0 ? String(mediaItem.year) : nil))
+    // A title not out yet: its day or «Скоро» stands alone, no «продлён» after it.
+    let statusKey = isSeries && yearsOverride == nil ? SeriesFacts.shortStatusKey(mediaItem, metadata) : nil
     let status = statusKey?.localized
     let statusJoins = statusKey != "MediaItem_StatusReturningShort"
     let head = [kind, years, statusJoins ? status : nil].compactMap { $0 }
@@ -267,12 +269,7 @@ struct TitlePlaybackItems: View {
       // a wider gap before the ages read as a misplaced badge (Sasha, 2026-12-01).
       HStack(spacing: Self.badgeSpacing) {
         if let voicing = facts.voicing {
-          // Drawn where `badges/` has the mark («dub»), typed otherwise («MVO», «VO»).
-          if let asset = MediaItemHeroView.voicingBadgeAssets[voicing] {
-            MediaBadgeImages([asset])
-          } else {
-            PlaybackTag(voicing)
-          }
+          VoicingMark(tag: voicing)
         }
         if facts.captions {
           MediaBadgeImages(["CC"])

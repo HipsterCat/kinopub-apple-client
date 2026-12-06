@@ -70,6 +70,8 @@ enum MediaItemTVSections {
     var collectionAwards: [Award] = []
     /// An animated title's characters and their voices (`MediaItemModel.characters`).
     var characters: [TitleCharacter] = []
+    /// A concert's music (`MediaItemModel.concertMusic`): song covers and the line-up.
+    var concertMusic: ConcertMusic?
 
     var awards: [Award] { metadata.awards.isEmpty ? collectionAwards : metadata.awards }
   }
@@ -91,10 +93,13 @@ enum MediaItemTVSections {
     static let songPrefix = "song."
     /// A character card: this, then `TitleCharacter.id`. Select opens its voice's page.
     static let characterPrefix = "character."
+    /// A performer of a concert's line-up: this, then `ConcertPerformer.id`.
+    static let performerPrefix = "performer."
   }
 
   static func make(_ input: Input) -> [TVPageSection] {
     setlist(input)
+      + performers(input)
       + ratings(input)
       + whereToWatch(input)
       + credits(input)
@@ -115,8 +120,10 @@ enum MediaItemTVSections {
   /// time plays it from there (`MediaItemTVPage`); the cards are also where the album art and
   /// a link to the song go once there is a source.
   static func setlist(_ input: Input) -> [TVPageSection] {
-    let tracks = SetlistTrack.tracks(of: input.mediaItem).map {
-      TVPageInfoCard.Track(id: ID.songPrefix + "\($0.id)", number: $0.number, title: $0.title, subtitle: $0.subtitle)
+    // The album cover in the number's place once Apple Music has the song (Sasha, 2026-12-06).
+    let tracks = SetlistTrack.tracks(of: input.mediaItem, music: input.concertMusic).map {
+      TVPageInfoCard.Track(id: ID.songPrefix + "\($0.id)", number: $0.number, title: $0.title, subtitle: $0.detail,
+                           artwork: $0.song?.artwork)
     }
     guard !tracks.isEmpty else { return [] }
     let columns = setlistColumns
@@ -128,6 +135,28 @@ enum MediaItemTVSections {
   }
 
   static let setlistColumns = 4
+
+  /// A concert's line-up as the cast's round portraits (`ConcertPerformer`): «Состав» for a
+  /// group, «Исполнитель» for a person. Select opens the person page.
+  static func performers(_ input: Input) -> [TVPageSection] {
+    let performers = ConcertPerformer.performers(input.concertMusic)
+    guard !performers.isEmpty else { return [] }
+    let cards = performers.map {
+      TVUIKitPerson(id: ID.performerPrefix + $0.id, name: $0.name,
+                    nameComponents: TVUIKitPerson.nameComponents(from: $0.name),
+                    caption: $0.caption, photoURL: $0.photo)
+    }
+    let title = (input.concertMusic?.artist?.kind == .group ? "MediaItem_LineUp" : "MediaItem_Performers").localized
+    return [.strip(id: "performers", title: title,
+                   groups: [TVPageGroup(id: "performers", title: nil, columns: 3, items: cards.map(TVPageItem.person))])]
+  }
+
+  /// The performer a line-up card stands for, for the person page; nil for any other card.
+  static func performer(for card: TVUIKitPerson, in music: ConcertMusic?, sourceItemID: Int) -> MediaPerson? {
+    guard card.id.hasPrefix(ID.performerPrefix) else { return nil }
+    let id = String(card.id.dropFirst(ID.performerPrefix.count))
+    return ConcertPerformer.performers(music).first { $0.id == id }?.person(sourceItemID: sourceItemID)
+  }
 
   // MARK: - Where to watch
 
@@ -143,7 +172,7 @@ enum MediaItemTVSections {
       items.append(.info(.track(TVPageInfoCard.Track(
         id: ID.kinoPubWatch,
         number: "",
-        title: "KinoPub",
+        title: "KinoPub".localized,
         subtitle: "WatchOffer_InApp".localized + " · " + line.lowercased(with: .current),
         artwork: nil,
         artworkInitial: "K"))))
@@ -392,7 +421,7 @@ enum MediaItemTVSections {
                                     photoURL: member.photo ?? ActorImageProvider.photoURL(for: member.name),
                                     sourceItemID: input.mediaItem.id)
       var parts: [String] = []
-      if let character = member.character?.trimmingCharacters(in: .whitespacesAndNewlines), !character.isEmpty {
+      if let character = CreditWording.castCaption(member.character, gender: member.gender, compact: true) {
         parts.append(character)
       }
       if let episodes = member.episodeCount, episodes > 0 {

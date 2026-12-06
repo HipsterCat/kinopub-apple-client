@@ -38,6 +38,8 @@ public struct CastMember: Sendable, Hashable, Identifiable {
   public var tmdbPersonId: Int?
   public var episodeCount: Int?
   public var order: Int?
+  /// TMDB's credit gender, to word a role («ведущая»); nil when the source does not say.
+  public var gender: PersonGender?
 
   public init(
     name: String,
@@ -47,8 +49,10 @@ public struct CastMember: Sendable, Hashable, Identifiable {
     department: String? = nil,
     tmdbPersonId: Int? = nil,
     episodeCount: Int? = nil,
-    order: Int? = nil
+    order: Int? = nil,
+    gender: PersonGender? = nil
   ) {
+    self.gender = gender
     self.name = name
     self.localizedName = localizedName
     self.character = character
@@ -607,6 +611,12 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
     case aniDB
     /// Crunchyroll's viewers, 0…5 stars, with votes. Series only, through our worker.
     case crunchyroll
+    /// Metacritic's users, 0…10, with their reviews as votes, through our worker.
+    case metacriticUser
+    /// film.ru's viewers, 0…10, with votes, through our worker.
+    case filmRu
+    /// AniLibria's viewers, 0…10, with votes. Anime only, through our worker.
+    case aniLibria
   }
 
   public var id: Kind { kind }
@@ -621,6 +631,13 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
   /// How the critics' reviews behind it were meant, where the site counts them: Rotten
   /// Tomatoes' fresh and rotten, Metacritic's positive, mixed and negative.
   public let tones: Tones?
+  /// How the votes fall, lowest score first: ten bars (IMDb-style: film.ru, AniList's
+  /// 10…100), Crunchyroll's five stars. Nil where the source publishes none.
+  public var distribution: [Int]?
+  /// The site's one-line verdict: Rotten Tomatoes' Critics Consensus / Audience Says.
+  public var consensus: String?
+  /// Written reviews behind the votes, where the site counts them apart (Letterboxd).
+  public var reviews: Int?
 
   /// Reviews counted by how they were meant.
   public struct Tones: Sendable, Hashable {
@@ -653,7 +670,8 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
     case .rottenTomatoes, .rottenTomatoesAudience, .metacritic, .kinopoiskCriticsRussia, .aniList: value / 10
     case .letterboxd, .myShows, .yandex, .crunchyroll: value * 2
     case .rogerEbert: value * 2.5
-    case .trakt, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kinopoiskCritics, .shikimori, .aniDB: value
+    case .trakt, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kinopoiskCritics, .shikimori, .aniDB,
+         .metacriticUser, .filmRu, .aniLibria: value
     }
   }
 
@@ -1193,6 +1211,8 @@ public struct TitleMetadata: Sendable {
   public var traktSlug: String?
   /// How Trakt's votes fall, score 1…10 → votes.
   public var traktDistribution: [Int: Int] = [:]
+  /// How IMDb's votes fall, 1★…10★ (IMDb GraphQL through our worker). Empty when unknown.
+  public var imdbDistribution: [Int] = []
   public var audienceStats: AudienceStats?
   public var reviewInsights: ReviewInsights?
   public var doubanStats: DoubanStats?
@@ -1344,6 +1364,7 @@ public struct TitleMetadata: Sendable {
     if traktID == nil { traktID = other.traktID }
     if traktSlug == nil { traktSlug = other.traktSlug }
     if traktDistribution.isEmpty { traktDistribution = other.traktDistribution }
+    if imdbDistribution.isEmpty { imdbDistribution = other.imdbDistribution }
     if audienceStats == nil { audienceStats = other.audienceStats }
     if reviewInsights == nil { reviewInsights = other.reviewInsights }
     if doubanStats == nil { doubanStats = other.doubanStats }
@@ -1408,6 +1429,11 @@ public struct TitleMetadata: Sendable {
          (rating.votes ?? 0) > (externalRatings[index].votes ?? 0) {
         externalRatings[index] = rating
       }
+      // The kept copy takes what only the later one carries (AniList's bars come from the
+      // device read, its score may come from the worker first).
+      if externalRatings[index].distribution == nil { externalRatings[index].distribution = rating.distribution }
+      if externalRatings[index].consensus == nil { externalRatings[index].consensus = rating.consensus }
+      if externalRatings[index].reviews == nil { externalRatings[index].reviews = rating.reviews }
       return
     }
     externalRatings.append(rating)
@@ -1622,7 +1648,8 @@ public struct TitleMetadata: Sendable {
           department: roleDepartment ?? hit.department,
           tmdbPersonId: hit.tmdbPersonId,
           episodeCount: hit.episodeCount,
-          order: hit.order
+          order: hit.order,
+          gender: hit.gender
         )
       }
       return CastMember(name: name, department: roleDepartment)

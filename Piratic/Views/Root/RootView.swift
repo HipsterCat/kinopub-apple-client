@@ -73,6 +73,9 @@ struct RootView: View {
           .frame(width: 440)
 #endif
       }
+      .sheet(isPresented: $sourceConnection.showsSourcePicker) {
+        AddSourceSheet()
+      }
 #endif
 #if os(macOS)
       .onAppear { PlaybackWindowState.shared.opener = openWindow }
@@ -111,9 +114,10 @@ struct RootView: View {
   private var phaseContent: some View {
     TabsNavigationView()
 #if os(macOS)
-      // Under the sign-in sheet the window takes no clicks, but SwiftUI hover still
-      // reached it: «Подборки» fanned their covers behind the sheet (Sasha, 2026-12-03).
-      .allowsHitTesting(!signInPresented.wrappedValue)
+      // Not `allowsHitTesting` here: on the split view it dropped the sidebar's top inset
+      // (search under the window's buttons) and never reached the page's own column.
+      // The page turns its hit testing off itself (`TabsNavigationView`).
+      .environment(\.windowUnderModalSheet, signInPresented.wrappedValue || sourceConnection.showsSourcePicker)
 #endif
   }
 
@@ -186,6 +190,14 @@ struct LaunchStatusLabel: View {
       .joined(separator: " · ")
   }
 }
+
+#if os(macOS)
+extension EnvironmentValues {
+  /// The window's content is under a sheet that takes it over (kino.pub's sign-in):
+  /// the page takes no clicks or hover meanwhile.
+  @Entry var windowUnderModalSheet: Bool = false
+}
+#endif
 
 struct RootView_Previews: PreviewProvider {
   static var previews: some View {

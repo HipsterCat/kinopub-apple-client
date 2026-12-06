@@ -56,10 +56,7 @@ struct SettingsRootView: View {
     }
     // Once, on the Group: a sheet on iPad lays out `.regular` first and `.compact` next,
     // so a `.task` on each branch ran twice per open (two `/v1/user`, two toasts).
-    .task {
-      model.fetch()
-      await loadAvatar()
-    }
+    .task(id: authState.phase) { await refreshProfile() }
     .piraticSettingsChrome()
 #endif
   }
@@ -99,9 +96,8 @@ struct SettingsRootView: View {
       .background(MacFixedSidebar(width: Self.macSidebarWidth))
     }
     .environment(history)
+    .task(id: authState.phase) { await refreshProfile() }
     .task {
-      model.fetch()
-      await loadAvatar()
       if !history.current.category.isAvailable, let first = SettingsCategory.availableCategories.first {
         history.replace(with: SettingsLocation(category: first))
       }
@@ -364,7 +360,14 @@ struct SettingsRootView: View {
   }
 
   private var profileSubtitle: String {
-    guard authState.phase == .signedIn else { return "Source_KinoPubNotConnected".localized }
+    guard authState.phase == .signedIn else {
+#if os(tvOS)
+      return "Source_KinoPubNotConnected".localized
+#else
+      // The other sources' names, or «Нет источников» (Sasha, 2026-12-05).
+      return ConnectedSource.summary(kinoPubUser: nil)
+#endif
+    }
     return model.userData.subscription.summary
   }
 
@@ -494,6 +497,18 @@ struct SettingsRootView: View {
     }
   }
 #endif
+
+  /// `/v1/user` and the avatar only with a Кинопаб session: signed out, the Settings
+  /// window restored at launch asked kino.pub for nobody's profile and Gravatar for an
+  /// empty hash (Sasha, 2026-12-06). Re-runs when the person signs in.
+  private func refreshProfile() async {
+    guard authState.phase == .signedIn else {
+      avatarImage = nil
+      return
+    }
+    model.fetch()
+    await loadAvatar()
+  }
 
   private func loadAvatar() async {
     if let cached = UserProfileCache.shared.loadAvatar(),

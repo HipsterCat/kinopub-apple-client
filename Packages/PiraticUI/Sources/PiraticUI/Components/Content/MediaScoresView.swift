@@ -59,6 +59,14 @@ public struct MediaScoreLogo: View {
     case aniDB
     /// Crunchyroll's viewers, five stars, through our worker. Series only.
     case crunchyroll
+    /// Metacritic's users, out of 10, in Metacritic's three colours like the Metascore.
+    case metacriticUserFavorable
+    case metacriticUser
+    case metacriticUserUnfavorable
+    /// film.ru's viewers, out of 10, through our worker.
+    case filmRu
+    /// AniLibria's viewers, out of 10. Anime only.
+    case aniLibria
 
     /// Sasha's full-colour marks for the sources that have no small set.
     fileprivate var extraAssetName: String? {
@@ -88,6 +96,11 @@ public struct MediaScoreLogo: View {
       case .shikimori: return "shikimori"
       case .aniDB: return "anidb"
       case .crunchyroll: return "crunchyroll"
+      case .metacriticUserFavorable: return "metascore_green"
+      case .metacriticUser: return "metascore_yellow"
+      case .metacriticUserUnfavorable: return "metascore_red"
+      case .filmRu: return "filmru"
+      case .aniLibria: return "anilibria"
       }
     }
 
@@ -338,6 +351,9 @@ public struct MediaScoresView: View {
   /// On the phone's line, every source with its own count, not only IMDb's and
   /// Kinopoisk's: an episode's TMDB and MyShows (Sasha, 2026-11-30).
   public var phoneLineAllCounts: Bool
+  /// Where a `collapsesVotesToFit` line sits in its width: centred under a poster, leading
+  /// beside the text of a list row (Sasha, 2026-12-05: «че рейтинги висят»).
+  public var fitAlignment: Alignment
 
   public init(
     _ scores: MediaScores,
@@ -355,9 +371,11 @@ public struct MediaScoresView: View {
     phoneLineTotalVotes: Bool = false,
     phoneLineAllCounts: Bool = false,
     sourceOrder: [MediaScoreLogo.Source]? = nil,
-    wraps: Bool = false
+    wraps: Bool = false,
+    fitAlignment: Alignment = .center
   ) {
     self.scores = scores
+    self.fitAlignment = fitAlignment
     self.sourceOrder = sourceOrder
     self.wraps = wraps
     self.phoneLineAllCounts = phoneLineAllCounts
@@ -450,7 +468,7 @@ public struct MediaScoresView: View {
         }
         scoresRow(slice, votes: .none).fixedSize(horizontal: true, vertical: false)
       }
-      .frame(maxWidth: .infinity, alignment: .center)
+      .frame(maxWidth: .infinity, alignment: fitAlignment)
     } else {
       scoresRow(slice, votes: showsVotes ? .each : .none)
     }

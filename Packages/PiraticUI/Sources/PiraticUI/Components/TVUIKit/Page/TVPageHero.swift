@@ -749,6 +749,12 @@ final class TVPageHeroCell: UICollectionViewCell {
     overview.setUnhyphenated(synopsis)
     overview.setHiddenOnce(synopsis?.isEmpty ?? true)
     bookmarkButton.setHiddenOnce(bookmarkEntries == nil)
+    // A press adds or removes at once when the app offers it (Safari's button, Sasha
+    // 2026-12-06); the folders are then the long press.
+    let hasQuick = bookmarkEntries.map { MediaCardContextEntry.quickBookmark(in: $0(feature)) != nil } ?? false
+    if bookmarkButton.showsMenuAsPrimaryAction == hasQuick {
+      bookmarkButton.showsMenuAsPrimaryAction = !hasQuick
+    }
     applyPlay(feature.play)
     let bookmarkGlyph = feature.isBookmarked ? "bookmark.fill" : "bookmark"
     if bookmarkGlyph != paintedBookmarkGlyph {
@@ -864,6 +870,12 @@ final class TVPageHeroCell: UICollectionViewCell {
     bookmarkButton.configuration = bookmark
     bookmarkButton.accessibilityIdentifier = "piratic.hero.bookmark"
     bookmarkButton.showsMenuAsPrimaryAction = true
+    bookmarkButton.addAction(UIAction { [weak self] _ in
+      guard let self, let feature = self.shownFeature,
+            let quick = self.bookmarkEntries.flatMap({ MediaCardContextEntry.quickBookmark(in: $0(feature)) })
+      else { return }
+      quick.handler()
+    }, for: .primaryActionTriggered)
     bookmarkButton.menu = UIMenu(children: [
       UIDeferredMenuElement.uncached { [weak self] completion in
         guard let self, let feature = self.shownFeature else { return completion([]) }

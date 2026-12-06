@@ -93,26 +93,14 @@ struct CollectionsView: View {
         Text("Collections_GroupCategories")
       }
       // Sort as one item of the same menu, a submenu (Sasha, 2026-12-03: «один пункт, а не
-      // три»): inside, the order first, then the field, as the catalog's Sort menu lists them.
+      // три»): inside, the fields as the catalog's Sort menu lists them.
       Menu {
-        Picker(selection: sortDescending) {
-          ForEach(model.filter.sort.prefersDescending ? [true, false] : [false, true], id: \.self) { descending in
-            Text(LocalizedStringKey(descending ? model.filter.sort.descendingTitleKey
-                                               : model.filter.sort.ascendingTitleKey))
-              .tag(descending)
-          }
-        } label: {
-          Text("Sort_Order")
-        }
-        .pickerStyle(.inline)
-        Picker(selection: sortOrder) {
-          ForEach(model.sortOrders) { order in
-            Text(LocalizedStringKey(order.titleKey)).tag(order)
-          }
-        } label: {
-          Text("Sort_By")
-        }
-        .pickerStyle(.inline)
+        SortMenuSections(fields: model.sortOrders,
+                         field: sortOrder,
+                         descending: sortDescending,
+                         titleKey: \.titleKey,
+                         descendingTitleKey: \.descendingTitleKey,
+                         ascendingTitleKey: \.ascendingTitleKey)
       } label: {
         Label("Sort_By", systemImage: "arrow.up.arrow.down")
       }
@@ -282,11 +270,9 @@ struct CollectionsView: View {
   private static let layoutOption = "layout."
   private static let groupOption = "group"
   private static let sortOption = "sort."
-  private static let orderOption = "order."
 
   private var tvViewChip: TVPageChip {
     let sort = model.filter.sort
-    let orders = sort.prefersDescending ? [true, false] : [false, true]
     let orderTitle = { (descending: Bool) in
       (descending ? sort.descendingTitleKey : sort.ascendingTitleKey).localized
     }
@@ -304,16 +290,14 @@ struct CollectionsView: View {
           .option(.init(id: Self.groupOption, title: "Collections_GroupCategories".localized),
                   isSelected: groupsByCategory)
         ]),
-        .submenu(title: "Sort_By".localized, subtitle: sort.titleKey.localized, children: [
-          .section(title: "Sort_Order".localized, children: orders.map { descending in
-            .option(.init(id: Self.orderOption + (descending ? "desc" : "asc"), title: orderTitle(descending)),
-                    isSelected: model.filter.sortDescending == descending)
-          }),
-          .section(title: "Sort_By".localized, children: model.sortOrders.map { order in
-            .option(.init(id: Self.sortOption + order.rawValue, title: order.titleKey.localized),
-                    isSelected: order == sort)
-          })
-        ])
+        // The fields as Apple Podcasts lists them: the checked one says its direction,
+        // and picking it again turns it round (`applyTVViewOption`).
+        .submenu(title: "Sort_By".localized, subtitle: sort.titleKey.localized,
+                 children: model.sortOrders.map { order in
+          .option(.init(id: Self.sortOption + order.rawValue, title: order.titleKey.localized,
+                        subtitle: order == sort ? orderTitle(model.filter.sortDescending) : nil),
+                  isSelected: order == sort)
+        })
       ]),
       showsTitle: false
     )
@@ -325,14 +309,15 @@ struct CollectionsView: View {
     } else if id.hasPrefix(Self.layoutOption),
               let picked = CollectionsLayout(rawValue: String(id.dropFirst(Self.layoutOption.count))) {
       layout = picked
-    } else if id.hasPrefix(Self.orderOption) {
-      let descending = id.hasSuffix("desc")
-      model.update { $0.sortDescending = descending }
     } else if id.hasPrefix(Self.sortOption),
               let order = model.sortOrders.first(where: { Self.sortOption + $0.rawValue == id }) {
       model.update {
-        $0.sort = order
-        $0.sortDescending = order.prefersDescending
+        if $0.sort == order {
+          $0.sortDescending.toggle()
+        } else {
+          $0.sort = order
+          $0.sortDescending = order.prefersDescending
+        }
       }
     }
   }

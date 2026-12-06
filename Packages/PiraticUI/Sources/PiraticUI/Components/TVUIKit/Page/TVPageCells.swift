@@ -580,10 +580,12 @@ final class TVPageChipCell: UICollectionViewCell {
         if !option.isEnabled { attributes.insert(.disabled) }
         if option.isDestructive { attributes.insert(.destructive) }
         if menu.keepsPresented { attributes.insert(.keepsMenuPresented) }
-        return UIAction(title: option.title, image: option.systemImage.flatMap { UIImage(systemName: $0) },
-                        identifier: UIAction.Identifier(option.id),
-                        attributes: attributes,
-                        state: isSelected ? .on : .off) { _ in onOption(option.id) }
+        let action = UIAction(title: option.title, image: option.systemImage.flatMap { UIImage(systemName: $0) },
+                              identifier: UIAction.Identifier(option.id),
+                              attributes: attributes,
+                              state: isSelected ? .on : .off) { _ in onOption(option.id) }
+        action.subtitle = option.subtitle
+        return action
       case let .section(title, children):
         return UIMenu(title: title ?? "", options: .displayInline, children: children.map(element))
       case let .submenu(title, subtitle, children):

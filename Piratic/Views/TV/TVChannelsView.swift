@@ -109,7 +109,7 @@ struct TVChannelsView: View {
   private func sections(at date: Date) -> [TVPageSection] {
     let own = ownSections(at: date)
     guard hasKinoPub else { return own }
-    let title: String? = own.isEmpty ? nil : "kino.pub"
+    let title: String? = own.isEmpty ? nil : "Collection_SourceName".localized
     if model.channels.isEmpty && model.isLoading {
       // The same cells the baked list paints, so a cold load is not a shorter grid.
       return [.placeholder(id: "channels", title: title, kind: .still, columns: Self.columns,
@@ -234,7 +234,7 @@ struct TVChannelsView: View {
                 }
               } header: {
                 if sources.hasSources {
-                  sectionHeader(title: "kino.pub", error: model.channels.contains { !$0.stream.isEmpty }
+                  sectionHeader(title: "Collection_SourceName".localized, error: model.channels.contains { !$0.stream.isEmpty }
                                 ? nil : model.loadError?.userFacingMessage)
                 }
               }
@@ -263,28 +263,27 @@ struct TVChannelsView: View {
       }
       .platformNavigationTitle("TV".localized)
       .toolbar {
-        // Page buttons left of the shared gear: add, then the order. Neither while the
-        // page is empty: its own «Добавить каналы» is the one action, nothing to sort.
+        // Page buttons left of the shared gear: the order, then add right beside the gear.
+        // Add is there on the empty page too (Sasha 2026-12-06), next to the centre button,
+        // and keeps its place when the sort button appears with the first channels.
         if !isEmptyPage {
           ToolbarItem(placement: .primaryAction) {
-            addMenu {
-              Label("TVSource_AddMenu".localized, systemImage: "plus")
+            Menu {
+              Picker("Sort_By".localized, selection: $sort) {
+                ForEach(TVChannelSort.allCases) { Text($0.title).tag($0) }
+              }
+              .pickerStyle(.inline)
+            } label: {
+              Label("Sort_By".localized, systemImage: "arrow.up.arrow.down")
             }
-            .help(Text("TVSource_AddMenu"))
+            .help(Text("Sort_By"))
           }
         }
-        if !isEmptyPage {
         ToolbarItem(placement: .primaryAction) {
-          Menu {
-            Picker("Sort_By".localized, selection: $sort) {
-              ForEach(TVChannelSort.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.inline)
-          } label: {
-            Label("Sort_By".localized, systemImage: "arrow.up.arrow.down")
+          addMenu {
+            Label("TVSource_AddMenu".localized, systemImage: "plus")
           }
-          .help(Text("Sort_By"))
-        }
+          .help(Text("TVSource_AddMenu"))
         }
       }
       .onAppear { history = TVChannelHistory.ledger() }
@@ -505,6 +504,24 @@ struct TVChannelsView: View {
       } actions: {
         // The empty pages' glass capsule («Продолжить» on an empty «Загружено»,
         // `UnavailableView`), Sasha 2026-12-04.
+#if os(macOS)
+        // A Mac `Menu` ignores `.buttonStyle(.glass)` and stays a grey pop-up slab
+        // (Sasha 2026-12-05: «кнопка не стеклянная»): the glass surface itself under a
+        // borderless menu, as the Mac filter chips do (LibraryFiltersBar).
+        addMenu {
+          Text("TVSource_AddMenu")
+            .padding(.horizontal, 6)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.borderless)
+        .menuIndicator(.hidden)
+        .controlSize(.large)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .contentShape(.capsule)
+        .piraticGlass(in: .capsule, interactive: true)
+        .fixedSize()
+#else
         addMenu {
           Text("TVSource_AddMenu")
         }
@@ -514,6 +531,7 @@ struct TVChannelsView: View {
         .buttonBorderShape(.capsule)
         .controlSize(.large)
         .fixedSize()
+#endif
       }
     } else if hasKinoPub && !sources.hasSources {
       kinoPubStatus

@@ -78,6 +78,20 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     // switch. Player, Settings, About and Activity still set `tabbingMode = .disallowed`.
     NSWindow.allowsAutomaticWindowTabbing = false
     NewEpisodesBackgroundRefresh.register()
+    // A sheet stops ⌘Q, the Dock's Quit and logout by default
+    // (`preventsApplicationTerminationWhenModal`): with kino.pub's activation sheet up
+    // Quit came back cancelled and the app stayed (Sasha, 2026-12-06). Nothing in a
+    // sheet here needs saving, so every window lets Quit through — set as it comes on
+    // screen (occlusion, also in the background) or becomes key.
+    for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.didBecomeKeyNotification] {
+      NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { note in
+        guard let window = note.object as? NSWindow else { return }
+        nonisolated(unsafe) let shown = window
+        MainActor.assumeIsolated {
+          shown.preventsApplicationTerminationWhenModal = false
+        }
+      }
+    }
     MainActor.assumeIsolated {
       DownloadsTips.configure()
       AutoContinueDownloads.install()

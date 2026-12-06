@@ -25,15 +25,17 @@ struct LibraryShellView: View {
   @StateObject private var catalog: LibrarySectionCatalog
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
   @AppStorage(HistoryGrouping.storageKey) private var historyGrouping: String = HistoryGrouping.none.rawValue
-  @AppStorage(HistorySectioning.storageKey) private var historySectioning: String = HistorySectioning.day.rawValue
+  @AppStorage(HistorySectioning.storageKey) private var historySectioning: String = HistorySectioning.byDate.rawValue
 #if os(tvOS)
   @FocusState private var sidebarFocused: Bool
   @State private var sidebarLayout = LibrarySidebarLayout()
 #endif
 
-  /// Library History is by day (Sasha, 2026-10-10) — Сегодня / Вчера / the date.
+  /// Library History follows «Group By Date» like the History page: Notes-style dated
+  /// headings by default (Sasha, 2026-12-06; by day since 2026-10-10). The toggle in this
+  /// page's own View Options menu used to be ignored here.
   private var sectioning: HistorySectioning {
-    model.selection == .history ? .day : (HistorySectioning(rawValue: historySectioning) ?? .day)
+    HistorySectioning(rawValue: historySectioning) ?? .byDate
   }
 
   /// The tab whose stack this is: Library's own, or — for one section opened from the

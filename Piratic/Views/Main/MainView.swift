@@ -42,7 +42,7 @@ struct MainView: View {
   /// 2026-12-03). The card above the rows stays only for a page with no hero.
   private var heroConnect: (label: String, action: () -> Void)? {
     guard catalog.isGuest else { return nil }
-    return (label: "Source_Connect".localized, action: { SourceConnection.shared.connectKinoPub() })
+    return (label: "Source_Connect".localized, action: { SourceConnection.shared.connect() })
   }
 
   /// The hero's Bookmarks menu; none for a TMDB title, which has no kino.pub folders.
@@ -50,7 +50,7 @@ struct MainView: View {
     guard !catalog.isGuest else { return nil }
     return { card in
       menuEntries(for: card, surface: .banner, isContinueWatching: false)
-        .filter { $0.id == MediaCardContextMenus.bookmarksMenuID }
+        .filter { $0.id == MediaCardContextMenus.bookmarksMenuID || $0.id == MediaCardContextEntry.quickBookmarkID }
     }
   }
 
@@ -225,7 +225,7 @@ struct MainView: View {
         if section.id == Self.heroSectionID {
           // The guest hero's second button is the connect offer (`heroLabels.details`).
           if catalog.isGuest, ExternalTitle(itemID: card.id) != nil {
-            SourceConnection.shared.connectKinoPub()
+            SourceConnection.shared.connect()
             return
           }
           navigationState.push(Route.detailsFromBanner(card.itemID))
@@ -865,6 +865,11 @@ struct MainView: View {
                                 serverHint: card.viewerState.bookmarkFolderIDs ?? [])
       },
       onCreateBookmarkFolder: { cardMenu.promptNewFolder(for: card.itemID) },
+      onQuickToggleBookmark: {
+        cardMenu.quickToggleBookmark(itemID: card.itemID,
+                                     serverHint: card.viewerState.bookmarkFolderIDs ?? [])
+      },
+      isBookmarked: !containing.isEmpty,
       onToggleWatched: onToggleWatched,
       watchedSubmenu: watchedSubmenu,
       onHide: isContinueWatching ? { catalog.hide(card) } : nil,

@@ -1,0 +1,10 @@
+{
+  "version": "1.0.1",
+  "date": "2026-12-06",
+  "ru": [
+    "Загрузки: если загруженный фильм или серия не открывается (например, после смены аккаунта), плеер так и говорит и предлагает «Смотреть онлайн» или «Удалить загрузку». Ошибка на iPhone теперь показывается внутри плеера и не исчезает сама."
+  ],
+  "en": [
+    "Downloads: when a downloaded film or episode won't open (say, after switching accounts), the player says so and offers Watch Online or Delete Download. On iPhone the error now shows inside the player and stays until you answer it."
+  ]
+}

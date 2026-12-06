@@ -272,20 +272,45 @@ final class PerformanceUITests: XCTestCase {
 
   func testTitlePageOpen() throws {
     launchWithSessionIfAny()
-    guard UITestDevSession.json != nil else {
-      throw XCTSkip("no kino.pub session on this simulator")
+    // A Home card: a kino.pub one carries the bilingual pair ("Мятеж, Mutiny"), a guest
+    // TMDB one its rating as the value. The first one on screen, not one a shelf has
+    // scrolled past the edge (no hit point there).
+    let cards = app.scrollViews.buttons
+      .matching(NSPredicate(format: "label CONTAINS ', ' OR value BEGINSWITH 'Rating'"))
+    guard cards.firstMatch.waitForExistence(timeout: 30) else {
+      throw XCTSkip("no Home cards on this simulator")
     }
-    let card = app.scrollViews.buttons
-      .matching(NSPredicate(format: "label CONTAINS ', '"))
-      .firstMatch
-    guard card.waitForExistence(timeout: 30) else {
-      throw XCTSkip("no Home cards — no kino.pub session on this simulator")
+    // A different title on every iteration: a page opened a second time paints its
+    // pictures from the synchronous cache probe, asks the pipeline for nothing, and
+    // `artwork.request` then has no samples (CI 094accdd, guest Home). Each pass is a
+    // first open, which is what this measures.
+    // On screen by frame, not `isHittable`: that throws («Activation point invalid») for
+    // a card a shelf has scrolled past the edge (CI 734e1674).
+    let screen = app.windows.firstMatch.frame
+    func onScreen(_ element: XCUIElement) -> Bool {
+      let frame = element.frame
+      return !frame.isEmpty && screen.contains(CGPoint(x: frame.midX, y: frame.midY))
     }
+    var labels: [String] = []
+    for element in cards.allElementsBoundByIndex.prefix(12) where onScreen(element) {
+      if !labels.contains(element.label) { labels.append(element.label) }
+    }
+    guard !labels.isEmpty else { throw XCTSkip("no Home card on screen") }
+    var pass = 0
 
     measure(metrics: hitchMetrics(
       signpost("page", "page.title"),
       signpost("artwork", "artwork.request")
     ), options: measureOptions) {
+      let label = labels[pass % labels.count]
+      pass += 1
+      // The same title can sit in two shelves; tap the copy that is on screen.
+      let copies = cards.matching(NSPredicate(format: "label == %@", label))
+      XCTAssertTrue(copies.firstMatch.waitForExistence(timeout: 10), "card \(label) is gone from Home")
+      guard let card = copies.allElementsBoundByIndex.first(where: onScreen) else {
+        XCTFail("card \(label) is no longer on screen")
+        return
+      }
       card.tap()
       let play = app.buttons
         .matching(NSPredicate(format: "identifier == 'piratic.hero.play' OR label BEGINSWITH 'Play' OR label BEGINSWITH 'Смотреть'"))
@@ -383,7 +408,9 @@ final class PerformanceUITests: XCTestCase {
   @MainActor private func recordScrollSample() {
     let reading = app.staticTexts["piratic.detail.scrollSample"]
     let settled = NSPredicate(format: "label CONTAINS %@", "fps")
-    XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: reading)], timeout: 4), .completed)
+    // 10 s, not 4: on a loaded CI runner one accessibility query alone took over 3 s
+    // (main 13465f4f), and the reading itself is not the measure.
+    XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: reading)], timeout: 10), .completed)
     let sample = reading.label
     XCTAssertTrue(sample.contains("fps"), sample)
     XCTContext.runActivity(named: "Vertical scroll: " + sample) { _ in }

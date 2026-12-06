@@ -99,7 +99,7 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
       return meta
     }
     let start = ContinuousClock().now
-    let entry = await cache.deduped(key: "mal/worker/\(url.query ?? "")", ttl: 60 * 60) { [client] in
+    let entry = await cache.deduped(key: "mal/worker/\(url.query ?? "")", ttl: 60 * 60, serveStale: true) { [client] in
       do {
         return MetadataCache.Entry(payload: try await client.getData(url: url))
       } catch MetadataError.httpStatus(404) {
@@ -140,7 +140,7 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
     let query = "query($mal:Int){Media(idMal:$mal,type:ANIME){id siteUrl averageScore meanScore popularity favourites stats{scoreDistribution{score amount}}}}"
     guard let body = try? JSONSerialization.data(withJSONObject: ["query": query, "variables": ["mal": mal]])
     else { return nil }
-    let entry = await cache.deduped(key: "anilist/score/\(mal)", ttl: Self.ttl) {
+    let entry = await cache.deduped(key: "anilist/score/\(mal)", ttl: Self.ttl, serveStale: true) {
       var request = URLRequest(url: Self.aniListEndpoint, timeoutInterval: 8)
       request.httpMethod = "POST"
       request.httpBody = body
@@ -209,7 +209,7 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
     guard let url = components?.url else { return nil }
     let key = "mal/search/\(query.lowercased())/\(identity.year)"
     let start = ContinuousClock().now
-    let entry = await cache.deduped(key: key, ttl: Self.searchTTL) { [client] in
+    let entry = await cache.deduped(key: key, ttl: Self.searchTTL, serveStale: true) { [client] in
       do {
         return MetadataCache.Entry(payload: try await client.getData(url: url, headers: headers))
       } catch MetadataError.httpStatus(404) {
@@ -276,7 +276,7 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
     components?.queryItems = [URLQueryItem(name: "fields", value: Self.detailFields)]
     guard let url = components?.url else { return }
     let start = ContinuousClock().now
-    let entry = await cache.deduped(key: "mal/anime/\(animeID)", ttl: Self.ttl) { [client] in
+    let entry = await cache.deduped(key: "mal/anime/\(animeID)", ttl: Self.ttl, serveStale: true) { [client] in
       do {
         return MetadataCache.Entry(payload: try await client.getData(url: url, headers: headers))
       } catch MetadataError.httpStatus(404) {
@@ -314,8 +314,10 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
       meta.externalLinks.append(ExternalLink(site: .aniList, url: page))
     }
     if let score = aniList.score, score > 0, !meta.externalRatings.contains(where: { $0.kind == .aniList }) {
-      meta.externalRatings.append(ExternalRating(
-        kind: .aniList, value: score, votes: aniList.votes.flatMap { $0 > 0 ? $0 : nil }, url: page))
+      var rating = ExternalRating(
+        kind: .aniList, value: score, votes: aniList.votes.flatMap { $0 > 0 ? $0 : nil }, url: page)
+      rating.distribution = aniList.bars
+      meta.externalRatings.append(rating)
     }
   }
 
@@ -346,6 +348,11 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
       meta.externalLinks.append(ExternalLink(site: .aniLibria, url: page))
       meta.aniLibriaRelease = AniLibriaRelease(id: release.id, alias: release.alias, url: page,
                                                episodes: release.episodes, isOngoing: release.ongoing ?? false)
+      // AniLibria's viewers, out of 10, under «Зрители» (Sasha, 2026-12-06).
+      if let score = release.score, score > 0, score <= 10 {
+        meta.externalRatings.append(ExternalRating(
+          kind: .aniLibria, value: score, votes: release.votes.flatMap { $0 > 0 ? min($0, 1_000_000_000) : nil }, url: page))
+      }
     }
     // AniList's own score, which the worker reads by the MAL id (no key).
     if let aniList = dto.anilist, aniList.id > 0 {
@@ -353,8 +360,10 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
         ?? URL(string: "https://anilist.co/anime/\(aniList.id)")
       if let aniListPage { meta.externalLinks.append(ExternalLink(site: .aniList, url: aniListPage)) }
       if let score = aniList.score, score > 0 {
-        meta.externalRatings.append(ExternalRating(
-          kind: .aniList, value: score, votes: aniList.votes.flatMap { $0 > 0 ? $0 : nil }, url: aniListPage))
+        var rating = ExternalRating(
+          kind: .aniList, value: score, votes: aniList.votes.flatMap { $0 > 0 ? $0 : nil }, url: aniListPage)
+        rating.distribution = aniList.bars
+        meta.externalRatings.append(rating)
       }
     }
     // AniDB: its page (Wikidata may already link it) and its rating, when the worker read one.
@@ -479,6 +488,44 @@ struct AniListScoreDTO: Decodable {
   let votes: Int?
   let popularity: Int?
   let favourites: Int?
+  /// Votes per score, 10…100 in steps of 10.
+  let distribution: [AniListScoreResponseDTO.Media.Stats.Row]?
+
+  enum CodingKeys: String, CodingKey { case id, url, score, votes, popularity, favourites, distribution }
+
+  init(id: Int, url: String?, score: Double?, votes: Int?, popularity: Int?, favourites: Int?,
+       distribution: [AniListScoreResponseDTO.Media.Stats.Row]? = nil) {
+    self.id = id
+    self.url = url
+    self.score = score
+    self.votes = votes
+    self.popularity = popularity
+    self.favourites = favourites
+    self.distribution = distribution
+  }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    id = try c.decode(Int.self, forKey: .id)
+    url = try c.decodeIfPresent(String.self, forKey: .url)
+    score = try c.decodeIfPresent(Double.self, forKey: .score)
+    votes = try c.decodeIfPresent(Int.self, forKey: .votes)
+    popularity = try c.decodeIfPresent(Int.self, forKey: .popularity)
+    favourites = try c.decodeIfPresent(Int.self, forKey: .favourites)
+    // The bars are extra: an odd shape drops only them.
+    distribution = try? c.decodeIfPresent([AniListScoreResponseDTO.Media.Stats.Row].self, forKey: .distribution)
+  }
+
+  /// Ten bars, 10 first; nil without votes.
+  var bars: [Int]? {
+    var counts = Array(repeating: 0, count: 10)
+    for row in distribution ?? [] {
+      guard let score = row.score, let amount = row.amount, score >= 10, score <= 100, score % 10 == 0 else { continue }
+      // Bounded so repeated rows can never overflow a bucket.
+      counts[score / 10 - 1] = min(counts[score / 10 - 1] + min(max(amount, 0), 1_000_000_000), 1_000_000_000)
+    }
+    return counts.contains(where: { $0 > 0 }) ? counts : nil
+  }
 }
 
 /// AniList's own answer to `Media(idMal:)`, read on the device.
@@ -504,7 +551,8 @@ struct AniListScoreResponseDTO: Decodable {
     var score: AniListScoreDTO {
       let votes = (stats?.scoreDistribution ?? []).compactMap(\.amount).reduce(0, +)
       return AniListScoreDTO(id: id, url: siteUrl, score: averageScore ?? meanScore,
-                             votes: votes > 0 ? votes : nil, popularity: popularity, favourites: favourites)
+                             votes: votes > 0 ? votes : nil, popularity: popularity, favourites: favourites,
+                             distribution: stats?.scoreDistribution)
     }
   }
   let data: Payload?
@@ -533,6 +581,23 @@ struct AniLibriaReleaseDTO: Decodable {
   let url: String?
   let episodes: Int?
   let ongoing: Bool?
+  /// Its viewers' average, 0…10, and how many voted.
+  let score: Double?
+  let votes: Int?
+
+  enum CodingKeys: String, CodingKey { case id, alias, url, episodes, ongoing, score, votes }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    id = try c.decode(Int.self, forKey: .id)
+    alias = try c.decode(String.self, forKey: .alias)
+    url = try c.decodeIfPresent(String.self, forKey: .url)
+    episodes = try c.decodeIfPresent(Int.self, forKey: .episodes)
+    ongoing = try c.decodeIfPresent(Bool.self, forKey: .ongoing)
+    // The score is extra: an odd shape drops only it, never the release.
+    score = try? c.decodeIfPresent(Double.self, forKey: .score)
+    votes = try? c.decodeIfPresent(Int.self, forKey: .votes)
+  }
 }
 
 struct MALStatisticsDTO: Decodable {

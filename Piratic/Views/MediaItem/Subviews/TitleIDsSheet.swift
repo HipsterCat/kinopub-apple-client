@@ -138,7 +138,7 @@ struct TitleIDsSheet: View {
           } header: {
             // A TMDB-only page's id is its stand-in: name the TMDB title instead.
             Text(verbatim: ExternalTitle(itemID: target.kinopubID).map { "TMDB \($0.tmdbKey)" }
-                 ?? "kino.pub \(target.kinopubID)")
+                 ?? "\("Collection_SourceName".localized) \(target.kinopubID)")
           } footer: {
             Text("A changed IMDb or TMDB id downloads the title again; its logo pins are dropped. An empty field keeps the stored id.")
           }

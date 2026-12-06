@@ -131,9 +131,13 @@ enum PersonFilmography {
   }
 
   /// The page a TMDB-only card opens: its credit as a title kino.pub does not have.
+  /// The page opens knowing whether the title is out, and its day (`ExternalTitle.noteRelease`):
+  /// no «Где смотреть» swapped for «Открыть на TMDB» once TMDB answers (Sasha, 2026-12-05).
+  @MainActor
   static func externalItem(forCardID id: Int, credits: [PersonCredit]) -> MediaItem? {
     guard let title = ExternalTitle(itemID: id),
           let credit = credits.first(where: { external($0) == title }) else { return nil }
+    ExternalTitle.noteRelease(itemID: title.itemID, day: credit.releaseDate)
     return title.item(title: credit.title, originalTitle: credit.originalTitle, year: credit.year,
                       posterURL: credit.posterURL?.absoluteString)
   }
@@ -236,7 +240,7 @@ enum PersonFilmography {
     }
     if let character = credit.character?.trimmingCharacters(in: .whitespacesAndNewlines),
        !character.isEmpty {
-      card.creditRole = String(format: "Person_AsCharacter".localized, character)
+      card.creditRole = characterTitle(character)
     } else if let job = credit.job {
       card.creditRole = partTitle(job: job, department: credit.department)
     }
@@ -250,27 +254,44 @@ enum PersonFilmography {
     for part in credit.parts {
       let title: String
       if let character = part.character {
-        title = String(format: "Person_AsCharacter".localized, character)
+        title = characterTitle(character)
       } else if let job = part.job {
         title = partTitle(job: job, department: part.department)
       } else {
         continue
       }
+      // «как Jack Reacher (2 серии)», declined like the card's own count.
       let line = part.episodeCount.map {
-        String(format: "Person_PartEpisodes".localized, title, $0)
+        "\(title) (\(String(localized: "Person.EpisodeCount \($0)", locale: AppLanguage.lookupLocale)))"
       } ?? title
       if !lines.contains(line) { lines.append(line) }
     }
     if lines.isEmpty, let role = credit.character.flatMap({ $0.isEmpty ? nil : $0 }) {
-      lines.append(String(format: "Person_AsCharacter".localized, role))
+      lines.append(characterTitle(role))
     }
     return lines
   }
 
   private static func partTitle(job: String, department: String?) -> String {
-    let role = PersonCreditRole.crew(job: job, department: department)
-    return role.map { PersonRoleLine.title($0, gender: nil) } ?? job
+    // TMDB jobs outside the header's roles, in the app's words, not TMDB's English
+    // (Sasha, 2026-12-05: «• Creator»). «Creator» comes under Writing: named first.
+    switch job {
+    case "Creator": return "MediaItem_CreatorRole".localized
+    case "Stunts", "Stunt Double", "Stunt Coordinator": return "Person_Job_Stunts".localized
+    case "Thanks", "Special Thanks": return "Person_Job_Thanks".localized
+    default: break
+    }
+    if let role = PersonCreditRole.crew(job: job, department: department) {
+      return PersonRoleLine.title(role, gender: nil)
+    }
+    return job
   }
+
+  /// TMDB's character credit in the app's words, after «как»: see `CreditWording`.
+  static func characterTitle(_ raw: String, gender: PersonGender? = nil) -> String {
+    CreditWording.filmographyLine(raw, gender: gender)
+  }
+
 
   /// Release date still ahead, or calendar year after this year when TMDB has no day.
   static func isUnreleased(_ credit: PersonCredit, now: Date = Date()) -> Bool {
@@ -466,3 +487,70 @@ struct PersonInfoPopupContent: View {
   }
 }
 #endif
+
+/// TMDB's character credits in the app's words, one wording for the person page's
+/// filmography and the title page's cast (Sasha, 2026-12-05: «Creator», «(voice)»,
+/// «Self - Host» came through in English).
+enum CreditWording {
+  /// The cast caption under a face: «Woody (voice)» → «Woody (голос)», a bare «(voice)» →
+  /// «Голос», «Self - Host» → «В роли себя · ведущая»; «(uncredited)» dropped.
+  /// `compact`: a rail's narrow caption keeps only what they do («Ведущая»): the full
+  /// «В роли себя · ведущая» was cut to «В роли себя ·…» under a portrait.
+  static func castCaption(_ raw: String?, gender: PersonGender? = nil, compact: Bool = false) -> String? {
+    guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
+    let parsed = parse(raw)
+    if let selfLine = selfLine(parsed.name, gender: gender, compact: compact) { return selfLine }
+    guard let name = parsed.name else { return parsed.voice ? "Person_VoiceRole".localized : raw }
+    return parsed.voice ? String(format: "Person_AsCharacterVoice".localized, name) : name
+  }
+
+  /// A filmography line: «как Woody (голос)», «Голос», «В роли себя · ведущий».
+  static func filmographyLine(_ raw: String, gender: PersonGender? = nil) -> String {
+    let parsed = parse(raw)
+    if let selfLine = selfLine(parsed.name, gender: gender) { return selfLine }
+    guard let name = parsed.name else {
+      return parsed.voice ? "Person_VoiceRole".localized : String(format: "Person_AsCharacter".localized, raw)
+    }
+    let title = String(format: "Person_AsCharacter".localized, name)
+    return parsed.voice ? String(format: "Person_AsCharacterVoice".localized, title) : title
+  }
+
+  private static func parse(_ raw: String) -> (name: String?, voice: Bool) {
+    let voice = raw.range(of: #"\((voice|голос|озвучка)[^)]*\)"#,
+                          options: [.regularExpression, .caseInsensitive]) != nil
+    let name = raw.replacingOccurrences(of: #"\s*\((voice|голос|озвучка|uncredited|archive footage)[^)]*\)"#,
+                                        with: "", options: [.regularExpression, .caseInsensitive])
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    return (name.isEmpty ? nil : name, voice)
+  }
+
+  /// «Self», «Himself - Host», «Herself / Guest»: the person as themselves, then what they
+  /// do there when the app has a word for it, else TMDB's.
+  private static func selfLine(_ name: String?, gender: PersonGender?, compact: Bool = false) -> String? {
+    guard let name,
+          let head = name.range(of: #"^(self|himself|herself|themselves)(\s*[-–—:/,]\s*|$)"#,
+                                options: [.regularExpression, .caseInsensitive])
+    else { return nil }
+    let base = "Person_AsSelf".localized
+    let what = name[head.upperBound...].trimmingCharacters(in: .whitespaces)
+    guard !what.isEmpty else { return base }
+    let activity = selfActivity(what, gender: gender)
+    if compact { return activity.prefix(1).uppercased() + activity.dropFirst() }
+    return "\(base) · \(activity)"
+  }
+
+  private static func selfActivity(_ what: String, gender: PersonGender?) -> String {
+    let female = gender == .female
+    switch what.lowercased() {
+    case "host", "presenter": return (female ? "Person_Self_Host_F" : "Person_Self_Host").localized
+    case "co-host", "co-presenter": return (female ? "Person_Self_CoHost_F" : "Person_Self_CoHost").localized
+    case "guest": return "Person_Self_Guest".localized
+    case "musical guest": return "Person_Self_MusicalGuest".localized
+    case "narrator": return (female ? "Person_Self_Narrator_F" : "Person_Self_Narrator").localized
+    case "judge": return "Person_Self_Judge".localized
+    case "contestant", "panelist", "participant":
+      return (female ? "Person_Self_Contestant_F" : "Person_Self_Contestant").localized
+    default: return what
+    }
+  }
+}
