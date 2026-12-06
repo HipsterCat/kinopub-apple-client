@@ -1958,31 +1958,110 @@ extension GenreKind {
   }
 }
 
+/// A genre as a list of genres names it: the plural, as Music's Genres and the TV app
+/// title their rows — «Боевики», «Комедии», «Исторические» — not the card's «Боевик»
+/// (Sasha, 2026-12-06: «локализовать… без больших букв и чтобы были множественные
+/// числа»). The plurals are `Genre_<kino.pub id>` in Localizable, the same words the
+/// filter chips use; a genre with none keeps its own name (Космос, Джаз).
+enum GenrePluralName {
+  static func title(kinopubID: Int, fallback: String) -> String {
+    let key = "Genre_\(kinopubID)"
+    let plural = key.localized
+    return plural == key ? fallback : plural
+  }
+
+  static func title(of genre: MediaGenre) -> String {
+    title(kinopubID: genre.id, fallback: genre.title)
+  }
+
+  /// One of our genres (a TMDB one, say) by the plural of its first kino.pub id.
+  static func title(of genre: Genre, languageCode: String) -> String {
+    let name = genre.name.value(languageCode: languageCode)
+    guard let id = GenreVocabulary.kinopubIDs(ofGenre: genre.id).first else { return name }
+    return title(kinopubID: id, fallback: name)
+  }
+
+  /// TMDB's folded pairs as one row: «Боевики и приключения», «Action & Adventure» — the
+  /// second word in lower case in Russian, where only a sentence's first word is capital.
+  static func title(of genres: [Genre], languageCode: String) -> String {
+    let names = genres.map { title(of: $0, languageCode: languageCode) }
+    guard languageCode.hasPrefix("ru") else { return names.joined(separator: " & ") }
+    return names.enumerated()
+      .map { $0.offset == 0 ? $0.element : $0.element.lowercased(with: Locale(identifier: "ru")) }
+      .joined(separator: " и ")
+  }
+}
+
 #if !os(tvOS)
-/// A list of the page's own beside its content — Genres, a title's Cast & Crew — as
-/// wide as the window's sidebar, so the two read as one family.
+/// A list of the page's own beside its content — Genres, a title's Cast & Crew. Opens as
+/// wide as the window's sidebar; the reader widens it by its edge, as Music's and Notes'
+/// columns, and the width is kept for every such column.
 enum InnerSidebar {
   static let width: CGFloat = 220
+  static let widthRange: ClosedRange<Double> = 180...420
+  static let storageKey = "innerSidebarWidth"
 }
 
 /// A page with a list column of its own beside the window's sidebar, as Music's Artists
 /// and Notes' list: the column, a hairline from the window's top edge to its bottom —
 /// through the toolbar, so the column reads as a column of the window — and the page.
 /// One component for Genres, the TMDB lists and the cast (Sasha, 2026-12-06: «в жанрах не
-/// такой сайдбар как у актеров, не отделен»).
+/// такой сайдбар как у актеров, не отделен»). The hairline is the column's resize edge:
+/// the pointer turns into the column-resize arrows over it and a drag widens the column
+/// (Sasha, 2026-12-06: «надо сделать расширяющейся… не видно даже названия некоторые»).
 struct InnerSidebarSplit<Column: View, Detail: View>: View {
   @ViewBuilder var column: () -> Column
   @ViewBuilder var detail: () -> Detail
 
+  @AppStorage(InnerSidebar.storageKey) private var storedWidth = Double(InnerSidebar.width)
+  /// The width while a drag is under way: written to the defaults once, when it ends,
+  /// not on every frame.
+  @State private var dragWidth: Double?
+  @State private var dragStartWidth: Double?
+
+  private var width: CGFloat { clamped(dragWidth ?? storedWidth) }
+
   var body: some View {
     HStack(spacing: 0) {
       column()
-        .frame(width: InnerSidebar.width)
+        .frame(width: width)
       Divider()
         .ignoresSafeArea(edges: .vertical)
+        .overlay { resizeHandle }
       detail()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+  }
+
+  private func clamped(_ width: Double) -> CGFloat {
+    CGFloat(min(max(width, InnerSidebar.widthRange.lowerBound), InnerSidebar.widthRange.upperBound))
+  }
+
+  /// A strip a few points wide over the hairline, the way AppKit's split views take the
+  /// pointer beside their thin divider.
+  private var resizeHandle: some View {
+    Color.clear
+      .frame(width: 8)
+      .contentShape(Rectangle())
+#if os(macOS)
+      .pointerStyle(.columnResize)
+#endif
+      .gesture(
+        DragGesture(minimumDistance: 1, coordinateSpace: .global)
+          .onChanged { value in
+            let start = dragStartWidth ?? Double(clamped(storedWidth))
+            dragStartWidth = start
+            dragWidth = start + Double(value.translation.width)
+          }
+          .onEnded { _ in
+            if let dragWidth { storedWidth = Double(clamped(dragWidth)) }
+            dragWidth = nil
+            dragStartWidth = nil
+          }
+      )
+      // Double-click the edge: back to the width it opened at, as Finder's columns.
+      .onTapGesture(count: 2) { storedWidth = Double(InnerSidebar.width) }
+      .ignoresSafeArea(edges: .vertical)
   }
 }
 
@@ -2015,8 +2094,8 @@ private struct MacGenresView: View {
       List(sections) { section in
         Section(section.kind.title) {
           ForEach(section.genres) { genre in
-            NavigationLink(value: Route.filteredShelf(filter(for: genre), title: genre.title)) {
-              Label(genre.title, systemImage: MacGenreSymbol.name(for: genre))
+            NavigationLink(value: Route.filteredShelf(filter(for: genre), title: GenrePluralName.title(of: genre))) {
+              Label(GenrePluralName.title(of: genre), systemImage: MacGenreSymbol.name(for: genre))
             }
           }
         }
@@ -2031,7 +2110,7 @@ private struct MacGenresView: View {
           ForEach(sections) { section in
             Section(section.kind.title) {
               ForEach(section.genres) { genre in
-                Label(genre.title, systemImage: MacGenreSymbol.name(for: genre))
+                Label(GenrePluralName.title(of: genre), systemImage: MacGenreSymbol.name(for: genre))
                   .tag(Optional(genre.id))
                   .id(genre.id)
               }
@@ -2051,7 +2130,7 @@ private struct MacGenresView: View {
       RouteStack(tab: .genres) {
         if let selection, let genre = genres.first(where: { $0.id == selection }) {
           FilteredShelfView.make(filter: filter(for: genre),
-                                 title: genre.title,
+                                 title: GenrePluralName.title(of: genre),
                                  context: appContext,
                                  authState: authState,
                                  errorHandler: errorHandler)
@@ -2087,7 +2166,10 @@ private struct MacGenresView: View {
       var seen = Set<String>()
       let rows = all.filter { ($0.kind ?? .movie) == kind }
         .filter { seen.insert($0.genreID ?? $0.title.lowercased()).inserted }
-        .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        .sorted {
+          GenrePluralName.title(of: $0).localizedCaseInsensitiveCompare(GenrePluralName.title(of: $1))
+            == .orderedAscending
+        }
       return rows.isEmpty ? nil : GenreSection(kind: kind, genres: rows)
     }
     // A remembered genre that is gone falls back to the first.
@@ -2219,10 +2301,8 @@ private enum GuestGenres {
 
   private static func row(tmdb id: Int, type: String) -> GuestSectionsView.Row {
     let genres = GenreVocabulary.tmdb(id: id, name: nil)
-    let language = MediaLanguage.current.rawValue
-    // TMDB's TV list folds two into one id (Боевик и Приключения): both names.
-    let title = genres.map { $0.name.value(languageCode: language) }
-      .joined(separator: language.hasPrefix("ru") ? " и " : " & ")
+    // TMDB's TV list folds two into one id: both names, «Боевики и приключения».
+    let title = GenrePluralName.title(of: genres, languageCode: MediaLanguage.current.rawValue)
     return .init(id: "\(type)-\(id)", title: title, subtitle: nil,
                  symbol: MacGenreSymbol.name(genreID: genres.first?.id, title: title),
                  path: "discover/\(type)?with_genres=\(id)&sort_by=popularity.desc&vote_count.gte=20")

@@ -6771,7 +6771,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Криминальные"
+            "value" : "Криминал"
           }
         }
       }
@@ -6801,13 +6801,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Musicals"
+            "value" : "Music"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Музыкальные"
+            "value" : "Музыка"
           }
         }
       }

@@ -809,9 +809,7 @@ enum TVSearchFilters {
 
   /// A genre's filter name — the plural ("Военные", "Вестерны") where there is one.
   static func genreTitle(_ genre: MediaGenre) -> String {
-    let key = "Genre_\(genre.id)"
-    let plural = key.localized
-    return plural == key ? genre.title : plural
+    GenrePluralName.title(of: genre)
   }
 
   /// "Драма", or "Драма +2" for several.
