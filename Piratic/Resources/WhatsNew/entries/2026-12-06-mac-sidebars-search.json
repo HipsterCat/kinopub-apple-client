@@ -1,0 +1,16 @@
+{
+  "version": "1.0",
+  "date": "2026-12-06",
+  "ru": [
+    "Мак: поиск в боковом меню открывает результаты, когда начинаешь печатать, а не по клику. В лупе меню, где искать: везде, только в названии, в именах актёров или режиссёров.",
+    "Мак: у актёрского состава своё поле поиска в тулбаре, имя человека стоит рядом с фото, «…» — в тулбаре.",
+    "Мак: колонка жанров отделена от страницы, как у актёров, и сразу показывает выбранный жанр. Под названием страницы — сколько всего и чем отфильтровано; если фильтры ничего не оставили, есть «Сбросить все фильтры».",
+    "Мак: шестерёнка настроек только на главных страницах разделов."
+  ],
+  "en": [
+    "Mac: the sidebar search field shows results once you start typing, not on a click. Its magnifier has a menu for where to look: anywhere, titles only, actor or director names.",
+    "Mac: the cast list has its own search field in the toolbar; a person's name sits beside their photo and «…» is in the toolbar.",
+    "Mac: the genre list is a column of its own, like the cast, and shows the selected genre right away. Under a page's name: how many titles and which filters apply; when filters leave nothing, Clear All Filters.",
+    "Mac: the Settings gear only on a section's main page."
+  ]
+}

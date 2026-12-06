@@ -519,6 +519,8 @@ struct SearchView: View {
             },
             placeholderCount: showsPlaceholders ? Self.placeholderCount : 0,
             emptyMessage: showsEmptyMessage ? "No Results" : nil,
+            emptyAction: catalog.filter.hasActiveFilters
+              ? (title: "Clear All Filters", action: { catalog.clearFilters() }) : nil,
             pagination: catalog.paginationState,
             onRetryPagination: {
               catalog.retryPagination()

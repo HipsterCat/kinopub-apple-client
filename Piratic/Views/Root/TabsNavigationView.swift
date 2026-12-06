@@ -1796,6 +1796,9 @@ struct FilterCatalogTabView: View {
         },
         placeholderCount: (catalog.items.isEmpty && catalog.isLoading) ? 12 : 0,
         emptyMessage: (catalog.items.isEmpty && !catalog.isLoading) ? "No Results" : nil,
+        // Podcasts' «No Episodes · Clear All Filters».
+        emptyAction: catalog.filter.hasActiveFilters
+          ? (title: "Clear All Filters", action: { catalog.clearFilters() }) : nil,
         pagination: catalog.paginationState,
         onRetryPagination: {
           catalog.retryPagination()

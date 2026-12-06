@@ -37,10 +37,44 @@ enum LibraryBrowserSubtitle {
 
   @MainActor
   static func text(for catalog: LibraryCatalog) -> String {
-    text(resultCount: catalog.resultCount,
-         isLoading: catalog.isLoading,
-         isSearching: catalog.isSearching,
-         activeFilterCount: catalog.filter.activeFilterCount)
+    let count = text(resultCount: catalog.resultCount,
+                     isLoading: catalog.isLoading,
+                     isSearching: catalog.isSearching,
+                     activeFilterCount: 0)
+    // Podcasts: «0 Episodes (Filtered by: Unplayed)» — the filters by name, not a number
+    // (Sasha, 2026-12-06: «надписи, пометка что отфильтровано»).
+    let names = filterNames(catalog.filter, genres: catalog.genres, countries: catalog.countries)
+    guard !names.isEmpty, !count.isEmpty else { return count }
+    return count + " · " + String(format: String(localized: "Catalog_FilteredBy"),
+                                  names.formatted(.list(type: .and, width: .narrow)))
+  }
+
+  /// What narrows the listing, in words: types, genres, countries, years, the rest.
+  static func filterNames(_ filter: LibraryFilter, genres: [MediaGenre], countries: [Country]) -> [String] {
+    var names: [String] = []
+    names += filter.kinds.sorted { $0.rawValue < $1.rawValue }.map { $0.titleKey.localized }
+    let types = filter.contentTypes.isEmpty ? filter.contentType.map { [$0] } ?? [] : Array(filter.contentTypes)
+    names += types.sorted { $0.rawValue < $1.rawValue }.map { $0.titleKey.localized }
+    let genreIDs = filter.genreIDs.isEmpty ? filter.genreID.map { [$0] } ?? [] : filter.genreIDs
+    names += genreIDs.compactMap { id in genres.first { $0.id == id }?.title }
+    let countryIDs = filter.countryIDs.isEmpty ? filter.countryID.map { [$0] } ?? [] : Array(filter.countryIDs)
+    names += countryIDs.sorted().compactMap { id in countries.first { $0.id == id }?.title }
+    if let years = filter.years {
+      names.append(years.title)
+    } else if filter.yearFrom != nil || filter.yearTo != nil {
+      names.append(YearRange(from: filter.yearFrom ?? filter.yearTo ?? 0, to: filter.yearTo ?? filter.yearFrom ?? 0).title)
+    }
+    if let quality = filter.minimumQuality { names.append(quality.title) } else if filter.want4K { names.append("4K") }
+    // The rest have no short name of their own: counted, so nothing narrows unsaid.
+    let named = (types.isEmpty && filter.kinds.isEmpty ? 0 : 1) + (genreIDs.isEmpty ? 0 : 1)
+      + (countryIDs.isEmpty ? 0 : 1)
+      + (filter.years != nil || filter.yearFrom != nil || filter.yearTo != nil ? 1 : 0)
+      + (filter.minimumQuality != nil || filter.want4K ? 1 : 0)
+    let others = filter.activeFilterCount - named
+    if others > 0 {
+      names.append(String(format: String(localized: "Catalog_MoreFilters"), others))
+    }
+    return names
   }
 }
 
