@@ -54,7 +54,8 @@ final class ConcertMusicTests: XCTestCase {
        "musicbrainz_rating":null,"listenbrainz":{"listens":87,"listeners":34},
        "spotify":{"url":"https://open.spotify.com/album/2W","popularity":61},
        "video":{"url":"https://www.youtube.com/watch?v=n0FdkbeiThs","id":"n0FdkbeiThs","title":"SLIFT","channel":"KEXP","seconds":2767,"views":486934,"likes":15451},
-       "links":{"allmusic":"https://www.allmusic.com/album/mw0004891647","rateyourmusic":null,"discogs":null,"apple_music":null,"bandcamp":null,"wikidata":null}}}
+       "links":{"allmusic":"https://www.allmusic.com/album/mw0004891647","rateyourmusic":null,"discogs":null,"apple_music":null,"bandcamp":null,"wikidata":null},
+       "audiodb":{"url":"https://www.theaudiodb.com/album/2115888","cdart":null,"back":null,"score":{"value":8.4,"votes":6,"url":"https://www.theaudiodb.com/album/2115888"}}}}
     """#
     let music = try JSONDecoder().decode(ConcertMusicDTO.self, from: Data(json.utf8)).model
     let release = try XCTUnwrap(music.release)
@@ -65,7 +66,9 @@ final class ConcertMusicTests: XCTestCase {
     XCTAssertNil(release.musicBrainzRating, "the worker sends none below five votes")
     XCTAssertEqual(release.listens, 87)
     XCTAssertEqual(release.video?.views, 486934)
-    XCTAssertEqual(music.links.map(\.name), ["Spotify", "Discogs", "YouTube", "AllMusic"])
+    XCTAssertEqual(release.audioDB?.value, 8.4)
+    XCTAssertEqual(release.audioDB?.votes, 6)
+    XCTAssertEqual(music.links.map(\.name), ["Spotify", "Discogs", "YouTube", "AllMusic", "TheAudioDB"])
   }
 
   func testABrokenRecordKeepsTheRest() throws {
@@ -88,7 +91,7 @@ final class ConcertMusicTests: XCTestCase {
     let short = ConcertMusicQuery(artist: "Cradle of Filth", show: "Graspop 2026", year: 2026,
                                   tracks: ["Intro"])
     let key = ConcertMusicClient.cacheKey(long.items)
-    XCTAssertEqual(key.utf8.count, "concertMusic/2/".utf8.count + 64)
+    XCTAssertEqual(key.utf8.count, "concertMusic/3/".utf8.count + 64)
     XCTAssertEqual(key, ConcertMusicClient.cacheKey(long.items))
     XCTAssertNotEqual(key, ConcertMusicClient.cacheKey(short.items))
     let glued = ConcertMusicQuery(artist: "A", show: nil, year: nil, tracks: ["Intro&track=Finale"])
