@@ -84,6 +84,26 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
   }
 
+  /// Quit closes every window, and AppKit will not close a window that has a sheet on it:
+  /// with kino.pub's activation sheet up, ⌘Q and the Dock's Quit came back cancelled and
+  /// the app stayed (Sasha, 2026-12-06). Nothing in a sheet here needs saving, so the
+  /// sheets go first and Quit goes on.
+  @MainActor
+  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    for window in sender.windows where window.sheetParent == nil {
+      endSheets(on: window)
+    }
+    return .terminateNow
+  }
+
+  /// Deepest first: a sheet that has its own sheet does not end either.
+  @MainActor
+  private func endSheets(on window: NSWindow) {
+    guard let sheet = window.attachedSheet else { return }
+    endSheets(on: sheet)
+    window.endSheet(sheet)
+  }
+
   /// Recently played titles above the Dock menu's window list, as IINA has them.
   @MainActor
   func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
