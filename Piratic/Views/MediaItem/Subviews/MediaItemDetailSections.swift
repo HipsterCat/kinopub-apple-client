@@ -5947,6 +5947,9 @@ struct MediaItemPlotView: View {
   /// Opens something else in place of this view's own popup: the episode's Info with its
   /// «Сериал | Сезон | Серия» tabs when the synopsis is that episode's (Sasha, 2026-11-29).
   var onOpen: (() -> Void)? = nil
+  /// Bumped from outside — a tap on the hero's logo or facts — to open the same Info as
+  /// a tap on the synopsis.
+  var openRequest: Int = 0
 
   /// Clamped and unconstrained heights of the synopsis *including* the trailing «ЕЩЁ»
   /// token, updated directly via `onGeometryChange` (as in ryanashcraft/Expandable).
@@ -6027,10 +6030,12 @@ struct MediaItemPlotView: View {
           .modifier(PlotHoverPlate())
       }
       .buttonStyle(InfoPopupTriggerStyle.textButtonStyle)
+      .onChange(of: openRequest) { _, _ in onOpen() }
     } else {
       PlotParagraph(text: paragraphText, isTruncated: isTruncated, lineLimit: lineLimit)
         .modifier(PlotHoverPlate())
-        .expandsIntoInfoPopup(title: popupTitle, subtitle: popupBarSubtitle, chrome: .text) {
+        .expandsIntoInfoPopup(title: popupTitle, subtitle: popupBarSubtitle, chrome: .text,
+                              openRequest: openRequest) {
           popupContent
         }
     }

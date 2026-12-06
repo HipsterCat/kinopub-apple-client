@@ -372,36 +372,69 @@ struct StorageSettingsView: View {
     Section {
       LabeledContent("Disk", value: formatted(Int64(model.artworkDiskBytes)))
       LabeledContent("Memory", value: formatted(Int64(model.artworkMemoryBytes)))
+#if !os(macOS)
       Button("Clear pictures", role: .destructive) { pendingClear = .artwork }
         .disabled(model.artworkDiskBytes == 0 && model.artworkMemoryBytes == 0)
+#endif
     } header: {
       Text("Pictures")
     } footer: {
+#if os(macOS)
+      SettingsGroupFooter {
+        Text("Posters, stills and logos. Disk holds each image once; memory holds them decoded at the sizes on screen. Clearing means the next loads re-download.")
+      } buttons: {
+        Button("Clear pictures", role: .destructive) { pendingClear = .artwork }
+          .disabled(model.artworkDiskBytes == 0 && model.artworkMemoryBytes == 0)
+      }
+#else
       Text("Posters, stills and logos. Disk holds each image once; memory holds them decoded at the sizes on screen. Clearing means the next loads re-download.")
+#endif
     }
   }
 
   private var catalogSection: some View {
     Section {
       LabeledContent("Home & Library", value: formatted(model.catalogBytes))
+#if !os(macOS)
       Button("Clear catalog cache", role: .destructive) { pendingClear = .rowSnapshots }
         .disabled(model.catalogBytes == 0)
+#endif
     } header: {
       Text("Catalog")
     } footer: {
+#if os(macOS)
+      SettingsGroupFooter {
+        Text("Cached rows paint Home and Library instantly on a cold start. Clearing forces the next launch to refetch from the network.")
+      } buttons: {
+        Button("Clear catalog cache", role: .destructive) { pendingClear = .rowSnapshots }
+          .disabled(model.catalogBytes == 0)
+      }
+#else
       Text("Cached rows paint Home and Library instantly on a cold start. Clearing forces the next launch to refetch from the network.")
+#endif
     }
   }
 
   private var metadataSection: some View {
     Section {
       LabeledContent("TMDB & Kinopoisk", value: formatted(model.metadataBytes))
+#if !os(macOS)
       Button("Clear metadata cache", role: .destructive) { pendingClear = .metadata }
         .disabled(model.metadataBytes == 0)
+#endif
     } header: {
       Text("Metadata")
     } footer: {
+#if os(macOS)
+      SettingsGroupFooter {
+        Text("Facts, cast and stills fetched for title pages. They load again the next time a title opens.")
+      } buttons: {
+        Button("Clear metadata cache", role: .destructive) { pendingClear = .metadata }
+          .disabled(model.metadataBytes == 0)
+      }
+#else
       Text("Facts, cast and stills fetched for title pages. They load again the next time a title opens.")
+#endif
     }
   }
 
@@ -409,15 +442,30 @@ struct StorageSettingsView: View {
     Section {
       LabeledContent("URL cache, disk", value: formatted(Int64(model.urlCacheDiskBytes)))
       LabeledContent("URL cache, memory", value: formatted(Int64(model.urlCacheMemoryBytes)))
+#if !os(macOS)
       Button("Clear URL cache", role: .destructive) { pendingClear = .urlCache }
         .disabled(model.urlCacheDiskBytes == 0 && model.urlCacheMemoryBytes == 0)
+#endif
       LabeledContent("API responses", value: formatted(model.apiResponseBytes))
+#if !os(macOS)
       Button("Clear API responses", role: .destructive) { pendingClear = .apiResponses }
         .disabled(model.apiResponseBytes == 0)
+#endif
     } header: {
       Text("Network cache")
     } footer: {
+#if os(macOS)
+      SettingsGroupFooter {
+        Text("URL cache is the system's. API responses are genres and countries. Pictures are not in either.")
+      } buttons: {
+        Button("Clear URL cache", role: .destructive) { pendingClear = .urlCache }
+          .disabled(model.urlCacheDiskBytes == 0 && model.urlCacheMemoryBytes == 0)
+        Button("Clear API responses", role: .destructive) { pendingClear = .apiResponses }
+          .disabled(model.apiResponseBytes == 0)
+      }
+#else
       Text("URL cache is the system's. API responses are genres and countries. Pictures are not in either.")
+#endif
     }
   }
 
@@ -435,13 +483,27 @@ struct StorageSettingsView: View {
                        value: model.log.created.formattedForDisplay(.init(date: .abbreviated, time: .standard,
                                                                           locale: AppLanguage.lookupLocale)))
       }
+#if !os(macOS)
       openLogControl
+#endif
+#if !os(macOS)
       Button("Clear network log", role: .destructive) { pendingClear = .networkLog }
         .disabled(model.log.totalBytes == 0)
+#endif
     } header: {
       Text("Network log")
     } footer: {
+#if os(macOS)
+      SettingsGroupFooter {
+        Text("Requests with headers, body and timing. Pictures and video are not recorded. Bodies are capped, and the store drops the oldest entries past 32 MB.")
+      } buttons: {
+        openLogControl
+        Button("Clear network log", role: .destructive) { pendingClear = .networkLog }
+          .disabled(model.log.totalBytes == 0)
+      }
+#else
       Text("Requests with headers, body and timing. Pictures and video are not recorded. Bodies are capped, and the store drops the oldest entries past 32 MB.")
+#endif
     }
   }
 
@@ -465,21 +527,42 @@ struct StorageSettingsView: View {
   private var searchSection: some View {
     Section {
       LabeledContent("Recent searches", value: "\(model.searchRecents)")
+#if !os(macOS)
       Button("Clear search recents", role: .destructive) { pendingClear = .searchRecents }
         .disabled(model.searchRecents == 0)
+#endif
     } header: {
       Text("Search")
+    } footer: {
+#if os(macOS)
+      SettingsGroupFooter {
+        EmptyView()
+      } buttons: {
+        Button("Clear search recents", role: .destructive) { pendingClear = .searchRecents }
+          .disabled(model.searchRecents == 0)
+      }
+#endif
     }
   }
 
   private var playbackSection: some View {
     Section {
       LabeledContent("HLS temp files", value: formatted(model.hlsTempBytes))
+#if !os(macOS)
       Button("Clear HLS temp files", role: .destructive) { pendingClear = .hlsTemp }
+#endif
     } header: {
       Text("Playback")
     } footer: {
+#if os(macOS)
+      SettingsGroupFooter {
+        Text("Scratch files from relabeling audio tracks in older builds. These are already swept on every launch.")
+      } buttons: {
+        Button("Clear HLS temp files", role: .destructive) { pendingClear = .hlsTemp }
+      }
+#else
       Text("Scratch files from relabeling audio tracks in older builds. These are already swept on every launch.")
+#endif
     }
   }
 
@@ -812,3 +895,21 @@ final class StorageChartController: UIHostingController<StorageDonutChart> {
     StorageSettingsView()
   }
 }
+
+#if os(macOS)
+/// A Settings group's footer with its buttons: on the Mac a button stands under the group,
+/// trailing, never inside a row's box (Sasha 2026-12-05); elsewhere they stay rows.
+struct SettingsGroupFooter<Note: View, Buttons: View>: View {
+  @ViewBuilder var note: Note
+  @ViewBuilder var buttons: Buttons
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 12) {
+      note
+        .frame(maxWidth: .infinity, alignment: .leading)
+      HStack(spacing: 8) { buttons }
+        .fixedSize()
+    }
+  }
+}
+#endif

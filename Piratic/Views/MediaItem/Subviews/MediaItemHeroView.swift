@@ -741,6 +741,9 @@ struct MediaItemHeroView: View {
   @State private var othersShowCounts = false
   /// Multi-version film: one Play opens «Choose a Version» instead of several pills.
   @State private var showsVersionPicker = false
+  /// Bumped by a tap on the logo or the lines under it: the synopsis opens its Info, as
+  /// «ЕЩЁ» does (Sasha, 2026-12-06: «по клику на лого и … страной и жанрами»).
+  @State private var infoOpenRequest = 0
   /// «Где смотреть» on a title kino.pub does not have.
   @State private var showsWhereToWatch = false
 #if !os(tvOS)
@@ -1227,7 +1230,8 @@ struct MediaItemHeroView: View {
               focus: $focus,
               popupSubtitle: popupOriginalTitle,
               summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata),
-              onOpen: episodeInfoAction
+              onOpen: episodeInfoAction,
+              openRequest: infoOpenRequest
             )
           }
         }
@@ -1926,7 +1930,8 @@ struct MediaItemHeroView: View {
           focus: $focus,
           popupSubtitle: popupOriginalTitle,
           summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata),
-          onOpen: episodeInfoAction
+          onOpen: episodeInfoAction,
+          openRequest: infoOpenRequest
         )
         .padding(.vertical, Self.contentSpacing / 2)
         .heroTextCrossfade(value: synopsisText,
@@ -2003,6 +2008,7 @@ struct MediaItemHeroView: View {
     .modifier(TitleBlockHorizontalBounds(reservePosterColumn: showsCornerPoster && !centersColumn,
                                          alignment: centersColumn ? .center : .leading,
                                          bandWidth: titleBandWidth))
+    .modifier(HeroOpensInfo(action: openInfoFromHero))
   }
 
   /// The title, and the country now written under it rather than in the facts line.
@@ -2197,6 +2203,7 @@ struct MediaItemHeroView: View {
       }
     }
     .heroTextArrival(value: FactsArrivalKey(blocks: factBlocks, status: titleStatus, ageRating: ageRating))
+    .modifier(HeroOpensInfo(action: openInfoFromHero))
   }
 
   @ViewBuilder
@@ -2575,6 +2582,13 @@ struct MediaItemHeroView: View {
     guard let onEpisodeInfo, synopsis.lead != nil,
           let episodeID = mediaItem.primaryEpisode?.episode.id else { return nil }
     return { onEpisodeInfo(episodeID) }
+  }
+
+  /// The logo's and the facts' tap: the synopsis' Info, when there is a synopsis to
+  /// open it (no paragraph, nothing to open — as «ЕЩЁ» is absent then).
+  private func openInfoFromHero() {
+    guard hasSynopsis else { return }
+    infoOpenRequest += 1
   }
 
   private var hasSynopsis: Bool {
@@ -4540,5 +4554,27 @@ private struct HeroDownloadLabel: View {
     return center.activities.first {
       $0.meta.id == mediaItem.id && $0.meta.metadata.video == video && $0.meta.metadata.season == season
     }
+  }
+}
+
+/// The logo and the lines under it (the other name, country, the facts) open the title's
+/// Info, as the synopsis' «ЕЩЁ» does (Sasha, 2026-12-06). A plain button over the words:
+/// nothing changes at rest, they dim while pressed, VoiceOver reads them as one button.
+/// Not on tvOS: there the synopsis is the focus stop that opens it, and a logo that took
+/// focus would sit between it and Play.
+private struct HeroOpensInfo: ViewModifier {
+  let action: () -> Void
+
+  func body(content: Content) -> some View {
+#if os(tvOS)
+    content
+#else
+    // Always the button, synopsis or not: switching the wrapper when the details land
+    // would rebuild the logo slot and replay its reveal. `.plain`: no tint on the words,
+    // the system's own dim while pressed.
+    Button(action: action) { content.contentShape(Rectangle()) }
+      .buttonStyle(.plain)
+      .accessibilityHint(Text("Information"))
+#endif
   }
 }
