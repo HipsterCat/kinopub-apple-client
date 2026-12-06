@@ -6700,7 +6700,9 @@ struct MediaItemSynopsisPopupContent: View {
   private var videoBadges: [String] {
     guard MediaItemDisplayPreferences.showQualityBadges else { return [] }
     var tiers = Set<String>()
-    for file in item.detailFiles {
+    // Every version's files: a film's second version may be the 4K one.
+    let versionFiles = (item.videos ?? []).flatMap(\.files)
+    for file in versionFiles.isEmpty ? item.detailFiles : versionFiles {
       if file.w >= 3840 || file.h >= 2160 { tiers.insert("4K") }
       else if file.w >= 1280 || file.h >= 720 { tiers.insert("HD") }
       else if file.w > 0 || file.h > 0 { tiers.insert("SD") }
@@ -6729,15 +6731,15 @@ struct MediaItemSynopsisPopupContent: View {
     // as TMDB names them (Sasha, 2026-12-06: the sheet should carry what we know).
     let companies = metadata.productionCompanies.map(\.name)
     if !companies.isEmpty {
-      let key = item.isSeries
+      let key = item.isEpisodic
         ? (companies.count == 1 ? "SeasonInfo_Network" : "SeasonInfo_Networks")
         : (companies.count == 1 ? "InfoSheet_Studio" : "Studios")
       rows.append((key, companies.joined(separator: ", ")))
     }
-    if let release = releaseText {
-      rows.append(("MediaItem_Release", release))
+    if let release = releaseRow {
+      rows.append(release)
     }
-    if item.isSeries, let status = SeriesFacts.statusKey(item, metadata) {
+    if item.isEpisodic, let status = SeriesFacts.statusKey(item, metadata) {
       rows.append(("MediaItem_Status", status.localized))
     }
     if !item.directorNames.isEmpty {
@@ -6768,12 +6770,22 @@ struct MediaItemSynopsisPopupContent: View {
     return rows
   }
 
-  /// A film's release day; a series' run — «с 21 сентября 2020», «2019 – 2023» by dates.
+  /// A film's release day; a series' run — «с 21 сентября 2020», «2019 – 2023» by dates;
+  /// «Ожидается» with the day for a series that has not started.
+  private var releaseRow: (label: String, value: String)? {
+    guard let text = releaseText else { return nil }
+    if item.isEpisodic, let first = metadata.firstAirDate, first > Date() {
+      return ("MediaItem_ExpectedRelease", text)
+    }
+    return ("MediaItem_Release", text)
+  }
+
   private var releaseText: String? {
-    if !item.isSeries {
+    if !item.isEpisodic {
       return metadata.releaseDate.map { MediaItemInfoColumns.longDate($0) }
     }
     guard let first = metadata.firstAirDate else { return nil }
+    if first > Date() { return MediaItemInfoColumns.longDate(first) }
     let finished = SeriesFacts.isFinished(item, metadata)
     if finished, let last = metadata.lastAirDate, last != first {
       return "\(MediaItemInfoColumns.longDate(first)) – \(MediaItemInfoColumns.longDate(last))"
