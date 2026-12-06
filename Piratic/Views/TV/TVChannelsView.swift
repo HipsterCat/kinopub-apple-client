@@ -505,6 +505,24 @@ struct TVChannelsView: View {
       } actions: {
         // The empty pages' glass capsule («Продолжить» on an empty «Загружено»,
         // `UnavailableView`), Sasha 2026-12-04.
+#if os(macOS)
+        // A Mac `Menu` ignores `.buttonStyle(.glass)` and stays a grey pop-up slab
+        // (Sasha 2026-12-05: «кнопка не стеклянная»): the glass surface itself under a
+        // borderless menu, as the Mac filter chips do (LibraryFiltersBar).
+        addMenu {
+          Text("TVSource_AddMenu")
+            .padding(.horizontal, 6)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.borderless)
+        .menuIndicator(.hidden)
+        .controlSize(.large)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .contentShape(.capsule)
+        .piraticGlass(in: .capsule, interactive: true)
+        .fixedSize()
+#else
         addMenu {
           Text("TVSource_AddMenu")
         }
@@ -514,6 +532,7 @@ struct TVChannelsView: View {
         .buttonBorderShape(.capsule)
         .controlSize(.large)
         .fixedSize()
+#endif
       }
     } else if hasKinoPub && !sources.hasSources {
       kinoPubStatus

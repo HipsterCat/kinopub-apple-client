@@ -2640,8 +2640,7 @@ private struct GuestListGrid: View {
                          descending: $descending,
                          titleKey: \.titleKey,
                          descendingTitleKey: \.descendingTitleKey,
-                         ascendingTitleKey: \.ascendingTitleKey,
-                         prefersDescending: \.prefersDescending)
+                         ascendingTitleKey: \.ascendingTitleKey)
       } label: {
         Label("Sort_By", systemImage: "arrow.up.arrow.down")
       }
