@@ -1142,6 +1142,10 @@ class MediaItemModel: ObservableObject {
       kinopoisk: mediaItem.kinopoisk,
       tmdbID: externalMetadata.tmdbId
     )
+    // A concert's music is keyed by its query, not a title id: drop it by name.
+    if mediaItem.presentation.showsSetlist, let query = concertMusicQuery {
+      await metadataService.concertMusic?.forget(query)
+    }
     seasonSchedules = [:]
     officialEpisodes = []
     seasonLabels = [:]
@@ -1416,19 +1420,25 @@ class MediaItemModel: ObservableObject {
   /// A concert's music, asked with kino.pub's «Artist / Show», the year and the songs in
   /// order (Sasha, 2026-12-06). The rows keep their place while it comes: the cover slot is
   /// there from the first frame.
+  /// What the worker is asked for a concert: kino.pub's title as the artist, the original
+  /// title as the show, the set list's song names in order.
+  private var concertMusicQuery: ConcertMusicQuery? {
+    let artist = mediaItem.localizedTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !artist.isEmpty else { return nil }
+    let show = mediaItem.originalTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+    return ConcertMusicQuery(artist: artist,
+                             show: show == artist ? nil : show,
+                             year: mediaItem.year > 0 ? mediaItem.year : nil,
+                             tracks: SetlistTrack.queryTitles(of: mediaItem))
+  }
+
   private func loadConcertMusic(generation: Int) async {
     // After the details: a card's copy has no setlist yet.
     guard itemLoaded, mediaItem.presentation.showsSetlist else { return }
-    let artist = mediaItem.localizedTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard let client = metadataService.concertMusic, !artist.isEmpty else {
+    guard let client = metadataService.concertMusic, let query = concertMusicQuery else {
       concertMusicSettled = true
       return
     }
-    let show = mediaItem.originalTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-    let query = ConcertMusicQuery(artist: artist,
-                                  show: show == artist ? nil : show,
-                                  year: mediaItem.year > 0 ? mediaItem.year : nil,
-                                  tracks: SetlistTrack.queryTitles(of: mediaItem))
     let music = await client.music(query)
     guard generation == metadataLoadGeneration else { return }
     if music != concertMusic { concertMusic = music }

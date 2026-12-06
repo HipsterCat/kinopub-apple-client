@@ -146,6 +146,11 @@ public final class ConcertMusicClient: Sendable {
     return "concertMusic/1/" + digest
   }
 
+  /// Drops the stored answer for this query, so the next `music(_:)` asks the worker again.
+  public func forget(_ query: ConcertMusicQuery) async {
+    await cache.remove(key: Self.cacheKey(query.items))
+  }
+
   /// Nil when the worker could not be asked or knows nothing of the artist.
   public func music(_ query: ConcertMusicQuery) async -> ConcertMusic? {
     let artist = query.artist.trimmingCharacters(in: .whitespacesAndNewlines)
