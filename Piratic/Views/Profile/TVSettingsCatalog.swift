@@ -40,6 +40,10 @@ final class TVSettingsCatalog {
   private let errorHandler: ErrorHandler
   private let onLogout: () -> Void
   private let onLanguageChange: (String) -> Void
+  /// Whether Kinopub is connected: its server and device pages need an account.
+  private let isSignedIn: () -> Bool
+  /// Settings › Network › Check Servers: each API host's time to answer.
+  private let probe = APIHostProbe()
   /// Puts a SwiftUI page in a hosting controller with the environment it needs: hosted
   /// controllers do not inherit SwiftUI's.
   private let host_: (AnyView) -> UIViewController
@@ -84,6 +88,7 @@ final class TVSettingsCatalog {
        errorHandler: ErrorHandler,
        onLogout: @escaping () -> Void,
        onLanguageChange: @escaping (String) -> Void,
+       isSignedIn: @escaping () -> Bool,
        hosting: @escaping (AnyView) -> UIViewController) {
     self.model = model
     self.kinopoisk = IntegrationKeySettingsModel(keyProvider: kinopoiskKeyProvider)
@@ -91,6 +96,7 @@ final class TVSettingsCatalog {
     self.errorHandler = errorHandler
     self.onLogout = onLogout
     self.onLanguageChange = onLanguageChange
+    self.isSignedIn = isSignedIn
     self.host_ = hosting
     bindValues()
   }
@@ -113,7 +119,7 @@ final class TVSettingsCatalog {
   }
 
   func open(_ category: Category) {
-    if category.usesDeviceSettings {
+    if category.usesDeviceSettings, isSignedIn() {
       Task { [weak self] in
         guard let self, self.device.settings.streamingTypeOptions.isEmpty, !self.device.isLoading else { return }
         await self.device.load(deviceService: self.deviceService, errorHandler: self.errorHandler)
@@ -155,7 +161,8 @@ final class TVSettingsCatalog {
   private func sections(for category: Category) -> [TSKSection] {
     switch category {
     case .account: accountSections()
-    case .server: serverSections()
+    case .server: networkSections()
+    case .sync: syncSections()
     case .device: deviceSections()
     case .videoAudio: videoAudioSections()
     case .tabs: tabsSections()
@@ -177,12 +184,6 @@ final class TVSettingsCatalog {
         info("User Subscription", model.userData.subscription.settingsValue),
         info("Registration Date", model.userData.registrationDateFormatted),
       ] + watchStatsRows()),
-      // Like the Apple Account page: what follows you between devices.
-      TSKSection(title: "iCloud", rows: [
-        TSKRow(title: "Settings_ICloudSync".localized,
-               description: SettingsCloudSync.shared.statusText,
-               kind: .toggle(key: "iCloudSync")),
-      ]),
       TSKSection(rows: [
         TSKRow(title: "Logout".localized,
                description: "Settings_Tip_Logout".localized,
@@ -201,20 +202,71 @@ final class TVSettingsCatalog {
     return rows
   }
 
-  private func serverSections() -> [TSKSection] {
-    if let waiting = deviceReadySections() { return waiting }
-    return [TSKSection(rows: [
-        TSKRow(title: "Stream type".localized,
-               description: serverTip,
-               kind: .choice(key: "deviceStreamType",
-                             values: device.settings.streamingTypeOptions.map { NSNumber(value: $0.id) },
-                             label: { [unowned self] in self.optionLabel($0, self.device.settings.streamingTypeOptions) })),
+  /// Kinopub's video server and stream type, saved to the account on change, then the
+  /// API hosts with the one in use and, after «Проверить серверы», each one's time.
+  private func networkSections() -> [TSKSection] {
+    var sections: [TSKSection]
+    if !isSignedIn() {
+      sections = [TSKSection(title: "Settings_Network_VideoHeader".localized, rows: [
+        TSKRow(title: "Settings_Network_NeedsKinopub".localized, kind: .info(value: "")),
+      ])]
+    } else if let waiting = deviceReadySections() {
+      sections = waiting
+    } else {
+      sections = [TSKSection(title: "Settings_Network_VideoHeader".localized, rows: [
         TSKRow(title: "Server location".localized,
                description: serverTip,
                kind: .choice(key: "deviceServerLocation",
                              values: device.settings.serverLocationOptions.map { NSNumber(value: $0.id) },
                              label: { [unowned self] in self.optionLabel($0, self.device.settings.serverLocationOptions) })),
+        TSKRow(title: "Stream type".localized,
+               description: serverTip,
+               kind: .choice(key: "deviceStreamType",
+                             values: device.settings.streamingTypeOptions.map { NSNumber(value: $0.id) },
+                             label: { [unowned self] in self.optionLabel($0, self.device.settings.streamingTypeOptions) })),
+      ])]
+    }
+    let snapshot = AppContext.apiHosts.snapshot()
+    var apiRows = [apiHostRow()]
+    if probe.isRunning || !probe.results.isEmpty {
+      apiRows += snapshot.hosts.map { host in
+        info(host.label, probe.results[host.id]?.text ?? "…")
+      }
+    }
+    apiRows.append(TSKRow(title: "Settings_Network_Check".localized,
+                          description: APIHostStatusText.footer(snapshot),
+                          kind: .action(pushes: false) { [unowned self] in
+                            guard !self.probe.isRunning else { return }
+                            Task {
+                              let run = Task { await self.probe.run(snapshot.hosts) }
+                              self.host.reloadPages()
+                              await run.value
+                              self.host.reloadPages()
+                            }
+                          }))
+    sections.append(TSKSection(title: "API server".localized, rows: apiRows))
+    return sections
+  }
+
+  private func syncSections() -> [TSKSection] {
+    let sync = SettingsCloudSync.shared
+    var sections = [TSKSection(rows: [
+      TSKRow(title: "Settings_ICloudSync".localized,
+             description: sync.statusText,
+             kind: .toggle(key: "iCloudSync")),
     ])]
+    if sync.isEnabled {
+      let footer = "Settings_Sync_PerDeviceFooter".localized
+      sections.append(TSKSection(title: "Settings_Sync_WhatHeader".localized, rows: [
+        TSKRow(title: "Settings_Sync_SettingsCount".localized, description: footer,
+               kind: .info(value: sync.syncedCount.formatted())),
+        TSKRow(title: "Settings_Sync_Tracks".localized, description: footer,
+               kind: .info(value: "On".localized)),
+        TSKRow(title: "Settings_Sync_WatchTime".localized, description: footer,
+               kind: .info(value: "On".localized)),
+      ]))
+    }
+    return sections
   }
 
   private var serverTip: String {
@@ -222,6 +274,9 @@ final class TVSettingsCatalog {
   }
 
   private func deviceSections() -> [TSKSection] {
+    guard isSignedIn() else {
+      return [TSKSection(rows: [TSKRow(title: "Settings_Devices_NeedsKinopub".localized, kind: .info(value: ""))])]
+    }
     if let waiting = deviceReadySections() { return waiting }
     var rows: [TSKRow] = []
     if !device.deviceTitle.isEmpty {
@@ -284,8 +339,9 @@ final class TVSettingsCatalog {
                isEnabled: SubtitlePreferences.dualSubtitlesEnabled),
       ]
     }
+    let skipFooter = "Settings_SkipFooter".localized
     return [
-      TSKSection(rows: [
+      TSKSection(title: "Settings_Video".localized, rows: [
         TSKRow(title: "Stream quality".localized,
                description: "Settings_Tip_StreamQuality".localized,
                kind: .choice(key: "streamQuality",
@@ -295,7 +351,7 @@ final class TVSettingsCatalog {
                description: "Settings_Tip_RememberedTracks".localized,
                kind: .action(pushes: true) { [unowned self] in self.host.push(self.rememberedTracksPage()) }),
       ]),
-      TSKSection(title: "Playback".localized, rows: [
+      TSKSection(title: "Settings_Autoplay".localized, rows: [
         TSKRow(title: "Auto-Play Next Episode".localized,
                description: "Settings_Tip_AutoPlayNextEpisode".localized,
                kind: .toggle(key: "autoPlayNextEpisode")),
@@ -304,7 +360,38 @@ final class TVSettingsCatalog {
                kind: .toggle(key: "autoPlayNextSeason"),
                isEnabled: PlaybackPreferences.autoPlayNextEpisode),
       ]),
-      TSKSection(title: "Audio".localized, rows: [languageListRow(.audio)]),
+      // The same three choices as the Mac's and iPhone's Playback › Skip.
+      TSKSection(title: "Settings_Skip".localized, rows: [
+        TSKRow(title: "Settings_SkipDelay".localized, description: skipFooter,
+               kind: .choice(key: "skipDelay",
+                             values: SkipChipPreferences.delays.map { NSNumber(value: $0) },
+                             label: { value in
+                               (value as? NSNumber).map { String(format: "Settings_SkipSeconds".localized, $0.int64Value) }
+                             })),
+        TSKRow(title: "Settings_SkipStyle".localized, description: skipFooter,
+               kind: .choice(key: "skipStyle",
+                             values: SkipAutoStyle.allCases.map { $0.rawValue as NSString },
+                             label: { ($0 as? String).flatMap(SkipAutoStyle.init(rawValue:))?.title })),
+        TSKRow(title: "Settings_SkipCancel".localized, description: skipFooter,
+               kind: .choice(key: "skipCancel",
+                             values: SkipCancelStyle.allCases.map { $0.rawValue as NSString },
+                             label: { ($0 as? String).flatMap(SkipCancelStyle.init(rawValue:))?.title })),
+      ]),
+      TSKSection(title: "Audio".localized, rows: [
+        languageListRow(.audio),
+        TSKRow(title: "Lowest acceptable dub".localized,
+               description: "Below the lowest acceptable dub, the original is played with subtitles instead. Languages follow the system until you change the list.".localized,
+               kind: .choice(key: "minimumDubKind",
+                             values: ([PlaybackLanguagePreferences.noDubFloor] + Array(0...4)).map { NSNumber(value: $0) },
+                             label: { value in
+                               guard let rank = (value as? NSNumber)?.intValue else { return nil }
+                               return rank == PlaybackLanguagePreferences.noDubFloor
+                                 ? "Any".localized : AudioTracks.localizedKindLabel(rank: rank)
+                             })),
+        TSKRow(title: "Anime in the original".localized,
+               description: "Below the lowest acceptable dub, the original is played with subtitles instead. Languages follow the system until you change the list.".localized,
+               kind: .toggle(key: "animeOriginalAudio")),
+      ]),
       TSKSection(title: "Subtitles".localized, rows: subtitles),
     ]
   }
@@ -1102,7 +1189,6 @@ final class TVSettingsCatalog {
       TSKRow(title: "Stream to Pulse on Mac".localized,
              description: "Settings_Tip_StreamToPulse".localized,
              kind: .toggle(key: "streamToPulse")),
-      apiHostRow(),
       TSKRow(title: "Show in-flight requests".localized,
              description: "Settings_Tip_ActivityOverlay".localized,
              kind: .toggle(key: "activityOverlay")),
@@ -2257,6 +2343,22 @@ final class TVSettingsCatalog {
     store.bind("streamQuality",
                get: { (defaults.string(forKey: StreamQuality.userDefaultsKey) ?? StreamQuality.auto.rawValue) as NSString },
                set: { defaults.set($0 as? String, forKey: StreamQuality.userDefaultsKey) })
+    store.bind("skipDelay",
+               get: { NSNumber(value: Int(SkipChipPreferences.delaySeconds)) },
+               set: { defaults.set(($0 as? NSNumber)?.intValue, forKey: SkipChipPreferences.delayKey) })
+    store.bind("skipStyle",
+               get: { SkipChipPreferences.style.rawValue as NSString },
+               set: { defaults.set($0 as? String, forKey: SkipChipPreferences.styleKey) })
+    store.bind("skipCancel",
+               get: { SkipChipPreferences.cancel.rawValue as NSString },
+               set: { defaults.set($0 as? String, forKey: SkipChipPreferences.cancelKey) })
+    store.bind("minimumDubKind",
+               get: { NSNumber(value: defaults.object(forKey: PlaybackLanguagePreferences.minimumDubKindKey) as? Int
+                                 ?? PlaybackLanguagePreferences.noDubFloor) },
+               set: { defaults.set(($0 as? NSNumber)?.intValue, forKey: PlaybackLanguagePreferences.minimumDubKindKey) })
+    store.bindBool("animeOriginalAudio",
+                   get: { defaults.bool(forKey: PlaybackLanguagePreferences.animeOriginalAudioKey) },
+                   set: { defaults.set($0, forKey: PlaybackLanguagePreferences.animeOriginalAudioKey) })
     store.bindBool("autoPlayNextEpisode",
                    get: { PlaybackPreferences.autoPlayNextEpisode },
                    set: { defaults.set($0, forKey: PlaybackPreferences.autoPlayNextEpisodeKey) })
@@ -2274,7 +2376,10 @@ final class TVSettingsCatalog {
                    set: { ContinueWatchingPreferences.setIncludesBookmarks($0) })
     store.bindBool("iCloudSync",
                    get: { SettingsCloudSync.shared.isEnabled },
-                   set: { SettingsCloudSync.shared.setEnabled($0) })
+                   set: { [unowned self] in
+                     SettingsCloudSync.shared.setEnabled($0)
+                     self.host.reloadPages()
+                   })
     store.bind("subtitleMode",
                get: { PlaybackLanguagePreferences.subtitleMode.rawValue as NSString },
                set: { value in
@@ -2575,18 +2680,21 @@ final class TVSettingsCatalog {
 // MARK: - Catalogue
 
 extension TVSettingsCatalog {
+  /// The same categories, in the same order, as the Mac's and iPhone's Settings
+  /// (`SettingsCategory`), less what tvOS has no use for (downloads, notifications).
   enum Category: String, CaseIterable {
-    case account, server, device, videoAudio, tabs, appearance, dataSources, advanced, experiments, developer, about
+    case account, videoAudio, dataSources, device, appearance, tabs, sync, server, advanced, experiments, developer, about
 
     var title: String {
       switch self {
       case .account: "Kinopub account".localized
-      case .server: "Server & connection".localized
-      case .device: "Device".localized
-      case .videoAudio: "Video & audio".localized
-      case .tabs: "Вкладки и Главная"
-      case .appearance: "Appearance".localized
+      case .videoAudio: "Playback".localized
       case .dataSources: "Integrations".localized
+      case .device: "Devices".localized
+      case .appearance: "Appearance".localized
+      case .tabs: "Settings_Tabs".localized
+      case .sync: "Settings_Sync".localized
+      case .server: "Network".localized
       case .advanced: "Advanced".localized
       case .experiments: "Feature flags".localized
       case .developer: "For developers".localized
@@ -2597,12 +2705,13 @@ extension TVSettingsCatalog {
     var symbol: String {
       switch self {
       case .account: "person.crop.circle"
-      case .server: "server.rack"
-      case .device: "appletv"
       case .videoAudio: "play.rectangle"
-      case .tabs: "square.grid.2x2"
-      case .appearance: "paintbrush"
       case .dataSources: "puzzlepiece.extension"
+      case .device: "appletv"
+      case .appearance: "paintbrush"
+      case .tabs: "square.grid.2x2"
+      case .sync: "icloud"
+      case .server: "network"
       case .advanced: "gearshape.2"
       case .experiments: "flask"
       case .developer: "hammer"
@@ -2613,12 +2722,13 @@ extension TVSettingsCatalog {
     var tip: String {
       switch self {
       case .account: "Settings_Tip_Account".localized
-      case .server: "Settings_Tip_Server".localized
-      case .device: "Settings_Tip_Device".localized
       case .videoAudio: "Settings_Tip_VideoAudio".localized
-      case .tabs: "Настройка видимости и порядка вкладок верхнего меню (Каталог, Подборки, Фильмы, Сериалы, ТВ) и секций Главной страницы."
-      case .appearance: "Settings_Tip_Appearance".localized
       case .dataSources: "Settings_Tip_Integrations".localized
+      case .device: "Settings_Tip_Device".localized
+      case .appearance: "Settings_Tip_Appearance".localized
+      case .tabs: "Settings_Tip_Tabs".localized
+      case .sync: "Settings_Tip_Sync".localized
+      case .server: "Settings_Tip_Network".localized
       case .advanced: "Settings_Tip_Advanced".localized
       case .experiments: "Settings_Tip_Experiments".localized
       case .developer: "Settings_Tip_Developer".localized
@@ -2733,6 +2843,7 @@ struct TVSettingKitSettingsView: View {
           errorHandler: errorHandler,
           onLogout: onLogout,
           onLanguageChange: onLanguageChange,
+          isSignedIn: { [authState] in authState.phase == .signedIn },
           hosting: { [appContext, navigationState, errorHandler, authState, networkMonitor] view in
             UIHostingController(rootView: view
               .environment(\.appContext, appContext)

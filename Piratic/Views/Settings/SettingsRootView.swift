@@ -392,8 +392,8 @@ struct SettingsRootView: View {
       NotificationsSettingsPane()
     case .details:
       DetailsSettingsPane()
-    case .backups:
-      BackupsSettingsPane()
+    case .sync:
+      SyncSettingsPane()
     case .network:
       NetworkSettingsPane()
     case .advanced:
@@ -418,9 +418,6 @@ struct SettingsRootView: View {
 #endif
     case .sections:
       SectionsSettingsView()
-#if os(iOS) || os(visionOS)
-        .navigationTitle("Sections")
-#endif
     case .networkLog:
       NetworkConsoleView()
         .navigationTitle("Network log")
@@ -476,7 +473,7 @@ struct SettingsRootView: View {
     switch route {
     case .devicesList: return "Devices"
     case .storage: return "Storage & Data"
-    case .sections: return "Sections"
+    case .sections: return SettingsCategory.sidebarTitleKey
     case .networkLog: return "Network log"
     case .featureFlags: return "Feature flags"
     case .integration(let integration): return LocalizedStringKey(integration.name)

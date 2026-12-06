@@ -11,6 +11,22 @@ import KinoPubBackend
 /// Toggle and reorder screen for `SectionVisibilityStore`. Persists immediately and updates
 /// `TabsNavigationView` and `HomeCatalog` live.
 struct SectionsSettingsView: View {
+  var body: some View {
+    Form {
+      SectionsSettingsSections(showsTabs: true)
+    }
+    .formStyle(.grouped)
+    .platformNavigationTitle(SettingsCategory.sidebarTitleKey)
+  }
+}
+
+/// The sections of Settings › Sidebar (Mac, iPad) / Tabs (iPhone) under the places: the
+/// tabs' order where there is no sidebar, Home's filters, Continue Watching, and the
+/// Home, Movies and Series sections.
+struct SectionsSettingsSections: View {
+  /// iPhone and visionOS: the tab bar's order. Where there is a sidebar its ticks are the
+  /// places above, so the tabs' list would say the same twice.
+  var showsTabs = true
   @ObservedObject private var store = SectionVisibilityStore.shared
   @AppStorage(ContinueWatchingPreferences.weeksKey)
   private var continueWatchingWeeks = ContinueWatchingOrder.Rules.defaultWeeks
@@ -24,7 +40,8 @@ struct SectionsSettingsView: View {
 #endif
 
   var body: some View {
-    Form {
+    Group {
+      if showsTabs {
       Section {
         ForEach(Array(store.orderedBrowseTabs.enumerated()), id: \.element.id) { idx, spec in
           HStack {
@@ -52,37 +69,38 @@ struct SectionsSettingsView: View {
           store.moveTabs(fromOffsets: indices, toOffset: newOffset)
         }
       } header: {
-        Text("Вкладки (Табы)")
+        Text("Settings_Tabs")
       } footer: {
-        Text("Включение, отключение и порядок вкладок верхнего меню и боковой панели.")
+        Text("Settings_Sections_TabsFooter")
+      }
       }
 
-      Section("Фильтры Главной") {
-        Toggle("Без концертов на Главной", isOn: $store.excludeConcertsOnHome)
-        Toggle("Баннер на Главной", isOn: $homeBanner)
+      Section("Settings_Sections_HomeFilters") {
+        Toggle("Settings_Sections_NoConcerts", isOn: $store.excludeConcertsOnHome)
+        Toggle("Settings_Sections_HomeBanner", isOn: $homeBanner)
       }
 
 #if os(iOS) || os(visionOS)
       if UIDevice.current.userInterfaceIdiom == .phone, FeatureFlags.phoneSectionMenuEnabled {
         Section {
-          Toggle("Запоминать раздел", isOn: $phoneSectionRemembers)
+          Toggle("Settings_Sections_RememberSection", isOn: $phoneSectionRemembers)
         } footer: {
-          Text("Открывать приложение на разделе, выбранном в меню «Главная» в прошлый раз. Выключено — всегда на Главной.")
+          Text("Settings_Sections_RememberSectionFooter")
         }
       }
 #endif
 
       Section {
-        Picker("Сколько недель учитывать", selection: $continueWatchingWeeks) {
+        Picker("Settings_Sections_CWWeeks", selection: $continueWatchingWeeks) {
           ForEach(ContinueWatchingOrder.Rules.weekOptions, id: \.self) { weeks in
             Text(verbatim: "\(weeks)").tag(weeks)
           }
         }
-        Toggle("Добавлять закладки", isOn: $continueWatchingBookmarks)
+        Toggle("Settings_Sections_CWBookmarks", isOn: $continueWatchingBookmarks)
       } header: {
-        Text("Продолжить просмотр")
+        Text("Settings_Sections_CWHeader")
       } footer: {
-        Text("Что не смотрели, не обновлялось и не добавлялось в закладки столько недель, в ряд не попадает. Закладки — по дате добавления, не больше четырёх.")
+        Text("Settings_Sections_CWFooter")
       }
       .onChange(of: continueWatchingWeeks) { _, weeks in ContinueWatchingPreferences.setWeeks(weeks) }
       .onChange(of: continueWatchingBookmarks) { _, isOn in ContinueWatchingPreferences.setIncludesBookmarks(isOn) }
@@ -120,7 +138,7 @@ struct SectionsSettingsView: View {
           store.moveHomeSections(fromOffsets: indices, toOffset: newOffset)
         }
       } header: {
-        Text("Секции Главной (Watch Now)")
+        Text("Settings_Sections_Home")
       }
 
       Section {
@@ -156,7 +174,7 @@ struct SectionsSettingsView: View {
           store.moveMovieSections(fromOffsets: indices, toOffset: newOffset)
         }
       } header: {
-        Text("Секции Фильмов (Movies)")
+        Text("Settings_Sections_Movies")
       }
 
       Section {
@@ -192,17 +210,27 @@ struct SectionsSettingsView: View {
           store.moveSeriesSections(fromOffsets: indices, toOffset: newOffset)
         }
       } header: {
-        Text("Секции Сериалов и Шоу (Series)")
+        Text("Settings_Sections_Series")
+      } footer: {
+#if os(macOS)
+        // System Settings: the pane's button under its last group, not a row of its own.
+        HStack {
+          Spacer()
+          Button("Settings_Sections_Reset", role: .destructive) {
+            store.resetToDefaults()
+          }
+        }
+#endif
       }
 
+#if !os(macOS)
       Section {
-        Button("Сбросить по умолчанию", role: .destructive) {
+        Button("Settings_Sections_Reset", role: .destructive) {
           store.resetToDefaults()
         }
       }
+#endif
     }
-    .formStyle(.grouped)
-    .platformNavigationTitle("Sections")
   }
 
   private func tabBinding(for spec: BrowseTabSpec) -> Binding<Bool> {

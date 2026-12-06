@@ -19,12 +19,26 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
   case sidebar
   case notifications
   case details
-  case backups
+  /// iCloud: what follows the viewer to their other devices (was a demo «Backups» pane).
+  case sync
   case network
   case advanced
   case about
 
   var id: String { rawValue }
+
+  /// «Боковое меню» where there is a sidebar (Mac, iPad); «Вкладки» on iPhone.
+  static var sidebarTitleKey: LocalizedStringKey {
+    hasSidebar ? "Settings_Sidebar" : "Settings_Tabs"
+  }
+
+  static var hasSidebar: Bool {
+#if os(iOS)
+    UIDevice.current.userInterfaceIdiom != .phone
+#else
+    true
+#endif
+  }
 
   var titleKey: LocalizedStringKey {
     switch self {
@@ -35,10 +49,10 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
     case .downloads: return "Downloads"
     case .devices: return "Devices"
     case .appearance: return "Appearance"
-    case .sidebar: return "Sidebar"
+    case .sidebar: return Self.sidebarTitleKey
     case .notifications: return "Notifications"
     case .details: return "Details"
-    case .backups: return "Backups"
+    case .sync: return "Settings_Sync"
     case .network: return "Network"
     case .advanced: return "Advanced"
     case .about: return "About"
@@ -57,7 +71,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
     case .sidebar: return "sidebar.left"
     case .notifications: return "bell.badge.fill"
     case .details: return "doc.text.magnifyingglass"
-    case .backups: return "externaldrive.fill.badge.icloud"
+    case .sync: return "icloud.fill"
     case .network: return "network"
     case .advanced: return "wrench.and.screwdriver.fill"
     case .about: return "info"
@@ -85,8 +99,8 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
       return Color(red: 0.95, green: 0.28, blue: 0.30)
     case .details:
       return Color(red: 0.95, green: 0.55, blue: 0.15)
-    case .backups:
-      return Color(red: 0.25, green: 0.70, blue: 0.85)
+    case .sync:
+      return Color(red: 0.25, green: 0.62, blue: 0.95)
     case .network:
       return Color(red: 0.20, green: 0.48, blue: 0.96)
     case .advanced:
@@ -112,11 +126,8 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
       return FeatureFlags.downloadsEnabled
 #endif
     case .sidebar:
-#if os(macOS)
+      // Mac and iPad: Finder's Settings › Sidebar, the places ticked. iPhone: its tabs.
       return true
-#else
-      return false
-#endif
     case .about:
       // iOS already has About as a footer row; macOS needs it in the sidebar.
 #if os(macOS)

@@ -44,8 +44,6 @@ struct AdvancedSettingsPane: View {
         NetworkDiagnostics.setRemoteLoggingEnabled(isOn)
       }
 
-      APIHostsSection()
-
       Section {
         SecureField("Worker admin token", text: $workerAdminToken)
           .textContentType(.password)
@@ -100,47 +98,6 @@ private struct DiagnosticReportsRow: View {
   }
 }
 
-/// The kino.pub API hosts, the one in use, and what each did last. Picking a row makes
-/// it the host requests start from; a failure still moves on to the next one.
-private struct APIHostsSection: View {
-  @State private var snapshot = AppContext.apiHosts.snapshot()
-
-  var body: some View {
-    Section {
-      ForEach(Array(snapshot.hosts.enumerated()), id: \.element.id) { index, host in
-        Button {
-          AppContext.apiHosts.select(host)
-          snapshot = AppContext.apiHosts.snapshot()
-        } label: {
-          HStack {
-            VStack(alignment: .leading, spacing: 2) {
-              Text(verbatim: host.label)
-                .foregroundStyle(.primary)
-              Text(APIHostStatusText.outcome(snapshot.outcomes[host.id]))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
-            Spacer()
-            if index == snapshot.currentIndex {
-              Image(systemName: "checkmark")
-                .foregroundStyle(.tint)
-                .accessibilityLabel(Text("In use"))
-            }
-          }
-          .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-      }
-    } header: {
-      Text("API server")
-    } footer: {
-      Text(APIHostStatusText.footer(snapshot))
-    }
-    .onReceive(NotificationCenter.default.publisher(for: APIHostPool.didChangeNotification)) { _ in
-      snapshot = AppContext.apiHosts.snapshot()
-    }
-  }
-}
 #endif
 
 /// Shared by the iOS / macOS section and the tvOS row.
@@ -161,5 +118,62 @@ enum APIHostStatusText {
     guard let last = snapshot.lastSwitch else { return rule }
     let time = last.date.formattedForDisplay(.init(date: .abbreviated, time: .shortened, locale: AppLanguage.lookupLocale))
     return rule + "\n" + String(localized: "Last switch: \(last.from) → \(last.to) (\(last.reason)), \(time).")
+  }
+}
+
+/// One timed request to each API host, side by side: any HTTP answer, even 401 without a
+/// token, means the host is up. Nothing is recorded in `APIHostPool` — a check is not a
+/// failure of real traffic, and it must not move the app to another host.
+@MainActor
+@Observable
+final class APIHostProbe {
+  struct Result: Equatable {
+    let milliseconds: Int?
+    var isReachable: Bool { milliseconds != nil }
+    var text: String {
+      guard let milliseconds else { return String(localized: "Settings_Network_NoAnswer") }
+      return String(format: String(localized: "Settings_Network_Milliseconds %lld"), Int64(milliseconds))
+    }
+  }
+
+  private(set) var results: [String: Result] = [:]
+  private(set) var isRunning = false
+
+  private static let session: URLSession = {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+    configuration.timeoutIntervalForRequest = 8
+    configuration.timeoutIntervalForResource = 8
+    return URLSession(configuration: configuration)
+  }()
+
+  func run(_ hosts: [APIHostPool.Host]) async {
+    guard !isRunning else { return }
+    isRunning = true
+    results = [:]
+    await withTaskGroup(of: (String, Result).self) { group in
+      for host in hosts {
+        group.addTask { (host.id, await Self.time(host)) }
+      }
+      for await (id, result) in group {
+        withAnimation { results[id] = result }
+      }
+    }
+    isRunning = false
+  }
+
+  nonisolated private static func time(_ host: APIHostPool.Host) async -> Result {
+    var request = URLRequest(url: host.url.appendingPathComponent("v1/types"))
+    request.httpMethod = "GET"
+    let start = ContinuousClock.now
+    do {
+      let (_, response) = try await session.data(for: request)
+      guard response is HTTPURLResponse else { return Result(milliseconds: nil) }
+      let elapsed = ContinuousClock.now - start
+      let ms = Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
+      return Result(milliseconds: max(ms, 1))
+    } catch {
+      return Result(milliseconds: nil)
+    }
   }
 }
