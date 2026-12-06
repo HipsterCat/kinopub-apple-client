@@ -384,8 +384,8 @@ struct SeasonPill: View {
       Text(verbatim: text)
         .matchedGeometryEffect(id: id, in: selection)
         .transition(.asymmetric(
-          insertion: .opacity.animation(.easeIn(duration: 0.15).delay(0.18)),
-          removal: .opacity.animation(.easeOut(duration: 0.1))))
+          insertion: .opacity.animation(.easeIn(duration: 0.15).delay(0.12)),
+          removal: .opacity.animation(.easeOut(duration: 0.07))))
     } else {
       Text(verbatim: text)
     }
