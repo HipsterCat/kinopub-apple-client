@@ -12,6 +12,9 @@ extension View {
   /// Also hosts the Change Images sheet a card's menu opens.
   func mediaCardNewFolderAlert(_ menu: MediaCardMenuCoordinator) -> some View {
     hudToast(Binding(get: { menu.hudToast }, set: { menu.hudToast = $0 }))
+    .bookmarkAddedBanner(Binding(get: { menu.bookmarkBanner }, set: { menu.bookmarkBanner = $0 })) {
+      menu.report($0)
+    }
     .sheet(item: Binding(get: { menu.imagePickerTarget }, set: { menu.imagePickerTarget = $0 })) { target in
       TitleImagePickerSheet(target: target,
                             images: AppContext.shared.metadataService.images,

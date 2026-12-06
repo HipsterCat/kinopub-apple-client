@@ -3128,7 +3128,8 @@ struct MediaItemHeroView: View {
         : nil,
       whereToWatchSystemImage: isExternalTitle && isUnreleasedTitle ? MediaActionCatalog.openElsewhereGlyph : nil,
       // Out: «Где смотреть» leads, TMDB is a pill beside it (Sasha, 2026-12-04).
-      externalPageTitle: isExternalTitle && !isUnreleasedTitle && externalPageURL != nil ? "TMDB" : nil
+      externalPageTitle: isExternalTitle && !isUnreleasedTitle && externalPageURL != nil ? "TMDB" : nil,
+      showsBookmark: isExternalTitle && onBookmarkTap != nil
     )
   }
 
@@ -3527,15 +3528,25 @@ struct MediaItemHeroView: View {
     .focused($focus, equals: .trailer)
   }
 
-  /// Bookmark folders — multi-select with a section title (the circle has no label).
-  /// On tvOS it stays open while toggling; do **not** `.id` the menu on membership or
-  /// focus jumps back to Play after one checkmark. On iPhone/iPad a tap adds or removes
-  /// (`onBookmarkTap`), the folders are a long press, and a pick closes the menu — left
-  /// open it hid the HUD saying what happened (Sasha, 2026-11-30).
+  /// Bookmarks, as Safari's: a press adds or removes at once (`onBookmarkTap`), the
+  /// folders are the long press (and «…»), and a pick closes the menu — left open it hid
+  /// what happened (Sasha, 2026-11-30; every platform 2026-12-06). On tvOS the long-press
+  /// menu stays open while toggling; do **not** `.id` the menu on membership or focus
+  /// jumps back to Play after one checkmark.
   @ViewBuilder
   private func bookmarkControl(_ appearance: MediaActionAppearance) -> some View {
-#if os(iOS) || os(visionOS)
-    if let onBookmarkTap {
+    if isExternalTitle, let onBookmarkTap {
+      // The device's own «Закладки» is one list: a press, no folders to pick.
+      Button(action: onBookmarkTap) {
+        MediaActionLabel(appearance)
+      }
+#if os(macOS)
+      .help("Bookmarks")
+#endif
+      .mediaActionStyle(appearance)
+      .focused($focus, equals: .bookmark)
+      .accessibilityLabel(Text(appearance.accessibilityLabel))
+    } else if let onBookmarkTap {
       Menu {
         bookmarkMenuContent
       } label: {
@@ -3543,6 +3554,12 @@ struct MediaItemHeroView: View {
       } primaryAction: {
         onBookmarkTap()
       }
+#if os(macOS)
+      .menuIndicator(.hidden)
+      .help("Bookmarks")
+#elseif os(tvOS)
+      .menuActionDismissBehavior(.disabled)
+#endif
       .mediaActionStyle(appearance)
       .focused($focus, equals: .bookmark)
       .accessibilityLabel(Text(appearance.accessibilityLabel))
@@ -3550,9 +3567,6 @@ struct MediaItemHeroView: View {
     } else {
       bookmarkFolderMenu(appearance)
     }
-#else
-    bookmarkFolderMenu(appearance)
-#endif
   }
 
   private var newFolderAlert: NewFolderAlert {
@@ -3734,6 +3748,15 @@ struct MediaItemHeroView: View {
                             onWatchedToggle: onWatchedToggle,
                             onClearFromContinueWatching: onClearFromContinueWatching,
                             onBrowseWatchlist: onBrowseWatchlist)
+      if onBookmarkTap != nil, !isExternalTitle {
+        // The folders the Bookmarks circle no longer opens on a press (Safari's «Add
+        // Bookmark to…»).
+        Menu {
+          bookmarkMenuContent
+        } label: {
+          Label("Add Bookmark to…", systemImage: "folder.badge.plus")
+        }
+      }
       if downloadPhase == .downloaded, let onDeleteDownload {
         Divider()
         Button(role: .destructive, action: onDeleteDownload) {
