@@ -187,6 +187,7 @@ class MediaItemModel: ObservableObject {
     // A title the worker answered for sets the ids even when it holds none; no answer keeps them.
     guard generation == metadataLoadGeneration, let title else { return }
     catalogIDs = title.ids
+    refreshingFrom?.catalogIDs = title.ids
     if title.ids.isEmpty { externalMetadata.catalogIDs = [:] }
   }
 
