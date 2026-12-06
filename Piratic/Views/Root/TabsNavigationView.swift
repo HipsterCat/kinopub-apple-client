@@ -2014,12 +2014,12 @@ struct InnerSidebarSplit<Column: View, Detail: View>: View {
   @ViewBuilder var detail: () -> Detail
 
   @AppStorage(InnerSidebar.storageKey) private var storedWidth = Double(InnerSidebar.width)
-  /// The width while a drag is under way: written to the defaults once, when it ends,
-  /// not on every frame.
-  @State private var dragWidth: Double?
-  @State private var dragStartWidth: Double?
+  /// How far a drag under way has moved the edge. The width goes to the defaults once,
+  /// when the drag ends, not on every frame; the system zeroes this when a drag ends or is
+  /// cancelled, so an interrupted drag leaves no stale width.
+  @GestureState private var dragTranslation: Double = 0
 
-  private var width: CGFloat { clamped(dragWidth ?? storedWidth) }
+  private var width: CGFloat { clamped(Double(clamped(storedWidth)) + dragTranslation) }
 
   var body: some View {
     HStack(spacing: 0) {
@@ -2048,15 +2048,11 @@ struct InnerSidebarSplit<Column: View, Detail: View>: View {
 #endif
       .gesture(
         DragGesture(minimumDistance: 1, coordinateSpace: .global)
-          .onChanged { value in
-            let start = dragStartWidth ?? Double(clamped(storedWidth))
-            dragStartWidth = start
-            dragWidth = start + Double(value.translation.width)
+          .updating($dragTranslation) { value, translation, _ in
+            translation = Double(value.translation.width)
           }
-          .onEnded { _ in
-            if let dragWidth { storedWidth = Double(clamped(dragWidth)) }
-            dragWidth = nil
-            dragStartWidth = nil
+          .onEnded { value in
+            storedWidth = Double(clamped(Double(clamped(storedWidth)) + Double(value.translation.width)))
           }
       )
       // Double-click the edge: back to the width it opened at, as Finder's columns.
