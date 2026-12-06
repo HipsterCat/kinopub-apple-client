@@ -361,6 +361,11 @@ struct UnfinishedListView: View {
             .pickerStyle(.segmented)
             .fixedSize()
           }
+#if !os(tvOS)
+          // The segmented control is its own capsule: no toolbar glass around it, or it
+          // reads as a capsule in a capsule (Sasha, 2026-12-06).
+          .sharedBackgroundVisibility(.hidden)
+#endif
         }
       }
       .task {
