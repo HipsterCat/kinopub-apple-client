@@ -87,6 +87,19 @@ struct SeasonTab: Identifiable, Equatable {
     return first == last ? SeasonText(first).formatted(.long) : label
   }
 
+  /// `selectedLabel` around the number — «» and « сезон», "Season " and "" — so the pill
+  /// can draw the word as its own view and slide it from pill to pill while the numbers stay
+  /// (Sasha, 2026-12-06: no second «1 сезон» fading out beside «2 сезон»). The space beside
+  /// the number is a no-break one: a trailing plain space is not measured. Nil when the
+  /// selected text has no word (runs, dated soon chips).
+  var selectedWord: (prefix: String, suffix: String)? {
+    let full = selectedLabel
+    guard full != label, let range = full.range(of: label) else { return nil }
+    let nbsp = "\u{00A0}"
+    return (String(full[..<range.lowerBound]).replacingOccurrences(of: " ", with: nbsp),
+            String(full[range.upperBound...]).replacingOccurrences(of: " ", with: nbsp))
+  }
+
   /// What VoiceOver says for the pill: the glyph alone means nothing spoken.
   var spokenLabel: String {
     let seasons = first == last
@@ -245,8 +258,7 @@ struct SeasonTabStrip<TabMenu: View>: View {
         .pageMarginPadding(fallback: inset)
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.15), value: isEngaged)
-        // The number grows into «N сезон» and the old one shrinks back while the capsule
-        // slides between them.
+        // The word «сезон» and the capsule slide together from the old pill to the new one.
         .animation(.smooth(duration: 0.35), value: selectedID)
       }
       // A focused pill grows past its own bounds; the scroll view would shave it.
@@ -302,8 +314,8 @@ extension SeasonTabStrip where TabMenu == EmptyView {
 }
 
 /// A season pill: the number (or run), then the glyph if the season is not on kino.pub.
-/// Filled when selected, and the number becomes «N сезон» (`SeasonTab.selectedLabel`,
-/// interpolated glyph by glyph); it has no chrome of its own at rest otherwise.
+/// Filled when selected, and the number becomes «N сезон» (`SeasonTab.selectedLabel`; the
+/// word slides over from the old pill, `morphLabel`); no chrome of its own at rest otherwise.
 ///
 /// A season kino.pub has is primary; one it does not have is secondary — the glyph says
 /// the rest.
@@ -339,6 +351,39 @@ struct SeasonPill: View {
     return Text("\(text) \(Image(systemName: symbol))")
   }
 
+  /// Every pill but a dated soon chip: one number view that keeps its identity whether the
+  /// pill is selected or not, with the selected pill's word on either side as views of their
+  /// own, matched across pills. Pressing «2» slides «сезон» from after «1» to after «2»; the
+  /// numbers never fade, so nothing is drawn twice.
+  private var morphLabel: some View {
+    let word = isSelected ? tab.selectedWord : nil
+    return HStack(alignment: .firstTextBaseline, spacing: 0) {
+      if let prefix = word?.prefix, !prefix.isEmpty {
+        matchedWord(prefix, id: "prefix")
+      }
+      Text(verbatim: tab.label)
+      if let suffix = word?.suffix, !suffix.isEmpty {
+        matchedWord(suffix, id: "suffix")
+      }
+      if let symbol = tab.status.symbol {
+        Text(" \(Image(systemName: symbol))")
+      }
+    }
+  }
+
+  /// The word as one moving object: with the strip's namespace it takes the place of the
+  /// word leaving the old pill (which goes at once) and travels from there.
+  @ViewBuilder
+  private func matchedWord(_ text: String, id: String) -> some View {
+    if let selection {
+      Text(verbatim: text)
+        .matchedGeometryEffect(id: id, in: selection)
+        .transition(.identity)
+    } else {
+      Text(verbatim: text)
+    }
+  }
+
   private var labelFont: Font {
     tab.status == .soon && tab.premiereDate != nil ? TypeScale.rowCount : SeasonTabMetrics.font
   }
@@ -353,7 +398,9 @@ struct SeasonPill: View {
   }
 
   var body: some View {
-    let chip = label
+    let chip = Group {
+      if isCalendarDateChip { label } else { morphLabel }
+    }
       .font(labelFont)
       .imageScale(isCalendarDateChip ? .small : .medium)
       .foregroundStyle(textStyle)
