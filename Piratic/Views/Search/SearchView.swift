@@ -531,7 +531,11 @@ struct SearchView: View {
 #if os(macOS)
       // Finder/Photos: compact trailing toolbar field + suggestion menu; not under-tab chrome.
       .macToolbarSearch()
-      .librarySearchScopes($searchScope)
+      // Where the query looks is the field's magnifier menu (`macSearchField`), as in
+      // Notes — not a scope bar under the toolbar.
+      .onChange(of: navigationState.macSearchField, initial: true) { _, field in
+        if catalog.searchField != field { catalog.updateSearchField(field) }
+      }
       .navigationTitle("Search")
 #elseif os(iOS) || os(visionOS)
       // App Store / Music / TV Search: field always under the large title — not pull-to-reveal
@@ -581,6 +585,9 @@ struct SearchView: View {
       .onChange(of: catalog.searchField) { _, field in
         let mapped = LibrarySearchScope.from(field)
         if searchScope != mapped { searchScope = mapped }
+#if os(macOS)
+        if navigationState.macSearchField != field { navigationState.macSearchField = field }
+#endif
       }
       .sheet(isPresented: $showingFilters) {
         LibraryFilterSheet(catalog: catalog)

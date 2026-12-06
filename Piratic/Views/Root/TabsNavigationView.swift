@@ -1908,13 +1908,14 @@ private struct MacSidebarAccount: View {
 #endif
 
 #if os(macOS)
-/// The search field at the sidebar's top, unless the legacy chrome is on.
+/// The window's search field in the toolbar, over every page, unless the legacy chrome
+/// is on (its field is the Search page's own).
 private struct MacSidebarSearchIfOn: ViewModifier {
   func body(content: Content) -> some View {
     if FeatureFlags.macLegacySearchChrome {
       content
     } else {
-      content.macSidebarSearch()
+      content.macWindowSearch()
     }
   }
 }

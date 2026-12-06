@@ -10,9 +10,9 @@
 //  own, sectioned as the list is, and the chosen one's heading, facts and filmography
 //  beside it (`PersonItemsView` as a pane) (Sasha, 2026-12-01).
 //
-//  macOS must not use `.searchable` — the split view already owns that field for app
-//  Search (`macSidebarSearch`), and a nested one steals the prompt («Поиск по составу»)
-//  while still routing typing into catalog Search.
+//  macOS: no `.searchable` of its own — the window has one field (`macWindowSearch`).
+//  The page borrows it while it is up (`macPageSearch`): «Поиск по составу» in the
+//  toolbar filters the people, as Music's «Find in Artists» (Sasha, 2026-12-06).
 //
 
 import SwiftUI
@@ -83,6 +83,8 @@ struct MediaItemCastAndCrewPage: View {
     // iOS: page-local filter. The Search tab owns its own `.searchable`; this one
     // stays on the cast sheet and does not open catalog Search.
     .searchable(text: $query, prompt: Text("MediaItem_CastAndCrewSearch"))
+#elseif os(macOS)
+    .macPageSearch(prompt: "MediaItem_CastAndCrewSearch".localized, text: $query)
 #endif
     .platformNavigationTitle(payload.item.displayTitle)
 #if os(iOS) || os(macOS)
@@ -137,13 +139,6 @@ struct MediaItemCastAndCrewPage: View {
     }
     .listStyle(.sidebar)
     .scrollContentBackground(.hidden)
-#if os(macOS)
-    .safeAreaInset(edge: .top, spacing: 0) {
-      macFilterField
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-    }
-#endif
     .frame(width: InnerSidebar.width)
   }
 

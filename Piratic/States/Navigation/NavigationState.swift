@@ -2,6 +2,9 @@ import Foundation
 import SwiftUI
 import KinoPubBackend
 import PiraticLogging
+#if os(macOS)
+import AppKit
+#endif
 
 /// Filter + display title handed to Search when opening from an item-page chip.
 struct PendingSearch: Equatable {
@@ -61,6 +64,28 @@ final class NavigationState {
   var macSearchFieldText = ""
   /// Recent queries for the searchable suggestion menu (Photos-style dropdown).
   private(set) var macSearchRecents: [String] = MacSearchRecentsStore.load()
+  /// Where a typed query looks — the menu under the field's magnifier, as Notes has one
+  /// (Sasha, 2026-12-06): everywhere (`nil`), titles, actors or directors. kino.pub's
+  /// `field=`; the Search page hands it to its catalog.
+  var macSearchField: SearchItemsRequest.Field?
+  /// A page that searches itself (the cast list: «Найти в составе») borrows the window's
+  /// one field while it is up, as Music's «Find in Artists» does: its prompt, and typing
+  /// filters that page instead of opening Search. `nil`: the field searches the catalogue.
+  private(set) var macPageSearch: MacPageSearch?
+  /// What the field holds while a page borrows it.
+  var macPageSearchText = ""
+
+  func beginPageSearch(_ search: MacPageSearch) {
+    guard macPageSearch?.id != search.id else { return }
+    macPageSearch = search
+    macPageSearchText = ""
+  }
+
+  func endPageSearch(_ id: UUID) {
+    guard macPageSearch?.id == id else { return }
+    macPageSearch = nil
+    macPageSearchText = ""
+  }
 #endif
 
 #if os(macOS)
@@ -423,6 +448,12 @@ extension View {
 }
 
 #if os(macOS)
+/// A page's own use of the window's search field (`NavigationState.macPageSearch`).
+struct MacPageSearch: Equatable {
+  let id: UUID
+  let prompt: String
+}
+
 enum MacSearchRecentsStore {
   static let limit = 8
   private static let key = "macSearchRecents"
@@ -437,12 +468,26 @@ enum MacSearchRecentsStore {
 }
 
 extension View {
-  /// Finder/Photos: compact trailing toolbar search on a `NavigationStack` (never on
-  /// `TabView` — that renders a giant under-tab field). Use `placement: .toolbar`
-  /// (probe-confirmed on macOS 26/27 with `.tabBarOnly`). Suggestions open as a menu
-  /// under the field; Return opens the Search results surface.
+  /// The legacy chrome's field (`macLegacySearchChrome`): on the Search page alone, beside
+  /// a «Поиск» row in the sidebar. Without the legacy chrome the window carries one field
+  /// for every page (`macWindowSearch`) and this does nothing.
   func macToolbarSearch() -> some View {
     modifier(MacToolbarSearchModifier())
+  }
+
+  /// The window's one search field, in the toolbar over every page, as Notes, Music and
+  /// Podcasts have it (Sasha, 2026-12-06: «у нас поиск внутри сайдбара а не тулбара»).
+  /// A click into it opens nothing; typing does — the Search page opens on the first
+  /// letter, and the drop-down under the field shows quick results meanwhile. Its
+  /// magnifier carries Notes' menu: where the query looks (`macSearchField`).
+  func macWindowSearch() -> some View {
+    modifier(MacSearchField())
+  }
+
+  /// This page searches itself with the window's field while it is up (`MacPageSearch`):
+  /// the field takes `prompt`, and what is typed lands in `text` instead of opening Search.
+  func macPageSearch(prompt: String, text: Binding<String>) -> some View {
+    modifier(MacPageSearchModifier(prompt: prompt, text: text))
   }
 }
 
@@ -450,76 +495,181 @@ private struct MacToolbarSearchModifier: ViewModifier {
   @Environment(NavigationState.self) private var navigationState
 
   func body(content: Content) -> some View {
-    // With the sidebar, Search is a place of its own, as in the TV app: the field is on
-    // that page alone, not over every other one.
-    // The field at the top of the sidebar instead (`macSidebarSearch`), Settings-style.
     if FeatureFlags.macSidebarEnabled && !FeatureFlags.macLegacySearchChrome {
       content
     } else if FeatureFlags.macSidebarEnabled && navigationState.selectedTab != .search {
       content
     } else {
-      field(content)
+      content.modifier(MacSearchField())
     }
-  }
-
-  private func field(_ content: Content) -> some View {
-    content.modifier(MacSearchField(inSidebar: false))
   }
 }
 
-extension View {
-  /// The Mac's search field at the top of the sidebar, as System Settings and Infuse have
-  /// it: focusing it opens the Search page, typing searches there.
-  func macSidebarSearch() -> some View {
-    modifier(MacSearchField(inSidebar: true))
+private struct MacPageSearchModifier: ViewModifier {
+  let prompt: String
+  @Binding var text: String
+  @Environment(NavigationState.self) private var navigationState
+  @State private var id = UUID()
+
+  func body(content: Content) -> some View {
+    content
+      .onAppear { navigationState.beginPageSearch(MacPageSearch(id: id, prompt: prompt)) }
+      .onDisappear { navigationState.endPageSearch(id) }
+      .onChange(of: navigationState.macPageSearchText) { _, typed in
+        guard navigationState.macPageSearch?.id == id, typed != text else { return }
+        text = typed
+      }
   }
 }
 
 /// The one search field, wherever it sits: its suggestions, recents, and what typing and
 /// Return do.
 private struct MacSearchField: ViewModifier {
-  let inSidebar: Bool
   @Environment(NavigationState.self) private var navigationState
   @FocusState private var isFocused: Bool
 
-  func body(content: Content) -> some View {
-    @Bindable var navigationState = navigationState
-    return content
-      // Probe: `.toolbar` = compact trailing field beside `.tabBarOnly` tabs (Finder/Photos).
-      // `.automatic` / no placement on this shell can still stretch; `.toolbarPrincipal` is the giant center field.
-      .searchable(
-        text: $navigationState.macSearchFieldText,
-        placement: inSidebar ? .sidebar : .toolbar,
-        prompt: "Search"
-      ) {
-        // Empty: who and what is current right now (TMDB, IMDb, Trakt), not fixed examples.
-        // Typing: quick results — people and titles that open in one click (`TitleSearch`).
-        TitleSearchSuggestions(text: navigationState.macSearchFieldText, onPick: { isFocused = false })
+  private var pageSearch: MacPageSearch? { navigationState.macPageSearch }
 
-        if navigationState.macSearchFieldText.isEmpty, !navigationState.macSearchRecents.isEmpty {
-          Section("Recents") {
-            ForEach(navigationState.macSearchRecents, id: \.self) { recent in
-              Text(recent).searchCompletion(recent)
-            }
-            Button("Clear") {
-              navigationState.clearMacSearchRecents()
+  private var text: Binding<String> {
+    Binding(
+      get: { pageSearch == nil ? navigationState.macSearchFieldText : navigationState.macPageSearchText },
+      set: { value in
+        if pageSearch == nil {
+          navigationState.macSearchFieldText = value
+        } else {
+          navigationState.macPageSearchText = value
+        }
+      })
+  }
+
+  func body(content: Content) -> some View {
+    content
+      // Probe: `.toolbar` = compact trailing field; the system puts it last in the bar.
+      .searchable(
+        text: text,
+        placement: .toolbar,
+        prompt: Text(pageSearch?.prompt ?? "Search".localized)
+      ) {
+        if pageSearch == nil {
+          // Empty: who and what is current right now (TMDB, IMDb, Trakt), not fixed examples.
+          // Typing: quick results — people and titles that open in one click (`TitleSearch`).
+          TitleSearchSuggestions(text: navigationState.macSearchFieldText, onPick: { isFocused = false })
+
+          if navigationState.macSearchFieldText.isEmpty, !navigationState.macSearchRecents.isEmpty {
+            Section("Recents") {
+              ForEach(navigationState.macSearchRecents, id: \.self) { recent in
+                Text(recent).searchCompletion(recent)
+              }
+              Button("Clear") {
+                navigationState.clearMacSearchRecents()
+              }
             }
           }
         }
       }
       .onChange(of: navigationState.macSearchFieldText) { _, text in
+        guard pageSearch == nil else { return }
         navigationState.beginToolbarSearchIfNeeded()
         TitleSearch.shared.update(query: text)
       }
       .task { TitleSearch.shared.loadTrending() }
       .onSubmit(of: .search) {
+        guard pageSearch == nil else { return }
         navigationState.submitToolbarSearch()
       }
-      // In the sidebar the field is the way to Search: a click into it opens the page.
       .searchFocused($isFocused)
+      // A click into an empty field opens nothing (Sasha, 2026-12-06: «поиск предлагает и
+      // открывает… а надо при вводе»); into one still holding a query it brings that
+      // query's results back, as nothing in the sidebar leads to them any more.
       .onChange(of: isFocused) { _, focused in
-        if focused, inSidebar { navigationState.enterSearch() }
+        guard focused, pageSearch == nil,
+              !navigationState.macSearchFieldText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return }
+        navigationState.enterSearch()
       }
+      // Notes' magnifier menu: where the query looks. Not while a page borrows the field.
+      .background {
+        MacSearchFieldMenu(field: pageSearch == nil ? navigationState.macSearchField : nil,
+                           isOn: pageSearch == nil,
+                           onPick: { navigationState.macSearchField = $0 })
+      }
+  }
+}
+
+// MARK: - Magnifier menu (adapter)
+
+/// Adapter — SwiftUI's `.searchable` has no way to give the Mac field the menu Notes has
+/// under its magnifier («Q⌄»); `.searchScopes` draws a scope bar instead. The field
+/// `.searchable(placement: .toolbar)` makes is an `NSSearchToolbarItem`'s `NSSearchField`
+/// (probed on macOS 27, Xcode 27.3); its `searchMenuTemplate` is that menu. Found through
+/// the window's toolbar each update, as SwiftUI may make the item again (a new prompt).
+/// Expires when SwiftUI offers a search menu of its own.
+private struct MacSearchFieldMenu: NSViewRepresentable {
+  let field: SearchItemsRequest.Field?
+  let isOn: Bool
+  let onPick: (SearchItemsRequest.Field?) -> Void
+
+  /// kino.pub's `field=`: everywhere, then one field each. The words tvOS's chip uses.
+  static let options: [(field: SearchItemsRequest.Field?, titleKey: String)] = [
+    (nil, "Scope_Everywhere"), (.title, "Scope_TitlesOnly"),
+    (.cast, "Scope_InActors"), (.director, "Scope_InDirectors"),
+  ]
+
+  final class Coordinator: NSObject {
+    var onPick: (SearchItemsRequest.Field?) -> Void = { _ in }
+    var field: SearchItemsRequest.Field?
+    var isOn = false
+
+    func apply(in window: NSWindow?) {
+      guard let window else { return }
+      let searchField = window.toolbar?.items
+        .compactMap { ($0 as? NSSearchToolbarItem)?.searchField }
+        .first
+      guard let searchField else { return }
+      guard isOn else {
+        if searchField.searchMenuTemplate != nil { searchField.searchMenuTemplate = nil }
+        return
+      }
+      let menu = NSMenu()
+      for (index, option) in MacSearchFieldMenu.options.enumerated() {
+        let item = NSMenuItem(title: option.titleKey.localized, action: #selector(pick(_:)), keyEquivalent: "")
+        item.target = self
+        item.tag = index
+        item.state = option.field == field ? .on : .off
+        menu.addItem(item)
+      }
+      searchField.searchMenuTemplate = menu
+    }
+
+    @objc func pick(_ item: NSMenuItem) {
+      guard MacSearchFieldMenu.options.indices.contains(item.tag) else { return }
+      onPick(MacSearchFieldMenu.options[item.tag].field)
+    }
+  }
+
+  final class WindowProbe: NSView {
+    weak var coordinator: Coordinator?
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      // The toolbar's items arrive a turn after the window does.
+      DispatchQueue.main.async { [weak self] in self?.coordinator?.apply(in: self?.window) }
+    }
+  }
+
+  func makeCoordinator() -> Coordinator { Coordinator() }
+
+  func makeNSView(context: Context) -> WindowProbe {
+    let view = WindowProbe()
+    view.coordinator = context.coordinator
+    return view
+  }
+
+  func updateNSView(_ view: WindowProbe, context: Context) {
+    let coordinator = context.coordinator
+    coordinator.onPick = onPick
+    coordinator.field = field
+    coordinator.isOn = isOn
+    DispatchQueue.main.async { [weak view] in coordinator.apply(in: view?.window) }
   }
 }
 #endif

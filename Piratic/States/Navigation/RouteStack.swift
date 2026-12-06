@@ -155,8 +155,8 @@ extension View {
   /// first. On the window shell the gear was outermost, so every page's items (sort,
   /// filters, View Options) followed it. Declared on a clear view laid over the page, it
   /// comes after the page's own. Put this on every page a stack shows: the root
-  /// (`RouteStack`) and each pushed page (`appRouteDestinations`). No-op off the Mac and
-  /// on Search, whose trailing cluster is crowded already (KP-112).
+  /// (`RouteStack`) and each pushed page (`appRouteDestinations`). No-op off the Mac.
+  /// The window's search field (`macWindowSearch`) is the system's last item, right of it.
   @ViewBuilder
   func macSettingsGear() -> some View {
 #if os(macOS)
@@ -178,7 +178,10 @@ private struct MacSettingsGear: ViewModifier {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .toolbar {
-          if FeatureFlags.macSidebarEnabled, navigationState.selectedTab != .search {
+          // On Search too since the field is the window's, in the same place on every page;
+          // the legacy chrome's Search page carried a field of its own there (KP-112).
+          if FeatureFlags.macSidebarEnabled,
+             !FeatureFlags.macLegacySearchChrome || navigationState.selectedTab != .search {
             // A capsule of its own, not one group with the page's items.
             ToolbarSpacer(.fixed)
             ToolbarItem(placement: .primaryAction) {
