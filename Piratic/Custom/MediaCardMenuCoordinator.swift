@@ -6,6 +6,7 @@
 // mark watched, hide from Continue Watching. Views only pass navigation / openURL.
 //
 
+import Combine
 import Foundation
 import KinoPubBackend
 import PiraticUI
@@ -52,7 +53,17 @@ final class MediaCardMenuCoordinator: ObservableObject {
 
   func bind(errorHandler: ErrorHandler) {
     self.errorHandler = errorHandler
+    // A folder made anywhere (the one-press add's «Закладки», the banner's «Новая папка»)
+    // reaches this menu's list without waiting for its view to appear again. The first
+    // value is the list on hand, already given by `refreshFolders()`.
+    guard folderSubscription == nil else { return }
+    folderSubscription = BookmarkFoldersStore.shared.$folders
+      .dropFirst()
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] in self?.folders = $0.recentlyUpdatedFirst() }
   }
+
+  private var folderSubscription: AnyCancellable?
 
   func report(_ error: Error) {
     errorHandler?.setError(error)
@@ -222,10 +233,15 @@ final class MediaCardMenuCoordinator: ObservableObject {
 
   /// «Убрать из закладок»: out of every folder that holds the title.
   func removeFromAllBookmarks(itemID: Int, serverHint: Set<Int> = []) {
-    let current = membership.folderIDs(for: itemID, serverHint: serverHint)
-    for folder in folders where current.contains(folder.id) {
-      toggleBookmark(itemID: itemID, folder: folder, serverHint: serverHint)
-    }
+    BookmarkQuickAdd.removeAll(
+      itemID: itemID,
+      from: membership.folderIDs(for: itemID, serverHint: serverHint),
+      services: .init(content: contentService, actions: actionsService, contentStore: contentStore),
+      update: { [weak self] _ in self?.objectWillChange.send() },
+      onError: { [weak self] in self?.errorHandler?.setError($0) }
+    )
+    hudToast = HudToast(systemImage: "bookmark", title: "Removed".localized)
+    objectWillChange.send()
   }
 
   /// Mark watched / new. `removeFromContinueWatching` for CW / episode rails only.

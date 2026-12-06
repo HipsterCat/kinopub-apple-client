@@ -869,6 +869,7 @@ struct MainView: View {
         cardMenu.quickToggleBookmark(itemID: card.itemID,
                                      serverHint: card.viewerState.bookmarkFolderIDs ?? [])
       },
+      isBookmarked: !containing.isEmpty,
       onToggleWatched: onToggleWatched,
       watchedSubmenu: watchedSubmenu,
       onHide: isContinueWatching ? { catalog.hide(card) } : nil,

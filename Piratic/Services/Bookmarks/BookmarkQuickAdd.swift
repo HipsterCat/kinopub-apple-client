@@ -109,24 +109,46 @@ enum BookmarkQuickAdd {
                              update: @escaping @MainActor (Set<Int>) -> Void,
                              hud: @escaping @MainActor (HudToast) -> Void,
                              onError: @escaping @MainActor (Error) -> Void) {
-    var running = current
-    var lastHud: HudToast?
-    for folderID in current.sorted() {
-      let outcome = BookmarkFolderToggle.toggle(
-        itemID: itemID, folderID: folderID, current: running,
-        service: services.content, contentStore: services.contentStore
-      ) { _, error in
-        // Put back only the folder that refused; the others did leave.
-        let now = BookmarkMembershipStore.shared.folderIDs(for: itemID).union([folderID])
-        BookmarkMembershipStore.shared.replace(itemID: itemID, folderIDs: now)
-        update(now)
-        onError(error)
+    removeAll(itemID: itemID, from: current, services: services, update: update, onError: onError)
+    hud(HudToast(systemImage: "bookmark", title: "Removed".localized))
+  }
+
+  /// Out of every folder in `current`: gone at once on screen, then one request per folder
+  /// in turn. A folder kino.pub refused comes back alone — the ones it did let go stay
+  /// gone, so no checkmark is left on a folder that no longer holds the title.
+  static func removeAll(itemID: Int, from current: Set<Int>, services: Services = .app,
+                        update: @escaping @MainActor (Set<Int>) -> Void,
+                        onError: @escaping @MainActor (Error) -> Void) {
+    guard !current.isEmpty else { return }
+    let membership = BookmarkMembershipStore.shared
+    membership.replace(itemID: itemID, folderIDs: [])
+    update([])
+    postChange(itemID: itemID, folderIDs: [])
+    Task {
+      var kept: Set<Int> = []
+      var lastError: Error?
+      for folderID in current.sorted() {
+        do {
+          try await services.content.toggleBookmark(itemId: itemID, folderId: folderID)
+        } catch {
+          kept.insert(folderID)
+          lastError = error
+        }
       }
-      running = outcome.folderIDs
-      lastHud = outcome.hud
+      if kept.count < current.count {
+        BookmarkFoldersStore.shared.invalidate()
+        services.contentStore.invalidateBookmarkMembership()
+      }
+      // What the viewer did since (an add from another control) stays; refused folders return.
+      let now = membership.folderIDs(for: itemID).union(kept)
+      membership.replace(itemID: itemID, folderIDs: now)
+      if now.isEmpty { membership.confirmToggle(itemID: itemID, folderID: current.first!, addedAt: nil) }
+      if let lastError {
+        update(now)
+        postChange(itemID: itemID, folderIDs: now)
+        onError(lastError)
+      }
     }
-    update(running)
-    if let lastHud { hud(lastHud) }
   }
 
   /// A new folder with this title, and the title in it — the banner's «Новая папка» and
@@ -168,26 +190,33 @@ enum BookmarkQuickAdd {
     }
   }
 
-  /// The banner's folder pick: into `folder`, out of the one the banner names.
+  /// The banner's folder pick: into `folder`, then — once kino.pub has taken it there —
+  /// out of the one the banner names. A refused add leaves the title where it was.
   static func move(_ shown: BookmarkAddedBanner, to folder: Bookmark, services: Services = .app,
                    banner: @escaping @MainActor (BookmarkAddedBanner) -> Void,
                    onError: @escaping @MainActor (Error) -> Void) {
     guard folder.id != shown.folderID else { return }
-    var current = BookmarkMembershipStore.shared.folderIDs(for: shown.itemID)
-    if !current.contains(folder.id) {
-      current = BookmarkFolderToggle.toggle(
-        itemID: shown.itemID, folderID: folder.id, current: current,
-        service: services.content, contentStore: services.contentStore
-      ) { _, error in onError(error) }.folderIDs
+    let removeSource: @MainActor () -> Void = {
+      let now = BookmarkMembershipStore.shared.folderIDs(for: shown.itemID)
+      if now.contains(shown.folderID) {
+        _ = BookmarkFolderToggle.toggle(
+          itemID: shown.itemID, folderID: shown.folderID, current: now,
+          service: services.content, contentStore: services.contentStore
+        ) { _, error in onError(error) }
+      }
+      banner(BookmarkAddedBanner(itemID: shown.itemID, folderID: folder.id,
+                                 folderTitle: folder.title, moved: true))
     }
-    if current.contains(shown.folderID) {
-      _ = BookmarkFolderToggle.toggle(
-        itemID: shown.itemID, folderID: shown.folderID, current: current,
-        service: services.content, contentStore: services.contentStore
-      ) { _, error in onError(error) }
+    let current = BookmarkMembershipStore.shared.folderIDs(for: shown.itemID)
+    if current.contains(folder.id) {
+      removeSource()
+      return
     }
-    banner(BookmarkAddedBanner(itemID: shown.itemID, folderID: folder.id,
-                               folderTitle: folder.title, moved: true))
+    _ = BookmarkFolderToggle.toggle(
+      itemID: shown.itemID, folderID: folder.id, current: current,
+      service: services.content, contentStore: services.contentStore,
+      onSuccess: removeSource
+    ) { _, error in onError(error) }
   }
 
   private static func postChange(itemID: Int, folderIDs: Set<Int>) {
@@ -238,11 +267,15 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
         // Left alone while the folder menu is open; the clock starts again once it closes.
         if open { dismissTask?.cancel() } else if !newFolderPrompt { scheduleDismiss() }
       }
+      .onChange(of: newFolderPrompt) { _, open in
+        // Closed by Cancel, or by Create with an empty name that makes nothing.
+        if !open, !menuOpen { scheduleDismiss() }
+      }
 #if !os(tvOS)
       .alert("New Folder", isPresented: $newFolderPrompt) {
         TextField("Folder name", text: $newFolderName)
         Button("Create") { createFolder() }
-        Button("Cancel", role: .cancel) { scheduleDismiss() }
+        Button("Cancel", role: .cancel) {}
       }
 #endif
 #if os(iOS) || os(visionOS)

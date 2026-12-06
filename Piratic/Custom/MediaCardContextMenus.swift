@@ -59,6 +59,9 @@ enum MediaCardContextMenus {
     /// out of every folder (`BookmarkQuickAdd`). With it the folder submenu reads «Add
     /// Bookmark to…», and it replaces `onRemoveFromBookmarks`.
     onQuickToggleBookmark: (() -> Void)? = nil,
+    /// Whether any folder holds the title, from membership itself: the folder options can
+    /// lag a folder just made. Nil reads it from `bookmarkFolders`.
+    isBookmarked: Bool? = nil,
     onToggleWatched: (() -> Void)? = nil,
     /// When set (and the card is not already watched), Watched is a submenu like «…».
     watchedSubmenu: WatchedSubmenu? = nil,
@@ -233,7 +236,7 @@ enum MediaCardContextMenus {
         } else {
           footer = []
         }
-        let isBookmarked = bookmarkFolders.contains(where: \.isContaining)
+        let isBookmarked = isBookmarked ?? bookmarkFolders.contains(where: \.isContaining)
         if let onQuickToggleBookmark {
           entries.append(.action(MediaCardContextAction(
             id: MediaCardContextEntry.quickBookmarkID,
@@ -464,6 +467,7 @@ enum MediaCardContextMenus {
       },
       onCreateBookmarkFolder: { menu.promptNewFolder(for: card.itemID) },
       onQuickToggleBookmark: { menu.quickToggleBookmark(itemID: card.itemID, serverHint: hint) },
+      isBookmarked: !containing.isEmpty,
       onToggleWatched: canMarkWatched && watchedSubmenu == nil
         ? { menu.toggleWatched(card, removeFromContinueWatching: isContinueWatchingStyle) }
         : nil,
