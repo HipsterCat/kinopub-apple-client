@@ -133,6 +133,9 @@ public struct MediaActionContext: Equatable, Sendable {
   /// A title kino.pub does not have that is out: a pill opening its page elsewhere,
   /// after Trailer. Nil when Play itself opens it (not out yet) or there is none.
   public var externalPageTitle: String?
+  /// That title's own Bookmarks circle, after the TMDB pill: kept on the device and
+  /// synced by iCloud, with or without an account (Sasha, 2026-12-06).
+  public var showsBookmark: Bool
 
   public init(
     playback: PlaybackButtonContent,
@@ -153,7 +156,8 @@ public struct MediaActionContext: Equatable, Sendable {
     seasonCount: Int? = nil,
     whereToWatchTitle: String? = nil,
     whereToWatchSystemImage: String? = nil,
-    externalPageTitle: String? = nil
+    externalPageTitle: String? = nil,
+    showsBookmark: Bool = false
   ) {
     self.playback = playback
     self.kind = kind
@@ -174,6 +178,7 @@ public struct MediaActionContext: Equatable, Sendable {
     self.whereToWatchTitle = whereToWatchTitle
     self.whereToWatchSystemImage = whereToWatchSystemImage
     self.externalPageTitle = externalPageTitle
+    self.showsBookmark = showsBookmark
   }
 
   /// Backward-compatible bool for older call sites / tests.
@@ -227,6 +232,8 @@ public enum MediaActionCatalog {
         row.append(MediaActionAppearance(id: .openExternal, chrome: .pill, systemImage: openElsewhereGlyph,
                                          title: page, accessibilityLabel: page))
       }
+      // Bookmarks is known at once too, so it stands before the late Trailer.
+      if context.showsBookmark { row.append(bookmark(for: context)) }
       if context.showsTrailer { row.append(trailer(for: context)) }
       return row
     }

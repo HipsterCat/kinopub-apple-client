@@ -200,6 +200,9 @@ struct MediaItemView: View {
   @State private var idsTarget: TitleImagePickerTarget?
   /// A series' Download: the seasons → episodes sheet (`DownloadEpisodesSheet`).
   @State private var showsDownloadSheet = false
+  /// «Новая папка» from the «…» menu's «Добавить в папку…».
+  @State private var showsNewFolderPrompt = false
+  @State private var newFolderName = ""
 #if os(iOS) || os(visionOS)
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -375,6 +378,11 @@ struct MediaItemView: View {
         }
       }
 #endif
+#if os(iOS) || os(visionOS) || os(macOS)
+      .newBookmarkFolderPrompt(isPresented: $showsNewFolderPrompt, name: $newFolderName) {
+        itemModel.createFolderAndAdd(named: $0)
+      }
+#endif
 #if os(iOS) || os(visionOS)
       // Before the page's own group, so it sits to the left of the bell and «…».
       .modifier(HeroTrailerToolbar(trailer: trailer, phase: itemModel.heroPhase,
@@ -508,6 +516,7 @@ struct MediaItemView: View {
       }
       .handleError(state: $errorHandler.state)
       .hudToast($itemModel.hudToast)
+      .bookmarkAddedBanner($itemModel.bookmarkBanner) { errorHandler.setError($0) }
       .modifier(VoteChoicePresentation(isPresented: $itemModel.showsVoteChoice,
                                        onVote: { itemModel.vote(up: $0) }))
       .alert("MediaItem_VoteChoice".localized, isPresented: $itemModel.showsVoteConfirm) {
@@ -720,6 +729,9 @@ struct MediaItemView: View {
                             onWatchedToggle: { itemModel.toggleWatched() },
                             onClearFromContinueWatching: { itemModel.clearFromContinueWatching() },
                             onBrowseWatchlist: { Self.openWatchlist(navigationState) })
+      if !itemModel.isExternal {
+        addBookmarkToMenu
+      }
     }} label: {
       Label("More", systemImage: "ellipsis")
     }
@@ -729,6 +741,39 @@ struct MediaItemView: View {
 #endif
     // Never greyed out while the details load: what it holds works from the card's copy,
     // and what needs the details waits for them inside (Sasha, 2026-12-01).
+  }
+#endif
+
+#if os(iOS) || os(visionOS) || os(macOS)
+  /// Safari's «Add Bookmark to…»: the folders the hero's Bookmarks no longer opens on a
+  /// press (it adds to «Закладки» at once), checkmarked, then «Новая папка».
+  private var addBookmarkToMenu: some View {
+    Menu {
+      Section {
+        if itemModel.folders.isEmpty {
+          Text("No bookmark folders yet")
+        } else {
+          ForEach(itemModel.folders, id: \.id) { folder in
+            Toggle(isOn: Binding(
+              get: { itemModel.folderIDsContainingItem.contains(folder.id) },
+              set: { _ in itemModel.toggleFolder(folder) }
+            )) {
+              Text(folder.title)
+            }
+          }
+        }
+      } header: {
+        Text("Bookmarks")
+      }
+      Button {
+        newFolderName = ""
+        showsNewFolderPrompt = true
+      } label: {
+        Label("New Folder", systemImage: "folder.badge.plus")
+      }
+    } label: {
+      Label("Add Bookmark to…", systemImage: "folder.badge.plus")
+    }
   }
 #endif
 
