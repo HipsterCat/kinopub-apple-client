@@ -903,6 +903,7 @@ struct MediaItemView: View {
                             localCacheEpoch: itemModel.localCacheEpoch,
                             ageRating: itemModel.externalMetadata.ageRating,
                             externalMetadata: itemModel.externalMetadata,
+                            musicLinks: itemModel.concertMusic?.links ?? [],
                             externalMetadataLoaded: itemModel.heroLogoResolved,
                             onShowMoreVersions: { showMoreVersions() },
                             onFocusEntered: {
@@ -1373,9 +1374,20 @@ struct MediaItemView: View {
     VStack(alignment: .leading, spacing: MediaItemLayout.sectionSpacing) {
 #if !os(tvOS)
       // A concert's songs, first under its videos, as on tvOS (`MediaItemTVSections.make`).
-      MediaItemSetlistSection(tracks: SetlistTrack.tracks(of: itemModel.mediaItem)) { track in
+      let setlist = SetlistTrack.tracks(of: itemModel.mediaItem, music: itemModel.concertMusic)
+      MediaItemSetlistSection(
+        tracks: setlist,
+        // A cover slot while the covers are asked for, and for good once any song has one.
+        showsArtwork: (!itemModel.concertMusicSettled && itemModel.concertMusic == nil
+                       && DetailsEnrichmentPreferences.metadataFetchingEnabled)
+          || setlist.contains { $0.song?.artwork != nil }
+      ) { track in
         track.play(in: itemModel.mediaItem) { navigationState.push(.player($0, token: UUID())) }
       }
+      MediaItemPerformersSection(performers: ConcertPerformer.performers(itemModel.concertMusic),
+                                 isGroup: itemModel.concertMusic?.artist?.kind == .group,
+                                 mediaItemID: itemModel.mediaItem.id,
+                                 linkProvider: itemModel.linkProvider)
 #endif
       // A title not out yet has nothing to rate (Sasha, 2026-11-30).
       if !itemModel.isUnreleased {
