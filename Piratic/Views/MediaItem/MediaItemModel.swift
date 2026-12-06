@@ -1041,8 +1041,8 @@ class MediaItemModel: ObservableObject {
       "TMDB episode grid kinopub=\(self.mediaItemId) fetch=\(toFetch.sorted()) prefer=\(preferred.map(String.init) ?? "nil")"
     )
     let fresh = await metadataService.episodeGrid(for: identity, seasons: Array(toFetch))
-    // Nothing came (a failed fetch reads the same as an empty season): asked again when
-    // the tab comes back, not recorded as loaded.
+    // Nothing came (a failed fetch reads the same as an empty season): not recorded as
+    // loaded, so the next ask for it (a rail drawn again) fetches it again.
     if !fresh.isEmpty || external == nil { loadedOfficialSeasonNumbers.formUnion(toFetch) }
     officialEpisodes = Self.mergingOfficialEpisodes(officialEpisodes, fresh)
     didLoadEpisodeGrid = true
