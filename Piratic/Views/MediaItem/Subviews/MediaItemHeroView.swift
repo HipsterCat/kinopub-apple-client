@@ -2390,15 +2390,23 @@ struct MediaItemHeroView: View {
   @ViewBuilder
   private var phoneFactsLine: some View {
     let status = FeatureFlags.heroStatusInFactsLine ? titleStatus : nil
-    let maxGenres = TitleInfoStripFacts.usefulGenreCount(mediaItem: mediaItem)
+    // Every genre count at once, fullest first: one card and one merge for all of them.
+    let variants = TitleInfoStripFacts.textBlockVariants(
+      mediaItem: mediaItem,
+      metadata: externalMetadata,
+      showsPlace: false,
+      dropsSeriesKind: centersColumn,
+      years: upcomingReleaseText
+    )
     ViewThatFits(in: .horizontal) {
-      ForEach((0...maxGenres).reversed(), id: \.self) { limit in
+      // Keyed by genre count, as before: the same count keeps its identity when genres arrive.
+      ForEach(Array(zip(variants.indices.reversed(), variants)), id: \.0) { _, blocks in
         HStack(spacing: Self.metaSpacing) {
           if let status {
             TitleStatusBadge(status.text)
           }
           // One text, so the details' fuller line morphs out of the listing's.
-          Text(verbatim: factBlocks(genreLimit: limit, place: false).joined(separator: Self.phoneFactsSeparator))
+          Text(verbatim: blocks.joined(separator: Self.phoneFactsSeparator))
             .contentTransition(.interpolate)
         }
         .lineLimit(1)
