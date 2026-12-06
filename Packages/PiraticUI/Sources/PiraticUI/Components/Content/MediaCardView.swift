@@ -929,6 +929,8 @@ public struct MediaCardView: View {
   /// exactly one layout pass; `frame(height: nil)` leaves the natural size meanwhile.
   @State private var artworkWidth: CGFloat?
   @State private var coverRevision = 0
+  /// The cover has painted: the plate under it goes (`cardArtwork`).
+  @State private var coverShown = false
   /// The plate's glyph and name keep it, except over the cover's colours (dark there).
   @Environment(\.colorScheme) private var colorScheme
 
@@ -1687,11 +1689,21 @@ public struct MediaCardView: View {
   private func cardArtwork(size: CGSize) -> some View {
     let _ = (coverLanguage, coverRevision)
     let ladder = card.artworkLadder
-    artworkPlate
-      .overlay {
-        FallbackRemoteImage(urls: ladder, size: size, keepsImageWhileReloading: true,
-                            onLoaded: { Self.noteColors(of: ladder) })
+    ZStack {
+      // Only until the cover is in. Left under it, every poster on the page kept its
+      // colour mesh — which the Mac rasterises on the CPU, one layer per card — plus a
+      // hidden glyph and name, all drawn and re-laid on every frame of Home's scroll
+      // (Instruments, 2026-12-06). The cover is opaque and does not fade in here
+      // (`keepsImageWhileReloading`), so dropping the plate under it shows nothing.
+      if !coverShown {
+        artworkPlate
       }
+      FallbackRemoteImage(urls: ladder, size: size, keepsImageWhileReloading: true,
+                          onLoaded: {
+                            if !coverShown { coverShown = true }
+                            Self.noteColors(of: ladder)
+                          })
+    }
   }
 
   /// A cover drawn from the disk cache brought no response headers, so its colours were
