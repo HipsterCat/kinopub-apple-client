@@ -647,9 +647,18 @@ private struct SystemVideoPlayer: UIViewControllerRepresentable {
     /// calls `finish()` (`onPlayerDismissed`). Calling `finish()` straight away stopped the
     /// stream and popped the route under a player that was still presented, which left
     /// an empty AVKit screen — no title, no time — over the app.
+    ///
+    /// The stage does not always get `viewDidAppear` back from a dismissal started in code
+    /// (iOS 27.3, the same trap as `closeOnScreenPlayer`): the black stage with its glass
+    /// Back button was left pushed over the title page after Skip at the end of a film
+    /// (Sasha, 2026-12-06). So the dismissal's own completion leaves the route too;
+    /// `finish()` runs once, whichever signal comes first.
     private func leaveAtEnd() {
       if let host, host.playerController.presentingViewController != nil {
-        host.playerController.dismiss(animated: true)
+        guard !host.playerController.isBeingDismissed else { return }
+        host.playerController.dismiss(animated: true) { [weak self] in
+          self?.finish()
+        }
       } else {
         // In Picture in Picture, or already off screen: nothing of ours to take down.
         finish()
