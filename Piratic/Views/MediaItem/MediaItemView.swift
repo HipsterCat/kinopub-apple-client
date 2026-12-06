@@ -570,6 +570,9 @@ struct MediaItemView: View {
     if let plexSlug = metadata.plexSlug, !plexSlug.isEmpty { ids["plex_slug"] = plexSlug }
     if let trakt = metadata.traktID, trakt > 0 { ids["trakt"] = String(trakt) }
     if let traktSlug = metadata.traktSlug, !traktSlug.isEmpty { ids["trakt_slug"] = traktSlug }
+    // Must and Yandex ids the page's own asks found, before the worker has them in D1.
+    if let must = metadata.mustID { ids["must"] = String(must) }
+    if let yandex = metadata.yandexObjectID, !yandex.isEmpty { ids["yandex"] = yandex }
     return ids
   }
 

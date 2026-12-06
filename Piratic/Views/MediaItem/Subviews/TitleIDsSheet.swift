@@ -57,6 +57,7 @@ struct TitleIDsSheet: View {
       .init(key: "trakt_slug", title: "Trakt slug", prompt: "slug"),
       .init(key: "myshows", title: "MyShows", prompt: ""),
       .init(key: "must", title: "Must", prompt: ""),
+      .init(key: "yandex", title: "Яндекс", prompt: "ruw… · enw… · kin…"),
       .init(key: "soap4me", title: "soap4.me", prompt: ""),
       .init(key: "ivi", title: "Иви", prompt: "compilation/9187"),
       .init(key: "okko", title: "Okko", prompt: "serial/metod-frejjda"),

@@ -1123,6 +1123,8 @@ public struct TitleMetadata: Sendable {
   /// Must's id for the title and whether it is a series there: its reviews page on by it.
   public var mustID: Int?
   public var mustIsShow = false
+  /// Yandex's object id for the title (`ruw…`, `enw…`, `kin…`), for Title IDs.
+  public var yandexObjectID: String?
   /// A series' scores per season (season number → one per source), for the Info popup's
   /// «Сезон» tab: Must's viewers so far (worker `rating.seasons`, Sasha 2026-12-01).
   public var seasonRatings: [Int: [ExternalRating]] = [:]
@@ -1381,6 +1383,7 @@ public struct TitleMetadata: Sendable {
       for rating in ratings where !held.contains(where: { $0.kind == rating.kind }) { held.append(rating) }
       seasonRatings[season] = held
     }
+    if yandexObjectID == nil { yandexObjectID = other.yandexObjectID }
     if mustID == nil, let id = other.mustID {
       mustID = id
       mustIsShow = other.mustIsShow

@@ -46,6 +46,10 @@ public final class YandexReviewsSource: MetadataSource, Sendable {
     // The worker drops a card whose reviews predate release: another work's (Avatar 5 had the
     // franchise's, 2026-11-30).
     if identity.year > 0 { items.append(URLQueryItem(name: "year", value: String(identity.year))) }
+    // When Wikidata has no item with our ids, the worker looks one up by name, year and kind.
+    items.append(URLQueryItem(name: "type", value: identity.isSeries ? "show" : "movie"))
+    if !identity.title.isEmpty { items.append(URLQueryItem(name: "title", value: identity.title)) }
+    if !identity.originalTitle.isEmpty { items.append(URLQueryItem(name: "title_original", value: identity.originalTitle)) }
     components?.queryItems = items
     guard let url = components?.url else { return meta }
     let start = ContinuousClock().now
@@ -75,6 +79,7 @@ public final class YandexReviewsSource: MetadataSource, Sendable {
   }
 
   static func apply(_ dto: YandexReviewsDTO, title: String, to meta: inout TitleMetadata) {
+    meta.yandexObjectID = dto.objectID
     // Yandex's reviews have no page of their own; the search card they sit on does.
     var page = URLComponents(string: "https://yandex.ru/search/")
     page?.queryItems = [URLQueryItem(name: "text", value: "\(title) отзывы")]
@@ -116,6 +121,13 @@ struct YandexReviewsDTO: Decodable {
     let dislikes: Int?
     let language: String?
   }
+  /// Yandex's object id: `ruw…` / `enw…` (Wikipedia page id) or `kin…` (Kinopoisk id).
+  let objectID: String?
   let rating: Rating?
   let reviews: [Review]
+
+  enum CodingKeys: String, CodingKey {
+    case objectID = "object_id"
+    case rating, reviews
+  }
 }
