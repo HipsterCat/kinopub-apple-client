@@ -739,8 +739,11 @@ struct MediaItemHeroView: View {
   @State private var isTrailerFullScreen = false
   /// The people column's other scores fit with their counts (`stackedScores`).
   @State private var othersShowCounts = false
-  /// Which quarter of the hero's picture the caption under the logo sits in.
+  /// Where the caption under the logo sits in the hero's band.
   @State private var captionPlace = HeroArtPlace()
+  /// The hero picture's bitmap (Mac), and how light it is under the caption.
+  @State private var heroArtBitmap: CGImage?
+  @State private var captionArtLuminance: Double?
   /// Multi-version film: one Play opens «Choose a Version» instead of several pills.
   @State private var showsVersionPicker = false
   /// Bumped by a tap on the logo or the lines under it: the synopsis opens its Info, as
@@ -1734,7 +1737,11 @@ struct MediaItemHeroView: View {
         FallbackRemoteImage(urls: backdropCandidates, contentMode: .fill, size: decode,
                             resizeMode: .fillTop, paintsFromMemory: true, fadesInFetched: true,
                             onLoaded: { noteBackdrop(loaded: true) },
-                            onFailed: { noteBackdrop(loaded: false) })
+                            onFailed: { noteBackdrop(loaded: false) },
+                            onImage: { bitmap in
+                              heroArtBitmap = bitmap
+                              measureCaptionArt()
+                            })
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
           .id(localCacheEpoch)
           .onAppear {
@@ -2118,19 +2125,45 @@ struct MediaItemHeroView: View {
   private var captionInk: HeroCaptionInk {
     HeroCaptionInk(onLightArt: captionOnLightArt,
                    lightInk: heroMetaForeground,
-                   shadowOpacity: titleShadowOpacity,
-                   place: $captionPlace)
+                   shadowOpacity: titleShadowOpacity) { place in
+      captionPlace = place
+      measureCaptionArt()
+    }
+  }
+
+  /// How light the hero picture is in the caption's box: the band shows the decoded
+  /// picture filling it, top-aligned and centred across, so the box maps straight onto it.
+  private func measureCaptionArt() {
+    guard let bitmap = heroArtBitmap, captionPlace.canvas.width > 1, captionPlace.canvas.height > 1,
+          !captionPlace.frame.isEmpty else {
+      if captionArtLuminance != nil { captionArtLuminance = nil }
+      return
+    }
+    let imageSize = CGSize(width: bitmap.width, height: bitmap.height)
+    let scale = max(captionPlace.canvas.width / imageSize.width, captionPlace.canvas.height / imageSize.height)
+    let drawn = CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
+    let originX = (captionPlace.canvas.width - drawn.width) / 2
+    let box = captionPlace.frame
+    let unit = CGRect(x: (box.minX - originX) / drawn.width, y: box.minY / drawn.height,
+                      width: box.width / drawn.width, height: box.height / drawn.height)
+    let measured = ArtworkLuminance.mean(of: bitmap, in: unit)
+    if captionArtLuminance != measured { captionArtLuminance = measured }
   }
 
   private var captionOnLightArt: Bool {
 #if os(tvOS)
     false
 #else
-    guard isChromeOverArt, !usesAdaptivePosterHero,
-          let raw = externalMetadata.pictureColors(kinds: showsPicture ? ["backdrop", "cover"] : ["poster"],
+    guard isChromeOverArt, !usesAdaptivePosterHero else { return false }
+    // The picture itself under the caption, when the band has it…
+    if showsPicture, let measured = captionArtLuminance {
+      return measured > Self.lightArtLuminance
+    }
+    // …else the worker's colours for the quarter it is in.
+    guard let raw = externalMetadata.pictureColors(kinds: showsPicture ? ["backdrop", "cover"] : ["poster"],
                                                    languages: ["und", "ru", "en"]),
           let colors = ArtworkColors(rawValue: raw) else { return false }
-    let row = captionPlace.lowerHalf
+    let row = captionPlace.frame.midY > captionPlace.canvas.height / 2
       ? [colors.bottomLeading, colors.bottomTrailing]
       : [colors.topLeading, colors.topTrailing]
     let under = centersColumn ? ArtworkColors.RGB.average(row) : (row.first ?? colors.topLeading)
@@ -4354,31 +4387,34 @@ private struct NewFolderAlert: ViewModifier {
 /// line while it fits, then on the second; what fits on neither goes past the trailing
 /// edge, where the caller's clip hides it. When something would be left out, the
 /// subview with the highest `ScoreDropPriority` goes instead, until the rest fit.
-/// Where in the hero's picture a view sits: the lower half or the upper.
+/// Where a view sits in the hero's band, and the band's size.
 struct HeroArtPlace: Equatable {
-  var lowerHalf = false
-  /// The hero's canvas, as a coordinate space, for the caption to place itself in.
+  var frame: CGRect = .zero
+  var canvas: CGSize = .zero
+  /// The hero's band, as a coordinate space, for the caption to place itself in.
   static let space = "heroArtCanvas"
 }
 
 /// The caption under the logo: light ink with a dark shadow, or dark ink without one over
-/// a light picture. Reports where it sits in the hero (`HeroArtPlace`).
+/// a light picture. Reports where it sits in the hero (`HeroArtPlace`) — after layout,
+/// once per change (the band's own space: scrolling the page does not move it).
 struct HeroCaptionInk: ViewModifier {
   let onLightArt: Bool
   let lightInk: Color
   let shadowOpacity: Double
-  @Binding var place: HeroArtPlace
+  let onPlace: (HeroArtPlace) -> Void
 
   func body(content: Content) -> some View {
     content
       .foregroundStyle(onLightArt ? Color.black.opacity(SecondaryLabelMetrics.metaOpacity) : lightInk)
       .shadow(color: .black.opacity(onLightArt ? 0 : shadowOpacity), radius: 8, x: 0, y: 2)
       .animation(.easeOut(duration: 0.25), value: onLightArt)
-      .onGeometryChange(for: Bool.self) { proxy in
-        guard let canvas = proxy.bounds(of: .named(HeroArtPlace.space)) else { return false }
-        return proxy.frame(in: .named(HeroArtPlace.space)).midY > canvas.midY
-      } action: { lower in
-        if place.lowerHalf != lower { place.lowerHalf = lower }
+      .onGeometryChange(for: HeroArtPlace.self) { proxy in
+        guard let canvas = proxy.bounds(of: .named(HeroArtPlace.space)) else { return HeroArtPlace() }
+        return HeroArtPlace(frame: proxy.frame(in: .named(HeroArtPlace.space)).integral,
+                            canvas: canvas.size)
+      } action: { place in
+        onPlace(place)
       }
   }
 }
