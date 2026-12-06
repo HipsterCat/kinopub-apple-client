@@ -7,8 +7,8 @@ struct GatewayPageRetryTests {
     for code in [502, 503, 504] {
       let error = APIClientError.httpStatus(code, data: nil)
       #expect(error.isGatewayFailure)
-      #expect(GatewayPageRetry.delay(beforeRetry: 0, after: error, jitter: 0) == .seconds(4))
-      #expect(GatewayPageRetry.delay(beforeRetry: 1, after: error, jitter: 0) == .seconds(12))
+      #expect(GatewayPageRetry.delay(beforeRetry: 0, after: error, jitter: 0) == Swift.Duration.seconds(4))
+      #expect(GatewayPageRetry.delay(beforeRetry: 1, after: error, jitter: 0) == Swift.Duration.seconds(12))
       #expect(GatewayPageRetry.delay(beforeRetry: 2, after: error, jitter: 0) == nil)
     }
   }

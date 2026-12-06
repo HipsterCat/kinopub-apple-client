@@ -91,10 +91,10 @@ public enum GatewayPageRetry {
 
   /// How long to wait before retry number `attempt` (0-based), or nil to give up.
   public static func delay(beforeRetry attempt: Int, after error: Error,
-                           jitter: Double = Double.random(in: 0...0.5)) -> Duration? {
+                           jitter: Double = Double.random(in: 0...0.5)) -> Swift.Duration? {
     guard (error as? APIClientError)?.isGatewayFailure == true,
           baseDelays.indices.contains(attempt) else { return nil }
     let base = baseDelays[attempt]
-    return .milliseconds(Int(base * (1 + jitter) * 1000))
+    return Swift.Duration.milliseconds(Int(base * (1 + jitter) * 1000))
   }
 }
