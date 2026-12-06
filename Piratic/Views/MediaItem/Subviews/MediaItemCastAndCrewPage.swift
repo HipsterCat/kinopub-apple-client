@@ -10,9 +10,10 @@
 //  own, sectioned as the list is, and the chosen one's heading, facts and filmography
 //  beside it (`PersonItemsView` as a pane) (Sasha, 2026-12-01).
 //
-//  macOS: no `.searchable` of its own — the window has one field (`macWindowSearch`).
-//  The page borrows it while it is up (`macPageSearch`): «Поиск по составу» in the
-//  toolbar filters the people, as Music's «Find in Artists» (Sasha, 2026-12-06).
+//  macOS: no `.searchable` — the split view owns that field for app Search
+//  (`macSidebarSearch`), and a nested one stole its prompt and routed typing into catalog
+//  Search. «Поиск по составу» is a field of the page's toolbar instead
+//  (`MacToolbarSearchField`), as Music's «Find in Artists» (Sasha, 2026-12-06).
 //
 
 import SwiftUI
@@ -84,7 +85,11 @@ struct MediaItemCastAndCrewPage: View {
     // stays on the cast sheet and does not open catalog Search.
     .searchable(text: $query, prompt: Text("MediaItem_CastAndCrewSearch"))
 #elseif os(macOS)
-    .macPageSearch(prompt: "MediaItem_CastAndCrewSearch".localized, text: $query)
+    .toolbar {
+      ToolbarItem(placement: .primaryAction) {
+        MacToolbarSearchField(prompt: "MediaItem_CastAndCrewSearch".localized, text: $query)
+      }
+    }
 #endif
     .platformNavigationTitle(payload.item.displayTitle)
 #if os(iOS) || os(macOS)
@@ -117,12 +122,10 @@ struct MediaItemCastAndCrewPage: View {
   }
 
   private var splitBody: some View {
-    HStack(spacing: 0) {
+    InnerSidebarSplit {
       peopleColumn
-      Divider()
-        .ignoresSafeArea(edges: .vertical)
+    } detail: {
       personPane
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
   }
 
@@ -139,7 +142,6 @@ struct MediaItemCastAndCrewPage: View {
     }
     .listStyle(.sidebar)
     .scrollContentBackground(.hidden)
-    .frame(width: InnerSidebar.width)
   }
 
   @ViewBuilder

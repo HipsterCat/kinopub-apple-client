@@ -97,7 +97,6 @@ extension View {
       RouteDestination(route: route,
                        linkProvider: AppRoutesLinkProvider(),
                        transitionNamespace: namespace)
-        .macSettingsGear()
         // A pushed page does not scroll with its section's memory; a title page brings
         // its own (`MediaItemModel.scrollMemory`).
         .environment(\.scrollMemory, nil)
@@ -155,8 +154,10 @@ extension View {
   /// first. On the window shell the gear was outermost, so every page's items (sort,
   /// filters, View Options) followed it. Declared on a clear view laid over the page, it
   /// comes after the page's own. Put this on every page a stack shows: the root
-  /// (`RouteStack`) and each pushed page (`appRouteDestinations`). No-op off the Mac.
-  /// The window's search field (`macWindowSearch`) is the system's last item, right of it.
+  /// (`RouteStack`). No-op off the Mac and on Search, whose trailing cluster is crowded
+  /// already (KP-112). Not on pushed pages (a detail page, the cast, a person): the gear
+  /// belongs to the first level — Home, Series, Films, Subscriptions — where nothing else
+  /// sits on the right (Sasha, 2026-12-06).
   @ViewBuilder
   func macSettingsGear() -> some View {
 #if os(macOS)
@@ -178,10 +179,7 @@ private struct MacSettingsGear: ViewModifier {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .toolbar {
-          // On Search too since the field is the window's, in the same place on every page;
-          // the legacy chrome's Search page carried a field of its own there (KP-112).
-          if FeatureFlags.macSidebarEnabled,
-             !FeatureFlags.macLegacySearchChrome || navigationState.selectedTab != .search {
+          if FeatureFlags.macSidebarEnabled, navigationState.selectedTab != .search {
             // A capsule of its own, not one group with the page's items.
             ToolbarSpacer(.fixed)
             ToolbarItem(placement: .primaryAction) {
