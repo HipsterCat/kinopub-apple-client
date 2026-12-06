@@ -2097,14 +2097,12 @@ struct MediaItemHeroView: View {
         .contentTransition(.interpolate)
         .font(heroCaptionFont)
         .foregroundStyle(heroMetaForeground)
-        .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
         .shadow(color: .black.opacity(titleShadowOpacity), radius: 8, x: 0, y: 2)
     } else if let line = supplementaryUnderTitle {
       Text(line)
         .lineLimit(tabletHeroLineLimit)
         .font(heroCaptionFont)
         .foregroundStyle(heroMetaForeground)
-        .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
         .multilineTextAlignment(columnTextAlignment)
         .fixedSize(horizontal: false, vertical: true)
         .shadow(color: .black.opacity(titleShadowOpacity), radius: 8, x: 0, y: 2)
@@ -2757,19 +2755,9 @@ struct MediaItemHeroView: View {
   private var creditsBlock: some View {
     VStack(alignment: .leading, spacing: Self.creditLineSpacing) {
       ForEach(creditLines, id: \.role) { line in
-        // «В ролях» / «Режиссёр» in the meta line's look (Sasha, 2026-12-06): a blend
-        // mode can't go on a run of text, so the same text is drawn twice, names over the
-        // label left clear, then the label vibrant over the names left clear — one layout.
-        Text(creditLine(line, drawsRole: false))
+        Text(creditLine(line))
           .lineSpacing(Self.creditLeading)
           .fixedSize(horizontal: false, vertical: true)
-          .overlay(alignment: .topLeading) {
-            Text(creditLine(line, drawsNames: false))
-              .lineSpacing(Self.creditLeading)
-              .fixedSize(horizontal: false, vertical: true)
-              .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
-              .accessibilityHidden(true)
-          }
       }
       stackedScores(seriesScores.keeping(scoresPreference.isShown), views: mediaItem.views)
         .padding(.top, Self.contentSpacing / 2)
@@ -3013,13 +3001,13 @@ struct MediaItemHeroView: View {
   /// One run of attributed text rather than two concatenated `Text`s: the styling
   /// overloads that return `Text` are either iOS 17 or deprecated, and the label has
   /// to flow into the names on the same line anyway.
-  private func creditLine(_ line: (role: String, names: String),
-                          drawsRole: Bool = true, drawsNames: Bool = true) -> AttributedString {
+  private func creditLine(_ line: (role: String, names: String)) -> AttributedString {
+    // «В ролях» / «Режиссёр» in the meta line's colour, «1ч 48 мин» (Sasha, 2026-12-06).
     var label = AttributedString(line.role.localized + " ")
-    label.foregroundColor = drawsRole ? heroMetaForeground : .clear
+    label.foregroundColor = heroMetaForeground
 
     var names = AttributedString(line.names)
-    names.foregroundColor = drawsNames ? heroPrimaryForeground : .clear
+    names.foregroundColor = heroPrimaryForeground
 
     return label + names
   }
