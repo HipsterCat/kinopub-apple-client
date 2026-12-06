@@ -109,14 +109,18 @@ public struct TVPageChip: Identifiable, Hashable, Sendable {
     public let systemImage: String?
     /// Red in the system menu — Delete Folder.
     public let isDestructive: Bool
+    /// A second line under the title — the checked sort field's direction, as Apple
+    /// Podcasts lists its sort («Дата добавления / Сначала новые»).
+    public let subtitle: String?
 
     public init(id: String, title: String, isEnabled: Bool = true, systemImage: String? = nil,
-                isDestructive: Bool = false) {
+                isDestructive: Bool = false, subtitle: String? = nil) {
       self.id = id
       self.title = title
       self.isEnabled = isEnabled
       self.systemImage = systemImage
       self.isDestructive = isDestructive
+      self.subtitle = subtitle
     }
   }
 
