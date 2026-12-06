@@ -2,11 +2,11 @@
   "version": "1.0",
   "date": "2026-12-06",
   "ru": [
-    "Закладки как в Safari: одно нажатие добавляет в «Закладки» или убирает, а плашка внизу позволяет переложить в другую папку.",
-    "Закладки работают и без Кинопаба: хранятся на устройстве, синхронизируются через iCloud и попадают в Watchlist Plex и Trakt и в «Избранное» Jellyfin, если они подключены."
+    "Закладки как в Safari: одно нажатие добавляет в «Закладки» или убирает. На iPhone, iPad и Mac плашка внизу позволяет переложить в другую папку Кинопаба.",
+    "Закладки работают и без Кинопаба: хранятся на устройстве, синхронизируются через iCloud и попадают в Watchlist Plex и Trakt и в «Избранное» Jellyfin, если они подключены (в Jellyfin — когда фильм есть в медиатеке)."
   ],
   "en": [
-    "Bookmarks work like Safari: one press adds to Bookmarks or removes, and the banner at the bottom moves it to another folder.",
-    "Bookmarks work without Kinopub too: kept on the device, synced through iCloud, and added to your Plex and Trakt Watchlist and Jellyfin Favorites when connected."
+    "Bookmarks work like Safari: one press adds to Bookmarks or removes. On iPhone, iPad and Mac the banner at the bottom moves it to another Kinopub folder.",
+    "Bookmarks work without Kinopub too: kept on the device, synced through iCloud, and added to your Plex and Trakt Watchlist and Jellyfin Favorites when connected (Jellyfin: when the title is in its library)."
   ]
 }

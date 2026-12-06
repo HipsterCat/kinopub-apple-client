@@ -59,8 +59,9 @@ struct TabsNavigationView: View {
   @ObservedObject private var sectionStore = SectionVisibilityStore.shared
   /// Signed in, TMDB pages' bookmarks still live on the device: their row shows once there
   /// is one (`.bookmark(LocalBookmarkStore.folderID)`, beside kino.pub's folders).
-  @ObservedObject private var localBookmarks = LocalBookmarkStore.shared
-  private var showsLocalBookmarksRow: Bool { hasSource && !localBookmarks.bookmarks.isEmpty }
+  /// Only whether there is one: the shell is not redrawn for every change to the list.
+  @State private var hasLocalBookmarks = LocalBookmarkStore.shared.hasBookmarks
+  private var showsLocalBookmarksRow: Bool { hasSource && hasLocalBookmarks }
   @ObservedObject private var downloadsBadge = AppContext.shared.downloadsCenter.badge
 
   @State private var sidebarFolders: [Bookmark] = []
@@ -178,7 +179,7 @@ struct TabsNavigationView: View {
       }
       // A remembered folder that is gone falls back to Home once the folders are known.
       .onChange(of: sidebarFolders) { _, folders in
-        if case .bookmark(let id) = navigationState.selectedTab,
+        if case .bookmark(let id) = navigationState.selectedTab, id != LocalBookmarkStore.folderID,
            !folders.isEmpty, !folders.contains(where: { $0.id == id }) {
           navigationState.selectBrowseTab(.home)
         }
@@ -192,6 +193,7 @@ struct TabsNavigationView: View {
                          live: navigationState.backdropLiveKeys)
 #endif
       .presentsWhatsNew(isSignedIn: authState.phase == .signedIn)
+      .onReceive(LocalBookmarkStore.shared.$hasBookmarks.removeDuplicates()) { hasLocalBookmarks = $0 }
 #if os(macOS)
       // Outside the What's New modifier so `InfoPopupHost` is in its environment:
       // click outside or Escape dismisses, matching detail info sheets.

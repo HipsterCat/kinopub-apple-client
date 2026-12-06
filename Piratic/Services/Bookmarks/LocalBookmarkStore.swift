@@ -68,7 +68,15 @@ final class LocalBookmarkStore: ObservableObject {
   static let folderID = 0
 
   /// Every title ever touched here, removed ones as tombstones.
-  @Published private(set) var records: [Int: LocalBookmark] = [:]
+  @Published private(set) var records: [Int: LocalBookmark] = [:] {
+    didSet {
+      let any = records.values.contains { !$0.removed }
+      if any != hasBookmarks { hasBookmarks = any }
+    }
+  }
+
+  /// Whether the list has any title, for the menus' row (changes far less than `records`).
+  @Published private(set) var hasBookmarks = false
 
   /// The list, newest first.
   var bookmarks: [LocalBookmark] {
@@ -93,6 +101,7 @@ final class LocalBookmarkStore: ObservableObject {
     self.cloudStore = cloud
     self.syncEnabled = CloudDevice.isSyncEnabled(in: defaults)
     records = Self.decode(defaults.data(forKey: Self.storageKey))
+    hasBookmarks = records.values.contains { !$0.removed } // `didSet` does not run in `init`
     guard let cloud else { return }
     // Always listening; `mergeFromCloud` does nothing while sync is off.
     cloudObserver = NotificationCenter.default.addObserver(
