@@ -786,45 +786,68 @@ public struct HomeHeroCarousel: View {
     return appearance
   }
 
-  /// The detail page's Bookmarks menu: the folders checkmarked under a heading, the
-  /// empty line when there are none, then New Folder.
+  /// The detail page's Bookmarks: a press adds or removes at once (the app's one-press
+  /// entry, Safari's button — Sasha, 2026-12-06); the long press is the folders
+  /// checkmarked under a heading, the empty line when there are none, then New Folder.
+  @ViewBuilder
   private func bookmarkMenu(_ feature: HomeHeroFeature) -> some View {
     let appearance = MediaActionCatalog.bookmark(for: MediaActionContext(
       playback: .play(season: nil, episode: nil),
       isSeries: feature.card.isSeries,
       isBookmarked: feature.isBookmarked
     ))
-    return Menu {
-      let menu = bookmarkFolders(for: feature.card)
-      Section {
-        if menu.folders.isEmpty {
-          Text(hero.labels.noBookmarkFolders)
-        } else {
-          ForEach(menu.folders) { folder in
-            Toggle(isOn: Binding(get: { folder.isOn }, set: { _ in folder.handler() })) {
-              Text(folder.title)
-            }
+    if let quick = MediaCardContextEntry.quickBookmark(in: bookmarkEntries?(feature.card) ?? []) {
+      Menu {
+        bookmarkMenuItems(feature)
+      } label: {
+        MediaActionLabel(appearance)
+      } primaryAction: {
+        quick.handler()
+      }
+#if os(macOS)
+      .menuIndicator(.hidden)
+#endif
+      .mediaActionStyle(appearance)
+      .accessibilityLabel(Text(hero.labels.bookmark))
+      .accessibilityIdentifier("piratic.hero.bookmark")
+    } else {
+      Menu {
+        bookmarkMenuItems(feature)
+      } label: {
+        MediaActionLabel(appearance)
+      }
+#if !os(macOS)
+      .menuActionDismissBehavior(.disabled)
+#endif
+      .mediaActionStyle(appearance)
+      .accessibilityLabel(Text(hero.labels.bookmark))
+      .accessibilityIdentifier("piratic.hero.bookmark")
+    }
+  }
+
+  @ViewBuilder
+  private func bookmarkMenuItems(_ feature: HomeHeroFeature) -> some View {
+    let menu = bookmarkFolders(for: feature.card)
+    Section {
+      if menu.folders.isEmpty {
+        Text(hero.labels.noBookmarkFolders)
+      } else {
+        ForEach(menu.folders) { folder in
+          Toggle(isOn: Binding(get: { folder.isOn }, set: { _ in folder.handler() })) {
+            Text(folder.title)
           }
         }
-      } header: {
-        Text(hero.labels.bookmark)
       }
-      .onAppear { isMenuOpen = true }
-      .onDisappear { isMenuOpen = false }
-      ForEach(menu.footer) { item in
-        Button(action: item.handler) {
-          Label(item.title, systemImage: item.systemImage)
-        }
-      }
-    } label: {
-      MediaActionLabel(appearance)
+    } header: {
+      Text(hero.labels.bookmark)
     }
-#if !os(macOS)
-    .menuActionDismissBehavior(.disabled)
-#endif
-    .mediaActionStyle(appearance)
-    .accessibilityLabel(Text(hero.labels.bookmark))
-    .accessibilityIdentifier("piratic.hero.bookmark")
+    .onAppear { isMenuOpen = true }
+    .onDisappear { isMenuOpen = false }
+    ForEach(menu.footer) { item in
+      Button(action: item.handler) {
+        Label(item.title, systemImage: item.systemImage)
+      }
+    }
   }
 
   private func bookmarkFolders(for card: MediaCard)

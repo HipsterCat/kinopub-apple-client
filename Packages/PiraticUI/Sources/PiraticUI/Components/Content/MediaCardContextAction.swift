@@ -62,3 +62,17 @@ public enum MediaCardContextEntry: Identifiable {
     }
   }
 }
+
+public extension MediaCardContextEntry {
+  /// Safari's one-press «Add to Bookmarks» / «Remove from Bookmarks». A hero's Bookmarks
+  /// button runs it on a press and keeps the folder submenu for the long press.
+  static let quickBookmarkID = "bookmark-quick"
+
+  /// The one-press bookmark action among `entries`, if the app offered one.
+  static func quickBookmark(in entries: [MediaCardContextEntry]) -> MediaCardContextAction? {
+    for entry in entries {
+      if case .action(let action) = entry, action.id == quickBookmarkID { return action }
+    }
+    return nil
+  }
+}
