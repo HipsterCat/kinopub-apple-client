@@ -225,7 +225,6 @@ final class MediaCardMenuCoordinator: ObservableObject {
       services: .init(content: contentService, actions: actionsService, contentStore: contentStore),
       update: { [weak self] _ in self?.objectWillChange.send() },
       banner: { [weak self] in self?.bookmarkBanner = $0 },
-      hud: { [weak self] in self?.hudToast = $0 },
       onError: { [weak self] in self?.errorHandler?.setError($0) }
     )
     objectWillChange.send()
@@ -238,21 +237,22 @@ final class MediaCardMenuCoordinator: ObservableObject {
                                            folderTitle: BookmarkQuickAdd.defaultFolderTitle,
                                            isLocal: true)
     } else {
-      hudToast = HudToast(systemImage: "bookmark", title: "Removed".localized)
+      bookmarkBanner = BookmarkQuickAdd.removedBanner(itemID: entry.itemID, from: [LocalBookmarkStore.folderID])
     }
     objectWillChange.send()
   }
 
   /// «Убрать из закладок»: out of every folder that holds the title.
   func removeFromAllBookmarks(itemID: Int, serverHint: Set<Int> = []) {
+    let current = membership.folderIDs(for: itemID, serverHint: serverHint)
     BookmarkQuickAdd.removeAll(
       itemID: itemID,
-      from: membership.folderIDs(for: itemID, serverHint: serverHint),
+      from: current,
       services: .init(content: contentService, actions: actionsService, contentStore: contentStore),
       update: { [weak self] _ in self?.objectWillChange.send() },
       onError: { [weak self] in self?.errorHandler?.setError($0) }
     )
-    hudToast = HudToast(systemImage: "bookmark", title: "Removed".localized)
+    bookmarkBanner = BookmarkQuickAdd.removedBanner(itemID: itemID, from: current)
     objectWillChange.send()
   }
 
