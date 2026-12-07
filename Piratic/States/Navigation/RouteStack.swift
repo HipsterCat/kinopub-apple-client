@@ -47,10 +47,11 @@ struct RouteStack<Content: View>: View {
 #endif
         .environment(\.scrollToTopRequest, navigationState.scrollToTopRequests[tab] ?? 0)
         // The registry as a view of its own, beside the root rather than around it: its
-        // one input is the namespace, so a root that re-renders (Home's `MainView` does
-        // on every catalog change, several times in a launch frame) leaves it alone. On
-        // the root, every pass re-registered the destinations and SwiftUI warned
+        // one input is the namespace, so a root that re-renders leaves it alone. On the
+        // root, every pass re-registered the destinations and SwiftUI warned
         // `Update NavigationRequestObserver tried to update multiple times per frame`.
+        // A root that observes a model must not build this stack in its own body either:
+        // each change would rebuild the stack (`MainStack`).
         .background {
           RouteDestinationRegistry(zoom: zoom ? zoomNamespace : nil)
 #if os(iOS) || os(visionOS)

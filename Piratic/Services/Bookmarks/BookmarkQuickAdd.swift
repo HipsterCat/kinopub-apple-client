@@ -5,7 +5,7 @@
 //  Safari's Bookmark button: a press adds or removes at once, no menu (Sasha,
 //  2026-12-06). The folder is the viewer's «Закладки», made in the system language on the
 //  first add when the account has none. A banner at the bottom says where it went, and
-//  its chevron moves it to another folder or a new one. Picking folders by hand stays in
+//  its chevron opens Safari's Edit Bookmark sheet to move it (`EditBookmarkSheet`). Picking folders by hand stays in
 //  the long press and in «…».
 //
 
@@ -27,6 +27,34 @@ struct BookmarkAddedBanner: Identifiable, Equatable {
   /// «Удалено из Закладки»: the same banner after a press that took the title out, its words
   /// changing in place rather than a second toast elsewhere (Sasha, 2026-12-06).
   var removed = false
+  /// The title, for the card at the top of «Изменить закладку». Stamped by whoever shows
+  /// the banner (the page or the card menu); a banner the folder calls make carries over the
+  /// one already on screen for the same title.
+  var subject: BookmarkSubject?
+}
+
+/// What «Изменить закладку» shows of the title: Safari's site card, a poster here.
+struct BookmarkSubject: Equatable {
+  var title: String
+  var year: Int?
+  var posterURL: String?
+}
+
+extension BookmarkSubject {
+  init(card: MediaCard) {
+    self.init(title: card.title,
+              year: card.releaseDate.map { Calendar.current.component(.year, from: $0) },
+              posterURL: card.posterURL.isEmpty ? nil : card.posterURL)
+  }
+
+  init(item: MediaItem) {
+    self.init(title: item.localizedTitle, year: item.year > 0 ? item.year : nil,
+              posterURL: item.posters.medium.isEmpty ? nil : item.posters.medium)
+  }
+
+  init(local: LocalBookmark) {
+    self.init(title: local.title, year: local.year, posterURL: local.posterURL)
+  }
 }
 
 extension BookmarkAddedBanner {
@@ -272,6 +300,64 @@ enum BookmarkQuickAdd {
     }
   }
 
+  /// «Изменить закладку»'s ✓: the title ends up in `folder` alone, Safari's one location.
+  /// Into it first; only once kino.pub holds it there, out of every other folder, one
+  /// request at a time. A folder kino.pub refused to let go keeps the title (and its check).
+  static func relocate(itemID: Int, to folder: Bookmark, services: Services = .app,
+                       banner: @escaping @MainActor (BookmarkAddedBanner) -> Void,
+                       onError: @escaping @MainActor (Error) -> Void) {
+    let membership = BookmarkMembershipStore.shared
+    let current = membership.folderIDs(for: itemID)
+    guard !movingItems.contains(itemID),
+          !(current.contains(folder.id) && current.count == 1) else { return }
+    movingItems.insert(itemID)
+    let finish: @MainActor () -> Void = { movingItems.remove(itemID) }
+    let moved = BookmarkAddedBanner(itemID: itemID, folderID: folder.id, folderTitle: folder.title, moved: true)
+    let dropOthers: @MainActor () -> Void = {
+      let now = membership.folderIDs(for: itemID)
+      let leave = now.subtracting([folder.id])
+      guard !leave.isEmpty else {
+        finish()
+        banner(moved)
+        return
+      }
+      membership.replace(itemID: itemID, folderIDs: now.subtracting(leave))
+      postChange(itemID: itemID, folderIDs: now.subtracting(leave))
+      Task {
+        var kept: Set<Int> = []
+        var lastError: Error?
+        for folderID in leave.sorted() {
+          do {
+            try await services.content.toggleBookmark(itemId: itemID, folderId: folderID)
+            membership.confirmToggle(itemID: itemID, folderID: folderID, addedAt: nil)
+          } catch {
+            kept.insert(folderID)
+            lastError = error
+          }
+        }
+        BookmarkFoldersStore.shared.invalidate()
+        services.contentStore.invalidateBookmarkMembership()
+        let after = membership.folderIDs(for: itemID).union(kept)
+        membership.replace(itemID: itemID, folderIDs: after)
+        postChange(itemID: itemID, folderIDs: after)
+        finish()
+        if let lastError { onError(lastError) } else { banner(moved) }
+      }
+    }
+    if current.contains(folder.id) {
+      dropOthers()
+      return
+    }
+    _ = BookmarkFolderToggle.toggle(
+      itemID: itemID, folderID: folder.id, current: current,
+      service: services.content, contentStore: services.contentStore,
+      onSuccess: dropOthers
+    ) { _, error in
+      finish()
+      onError(error)
+    }
+  }
+
   /// Titles with a banner move still out (`move`).
   private static var movingItems: Set<Int> = []
   /// A move still out: removing now would race its add/remove pair.
@@ -288,9 +374,9 @@ enum BookmarkQuickAdd {
 
 extension View {
   /// The one-press add's banner at the bottom of the page: «Добавлено в Закладки ⌄», the
-  /// chevron a menu of folders to move it to and «Новая папка». tvOS shows the same words
-  /// without the menu (focus would have to leave the button the viewer pressed); folders
-  /// there are the long press.
+  /// chevron opening «Изменить закладку» (`EditBookmarkSheet`) to move it, make a folder or
+  /// take it out. tvOS shows the same words without the sheet (focus would have to leave
+  /// the button the viewer pressed); folders there are the long press.
   func bookmarkAddedBanner(_ banner: Binding<BookmarkAddedBanner?>,
                            onError: @escaping @MainActor (Error) -> Void) -> some View {
     modifier(BookmarkAddedBannerModifier(item: banner, onError: onError))
@@ -302,10 +388,8 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
   var onError: @MainActor (Error) -> Void
   @State private var visible: BookmarkAddedBanner?
   @State private var dismissTask: Task<Void, Never>?
-  @State private var menuOpen = false
-  @State private var newFolderPrompt = false
-  @State private var newFolderName = ""
-  @ObservedObject private var folders = BookmarkFoldersStore.shared
+  /// «Изменить закладку» open from the chevron; the banner waits for it.
+  @State private var editing: BookmarkAddedBanner?
 
   func body(content: Content) -> some View {
     content
@@ -321,19 +405,13 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
       }
       .animation(.spring(duration: 0.35), value: visible)
       .onChange(of: item?.id) { _, _ in present(item) }
-      .onChange(of: menuOpen) { _, open in
-        // Left alone while the folder menu is open; the clock starts again once it closes.
-        if open { dismissTask?.cancel() } else if !newFolderPrompt { scheduleDismiss() }
-      }
-      .onChange(of: newFolderPrompt) { _, open in
-        // Closed by Cancel, or by Create with an empty name that makes nothing.
-        if !open, !menuOpen { scheduleDismiss() }
+      .onChange(of: editing == nil) { _, closed in
+        // Left alone while the sheet is open; the clock starts again once it closes.
+        if closed { scheduleDismiss() } else { dismissTask?.cancel() }
       }
 #if !os(tvOS)
-      .alert("New Folder", isPresented: $newFolderPrompt) {
-        TextField("Folder name", text: $newFolderName)
-        Button("Create") { createFolder() }
-        Button("Cancel", role: .cancel) {}
+      .sheet(item: $editing) { banner in
+        EditBookmarkSheet(banner: banner, onBanner: { item = $0 }, onError: onError)
       }
 #endif
 #if os(iOS) || os(visionOS)
@@ -347,7 +425,7 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
     plainBanner(banner)
 #else
     // One view for added, moved and removed, so its words change in place.
-    menuBanner(banner)
+    sheetBanner(banner)
 #endif
   }
 
@@ -361,65 +439,26 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
   }
 
 #if !os(tvOS)
-  private func menuBanner(_ banner: BookmarkAddedBanner) -> some View {
-    Menu {
-      if banner.isLocal {
-        // The device's own list has no other folder: the chevron offers taking it out.
-        Button(role: .destructive) {
-          LocalBookmarkStore.shared.remove(banner.itemID)
-          item = BookmarkQuickAdd.removedBanner(itemID: banner.itemID, from: [LocalBookmarkStore.folderID])
-        } label: {
-          Label("Remove from Bookmarks", systemImage: "bookmark.slash")
-        }
-        .onAppear { menuOpen = true }
-        .onDisappear { menuOpen = false }
-      } else {
-        Section {
-          ForEach(folders.folders.recentlyUpdatedFirst(), id: \.id) { folder in
-            Button {
-              BookmarkQuickAdd.move(banner, to: folder,
-                                    banner: { item = $0 }, onError: onError)
-            } label: {
-              if folder.id == banner.folderID {
-                Label(folder.title, systemImage: "checkmark")
-              } else {
-                Text(folder.title)
-              }
-            }
-          }
-        } header: {
-          Text("Move to Folder")
-        }
-        .onAppear { menuOpen = true }
-        .onDisappear { menuOpen = false }
-        Button {
-          newFolderName = ""
-          newFolderPrompt = true
-        } label: {
-          Label("New Folder", systemImage: "folder.badge.plus")
-        }
-        Divider()
-        Button(role: .destructive) {
-          guard !BookmarkQuickAdd.isMoving(banner.itemID) else { return }
-          let current = BookmarkMembershipStore.shared.folderIDs(for: banner.itemID)
-          BookmarkQuickAdd.removeAll(itemID: banner.itemID, from: current, update: { _ in }, onError: onError)
-          item = BookmarkQuickAdd.removedBanner(itemID: banner.itemID, from: current)
-        } label: {
-          Label("Remove from Bookmarks", systemImage: "bookmark.slash")
-        }
-      }
+  /// The chevron opens «Изменить закладку», Safari's Edit Bookmark sheet (Sasha,
+  /// 2026-12-07), not a menu. The capsule takes its words' own width (`ViewThatFits`):
+  /// a macOS menu button had sized its label once and cut «Удалено из Закладки».
+  private func sheetBanner(_ banner: BookmarkAddedBanner) -> some View {
+    Button {
+      editing = banner
     } label: {
-      label(banner, chevron: !banner.removed)
-        .padding(.horizontal, Metrics.horizontalPadding)
-        .padding(.vertical, Metrics.verticalPadding)
-        .contentShape(Capsule())
+      // Full words when they fit the window; a very long folder name truncates instead
+      // of pushing the capsule past the edges.
+      ViewThatFits(in: .horizontal) {
+        label(banner, chevron: !banner.removed).fixedSize()
+        label(banner, chevron: !banner.removed)
+      }
+      .padding(.horizontal, Metrics.horizontalPadding)
+      .padding(.vertical, Metrics.verticalPadding)
+      .contentShape(Capsule())
     }
-    .menuStyle(.button)
     .buttonStyle(.plain)
-#if os(macOS)
-    .menuIndicator(.hidden)
-#endif
     .allowsHitTesting(!banner.removed) // not `.disabled`: that greys the words
+    .accessibilityHint(banner.removed ? Text(verbatim: "") : Text("Edit Bookmark"))
     .piraticGlass(in: Capsule(), interactive: true)
     .shadow(color: .black.opacity(0.12), radius: 20, y: 4)
     .accessibilityIdentifier("piratic.bookmark.addedBanner")
@@ -449,7 +488,11 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
   }
 
   private func present(_ banner: BookmarkAddedBanner?) {
-    guard let banner else { return }
+    guard var banner else { return }
+    // A banner from a folder call (moved, removed) keeps the title the page stamped.
+    if banner.subject == nil, let shown = visible, shown.itemID == banner.itemID {
+      banner.subject = shown.subject
+    }
     visible = banner
     item = nil
     AccessibilityNotification.Announcement(
@@ -462,20 +505,8 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
     dismissTask?.cancel()
     dismissTask = Task { @MainActor in
       try? await Task.sleep(for: .seconds(Metrics.visibleSeconds))
-      guard !Task.isCancelled, !menuOpen, !newFolderPrompt else { return }
+      guard !Task.isCancelled, editing == nil else { return }
       visible = nil
-    }
-  }
-
-  private func createFolder() {
-    guard let shown = visible else { return }
-    let name = newFolderName
-    newFolderName = ""
-    Task {
-      await BookmarkQuickAdd.createAndAdd(
-        itemID: shown.itemID, title: name, current: [],
-        removingFrom: shown.folderID,
-        update: { _ in }, banner: { item = $0 }, onError: onError)
     }
   }
 
