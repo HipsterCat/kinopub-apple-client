@@ -365,8 +365,12 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
   /// and then cut «Удалено из Закладки» to «Заклад…» when the words changed in place.
   /// Here the capsule always takes the words' own width and the menu only covers it.
   private func menuBanner(_ banner: BookmarkAddedBanner) -> some View {
-    label(banner, chevron: !banner.removed)
-      .fixedSize()
+    // Full words when they fit the window; a very long folder name truncates instead
+    // of pushing the capsule past the edges.
+    ViewThatFits(in: .horizontal) {
+      label(banner, chevron: !banner.removed).fixedSize()
+      label(banner, chevron: !banner.removed)
+    }
       .accessibilityHidden(true) // the menu over it reads the same words
       .padding(.horizontal, Metrics.horizontalPadding)
       .padding(.vertical, Metrics.verticalPadding)
