@@ -227,15 +227,19 @@ public struct ReviewCard: View {
   let review: Review
   let width: CGFloat?
   let height: CGFloat?
+  /// Sized to its own text, up to this many lines (a review list's grid), instead of
+  /// filling the height a rail hands down. Nil is the rail card.
+  let excerptLineLimit: Int?
   let action: () -> Void
 
   @Environment(\.locale) private var locale
 
   public init(review: Review, width: CGFloat? = BlockMetrics.textCardWidth, height: CGFloat? = nil,
-              action: @escaping () -> Void) {
+              excerptLineLimit: Int? = nil, action: @escaping () -> Void) {
     self.review = review
     self.width = width
     self.height = height
+    self.excerptLineLimit = excerptLineLimit
     self.action = action
   }
 
@@ -248,10 +252,23 @@ public struct ReviewCard: View {
         ReviewHeading(review: presentation)
           .lineLimit(2)
           .fixedSize(horizontal: false, vertical: true)
-        ViewThatFits(in: .vertical) {
-          grown(excerpt, font: .title2)
-          grown(excerpt, font: .title3)
-          FillingText(excerpt, font: TypeScale.detailBody)
+        Group {
+          if let excerptLineLimit {
+            // A list's card: as tall as its words, like App Store reviews. Cards beside
+            // it in a row stretch to the tallest (`ReviewCardGrid`), so the footers line up.
+            Text(excerpt)
+              .font(TypeScale.detailBody)
+              .lineLimit(excerptLineLimit)
+              .truncationMode(.tail)
+              .fixedSize(horizontal: false, vertical: true)
+              .frame(maxWidth: .infinity, alignment: .leading)
+          } else {
+            ViewThatFits(in: .vertical) {
+              grown(excerpt, font: .title2)
+              grown(excerpt, font: .title3)
+              FillingText(excerpt, font: TypeScale.detailBody)
+            }
+          }
         }
         .foregroundStyle(Color.Piratic.text)
         .frame(maxHeight: .infinity, alignment: .topLeading)
@@ -267,6 +284,62 @@ public struct ReviewCard: View {
       .font(font)
       .fixedSize(horizontal: false, vertical: true)
       .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+/// Reviews as a list page lays them out: as many columns as the width holds at a text
+/// card's measure (`BlockMetrics.textCardWidth`), one on a phone, more on a wide Mac
+/// window, like the App Store's reviews. Each card is as tall as its words; cards in a row
+/// share the tallest one's height so their footers line up (Sasha, 2026-12-07: every card
+/// was one fixed height in one window-wide column). Rows are lazy, so a paged list of
+/// hundreds stays cheap.
+public struct ReviewCardGrid: View {
+  /// How much of a review a card shows before the sheet: about an App Store review's worth.
+  public static let excerptLineLimit = 8
+
+  let reviews: [Review]
+  let select: (Review) -> Void
+  /// A row came on screen; its last review is handed over (a pager asks for more there).
+  let rowAppeared: ((Review) -> Void)?
+
+  @State private var columns = 1
+
+  public init(reviews: [Review], select: @escaping (Review) -> Void,
+              rowAppeared: ((Review) -> Void)? = nil) {
+    self.reviews = reviews
+    self.select = select
+    self.rowAppeared = rowAppeared
+  }
+
+  public var body: some View {
+    LazyVStack(alignment: .leading, spacing: BlockMetrics.spacing) {
+      ForEach(rowStarts, id: \.self) { start in
+        let row = reviews[start..<min(start + columns, reviews.count)]
+        HStack(alignment: .top, spacing: BlockMetrics.spacing) {
+          ForEach(row) { review in
+            ReviewCard(review: review, width: nil, excerptLineLimit: Self.excerptLineLimit) { select(review) }
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+          }
+          // A short last row keeps the columns' width.
+          ForEach(0..<(columns - row.count), id: \.self) { _ in
+            Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
+          }
+        }
+        // The row is as tall as its tallest card, and the others stretch to it.
+        .fixedSize(horizontal: false, vertical: true)
+        .onAppear { if let last = row.last { rowAppeared?(last) } }
+      }
+    }
+    .onGeometryChange(for: Int.self) { Self.columns(for: $0.size.width) } action: { columns = $0 }
+  }
+
+  private var rowStarts: [Int] {
+    Array(stride(from: 0, to: reviews.count, by: columns))
+  }
+
+  static func columns(for width: CGFloat) -> Int {
+    let spacing = BlockMetrics.spacing
+    return max(1, Int((width + spacing) / (BlockMetrics.textCardWidth + spacing)))
   }
 }
 #endif

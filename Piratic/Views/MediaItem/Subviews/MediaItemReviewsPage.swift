@@ -180,11 +180,7 @@ struct MediaItemRatingsAndReviewsPage: View {
         VStack(alignment: .leading, spacing: BlockMetrics.spacing / 2) {
           ReviewSourceHeader(source: group.key, total: destination.total ?? group.reviews.count,
                              destination: Route.sourceReviews(destination))
-          LazyVStack(alignment: .leading, spacing: BlockMetrics.spacing) {
-            ForEach(group.reviews.prefix(Self.previewLimit)) { review in
-              ReviewCard(review: review, width: nil, height: BlockMetrics.textCardHeight) { selectedReview = review }
-            }
-          }
+          ReviewCardGrid(reviews: Array(group.reviews.prefix(Self.previewLimit))) { selectedReview = $0 }
         }
       }
     }
@@ -390,9 +386,7 @@ struct MediaItemRatingsAndReviewsPage: View {
     if reviews.isEmpty {
       emptyNote
     } else {
-      ForEach(reviews) { review in
-        ReviewCard(review: review, width: nil, height: BlockMetrics.textCardHeight) { selectedReview = review }
-      }
+      ReviewCardGrid(reviews: reviews) { selectedReview = $0 }
     }
   }
 
@@ -469,13 +463,10 @@ struct MediaItemSourceReviewsPage: View {
 
   var body: some View {
     ScrollView {
-      LazyVStack(alignment: .leading, spacing: BlockMetrics.spacing) {
-        ForEach(reviews) { review in
-          ReviewCard(review: review, width: nil, height: BlockMetrics.textCardHeight) { selectedReview = review }
-            .onAppear {
-              // Five cards before the end, so the next page is usually in before it is seen.
-              if let index = reviews.lastIndex(of: review), index >= reviews.count - 5 { loadMore() }
-            }
+      VStack(alignment: .leading, spacing: BlockMetrics.spacing) {
+        ReviewCardGrid(reviews: reviews) { selectedReview = $0 } rowAppeared: { review in
+          // Five cards before the end, so the next page is usually in before it is seen.
+          if let index = reviews.lastIndex(of: review), index >= reviews.count - 5 { loadMore() }
         }
         footer
       }
