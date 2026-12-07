@@ -716,6 +716,13 @@ struct MediaItemHeroView: View {
   var kinoPubCatalogID: Int? = nil
   /// Signed in to kino.pub: its row opens kino.pub's page rather than the sign-in.
   var kinoPubConnected = false
+  /// The country picked in the popup's switch (`MediaItemModel.requestedWatchCountry`), and
+  /// whether its services are still being asked.
+  var requestedWatchCountry: String = WhereToWatchPreferences.country
+  var watchOffersLoading = false
+  /// The popup's switch, and its opening on the IP address's country.
+  var selectWatchCountry: (String) -> Void = { _ in }
+  var openWhereToWatch: (String?) -> Void = { _ in }
   /// kino.pub's row picked: its page (signed in) or the sign-in, from the page.
   var openKinoPub: (Int) -> Void = { _ in }
   /// Such a title not out yet: Play is its Bookmarks («Добавить в закладки») instead of «Где смотреть».
@@ -750,6 +757,8 @@ struct MediaItemHeroView: View {
   @State private var infoOpenRequest = 0
   /// «Где смотреть» on a title kino.pub does not have.
   @State private var showsWhereToWatch = false
+  /// Pressed, waiting for the IP address's country before the popup opens.
+  @State private var whereToWatchRequest = false
 #if !os(tvOS)
   /// The band's size, for the corner poster and the column the title leaves it.
   @State private var heroBandSize: CGSize = .zero
@@ -3246,7 +3255,7 @@ struct MediaItemHeroView: View {
       promoteFollow: promote,
       versions: versionPills,
       choosesVersion: presentsVersionPicker,
-      loading: loadingActions,
+      loading: whereToWatchWaits ? loadingActions.union([.play]) : loadingActions,
       seasonCount: mediaItem.seasons?.count,
       whereToWatchTitle: isExternalTitle ? "MediaItem_WhereToWatch".localized : nil,
       showsBookmark: isExternalTitle && onBookmarkTap != nil,
@@ -3518,7 +3527,11 @@ struct MediaItemHeroView: View {
       if isUnreleasedTitle, let onBookmarkTap {
         onBookmarkTap()
       } else {
+#if os(tvOS)
         showsWhereToWatch = true
+#else
+        whereToWatchRequest = true
+#endif
       }
     } label: {
       MediaActionLabel(appearance)
@@ -3532,19 +3545,23 @@ struct MediaItemHeroView: View {
                                  kinoPubCatalogID: kinoPubCatalogID, kinoPubConnected: kinoPubConnected,
                                  openKinoPub: openKinoPub))
 #else
-    // The shared info sheet: the window's appearance, the glass xmark (Sasha, 2026-12-04).
-    .infoPopup(Text("MediaItem_WhereToWatch"),
-               subtitle: WhereToWatchSheet.subtitle(title: mediaItem.displayTitle, country: watchCountry),
-               isPresented: $showsWhereToWatch,
-               refreshKey: WhereToWatchSheetKey(offers: watchOffers, kinoPubCatalogID: kinoPubCatalogID,
-                                                kinoPubConnected: kinoPubConnected)) {
-      WhereToWatchSheet(offers: watchOffers, country: watchCountry, kinoPubCatalogID: kinoPubCatalogID,
-                        kinoPubConnected: kinoPubConnected,
-                        openKinoPub: { id in
-                          showsWhereToWatch = false
-                          openKinoPub(id)
-                        })
-    }
+    // The shared info sheet: the window's appearance, the glass xmark (Sasha, 2026-12-04),
+    // with the countries' switch in its bar (2026-12-07).
+    .modifier(WhereToWatchPopup(request: $whereToWatchRequest, title: mediaItem.displayTitle,
+                                offers: watchOffers, offersCountry: watchCountry,
+                                country: requestedWatchCountry, loading: watchOffersLoading,
+                                kinoPubCatalogID: kinoPubCatalogID, kinoPubConnected: kinoPubConnected,
+                                openKinoPub: openKinoPub, willOpen: openWhereToWatch,
+                                selectCountry: selectWatchCountry))
+#endif
+  }
+
+  /// «Где смотреть» pressed before the IP address's country is known: a spinner in the button.
+  private var whereToWatchWaits: Bool {
+#if os(tvOS)
+    false
+#else
+    WhereToWatchPopup.waits(whereToWatchRequest)
 #endif
   }
 

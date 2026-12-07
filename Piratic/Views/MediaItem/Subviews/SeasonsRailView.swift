@@ -244,6 +244,9 @@ struct SeasonsRailView: View {
   /// Lead to «Где смотреть»: the magnifying glass on an aired episode kino.pub does not
   /// have. Nil while nothing is found elsewhere — that card keeps its lock and its toast.
   var onFindElsewhere: (() -> Void)? = nil
+  /// That press is waiting for the IP address's country before «Где смотреть» opens: the
+  /// glyph is a spinner meanwhile (Sasha, 2026-12-07).
+  var findElsewhereWaits = false
   /// The whole title is not on kino.pub (a page built from TMDB): its episodes do not each
   /// say «Нет на Кинопабе».
   var isCatalogOnly: Bool = false
@@ -2408,7 +2411,9 @@ struct SeasonsRailView: View {
       // soap4.me already has it (its files are listed): Play, from soap4.me.
       if soap4meHas(schedule) { return .play }
       guard MissingEpisodeAirState(airDate: schedule.airDate).isAired else { return follow }
-      return onFindElsewhere == nil ? nil : .findElsewhere
+      guard onFindElsewhere != nil else { return nil }
+      // Pressed before the IP address's country is known: a spinner until the popup opens.
+      return findElsewhereWaits ? .loading : .findElsewhere
     default:
       return nil
     }
@@ -2433,6 +2438,7 @@ struct SeasonsRailView: View {
       }
     case .follow: onToggleFollow?()
     case .findElsewhere: onFindElsewhere?()
+    case .loading: break
     default: onUnavailableSelected?(message, systemImage)
     }
   }
