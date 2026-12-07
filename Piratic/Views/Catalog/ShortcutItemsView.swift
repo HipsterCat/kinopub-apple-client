@@ -179,6 +179,7 @@ struct FilteredShelfView: View {
   }
 
   static func make(filter: LibraryFilter,
+                   shortcut: MediaShortcut? = nil,
                    title: String,
                    context: AppContextProtocol,
                    authState: AuthState,
@@ -186,6 +187,7 @@ struct FilteredShelfView: View {
     FilteredShelfView(
       title: title,
       catalog: FilteredShelfCatalog(filter: filter,
+                                    shortcut: shortcut,
                                     itemsService: context.contentService,
                                     errorHandler: errorHandler))
   }
@@ -202,6 +204,9 @@ final class FilteredShelfCatalog: ObservableObject {
   @Published var pagination: Pagination?
 
   let filter: LibraryFilter
+  /// kino.pub's own list (hot / fresh / popular) in its order, narrowed by `filter`'s
+  /// types and genre; nil = `/v1/items` with the filter's sort.
+  private let shortcut: MediaShortcut?
   private let itemsService: VideoContentService
   private let errorHandler: ErrorHandler
   private let perPage: Int
@@ -219,8 +224,10 @@ final class FilteredShelfCatalog: ObservableObject {
     return PaginationState(phase: .complete, loadedCount: items.count)
   }
 
-  init(filter: LibraryFilter, itemsService: VideoContentService, errorHandler: ErrorHandler) {
+  init(filter: LibraryFilter, shortcut: MediaShortcut? = nil,
+       itemsService: VideoContentService, errorHandler: ErrorHandler) {
     self.filter = filter
+    self.shortcut = shortcut
     self.itemsService = itemsService
     self.errorHandler = errorHandler
     self.perPage = CatalogPageSize.grid
@@ -240,7 +247,11 @@ final class FilteredShelfCatalog: ObservableObject {
 
     do {
       let page = isFirstPage ? nil : pagination!.current + 1
-      let data = try await itemsService.fetchItems(filter: filter, page: page, perPage: perPage)
+      let data = if let shortcut {
+        try await itemsService.fetch(shortcut: shortcut, filter: filter, page: page, perPage: perPage)
+      } else {
+        try await itemsService.fetchItems(filter: filter, page: page, perPage: perPage)
+      }
       if isFirstPage {
         items = data.items
       } else {

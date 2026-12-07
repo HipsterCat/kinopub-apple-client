@@ -253,7 +253,8 @@ struct MacNavigationHistoryButtons: View {
       return (person.name, "person")
     case .collection(let collection) where !collection.title.isEmpty:
       return (collection.title, "rectangle.stack")
-    case .shortcutItems(_, _, let title), .filteredShelf(_, let title), .tmdbList(_, let title, _):
+    case .shortcutItems(_, _, let title), .filteredShelf(_, let title),
+         .shortcutShelf(_, _, let title), .tmdbList(_, let title, _):
       return (title, "square.grid.2x2")
     case .bookmark(let bookmark):
       return (bookmark.title, "bookmark")
