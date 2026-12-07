@@ -90,6 +90,13 @@ struct RouteDestination: View {
                              context: appContext,
                              authState: authState,
                              errorHandler: errorHandler)
+    case .shortcutShelf(let shortcut, let filter, let title):
+      FilteredShelfView.make(filter: filter,
+                             shortcut: shortcut,
+                             title: title,
+                             context: appContext,
+                             authState: authState,
+                             errorHandler: errorHandler)
     case .tmdbList(let path, let title, let coming):
       GuestListView(path: path, title: title, coming: coming)
     case .watchlist:

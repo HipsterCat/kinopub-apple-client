@@ -62,13 +62,17 @@ class HomeCatalog: ObservableObject {
     }
 
     /// «See all» for the shelf: the same filter as a grid, or the shortcut's own page
-    /// when it is one type with no genre (that page takes nothing else).
+    /// when it is one type with no genre, else the shortcut list narrowed by the filter
+    /// the shelf itself loads with. Every kino.pub shelf keeps its «›» (Sasha,
+    /// 2026-12-07: «Горячие», «Новинки», «Популярные» had lost theirs since 2026-12-01).
     func destination(excludeConcerts: Bool) -> Route? {
       guard let filter = resolvedFilter(excludeConcerts: excludeConcerts) else { return nil }
       guard let shortcut else { return Route.filteredShelf(filter, title: title) }
-      guard filter.contentTypes.count == 1, let type = filter.contentTypes.first,
-            filter.genreIDs.isEmpty else { return nil }
-      return Route.shortcutItems(shortcut, type, title: title)
+      if filter.contentTypes.count == 1, let type = filter.contentTypes.first,
+         filter.genreIDs.isEmpty {
+        return Route.shortcutItems(shortcut, type, title: title)
+      }
+      return Route.shortcutShelf(shortcut, filter, title: title)
     }
 
     func resolvedFilter(excludeConcerts: Bool) -> LibraryFilter? {
