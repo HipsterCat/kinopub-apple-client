@@ -861,6 +861,7 @@ struct SeasonsRailView: View {
       infoPopupBody
     }
     .task(id: rail.episodeInfoRequest) { answerEpisodeInfoRequest() }
+    .onChange(of: officialEpisodes.count) { refreshEpisodeInfoFromGrid() }
     .task(id: seasonExtrasRequest) { await loadSeasonExtras() }
       .task {
         cardMenu.bind(errorHandler: errorHandler)
@@ -931,6 +932,7 @@ struct SeasonsRailView: View {
         infoPopupBody
       }
       .task(id: rail.episodeInfoRequest) { answerEpisodeInfoRequest() }
+      .onChange(of: officialEpisodes.count) { refreshEpisodeInfoFromGrid() }
     .task(id: seasonExtrasRequest) { await loadSeasonExtras() }
 #if DEBUG
       .task(id: entries.count) { await debugOpenEpisodeInfo() }
@@ -1400,6 +1402,21 @@ struct SeasonsRailView: View {
 #endif
       return
     }
+  }
+
+  /// The sheet opened before TMDB's episode list came (Sasha 2026-12-07, Breaking Bad 1x03:
+  /// MyShows only, no name, date, runtime or TMDB/IMDb score): it is built again from the
+  /// list once it lands, keeping what already arrived after it opened.
+  private func refreshEpisodeInfoFromGrid() {
+    guard showsEpisodeInfo, infoTab == .episode, let shown = episodeInfoContent,
+          shown.tmdbScore == nil, shown.imdbScore == nil, shown.dateText == nil else { return }
+    presentEpisodeInfo(entryID: shown.episodeID)
+    guard episodeInfoContent?.episodeID == shown.episodeID else { return }
+    episodeInfoContent?.myShows = episodeInfoContent?.myShows ?? shown.myShows
+    episodeInfoContent?.soap4me = episodeInfoContent?.soap4me ?? shown.soap4me
+    episodeInfoContent?.siteRatings = episodeInfoContent?.siteRatings ?? shown.siteRatings
+    // Frames already shown; blurred ones come again from the load (a second blur is wrong).
+    if episodeInfoContent?.blursStills == false { episodeInfoContent?.addStills(shown.stills) }
   }
 
   /// The same sheet for an episode kino.pub does not have: TMDB's name, date, runtime,
