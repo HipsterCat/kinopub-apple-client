@@ -33,6 +33,10 @@ final class MediaLinksResolver {
   private var resolved: [Int: (links: MediaLinks, at: Date)] = [:]
   private static let lifetime: TimeInterval = 30 * 60
 
+  /// Bumped by `clear()`: a fetch started before it (another account, the old server or
+  /// stream type) is neither stored nor joined by a later play.
+  private var generation = 0
+
   /// `episode` with its files and subtitles, if it has none. Unchanged when there is still
   /// nothing playable — the caller shows the failure, this does not throw over a stream
   /// that may yet be resolvable from a local download.
@@ -57,6 +61,8 @@ final class MediaLinksResolver {
   /// Another account's links are not this one's.
   func clear() {
     resolved = [:]
+    inFlight = [:]
+    generation += 1
   }
 
   func links(forMediaId id: Int, using service: VideoContentService) async -> MediaLinks? {
@@ -70,8 +76,10 @@ final class MediaLinksResolver {
         return nil
       }
     }
+    let started = generation
     inFlight[id] = task
     let result = await task.value
+    guard started == generation else { return result }
     inFlight[id] = nil
     if let result, result.files.hasPlayableURLs { resolved[id] = (result, Date()) }
     return result

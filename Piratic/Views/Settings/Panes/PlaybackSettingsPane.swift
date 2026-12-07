@@ -50,6 +50,8 @@ struct PlaybackSettingsPane: View {
         }
       }
       .pickerStyle(.menu)
+    } header: {
+      Text("Settings_Video")
     }
   }
 
@@ -59,7 +61,7 @@ struct PlaybackSettingsPane: View {
       Toggle("Continue to Next Season", isOn: $autoPlayNextSeason)
         .disabled(!autoPlayNextEpisode)
     } header: {
-      Text("Playback")
+      Text("Settings_Autoplay")
     } footer: {
       Text("\(Text("Settings_Tip_AutoPlayNextEpisode"))\n\n\(Text("Settings_Tip_ContinueToNextSeason"))")
     }

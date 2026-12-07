@@ -2,12 +2,15 @@
 //  PlaceholderSettingsPanes.swift
 //  Piratic
 //
-//  Demo panes: interactive System Settings–style chrome, @State only (no persistence).
+//  Settings panes for iOS, iPadOS, visionOS and macOS: Downloads, Appearance, Sidebar,
+//  Notifications, Details, Sync and Network. (The file's name is from when most of them
+//  were demos; none is any more — every row here saves and does something.)
 //
 
 import SwiftUI
 import UserNotifications
 import PiraticUI
+import KinoPubBackend
 
 #if !os(tvOS)
 
@@ -263,11 +266,6 @@ struct AppearanceSettingsPane: View {
         Text("Duration chip pins bottom-leading. New-episode counts (+N) render as a caption label, not a title chip. Watched dim/checkmark is for vertical posters.")
       }
 
-      Section {
-        NavigationLink("Sections", value: SettingsDetailRoute.sections)
-      } footer: {
-        Text("Choose which tabs show up.")
-      }
     }
     .formStyle(.grouped)
   }
@@ -334,23 +332,60 @@ private struct MediaCardStylePreview: View {
   }
 }
 
+/// Finder's Settings › Sidebar: a tick per place, the same value the sidebar's own Edit
+/// writes (`SectionVisibilityStore`). On iPhone, which has no sidebar, the tabs. Then the
+/// Home, Movies and Series sections, which are what those places open on.
 struct SidebarSettingsPane: View {
-  @State private var showFolders = true
-  @State private var compactIcons = false
+  @ObservedObject private var store = SectionVisibilityStore.shared
+  @EnvironmentObject private var authState: AuthState
+#if os(iOS) || os(visionOS)
+  /// An iPad at compact width (Split View, Slide Over) has the phone's tab bar.
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+#endif
+
+  /// The tab bar's order, wherever the tab bar is the shell.
+  private var showsTabs: Bool {
+#if os(iOS) || os(visionOS)
+    !SettingsCategory.hasSidebar || horizontalSizeClass == .compact
+#else
+    false
+#endif
+  }
 
   var body: some View {
     Form {
-      Section {
-        Toggle("Show bookmark folders", isOn: $showFolders)
-        Toggle("Compact sidebar icons", isOn: $compactIcons)
-        Text("Customize tabs from the sidebar’s Edit menu when available.")
-          .foregroundStyle(.secondary)
-          .font(.callout)
-      } footer: {
-        Text("Demo controls — tab customization already uses system TabViewCustomization.")
+      if SettingsCategory.hasSidebar {
+        placesSection(.browse, header: "Catalog")
+        placesSection(.library, header: "Library")
       }
+      SectionsSettingsSections(showsTabs: showsTabs)
     }
     .formStyle(.grouped)
+  }
+
+  private func placesSection(_ group: SidebarPlace.Group, header: LocalizedStringKey) -> some View {
+    Section {
+      ForEach(SidebarPlace.places(in: group)) { place in
+        Toggle(isOn: Binding(
+          get: { store.isSidebarPlaceVisible(place, withoutSource: authState.phase != .signedIn) },
+          set: { store.setSidebarPlaceVisible($0, place) }
+        )) {
+          Label {
+            Text(verbatim: place.title)
+          } icon: {
+            // One column for every glyph, so the names line up.
+            Image(systemName: place.systemImage)
+              .foregroundStyle(.tint)
+              .frame(width: SettingsLeadingIcon.width, alignment: .center)
+          }
+        }
+#if os(macOS)
+        .toggleStyle(.checkbox)
+#endif
+      }
+    } header: {
+      Text(header)
+    }
   }
 }
 
@@ -602,44 +637,208 @@ struct DetailsSettingsPane: View {
   }
 }
 
-struct BackupsSettingsPane: View {
-  @State private var iCloudSync = false
-  @State private var includeWatchHistory = true
-  @State private var includeSettings = true
+/// What follows the viewer to their other devices through iCloud: one switch, as System
+/// Settings' Apple Account › iCloud › an app. Was a demo «Backups» pane, with the real
+/// switch on the account's page.
+struct SyncSettingsPane: View {
+  @State private var sync = SettingsCloudSync.shared
 
   var body: some View {
     Form {
       Section {
-        Toggle("iCloud Sync", isOn: $iCloudSync)
-        Toggle("Include watch history", isOn: $includeWatchHistory)
-          .disabled(!iCloudSync)
-        Toggle("Include settings", isOn: $includeSettings)
-          .disabled(!iCloudSync)
+        Toggle("Settings_ICloudSync", isOn: Binding(get: { sync.isEnabled },
+                                                    set: { sync.setEnabled($0) }))
       } footer: {
-        Text("Aspirational — after local DB foundation. Demo controls are not saved.")
+        Text(verbatim: sync.statusText)
+      }
+
+      if sync.isEnabled {
+        Section {
+          LabeledContent("Settings_Sync_SettingsCount") {
+            Text(sync.syncedCount, format: .number)
+              .contentTransition(.numericText())
+          }
+          LabeledContent("Settings_Sync_Tracks", value: String(localized: "On"))
+          LabeledContent("Settings_Sync_WatchTime", value: String(localized: "On"))
+        } header: {
+          Text("Settings_Sync_WhatHeader")
+        } footer: {
+          Text("Settings_Sync_PerDeviceFooter")
+        }
       }
     }
     .formStyle(.grouped)
   }
 }
 
+/// Where the app reaches Kinopub: the video server and stream type the account gives this
+/// device, and the API hosts with how each answers. «Проверить» times every host once.
 struct NetworkSettingsPane: View {
-  @State private var useProxy = false
-  @State private var preferIPv6 = false
+  @Environment(\.appContext) private var appContext
+  @Environment(ErrorHandler.self) private var errorHandler
+  @EnvironmentObject private var authState: AuthState
+  @StateObject private var device = DeviceSettingsPaneModel()
+  @State private var hosts = AppContext.apiHosts.snapshot()
+  @State private var probe = APIHostProbe()
+  @State private var serviceStatus = KinopubStatusMonitor.shared.current
 
   var body: some View {
     Form {
+      videoServerSection
+      apiHostsSection
+#if !os(macOS)
       Section {
-        LabeledContent("Status", value: "Online")
-        Toggle("Use proxy", isOn: $useProxy)
-        Toggle("Prefer IPv6", isOn: $preferIPv6)
-        Button("Run Speed Test") {}
-          .disabled(true)
-      } footer: {
-        Text("Demo controls — not saved yet.")
+        checkButton
       }
+#endif
     }
     .formStyle(.grouped)
+    .task(id: authState.phase == .signedIn) {
+      guard authState.phase == .signedIn else { return }
+      await device.load(deviceService: appContext.deviceService, errorHandler: errorHandler)
+    }
+    .onReceive(NotificationCenter.default.publisher(for: APIHostPool.didChangeNotification)) { _ in
+      hosts = AppContext.apiHosts.snapshot()
+    }
+  }
+
+  @ViewBuilder
+  private var videoServerSection: some View {
+    Section {
+      if authState.phase != .signedIn {
+        Text("Settings_Network_NeedsKinopub")
+          .foregroundStyle(.secondary)
+      } else if !device.isReady {
+        if device.loadFailed && !device.isLoading {
+          // A trailing button in its row, as System Settings' «Details…».
+          LabeledContent {
+            Button("Retry") {
+              Task { await device.load(deviceService: appContext.deviceService, errorHandler: errorHandler) }
+            }
+          } label: {
+            Text("Settings_Devices_LoadFailed")
+          }
+        } else {
+          HStack {
+            Spacer()
+            ProgressView()
+            Spacer()
+          }
+        }
+      } else {
+        Picker("Server location", selection: device.binding(\.serverLocation,
+                                                            deviceService: appContext.deviceService,
+                                                            errorHandler: errorHandler)) {
+          ForEach(device.settings.serverLocationOptions) { option in
+            Text(verbatim: option.label).tag(option.id)
+          }
+        }
+        Picker("Stream type", selection: device.binding(\.streamingType,
+                                                        deviceService: appContext.deviceService,
+                                                        errorHandler: errorHandler)) {
+          ForEach(device.settings.streamingTypeOptions) { option in
+            Text(verbatim: option.label).tag(option.id)
+          }
+        }
+      }
+    } header: {
+      Text("Settings_Network_VideoHeader")
+    } footer: {
+      Text(device.didSave ? "Settings_Network_Saved" : "Settings_Network_VideoFooter")
+        .contentTransition(.opacity)
+        .animation(.default, value: device.didSave)
+    }
+  }
+
+  /// Кинопаб's own status page (kinopub.online): when every server below says 502, this
+  /// row says why.
+  private var statusRow: some View {
+    Link(destination: KinopubStatusMonitor.pageURL) {
+      HStack {
+        VStack(alignment: .leading, spacing: 2) {
+          Text("Kinopub status")
+            .foregroundStyle(.primary)
+          Text(KinopubOutageText.summary(serviceStatus))
+            .font(.caption)
+            .foregroundStyle(serviceStatus?.operational == false ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+            .contentTransition(.opacity)
+          if let last = KinopubOutageText.lastOutage(serviceStatus) {
+            Text(last)
+              .font(.caption)
+              .foregroundStyle(.secondary)
+          }
+        }
+        Spacer()
+        Image(systemName: "arrow.up.forward")
+          .font(.caption)
+          .foregroundStyle(.tertiary)
+      }
+      .contentShape(Rectangle())
+      .animation(.easeOut(duration: 0.2), value: serviceStatus)
+    }
+    .buttonStyle(.plain)
+    .task { serviceStatus = await KinopubStatusMonitor.shared.refresh() }
+  }
+
+  private var apiHostsSection: some View {
+    Section {
+      statusRow
+      ForEach(Array(hosts.hosts.enumerated()), id: \.element.id) { index, host in
+        Button {
+          AppContext.apiHosts.select(host)
+          hosts = AppContext.apiHosts.snapshot()
+        } label: {
+          HStack {
+            VStack(alignment: .leading, spacing: 2) {
+              Text(verbatim: host.label)
+                .foregroundStyle(.primary)
+              Text(APIHostStatusText.outcome(hosts.outcomes[host.id]))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if let result = probe.results[host.id] {
+              Text(result.text)
+                .font(.callout.monospacedDigit())
+                .foregroundStyle(result.isReachable ? Color.secondary : Color.red)
+                .contentTransition(.numericText())
+            } else if probe.isRunning {
+              ProgressView()
+                .controlSize(.small)
+            }
+            Image(systemName: "checkmark")
+              .foregroundStyle(.tint)
+              .opacity(index == hosts.currentIndex ? 1 : 0)
+              .accessibilityHidden(index != hosts.currentIndex)
+              .accessibilityLabel(Text("In use"))
+          }
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+      }
+    } header: {
+      Text("API server")
+    } footer: {
+#if os(macOS)
+      // System Settings: a pane's buttons stand under its group, trailing, not in a row.
+      VStack(alignment: .leading, spacing: 10) {
+        Text(APIHostStatusText.footer(hosts))
+        HStack {
+          Spacer()
+          checkButton
+        }
+      }
+#else
+      Text(APIHostStatusText.footer(hosts))
+#endif
+    }
+  }
+
+  private var checkButton: some View {
+    Button("Settings_Network_Check") {
+      Task { await probe.run(hosts.hosts) }
+    }
+    .disabled(probe.isRunning)
   }
 }
 

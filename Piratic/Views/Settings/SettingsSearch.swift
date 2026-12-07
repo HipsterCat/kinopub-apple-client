@@ -62,10 +62,10 @@ struct SettingsSearchEntry: Identifiable, Hashable {
     case .downloads: return "Downloads"
     case .devices: return "Devices"
     case .appearance: return "Appearance"
-    case .sidebar: return "Sidebar"
+    case .sidebar: return SettingsCategory.hasSidebar ? "Settings_Sidebar" : "Settings_Tabs"
     case .notifications: return "Notifications"
     case .details: return "Details"
-    case .backups: return "Backups"
+    case .sync: return "Settings_Sync"
     case .network: return "Network"
     case .advanced: return "Advanced"
     case .about: return "About"
@@ -82,12 +82,6 @@ struct SettingsSearchEntry: Identifiable, Hashable {
       return false
 #else
       return FeatureFlags.downloadsEnabled
-#endif
-    case .sidebar:
-#if os(macOS)
-      return true
-#else
-      return false
 #endif
     default:
       return true
@@ -231,9 +225,12 @@ enum SettingsSearchCatalog {
     .init("category-details", titleKey: "Details",
           keywords: "детали details enrichment метаданные",
           category: .details),
-    .init("category-backups", titleKey: "Backups",
-          keywords: "backups резервные копии",
-          category: .backups),
+    .init("category-sync", titleKey: "Settings_Sync",
+          keywords: "sync icloud backups синхронизация айклауд резервные копии",
+          category: .sync),
+    .init("category-sidebar", titleKey: "Settings_Sidebar",
+          keywords: "sidebar tabs боковое меню сайдбар вкладки",
+          category: .sidebar),
     .init("category-network", titleKey: "Network",
           keywords: "сеть network подключение",
           category: .network),
@@ -299,12 +296,7 @@ enum SettingsSearchCatalog {
           category: .playback),
 
     // Devices
-    .init("devices-stream-type", titleKey: "Stream type",
-          keywords: "hls mpegts stream type тип потока",
-          category: .devices),
-    .init("devices-server", titleKey: "Server location",
-          keywords: "server location сервер регион",
-          category: .devices),
+
     .init("devices-4k", titleKey: "4K",
           keywords: "uhd 4k",
           category: .devices),
@@ -361,15 +353,15 @@ enum SettingsSearchCatalog {
     .init("appearance-year", titleKey: "Year",
           keywords: "year год",
           category: .appearance, sectionKey: "Posters and cards"),
-    .init("appearance-sections", titleKey: "Sections",
-          keywords: "tabs home sections вкладки секции главная",
-          category: .appearance, route: .sections),
-    .init("sections-home-banner", titleKey: "Баннер на Главной",
+    .init("sections-home-banner", titleKey: "Settings_Sections_HomeBanner",
           keywords: "home banner баннер главная",
-          category: .appearance, route: .sections),
-    .init("sections-exclude-concerts", titleKey: "Без концертов на Главной",
+          category: .sidebar),
+    .init("sections-exclude-concerts", titleKey: "Settings_Sections_NoConcerts",
           keywords: "concerts концерты главная",
-          category: .appearance, route: .sections),
+          category: .sidebar),
+    .init("sections-home", titleKey: "Settings_Sections_Home",
+          keywords: "home sections секции главная",
+          category: .sidebar),
 
     // Details
     .init("details-metadata-fetching", titleKey: "Metadata Fetching",
@@ -432,17 +424,23 @@ enum SettingsSearchCatalog {
           category: .notifications),
 
     // Network
-    .init("network-proxy", titleKey: "Use proxy",
-          keywords: "proxy прокси",
+    .init("network-stream-type", titleKey: "Stream type",
+          keywords: "hls mpegts stream type тип потока",
           category: .network),
-    .init("network-ipv6", titleKey: "Prefer IPv6",
-          keywords: "ipv6",
+    .init("network-server", titleKey: "Server location",
+          keywords: "server location cdn сервер раздачи регион",
+          category: .network),
+    .init("network-api", titleKey: "API server",
+          keywords: "api server mirror сервер api зеркало",
+          category: .network),
+    .init("network-check", titleKey: "Settings_Network_Check",
+          keywords: "ping test check проверить отклик",
           category: .network),
 
-    // Backups
-    .init("backups-icloud", titleKey: "iCloud Sync",
-          keywords: "icloud backup sync резервная копия",
-          category: .backups),
+    // Sync
+    .init("sync-icloud", titleKey: "Settings_ICloudSync",
+          keywords: "icloud backup sync резервная копия синхронизация",
+          category: .sync),
 
     // Advanced
     .init("advanced-storage", titleKey: "Storage & Data",
@@ -473,9 +471,6 @@ enum SettingsSearchCatalog {
       .init("general-always-on-top", titleKey: "AlwaysOnTop",
             keywords: "window always on top поверх окон",
             category: .general),
-      .init("sidebar-folders", titleKey: "Show bookmark folders",
-            keywords: "sidebar folders закладки боковая",
-            category: .sidebar),
     ]
 #else
     []

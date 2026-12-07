@@ -27,14 +27,14 @@ struct GeneralSettingsPane: View {
 #if os(macOS)
   private var macBody: some View {
     @Bindable var windowSettings = windowSettings
-    // The account and Logout are the profile row's page (`AccountSettingsPane`).
+    // The account and Logout are the profile row's page (`AccountSettingsPane`), the
+    // version is About's.
     return Form {
-      Section {
-        LabeledContent("App version", value: Bundle.main.appVersionLong)
-      }
       languageSection
-      Section("Window") {
+      Section {
         Toggle("AlwaysOnTop", isOn: $windowSettings.alwaysOnTop)
+      } header: {
+        Text("Settings_Window")
       }
     }
     .formStyle(.grouped)
@@ -43,27 +43,12 @@ struct GeneralSettingsPane: View {
 
 #if os(iOS) || os(visionOS)
   private var iosBody: some View {
+    // The account and Logout are the profile row's page, as on the Mac.
     Form {
-      accountAndLanguageSections
-      Section {
-        Button("Logout", role: .destructive) {
-          showLogoutAlert = true
-        }
-      }
+      languageSection
     }
   }
 #endif
-
-  @ViewBuilder
-  private var accountAndLanguageSections: some View {
-    Section {
-      LabeledContent("User Name", value: model.userData.username)
-      LabeledContent("User Subscription", value: model.userData.subscription.settingsValue)
-      LabeledContent("Registration Date", value: model.userData.registrationDateFormatted)
-      LabeledContent("App version", value: Bundle.main.appVersionLong)
-    }
-    languageSection
-  }
 
   private var languageSection: some View {
     Section("Language") {
@@ -135,7 +120,6 @@ struct AccountSettingsPane: View {
         SourceAccountsSection(kinoPubUser: isSignedIn ? model.userData.username : nil,
                               onAdd: { showsSignIn = true },
                               onKinoPubLogout: { showLogoutAlert = true })
-        ICloudSyncSection()
 #if os(iOS) || os(visionOS)
         if isSignedIn {
           Section {
@@ -174,20 +158,4 @@ struct AccountSettingsPane: View {
   }
 }
 
-/// System Settings' Apple Account › iCloud, in one row: whether this app's settings follow
-/// the viewer to their other devices, and how that stands.
-private struct ICloudSyncSection: View {
-  @State private var sync = SettingsCloudSync.shared
-
-  var body: some View {
-    Section {
-      Toggle("Settings_ICloudSync", isOn: Binding(get: { sync.isEnabled },
-                                                  set: { sync.setEnabled($0) }))
-    } header: {
-      Text(verbatim: "iCloud")
-    } footer: {
-      Text(verbatim: sync.statusText)
-    }
-  }
-}
 #endif

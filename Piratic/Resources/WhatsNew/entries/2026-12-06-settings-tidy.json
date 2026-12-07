@@ -1,0 +1,16 @@
+{
+  "version": "1.0.1",
+  "date": "2026-12-06",
+  "ru": [
+    "Настройки одинаковые на всех устройствах и полностью на русском.",
+    "Новый раздел «Синхронизация»: iCloud и что именно синхронизируется.",
+    "В «Сети» сервер видео и тип потока Кинопаба, API-серверы и кнопка «Проверить серверы».",
+    "«Боковое меню»: галочки для каждого пункта, как в Finder."
+  ],
+  "en": [
+    "Settings look the same on every device and are fully translated.",
+    "New Sync pane: iCloud and exactly what syncs.",
+    "Network holds Kinopub's video server and stream type, the API servers and a Check Servers button.",
+    "Sidebar: a tick for each place, as in Finder."
+  ]
+}

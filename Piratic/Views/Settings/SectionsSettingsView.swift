@@ -11,6 +11,22 @@ import KinoPubBackend
 /// Toggle and reorder screen for `SectionVisibilityStore`. Persists immediately and updates
 /// `TabsNavigationView` and `HomeCatalog` live.
 struct SectionsSettingsView: View {
+  var body: some View {
+    Form {
+      SectionsSettingsSections(showsTabs: true)
+    }
+    .formStyle(.grouped)
+    .platformNavigationTitle(SettingsCategory.sidebarTitleKey)
+  }
+}
+
+/// The sections of Settings › Sidebar (Mac, iPad) / Tabs (iPhone) under the places: the
+/// tabs' order where there is no sidebar, Home's filters, Continue Watching, and the
+/// Home, Movies and Series sections.
+struct SectionsSettingsSections: View {
+  /// iPhone and visionOS: the tab bar's order. Where there is a sidebar its ticks are the
+  /// places above, so the tabs' list would say the same twice.
+  var showsTabs = true
   @ObservedObject private var store = SectionVisibilityStore.shared
   @AppStorage(ContinueWatchingPreferences.weeksKey)
   private var continueWatchingWeeks = ContinueWatchingOrder.Rules.defaultWeeks
@@ -24,65 +40,68 @@ struct SectionsSettingsView: View {
 #endif
 
   var body: some View {
-    Form {
+    Group {
+      if showsTabs {
       Section {
         ForEach(Array(store.orderedBrowseTabs.enumerated()), id: \.element.id) { idx, spec in
           HStack {
             Toggle(spec.titleKey, isOn: tabBinding(for: spec))
               .disabled(!spec.canHide)
-            if idx > 0 {
-              Button {
+            Button {
                 store.moveTabUp(id: spec.id)
               } label: {
                 Image(systemName: "arrow.up")
               }
               .buttonStyle(.borderless)
-            }
-            if idx < store.orderedBrowseTabs.count - 1 {
-              Button {
+              // Kept, invisible, on the first row so every switch lines up.
+              .opacity(idx > 0 ? 1 : 0)
+              .disabled(!(idx > 0))
+            Button {
                 store.moveTabDown(id: spec.id)
               } label: {
                 Image(systemName: "arrow.down")
               }
               .buttonStyle(.borderless)
-            }
+              .opacity(idx < store.orderedBrowseTabs.count - 1 ? 1 : 0)
+              .disabled(!(idx < store.orderedBrowseTabs.count - 1))
           }
         }
         .onMove { indices, newOffset in
           store.moveTabs(fromOffsets: indices, toOffset: newOffset)
         }
       } header: {
-        Text("Вкладки (Табы)")
+        Text("Settings_Tabs")
       } footer: {
-        Text("Включение, отключение и порядок вкладок верхнего меню и боковой панели.")
+        Text("Settings_Sections_TabsFooter")
+      }
       }
 
-      Section("Фильтры Главной") {
-        Toggle("Без концертов на Главной", isOn: $store.excludeConcertsOnHome)
-        Toggle("Баннер на Главной", isOn: $homeBanner)
+      Section("Settings_Sections_HomeFilters") {
+        Toggle("Settings_Sections_NoConcerts", isOn: $store.excludeConcertsOnHome)
+        Toggle("Settings_Sections_HomeBanner", isOn: $homeBanner)
       }
 
 #if os(iOS) || os(visionOS)
       if UIDevice.current.userInterfaceIdiom == .phone, FeatureFlags.phoneSectionMenuEnabled {
         Section {
-          Toggle("Запоминать раздел", isOn: $phoneSectionRemembers)
+          Toggle("Settings_Sections_RememberSection", isOn: $phoneSectionRemembers)
         } footer: {
-          Text("Открывать приложение на разделе, выбранном в меню «Главная» в прошлый раз. Выключено — всегда на Главной.")
+          Text("Settings_Sections_RememberSectionFooter")
         }
       }
 #endif
 
       Section {
-        Picker("Сколько недель учитывать", selection: $continueWatchingWeeks) {
+        Picker("Settings_Sections_CWWeeks", selection: $continueWatchingWeeks) {
           ForEach(ContinueWatchingOrder.Rules.weekOptions, id: \.self) { weeks in
             Text(verbatim: "\(weeks)").tag(weeks)
           }
         }
-        Toggle("Добавлять закладки", isOn: $continueWatchingBookmarks)
+        Toggle("Settings_Sections_CWBookmarks", isOn: $continueWatchingBookmarks)
       } header: {
-        Text("Продолжить просмотр")
+        Text("Settings_Sections_CWHeader")
       } footer: {
-        Text("Что не смотрели, не обновлялось и не добавлялось в закладки столько недель, в ряд не попадает. Закладки — по дате добавления, не больше четырёх.")
+        Text("Settings_Sections_CWFooter")
       }
       .onChange(of: continueWatchingWeeks) { _, weeks in ContinueWatchingPreferences.setWeeks(weeks) }
       .onChange(of: continueWatchingBookmarks) { _, isOn in ContinueWatchingPreferences.setIncludesBookmarks(isOn) }
@@ -91,131 +110,116 @@ struct SectionsSettingsView: View {
         ForEach(Array(store.orderedHomeSections.enumerated()), id: \.element.id) { idx, section in
           HStack {
             Toggle(isOn: homeSectionBinding(for: section)) {
-              VStack(alignment: .leading, spacing: 2) {
-                Text(section.title)
-                Text(section.subtitle)
-                  .font(.caption)
-                  .foregroundStyle(.secondary)
-              }
+              Text(section.title)
             }
-            if idx > 0 {
-              Button {
+            Button {
                 store.moveHomeSectionUp(id: section.id)
               } label: {
                 Image(systemName: "arrow.up")
               }
               .buttonStyle(.borderless)
-            }
-            if idx < store.orderedHomeSections.count - 1 {
-              Button {
+              // Kept, invisible, on the first row so every switch lines up.
+              .opacity(idx > 0 ? 1 : 0)
+              .disabled(!(idx > 0))
+            Button {
                 store.moveHomeSectionDown(id: section.id)
               } label: {
                 Image(systemName: "arrow.down")
               }
               .buttonStyle(.borderless)
-            }
+              .opacity(idx < store.orderedHomeSections.count - 1 ? 1 : 0)
+              .disabled(!(idx < store.orderedHomeSections.count - 1))
           }
         }
         .onMove { indices, newOffset in
           store.moveHomeSections(fromOffsets: indices, toOffset: newOffset)
         }
       } header: {
-        Text("Секции Главной (Watch Now)")
+        Text("Settings_Sections_Home")
       }
 
       Section {
         ForEach(Array(store.orderedMovieSections.enumerated()), id: \.element.id) { idx, section in
           HStack {
             Toggle(isOn: movieSectionBinding(for: section)) {
-              VStack(alignment: .leading, spacing: 2) {
-                Text(section.title)
-                Text(section.subtitle)
-                  .font(.caption)
-                  .foregroundStyle(.secondary)
-              }
+              Text(section.title)
             }
-            if idx > 0 {
-              Button {
+            Button {
                 store.moveMovieSectionUp(id: section.id)
               } label: {
                 Image(systemName: "arrow.up")
               }
               .buttonStyle(.borderless)
-            }
-            if idx < store.orderedMovieSections.count - 1 {
-              Button {
+              // Kept, invisible, on the first row so every switch lines up.
+              .opacity(idx > 0 ? 1 : 0)
+              .disabled(!(idx > 0))
+            Button {
                 store.moveMovieSectionDown(id: section.id)
               } label: {
                 Image(systemName: "arrow.down")
               }
               .buttonStyle(.borderless)
-            }
+              .opacity(idx < store.orderedMovieSections.count - 1 ? 1 : 0)
+              .disabled(!(idx < store.orderedMovieSections.count - 1))
           }
         }
         .onMove { indices, newOffset in
           store.moveMovieSections(fromOffsets: indices, toOffset: newOffset)
         }
       } header: {
-        Text("Секции Фильмов (Movies)")
+        Text("Settings_Sections_Movies")
       }
 
       Section {
         ForEach(Array(store.orderedSeriesSections.enumerated()), id: \.element.id) { idx, section in
           HStack {
             Toggle(isOn: seriesSectionBinding(for: section)) {
-              VStack(alignment: .leading, spacing: 2) {
-                Text(section.title)
-                Text(section.subtitle)
-                  .font(.caption)
-                  .foregroundStyle(.secondary)
-              }
+              Text(section.title)
             }
-            if idx > 0 {
-              Button {
+            Button {
                 store.moveSeriesSectionUp(id: section.id)
               } label: {
                 Image(systemName: "arrow.up")
               }
               .buttonStyle(.borderless)
-            }
-            if idx < store.orderedSeriesSections.count - 1 {
-              Button {
+              // Kept, invisible, on the first row so every switch lines up.
+              .opacity(idx > 0 ? 1 : 0)
+              .disabled(!(idx > 0))
+            Button {
                 store.moveSeriesSectionDown(id: section.id)
               } label: {
                 Image(systemName: "arrow.down")
               }
               .buttonStyle(.borderless)
-            }
+              .opacity(idx < store.orderedSeriesSections.count - 1 ? 1 : 0)
+              .disabled(!(idx < store.orderedSeriesSections.count - 1))
           }
         }
         .onMove { indices, newOffset in
           store.moveSeriesSections(fromOffsets: indices, toOffset: newOffset)
         }
       } header: {
-        Text("Секции Сериалов и Шоу (Series)")
-      }
-
-#if os(macOS)
-      Section {
+        Text("Settings_Sections_Series")
       } footer: {
-        // A Mac button stands under the group, trailing, never inside a row's box (Sasha 2026-12-05).
+#if os(macOS)
+        // System Settings: the pane's button under its last group, not a row of its own.
         HStack {
-          Spacer(minLength: 0)
-          Button("Сбросить по умолчанию", role: .destructive) {
+          Spacer()
+          Button("Settings_Sections_Reset", role: .destructive) {
             store.resetToDefaults()
           }
         }
+#endif
       }
-#else
+
+#if !os(macOS)
       Section {
-        Button("Сбросить по умолчанию", role: .destructive) {
+        Button("Settings_Sections_Reset", role: .destructive) {
           store.resetToDefaults()
         }
       }
 #endif
     }
-    .formStyle(.grouped)
-    .platformNavigationTitle("Sections")
   }
 
   private func tabBinding(for spec: BrowseTabSpec) -> Binding<Bool> {
