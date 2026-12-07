@@ -1169,7 +1169,16 @@ class MediaItemModel: ObservableObject {
   func schedule(for episode: Episode, in season: Season) -> EpisodeSchedule? {
     let alignment = KinoEpisodeGrid.alignment(seasons: mediaItem.seasons ?? [], official: officialEpisodes)
     guard let hit = alignment.hit(blockID: season.id, number: episode.number) else { return nil }
-    return KinoEpisodeGrid.schedule(hit.official)
+    var schedule = KinoEpisodeGrid.schedule(hit.official)
+    // The grid's match carries TMDB's fields only: IMDb's score (laid over the official list)
+    // comes from that row, for the hero's episode line.
+    if let row = officialEpisodes.first(where: {
+      $0.seasonNumber == schedule.seasonNumber && $0.episodeNumber == schedule.episodeNumber && $0.imdbRating != nil
+    }) {
+      schedule.imdbRating = row.imdbRating
+      schedule.imdbVotes = row.imdbVotes
+    }
+    return schedule
   }
 
   /// Pictures and metadata cached for this title only. The catalog row stays.

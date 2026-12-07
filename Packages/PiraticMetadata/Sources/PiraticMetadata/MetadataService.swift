@@ -817,7 +817,8 @@ public actor MetadataService {
   private static func imdbEpisodeScores(_ live: KinopoiskLiveRatingsSource?,
                                         series imdb: String?) async -> [IMDbEpisodeScores.Key: IMDbEpisodeScores.Score] {
     guard let live, let imdb else { return [:] }
-    return await live.imdbEpisodeScores(series: imdb)
+    // An optional extra: a slow worker must not hold the episode list it rides on.
+    return await withDeadline(seconds: 4) { await live.imdbEpisodeScores(series: imdb) } ?? [:]
   }
 
   /// Every season's episodes in the configured language and in English, a few at a

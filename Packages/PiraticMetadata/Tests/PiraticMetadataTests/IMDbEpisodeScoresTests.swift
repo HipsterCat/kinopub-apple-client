@@ -30,11 +30,19 @@ final class IMDbEpisodeScoresTests: XCTestCase {
     XCTAssertEqual(out[2].imdbRating, 8.8)
   }
 
-  /// A season IMDb counts very differently (TMDB's absolute numbering, 24 episodes) is left alone.
+  /// A season IMDb counts far more episodes in than the list (merged seasons) is left alone.
   func testDisagreeingSeasonIsSkipped() throws {
-    let rows = (1...24).map { EpisodeSchedule(episodeNumber: $0, seasonNumber: 1, isSeasonFinale: false) }
+    let rows = (1...3).map { EpisodeSchedule(episodeNumber: $0, seasonNumber: 1, isSeasonFinale: false) }
     let out = IMDbEpisodeScores.overlay(rows, with: try breakingBad())
     XCTAssertTrue(out.allSatisfy { $0.imdbRating == nil })
+  }
+
+  /// A season still airing: TMDB lists 10, IMDb has rated the 7 aired; those 7 get scores.
+  func testAiringSeasonKeepsRatedEpisodes() throws {
+    let rows = (1...10).map { EpisodeSchedule(episodeNumber: $0, seasonNumber: 1, isSeasonFinale: false) }
+    let out = IMDbEpisodeScores.overlay(rows, with: try breakingBad())
+    XCTAssertEqual(out.compactMap(\.imdbRating).count, 7)
+    XCTAssertNil(out[9].imdbRating)
   }
 
   /// `/v1/ratings/episode` for The Last of Us 1x03 shape, Metacritic like Breaking Bad 1x03.

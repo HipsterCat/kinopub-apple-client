@@ -41,8 +41,8 @@ public enum IMDbEpisodeScores {
   }
 
   /// The scores on the episodes whose numbers IMDb shares. A season IMDb numbers another
-  /// way (split or merged seasons, specials counted in) is left alone: its episode count
-  /// must be within two (or a fifth) of the list's, or 1x03 would read another episode's score.
+  /// way (merged seasons, specials counted in) is left alone: IMDb's rated episodes may not
+  /// outnumber the list's by more than two (or a fifth), or 1x03 would read another's score.
   public static func overlay(_ episodes: [EpisodeSchedule], with scores: [Key: Score]) -> [EpisodeSchedule] {
     guard !scores.isEmpty, !episodes.isEmpty else { return episodes }
     var imdbCounts: [Int: Int] = [:]
@@ -52,7 +52,9 @@ public enum IMDbEpisodeScores {
       .mapValues { Set($0.map(\.episodeNumber)).count }
     func agrees(_ season: Int) -> Bool {
       guard let imdb = imdbCounts[season], let list = listCounts[season] else { return false }
-      return abs(imdb - list) <= max(2, list / 5)
+      // Only rated episodes are counted, so fewer is a season still airing; far more is a
+      // season IMDb numbers another way (TMDB's split or absolute numbering).
+      return imdb - list <= max(2, list / 5)
     }
     return episodes.map { episode in
       guard episode.imdbRating == nil, agrees(episode.seasonNumber),

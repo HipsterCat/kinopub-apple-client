@@ -1408,9 +1408,12 @@ struct SeasonsRailView: View {
   /// MyShows only, no name, date, runtime or TMDB/IMDb score): it is built again from the
   /// list once it lands, keeping what already arrived after it opened.
   private func refreshEpisodeInfoFromGrid() {
-    guard showsEpisodeInfo, infoTab == .episode, let shown = episodeInfoContent,
+    guard showsEpisodeInfo, let shown = episodeInfoContent,
           shown.tmdbScore == nil, shown.imdbScore == nil, shown.dateText == nil else { return }
+    // Built again whichever tab is up; the viewer stays on it.
+    let selectedTab = infoTab
     presentEpisodeInfo(entryID: shown.episodeID)
+    infoTab = selectedTab
     guard episodeInfoContent?.episodeID == shown.episodeID else { return }
     episodeInfoContent?.myShows = episodeInfoContent?.myShows ?? shown.myShows
     episodeInfoContent?.soap4me = episodeInfoContent?.soap4me ?? shown.soap4me
@@ -3591,7 +3594,8 @@ struct EpisodeInfoContent: Equatable {
     if let rt = siteRatings?.rottenTomatoes {
       let logo: MediaScoreLogo.Source = rt >= 90 ? .rottenTomatoesCertified
         : rt >= 40 ? .rottenTomatoesFresh : .rottenTomatoesRotten
-      extras.append(.init(source: logo, score: rt, votes: siteRatings?.rottenTomatoesVotes))
+      // The marks print 0…10 as a percent (×10).
+      extras.append(.init(source: logo, score: rt / 10, votes: siteRatings?.rottenTomatoesVotes))
     }
     if let mc = siteRatings?.metacriticUser {
       let logo: MediaScoreLogo.Source = mc >= 7.5 ? .metacriticUserFavorable
