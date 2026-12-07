@@ -146,7 +146,13 @@ struct DownloadsView: View {
       },
       // The tips scroll with the grid, as Podcasts' card scrolls with its Library — not
       // a bar pinned over it (Sasha, 2026-12-06).
-      header: { inset in AnyView(DownloadsTipsBar(horizontalInset: inset)) })
+      header: { inset in
+        AnyView(VStack(spacing: 0) {
+          DownloadsHeldBackNote(center: center)
+            .padding(.horizontal, inset)
+          DownloadsTipsBar(horizontalInset: inset)
+        })
+      })
   }
 
   /// A series opens its seasons; a film plays (it is on the device), its caption the
@@ -207,6 +213,12 @@ struct DownloadsView: View {
   private func list(_ entries: [DownloadEntry]) -> some View {
     let sorted = DownloadsLibrary.sorted(entries, by: sort, descending: sortDescending)
     return List {
+      DownloadsHeldBackNote(center: center)
+        .padding(.horizontal, 16)
+        .listRowInsets(EdgeInsets())
+#if !os(tvOS)
+        .listRowSeparator(.hidden)
+#endif
       DownloadsTipsBar(horizontalInset: 16)
         // The bar has the page margin of its own, as above the grid.
         .listRowInsets(EdgeInsets())
@@ -682,6 +694,25 @@ private struct DownloadActivityStatus: View {
       .foregroundStyle(.secondary)
       .monospacedDigit()
       .lineLimit(1)
+  }
+}
+
+/// «Загрузки продолжатся после отключения режима энергосбережения»: while the system
+/// holds running downloads back (`DownloadsCenter.heldBack`), the reason and that they
+/// continue on their own, as Яндекс Музыка says it (Sasha 2026-12-07). Nothing otherwise.
+struct DownloadsHeldBackNote: View {
+  @ObservedObject var center: DownloadsCenter
+
+  var body: some View {
+    if let reason = center.heldBack {
+      Text(reason.message)
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 6)
+        .transition(.opacity)
+    }
   }
 }
 

@@ -18,6 +18,64 @@ import PiraticKit
 import PiraticUI
 import PiraticLogging
 import OSLog
+#if os(macOS)
+import IOKit.ps
+#elseif canImport(UIKit)
+import UIKit
+#endif
+
+/// Why the system is holding downloads back, as far as the device says: Low Power Mode,
+/// heat or a low battery — the conditions under which a background session's tasks
+/// wait (Sasha 2026-12-07, Яндекс Музыка's «Сможем скачивать музыку после отключения
+/// режима энергосбережения»). The session itself never says why a task waits.
+enum DownloadHoldReason: Equatable {
+  case lowPowerMode
+  case thermal
+  case lowBattery
+
+  /// The line the Downloads UI shows.
+  var message: String {
+    switch self {
+    case .lowPowerMode: "Downloads_Held_LowPower".localized
+    case .thermal: "Downloads_Held_Thermal".localized
+    case .lowBattery: "Downloads_Held_Battery".localized
+    }
+  }
+
+  /// What the device is doing now that would hold background transfers, most telling
+  /// first. Nil when nothing would.
+  @MainActor
+  static func current() -> DownloadHoldReason? {
+    let info = ProcessInfo.processInfo
+    if info.isLowPowerModeEnabled { return .lowPowerMode }
+    if info.thermalState == .serious || info.thermalState == .critical { return .thermal }
+    if let level = batteryLevel(), level <= 0.2 { return .lowBattery }
+    return nil
+  }
+
+  /// The battery's charge, 0…1; nil without a battery (a desktop Mac, the simulator).
+  @MainActor
+  private static func batteryLevel() -> Double? {
+#if os(macOS)
+    guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+          let sources = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else { return nil }
+    for source in sources {
+      guard let description = IOPSGetPowerSourceDescription(info, source)?.takeUnretainedValue() as? [String: Any],
+            description[kIOPSTypeKey] as? String == kIOPSInternalBatteryType,
+            let current = description[kIOPSCurrentCapacityKey] as? Int,
+            let max = description[kIOPSMaxCapacityKey] as? Int, max > 0 else { continue }
+      return Double(current) / Double(max)
+    }
+    return nil
+#elseif os(iOS) || os(visionOS)
+    let device = UIDevice.current
+    if !device.isBatteryMonitoringEnabled { device.isBatteryMonitoringEnabled = true }
+    return device.batteryLevel >= 0 ? Double(device.batteryLevel) : nil
+#else
+    return nil
+#endif
+  }
+}
 
 /// A download that has not finished yet, whichever engine runs it.
 struct DownloadActivity: Identifiable, Equatable {
@@ -215,8 +273,52 @@ final class DownloadsCenter: ObservableObject {
         MainActor.assumeIsolated { self?.rebuild() }
       }
       .store(in: &cancellables)
+    // Low Power Mode or heat coming and going changes what the Downloads UI says.
+    for name in [Notification.Name.NSProcessInfoPowerStateDidChange,
+                 ProcessInfo.thermalStateDidChangeNotification] {
+      NotificationCenter.default.publisher(for: name)
+        .receive(on: DispatchQueue.main)
+        .sink { [weak self] _ in
+          MainActor.assumeIsolated { self?.updateHeldBack() }
+        }
+        .store(in: &cancellables)
+    }
     rebuild()
     reloadDownloaded()
+  }
+
+  // MARK: - Held back
+
+  /// Set while running downloads get no bytes and the device is in a state the system
+  /// holds transfers in (`DownloadHoldReason`): the Downloads UI says they continue once
+  /// that passes. Nil otherwise, and for the first seconds of any start.
+  @Published private(set) var heldBack: DownloadHoldReason?
+
+  /// When each running download was first seen with no bytes yet.
+  private var stalledSince: [String: Date] = [:]
+  private var heldBackCheck: Task<Void, Never>?
+  private static let heldBackGrace: TimeInterval = 8
+
+  private func updateHeldBack() {
+    let now = Date()
+    let stalled = activities.filter {
+      $0.phase == .downloading && $0.speed <= 0 && $0.bytesWritten == 0 && $0.progress < 0.999
+    }
+    let ids = Set(stalled.map(\.id))
+    stalledSince = stalledSince.filter { ids.contains($0.key) }
+    for id in ids where stalledSince[id] == nil { stalledSince[id] = now }
+    let waiting = stalledSince.values.contains { now.timeIntervalSince($0) >= Self.heldBackGrace }
+    let reason = waiting ? DownloadHoldReason.current() : nil
+    if reason != heldBack { heldBack = reason }
+    // Nothing changes while a download waits, so look again a little later.
+    heldBackCheck?.cancel()
+    if !ids.isEmpty {
+      heldBackCheck = Task { @MainActor [weak self] in
+        try? await Task.sleep(for: .seconds(Self.heldBackGrace))
+        guard !Task.isCancelled else { return }
+        self?.updateHeldBack()
+      }
+    }
   }
 
   // MARK: - Reading
@@ -547,6 +649,7 @@ final class DownloadsCenter: ObservableObject {
     if finishedSomething { reloadDownloaded() }
     pruneReservations()
     rebalance()
+    updateHeldBack()
   }
 
   /// Simultaneous Downloads off: one runs, the rest wait; when it ends the next starts —

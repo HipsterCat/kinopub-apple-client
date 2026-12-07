@@ -46,11 +46,15 @@ struct DownloadsActivityList: View {
 
   var body: some View {
     List {
-      Section("Downloads") {
+      Section {
         ForEach(center.activities) { activity in
           DownloadActivityRow(activity: activity, center: center)
             .contextMenu { DownloadActivityMenuItems(activity: activity, center: center) }
         }
+      } header: {
+        Text("Downloads")
+      } footer: {
+        DownloadsHeldBackNote(center: center)
       }
     }
     .listStyle(.inset)

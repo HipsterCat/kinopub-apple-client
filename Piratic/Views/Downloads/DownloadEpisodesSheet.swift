@@ -122,6 +122,8 @@ private struct SeasonEpisodesDownloadPage: View {
           }
         }
 #endif
+      } footer: {
+        DownloadsHeldBackNote(center: AppContext.shared.downloadsCenter)
       }
       .listSectionSeparator(.hidden)
       Section {

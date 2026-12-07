@@ -98,20 +98,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
   }
 
-  /// Downloads run in the app's own session on the Mac: before the app goes, the running
-  /// ones stop with resume data so the next launch continues them.
-  @MainActor
-  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-    let manager = AppContext.shared.downloadManager
-    guard manager.activeDownloads.values.contains(where: { $0.state == .inProgress }) else {
-      return .terminateNow
-    }
-    manager.suspendForTermination {
-      NSApp.reply(toApplicationShouldTerminate: true)
-    }
-    return .terminateLater
-  }
-
   /// Recently played titles above the Dock menu's window list, as IINA has them.
   @MainActor
   func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
