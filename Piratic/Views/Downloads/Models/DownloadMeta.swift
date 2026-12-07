@@ -1,6 +1,7 @@
 import Foundation
 import KinoPubBackend
 import PiraticKit
+import PiraticMedia
 import PiraticUI
 import PiraticMetadata
 
@@ -134,9 +135,20 @@ extension DownloadMeta: DownloadFileNaming {
 }
 
 extension DownloadMeta {
-  /// Human-readable label for download notifications, e.g. "S1E3 · Title".
+  /// The episode in the app's own words, «1 сезон, 3 серия: Name» (`EpisodeText`), not
+  /// the stored «S1E3» file marker (Sasha 2026-12-07: «S1E10 я на русском нигде так не
+  /// пишу»). Nil for a film.
+  var episodeLabel: String? {
+    if let video = metadata.video, let season = metadata.season {
+      return EpisodeText(season: season, number: video, name: episodeTitle).formatted(.medium)
+    }
+    guard let episode, !episode.isEmpty else { return nil }
+    return episode
+  }
+
+  /// Human-readable label for download notifications, e.g. «1 сезон, 3 серия · Title».
   var notificationTitle: String {
-    [episode, localizedTitle]
+    [episodeLabel, localizedTitle]
       .compactMap { $0 }
       .filter { !$0.isEmpty }
       .joined(separator: " · ")

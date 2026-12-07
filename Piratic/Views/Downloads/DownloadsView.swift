@@ -146,7 +146,13 @@ struct DownloadsView: View {
       },
       // The tips scroll with the grid, as Podcasts' card scrolls with its Library — not
       // a bar pinned over it (Sasha, 2026-12-06).
-      header: { inset in AnyView(DownloadsTipsBar(horizontalInset: inset)) })
+      header: { inset in
+        AnyView(VStack(spacing: 0) {
+          DownloadsHeldBackNote(center: center)
+            .padding(.horizontal, inset)
+          DownloadsTipsBar(horizontalInset: inset)
+        })
+      })
   }
 
   /// A series opens its seasons; a film plays (it is on the device), its caption the
@@ -207,6 +213,12 @@ struct DownloadsView: View {
   private func list(_ entries: [DownloadEntry]) -> some View {
     let sorted = DownloadsLibrary.sorted(entries, by: sort, descending: sortDescending)
     return List {
+      DownloadsHeldBackNote(center: center)
+        .padding(.horizontal, 16)
+        .listRowInsets(EdgeInsets())
+#if !os(tvOS)
+        .listRowSeparator(.hidden)
+#endif
       DownloadsTipsBar(horizontalInset: 16)
         // The bar has the page margin of its own, as above the grid.
         .listRowInsets(EdgeInsets())
@@ -553,7 +565,7 @@ private struct DownloadEntryRow: View {
       let marker = meta.metadata.video.map {
         // Under a season header the season is said already.
         EpisodeText(season: showsSeriesTitle ? meta.metadata.season : nil, number: $0).formatted(.long)
-      } ?? meta.episode
+      } ?? meta.episodeLabel
       return [showsSeriesTitle ? meta.localizedTitle : nil, marker].compactMap { $0 }.joined(separator: " · ")
     }
     return meta.year.map(String.init)
@@ -562,7 +574,7 @@ private struct DownloadEntryRow: View {
   private var title: String {
     if entry.isEpisode {
       if let name = meta.episodeTitle, !name.isEmpty { return name }
-      return meta.originalTitle.isEmpty ? (meta.episode ?? meta.localizedTitle) : meta.originalTitle
+      return meta.originalTitle.isEmpty ? (meta.episodeLabel ?? meta.localizedTitle) : meta.originalTitle
     }
     return meta.localizedTitle
   }
@@ -685,12 +697,30 @@ private struct DownloadActivityStatus: View {
   }
 }
 
+/// «Загрузки продолжатся после отключения режима энергосбережения»: while the system
+/// holds running downloads back (`DownloadsCenter.heldBack`), the reason and that they
+/// continue on their own, as Яндекс Музыка says it (Sasha 2026-12-07). Nothing otherwise.
+struct DownloadsHeldBackNote: View {
+  @ObservedObject var center: DownloadsCenter
+
+  var body: some View {
+    if let reason = center.heldBack {
+      Text(reason.message)
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 6)
+        .transition(.opacity)
+    }
+  }
+}
+
 // MARK: - Rows
 
 /// Row title: episode marker inside a series section, else the title itself.
 private func downloadHeadline(_ meta: DownloadMeta) -> String {
-  if let episode = meta.episode, !episode.isEmpty { return episode }
-  return meta.localizedTitle
+  meta.episodeLabel ?? meta.localizedTitle
 }
 
 private func downloadDetail(_ meta: DownloadMeta, includeSeriesTitle: Bool = false) -> String? {
@@ -831,7 +861,7 @@ struct DownloadsControlsMenu: View {
 }
 
 
-/// A download in flight in words: «S1E3 · 1080p · 42 % · 1,2 ГБ из 3 ГБ · 5 мин осталось».
+/// A download in flight in words: «Раскопки · 1080p · 42 % · 1,2 ГБ из 3 ГБ · 5 мин осталось».
 /// `includeDetail` keeps the series title, episode marker and quality in front.
 func downloadStatusText(_ activity: DownloadActivity, includeDetail: Bool) -> String {
     var parts: [String] = []

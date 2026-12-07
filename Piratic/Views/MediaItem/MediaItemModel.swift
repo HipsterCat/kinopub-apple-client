@@ -144,6 +144,9 @@ class MediaItemModel: ObservableObject {
   /// Episodes the download sheet has asked for that are still being got ready
   /// (`"<season>|<episode>"`): their buttons spin from the press.
   @Published private(set) var preparingEpisodeDownloads: Set<String> = []
+  /// Seasons whose «Все» is gathering links and sizes: its button spins and a second
+  /// press is ignored (Sasha's six presses gathered the season six times, 2026-12-07).
+  @Published private(set) var preparingSeasonDownloads: Set<Int> = []
   /// Direction waiting on `showsVoteConfirm` (`true` = like).
   @Published var pendingVoteUp = true
   /// Said again after the vote, once the chooser has gone.
@@ -2642,10 +2645,26 @@ class MediaItemModel: ObservableObject {
   func startSeasonsDownload(mediaId: Int, seriesTitle: String, seasons: [Season], quality: String?) {
 #if !os(tvOS)
     guard FeatureFlags.downloadsEnabled else { return }
+    let numbers = Set(seasons.map(\.number))
+    guard preparingSeasonDownloads.isDisjoint(with: numbers) else { return }
     NotificationPermission.shared.requestInContext()
+    // Every episode still to fetch spins at once, until its transfer is handed over.
+    let center = AppContext.shared.downloadsCenter
+    let keys = Set(seasons.flatMap { season in
+      season.episodes.filter {
+        center.activity(itemID: mediaId, season: season.number, video: $0.number) == nil
+          && center.downloadedTitle(itemID: mediaId, season: season.number, video: $0.number) == nil
+      }.map { Self.episodeDownloadKey(season: season.number, episode: $0.number) }
+    })
+    preparingSeasonDownloads.formUnion(numbers)
+    preparingEpisodeDownloads.formUnion(keys)
     let service = itemsService
     let title = mediaItem
     Task { @MainActor in
+      defer {
+        self.preparingSeasonDownloads.subtract(numbers)
+        self.preparingEpisodeDownloads.subtract(keys)
+      }
       let outcome = await AppContext.shared.seasonDownloadManager.downloadSeasons(
         mediaId: mediaId,
         seriesTitle: seriesTitle,

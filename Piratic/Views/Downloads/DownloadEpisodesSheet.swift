@@ -33,8 +33,10 @@ struct DownloadEpisodesSheet: View {
   private var seasons: [Season] { item.seasons ?? [] }
 
   var body: some View {
-    NavigationStack {
 #if os(macOS)
+    // No navigation stack on the Mac: nothing is pushed, and its bar would carry the
+    // title the sheet's own header draws (`pickerSheetPage`).
+    Group {
       if let season = seasons.first(where: { $0.number == (selectedSeason ?? initialSeason) }) ?? seasons.first {
         SeasonEpisodesDownloadPage(model: model, season: season, seasons: seasons,
                                    selectedSeason: Binding(
@@ -42,7 +44,10 @@ struct DownloadEpisodesSheet: View {
                                      set: { selectedSeason = $0 }),
                                    close: { dismiss() })
       }
+    }
+    .frame(minWidth: 460, idealWidth: 520, minHeight: 420, idealHeight: 560)
 #else
+    NavigationStack {
       if seasons.count == 1, let only = seasons.first {
         SeasonEpisodesDownloadPage(model: model, season: only, close: { dismiss() })
       } else {
@@ -53,10 +58,7 @@ struct DownloadEpisodesSheet: View {
             }
           }
       }
-#endif
     }
-#if os(macOS)
-    .frame(minWidth: 460, idealWidth: 520, minHeight: 420, idealHeight: 560)
 #endif
   }
 
@@ -103,14 +105,14 @@ private struct SeasonEpisodesDownloadPage: View {
                        thumb: .poster,
                        title: SeasonText(season.number).formatted(.long),
                        subtitle: episodeCount(season.episodes.count)) {
-          SeasonDownloadAllButton(itemID: item.id, season: season) {
+          SeasonDownloadAllButton(itemID: item.id, season: season,
+                                  isPreparing: model.preparingSeasonDownloads.contains(season.number)) {
             model.downloadSeason(season)
           }
         }
-#if os(iOS) || os(visionOS)
-        // The header row is no list entry: no separator stubs around it (simulator).
+        // The header row is no list entry: no separator stubs around it (simulator;
+        // on the Mac the short line under «Все», Sasha 2026-12-07).
         .listRowSeparator(.hidden)
-#endif
 #if os(macOS)
         if seasons.count > 1 {
           Picker("Season", selection: $selectedSeason) {
@@ -120,24 +122,14 @@ private struct SeasonEpisodesDownloadPage: View {
           }
         }
 #endif
+      } footer: {
+        DownloadsHeldBackNote(center: AppContext.shared.downloadsCenter)
       }
-#if os(iOS) || os(visionOS)
       .listSectionSeparator(.hidden)
-#endif
       Section {
         ForEach(season.episodes, id: \.number) { episode in
-          PickerSheetRow(thumbURL: episodeStillURL(item: item, season: season.number, episode: episode),
-                         eyebrow: EpisodeText(season: nil, number: episode.number).listItem(),
-                         title: episode.fixedTitle,
-                         subtitle: RuntimeText(seconds: episode.duration).formatted(.medium)) {
-            EpisodeDownloadControl(
-              itemID: item.id, season: season.number, episode: episode.number,
-              isPreparing: model.preparingEpisodeDownloads.contains(
-                MediaItemModel.episodeDownloadKey(season: season.number, episode: episode.number)),
-              onDownload: { model.downloadEpisode(episode, in: season) },
-              onDelete: { model.deleteEpisodeDownload(episode, in: season) })
-          }
-          .accessibilityIdentifier("piratic.downloadSheet.episode.\(season.number).\(episode.number)")
+          EpisodeDownloadRow(model: model, item: item, season: season, episode: episode)
+            .accessibilityIdentifier("piratic.downloadSheet.episode.\(season.number).\(episode.number)")
         }
       }
     }
@@ -170,6 +162,53 @@ private struct SeasonEpisodesDownloadPage: View {
 
 // MARK: - Controls
 
+/// One episode's row: the row itself is the button (one click does what the circle
+/// would: download, pause / continue), and it lights under the pointer or keyboard
+/// focus like the player sidebar's episode rows (focus = hover).
+private struct EpisodeDownloadRow: View {
+  @ObservedObject var model: MediaItemModel
+  let item: MediaItem
+  let season: Season
+  let episode: Episode
+
+  @ObservedObject private var center = AppContext.shared.downloadsCenter
+
+  private var key: String {
+    MediaItemModel.episodeDownloadKey(season: season.number, episode: episode.number)
+  }
+
+  var body: some View {
+    Button(action: primary) {
+      PickerSheetRow(thumbURL: episodeStillURL(item: item, season: season.number, episode: episode),
+                     eyebrow: EpisodeText(season: nil, number: episode.number).listItem(),
+                     title: episode.fixedTitle,
+                     subtitle: RuntimeText(seconds: episode.duration).formatted(.medium)) {
+        EpisodeDownloadControl(
+          itemID: item.id, season: season.number, episode: episode.number,
+          isPreparing: model.preparingEpisodeDownloads.contains(key),
+          onDownload: { model.downloadEpisode(episode, in: season) },
+          onDelete: { model.deleteEpisodeDownload(episode, in: season) })
+      }
+      .pickerSheetRowHighlight()
+    }
+    .buttonStyle(.plain)
+  }
+
+  private func primary() {
+    if let activity = center.activity(itemID: item.id, season: season.number, video: episode.number) {
+      if activity.phase == .interrupted {
+        center.retry(activity)
+      } else if activity.isActive {
+        center.pause(activity)
+      } else {
+        center.resume(activity)
+      }
+    } else if center.downloadedTitle(itemID: item.id, season: season.number, video: episode.number) == nil {
+      model.downloadEpisode(episode, in: season)
+    }
+  }
+}
+
 /// One episode's button, from the center: a down arrow to start it, a spinner while its
 /// links and size are got, the ring that pauses it, and once it is on the device the
 /// filled circle whose menu deletes it. Only this view redraws on progress.
@@ -195,7 +234,8 @@ struct EpisodeDownloadControl: View {
           }
         } label: {
           Image(systemName: "arrow.down.circle.fill")
-            .font(.title2)
+            .resizable()
+            .scaledToFit()
             .symbolRenderingMode(.hierarchical)
             .foregroundStyle(.secondary)
             .frame(width: side, height: side)
@@ -210,12 +250,19 @@ struct EpisodeDownloadControl: View {
           .controlSize(.small)
           .frame(width: side, height: side)
       } else {
+        // The ring's own circle at rest, so idle, preparing, downloading and done are one
+        // size (Sasha 2026-12-07: a bordered circle read smaller than the ring beside it).
         Button(action: onDownload) {
-          Image(systemName: "arrow.down")
-            .fontWeight(.semibold)
+          ZStack {
+            Circle().strokeBorder(.secondary.opacity(0.3), lineWidth: 2)
+            Image(systemName: "arrow.down")
+              .font(.system(size: side * 0.38, weight: .bold))
+              .foregroundStyle(.secondary)
+          }
+          .frame(width: side, height: side)
+          .contentShape(Circle())
         }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.circle)
+        .buttonStyle(.borderless)
         .accessibilityLabel(Text("Download"))
       }
     }
@@ -235,6 +282,9 @@ struct EpisodeDownloadControl: View {
 private struct SeasonDownloadAllButton: View {
   let itemID: Int
   let season: Season
+  /// From the press until every episode has been handed over: a spinner, and a second
+  /// press does nothing (it used to gather the season again, six times in a row).
+  var isPreparing = false
   let action: () -> Void
 
   /// What is on the device or on its way, not progress: redraws on a start, a finish
@@ -247,13 +297,23 @@ private struct SeasonDownloadAllButton: View {
       center.activity(itemID: itemID, season: season.number, video: $0.number) == nil
         && center.downloadedTitle(itemID: itemID, season: season.number, video: $0.number) == nil
     }
-    if !left.isEmpty {
+    if isPreparing || !left.isEmpty {
       Button(action: action) {
-        Label("Downloads_All", systemImage: "arrow.down")
-          .fontWeight(.semibold)
+        Label {
+          Text("Downloads_All")
+        } icon: {
+          if isPreparing {
+            ProgressView().controlSize(.mini)
+          } else {
+            Image(systemName: "arrow.down")
+          }
+        }
+        .fontWeight(.semibold)
       }
       .buttonStyle(.bordered)
       .buttonBorderShape(.capsule)
+      .disabled(isPreparing)
+      .animation(.easeOut(duration: 0.2), value: isPreparing)
       .accessibilityIdentifier("piratic.downloadSheet.all.\(season.number)")
     }
   }
