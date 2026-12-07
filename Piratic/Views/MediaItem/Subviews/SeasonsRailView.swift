@@ -734,12 +734,11 @@ struct SeasonsRailView: View {
       if let air = season.airDate { return air > now }
       return season.episodeCount == 0
     }
-    // A season TMDB already shows as aired (dated in the past, or with episodes) is
-    // not announced, whatever TVmaze still lacks for it.
-    let airedOnTMDB = Set(metadata.seasonSummaries.filter { season in
-      if let air = season.airDate { return air <= now }
-      return (season.episodeCount ?? 0) > 0
-    }.map(\.seasonNumber))
+    // A season TMDB dates in the past has aired, whatever TVmaze still lacks for it. An
+    // undated TMDB count may be placeholder episodes, so it decides nothing.
+    let airedOnTMDB = Set(metadata.seasonSummaries
+      .filter { $0.airDate.map { $0 <= now } ?? false }
+      .map(\.seasonNumber))
     let tvmaze = metadata.announcedSeasons.filter { season in
       season.seasonNumber > lastNumber && !airedOnTMDB.contains(season.seasonNumber)
         && (season.airDate.map { $0 > now } ?? true)
