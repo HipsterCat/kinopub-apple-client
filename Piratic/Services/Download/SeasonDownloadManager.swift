@@ -115,7 +115,9 @@ final class SeasonDownloadManager: ObservableObject {
     let filled: [Episode] = await withTaskGroup(of: (Int, Episode).self) { group in
       for (index, entry) in listed.enumerated() {
         let episode = entry.episode
-        group.addTask { @MainActor in
+        // Not a main-actor closure: the region checker rejects that pattern (Xcode 27.3);
+        // the resolver hops to the main actor itself.
+        group.addTask {
           (index, await MediaLinksResolver.shared.filled(episode, using: service))
         }
       }
@@ -169,7 +171,7 @@ final class SeasonDownloadManager: ObservableObject {
     // per episode, 2026-12-07).
     let metas: [DownloadMeta] = await withTaskGroup(of: (Int, DownloadMeta).self) { group in
       for (index, item) in prepared.enumerated() {
-        group.addTask { @MainActor in
+        group.addTask {
           var meta = item.meta
           if let title {
             let (segments, resolved) = await Self.fetchSkipSegments(
@@ -177,8 +179,9 @@ final class SeasonDownloadManager: ObservableObject {
             meta.skipSegments = segments
             meta.skipSegmentsResolved = resolved
           }
-          center.start(meta: meta, file: item.file, estimatedBytes: item.bytes)
-          return (index, meta)
+          let ready = meta
+          await center.start(meta: ready, file: item.file, estimatedBytes: item.bytes)
+          return (index, ready)
         }
       }
       var metas = prepared.map(\.meta)
