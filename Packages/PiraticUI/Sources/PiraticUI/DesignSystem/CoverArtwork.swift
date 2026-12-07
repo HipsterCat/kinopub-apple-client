@@ -241,15 +241,29 @@ public enum CoverArtwork {
     CoverArtworkPreferences.language == .english ? "en" : "ru"
   }
 
-  /// The worker's poster URL for a kino.pub vertical cover, in the cover language. Nil
-  /// with no worker, no title id, or art that is not a kino.pub vertical cover.
+  /// The worker's poster URL for a title's vertical cover, in the cover language. Nil
+  /// with no worker, no title id, or art that is not the title's own vertical cover.
   static func workerPosterURL(for card: MediaCard) -> String? {
-    guard let worker = worker.withLock({ $0 }), card.itemID > 0,
-          tier(ofKinopubPoster: card.posterURL) != nil else { return nil }
+    guard isTitlePoster(card.posterURL) else { return nil }
+    return workerPosterURL(kinopubID: card.itemID, imdb: card.imdbID, kinopoisk: card.kinopoiskID)
+  }
+
+  /// The worker's poster for kino.pub title `id` in the cover language, at the card width,
+  /// with the title's edit token: the one request every page uses for that title's cover.
+  /// Nil with no worker or no title id.
+  public static func workerPosterURL(kinopubID id: Int, imdb: Int? = nil, kinopoisk: Int? = nil) -> String? {
+    guard let worker = worker.withLock({ $0 }), id > 0 else { return nil }
     let route = TitleImageRoute(baseURL: worker.route.baseURL, language: coverLanguageCode)
-    let url = route.poster(kinopubID: card.itemID, imdb: card.imdbID, kinopoisk: card.kinopoiskID,
-                           width: worker.pixelWidth)
-    return refreshedURL(url, id: card.itemID)
+    let url = route.poster(kinopubID: id, imdb: imdb, kinopoisk: kinopoisk, width: worker.pixelWidth)
+    return refreshedURL(url, id: id)
+  }
+
+  /// A kino.pub vertical cover, or the Kinopoisk one-sheet ``resolve(url:kinopoiskID:)``
+  /// made of it. Downloads and other stored copies keep the resolved Kinopoisk file, which
+  /// for a new title is often still the English one-sheet («Раскопки», 2026-12-07), so it
+  /// goes through the worker's poster route like the kino.pub file.
+  static func isTitlePoster(_ url: String) -> Bool {
+    tier(ofKinopubPoster: url) != nil || url.contains("kinopoiskapiunofficial.tech/images/posters/")
   }
 
   /// The Kinopoisk one-sheet for a kino.pub vertical cover, when Russian covers
