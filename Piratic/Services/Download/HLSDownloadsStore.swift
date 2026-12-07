@@ -208,11 +208,21 @@ public final class HLSDownloadsStore: Sendable {
     var folders = containers.filter { $0.lastPathComponent.hasPrefix("com.apple.UserManagedAssets") }
     #if os(macOS)
     // macOS keeps AVAssetDownloadURLSession bundles in nsurlsessiond's per-app download folder.
+    // An unsandboxed build (Debug) has the real home as NSHomeDirectory(), but nsurlsessiond
+    // still writes into the app's container: look there too, and next to every saved bundle.
     if let bundleID = Bundle.main.bundleIdentifier {
-      folders.append(libraryURL.appendingPathComponent("Caches/com.apple.nsurlsessiond/Downloads/\(bundleID)"))
+      let tail = "Library/Caches/com.apple.nsurlsessiond/Downloads/\(bundleID)"
+      folders.append(URL(fileURLWithPath: home).appendingPathComponent(tail))
+      folders.append(URL(fileURLWithPath: home)
+        .appendingPathComponent("Library/Containers/\(bundleID)/Data").appendingPathComponent(tail))
     }
     #endif
     let referencedPaths = Set(referenced.map { HLSDownloadedAsset.fileURL(forStoredPath: $0).path })
+    #if os(macOS)
+    folders.append(contentsOf: referencedPaths.map { URL(fileURLWithPath: $0).deletingLastPathComponent() })
+    #endif
+    var seen = Set<String>()
+    folders = folders.filter { seen.insert($0.standardizedFileURL.path).inserted && fm.fileExists(atPath: $0.path) }
     var freed: Int64 = 0
     for container in folders {
       let bundles: [URL]
