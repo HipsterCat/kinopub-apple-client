@@ -208,7 +208,8 @@ struct AppearanceSettingsPane: View {
 
       Section {
         Picker("Quality badges", selection: $capabilityPlacement) {
-          ForEach(MediaCardChromePlacement.allCases) { placement in
+          // Never beside the title (Sasha, 2026-12-07).
+          ForEach([MediaCardChromePlacement.onArtwork, .hidden]) { placement in
             Text(LocalizedStringKey(placement.titleKey)).tag(placement.rawValue)
           }
         }
