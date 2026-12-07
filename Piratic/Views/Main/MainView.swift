@@ -2,6 +2,46 @@ import SwiftUI
 import PiraticUI
 import KinoPubBackend
 
+/// A Home-style section's stack: Home, Movies, Series and the kind pages — `MainView` as
+/// the root of the tab's `RouteStack`.
+///
+/// The stack is here, not in `MainView`: the page observes its catalog, which publishes
+/// many times while a launch fills the rows (cache, then each shelf, then artwork), and
+/// a stack built in the page's body was rebuilt on every one of them — on a guest
+/// launch, twice within 2 ms. Two rebuilds in one frame is what SwiftUI warns about as
+/// `Update NavigationAuthority bound path tried to update multiple times per frame` and
+/// `Update NavigationRequestObserver …` (Sasha's Mac, 2026-12-07). This view reads
+/// nothing the catalog changes, so the stack is evaluated with the section and the page
+/// re-renders inside it alone.
+struct MainStack: View {
+  private let tab: NavigationTabs
+  private let catalog: () -> HomeCatalog
+  private let settings: AnyView?
+#if os(iOS) || os(visionOS)
+  /// Pushed from iPhone's More list rather than a tab's root. Read here, outside the
+  /// page's own stack: inside it the page is always that stack's root.
+  @Environment(\.isPresented) private var isPushed
+#endif
+
+  init(tab: NavigationTabs = .home,
+       catalog: @autoclosure @escaping () -> HomeCatalog,
+       settings: AnyView? = nil) {
+    self.tab = tab
+    self.catalog = catalog
+    self.settings = settings
+  }
+
+  var body: some View {
+    RouteStack(tab: tab, zoom: true) {
+#if os(iOS) || os(visionOS)
+      MainView(tab: tab, catalog: catalog(), settings: settings, isPushed: isPushed)
+#else
+      MainView(tab: tab, catalog: catalog(), settings: settings)
+#endif
+    }
+  }
+}
+
 struct MainView: View {
   @Environment(NavigationState.self) var navigationState
   @Environment(ErrorHandler.self) var errorHandler
@@ -64,8 +104,9 @@ struct MainView: View {
   @State private var heroIndex = 0
   /// Whether the hero's picture is under the bar, for the Mac's toolbar title.
   @State private var heroPhase = HomeHeroPhase()
-  /// Pushed, not a tab's root: iPhone's More list pushes Movies and the rest.
-  @Environment(\.isPresented) private var isPushed
+  /// Pushed, not a tab's root: iPhone's More list pushes Movies and the rest
+  /// (`MainStack` reads it).
+  private let isPushed: Bool
   /// The Settings sheet the hero's gear opens on iPhone, as Library's gear does.
   private let settings: AnyView?
   @State private var showsSettings = false
@@ -77,9 +118,11 @@ struct MainView: View {
   /// `.movie` / `.serial` are the typed shelves.
   init(tab: NavigationTabs = .home,
        catalog: @autoclosure @escaping () -> HomeCatalog,
-       settings: AnyView? = nil) {
+       settings: AnyView? = nil,
+       isPushed: Bool = false) {
     self.tab = tab
     self.settings = settings
+    self.isPushed = isPushed
     _catalog = StateObject(wrappedValue: catalog())
   }
 
@@ -94,81 +137,79 @@ struct MainView: View {
 
   var body: some View {
     @Bindable var errorHandler = errorHandler
-    RouteStack(tab: tab, zoom: true) {
-      // No page-level material and no `backgroundExtensionEffect` on any platform.
-      //
-      // That modifier duplicates the view into *mirrored, blurred copies* laid into
-      // whatever safe area is free. It exists for the detail column of a
-      // `NavigationSplitView`, so artwork can bleed under an overlaying sidebar or
-      // inspector. This app has no split view at all, and our sidebars are meant to
-      // displace content, not float over it — so there is nothing for the copies to
-      // sit behind. What it produced instead was mirrored rows smeared into the
-      // navigation and tab bars, and, on a failed or empty load, a mirrored copy of
-      // the error placeholder. The native Apple TV app does not do this.
-      //
-      // The navigation bar is likewise left to the system: on 26 it is already
-      // Liquid Glass with the scroll-edge effect.
-      rowsView
-        .environment(\.scrollMemory, catalog.scrollMemory)
-        // Anime / Cartoons / Documentaries pages: every cover would say the page's own
-        // kind, so the caption names the next genre (`CatalogKind.redundantCaptionGenreID`).
-        .environment(\.catalogCaptionOmittedGenreIDs,
-                     catalog.kind?.redundantCaptionGenreID.map { [$0] } ?? [])
-        .modifier(PageTitle(title: title, isBlank: titleIsBlank, heroPhase: heroPhase))
+    // No page-level material and no `backgroundExtensionEffect` on any platform.
+    //
+    // That modifier duplicates the view into *mirrored, blurred copies* laid into
+    // whatever safe area is free. It exists for the detail column of a
+    // `NavigationSplitView`, so artwork can bleed under an overlaying sidebar or
+    // inspector. This app has no split view at all, and our sidebars are meant to
+    // displace content, not float over it — so there is nothing for the copies to
+    // sit behind. What it produced instead was mirrored rows smeared into the
+    // navigation and tab bars, and, on a failed or empty load, a mirrored copy of
+    // the error placeholder. The native Apple TV app does not do this.
+    //
+    // The navigation bar is likewise left to the system: on 26 it is already
+    // Liquid Glass with the scroll-edge effect.
+    rowsView
+      .environment(\.scrollMemory, catalog.scrollMemory)
+      // Anime / Cartoons / Documentaries pages: every cover would say the page's own
+      // kind, so the caption names the next genre (`CatalogKind.redundantCaptionGenreID`).
+      .environment(\.catalogCaptionOmittedGenreIDs,
+                   catalog.kind?.redundantCaptionGenreID.map { [$0] } ?? [])
+      .modifier(PageTitle(title: title, isBlank: titleIsBlank, heroPhase: heroPhase))
 #if !os(tvOS)
-        // The banner's trailer (`HomeHeroTrailer`): the carousel reads it from the
-        // environment, the bar's sound / expand pair reads it in its own modifier.
-        .environment(\.heroVideo, homeTrailer)
-        .modifier(HomeHeroTrailerToolbar(source: homeTrailer, showsSound: !isPhoneWidth))
+      // The banner's trailer (`HomeHeroTrailer`): the carousel reads it from the
+      // environment, the bar's sound / expand pair reads it in its own modifier.
+      .environment(\.heroVideo, homeTrailer)
+      .modifier(HomeHeroTrailerToolbar(source: homeTrailer, showsSound: !isPhoneWidth))
 #endif
 #if os(iOS) || os(visionOS)
-        .modifier(HeroNavigationChrome(isActive: showsHeroChrome,
-                                       isPushedOverHero: rowsHero != nil && isPushed))
+      .modifier(HeroNavigationChrome(isActive: showsHeroChrome,
+                                     isPushedOverHero: rowsHero != nil && isPushed))
 #endif
 #if os(macOS)
-        .macToolbarSearch()
+      .macToolbarSearch()
 #endif
-        .handleError(state: $errorHandler.state)
-        .task {
-          cardMenu.bind(errorHandler: errorHandler)
-          await catalog.fetch()
+      .handleError(state: $errorHandler.state)
+      .task {
+        cardMenu.bind(errorHandler: errorHandler)
+        await catalog.fetch()
 #if DEBUG
-          // `-PIRATICDemoErrorToast "<text>"`: raise the error toast over a loaded Home
-          // for screenshots (with `-PIRATICStatusToastSeconds 60` to keep it up).
-          if let demo = UserDefaults.standard.string(forKey: "PIRATICDemoErrorToast") {
-            errorHandler.setMessage(demo)
-          }
+        // `-PIRATICDemoErrorToast "<text>"`: raise the error toast over a loaded Home
+        // for screenshots (with `-PIRATICStatusToastSeconds 60` to keep it up).
+        if let demo = UserDefaults.standard.string(forKey: "PIRATICDemoErrorToast") {
+          errorHandler.setMessage(demo)
+        }
 #endif
-        }
-        .onAppear {
-          catalog.repaintFromLocalProgress()
-          flushWatchMarks()
-        }
-        .onChange(of: scenePhase) { _, phase in
-          guard phase == .active else { return }
-          catalog.repaintFromLocalProgress()
-          Task { await catalog.refreshContinueWatching(onlyIfStale: true) }
-          flushWatchMarks()
-        }
-        .onChange(of: homeBannerEnabled) { _, _ in
-          catalog.applyHomeBannerVisibility()
-        }
+      }
+      .onAppear {
+        catalog.repaintFromLocalProgress()
+        flushWatchMarks()
+      }
+      .onChange(of: scenePhase) { _, phase in
+        guard phase == .active else { return }
+        catalog.repaintFromLocalProgress()
+        Task { await catalog.refreshContinueWatching(onlyIfStale: true) }
+        flushWatchMarks()
+      }
+      .onChange(of: homeBannerEnabled) { _, _ in
+        catalog.applyHomeBannerVisibility()
+      }
 #if !os(tvOS)
-        .onChange(of: homeHeroTrailerEnabled) { _, enabled in
-          if !enabled { catalog.heroTrailer.stopAll() }
-        }
+      .onChange(of: homeHeroTrailerEnabled) { _, enabled in
+        if !enabled { catalog.heroTrailer.stopAll() }
+      }
 #endif
-        .task {
-          await cardMenu.refreshFolders()
-        }
-        .mediaCardNewFolderAlert(cardMenu)
+      .task {
+        await cardMenu.refreshFolders()
+      }
+      .mediaCardNewFolderAlert(cardMenu)
 #if os(iOS) || os(visionOS)
-        .sheet(isPresented: $showsSettings) {
-          settings
-            .environment(\.isSettingsSheet, true)
-        }
+      .sheet(isPresented: $showsSettings) {
+        settings
+          .environment(\.isSettingsSheet, true)
+      }
 #endif
-    }
   }
 
   /// Watch positions the server did not take last time (offline, the app killed
@@ -879,7 +920,8 @@ struct MainView: View {
       onCreateBookmarkFolder: { cardMenu.promptNewFolder(for: card.itemID) },
       onQuickToggleBookmark: {
         cardMenu.quickToggleBookmark(itemID: card.itemID,
-                                     serverHint: card.viewerState.bookmarkFolderIDs ?? [])
+                                     serverHint: card.viewerState.bookmarkFolderIDs ?? [],
+                                     subject: BookmarkSubject(card: card))
       },
       isBookmarked: !containing.isEmpty,
       onToggleWatched: onToggleWatched,
@@ -895,7 +937,7 @@ struct MainView_Previews: PreviewProvider {
   static let navState = NavigationState()
 
   static var previews: some View {
-    MainView(tab: .home, catalog: HomeCatalog(itemsService: VideoContentServiceMock(),
+    MainStack(tab: .home, catalog: HomeCatalog(itemsService: VideoContentServiceMock(),
                                   authState: AuthState(authService: AuthorizationServiceMock(),
                                                        accessTokenService: AccessTokenServiceMock()),
                                   errorHandler: ErrorHandler()))

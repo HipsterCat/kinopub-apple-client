@@ -477,7 +477,9 @@ enum MediaCardContextMenus {
         menu.toggleBookmark(itemID: card.itemID, folder: folder, serverHint: hint)
       },
       onCreateBookmarkFolder: { menu.promptNewFolder(for: card.itemID) },
-      onQuickToggleBookmark: { menu.quickToggleBookmark(itemID: card.itemID, serverHint: hint) },
+      onQuickToggleBookmark: {
+        menu.quickToggleBookmark(itemID: card.itemID, serverHint: hint, subject: BookmarkSubject(card: card))
+      },
       isBookmarked: !containing.isEmpty,
       onToggleWatched: canMarkWatched && watchedSubmenu == nil
         ? { menu.toggleWatched(card, removeFromContinueWatching: isContinueWatchingStyle) }

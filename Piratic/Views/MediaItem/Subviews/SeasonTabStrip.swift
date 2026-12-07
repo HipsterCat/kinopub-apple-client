@@ -41,23 +41,29 @@ struct SeasonTab: Identifiable, Equatable {
   let status: Status
   /// Announced premiere for `.soon` pills — short date after the calendar glyph.
   let premiereDate: Date?
+  /// The year alone when no day is announced («30 📅 2027», Sasha 2026-12-07).
+  let premiereYear: Int?
   /// Episode count for a soon chip's leading counter («8 📅 29 дек 2026»). Nil → season number.
   let episodeCount: Int?
 
   init(id: Int, first: Int, last: Int, status: Status,
-       premiereDate: Date? = nil, episodeCount: Int? = nil) {
+       premiereDate: Date? = nil, premiereYear: Int? = nil, episodeCount: Int? = nil) {
     self.id = id
     self.first = first
     self.last = last
     self.status = status
     self.premiereDate = premiereDate
+    self.premiereYear = premiereYear
     self.episodeCount = episodeCount
   }
 
   /// Short localized premiere for a soon pill («29 дек. 2026»), not template «… г.».
   /// Forced `dateFormat` keeps locale month names without the Russian year suffix.
+  /// A day or a year to show, without formatting it.
+  var hasPremiereLabel: Bool { premiereDate != nil || premiereYear != nil }
+
   var premiereDateLabel: String? {
-    guard let premiereDate else { return nil }
+    guard let premiereDate else { return premiereYear.map(String.init) }
     let formatter = DateFormatter()
     formatter.locale = .current
     formatter.dateFormat = "d MMM yyyy"
@@ -66,8 +72,8 @@ struct SeasonTab: Identifiable, Equatable {
 
   /// Leading counter on a dated soon chip: episode count when known, else the season number.
   var soonCounter: String? {
-    guard status == .soon, premiereDate != nil else { return nil }
-    if let episodeCount { return "\(episodeCount)" }
+    guard status == .soon, hasPremiereLabel else { return nil }
+    if let episodeCount, episodeCount > 0 { return "\(episodeCount)" }
     return first == last ? "\(first)" : "\(first)–\(last)"
   }
 
@@ -159,6 +165,15 @@ enum SeasonTabMetrics {
   static let font: Font = TypeScale.rowHeader
 }
 
+/// Whether a season line's block — the line and its episode rail — is under the pointer or
+/// holds the keyboard. Written by the block, read only by the line.
+@Observable @MainActor
+final class SeasonBlockEngagement {
+  var isHovered = false
+  var holdsKeyboard = false
+  var isEngaged: Bool { isHovered || holdsKeyboard }
+}
+
 /// The line above the episode rail on iOS and macOS (tvOS draws `TVSeasonRail`): a pill per
 /// stop with none between them, the selected one reading «N сезон» (Sasha, 2026-11-10).
 ///
@@ -192,11 +207,17 @@ struct SeasonTabStrip<TabMenu: View>: View {
   let onSelect: (SeasonTab) -> Void
   /// A pill's context menu.
   let tabMenu: (SeasonTab) -> TabMenu
+  /// The block the line heads (its episode rail) is under the pointer or holds the
+  /// keyboard: the line reads as engaged for it too, not only for its own pills (Sasha,
+  /// 2026-12-07). An object, so only the line redraws when it changes.
+  var block: SeasonBlockEngagement? = nil
 
   init(tabs: [SeasonTab], selectedID: Int?, inset: CGFloat,
        title: String? = nil, count: String? = nil,
        onSelect: @escaping (SeasonTab) -> Void,
-       @ViewBuilder tabMenu: @escaping (SeasonTab) -> TabMenu) {
+       @ViewBuilder tabMenu: @escaping (SeasonTab) -> TabMenu,
+       block: SeasonBlockEngagement? = nil) {
+    self.block = block
     self.tabs = tabs
     self.selectedID = selectedID
     self.inset = inset
@@ -222,7 +243,7 @@ struct SeasonTabStrip<TabMenu: View>: View {
     return String(format: "MediaItem_SeasonSingle".localized, only.first)
   }
 
-  private var isEngaged: Bool { isHovered || isRecentlyPressed }
+  private var isEngaged: Bool { isHovered || isRecentlyPressed || (block?.isEngaged ?? false) }
 
   var body: some View {
     ScrollViewReader { proxy in
@@ -256,13 +277,14 @@ struct SeasonTabStrip<TabMenu: View>: View {
         }
         // The page's margins where it bleeds (`PageMargins`), `inset` elsewhere.
         .pageMarginPadding(fallback: inset)
-        .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.15), value: isEngaged)
         // The word «сезон» and the capsule slide together from the old pill to the new one.
         .animation(.smooth(duration: 0.35), value: selectedID)
       }
       // A focused pill grows past its own bounds; the scroll view would shave it.
       .scrollClipDisabled()
+      // The whole width of the line, not just the pills' run (Sasha, 2026-12-07).
+      .onHover { isHovered = $0 }
       // The selected season is always in view: the page opening on season 25 of 29, or
       // the rail scrolled into it, brings its pill along (Sasha, 2026-10-30).
       .onChange(of: selectedID, initial: true) { old, new in
@@ -392,7 +414,7 @@ struct SeasonPill: View {
   }
 
   private var labelFont: Font {
-    tab.status == .soon && tab.premiereDate != nil ? TypeScale.rowCount : SeasonTabMetrics.font
+    tab.status == .soon && tab.hasPremiereLabel ? TypeScale.rowCount : SeasonTabMetrics.font
   }
 
   /// The pointer is over it (Mac, iPad): the system fill says it can be pressed.
@@ -401,7 +423,7 @@ struct SeasonPill: View {
   /// Calendar+date soon chips wrap like section-header counters (smaller type, capsule),
   /// not a single-digit circle stretched across «27 июля 2027» (Sasha / KP-23).
   private var isCalendarDateChip: Bool {
-    tab.status == .soon && tab.premiereDate != nil
+    tab.status == .soon && tab.hasPremiereLabel
   }
 
   var body: some View {
@@ -438,7 +460,9 @@ struct SeasonPill: View {
 
   @ViewBuilder
   private var selectedCapsule: some View {
-    let capsule = Capsule().fill(isEngaged || isFocused ? AnyShapeStyle(.fill.secondary) : AnyShapeStyle(.fill.tertiary))
+    // Engaged, the selected capsule steps up past a hovered pill's `.fill.secondary`
+    // (Sasha, 2026-12-07: «выделение светлее… активное»).
+    let capsule = Capsule().fill(isEngaged || isFocused ? AnyShapeStyle(.fill) : AnyShapeStyle(.fill.tertiary))
     if let selection {
       capsule.matchedGeometryEffect(id: "selected", in: selection)
     } else {

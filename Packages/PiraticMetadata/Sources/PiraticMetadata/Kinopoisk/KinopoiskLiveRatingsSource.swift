@@ -22,6 +22,11 @@ public final class KinopoiskLiveRatingsSource: MetadataSource, Sendable {
 
   private static let ttl: TimeInterval = 60 * 60
 
+  /// For `imdbEpisodeScores` (IMDbEpisodeScores.swift).
+  var workerBaseURL: URL? { configuration.proxyBaseURL }
+  var workerClient: MetadataHTTPClient { client }
+  var workerCache: MetadataCache { cache }
+
   public init(configuration: MetadataConfiguration,
               client: MetadataHTTPClient = MetadataHTTPClient(),
               cache: MetadataCache = MetadataCache()) {

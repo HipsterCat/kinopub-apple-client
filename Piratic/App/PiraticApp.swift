@@ -187,7 +187,6 @@ struct PiraticApp: App {
     Window("Player", id: PlaybackWindowState.windowID) {
       PlayerWindowContent(fallbackNavigation: navigationState)
         .listedInWindowMenu(disallowTabbing: true)
-        .environment(\.appContext, AppContext.shared)
         .environmentObject(authState)
         .environment(errorHandler)
         .environmentObject(networkMonitor)
@@ -216,7 +215,6 @@ struct PiraticApp: App {
     Window("Settings", id: SettingsWindow.id) {
       SettingsView()
         .listedInWindowMenu(disallowTabbing: true)
-        .environment(\.appContext, AppContext.shared)
         .environment(windowSettings)
         .environmentObject(authState)
         .environment(errorHandler)
@@ -283,7 +281,6 @@ struct PiraticApp: App {
       // tint there is already neutral.
       .tint(.primary)
 #endif
-      .environment(\.appContext, AppContext.shared)
       // Hover pictures on cards come from the worker the title page uses.
       .environment(\.titleImageRoute, AppContext.shared.metadataService.images)
       .environment(navigation)

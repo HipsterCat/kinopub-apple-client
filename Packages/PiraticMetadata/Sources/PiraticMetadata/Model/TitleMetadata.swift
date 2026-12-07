@@ -251,10 +251,12 @@ public struct SeasonSummary: Sendable, Hashable {
   public var airDate: Date?
   public var poster: URL?
   public var voteAverage: Double?
+  /// The year alone, for a season announced without a day (TVmaze's «Premieres: 2027»).
+  public var premiereYear: Int?
 
   public init(seasonNumber: Int, name: String? = nil, overview: String? = nil,
               episodeCount: Int? = nil, airDate: Date? = nil, poster: URL? = nil,
-              voteAverage: Double? = nil) {
+              voteAverage: Double? = nil, premiereYear: Int? = nil) {
     self.seasonNumber = seasonNumber
     self.name = name
     self.overview = overview
@@ -262,6 +264,7 @@ public struct SeasonSummary: Sendable, Hashable {
     self.airDate = airDate
     self.poster = poster
     self.voteAverage = voteAverage
+    self.premiereYear = premiereYear
   }
 }
 
@@ -1140,6 +1143,10 @@ public struct TitleMetadata: Sendable {
   public var seriesType: String?
   /// TV: every season incl. specials (season 0), with counts and air dates.
   public var seasonSummaries: [SeasonSummary] = []
+  /// Seasons TVmaze lists that have not aired an episode yet — announced, often with no
+  /// date and no episodes (South Park 30, Sasha 2026-12-07). Apart from `seasonSummaries`,
+  /// which counts and labels read: an announcement is not a season to count.
+  public var announcedSeasons: [SeasonSummary] = []
   /// When TMDB is flat (`number_of_seasons == 1`) but an episode group (Production
   /// «Seasons») carries the real seasons — schedules remapped to group order / index
   /// within the group so kino.pub S1…Sn align and absolute eps (24→54) do not leak
@@ -1319,6 +1326,7 @@ public struct TitleMetadata: Sendable {
     if inProduction == nil { inProduction = other.inProduction }
     if seriesType == nil { seriesType = other.seriesType }
     if seasonSummaries.isEmpty { seasonSummaries = other.seasonSummaries }
+    if announcedSeasons.isEmpty { announcedSeasons = other.announcedSeasons }
     if !usesEpisodeGroupSeasons, other.usesEpisodeGroupSeasons {
       usesEpisodeGroupSeasons = true
       episodeGroupSchedule = other.episodeGroupSchedule
