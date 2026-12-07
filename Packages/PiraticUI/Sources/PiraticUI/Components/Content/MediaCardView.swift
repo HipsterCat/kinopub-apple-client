@@ -996,9 +996,13 @@ public struct MediaCardView: View {
     MediaCardRatingVisibility(rawValue: ratingVisibilityRaw)
       ?? MediaCardDisplayPreferences.defaultRatingVisibility
   }
+  /// Quality marks sit on the artwork or nowhere: beside the title they pushed it off
+  /// centre (Sasha, 2026-12-07). A stored «Under title» (synced from an older build)
+  /// reads as on the artwork.
   private var capabilityPlacement: MediaCardChromePlacement {
-    MediaCardChromePlacement(rawValue: capabilityPlacementRaw)
+    let stored = MediaCardChromePlacement(rawValue: capabilityPlacementRaw)
       ?? MediaCardDisplayPreferences.defaultCapabilityPlacement
+    return stored == .inCaption ? .onArtwork : stored
   }
   private var editorialPlacement: MediaCardChromePlacement {
     MediaCardChromePlacement(rawValue: editorialPlacementRaw)
@@ -2100,7 +2104,7 @@ public struct MediaCardView: View {
     return EpisodeText(season: season, number: episode).text(for: .historyRow)
   }
 
-  /// Title + optional quality chips hug as one group, then the group is centered.
+  /// The title alone, centred; quality marks stay on the artwork.
   /// Unwatched count is never here — when "Under title" it is its own line below
   /// (`showsUnwatchedUnderTitle`), matching tvOS.
   private var titleRow: some View {
@@ -2121,11 +2125,6 @@ public struct MediaCardView: View {
         // Truncation ellipsis: the full title on hover (macOS / pointer iPad).
         .help(card.title)
 #endif
-
-        if capabilityPlacement == .inCaption, !capabilityChips.isEmpty {
-          capabilityBadgesRow
-            .fixedSize()
-        }
       }
       Spacer(minLength: 0)
     }
