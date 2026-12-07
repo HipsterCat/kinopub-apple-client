@@ -151,8 +151,11 @@ private struct BadgeImagesFitText: Layout {
     let height = (line * capRatio).rounded()
     let items = subviews.dropFirst().map { subview -> CGSize in
       let natural = subview.sizeThatFits(.unspecified)
+      // The exact width, not a rounded one: `.aspectRatio(.fit)` in a box narrower than the
+      // drawing's ratio shrinks its height, so «16+» rounded down came out a fraction lower
+      // than «TV-14» rounded up, a pixel apart on the MacBook (Sasha, 2026-12-07).
       let width = natural.height > 0 ? natural.width * height / natural.height : height
-      return CGSize(width: width.rounded(), height: height)
+      return CGSize(width: width, height: height)
     }
     return (line, items)
   }
