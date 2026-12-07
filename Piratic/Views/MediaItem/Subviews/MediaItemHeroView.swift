@@ -718,11 +718,10 @@ struct MediaItemHeroView: View {
   var kinoPubConnected = false
   /// kino.pub's row picked: its page (signed in) or the sign-in, from the page.
   var openKinoPub: (Int) -> Void = { _ in }
-  /// Such a title not out yet: Play opens `externalPageURL` (TMDB) instead of «Где смотреть».
+  /// Such a title not out yet: Play is its Bookmarks («Добавить в закладки») instead of «Где смотреть».
   var isUnreleasedTitle: Bool = false
   /// In place of the years for a title not out yet: «18 декабря 2027», «2027» or «Скоро».
   var upcomingReleaseText: String? = nil
-  var externalPageURL: URL? = nil
   /// Such a title's Trailer: TMDB's first video for the title page (it has no kino.pub one).
   var externalTrailer: TrailerRef? = nil
   /// Every vote and review behind «Оценки и рецензии» (that section's header count): the
@@ -739,6 +738,11 @@ struct MediaItemHeroView: View {
   @State private var isTrailerFullScreen = false
   /// The people column's other scores fit with their counts (`stackedScores`).
   @State private var othersShowCounts = false
+  /// Where the caption under the logo sits in the hero's band.
+  @State private var captionPlace = HeroArtPlace()
+  /// The hero picture's bitmap (Mac), and how light it is under the caption.
+  @State private var heroArtBitmap: CGImage?
+  @State private var captionArtLuminance: Double?
   /// Multi-version film: one Play opens «Choose a Version» instead of several pills.
   @State private var showsVersionPicker = false
   /// Bumped by a tap on the logo or the lines under it: the synopsis opens its Info, as
@@ -1102,6 +1106,7 @@ struct MediaItemHeroView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .frame(maxWidth: .infinity)
+        .coordinateSpace(.named(HeroArtPlace.space))
         .onGeometryChange(for: CGSize.self, of: \.size) { heroBandSize = $0 }
         .background(alignment: .topTrailing) {
           // Top-trailing, below the toolbar, in the band's upper half: it was centred
@@ -1731,7 +1736,11 @@ struct MediaItemHeroView: View {
         FallbackRemoteImage(urls: backdropCandidates, contentMode: .fill, size: decode,
                             resizeMode: .fillTop, paintsFromMemory: true, fadesInFetched: true,
                             onLoaded: { noteBackdrop(loaded: true) },
-                            onFailed: { noteBackdrop(loaded: false) })
+                            onFailed: { noteBackdrop(loaded: false) },
+                            onImage: { bitmap in
+                              heroArtBitmap = bitmap
+                              measureCaptionArt()
+                            })
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
           .id(localCacheEpoch)
           .onAppear {
@@ -2096,18 +2105,75 @@ struct MediaItemHeroView: View {
         .truncationMode(.middle)
         .contentTransition(.interpolate)
         .font(heroCaptionFont)
-        .foregroundStyle(heroMetaForeground)
-        .shadow(color: .black.opacity(titleShadowOpacity), radius: 8, x: 0, y: 2)
+        .modifier(captionInk)
     } else if let line = supplementaryUnderTitle {
       Text(line)
         .lineLimit(tabletHeroLineLimit)
         .font(heroCaptionFont)
-        .foregroundStyle(heroMetaForeground)
         .multilineTextAlignment(columnTextAlignment)
         .fixedSize(horizontal: false, vertical: true)
-        .shadow(color: .black.opacity(titleShadowOpacity), radius: 8, x: 0, y: 2)
+        .modifier(captionInk)
     }
   }
+
+  /// The caption's colour and shadow: the meta line's light ink, or dark ink where the
+  /// picture under it is light — «TRON: Ares · США» on a bright fog was unreadable (Sasha,
+  /// 2026-12-06: «шрифтец делать черным», «у нас же цвета есть»). How light comes from
+  /// the worker's four quadrant colours for the picture (`ArtworkColors`), the quarter the
+  /// caption is in; no colours, no change.
+  private var captionInk: HeroCaptionInk {
+    HeroCaptionInk(onLightArt: captionOnLightArt,
+                   lightInk: heroMetaForeground,
+                   shadowOpacity: titleShadowOpacity) { place in
+      captionPlace = place
+      measureCaptionArt()
+    }
+  }
+
+  /// How light the hero picture is in the caption's box: the band shows the decoded
+  /// picture filling it, top-aligned and centred across, so the box maps straight onto it.
+  private func measureCaptionArt() {
+    guard let bitmap = heroArtBitmap, captionPlace.canvas.width > 1, captionPlace.canvas.height > 1,
+          !captionPlace.frame.isEmpty else {
+      if captionArtLuminance != nil { captionArtLuminance = nil }
+      return
+    }
+    let imageSize = CGSize(width: bitmap.width, height: bitmap.height)
+    let scale = max(captionPlace.canvas.width / imageSize.width, captionPlace.canvas.height / imageSize.height)
+    let drawn = CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
+    let originX = (captionPlace.canvas.width - drawn.width) / 2
+    let box = captionPlace.frame
+    let unit = CGRect(x: (box.minX - originX) / drawn.width, y: box.minY / drawn.height,
+                      width: box.width / drawn.width, height: box.height / drawn.height)
+    let measured = ArtworkLuminance.mean(of: bitmap, in: unit)
+    if captionArtLuminance != measured { captionArtLuminance = measured }
+  }
+
+  private var captionOnLightArt: Bool {
+#if os(tvOS)
+    false
+#else
+    guard isChromeOverArt, !usesAdaptivePosterHero else { return false }
+    // The picture itself under the caption, when the band has it…
+    if showsPicture, let measured = captionArtLuminance {
+      return measured > Self.lightArtLuminance
+    }
+    // …else the worker's colours for the quarter it is in.
+    guard let raw = externalMetadata.pictureColors(kinds: showsPicture ? ["backdrop", "cover"] : ["poster"],
+                                                   languages: ["und", "ru", "en"]),
+          let colors = ArtworkColors(rawValue: raw) else { return false }
+    let row = captionPlace.frame.midY > captionPlace.canvas.height / 2
+      ? [colors.bottomLeading, colors.bottomTrailing]
+      : [colors.topLeading, colors.topTrailing]
+    let under = centersColumn ? ArtworkColors.RGB.average(row) : (row.first ?? colors.topLeading)
+    return under.luminance > Self.lightArtLuminance
+#endif
+  }
+
+  /// Above this the picture is light enough for dark ink (WCAG: white and black text
+  /// contrast equally on a background of luminance ~0.18 linear ≈ 0.46 sRGB; the
+  /// meta line is translucent, so it gives way a little later).
+  static let lightArtLuminance: Double = 0.55
 
   /// Cached logo paints before ``TitleLogoSlot`` calls ``onMarkChange`` — treat as `.logo`.
   private var resolvedTitleLogoMark: TitleLogoMark {
@@ -2324,15 +2390,23 @@ struct MediaItemHeroView: View {
   @ViewBuilder
   private var phoneFactsLine: some View {
     let status = FeatureFlags.heroStatusInFactsLine ? titleStatus : nil
-    let maxGenres = TitleInfoStripFacts.usefulGenreCount(mediaItem: mediaItem)
+    // Every genre count at once, fullest first: one card and one merge for all of them.
+    let variants = TitleInfoStripFacts.textBlockVariants(
+      mediaItem: mediaItem,
+      metadata: externalMetadata,
+      showsPlace: false,
+      dropsSeriesKind: centersColumn,
+      years: upcomingReleaseText
+    )
     ViewThatFits(in: .horizontal) {
-      ForEach((0...maxGenres).reversed(), id: \.self) { limit in
+      // Keyed by genre count, as before: the same count keeps its identity when genres arrive.
+      ForEach(Array(zip(variants.indices.reversed(), variants)), id: \.0) { _, blocks in
         HStack(spacing: Self.metaSpacing) {
           if let status {
             TitleStatusBadge(status.text)
           }
           // One text, so the details' fuller line morphs out of the listing's.
-          Text(verbatim: factBlocks(genreLimit: limit, place: false).joined(separator: Self.phoneFactsSeparator))
+          Text(verbatim: blocks.joined(separator: Self.phoneFactsSeparator))
             .contentTransition(.interpolate)
         }
         .lineLimit(1)
@@ -3174,13 +3248,11 @@ struct MediaItemHeroView: View {
       choosesVersion: presentsVersionPicker,
       loading: loadingActions,
       seasonCount: mediaItem.seasons?.count,
-      whereToWatchTitle: isExternalTitle
-        ? (isUnreleasedTitle ? "MediaItem_OpenOnTMDB".localized : "MediaItem_WhereToWatch".localized)
-        : nil,
-      whereToWatchSystemImage: isExternalTitle && isUnreleasedTitle ? MediaActionCatalog.openElsewhereGlyph : nil,
-      // Out: «Где смотреть» leads, TMDB is a pill beside it (Sasha, 2026-12-04).
-      externalPageTitle: isExternalTitle && !isUnreleasedTitle && externalPageURL != nil ? "TMDB" : nil,
-      showsBookmark: isExternalTitle && onBookmarkTap != nil
+      whereToWatchTitle: isExternalTitle ? "MediaItem_WhereToWatch".localized : nil,
+      showsBookmark: isExternalTitle && onBookmarkTap != nil,
+      // Not out yet: nothing to watch, so Bookmarks is the big button (Sasha, 2026-12-06).
+      // TMDB's page is in «…» › «Перейти в» on every page, not in the row.
+      bookmarkLeads: isExternalTitle && isUnreleasedTitle && onBookmarkTap != nil
     )
   }
 
@@ -3318,21 +3390,7 @@ struct MediaItemHeroView: View {
       downloadControl(appearance)
     case .shuffle:
       shuffleControl(appearance)
-    case .openExternal:
-      openExternalControl(appearance)
     }
-  }
-
-  /// «TMDB ↗»: the title's page there, beside «Где смотреть» and Trailer.
-  private func openExternalControl(_ appearance: MediaActionAppearance) -> some View {
-    Button {
-      if let externalPageURL { openURL(externalPageURL) }
-    } label: {
-      MediaActionLabel(appearance)
-    }
-    .mediaActionStyle(appearance)
-    .focused($focus, equals: .openExternal)
-    .accessibilityLabel(Text(appearance.accessibilityLabel))
   }
 
   @ViewBuilder
@@ -3450,14 +3508,15 @@ struct MediaItemHeroView: View {
   /// Play on a title kino.pub does not have. Out: «Где смотреть» — the services that have it,
   /// in a sheet of their own like «Choose a Version» (Sasha, 2026-11-30: a scroll to the
   /// section jumped as the sections above it came in); Apple TV keeps the system's list, each
-  /// opening its app. Not out yet: «Открыть на TMDB».
-  /// One control in both states: when TMDB's answer turns «Где смотреть» into «Открыть на
-  /// TMDB» (a title the list could not date), the button keeps its identity, so focus on
+  /// opening its app. Not out yet: «Добавить в закладки», the title's Bookmarks press
+  /// (Sasha, 2026-12-06).
+  /// One control in both states: when TMDB's answer turns «Где смотреть» into Bookmarks
+  /// (a title the list could not date), the button keeps its identity, so focus on
   /// Apple TV stays on it instead of jumping (Sasha, 2026-12-04).
   private func whereToWatchControl(_ appearance: MediaActionAppearance) -> some View {
     Button {
-      if isUnreleasedTitle {
-        if let externalPageURL { openURL(externalPageURL) }
+      if isUnreleasedTitle, let onBookmarkTap {
+        onBookmarkTap()
       } else {
         showsWhereToWatch = true
       }
@@ -4320,6 +4379,38 @@ private struct NewFolderAlert: ViewModifier {
 /// line while it fits, then on the second; what fits on neither goes past the trailing
 /// edge, where the caller's clip hides it. When something would be left out, the
 /// subview with the highest `ScoreDropPriority` goes instead, until the rest fit.
+/// Where a view sits in the hero's band, and the band's size.
+struct HeroArtPlace: Equatable {
+  var frame: CGRect = .zero
+  var canvas: CGSize = .zero
+  /// The hero's band, as a coordinate space, for the caption to place itself in.
+  static let space = "heroArtCanvas"
+}
+
+/// The caption under the logo: light ink with a dark shadow, or dark ink without one over
+/// a light picture. Reports where it sits in the hero (`HeroArtPlace`) — after layout,
+/// once per change (the band's own space: scrolling the page does not move it).
+struct HeroCaptionInk: ViewModifier {
+  let onLightArt: Bool
+  let lightInk: Color
+  let shadowOpacity: Double
+  let onPlace: (HeroArtPlace) -> Void
+
+  func body(content: Content) -> some View {
+    content
+      .foregroundStyle(onLightArt ? Color.black.opacity(SecondaryLabelMetrics.metaOpacity) : lightInk)
+      .shadow(color: .black.opacity(onLightArt ? 0 : shadowOpacity), radius: 8, x: 0, y: 2)
+      .animation(.easeOut(duration: 0.25), value: onLightArt)
+      .onGeometryChange(for: HeroArtPlace.self) { proxy in
+        guard let canvas = proxy.bounds(of: .named(HeroArtPlace.space)) else { return HeroArtPlace() }
+        return HeroArtPlace(frame: proxy.frame(in: .named(HeroArtPlace.space)).integral,
+                            canvas: canvas.size)
+      } action: { place in
+        onPlace(place)
+      }
+  }
+}
+
 /// The scores lines' clip, for what fits on neither line (`ScoresTwoLines` lays it out
 /// 10 000 pt past the trailing edge). Its own box grown by its size on every side, so a
 /// hovered mark's name is never cut: «Rotten Tomatoes: зрители» over the first mark ran

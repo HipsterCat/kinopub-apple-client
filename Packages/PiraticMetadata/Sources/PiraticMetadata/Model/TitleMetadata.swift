@@ -1123,6 +1123,8 @@ public struct TitleMetadata: Sendable {
   /// Must's id for the title and whether it is a series there: its reviews page on by it.
   public var mustID: Int?
   public var mustIsShow = false
+  /// Yandex's object id for the title (`ruw…`, `enw…`, `kin…`), for Title IDs.
+  public var yandexObjectID: String?
   /// A series' scores per season (season number → one per source), for the Info popup's
   /// «Сезон» tab: Must's viewers so far (worker `rating.seasons`, Sasha 2026-12-01).
   public var seasonRatings: [Int: [ExternalRating]] = [:]
@@ -1197,6 +1199,9 @@ public struct TitleMetadata: Sendable {
   /// Kinopoisk film id the title card carried, when the page still needs the proxy
   /// and the kino.pub item did not have one.
   public var kinopoiskID: Int?
+  /// Every id our worker's title holds (`/v1/title` `ids`: kinopoisk, letterboxd, metacritic,
+  /// must…), hand-set ones included: «Перейти в» links them all (Sasha 2026-12-06).
+  public var catalogIDs: [String: String] = [:]
   /// TMDB's own audience score (0…10) and its vote count. A third rating source
   /// beside kino.pub's IMDb and Kinopoisk numbers — **not** folded into the aggregate
   /// `Rating`, which stays the two sources it has always weighed.
@@ -1355,6 +1360,7 @@ public struct TitleMetadata: Sendable {
     if linkedIMDb == nil { linkedIMDb = other.linkedIMDb }
     if tmdbIMDb == nil { tmdbIMDb = other.tmdbIMDb }
     if kinopoiskID == nil { kinopoiskID = other.kinopoiskID }
+    if catalogIDs.isEmpty { catalogIDs = other.catalogIDs }
     if tmdbRating == nil { tmdbRating = other.tmdbRating }
     if tmdbVotes == nil { tmdbVotes = other.tmdbVotes }
     for rating in other.externalRatings {
@@ -1381,6 +1387,7 @@ public struct TitleMetadata: Sendable {
       for rating in ratings where !held.contains(where: { $0.kind == rating.kind }) { held.append(rating) }
       seasonRatings[season] = held
     }
+    if yandexObjectID == nil { yandexObjectID = other.yandexObjectID }
     if mustID == nil, let id = other.mustID {
       mustID = id
       mustIsShow = other.mustIsShow
@@ -1409,6 +1416,10 @@ public struct TitleMetadata: Sendable {
        (other.relayedKinopoiskVotes ?? 0) >= (relayedKinopoiskVotes ?? 0) || relayedKinopoiskRating == nil {
       relayedKinopoiskRating = rating
       relayedKinopoiskVotes = other.relayedKinopoiskVotes
+    } else if relayedKinopoiskRating == nil, other.relayedKinopoiskRating == nil,
+              let votes = other.relayedKinopoiskVotes, votes > (relayedKinopoiskVotes ?? 0) {
+      // Kinopoisk's votes without a score yet: the larger count, never over a score.
+      relayedKinopoiskVotes = votes
     }
     if hasAfterCreditsScene == nil { hasAfterCreditsScene = other.hasAfterCreditsScene }
     if hasDuringCreditsScene == nil { hasDuringCreditsScene = other.hasDuringCreditsScene }
@@ -1425,6 +1436,19 @@ public struct TitleMetadata: Sendable {
   /// fresher (official API vs Trakt-relayed).
   private mutating func mergeExternalRating(_ rating: ExternalRating) {
     if let index = externalRatings.firstIndex(where: { $0.kind == rating.kind }) {
+      // A score over a scoreless copy (Metacritic's «tbd» from the worker, its Metascore from
+      // Trakt or OMDb): the score wins, the page link stays if the scored copy has none.
+      if rating.kind == .metacritic, externalRatings[index].value <= 0, rating.value > 0 {
+        let pending = externalRatings[index]
+        var scored = ExternalRating(kind: rating.kind, value: rating.value, votes: rating.votes ?? pending.votes,
+                                    state: rating.state, url: rating.url ?? pending.url,
+                                    tones: rating.tones ?? pending.tones)
+        scored.distribution = rating.distribution
+        scored.consensus = rating.consensus
+        scored.reviews = rating.reviews
+        externalRatings[index] = scored
+        return
+      }
       if rating.kind == .myAnimeList,
          (rating.votes ?? 0) > (externalRatings[index].votes ?? 0) {
         externalRatings[index] = rating
