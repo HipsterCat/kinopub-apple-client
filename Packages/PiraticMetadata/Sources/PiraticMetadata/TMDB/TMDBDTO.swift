@@ -443,9 +443,25 @@ struct TMDBKeywords: Codable, Sendable {
 
 struct TMDBExternalIDs: Codable, Sendable {
   let imdbId: String?
+  let facebookId: String?
+  let instagramId: String?
+  let twitterId: String?
 
   enum CodingKeys: String, CodingKey {
     case imdbId = "imdb_id"
+    case facebookId = "facebook_id"
+    case instagramId = "instagram_id"
+    case twitterId = "twitter_id"
+  }
+
+  /// Social handles read leniently: an odd one is no link, never a details payload that
+  /// fails to decode and takes the whole title's TMDB data with it.
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    imdbId = try container.decodeIfPresent(String.self, forKey: .imdbId)
+    facebookId = try? container.decodeIfPresent(String.self, forKey: .facebookId)
+    instagramId = try? container.decodeIfPresent(String.self, forKey: .instagramId)
+    twitterId = try? container.decodeIfPresent(String.self, forKey: .twitterId)
   }
 }
 

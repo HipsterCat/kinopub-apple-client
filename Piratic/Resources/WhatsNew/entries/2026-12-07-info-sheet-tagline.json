@@ -1,0 +1,10 @@
+{
+  "version": "1.0",
+  "date": "2026-12-07",
+  "ru": [
+    "В листе «Информация» появился слоган из TMDB, источник описания указан верно (TMDB, если в Кинопабе этого нет), пункты читаются легче: подпись серая, значение белое. Возрастная метка встаёт в первую строку, если влезает."
+  ],
+  "en": [
+    "The Information sheet shows the TMDB tagline, names the right source for the plot (TMDB when Kinopub doesn't have the title), and its rows read easier: grey label, white value. The age mark joins the first line when it fits."
+  ]
+}
