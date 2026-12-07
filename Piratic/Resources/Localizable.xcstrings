@@ -4,337 +4,645 @@
     "Settings_Devices_LoadFailed" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Kinopub didn't answer." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Кинопаб не ответил." } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub didn't answer."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кинопаб не ответил."
+          }
+        }
       }
     },
     "Settings_Tip_Tabs" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Which tabs and sidebar places show and in what order, Home's filters, Continue Watching and the sections of Home, Movies and Series." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Какие вкладки и пункты бокового меню видны и в каком порядке, фильтры Главной, «Продолжить просмотр» и секции Главной, Фильмов и Сериалов." } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which tabs and sidebar places show and in what order, Home's filters, Continue Watching and the sections of Home, Movies and Series."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Какие вкладки и пункты бокового меню видны и в каком порядке, фильтры Главной, «Продолжить просмотр» и секции Главной, Фильмов и Сериалов."
+          }
+        }
       }
     },
     "Settings_Tip_Sync" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Settings and the dub and subtitles each title remembers, the same on every device with your Apple Account." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Настройки и запомненные для каждого фильма и сериала озвучка и субтитры, одинаковые на всех устройствах с вашим Apple Account." } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings and the dub and subtitles each title remembers, the same on every device with your Apple Account."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройки и запомненные для каждого фильма и сериала озвучка и субтитры, одинаковые на всех устройствах с вашим Apple Account."
+          }
+        }
       }
     },
     "Settings_Tip_Network" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Kinopub's video server and stream type, and the API servers with a check of how each answers." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Сервер видео и тип потока Кинопаба, API-серверы и проверка, как быстро отвечает каждый." } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub's video server and stream type, and the API servers with a check of how each answers."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер видео и тип потока Кинопаба, API-серверы и проверка, как быстро отвечает каждый."
+          }
+        }
       }
     },
     "Settings_Sync" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sync" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Синхронизация" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация"
+          }
+        }
       }
     },
     "Settings_Sidebar" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sidebar" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Боковое меню" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sidebar"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Боковое меню"
+          }
+        }
       }
     },
     "Settings_Tabs" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Tabs" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Вкладки" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tabs"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вкладки"
+          }
+        }
       }
     },
     "Settings_Window" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Window" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Окно" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Window"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Окно"
+          }
+        }
       }
     },
     "Settings_Video" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Video" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Видео" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видео"
+          }
+        }
       }
     },
     "Settings_Autoplay" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Autoplay" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Автовоспроизведение" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autoplay"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автовоспроизведение"
+          }
+        }
       }
     },
     "Settings_Devices_NeedsKinopub" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Connect Kinopub to choose what this device asks it for." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Подключите Кинопаб, чтобы выбрать, какое видео он присылает на это устройство." } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect Kinopub to choose what this device asks it for."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключите Кинопаб, чтобы выбрать, какое видео он присылает на это устройство."
+          }
+        }
       }
     },
     "Settings_Devices_CapabilitiesFooter" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "What this device asks Kinopub for. Mixed playlists keep an H.264 fallback alongside HEVC, so an HDR title can't arrive as a stream the player can't open. Saved to the account at once and takes effect within a minute." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Что это устройство просит у Кинопаба. Смешанные плейлисты оставляют запасной H.264 рядом с HEVC, чтобы HDR-фильм не пришёл потоком, который плеер не откроет. Сохраняется в аккаунте сразу и действует в течение минуты." } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What this device asks Kinopub for. Mixed playlists keep an H.264 fallback alongside HEVC, so an HDR title can't arrive as a stream the player can't open. Saved to the account at once and takes effect within a minute."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Что это устройство просит у Кинопаба. Смешанные плейлисты оставляют запасной H.264 рядом с HEVC, чтобы HDR-фильм не пришёл потоком, который плеер не откроет. Сохраняется в аккаунте сразу и действует в течение минуты."
+          }
+        }
       }
     },
     "Settings_Network_NeedsKinopub" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Connect Kinopub to choose its video server." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Подключите Кинопаб, чтобы выбрать сервер видео." } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect Kinopub to choose its video server."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключите Кинопаб, чтобы выбрать сервер видео."
+          }
+        }
       }
     },
     "Settings_Network_VideoHeader" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Kinopub video" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Видео Кинопаба" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub video"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видео Кинопаба"
+          }
+        }
       }
     },
     "Settings_Network_VideoFooter" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Where Kinopub sends video from and how. Saved to the account at once; the next video comes from the chosen server." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Откуда и как Кинопаб присылает видео. Сохраняется в аккаунте сразу, следующее видео пойдёт уже с выбранного сервера." } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where Kinopub sends video from and how. Saved to the account at once; the next video comes from the chosen server."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Откуда и как Кинопаб присылает видео. Сохраняется в аккаунте сразу, следующее видео пойдёт уже с выбранного сервера."
+          }
+        }
       }
     },
     "Settings_Network_Saved" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Saved. The next video comes from the chosen server." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Сохранено. Следующее видео пойдёт с выбранного сервера." } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved. The next video comes from the chosen server."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранено. Следующее видео пойдёт с выбранного сервера."
+          }
+        }
       }
     },
     "Settings_Network_Check" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Check Servers" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Проверить серверы" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check Servers"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверить серверы"
+          }
+        }
       }
     },
     "Settings_Network_NoAnswer" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "No answer" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Нет ответа" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No answer"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет ответа"
+          }
+        }
       }
     },
     "Settings_Network_Milliseconds %lld" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "%lld ms" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "%lld мс" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld ms"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld мс"
+          }
+        }
       }
     },
     "Settings_Sync_SettingsCount" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Settings" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Настройки" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройки"
+          }
+        }
       }
     },
     "Settings_Sync_Tracks" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Dub and subtitles per title" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Озвучка и субтитры по фильмам и сериалам" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dub and subtitles per title"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Озвучка и субтитры по фильмам и сериалам"
+          }
+        }
       }
     },
     "Settings_Sync_WatchTime" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Watch time" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Время просмотра" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watch time"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Время просмотра"
+          }
+        }
       }
     },
     "Settings_Sync_WhatHeader" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "What syncs" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Что синхронизируется" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What syncs"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Что синхронизируется"
+          }
+        }
       }
     },
     "Settings_Sync_PerDeviceFooter" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "The sidebar, tabs and app icon badge stay each device's own. Watch time adds up from every device." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Боковое меню, вкладки и значок на иконке у каждого устройства свои. Время просмотра складывается со всех устройств." } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sidebar, tabs and app icon badge stay each device's own. Watch time adds up from every device."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Боковое меню, вкладки и значок на иконке у каждого устройства свои. Время просмотра складывается со всех устройств."
+          }
+        }
       }
     },
     "Settings_Sections_TabsFooter" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Which tabs show, and their order." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Какие вкладки видны и в каком порядке." } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which tabs show, and their order."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Какие вкладки видны и в каком порядке."
+          }
+        }
       }
     },
     "Settings_Sections_HomeFilters" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Home" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Главная" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Главная"
+          }
+        }
       }
     },
     "Settings_Sections_NoConcerts" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "No concerts on Home" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Без концертов на Главной" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No concerts on Home"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без концертов на Главной"
+          }
+        }
       }
     },
     "Settings_Sections_HomeBanner" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Banner on Home" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Баннер на Главной" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Banner on Home"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Баннер на Главной"
+          }
+        }
       }
     },
     "Settings_Sections_RememberSection" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Remember section" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Запоминать раздел" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remember section"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запоминать раздел"
+          }
+        }
       }
     },
     "Settings_Sections_RememberSectionFooter" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open the app on the section picked in the Home menu last time. Off: always Home." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Открывать приложение на разделе, выбранном в меню «Главная» в прошлый раз. Выключено — всегда на Главной." } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the app on the section picked in the Home menu last time. Off: always Home."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открывать приложение на разделе, выбранном в меню «Главная» в прошлый раз. Выключено — всегда на Главной."
+          }
+        }
       }
     },
     "Settings_Sections_CWWeeks" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Weeks to count" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Сколько недель учитывать" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weeks to count"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сколько недель учитывать"
+          }
+        }
       }
     },
     "Settings_Sections_CWBookmarks" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Include bookmarks" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Добавлять закладки" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Include bookmarks"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавлять закладки"
+          }
+        }
       }
     },
     "Settings_Sections_CWHeader" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Continue Watching" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Продолжить просмотр" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue Watching"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продолжить просмотр"
+          }
+        }
       }
     },
     "Settings_Sections_CWFooter" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "What wasn't watched, updated or bookmarked for that many weeks stays out of the row. Bookmarks go by date added, four at most." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Что не смотрели, не обновлялось и не добавлялось в закладки столько недель, в ряд не попадает. Закладки — по дате добавления, не больше четырёх." } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What wasn't watched, updated or bookmarked for that many weeks stays out of the row. Bookmarks go by date added, four at most."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Что не смотрели, не обновлялось и не добавлялось в закладки столько недель, в ряд не попадает. Закладки — по дате добавления, не больше четырёх."
+          }
+        }
       }
     },
     "Settings_Sections_Home" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Home sections" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Секции Главной" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home sections"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Секции Главной"
+          }
+        }
       }
     },
     "Settings_Sections_Movies" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Movies sections" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Секции Фильмов" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Movies sections"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Секции Фильмов"
+          }
+        }
       }
     },
     "Settings_Sections_Series" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Series sections" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Секции Сериалов" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Series sections"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Секции Сериалов"
+          }
+        }
       }
     },
     "Settings_Sections_Reset" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Reset to Defaults" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Сбросить по умолчанию" } }
-      }
-    },
-    "Catalog_FilteredBy" : {
-      "comment" : "Toolbar subtitle after the count: the active filters by name",
-      "extractionState" : "manual",
-      "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Filtered by: %@"
+            "value" : "Reset to Defaults"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Отфильтровано: %@"
-          }
-        }
-      }
-    },
-    "Catalog_MoreFilters" : {
-      "comment" : "Toolbar subtitle: filters without a short name, counted",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld more"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ещё %lld"
-          }
-        }
-      }
-    },
-    "Clear All Filters" : {
-      "comment" : "Empty filtered listing: button that removes every filter (Podcasts)",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Clear All Filters"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сбросить все фильтры"
-          }
-        }
-      }
-    },
-    "MediaItem_CastAll" : {
-      "comment" : "Cast & Crew list: top row showing everyone, as Music's All Artists",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All Cast & Crew"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Весь состав"
+            "value" : "Сбросить по умолчанию"
           }
         }
       }
@@ -364,134 +672,6 @@
     },
     " %@" : {
 
-    },
-    "Kinopub status" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kinopub status"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Статус Кинопаба"
-          }
-        }
-      }
-    },
-    "Last outage: %@, %@–%@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Last outage: %1$@, %2$@–%3$@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Последний сбой: %1$@, %2$@–%3$@"
-          }
-        }
-      }
-    },
-    "Outage: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Outage: %@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сбой: %@"
-          }
-        }
-      }
-    },
-    "%@ since %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ since %2$@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ с %2$@"
-          }
-        }
-      }
-    },
-    "All systems operational" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All systems operational"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Всё работает"
-          }
-        }
-      }
-    },
-    "Unknown" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unknown"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Неизвестно"
-          }
-        }
-      }
-    },
-    "Kinopub isn't answering right now (%lld). Try again a little later." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kinopub isn't answering right now (%lld). Try again a little later."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Кинопаб сейчас не отвечает (%lld). Попробуй чуть позже."
-          }
-        }
-      }
-    },
-    "Kinopub isn't answering: %@ outage since %@ (kinopub.online)." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kinopub isn't answering: %1$@ outage since %2$@ (kinopub.online)."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Кинопаб сейчас не отвечает: сбой %1$@ с %2$@ (kinopub.online)."
-          }
-        }
-      }
     },
     "—" : {
       "comment" : "A placeholder text.",
@@ -681,6 +861,22 @@
         }
       }
     },
+    "%@ since %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ since %2$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ с %2$@"
+          }
+        }
+      }
+    },
     "%@ will be signed out and can't stream until it's activated again." : {
 
     },
@@ -747,8 +943,18 @@
     "%lld more titles are remembered and not listed." : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "%lld more titles are remembered and not listed." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Ещё %lld фильмов и сериалов запомнено, но не показано." } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld more titles are remembered and not listed."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ещё %lld фильмов и сериалов запомнено, но не показано."
+          }
+        }
       }
     },
     "+ %d more" : {
@@ -1655,6 +1861,22 @@
       "comment" : "A heading for the list of all roles on a specific material.",
       "isCommentAutoGenerated" : true
     },
+    "All systems operational" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All systems operational"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всё работает"
+          }
+        }
+      }
+    },
     "Also on disk" : {
       "localizations" : {
         "ru" : {
@@ -2022,8 +2244,18 @@
     "Applies when next opened" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Applies when next opened" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Применится при следующем открытии" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applies when next opened"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Применится при следующем открытии"
+          }
+        }
       }
     },
     "Apply" : {
@@ -2540,24 +2772,54 @@
     "Bearer token" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Bearer token" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Токен" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bearer token"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Токен"
+          }
+        }
       }
     },
     "Bearer token for POST /admin/* on the metadata worker. Stored in Keychain on this device." : {
       "comment" : "A description of the bearer token for the metadata worker.",
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Bearer token for POST /admin/* on the metadata worker. Stored in Keychain on this device." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Токен для POST /admin/* на воркере метаданных. Хранится в Связке ключей на этом устройстве." } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bearer token for POST /admin/* on the metadata worker. Stored in Keychain on this device."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Токен для POST /admin/* на воркере метаданных. Хранится в Связке ключей на этом устройстве."
+          }
+        }
       }
     },
     "Bearer token for POST /admin/* on the metadata worker. Stored in Keychain on this device. When set, the detail page toolbar shows an info button before ⋯." : {
       "comment" : "A description of the TMDB proxy admin token.",
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Bearer token for POST /admin/* on the metadata worker. Stored in Keychain on this device. When set, the detail page toolbar shows an info button before ⋯." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Токен для POST /admin/* на воркере метаданных. Хранится в Связке ключей на этом устройстве. Когда задан, на детальной странице перед ⋯ появляется кнопка информации." } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bearer token for POST /admin/* on the metadata worker. Stored in Keychain on this device. When set, the detail page toolbar shows an info button before ⋯."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Токен для POST /admin/* на воркере метаданных. Хранится в Связке ключей на этом устройстве. Когда задан, на детальной странице перед ⋯ появляется кнопка информации."
+          }
+        }
       }
     },
     "Below the lowest acceptable dub, the original is played with subtitles instead. Languages follow the system until you change the list." : {
@@ -3113,6 +3375,24 @@
         }
       }
     },
+    "Catalog_FilteredBy" : {
+      "comment" : "Toolbar subtitle after the count: the active filters by name",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtered by: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отфильтровано: %@"
+          }
+        }
+      }
+    },
     "Catalog_Found" : {
       "comment" : "Search result count",
       "extractionState" : "manual",
@@ -3145,6 +3425,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Найдено %@ — %lld фильтра"
+          }
+        }
+      }
+    },
+    "Catalog_MoreFilters" : {
+      "comment" : "Toolbar subtitle: filters without a short name, counted",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld more"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ещё %lld"
           }
         }
       }
@@ -3221,8 +3519,18 @@
       "comment" : "The description of the age rating badge setting.",
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Certification chip(s) on the title’s upper info strip and matching info modal. Always listed in Facts." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Значок возрастного рейтинга в верхней строке детальной страницы и в её окне информации. В «Фактах» он есть всегда." } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Certification chip(s) on the title’s upper info strip and matching info modal. Always listed in Facts."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Значок возрастного рейтинга в верхней строке детальной страницы и в её окне информации. В «Фактах» он есть всегда."
+          }
+        }
       }
     },
     "Change Image" : {
@@ -3450,6 +3758,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Очистить"
+          }
+        }
+      }
+    },
+    "Clear All Filters" : {
+      "comment" : "Empty filtered listing: button that removes every filter (Podcasts)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear All Filters"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сбросить все фильтры"
           }
         }
       }
@@ -4435,8 +4761,18 @@
       "comment" : "The description of the convert and foreign age rating options.",
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Convert turns R / PG-13 into 16+ / 12+. Show foreign keeps the MPA or TV mark. Both on → both chips (16+ and R). Foreign only → R. Convert only → 16+." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "«Переводить» превращает R / PG-13 в 16+ / 12+. «Зарубежный» оставляет знак MPA или TV. Оба включены — два значка (16+ и R). Только зарубежный — R. Только перевод — 16+." } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Convert turns R / PG-13 into 16+ / 12+. Show foreign keeps the MPA or TV mark. Both on → both chips (16+ and R). Foreign only → R. Convert only → 16+."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Переводить» превращает R / PG-13 в 16+ / 12+. «Зарубежный» оставляет знак MPA или TV. Оба включены — два значка (16+ и R). Только зарубежный — R. Только перевод — 16+."
+          }
+        }
       }
     },
     "Copied" : {
@@ -4799,8 +5135,18 @@
     "Defaults" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Defaults" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "По умолчанию" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Defaults"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По умолчанию"
+          }
+        }
       }
     },
     "Delete Download" : {
@@ -8084,8 +8430,18 @@
     "Home Banner Lab" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Home Banner Lab" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Лаборатория баннера" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home Banner Lab"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лаборатория баннера"
+          }
+        }
       }
     },
     "Home Screen icon only. The Watchlist tab keeps its own count." : {
@@ -8578,8 +8934,18 @@
     "In use" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "In use" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Используется" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In use"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Используется"
+          }
+        }
       }
     },
     "Include settings" : {
@@ -11950,6 +12316,38 @@
         }
       }
     },
+    "Kinopub isn't answering right now (%lld). Try again a little later." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub isn't answering right now (%lld). Try again a little later."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кинопаб сейчас не отвечает (%lld). Попробуй чуть позже."
+          }
+        }
+      }
+    },
+    "Kinopub isn't answering: %@ outage since %@ (kinopub.online)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub isn't answering: %1$@ outage since %2$@ (kinopub.online)."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кинопаб сейчас не отвечает: сбой %1$@ с %2$@ (kinopub.online)."
+          }
+        }
+      }
+    },
     "KinoPub proxy" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11963,6 +12361,22 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Прокси KinoPub"
+          }
+        }
+      }
+    },
+    "Kinopub status" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub status"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Статус Кинопаба"
           }
         }
       }
@@ -12066,6 +12480,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Под постером сначала источник с большей аудиторией."
+          }
+        }
+      }
+    },
+    "Last outage: %@, %@–%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last outage: %1$@, %2$@–%3$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последний сбой: %1$@, %2$@–%3$@"
           }
         }
       }
@@ -12364,23 +12794,6 @@
         }
       }
     },
-    "Library_Subscriptions" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Subscriptions"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подписки"
-          }
-        }
-      }
-    },
     "Library_NoBookmarksMessage" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12411,6 +12824,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "В закладках нет ничего под эти фильтры."
+          }
+        }
+      }
+    },
+    "Library_Subscriptions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subscriptions"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписки"
           }
         }
       }
@@ -12874,8 +13304,18 @@
       "extractionState" : "manual",
       "generatesSymbol" : false,
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Log Out…" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Выйти…" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Log Out…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выйти…"
+          }
+        }
       }
     },
     "Logs" : {
@@ -12928,8 +13368,18 @@
       "comment" : "A link to the devices list.",
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Manage Devices" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Все устройства" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manage Devices"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все устройства"
+          }
+        }
       }
     },
     "Manage individual downloads from the Downloads tab — remove titles you're done with from there." : {
@@ -13928,6 +14378,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Актеры"
+          }
+        }
+      }
+    },
+    "MediaItem_CastAll" : {
+      "comment" : "Cast & Crew list: top row showing everyone, as Music's All Artists",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Cast & Crew"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Весь состав"
           }
         }
       }
@@ -19405,8 +19873,18 @@
       "comment" : "A toggle that lets the user enable or disable mixed playlists.",
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Mixed playlists" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Смешанные плейлисты" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mixed playlists"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Смешанные плейлисты"
+          }
+        }
       }
     },
     "Mixed playlists keep an H.264 fallback alongside HEVC, so an HDR title can't arrive as an HEVC-only stream the player can't open." : {
@@ -21089,6 +21567,22 @@
         }
       }
     },
+    "Outage: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outage: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сбой: %@"
+          }
+        }
+      }
+    },
     "Outer shell stand-in — not under test." : {
       "comment" : "A description of the placeholder view.",
       "isCommentAutoGenerated" : true
@@ -21131,6 +21625,7 @@
     },
     "Pagination_Failed" : {
       "comment" : "Footer under a grid when the next page could not be loaded; a Try Again button follows",
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -22185,8 +22680,18 @@
     "Player cases" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Player cases" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Случаи плеера" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Player cases"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Случаи плеера"
+          }
+        }
       }
     },
     "Player_Skip" : {
@@ -23606,8 +24111,18 @@
     "Reset to defaults" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Reset to Defaults" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Сбросить по умолчанию" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset to Defaults"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сбросить по умолчанию"
+          }
+        }
       }
     },
     "Restarting the app" : {
@@ -23811,8 +24326,18 @@
     "Saved. Changes take effect within a minute." : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Saved. Changes take effect within a minute." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Сохранено. Изменения вступят в силу в течение минуты." } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved. Changes take effect within a minute."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранено. Изменения вступят в силу в течение минуты."
+          }
+        }
       }
     },
     "Scan 40 items" : {
@@ -26008,8 +26533,18 @@
     "Settings_Tip_VideoAudio" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Stream quality, what happens at the end of an episode, skipping intros and credits, dub, subtitles and the tracks the player remembered." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Качество потока, что происходит в конце серии, пропуск заставок и титров, озвучка, субтитры и дорожки, которые запомнил плеер." } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stream quality, what happens at the end of an episode, skipping intros and credits, dub, subtitles and the tracks the player remembered."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Качество потока, что происходит в конце серии, пропуск заставок и титров, озвучка, субтитры и дорожки, которые запомнил плеер."
+          }
+        }
       }
     },
     "Settings_Tip_WorkerAdminToken" : {
@@ -26238,8 +26773,18 @@
       "comment" : "A toggle that lets the user choose whether to show the foreign age rating alongside the local one.",
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Show foreign rating" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Показывать зарубежный рейтинг" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show foreign rating"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывать зарубежный рейтинг"
+          }
+        }
       }
     },
     "Show foreign ratings when missing" : {
@@ -28202,8 +28747,18 @@
       "comment" : "The footer for the Diagnostics section of the Advanced Settings pane.",
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "The log keeps every request with its headers, body and timing for 14 days on this device. Nothing leaves the device unless you switch on streaming; tokens are redacted before they are written either way. Streaming finds the Pulse app on the same network and connects to it — the first time, the system will ask for local network access." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Журнал хранит каждый запрос с заголовками, телом и временем 14 дней на этом устройстве. Ничего не уходит с устройства, пока не включена трансляция; токены скрываются ещё до записи. Трансляция находит приложение Pulse в той же сети и подключается к нему — в первый раз система спросит доступ к локальной сети." } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The log keeps every request with its headers, body and timing for 14 days on this device. Nothing leaves the device unless you switch on streaming; tokens are redacted before they are written either way. Streaming finds the Pulse app on the same network and connects to it — the first time, the system will ask for local network access."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Журнал хранит каждый запрос с заголовками, телом и временем 14 дней на этом устройстве. Ничего не уходит с устройства, пока не включена трансляция; токены скрываются ещё до записи. Трансляция находит приложение Pulse в той же сети и подключается к нему — в первый раз система спросит доступ к локальной сети."
+          }
+        }
       }
     },
     "The server answered with an error." : {
@@ -28384,8 +28939,18 @@
       "comment" : "The name of a device in the settings.",
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "This device" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Это устройство" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это устройство"
+          }
+        }
       }
     },
     "This download can't be played. You can watch online or delete the download." : {
@@ -28794,16 +29359,36 @@
     "TMDB Proxy" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Metadata proxy" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Прокси метаданных" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metadata proxy"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прокси метаданных"
+          }
+        }
       }
     },
     "TMDB proxy admin" : {
       "comment" : "A section for configuring the TMDB proxy admin.",
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Metadata worker admin" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Администрирование воркера метаданных" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metadata worker admin"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Администрирование воркера метаданных"
+          }
+        }
       }
     },
     "TMDB seasons" : {
@@ -30415,8 +31000,18 @@
     "Type Styles" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Type Styles" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Стили текста" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type Styles"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стили текста"
+          }
+        }
       }
     },
     "TypeWithout_3D" : {
@@ -30608,6 +31203,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Непонятный ответ сервера"
+          }
+        }
+      }
+    },
+    "Unknown" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неизвестно"
           }
         }
       }
@@ -31812,8 +32423,18 @@
     "Worker admin token" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Worker admin token" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Токен администратора воркера" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Worker admin token"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Токен администратора воркера"
+          }
+        }
       }
     },
     "Worker Stats" : {

@@ -84,11 +84,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     // sheet here needs saving, so every window lets Quit through — set as it comes on
     // screen (occlusion, also in the background) or becomes key.
     for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.didBecomeKeyNotification] {
-      NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { note in
-        guard let window = note.object as? NSWindow else { return }
-        nonisolated(unsafe) let shown = window
+      // Every window, read on the main actor: nothing non-Sendable crosses into the
+      // closure (NSWindow is Sendable in the 27 SDK, not in Xcode 26.6's).
+      NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
         MainActor.assumeIsolated {
-          shown.preventsApplicationTerminationWhenModal = false
+          for window in NSApp.windows { window.preventsApplicationTerminationWhenModal = false }
         }
       }
     }

@@ -900,7 +900,7 @@ struct MediaItemRatingsSection: View {
   static let markInset: CGFloat = (lineHeight - iconSize) / 2
 
   /// A hovered tile's service name → the top of its mark.
-  static let nameGap: CGFloat = 4
+  nonisolated static let nameGap: CGFloat = 4
   /// Side padding of the name's capsule over the hero's marks.
   static let namePlatePadding: CGFloat = 6
 
