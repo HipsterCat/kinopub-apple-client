@@ -70,6 +70,7 @@ public extension MediaCard {
        episodeLabel: String?,
        dateLabel: String?,
        stillURL: String?,
+       durationSeconds: Int? = nil,
        unavailableNotice: String? = nil) {
     let still = stillURL ?? ""
     let caption = Self.episodeCaption(name: title ?? "",
@@ -83,6 +84,7 @@ public extension MediaCard {
               landscapeImageURL: still,
               overlayLabel: caption.meta,
               isSeries: true,
+              durationSeconds: durationSeconds.flatMap { $0 >= 60 ? $0 : nil },
               primaryAction: .openDetail)
     self.unavailableNotice = unavailableNotice
   }

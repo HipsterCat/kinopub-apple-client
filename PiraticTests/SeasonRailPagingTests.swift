@@ -10,6 +10,7 @@
 import XCTest
 @testable import Piratic
 @testable import KinoPubBackend
+import PiraticMetadata
 
 @MainActor
 final class SeasonRailPagingTests: XCTestCase {
@@ -123,5 +124,49 @@ final class SeasonRailPagingTests: XCTestCase {
     XCTAssertEqual(
       SeasonsRailView.neighborSeasonIDs(around: seasons[2].id, seasons: seasons, radius: 1),
       [seasons[1].id, seasons[2].id])
+  }
+
+  // MARK: Announced season past the last one (South Park 30, Sasha 2026-12-07)
+
+  func testTVmazeAnnouncedSeasonWithoutDateTrailsTheRail() {
+    var meta = TitleMetadata()
+    meta.status = "Returning Series"
+    meta.seasonSummaries = [SeasonSummary(seasonNumber: 29, episodeCount: 6)]
+    meta.announcedSeasons = [SeasonSummary(seasonNumber: 30)]
+    let next = SeasonsRailView.announcedSeason(after: 29, metadata: meta)
+    XCTAssertEqual(next?.number, 30)
+    XCTAssertNil(next?.date)
+  }
+
+  func testDatedNextEpisodeWinsAndEndedShowAnnouncesNothing() {
+    let now = Date()
+    var meta = TitleMetadata()
+    meta.announcedSeasons = [SeasonSummary(seasonNumber: 4)]
+    meta.nextEpisode = EpisodeRef(seasonNumber: 4, episodeNumber: 1, name: nil,
+                                  airDate: now.addingTimeInterval(86_400 * 30))
+    XCTAssertEqual(SeasonsRailView.announcedSeason(after: 3, metadata: meta, now: now)?.date,
+                   meta.nextEpisode?.airDate)
+
+    var ended = TitleMetadata()
+    ended.status = "Ended"
+    ended.seasonSummaries = [SeasonSummary(seasonNumber: 6, episodeCount: 0)]
+    XCTAssertNil(SeasonsRailView.announcedSeason(after: 5, metadata: ended, now: now))
+  }
+
+  func testAiredSeasonsAreNotAnnounced() {
+    let now = Date()
+    var meta = TitleMetadata()
+    meta.seasonSummaries = [SeasonSummary(seasonNumber: 4, episodeCount: 8,
+                                          airDate: now.addingTimeInterval(-86_400 * 90))]
+    XCTAssertNil(SeasonsRailView.announcedSeason(after: 3, metadata: meta, now: now))
+
+    // TVmaze has no dated episode of that season yet: still aired, not announced.
+    meta.announcedSeasons = [SeasonSummary(seasonNumber: 4)]
+    XCTAssertNil(SeasonsRailView.announcedSeason(after: 3, metadata: meta, now: now))
+
+    // TMDB with neither a count nor a date says nothing about the season.
+    var unknown = TitleMetadata()
+    unknown.seasonSummaries = [SeasonSummary(seasonNumber: 4)]
+    XCTAssertNil(SeasonsRailView.announcedSeason(after: 3, metadata: unknown, now: now))
   }
 }
