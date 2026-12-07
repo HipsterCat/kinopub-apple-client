@@ -93,6 +93,23 @@ final class DownloadManagerTests: XCTestCase {
     XCTAssertNil(downloadManager.activeDownloads[url], "the download should no longer be active")
   }
 
+  /// An error page or an empty body in place of the file (a resume answered «200, 0
+  /// bytes»): nothing is saved, and the download stays, paused, to be started again.
+  func testAnEmptyAnswerKeepsTheDownloadPaused() async {
+    registerDownload()
+    let location = FileManager.default.temporaryDirectory
+      .appendingPathComponent("empty-\(UUID().uuidString).mp4")
+    FileManager.default.createFile(atPath: location.path, contents: Data())
+    let task = URLSessionDownloadTask.mock(url: url)
+
+    downloadManager.urlSession(.shared, downloadTask: task, didFinishDownloadingTo: location)
+
+    await drainMainQueue()
+    XCTAssertFalse(fileSaverMock.didSaveFileCalled)
+    XCTAssertNil(database.readData())
+    XCTAssertEqual(downloadManager.activeDownloads[url]?.state, .paused)
+  }
+
   func testFinishingADownloadRecordsNothingWhenSavingFails() async {
     registerDownload()
     fileSaverMock.shouldThrowError = true

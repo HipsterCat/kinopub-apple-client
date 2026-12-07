@@ -197,7 +197,7 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
     if let http = downloadTask.response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
       Logger.kit.error("[DOWNLOAD] HTTP \(http.statusCode) for \(sourceURL) — discarding error body")
       try? FileManager.default.removeItem(at: location)
-      DispatchQueue.main.async { self.completeDownload(sourceURL) }
+      DispatchQueue.main.async { self.keepAfterBadAnswer(sourceURL) }
       return
     }
     // Only reject when we can actually read a (small) size — a real video is many MB, so anything
@@ -207,7 +207,7 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
        let fileSize = attrs[.size] as? Int64, fileSize < 100_000 {
       Logger.kit.error("[DOWNLOAD] file too small (\(fileSize) bytes) for \(sourceURL) — likely an error page, discarding")
       try? FileManager.default.removeItem(at: location)
-      DispatchQueue.main.async { self.completeDownload(sourceURL) }
+      DispatchQueue.main.async { self.keepAfterBadAnswer(sourceURL) }
       return
     }
 
@@ -268,6 +268,17 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
     DispatchQueue.main.async {
       self.transferEnded(url, error: error, code: code, resumeData: resumeData)
     }
+  }
+
+  /// The server answered with an error page or an empty body instead of the file (a
+  /// resume after the CDN cut the connection came back «200, 0 bytes», 2026-12-07). The
+  /// download used to be dropped without a word, its 14 % gone: it stays, paused, from
+  /// the start (the resume data was spent on that request), and the failure is reported.
+  private func keepAfterBadAnswer(_ url: URL) {
+    guard let download = activeDownloads[url] else { return }
+    download.updateProgress(0)
+    download.interrupted(resumeData: nil)
+    onDownloadFailed?(url, download.metadata, URLError(.badServerResponse))
   }
 
   /// The session stopped a transfer with `error` (its code, `code`).
