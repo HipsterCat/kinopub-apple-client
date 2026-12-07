@@ -369,12 +369,27 @@ final class PlayerSidebarModel {
     recentByID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     history = entries.map { entry in
       let cached = store.snapshot(for: entry.titleID).map(MediaCard.init)
-      let still = cached?.landscapeImageURL ?? cached?.posterURL ?? ""
+      let still = Self.historyStill(entry, cached: cached)
       let card = MediaCard(id: entry.titleID, posterURL: still, title: entry.title,
                            landscapeImageURL: still, itemID: entry.titleID, primaryAction: .play)
       let detail = entry.detail.flatMap { $0.isEmpty || $0 == entry.title ? nil : $0 }
       return Row(id: entry.titleID, card: card, title: entry.title, meta: detail, isNowPlaying: false)
     }
+  }
+
+  /// The picture of a History row: the episode's still, as every episode card draws it,
+  /// else the title's wide card from the worker. Only titles with a local resume point
+  /// have a snapshot, so the snapshot alone left most rows blank (Sasha 2026-12-07).
+  private static func historyStill(_ entry: RecentPlaybacks.Entry, cached: MediaCard?) -> String {
+    let images = AppContext.shared.metadataService.images
+    if let season = entry.season, let episode = entry.video,
+       let url = images.episodeStill(kinopubID: entry.titleID, imdb: nil, season: season, episode: episode,
+                                     pixelWidth: 480, kinopubThumb: nil) {
+      return url.absoluteString
+    }
+    if let landscape = cached?.landscapeImageURL, !landscape.isEmpty { return landscape }
+    return images.wideCard(kinopubID: entry.titleID, imdb: nil, width: 480)?.absoluteString
+      ?? cached?.posterURL ?? ""
   }
 
   /// The rail's caption rules (`SeasonsRailView.displayTitle` / `dateLabel`): kino.pub's

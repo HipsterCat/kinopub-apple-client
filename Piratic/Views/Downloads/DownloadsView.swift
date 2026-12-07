@@ -473,9 +473,12 @@ struct DownloadedSeriesPage: View {
 // MARK: - Row
 
 /// One episode or film, finished or downloading — the flat list and a series' page.
-/// Picture, a small line above the name (series and episode, or the year), the name,
-/// and under it Play with the runtime; the status and «⋯» trail. A tap plays a finished
-/// one and opens the title of one still downloading. Swipe deletes or cancels.
+/// The shared card picture (`MediaCardView`, as the player's list rows: Play over the
+/// still on hover / focus, the runtime and the download glyph on it), a small line above
+/// the name (series and episode, or the year), the name, and under it quality and size or
+/// how far the download is; «⋯» trails. A tap plays a finished one and opens the title of
+/// one still downloading. Swipe deletes or cancels. No Play pill under the name (Sasha
+/// 2026-12-07: «какой нахуй плей со временем под названием»).
 private struct DownloadEntryRow: View {
   let entry: DownloadEntry
   @ObservedObject var center: DownloadsCenter
@@ -484,7 +487,9 @@ private struct DownloadEntryRow: View {
 
   @Environment(\.mediaNavigation) private var mediaNavigation
   @ScaledMetric(relativeTo: .body) private var thumbHeight: CGFloat = 62
+  @Environment(\.isFocused) private var isFocused
   @State private var size: Int64?
+  @State private var isHovered = false
 
   private var meta: DownloadMeta { entry.meta }
 
@@ -520,6 +525,7 @@ private struct DownloadEntryRow: View {
     }
     .padding(.vertical, 4)
     .contentShape(Rectangle())
+    .onHover { isHovered = $0 }
     .onTapGesture { primaryAction() }
 #if !os(tvOS)
     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -579,29 +585,14 @@ private struct DownloadEntryRow: View {
     return meta.localizedTitle
   }
 
-  /// Play with the runtime, then quality and size.
+  /// Quality and size.
+  @ViewBuilder
   private var footer: some View {
-    HStack(spacing: 8) {
-      Button { play(meta) } label: {
-        Label {
-          Text(verbatim: meta.durationSeconds.flatMap { RuntimeText(seconds: $0).formatted(.medium) }
-               ?? String(localized: "Play"))
-        } icon: {
-          Image(systemName: "play.fill")
-        }
-        .font(.subheadline.weight(.semibold))
-      }
-      .buttonStyle(.bordered)
-      .buttonBorderShape(.capsule)
-      .controlSize(.small)
-      .accessibilityIdentifier("piratic.downloads.play.\(DownloadsLibrary.key(meta))")
-
-      if let detail {
-        Text(verbatim: detail)
-          .font(.caption)
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-      }
+    if let detail {
+      Text(verbatim: detail)
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
     }
   }
 
@@ -624,23 +615,29 @@ private struct DownloadEntryRow: View {
     return URL(string: meta.posterUrl ?? meta.imageUrl)
   }
 
+  /// The card every list draws: Play over the still while hovered / focused (one click
+  /// plays), the runtime on it, the download glyph in its corner.
+  private var card: MediaCard {
+    let url = thumbURL?.absoluteString ?? ""
+    let finished = entry.downloadedTitle != nil
+    return MediaCard(id: meta.id,
+                     posterURL: url,
+                     title: title,
+                     landscapeImageURL: entry.isEpisode ? url : nil,
+                     itemID: meta.id,
+                     video: meta.metadata.video,
+                     season: meta.metadata.season,
+                     isSeries: entry.isEpisode,
+                     durationSeconds: meta.durationSeconds,
+                     primaryAction: finished ? .play : .openDetail)
+  }
+
   private var thumb: some View {
     let width = entry.isEpisode ? thumbHeight * 16 / 9 : thumbHeight * 2 / 3
-    return ArtworkImage(url: thumbURL) { phase in
-      if let image = phase.image {
-        image.resizable().aspectRatio(contentMode: .fill)
-      } else {
-        Color.secondary.opacity(0.15)
-      }
-    }
-    .frame(width: width, height: thumbHeight)
-    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-    .overlay(alignment: .bottomTrailing) {
-      if entry.downloadedTitle != nil {
-        MediaCardDownloadGlyph(.downloaded).padding(4)
-      }
-    }
-    .accessibilityHidden(true)
+    return MediaCardView(card: card, caption: .none,
+                         forcePlayChrome: (isHovered || isFocused) && entry.downloadedTitle != nil)
+      .frame(width: width)
+      .accessibilityHidden(true)
   }
 
   // Menu
