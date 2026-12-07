@@ -121,9 +121,9 @@ public struct MediaScoreLogo: View {
     /// is the whole reason `.compact` refuses to clamp width.
     fileprivate var compactAssetName: String {
       switch self {
-      case .imdb: return "imdb_small"
-      case .kinopoisk, .kinopoiskCritics, .kinopoiskCriticsRussia: return "kinopoisk_small"
-      case .tmdb: return "tmdb_small"
+      case .imdb: return "imdb_small_color"
+      case .kinopoisk, .kinopoiskCritics, .kinopoiskCriticsRussia: return "kp_small_colorful"
+      case .tmdb: return "tmdb_small_color"
       case .kinopub: return "kinopub_small"
       default: return colorAssetName
       }

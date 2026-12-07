@@ -445,7 +445,7 @@ private struct SearchPeopleRail: View {
         .padding(.horizontal, inset)
         .padding(.vertical, MediaItemCastSection.focusPadding)
       }
-      .horizontalPagingArrows()
+      .horizontalPagingArrows(artwork: CastPortraitView.railArtwork)
     }
     .padding(.top, Metrics.focusPadding)
   }

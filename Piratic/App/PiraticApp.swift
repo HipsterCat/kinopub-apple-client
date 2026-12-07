@@ -190,6 +190,12 @@ struct PiraticApp: App {
         .environmentObject(authState)
         .environment(errorHandler)
         .environmentObject(networkMonitor)
+        // Full screen hides the title bar with the menu bar, revealed from the top edge,
+        // as the TV app and QuickTime do. The playlist button (`PlayerSidebar`) made the
+        // title bar a toolbar, and a toolbar stays on screen in full screen by default: a
+        // grey strip with the episode name over the film (Sasha, 2026-12-07). ⌃⌘S still
+        // opens the list. (A View modifier, not a Scene one.)
+        .windowToolbarFullScreenVisibility(.onHover)
 //        // .preferredColorScheme(.dark)
     }
     // Off the Window menu: the only way in is pressing Play. A menu item opens the scene

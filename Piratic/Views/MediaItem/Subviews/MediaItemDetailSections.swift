@@ -1477,7 +1477,7 @@ struct MediaItemCastSection: View {
       .padding(.vertical, Self.focusPadding)
     }
     .keyboardFocusRail()
-    .horizontalPagingArrows()
+    .horizontalPagingArrows(artwork: CastPortraitView.railArtwork)
   }
 #endif
 
@@ -1533,7 +1533,7 @@ struct MediaItemCharactersSection: View {
           .padding(.vertical, MediaItemCastSection.focusPadding)
         }
         .keyboardFocusRail()
-        .horizontalPagingArrows()
+        .horizontalPagingArrows(artwork: CastPortraitView.railArtwork)
       }
     }
   }
@@ -1815,6 +1815,13 @@ struct CastPortraitView: View {
       .frame(maxWidth: .infinity, alignment: .center)
     }
     .frame(width: CastAvatarView.circleDiameter, alignment: .center)
+  }
+
+  /// The round portrait inside a people rail padded by `MediaItemCastSection.focusPadding`:
+  /// its paging arrows sit on the circle's middle, as the trailers rail's sit on the
+  /// picture's, not on portrait + name (Sasha, 2026-12-07).
+  static var railArtwork: (top: CGFloat, height: CGFloat) {
+    (top: MediaItemCastSection.focusPadding, height: CastAvatarView.circleDiameter)
   }
 
 #if os(tvOS)
@@ -2411,7 +2418,7 @@ struct MediaItemPerformersSection: View {
           .padding(.vertical, MediaItemCastSection.focusPadding)
         }
         .keyboardFocusRail()
-        .horizontalPagingArrows()
+        .horizontalPagingArrows(artwork: CastPortraitView.railArtwork)
       }
     }
   }

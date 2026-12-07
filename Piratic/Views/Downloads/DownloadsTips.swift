@@ -87,9 +87,8 @@ enum DownloadsTips {
   }
 }
 
-/// Automatic Downloads as an inline tip: at the top of Downloads, and over Continue
-/// Watching on Home, where the episodes it fetches come from (Sasha, 2026-12-06). One
-/// tip: turned on or closed in one place, it is gone from both.
+/// Automatic Downloads as an inline tip at the top of Downloads only. Never on Home:
+/// no promos there (Sasha, 2026-12-07); the switch itself is in Settings › Downloads.
 struct AutomaticDownloadsInlineTip: View {
   private let tip = AutomaticDownloadsTip()
 
@@ -103,7 +102,7 @@ struct AutomaticDownloadsInlineTip: View {
     // The app's accent is the label colour, which paints the action as a blank pill
     // (white in Dark): the system accent, as Podcasts' own tip draws «Включить…».
     .tint(.accentColor)
-    // Home may show it before Downloads ever counted anything: the setting decides.
+    // The setting decides, before Downloads has counted anything.
     .onAppear { AutomaticDownloadsTip.isOff = !AutoContinueDownloads.isOn }
   }
 }

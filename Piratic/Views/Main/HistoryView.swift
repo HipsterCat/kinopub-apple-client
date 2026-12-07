@@ -197,6 +197,9 @@ struct HistoryView: View {
   @State private var cards: [MediaCard] = []
   @State private var pagination: Pagination?
   @State private var isLoaded = false
+  /// The heading that has scrolled up out of sight, shown as the window title in place
+  /// of «Недавно смотрели», as Music does (Sasha, 2026-12-07).
+  @State private var scrolledSectionTitle: String?
   @State private var isFetching = false
   @State private var loadFailed = false
   @State private var loadError: Error?
@@ -230,41 +233,9 @@ struct HistoryView: View {
     case .landscape:
       return cards
     case .posters:
-      return cards.map { card in
-        MediaCard(
-          id: card.id,
-          posterURL: card.posterURL,
-          title: card.title,
-          subtitle: card.subtitle,
-          imdbRating: card.imdbRating,
-          kinopoiskRating: card.kinopoiskRating,
-          progress: card.progress,
-          badge: card.badge,
-          backdropURL: card.backdropURL,
-          overlayLabel: card.overlayLabel,
-          offeredName: card.offeredName,
-          hoverStillURL: card.hoverStillURL,
-          itemID: card.itemID,
-          video: card.video,
-          season: card.season,
-          mediaID: card.mediaID,
-          isWatched: card.isWatched,
-          isSeries: card.isSeries,
-          isInHistory: card.isInHistory,
-          viewerState: card.viewerState,
-          is4K: card.is4K,
-          isHDR: card.isHDR,
-          isHD: card.isHD,
-          is3D: card.is3D,
-          hasClosedCaptions: card.hasClosedCaptions,
-          year: card.year,
-          durationSeconds: card.durationSeconds,
-          genres: card.genres,
-          country: card.country,
-          primaryAction: card.primaryAction,
-          kinopoiskID: card.kinopoiskID
-        )
-      }
+      // Only the picture changes. The hand-copied card here left out `watchedAt`, so
+      // every poster lost its date line and fell under «Ранее» (Sasha, 2026-12-07).
+      return cards.map { $0.withoutLandscapeArtwork() }
     }
   }
 
@@ -302,12 +273,15 @@ struct HistoryView: View {
           },
           sections: sectioning.sections(for: displayCards),
           pagination: paginationState,
-          onRetryPagination: { retryPagination() }
+          onRetryPagination: { retryPagination() },
+          onTopSectionChange: { title in
+            if scrolledSectionTitle != title { scrolledSectionTitle = title }
+          }
         )
       }
     }
     .pullToRefresh { await refresh() }
-    .platformNavigationTitle("Recently Watched")
+    .platformNavigationTitle(scrolledSectionTitle ?? "Recently Watched".localized)
     .focusedSceneValue(\.showsListArrangement, true)
 #if os(iOS) || os(visionOS)
     // iPad and iPhone reach the same two options through the toolbar; macOS has them in

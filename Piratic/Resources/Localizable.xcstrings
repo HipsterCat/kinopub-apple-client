@@ -1,652 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Settings_Devices_LoadFailed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kinopub didn't answer."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Кинопаб не ответил."
-          }
-        }
-      }
-    },
-    "Settings_Tip_Tabs" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Which tabs and sidebar places show and in what order, Home's filters, Continue Watching and the sections of Home, Movies and Series."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Какие вкладки и пункты бокового меню видны и в каком порядке, фильтры Главной, «Продолжить просмотр» и секции Главной, Фильмов и Сериалов."
-          }
-        }
-      }
-    },
-    "Settings_Tip_Sync" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Settings and the dub and subtitles each title remembers, the same on every device with your Apple Account."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Настройки и запомненные для каждого фильма и сериала озвучка и субтитры, одинаковые на всех устройствах с вашим Apple Account."
-          }
-        }
-      }
-    },
-    "Settings_Tip_Network" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kinopub's video server and stream type, and the API servers with a check of how each answers."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сервер видео и тип потока Кинопаба, API-серверы и проверка, как быстро отвечает каждый."
-          }
-        }
-      }
-    },
-    "Settings_Sync" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sync"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Синхронизация"
-          }
-        }
-      }
-    },
-    "Settings_Sidebar" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sidebar"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Боковое меню"
-          }
-        }
-      }
-    },
-    "Settings_Tabs" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tabs"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вкладки"
-          }
-        }
-      }
-    },
-    "Settings_Window" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Window"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Окно"
-          }
-        }
-      }
-    },
-    "Settings_Video" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Video"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Видео"
-          }
-        }
-      }
-    },
-    "Settings_Autoplay" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Autoplay"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Автовоспроизведение"
-          }
-        }
-      }
-    },
-    "Settings_Devices_NeedsKinopub" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect Kinopub to choose what this device asks it for."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подключите Кинопаб, чтобы выбрать, какое видео он присылает на это устройство."
-          }
-        }
-      }
-    },
-    "Settings_Devices_CapabilitiesFooter" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "What this device asks Kinopub for. Mixed playlists keep an H.264 fallback alongside HEVC, so an HDR title can't arrive as a stream the player can't open. Saved to the account at once and takes effect within a minute."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Что это устройство просит у Кинопаба. Смешанные плейлисты оставляют запасной H.264 рядом с HEVC, чтобы HDR-фильм не пришёл потоком, который плеер не откроет. Сохраняется в аккаунте сразу и действует в течение минуты."
-          }
-        }
-      }
-    },
-    "Settings_Network_NeedsKinopub" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect Kinopub to choose its video server."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подключите Кинопаб, чтобы выбрать сервер видео."
-          }
-        }
-      }
-    },
-    "Settings_Network_VideoHeader" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kinopub video"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Видео Кинопаба"
-          }
-        }
-      }
-    },
-    "Settings_Network_VideoFooter" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Where Kinopub sends video from and how. Saved to the account at once; the next video comes from the chosen server."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Откуда и как Кинопаб присылает видео. Сохраняется в аккаунте сразу, следующее видео пойдёт уже с выбранного сервера."
-          }
-        }
-      }
-    },
-    "Settings_Network_Saved" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saved. The next video comes from the chosen server."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сохранено. Следующее видео пойдёт с выбранного сервера."
-          }
-        }
-      }
-    },
-    "Settings_Network_Check" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Check Servers"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Проверить серверы"
-          }
-        }
-      }
-    },
-    "Settings_Network_NoAnswer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No answer"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Нет ответа"
-          }
-        }
-      }
-    },
-    "Settings_Network_Milliseconds %lld" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld ms"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld мс"
-          }
-        }
-      }
-    },
-    "Settings_Sync_SettingsCount" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Settings"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Настройки"
-          }
-        }
-      }
-    },
-    "Settings_Sync_Tracks" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dub and subtitles per title"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Озвучка и субтитры по фильмам и сериалам"
-          }
-        }
-      }
-    },
-    "Settings_Sync_WatchTime" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Watch time"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Время просмотра"
-          }
-        }
-      }
-    },
-    "Settings_Sync_WhatHeader" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "What syncs"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Что синхронизируется"
-          }
-        }
-      }
-    },
-    "Settings_Sync_PerDeviceFooter" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The sidebar, tabs and app icon badge stay each device's own. Watch time adds up from every device."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Боковое меню, вкладки и значок на иконке у каждого устройства свои. Время просмотра складывается со всех устройств."
-          }
-        }
-      }
-    },
-    "Settings_Sections_TabsFooter" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Which tabs show, and their order."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Какие вкладки видны и в каком порядке."
-          }
-        }
-      }
-    },
-    "Settings_Sections_HomeFilters" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Home"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Главная"
-          }
-        }
-      }
-    },
-    "Settings_Sections_NoConcerts" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No concerts on Home"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Без концертов на Главной"
-          }
-        }
-      }
-    },
-    "Settings_Sections_HomeBanner" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Banner on Home"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Баннер на Главной"
-          }
-        }
-      }
-    },
-    "Settings_Sections_RememberSection" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remember section"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Запоминать раздел"
-          }
-        }
-      }
-    },
-    "Settings_Sections_RememberSectionFooter" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open the app on the section picked in the Home menu last time. Off: always Home."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Открывать приложение на разделе, выбранном в меню «Главная» в прошлый раз. Выключено — всегда на Главной."
-          }
-        }
-      }
-    },
-    "Settings_Sections_CWWeeks" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Weeks to count"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сколько недель учитывать"
-          }
-        }
-      }
-    },
-    "Settings_Sections_CWBookmarks" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Include bookmarks"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Добавлять закладки"
-          }
-        }
-      }
-    },
-    "Settings_Sections_CWHeader" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Continue Watching"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Продолжить просмотр"
-          }
-        }
-      }
-    },
-    "Settings_Sections_CWFooter" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "What wasn't watched, updated or bookmarked for that many weeks stays out of the row. Bookmarks go by date added, four at most."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Что не смотрели, не обновлялось и не добавлялось в закладки столько недель, в ряд не попадает. Закладки — по дате добавления, не больше четырёх."
-          }
-        }
-      }
-    },
-    "Settings_Sections_Home" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Home sections"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Секции Главной"
-          }
-        }
-      }
-    },
-    "Settings_Sections_Movies" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Movies sections"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Секции Фильмов"
-          }
-        }
-      }
-    },
-    "Settings_Sections_Series" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Series sections"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Секции Сериалов"
-          }
-        }
-      }
-    },
-    "Settings_Sections_Reset" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reset to Defaults"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сбросить по умолчанию"
-          }
-        }
-      }
-    },
     "" : {
       "localizations" : {
         "en" : {
@@ -672,74 +26,6 @@
     },
     " %@" : {
 
-    },
-    "All Folders" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All Folders"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Все папки"
-          }
-        }
-      }
-    },
-    "Edit Bookmark" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Edit Bookmark"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Изменить закладку"
-          }
-        }
-      }
-    },
-    "Folders" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Folders"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Папки"
-          }
-        }
-      }
-    },
-    "Show All Locations…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show All Locations…"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Показать все места…"
-          }
-        }
-      }
     },
     "—" : {
       "comment" : "A placeholder text.",
@@ -1925,6 +1211,23 @@
         }
       }
     },
+    "All Folders" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Folders"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все папки"
+          }
+        }
+      }
+    },
     "All roles on this material" : {
       "comment" : "A heading for the list of all roles on a specific material.",
       "isCommentAutoGenerated" : true
@@ -2374,10 +1677,6 @@
         }
       }
     },
-    "Aspirational — after local DB foundation. Demo controls are not saved." : {
-      "comment" : "A description of the settings pane.",
-      "isCommentAutoGenerated" : true
-    },
     "At the limit" : {
       "localizations" : {
         "ru" : {
@@ -2815,10 +2114,6 @@
           }
         }
       }
-    },
-    "Backups" : {
-      "comment" : "Display name for the backup settings category.",
-      "isCommentAutoGenerated" : true
     },
     "Badges" : {
       "extractionState" : "manual",
@@ -3811,9 +3106,6 @@
         }
       }
     },
-    "Choose which tabs show up." : {
-
-    },
     "Clear" : {
       "localizations" : {
         "en" : {
@@ -4703,10 +3995,6 @@
         }
       }
     },
-    "Compact sidebar icons" : {
-      "comment" : "A toggle to show or hide the sidebar's icons.",
-      "isCommentAutoGenerated" : true
-    },
     "Concert" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5106,10 +4394,6 @@
         }
       }
     },
-    "Customize tabs from the sidebar’s Edit menu when available." : {
-      "comment" : "A description of the feature that allows users to customize the tabs in the sidebar.",
-      "isCommentAutoGenerated" : true
-    },
     "Dark" : {
       "comment" : "Appearance theme: dark.",
       "extractionState" : "manual",
@@ -5267,14 +4551,6 @@
           }
         }
       }
-    },
-    "Demo controls — not saved yet." : {
-      "comment" : "A footer for the demo controls in the advanced settings pane.",
-      "isCommentAutoGenerated" : true
-    },
-    "Demo controls — tab customization already uses system TabViewCustomization." : {
-      "comment" : "A description of the controls that are not saved.",
-      "isCommentAutoGenerated" : true
     },
     "Details" : {
       "comment" : "Display name for the \"Details\" settings category.",
@@ -6499,6 +5775,23 @@
         }
       }
     },
+    "Edit Bookmark" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Bookmark"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменить закладку"
+          }
+        }
+      }
+    },
     "Enabled" : {
       "localizations" : {
         "en" : {
@@ -7064,6 +6357,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Название папки"
+          }
+        }
+      }
+    },
+    "Folders" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folders"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Папки"
           }
         }
       }
@@ -8319,7 +7629,6 @@
     },
     "History Tiles (experiment)" : {
       "comment" : "History list view options",
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -8773,10 +8082,6 @@
       "comment" : "The placeholder text for a TMDB image URL.",
       "isCommentAutoGenerated" : true
     },
-    "iCloud Sync" : {
-      "comment" : "A toggle that enables iCloud syncing.",
-      "isCommentAutoGenerated" : true
-    },
     "Image Kind" : {
       "localizations" : {
         "en" : {
@@ -9016,14 +8321,6 @@
         }
       }
     },
-    "Include settings" : {
-      "comment" : "A toggle that includes settings when backing up data.",
-      "isCommentAutoGenerated" : true
-    },
-    "Include watch history" : {
-      "comment" : "A toggle that lets the user decide whether to include watch history when backing up data.",
-      "isCommentAutoGenerated" : true
-    },
     "Info" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9037,23 +8334,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Инфо"
-          }
-        }
-      }
-    },
-    "InfoSheet_Type" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Type"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Тип"
           }
         }
       }
@@ -9211,6 +8491,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Студия"
+          }
+        }
+      }
+    },
+    "InfoSheet_Type" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тип"
           }
         }
       }
@@ -20023,10 +19320,6 @@
         }
       }
     },
-    "Mixed playlists keep an H.264 fallback alongside HEVC, so an HDR title can't arrive as an HEVC-only stream the player can't open." : {
-      "comment" : "A description of the mixed playlists feature.",
-      "isCommentAutoGenerated" : true
-    },
     "More" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22830,6 +22123,23 @@
         }
       }
     },
+    "Player_Chapters" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chapters"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Главы"
+          }
+        }
+      }
+    },
     "Player_Skip" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22877,23 +22187,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Пропустить титры"
-          }
-        }
-      }
-    },
-    "Player_Chapters" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chapters"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Главы"
           }
         }
       }
@@ -23309,10 +22602,6 @@
           }
         }
       }
-    },
-    "Prefer IPv6" : {
-      "comment" : "A toggle that lets the user choose whether to prefer IPv6 over IPv4.",
-      "isCommentAutoGenerated" : true
     },
     "Prefer non-CC / non-SDH" : {
       "comment" : "A toggle that lets the user choose whether to prefer non-CC or non-SDH subtitles.",
@@ -24393,12 +23682,9 @@
         }
       }
     },
-    "Run Speed Test" : {
-      "comment" : "A button that runs a speed test.",
-      "isCommentAutoGenerated" : true
-    },
     "Save" : {
       "comment" : "A button that saves the user's device settings.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "ru" : {
@@ -25360,9 +24646,6 @@
         }
       }
     },
-    "Sections" : {
-
-    },
     "Secure Connection Failed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25661,6 +24944,74 @@
         }
       }
     },
+    "Settings_Autoplay" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autoplay"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автовоспроизведение"
+          }
+        }
+      }
+    },
+    "Settings_Devices_CapabilitiesFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What this device asks Kinopub for. Mixed playlists keep an H.264 fallback alongside HEVC, so an HDR title can't arrive as a stream the player can't open. Saved to the account at once and takes effect within a minute."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Что это устройство просит у Кинопаба. Смешанные плейлисты оставляют запасной H.264 рядом с HEVC, чтобы HDR-фильм не пришёл потоком, который плеер не откроет. Сохраняется в аккаунте сразу и действует в течение минуты."
+          }
+        }
+      }
+    },
+    "Settings_Devices_LoadFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub didn't answer."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кинопаб не ответил."
+          }
+        }
+      }
+    },
+    "Settings_Devices_NeedsKinopub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect Kinopub to choose what this device asks it for."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключите Кинопаб, чтобы выбрать, какое видео он присылает на это устройство."
+          }
+        }
+      }
+    },
     "Settings_ICloudSync" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25780,6 +25131,363 @@
         }
       }
     },
+    "Settings_Network_Check" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check Servers"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверить серверы"
+          }
+        }
+      }
+    },
+    "Settings_Network_Milliseconds %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld ms"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld мс"
+          }
+        }
+      }
+    },
+    "Settings_Network_NeedsKinopub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect Kinopub to choose its video server."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключите Кинопаб, чтобы выбрать сервер видео."
+          }
+        }
+      }
+    },
+    "Settings_Network_NoAnswer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No answer"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет ответа"
+          }
+        }
+      }
+    },
+    "Settings_Network_Saved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved. The next video comes from the chosen server."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранено. Следующее видео пойдёт с выбранного сервера."
+          }
+        }
+      }
+    },
+    "Settings_Network_VideoFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where Kinopub sends video from and how. Saved to the account at once; the next video comes from the chosen server."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Откуда и как Кинопаб присылает видео. Сохраняется в аккаунте сразу, следующее видео пойдёт уже с выбранного сервера."
+          }
+        }
+      }
+    },
+    "Settings_Network_VideoHeader" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub video"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видео Кинопаба"
+          }
+        }
+      }
+    },
+    "Settings_Sections_CWBookmarks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Include bookmarks"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавлять закладки"
+          }
+        }
+      }
+    },
+    "Settings_Sections_CWFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What wasn't watched, updated or bookmarked for that many weeks stays out of the row. Bookmarks go by date added, four at most."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Что не смотрели, не обновлялось и не добавлялось в закладки столько недель, в ряд не попадает. Закладки — по дате добавления, не больше четырёх."
+          }
+        }
+      }
+    },
+    "Settings_Sections_CWHeader" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue Watching"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продолжить просмотр"
+          }
+        }
+      }
+    },
+    "Settings_Sections_CWWeeks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weeks to count"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сколько недель учитывать"
+          }
+        }
+      }
+    },
+    "Settings_Sections_Home" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home sections"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Секции Главной"
+          }
+        }
+      }
+    },
+    "Settings_Sections_HomeBanner" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Banner on Home"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Баннер на Главной"
+          }
+        }
+      }
+    },
+    "Settings_Sections_HomeFilters" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Главная"
+          }
+        }
+      }
+    },
+    "Settings_Sections_Movies" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Movies sections"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Секции Фильмов"
+          }
+        }
+      }
+    },
+    "Settings_Sections_NoConcerts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No concerts on Home"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без концертов на Главной"
+          }
+        }
+      }
+    },
+    "Settings_Sections_RememberSection" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remember section"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запоминать раздел"
+          }
+        }
+      }
+    },
+    "Settings_Sections_RememberSectionFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the app on the section picked in the Home menu last time. Off: always Home."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открывать приложение на разделе, выбранном в меню «Главная» в прошлый раз. Выключено — всегда на Главной."
+          }
+        }
+      }
+    },
+    "Settings_Sections_Reset" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset to Defaults"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сбросить по умолчанию"
+          }
+        }
+      }
+    },
+    "Settings_Sections_Series" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Series sections"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Секции Сериалов"
+          }
+        }
+      }
+    },
+    "Settings_Sections_TabsFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which tabs show, and their order."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Какие вкладки видны и в каком порядке."
+          }
+        }
+      }
+    },
     "Settings_SensitiveTopics_Clear" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25895,6 +25603,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Список тем не загрузился. Попробуйте позже."
+          }
+        }
+      }
+    },
+    "Settings_Sidebar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sidebar"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Боковое меню"
           }
         }
       }
@@ -26150,6 +25875,125 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Полоска"
+          }
+        }
+      }
+    },
+    "Settings_Sync" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация"
+          }
+        }
+      }
+    },
+    "Settings_Sync_PerDeviceFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sidebar, tabs and app icon badge stay each device's own. Watch time adds up from every device."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Боковое меню, вкладки и значок на иконке у каждого устройства свои. Время просмотра складывается со всех устройств."
+          }
+        }
+      }
+    },
+    "Settings_Sync_SettingsCount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройки"
+          }
+        }
+      }
+    },
+    "Settings_Sync_Tracks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dub and subtitles per title"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Озвучка и субтитры по фильмам и сериалам"
+          }
+        }
+      }
+    },
+    "Settings_Sync_WatchTime" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watch time"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Время просмотра"
+          }
+        }
+      }
+    },
+    "Settings_Sync_WhatHeader" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What syncs"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Что синхронизируется"
+          }
+        }
+      }
+    },
+    "Settings_Tabs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tabs"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вкладки"
           }
         }
       }
@@ -26614,6 +26458,23 @@
         }
       }
     },
+    "Settings_Tip_Network" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub's video server and stream type, and the API servers with a check of how each answers."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер видео и тип потока Кинопаба, API-серверы и проверка, как быстро отвечает каждый."
+          }
+        }
+      }
+    },
     "Settings_Tip_NetworkLog" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -26767,6 +26628,40 @@
         }
       }
     },
+    "Settings_Tip_Sync" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings and the dub and subtitles each title remembers, the same on every device with your Apple Account."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройки и запомненные для каждого фильма и сериала озвучка и субтитры, одинаковые на всех устройствах с вашим Apple Account."
+          }
+        }
+      }
+    },
+    "Settings_Tip_Tabs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which tabs and sidebar places show and in what order, Home's filters, Continue Watching and the sections of Home, Movies and Series."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Какие вкладки и пункты бокового меню видны и в каком порядке, фильтры Главной, «Продолжить просмотр» и секции Главной, Фильмов и Сериалов."
+          }
+        }
+      }
+    },
     "Settings_Tip_Theme" : {
       "comment" : "Footer under Settings › Appearance › Theme.",
       "extractionState" : "manual",
@@ -26832,6 +26727,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Select — экран ввода как у пароля (слева системная клавиатура). Keychain на этом Apple TV. После сохранения на странице фильма появится ⓘ перед ⋯."
+          }
+        }
+      }
+    },
+    "Settings_Video" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видео"
           }
         }
       }
@@ -26989,6 +26901,23 @@
         }
       }
     },
+    "Settings_Window" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Window"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Окно"
+          }
+        }
+      }
+    },
     "Settings…" : {
       "comment" : "A button that opens a settings window.",
       "isCommentAutoGenerated" : true,
@@ -27034,9 +26963,22 @@
         }
       }
     },
-    "Show bookmark folders" : {
-      "comment" : "A toggle that enables or disables the display of bookmark folders in the sidebar.",
-      "isCommentAutoGenerated" : true
+    "Show All Locations…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show All Locations…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать все места…"
+          }
+        }
+      }
     },
     "Show Digit Entry" : {
 
@@ -27267,6 +27209,7 @@
     },
     "Sidebar" : {
       "comment" : "Sidebar category in settings.",
+      "extractionState" : "stale",
       "isCommentAutoGenerated" : true,
       "localizations" : {
         "ru" : {
@@ -31412,6 +31355,15 @@
         }
       }
     },
+    "UI Lab" : {
+
+    },
+    "UI Lab — Adaptable Sidebar" : {
+
+    },
+    "UI Lab — Navigation Split" : {
+
+    },
     "Under the title" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -31713,10 +31665,6 @@
           }
         }
       }
-    },
-    "Use proxy" : {
-      "comment" : "A toggle to enable or disable the use of a proxy server.",
-      "isCommentAutoGenerated" : true
     },
     "User Name" : {
       "localizations" : {
@@ -32668,10 +32616,6 @@
         }
       }
     },
-    "Window" : {
-      "comment" : "A section in the settings pane that allows the user to change the window's position.",
-      "isCommentAutoGenerated" : true
-    },
     "Within disk space" : {
       "localizations" : {
         "ru" : {
@@ -32902,9 +32846,6 @@
     "Без концертов на Главной" : {
 
     },
-    "Вкладки (Табы)" : {
-
-    },
     "Вкладки верхнего меню (Табы)" : {
 
     },
@@ -32924,19 +32865,10 @@
         }
       }
     },
-    "Включение, отключение и порядок вкладок верхнего меню и боковой панели." : {
-
-    },
     "Добавлять закладки" : {
 
     },
-    "Запоминать раздел" : {
-
-    },
     "Настройка видимости и порядка вкладок верхнего меню и секций Главной страницы." : {
-
-    },
-    "Открывать приложение на разделе, выбранном в меню «Главная» в прошлый раз. Выключено — всегда на Главной." : {
 
     },
     "Продолжить просмотр" : {
@@ -32946,9 +32878,6 @@
 
     },
     "Сбросить вкладки и секции по умолчанию" : {
-
-    },
-    "Сбросить по умолчанию" : {
 
     },
     "Секции Главной (Watch Now)" : {
@@ -32964,9 +32893,6 @@
 
     },
     "Фильтры Главной" : {
-
-    },
-    "Что не смотрели, не обновлялось и не добавлялось в закладки столько недель, в ряд не попадает. Закладки — по дате добавления, не больше четырёх." : {
 
     }
   },
