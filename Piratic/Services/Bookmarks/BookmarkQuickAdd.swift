@@ -45,7 +45,7 @@ enum BookmarkQuickAdd {
     var actions: UserActionsService
     var contentStore: ContentStore
 
-    static var app: Services {
+    @MainActor static var app: Services {
       let context = AppContext.shared
       return Services(content: context.contentService, actions: context.actionsService,
                       contentStore: context.contentStore)

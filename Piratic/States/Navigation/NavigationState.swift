@@ -551,7 +551,7 @@ private struct MacSearchFieldMenu: NSViewRepresentable {
     (.cast, "Scope_InActors"), (.director, "Scope_InDirectors"),
   ]
 
-  final class Coordinator: NSObject {
+  @MainActor final class Coordinator: NSObject {
     var onPick: (SearchItemsRequest.Field?) -> Void = { _ in }
     var field: SearchItemsRequest.Field?
 
