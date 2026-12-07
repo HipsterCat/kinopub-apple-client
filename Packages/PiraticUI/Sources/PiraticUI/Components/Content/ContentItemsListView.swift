@@ -13,6 +13,9 @@ public struct ContentItemsListView<Header: View>: View {
   /// shape is on screen before the response arrives.
   private let placeholderCount: Int
   private let emptyMessage: LocalizedStringKey?
+  /// Under the empty state: the button that makes the page full again — «Сбросить все
+  /// фильтры» when filters emptied it, as Podcasts' «No Episodes · Clear All Filters».
+  private let emptyAction: (title: LocalizedStringKey, action: () -> Void)?
   /// A page past the first failed to load: the grid keeps its items and shows an
   /// inline retry where the missing page would have appeared — never a full-screen
   /// error in place of loaded content.
@@ -93,6 +96,7 @@ public struct ContentItemsListView<Header: View>: View {
               contextMenuProvider: ((MediaItem) -> [MediaCardContextEntry])? = nil,
               placeholderCount: Int = 0,
               emptyMessage: LocalizedStringKey? = nil,
+              emptyAction: (title: LocalizedStringKey, action: () -> Void)? = nil,
               pagination: PaginationState = .idle,
               onRetryPagination: (() -> Void)? = nil,
               footer: Text? = nil,
@@ -105,6 +109,7 @@ public struct ContentItemsListView<Header: View>: View {
     self.contextMenuProvider = contextMenuProvider
     self.placeholderCount = placeholderCount
     self.emptyMessage = emptyMessage
+    self.emptyAction = emptyAction
     self.pagination = pagination
     self.onRetryPagination = onRetryPagination
     self.header = header()
@@ -129,7 +134,8 @@ public struct ContentItemsListView<Header: View>: View {
       header
 
       if items.isEmpty, placeholderCount == 0, let emptyMessage {
-        UnavailableView(title: emptyMessage, systemImage: "magnifyingglass")
+        UnavailableView(title: emptyMessage, systemImage: "magnifyingglass",
+                        retryTitle: emptyAction?.title, onRetry: emptyAction?.action)
           // Centred across the page. In a `.leading` stack it hugged its own words
           // and sat against the left edge with the rest of the window beside it,
           // which is not what an empty state looks like anywhere in the system.
@@ -188,7 +194,8 @@ public struct ContentItemsListView<Header: View>: View {
         header
 
         if items.isEmpty, placeholderCount == 0, let emptyMessage {
-          UnavailableView(title: emptyMessage, systemImage: "magnifyingglass")
+          UnavailableView(title: emptyMessage, systemImage: "magnifyingglass",
+                        retryTitle: emptyAction?.title, onRetry: emptyAction?.action)
             // Centred across the page. In a `.leading` stack it hugged its own words
             // and sat against the left edge with the rest of the window beside it,
             // which is not what an empty state looks like anywhere in the system.
@@ -357,6 +364,7 @@ public extension ContentItemsListView where Header == EmptyView {
        contextMenuProvider: ((MediaItem) -> [MediaCardContextEntry])? = nil,
        placeholderCount: Int = 0,
        emptyMessage: LocalizedStringKey? = nil,
+       emptyAction: (title: LocalizedStringKey, action: () -> Void)? = nil,
        pagination: PaginationState = .idle,
        onRetryPagination: (() -> Void)? = nil) {
     self.init(items: items,
@@ -365,6 +373,7 @@ public extension ContentItemsListView where Header == EmptyView {
               contextMenuProvider: contextMenuProvider,
               placeholderCount: placeholderCount,
               emptyMessage: emptyMessage,
+              emptyAction: emptyAction,
               pagination: pagination,
               onRetryPagination: onRetryPagination,
               header: { EmptyView() })

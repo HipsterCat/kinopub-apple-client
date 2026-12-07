@@ -170,8 +170,9 @@ struct PersonItemsView: View {
       fallback: resolvedPerson.role == .actor ? .acting : .directing)
   }
 
-  /// The bar's title and «…». A pane has neither: the bar belongs to the title whose
-  /// cast it is, and the pane's heading carries the name and «…».
+  /// The bar's title and «…». A pane keeps the bar's title for the title whose cast it
+  /// is, and puts its «…» in the bar as any page's — not a circle in the content over the
+  /// photo (Sasha, 2026-12-06: «три точки… кринжовые»).
   @ViewBuilder
   private func barChrome<Content: View>(_ content: Content) -> some View {
 #if os(tvOS)
@@ -179,6 +180,11 @@ struct PersonItemsView: View {
 #else
     if presentation == .pane {
       content
+        .toolbar {
+          ToolbarItem(placement: .primaryAction) {
+            personOverflowMenu
+          }
+        }
     } else {
       content
 #if os(macOS)
@@ -478,20 +484,11 @@ struct PersonItemsView: View {
   /// the posters under it (Sasha, 2026-11-30).
   private var pageInset: CGFloat { shelfMetrics.gridInset(in: containerWidth) }
 
+  /// The name beside the photo, on a page and in the cast's pane alike: a heading over
+  /// the photo with a hairline read as a second title bar (Sasha, 2026-12-06: «заголовок
+  /// не там, над аватаркой»).
   private var hero: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      if presentation == .pane {
-        // Music's artist heading: the name, «…» at its end, a hairline under both.
-        PaneHeading(Text(verbatim: resolvedPerson.name)) {
-          personOverflowMenu
-            .labelStyle(.iconOnly)
-            .menuStyle(.button)
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.circle)
-        }
-      }
-      heroBody
-    }
+    heroBody
   }
 
   private var heroBody: some View {
@@ -506,13 +503,11 @@ struct PersonItemsView: View {
 
         VStack(alignment: .leading, spacing: 6) {
           // Beside the photo; the bar names them only once this is scrolled away
-          // (Sasha, 2026-11-30). A pane's heading has the name already.
-          if presentation == .page {
-            Text(resolvedPerson.name)
-              .font(Self.nameFont)
-              .foregroundStyle(Color.Piratic.text)
-              .fixedSize(horizontal: false, vertical: true)
-          }
+          // (Sasha, 2026-11-30).
+          Text(resolvedPerson.name)
+            .font(Self.nameFont)
+            .foregroundStyle(Color.Piratic.text)
+            .fixedSize(horizontal: false, vertical: true)
           if !roleTitle.isEmpty {
             Text(roleTitle)
               .font(Self.roleFont)

@@ -1,6 +1,78 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Catalog_FilteredBy" : {
+      "comment" : "Toolbar subtitle after the count: the active filters by name",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtered by: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отфильтровано: %@"
+          }
+        }
+      }
+    },
+    "Catalog_MoreFilters" : {
+      "comment" : "Toolbar subtitle: filters without a short name, counted",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld more"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ещё %lld"
+          }
+        }
+      }
+    },
+    "Clear All Filters" : {
+      "comment" : "Empty filtered listing: button that removes every filter (Podcasts)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear All Filters"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сбросить все фильтры"
+          }
+        }
+      }
+    },
+    "MediaItem_CastAll" : {
+      "comment" : "Cast & Crew list: top row showing everyone, as Music's All Artists",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Cast & Crew"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Весь состав"
+          }
+        }
+      }
+    },
     "" : {
       "localizations" : {
         "en" : {
@@ -6897,7 +6969,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Криминальные"
+            "value" : "Криминал"
           }
         }
       }
@@ -6927,13 +6999,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Musicals"
+            "value" : "Music"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Музыкальные"
+            "value" : "Музыка"
           }
         }
       }
