@@ -83,11 +83,23 @@ extension TrailerVideoLayer: NSViewRepresentable {
 ///
 /// Transparent until it has a frame (`isReadyForDisplay`): the trailer's item can be
 /// ready a couple of frames before the view has drawn one, which showed as black.
+///
+/// Readiness is read on a timer, never through KVO: `AVPlayerView.isReadyForDisplay` is a
+/// dependent key, so observing it makes AVKit register on its inner `AVPlayerLayer`'s
+/// `readyForDisplay`, and that registration is not taken down when the observation is
+/// invalidated. The one hero player outlives this view and keeps the layer alive past it;
+/// when the layer finally went, at the next Core Animation commit, it still had the
+/// observer and the app aborted («AVPlayerLayer was deallocated while key value observers
+/// were still registered», TestFlight 124 on macOS 27.0, reproduced on 27.3, 2026-12-07).
 public final class TrailerLayerHostView: AVPlayerView, @preconcurrency AVPlayerViewDelegate {
 
   /// Called as AVKit's full screen begins and after it has ended.
   var onFullScreen: ((Bool) -> Void)?
-  private var readyObservation: NSKeyValueObservation?
+  /// Reads `isReadyForDisplay` while the view is in a window: quickly until the first
+  /// frame, then slowly to notice it going back (another trailer on the player).
+  /// Invalidated in `deinit`, which is nonisolated.
+  nonisolated(unsafe) private var readyTimer: Timer?
+  private var readyTimerFast = false
 
   init(player: AVPlayer, gravity: AVLayerVideoGravity) {
     super.init(frame: .zero)
@@ -99,14 +111,40 @@ public final class TrailerLayerHostView: AVPlayerView, @preconcurrency AVPlayerV
     showsFullScreenToggleButton = false
     delegate = self
     alphaValue = isReadyForDisplay ? 1 : 0
-    readyObservation = observe(\.isReadyForDisplay, options: [.new]) { view, _ in
-      DispatchQueue.main.async { MainActor.assumeIsolated { view.showWhenReady() } }
-    }
     HeroVideoFullScreen.register(self)
   }
 
   required init?(coder: NSCoder) {
     fatalError("init(coder:) has not been implemented")
+  }
+
+  public override var player: AVPlayer? {
+    didSet { watchReadiness() }
+  }
+
+  public override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    watchReadiness()
+  }
+
+  /// Fast (30 Hz) until the first frame so the fade starts right away, then 4 Hz; off
+  /// while the view is out of a window. `.common` so it keeps running during a scroll.
+  private func watchReadiness() {
+    showWhenReady()
+    guard window != nil, player != nil else {
+      readyTimer?.invalidate()
+      readyTimer = nil
+      return
+    }
+    let fast = !isReadyForDisplay
+    guard readyTimer == nil || readyTimerFast != fast else { return }
+    readyTimer?.invalidate()
+    readyTimerFast = fast
+    let timer = Timer(timeInterval: fast ? 1.0 / 30 : 0.25, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated { self?.watchReadiness() }
+    }
+    RunLoop.main.add(timer, forMode: .common)
+    readyTimer = timer
   }
 
   private func showWhenReady() {
@@ -134,7 +172,7 @@ public final class TrailerLayerHostView: AVPlayerView, @preconcurrency AVPlayerV
   }
 
   deinit {
-    readyObservation?.invalidate()
+    readyTimer?.invalidate()
   }
 }
 
