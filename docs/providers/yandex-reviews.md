@@ -42,10 +42,17 @@ Answer (fields seen):
 For a title with a Wikipedia article the ontoid is the article's **page id** with the wiki
 prefix: `ruw7709371` = ru.wikipedia pageid 7709371 (Дюна, 2021, Q60834962); `enw75366143` =
 en.wikipedia pageid (Elsbeth, no ru article). Guesses like `kp5364708`, `Q…` return empty.
-Titles without any article use Yandex-only ids we cannot derive from kp/imdb.
+Titles without any article are keyed by their **Kinopoisk id**: `kin` + the id padded to 9
+digits (2026-12-06: Ледяная стена, 2026, KP 13837656 → `kin013837656`, 386 votes, read from the
+`objectId` in a yandex.ru/search page). A title that has an article answers nothing under `kin…`
+(`kin000409424` for Дюна is empty), so `kin…` is tried last.
 
-Path in the worker: Wikidata item (hint, `haswbstatement:P2603=kp`, `P345=imdb`) →
-`ruwiki` / `enwiki` sitelinks → `action=query&titles=` page ids → try `ruw…`, then `enw…`.
+Path in the worker: Wikidata item (hint, `haswbstatement:P2603=kp`, `P345=imdb`; neither →
+`wbsearchentities` by original then Russian name, the item with the same name, release year ±1
+and film/series class, src/match.js) → `ruwiki` / `enwiki` sitelinks → `action=query&titles=`
+page ids → try `ruw…`, then `enw…`, then `kin{kp:09}` (kp from D1 by imdb when not given).
+Yandex search suggest (`suggest-ya.cgi`) has no entity ids; the search page has them but is
+behind a captcha for servers.
 
 ## Reachability
 

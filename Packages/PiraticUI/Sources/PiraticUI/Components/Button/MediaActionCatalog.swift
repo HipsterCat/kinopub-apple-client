@@ -26,9 +26,6 @@ public enum MediaActionID: String, Hashable, Sendable, CaseIterable {
   case download
   case shuffle
   case more
-  /// A title kino.pub does not have: its page elsewhere (TMDB), a secondary pill after
-  /// Trailer while «Где смотреть» leads (Sasha, 2026-12-04).
-  case openExternal
 }
 
 public enum MediaActionChrome: Hashable, Sendable {
@@ -127,15 +124,14 @@ public struct MediaActionContext: Equatable, Sendable {
   /// A title kino.pub does not have: Play is this labelled «Где смотреть» pill, beside the
   /// trailer when there is one, and nothing of the library (Sasha, 2026-11-29).
   public var whereToWatchTitle: String?
-  /// That pill's glyph when it does something else: «Открыть на TMDB» on a title not out yet
-  /// (`openElsewhereGlyph`). Nil is «Где смотреть»'s own.
-  public var whereToWatchSystemImage: String?
-  /// A title kino.pub does not have that is out: a pill opening its page elsewhere,
-  /// after Trailer. Nil when Play itself opens it (not out yet) or there is none.
-  public var externalPageTitle: String?
-  /// That title's own Bookmarks circle, after the TMDB pill: kept on the device and
+  /// That title's own Bookmarks circle, right after the lead: kept on the device and
   /// synced by iCloud, with or without an account (Sasha, 2026-12-06).
   public var showsBookmark: Bool
+  /// Not out yet, so nothing to watch anywhere: the lead capsule is Bookmarks itself,
+  /// «Добавить в закладки» / «В закладках», and there is no circle for it (Sasha,
+  /// 2026-12-06). The lead keeps Play's identity, so focus stays on it when TMDB's late
+  /// answer turns «Где смотреть» into this.
+  public var bookmarkLeads: Bool
 
   public init(
     playback: PlaybackButtonContent,
@@ -155,9 +151,8 @@ public struct MediaActionContext: Equatable, Sendable {
     loading: Set<MediaActionID> = [],
     seasonCount: Int? = nil,
     whereToWatchTitle: String? = nil,
-    whereToWatchSystemImage: String? = nil,
-    externalPageTitle: String? = nil,
-    showsBookmark: Bool = false
+    showsBookmark: Bool = false,
+    bookmarkLeads: Bool = false
   ) {
     self.playback = playback
     self.kind = kind
@@ -176,9 +171,8 @@ public struct MediaActionContext: Equatable, Sendable {
     self.loading = loading
     self.seasonCount = seasonCount
     self.whereToWatchTitle = whereToWatchTitle
-    self.whereToWatchSystemImage = whereToWatchSystemImage
-    self.externalPageTitle = externalPageTitle
     self.showsBookmark = showsBookmark
+    self.bookmarkLeads = bookmarkLeads
   }
 
   /// Backward-compatible bool for older call sites / tests.
@@ -224,16 +218,15 @@ public enum MediaActionCatalog {
 
   public static func row(for context: MediaActionContext) -> [MediaActionAppearance] {
     if let title = context.whereToWatchTitle {
-      var row = [MediaActionAppearance(id: .play, chrome: .playPill, systemImage: context.whereToWatchSystemImage ?? whereToWatchGlyph,
-                                       title: title, accessibilityLabel: title)]
-      // TMDB right after the lead: it is known at once, Trailer comes with the details,
-      // so Trailer is added at the end and nothing already shown moves.
-      if let page = context.externalPageTitle {
-        row.append(MediaActionAppearance(id: .openExternal, chrome: .pill, systemImage: openElsewhereGlyph,
-                                         title: page, accessibilityLabel: page))
-      }
-      // Bookmarks is known at once too, so it stands before the late Trailer.
-      if context.showsBookmark { row.append(bookmark(for: context)) }
+      // The title's page elsewhere (TMDB) is in «…» › «Перейти в», not a pill here
+      // (Sasha, 2026-12-06).
+      var row = [context.bookmarkLeads
+        ? leadBookmark(for: context)
+        : MediaActionAppearance(id: .play, chrome: .playPill, systemImage: whereToWatchGlyph,
+                                title: title, accessibilityLabel: title)]
+      // Bookmarks is known at once, Trailer comes with the details: Trailer is added at
+      // the end, so nothing already shown moves.
+      if context.showsBookmark && !context.bookmarkLeads { row.append(bookmark(for: context)) }
       if context.showsTrailer { row.append(trailer(for: context)) }
       return row
     }
@@ -419,9 +412,9 @@ public enum MediaActionCatalog {
   /// Anything but the main Play (a version's pill, Follow) is left as it is.
   public static func compactPlay(_ appearance: MediaActionAppearance) -> MediaActionAppearance {
     guard appearance.id == .play, appearance.title != nil else { return appearance }
-    // «Где смотреть» already says only what it does.
+    // «Где смотреть» and «Добавить в закладки» already say only what they do.
     guard appearance.systemImage != whereToWatchGlyph,
-          appearance.systemImage != openElsewhereGlyph,
+          !appearance.systemImage.hasPrefix("bookmark"),
           appearance.systemImage != infoGlyph else { return appearance }
     var compact = appearance
     if appearance.progress != nil {
@@ -438,11 +431,9 @@ public enum MediaActionCatalog {
   /// the title page.
   public static let infoGlyph = "info.circle"
 
-  /// Play's glyph on a title kino.pub does not have («Где смотреть»).
-  public static let whereToWatchGlyph = "play.tv"
-
-  /// Play's glyph on a title not out yet: it opens the title's TMDB page.
-  public static let openElsewhereGlyph = "arrow.up.forward"
+  /// Play's glyph on a title kino.pub does not have («Где смотреть»): the plain magnifying
+  /// glass, no circle (Sasha, 2026-12-06).
+  public static let whereToWatchGlyph = "magnifyingglass"
 
   /// Play's glyph once everything is watched.
   public static let replayGlyph = "arrow.clockwise"
@@ -470,6 +461,20 @@ public enum MediaActionCatalog {
       title: title,
       accessibilityLabel: title,
       isLoading: context.loading.contains(.trailer)
+    )
+  }
+
+  /// Bookmarks as the lead capsule of a title not out yet: Play's id and chrome, so the
+  /// row's focus and width rules are Play's.
+  static func leadBookmark(for context: MediaActionContext) -> MediaActionAppearance {
+    let title = MediaActionCopy.localized(context.isBookmarked ? "Bookmarked" : "MediaAction_AddToBookmarks")
+    return MediaActionAppearance(
+      id: .play,
+      chrome: .playPill,
+      systemImage: context.isBookmarked ? "bookmark.fill" : "bookmark",
+      title: title,
+      accessibilityLabel: title,
+      isLoading: context.loading.contains(.bookmark)
     )
   }
 
