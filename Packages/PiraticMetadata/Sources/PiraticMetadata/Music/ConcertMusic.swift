@@ -66,7 +66,7 @@ public struct ConcertMusic: Sendable, Hashable {
   /// only from five votes, ListenBrainz plays, Spotify popularity, a YouTube recording's views.
   public struct Release: Sendable, Hashable {
     public struct Score: Sendable, Hashable {
-      /// On the source's own scale: Metacritic 0…100, Discogs and MusicBrainz 0…5.
+      /// On the source's own scale: Metacritic 0…100, Discogs and MusicBrainz 0…5, TheAudioDB 0…10.
       public let value: Double
       public let votes: Int?
       public let url: URL?
@@ -87,6 +87,10 @@ public struct ConcertMusic: Sendable, Hashable {
     public let metacritic: Score?
     public let discogs: Score?
     public let musicBrainzRating: Score?
+    /// TheAudioDB's own score, only from five votes (the worker drops fewer).
+    public let audioDB: Score?
+    /// TheAudioDB's album page, also when it has no score yet.
+    public let audioDBPage: URL?
     public let listens: Int?
     public let listeners: Int?
     public let spotify: URL?
@@ -137,6 +141,7 @@ public extension ConcertMusic {
     add("YouTube", release?.video?.url)
     add("AllMusic", release?.allMusic)
     add("Rate Your Music", release?.rateYourMusic)
+    add("TheAudioDB", release?.audioDBPage)
     if let homepage = artist?.homepage { add(homepage.host() ?? homepage.absoluteString, homepage) }
     return links
   }
@@ -189,7 +194,7 @@ public final class ConcertMusicClient: Sendable {
     let pairs = items.map { [$0.name, $0.value ?? ""] }
     let data = (try? JSONEncoder().encode(pairs)) ?? Data()
     let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-    return "concertMusic/2/" + digest
+    return "concertMusic/3/" + digest
   }
 
   /// Drops the stored answer for this query, so the next `music(_:)` asks the worker again.
@@ -290,6 +295,11 @@ struct ConcertMusicDTO: Decodable {
       let likes: Int?
     }
     struct Links: Decodable { let allmusic: String?; let rateyourmusic: String? }
+    struct AudioDB: Decodable {
+      struct Score: Decodable { let value: Double; let votes: Int? }
+      let url: String?
+      let score: Score?
+    }
     let title: String?
     let date: String?
     let secondary: [String]?
@@ -302,6 +312,7 @@ struct ConcertMusicDTO: Decodable {
     let spotify: Spotify?
     let video: Video?
     let links: Links?
+    let audiodb: AudioDB?
 
     var model: ConcertMusic.Release {
       typealias Score = ConcertMusic.Release.Score
@@ -312,6 +323,10 @@ struct ConcertMusicDTO: Decodable {
         // The worker sends the link without an average below five voters.
         discogs: discogs.map { d in Score(value: d.average ?? 0, votes: d.votes, url: ConcertMusicDTO.url(d.url)) },
         musicBrainzRating: musicbrainz_rating.map { Score(value: $0.value, votes: $0.votes, url: ConcertMusicDTO.url(musicbrainz)) },
+        audioDB: audiodb?.score.flatMap { score in
+          (0.1...10).contains(score.value) ? Score(value: score.value, votes: score.votes, url: ConcertMusicDTO.url(audiodb?.url)) : nil
+        },
+        audioDBPage: ConcertMusicDTO.url(audiodb?.url),
         listens: listenbrainz?.listens, listeners: listenbrainz?.listeners,
         spotify: ConcertMusicDTO.url(spotify?.url), spotifyPopularity: spotify?.popularity,
         video: video.flatMap { v in

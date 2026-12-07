@@ -2489,7 +2489,7 @@ struct MediaItemRecordSection: View {
     .accessibilityElement(children: .combine)
   }
 
-  /// «Discogs 4,5 (12) · MusicBrainz 4,8 (7) · Прослушивания 87»: numbers in the user's own format.
+  /// «Discogs 4,5 (12) · MusicBrainz 4,8 (7) · TheAudioDB 8,4 (6) · Прослушивания 87»: numbers in the user's own format.
   static func facts(_ release: ConcertMusic.Release) -> [String] {
     var facts: [String] = []
     func score(_ name: String, _ score: ConcertMusic.Release.Score?) {
@@ -2503,6 +2503,7 @@ struct MediaItemRecordSection: View {
     }
     score("Discogs", release.discogs)
     score("MusicBrainz", release.musicBrainzRating)
+    score("TheAudioDB", release.audioDB)
     if let listens = release.listens, listens > 0 {
       facts.append(String(format: "MediaItem_RecordListens %@".localized,
                           listens.formatted(.number.notation(.compactName))))
