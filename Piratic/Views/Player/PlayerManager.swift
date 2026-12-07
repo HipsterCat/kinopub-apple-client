@@ -522,7 +522,20 @@ class PlayerManager: ObservableObject {
       let offline = AVURLAsset(url: source).assetCache.map { $0.isPlayableOffline ? "yes" : "no" } ?? "-"
       Logger.app.info("play download item=\(self.playItem.id) playableOffline=\(offline, privacy: .public)")
     }
-    let item = AVPlayerItem(asset: playbackAsset(for: source))
+    let asset = playbackAsset(for: source)
+#if !os(tvOS)
+    // Chapters are read once, by whoever loads the asset first: an item made at once left
+    // `availableChapterLocales` empty for good and AVKit's Chapters hidden, though the
+    // loader served the JSON (Mac probe, 2026-12-06). Loading them first is the master
+    // fetch the item would make anyway, then the item reuses it.
+    if let loader = masterLoader, loader.carriesChapters, asset.resourceLoader.delegate === loader {
+      let locales = try? await asset.load(.availableChapterLocales)
+      // Another play started meanwhile: it owns the player now.
+      guard masterLoader === loader else { return }
+      Logger.app.info("Setlist chapters: \(locales?.count ?? 0) chapter locales before the item")
+    }
+#endif
+    let item = AVPlayerItem(asset: asset)
     // Cap adaptive HLS to the user's chosen quality. Harmless for local/trailer playback.
     if watchMode == .media, let maxResolution = StreamQuality.current.maxResolution {
       item.preferredMaximumResolution = maxResolution
@@ -609,7 +622,13 @@ class PlayerManager: ObservableObject {
     // External subtitles ride on the same loader: a connected service routes the master
     // through it even with the relabel off.
     let wantsSubtitles = !bypassesMasterRewrite && ExternalSubtitlesAccess.isConfigured
-    guard FeatureFlags.rewritesStreamTrackMenus || wantsSubtitles,
+    // A concert's songs as chapters ride on it too (`HLSChapters`; tvOS has its own API).
+#if os(tvOS)
+    let chapters: HLSChapters? = nil
+#else
+    let chapters = bypassesMasterRewrite ? nil : setlistStreamChapters()
+#endif
+    guard FeatureFlags.rewritesStreamTrackMenus || wantsSubtitles || chapters != nil,
           !bypassesMasterRewrite,
           watchMode == .media,
           let scheme = source.scheme?.lowercased(),
@@ -620,17 +639,54 @@ class PlayerManager: ObservableObject {
       return AVURLAsset(url: source)
     }
     let subtitles = wantsSubtitles ? makeExternalSubtitleInjection() : nil
-    guard FeatureFlags.rewritesStreamTrackMenus || subtitles != nil else {
+    guard FeatureFlags.rewritesStreamTrackMenus || subtitles != nil || chapters != nil else {
       return AVURLAsset(url: source)
     }
     let loader = HLSMasterResourceLoader(remote: source, tracks: playItem.audioTracks,
                                          relabels: FeatureFlags.rewritesStreamTrackMenus,
-                                         subtitles: subtitles)
+                                         subtitles: subtitles,
+                                         chapters: chapters)
     masterLoader = loader
     let asset = AVURLAsset(url: masked)
     asset.resourceLoader.setDelegate(loader, queue: Self.loaderQueue)
     return asset
   }
+
+#if !os(tvOS)
+  /// A concert's timecoded setlist as the stream's own chapters on iPhone, iPad and the Mac
+  /// (`HLSChapters`): the songs of the video playing, each with kino.pub's frame a few
+  /// seconds in, past a cut or a fade-in at the song's very start — the same songs and
+  /// frames tvOS hands to `navigationMarkerGroups` (`applySetlistChapters`).
+  private func setlistStreamChapters() -> HLSChapters? {
+    // `titleContext`'s lookup, which is fenced away from the Mac.
+    guard watchMode == .media,
+          let title = (playItem as? MediaItem)
+            ?? AppContext.shared.localProgressStore.snapshot(for: playItem.metadata.id) else { return nil }
+    let number = playItem.metadata.video ?? 1
+    let songs = SetlistTrack.chapters(of: title, video: number)
+    guard !songs.isEmpty else { return nil }
+    let thumbnail = title.videos?.first(where: { $0.number == number })?.thumbnail
+      ?? title.videos?.first?.thumbnail
+    var chapters: [HLSChapters.Chapter] = []
+    for index in songs.indices {
+      guard let start = songs[index].startTime else { continue }
+      var at: TimeInterval = start + 5
+      if index + 1 < songs.count, let next = songs[index + 1].startTime {
+        at = min(at, (start + next) / 2)
+      }
+      var image: URL?
+      if let thumbnail {
+        image = KinoPubFrame.url(thumbnail: thumbnail, at: at, width: HLSChapters.imageWidth)
+      }
+      chapters.append(HLSChapters.Chapter(title: songs[index].title, start: start, image: image))
+    }
+    let result = HLSChapters(chapters: chapters)
+    if let result {
+      Logger.app.info("Setlist chapters: \(result.chapters.count) in the master of item \(self.playItem.id) video \(number)")
+    }
+    return result
+  }
+#endif
 
   /// A YouTube master goes through the loader for its codec filter (H.264 up to 1080p,
   /// audio renditions kept — `YouTubeHLSMaster`), with the User-Agent of the client it was

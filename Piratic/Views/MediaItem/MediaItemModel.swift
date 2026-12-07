@@ -164,7 +164,31 @@ class MediaItemModel: ObservableObject {
         cachedCast = nil
       }
       if externalMetadata.soap4meID != oldValue.soap4meID { loadSoap4meFiles() }
+      // The worker title's ids ride on every copy the page draws (sources never carry them).
+      if externalMetadata.catalogIDs.isEmpty, !catalogIDs.isEmpty { externalMetadata.catalogIDs = catalogIDs }
     }
+  }
+
+  /// The worker title's ids (`/v1/title`), hand-set ones included, for «Перейти в».
+  private var catalogIDs: [String: String] = [:] {
+    didSet {
+      if catalogIDs != oldValue, externalMetadata.catalogIDs != catalogIDs { externalMetadata.catalogIDs = catalogIDs }
+    }
+  }
+
+  private func loadCatalogIDs(generation: Int) async {
+    guard let lookup = metadataService.catalogTitles else { return }
+    let title: CatalogTitle?
+    if let external {
+      title = await lookup.byTMDB([external.tmdbKey])?[external.tmdbKey]
+    } else {
+      title = await lookup.byKinopub(mediaItemId)
+    }
+    // A title the worker answered for sets the ids even when it holds none; no answer keeps them.
+    guard generation == metadataLoadGeneration, let title else { return }
+    catalogIDs = title.ids
+    refreshingFrom?.catalogIDs = title.ids
+    if title.ids.isEmpty { externalMetadata.catalogIDs = [:] }
   }
 
   /// soap4.me's files of each episode (audio × quality), keyed `Soap4meSource.episodeKey`,
@@ -229,6 +253,11 @@ class MediaItemModel: ObservableObject {
   /// Season chip / play-button number per `Season.id`, once the grid has a confident
   /// season. Absent means the title's own number still stands.
   @Published public var seasonLabels: [Int: Int] = [:]
+  /// A series kino.pub does not have: TMDB's seasons, with no episodes of their own, so the
+  /// episode rail draws every episode as one there is nothing to play for — still, name,
+  /// synopsis, air date — and Play leads to «Где смотреть» (Sasha, 2026-12-06: «а че где
+  /// серии то на тмдб??»). Nil for every kino.pub title.
+  @Published private(set) var externalSeasons: [Season]?
   private var didLoadEpisodeGrid = false
   /// The first pass at the official episode grid has answered — found, empty or failed.
   /// Until then the episode rail keeps room after its last card for the episodes the
@@ -1043,10 +1072,14 @@ class MediaItemModel: ObservableObject {
       "TMDB episode grid kinopub=\(self.mediaItemId) fetch=\(toFetch.sorted()) prefer=\(preferred.map(String.init) ?? "nil")"
     )
     let fresh = await metadataService.episodeGrid(for: identity, seasons: Array(toFetch))
-    loadedOfficialSeasonNumbers.formUnion(toFetch)
+    // Nothing came (a failed fetch reads the same as an empty season): not recorded as
+    // loaded, so the next ask for it (a rail drawn again) fetches it again.
+    if !fresh.isEmpty || external == nil { loadedOfficialSeasonNumbers.formUnion(toFetch) }
     officialEpisodes = Self.mergingOfficialEpisodes(officialEpisodes, fresh)
     didLoadEpisodeGrid = true
     applyEpisodeGridLabels(officialEpisodes)
+    // A page built from TMDB has no Kinopub load to settle the grid: its first season does.
+    if external != nil, !episodeGridSettled { episodeGridSettled = true }
   }
 
   /// TMDB season numbers still needed for this kino block. A mapped block loads one
@@ -1054,6 +1087,10 @@ class MediaItemModel: ObservableObject {
   /// 15-season hang on open (Sasha, 2026-11-14). Guess one season by episode count, or
   /// the same index when TMDB has it; otherwise wait for the next tab.
   private func officialSeasonsToFetch(forKinoSeason kinoNumber: Int?) -> Set<Int> {
+    // TMDB's own seasons: the number is TMDB's.
+    if external != nil {
+      return Set([kinoNumber].compactMap { $0 }).subtracting(loadedOfficialSeasonNumbers)
+    }
     var candidates: [Int] = []
     if let kinoNumber, let tmdb = tmdbSeasonNumber(forKinoSeason: kinoNumber) {
       candidates = [tmdb]
@@ -1142,6 +1179,8 @@ class MediaItemModel: ObservableObject {
       kinopoisk: mediaItem.kinopoisk,
       tmdbID: externalMetadata.tmdbId
     )
+    // The worker title's ids («Перейти в») are kept six hours by the catalogue client.
+    await metadataService.catalogTitles?.forget(kinopub: mediaItemId, tmdbKey: external?.tmdbKey)
     // A concert's music is keyed by its query, not a title id: drop it by name.
     if mediaItem.presentation.showsSetlist, let query = concertMusicQuery {
       await metadataService.concertMusic?.forget(query)
@@ -1152,7 +1191,27 @@ class MediaItemModel: ObservableObject {
     didLoadEpisodeGrid = false
     loadedOfficialSeasonNumbers = []
     localCacheEpoch += 1
+    // What the page shows stays while it is asked again: the first, TMDB-only step of the
+    // reload used to wipe every score but IMDb and TMDB and draw them anew (Sasha 2026-12-06,
+    // after a Title IDs save). The full answer replaces it as usual.
+    refreshingFrom = externalMetadata
     await loadExternalMetadata()
+    refreshingFrom = nil
+  }
+
+  /// The page's metadata before a reload (`resetLocalCache`), while that reload runs.
+  private var refreshingFrom: TitleMetadata?
+
+  /// A reload's partial step with what the page already showed under it, so scores and
+  /// sections update in place rather than vanish and come back.
+  private func interim(_ meta: TitleMetadata) -> TitleMetadata {
+    // A relink to another TMDB title keeps nothing of the old one (its episode groups and
+    // seasons would stand in for the new match's).
+    guard let previous = refreshingFrom,
+          meta.tmdbId == nil || previous.tmdbId == nil || meta.tmdbId == previous.tmdbId else { return meta }
+    var meta = meta
+    meta.merge(previous)
+    return meta
   }
 
   @MainActor
@@ -1256,6 +1315,7 @@ class MediaItemModel: ObservableObject {
     // Needs only kino.pub's own fields, so it does not wait for the other sources. Off with
     // Settings › Details, like every other outside source.
     Task { [weak self] in await self?.loadConcertMusic(generation: generation) }
+    Task { [weak self] in await self?.loadCatalogIDs(generation: generation) }
     guard let identity else {
       Logger.metadata.info("metadata skip kinopub=\(self.mediaItemId): no identity")
       return
@@ -1372,7 +1432,7 @@ class MediaItemModel: ObservableObject {
     identity = asking
     if (mediaItem.imdb ?? 0) <= 0 { early.linkedIMDb = asking.imdb }
     earlyMetadata = early
-    externalMetadata = withConcertRatings(early)
+    externalMetadata = withConcertRatings(interim(early))
     externalMetadataLoaded = true
     Task { [weak self] in await self?.checkTitlePageVideos(early, generation: generation) }
     Task { [weak self] in await self?.loadWatchOffers(early, generation: generation) }
@@ -1462,7 +1522,8 @@ class MediaItemModel: ObservableObject {
       appliedAlbumRating = nil
     }
     guard let rating = concertMusic?.release?.metacriticRating,
-          !meta.externalRatings.contains(where: { $0.kind == .metacritic }) else { return meta }
+          !meta.externalRatings.contains(where: { $0.kind == .metacritic && $0.value > 0 }) else { return meta }
+    meta.externalRatings.removeAll { $0.kind == .metacritic }
     meta.externalRatings.append(rating)
     appliedAlbumRating = rating
     return meta
@@ -1527,7 +1588,7 @@ class MediaItemModel: ObservableObject {
     let day = ExternalTitle.releaseDayHints[external.itemID]
       ?? (external.isSeries ? tmdb.firstAirDate : (tmdb.releaseDate ?? tmdb.firstAirDate))
     if releaseDay != day { releaseDay = day }
-    showExternalTitle(tmdb, external: external, imdb: asking.imdb)
+    showExternalTitle(interim(tmdb), external: external, imdb: asking.imdb)
     // Only «Где смотреть» shows it, and a title not out yet has none.
     if !unreleased {
       Task { [weak self] in await self?.findOnKinoPub(external, generation: generation) }
@@ -1587,6 +1648,10 @@ class MediaItemModel: ObservableObject {
                              countryCodes: meta.productionCountries,
                              genres: ExternalTitle.genres(meta))
     if item != mediaItem { mediaItem = item }
+    if external.isSeries {
+      let seasons = ExternalTitle.seasons(meta.seasonSummaries)
+      if seasons != externalSeasons { externalSeasons = seasons }
+    }
     externalMetadata = withConcertRatings(meta)
   }
 
@@ -2153,6 +2218,7 @@ class MediaItemModel: ObservableObject {
   /// to the opposite of what it mostly is — so a part-watched season completes rather
   /// than resetting. The response carries no per-episode flags, hence the refetch.
   func toggleWatched(season: Season) {
+    guard !isExternal else { return }
     let season = mediaItem.seasons?.first { $0.id == season.id } ?? season
     let target = season.episodes.contains { !$0.isWatched } ? 1 : 0
     let previous = Dictionary(season.episodes.map { ($0.id, $0.watched) }, uniquingKeysWith: { first, _ in first })
@@ -2301,7 +2367,6 @@ class MediaItemModel: ObservableObject {
       services: .init(content: itemsService, actions: actionsService, contentStore: contentStore),
       update: { [weak self] in self?.folderIDsContainingItem = $0 },
       banner: { [weak self] in self?.bookmarkBanner = $0 },
-      hud: { [weak self] in self?.hudToast = $0 },
       onError: { [weak self] in self?.errorHandler.setError($0) }
     )
   }
@@ -2317,7 +2382,7 @@ class MediaItemModel: ObservableObject {
                                            folderTitle: BookmarkQuickAdd.defaultFolderTitle,
                                            isLocal: true)
     } else {
-      presentHud(systemImage: "bookmark", title: "Removed")
+      bookmarkBanner = BookmarkQuickAdd.removedBanner(itemID: mediaItemId, from: [LocalBookmarkStore.folderID])
     }
   }
 
@@ -2733,6 +2798,7 @@ class MediaItemModel: ObservableObject {
   }
 
   func downloadSeason(_ season: Season) {
+    guard !isExternal else { return }
     startSeasonDownload(
       mediaId: mediaItemId,
       seriesTitle: mediaItem.localizedTitle,
@@ -2857,6 +2923,23 @@ struct ExternalTitle: Hashable, Sendable {
       undatedHints.insert(itemID)
     }
   }
+
+  /// The seasons a series' rail is drawn from: TMDB's numbered ones with episodes (specials
+  /// left out, as kino.pub leaves them), each empty — every episode comes from TMDB's grid
+  /// as one there is nothing to play for. Ids are the season numbers, outside kino.pub's.
+  static func seasons(_ summaries: [SeasonSummary]) -> [Season]? {
+    let numbered = summaries
+      .filter { $0.seasonNumber > 0 && ($0.episodeCount ?? 0) > 0 }
+      .sorted { $0.seasonNumber < $1.seasonNumber }
+    guard !numbered.isEmpty, let watching = unwatchedSeason else { return nil }
+    return numbered.map {
+      Season(id: $0.seasonNumber, title: "", number: $0.seasonNumber, watching: watching, episodes: [])
+    }
+  }
+
+  /// `SeasonWatching`'s memberwise init is internal to `KinoPubBackend`.
+  private static let unwatchedSeason: SeasonWatching? =
+    try? JSONDecoder().decode(SeasonWatching.self, from: Data(#"{"status":-1}"#.utf8))
 
   /// TMDB's page of the title, for Play on one not out yet and for «Перейти в».
   var tmdbPageURL: URL? { URL(string: "https://www.themoviedb.org/\(tmdbKey)") }

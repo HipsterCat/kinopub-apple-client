@@ -270,8 +270,8 @@ enum RatingSources {
             logo: .kinopoisk,
             value: bundle.kinopoiskScore,
             votes: bundle.kinopoiskVotes,
-            url: kinopoiskURL(mediaItem),
-            known: (mediaItem.kinopoisk ?? 0) > 0),
+            url: kinopoiskURL(mediaItem, metadata: metadata),
+            known: (mediaItem.kinopoisk ?? 0) > 0 || (metadata.kinopoiskID ?? 0) > 0),
       score(id: "TMDB",
             logo: .tmdb,
             value: bundle.tmdbScore,
@@ -341,7 +341,9 @@ enum RatingSources {
         name = "Popcornmeter"
         label = "MediaItem_RatingAudience".localized
       case .metacritic:
-        logo = rating.value > 60 ? .metacriticFavorable : rating.value > 30 ? .metacritic : .metacriticUnfavorable
+        // No Metascore yet («tbd»): the plain mark, «?» and its reviews.
+        logo = rating.value <= 0 ? .metacritic
+          : rating.value > 60 ? .metacriticFavorable : rating.value > 30 ? .metacritic : .metacriticUnfavorable
         name = "Metacritic"
         label = "Metacritic"
       case .letterboxd:
@@ -452,7 +454,7 @@ enum RatingSources {
 
 #if os(tvOS)
   private static func imdbURL(_ mediaItem: MediaItem, metadata: TitleMetadata) -> URL? { nil }
-  private static func kinopoiskURL(_ mediaItem: MediaItem) -> URL? { nil }
+  private static func kinopoiskURL(_ mediaItem: MediaItem, metadata: TitleMetadata) -> URL? { nil }
   private static func tmdbURL(_ mediaItem: MediaItem, metadata: TitleMetadata) -> URL? { nil }
   private static func kinopubURL(_ mediaItem: MediaItem) -> URL? { nil }
 #else
@@ -465,8 +467,9 @@ enum RatingSources {
     return URL(string: "https://www.imdb.com/title/tt\(String(format: "%07d", id))/")
   }
 
-  private static func kinopoiskURL(_ mediaItem: MediaItem) -> URL? {
-    guard let id = mediaItem.kinopoisk, id > 0 else { return nil }
+  /// kino.pub's Kinopoisk id, else the one the worker found (a title kino.pub does not have).
+  private static func kinopoiskURL(_ mediaItem: MediaItem, metadata: TitleMetadata) -> URL? {
+    guard let id = (mediaItem.kinopoisk ?? 0) > 0 ? mediaItem.kinopoisk : metadata.kinopoiskID, id > 0 else { return nil }
     let kind = mediaItem.isSeries ? "series" : "film"
     return URL(string: "https://www.kinopoisk.ru/\(kind)/\(id)/")
   }
@@ -529,7 +532,9 @@ extension RatingSources {
     let all = scores(for: mediaItem, metadata: metadata, likeCount: likeCount, dislikeCount: dislikeCount)
       .filter { !$0.isPlaceholder }
     let audience = all.filter { !isCritic($0.logo) }
-    let critics = all.filter { isCritic($0.logo) && $0.value != nil }
+    // Metacritic's «tbd» reviews count too (its tones are in `criticTones`); only the score
+    // leaves it out.
+    let critics = all.filter { isCritic($0.logo) && ($0.value != nil || ($0.logo == .metacritic && ($0.votes ?? 0) > 0)) }
     let tally = ReviewTally(metadata: metadata)
 
     let viewers = viewersSummary(audience, tally: tally, rowLimit: rowLimit)
@@ -1022,7 +1027,7 @@ private struct RatingTile: View {
       } else if let caption {
         Text(caption)
           .font(MediaItemRatingsSection.captionFont)
-          .foregroundStyle(Color.Piratic.subtitle)
+          .secondaryLabelStyle()
           .fixedSize(horizontal: false, vertical: true)
       }
     }
@@ -1231,7 +1236,7 @@ private struct ViewsRatingTile: View {
 #endif
       Text("MediaItem_Views")
         .font(MediaItemRatingsSection.captionFont)
-        .foregroundStyle(Color.Piratic.subtitle)
+        .secondaryLabelStyle()
     }
 #if os(tvOS)
     .padding(MediaItemRatingsSection.tilePadding)

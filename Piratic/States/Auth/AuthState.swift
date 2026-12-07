@@ -430,10 +430,21 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
   }
 
   private func markSignedOut(reason: String) {
-    didActivateDevice = false
     didBootstrap = false
     proactiveRefreshTask?.cancel()
     proactiveRefreshTask = nil
+    // Already signed out (a guest launch: `init` saw no token, `check()` runs anyway):
+    // no writes. Each `@Published` write fires `objectWillChange` even with the same
+    // value, and every view holding this object re-ran its body inside the launch
+    // frame — the shell's stacks then warned `NavigationAuthority bound path tried to
+    // update multiple times per frame` (Sasha, 2026-12-06). `check()`'s signed-in path
+    // has the same guard.
+    guard phase != .signedOut || userState != .unauthorized || didActivateDevice
+            || !shouldShowAuthentication else {
+      Logger.app.debug("Auth state: unauthorized (\(reason)), unchanged")
+      return
+    }
+    if didActivateDevice { didActivateDevice = false }
     phase = .signedOut
     userState = .unauthorized
     Task { await WatchMarkOutbox.shared.stopRunningDrain() }

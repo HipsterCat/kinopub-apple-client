@@ -358,11 +358,19 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
   /// Subtitles from OpenSubtitles / SubDL / SubSource for languages the master lacks; their
   /// playlists and segments are answered by this loader too.
   private let subtitles: ExternalSubtitleInjection?
+  /// A concert's songs as the stream's chapters (iPhone, iPad, Mac); their JSON is answered
+  /// by this loader too.
+  private let chapters: HLSChapters?
+
+  /// The master this loader serves names chapters: load them before the item is made.
+  var carriesChapters: Bool { chapters != nil }
 
   init(remote: URL, tracks: [AudioTrackInfo], userAgent: String? = nil,
        relabels: Bool = true, subtitles: ExternalSubtitleInjection? = nil,
+       chapters: HLSChapters? = nil,
        transform: (@Sendable (String, URL) -> String)? = nil) {
     self.remote = remote
+    self.chapters = chapters
     self.tracks = tracks
     self.userAgent = userAgent
     self.relabels = relabels
@@ -392,6 +400,11 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
   }
 
   private func serve(_ request: AVAssetResourceLoadingRequest) async {
+    if let chapters, let url = request.request.url, chapters.handles(url) {
+      Self.respond(request, with: chapters.json, contentType: "public.json")
+      Logger.app.debug("HLS chapters served: \(chapters.chapters.count)")
+      return
+    }
     if let subtitles, let url = request.request.url, subtitles.handles(url) {
       let (body, type) = await subtitles.response(for: url)
       Self.respond(request, with: body, contentType: type)
@@ -410,6 +423,9 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
       var body = relabeledIfPossible(data)
       if let subtitles, let text = String(data: body, encoding: .utf8), text.contains("#EXT-X-STREAM-INF") {
         body = Data(await subtitles.augment(text, baseURL: remote, session: session).utf8)
+      }
+      if let chapters, let text = String(data: body, encoding: .utf8), text.contains("#EXT-X-STREAM-INF") {
+        body = Data(chapters.augment(text).utf8)
       }
       request.contentInformationRequest?.contentType = "public.m3u8-playlist"
       request.contentInformationRequest?.contentLength = Int64(body.count)
@@ -458,5 +474,112 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
       dataRequest.respond(with: body.subdata(in: start..<end))
     }
     request.finishLoading()
+  }
+}
+
+/// A concert's songs as the stream's own chapters on iPhone, iPad and the Mac — the list
+/// button next to Subtitles and Audio in the system player (Apple TV app's Chapters;
+/// Sasha, 2026-12-06: «такие категории для chapters… песни в концерте»).
+///
+/// Why through the master: `AVPlayerItem.navigationMarkerGroups` is tvOS only (tvOS sets
+/// it, `PlayerManager.applySetlistChapters`). Elsewhere AVKit draws the chapters an asset
+/// carries itself, and an HLS stream carries them as Apple's JSON chapters: a
+/// `#EXT-X-SESSION-DATA:DATA-ID="com.apple.hls.chapters"` line in the master pointing at a
+/// JSON list (HLS Authoring Specification for Apple devices). `HLSMasterResourceLoader`
+/// adds that line and answers the JSON from memory on its own scheme; the pictures are
+/// kino.pub's frames at each song (`KinoPubFrame`), loaded by AVKit straight from the CDN.
+struct HLSChapters: Sendable {
+  struct Chapter: Sendable {
+    let title: String
+    let start: TimeInterval
+    let image: URL?
+  }
+
+  static let dataID = "com.apple.hls.chapters"
+  static let host = "chapters"
+  /// The frame asked of the CDN, 16:9 — about the Apple TV app's chapter thumbnails at 2×.
+  static let imageWidth = 480
+  static let imageHeight = 270
+
+  let chapters: [Chapter]
+  private let token = UUID().uuidString
+
+  init?(chapters: [Chapter]) {
+    guard chapters.count >= 2 else { return nil }
+    self.chapters = chapters
+  }
+
+  var url: URL { URL(string: "\(HLSMasterResourceLoader.scheme)://\(Self.host)/\(token).json")! }
+
+  func handles(_ url: URL) -> Bool {
+    url.host() == Self.host && url.lastPathComponent == "\(token).json"
+  }
+
+  /// The master with the chapters line after `#EXTM3U`. A master that already names its
+  /// own chapters keeps them.
+  func augment(_ master: String) -> String {
+    guard !master.contains(Self.dataID) else { return master }
+    var lines = master.components(separatedBy: "\n")
+    guard let head = lines.firstIndex(where: { $0.hasPrefix("#EXTM3U") }) else { return master }
+    lines.insert("#EXT-X-SESSION-DATA:DATA-ID=\"\(Self.dataID)\",URI=\"\(url.absoluteString)\"", at: head + 1)
+    return lines.joined(separator: "\n")
+  }
+
+  /// The JSON list. Each title goes under `und` and the viewer's own languages too, so
+  /// AVKit's best-matching-language pick finds it whatever it asks for.
+  var json: Data {
+    let languages = Self.titleLanguages
+    let entries = chapters.enumerated().map { index, chapter in
+      Entry(chapter: index + 1,
+            startTime: chapter.start,
+            titles: languages.map { Entry.Title(language: $0, title: chapter.title) },
+            images: chapter.image.map {
+              [Entry.Image(imageCategory: "chapter", pixelWidth: Self.imageWidth,
+                           pixelHeight: Self.imageHeight, url: $0.absoluteString)]
+            })
+    }
+    return (try? JSONEncoder().encode(entries)) ?? Data("[]".utf8)
+  }
+
+  private static var titleLanguages: [String] {
+    var languages = ["und"]
+    for identifier in Locale.preferredLanguages.prefix(2) + ["en"] {
+      guard let code = Locale(identifier: identifier).language.languageCode?.identifier,
+            !languages.contains(code) else { continue }
+      languages.append(code)
+    }
+    return languages
+  }
+
+  private struct Entry: Encodable {
+    struct Title: Encodable {
+      let language: String
+      let title: String
+    }
+
+    struct Image: Encodable {
+      let imageCategory: String
+      let pixelWidth: Int
+      let pixelHeight: Int
+      let url: String
+
+      enum CodingKeys: String, CodingKey {
+        case imageCategory = "image-category"
+        case pixelWidth = "pixel-width"
+        case pixelHeight = "pixel-height"
+        case url
+      }
+    }
+
+    let chapter: Int
+    let startTime: TimeInterval
+    let titles: [Title]
+    let images: [Image]?
+
+    enum CodingKeys: String, CodingKey {
+      case chapter
+      case startTime = "start-time"
+      case titles, images
+    }
   }
 }
