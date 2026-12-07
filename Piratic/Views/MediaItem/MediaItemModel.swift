@@ -164,7 +164,31 @@ class MediaItemModel: ObservableObject {
         cachedCast = nil
       }
       if externalMetadata.soap4meID != oldValue.soap4meID { loadSoap4meFiles() }
+      // The worker title's ids ride on every copy the page draws (sources never carry them).
+      if externalMetadata.catalogIDs.isEmpty, !catalogIDs.isEmpty { externalMetadata.catalogIDs = catalogIDs }
     }
+  }
+
+  /// The worker title's ids (`/v1/title`), hand-set ones included, for «Перейти в».
+  private var catalogIDs: [String: String] = [:] {
+    didSet {
+      if catalogIDs != oldValue, externalMetadata.catalogIDs != catalogIDs { externalMetadata.catalogIDs = catalogIDs }
+    }
+  }
+
+  private func loadCatalogIDs(generation: Int) async {
+    guard let lookup = metadataService.catalogTitles else { return }
+    let title: CatalogTitle?
+    if let external {
+      title = await lookup.byTMDB([external.tmdbKey])?[external.tmdbKey]
+    } else {
+      title = await lookup.byKinopub(mediaItemId)
+    }
+    // A title the worker answered for sets the ids even when it holds none; no answer keeps them.
+    guard generation == metadataLoadGeneration, let title else { return }
+    catalogIDs = title.ids
+    refreshingFrom?.catalogIDs = title.ids
+    if title.ids.isEmpty { externalMetadata.catalogIDs = [:] }
   }
 
   /// soap4.me's files of each episode (audio × quality), keyed `Soap4meSource.episodeKey`,
@@ -1142,6 +1166,8 @@ class MediaItemModel: ObservableObject {
       kinopoisk: mediaItem.kinopoisk,
       tmdbID: externalMetadata.tmdbId
     )
+    // The worker title's ids («Перейти в») are kept six hours by the catalogue client.
+    await metadataService.catalogTitles?.forget(kinopub: mediaItemId, tmdbKey: external?.tmdbKey)
     // A concert's music is keyed by its query, not a title id: drop it by name.
     if mediaItem.presentation.showsSetlist, let query = concertMusicQuery {
       await metadataService.concertMusic?.forget(query)
@@ -1152,7 +1178,27 @@ class MediaItemModel: ObservableObject {
     didLoadEpisodeGrid = false
     loadedOfficialSeasonNumbers = []
     localCacheEpoch += 1
+    // What the page shows stays while it is asked again: the first, TMDB-only step of the
+    // reload used to wipe every score but IMDb and TMDB and draw them anew (Sasha 2026-12-06,
+    // after a Title IDs save). The full answer replaces it as usual.
+    refreshingFrom = externalMetadata
     await loadExternalMetadata()
+    refreshingFrom = nil
+  }
+
+  /// The page's metadata before a reload (`resetLocalCache`), while that reload runs.
+  private var refreshingFrom: TitleMetadata?
+
+  /// A reload's partial step with what the page already showed under it, so scores and
+  /// sections update in place rather than vanish and come back.
+  private func interim(_ meta: TitleMetadata) -> TitleMetadata {
+    // A relink to another TMDB title keeps nothing of the old one (its episode groups and
+    // seasons would stand in for the new match's).
+    guard let previous = refreshingFrom,
+          meta.tmdbId == nil || previous.tmdbId == nil || meta.tmdbId == previous.tmdbId else { return meta }
+    var meta = meta
+    meta.merge(previous)
+    return meta
   }
 
   @MainActor
@@ -1256,6 +1302,7 @@ class MediaItemModel: ObservableObject {
     // Needs only kino.pub's own fields, so it does not wait for the other sources. Off with
     // Settings › Details, like every other outside source.
     Task { [weak self] in await self?.loadConcertMusic(generation: generation) }
+    Task { [weak self] in await self?.loadCatalogIDs(generation: generation) }
     guard let identity else {
       Logger.metadata.info("metadata skip kinopub=\(self.mediaItemId): no identity")
       return
@@ -1372,7 +1419,7 @@ class MediaItemModel: ObservableObject {
     identity = asking
     if (mediaItem.imdb ?? 0) <= 0 { early.linkedIMDb = asking.imdb }
     earlyMetadata = early
-    externalMetadata = withConcertRatings(early)
+    externalMetadata = withConcertRatings(interim(early))
     externalMetadataLoaded = true
     Task { [weak self] in await self?.checkTitlePageVideos(early, generation: generation) }
     Task { [weak self] in await self?.loadWatchOffers(early, generation: generation) }
@@ -1462,7 +1509,8 @@ class MediaItemModel: ObservableObject {
       appliedAlbumRating = nil
     }
     guard let rating = concertMusic?.release?.metacriticRating,
-          !meta.externalRatings.contains(where: { $0.kind == .metacritic }) else { return meta }
+          !meta.externalRatings.contains(where: { $0.kind == .metacritic && $0.value > 0 }) else { return meta }
+    meta.externalRatings.removeAll { $0.kind == .metacritic }
     meta.externalRatings.append(rating)
     appliedAlbumRating = rating
     return meta
@@ -1527,7 +1575,7 @@ class MediaItemModel: ObservableObject {
     let day = ExternalTitle.releaseDayHints[external.itemID]
       ?? (external.isSeries ? tmdb.firstAirDate : (tmdb.releaseDate ?? tmdb.firstAirDate))
     if releaseDay != day { releaseDay = day }
-    showExternalTitle(tmdb, external: external, imdb: asking.imdb)
+    showExternalTitle(interim(tmdb), external: external, imdb: asking.imdb)
     // Only «Где смотреть» shows it, and a title not out yet has none.
     if !unreleased {
       Task { [weak self] in await self?.findOnKinoPub(external, generation: generation) }

@@ -571,6 +571,9 @@ struct MediaItemView: View {
     if let plexSlug = metadata.plexSlug, !plexSlug.isEmpty { ids["plex_slug"] = plexSlug }
     if let trakt = metadata.traktID, trakt > 0 { ids["trakt"] = String(trakt) }
     if let traktSlug = metadata.traktSlug, !traktSlug.isEmpty { ids["trakt_slug"] = traktSlug }
+    // Must and Yandex ids the page's own asks found, before the worker has them in D1.
+    if let must = metadata.mustID { ids["must"] = String(must) }
+    if let yandex = metadata.yandexObjectID, !yandex.isEmpty { ids["yandex"] = yandex }
     return ids
   }
 
@@ -824,9 +827,15 @@ struct MediaItemView: View {
   /// Кинопоиск and the rest as the sources name them.
   private var externalOverflowMenu: some View {
     Menu {
-      Section("Go To") {
-        ForEach(externalLinks) { link in
-          Button(link.name) { openURL(link.url) }
+      // A submenu like «Ещё», not a section: with every id of the title the list is long
+      // (Sasha 2026-12-06).
+      if !externalLinks.isEmpty {
+        Menu {
+          ForEach(externalLinks) { link in
+            Button(link.name) { openURL(link.url) }
+          }
+        } label: {
+          Label("Go To", systemImage: "arrow.up.forward")
         }
       }
       // Change Images, Title IDs and the worker's actions work by the page's stand-in id: the

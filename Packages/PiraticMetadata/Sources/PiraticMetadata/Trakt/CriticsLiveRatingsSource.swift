@@ -100,6 +100,12 @@ public final class CriticsLiveRatingsSource: MetadataSource, Sendable {
       list.append(ExternalRating(kind: .metacritic, value: mc.score, votes: mc.votes,
                                  url: mc.url.flatMap(URL.init(string:)),
                                  tones: tones(positive: mc.positive, mixed: mc.mixed, negative: mc.negative)))
+    } else if let tbd = dto.metacriticTBD, let url = tbd.url.flatMap(URL.init(string:)) {
+      // «tbd»: no Metascore until enough critics are in, yet the page and its reviews are
+      // there (Sasha 2026-12-06): value 0 draws «?» with the review count, a link all the same.
+      list.append(ExternalRating(kind: .metacritic, value: 0, votes: tbd.reviews.flatMap { $0 > 0 ? $0 : nil },
+                                 url: url,
+                                 tones: tones(positive: tbd.positive, mixed: tbd.mixed, negative: tbd.negative)))
     }
     // Metacritic's users, out of 10, under «Зрители» (Sasha, 2026-12-06).
     if let users = dto.metacriticUser, users.score > 0, users.score <= 10, (users.votes ?? 0) > 0 {
@@ -257,12 +263,23 @@ struct CriticsLiveDTO: Decodable, Sendable {
   /// Read on their own too: new fields, a shape we do not expect drops only them.
   let metacriticUser: Metacritic?
   let filmRu: FilmRu?
+  /// Metacritic before its Metascore («tbd»): the page and the reviews it lists.
+  let metacriticTBD: MetacriticTBD?
+
+  struct MetacriticTBD: Decodable, Sendable {
+    let url: String?
+    let reviews: Int?
+    let positive: Int?
+    let mixed: Int?
+    let negative: Int?
+  }
 
   enum CodingKeys: String, CodingKey {
     case rottenTomatoes = "rotten_tomatoes"
     case rogerEbert = "roger_ebert"
     case metacriticUser = "metacritic_user"
     case filmRu = "filmru"
+    case metacriticTBD = "metacritic_tbd"
     case metacritic, letterboxd, crunchyroll
   }
 
@@ -275,5 +292,6 @@ struct CriticsLiveDTO: Decodable, Sendable {
     crunchyroll = try? container.decodeIfPresent(Crunchyroll.self, forKey: .crunchyroll)
     metacriticUser = try? container.decodeIfPresent(Metacritic.self, forKey: .metacriticUser)
     filmRu = try? container.decodeIfPresent(FilmRu.self, forKey: .filmRu)
+    metacriticTBD = try? container.decodeIfPresent(MetacriticTBD.self, forKey: .metacriticTBD)
   }
 }
