@@ -350,7 +350,7 @@ private struct PlayerChaptersList: View {
   }
 
   static func time(_ seconds: TimeInterval) -> String {
-    let duration = Duration.seconds(Int(seconds.rounded(.down)))
+    let duration = Swift.Duration.seconds(Int(seconds.rounded(.down)))
     return duration.formatted(.time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond))
   }
 }
