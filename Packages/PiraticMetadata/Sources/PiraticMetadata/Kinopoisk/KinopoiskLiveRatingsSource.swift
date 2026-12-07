@@ -121,6 +121,10 @@ public final class KinopoiskLiveRatingsSource: MetadataSource, Sendable {
     if let kp = dto.kinopoisk, kp.value > 0 {
       meta.relayedKinopoiskRating = kp.value
       meta.relayedKinopoiskVotes = kp.votes
+    } else if let votes = dto.kinopoiskVotes, votes > 0, meta.relayedKinopoiskRating == nil {
+      // Kinopoisk's «недостаточно оценок»: the page draws «?» and how many voted, as it does
+      // for kino.pub's own copy (Sasha 2026-12-06).
+      meta.relayedKinopoiskVotes = votes
     }
     if let imdb = dto.imdb, imdb.value > 0, let votes = imdb.votes, votes > 0 {
       meta.relayedIMDbRating = imdb.value
@@ -155,10 +159,13 @@ struct KinopoiskLiveRatingsDTO: Decodable, Sendable {
   let kinopoiskId: Int?
   /// `/v1/ratings/imdb` only: IMDb's votes per score, 1★ first.
   let distribution: [Int]?
+  /// Kinopoisk counts votes but shows no score yet (too few): how many.
+  let kinopoiskVotes: Int?
 
   enum CodingKeys: String, CodingKey {
     case kinopoisk, imdb, critics, source, distribution
     case kinopoiskId = "kinopoisk_id"
+    case kinopoiskVotes = "kinopoisk_votes"
   }
 
   init(from decoder: Decoder) throws {
@@ -170,5 +177,6 @@ struct KinopoiskLiveRatingsDTO: Decodable, Sendable {
     kinopoiskId = try container.decodeIfPresent(Int.self, forKey: .kinopoiskId)
     // Read on its own: an odd shape drops only the bars.
     distribution = try? container.decodeIfPresent([Int].self, forKey: .distribution)
+    kinopoiskVotes = try? container.decodeIfPresent(Int.self, forKey: .kinopoiskVotes)
   }
 }

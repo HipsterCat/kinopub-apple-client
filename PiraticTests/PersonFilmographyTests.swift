@@ -212,6 +212,21 @@ final class PersonFilmographyTests: XCTestCase {
     XCTAssertEqual(ExternalTitle.upcomingLabel(day: nil, year: 2031), "2031")
   }
 
+  /// A TMDB-built series page gets TMDB's numbered seasons for its episode rail: specials and
+  /// seasons with no episodes yet left out, in order, each empty (TMDB's grid fills it).
+  func testExternalSeriesSeasonsFromTMDB() throws {
+    let seasons = try XCTUnwrap(ExternalTitle.seasons([
+      SeasonSummary(seasonNumber: 2, episodeCount: 9),
+      SeasonSummary(seasonNumber: 0, episodeCount: 3),
+      SeasonSummary(seasonNumber: 1, episodeCount: 9),
+      SeasonSummary(seasonNumber: 3, episodeCount: 0),
+    ]))
+    XCTAssertEqual(seasons.map(\.number), [1, 2])
+    XCTAssertEqual(Set(seasons.map(\.id)).count, 2)
+    XCTAssertTrue(seasons.allSatisfy { $0.episodes.isEmpty })
+    XCTAssertNil(ExternalTitle.seasons([SeasonSummary(seasonNumber: 0, episodeCount: 2)]))
+  }
+
   /// Not out: no day and no year at all; a renewed show whose first day is still ahead.
   func testUnreleasedRules() {
     let now = date(2026)

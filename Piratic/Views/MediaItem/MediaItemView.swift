@@ -571,6 +571,9 @@ struct MediaItemView: View {
     if let plexSlug = metadata.plexSlug, !plexSlug.isEmpty { ids["plex_slug"] = plexSlug }
     if let trakt = metadata.traktID, trakt > 0 { ids["trakt"] = String(trakt) }
     if let traktSlug = metadata.traktSlug, !traktSlug.isEmpty { ids["trakt_slug"] = traktSlug }
+    // Must and Yandex ids the page's own asks found, before the worker has them in D1.
+    if let must = metadata.mustID { ids["must"] = String(must) }
+    if let yandex = metadata.yandexObjectID, !yandex.isEmpty { ids["yandex"] = yandex }
     return ids
   }
 
@@ -824,9 +827,15 @@ struct MediaItemView: View {
   /// Кинопоиск and the rest as the sources name them.
   private var externalOverflowMenu: some View {
     Menu {
-      Section("Go To") {
-        ForEach(externalLinks) { link in
-          Button(link.name) { openURL(link.url) }
+      // A submenu like «Ещё», not a section: with every id of the title the list is long
+      // (Sasha 2026-12-06).
+      if !externalLinks.isEmpty {
+        Menu {
+          ForEach(externalLinks) { link in
+            Button(link.name) { openURL(link.url) }
+          }
+        } label: {
+          Label("Go To", systemImage: "arrow.up.forward")
         }
       }
       // Change Images, Title IDs and the worker's actions work by the page's stand-in id: the
@@ -1225,6 +1234,7 @@ struct MediaItemView: View {
   /// titles that have none. **Temporary diagnostic, delete with the flag.**
   private var seasonsForDisplay: [Season]? {
     if let real = itemModel.mediaItem.seasons, !real.isEmpty { return real }
+    if let external = itemModel.externalSeasons { return external }
     guard FeatureFlags.fakeSeasonsOnMovies, itemModel.itemLoaded else { return nil }
     return Self.probeSeason(for: itemModel.mediaItem).map { [$0] }
   }
@@ -1318,8 +1328,11 @@ struct MediaItemView: View {
                           itemModel.hudToast = HudToast(systemImage: systemImage, title: message)
                         },
                         isFollowing: itemModel.isInWatchlist,
-                        onToggleFollow: itemModel.itemLoaded ? { itemModel.toggleWatchlist() } : nil,
+                        // A title kino.pub does not have has no «Подписки» to follow it in.
+                        onToggleFollow: itemModel.itemLoaded && !itemModel.isExternal
+                          ? { itemModel.toggleWatchlist() } : nil,
                         onFindElsewhere: findElsewhereAction,
+                        isCatalogOnly: itemModel.isExternal,
                         onHide: { episode, season in
                           itemModel.hide(episode: episode, season: season)
                         },
@@ -1345,10 +1358,12 @@ struct MediaItemView: View {
                                               season: season, episode: episode,
                                               pixelWidth: pixels, kinopubThumb: thumb, tmdbStill: tmdbStill)
                         },
-                        onToggleSeasonWatched: { season in
+                        // Kinopub's own season actions: nothing to mark or download on a page
+                        // built from TMDB.
+                        onToggleSeasonWatched: itemModel.isExternal ? nil : { season in
                           itemModel.toggleWatched(season: season)
                         },
-                        onDownloadSeason: { season in
+                        onDownloadSeason: itemModel.isExternal ? nil : { season in
                           itemModel.downloadSeason(season)
                         },
                         seasonPosters: { [itemModel] number in
