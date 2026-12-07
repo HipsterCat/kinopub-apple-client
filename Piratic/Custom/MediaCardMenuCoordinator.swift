@@ -218,13 +218,17 @@ final class MediaCardMenuCoordinator: ObservableObject {
 
   /// Safari's one press, from a card menu or the Home hero's Bookmarks: out of every
   /// folder, or into «Закладки» with the banner (`BookmarkQuickAdd`).
-  func quickToggleBookmark(itemID: Int, serverHint: Set<Int> = []) {
+  func quickToggleBookmark(itemID: Int, serverHint: Set<Int> = [], subject: BookmarkSubject? = nil) {
     BookmarkQuickAdd.toggle(
       itemID: itemID,
       current: membership.folderIDs(for: itemID, serverHint: serverHint),
       services: .init(content: contentService, actions: actionsService, contentStore: contentStore),
       update: { [weak self] _ in self?.objectWillChange.send() },
-      banner: { [weak self] in self?.bookmarkBanner = $0 },
+      banner: { [weak self] in
+        var banner = $0
+        banner.subject = subject
+        self?.bookmarkBanner = banner
+      },
       onError: { [weak self] in self?.errorHandler?.setError($0) }
     )
     objectWillChange.send()
@@ -235,7 +239,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
     if LocalBookmarkStore.shared.toggle(entry) {
       bookmarkBanner = BookmarkAddedBanner(itemID: entry.itemID, folderID: LocalBookmarkStore.folderID,
                                            folderTitle: BookmarkQuickAdd.defaultFolderTitle,
-                                           isLocal: true)
+                                           isLocal: true, subject: BookmarkSubject(local: entry))
     } else {
       bookmarkBanner = BookmarkQuickAdd.removedBanner(itemID: entry.itemID, from: [LocalBookmarkStore.folderID])
     }
