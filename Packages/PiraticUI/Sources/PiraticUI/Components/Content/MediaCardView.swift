@@ -645,6 +645,15 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
 
   /// Prefer the worker's `/img/poster/by/kinopub/{id}` over the listing's
   /// staticpop URL (person filmography matched titles — Sasha, 2026-11-26).
+  /// The same card drawn as a poster: everything kept (the watched date above all),
+  /// only the landscape picture dropped.
+  public func withoutLandscapeArtwork() -> MediaCard {
+    var card = self
+    card.landscapeImageURL = nil
+    card.isWideTitleCard = false
+    return card
+  }
+
   public func withPosterURL(_ posterURL: String) -> MediaCard {
     var card = MediaCard(id: id,
               posterURL: posterURL,
