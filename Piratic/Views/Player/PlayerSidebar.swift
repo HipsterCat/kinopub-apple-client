@@ -147,7 +147,8 @@ final class PlayerSidebarModel {
     var title = (item as? MediaItem) ?? store.snapshot(for: ownerID)
     rebuild(playing: item, title: title, manager: manager)
 
-    let needsSeasons = item is Episode && title?.seasons?.isEmpty != false
+    let isEpisode = item is Episode || Self.isDownloadedEpisode(item)
+    let needsSeasons = isEpisode && title?.seasons?.isEmpty != false
     let needsTitle = item is PlaybackVariant && title == nil
     if needsSeasons || needsTitle, askedSeriesID != ownerID {
       askedSeriesID = ownerID
@@ -167,7 +168,7 @@ final class PlayerSidebarModel {
     }
 
     // Inside the host's task, so closing the player (or the next episode) cancels it.
-    guard item is Episode, let series = title, series.seasons?.isEmpty == false,
+    guard isEpisode, let series = title, series.seasons?.isEmpty == false,
           await loadSchedules(for: series),
           !Task.isCancelled, manager.playItem.id == item.id else { return }
     rebuild(playing: item, title: series, manager: manager)
@@ -268,8 +269,9 @@ final class PlayerSidebarModel {
   }
 
   private func rebuild(playing item: any PlayableItem, title: MediaItem?, manager: PlayerManager) {
-    if playingID != item.id { pickCounter += 1 }
-    playingID = item.id
+    let shownID = Self.episode(for: item, in: title).id
+    if playingID != shownID { pickCounter += 1 }
+    playingID = shownID
     buildSeasons(playing: item, title: title)
     buildVersions(playing: item, title: title)
     buildUpNext(ownerID: item.metadata.id)
@@ -278,8 +280,25 @@ final class PlayerSidebarModel {
     if !tabs.contains(tab), let first = tabs.first { tab = first }
   }
 
+  /// A download played from «Загружено» that is an episode (its meta names the season).
+  private static func isDownloadedEpisode(_ item: any PlayableItem) -> Bool {
+    guard let download = item as? DownloadMeta else { return false }
+    return download.metadata.season != nil && download.metadata.video != nil
+  }
+
+  /// The series' own episode for a downloaded one, so the list is the series' episodes
+  /// as when the episode is played from its page, not Continue Watching. A row played
+  /// from here opens the copy on disk again (`PlayerManager.downloadedSource`).
+  private static func episode(for item: any PlayableItem, in title: MediaItem?) -> any PlayableItem {
+    guard let download = item as? DownloadMeta,
+          let season = download.metadata.season, let number = download.metadata.video,
+          let match = title?.seasons?.first(where: { $0.number == season })?
+            .episodes.first(where: { $0.number == number }) else { return item }
+    return match
+  }
+
   private func buildSeasons(playing item: any PlayableItem, title: MediaItem?) {
-    guard let list = PlaybackEpisodes(playing: item, series: title) else {
+    guard let list = PlaybackEpisodes(playing: Self.episode(for: item, in: title), series: title) else {
       seasons = []
       episodeByID = [:]
       return

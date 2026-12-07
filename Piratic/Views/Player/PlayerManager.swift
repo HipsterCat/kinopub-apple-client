@@ -1846,6 +1846,9 @@ class PlayerManager: ObservableObject {
       return name.isEmpty ? nil : name
     }
     if let download = playItem as? DownloadMeta {
+      // A downloaded episode says what the same episode says played online: «1 сезон,
+      // 1 серия: Name», not the bare series (Sasha 2026-12-07).
+      if let line = download.episodeLabel, !line.isEmpty { return line }
       return download.localizedTitle.isEmpty ? nil : download.localizedTitle
     }
     if let channel = playItem as? TVChannel {
