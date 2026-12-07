@@ -1122,7 +1122,9 @@ public struct MediaCardView: View {
   }
 
   private var showsPlayChrome: Bool {
-    guard playsOnSelect || playGlyph.actsWithoutPlaying else { return false }
+    // The spinner answers a press whatever the card does (an episode's «Где смотреть»
+    // waiting for the IP country, Sasha 2026-12-07), so it shows on a card that does not play.
+    guard playsOnSelect || playGlyph.actsWithoutPlaying || playGlyph == .loading else { return false }
     if forcePlayChrome || playGlyph == .loading { return true }
 #if os(tvOS)
     return cardFocused

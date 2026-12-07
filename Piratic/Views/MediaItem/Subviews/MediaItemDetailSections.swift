@@ -7477,6 +7477,9 @@ struct WhereToWatchSheet: View {
   var kinoPubCatalogID: Int? = nil
   var kinoPubConnected = false
   var openKinoPub: (Int) -> Void = { _ in }
+  /// The services of the country just picked in the switch are still being asked: a spinner
+  /// under the rows there are (the search ones), rather than «nothing» too early.
+  var loading = false
   @Environment(\.openURL) private var openURL
 
   /// «Кит во тьме глубин · Россия», under the sheet's title.
@@ -7486,7 +7489,10 @@ struct WhereToWatchSheet: View {
 
   var body: some View {
     if let offers = offers ?? (kinoPubCatalogID != nil ? [] : nil) {
-      if offers.isEmpty && kinoPubCatalogID == nil {
+      if offers.isEmpty && kinoPubCatalogID == nil && loading {
+        ProgressView()
+          .frame(maxWidth: .infinity, minHeight: Self.logoSize * 2)
+      } else if offers.isEmpty && kinoPubCatalogID == nil {
         ContentUnavailableView {
           Label {
             Text(verbatim: String(format: "MediaItem_WhereToWatchNone".localized,
@@ -7496,7 +7502,15 @@ struct WhereToWatchSheet: View {
           }
         }
       } else {
-        rows(offers)
+        VStack(spacing: 0) {
+          rows(offers)
+          if loading {
+            ProgressView()
+              .controlSize(.small)
+              .frame(maxWidth: .infinity)
+              .padding(.top, 12)
+          }
+        }
       }
     } else {
       ProgressView()
@@ -7685,6 +7699,102 @@ struct WhereToWatchSheet: View {
   static let rowCornerRadius: CGFloat = 10
 }
 
+/// What redraws the open «Где смотреть» popup with its country switch.
+private struct WhereToWatchPopupKey: Equatable {
+  let sheet: WhereToWatchSheetKey
+  let country: String
+  let tabs: [String]
+  let loading: Bool
+}
+
+/// «Где смотреть» in the shared info popup, with a switch of countries in its bar like the
+/// episode Info's «Сериал | Сезон | Серия» (Sasha, 2026-12-07: «сверху свитчер … Россия/ОАЭ/
+/// США/Весь мир»). Opened by the hero's button on a page kino.pub lacks and by the magnifying
+/// glass of an aired episode kino.pub lacks, instead of a scroll down to the section.
+///
+/// It opens on the IP address's country, so a press waits for that lookup when no earlier
+/// run kept its answer: `request` goes true on the press, the popup appears once the country
+/// is known (the caller shows a spinner meanwhile, `WhereToWatchPopup.waits`).
+struct WhereToWatchPopup: ViewModifier {
+  @Binding var request: Bool
+  /// The title, under «Где смотреть»; the country is the switch.
+  let title: String
+  let offers: [WatchOffer]?
+  /// The country `offers` were asked for (their captions).
+  let offersCountry: String
+  /// The country picked: the switch's selection.
+  let country: String
+  let loading: Bool
+  var kinoPubCatalogID: Int? = nil
+  var kinoPubConnected = false
+  var openKinoPub: (Int) -> Void = { _ in }
+  /// Right before it appears, with the IP address's country (nil: unknown).
+  let willOpen: (String?) -> Void
+  let selectCountry: (String) -> Void
+
+  @State private var ipStore = IPCountryStore.shared
+  @State private var isPresented = false
+
+  /// A press waiting for the IP lookup: the glyph turns into a spinner.
+  @MainActor static func waits(_ request: Bool) -> Bool {
+    request && !IPCountryStore.shared.isResolved
+  }
+
+  private var tabs: [String] {
+    WhereToWatchPreferences.popupCountries(ip: ipStore.lookup.country, current: country)
+  }
+
+  func body(content: Content) -> some View {
+    content
+      // Asked once a run as the page opens, so a press rarely waits.
+      .task { ipStore.ensure() }
+      .onChange(of: request) { _, wants in
+        if wants {
+          ipStore.ensure()
+          presentIfReady()
+        }
+      }
+      .onChange(of: ipStore.isResolved) { _, _ in presentIfReady() }
+      .onChange(of: isPresented) { _, shown in if !shown { request = false } }
+      .infoPopup(Text("MediaItem_WhereToWatch"),
+                 subtitle: Text(verbatim: title),
+                 isPresented: $isPresented,
+                 header: header,
+                 refreshKey: WhereToWatchPopupKey(
+                   sheet: WhereToWatchSheetKey(offers: offers, kinoPubCatalogID: kinoPubCatalogID,
+                                               kinoPubConnected: kinoPubConnected),
+                   country: country, tabs: tabs, loading: loading)) {
+        WhereToWatchSheet(offers: offers, country: offersCountry, kinoPubCatalogID: kinoPubCatalogID,
+                          kinoPubConnected: kinoPubConnected,
+                          openKinoPub: { id in
+                            isPresented = false
+                            openKinoPub(id)
+                          },
+                          loading: loading || offersCountry != country)
+      }
+  }
+
+  private func presentIfReady() {
+    guard request, ipStore.isResolved, !isPresented else { return }
+    willOpen(ipStore.lookup.country)
+    isPresented = true
+  }
+
+  /// The episode Info's switch: a system segmented control, the popup's standard look.
+  private var header: AnyView {
+    AnyView(
+      Picker("MediaItem_WhereToWatch", selection: Binding(get: { country }, set: selectCountry)) {
+        ForEach(tabs, id: \.self) { code in
+          Text(verbatim: WhereToWatchPreferences.countryName(code)).tag(code)
+        }
+      }
+      .pickerStyle(.segmented)
+      .labelsHidden()
+      .fixedSize()
+    )
+  }
+}
+
 /// «Где смотреть в России ⌄»: the section title is a system menu to switch the country —
 /// Russia, the device's, the time zone's, the one from Settings, the whole world — plus the
 /// country of the IP address (asked only on that click) and Settings' own section.
@@ -7695,8 +7805,9 @@ private struct WhereToWatchHeader: View {
 
   @AppStorage(WhereToWatchPreferences.countryKey) private var stored = WhereToWatchPreferences.defaultCountry
   /// The IP address's country, asked as the menu opens (Sasha, 2026-11-29: «при открытии как
-  /// загрузка … сразу определяй»), once an app run.
-  @State private var ip = WhereToWatchPreferences.ipLookup
+  /// загрузка … сразу определяй»), once an app run; the last answer kept between runs.
+  @State private var ipStore = IPCountryStore.shared
+  private var ip: IPLookup { ipStore.lookup }
   @Environment(\.pageMargins) private var pageMargins
 #if os(macOS)
   @Environment(\.openWindow) private var openWindow
@@ -7775,13 +7886,7 @@ private struct WhereToWatchHeader: View {
   }
 
   private func lookUpIP() {
-    guard ip.phase == .idle else { return }
-    ip.phase = .loading
-    Task {
-      let code = await WhereToWatchPreferences.ipCountry()
-      ip = IPLookup(phase: code == nil ? .failed : .done, country: code)
-      WhereToWatchPreferences.ipLookup = ip
-    }
+    ipStore.ensure()
   }
 
   private func openSettings() {
