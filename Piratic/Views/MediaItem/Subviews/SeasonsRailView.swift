@@ -754,7 +754,7 @@ struct SeasonsRailView: View {
     let date = rows.compactMap(\.airDate).first { $0 > now }
     let poster = rows.compactMap(\.poster).first
     let year = date.map { Calendar.current.component(.year, from: $0) }
-      ?? rows.compactMap(\.premiereYear).first { $0 >= Calendar.current.component(.year, from: now) }
+      ?? rows.compactMap(\.premiereYear).first { $0 >= Calendar(identifier: .gregorian).component(.year, from: now) }
     return (number, date, year, poster)
   }
 

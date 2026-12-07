@@ -52,6 +52,9 @@ final class SeasonTabStripTests: XCTestCase {
     XCTAssertEqual(soon.premiereDateLabel, "2027")
     XCTAssertEqual(soon.label, "30")
     XCTAssertNil(SeasonTab(id: -6, first: 30, last: 30, status: .soon).premiereDateLabel)
+    // TMDB's empty season 30 says 0 episodes: the pill keeps the season number.
+    XCTAssertEqual(SeasonTab(id: -7, first: 30, last: 30, status: .soon,
+                             premiereYear: 2027, episodeCount: 0).label, "30")
   }
 
   func testOnlySeasonsNotOnKinoPubCarryAGlyph() {
