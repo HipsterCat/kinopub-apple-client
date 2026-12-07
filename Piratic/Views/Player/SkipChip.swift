@@ -252,6 +252,10 @@ struct PlayerChaptersButton: View {
   /// The moment after the finger lifts; a cancelled touch resets `isPressing` on its own.
   @State private var isLingering = false
   @State private var releaseTask: Task<Void, Never>?
+  /// The key window's safe area, re-read after each size change: during a rotation the
+  /// new size arrives before the window's insets move, so a read at layout time is stale.
+  @State private var windowSafeArea = Self.keyWindowSafeArea()
+  @State private var safeAreaTask: Task<Void, Never>?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var shown: Bool {
@@ -268,9 +272,7 @@ struct PlayerChaptersButton: View {
   /// whose widths change with the title and the stream. The host ignores the safe area,
   /// so it is read off the window.
   private var rowInsets: EdgeInsets {
-    let window = UIApplication.shared.connectedScenes
-      .compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
-    let safe = window?.safeAreaInsets ?? .zero
+    let safe = windowSafeArea
     let phone = UIDevice.current.userInterfaceIdiom == .phone
     let top = phone ? max(safe.top, 24) : safe.top
     let edge = max(safe.right, phone ? 21 : 10)
@@ -278,12 +280,26 @@ struct PlayerChaptersButton: View {
   }
 
   var body: some View {
-    // The reader re-lays the button out on rotation, when the safe area moves.
-    GeometryReader { _ in
-      button
-        .padding(rowInsets)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-    }
+    button
+      .padding(rowInsets)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+      .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in
+        // Read again once the rotation has settled the window's insets.
+        safeAreaTask?.cancel()
+        safeAreaTask = Task {
+          for delay in [0, 100, 400] {
+            try? await Task.sleep(for: .milliseconds(delay))
+            guard !Task.isCancelled else { return }
+            let insets = Self.keyWindowSafeArea()
+            if insets != windowSafeArea { windowSafeArea = insets }
+          }
+        }
+      }
+  }
+
+  private static func keyWindowSafeArea() -> UIEdgeInsets {
+    UIApplication.shared.connectedScenes
+      .compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets ?? .zero
   }
 
   private var button: some View {
