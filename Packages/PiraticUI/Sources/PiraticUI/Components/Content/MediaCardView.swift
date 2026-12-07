@@ -933,6 +933,8 @@ public struct MediaCardView: View {
   /// exactly one layout pass; `frame(height: nil)` leaves the natural size meanwhile.
   @State private var artworkWidth: CGFloat?
   @State private var coverRevision = 0
+  /// The cover has painted: the plate under it goes (`cardArtwork`).
+  @State private var coverShown = false
   /// The plate's glyph and name keep it, except over the cover's colours (dark there).
   @Environment(\.colorScheme) private var colorScheme
 
@@ -963,7 +965,7 @@ public struct MediaCardView: View {
   private var showGenre: Bool { displaySettings.showGenre }
   @Environment(\.catalogCaptionOmittedGenreIDs) private var omittedGenreIDs
   @Environment(\.mediaCardTitleFont) private var titleFont
-  @Environment(\.mediaCardWatchedTimeOnly) private var watchedTimeOnly
+  @Environment(\.mediaCardWatchedStyle) private var watchedLineStyle
 #if os(iOS) || os(visionOS)
   @Environment(\.horizontalSizeClass) private var sizeClass
 #endif
@@ -1691,11 +1693,21 @@ public struct MediaCardView: View {
   private func cardArtwork(size: CGSize) -> some View {
     let _ = (coverLanguage, coverRevision)
     let ladder = card.artworkLadder
-    artworkPlate
-      .overlay {
-        FallbackRemoteImage(urls: ladder, size: size, keepsImageWhileReloading: true,
-                            onLoaded: { Self.noteColors(of: ladder) })
+    ZStack {
+      // Only until the cover is in. Left under it, every poster on the page kept its
+      // colour mesh — which the Mac rasterises on the CPU, one layer per card — plus a
+      // hidden glyph and name, all drawn and re-laid on every frame of Home's scroll
+      // (Instruments, 2026-12-06). The cover is opaque and does not fade in here
+      // (`keepsImageWhileReloading`), so dropping the plate under it shows nothing.
+      if !coverShown {
+        artworkPlate
       }
+      FallbackRemoteImage(urls: ladder, size: size, keepsImageWhileReloading: true,
+                          onLoaded: {
+                            if !coverShown { coverShown = true }
+                            Self.noteColors(of: ladder)
+                          })
+    }
   }
 
   /// A cover drawn from the disk cache brought no response headers, so its colours were
@@ -1862,9 +1874,9 @@ public struct MediaCardView: View {
       // the original-title rule below deliberately excludes — a history row without a
       // date is the one thing this caption exists to say.
       if let watched = HistoryEventText(card.watchedAt) {
-        Text(watchedTimeOnly ? watched.time() : watched.formatted())
+        Text(watched.text(watchedLineStyle))
           .font(TypeScale.cardMeta)
-          .foregroundStyle(Color.Piratic.subtitle)
+          .secondaryLabelStyle()
           .lineLimit(1)
           .frame(maxWidth: .infinity, alignment: .center)
       }
@@ -1879,7 +1891,7 @@ public struct MediaCardView: View {
          subtitle != card.title {
         Text(subtitle)
           .font(TypeScale.cardSubtitle)
-          .foregroundStyle(Color.Piratic.subtitle)
+          .secondaryLabelStyle()
           .lineLimit(1)
           .multilineTextAlignment(.center)
           .frame(maxWidth: .infinity, alignment: .center)
@@ -1891,7 +1903,7 @@ public struct MediaCardView: View {
          let text = EpisodesLeftText(unwatchedEpisodeCount)?.formatted() {
         Text(text)
           .font(TypeScale.cardMeta)
-          .foregroundStyle(Color.Piratic.subtitle)
+          .secondaryLabelStyle()
           .lineLimit(1)
           .multilineTextAlignment(.center)
           .frame(maxWidth: .infinity, alignment: .center)
@@ -1900,7 +1912,7 @@ public struct MediaCardView: View {
       if card.usesStillChrome, let line = landscapeEpisodeLine {
         Text(line)
           .font(TypeScale.cardMeta)
-          .foregroundStyle(Color.Piratic.subtitle)
+          .secondaryLabelStyle()
           .lineLimit(1)
           .multilineTextAlignment(.center)
           .frame(maxWidth: .infinity, alignment: .center)
@@ -1909,7 +1921,7 @@ public struct MediaCardView: View {
       if showsCreditRoleLine, let role = card.creditRole {
         Text(verbatim: role)
           .font(TypeScale.cardMeta)
-          .foregroundStyle(Color.Piratic.subtitle)
+          .secondaryLabelStyle()
           .lineLimit(1)
           .truncationMode(.tail)
           .frame(maxWidth: .infinity, alignment: .center)
@@ -1924,7 +1936,7 @@ public struct MediaCardView: View {
           fadedIcons: fadedRatingIcons
         )
           .font(TypeScale.cardMeta)
-          .foregroundStyle(Color.Piratic.subtitle)
+          .secondaryLabelStyle()
       }
 
       if !card.usesStillChrome, !card.captionStats.isEmpty {
@@ -2396,9 +2408,10 @@ public extension EnvironmentValues {
   /// The caption title's style for the cards under it; nil is `TypeScale.cardTitle`.
   /// The title page's episodes are a step up (`TypeScale.episodeCardTitle`).
   @Entry var mediaCardTitleFont: Font? = nil
-  /// History grouped by day: the section header already names the day, so a card's
-  /// watched line is the time alone («20:39»), not the date again (Sasha, 2026-12-02).
-  @Entry var mediaCardWatchedTimeOnly: Bool = false
+  /// How much a card's watched line says under its dated heading: the time alone under
+  /// «Сегодня» («8:39 PM»), the weekday under «Предыдущие 7 дней», the day otherwise —
+  /// never the heading's own words again (Sasha, 2026-12-02 / 2026-12-06).
+  @Entry var mediaCardWatchedStyle: HistoryEventText.Style = .dayAndTime
   /// The worker's image route, so a card's hover picture comes from the same place the
   /// title page takes it (`MediaCardView.hoverArtwork`). Unconfigured: kino.pub's own.
   @Entry var titleImageRoute: TitleImageRoute = TitleImageRoute(baseURL: nil, language: nil)

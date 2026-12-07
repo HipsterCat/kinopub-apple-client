@@ -59,6 +59,14 @@ public struct MediaScoreLogo: View {
     case aniDB
     /// Crunchyroll's viewers, five stars, through our worker. Series only.
     case crunchyroll
+    /// Metacritic's users, out of 10, in Metacritic's three colours like the Metascore.
+    case metacriticUserFavorable
+    case metacriticUser
+    case metacriticUserUnfavorable
+    /// film.ru's viewers, out of 10, through our worker.
+    case filmRu
+    /// AniLibria's viewers, out of 10. Anime only.
+    case aniLibria
 
     /// Sasha's full-colour marks for the sources that have no small set.
     fileprivate var extraAssetName: String? {
@@ -88,6 +96,11 @@ public struct MediaScoreLogo: View {
       case .shikimori: return "shikimori"
       case .aniDB: return "anidb"
       case .crunchyroll: return "crunchyroll"
+      case .metacriticUserFavorable: return "metascore_green"
+      case .metacriticUser: return "metascore_yellow"
+      case .metacriticUserUnfavorable: return "metascore_red"
+      case .filmRu: return "filmru"
+      case .aniLibria: return "anilibria"
       }
     }
 

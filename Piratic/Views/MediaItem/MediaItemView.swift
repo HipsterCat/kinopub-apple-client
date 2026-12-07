@@ -32,15 +32,13 @@ enum MediaItemFocusTarget: Hashable {
   case more
   case download
   case shuffle
-  /// «TMDB ↗» on a title kino.pub does not have.
-  case openExternal
   case plot
 
   /// Hero action-row controls (not the synopsis).
   var isActionControl: Bool {
     switch self {
     case .play, .playAlternate, .playThird, .moreVersions, .watchlist, .bookmark, .watched,
-         .trailer, .more, .download, .shuffle, .openExternal:
+         .trailer, .more, .download, .shuffle:
       return true
     case .plot, .versionsRail:
       return false
@@ -53,7 +51,7 @@ enum MediaItemFocusTarget: Hashable {
     case .play, .playAlternate, .playThird, .shuffle, .trailer:
       return true
     case .moreVersions, .versionsRail, .watchlist, .bookmark, .watched, .more,
-         .download, .plot, .openExternal:
+         .download, .plot:
       return false
     }
   }
@@ -200,6 +198,9 @@ struct MediaItemView: View {
   @State private var idsTarget: TitleImagePickerTarget?
   /// A series' Download: the seasons → episodes sheet (`DownloadEpisodesSheet`).
   @State private var showsDownloadSheet = false
+  /// «Новая папка» from the «…» menu's «Добавить в папку…».
+  @State private var showsNewFolderPrompt = false
+  @State private var newFolderName = ""
 #if os(iOS) || os(visionOS)
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -264,6 +265,9 @@ struct MediaItemView: View {
       // Over the blurred picture the page is dark, as everything drawn over a title's
       // picture is (`TitlePageBackdropPreference`).
       .modifier(ForcedDarkScheme(isOn: usesBlurredBackdrop))
+      // …and its secondary lines (trailer dates, vote counts) look as the hero's
+      // «1ч 48 мин» does (Sasha, 2026-12-06).
+      .environment(\.secondaryLabelsOverArt, usesBlurredBackdrop)
 #endif
       .background(pageBackground)
       // Siri and Apple Intelligence see which title is on screen; Siri Suggestions learn
@@ -364,15 +368,22 @@ struct MediaItemView: View {
           followToolbarButton
 #endif
 #if os(iOS) || os(visionOS)
-          // iPhone: one button there, not three — the bell; Bookmarks are in the hero's
-          // row as on the Home banner, Download in «…» (Sasha, 2026-11-16).
+          // iPhone: the bell and Download beside «…», in its glass group the way Podcasts
+          // and the TV app have them (Sasha, 2026-12-06: Download was only inside «…»);
+          // Bookmarks are in the hero's row as on the Home banner.
           if barCarriesActions {
             followToolbarButton
+            downloadToolbarButton
           }
 #endif
           overflowMenu
         }
         }
+      }
+#endif
+#if os(iOS) || os(visionOS) || os(macOS)
+      .newBookmarkFolderPrompt(isPresented: $showsNewFolderPrompt, name: $newFolderName) {
+        itemModel.createFolderAndAdd(named: $0)
       }
 #endif
 #if os(iOS) || os(visionOS)
@@ -508,6 +519,7 @@ struct MediaItemView: View {
       }
       .handleError(state: $errorHandler.state)
       .hudToast($itemModel.hudToast)
+      .bookmarkAddedBanner($itemModel.bookmarkBanner) { errorHandler.setError($0) }
       .modifier(VoteChoicePresentation(isPresented: $itemModel.showsVoteChoice,
                                        onVote: { itemModel.vote(up: $0) }))
       .alert("MediaItem_VoteChoice".localized, isPresented: $itemModel.showsVoteConfirm) {
@@ -559,6 +571,9 @@ struct MediaItemView: View {
     if let plexSlug = metadata.plexSlug, !plexSlug.isEmpty { ids["plex_slug"] = plexSlug }
     if let trakt = metadata.traktID, trakt > 0 { ids["trakt"] = String(trakt) }
     if let traktSlug = metadata.traktSlug, !traktSlug.isEmpty { ids["trakt_slug"] = traktSlug }
+    // Must and Yandex ids the page's own asks found, before the worker has them in D1.
+    if let must = metadata.mustID { ids["must"] = String(must) }
+    if let yandex = metadata.yandexObjectID, !yandex.isEmpty { ids["yandex"] = yandex }
     return ids
   }
 
@@ -656,32 +671,49 @@ struct MediaItemView: View {
 #endif
 
 #if os(iOS) || os(visionOS)
-  /// Download (with the flag on), in «…»: a series opens the seasons and episodes sheet,
-  /// as the hero's Download does on iPad and the Mac (Sasha, 2026-12-03), with the
-  /// new-episodes switch beside it; a film starts or pauses.
+  /// A series' «Download New Episodes» switch in «…»: Download itself is the bar's own
+  /// button beside it (`downloadToolbarButton`), not said twice.
   @ViewBuilder
   private var downloadMenuItems: some View {
     if itemModel.downloadPhase != nil, itemModel.mediaItem.isSeries,
        !(itemModel.mediaItem.seasons ?? []).isEmpty {
-      Button {
-        showsDownloadSheet = true
-      } label: {
-        Label("Download", systemImage: "arrow.down.to.line")
-      }
       Toggle(isOn: AutoDownloads.shared.binding(for: itemModel.mediaItemId)) {
         Label("Download New Episodes", systemImage: "arrow.down.circle.dotted")
       }
-    } else if let phase = itemModel.downloadPhase, phase != .downloaded {
-      let downloading: Bool = if case .downloading = phase { true } else { false }
-      Button {
-        if downloading {
-          itemModel.pauseCurrentDownload()
-        } else {
-          itemModel.startCurrentDownload()
+      Divider()
+    }
+  }
+
+  /// iPhone's Download in the bar, left of «…»: a series opens the seasons and episodes
+  /// sheet, as the hero's Download does on iPad and the Mac; a film starts, pauses or
+  /// continues, and once on the device offers to delete it. From the first frame, so the
+  /// group does not grow under the finger when the details arrive.
+  @ViewBuilder
+  private var downloadToolbarButton: some View {
+    if let phase = itemModel.downloadPhase {
+      let isSeries = itemModel.mediaItem.isSeries && !(itemModel.mediaItem.seasons ?? []).isEmpty
+      if phase == .downloaded, !isSeries {
+        Menu {
+          Button(role: .destructive) {
+            itemModel.deleteCurrentDownload()
+          } label: {
+            Label("Delete Download", systemImage: "trash")
+          }
+        } label: {
+          ToolbarDownloadLabel(phase: phase, mediaItem: itemModel.mediaItem)
         }
-      } label: {
-        Label(downloading ? LocalizedStringKey("Pause Download") : LocalizedStringKey("Download"),
-              systemImage: downloading ? "pause.circle" : "arrow.down.to.line")
+      } else {
+        Button {
+          if isSeries {
+            showsDownloadSheet = true
+          } else if case .downloading = phase {
+            itemModel.pauseCurrentDownload()  // pauses, or continues a paused one
+          } else if phase != .preparing {
+            itemModel.startCurrentDownload()
+          }
+        } label: {
+          ToolbarDownloadLabel(phase: phase, mediaItem: itemModel.mediaItem)
+        }
       }
     }
   }
@@ -720,6 +752,9 @@ struct MediaItemView: View {
                             onWatchedToggle: { itemModel.toggleWatched() },
                             onClearFromContinueWatching: { itemModel.clearFromContinueWatching() },
                             onBrowseWatchlist: { Self.openWatchlist(navigationState) })
+      if !itemModel.isExternal {
+        addBookmarkToMenu
+      }
     }} label: {
       Label("More", systemImage: "ellipsis")
     }
@@ -732,13 +767,48 @@ struct MediaItemView: View {
   }
 #endif
 
+#if os(iOS) || os(visionOS) || os(macOS)
+  /// Safari's «Add Bookmark to…»: the folders the hero's Bookmarks no longer opens on a
+  /// press (it adds to «Закладки» at once), checkmarked, then «Новая папка».
+  private var addBookmarkToMenu: some View {
+    Menu {
+      Section {
+        if itemModel.folders.isEmpty {
+          Text("No bookmark folders yet")
+        } else {
+          ForEach(itemModel.folders, id: \.id) { folder in
+            Toggle(isOn: Binding(
+              get: { itemModel.folderIDsContainingItem.contains(folder.id) },
+              set: { _ in itemModel.toggleFolder(folder) }
+            )) {
+              Text(folder.title)
+            }
+          }
+        }
+      } header: {
+        Text("Bookmarks")
+      }
+      Button {
+        newFolderName = ""
+        showsNewFolderPrompt = true
+      } label: {
+        Label("New Folder", systemImage: "folder.badge.plus")
+      }
+    } label: {
+      Label("Add Bookmark to…", systemImage: "folder.badge.plus")
+    }
+  }
+#endif
+
 #if os(iOS) || os(visionOS)
   /// «Перейти в ›»: kino.pub, TMDB, IMDb and the rest, as the hero's own «…» has it.
   @ViewBuilder
   private var titleLinksMenu: some View {
     let item = itemModel.mediaItem
+    // A concert's music pages (MusicBrainz, setlist.fm, Apple Music…) after the title's own.
     let links = TitleLinks.links(metadata: itemModel.externalMetadata, isSeries: item.isEpisodic,
                                  imdbID: item.imdb, kinopubID: item.id)
+      + (itemModel.concertMusic?.links ?? []).map { SeasonLinks.Link(name: $0.name, url: $0.url) }
     if !links.isEmpty {
       Menu {
         ForEach(links) { link in
@@ -757,9 +827,15 @@ struct MediaItemView: View {
   /// Кинопоиск and the rest as the sources name them.
   private var externalOverflowMenu: some View {
     Menu {
-      Section("Go To") {
-        ForEach(externalLinks) { link in
-          Button(link.name) { openURL(link.url) }
+      // A submenu like «Ещё», not a section: with every id of the title the list is long
+      // (Sasha 2026-12-06).
+      if !externalLinks.isEmpty {
+        Menu {
+          ForEach(externalLinks) { link in
+            Button(link.name) { openURL(link.url) }
+          }
+        } label: {
+          Label("Go To", systemImage: "arrow.up.forward")
         }
       }
       // Change Images, Title IDs and the worker's actions work by the page's stand-in id: the
@@ -792,6 +868,7 @@ struct MediaItemView: View {
     if !links.contains(where: { $0.name == "TMDB" }), let url = itemModel.external?.tmdbPageURL {
       links.insert(SeasonLinks.Link(name: "TMDB", url: url), at: 0)
     }
+    links += (itemModel.concertMusic?.links ?? []).map { SeasonLinks.Link(name: $0.name, url: $0.url) }
     return links
   }
 #endif
@@ -931,7 +1008,6 @@ struct MediaItemView: View {
                             },
                             isUnreleasedTitle: itemModel.isUnreleased,
                             upcomingReleaseText: itemModel.upcomingReleaseText,
-                            externalPageURL: itemModel.external?.tmdbPageURL,
                             externalTrailer: itemModel.isExternal ? externalTrailer : nil,
                             ratingsTotal: heroRatingsTotal,
                             onShowRatings: showRatingsAction,
@@ -1158,6 +1234,7 @@ struct MediaItemView: View {
   /// titles that have none. **Temporary diagnostic, delete with the flag.**
   private var seasonsForDisplay: [Season]? {
     if let real = itemModel.mediaItem.seasons, !real.isEmpty { return real }
+    if let external = itemModel.externalSeasons { return external }
     guard FeatureFlags.fakeSeasonsOnMovies, itemModel.itemLoaded else { return nil }
     return Self.probeSeason(for: itemModel.mediaItem).map { [$0] }
   }
@@ -1251,8 +1328,11 @@ struct MediaItemView: View {
                           itemModel.hudToast = HudToast(systemImage: systemImage, title: message)
                         },
                         isFollowing: itemModel.isInWatchlist,
-                        onToggleFollow: itemModel.itemLoaded ? { itemModel.toggleWatchlist() } : nil,
+                        // A title kino.pub does not have has no «Подписки» to follow it in.
+                        onToggleFollow: itemModel.itemLoaded && !itemModel.isExternal
+                          ? { itemModel.toggleWatchlist() } : nil,
                         onFindElsewhere: findElsewhereAction,
+                        isCatalogOnly: itemModel.isExternal,
                         onHide: { episode, season in
                           itemModel.hide(episode: episode, season: season)
                         },
@@ -1278,10 +1358,12 @@ struct MediaItemView: View {
                                               season: season, episode: episode,
                                               pixelWidth: pixels, kinopubThumb: thumb, tmdbStill: tmdbStill)
                         },
-                        onToggleSeasonWatched: { season in
+                        // Kinopub's own season actions: nothing to mark or download on a page
+                        // built from TMDB.
+                        onToggleSeasonWatched: itemModel.isExternal ? nil : { season in
                           itemModel.toggleWatched(season: season)
                         },
-                        onDownloadSeason: { season in
+                        onDownloadSeason: itemModel.isExternal ? nil : { season in
                           itemModel.downloadSeason(season)
                         },
                         seasonPosters: { [itemModel] number in
@@ -1373,9 +1455,21 @@ struct MediaItemView: View {
     VStack(alignment: .leading, spacing: MediaItemLayout.sectionSpacing) {
 #if !os(tvOS)
       // A concert's songs, first under its videos, as on tvOS (`MediaItemTVSections.make`).
-      MediaItemSetlistSection(tracks: SetlistTrack.tracks(of: itemModel.mediaItem)) { track in
+      let setlist = SetlistTrack.tracks(of: itemModel.mediaItem, music: itemModel.concertMusic)
+      MediaItemSetlistSection(
+        tracks: setlist,
+        // A cover slot while the covers are asked for, and for good once any song has one.
+        showsArtwork: (!itemModel.concertMusicSettled && itemModel.concertMusic == nil
+                       && DetailsEnrichmentPreferences.metadataFetchingEnabled)
+          || setlist.contains { $0.song?.artwork != nil }
+      ) { track in
         track.play(in: itemModel.mediaItem) { navigationState.push(.player($0, token: UUID())) }
       }
+      MediaItemPerformersSection(performers: ConcertPerformer.performers(itemModel.concertMusic),
+                                 isGroup: itemModel.concertMusic?.artist?.kind == .group,
+                                 mediaItemID: itemModel.mediaItem.id,
+                                 linkProvider: itemModel.linkProvider)
+      MediaItemRecordSection(release: itemModel.concertMusic?.release)
 #endif
       // A title not out yet has nothing to rate (Sasha, 2026-11-30).
       if !itemModel.isUnreleased {
@@ -1479,7 +1573,8 @@ struct MediaItemView: View {
 #endif
       MediaItemInfoColumns(mediaItem: itemModel.mediaItem,
                            externalMetadata: itemModel.externalMetadata,
-                           metadataPath: MetadataPathSwitch(model: itemModel))
+                           metadataPath: MetadataPathSwitch(model: itemModel),
+                           musicLinks: itemModel.concertMusic?.links ?? [])
         .detailFocusSection()
     }
   }
@@ -2093,6 +2188,81 @@ private struct PhoneTitlePageBar: ViewModifier {
       .scrollEdgeEffectStyle(.soft, for: .top)
       .scrollEdgeEffectHidden(!past, for: .top)
 #endif
+  }
+}
+#endif
+
+#if os(iOS) || os(visionOS)
+/// The bar's Download glyph: an arrow, a spinner while the links are fetched, the App
+/// Store ring with a small pause (an arrow when paused) while it runs, and the filled
+/// disc the cards show once it is on the device. Observes `DownloadsCenter` itself, as
+/// `HeroDownloadLabel` does: the library store does not republish mp4 progress ticks.
+private struct ToolbarDownloadLabel: View {
+  let phase: MediaActionDownloadPhase
+  let mediaItem: MediaItem
+  @ObservedObject private var center = AppContext.shared.downloadsCenter
+
+  var body: some View {
+    Label {
+      Text(title)
+    } icon: {
+      icon
+    }
+    .accessibilityLabel(Text(title))
+  }
+
+  @ViewBuilder
+  private var icon: some View {
+    switch phase {
+    case .idle:
+      Image(systemName: "arrow.down.to.line")
+    case .preparing:
+      // The circle the ring will fill holds the place, so the group keeps its width.
+      Image(systemName: "circle")
+        .hidden()
+        .overlay { ProgressView().controlSize(.small) }
+    case .downloading(let progress):
+      let live = activity
+      Image(systemName: "circle")
+        .hidden()
+        .overlay {
+          CircularProgressRing(progress: live?.progress ?? progress,
+                               lineWidth: MediaActionMetrics.downloadRingWidth)
+            .animation(.linear(duration: 0.25), value: live?.progress ?? progress)
+        }
+        .overlay {
+          Image(systemName: live?.isActive == false ? "arrow.down" : "pause.fill")
+            .scaleEffect(0.5)
+            .contentTransition(.symbolEffect(.replace))
+        }
+    case .downloaded:
+      Image(systemName: "arrow.down.circle.fill")
+    }
+  }
+
+  private var title: String {
+    switch phase {
+    case .idle, .preparing: String(localized: "Download")
+    case .downloading: activity?.isActive == false ? String(localized: "Resume Download")
+                                                   : String(localized: "Pause Download")
+    case .downloaded: String(localized: "Delete Download")
+    }
+  }
+
+  private var activity: DownloadActivity? {
+    guard case .downloading = phase else { return nil }
+    let video: Int?
+    let season: Int?
+    if let (s, e) = mediaItem.primaryEpisode {
+      video = e.number
+      season = s.number
+    } else {
+      video = mediaItem.primaryVideo?.number
+      season = nil
+    }
+    return center.activities.first {
+      $0.meta.id == mediaItem.id && $0.meta.metadata.video == video && $0.meta.metadata.season == season
+    }
   }
 }
 #endif

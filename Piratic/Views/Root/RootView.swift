@@ -73,6 +73,9 @@ struct RootView: View {
           .frame(width: 440)
 #endif
       }
+      .sheet(isPresented: $sourceConnection.showsSourcePicker) {
+        AddSourceSheet()
+      }
 #endif
 #if os(macOS)
       .onAppear { PlaybackWindowState.shared.opener = openWindow }
@@ -114,7 +117,7 @@ struct RootView: View {
       // Not `allowsHitTesting` here: on the split view it dropped the sidebar's top inset
       // (search under the window's buttons) and never reached the page's own column.
       // The page turns its hit testing off itself (`TabsNavigationView`).
-      .environment(\.windowUnderModalSheet, signInPresented.wrappedValue)
+      .environment(\.windowUnderModalSheet, signInPresented.wrappedValue || sourceConnection.showsSourcePicker)
 #endif
   }
 

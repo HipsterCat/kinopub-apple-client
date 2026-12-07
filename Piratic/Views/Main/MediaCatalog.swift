@@ -126,7 +126,6 @@ class MediaCatalog: ObservableObject {
       } else {
         paginationFailed = true
         Logger.app.debug("Catalog page fetch failed, keeping loaded items: \(error)")
-        errorHandler.setError(error)
       }
     }
   }

@@ -3,6 +3,7 @@
 //
 
 import Foundation
+import PiraticMedia
 import SwiftUI
 
 /// Vertical poster-column grid of `MediaCard`s — History, Watchlist, and any other
@@ -228,6 +229,29 @@ public struct MediaCardsListView: View {
     }
   }
 
+#if os(tvOS)
+  private static let pinnedViews: PinnedScrollableViews = []
+#else
+  private static let pinnedViews: PinnedScrollableViews = [.sectionHeaders]
+#endif
+
+  /// A section heading on the page's own background, so the cards that scroll under a
+  /// pinned one don't show through its words. Half a gutter above and below inside that
+  /// background, half a gutter of stack spacing outside: the same gutter to the grid,
+  /// and from the grid above, as before the headings were pinned.
+  private func sectionHeader(_ title: String) -> some View {
+    Group {
+      if usesScenePadding {
+        SectionHeader(title: title).scenePadding(.horizontal)
+      } else {
+        SectionHeader(title: title, leadingInset: metrics.inset)
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.vertical, metrics.gutter / 2)
+    .background(Color.Piratic.background)
+  }
+
   private var swiftUIGrid: some View {
     ScrollView {
       if let header {
@@ -237,16 +261,21 @@ public struct MediaCardsListView: View {
         pageInset(grid(of: cards))
           .padding(.vertical, Metrics.focusPadding)
       } else {
-        // One `LazyVGrid` per section rather than pinned headers over a single grid:
-        // a section header inside a grid spans one column, not the row.
-        LazyVStack(alignment: .leading, spacing: metrics.gutter) {
+        // One `LazyVGrid` per section rather than one grid with headers inside it: a
+        // section header inside a grid spans one column, not the row.
+        //
+        // The headings stay pinned at the top while their section scrolls under them and
+        // give way to the next one, as Notes does with its dated groups (Sasha,
+        // 2026-12-06). tvOS keeps them in the flow: focus moves the page there, and a
+        // heading parked over the top row would cover the focused card's lift.
+        LazyVStack(alignment: .leading, spacing: metrics.gutter / 2, pinnedViews: Self.pinnedViews) {
           ForEach(sections) { section in
-            if usesScenePadding {
-              SectionHeader(title: section.title).scenePadding(.horizontal)
-            } else {
-              SectionHeader(title: section.title, leadingInset: metrics.inset)
+            Section {
+              pageInset(grid(of: section.cards))
+                .environment(\.mediaCardWatchedStyle, section.watchedStyle)
+            } header: {
+              sectionHeader(section.title)
             }
-            pageInset(grid(of: section.cards))
           }
         }
         .padding(.vertical, Metrics.focusPadding)
@@ -279,10 +308,14 @@ public struct MediaCardSection: Identifiable {
   public let id: String
   public let title: String
   public let cards: [MediaCard]
+  /// What a card's watched line still says under this heading (`mediaCardWatchedStyle`).
+  public let watchedStyle: HistoryEventText.Style
 
-  public init(id: String, title: String, cards: [MediaCard]) {
+  public init(id: String, title: String, cards: [MediaCard],
+              watchedStyle: HistoryEventText.Style = .dayAndTime) {
     self.id = id
     self.title = title
     self.cards = cards
+    self.watchedStyle = watchedStyle
   }
 }

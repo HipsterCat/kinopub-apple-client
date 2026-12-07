@@ -102,6 +102,9 @@ public final class APIClient: Sendable {
           // the sticky one, even when every host says so.
           hosts.recordFailure(of: host, reason: "HTTP \(status)")
           if !isLast, requestData.isRepeatable { continue }
+          // Every host's front says the backend is gone: ask Кинопаб's status page
+          // (through our worker, at most once a minute) so the error can say why.
+          Task.detached(priority: .utility) { await KinopubStatusMonitor.shared.refresh() }
           return (data, response)
         }
         hosts.recordAnswer(from: host, status: status, for: requestData)

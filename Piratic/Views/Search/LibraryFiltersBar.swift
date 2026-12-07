@@ -180,10 +180,23 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
       icon: "arrow.up.arrow.down",
       isActive: false
     ) {
-      // A picker: the system draws the selection (Sasha, 2026-10-30), not a checkmark
-      // glyph pasted into one button's label.
-      sortPicker
-        .pickerStyle(.inline)
+      // The system draws the check (Sasha, 2026-10-30), not a glyph pasted into one
+      // button's label; the checked field says its direction (Podcasts, 2026-12-06).
+      SortMenuSections(fields: catalog.sortOrders,
+                       field: Binding(
+                         get: { catalog.filter.sort },
+                         set: { order in
+                           catalog.update {
+                             $0.sort = order
+                             $0.sortDescending = order.prefersDescending
+                           }
+                         }),
+                       descending: Binding(
+                         get: { catalog.filter.sortDescending },
+                         set: { descending in catalog.update { $0.sortDescending = descending } }),
+                       titleKey: \.titleKey,
+                       descendingTitleKey: \.descendingTitleKey,
+                       ascendingTitleKey: \.ascendingTitleKey)
     }
   }
 

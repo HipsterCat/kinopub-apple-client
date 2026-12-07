@@ -519,6 +519,8 @@ struct SearchView: View {
             },
             placeholderCount: showsPlaceholders ? Self.placeholderCount : 0,
             emptyMessage: showsEmptyMessage ? "No Results" : nil,
+            emptyAction: catalog.filter.hasActiveFilters
+              ? (title: "Clear All Filters", action: { catalog.clearFilters() }) : nil,
             pagination: catalog.paginationState,
             onRetryPagination: {
               catalog.retryPagination()
@@ -531,7 +533,11 @@ struct SearchView: View {
 #if os(macOS)
       // Finder/Photos: compact trailing toolbar field + suggestion menu; not under-tab chrome.
       .macToolbarSearch()
-      .librarySearchScopes($searchScope)
+      // Where the query looks is the field's magnifier menu (`macSearchField`), as in
+      // Notes — not a scope bar under the toolbar.
+      .onChange(of: navigationState.macSearchField, initial: true) { _, field in
+        if catalog.searchField != field { catalog.updateSearchField(field) }
+      }
       .navigationTitle("Search")
 #elseif os(iOS) || os(visionOS)
       // App Store / Music / TV Search: field always under the large title — not pull-to-reveal
@@ -575,6 +581,13 @@ struct SearchView: View {
                               showingFilters: $showingFilters)
       }
       .catalogGridChrome()
+#if os(macOS)
+      // The Mac's four places (directors too) go straight to the field's menu; the
+      // three-way scope bar's mapping folded «Режиссёры» into actors.
+      .onChange(of: catalog.searchField) { _, field in
+        if navigationState.macSearchField != field { navigationState.macSearchField = field }
+      }
+#else
       .onChange(of: searchScope) { _, scope in
         catalog.updateSearchField(scope.field)
       }
@@ -582,6 +595,7 @@ struct SearchView: View {
         let mapped = LibrarySearchScope.from(field)
         if searchScope != mapped { searchScope = mapped }
       }
+#endif
       .sheet(isPresented: $showingFilters) {
         LibraryFilterSheet(catalog: catalog)
 #if os(macOS)
@@ -648,8 +662,11 @@ struct SearchView: View {
     catalog.items.isEmpty && catalog.isLoading
   }
 
+  /// A typed query that found nothing, or filters that left nothing (a genre jump, no
+  /// query): both say so, the latter with «Сбросить все фильтры».
   private var showsEmptyMessage: Bool {
-    catalog.items.isEmpty && catalog.isSearching && !catalog.isLoading
+    catalog.items.isEmpty && !catalog.isLoading
+      && (catalog.isSearching || catalog.filter.hasActiveFilters)
   }
 }
 
@@ -696,8 +713,7 @@ enum TVSearchFilters {
       id: sort,
       title: filter.sort.titleKey.localized,
       systemImage: "arrow.up.arrow.down",
-      menu: .init(options: MediaSortOrder.allCases.map { .init(id: $0.rawValue, title: $0.titleKey.localized) },
-                  selectedID: filter.sort.rawValue),
+      menu: sortMenu(filter),
       isActive: false,
       alignment: sortAlignment,
       showsTitle: showsTitle
@@ -793,15 +809,24 @@ enum TVSearchFilters {
 
   /// A genre's filter name — the plural ("Военные", "Вестерны") where there is one.
   static func genreTitle(_ genre: MediaGenre) -> String {
-    let key = "Genre_\(genre.id)"
-    let plural = key.localized
-    return plural == key ? genre.title : plural
+    GenrePluralName.title(of: genre)
   }
 
   /// "Драма", or "Драма +2" for several.
   private static func summary(_ titles: [String], none: String) -> String {
     guard let first = titles.first else { return none }
     return titles.count == 1 ? first : "\(first) +\(titles.count - 1)"
+  }
+
+  /// The sort fields as Apple Podcasts lists them (`SortMenuSections` on the other
+  /// platforms): names that never change, the checked one with its direction under it;
+  /// picking it again turns the direction round (`apply`).
+  static func sortMenu(_ filter: LibraryFilter) -> TVPageChip.Menu {
+    .init(options: MediaSortOrder.allCases.map { order in
+      let direction = filter.sortDescending ? order.descendingTitleKey : order.ascendingTitleKey
+      return .init(id: order.rawValue, title: order.titleKey.localized,
+                   subtitle: order == filter.sort ? direction.localized : nil)
+    }, selectedID: filter.sort.rawValue)
   }
 
   private static func option(_ id: String, _ title: String, _ selected: Bool) -> TVPageChip.MenuNode {
@@ -886,8 +911,7 @@ enum TVSearchFilters {
       id: sort,
       title: filter.sort.titleKey.localized,
       systemImage: "arrow.up.arrow.down",
-      menu: .init(options: MediaSortOrder.allCases.map { .init(id: $0.rawValue, title: $0.titleKey.localized) },
-                  selectedID: filter.sort.rawValue),
+      menu: sortMenu(filter),
       showsTitle: false
     )
     let facetsLabel = facetsTitle(filter)
@@ -1074,7 +1098,14 @@ enum TVSearchFilters {
       catalog.updateSearchField(SearchItemsRequest.Field(rawValue: id))
     case sort:
       if let order = MediaSortOrder(rawValue: option) {
-        catalog.update { $0.sort = order }
+        catalog.update {
+          if $0.sort == order {
+            $0.sortDescending.toggle()
+          } else {
+            $0.sort = order
+            $0.sortDescending = order.prefersDescending
+          }
+        }
       }
     default:
       break

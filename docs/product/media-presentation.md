@@ -37,6 +37,11 @@ PiraticMedia), which holds kino.pub's whole id list; a name only decides for an 
   cast's rail, so they cannot take its first slot.
 - `documentary` / `concert` / `standup` / `animation` / `show`: no faces at all, and no "Starring"
   line in the hero. Their people are text.
+- **prd — `concert` line-up (Sasha, 2026-12-06: «отличить музыкальную группу а значит выводить как
+  актеров красиво»).** The one exception to the line above: a concert's performers come from
+  MusicBrainz (the band, or the solo artist, and the band's members), not from kino.pub's cast, and
+  are shown as portraits — «Состав» for a band, «Исполнители» otherwise, with Wikidata photos. kino.pub's
+  own concert cast stays text in Credits; the hero still has no "Starring" line.
 - Everyone not shown as a face is a **Credits** card in the information table, beside the qualities
   and the languages: an author row always, plus the cast for the kinds that get no faces.
 

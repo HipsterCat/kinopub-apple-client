@@ -18,6 +18,7 @@
 
 import SwiftUI
 import OSLog
+import Nuke
 
 private let artLog = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Piratic", category: "Artwork")
 
@@ -37,6 +38,9 @@ public struct FallbackRemoteImage: View {
   private let fadesInFetched: Bool
   private let onLoaded: (() -> Void)?
   private let onFailed: (() -> Void)?
+  /// The bitmap of each picture it shows, for a caller reading how light it is
+  /// (`ArtworkLuminance`).
+  private let onImage: ((CGImage) -> Void)?
   @State private var image: Image?
   /// The candidate `image` came from. Keyed on, so a better rung replacing a lower one
   /// crossfades instead of cutting.
@@ -53,7 +57,8 @@ public struct FallbackRemoteImage: View {
               keepsImageWhileReloading: Bool = false,
               paintsFromMemory: Bool = false,
               fadesInFetched: Bool = false,
-              onLoaded: (() -> Void)? = nil, onFailed: (() -> Void)? = nil) {
+              onLoaded: (() -> Void)? = nil, onFailed: (() -> Void)? = nil,
+              onImage: ((CGImage) -> Void)? = nil) {
     self.urls = urls
     self.contentMode = contentMode
     self.size = size
@@ -63,6 +68,12 @@ public struct FallbackRemoteImage: View {
     self.fadesInFetched = fadesInFetched
     self.onLoaded = onLoaded
     self.onFailed = onFailed
+    self.onImage = onImage
+  }
+
+  private func report(_ picture: PlatformImage) {
+    guard let onImage, let bitmap = ArtworkLuminance.cgImage(of: picture) else { return }
+    onImage(bitmap)
   }
 
   public var body: some View {
@@ -138,6 +149,7 @@ public struct FallbackRemoteImage: View {
       Artwork.noteDisplayed(cached, url: known, size: box)
       image = Image(platformImage: cached)
       shownURL = known
+      report(cached)
       onLoaded?()
       // A remembered lower rung paints at once; the ones above it are asked again now.
       let rung = urls.firstIndex(of: known) ?? 0
@@ -174,6 +186,7 @@ public struct FallbackRemoteImage: View {
           }
         }
         Self.winners.setObject(url as NSURL, forKey: key)
+        report(loaded)
         onLoaded?()
         artLog.debug("art OK \(url.absoluteString, privacy: .public)")
         #if DEBUG
@@ -229,6 +242,7 @@ public struct FallbackRemoteImage: View {
             shownURL = url
           }
           Self.winners.setObject(url as NSURL, forKey: key)
+          report(loaded)
           onLoaded?()
           artLog.debug("art upgraded \(url.absoluteString, privacy: .public)")
           #if DEBUG

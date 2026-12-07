@@ -130,6 +130,7 @@ struct MediaItemRatingsAndReviewsPage: View {
       ForEach(sourceCards(order: audience.map(\.logo)), id: \.self) { card in
         sourceCard(card)
       }
+      consensusCard(.rottenTomatoesAudience)
       // Kinopoisk's reviews and Trakt's comments are viewers' words (Sasha, 2026-11-29).
       if let insights = payload.reviewInsights, !insights.isEmpty {
         ReviewInsightsCard(insights: insights)
@@ -217,15 +218,27 @@ struct MediaItemRatingsAndReviewsPage: View {
   /// The sources with a card of their own on the viewers' side.
   private enum SourceCard: Hashable {
     case trakt, douban, myShows
+    /// IMDb's ten bars (Sasha, 2026-12-06).
+    case imdb
+    /// A score with its own bars: AniList, Crunchyroll, film.ru.
+    case bars(ExternalRating.Kind)
 
     var logo: MediaScoreLogo.Source {
       switch self {
       case .trakt: .trakt
       case .douban: .douban
       case .myShows: .myShows
+      case .imdb: .imdb
+      case .bars(.aniList): .aniList
+      case .bars(.crunchyroll): .crunchyroll
+      case .bars(.filmRu): .filmRu
+      case .bars: .kinopub
       }
     }
   }
+
+  /// The kinds whose bars get a card, and their tint.
+  private static let barKinds: [ExternalRating.Kind] = [.aniList, .crunchyroll, .filmRu]
 
   private func sourceCards(order: [MediaScoreLogo.Source]) -> [SourceCard] {
     var cards: [SourceCard] = []
@@ -234,6 +247,12 @@ struct MediaItemRatingsAndReviewsPage: View {
     }
     if payload.externalRatings.contains(where: { $0.kind == .douban }) { cards.append(.douban) }
     if payload.externalRatings.contains(where: { $0.kind == .myShows }) { cards.append(.myShows) }
+    if payload.imdbDistribution.count == 10, scores.contains(where: { $0.logo == .imdb && $0.value != nil }) {
+      cards.append(.imdb)
+    }
+    for kind in Self.barKinds where payload.externalRatings.contains(where: { $0.kind == kind && $0.distribution != nil }) {
+      cards.append(.bars(kind))
+    }
     func rank(_ card: SourceCard) -> Int { order.firstIndex(of: card.logo) ?? order.count }
     return cards.enumerated()
       .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
@@ -259,6 +278,29 @@ struct MediaItemRatingsAndReviewsPage: View {
       if let myShows = payload.externalRatings.first(where: { $0.kind == .myShows }) {
         MyShowsStatsCard(score: myShows, stats: payload.myShowsStats)
       }
+    case .imdb:
+      if let imdb = scores.first(where: { $0.logo == .imdb && $0.value != nil }) {
+        SourceBarsCard(name: "IMDb", score: imdb.display, votes: imdb.votes,
+                       bars: payload.imdbDistribution, tint: .yellow)
+      }
+    case .bars(let kind):
+      if let rating = payload.externalRatings.first(where: { $0.kind == kind }), let bars = rating.distribution {
+        SourceBarsCard(rating: rating, bars: bars)
+      }
+    }
+  }
+
+  /// Rotten Tomatoes' one-line verdict for its side, under that side's rows.
+  @ViewBuilder
+  private func consensusCard(_ kind: ExternalRating.Kind) -> some View {
+    if let rating = payload.externalRatings.first(where: { $0.kind == kind }), let text = rating.consensus {
+      // The same mark as its row (`RatingSources.relayed`).
+      let logo: MediaScoreLogo.Source = kind == .rottenTomatoes
+        ? (rating.value >= 90 ? .rottenTomatoesCertified : rating.value >= 40 ? .rottenTomatoesFresh : .rottenTomatoesRotten)
+        : (rating.value >= 90 ? .rottenTomatoesAudienceVerified
+           : rating.value >= 40 ? .rottenTomatoesAudienceUpright : .rottenTomatoesAudienceSpilled)
+      ConsensusCard(title: kind == .rottenTomatoes ? "MediaItem_RTCriticsConsensus" : "MediaItem_RTAudienceSays",
+                    logo: logo, text: text)
     }
   }
 
@@ -270,6 +312,7 @@ struct MediaItemRatingsAndReviewsPage: View {
       if !critics.isEmpty {
         MediaItemRatingSourceRows(scores: critics)
       }
+      consensusCard(.rottenTomatoes)
     }
   }
 
@@ -739,21 +782,90 @@ struct TraktDistributionCard: View {
   }
 }
 
+/// A source's score over its own bars, lowest score first: IMDb's and film.ru's ten,
+/// AniList's ten (10…100), Crunchyroll's five stars (Sasha, 2026-12-06).
+struct SourceBarsCard: View {
+  let name: String
+  let score: String
+  let votes: Int?
+  let bars: [Int]
+  let tint: Color
+  var labelStep = 1
+
+  init(name: String, score: String, votes: Int?, bars: [Int], tint: Color) {
+    self.name = name
+    self.score = score
+    self.votes = votes
+    self.bars = bars
+    self.tint = tint
+  }
+
+  init(rating: ExternalRating, bars: [Int]) {
+    switch rating.kind {
+    case .aniList:
+      name = "AniList"; score = "\(Int(rating.value.rounded()))%"; tint = .blue; labelStep = 10
+    case .crunchyroll:
+      name = "Crunchyroll"; score = String(format: "%.1f", rating.value); tint = .orange
+    default:
+      name = "Film.ru"; score = String(format: "%.1f", rating.value); tint = .red
+    }
+    votes = rating.votes
+    self.bars = bars
+  }
+
+  var body: some View {
+    RatingDistributionCard(title: Text(String(format: "MediaItem_SourceRatingTitle".localized, name)),
+                           score: score,
+                           votes: votes,
+                           buckets: bars.map(Double.init),
+                           tint: tint,
+                           labelStep: labelStep) { EmptyView() }
+  }
+}
+
+/// Rotten Tomatoes' Critics Consensus / Audience Says: its mark, the heading, the line.
+struct ConsensusCard: View {
+  let title: LocalizedStringKey
+  let logo: MediaScoreLogo.Source
+  let text: String
+
+  var body: some View {
+    BlockCard {
+      VStack(alignment: .leading, spacing: 8) {
+        HStack(spacing: 8) {
+          MediaScoreLogo(logo, height: 20, style: .compact)
+          Text(title)
+            .font(TypeScale.detailBody.weight(.semibold))
+            .foregroundStyle(.secondary)
+        }
+        Text(verbatim: text)
+          .font(TypeScale.detailBody)
+          .foregroundStyle(Color.Piratic.text)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .accessibilityElement(children: .combine)
+  }
+}
+
 /// A source's score beside five bars, 1 to 5 stars: Trakt's folded ten, Douban's own five.
 struct RatingDistributionCard<Footer: View>: View {
-  let title: LocalizedStringKey
+  let title: Text
   let score: String
   let votes: Int?
   /// Votes or shares per bar, 1★…5★; only their proportions matter.
   let buckets: [Double]
   let tint: Color
+  /// What one bar is worth on the source's own scale: AniList's ten bars read 10…100.
+  var labelStep: Int = 1
   @ViewBuilder var footer: Footer
 
   var body: some View {
     let peak = max(buckets.max() ?? 0, .leastNonzeroMagnitude)
     BlockCard {
       VStack(alignment: .leading, spacing: 12) {
-        Text(title)
+        title
           .font(TypeScale.detailBody.weight(.semibold))
           .foregroundStyle(.secondary)
         HStack(alignment: .bottom, spacing: 24) {
@@ -783,13 +895,13 @@ struct RatingDistributionCard<Footer: View>: View {
                     }
                   }
                   .frame(height: 72)
-                  Text(verbatim: "\(index + 1)")
+                  Text(verbatim: "\((index + 1) * labelStep)")
                     .font(TypeScale.detailBody)
                     .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: 56)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: "\(index + 1): \(Int((value / max(buckets.reduce(0, +), 1) * 100).rounded()))%"))
+                .accessibilityLabel(Text(verbatim: "\((index + 1) * labelStep): \(Int((value / max(buckets.reduce(0, +), 1) * 100).rounded()))%"))
               }
             }
             .frame(maxWidth: .infinity)
@@ -801,8 +913,19 @@ struct RatingDistributionCard<Footer: View>: View {
   }
 }
 
+extension RatingDistributionCard {
+  init(title: LocalizedStringKey, score: String, votes: Int?, buckets: [Double], tint: Color,
+       @ViewBuilder footer: () -> Footer) {
+    self.init(title: Text(title), score: score, votes: votes, buckets: buckets, tint: tint, footer: footer)
+  }
+}
+
 extension RatingDistributionCard where Footer == EmptyView {
   init(title: LocalizedStringKey, score: String, votes: Int?, buckets: [Double], tint: Color) {
+    self.init(title: Text(title), score: score, votes: votes, buckets: buckets, tint: tint) { EmptyView() }
+  }
+
+  init(title: Text, score: String, votes: Int?, buckets: [Double], tint: Color) {
     self.init(title: title, score: score, votes: votes, buckets: buckets, tint: tint) { EmptyView() }
   }
 }
