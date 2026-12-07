@@ -2316,9 +2316,9 @@ struct SeasonsRailView: View {
       MediaCardCaptionLink(card: card, caption: .always, isRailCell: true) {
         presentEpisodeInfo(entryID: entry.id)
       }
+      .environment(\.mediaCardDateHelp, help)
     }
     .keyboardFocusCard(Self.episodeAnchor(entry.id), action: press)
-    .help(help ?? "")
     .modifier(MediaCardContextMenuModifier(
       isEnabled: true,
       entriesProvider: { waitingContextEntries(for: entry) },
@@ -2341,9 +2341,10 @@ struct SeasonsRailView: View {
       calendar.timeZone = zone
       let there = Self.absoluteAirDate(date, calendar: calendar, withTime: true)
       let name = date.formatted(Date.FormatStyle(timeZone: zone).timeZone(.specificName(.short)))
-      lines.append(String(format: "MediaItem_AirTimeOriginal".localized, "\(there) \(name) · \(id)"))
+      lines.append(String(format: "MediaItem_AirTimeOriginal".localized, "\(there) \(name)"))
     }
-    return lines.joined(separator: "\n")
+    // One short line: a multi-line tooltip read as giant (Sasha, 2026-12-07).
+    return lines.joined(separator: " · ")
   }
 
   /// «Перейти в»: the episode's own page where the site has one (TMDB, TVmaze, Trakt),
