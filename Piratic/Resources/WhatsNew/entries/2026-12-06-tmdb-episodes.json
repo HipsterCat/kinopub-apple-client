@@ -1,0 +1,10 @@
+{
+  "version": "1.0",
+  "date": "2026-12-06",
+  "ru": [
+    "У сериалов, которых нет на Кинопабе, на детальной странице теперь есть сезоны и серии: кадры, названия, описания и даты выхода из TMDB. Вышедшая серия ведёт к «Где смотреть»."
+  ],
+  "en": [
+    "Series that aren't on Kinopub now show their seasons and episodes on the detail page: stills, names, synopses and air dates from TMDB. An aired episode leads to Where to Watch."
+  ]
+}

@@ -1234,6 +1234,7 @@ struct MediaItemView: View {
   /// titles that have none. **Temporary diagnostic, delete with the flag.**
   private var seasonsForDisplay: [Season]? {
     if let real = itemModel.mediaItem.seasons, !real.isEmpty { return real }
+    if let external = itemModel.externalSeasons { return external }
     guard FeatureFlags.fakeSeasonsOnMovies, itemModel.itemLoaded else { return nil }
     return Self.probeSeason(for: itemModel.mediaItem).map { [$0] }
   }
@@ -1327,8 +1328,11 @@ struct MediaItemView: View {
                           itemModel.hudToast = HudToast(systemImage: systemImage, title: message)
                         },
                         isFollowing: itemModel.isInWatchlist,
-                        onToggleFollow: itemModel.itemLoaded ? { itemModel.toggleWatchlist() } : nil,
+                        // A title kino.pub does not have has no «Подписки» to follow it in.
+                        onToggleFollow: itemModel.itemLoaded && !itemModel.isExternal
+                          ? { itemModel.toggleWatchlist() } : nil,
                         onFindElsewhere: findElsewhereAction,
+                        isCatalogOnly: itemModel.isExternal,
                         onHide: { episode, season in
                           itemModel.hide(episode: episode, season: season)
                         },
@@ -1354,10 +1358,12 @@ struct MediaItemView: View {
                                               season: season, episode: episode,
                                               pixelWidth: pixels, kinopubThumb: thumb, tmdbStill: tmdbStill)
                         },
-                        onToggleSeasonWatched: { season in
+                        // Kinopub's own season actions: nothing to mark or download on a page
+                        // built from TMDB.
+                        onToggleSeasonWatched: itemModel.isExternal ? nil : { season in
                           itemModel.toggleWatched(season: season)
                         },
-                        onDownloadSeason: { season in
+                        onDownloadSeason: itemModel.isExternal ? nil : { season in
                           itemModel.downloadSeason(season)
                         },
                         seasonPosters: { [itemModel] number in

@@ -244,6 +244,9 @@ struct SeasonsRailView: View {
   /// Lead to «Где смотреть»: the magnifying glass on an aired episode kino.pub does not
   /// have. Nil while nothing is found elsewhere — that card keeps its lock and its toast.
   var onFindElsewhere: (() -> Void)? = nil
+  /// The whole title is not on kino.pub (a page built from TMDB): its episodes do not each
+  /// say «Нет на Кинопабе».
+  var isCatalogOnly: Bool = false
   var onHide: ((Episode, Season) -> Void)?
   var onToggleWatched: ((Episode, Season) -> Void)?
   /// Full TMDB season schedules keyed by kino.pub season number. Previews still pass
@@ -518,6 +521,10 @@ struct SeasonsRailView: View {
             ?? provisionalEpisodeCount(for: season, in: seasons,
                                        officialCounts: officialEpisodeCounts,
                                        awaitsEpisodeGrid: awaitsEpisodeGrid)))
+      } else if season.episodes.isEmpty {
+        // A season of a title kino.pub does not have: TMDB's count, until its grid comes.
+        episodeEntries.append(contentsOf: pendingPlaceholders(
+          season, after: [], officialCount: officialEpisodeCounts[season.number]))
       } else {
         // Totals come from the item payload — no prefetch, no empty gap.
         episodeEntries.append(contentsOf: season.episodes.map {
@@ -580,6 +587,14 @@ struct SeasonsRailView: View {
     _ season: Season,
     alignment: EpisodeGridMatch.Result
   ) -> [RailEntry] {
+    // A season with nothing of kino.pub's in it (a title kino.pub does not have): every
+    // episode TMDB lists for that number, each one there is nothing to play for.
+    if season.episodes.isEmpty {
+      return alignment.official
+        .filter { $0.season == season.number }
+        .sorted { $0.number < $1.number }
+        .map { .unavailable(season: season, schedule: KinoEpisodeGrid.schedule($0)) }
+    }
     let rows = alignment.rows(for: season.id)
     if rows.isEmpty {
       return season.episodes.map { .playable(season: season, episode: $0, schedule: nil) }
@@ -2486,7 +2501,7 @@ struct SeasonsRailView: View {
                            // (Sasha, 2026-12-01).
                            dateLabel: state.caption(withTime: false),
                            stillURL: (schedule.still ?? seriesBackdropURL)?.absoluteString,
-                           unavailableNotice: state.isAired
+                           unavailableNotice: state.isAired && !isCatalogOnly
                              ? "MediaItem_NotOnKinoPubChip".localized : nil)
       let message = state.message(withTime: schedule.hasAirTime)
       unavailableCard(
