@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import Observation
 import PiraticMetadata
 import PiraticUI
 
@@ -299,7 +300,9 @@ enum WhereToWatchPreferences {
   }
 
   /// With «Все страны»: the country the device is set to, whose services lead.
-  static var near: String? {
+  static var near: String? { near(for: country) }
+
+  static func near(for country: String) -> String? {
     guard country == allCountries, let code = Locale.current.region?.identifier,
           code.count == 2 else { return nil }
     return code.uppercased()
@@ -425,8 +428,16 @@ enum WhereToWatchPreferences {
       .filter { seen.insert($0).inserted }
   }
 
-  /// The last IP lookup this app run: the menu asks once, not on every opening.
-  @MainActor static var ipLookup = IPLookup()
+  /// The popup's switch (Sasha, 2026-12-07: «Россия/ОАЭ/США/Весь мир»): those four in his
+  /// order; the IP address's country first when it is none of them, and the country on screen
+  /// (one picked in Settings) when it is none of them either.
+  static func popupCountries(ip: String?, current: String) -> [String] {
+    var tabs = [defaultCountry, "AE", "US", allCountries]
+    for extra in [current, ip].compactMap({ $0 }) where !tabs.contains(extra) {
+      tabs.insert(extra, at: 0)
+    }
+    return tabs
+  }
 
   /// The country of the viewer's IP address, which is what a service sees (through a VPN, the
   /// VPN's). Only as the header's menu opens: one request to a free lookup that needs no key.
@@ -447,4 +458,45 @@ struct IPLookup: Equatable {
   enum Phase { case idle, loading, failed, done }
   var phase: Phase = .idle
   var country: String?
+}
+
+/// The country of the viewer's IP address, shared by the section's menu and the «Где смотреть»
+/// popup, which opens on it. The last answer is kept between runs, so only the very first
+/// popup ever waits for the lookup (Sasha, 2026-12-07: a spinner in place of the magnifying
+/// glass while it is not in the cache); each run asks once more in the background, since a
+/// VPN moves it.
+@MainActor @Observable
+final class IPCountryStore {
+  static let shared = IPCountryStore()
+  private static let cacheKey = "settings.whereToWatch.ipCountry"
+
+  private(set) var lookup: IPLookup
+  private var asked = false
+
+  /// Known (this run's answer or the last run's), or the lookup failed: the popup can open.
+  var isResolved: Bool { lookup.phase == .done || lookup.phase == .failed }
+
+  private init() {
+    if let code = UserDefaults.standard.string(forKey: Self.cacheKey) {
+      lookup = IPLookup(phase: .done, country: code)
+    } else {
+      lookup = IPLookup()
+    }
+  }
+
+  /// Once an app run.
+  func ensure() {
+    guard !asked else { return }
+    asked = true
+    if !isResolved { lookup.phase = .loading }
+    Task {
+      let code = await WhereToWatchPreferences.ipCountry()
+      if let code {
+        UserDefaults.standard.set(code, forKey: Self.cacheKey)
+        lookup = IPLookup(phase: .done, country: code)
+      } else if lookup.country == nil {
+        lookup = IPLookup(phase: .failed, country: nil)
+      }
+    }
+  }
 }

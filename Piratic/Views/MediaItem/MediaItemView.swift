@@ -225,6 +225,9 @@ struct MediaItemView: View {
   /// A section the page is asked to scroll to: «Где смотреть», from the magnifying glass
   /// on an episode kino.pub does not have. Cleared once the scroll has run.
   @State private var scrollRequest: String?
+  /// An aired episode's magnifying glass pressed: «Где смотреть» opens once the IP address's
+  /// country is known (`WhereToWatchPopup`).
+  @State private var episodeWhereToWatchRequest = false
   /// `loadHeroEpisodeExtras`.
   @State private var heroEpisodeExtras: [MediaScores.Extra] = []
   /// The page's visible height (non-tvOS).
@@ -999,13 +1002,11 @@ struct MediaItemView: View {
                             watchCountry: itemModel.watchCountry,
                             kinoPubCatalogID: itemModel.kinoPubCatalogID,
                             kinoPubConnected: authState.userState == .authorized,
-                            openKinoPub: { [navigationState, authState] id in
-                              if authState.userState == .authorized {
-                                navigationState.push(Route.detailsById(id))
-                              } else {
-                                SourceConnection.shared.connectKinoPub()
-                              }
-                            },
+                            requestedWatchCountry: itemModel.requestedWatchCountry,
+                            watchOffersLoading: itemModel.watchOffersLoading,
+                            selectWatchCountry: { [itemModel] code in itemModel.selectWatchCountry(code) },
+                            openWhereToWatch: { [itemModel] ip in itemModel.openWhereToWatch(ipCountry: ip) },
+                            openKinoPub: openKinoPub,
                             isUnreleasedTitle: itemModel.isUnreleased,
                             upcomingReleaseText: itemModel.upcomingReleaseText,
                             externalTrailer: itemModel.isExternal ? externalTrailer : nil,
@@ -1300,16 +1301,36 @@ struct MediaItemView: View {
       || TrailersRailView.entries(item: itemModel.mediaItem, videos: titlePageVideos).isEmpty
   }
 
-  /// The magnifying glass on an aired episode kino.pub does not have scrolls to
-  /// «Где смотреть» — only while that block has something in it. On tvOS the sections
-  /// are a TVUIKit page that SwiftUI cannot scroll to; there the card keeps its toast.
+  /// The magnifying glass on an aired episode kino.pub does not have opens the hero's
+  /// «Где смотреть» popup with its countries' switch (Sasha, 2026-12-07: it scrolled down to
+  /// the section) — only while there is something to list. On tvOS the card keeps its toast.
   private var findElsewhereAction: (() -> Void)? {
 #if os(tvOS)
     nil
 #else
     guard itemModel.watchOffers?.isEmpty == false else { return nil }
-    return { scrollRequest = Self.whereToWatchAnchor }
+    return { episodeWhereToWatchRequest = true }
 #endif
+  }
+
+  /// The press waits for the IP lookup: the glyph is a spinner meanwhile.
+  private var findElsewhereWaits: Bool {
+#if os(tvOS)
+    false
+#else
+    WhereToWatchPopup.waits(episodeWhereToWatchRequest)
+#endif
+  }
+
+  /// kino.pub's row in «Где смотреть»: its page signed in, the sign-in otherwise.
+  private var openKinoPub: (Int) -> Void {
+    { [navigationState, authState] id in
+      if authState.userState == .authorized {
+        navigationState.push(Route.detailsById(id))
+      } else {
+        SourceConnection.shared.connectKinoPub()
+      }
+    }
   }
 
   @ViewBuilder
@@ -1332,6 +1353,7 @@ struct MediaItemView: View {
                         onToggleFollow: itemModel.itemLoaded && !itemModel.isExternal
                           ? { itemModel.toggleWatchlist() } : nil,
                         onFindElsewhere: findElsewhereAction,
+                        findElsewhereWaits: findElsewhereWaits,
                         isCatalogOnly: itemModel.isExternal,
                         onHide: { episode, season in
                           itemModel.hide(episode: episode, season: season)
@@ -1382,6 +1404,9 @@ struct MediaItemView: View {
                         episodeStills: { [itemModel] season, episode in
                           await itemModel.episodeStills(season: season, episode: episode)
                         },
+                        episodeSiteRatings: { [itemModel] season, episode in
+                          await itemModel.episodeSiteRatings(season: season, episode: episode)
+                        },
                         seasonDetails: { [itemModel] number in
                           await itemModel.seasonDetails(number)
                         },
@@ -1396,6 +1421,18 @@ struct MediaItemView: View {
                           Task { await itemModel.ensureSeasonSchedule(seasonNumber) }
                         },
                         onPageOffset: { pageScrollMinY = -$0 })
+#if !os(tvOS)
+        .modifier(WhereToWatchPopup(request: $episodeWhereToWatchRequest,
+                                    title: itemModel.mediaItem.displayTitle,
+                                    offers: itemModel.watchOffers, offersCountry: itemModel.watchCountry,
+                                    country: itemModel.requestedWatchCountry,
+                                    loading: itemModel.watchOffersLoading,
+                                    kinoPubCatalogID: itemModel.kinoPubCatalogID,
+                                    kinoPubConnected: authState.userState == .authorized,
+                                    openKinoPub: openKinoPub,
+                                    willOpen: { [itemModel] ip in itemModel.openWhereToWatch(ipCountry: ip) },
+                                    selectCountry: { [itemModel] code in itemModel.selectWatchCountry(code) }))
+#endif
       }
 #if !os(tvOS)
       if seasonsForDisplay?.isEmpty ?? true, !itemModel.itemLoaded, !itemModel.loadFailed,
@@ -1506,7 +1543,7 @@ struct MediaItemView: View {
       // Where else it streams, rents and sells, in the country Settings names.
       MediaItemWhereToWatchSection(offers: itemModel.watchOffers, country: itemModel.watchCountry,
                                    keepsEmpty: itemModel.watchCountryChanged,
-                                   countryChanged: { itemModel.reloadWatchOffers() },
+                                   countryChanged: { itemModel.storedWatchCountryChanged() },
                                    playsInApp: { itemModel.playsSoap4meInApp($0) },
                                    playInApp: { _ in playSoap4meMovie() },
                                    kinoPub: itemModel.kinoPubWatchEntry,

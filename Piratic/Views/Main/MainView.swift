@@ -920,7 +920,8 @@ struct MainView: View {
       onCreateBookmarkFolder: { cardMenu.promptNewFolder(for: card.itemID) },
       onQuickToggleBookmark: {
         cardMenu.quickToggleBookmark(itemID: card.itemID,
-                                     serverHint: card.viewerState.bookmarkFolderIDs ?? [])
+                                     serverHint: card.viewerState.bookmarkFolderIDs ?? [],
+                                     subject: BookmarkSubject(card: card))
       },
       isBookmarked: !containing.isEmpty,
       onToggleWatched: onToggleWatched,

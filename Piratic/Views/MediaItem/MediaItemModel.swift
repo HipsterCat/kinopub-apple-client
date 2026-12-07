@@ -244,6 +244,14 @@ class MediaItemModel: ObservableObject {
   /// The country was switched on this page: the block stays, empty or not, so the switch back
   /// is still there (otherwise a block with nothing in it is absent).
   @Published var watchCountryChanged = false
+  /// The country picked in the «Где смотреть» popup's switch, for this page only: Settings
+  /// keep theirs (Sasha, 2026-12-07). Nil: Settings' country.
+  @Published private(set) var pageWatchCountry: String?
+  /// The worker is being asked for `requestedWatchCountry`'s services.
+  @Published private(set) var watchOffersLoading = false
+
+  /// The country «Где смотреть» is asked for: the popup's pick, else Settings'.
+  var requestedWatchCountry: String { pageWatchCountry ?? WhereToWatchPreferences.country }
 
   /// Season number → episode schedules from TMDB. Loaded on demand per season.
   @Published public var seasonSchedules: [Int: [EpisodeSchedule]] = [:]
@@ -916,6 +924,13 @@ class MediaItemModel: ObservableObject {
     return info
   }
 
+  /// Rotten Tomatoes' and Metacritic's scores of one episode, numbered as TMDB numbers it.
+  func episodeSiteRatings(season: Int, episode: Int) async -> EpisodeSiteRatings? {
+    guard let imdb = identity?.imdb ?? externalMetadata.linkedIMDb else { return nil }
+    return await metadataService.episodeSiteRatings(seriesIMDb: imdb, season: season, episode: episode,
+                                                    kinopub: isExternal ? nil : mediaItemId)
+  }
+
   /// soap4.me's score for one episode, numbered as TMDB / TVmaze number it.
   func soap4meEpisode(season: Int, episode: Int) async -> Soap4meEpisodeInfo? {
     guard let sid = externalMetadata.soap4meID else { return nil }
@@ -1162,7 +1177,16 @@ class MediaItemModel: ObservableObject {
   func schedule(for episode: Episode, in season: Season) -> EpisodeSchedule? {
     let alignment = KinoEpisodeGrid.alignment(seasons: mediaItem.seasons ?? [], official: officialEpisodes)
     guard let hit = alignment.hit(blockID: season.id, number: episode.number) else { return nil }
-    return KinoEpisodeGrid.schedule(hit.official)
+    var schedule = KinoEpisodeGrid.schedule(hit.official)
+    // The grid's match carries TMDB's fields only: IMDb's score (laid over the official list)
+    // comes from that row, for the hero's episode line.
+    if let row = officialEpisodes.first(where: {
+      $0.seasonNumber == schedule.seasonNumber && $0.episodeNumber == schedule.episodeNumber && $0.imdbRating != nil
+    }) {
+      schedule.imdbRating = row.imdbRating
+      schedule.imdbVotes = row.imdbVotes
+    }
+    return schedule
   }
 
   /// Pictures and metadata cached for this title only. The catalog row stays.
@@ -1444,11 +1468,35 @@ class MediaItemModel: ObservableObject {
 
   /// «Где смотреть» again after its country changed (the header's menu, Settings).
   func reloadWatchOffers() {
-    guard watchCountry != WhereToWatchPreferences.country, externalMetadataLoaded else { return }
+    guard watchCountry != requestedWatchCountry, externalMetadataLoaded else {
+      // Back on the country on screen: the request for the other one no longer matters.
+      if watchCountry == requestedWatchCountry { watchOffersLoading = false }
+      return
+    }
     watchCountryChanged = true
     let meta = externalMetadata
     let generation = metadataLoadGeneration
     Task { [weak self] in await self?.loadWatchOffers(meta, generation: generation) }
+  }
+
+  /// Settings' country changed (the section header's menu): it wins over the popup's pick.
+  func storedWatchCountryChanged() {
+    pageWatchCountry = nil
+    reloadWatchOffers()
+  }
+
+  /// A country picked in the popup's switch.
+  func selectWatchCountry(_ code: String) {
+    guard code != requestedWatchCountry else { return }
+    pageWatchCountry = code
+    reloadWatchOffers()
+  }
+
+  /// The popup opens on the IP address's country (Sasha, 2026-12-07), unless one was already
+  /// picked on this page; no answer, Settings' country.
+  func openWhereToWatch(ipCountry: String?) {
+    guard pageWatchCountry == nil, let ipCountry else { return }
+    selectWatchCountry(ipCountry)
   }
 
   /// Rutube and VK Видео: a search for the title in Russian, last (Sasha, 2026-11-29). Not on
@@ -1470,10 +1518,10 @@ class MediaItemModel: ObservableObject {
   /// рутуб и вк»).
   private func seedWatchSearch() {
     guard WhereToWatchPreferences.isEnabled, watchOffers == nil, !isUnreleased else { return }
-    let seed = watchSearchOffers(country: WhereToWatchPreferences.country)
+    let seed = watchSearchOffers(country: requestedWatchCountry)
     if !seed.isEmpty {
       watchOffers = seed
-      watchCountry = WhereToWatchPreferences.country
+      watchCountry = requestedWatchCountry
     }
   }
 
@@ -1660,7 +1708,7 @@ class MediaItemModel: ObservableObject {
     guard WhereToWatchPreferences.isEnabled || external != nil, !isUnreleased,
           let client = metadataService.whereToWatch,
           let identity else { return }
-    let country = WhereToWatchPreferences.country
+    let country = requestedWatchCountry
     let tmdb = meta.tmdbId.map { "\(identity.isSeries ? "tv" : "movie")/\($0)" } ?? identity.linkedTMDB
     let query = WatchQuery(tmdb: tmdb,
                            imdb: identity.imdb ?? meta.linkedIMDb,
@@ -1670,15 +1718,17 @@ class MediaItemModel: ObservableObject {
                            ru: mediaItem.localizedTitle.isEmpty ? nil : mediaItem.localizedTitle,
                            year: identity.year,
                            country: country,
-                           near: WhereToWatchPreferences.near)
+                           near: WhereToWatchPreferences.near(for: country))
     // Another country picked: its search rows at once where it has them; otherwise the old
     // services stay until the new ones come, rather than a block that blinks out.
     if watchCountry != country {
       let seed = watchSearchOffers(country: country)
       if !seed.isEmpty { watchOffers = seed; watchCountry = country }
     }
+    watchOffersLoading = true
     let found = await client.offers(query)
-    guard generation == metadataLoadGeneration, country == WhereToWatchPreferences.country else { return }
+    guard generation == metadataLoadGeneration, country == requestedWatchCountry else { return }
+    watchOffersLoading = false
     var offers = found ?? []
     let known = Set(offers.map(\.provider.id))
     offers += watchSearchOffers(country: country).filter { !known.contains($0.provider.id) }
@@ -2366,9 +2416,16 @@ class MediaItemModel: ObservableObject {
       current: folderIDsContainingItem,
       services: .init(content: itemsService, actions: actionsService, contentStore: contentStore),
       update: { [weak self] in self?.folderIDsContainingItem = $0 },
-      banner: { [weak self] in self?.bookmarkBanner = $0 },
+      banner: { [weak self] in self?.showBookmarkBanner($0) },
       onError: { [weak self] in self?.errorHandler.setError($0) }
     )
+  }
+
+  /// The banner with this page's title on it, for the card in «Изменить закладку».
+  private func showBookmarkBanner(_ banner: BookmarkAddedBanner) {
+    var banner = banner
+    banner.subject = BookmarkSubject(item: mediaItem)
+    bookmarkBanner = banner
   }
 
   /// A TMDB page's Bookmarks: in or out of the device's «Закладки», synced by iCloud.
@@ -2378,11 +2435,11 @@ class MediaItemModel: ObservableObject {
     let added = LocalBookmarkStore.shared.toggle(entry)
     folderIDsContainingItem = added ? [LocalBookmarkStore.folderID] : []
     if added {
-      bookmarkBanner = BookmarkAddedBanner(itemID: mediaItemId, folderID: LocalBookmarkStore.folderID,
-                                           folderTitle: BookmarkQuickAdd.defaultFolderTitle,
-                                           isLocal: true)
+      showBookmarkBanner(BookmarkAddedBanner(itemID: mediaItemId, folderID: LocalBookmarkStore.folderID,
+                                             folderTitle: BookmarkQuickAdd.defaultFolderTitle,
+                                             isLocal: true))
     } else {
-      bookmarkBanner = BookmarkQuickAdd.removedBanner(itemID: mediaItemId, from: [LocalBookmarkStore.folderID])
+      showBookmarkBanner(BookmarkQuickAdd.removedBanner(itemID: mediaItemId, from: [LocalBookmarkStore.folderID]))
     }
   }
 
