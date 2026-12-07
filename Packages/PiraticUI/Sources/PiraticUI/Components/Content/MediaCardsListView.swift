@@ -25,6 +25,12 @@ public struct MediaCardsListView: View {
   /// Content above the grid, in the same scroll (Search's people rail). Given the grid's
   /// leading page margin, so what it draws starts where the first card does.
   private let header: ((_ inset: CGFloat) -> AnyView)?
+  /// The heading of the section whose title has scrolled up past the top, or nil while
+  /// the first heading is still on screen. History puts it in the window title.
+  private let onTopSectionChange: ((String?) -> Void)?
+  /// Section ids whose heading is above the top edge. Plain state, written only when a
+  /// heading crosses that edge.
+  @State private var sectionsAboveTop: Set<String> = []
 
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.usesTVUIKitPosters) private var usesTVUIKitPosters
@@ -120,7 +126,8 @@ public struct MediaCardsListView: View {
               sections: [MediaCardSection] = [],
               pagination: PaginationState = .idle,
               onRetryPagination: (() -> Void)? = nil,
-              header: ((_ inset: CGFloat) -> AnyView)? = nil) {
+              header: ((_ inset: CGFloat) -> AnyView)? = nil,
+              onTopSectionChange: ((String?) -> Void)? = nil) {
     self.cards = cards
     self.onLoadMoreContent = onLoadMoreContent
     self.navigationLinkProvider = navigationLinkProvider
@@ -130,6 +137,7 @@ public struct MediaCardsListView: View {
     self.pagination = pagination
     self.onRetryPagination = onRetryPagination
     self.header = header
+    self.onTopSectionChange = onTopSectionChange
   }
 
   public var body: some View {
@@ -229,27 +237,32 @@ public struct MediaCardsListView: View {
     }
   }
 
-#if os(tvOS)
-  private static let pinnedViews: PinnedScrollableViews = []
-#else
-  private static let pinnedViews: PinnedScrollableViews = [.sectionHeaders]
-#endif
-
-  /// A section heading on the page's own background, so the cards that scroll under a
-  /// pinned one don't show through its words. Half a gutter above and below inside that
-  /// background, half a gutter of stack spacing outside: the same gutter to the grid,
-  /// and from the grid above, as before the headings were pinned.
-  private func sectionHeader(_ title: String) -> some View {
+  /// A section heading, in the flow of the page.
+  ///
+  /// Not pinned: what History wanted at the top was the window's own title turning into
+  /// the heading that has scrolled away under it — «Недавно смотрели» → «Вчера» — as
+  /// Music titles its window «Last 3 Months» (Sasha, 2026-12-07). A heading parked over
+  /// the grid cut the cards under it. Each heading reports when it has gone up past the
+  /// top edge; only that crossing changes anything, so scrolling stays free of updates.
+  private func sectionHeader(_ section: MediaCardSection) -> some View {
     Group {
       if usesScenePadding {
-        SectionHeader(title: title).scenePadding(.horizontal)
+        SectionHeader(title: section.title).scenePadding(.horizontal)
       } else {
-        SectionHeader(title: title, leadingInset: metrics.inset)
+        SectionHeader(title: section.title, leadingInset: metrics.inset)
       }
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(.vertical, metrics.gutter / 2)
-    .background(Color.Piratic.background)
+    .onGeometryChange(for: Bool.self) { proxy in
+      proxy.frame(in: .scrollView(axis: .vertical)).maxY <= 0
+    } action: { isAbove in
+      guard onTopSectionChange != nil else { return }
+      if isAbove {
+        sectionsAboveTop.insert(section.id)
+      } else {
+        sectionsAboveTop.remove(section.id)
+      }
+      onTopSectionChange?(sections.last { sectionsAboveTop.contains($0.id) }?.title)
+    }
   }
 
   private var swiftUIGrid: some View {
@@ -261,21 +274,13 @@ public struct MediaCardsListView: View {
         pageInset(grid(of: cards))
           .padding(.vertical, Metrics.focusPadding)
       } else {
-        // One `LazyVGrid` per section rather than one grid with headers inside it: a
-        // section header inside a grid spans one column, not the row.
-        //
-        // The headings stay pinned at the top while their section scrolls under them and
-        // give way to the next one, as Notes does with its dated groups (Sasha,
-        // 2026-12-06). tvOS keeps them in the flow: focus moves the page there, and a
-        // heading parked over the top row would cover the focused card's lift.
-        LazyVStack(alignment: .leading, spacing: metrics.gutter / 2, pinnedViews: Self.pinnedViews) {
+        // One `LazyVGrid` per section rather than pinned headers over a single grid:
+        // a section header inside a grid spans one column, not the row.
+        LazyVStack(alignment: .leading, spacing: metrics.gutter) {
           ForEach(sections) { section in
-            Section {
-              pageInset(grid(of: section.cards))
-                .environment(\.mediaCardWatchedStyle, section.watchedStyle)
-            } header: {
-              sectionHeader(section.title)
-            }
+            sectionHeader(section)
+            pageInset(grid(of: section.cards))
+              .environment(\.mediaCardWatchedStyle, section.watchedStyle)
           }
         }
         .padding(.vertical, Metrics.focusPadding)
