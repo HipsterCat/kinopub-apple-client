@@ -159,6 +159,15 @@ enum SeasonTabMetrics {
   static let font: Font = TypeScale.rowHeader
 }
 
+/// Whether a season line's block — the line and its episode rail — is under the pointer or
+/// holds the keyboard. Written by the block, read only by the line.
+@Observable @MainActor
+final class SeasonBlockEngagement {
+  var isHovered = false
+  var holdsKeyboard = false
+  var isEngaged: Bool { isHovered || holdsKeyboard }
+}
+
 /// The line above the episode rail on iOS and macOS (tvOS draws `TVSeasonRail`): a pill per
 /// stop with none between them, the selected one reading «N сезон» (Sasha, 2026-11-10).
 ///
@@ -177,15 +186,6 @@ enum SeasonTabMetrics {
 /// focused, or a pill just pressed — the ones that can be picked turn primary and the
 /// selected fill steps up to tertiary. A season pill's long press / right click is
 /// `tabMenu`.
-/// Whether a season line's block — the line and its episode rail — is under the pointer or
-/// holds the keyboard. Written by the block, read only by the line.
-@Observable @MainActor
-final class SeasonBlockEngagement {
-  var isHovered = false
-  var holdsKeyboard = false
-  var isEngaged: Bool { isHovered || holdsKeyboard }
-}
-
 struct SeasonTabStrip<TabMenu: View>: View {
 
   let tabs: [SeasonTab]
