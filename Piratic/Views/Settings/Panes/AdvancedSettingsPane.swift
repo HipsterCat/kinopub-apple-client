@@ -104,9 +104,35 @@ private struct DiagnosticReportsRow: View {
 /// it the host requests start from; a failure still moves on to the next one.
 private struct APIHostsSection: View {
   @State private var snapshot = AppContext.apiHosts.snapshot()
+  @State private var serviceStatus = KinopubStatusMonitor.shared.current
 
   var body: some View {
     Section {
+      // Кинопаб's own status page: when every server below says 502, this says why.
+      Link(destination: KinopubStatusMonitor.pageURL) {
+        HStack {
+          VStack(alignment: .leading, spacing: 2) {
+            Text("Kinopub status")
+              .foregroundStyle(.primary)
+            Text(KinopubOutageText.summary(serviceStatus))
+              .font(.caption)
+              .foregroundStyle(serviceStatus?.operational == false ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+              .contentTransition(.opacity)
+            if let last = KinopubOutageText.lastOutage(serviceStatus) {
+              Text(last)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+          }
+          Spacer()
+          Image(systemName: "arrow.up.forward")
+            .font(.caption)
+            .foregroundStyle(.tertiary)
+        }
+        .contentShape(Rectangle())
+        .animation(.easeOut(duration: 0.2), value: serviceStatus)
+      }
+      .buttonStyle(.plain)
       ForEach(Array(snapshot.hosts.enumerated()), id: \.element.id) { index, host in
         Button {
           AppContext.apiHosts.select(host)
@@ -139,6 +165,7 @@ private struct APIHostsSection: View {
     .onReceive(NotificationCenter.default.publisher(for: APIHostPool.didChangeNotification)) { _ in
       snapshot = AppContext.apiHosts.snapshot()
     }
+    .task { serviceStatus = await KinopubStatusMonitor.shared.refresh() }
   }
 }
 #endif
@@ -159,7 +186,7 @@ enum APIHostStatusText {
   static func footer(_ snapshot: APIHostPool.Snapshot) -> String {
     let rule = String(localized: "Requests go to the checked server. When it cannot be reached or answers 502–504, the request moves to the next one, and the server that answers stays in use, after a relaunch too.")
     guard let last = snapshot.lastSwitch else { return rule }
-    let time = last.date.formattedForDisplay(.init(date: .abbreviated, time: .shortened, locale: AppLanguage.lookupLocale))
+    let time = last.date.formattedForDisplay(.init(date: .abbreviated, time: .shortened, locale: AppLanguage.lookupLocale.systemClock))
     return rule + "\n" + String(localized: "Last switch: \(last.from) → \(last.to) (\(last.reason)), \(time).")
   }
 }

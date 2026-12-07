@@ -43,3 +43,45 @@ final class MediaItemHeroActionAvailabilityTests: XCTestCase {
     XCTAssertTrue(MediaItemHeroActionAvailability.isInteractable(isLoading: false))
   }
 }
+
+/// Title IDs rows: pasted links and stray prefixes become the stored id (Sasha 2026-12-06).
+final class TitleIDInputTests: XCTestCase {
+  func testLinksAndPrefixesBecomeStoredIDs() {
+    let cases: [(String, String, String)] = [
+      ("letterboxd", "film/trust-me-im-a-doctor", "trust-me-im-a-doctor"),
+      ("letterboxd", "https://letterboxd.com/film/trust-me-im-a-doctor/reviews/", "trust-me-im-a-doctor"),
+      ("metacritic", "https://www.metacritic.com/movie/trust-me-im-a-doctor/critic-reviews/?x=1", "movie/trust-me-im-a-doctor"),
+      ("rottentomatoes", "rottentomatoes.com/m/dune_2021", "m/dune_2021"),
+      ("imdb", "https://www.imdb.com/title/tt31456607/?ref_=x", "tt31456607"),
+      ("tmdb", "https://www.themoviedb.org/movie/1249202-trust-me-im-a-doctor", "movie/1249202"),
+      ("kinopoisk", "https://www.kinopoisk.ru/film/13889733/", "13889733"),
+      ("must", "https://mustapp.com/p/30654109", "30654109"),
+      ("mal", "https://myanimelist.net/anime/63381/Some_Show", "63381"),
+      ("wikidata", "https://www.wikidata.org/wiki/Q42", "Q42"),
+      ("trakt_slug", "https://trakt.tv/movies/trust-me-i-m-a-doctor-2025", "trust-me-i-m-a-doctor-2025"),
+      ("tvoe_alias", "https://tvoe.live/p/fonari", "fonari"),
+      ("sakhtv", "https://sakh.tv/show/slug/", "show/slug"),
+      ("kinopoisk", "13889733", "13889733"),
+      ("yandex", " kin013889733 ", "kin013889733"),
+      ("tvdb", "https://thetvdb.com/series/some-show", "https://thetvdb.com/series/some-show"),
+    ]
+    for (key, raw, expected) in cases {
+      XCTAssertEqual(TitleIDInput.normalized(key, raw), expected, "\(key): \(raw)")
+    }
+  }
+
+#if !os(tvOS)
+  /// «Перейти в» links every id the worker's title holds; an old «film/slug» still makes one link.
+  func testCatalogIDsBecomeGoToLinks() {
+    let links = TitleLinks.catalogLinks(["letterboxd": "film/trust-me-im-a-doctor", "kinopoisk": "13889733",
+                                         "metacritic": "movie/trust-me-im-a-doctor", "must": "30654109",
+                                         "yandex": "kin013889733"], isSeries: false)
+    let byName = Dictionary(uniqueKeysWithValues: links.map { ($0.0, $0.1.absoluteString) })
+    XCTAssertEqual(byName["Letterboxd"], "https://letterboxd.com/film/trust-me-im-a-doctor/")
+    XCTAssertEqual(byName["Кинопоиск"], "https://www.kinopoisk.ru/film/13889733/")
+    XCTAssertEqual(byName["Metacritic"], "https://www.metacritic.com/movie/trust-me-im-a-doctor/")
+    XCTAssertEqual(byName["Must"], "https://mustapp.com/p/30654109")
+    XCTAssertEqual(links.count, 4, "Яндекс has no page by its id")
+  }
+#endif
+}

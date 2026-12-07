@@ -235,7 +235,8 @@ struct AppContext: AppContextProtocol {
       catalogTitles: metadataConfig.isConfigured ? CatalogTitlesClient(configuration: metadataConfig) : nil,
       characters: metadataConfig.isConfigured ? CharactersClient(configuration: metadataConfig) : nil,
       contentTopics: metadataConfig.isConfigured ? ContentTopicsClient(configuration: metadataConfig) : nil,
-      tvoeTrailers: metadataConfig.isConfigured ? TVOETrailersClient(configuration: metadataConfig) : nil)
+      tvoeTrailers: metadataConfig.isConfigured ? TVOETrailersClient(configuration: metadataConfig) : nil,
+      concertMusic: metadataConfig.isConfigured ? ConcertMusicClient(configuration: metadataConfig) : nil)
 
 #if DEBUG && os(tvOS)
     // A fixture swaps the API for stand-ins but keeps the real stores, and the real player
@@ -315,7 +316,8 @@ struct AppContext: AppContextProtocol {
       traktRepliesService: TraktRepliesServiceImpl(clientID: { traktAccess.traktClientID() }),
       reviewPager: ReviewPager(kinopoisk: KinopoiskProxySource(),
                                trakt: TraktSource(access: traktAccess),
-                               must: MustSource(configuration: metadataConfig, access: MustMetadataAccess())),
+                               must: MustSource(configuration: metadataConfig, access: MustMetadataAccess()),
+                               myShows: MyShowsSource(access: MyShowsMetadataAccess())),
       kinopoiskKeyProvider: kinopoiskKeyProvider,
       contentStore: contentStore,
       collectionsService: CollectionsServiceImpl(apiClient: apiClient),

@@ -43,6 +43,12 @@ class PlayerManager: ObservableObject {
   @Published var subtitlesEnabled: Bool = false
   @Published var currentPlaybackTime: TimeInterval = 0
   @Published private(set) var playbackState: PlaybackState = .preparing
+  /// The downloaded copy that would not open, while `playbackState` is the failure it
+  /// caused. A download made under another Кинопаб account, or one AVFoundation can no
+  /// longer read, fails with «У Вас нет разрешения…» and nothing the viewer can act on
+  /// (Sasha, 2026-12-06): the failure alert offers to stream the title instead
+  /// (`playOnlineAfterDownloadFailure`) or to delete the copy (`deleteFailedDownload`).
+  @Published private(set) var failedDownloadURL: URL?
   /// Live: what the channel has on air now, from the guide (`EPGService`) — the Mac
   /// window's title and the info panel's (Sasha, 2026-12-02: no channel, no programme).
   @Published private(set) var liveProgram: EPGProgram?
@@ -190,6 +196,9 @@ class PlayerManager: ObservableObject {
   private var sourceChain: [URL]?
   /// Which link of `sourceChain` is playing or being prepared.
   private var sourceIndex = 0
+  /// «Смотреть онлайн» after a download failed: this playback takes the stream links and
+  /// passes the copy on disk by. Cleared when the manager is retargeted to another item.
+  private var skipsDownloads = false
   /// Resume point waiting for the item to become `readyToPlay` (fetch often races prepare).
   private var pendingResumeTime: TimeInterval?
   /// What this title is, for track selection: anime, and its original language. Derived
@@ -312,39 +321,7 @@ class PlayerManager: ObservableObject {
   private var playbackSources: [URL] {
     switch watchMode {
     case .media:
-      // DownloadMeta.id is the series/content id; Episode.id is the episode id while
-      // metadata.id is the series. Match either so a downloaded item opened from detail
-      // plays locally instead of streaming.
-      let contentIds: Set<Int> = [playItem.id, playItem.metadata.id]
-      for contentId in contentIds {
-        if let hls = AppContext.shared.hlsDownloadsStore.asset(
-          forId: contentId,
-          video: playItem.metadata.video,
-          season: playItem.metadata.season
-        ) {
-          return [hls.localFileURL]
-        }
-      }
-      // A film opened offline: its page is painted from the listing (the details call
-      // failed), which has no videos, so `video` is nil while the download says 1.
-      // That lookup found nothing and the player said "no playable link" in airplane
-      // mode (Sasha, 2026-11-16). A film has one download per title: take it.
-      if playItem.metadata.season == nil {
-        for contentId in contentIds {
-          if let hls = AppContext.shared.hlsDownloadsStore.filmAsset(forId: contentId,
-                                                                     video: playItem.metadata.video) {
-            return [hls.localFileURL]
-          }
-        }
-      }
-      let downloadedFiles = downloadedFilesDatabase.readData() ?? []
-      let sameItem = downloadedFiles.filter { contentIds.contains($0.metadata.id) }
-      let playURLs = Set(playItem.files.map(\.url.http))
-      let chosen = sameItem.first(where: { playURLs.contains($0.originalURL.absoluteString) })
-        ?? sameItem.first
-      if let chosen, FileManager.default.fileExists(atPath: chosen.localFileURL.path) {
-        return [chosen.localFileURL]
-      }
+      if !skipsDownloads, let download = downloadedSource { return [download] }
       let chain = BestVideoQualityFinder.demoting(
         BestVideoQualityFinder.deliveryChain(for: playItem.files),
         hosts: StreamHostHealth.recentlyFailed())
@@ -367,6 +344,45 @@ class PlayerManager: ObservableObject {
     case .live:
       return playItem.files.first.flatMap { URL(string: $0.url.hls) }.map { [$0] } ?? []
     }
+  }
+
+  /// The copy of this item on disk, HLS package or MP4, when there is one.
+  @MainActor
+  private var downloadedSource: URL? {
+    // DownloadMeta.id is the series/content id; Episode.id is the episode id while
+    // metadata.id is the series. Match either so a downloaded item opened from detail
+    // plays locally instead of streaming.
+    let contentIds: Set<Int> = [playItem.id, playItem.metadata.id]
+    for contentId in contentIds {
+      if let hls = AppContext.shared.hlsDownloadsStore.asset(
+        forId: contentId,
+        video: playItem.metadata.video,
+        season: playItem.metadata.season
+      ) {
+        return hls.localFileURL
+      }
+    }
+    // A film opened offline: its page is painted from the listing (the details call
+    // failed), which has no videos, so `video` is nil while the download says 1.
+    // That lookup found nothing and the player said "no playable link" in airplane
+    // mode (Sasha, 2026-11-16). A film has one download per title: take it.
+    if playItem.metadata.season == nil {
+      for contentId in contentIds {
+        if let hls = AppContext.shared.hlsDownloadsStore.filmAsset(forId: contentId,
+                                                                   video: playItem.metadata.video) {
+          return hls.localFileURL
+        }
+      }
+    }
+    let downloadedFiles = downloadedFilesDatabase.readData() ?? []
+    let sameItem = downloadedFiles.filter { contentIds.contains($0.metadata.id) }
+    let playURLs = Set(playItem.files.map(\.url.http))
+    let chosen = sameItem.first(where: { playURLs.contains($0.originalURL.absoluteString) })
+      ?? sameItem.first
+    if let chosen, FileManager.default.fileExists(atPath: chosen.localFileURL.path) {
+      return chosen.localFileURL
+    }
+    return nil
   }
 
   /// The link being played or prepared, from the chain built on the first prepare.
@@ -496,8 +512,16 @@ class PlayerManager: ObservableObject {
     Logger.app.info(
       "play mode=\(String(describing: self.watchMode)) item=\(self.playItem.id) files=\(self.playItem.files.count) host=\(source.host ?? "local") kind=\(source.pathExtension) link=\(self.sourceIndex + 1)/\(chainCount)"
     )
-    armPrepareWatchdog(hasBackup: sourceIndex + 1 < chainCount,
-                       progressive: source.pathExtension.lowercased() == "mp4")
+    // A copy on disk opens in well under a second. One that is still loading after the
+    // short timeout is reaching for the network — a package that is not complete, or
+    // whose links belong to another account — and the viewer hears why at once rather
+    // than after the full wait.
+    armPrepareWatchdog(hasBackup: sourceIndex + 1 < chainCount || source.isFileURL,
+                       progressive: !source.isFileURL && source.pathExtension.lowercased() == "mp4")
+    if source.isFileURL {
+      let offline = AVURLAsset(url: source).assetCache.map { $0.isPlayableOffline ? "yes" : "no" } ?? "-"
+      Logger.app.info("play download item=\(self.playItem.id) playableOffline=\(offline, privacy: .public)")
+    }
     let item = AVPlayerItem(asset: playbackAsset(for: source))
     // Cap adaptive HLS to the user's chosen quality. Harmless for local/trailer playback.
     if watchMode == .media, let maxResolution = StreamQuality.current.maxResolution {
@@ -711,7 +735,89 @@ class PlayerManager: ObservableObject {
     if unreachable, tryNextSource(reason: cause) { return }
     if fallBackWithoutMasterRewrite(reason: ns?.localizedDescription ?? "item failed") { return }
     if tryNextSource(reason: cause) { return }
-    playbackState = .failed(message)
+    fail(message)
+  }
+
+  /// The end of the line for this attempt. A download that would not open says so in our
+  /// words — AVFoundation's («У Вас нет разрешения на доступ к запрошенному ресурсу»)
+  /// names nothing the viewer can act on — and remembers which copy it was, for the
+  /// alert's «Смотреть онлайн» and «Удалить загрузку».
+  @MainActor
+  private func fail(_ message: String) {
+    if let source = fileURL, source.isFileURL {
+      Logger.app.error("download failed to play item=\(self.playItem.id): \(message, privacy: .public)")
+      failedDownloadURL = source
+      playbackState = .failed("This download can't be played. You can watch online or delete the download.".localized)
+    } else {
+      failedDownloadURL = nil
+      playbackState = .failed(message)
+    }
+  }
+
+  /// The failure alert's «Смотреть онлайн»: the same item from the stream links, past the
+  /// copy on disk. An episode that came without links asks for them first
+  /// (`resolveStreamLinksIfNeeded`), the way a stream with no download does. Opened from
+  /// the Downloads page the item is the download's own record, whose links were signed
+  /// when it was downloaded and have long expired: the title is fetched afresh and its
+  /// episode or version played instead.
+  @MainActor
+  func playOnlineAfterDownloadFailure() {
+    skipsDownloads = true
+    failedDownloadURL = nil
+    guard let meta = playItem as? DownloadMeta else {
+      retryAfterFailure()
+      return
+    }
+    playbackState = .preparing
+    Task { @MainActor [weak self] in
+      guard let self else { return }
+      let fresh = await Self.onlinePlayable(for: meta, using: self.contentService)
+      // Retargeted while the title was on its way: not ours to replace any more.
+      guard (self.playItem as? DownloadMeta) == meta else { return }
+      if let fresh {
+        self.playItem = fresh
+        self.configureSubtitles()
+      }
+      self.retryAfterFailure()
+    }
+  }
+
+  /// The download's episode, or the film's version, from a fresh details call with links.
+  @MainActor
+  private static func onlinePlayable(for meta: DownloadMeta,
+                                     using service: VideoContentService) async -> (any PlayableItem)? {
+    do {
+      var item = try await service.fetchDetails(for: "\(meta.id)", excludeLinks: false).item
+      item.stampSeasons()
+      if let seasonNumber = meta.metadata.season, let number = meta.metadata.video {
+        guard let season = item.seasons?.first(where: { $0.number == seasonNumber }),
+              let episode = season.episodes.first(where: { $0.number == number }) else { return nil }
+        return episode.stamped(season: season.number, mediaId: item.id, seriesTitle: item.localizedTitle)
+      }
+      if let number = meta.metadata.video,
+         let variant = item.playbackVariants.first(where: { $0.number == number }) {
+        return variant
+      }
+      return item
+    } catch {
+      Logger.app.error("Watch Online: details for \(meta.id) failed: \(error.localizedDescription, privacy: .public)")
+      return nil
+    }
+  }
+
+  /// The failure alert's «Удалить загрузку»: the copy that would not open goes, the way the
+  /// Downloads page deletes it (files, library entry, Automatic Downloads' record).
+  @MainActor
+  func deleteFailedDownload() {
+    guard let url = failedDownloadURL?.standardizedFileURL else { return }
+    failedDownloadURL = nil
+    let center = AppContext.shared.downloadsCenter
+    center.reloadDownloaded()
+    guard let title = center.downloaded.first(where: { $0.localURL.standardizedFileURL == url }) else {
+      Logger.app.error("download to delete not found: \(url.lastPathComponent, privacy: .public)")
+      return
+    }
+    center.delete(title)
   }
 
   /// A YouTube master is signed for the address that resolved it and for a few hours: after
@@ -769,7 +875,7 @@ class PlayerManager: ObservableObject {
       Logger.app.error("Prepare watchdog fired: item \(self.playItem.id) not ready in \(Int(timeout))s")
       if self.tryNextSource(reason: "not ready in \(Int(timeout))s") { return }
       if self.fallBackWithoutMasterRewrite(reason: "prepare timed out") { return }
-      self.playbackState = .failed("The stream took too long to respond".localized)
+      self.fail("The stream took too long to respond".localized)
     }
   }
 
@@ -898,6 +1004,8 @@ class PlayerManager: ObservableObject {
     startsAt = nil
     reportedFinished = false
     bypassesMasterRewrite = false
+    skipsDownloads = false
+    failedDownloadURL = nil
     sourceChain = nil
     sourceIndex = 0
     lastSilentRecovery = nil

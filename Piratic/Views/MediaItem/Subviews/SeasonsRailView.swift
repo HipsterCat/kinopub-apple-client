@@ -1182,8 +1182,12 @@ struct SeasonsRailView: View {
     guard let match else { return }
     debugOpenedEpisodeInfo = true
     presentEpisodeInfo(entryID: match.id)
-    // `-PIRATICOpenInfoTab season`: on the «Сезон» tab.
-    if UserDefaults.standard.string(forKey: "PIRATICOpenInfoTab") == "season" { infoTab = .season }
+    // `-PIRATICOpenInfoTab season` / `series`: on the «Сезон» / «Сериал» tab.
+    switch UserDefaults.standard.string(forKey: "PIRATICOpenInfoTab") {
+    case "season": infoTab = .season
+    case "series": infoTab = .series
+    default: break
+    }
   }
 
 #endif
@@ -3210,6 +3214,11 @@ extension SeasonsRailView {
     private var metrics: ShelfMetrics { .landscape(width: layoutWidth, typeSize: typeSize) }
     private var pageInset: CGFloat { pageMargins?.leading ?? MediaItemLayout.horizontalInset }
 
+    /// An episode card with an empty caption line: the caption's height, no words. The
+    /// caption template said «1 серия» under every card (Sasha, 2026-12-05).
+    static let blankCard = MediaCard(id: -1, posterURL: "", title: "\u{00A0}",
+                                     landscapeImageURL: "", isSeries: true)
+
     var body: some View {
       VStack(alignment: .leading, spacing: SeasonsRailView.stripToRailSpacing) {
         // The season line's height, with nothing in it: how many seasons is not known.
@@ -3218,7 +3227,7 @@ extension SeasonsRailView {
         ScrollView(.horizontal, showsIndicators: false) {
           HStack(alignment: .top, spacing: metrics.gutter) {
             ForEach(0..<max(metrics.columns, 1) + 1, id: \.self) { _ in
-              MediaCardView(card: SeasonsRailView.captionTemplate, caption: .always)
+              MediaCardView(card: Self.blankCard, caption: .always)
                 .frame(width: metrics.cardWidth(in: layoutWidth))
             }
           }
@@ -4307,7 +4316,7 @@ private struct EpisodeCommentView: View {
   private var date: String? {
     guard let postedAt = comment.postedAt else { return comment.date.map { String($0.prefix(10)) } }
     return postedAt.formattedForDisplay(
-      .dateTime.day().month(.abbreviated).year().hour().minute().locale(locale))
+      .dateTime.day().month(.abbreviated).year().hour().minute().locale(locale.systemClock))
   }
 }
 
@@ -4458,7 +4467,7 @@ enum TitleLinks {
       links.append(SeasonLinks.Link(name: name, url: url))
     }
     if let kinopubID, kinopubID > 0 {
-      add("kino.pub", URL(string: "https://kino.watch/item/view/\(kinopubID)"))
+      add("Collection_SourceName".localized, URL(string: "https://kino.watch/item/view/\(kinopubID)"))
     }
     if let tmdb = metadata.tmdbId {
       add("TMDB", URL(string: "https://www.themoviedb.org/\(isSeries ? "tv" : "movie")/\(tmdb)"))
@@ -4475,7 +4484,51 @@ enum TitleLinks {
     for link in metadata.externalLinks {
       add(link.site.name, link.url)
     }
+    // Then every id our worker's title holds, the hand-set ones of Title IDs too (Sasha
+    // 2026-12-06: Letterboxd, Кинопоиск, Metacritic were set yet missing here).
+    for (name, url) in catalogLinks(metadata.catalogIDs, isSeries: isSeries) {
+      add(name, url)
+    }
     return links
+  }
+
+  /// The sites' pages from `/v1/title` ids, in the Title IDs sheet's order. Ids are tidied as
+  /// the sheet saves them, so an older «film/slug» still makes one Letterboxd link.
+  static func catalogLinks(_ ids: [String: String], isSeries: Bool) -> [(String, URL)] {
+    func id(_ key: String) -> String? {
+      guard let raw = ids[key] else { return nil }
+      let value = TitleIDInput.normalized(key, raw)
+      return value.isEmpty || value.contains("://") ? nil : value
+    }
+    let show = isSeries ? "tv" : "movie"
+    let entries: [(String, String, (String) -> String)] = [
+      ("imdb", "IMDb", { "https://www.imdb.com/title/\($0)/" }),
+      ("tmdb", "TMDB", { "https://www.themoviedb.org/\($0)" }),
+      ("kinopoisk", ExternalLink.Site.kinopoisk.name, { "https://www.kinopoisk.ru/\(isSeries ? "series" : "film")/\($0)/" }),
+      ("tvdb", ExternalLink.Site.tvdb.name, { "https://thetvdb.com/dereferrer/\(isSeries ? "series" : "movie")/\($0)" }),
+      ("tvmaze", "TVmaze", { "https://www.tvmaze.com/shows/\($0)" }),
+      ("wikidata", ExternalLink.Site.wikidata.name, { "https://www.wikidata.org/wiki/\($0)" }),
+      ("rottentomatoes", ExternalLink.Site.rottenTomatoes.name, { "https://www.rottentomatoes.com/\($0)" }),
+      ("metacritic", ExternalLink.Site.metacritic.name, { "https://www.metacritic.com/\($0)/" }),
+      ("letterboxd", ExternalLink.Site.letterboxd.name, { "https://letterboxd.com/film/\($0)/" }),
+      ("trakt_slug", ExternalLink.Site.trakt.name, { "https://trakt.tv/\(isSeries ? "shows" : "movies")/\($0)" }),
+      ("myshows", ExternalLink.Site.myShows.name, { "https://myshows.me/\(isSeries ? "view" : "movie")/\($0)/" }),
+      ("must", "Must", { "https://mustapp.com/p/\($0)" }),
+      ("simkl", "Simkl", { "https://simkl.com/\(isSeries ? "tv" : "movies")/\($0)" }),
+      ("douban", ExternalLink.Site.douban.name, { "https://movie.douban.com/subject/\($0)/" }),
+      ("mal", ExternalLink.Site.myAnimeList.name, { "https://myanimelist.net/anime/\($0)" }),
+      ("anilist", ExternalLink.Site.aniList.name, { "https://anilist.co/anime/\($0)" }),
+      ("anidb", ExternalLink.Site.aniDB.name, { "https://anidb.net/anime/\($0)" }),
+      ("kitsu", ExternalLink.Site.kitsu.name, { "https://kitsu.app/anime/\($0)" }),
+      ("plex_slug", ExternalLink.Site.plex.name, { "https://watch.plex.tv/\(show == "tv" ? "show" : "movie")/\($0)" }),
+      ("sakhtv", "SakhTV", { "https://sakh.tv/\($0)/" }),
+      ("okko", "Okko", { "https://okko.tv/\($0)" }),
+      ("tvoe_alias", "TVOE", { "https://tvoe.live/p/\($0)" }),
+    ]
+    return entries.compactMap { key, name, page in
+      guard let value = id(key), let url = URL(string: page(value)) else { return nil }
+      return (name, url)
+    }
   }
 }
 
@@ -4655,6 +4708,14 @@ struct TrailersRailView: View {
   var showsChrome: Bool = true
   /// The videos page (`MediaItemVideosPage`): every card in a grid instead of the rail.
   var isGrid: Bool = false
+  /// Every video the header counts, those whose stills are not checked yet included;
+  /// nil counts the cards.
+  var totalCount: Int? = nil
+  /// YouTube videos not checked yet, handed to the videos page.
+  var pendingVideos: [TrailerRef] = []
+  /// A card came on screen (its index in the rail): the page checks the stills of the
+  /// next few (`MediaItemModel.titlePageVideoShown`).
+  var onCardShown: (@MainActor (Int) -> Void)? = nil
 
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.openURL) private var openURL
@@ -4747,10 +4808,16 @@ struct TrailersRailView: View {
     SectionHeader(title: "MediaItem_TrailersAndVideos".localized, leadingInset: pageInset)
 #else
     MediaItemSectionHeader("MediaItem_TrailersAndVideos",
-                           count: entries.count.formatted(.number.grouping(.automatic)),
+                           count: headerCount.formatted(.number.grouping(.automatic)),
                            destination: linkProvider.videos(TitleVideos(item: item, videos: videos,
-                                                                        stillURLs: stillURLs)))
+                                                                        stillURLs: stillURLs,
+                                                                        pending: pendingVideos)))
 #endif
+  }
+
+  private var headerCount: Int {
+    guard let totalCount else { return entries.count }
+    return (item.trailerURL != nil ? 1 : 0) + totalCount
   }
 
   private func caption(for entry: Entry) -> String {
@@ -4897,7 +4964,9 @@ struct TrailersRailView: View {
         case .kinopub: mediaNavigation?(linkProvider.trailerPlayer(for: item))
         case .external(let video): press(video)
         }
-      }
+      },
+      // UIKit's willDisplay, on the main thread.
+      onNearEnd: { index in MainActor.assumeIsolated { onCardShown?(index) } }
     )
     .focusSection()
   }
@@ -4909,6 +4978,7 @@ struct TrailersRailView: View {
         ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
           cardView(for: entry, index: index)
             .frame(width: cardWidth)
+            .onAppear { onCardShown?(index) }
         }
       }
       .scrollTargetLayout()
@@ -5022,16 +5092,24 @@ struct TrailersRailView: View {
 struct MediaItemVideosPage: View {
   let payload: TitleVideos
   let linkProvider: NavigationLinkProvider
+  /// The rail's videos plus the ones it had not checked yet, as their stills check out.
+  @State private var checked: [TrailerRef]?
 
   var body: some View {
     ScrollView {
       TrailersRailView(item: payload.item,
-                       videos: payload.videos,
+                       videos: checked ?? payload.videos,
                        linkProvider: linkProvider,
                        stillURLs: payload.stillURLs,
                        showsChrome: false,
                        isGrid: true)
         .padding(.vertical, MediaItemLayout.pageSpacing)
+    }
+    .task {
+      // The whole grid shows, so every remaining still is checked, a few at a time.
+      guard !payload.pending.isEmpty else { return }
+      let more = await YouTubeThumbnailProbe.available(payload.pending)
+      checked = payload.videos + more
     }
     .navigationTitle(Text("MediaItem_TrailersAndVideos"))
 #if os(iOS) || os(visionOS)

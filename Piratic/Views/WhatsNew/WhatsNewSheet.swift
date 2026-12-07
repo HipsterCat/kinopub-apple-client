@@ -128,6 +128,8 @@ struct WhatsNewPresentation: ViewModifier {
   )
   @State private var pending: WhatsNew?
   @State private var showingAllForDebug = false
+  /// Closed because the session ended, not by the person: its bullets stay unseen.
+  @State private var closingUnseen = false
 
   func body(content: Content) -> some View {
     content
@@ -143,7 +145,14 @@ struct WhatsNewPresentation: ViewModifier {
         )
       }
       .onAppear(perform: considerPresenting)
-      .onChange(of: isSignedIn) { _, _ in
+      .onChange(of: isSignedIn) { _, signedIn in
+        // A dead token ends the session under the popup and kino.pub's activation sheet
+        // comes up over it: two stacked panels (Sasha, 2026-12-06). It closes unseen and
+        // comes back once signed in again.
+        if !signedIn, pending != nil {
+          closingUnseen = true
+          pending = nil
+        }
         considerPresenting()
       }
   }
@@ -166,6 +175,10 @@ struct WhatsNewPresentation: ViewModifier {
   }
 
   private func markSeen() {
+    guard !closingUnseen else {
+      closingUnseen = false
+      return
+    }
     AppChangelog.load().markSeen(currentVersion: Bundle.main.appVersionLong)
   }
 }

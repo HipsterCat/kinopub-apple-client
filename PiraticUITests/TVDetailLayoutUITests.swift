@@ -426,7 +426,12 @@ final class TVDetailLayoutUITests: XCTestCase {
     }
     Thread.sleep(forTimeInterval: 2)
     try shoot("menu-goto-page")
-    XCTAssertFalse(goTo?.exists == true, "the menu is still up")
+    // Not `goTo.exists`: when the menu's own labels are missing from the tree the match
+    // above falls back to «Просмотрено», and the opened page has a button with that very
+    // label. The menu is gone when its Go to labels are.
+    let goToLabels = ["Перейти к деталям", "Go to Movie"]
+    XCTAssertFalse(goToLabels.contains { app.descendants(matching: .any)[$0].exists },
+                   "the menu is still up")
   }
 
   /// The picture behind the page is the stack's, not the page's: it stays still at any depth,

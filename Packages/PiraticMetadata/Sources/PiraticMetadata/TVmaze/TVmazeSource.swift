@@ -47,7 +47,7 @@ public final class TVmazeSource: MetadataSource, Sendable {
     components?.queryItems = [URLQueryItem(name: "imdb", value: imdb)]
     guard let url = components?.url else { return (nil, Self.debug(url: "(bad url)", ok: false, body: "")) }
     let start = ContinuousClock().now
-    let entry = await cache.deduped(key: "tvmaze/imdb/\(imdb)", ttl: Self.ttl) { [client] in
+    let entry = await cache.deduped(key: "tvmaze/imdb/\(imdb)", ttl: Self.ttl, serveStale: true) { [client] in
       do {
         return MetadataCache.Entry(payload: try await client.getData(url: url))
       } catch MetadataError.httpStatus(404) {

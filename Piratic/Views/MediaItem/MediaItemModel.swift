@@ -153,6 +153,8 @@ class MediaItemModel: ObservableObject {
   /// Glyph + Title confirmation for hero library actions. Cleared by the view
   /// modifier as soon as presentation starts.
   @Published public var hudToast: HudToast?
+  /// «Добавлено в Закладки ⌄» after a one-press add (`BookmarkQuickAdd`).
+  @Published var bookmarkBanner: BookmarkAddedBanner?
 
   /// TMDB (and later other sources) overlay. Empty when the proxy is unset or the
   /// title has no IMDb id — the page then draws exactly as before.
@@ -162,7 +164,31 @@ class MediaItemModel: ObservableObject {
         cachedCast = nil
       }
       if externalMetadata.soap4meID != oldValue.soap4meID { loadSoap4meFiles() }
+      // The worker title's ids ride on every copy the page draws (sources never carry them).
+      if externalMetadata.catalogIDs.isEmpty, !catalogIDs.isEmpty { externalMetadata.catalogIDs = catalogIDs }
     }
+  }
+
+  /// The worker title's ids (`/v1/title`), hand-set ones included, for «Перейти в».
+  private var catalogIDs: [String: String] = [:] {
+    didSet {
+      if catalogIDs != oldValue, externalMetadata.catalogIDs != catalogIDs { externalMetadata.catalogIDs = catalogIDs }
+    }
+  }
+
+  private func loadCatalogIDs(generation: Int) async {
+    guard let lookup = metadataService.catalogTitles else { return }
+    let title: CatalogTitle?
+    if let external {
+      title = await lookup.byTMDB([external.tmdbKey])?[external.tmdbKey]
+    } else {
+      title = await lookup.byKinopub(mediaItemId)
+    }
+    // A title the worker answered for sets the ids even when it holds none; no answer keeps them.
+    guard generation == metadataLoadGeneration, let title else { return }
+    catalogIDs = title.ids
+    refreshingFrom?.catalogIDs = title.ids
+    if title.ids.isEmpty { externalMetadata.catalogIDs = [:] }
   }
 
   /// soap4.me's files of each episode (audio × quality), keyed `Soap4meSource.episodeKey`,
@@ -203,6 +229,13 @@ class MediaItemModel: ObservableObject {
   /// voice cast). Empty for everything not animated, while asked, and when Settings turns
   /// Characters off.
   @Published var characters: [TitleCharacter] = []
+  /// A concert's music (`/v1/music/concert`): each set-list song's Apple Music cover and
+  /// link, the artist (a group or a person), a group's members with photos, the event.
+  /// Nil for everything not a concert, while asked, and when the worker has nothing.
+  @Published var concertMusic: ConcertMusic?
+  /// The worker answered (or could not) for `concertMusic`: until then the set list keeps a
+  /// cover slot on every row, so the covers land without moving the names.
+  @Published var concertMusicSettled = false
   /// Trailers the characters' sources carry (MAL's PV, TheTVDB) beyond the metadata's own;
   /// `checkTitlePageVideos` adds them to «Трейлеры и видео».
   private var sourceTrailers: [TrailerRef] = []
@@ -602,6 +635,9 @@ class MediaItemModel: ObservableObject {
       isInWatchlist = viewerState(of: knownItem).isFollowing ?? false
       isWatched = viewerState(of: knownItem).isWatched
     }
+    // Out or not before the first frame: set later in `load()`, the hero drew «Где смотреть»
+    // for a beat and its glyph lagged into «Открыть на TMDB» (Sasha, 2026-12-05).
+    if let external { seedRelease(external) }
 #if DEBUG
     // `-PIRATICDetailFixture`: TMDB stand-in on the first frame, so Follow can
     // be `defaultFocus` when it leads. The async metadata Task used to land
@@ -653,6 +689,16 @@ class MediaItemModel: ObservableObject {
   /// its Play opens TMDB instead (Sasha, 2026-11-30).
   @Published private(set) var isUnreleased = false
 
+  /// Its release day, as the opener or TMDB named it: the hero's date for one not out yet.
+  @Published private(set) var releaseDay: Date?
+
+  /// In place of the year in the hero's facts, for a title not out yet: its day, its year,
+  /// or «Скоро».
+  var upcomingReleaseText: String? {
+    guard isExternal, isUnreleased else { return nil }
+    return ExternalTitle.upcomingLabel(day: releaseDay, year: mediaItem.year)
+  }
+
   /// Try Again: the failure stays where it is, with a spinner under the button, until
   /// the details answer — not swapped for a loader and back.
   func retry() {
@@ -685,6 +731,8 @@ class MediaItemModel: ObservableObject {
     similarLoaded = false
     collectionsLoaded = false
     if let external {
+      applyBookmarkState()
+      followBookmarkFolders()
       loadExternalTitle(external)
       return
     }
@@ -833,13 +881,23 @@ class MediaItemModel: ObservableObject {
     moreWithActorLoaded = true
     collectionsLoaded = true
     similarLoaded = true
-    isUnreleased = ExternalTitle.releasedHints[external.itemID].map { !$0 }
-      ?? (mediaItem.year > Calendar.current.component(.year, from: Date()))
+    seedRelease(external)
     identity = MediaIdentity(kinopubId: mediaItemId, imdb: nil, kinopoisk: nil,
                              title: mediaItem.localizedTitle, originalTitle: mediaItem.originalTitle,
                              year: mediaItem.year, isSeries: external.isSeries,
                              linkedTMDB: external.tmdbKey)
     Task { await loadExternalMetadata() }
+  }
+
+  /// How the opener dated the title (`ExternalTitle.releasedHints`, `undatedHints`), else a
+  /// year ahead of this one: what the page draws until TMDB answers.
+  private func seedRelease(_ external: ExternalTitle) {
+    let unreleased = ExternalTitle.releasedHints[external.itemID].map { !$0 }
+      ?? (ExternalTitle.undatedHints.contains(external.itemID)
+          || mediaItem.year > Calendar.current.component(.year, from: Date()))
+    if isUnreleased != unreleased { isUnreleased = unreleased }
+    let day = ExternalTitle.releaseDayHints[external.itemID]
+    if releaseDay != day { releaseDay = day }
   }
 
   /// MyShows' score and comments for one episode, numbered as TMDB / TVmaze number it.
@@ -1108,13 +1166,39 @@ class MediaItemModel: ObservableObject {
       kinopoisk: mediaItem.kinopoisk,
       tmdbID: externalMetadata.tmdbId
     )
+    // The worker title's ids («Перейти в») are kept six hours by the catalogue client.
+    await metadataService.catalogTitles?.forget(kinopub: mediaItemId, tmdbKey: external?.tmdbKey)
+    // A concert's music is keyed by its query, not a title id: drop it by name.
+    if mediaItem.presentation.showsSetlist, let query = concertMusicQuery {
+      await metadataService.concertMusic?.forget(query)
+    }
     seasonSchedules = [:]
     officialEpisodes = []
     seasonLabels = [:]
     didLoadEpisodeGrid = false
     loadedOfficialSeasonNumbers = []
     localCacheEpoch += 1
+    // What the page shows stays while it is asked again: the first, TMDB-only step of the
+    // reload used to wipe every score but IMDb and TMDB and draw them anew (Sasha 2026-12-06,
+    // after a Title IDs save). The full answer replaces it as usual.
+    refreshingFrom = externalMetadata
     await loadExternalMetadata()
+    refreshingFrom = nil
+  }
+
+  /// The page's metadata before a reload (`resetLocalCache`), while that reload runs.
+  private var refreshingFrom: TitleMetadata?
+
+  /// A reload's partial step with what the page already showed under it, so scores and
+  /// sections update in place rather than vanish and come back.
+  private func interim(_ meta: TitleMetadata) -> TitleMetadata {
+    // A relink to another TMDB title keeps nothing of the old one (its episode groups and
+    // seasons would stand in for the new match's).
+    guard let previous = refreshingFrom,
+          meta.tmdbId == nil || previous.tmdbId == nil || meta.tmdbId == previous.tmdbId else { return meta }
+    var meta = meta
+    meta.merge(previous)
+    return meta
   }
 
   @MainActor
@@ -1212,8 +1296,13 @@ class MediaItemModel: ObservableObject {
     seedWatchSearch()
     guard DetailsEnrichmentPreferences.metadataFetchingEnabled else {
       Logger.metadata.info("metadata skip kinopub=\(self.mediaItemId): Settings › Details off")
+      concertMusicSettled = true
       return
     }
+    // Needs only kino.pub's own fields, so it does not wait for the other sources. Off with
+    // Settings › Details, like every other outside source.
+    Task { [weak self] in await self?.loadConcertMusic(generation: generation) }
+    Task { [weak self] in await self?.loadCatalogIDs(generation: generation) }
     guard let identity else {
       Logger.metadata.info("metadata skip kinopub=\(self.mediaItemId): no identity")
       return
@@ -1255,8 +1344,10 @@ class MediaItemModel: ObservableObject {
     }
     guard generation == metadataLoadGeneration else { return }
     let early = earlyMetadata
+    // When the page was drawn from the early step: the stragglers after it held nothing.
+    let drawnMilliseconds = early == nil ? nil : earlyDrawnMilliseconds
     earlyMetadata = nil
-    externalMetadata = meta
+    externalMetadata = withConcertRatings(meta)
     // Drawn early already: only what the late sources changed is asked again.
     if early == nil || early?.trailers != meta.trailers {
       Task { [weak self] in await self?.checkTitlePageVideos(meta, generation: generation) }
@@ -1269,8 +1360,9 @@ class MediaItemModel: ObservableObject {
     var times = metadataPathMilliseconds
     times[usesTitleCard] = MetadataTiming.milliseconds(since: started)
     metadataPathMilliseconds = times
-    let resultLine = "metadata result path=\(self.usesTitleCard ? "v2" : "tmdb") kinopub=\(self.mediaItemId) ms=\(times[self.usesTitleCard] ?? -1) tmdbId=\(meta.tmdbId.map(String.init) ?? "nil") cast=\(meta.cast.count) photos=\(meta.cast.filter { $0.photo != nil }.count) logo=\(meta.titleLogoURL?.absoluteString ?? "nil") next=\(meta.nextEpisode.map { "S\($0.seasonNumber)E\($0.episodeNumber)" } ?? "nil") status=\(meta.status ?? "nil")"
-    if (times[usesTitleCard] ?? 0) >= MetadataService.slowLoadMilliseconds {
+    let resultLine = "metadata result path=\(self.usesTitleCard ? "v2" : "tmdb") kinopub=\(self.mediaItemId) ms=\(times[self.usesTitleCard] ?? -1) tmdbId=\(meta.tmdbId.map(String.init) ?? "nil") cast=\(meta.cast.count) photos=\(meta.cast.filter { $0.photo != nil }.count) drawn=\(drawnMilliseconds.map(String.init) ?? "end") logo=\(self.heroLogoURL?.absoluteString ?? "nil") next=\(meta.nextEpisode.map { "S\($0.seasonNumber)E\($0.episodeNumber)" } ?? "nil") status=\(meta.status ?? "nil")"
+    // `logo=` is the hero's own picture (the worker's sized route), not TMDB's w500 copy.
+    if (drawnMilliseconds ?? times[usesTitleCard] ?? 0) >= MetadataService.slowLoadMilliseconds {
       // An error, so a slow page stands out in Xcode's console; «metadata SLOW» or
       // «metadata timing» above says which source held it.
       Logger.metadata.error("\(resultLine, privacy: .public) SLOW")
@@ -1304,22 +1396,30 @@ class MediaItemModel: ObservableObject {
   /// `metadataEarlyAfter`, then everything. One slow source (douban 5.4 s, yandex 1.9 s,
   /// criticsLive 2.7 s on an iPad, 2026-12-02) held the whole page.
   private func stagedMetadata(for asking: MediaIdentity, generation: Int) async -> TitleMetadata {
-    await metadataService.metadata(
+    let began = ContinuousClock.now
+    earlyDrawnMilliseconds = nil
+    return await metadataService.metadata(
       for: asking, only: nil, excluding: [], base: nil,
       earlyAfter: Self.metadataEarlyAfter, earlyNeeds: [.tmdb]
     ) { [weak self] early in
-      await self?.showEarlyMetadata(early, asking: asking, generation: generation)
+      let drawn = MetadataTiming.milliseconds(since: began)
+      await self?.showEarlyMetadata(early, asking: asking, generation: generation, drawnMilliseconds: drawn)
     }
   }
 
-  private func showEarlyMetadata(_ early: TitleMetadata, asking: MediaIdentity, generation: Int) {
+  /// When `showEarlyMetadata` drew the page, for the result line.
+  private var earlyDrawnMilliseconds: Int?
+
+  private func showEarlyMetadata(_ early: TitleMetadata, asking: MediaIdentity, generation: Int,
+                                 drawnMilliseconds: Int) {
     // Without TMDB the caller asks again by the worker's ids; nothing to draw yet.
     guard generation == metadataLoadGeneration, early.tmdbId != nil else { return }
+    earlyDrawnMilliseconds = drawnMilliseconds
     var early = early
     identity = asking
     if (mediaItem.imdb ?? 0) <= 0 { early.linkedIMDb = asking.imdb }
     earlyMetadata = early
-    externalMetadata = early
+    externalMetadata = withConcertRatings(interim(early))
     externalMetadataLoaded = true
     Task { [weak self] in await self?.checkTitlePageVideos(early, generation: generation) }
     Task { [weak self] in await self?.loadWatchOffers(early, generation: generation) }
@@ -1363,6 +1463,61 @@ class MediaItemModel: ObservableObject {
       watchCountry = WhereToWatchPreferences.country
     }
   }
+
+  /// A concert's music, asked with kino.pub's «Artist / Show», the year and the songs in
+  /// order (Sasha, 2026-12-06). The rows keep their place while it comes: the cover slot is
+  /// there from the first frame.
+  /// What the worker is asked for a concert: kino.pub's title as the artist, the original
+  /// title as the show, the set list's song names in order.
+  private var concertMusicQuery: ConcertMusicQuery? {
+    let artist = mediaItem.localizedTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !artist.isEmpty else { return nil }
+    let show = mediaItem.originalTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+    return ConcertMusicQuery(artist: artist,
+                             show: show == artist ? nil : show,
+                             year: mediaItem.year > 0 ? mediaItem.year : nil,
+                             tracks: SetlistTrack.queryTitles(of: mediaItem))
+  }
+
+  private func loadConcertMusic(generation: Int) async {
+    // After the details: a card's copy has no setlist yet.
+    guard itemLoaded, mediaItem.presentation.showsSetlist else { return }
+    guard let client = metadataService.concertMusic, let query = concertMusicQuery else {
+      concertMusicSettled = true
+      return
+    }
+    let music = await client.music(query)
+    guard generation == metadataLoadGeneration else { return }
+    if music != concertMusic { concertMusic = music }
+    if !concertMusicSettled { concertMusicSettled = true }
+    let scored = withConcertRatings(externalMetadata, published: true)
+    if scored.externalRatings != externalMetadata.externalRatings { externalMetadata = scored }
+  }
+
+  /// The concert's record's critics beside the page's own scores (scout #108, Sasha
+  /// 2026-12-06: «Альбомы: Metacritic, когда он есть»): its Metascore where the page has none
+  /// of its own (a concert film keeps the film's). Discogs, MusicBrainz and the YouTube views
+  /// stand in the music section, never as a star the concert did not get.
+  /// `published`: `meta` is the page's own published copy, which may carry the album score
+  /// added before; fresh title metadata never does, so its own Metascore is never taken out.
+  private func withConcertRatings(_ meta: TitleMetadata, published: Bool = false) -> TitleMetadata {
+    var meta = meta
+    // The album's score added before (an earlier release) goes first, so it is never taken for
+    // the page's own Metacritic.
+    if let applied = appliedAlbumRating {
+      if published { meta.externalRatings.removeAll { $0 == applied } }
+      appliedAlbumRating = nil
+    }
+    guard let rating = concertMusic?.release?.metacriticRating,
+          !meta.externalRatings.contains(where: { $0.kind == .metacritic && $0.value > 0 }) else { return meta }
+    meta.externalRatings.removeAll { $0.kind == .metacritic }
+    meta.externalRatings.append(rating)
+    appliedAlbumRating = rating
+    return meta
+  }
+
+  /// The album Metascore `withConcertRatings` put among the page's ratings, to take it back out.
+  private var appliedAlbumRating: ExternalRating?
 
   /// Characters for an animated title only (`MediaPresentationProfile.showsCharacters`): the
   /// worker's (MAL + Shikimori for anime, TheTVDB otherwise), each voice matched to the
@@ -1417,7 +1572,10 @@ class MediaItemModel: ObservableObject {
     let unreleased = ExternalTitle.releasedHints[external.itemID].map { !$0 }
       ?? ExternalTitle.isUnreleased(tmdb, year: mediaItem.year)
     if isUnreleased != unreleased { isUnreleased = unreleased }
-    showExternalTitle(tmdb, external: external, imdb: asking.imdb)
+    let day = ExternalTitle.releaseDayHints[external.itemID]
+      ?? (external.isSeries ? tmdb.firstAirDate : (tmdb.releaseDate ?? tmdb.firstAirDate))
+    if releaseDay != day { releaseDay = day }
+    showExternalTitle(interim(tmdb), external: external, imdb: asking.imdb)
     // Only «Где смотреть» shows it, and a title not out yet has none.
     if !unreleased {
       Task { [weak self] in await self?.findOnKinoPub(external, generation: generation) }
@@ -1477,7 +1635,7 @@ class MediaItemModel: ObservableObject {
                              countryCodes: meta.productionCountries,
                              genres: ExternalTitle.genres(meta))
     if item != mediaItem { mediaItem = item }
-    externalMetadata = meta
+    externalMetadata = withConcertRatings(meta)
   }
 
   private func loadWatchOffers(_ meta: TitleMetadata, generation: Int) async {
@@ -1527,10 +1685,72 @@ class MediaItemModel: ObservableObject {
                                           appLanguage: Bundle.main.preferredLocalizations.first ?? "ru",
                                           originalLanguage: meta.originalLanguage)
     // TVOE's trailers (HLS, Russian audio, play in our player) lead, after kino.pub's own.
-    async let tvoe = tvoeTrailers()
-    let probed = ordered.isEmpty ? [] : await YouTubeThumbnailProbe.available(ordered)
-    let available = await tvoe + probed
-    guard generation == metadataLoadGeneration, available != titlePageVideos else { return }
+    let tvoe = await tvoeTrailers()
+    guard generation == metadataLoadGeneration else { return }
+    if ordered != videoCandidates {
+      videoProbe?.cancel()
+      videoProbe = nil
+      videoCandidates = ordered
+      videoChecked = 0
+      videoAvailable = []
+    }
+    videoTVOE = tvoe
+    publishTitlePageVideos()
+    probeTitlePageVideosIfNeeded(generation: generation)
+  }
+
+  /// A card of «Трейлеры и видео» came on screen (`entryIndex` counts kino.pub's card): the
+  /// YouTube videos up to a couple past it get their stills checked. Only what the rail
+  /// shows is asked: a title can list 80+ videos, two or three fit on screen (Sasha,
+  /// 2026-12-05: «нафига 12 если видно 4 максимум»).
+  func titlePageVideoShown(_ entryIndex: Int) {
+    let wanted = entryIndex + 1 + Self.titlePageVideosAhead
+    guard wanted > videoWanted else { return }
+    videoWanted = wanted
+    probeTitlePageVideosIfNeeded(generation: metadataLoadGeneration)
+  }
+
+  /// Checked past the last card on screen; before the rail shows, the first ones.
+  private static let titlePageVideosAhead = 2
+
+  /// TMDB's YouTube videos in rail order, not yet all checked (`YouTubeThumbnailProbe`).
+  private var videoCandidates: [TrailerRef] = []
+  /// How many of `videoCandidates` are checked; `videoAvailable` the ones that stay.
+  private var videoChecked = 0
+  private var videoAvailable: [TrailerRef] = []
+  private var videoTVOE: [TrailerRef] = []
+  /// How many cards the rail wants ready: grows as it scrolls.
+  private var videoWanted = 1 + MediaItemModel.titlePageVideosAhead
+  private var videoProbe: Task<Void, Never>?
+
+  /// Every video the header counts: the checked ones that stay, plus those not checked yet.
+  @Published public private(set) var titlePageVideosTotal = 0
+  /// The ones not checked yet, for the videos page, which checks them itself.
+  var titlePageVideosPending: [TrailerRef] { Array(videoCandidates.dropFirst(videoChecked)) }
+
+  private func probeTitlePageVideosIfNeeded(generation: Int) {
+    let ready = videoTVOE.count + videoAvailable.count
+    guard videoProbe == nil, ready < videoWanted, videoChecked < videoCandidates.count else { return }
+    let end = min(videoCandidates.count, videoChecked + (videoWanted - ready))
+    let batch = Array(videoCandidates[videoChecked..<end])
+    let candidates = videoCandidates
+    videoProbe = Task { [weak self] in
+      let available = await YouTubeThumbnailProbe.available(batch)
+      guard let self, generation == self.metadataLoadGeneration, candidates == self.videoCandidates,
+            !Task.isCancelled else { return }
+      self.videoChecked += batch.count
+      self.videoAvailable += available
+      self.videoProbe = nil
+      self.publishTitlePageVideos()
+      self.probeTitlePageVideosIfNeeded(generation: generation)
+    }
+  }
+
+  private func publishTitlePageVideos() {
+    let available = videoTVOE + videoAvailable
+    let total = available.count + videoCandidates.count - videoChecked
+    if titlePageVideosTotal != total { titlePageVideosTotal = total }
+    guard available != titlePageVideos else { return }
     titlePageVideos = available
   }
 
@@ -1556,6 +1776,17 @@ class MediaItemModel: ObservableObject {
     folderSubscription = BookmarkFoldersStore.shared.$folders
       .dropFirst()
       .sink { [weak self] in self?.folders = $0 }
+    // A move from the bottom banner, or a card menu on this page, changes the folders
+    // without going through this model: the menu's checkmarks follow.
+    membershipSubscription = NotificationCenter.default
+      .publisher(for: .bookmarkMembershipDidChange)
+      .compactMap { BookmarkFolderToggle.change(from: $0) }
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] change in
+        guard let self, change.itemID == self.mediaItemId,
+              change.folderIDs != self.folderIDsContainingItem else { return }
+        self.folderIDsContainingItem = change.folderIDs
+      }
   }
 
   /// Detail pages read the store and never poll; call once from the hero so a cold
@@ -1567,6 +1798,7 @@ class MediaItemModel: ObservableObject {
   }
 
   private var folderSubscription: AnyCancellable?
+  private var membershipSubscription: AnyCancellable?
   private var libraryCancellables = Set<AnyCancellable>()
 
   // MARK: - Local watch progress
@@ -1601,7 +1833,11 @@ class MediaItemModel: ObservableObject {
   }
 
   private func applyBookmarkState() {
-    if let bookmarks = mediaItem.bookmarks {
+    if external != nil {
+      // A TMDB page is bookmarked on the device (`LocalBookmarkStore`), account or not.
+      folderIDsContainingItem = LocalBookmarkStore.shared.contains(mediaItemId)
+        ? [LocalBookmarkStore.folderID] : []
+    } else if let bookmarks = mediaItem.bookmarks {
       let ids = Set(bookmarks.map(\.id))
       folderIDsContainingItem = ids
       BookmarkMembershipStore.shared.replace(itemID: mediaItemId, folderIDs: ids)
@@ -2098,31 +2334,41 @@ class MediaItemModel: ObservableObject {
     }
   }
 
-  /// Create a bookmark folder and put this item in it.
-  /// A tap on the hero's Bookmarks (iPhone/iPad): out of every folder that holds the
-  /// title, or into the folder added to last — kino.pub's own «Закладки» for most. No
-  /// folder yet: one by that name. Picking folders is the long press (Sasha, 2026-11-30).
+  /// A press of the hero's Bookmarks, on every platform: out of every folder that holds
+  /// the title, or into «Закладки» (made in the viewer's language the first time), with
+  /// Safari's banner to move it elsewhere. Picking folders is the long press and «…»
+  /// (Sasha, 2026-12-06).
   func toggleBookmark() {
-    guard external == nil else { return }
-    if !folderIDsContainingItem.isEmpty {
-      for folderID in folderIDsContainingItem {
-        let outcome = BookmarkFolderToggle.toggle(
-          itemID: mediaItemId, folderID: folderID, current: folderIDsContainingItem,
-          service: itemsService, contentStore: contentStore
-        ) { [weak self] previous, error in
-          self?.folderIDsContainingItem.formUnion(previous)
-          self?.errorHandler.setError(error)
-        }
-        folderIDsContainingItem = outcome.folderIDs
-        hudToast = outcome.hud
-      }
-    } else if let folder = folders.recentlyUpdatedFirst().first {
-      toggleFolder(folder)
+    if external != nil {
+      toggleLocalBookmark()
+      return
+    }
+    BookmarkQuickAdd.toggle(
+      itemID: mediaItemId,
+      current: folderIDsContainingItem,
+      services: .init(content: itemsService, actions: actionsService, contentStore: contentStore),
+      update: { [weak self] in self?.folderIDsContainingItem = $0 },
+      banner: { [weak self] in self?.bookmarkBanner = $0 },
+      onError: { [weak self] in self?.errorHandler.setError($0) }
+    )
+  }
+
+  /// A TMDB page's Bookmarks: in or out of the device's «Закладки», synced by iCloud.
+  /// The banner has no folder menu — there is only the one list.
+  private func toggleLocalBookmark() {
+    guard let entry = LocalBookmark(item: mediaItem) else { return }
+    let added = LocalBookmarkStore.shared.toggle(entry)
+    folderIDsContainingItem = added ? [LocalBookmarkStore.folderID] : []
+    if added {
+      bookmarkBanner = BookmarkAddedBanner(itemID: mediaItemId, folderID: LocalBookmarkStore.folderID,
+                                           folderTitle: BookmarkQuickAdd.defaultFolderTitle,
+                                           isLocal: true)
     } else {
-      createFolderAndAdd(named: "Bookmarks".localized)
+      bookmarkBanner = BookmarkQuickAdd.removedBanner(itemID: mediaItemId, from: [LocalBookmarkStore.folderID])
     }
   }
 
+  /// Create a bookmark folder and put this item in it.
   func createFolderAndAdd(named name: String) {
     let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !title.isEmpty else { return }
@@ -2639,6 +2885,26 @@ struct ExternalTitle: Hashable, Sendable {
   /// once, instead of swapping the button when TMDB's details answer (Sasha, 2026-12-04).
   @MainActor static var releasedHints: [Int: Bool] = [:]
 
+  /// The day the opener named for a title still to come, by stand-in item id: the hero
+  /// writes it in place of the year from the first frame («18 декабря 2027»).
+  @MainActor static var releaseDayHints: [Int: Date] = [:]
+
+  /// Opened from a list that knew no day and no year for it (a person's credit of a film
+  /// only announced: Fortune, Counting Miracles): not out, «Скоро», from the first frame —
+  /// TMDB's details may still say otherwise, unlike a dated hint (Sasha, 2026-12-05).
+  @MainActor static var undatedHints: Set<Int> = []
+
+  /// Records how the opener dated the title: by its day when it had one, else as undated.
+  @MainActor static func noteRelease(itemID: Int, day: Date?, now: Date = Date()) {
+    if let day {
+      releasedHints[itemID] = day <= now
+      releaseDayHints[itemID] = day
+      undatedHints.remove(itemID)
+    } else {
+      undatedHints.insert(itemID)
+    }
+  }
+
   /// TMDB's page of the title, for Play on one not out yet and for «Перейти в».
   var tmdbPageURL: URL? { URL(string: "https://www.themoviedb.org/\(tmdbKey)") }
 
@@ -2664,10 +2930,26 @@ struct ExternalTitle: Hashable, Sendable {
       }
       // Out somewhere, whatever the date TMDB names in Russia (Sandiwara: «Released» in
       // February, «31 марта 2027» here).
-      if ["released", "ended", "returning series", "canceled"].contains(status) { return false }
+      if ["released", "ended", "canceled"].contains(status) { return false }
+      // «Returning Series» is also what TMDB says of a renewed show whose first episode is
+      // still ahead (Noorzai, «с 2027 · продлён»): its first air day decides.
+      if status == "returning series" {
+        guard let first = meta.firstAirDate else { return false }
+        return first > now
+      }
     }
     if let date = meta.releaseDate ?? meta.firstAirDate { return date > now }
+    // No day and no year anywhere: only announced.
+    guard year > 0 else { return true }
     return year > Calendar.current.component(.year, from: now)
+  }
+
+  /// What the hero writes in place of the year for a title not out yet: its day, else its
+  /// year, else «Скоро» (Sasha, 2026-12-05: «неизвестно когда… показать как дату «Скоро»»).
+  static func upcomingLabel(day: Date?, year: Int) -> String {
+    if let day { return ReleaseDayText(day).formatted() }
+    if year > 0 { return String(year) }
+    return "Coming soon".localized
   }
 
   /// TMDB's genres, written as kino.pub would file them, so the stand-in is presented by its

@@ -60,7 +60,8 @@ struct MediaItemTVPage: View {
           kinoPubCatalogID: model.kinoPubCatalogID,
           kinoPubConnected: authState.userState == .authorized,
           collectionAwards: model.collectionAwards,
-          characters: model.characters)
+          characters: model.characters,
+          concertMusic: model.concertMusic)
   }
 
   var body: some View {
@@ -108,6 +109,12 @@ struct MediaItemTVPage: View {
       mediaNavigation?(destination)
 
     case .person(let card):
+      if card.id.hasPrefix(MediaItemTVSections.ID.performerPrefix) {
+        guard let performer = MediaItemTVSections.performer(for: card, in: model.concertMusic,
+                                                            sourceItemID: model.mediaItem.id) else { return }
+        mediaNavigation?(model.linkProvider.person(for: performer))
+        return
+      }
       if card.id.hasPrefix(MediaItemTVSections.ID.characterPrefix) {
         guard let voice = MediaItemTVSections.voicePerson(for: card, in: model.characters,
                                                           sourceItemID: model.mediaItem.id) else { return }

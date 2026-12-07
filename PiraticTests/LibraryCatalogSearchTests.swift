@@ -131,3 +131,41 @@ private final class FetchBox: @unchecked Sendable {
   var items: [MediaItem]
   init(items: [MediaItem]) { self.items = items }
 }
+
+/// Guest lists sort where the order really exists (Sasha, 2026-12-06): TMDB's discover on
+/// the server, the worker's short lists on the device, the rest not at all.
+final class GuestListServerSortTests: XCTestCase {
+  private let day = Date(timeIntervalSince1970: 1_796_558_400) // 2026-12-06 12:00 UTC
+
+  func testSourceOffersOnlyWorkingOrders() {
+    XCTAssertEqual(GuestListItemSort.Source.of(path: "discover/movie?with_genres=10752", coming: false), .server)
+    XCTAssertEqual(GuestListItemSort.Source.of(path: "v1/lists/collection/131292", coming: false), .device)
+    XCTAssertEqual(GuestListItemSort.Source.of(path: "trending/all/week", coming: false), .none)
+    XCTAssertEqual(GuestListItemSort.Source.of(path: "discover/movie?sort_by=popularity.desc", coming: true), .none)
+    XCTAssertFalse(GuestListItemSort.Source.server.offered.contains(.title))
+    XCTAssertTrue(GuestListItemSort.Source.none.offered.isEmpty)
+  }
+
+  func testYearNewestFirstOnDiscoverMovie() {
+    let path = GuestListItemSort.serverPath("discover/movie?with_genres=10752&sort_by=popularity.desc&vote_count.gte=20",
+                                            sort: .year, descending: true, today: day)
+    XCTAssertEqual(path, "discover/movie?with_genres=10752&vote_count.gte=20&sort_by=primary_release_date.desc&primary_release_date.lte=2026-12-06")
+  }
+
+  func testYearOnDiscoverTVUsesFirstAirDate() {
+    let path = GuestListItemSort.serverPath("discover/tv?with_genres=10768", sort: .year, descending: false, today: day)
+    XCTAssertEqual(path, "discover/tv?with_genres=10768&sort_by=first_air_date.asc&first_air_date.lte=2026-12-06&vote_count.gte=20")
+  }
+
+  func testRatingRaisesVoteFloorAndKeepsHigherOne() {
+    XCTAssertEqual(GuestListItemSort.serverPath("discover/movie?with_genres=99&vote_count.gte=20", sort: .rating, descending: true),
+                   "discover/movie?with_genres=99&sort_by=vote_average.desc&vote_count.gte=100")
+    XCTAssertEqual(GuestListItemSort.serverPath("discover/movie?vote_count.gte=1000", sort: .rating, descending: true),
+                   "discover/movie?vote_count.gte=1000&sort_by=vote_average.desc")
+  }
+
+  func testListOrderKeepsPath() {
+    let path = "discover/movie?with_genres=10752&sort_by=popularity.desc"
+    XCTAssertEqual(GuestListItemSort.serverPath(path, sort: .listOrder, descending: true), path)
+  }
+}

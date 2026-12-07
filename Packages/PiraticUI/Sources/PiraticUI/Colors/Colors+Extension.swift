@@ -64,3 +64,36 @@ extension Color {
       public static let subtitle = Color.secondary
   }
 }
+
+// MARK: - Secondary labels over a picture
+
+public extension EnvironmentValues {
+  /// The page sits on a picture (the title page's blurred backdrop): its secondary labels
+  /// take the hero's meta-line colour (`secondaryLabelStyle`).
+  @Entry var secondaryLabelsOverArt: Bool = false
+}
+
+public extension View {
+  /// A card's or a row's secondary line — a date, a vote count. On a plain page it is
+  /// `Color.Piratic.subtitle`; over a picture (`secondaryLabelsOverArt`) it is the hero's
+  /// «1ч 48 мин» line, the text colour at `metaOpacity` (Sasha, 2026-12-06). Not
+  /// plus-lighter: blended, the dates came out grey on the dark backdrop (rgb 170 vs the
+  /// duration's 236) and the credits' labels pink over a red one (measured 2026-12-06).
+  func secondaryLabelStyle() -> some View {
+    modifier(SecondaryLabelStyle())
+  }
+}
+
+public enum SecondaryLabelMetrics {
+  /// The hero meta line's colour over a picture: the text colour at this opacity.
+  public static let metaOpacity: Double = 0.85
+}
+
+private struct SecondaryLabelStyle: ViewModifier {
+  @Environment(\.secondaryLabelsOverArt) private var overArt
+
+  func body(content: Content) -> some View {
+    content.foregroundStyle(overArt ? Color.Piratic.text.opacity(SecondaryLabelMetrics.metaOpacity)
+                                    : Color.Piratic.subtitle)
+  }
+}

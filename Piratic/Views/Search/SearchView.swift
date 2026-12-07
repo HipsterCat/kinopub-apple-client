@@ -696,8 +696,7 @@ enum TVSearchFilters {
       id: sort,
       title: filter.sort.titleKey.localized,
       systemImage: "arrow.up.arrow.down",
-      menu: .init(options: MediaSortOrder.allCases.map { .init(id: $0.rawValue, title: $0.titleKey.localized) },
-                  selectedID: filter.sort.rawValue),
+      menu: sortMenu(filter),
       isActive: false,
       alignment: sortAlignment,
       showsTitle: showsTitle
@@ -804,6 +803,17 @@ enum TVSearchFilters {
     return titles.count == 1 ? first : "\(first) +\(titles.count - 1)"
   }
 
+  /// The sort fields as Apple Podcasts lists them (`SortMenuSections` on the other
+  /// platforms): names that never change, the checked one with its direction under it;
+  /// picking it again turns the direction round (`apply`).
+  static func sortMenu(_ filter: LibraryFilter) -> TVPageChip.Menu {
+    .init(options: MediaSortOrder.allCases.map { order in
+      let direction = filter.sortDescending ? order.descendingTitleKey : order.ascendingTitleKey
+      return .init(id: order.rawValue, title: order.titleKey.localized,
+                   subtitle: order == filter.sort ? direction.localized : nil)
+    }, selectedID: filter.sort.rawValue)
+  }
+
   private static func option(_ id: String, _ title: String, _ selected: Bool) -> TVPageChip.MenuNode {
     .option(.init(id: id, title: title), isSelected: selected)
   }
@@ -886,8 +896,7 @@ enum TVSearchFilters {
       id: sort,
       title: filter.sort.titleKey.localized,
       systemImage: "arrow.up.arrow.down",
-      menu: .init(options: MediaSortOrder.allCases.map { .init(id: $0.rawValue, title: $0.titleKey.localized) },
-                  selectedID: filter.sort.rawValue),
+      menu: sortMenu(filter),
       showsTitle: false
     )
     let facetsLabel = facetsTitle(filter)
@@ -1074,7 +1083,14 @@ enum TVSearchFilters {
       catalog.updateSearchField(SearchItemsRequest.Field(rawValue: id))
     case sort:
       if let order = MediaSortOrder(rawValue: option) {
-        catalog.update { $0.sort = order }
+        catalog.update {
+          if $0.sort == order {
+            $0.sortDescending.toggle()
+          } else {
+            $0.sort = order
+            $0.sortDescending = order.prefersDescending
+          }
+        }
       }
     default:
       break

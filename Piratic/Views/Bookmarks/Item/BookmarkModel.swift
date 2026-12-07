@@ -93,7 +93,6 @@ class BookmarkModel: ObservableObject {
         errorHandler.setError(error)
       } else {
         paginationFailed = true
-        errorHandler.setError(error)
       }
     }
   }

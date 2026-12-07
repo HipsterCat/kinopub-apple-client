@@ -66,10 +66,15 @@ enum HistoryGrouping: String, CaseIterable, Identifiable {
   }
 }
 
-/// Whether the history list is broken into dated sections, and how coarse they are.
+/// Whether the history list is broken into dated sections, and how.
 enum HistorySectioning: String, CaseIterable, Identifiable {
   case none
-  case day
+  /// Notes / Music headings that coarsen with age: «Сегодня», «Вчера», «Предыдущие 7
+  /// дней», «Предыдущие 30 дней», this year's months, then years (Sasha, 2026-12-06).
+  /// Stored as `"day"`, the raw value of the one-heading-per-day sections it replaced,
+  /// so «Group By Date» that was on stays on and gets the new headings.
+  case byDate = "day"
+  /// Legacy month headings («ноябрь 2026») from the old submenu; kept for a stored value.
   case month
 
   var id: String { rawValue }
@@ -77,71 +82,79 @@ enum HistorySectioning: String, CaseIterable, Identifiable {
   static let storageKey = "historySectioning"
 
   static var current: HistorySectioning {
-    UserDefaults.standard.string(forKey: storageKey).flatMap(HistorySectioning.init(rawValue:)) ?? .day
+    UserDefaults.standard.string(forKey: storageKey).flatMap(HistorySectioning.init(rawValue:)) ?? .byDate
   }
 
-  /// The "Group By Date" check item: on is day sections, off is none. A stored
+  /// The "Group By Date" check item: on is dated headings, off is none. A stored
   /// `.month` (from the old submenu) still reads as on and stays until unticked.
   static func groupsByDate(_ raw: Binding<String>) -> Binding<Bool> {
     Binding(
-      get: { (HistorySectioning(rawValue: raw.wrappedValue) ?? .day) != .none },
-      set: { raw.wrappedValue = ($0 ? HistorySectioning.day : .none).rawValue }
+      get: { (HistorySectioning(rawValue: raw.wrappedValue) ?? .byDate) != .none },
+      set: { raw.wrappedValue = ($0 ? HistorySectioning.byDate : .none).rawValue }
     )
   }
 
   var titleKey: String {
     switch self {
     case .none: return "History_Section_None"
-    case .day: return "History_Section_Day"
+    case .byDate: return "History_Section_Day"
     case .month: return "History_Section_Month"
     }
   }
 
-  /// The bucket an entry falls into, and the heading that bucket gets. Nil means the
-  /// entry has no usable timestamp and belongs in no section.
-  func bucket(for date: Date?, calendar: Calendar = .current) -> (key: Date, title: String)? {
-    guard let date else { return nil }
-    switch self {
-    case .none:
-      return nil
-    case .day:
-      let start = calendar.startOfDay(for: date)
-      return (start, HistoryDayText(start).formatted(calendar: calendar))
-    case .month:
-      let components = calendar.dateComponents([.year, .month], from: date)
-      guard let start = calendar.date(from: components) else { return nil }
-      let style = Date.FormatStyle(locale: AppLanguage.lookupLocale, calendar: calendar,
-                                   timeZone: calendar.timeZone).month(.wide).year()
-      return (start, start.formattedForDisplay(style))
-    }
-  }
-
-  /// Cards into headed buckets, preserving the order they arrive in. Anything without
-  /// a usable timestamp falls into a trailing bucket rather than being dropped — a
-  /// history row we cannot date is still a row the user watched.
-  func sections(for cards: [MediaCard]) -> [MediaCardSection] {
+  /// Cards into headed buckets, preserving the order they arrive in (newest first, so
+  /// the headings come out newest first too). Anything without a usable timestamp falls
+  /// into a trailing bucket rather than being dropped — a history row we cannot date is
+  /// still a row the user watched.
+  ///
+  /// Runs in `body`, so per card it is a few date comparisons; a heading's words are
+  /// formatted once, when its bucket first appears.
+  func sections(for cards: [MediaCard], now: Date = Date(),
+                calendar: Calendar = .current) -> [MediaCardSection] {
     guard self != .none else { return [] }
-    var order: [Date] = []
-    var grouped: [Date: [MediaCard]] = [:]
-    var titles: [Date: String] = [:]
+    let classifier = HistoryPeriod.Classifier(now: now, calendar: calendar)
+    var order: [String] = []
+    var grouped: [String: [MediaCard]] = [:]
+    var heads: [String: (title: String, style: HistoryEventText.Style)] = [:]
     var undated: [MediaCard] = []
 
     for card in cards {
-      guard let bucket = bucket(for: card.watchedAt) else {
+      guard let date = card.watchedAt else {
         undated.append(card)
         continue
       }
-      if grouped[bucket.key] == nil {
-        order.append(bucket.key)
-        titles[bucket.key] = bucket.title
+      let key: String
+      switch self {
+      case .none:
+        continue
+      case .byDate:
+        let period = classifier.period(for: date)
+        key = period.id
+        if heads[key] == nil {
+          heads[key] = (period.title(calendar: calendar), period.eventStyle)
+        }
+      case .month:
+        let components = calendar.dateComponents([.year, .month], from: date)
+        guard let start = calendar.date(from: components) else {
+          undated.append(card)
+          continue
+        }
+        key = "\(start.timeIntervalSince1970)"
+        if heads[key] == nil {
+          let style = Date.FormatStyle(locale: AppLanguage.lookupLocale, calendar: calendar,
+                                       timeZone: calendar.timeZone).month(.wide).year()
+          heads[key] = (start.formattedForDisplay(style), .dayAndTime)
+        }
       }
-      grouped[bucket.key, default: []].append(card)
+      if grouped[key] == nil { order.append(key) }
+      grouped[key, default: []].append(card)
     }
 
     var result = order.map { key in
-      MediaCardSection(id: "\(key.timeIntervalSince1970)",
-                       title: titles[key] ?? "",
-                       cards: grouped[key] ?? [])
+      MediaCardSection(id: key,
+                       title: heads[key]?.title ?? "",
+                       cards: grouped[key] ?? [],
+                       watchedStyle: heads[key]?.style ?? .dayAndTime)
     }
     if !undated.isEmpty {
       result.append(MediaCardSection(id: "undated", title: "History_Section_Undated".localized, cards: undated))
@@ -179,7 +192,7 @@ struct HistoryView: View {
 
   @AppStorage(HistoryCardLayout.storageKey) private var layoutRaw: String = HistoryCardLayout.landscape.rawValue
   @AppStorage(HistoryGrouping.storageKey) private var groupingRaw: String = HistoryGrouping.none.rawValue
-  @AppStorage(HistorySectioning.storageKey) private var sectioningRaw: String = HistorySectioning.day.rawValue
+  @AppStorage(HistorySectioning.storageKey) private var sectioningRaw: String = HistorySectioning.byDate.rawValue
 
   @State private var cards: [MediaCard] = []
   @State private var pagination: Pagination?
@@ -209,7 +222,7 @@ struct HistoryView: View {
   }
 
   private var sectioning: HistorySectioning {
-    HistorySectioning(rawValue: sectioningRaw) ?? .day
+    HistorySectioning(rawValue: sectioningRaw) ?? .byDate
   }
 
   private var displayCards: [MediaCard] {
@@ -293,7 +306,6 @@ struct HistoryView: View {
         )
       }
     }
-    .environment(\.mediaCardWatchedTimeOnly, sectioning == .day)
     .pullToRefresh { await refresh() }
     .platformNavigationTitle("Recently Watched")
     .focusedSceneValue(\.showsListArrangement, true)
@@ -370,7 +382,7 @@ struct HistoryView: View {
 
     do {
       let page = isFirstPage ? nil : pagination.map { $0.current + 1 }
-      let data = try await appContext.contentService.fetchHistory(page: page, perPage: LibrarySectionCatalog.historyPerPage)
+      let data = try await fetchHistoryRetryingGateway(page: page)
       let newCards = Self.cards(from: data.history, grouping: grouping)
       if isFirstPage {
         cards = newCards
@@ -391,11 +403,29 @@ struct HistoryView: View {
         loadError = error
         Logger.app.error("History first page fetch failed: \(error)")
       } else {
+        // The footer already says it failed and offers Try Again; a toast on top
+        // repeated the same thing over the button.
         paginationFailed = true
         Logger.app.debug("History page fetch failed, keeping loaded items: \(error)")
-        errorHandler.setError(error)
       }
       isLoaded = true
+    }
+  }
+
+  /// One page, waited for and asked again (twice at most) when kino.pub's backend
+  /// answers 502–504 on every mirror. The footer keeps its spinner meanwhile.
+  private func fetchHistoryRetryingGateway(page: Int?) async throws -> HistoryData {
+    var attempt = 0
+    while true {
+      do {
+        return try await appContext.contentService.fetchHistory(
+          page: page, perPage: LibrarySectionCatalog.historyPerPage)
+      } catch {
+        guard let delay = GatewayPageRetry.delay(beforeRetry: attempt, after: error) else { throw error }
+        Logger.app.info("History page \(page ?? 1, privacy: .public) got a gateway error, retry \(attempt + 1, privacy: .public) in \(delay, privacy: .public)")
+        try await Task.sleep(for: delay)
+        attempt += 1
+      }
     }
   }
 

@@ -134,8 +134,8 @@ struct SourceConnectCard: View {
 
   private var buttons: some View {
     HStack(spacing: 10) {
-      Button { SourceConnection.shared.connectKinoPub() } label: {
-        Text("Source_ConnectKinoPub").modifier(SourcePrimaryLabel())
+      Button { SourceConnection.shared.connect() } label: {
+        Text("Source_Connect").modifier(SourcePrimaryLabel())
       }
       .modifier(SourcePrimaryButton())
       Button("Source_Later") {
@@ -158,18 +158,38 @@ struct KinoPubRequiredView: View {
     } description: {
       Text("Source_RequiredMessage")
     } actions: {
-      // Glass, as the system's own buttons over content (Sasha, 2026-12-05: not the
-      // black bordered capsule).
-      Button("Source_ConnectKinoPub") { SourceConnection.shared.connectKinoPub() }
-#if !os(tvOS)
-        .buttonStyle(.glass)
-        .buttonBorderShape(.capsule)
-        .controlSize(.large)
-#endif
+      // Tinted glass, black in the light appearance and white in the dark (Sasha,
+      // 2026-12-06): plain `.glass` took the app's `.primary` accent and drew the same
+      // flat dark capsule as `.bordered`. The Mac uses the sign-in screen's Activate
+      // capsule, so the two connect buttons look alike.
+      ConnectKinoPubButton()
     }
     // The whole page, so it sits in the middle of it — not in the corner of a stack that
     // hugs its content (Mac, 2026-12-05).
     .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+}
+
+private struct ConnectKinoPubButton: View {
+  @Environment(\.colorScheme) private var colorScheme
+
+  var body: some View {
+    Button { SourceConnection.shared.connectKinoPub() } label: {
+      Text("Source_ConnectKinoPub")
+#if os(macOS)
+        .modifier(SignInGlassCapsule(tint: colorScheme == .dark ? .white : .black))
+#elseif !os(tvOS)
+        .modifier(SourcePrimaryLabel())
+#endif
+    }
+#if os(macOS)
+    .buttonStyle(.plain)
+#elseif !os(tvOS)
+    .buttonStyle(.glassProminent)
+    .tint(colorScheme == .dark ? Color.white : Color.black)
+    .buttonBorderShape(.capsule)
+    .controlSize(.large)
+#endif
   }
 }
 

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Whether the viewer has Yandex switched on in Settings › Integrations.
@@ -46,10 +47,14 @@ public final class YandexReviewsSource: MetadataSource, Sendable {
     // The worker drops a card whose reviews predate release: another work's (Avatar 5 had the
     // franchise's, 2026-11-30).
     if identity.year > 0 { items.append(URLQueryItem(name: "year", value: String(identity.year))) }
+    // When Wikidata has no item with our ids, the worker looks one up by name, year and kind.
+    items.append(URLQueryItem(name: "type", value: identity.isSeries ? "show" : "movie"))
+    if !identity.title.isEmpty { items.append(URLQueryItem(name: "title", value: identity.title)) }
+    if !identity.originalTitle.isEmpty { items.append(URLQueryItem(name: "title_original", value: identity.originalTitle)) }
     components?.queryItems = items
     guard let url = components?.url else { return meta }
     let start = ContinuousClock().now
-    let entry = await cache.deduped(key: "yandex/\(kinopoisk ?? 0)/\(imdb ?? "")", ttl: Self.ttl) { [client] in
+    let entry = await cache.deduped(key: "yandex3/\(kinopoisk ?? 0)/\(imdb ?? "")/\(Self.queryDigest(url))", ttl: Self.ttl, serveStale: true) { [client] in
       do {
         return MetadataCache.Entry(payload: try await client.getData(url: url))
       } catch MetadataError.httpStatus(404) {
@@ -74,7 +79,14 @@ public final class YandexReviewsSource: MetadataSource, Sendable {
     return meta
   }
 
+  /// The whole query (names, year, type) as a short hex digest: one cache entry per lookup the
+  /// worker could answer differently, with nothing the disk cache's file names would mangle.
+  static func queryDigest(_ url: URL) -> String {
+    SHA256.hash(data: Data((url.query ?? "").utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+  }
+
   static func apply(_ dto: YandexReviewsDTO, title: String, to meta: inout TitleMetadata) {
+    meta.yandexObjectID = dto.objectID
     // Yandex's reviews have no page of their own; the search card they sit on does.
     var page = URLComponents(string: "https://yandex.ru/search/")
     page?.queryItems = [URLQueryItem(name: "text", value: "\(title) отзывы")]
@@ -116,6 +128,13 @@ struct YandexReviewsDTO: Decodable {
     let dislikes: Int?
     let language: String?
   }
+  /// Yandex's object id: `ruw…` / `enw…` (Wikipedia page id) or `kin…` (Kinopoisk id).
+  let objectID: String?
   let rating: Rating?
   let reviews: [Review]
+
+  enum CodingKeys: String, CodingKey {
+    case objectID = "object_id"
+    case rating, reviews
+  }
 }

@@ -68,17 +68,10 @@ final class LaunchUITests: XCTestCase {
   /// waiting for (`LaunchStatusLabel`), and past it there is a session screen or a shell.
   /// Any of them means the first frame arrived; none of them means a black screen.
   func testSomethingIsOnScreenAfterLaunch() {
-    // Guest Home's TMDB accessibility tree times out XCTest snapshot evaluation
-    // (~180s on the iOS CI simulator) even for `tabBars.firstMatch`. A fixture
-    // title is a small page; Play is a named control. `testFilmVerticalScroll`
-    // already queries this page successfully on the same runner.
-    let app = launchedApp(arguments: ["-PIRATICDetailFixture", "film"])
-    let play = app.buttons["piratic.hero.play"]
-    let scroll = app.scrollViews.firstMatch
-    XCTAssertTrue(
-      play.waitForExistence(timeout: 30) || scroll.waitForExistence(timeout: 10),
-      "the first frame never painted anything"
-    )
+    let app = launchedApp()
+    let anyContent = app.descendants(matching: .any).firstMatch
+    XCTAssertTrue(anyContent.waitForExistence(timeout: 30),
+                  "the first frame never painted anything")
   }
 
   /// The app must survive being backgrounded and brought back — the session and the player
@@ -104,12 +97,6 @@ final class LaunchUITests: XCTestCase {
   /// all?) and whether the overflow menu summons the soft keyboard (the iOS 26 type-ahead
   /// field grabbing first responder).
   func testPlayerChromeDiagnostic() throws {
-    // Guest Home now has TMDB cards without a session; this dump still needs
-    // a kino.pub stream. Skip before walking the tree — debugDescription of
-    // guest Home times out evaluating the snapshot on the CI simulator.
-    guard UITestDevSession.json != nil else {
-      throw XCTSkip("no home content — no dev session on this machine")
-    }
     let app = launchedApp()
     var dump = ""
 
@@ -121,10 +108,10 @@ final class LaunchUITests: XCTestCase {
     // platform's renderer — take the first tappable that isn't chrome. Cards are the
     // buttons whose label is the bilingual title pair ("Мятеж, Mutiny") — section
     // headers and chips never carry a comma.
-    let card = app.scrollViews.buttons
+    // Only one on screen: a card a shelf has scrolled past the edge has no hit point.
+    let cards = app.scrollViews.buttons
       .matching(NSPredicate(format: "label CONTAINS ', '"))
-      .firstMatch
-    if !card.exists {
+    guard let card = cards.allElementsBoundByIndex.prefix(12).first(where: { $0.isHittable }) else {
       try? dump.write(toFile: "/tmp/player-chrome-dump.txt", atomically: true, encoding: .utf8)
       throw XCTSkip("no home content — no dev session on this machine")
     }

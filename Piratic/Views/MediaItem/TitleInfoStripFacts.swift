@@ -23,8 +23,57 @@ enum TitleInfoStripFacts {
     metadata: TitleMetadata,
     genreLimit: Int? = nil,
     showsPlace: Bool = true,
-    dropsSeriesKind: Bool = false
+    dropsSeriesKind: Bool = false,
+    years yearsOverride: String? = nil
   ) -> [String] {
+    parts(mediaItem: mediaItem, metadata: metadata, showsPlace: showsPlace,
+          dropsSeriesKind: dropsSeriesKind, years: yearsOverride)
+      .blocks(genreLimit: genreLimit)
+  }
+
+  /// The same blocks with every genre count from all of them down to none, fullest
+  /// first — what the phone's one-line facts try in turn. Worked out once: the card
+  /// behind them runs the media merge, and the phone built it again for every count
+  /// on every pass of the hero's body (hang report, Sasha, 2026-12-06).
+  static func textBlockVariants(
+    mediaItem: MediaItem,
+    metadata: TitleMetadata,
+    showsPlace: Bool = true,
+    dropsSeriesKind: Bool = false,
+    years yearsOverride: String? = nil
+  ) -> [[String]] {
+    let parts = parts(mediaItem: mediaItem, metadata: metadata, showsPlace: showsPlace,
+                      dropsSeriesKind: dropsSeriesKind, years: yearsOverride)
+    return (0...parts.genres.count).reversed().map { parts.blocks(genreLimit: $0) }
+  }
+
+  /// Everything but how many genres to name.
+  private struct Parts {
+    var head: [String]
+    var genres: [String]
+    var place: String?
+    var placeLeads: Bool
+
+    func blocks(genreLimit: Int?) -> [String] {
+      var blocks = head
+      let genres = genreLimit.map { Array(self.genres.prefix($0)) } ?? self.genres
+      if placeLeads, let place { blocks.append(place) }
+      if let first = genres.first {
+        let rest = genres.dropFirst().map { $0.lowercased() }
+        blocks.append(([first] + rest).joined(separator: ", "))
+      }
+      if !placeLeads, let place { blocks.append(place) }
+      return blocks
+    }
+  }
+
+  private static func parts(
+    mediaItem: MediaItem,
+    metadata: TitleMetadata,
+    showsPlace: Bool,
+    dropsSeriesKind: Bool,
+    years yearsOverride: String?
+  ) -> Parts {
     let card = MediaCard(mediaItem)
     let profile = mediaItem.presentation
     let isSeries = mediaItem.isEpisodic
@@ -33,10 +82,11 @@ enum TitleInfoStripFacts {
     let kindKey = profile.kindTitleKey(isSeries: isSeries)
     let dropsKind = kindKey == "Kind_movies_One" || (dropsSeriesKind && isSeries)
     let kind = dropsKind ? nil : kindKey.localized
-    let years = isSeries
+    let years = yearsOverride ?? (isSeries
       ? SeriesFacts.heroYears(mediaItem, metadata, fallbackSpan: card.bannerYearSpan)
-      : (mediaItem.year > 0 ? String(mediaItem.year) : nil)
-    let statusKey = isSeries ? SeriesFacts.shortStatusKey(mediaItem, metadata) : nil
+      : (mediaItem.year > 0 ? String(mediaItem.year) : nil))
+    // A title not out yet: its day or «Скоро» stands alone, no «продлён» after it.
+    let statusKey = isSeries && yearsOverride == nil ? SeriesFacts.shortStatusKey(mediaItem, metadata) : nil
     let status = statusKey?.localized
     let statusJoins = statusKey != "MediaItem_StatusReturningShort"
     let head = [kind, years, statusJoins ? status : nil].compactMap { $0 }
@@ -55,39 +105,13 @@ enum TitleInfoStripFacts {
 
     let restated = kind == nil ? [] : Set(card.genres.filter { profile.kindGenreIDs.contains($0.id) }
       .map { $0.name.short(languageCode: MediaLanguage.current.rawValue) })
-    let ask = (genreLimit ?? 24) + restated.count
-    var genres = card.usefulGenres(limit: ask,
+    let genres = card.usefulGenres(limit: 24 + restated.count,
                                    omittingDocumentary: kind != nil && profile.kind == .documentary)
       .filter { !restated.contains($0) }
-    if let genreLimit {
-      genres = Array(genres.prefix(genreLimit))
-    }
     let place = showsPlace
       ? mediaItem.countryNames.first.flatMap { $0.isEmpty ? nil : $0 }
       : nil
-    let placeLeads = profile.kind == .concert
-    if placeLeads, let place { blocks.append(place) }
-    if let first = genres.first {
-      let rest = genres.dropFirst().map { $0.lowercased() }
-      blocks.append(([first] + rest).joined(separator: ", "))
-    }
-    if !placeLeads, let place { blocks.append(place) }
-    return blocks
-  }
-
-  /// How many useful genres the strip can name (after kind-restated filtering).
-  static func usefulGenreCount(mediaItem: MediaItem) -> Int {
-    let card = MediaCard(mediaItem)
-    let profile = mediaItem.presentation
-    let kindKey = profile.kindTitleKey(isSeries: mediaItem.isEpisodic)
-    let dropsKind = kindKey == "Kind_movies_One"
-    let kind = dropsKind ? nil : kindKey.localized
-    let restated = kind == nil ? [] : Set(card.genres.filter { profile.kindGenreIDs.contains($0.id) }
-      .map { $0.name.short(languageCode: MediaLanguage.current.rawValue) })
-    return card.usefulGenres(limit: 24 + restated.count,
-                             omittingDocumentary: kind != nil && profile.kind == .documentary)
-      .filter { !restated.contains($0) }
-      .count
+    return Parts(head: blocks, genres: genres, place: place, placeLeads: profile.kind == .concert)
   }
 
   /// Quality marks the playback strip shows (4K / HD / …), when the pref is on.
@@ -267,12 +291,7 @@ struct TitlePlaybackItems: View {
       // a wider gap before the ages read as a misplaced badge (Sasha, 2026-12-01).
       HStack(spacing: Self.badgeSpacing) {
         if let voicing = facts.voicing {
-          // Drawn where `badges/` has the mark («dub»), typed otherwise («MVO», «VO»).
-          if let asset = MediaItemHeroView.voicingBadgeAssets[voicing] {
-            MediaBadgeImages([asset])
-          } else {
-            PlaybackTag(voicing)
-          }
+          VoicingMark(tag: voicing)
         }
         if facts.captions {
           MediaBadgeImages(["CC"])

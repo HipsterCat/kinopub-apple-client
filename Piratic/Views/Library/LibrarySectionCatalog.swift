@@ -356,7 +356,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     while true {
       let section = self.section
       do {
-        let result = try await Self.page(page, of: section, using: contentService)
+        let result = try await Self.pageRetryingGateway(page, of: section, using: contentService)
         guard section == self.section else { return }
 
         // Appending blind put duplicate ids into the grid, where `ForEach` keeps the
@@ -383,9 +383,9 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
         page = pagination.current + 1
       } catch {
         guard section == self.section else { return }
+        // The footer says it failed and offers Try Again — no toast on top of it.
         paginationFailed = true
         Logger.app.debug("Library section page \(page) failed, keeping loaded cards: \(error)")
-        errorHandler.setError(error)
         return
       }
     }
@@ -397,6 +397,23 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   private struct PageResult {
     var cards: [MediaCard]
     var pagination: Pagination?
+  }
+
+  /// A page past the first, waited for and asked again (twice at most) when every
+  /// mirror answers 502–504. The footer keeps its spinner meanwhile.
+  private nonisolated static func pageRetryingGateway(_ page: Int,
+                                                      of section: LibrarySection,
+                                                      using service: VideoContentService) async throws -> PageResult {
+    var attempt = 0
+    while true {
+      do {
+        return try await Self.page(page, of: section, using: service)
+      } catch {
+        guard let delay = GatewayPageRetry.delay(beforeRetry: attempt, after: error) else { throw error }
+        try await Task.sleep(for: delay)
+        attempt += 1
+      }
+    }
   }
 
   private nonisolated static func firstPage(of section: LibrarySection,

@@ -10,11 +10,36 @@ public struct MediaLanguageGroup: Hashable, Identifiable, Sendable {
   public let key: String
   public let name: String
   public let detailLines: [String]
+  /// The same dub kinds as `detailLines`, in parts, for a row that draws the kind's mark
+  /// beside it: «[MVO] Многоголосый: заКАДРЫ, неизвестно» (Sasha, 2026-12-06). Audio only.
+  public let kinds: [Kind]
+  /// The lines under the kinds that are not a kind: «Также звучат: …», «Язык не указан».
+  public let notes: [String]
 
-  public init(key: String, name: String, detailLines: [String]) {
+  /// One dub kind within a language.
+  public struct Kind: Hashable, Sendable {
+    /// «Многоголосый», «Оригинал».
+    public let label: String
+    /// kino.pub's short word for it — «DUB», «MVO», «DVO», «VO», «AVO». Nil for the
+    /// original sound and for a kind without one.
+    public let tag: String?
+    /// Who voiced it; «неизвестно» for an unnamed one beside named ones.
+    public let studios: [String]
+
+    public init(label: String, tag: String?, studios: [String]) {
+      self.label = label
+      self.tag = tag
+      self.studios = studios
+    }
+  }
+
+  public init(key: String, name: String, detailLines: [String],
+              kinds: [Kind] = [], notes: [String] = []) {
     self.key = key
     self.name = name
     self.detailLines = detailLines
+    self.kinds = kinds
+    self.notes = notes
   }
 }
 

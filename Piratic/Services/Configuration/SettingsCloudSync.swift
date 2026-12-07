@@ -229,6 +229,7 @@ final class SettingsCloudSync {
     isEnabled = enabled
     defaults.set(enabled, forKey: CloudDevice.syncEnabledKey)
     TrackPreferenceStore.shared.setCloudSyncEnabled(enabled)
+    LocalBookmarkStore.shared.setCloudSyncEnabled(enabled)
     if enabled {
       started = true
       observe()

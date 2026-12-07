@@ -26,6 +26,8 @@ public struct CatalogTitle: Hashable, Sendable, Decodable {
   public let ratings: [String: Rating]
   /// kino.pub cards, first is the one the name and poster come from. Several for versions.
   public let kinopubIDs: [Int]
+  /// Every source's id the title holds (`ids`), as strings.
+  public var ids: [String: String] = [:]
 
   public init(query: String, kind: String? = nil, type: String? = nil, title: Name? = nil, year: Int? = nil,
               genres: [String] = [], ratings: [String: Rating] = [:], kinopubIDs: [Int]) {
@@ -39,7 +41,18 @@ public struct CatalogTitle: Hashable, Sendable, Decodable {
     self.kinopubIDs = kinopubIDs
   }
 
-  enum CodingKeys: String, CodingKey { case query, kind, type, title, year, genres, ratings, watch }
+  enum CodingKeys: String, CodingKey { case query, kind, type, title, year, genres, ratings, watch, ids }
+
+  /// A value of `ids`: a string, or a number some sources are stored as.
+  private struct IDValue: Decodable {
+    let text: String
+    init(from decoder: Decoder) throws {
+      let c = try decoder.singleValueContainer()
+      if let string = try? c.decode(String.self) { text = string }
+      else if let number = try? c.decode(Int.self) { text = String(number) }
+      else { text = "" }
+    }
+  }
 
   struct Offer: Decodable {
     let provider: String
@@ -57,6 +70,8 @@ public struct CatalogTitle: Hashable, Sendable, Decodable {
     ratings = (try? c.decodeIfPresent([String: Rating].self, forKey: .ratings)) ?? [:]
     let watch = (try? c.decodeIfPresent([Offer].self, forKey: .watch)) ?? []
     kinopubIDs = watch.filter { $0.provider == "kinopub" }.compactMap(\.id).filter { $0 > 0 }
+    let raw = (try? c.decodeIfPresent([String: IDValue].self, forKey: .ids)) ?? [:]
+    ids = raw.compactMapValues { $0.text.isEmpty ? nil : $0.text }
   }
 }
 
@@ -111,6 +126,12 @@ public final class CatalogTitlesClient: Sendable {
     return await fetch(["kinopub:\(id)"], parameter: "any")?.first
   }
 
+  /// Drops the kept answers for one title, so a Title IDs save reads its ids anew.
+  public func forget(kinopub id: Int, tmdbKey: String?) async {
+    await cache.remove(key: "v1/title/any/kinopub:\(id)")
+    if let tmdbKey { await cache.remove(key: "v1/title/tmdb/\(tmdbKey)") }
+  }
+
   /// Which of TMDB's trending lists: everything, films only, series only.
   public enum TrendingKind: String, Sendable {
     case all, movie, tv
@@ -159,6 +180,9 @@ public final class CatalogTitlesClient: Sendable {
     /// send them with each row (`colors`, piratic-watch src/rowcolors.js), so a card waits in
     /// its picture's colours before the picture comes (Sasha 2026-12-05).
     public var pictureColors: [String: String] = [:]
+    /// Everything else our row says (`view=rows`, piratic-watch src/rows.js): our title id,
+    /// where it is watched, logo or not, series facts. Nil from TMDB's own rows.
+    public var row: CatalogRow? = nil
 
     /// The same title under another name (the English one where TMDB has no Russian).
     func renamed(_ name: String) -> ListTitle {
@@ -167,6 +191,7 @@ public final class CatalogTitlesClient: Sendable {
                            voteCount: voteCount, overview: overview)
       copy.releaseDay = releaseDay
       copy.pictureColors = pictureColors
+      copy.row = row
       return copy
     }
 
@@ -224,7 +249,9 @@ public final class CatalogTitlesClient: Sendable {
     guard let base = configuration.proxyBaseURL,
           let components = URLComponents(url: base.appending(path: workerPath), resolvingAgainstBaseURL: false)
     else { return nil }
-    var items = [URLQueryItem(name: "page", value: String(page))]
+    // Our hero-ready rows in place of TMDB's (piratic-watch src/rows.js); a worker that does not
+    // know `view` yet answers TMDB's rows, which still read (`listTitles`).
+    var items = [URLQueryItem(name: "page", value: String(page)), URLQueryItem(name: "view", value: "rows")]
     if parts.count == 2 { items += URLComponents(string: "?" + parts[1])?.queryItems ?? [] }
     if let query { items.append(URLQueryItem(name: "query", value: query)) }
     let kind: String? = route.hasPrefix("movie/") || route.hasSuffix("/movie/week") || route == "discover/movie" ? "movie"
@@ -265,6 +292,113 @@ public final class CatalogTitlesClient: Sendable {
     let views: Int?
   }
 
+  /// What our row (piratic-watch src/rows.js) says of a title beyond its name: enough to draw
+  /// its card and the top of its page before the page asks for anything (Sasha 2026-12-05:
+  /// pages do not jump; «Смотреть» or «Где смотреть», logo or title, «Новый сезон» known ahead).
+  public struct CatalogRow: Hashable, Sendable, Decodable {
+    public struct Rating: Hashable, Sendable, Decodable {
+      public let value: Double?
+      public let votes: Int?
+    }
+
+    public struct Age: Hashable, Sendable, Decodable {
+      /// Russian age rating: 0, 6, 12, 16, 18.
+      public let ru: Int?
+      public let mpaa: String?
+    }
+
+    /// Places to watch: a key present means the title is there.
+    public struct Sources: Hashable, Sendable {
+      public var kinopub: Int?
+      public var soap4me: String?
+      public var sakhtv: String?
+    }
+
+    public struct NextEpisode: Hashable, Sendable, Decodable {
+      public let season: Int?
+      public let episode: Int?
+      /// `yyyy-MM-dd`, the day it airs where it airs.
+      public let airDate: String?
+
+      enum CodingKeys: String, CodingKey { case season, episode, airDate = "air_date" }
+    }
+
+    /// Facts, not words: the app says «Новый сезон» / «Серии по воскресеньям» itself.
+    public struct Series: Hashable, Sendable, Decodable {
+      /// `returning`, `ended`, `canceled`, `in_production`, `planned`…
+      public let status: String?
+      public let seasons: Int?
+      public let episodes: Int?
+      public let next: NextEpisode?
+      public let lastAir: String?
+      /// `sun`…`sat` for a weekly series, empty otherwise.
+      public let airDays: [String]
+
+      enum CodingKeys: String, CodingKey { case status, seasons, episodes, next, lastAir = "last_air", airDays = "air_days" }
+
+      public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        status = try? c.decodeIfPresent(String.self, forKey: .status)
+        seasons = try? c.decodeIfPresent(Int.self, forKey: .seasons)
+        episodes = try? c.decodeIfPresent(Int.self, forKey: .episodes)
+        next = try? c.decodeIfPresent(NextEpisode.self, forKey: .next)
+        lastAir = try? c.decodeIfPresent(String.self, forKey: .lastAir)
+        airDays = (try? c.decodeIfPresent([String].self, forKey: .airDays)) ?? []
+      }
+    }
+
+    /// Our title id.
+    public let id: Int?
+    /// References by source: `tmdb` (`tv/1396`), `imdb`, `kinopoisk`, `tvdb`…
+    public let ids: [String: String]
+    public let sources: Sources
+    /// Our genre ids (genres.json), primary first.
+    public let genres: [String]
+    /// ISO 3166 codes.
+    public let countries: [String]
+    public let age: Age?
+    /// Minutes; a series' episode.
+    public let runtime: Int?
+    public let ratings: [String: Rating]
+    public let hasLogo: Bool
+    /// TMDB trailers; nil when TMDB has no record of the title.
+    public let trailers: Int?
+    public let series: Series?
+
+    enum CodingKeys: String, CodingKey {
+      case id, ids, sources, genres, countries, age, runtime, ratings, trailers
+      case hasLogo = "has_logo", series = "tv"
+    }
+
+    private struct Source: Decodable {
+      let id: Int?
+      let text: String?
+
+      init(from decoder: Decoder) throws {
+        enum Keys: String, CodingKey { case id }
+        let c = try decoder.container(keyedBy: Keys.self)
+        id = try? c.decodeIfPresent(Int.self, forKey: .id)
+        text = (try? c.decodeIfPresent(String.self, forKey: .id)) ?? id.map(String.init)
+      }
+    }
+
+    public init(from decoder: Decoder) throws {
+      let c = try decoder.container(keyedBy: CodingKeys.self)
+      id = try? c.decodeIfPresent(Int.self, forKey: .id)
+      ids = (try? c.decodeIfPresent([String: String].self, forKey: .ids)) ?? [:]
+      let places = (try? c.decodeIfPresent([String: Source].self, forKey: .sources)) ?? [:]
+      sources = Sources(kinopub: places["kinopub"]?.id, soap4me: places["soap4me"]?.text, sakhtv: places["sakhtv"]?.text)
+      genres = (try? c.decodeIfPresent([String].self, forKey: .genres)) ?? []
+      countries = (try? c.decodeIfPresent([String].self, forKey: .countries)) ?? []
+      age = try? c.decodeIfPresent(Age.self, forKey: .age)
+      runtime = try? c.decodeIfPresent(Int.self, forKey: .runtime)
+      ratings = (try? c.decodeIfPresent([String: Rating].self, forKey: .ratings)) ?? [:]
+      hasLogo = (try? c.decodeIfPresent(Bool.self, forKey: .hasLogo)) ?? false
+      trailers = try? c.decodeIfPresent(Int.self, forKey: .trailers)
+      series = try? c.decodeIfPresent(Series.self, forKey: .series)
+    }
+  }
+
   /// «Подборки» without kino.pub: the worker's `/v1/lists` — TMDB franchises, Trakt's lists,
   /// kino.pub's own collections — each list opening as a `tmdbList` path.
   public struct ListSection: Decodable, Hashable, Sendable, Identifiable {
@@ -285,6 +419,32 @@ public final class CatalogTitlesClient: Sendable {
     /// kino.pub's subscriber and view counts, for its own lists.
     public let watchers: Int?
     public let views: Int?
+    /// `collection` (TMDB franchise), `trakt`, `kinopub`.
+    public var source: String? = nil
+    /// The list's group within its source (Trakt: `popular` / `trending`).
+    public var subcategory: String? = nil
+    /// Its first titles as TMDB keys (`movie/603`), for the card's posters.
+    public var preview: [String] = []
+
+    enum CodingKeys: String, CodingKey {
+      case id, title, subtitle, count, poster, path, group, watchers, views, source, subcategory, preview
+    }
+
+    public init(from decoder: Decoder) throws {
+      let c = try decoder.container(keyedBy: CodingKeys.self)
+      id = try c.decode(String.self, forKey: .id)
+      title = try c.decode(String.self, forKey: .title)
+      path = try c.decode(String.self, forKey: .path)
+      subtitle = try? c.decodeIfPresent(String.self, forKey: .subtitle)
+      count = try? c.decodeIfPresent(Int.self, forKey: .count)
+      poster = try? c.decodeIfPresent(String.self, forKey: .poster)
+      group = try? c.decodeIfPresent(String.self, forKey: .group)
+      watchers = try? c.decodeIfPresent(Int.self, forKey: .watchers)
+      views = try? c.decodeIfPresent(Int.self, forKey: .views)
+      source = try? c.decodeIfPresent(String.self, forKey: .source)
+      subcategory = try? c.decodeIfPresent(String.self, forKey: .subcategory)
+      preview = (try? c.decodeIfPresent([String].self, forKey: .preview)) ?? []
+    }
 
     public init(id: String, title: String, subtitle: String? = nil, count: Int? = nil,
                 poster: String? = nil, path: String, group: String? = nil,
@@ -436,10 +596,62 @@ public final class CatalogTitlesClient: Sendable {
     }
   }
 
-  /// The movies and series of a TMDB list answer, in its order.
+  /// The movies and series of a list answer, in its order: our rows (`view: "rows"`) or TMDB's.
   public static func listTitles(_ data: Data, kind: String?) -> [ListTitle]? {
+    struct View: Decodable { let view: String? }
+    if (try? JSONDecoder().decode(View.self, from: data))?.view == "rows" {
+      guard let body = try? JSONDecoder().decode(RowsBody.self, from: data) else { return nil }
+      return body.results.compactMap(\.listTitle)
+    }
     guard let body = try? JSONDecoder().decode(ListBody.self, from: data) else { return nil }
     return listTitles(body.results, kind: kind)
+  }
+
+  struct RowsBody: Decodable {
+    let results: [RowResult]
+  }
+
+  /// One of our rows with the words a list card shows; the rest is `CatalogRow`.
+  struct RowResult: Decodable {
+    let type: String?
+    let title: String?
+    let original_title: String?
+    let overview: String?
+    let year: Int?
+    let release_date: String?
+    let colors: [String: String]?
+    let row: CatalogRow
+
+    enum CodingKeys: String, CodingKey { case type, title, original_title, overview, year, release_date, colors }
+
+    init(from decoder: Decoder) throws {
+      let c = try decoder.container(keyedBy: CodingKeys.self)
+      type = try? c.decodeIfPresent(String.self, forKey: .type)
+      title = try? c.decodeIfPresent(String.self, forKey: .title)
+      original_title = try? c.decodeIfPresent(String.self, forKey: .original_title)
+      overview = try? c.decodeIfPresent(String.self, forKey: .overview)
+      year = try? c.decodeIfPresent(Int.self, forKey: .year)
+      release_date = try? c.decodeIfPresent(String.self, forKey: .release_date)
+      colors = try? c.decodeIfPresent([String: String].self, forKey: .colors)
+      row = try CatalogRow(from: decoder)
+    }
+
+    /// A list card needs a TMDB id (its page is `ExternalTitle`'s); a title only kino.pub has is
+    /// left to kino.pub's own lists.
+    var listTitle: ListTitle? {
+      guard let key = row.ids["tmdb"], let slash = key.firstIndex(of: "/"),
+            let id = Int(key[key.index(after: slash)...]), id > 0,
+            let name = title, !name.isEmpty else { return nil }
+      let isSeries = key.hasPrefix("tv/")
+      let tmdb = row.ratings["tmdb"]
+      var out = ListTitle(tmdbID: id, isSeries: isSeries, title: name, originalTitle: original_title,
+                          year: year, posterPath: nil, voteAverage: tmdb?.value, voteCount: tmdb?.votes,
+                          overview: overview)
+      out.releaseDay = release_date?.count == 10 ? release_date : nil
+      out.pictureColors = colors ?? [:]
+      out.row = row
+      return out
+    }
   }
 
   static func listTitles(_ results: [ListBody.Result], kind: String?) -> [ListTitle] {

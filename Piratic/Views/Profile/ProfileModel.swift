@@ -32,6 +32,8 @@ class ProfileModel {
     /// A failure is not shown: the screen keeps the copy it has, and nothing retries
     /// until `UserProfileStore.retryAfterFailure` has passed.
     func fetch() {
+        // No Кинопаб session: no `/v1/user` (it answers nothing but a 401, or a 502).
+        guard authState.phase == .signedIn else { return }
         Task {
             guard let user = await UserProfileStore.shared.refreshIfStale(using: userService) else { return }
             authState.rememberSignedInUsername(user.username)
@@ -88,6 +90,9 @@ extension UserData.Profile {
           var components = URLComponents(string: raw.hasPrefix("//") ? "https:" + raw : raw)
     else { return nil }
     if components.host?.hasSuffix("gravatar.com") == true {
+      // `/avatar/` with no hash is nobody's picture: always Gravatar's 404 (or a time-out).
+      let hash = components.path.split(separator: "/").last.map(String.init) ?? ""
+      guard !hash.isEmpty, hash != "avatar" else { return nil }
       var items = (components.queryItems ?? []).filter { $0.name != "d" && $0.name != "default" }
       items.append(URLQueryItem(name: "d", value: "404"))
       components.queryItems = items
