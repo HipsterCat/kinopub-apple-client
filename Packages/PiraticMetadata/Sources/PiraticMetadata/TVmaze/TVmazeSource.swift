@@ -308,7 +308,9 @@ public enum TVmazeOverlay {
   private static func day(_ raw: String) -> Date? {
     let parts = raw.split(separator: "-").compactMap { Int($0) }
     guard parts.count == 3 else { return nil }
-    return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = Calendar.current.timeZone
+    return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
   }
 
   /// TVmaze's episode and time, with the name the other source gave the same episode

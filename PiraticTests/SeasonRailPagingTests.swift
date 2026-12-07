@@ -159,5 +159,14 @@ final class SeasonRailPagingTests: XCTestCase {
     meta.seasonSummaries = [SeasonSummary(seasonNumber: 4, episodeCount: 8,
                                           airDate: now.addingTimeInterval(-86_400 * 90))]
     XCTAssertNil(SeasonsRailView.announcedSeason(after: 3, metadata: meta, now: now))
+
+    // TVmaze has no dated episode of that season yet: still aired, not announced.
+    meta.announcedSeasons = [SeasonSummary(seasonNumber: 4)]
+    XCTAssertNil(SeasonsRailView.announcedSeason(after: 3, metadata: meta, now: now))
+
+    // TMDB with neither a count nor a date says nothing about the season.
+    var unknown = TitleMetadata()
+    unknown.seasonSummaries = [SeasonSummary(seasonNumber: 4)]
+    XCTAssertNil(SeasonsRailView.announcedSeason(after: 3, metadata: unknown, now: now))
   }
 }

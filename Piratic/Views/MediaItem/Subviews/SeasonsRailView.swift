@@ -732,10 +732,17 @@ struct SeasonsRailView: View {
     let tmdb = metadata.seasonSummaries.filter { season in
       guard season.seasonNumber > lastNumber else { return false }
       if let air = season.airDate { return air > now }
-      return (season.episodeCount ?? 0) == 0
+      return season.episodeCount == 0
     }
+    // A season TMDB already shows as aired (dated in the past, or with episodes) is
+    // not announced, whatever TVmaze still lacks for it.
+    let airedOnTMDB = Set(metadata.seasonSummaries.filter { season in
+      if let air = season.airDate { return air <= now }
+      return (season.episodeCount ?? 0) > 0
+    }.map(\.seasonNumber))
     let tvmaze = metadata.announcedSeasons.filter { season in
-      season.seasonNumber > lastNumber && (season.airDate.map { $0 > now } ?? true)
+      season.seasonNumber > lastNumber && !airedOnTMDB.contains(season.seasonNumber)
+        && (season.airDate.map { $0 > now } ?? true)
     }
     guard let number = (tmdb + tvmaze).map(\.seasonNumber).min() else { return nil }
     let rows = both.filter { $0.seasonNumber == number }
