@@ -198,6 +198,11 @@ struct PiraticApp: App {
     // And don't let the system reopen it at launch for the same reason — a restored
     // player window has no film in it.
     .restorationBehavior(.disabled)
+    // Full screen hides the title bar with the menu bar, revealed from the top edge, as
+    // the TV app and QuickTime do. The playlist button (`PlayerSidebar`) made the title
+    // bar a toolbar, and a toolbar stays on screen in full screen by default: a grey strip
+    // with the episode name over the film (Sasha, 2026-12-07). ⌃⌘S still opens the list.
+    .windowToolbarFullScreenVisibility(.onHover)
     // Free resizing: a film is worth as much of the display as the viewer wants to give it.
     .windowResizability(.automatic)
     // Open at the shape of the video, not at whatever the last window happened to be —
