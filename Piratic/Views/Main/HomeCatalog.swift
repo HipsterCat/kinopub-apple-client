@@ -2696,7 +2696,11 @@ class HomeCatalog: ObservableObject {
       id: external.itemID,
       posterURL: poster,
       title: title.title,
-      scores: MediaScores(tmdb: title.voteAverage, tmdbVotes: title.voteCount),
+      // Our rows bring every score the worker holds (piratic-watch src/rows.js).
+      scores: MediaScores(imdb: title.row?.ratings["imdb"]?.value, imdbVotes: title.row?.ratings["imdb"]?.votes,
+                          kinopoisk: title.row?.ratings["kinopoisk"]?.value,
+                          kinopoiskVotes: title.row?.ratings["kinopoisk"]?.votes,
+                          tmdb: title.voteAverage, tmdbVotes: title.voteCount),
       isSeries: title.isSeries,
       year: title.year,
       primaryAction: .openDetail,
