@@ -7661,8 +7661,7 @@ struct WhereToWatchSheet: View {
     } label: {
       HStack(spacing: Self.logoSpacing) {
         // The services' logos' size, not the page card's smaller mark (Sasha, 2026-12-05).
-        MediaScoreLogo(.kinopub, height: Self.logoSize, style: .card)
-          .frame(width: Self.logoSize, height: Self.logoSize)
+        KinoPubAppIcon(size: Self.logoSize)
         VStack(alignment: .leading, spacing: 2) {
           Text("KinoPub")
             .foregroundStyle(.primary)
@@ -7952,8 +7951,7 @@ private struct KinoPubWatchLabel: View {
   var body: some View {
     BlockCard(.flat, width: WatchOfferCard.width, fillsHeight: true) {
       HStack(alignment: .center, spacing: 12) {
-        MediaScoreLogo(.kinopub, height: WatchOfferCard.logoSize * 0.62, style: .card)
-          .frame(width: WatchOfferCard.logoSize, height: WatchOfferCard.logoSize)
+        KinoPubAppIcon(size: WatchOfferCard.logoSize)
         VStack(alignment: .leading, spacing: 2) {
           Text("KinoPub")
             .font(TypeScale.detailBody.weight(.semibold))
@@ -7975,6 +7973,26 @@ private struct KinoPubWatchLabel: View {
       }
     }
     .contentShape(Rectangle())
+  }
+}
+
+/// Кинопаб's tile beside the services' app icons: the same full rounded square, black in
+/// every appearance, its white mark inside (Sasha, 2026-12-07: the bare mark floated small
+/// next to soap4.me's and the TV's full icons; «черную бы кинопаба»).
+struct KinoPubAppIcon: View {
+  let size: CGFloat
+
+  var body: some View {
+    ZStack {
+      Color.black
+      ProviderMark.image(named: "kinopub_big_white")?
+        .resizable()
+        .aspectRatio(contentMode: .fit)
+        .frame(width: size * 0.62, height: size * 0.62)
+    }
+    .frame(width: size, height: size)
+    .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+    .accessibilityHidden(true)
   }
 }
 

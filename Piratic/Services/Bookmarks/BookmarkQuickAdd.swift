@@ -361,68 +361,87 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
   }
 
 #if !os(tvOS)
+  /// The words are drawn outside the `Menu`: a macOS menu button sizes its label once
+  /// and then cut «Удалено из Закладки» to «Заклад…» when the words changed in place.
+  /// Here the capsule always takes the words' own width and the menu only covers it.
   private func menuBanner(_ banner: BookmarkAddedBanner) -> some View {
-    Menu {
-      if banner.isLocal {
-        // The device's own list has no other folder: the chevron offers taking it out.
-        Button(role: .destructive) {
-          LocalBookmarkStore.shared.remove(banner.itemID)
-          item = BookmarkQuickAdd.removedBanner(itemID: banner.itemID, from: [LocalBookmarkStore.folderID])
+    // Full words when they fit the window; a very long folder name truncates instead
+    // of pushing the capsule past the edges.
+    ViewThatFits(in: .horizontal) {
+      label(banner, chevron: !banner.removed).fixedSize()
+      label(banner, chevron: !banner.removed)
+    }
+      .accessibilityHidden(true) // the menu over it reads the same words
+      .padding(.horizontal, Metrics.horizontalPadding)
+      .padding(.vertical, Metrics.verticalPadding)
+      .overlay {
+        Menu {
+          menuItems(banner)
         } label: {
-          Label("Remove from Bookmarks", systemImage: "bookmark.slash")
+          Color.clear
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Capsule())
         }
-        .onAppear { menuOpen = true }
-        .onDisappear { menuOpen = false }
-      } else {
-        Section {
-          ForEach(folders.folders.recentlyUpdatedFirst(), id: \.id) { folder in
-            Button {
-              BookmarkQuickAdd.move(banner, to: folder,
-                                    banner: { item = $0 }, onError: onError)
-            } label: {
-              if folder.id == banner.folderID {
-                Label(folder.title, systemImage: "checkmark")
-              } else {
-                Text(folder.title)
-              }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+#if os(macOS)
+        .menuIndicator(.hidden)
+#endif
+        .allowsHitTesting(!banner.removed)
+        .accessibilityLabel(Text(verbatim: "\(banner.verb) \(banner.folderTitle)"))
+      }
+      .piraticGlass(in: Capsule(), interactive: true)
+      .shadow(color: .black.opacity(0.12), radius: 20, y: 4)
+      .accessibilityIdentifier("piratic.bookmark.addedBanner")
+  }
+
+  @ViewBuilder
+  private func menuItems(_ banner: BookmarkAddedBanner) -> some View {
+    if banner.isLocal {
+      // The device's own list has no other folder: the chevron offers taking it out.
+      Button(role: .destructive) {
+        LocalBookmarkStore.shared.remove(banner.itemID)
+        item = BookmarkQuickAdd.removedBanner(itemID: banner.itemID, from: [LocalBookmarkStore.folderID])
+      } label: {
+        Label("Remove from Bookmarks", systemImage: "bookmark.slash")
+      }
+      .onAppear { menuOpen = true }
+      .onDisappear { menuOpen = false }
+    } else {
+      Section {
+        ForEach(folders.folders.recentlyUpdatedFirst(), id: \.id) { folder in
+          Button {
+            BookmarkQuickAdd.move(banner, to: folder,
+                                  banner: { item = $0 }, onError: onError)
+          } label: {
+            if folder.id == banner.folderID {
+              Label(folder.title, systemImage: "checkmark")
+            } else {
+              Text(folder.title)
             }
           }
-        } header: {
-          Text("Move to Folder")
         }
-        .onAppear { menuOpen = true }
-        .onDisappear { menuOpen = false }
-        Button {
-          newFolderName = ""
-          newFolderPrompt = true
-        } label: {
-          Label("New Folder", systemImage: "folder.badge.plus")
-        }
-        Divider()
-        Button(role: .destructive) {
-          guard !BookmarkQuickAdd.isMoving(banner.itemID) else { return }
-          let current = BookmarkMembershipStore.shared.folderIDs(for: banner.itemID)
-          BookmarkQuickAdd.removeAll(itemID: banner.itemID, from: current, update: { _ in }, onError: onError)
-          item = BookmarkQuickAdd.removedBanner(itemID: banner.itemID, from: current)
-        } label: {
-          Label("Remove from Bookmarks", systemImage: "bookmark.slash")
-        }
+      } header: {
+        Text("Move to Folder")
       }
-    } label: {
-      label(banner, chevron: !banner.removed)
-        .padding(.horizontal, Metrics.horizontalPadding)
-        .padding(.vertical, Metrics.verticalPadding)
-        .contentShape(Capsule())
+      .onAppear { menuOpen = true }
+      .onDisappear { menuOpen = false }
+      Button {
+        newFolderName = ""
+        newFolderPrompt = true
+      } label: {
+        Label("New Folder", systemImage: "folder.badge.plus")
+      }
+      Divider()
+      Button(role: .destructive) {
+        guard !BookmarkQuickAdd.isMoving(banner.itemID) else { return }
+        let current = BookmarkMembershipStore.shared.folderIDs(for: banner.itemID)
+        BookmarkQuickAdd.removeAll(itemID: banner.itemID, from: current, update: { _ in }, onError: onError)
+        item = BookmarkQuickAdd.removedBanner(itemID: banner.itemID, from: current)
+      } label: {
+        Label("Remove from Bookmarks", systemImage: "bookmark.slash")
+      }
     }
-    .menuStyle(.button)
-    .buttonStyle(.plain)
-#if os(macOS)
-    .menuIndicator(.hidden)
-#endif
-    .allowsHitTesting(!banner.removed) // not `.disabled`: that greys the words
-    .piraticGlass(in: Capsule(), interactive: true)
-    .shadow(color: .black.opacity(0.12), radius: 20, y: 4)
-    .accessibilityIdentifier("piratic.bookmark.addedBanner")
   }
 #endif
 
