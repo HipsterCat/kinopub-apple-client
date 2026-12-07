@@ -41,23 +41,26 @@ struct SeasonTab: Identifiable, Equatable {
   let status: Status
   /// Announced premiere for `.soon` pills — short date after the calendar glyph.
   let premiereDate: Date?
+  /// The year alone when no day is announced («30 📅 2027», Sasha 2026-12-07).
+  let premiereYear: Int?
   /// Episode count for a soon chip's leading counter («8 📅 29 дек 2026»). Nil → season number.
   let episodeCount: Int?
 
   init(id: Int, first: Int, last: Int, status: Status,
-       premiereDate: Date? = nil, episodeCount: Int? = nil) {
+       premiereDate: Date? = nil, premiereYear: Int? = nil, episodeCount: Int? = nil) {
     self.id = id
     self.first = first
     self.last = last
     self.status = status
     self.premiereDate = premiereDate
+    self.premiereYear = premiereYear
     self.episodeCount = episodeCount
   }
 
   /// Short localized premiere for a soon pill («29 дек. 2026»), not template «… г.».
   /// Forced `dateFormat` keeps locale month names without the Russian year suffix.
   var premiereDateLabel: String? {
-    guard let premiereDate else { return nil }
+    guard let premiereDate else { return premiereYear.map(String.init) }
     let formatter = DateFormatter()
     formatter.locale = .current
     formatter.dateFormat = "d MMM yyyy"
@@ -66,7 +69,7 @@ struct SeasonTab: Identifiable, Equatable {
 
   /// Leading counter on a dated soon chip: episode count when known, else the season number.
   var soonCounter: String? {
-    guard status == .soon, premiereDate != nil else { return nil }
+    guard status == .soon, premiereDateLabel != nil else { return nil }
     if let episodeCount { return "\(episodeCount)" }
     return first == last ? "\(first)" : "\(first)–\(last)"
   }
@@ -392,7 +395,7 @@ struct SeasonPill: View {
   }
 
   private var labelFont: Font {
-    tab.status == .soon && tab.premiereDate != nil ? TypeScale.rowCount : SeasonTabMetrics.font
+    tab.status == .soon && tab.premiereDateLabel != nil ? TypeScale.rowCount : SeasonTabMetrics.font
   }
 
   /// The pointer is over it (Mac, iPad): the system fill says it can be pressed.
@@ -401,7 +404,7 @@ struct SeasonPill: View {
   /// Calendar+date soon chips wrap like section-header counters (smaller type, capsule),
   /// not a single-digit circle stretched across «27 июля 2027» (Sasha / KP-23).
   private var isCalendarDateChip: Bool {
-    tab.status == .soon && tab.premiereDate != nil
+    tab.status == .soon && tab.premiereDateLabel != nil
   }
 
   var body: some View {

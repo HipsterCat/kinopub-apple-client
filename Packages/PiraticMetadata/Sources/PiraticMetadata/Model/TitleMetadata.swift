@@ -251,10 +251,12 @@ public struct SeasonSummary: Sendable, Hashable {
   public var airDate: Date?
   public var poster: URL?
   public var voteAverage: Double?
+  /// The year alone, for a season announced without a day (TVmaze's «Premieres: 2027»).
+  public var premiereYear: Int?
 
   public init(seasonNumber: Int, name: String? = nil, overview: String? = nil,
               episodeCount: Int? = nil, airDate: Date? = nil, poster: URL? = nil,
-              voteAverage: Double? = nil) {
+              voteAverage: Double? = nil, premiereYear: Int? = nil) {
     self.seasonNumber = seasonNumber
     self.name = name
     self.overview = overview
@@ -262,6 +264,7 @@ public struct SeasonSummary: Sendable, Hashable {
     self.airDate = airDate
     self.poster = poster
     self.voteAverage = voteAverage
+    self.premiereYear = premiereYear
   }
 }
 

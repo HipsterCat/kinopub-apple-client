@@ -409,7 +409,8 @@ struct SeasonsRailView: View {
     case missingSeasons(from: Int, to: Int, episodes: Int?, firstAir: Date?, lastAir: Date?)
     /// The next season ahead of everything kino.pub has: with its premiere date, or
     /// announced with none yet (TVmaze lists South Park 30 undated, Sasha 2026-12-07).
-    case upcomingSeason(number: Int, date: Date?, poster: URL?)
+    /// `year` stands in for an unknown day: TVmaze's season page says «Premieres: 2027».
+    case upcomingSeason(number: Int, date: Date?, year: Int?, poster: URL?)
 
     var id: Int {
       switch self {
@@ -422,7 +423,7 @@ struct SeasonsRailView: View {
         return -(schedule.seasonNumber * 1_000_000 + season.number * 1_000 + schedule.episodeNumber)
       case .missingSeasons(let from, let to, _, _, _):
         return -(2_000_000_000 + from * 1_000 + to)
-      case .upcomingSeason(let number, _, _):
+      case .upcomingSeason(let number, _, _, _):
         return -(2_100_000_000 + number)
       }
     }
@@ -713,7 +714,7 @@ struct SeasonsRailView: View {
                                    lastAir: last.airDate))
     }
 
-    cards.append(.upcomingSeason(number: next.number, date: next.date, poster: next.poster))
+    cards.append(.upcomingSeason(number: next.number, date: next.date, year: next.year, poster: next.poster))
     return cards
   }
 
@@ -721,11 +722,11 @@ struct SeasonsRailView: View {
   /// dated ahead; else one TMDB lists with no episodes or a premiere ahead; else one
   /// TVmaze announces (often undated). Nil when nothing is announced.
   static func announcedSeason(after lastNumber: Int, metadata: TitleMetadata,
-                              now: Date = Date()) -> (number: Int, date: Date?, poster: URL?)? {
+                              now: Date = Date()) -> (number: Int, date: Date?, year: Int?, poster: URL?)? {
     let both = metadata.seasonSummaries + metadata.announcedSeasons
     if let next = metadata.nextEpisode, let date = next.airDate, date > now,
        next.seasonNumber > lastNumber {
-      return (next.seasonNumber, date,
+      return (next.seasonNumber, date, Calendar.current.component(.year, from: date),
               both.first { $0.seasonNumber == next.seasonNumber && $0.poster != nil }?.poster)
     }
     // An ended or cancelled show announces nothing, whatever empty season a list keeps.
@@ -752,7 +753,9 @@ struct SeasonsRailView: View {
     let rows = both.filter { $0.seasonNumber == number }
     let date = rows.compactMap(\.airDate).first { $0 > now }
     let poster = rows.compactMap(\.poster).first
-    return (number, date, poster)
+    let year = date.map { Calendar.current.component(.year, from: $0) }
+      ?? rows.compactMap(\.premiereYear).first { $0 >= Calendar.current.component(.year, from: now) }
+    return (number, date, year, poster)
   }
 
   /// Every season kino.pub has, then what the rail's trailing cards stand for: the run of
@@ -773,11 +776,11 @@ struct SeasonsRailView: View {
       switch entry {
       case .missingSeasons(let from, let to, _, _, _):
         return SeasonTab(id: entry.id, first: from, last: to, status: .unavailable)
-      case .upcomingSeason(let number, let date, _):
+      case .upcomingSeason(let number, let date, let year, _):
         let episodes = externalMetadata.seasonSummaries
           .first { $0.seasonNumber == number }?.episodeCount
         return SeasonTab(id: entry.id, first: number, last: number, status: .soon,
-                         premiereDate: date, episodeCount: episodes)
+                         premiereDate: date, premiereYear: year, episodeCount: episodes)
       case .playable, .unavailable, .placeholder:
         return nil
       }
@@ -1975,10 +1978,10 @@ struct SeasonsRailView: View {
       return RivuletRailItem(id: entry.id, tabID: entry.tabID, divider: divider, stillURL: nil, duration: nil,
                              eyebrow: "", title: String(format: "MediaItem_SeasonsRange".localized, from, to),
                              year: nil, rating: nil, progress: nil)
-    case .upcomingSeason(let number, let date, let poster):
+    case .upcomingSeason(let number, _, let year, let poster):
       return RivuletRailItem(id: entry.id, tabID: entry.tabID, divider: divider, stillURL: poster, duration: nil,
                              eyebrow: "", title: String(format: "MediaItem_SeasonSingle".localized, number),
-                             year: date.map { String(Calendar.current.component(.year, from: $0)) },
+                             year: year.map(String.init),
                              rating: nil, progress: nil)
     }
   }
@@ -2091,14 +2094,15 @@ struct SeasonsRailView: View {
                               caption: caption,
                               status: .unavailable)
 
-    case .upcomingSeason(let number, let date, let poster):
+    case .upcomingSeason(let number, let date, let year, let poster):
       return TVUIKitMediaItem(id: entry.id,
                               imageURL: poster,
                               tint: TVUIKitTileArtwork.tint(for: "season-\(number)"),
                               symbol: "calendar",
                               caption: String(format: "MediaItem_SeasonSingle".localized, number),
                               status: .upcoming(date.map { Self.airDateLabel($0, context: .beginningOfSentence) }
-                                                ?? "MediaItem_SeasonAnnounced".localized))
+                                                ?? year.map(String.init)
+                                                ?? "MediaItem_PremiereDateUnknown".localized))
 
     case .placeholder(_, let episode):
       // Exact-geometry skeleton: focusable so L/R never dead-ends while the season loads.
@@ -2128,7 +2132,7 @@ struct SeasonsRailView: View {
     case .unavailable(_, let schedule):
       let message = MissingEpisodeAirState(airDate: schedule.airDate).message(withTime: schedule.hasAirTime)
       pressWaiting(entry, message: message.text, systemImage: message.systemImage)
-    case .upcomingSeason(_, let date, _):
+    case .upcomingSeason(_, let date, _, _):
       onUnavailableSelected?(Self.unavailableMessage(date: date), "clock")
     case .placeholder(let season, _):
       hydrate(around: season.id)
@@ -2603,8 +2607,8 @@ struct SeasonsRailView: View {
                          lastAir: lastAir,
                          stillHeight: stillHeight)
 
-    case .upcomingSeason(let number, let date, let poster):
-      UpcomingSeasonCard(number: number, date: date, poster: poster, stillHeight: stillHeight)
+    case .upcomingSeason(let number, let date, let year, let poster):
+      UpcomingSeasonCard(number: number, date: date, year: year, poster: poster, stillHeight: stillHeight)
 
     case .placeholder(let season, let episode):
       // While the season window expands, or TMDB counts an episode its schedule has not
@@ -3503,14 +3507,20 @@ private struct UpcomingSeasonCard: View {
   let number: Int
   /// Nil while the season is announced with no day yet.
   let date: Date?
+  /// The announced year when there is no day (TVmaze: «Premieres: 2027»).
+  let year: Int?
   let poster: URL?
   /// Artwork height of the neighbouring episode cards, so the poster lines up with them.
   let stillHeight: CGFloat
 
   /// «Премьера · 12 марта», or «… 12 марта 2027» when it is not this year (Sasha,
-  /// 2026-10-04); «Анонсирован» with no day yet.
+  /// 2026-10-04); «Премьера · 2027» with a year only; «Дата пока не объявлена» with
+  /// neither — never a bare «Анонсирован» (Sasha, 2026-12-07).
   private var premiereLine: String {
-    guard let date else { return "MediaItem_SeasonAnnounced".localized }
+    guard let date else {
+      return year.map { String(format: "MediaItem_PremiereOn".localized, String($0)) }
+        ?? "MediaItem_PremiereDateUnknown".localized
+    }
     let calendar = Calendar.current
     let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: Date())
     let style = Date.FormatStyle(locale: AppLanguage.lookupLocale).day().month(.wide)
@@ -3518,9 +3528,9 @@ private struct UpcomingSeasonCard: View {
                   date.formattedForDisplay(sameYear ? style : style.year()))
   }
 
-  /// «через 3 месяца»; with no day, that the day is not known yet.
-  private var countdown: String {
-    guard let date else { return "MediaItem_PremiereDateUnknown".localized }
+  /// «через 3 месяца»; nothing without a day.
+  private var countdown: String? {
+    guard let date else { return nil }
     let formatter = RelativeDateTimeFormatter()
     formatter.unitsStyle = .full
     return formatter.localizedString(for: date, relativeTo: Date())
@@ -3550,10 +3560,12 @@ private struct UpcomingSeasonCard: View {
         .lineLimit(2)
         .multilineTextAlignment(.center)
 
-      Text(countdown)
-        .font(TypeScale.cardMeta)
-        .foregroundStyle(Color.secondary.opacity(0.7))
-        .lineLimit(1)
+      if let countdown {
+        Text(countdown)
+          .font(TypeScale.cardMeta)
+          .foregroundStyle(Color.secondary.opacity(0.7))
+          .lineLimit(1)
+      }
     }
     .frame(maxWidth: .infinity, alignment: .top)
   }

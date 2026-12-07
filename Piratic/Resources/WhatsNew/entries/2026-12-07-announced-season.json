@@ -2,9 +2,9 @@
   "version": "1.0",
   "date": "2026-12-07",
   "ru": [
-    "Анонсированный сезон теперь виден в конце списка серий, даже если дата выхода ещё не объявлена: данные берутся из TVmaze и TMDB."
+    "Анонсированный сезон теперь виден в конце списка серий, даже если известен только год выхода: данные берутся из TVmaze и TMDB."
   ],
   "en": [
-    "An announced season now shows at the end of the episode list, even before its premiere date is known, from TVmaze and TMDB."
+    "An announced season now shows at the end of the episode list, even when only its premiere year is known, from TVmaze and TMDB."
   ]
 }

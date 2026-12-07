@@ -132,10 +132,12 @@ final class SeasonRailPagingTests: XCTestCase {
     var meta = TitleMetadata()
     meta.status = "Returning Series"
     meta.seasonSummaries = [SeasonSummary(seasonNumber: 29, episodeCount: 6)]
-    meta.announcedSeasons = [SeasonSummary(seasonNumber: 30)]
-    let next = SeasonsRailView.announcedSeason(after: 29, metadata: meta)
+    meta.announcedSeasons = [SeasonSummary(seasonNumber: 30, premiereYear: 2027)]
+    let now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 7))!
+    let next = SeasonsRailView.announcedSeason(after: 29, metadata: meta, now: now)
     XCTAssertEqual(next?.number, 30)
     XCTAssertNil(next?.date)
+    XCTAssertEqual(next?.year, 2027, "the year goes on the calendar pill")
   }
 
   func testDatedNextEpisodeWinsAndEndedShowAnnouncesNothing() {
