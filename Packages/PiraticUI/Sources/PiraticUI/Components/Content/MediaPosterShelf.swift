@@ -432,7 +432,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
         isRailCell: true,
         onPlay: { onPlay(card) }
       )
-    } else if card.primaryAction == .play, let onPlay {
+    } else if card.opensPlayerOnSelect, let onPlay {
       Button {
         onPlay(card)
       } label: {
@@ -458,7 +458,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
   }
 
   private func open(_ card: MediaCard) {
-    if card.primaryAction == .play, let onPlay {
+    if card.opensPlayerOnSelect, let onPlay {
       onPlay(card)
       return
     }

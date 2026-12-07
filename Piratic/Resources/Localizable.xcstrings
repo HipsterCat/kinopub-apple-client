@@ -12082,6 +12082,40 @@
         }
       }
     },
+    "Library_NoBookmarksMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookmark what you want to watch later, and it shows up here."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавляйте в закладки то, что хотите посмотреть позже, и оно появится здесь."
+          }
+        }
+      }
+    },
+    "Library_NoMatchesMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing in your bookmarks matches these filters."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В закладках нет ничего под эти фильтры."
+          }
+        }
+      }
+    },
     "Library_Unfinished" : {
       "comment" : "Library sidebar tab: kino.pub's unfinished series and films (/v1/watching, subscribed=0).",
       "extractionState" : "manual",
