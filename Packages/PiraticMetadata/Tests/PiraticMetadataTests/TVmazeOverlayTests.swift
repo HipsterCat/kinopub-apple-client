@@ -44,13 +44,14 @@ final class TVmazeOverlayTests: XCTestCase {
      "next": null, "previous": null,
      "episodes": [\(episode(29, 6, day: "2026-11-25", stamp: "2026-11-26T03:00:00+00:00"))],
      "seasons": [{"number": 29, "name": "", "episodeOrder": 6, "premiereDate": "2026-07-23", "image": null},
-                 {"number": 30, "name": "", "episodeOrder": null, "premiereDate": null, "image": null}]}
+                 {"number": 30, "name": "", "episodeOrder": null, "premiereDate": null, "premiereYear": 2027, "image": null}]}
     """
     let tvmaze = try JSONDecoder().decode(TVmazeShow.self, from: Data(json.utf8))
     let announced = TVmazeOverlay.announced(tvmaze, now: midnight("2026-12-07"))
     XCTAssertEqual(announced.map(\.seasonNumber), [30])
     XCTAssertNil(announced[0].airDate)
     XCTAssertNil(announced[0].episodeCount)
+    XCTAssertEqual(announced[0].premiereYear, 2027)
 
     var meta = TitleMetadata()
     TVmazeOverlay.apply(tvmaze, to: &meta)

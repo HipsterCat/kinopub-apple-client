@@ -16842,23 +16842,6 @@
         }
       }
     },
-    "MediaItem_SeasonAnnounced" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Announced"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Анонсирован"
-          }
-        }
-      }
-    },
     "MediaItem_SeasonSingle" : {
       "extractionState" : "manual",
       "localizations" : {

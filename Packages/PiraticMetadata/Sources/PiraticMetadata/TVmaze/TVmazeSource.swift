@@ -133,6 +133,8 @@ public struct TVmazeShow: Decodable, Sendable, Hashable {
     public let episodeOrder: Int?
     /// «2027-02-04», or nil while TVmaze knows no day.
     public let premiereDate: String?
+    /// The year the season page announces when there is no day (worker reads it there).
+    public let premiereYear: Int?
     public let image: String?
   }
 }
@@ -300,7 +302,8 @@ public enum TVmazeOverlay {
                       name: nonEmpty(season.name),
                       episodeCount: season.episodeOrder.flatMap { $0 > 0 ? $0 : nil },
                       airDate: season.premiereDate.flatMap(day),
-                      poster: season.image.flatMap(URL.init(string:)))
+                      poster: season.image.flatMap(URL.init(string:)),
+                      premiereYear: season.premiereYear)
       }
   }
 
