@@ -1999,10 +1999,15 @@ struct SeasonsRailView: View {
                               imageURL: schedule.still ?? seriesBackdropURL,
                               // EpisodeText drops a name that is only the number («Серия 3»),
                               // the same rule as a kino.pub episode.
-                              caption: EpisodeText(season: nil, number: schedule.episodeNumber,
-                                                   name: schedule.name)
-                                .text(for: .episodeTile),
+                              caption: [EpisodeText(season: nil, number: schedule.episodeNumber,
+                                                    name: schedule.name)
+                                          .text(for: .episodeTile),
+                                        schedule.isSeasonFinale ? "MediaItem_SeasonFinale".localized : nil]
+                                .compactMap { $0 }.joined(separator: " · "),
                               status: status,
+                              timeLabel: schedule.runtime.flatMap {
+                                $0 > 0 ? RuntimeText(seconds: $0 * 60).text(for: .timeBadge) : nil
+                              },
                               focusGlyph: waitingGlyph(for: entry))
 
     case .missingSeasons(let from, let to, let episodes, _, _):
@@ -2499,8 +2504,13 @@ struct SeasonsRailView: View {
                            episodeLabel: Self.episodeLabel(number: schedule.episodeNumber),
                            // The card says the day only; the minute is in the episode Info
                            // (Sasha, 2026-12-01).
-                           dateLabel: state.caption(withTime: false),
+                           // …and the finale, as a Kinopub episode's caption says it.
+                           dateLabel: [state.caption(withTime: false),
+                                       schedule.isSeasonFinale ? "MediaItem_SeasonFinale".localized : nil]
+                             .compactMap { $0 }.joined(separator: " · ").nilIfEmpty,
                            stillURL: (schedule.still ?? seriesBackdropURL)?.absoluteString,
+                           // TMDB's runtime: the same duration chip a Kinopub episode wears.
+                           durationSeconds: schedule.runtime.map { $0 * 60 },
                            unavailableNotice: state.isAired && !isCatalogOnly
                              ? "MediaItem_NotOnKinoPubChip".localized : nil)
       let message = state.message(withTime: schedule.hasAirTime)
