@@ -112,7 +112,11 @@ final class PlayerChromeMonitor: NSObject, ObservableObject {
   /// must not pin AVKit's controls, nor freeze `controlsVisible` while AVKit hides them
   /// behind it — else the button reappeared alone once the popover closed.
   var ownPopoverOpen = false {
-    didSet { if ownPopoverOpen != oldValue { refreshMenu() } }
+    didSet {
+      guard ownPopoverOpen != oldValue else { return }
+      refreshMenu()
+      updateSuspension()
+    }
   }
   /// Set while `revealChrome` writes, so the KVO it triggers cannot re-enter it.
   private var isRevealingChrome = false
@@ -242,7 +246,8 @@ final class PlayerChromeMonitor: NSObject, ObservableObject {
   private func updateSuspension() {
     manager?.skipCountdownSuspended = SkipChipVisibility.countdownSuspended(
       chromeVisible: controlsVisible,
-      menuActive: menuActive,
+      // The Chapters list holds an automatic skip too, though it does not pin AVKit's controls.
+      menuActive: menuActive || ownPopoverOpen,
       chipFollowsChrome: SkipChipVisibility.followsChrome
     )
   }

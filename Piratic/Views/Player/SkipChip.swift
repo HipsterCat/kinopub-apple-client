@@ -335,10 +335,13 @@ struct PlayerChaptersButton: View {
         manager.playChapter(chapter)
       }
       .presentationCompactAdaptation(.popover)
+      .onDisappear { chrome.ownPopoverOpen = false }
       // Dark like AVKit's own «…» menu beside it, whatever the system appearance.
       .preferredColorScheme(.dark)
     }
-    .onChange(of: isPresented) { _, open in chrome.ownPopoverOpen = open }
+    // Open at once; closed only when the list has left the screen, so its dismissal
+    // animation is never taken for an AVKit menu.
+    .onChange(of: isPresented) { _, open in if open { chrome.ownPopoverOpen = true } }
     .onDisappear { chrome.ownPopoverOpen = false }
     .modifier(ChaptersHitRegion(regions: hitRegions, enabled: shown))
     .opacity(shown ? 1 : 0)
