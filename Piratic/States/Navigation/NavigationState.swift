@@ -62,8 +62,9 @@ final class NavigationState {
 #if os(macOS)
   /// Shared with the always-visible trailing toolbar search field (Finder/Photos style).
   var macSearchFieldText = ""
-  /// Recent queries for the searchable suggestion menu (Photos-style dropdown).
-  private(set) var macSearchRecents: [String] = MacSearchRecentsStore.load()
+  /// Recent queries for the searchable suggestion menu (Photos-style dropdown) — the
+  /// same `SearchHistory` every platform keeps and Settings › Storage clears.
+  private(set) var macSearchRecents: [String] = SearchHistory.recent
   /// Where a typed query looks — the menu under the field's magnifier, as Notes has one
   /// (Sasha, 2026-12-06): everywhere (`nil`), titles, actors or directors. kino.pub's
   /// `field=`; the Search page hands it to its catalog.
@@ -206,22 +207,30 @@ final class NavigationState {
   }
 
   func clearMacSearchRecents() {
+    SearchHistory.clear()
     macSearchRecents = []
-    MacSearchRecentsStore.save([])
+  }
+
+  /// Settings › Storage may have cleared the list while the field was idle.
+  func reloadMacSearchRecents() {
+    let stored = SearchHistory.recent
+    if stored != macSearchRecents { macSearchRecents = stored }
   }
 
   private func rememberMacSearchRecent(_ raw: String) {
-    let query = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !query.isEmpty else { return }
-    var next = macSearchRecents.filter { $0.caseInsensitiveCompare(query) != .orderedSame }
-    next.insert(query, at: 0)
-    if next.count > MacSearchRecentsStore.limit {
-      next = Array(next.prefix(MacSearchRecentsStore.limit))
-    }
-    macSearchRecents = next
-    MacSearchRecentsStore.save(next)
+    rememberSearchQuery(raw)
   }
 #endif
+
+  /// A query the user acted on — Return, or a quick result picked from the drop-down
+  /// (since #365 the usual way, and it was never written down, so Recents stopped
+  /// growing). Untouched typing is not remembered.
+  func rememberSearchQuery(_ raw: String) {
+    SearchHistory.record(raw)
+#if os(macOS)
+    macSearchRecents = SearchHistory.recent
+#endif
+  }
 
   /// Leave Search and restore the tab the filter jump came from.
   func returnFromSearch() {
@@ -430,19 +439,6 @@ extension View {
 }
 
 #if os(macOS)
-enum MacSearchRecentsStore {
-  static let limit = 8
-  private static let key = "macSearchRecents"
-
-  static func load() -> [String] {
-    UserDefaults.standard.stringArray(forKey: key) ?? []
-  }
-
-  static func save(_ values: [String]) {
-    UserDefaults.standard.set(values, forKey: key)
-  }
-}
-
 extension View {
   /// The legacy chrome's field (`macLegacySearchChrome`): in the toolbar of the Search page
   /// alone, beside a «Поиск» row in the sidebar. Without the legacy chrome the field is at
@@ -492,10 +488,8 @@ private struct MacSearchField: ViewModifier {
         placement: inSidebar ? .sidebar : .toolbar,
         prompt: "Search"
       ) {
-        // Empty: who and what is current right now (TMDB, IMDb, Trakt), not fixed examples.
-        // Typing: quick results — people and titles that open in one click (`TitleSearch`).
-        TitleSearchSuggestions(text: navigationState.macSearchFieldText, onPick: { isFocused = false })
-
+        // Recents first, as Safari and Music put them: under ten trending rows they fell
+        // off the bottom of the drop-down.
         if navigationState.macSearchFieldText.isEmpty, !navigationState.macSearchRecents.isEmpty {
           Section("Recents") {
             ForEach(navigationState.macSearchRecents, id: \.self) { recent in
@@ -506,6 +500,10 @@ private struct MacSearchField: ViewModifier {
             }
           }
         }
+
+        // Empty: who and what is current right now (TMDB, IMDb, Trakt), not fixed examples.
+        // Typing: quick results — people and titles that open in one click (`TitleSearch`).
+        TitleSearchSuggestions(text: navigationState.macSearchFieldText, onPick: { isFocused = false })
       }
       .onChange(of: navigationState.macSearchFieldText) { _, text in
         navigationState.beginToolbarSearchIfNeeded()
@@ -519,6 +517,7 @@ private struct MacSearchField: ViewModifier {
       // A click into an empty field opens nothing; into one still holding a query it
       // brings that query's results back.
       .onChange(of: isFocused) { _, focused in
+        if focused { navigationState.reloadMacSearchRecents() }
         guard focused,
               !navigationState.macSearchFieldText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { return }

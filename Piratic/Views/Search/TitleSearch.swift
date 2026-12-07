@@ -231,6 +231,7 @@ struct TitleSearchSuggestions: View {
 
   private func personRow(_ person: TitleSearch.Person) -> some View {
     Button {
+      navigationState.rememberSearchQuery(text)
       onPick()
       navigationState.enterSearch()
       navigationState.push(.person(person.mediaPerson))
@@ -262,6 +263,7 @@ struct TitleSearchSuggestions: View {
 
   private func titleRow(_ card: MediaCard) -> some View {
     Button {
+      navigationState.rememberSearchQuery(text)
       onPick()
       let signedIn = authState.phase == .signedIn
       Task {
