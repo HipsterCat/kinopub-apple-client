@@ -7629,7 +7629,6 @@
     },
     "History Tiles (experiment)" : {
       "comment" : "History list view options",
-      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -31355,6 +31354,15 @@
           }
         }
       }
+    },
+    "UI Lab" : {
+
+    },
+    "UI Lab — Adaptable Sidebar" : {
+
+    },
+    "UI Lab — Navigation Split" : {
+
     },
     "Under the title" : {
       "extractionState" : "stale",
