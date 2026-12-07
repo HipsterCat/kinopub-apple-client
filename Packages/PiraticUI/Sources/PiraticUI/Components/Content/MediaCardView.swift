@@ -910,6 +910,7 @@ public struct MediaCardView: View {
     keyboardCardFocused || (isFocusedInPage && !pageHoldsKeyboardFocus)
   }
   @Environment(\.keyboardCardFocused) private var keyboardCardFocused
+  @Environment(\.mediaCardDateHelp) private var dateHelp
 #if !os(tvOS)
   @State private var isHovered = false
   /// Pointer over the unwatched count chip — expands «2» → «2 серии» without hiding it.
@@ -1915,6 +1916,7 @@ public struct MediaCardView: View {
           .secondaryLabelStyle()
           .lineLimit(1)
           .multilineTextAlignment(.center)
+          .help(dateHelp ?? "")
           .frame(maxWidth: .infinity, alignment: .center)
       }
 
