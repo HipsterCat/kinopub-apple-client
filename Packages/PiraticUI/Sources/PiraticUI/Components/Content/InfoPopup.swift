@@ -1034,6 +1034,8 @@ private struct InfoPopupHostOverlay: ViewModifier {
       .frame(maxWidth: .infinity, maxHeight: .infinity,
              alignment: host.pinnedTop == nil ? .center : .top)
       .coordinateSpace(.named(Self.space))
+      // A resized window lets go of the pin: centred again, never pushed out of view.
+      .onGeometryChange(for: CGSize.self, of: { $0.size }) { _, _ in host.pinnedTop = nil }
   }
 
   private static let space = "info-popup-host"

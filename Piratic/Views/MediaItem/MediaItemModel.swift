@@ -1452,7 +1452,11 @@ class MediaItemModel: ObservableObject {
 
   /// «Где смотреть» again after its country changed (the header's menu, Settings).
   func reloadWatchOffers() {
-    guard watchCountry != requestedWatchCountry, externalMetadataLoaded else { return }
+    guard watchCountry != requestedWatchCountry, externalMetadataLoaded else {
+      // Back on the country on screen: the request for the other one no longer matters.
+      if watchCountry == requestedWatchCountry { watchOffersLoading = false }
+      return
+    }
     watchCountryChanged = true
     let meta = externalMetadata
     let generation = metadataLoadGeneration

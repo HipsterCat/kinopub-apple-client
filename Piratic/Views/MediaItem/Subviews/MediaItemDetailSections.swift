@@ -7771,7 +7771,20 @@ struct WhereToWatchPopup: ViewModifier {
                             openKinoPub(id)
                           },
                           loading: loading || offersCountry != country)
+          // Left / right switch the country from the keyboard: Tab stays in the rows (it
+          // left the sheet otherwise), so the switch is reached this way too.
+          .onKeyPress(.leftArrow) { stepCountry(-1) }
+          .onKeyPress(.rightArrow) { stepCountry(1) }
       }
+  }
+
+  private func stepCountry(_ step: Int) -> KeyPress.Result {
+    let tabs = tabs
+    guard let index = tabs.firstIndex(of: country) else { return .ignored }
+    let next = index + step
+    guard tabs.indices.contains(next) else { return .handled }
+    selectCountry(tabs[next])
+    return .handled
   }
 
   private func presentIfReady() {
