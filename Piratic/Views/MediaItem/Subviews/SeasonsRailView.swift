@@ -2006,7 +2006,7 @@ struct SeasonsRailView: View {
                                 .compactMap { $0 }.joined(separator: " · "),
                               status: status,
                               timeLabel: schedule.runtime.flatMap {
-                                $0 > 0 ? RuntimeText(seconds: $0 * 60).text(for: .timeBadge) : nil
+                                (1...1_000).contains($0) ? RuntimeText(seconds: $0 * 60).text(for: .timeBadge) : nil
                               },
                               focusGlyph: waitingGlyph(for: entry))
 
@@ -2510,7 +2510,7 @@ struct SeasonsRailView: View {
                              .compactMap { $0 }.joined(separator: " · ").nilIfEmpty,
                            stillURL: (schedule.still ?? seriesBackdropURL)?.absoluteString,
                            // TMDB's runtime: the same duration chip a Kinopub episode wears.
-                           durationSeconds: schedule.runtime.map { $0 * 60 },
+                           durationSeconds: schedule.runtime.flatMap { (1...1_000).contains($0) ? $0 * 60 : nil },
                            unavailableNotice: state.isAired && !isCatalogOnly
                              ? "MediaItem_NotOnKinoPubChip".localized : nil)
       let message = state.message(withTime: schedule.hasAirTime)
