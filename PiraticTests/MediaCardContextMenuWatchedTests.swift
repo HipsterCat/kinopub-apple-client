@@ -168,10 +168,10 @@ final class MediaCardContextMenuWatchedTests: XCTestCase {
     let card = posterCard()
     let spec = MediaCardContextPreviewSpec.from(card: card, surface: .shelf)
     XCTAssertEqual(spec.aspect, .poster)
-    // The peek draws what the card draws: the worker poster in Russian (#176),
-    // the Kinopoisk file as the direct rung.
+    // The peek draws what the card draws: the worker poster in Russian (#176).
+    // Never the Kinopoisk file (English one-sheets for new titles, 2026-12-07).
     XCTAssertEqual(spec.url?.absoluteString, card.coverURL)
-    XCTAssertEqual(card.directCoverURL, CoverArtwork.kinopoiskURL(id: 322, tier: .regular))
+    XCTAssertFalse(card.directCoverURL.contains("kinopoiskapiunofficial"), card.directCoverURL)
     if card.coverURL.contains("/img/poster/") {
       XCTAssertTrue(card.coverURL.contains("lang=ru"), card.coverURL)
     }
