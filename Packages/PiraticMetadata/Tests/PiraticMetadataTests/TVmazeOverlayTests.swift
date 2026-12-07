@@ -36,6 +36,34 @@ final class TVmazeOverlayTests: XCTestCase {
     return formatter.date(from: day)!
   }
 
+  /// South Park 30 (Sasha 2026-12-07): TVmaze lists the season with no episodes and no
+  /// date. It is announced; the season that has aired is not.
+  func testAnnouncedSeasonsArePastTheLastAiredOne() throws {
+    let json = """
+    {"id": 112, "url": null, "name": "South Park", "status": "Running", "timezone": null,
+     "next": null, "previous": null,
+     "episodes": [\(episode(29, 6, day: "2026-11-25", stamp: "2026-11-26T03:00:00+00:00"))],
+     "seasons": [{"number": 29, "name": "", "episodeOrder": 6, "premiereDate": "2026-07-23", "image": null},
+                 {"number": 30, "name": "", "episodeOrder": null, "premiereDate": null, "image": null}]}
+    """
+    let tvmaze = try JSONDecoder().decode(TVmazeShow.self, from: Data(json.utf8))
+    let announced = TVmazeOverlay.announced(tvmaze, now: midnight("2026-12-07"))
+    XCTAssertEqual(announced.map(\.seasonNumber), [30])
+    XCTAssertNil(announced[0].airDate)
+    XCTAssertNil(announced[0].episodeCount)
+
+    var meta = TitleMetadata()
+    TVmazeOverlay.apply(tvmaze, to: &meta)
+    XCTAssertEqual(meta.announcedSeasons.map(\.seasonNumber), [30])
+  }
+
+  /// A worker copy from before it sent seasons still decodes, and announces nothing.
+  func testShowWithoutSeasonsAnnouncesNothing() throws {
+    let tvmaze = try show(episode(1, 1, day: "2026-12-06", stamp: nil))
+    XCTAssertNil(tvmaze.seasons)
+    XCTAssertTrue(TVmazeOverlay.announced(tvmaze).isEmpty)
+  }
+
   func testTVmazeTimeReplacesTMDBMidnight() throws {
     let tvmaze = try show(episode(1, 1, day: "2026-12-06", stamp: "2026-12-07T02:00:00+00:00"))
     let tmdb = [EpisodeSchedule(episodeNumber: 1, seasonNumber: 1, name: "Зима близко", airDate: midnight("2026-12-06"))]

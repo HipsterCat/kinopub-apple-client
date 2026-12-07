@@ -1140,6 +1140,10 @@ public struct TitleMetadata: Sendable {
   public var seriesType: String?
   /// TV: every season incl. specials (season 0), with counts and air dates.
   public var seasonSummaries: [SeasonSummary] = []
+  /// Seasons TVmaze lists that have not aired an episode yet — announced, often with no
+  /// date and no episodes (South Park 30, Sasha 2026-12-07). Apart from `seasonSummaries`,
+  /// which counts and labels read: an announcement is not a season to count.
+  public var announcedSeasons: [SeasonSummary] = []
   /// When TMDB is flat (`number_of_seasons == 1`) but an episode group (Production
   /// «Seasons») carries the real seasons — schedules remapped to group order / index
   /// within the group so kino.pub S1…Sn align and absolute eps (24→54) do not leak
@@ -1319,6 +1323,7 @@ public struct TitleMetadata: Sendable {
     if inProduction == nil { inProduction = other.inProduction }
     if seriesType == nil { seriesType = other.seriesType }
     if seasonSummaries.isEmpty { seasonSummaries = other.seasonSummaries }
+    if announcedSeasons.isEmpty { announcedSeasons = other.announcedSeasons }
     if !usesEpisodeGroupSeasons, other.usesEpisodeGroupSeasons {
       usesEpisodeGroupSeasons = true
       episodeGroupSchedule = other.episodeGroupSchedule
