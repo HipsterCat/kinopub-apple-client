@@ -76,9 +76,10 @@ struct PlexServerClient: Sendable {
     }
   }
 
-  /// The first address of `server` that answers, tried in its order.
-  static func reachableAddress(of server: Server) async -> URL? {
-    for address in server.addresses {
+  /// The first address of `server` that answers, tried in its order. Plain HTTP ones
+  /// (the token would travel in the clear) only when `allowsInsecure`: the viewer agreed.
+  static func reachableAddress(of server: Server, allowsInsecure: Bool = false) async -> URL? {
+    for address in server.addresses where allowsInsecure || address.scheme?.lowercased() == "https" {
       if (try? await request(address.appending(path: "identity"), token: server.token, timeout: 5)) != nil {
         return address
       }
@@ -342,7 +343,7 @@ struct PlexServerClient: Sendable {
     request.setValue(token, forHTTPHeaderField: "X-Plex-Token")
     request.setValue("Piratic", forHTTPHeaderField: "X-Plex-Product")
     request.setValue(PlexAccount.clientIdentifier, forHTTPHeaderField: "X-Plex-Client-Identifier")
-    let (data, response) = try await URLSession.shared.data(for: request)
+    let (data, response) = try await URLSession.shared.data(for: request, delegate: NoDowngradeRedirects.shared)
     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
     guard (200..<300).contains(status) else { throw ClientError.http(status) }
     return data

@@ -1,0 +1,10 @@
+{
+  "version": "1.0",
+  "date": "2026-12-06",
+  "ru": [
+    "Лист «Информация» стал аккуратнее: заголовки и строки мельче, название крупнее. У «Видео» бейджи качеств (HD, 4K), у озвучки бейдж перевода рядом с его типом («MVO Многоголосый: студии»), у субтитров отмечены CC. В «Информации» появились телесеть или студия, премьера, статус, бюджет и сборы."
+  ],
+  "en": [
+    "The Information sheet is tidier: smaller headings and rows, a larger name. Video shows its quality badges (HD, 4K), each audio kind has its badge («MVO Multi-voice: studios»), CC subtitles are marked. Information now lists the network or studio, release, status, budget and box office."
+  ]
+}

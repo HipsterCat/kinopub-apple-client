@@ -250,6 +250,15 @@ public actor MetadataCache {
     removeFiles(where: { _ in true })
   }
 
+  /// One answer, from memory and disk: what a title page's «reset» drops for a key no
+  /// title id is in (a concert's music is keyed by its query's digest).
+  public func remove(key: String) {
+    memory[key] = nil
+    inflight[key]?.cancel()
+    inflight[key] = nil
+    try? FileManager.default.removeItem(at: fileURL(for: key))
+  }
+
   private func remove(where predicate: @Sendable (String) -> Bool) {
     memory = memory.filter { !predicate($0.key) }
     removeFiles { predicate($0.deletingPathExtension().lastPathComponent) }

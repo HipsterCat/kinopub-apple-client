@@ -611,6 +611,12 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
     case aniDB
     /// Crunchyroll's viewers, 0…5 stars, with votes. Series only, through our worker.
     case crunchyroll
+    /// Metacritic's users, 0…10, with their reviews as votes, through our worker.
+    case metacriticUser
+    /// film.ru's viewers, 0…10, with votes, through our worker.
+    case filmRu
+    /// AniLibria's viewers, 0…10, with votes. Anime only, through our worker.
+    case aniLibria
   }
 
   public var id: Kind { kind }
@@ -625,6 +631,13 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
   /// How the critics' reviews behind it were meant, where the site counts them: Rotten
   /// Tomatoes' fresh and rotten, Metacritic's positive, mixed and negative.
   public let tones: Tones?
+  /// How the votes fall, lowest score first: ten bars (IMDb-style: film.ru, AniList's
+  /// 10…100), Crunchyroll's five stars. Nil where the source publishes none.
+  public var distribution: [Int]?
+  /// The site's one-line verdict: Rotten Tomatoes' Critics Consensus / Audience Says.
+  public var consensus: String?
+  /// Written reviews behind the votes, where the site counts them apart (Letterboxd).
+  public var reviews: Int?
 
   /// Reviews counted by how they were meant.
   public struct Tones: Sendable, Hashable {
@@ -657,7 +670,8 @@ public struct ExternalRating: Sendable, Hashable, Identifiable {
     case .rottenTomatoes, .rottenTomatoesAudience, .metacritic, .kinopoiskCriticsRussia, .aniList: value / 10
     case .letterboxd, .myShows, .yandex, .crunchyroll: value * 2
     case .rogerEbert: value * 2.5
-    case .trakt, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kinopoiskCritics, .shikimori, .aniDB: value
+    case .trakt, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kinopoiskCritics, .shikimori, .aniDB,
+         .metacriticUser, .filmRu, .aniLibria: value
     }
   }
 
@@ -1109,6 +1123,8 @@ public struct TitleMetadata: Sendable {
   /// Must's id for the title and whether it is a series there: its reviews page on by it.
   public var mustID: Int?
   public var mustIsShow = false
+  /// Yandex's object id for the title (`ruw…`, `enw…`, `kin…`), for Title IDs.
+  public var yandexObjectID: String?
   /// A series' scores per season (season number → one per source), for the Info popup's
   /// «Сезон» tab: Must's viewers so far (worker `rating.seasons`, Sasha 2026-12-01).
   public var seasonRatings: [Int: [ExternalRating]] = [:]
@@ -1183,6 +1199,9 @@ public struct TitleMetadata: Sendable {
   /// Kinopoisk film id the title card carried, when the page still needs the proxy
   /// and the kino.pub item did not have one.
   public var kinopoiskID: Int?
+  /// Every id our worker's title holds (`/v1/title` `ids`: kinopoisk, letterboxd, metacritic,
+  /// must…), hand-set ones included: «Перейти в» links them all (Sasha 2026-12-06).
+  public var catalogIDs: [String: String] = [:]
   /// TMDB's own audience score (0…10) and its vote count. A third rating source
   /// beside kino.pub's IMDb and Kinopoisk numbers — **not** folded into the aggregate
   /// `Rating`, which stays the two sources it has always weighed.
@@ -1197,6 +1216,8 @@ public struct TitleMetadata: Sendable {
   public var traktSlug: String?
   /// How Trakt's votes fall, score 1…10 → votes.
   public var traktDistribution: [Int: Int] = [:]
+  /// How IMDb's votes fall, 1★…10★ (IMDb GraphQL through our worker). Empty when unknown.
+  public var imdbDistribution: [Int] = []
   public var audienceStats: AudienceStats?
   public var reviewInsights: ReviewInsights?
   public var doubanStats: DoubanStats?
@@ -1339,6 +1360,7 @@ public struct TitleMetadata: Sendable {
     if linkedIMDb == nil { linkedIMDb = other.linkedIMDb }
     if tmdbIMDb == nil { tmdbIMDb = other.tmdbIMDb }
     if kinopoiskID == nil { kinopoiskID = other.kinopoiskID }
+    if catalogIDs.isEmpty { catalogIDs = other.catalogIDs }
     if tmdbRating == nil { tmdbRating = other.tmdbRating }
     if tmdbVotes == nil { tmdbVotes = other.tmdbVotes }
     for rating in other.externalRatings {
@@ -1348,6 +1370,7 @@ public struct TitleMetadata: Sendable {
     if traktID == nil { traktID = other.traktID }
     if traktSlug == nil { traktSlug = other.traktSlug }
     if traktDistribution.isEmpty { traktDistribution = other.traktDistribution }
+    if imdbDistribution.isEmpty { imdbDistribution = other.imdbDistribution }
     if audienceStats == nil { audienceStats = other.audienceStats }
     if reviewInsights == nil { reviewInsights = other.reviewInsights }
     if doubanStats == nil { doubanStats = other.doubanStats }
@@ -1364,6 +1387,7 @@ public struct TitleMetadata: Sendable {
       for rating in ratings where !held.contains(where: { $0.kind == rating.kind }) { held.append(rating) }
       seasonRatings[season] = held
     }
+    if yandexObjectID == nil { yandexObjectID = other.yandexObjectID }
     if mustID == nil, let id = other.mustID {
       mustID = id
       mustIsShow = other.mustIsShow
@@ -1392,6 +1416,10 @@ public struct TitleMetadata: Sendable {
        (other.relayedKinopoiskVotes ?? 0) >= (relayedKinopoiskVotes ?? 0) || relayedKinopoiskRating == nil {
       relayedKinopoiskRating = rating
       relayedKinopoiskVotes = other.relayedKinopoiskVotes
+    } else if relayedKinopoiskRating == nil, other.relayedKinopoiskRating == nil,
+              let votes = other.relayedKinopoiskVotes, votes > (relayedKinopoiskVotes ?? 0) {
+      // Kinopoisk's votes without a score yet: the larger count, never over a score.
+      relayedKinopoiskVotes = votes
     }
     if hasAfterCreditsScene == nil { hasAfterCreditsScene = other.hasAfterCreditsScene }
     if hasDuringCreditsScene == nil { hasDuringCreditsScene = other.hasDuringCreditsScene }
@@ -1408,10 +1436,28 @@ public struct TitleMetadata: Sendable {
   /// fresher (official API vs Trakt-relayed).
   private mutating func mergeExternalRating(_ rating: ExternalRating) {
     if let index = externalRatings.firstIndex(where: { $0.kind == rating.kind }) {
+      // A score over a scoreless copy (Metacritic's «tbd» from the worker, its Metascore from
+      // Trakt or OMDb): the score wins, the page link stays if the scored copy has none.
+      if rating.kind == .metacritic, externalRatings[index].value <= 0, rating.value > 0 {
+        let pending = externalRatings[index]
+        var scored = ExternalRating(kind: rating.kind, value: rating.value, votes: rating.votes ?? pending.votes,
+                                    state: rating.state, url: rating.url ?? pending.url,
+                                    tones: rating.tones ?? pending.tones)
+        scored.distribution = rating.distribution
+        scored.consensus = rating.consensus
+        scored.reviews = rating.reviews
+        externalRatings[index] = scored
+        return
+      }
       if rating.kind == .myAnimeList,
          (rating.votes ?? 0) > (externalRatings[index].votes ?? 0) {
         externalRatings[index] = rating
       }
+      // The kept copy takes what only the later one carries (AniList's bars come from the
+      // device read, its score may come from the worker first).
+      if externalRatings[index].distribution == nil { externalRatings[index].distribution = rating.distribution }
+      if externalRatings[index].consensus == nil { externalRatings[index].consensus = rating.consensus }
+      if externalRatings[index].reviews == nil { externalRatings[index].reviews = rating.reviews }
       return
     }
     externalRatings.append(rating)

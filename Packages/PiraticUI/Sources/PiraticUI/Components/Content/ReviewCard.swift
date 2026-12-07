@@ -379,10 +379,12 @@ public struct ReviewReadingContent: View {
   private var date: String? {
     guard let postedAt = review.review.postedAt else { return review.date }
     let time = Calendar.current.dateComponents([.hour, .minute], from: postedAt)
+    // The time on the viewer's own clock (12/24 h from System Settings), the words in
+    // the interface language.
     let style: Date.FormatStyle = time.hour == 0 && time.minute == 0
-      ? .dateTime.day().month(.wide).year()
-      : .dateTime.day().month(.wide).year().hour().minute()
-    return postedAt.formattedForDisplay(style.locale(locale))
+      ? .dateTime.day().month(.wide).year().locale(locale)
+      : .dateTime.day().month(.wide).year().hour().minute().locale(locale.systemClock)
+    return postedAt.formattedForDisplay(style)
   }
 }
 

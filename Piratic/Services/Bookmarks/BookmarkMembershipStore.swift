@@ -161,6 +161,7 @@ enum BookmarkFolderToggle {
                      service: VideoContentService,
                      contentStore: ContentStore,
                      membership: BookmarkMembershipStore = .shared,
+                     onSuccess: (@MainActor () -> Void)? = nil,
                      onFailure: @escaping @MainActor (Set<Int>, Error) -> Void) -> (folderIDs: Set<Int>, hud: HudToast) {
     var next = current
     let added = next.insert(folderID).inserted
@@ -176,6 +177,7 @@ enum BookmarkFolderToggle {
         membership.confirmToggle(itemID: itemID, folderID: folderID, addedAt: addedAt)
         BookmarkFoldersStore.shared.invalidate()
         contentStore.invalidateBookmarkMembership()
+        onSuccess?()
       } catch {
         membership.replace(itemID: itemID, folderIDs: current)
         postChange(itemID: itemID, folderIDs: current)

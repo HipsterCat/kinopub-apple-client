@@ -260,9 +260,55 @@ final class MediaTextTests: XCTestCase {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = timeZone
     let date = calendar.date(from: DateComponents(year: 2026, month: 1, day: 27, hour: 20, minute: 54))!
-    XCTAssertEqual(HistoryEventText(date)?.formatted(language: .ru, timeZone: timeZone),
+    XCTAssertEqual(HistoryEventText(date)?.formatted(language: .ru, timeZone: timeZone, hourCycle: .zeroToTwentyThree),
                    "27 января в 20:54")
     XCTAssertNil(HistoryEventText(nil))
+  }
+
+  /// A 12-hour system keeps its AM/PM in a Russian line (Sasha, 2026-12-06).
+  func testHistoryEventFollowsTheSystemClock() {
+    let timeZone = TimeZone(secondsFromGMT: 0)!
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = timeZone
+    // 2026-01-30 was a Friday.
+    let date = calendar.date(from: DateComponents(year: 2026, month: 1, day: 30, hour: 20, minute: 54))!
+    let event = HistoryEventText(date)!
+    XCTAssertEqual(event.time(language: .ru, timeZone: timeZone, hourCycle: .oneToTwelve), "8:54\u{202F}PM")
+    XCTAssertEqual(event.time(language: .ru, timeZone: timeZone, hourCycle: .zeroToTwentyThree), "20:54")
+    XCTAssertEqual(event.text(.weekdayAndTime, language: .ru, timeZone: timeZone, hourCycle: .zeroToTwentyThree),
+                   "Пятница в 20:54")
+    XCTAssertEqual(event.text(.weekdayAndTime, language: .en, timeZone: timeZone, hourCycle: .oneToTwelve),
+                   "Friday at 8:54\u{202F}PM")
+    XCTAssertEqual(event.text(.dayAndTime, language: .ru, timeZone: timeZone, hourCycle: .oneToTwelve),
+                   "30 января в 8:54\u{202F}PM")
+  }
+
+  func testHistoryPeriodsLikeNotes() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 6, hour: 18))!
+    let classifier = HistoryPeriod.Classifier(now: now, calendar: calendar)
+    func day(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 12) -> Date {
+      calendar.date(from: DateComponents(year: y, month: m, day: d, hour: h))!
+    }
+    XCTAssertEqual(classifier.period(for: day(2026, 12, 6, 0)), .today)
+    XCTAssertEqual(classifier.period(for: day(2026, 12, 5, 23)), .yesterday)
+    XCTAssertEqual(classifier.period(for: day(2026, 12, 4)), .previous7Days)
+    XCTAssertEqual(classifier.period(for: day(2026, 11, 29)), .previous7Days)
+    XCTAssertEqual(classifier.period(for: day(2026, 11, 28)), .previous30Days)
+    XCTAssertEqual(classifier.period(for: day(2026, 11, 6)), .previous30Days)
+    XCTAssertEqual(classifier.period(for: day(2026, 11, 5)), .month(11))
+    XCTAssertEqual(classifier.period(for: day(2026, 1, 1)), .month(1))
+    XCTAssertEqual(classifier.period(for: day(2025, 12, 31)), .year(2025))
+
+    XCTAssertEqual(HistoryPeriod.previous7Days.title(language: .ru, calendar: calendar), "Предыдущие 7 дней")
+    XCTAssertEqual(HistoryPeriod.previous30Days.title(language: .en, calendar: calendar), "Previous 30 Days")
+    XCTAssertEqual(HistoryPeriod.month(11).title(language: .ru, calendar: calendar), "Ноябрь")
+    XCTAssertEqual(HistoryPeriod.month(11).title(language: .en, calendar: calendar), "November")
+    XCTAssertEqual(HistoryPeriod.year(2025).title(language: .ru, calendar: calendar), "2025")
+    XCTAssertEqual(HistoryPeriod.today.eventStyle, .time)
+    XCTAssertEqual(HistoryPeriod.previous7Days.eventStyle, .weekdayAndTime)
+    XCTAssertEqual(HistoryPeriod.month(3).eventStyle, .dayAndTime)
   }
 
   func testHistoryDayTitleIsTodayYesterdayOrTheDate() {

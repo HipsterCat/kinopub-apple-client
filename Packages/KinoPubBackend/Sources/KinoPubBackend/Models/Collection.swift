@@ -72,9 +72,9 @@ public struct Collection: Decodable, Identifiable, Hashable, Sendable {
   }
 
   /// The name to show: the categories snapshot's (Sasha's own names) when it lists this
-  /// collection, kino.pub's otherwise.
+  /// collection, kino.pub's otherwise (typeset).
   public var displayTitle: String {
-    CollectionCategory.title(forCollectionID: id) ?? title
+    CollectionCategory.displayTitle(forCollectionID: id, serverTitle: title)
   }
 
   public static func mock(

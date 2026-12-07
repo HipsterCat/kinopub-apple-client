@@ -408,7 +408,9 @@ final class PerformanceUITests: XCTestCase {
   @MainActor private func recordScrollSample() {
     let reading = app.staticTexts["piratic.detail.scrollSample"]
     let settled = NSPredicate(format: "label CONTAINS %@", "fps")
-    XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: reading)], timeout: 4), .completed)
+    // 10 s, not 4: on a loaded CI runner one accessibility query alone took over 3 s
+    // (main 13465f4f), and the reading itself is not the measure.
+    XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: reading)], timeout: 10), .completed)
     let sample = reading.label
     XCTAssertTrue(sample.contains("fps"), sample)
     XCTContext.runActivity(named: "Vertical scroll: " + sample) { _ in }

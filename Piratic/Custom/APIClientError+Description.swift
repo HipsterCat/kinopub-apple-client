@@ -4,6 +4,7 @@
 
 import Foundation
 import KinoPubBackend
+import PiraticMedia
  
 extension APIClientError: @retroactive CustomStringConvertible {
   public var description: String {
@@ -112,6 +113,9 @@ extension APIClientError: @retroactive CustomStringConvertible {
     case .httpStatus(let code, _):
       if code == 401 {
         return "Your session has expired. Sign in again.".localized
+      }
+      if APIClientError.httpStatus(code, data: nil).isGatewayFailure {
+        return KinopubOutageText.gatewayMessage(code: code)
       }
       return "Request failed (\(code))"
     case .urlError, .invalidUrlParams, .decodingError:
@@ -309,5 +313,40 @@ extension LoadFailureText {
     @unknown default:
       return "Decoding · \(decoding)"
     }
+  }
+}
+
+/// Words for «Кинопаб's backend is down», with what its status page (kinopub.online) says
+/// when the app has asked it lately. Shared by error screens and Settings.
+enum KinopubOutageText {
+  /// A 502–504 from every API host.
+  static func gatewayMessage(code: Int, status: KinopubServiceStatus? = KinopubStatusMonitor.shared.current) -> String {
+    if let outage = status?.apiOutage {
+      return String(localized: "Kinopub isn't answering: \(outage.component) outage since \(time(outage.since)) (kinopub.online).")
+    }
+    return String(localized: "Kinopub isn't answering right now (\(code)). Try again a little later.")
+  }
+
+  /// Settings row value: all fine, or what is down since when.
+  static func summary(_ status: KinopubServiceStatus?) -> String {
+    guard let status else { return String(localized: "Unknown") }
+    if status.ongoing.isEmpty { return String(localized: "All systems operational") }
+    let parts = status.ongoing.map { String(localized: "\($0.component) since \(time($0.since))") }
+    return String(localized: "Outage: \(parts.joined(separator: ", "))")
+  }
+
+  /// The last finished outage, «API, 23:01–23:06».
+  static func lastOutage(_ status: KinopubServiceStatus?) -> String? {
+    guard let last = status?.recent.first(where: { $0.end != nil }), let end = last.end else { return nil }
+    return String(localized: "Last outage: \(last.component), \(time(last.start))–\(time(end))")
+  }
+
+  /// Today's times bare, older ones with the day — on the viewer's own clock.
+  static func time(_ date: Date) -> String {
+    let locale = AppLanguage.lookupLocale.systemClock
+    if Calendar.current.isDateInToday(date) {
+      return date.formattedForDisplay(.init(date: .omitted, time: .shortened, locale: locale))
+    }
+    return date.formattedForDisplay(Date.FormatStyle(locale: locale).day().month(.abbreviated).hour().minute())
   }
 }

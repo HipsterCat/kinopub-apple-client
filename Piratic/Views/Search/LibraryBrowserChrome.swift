@@ -285,6 +285,9 @@ struct SortMenuSections<Field: Hashable>: View {
   let titleKey: (Field) -> String
   let descendingTitleKey: (Field) -> String
   let ascendingTitleKey: (Field) -> String
+  /// Off for an order that has no direction — a list's own order, as Podcasts' «Manual»:
+  /// no second line, and picking it again changes nothing.
+  var hasDirection: (Field) -> Bool = { _ in true }
 
   var body: some View {
     ForEach(fields, id: \.self) { option in
@@ -292,14 +295,14 @@ struct SortMenuSections<Field: Hashable>: View {
         get: { option == field },
         set: { _ in
           if option == field {
-            descending.toggle()
+            if hasDirection(option) { descending.toggle() }
           } else {
             field = option
           }
         }
       )) {
         Text(LocalizedStringKey(titleKey(option)))
-        if option == field {
+        if option == field && hasDirection(option) {
           Text(LocalizedStringKey(descending ? descendingTitleKey(option) : ascendingTitleKey(option)))
         }
       }

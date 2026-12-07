@@ -445,18 +445,42 @@ final class MediaActionCatalogTests: XCTestCase {
     XCTAssertEqual(MediaActionCatalog.compactPlay(row[0]).title, "Где смотреть")
   }
 
-  /// …and once it is out, its TMDB page is a pill right after «Где смотреть», Trailer last
-  /// (it arrives later and must not push TMDB along).
-  func testExternalPagePillFollowsTrailer() {
+  /// A TMDB title's Bookmarks (the device's own list): right after «Где смотреть», before
+  /// the late Trailer. No TMDB pill: that page is in «…» (Sasha, 2026-12-06).
+  func testExternalBookmarkStandsBeforeTrailer() {
     let row = MediaActionCatalog.row(for: MediaActionContext(
+      playback: .play(season: nil, episode: nil),
+      isSeries: false,
+      isBookmarked: true,
+      showsTrailer: true,
+      whereToWatchTitle: "Где смотреть",
+      showsBookmark: true
+    ))
+    XCTAssertEqual(row.map(\.id), [.play, .bookmark, .trailer])
+    XCTAssertEqual(row[0].systemImage, MediaActionCatalog.whereToWatchGlyph)
+    XCTAssertEqual(row[1].chrome, .circle)
+  }
+
+  /// Not out yet: Bookmarks is the lead capsule, in Play's place and with Play's id (focus
+  /// stays put when TMDB's answer changes the lead), and there is no second Bookmarks circle.
+  func testUnreleasedBookmarkLeads() {
+    let context = MediaActionContext(
       playback: .play(season: nil, episode: nil),
       isSeries: false,
       showsTrailer: true,
       whereToWatchTitle: "Где смотреть",
-      externalPageTitle: "TMDB"
-    ))
-    XCTAssertEqual(row.map(\.id), [.play, .openExternal, .trailer])
-    XCTAssertEqual(row[1].chrome, .pill)
-    XCTAssertEqual(row[1].systemImage, MediaActionCatalog.openElsewhereGlyph)
+      showsBookmark: true,
+      bookmarkLeads: true
+    )
+    let row = MediaActionCatalog.row(for: context)
+    XCTAssertEqual(row.map(\.id), [.play, .trailer])
+    XCTAssertEqual(row[0].chrome, .playPill)
+    XCTAssertEqual(row[0].systemImage, "bookmark")
+    // The phone keeps the words.
+    XCTAssertEqual(MediaActionCatalog.compactPlay(row[0]).title, row[0].title)
+
+    var saved = context
+    saved.isBookmarked = true
+    XCTAssertEqual(MediaActionCatalog.row(for: saved)[0].systemImage, "bookmark.fill")
   }
 }

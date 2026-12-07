@@ -430,10 +430,21 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
   }
 
   private func markSignedOut(reason: String) {
-    didActivateDevice = false
     didBootstrap = false
     proactiveRefreshTask?.cancel()
     proactiveRefreshTask = nil
+    // Already signed out (a guest launch: `init` saw no token, `check()` runs anyway):
+    // no writes. Each `@Published` write fires `objectWillChange` even with the same
+    // value, and every view holding this object re-ran its body inside the launch
+    // frame — the shell's stacks then warned `NavigationAuthority bound path tried to
+    // update multiple times per frame` (Sasha, 2026-12-06). `check()`'s signed-in path
+    // has the same guard.
+    guard phase != .signedOut || userState != .unauthorized || didActivateDevice
+            || !shouldShowAuthentication else {
+      Logger.app.debug("Auth state: unauthorized (\(reason)), unchanged")
+      return
+    }
+    if didActivateDevice { didActivateDevice = false }
     phase = .signedOut
     userState = .unauthorized
     Task { await WatchMarkOutbox.shared.stopRunningDrain() }
@@ -455,6 +466,19 @@ final class SourceConnection {
   /// `RootView` presents `AuthView` while this is on; sign-in success or Close turns it off.
   var showsKinoPubSignIn = false
 
+  /// `RootView` presents «Добавить источник» (`AddSourceSheet`) while this is on.
+  var showsSourcePicker = false
+
   func connectKinoPub() { showsKinoPubSignIn = true }
+  /// The connect offer (Home's card and banner, the Mac sidebar's «Войти…»): every source,
+  /// as Internet Accounts' Add Account (Sasha, 2026-12-05). Apple TV has kino.pub's
+  /// code screen only, for now.
+  func connect() {
+#if os(tvOS)
+    connectKinoPub()
+#else
+    showsSourcePicker = true
+#endif
+  }
   func dismissKinoPubSignIn() { showsKinoPubSignIn = false }
 }

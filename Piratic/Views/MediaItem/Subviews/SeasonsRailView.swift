@@ -244,6 +244,9 @@ struct SeasonsRailView: View {
   /// Lead to «Где смотреть»: the magnifying glass on an aired episode kino.pub does not
   /// have. Nil while nothing is found elsewhere — that card keeps its lock and its toast.
   var onFindElsewhere: (() -> Void)? = nil
+  /// The whole title is not on kino.pub (a page built from TMDB): its episodes do not each
+  /// say «Нет на Кинопабе».
+  var isCatalogOnly: Bool = false
   var onHide: ((Episode, Season) -> Void)?
   var onToggleWatched: ((Episode, Season) -> Void)?
   /// Full TMDB season schedules keyed by kino.pub season number. Previews still pass
@@ -518,6 +521,10 @@ struct SeasonsRailView: View {
             ?? provisionalEpisodeCount(for: season, in: seasons,
                                        officialCounts: officialEpisodeCounts,
                                        awaitsEpisodeGrid: awaitsEpisodeGrid)))
+      } else if season.episodes.isEmpty {
+        // A season of a title kino.pub does not have: TMDB's count, until its grid comes.
+        episodeEntries.append(contentsOf: pendingPlaceholders(
+          season, after: [], officialCount: officialEpisodeCounts[season.number]))
       } else {
         // Totals come from the item payload — no prefetch, no empty gap.
         episodeEntries.append(contentsOf: season.episodes.map {
@@ -580,6 +587,14 @@ struct SeasonsRailView: View {
     _ season: Season,
     alignment: EpisodeGridMatch.Result
   ) -> [RailEntry] {
+    // A season with nothing of kino.pub's in it (a title kino.pub does not have): every
+    // episode TMDB lists for that number, each one there is nothing to play for.
+    if season.episodes.isEmpty {
+      return alignment.official
+        .filter { $0.season == season.number }
+        .sorted { $0.number < $1.number }
+        .map { .unavailable(season: season, schedule: KinoEpisodeGrid.schedule($0)) }
+    }
     let rows = alignment.rows(for: season.id)
     if rows.isEmpty {
       return season.episodes.map { .playable(season: season, episode: $0, schedule: nil) }
@@ -1182,8 +1197,12 @@ struct SeasonsRailView: View {
     guard let match else { return }
     debugOpenedEpisodeInfo = true
     presentEpisodeInfo(entryID: match.id)
-    // `-PIRATICOpenInfoTab season`: on the «Сезон» tab.
-    if UserDefaults.standard.string(forKey: "PIRATICOpenInfoTab") == "season" { infoTab = .season }
+    // `-PIRATICOpenInfoTab season` / `series`: on the «Сезон» / «Сериал» tab.
+    switch UserDefaults.standard.string(forKey: "PIRATICOpenInfoTab") {
+    case "season": infoTab = .season
+    case "series": infoTab = .series
+    default: break
+    }
   }
 
 #endif
@@ -2482,7 +2501,7 @@ struct SeasonsRailView: View {
                            // (Sasha, 2026-12-01).
                            dateLabel: state.caption(withTime: false),
                            stillURL: (schedule.still ?? seriesBackdropURL)?.absoluteString,
-                           unavailableNotice: state.isAired
+                           unavailableNotice: state.isAired && !isCatalogOnly
                              ? "MediaItem_NotOnKinoPubChip".localized : nil)
       let message = state.message(withTime: schedule.hasAirTime)
       unavailableCard(
@@ -4312,7 +4331,7 @@ private struct EpisodeCommentView: View {
   private var date: String? {
     guard let postedAt = comment.postedAt else { return comment.date.map { String($0.prefix(10)) } }
     return postedAt.formattedForDisplay(
-      .dateTime.day().month(.abbreviated).year().hour().minute().locale(locale))
+      .dateTime.day().month(.abbreviated).year().hour().minute().locale(locale.systemClock))
   }
 }
 
@@ -4480,7 +4499,51 @@ enum TitleLinks {
     for link in metadata.externalLinks {
       add(link.site.name, link.url)
     }
+    // Then every id our worker's title holds, the hand-set ones of Title IDs too (Sasha
+    // 2026-12-06: Letterboxd, Кинопоиск, Metacritic were set yet missing here).
+    for (name, url) in catalogLinks(metadata.catalogIDs, isSeries: isSeries) {
+      add(name, url)
+    }
     return links
+  }
+
+  /// The sites' pages from `/v1/title` ids, in the Title IDs sheet's order. Ids are tidied as
+  /// the sheet saves them, so an older «film/slug» still makes one Letterboxd link.
+  static func catalogLinks(_ ids: [String: String], isSeries: Bool) -> [(String, URL)] {
+    func id(_ key: String) -> String? {
+      guard let raw = ids[key] else { return nil }
+      let value = TitleIDInput.normalized(key, raw)
+      return value.isEmpty || value.contains("://") ? nil : value
+    }
+    let show = isSeries ? "tv" : "movie"
+    let entries: [(String, String, (String) -> String)] = [
+      ("imdb", "IMDb", { "https://www.imdb.com/title/\($0)/" }),
+      ("tmdb", "TMDB", { "https://www.themoviedb.org/\($0)" }),
+      ("kinopoisk", ExternalLink.Site.kinopoisk.name, { "https://www.kinopoisk.ru/\(isSeries ? "series" : "film")/\($0)/" }),
+      ("tvdb", ExternalLink.Site.tvdb.name, { "https://thetvdb.com/dereferrer/\(isSeries ? "series" : "movie")/\($0)" }),
+      ("tvmaze", "TVmaze", { "https://www.tvmaze.com/shows/\($0)" }),
+      ("wikidata", ExternalLink.Site.wikidata.name, { "https://www.wikidata.org/wiki/\($0)" }),
+      ("rottentomatoes", ExternalLink.Site.rottenTomatoes.name, { "https://www.rottentomatoes.com/\($0)" }),
+      ("metacritic", ExternalLink.Site.metacritic.name, { "https://www.metacritic.com/\($0)/" }),
+      ("letterboxd", ExternalLink.Site.letterboxd.name, { "https://letterboxd.com/film/\($0)/" }),
+      ("trakt_slug", ExternalLink.Site.trakt.name, { "https://trakt.tv/\(isSeries ? "shows" : "movies")/\($0)" }),
+      ("myshows", ExternalLink.Site.myShows.name, { "https://myshows.me/\(isSeries ? "view" : "movie")/\($0)/" }),
+      ("must", "Must", { "https://mustapp.com/p/\($0)" }),
+      ("simkl", "Simkl", { "https://simkl.com/\(isSeries ? "tv" : "movies")/\($0)" }),
+      ("douban", ExternalLink.Site.douban.name, { "https://movie.douban.com/subject/\($0)/" }),
+      ("mal", ExternalLink.Site.myAnimeList.name, { "https://myanimelist.net/anime/\($0)" }),
+      ("anilist", ExternalLink.Site.aniList.name, { "https://anilist.co/anime/\($0)" }),
+      ("anidb", ExternalLink.Site.aniDB.name, { "https://anidb.net/anime/\($0)" }),
+      ("kitsu", ExternalLink.Site.kitsu.name, { "https://kitsu.app/anime/\($0)" }),
+      ("plex_slug", ExternalLink.Site.plex.name, { "https://watch.plex.tv/\(show == "tv" ? "show" : "movie")/\($0)" }),
+      ("sakhtv", "SakhTV", { "https://sakh.tv/\($0)/" }),
+      ("okko", "Okko", { "https://okko.tv/\($0)" }),
+      ("tvoe_alias", "TVOE", { "https://tvoe.live/p/\($0)" }),
+    ]
+    return entries.compactMap { key, name, page in
+      guard let value = id(key), let url = URL(string: page(value)) else { return nil }
+      return (name, url)
+    }
   }
 }
 
