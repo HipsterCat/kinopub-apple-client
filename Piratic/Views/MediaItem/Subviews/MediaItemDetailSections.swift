@@ -7088,6 +7088,7 @@ struct MediaItemSynopsisPopupContent: View {
   private var stripRatings: [String] {
     var ratings = MediaItemDisplayPreferences.ageRatingsForInfoStrip(metadata.ageRating)
     if MediaItemDisplayPreferences.showAgeRatingBadge,
+       MediaItemDisplayPreferences.showForeignAgeRating,
        let original = metadata.originalAgeRating?.trimmingCharacters(in: .whitespacesAndNewlines),
        !original.isEmpty,
        !ratings.contains(where: { AgeRatingPresentation.same($0, original) }),
@@ -7232,8 +7233,9 @@ struct MediaItemSynopsisPopupContent: View {
   private var originalLanguageName: String? {
     guard let code = metadata.originalLanguage?.trimmingCharacters(in: .whitespaces).lowercased(),
           !code.isEmpty, code != "xx", code != "und" else { return nil }
-    guard let name = Locale.current.localizedString(forLanguageCode: code), !name.isEmpty else { return nil }
-    return name.prefix(1).uppercased(with: .current) + name.dropFirst()
+    let locale = AppLanguage.lookupLocale
+    guard let name = locale.localizedString(forLanguageCode: code), !name.isEmpty else { return nil }
+    return name.prefix(1).uppercased(with: locale) + name.dropFirst()
   }
 
   /// A film's release day; a series' run — «с 21 сентября 2020», «2019 – 2023» by dates;
@@ -7287,7 +7289,7 @@ struct InfoPopupCompaniesFact: View {
   let companies: [ProductionCompany]
 
   var body: some View {
-    VStack(alignment: .leading, spacing: InfoPopupMetrics.factLabelSpacing + 4) {
+    VStack(alignment: .leading, spacing: InfoPopupMetrics.factLabelSpacing) {
       label
 #if os(tvOS)
         .font(InfoPopupMetrics.captionFont)
