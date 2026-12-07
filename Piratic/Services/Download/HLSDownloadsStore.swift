@@ -208,13 +208,12 @@ public final class HLSDownloadsStore: Sendable {
     var folders = containers.filter { $0.lastPathComponent.hasPrefix("com.apple.UserManagedAssets") }
     #if os(macOS)
     // macOS keeps AVAssetDownloadURLSession bundles in nsurlsessiond's per-app download folder.
-    // An unsandboxed build (Debug) has the real home as NSHomeDirectory(), but nsurlsessiond
-    // still writes into the app's container: look there too, and next to every saved bundle.
+    // An unsandboxed build (Debug) has the real home as NSHomeDirectory() while nsurlsessiond
+    // still writes into the app's container, which the sandboxed release app shares with its
+    // own lists: that folder is swept only when this build's own saved bundles live there
+    // (next to every saved bundle, below), never blindly.
     if let bundleID = Bundle.main.bundleIdentifier {
-      let tail = "Library/Caches/com.apple.nsurlsessiond/Downloads/\(bundleID)"
-      folders.append(URL(fileURLWithPath: home).appendingPathComponent(tail))
-      folders.append(URL(fileURLWithPath: home)
-        .appendingPathComponent("Library/Containers/\(bundleID)/Data").appendingPathComponent(tail))
+      folders.append(libraryURL.appendingPathComponent("Caches/com.apple.nsurlsessiond/Downloads/\(bundleID)"))
     }
     #endif
     let referencedPaths = Set(referenced.map { HLSDownloadedAsset.fileURL(forStoredPath: $0).path })
@@ -243,7 +242,7 @@ public final class HLSDownloadsStore: Sendable {
         do {
           try fm.removeItem(at: bundle)
           freed += size
-          Logger.kit.info("[HLS] swept orphan \(bundle.lastPathComponent) (freed \(size) bytes)")
+          Logger.kit.info("[HLS] swept orphan \(bundle.lastPathComponent, privacy: .public) (freed \(size) bytes)")
         } catch {
           Logger.kit.info("[HLS] sweep: can't remove \(bundle.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
         }
