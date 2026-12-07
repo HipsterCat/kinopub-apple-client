@@ -6433,7 +6433,7 @@ struct MediaItemPlotView: View {
       // With a lead the plot is an episode's, not kino.pub's.
       SeriesInfoPopupContent(model: .init(title: title, originalTitle: popupSubtitle,
                                           plot: popupPlot,
-                                          source: lead == nil && plot == summary.mediaItem.plot ? "Collection_SourceName".localized : nil,
+                                          source: lead == nil && plot == summary.mediaItem.plot ? summary.plotSource : nil,
                                           summary: summary))
     } else {
       expandedPlot
@@ -6898,7 +6898,7 @@ struct SeriesInfoPopupContent: View {
       let plot = summary.mediaItem.plot.trimmingCharacters(in: .whitespacesAndNewlines)
       if !plot.isEmpty {
         self.plot = plot
-        self.source = "Collection_SourceName".localized
+        self.source = summary.plotSource
       } else {
         self.plot = summary.metadata.overview ?? ""
         self.source = nil
@@ -6929,6 +6929,13 @@ struct SeriesInfoPopupContent: View {
 /// What the synopsis popup summarises besides the text itself.
 struct MediaItemSynopsisSummary {
   var mediaItem: MediaItem
+
+  /// Who wrote `mediaItem.plot`: kino.pub for its own titles; a page kino.pub does not have
+  /// (a negative stand-in id, `ExternalTitle`) carries TMDB's overview there (Sasha,
+  /// 2026-12-07: «Источник: Кинопаб» without a sign-in was wrong).
+  var plotSource: String {
+    mediaItem.id < 0 ? "TMDB" : "Collection_SourceName".localized
+  }
   /// TMDB's answer: certification, air dates, s tatus. Empty until it lands.
   var metadata: TitleMetadata = TitleMetadata()
 }
@@ -6947,6 +6954,14 @@ struct MediaItemSynopsisPopupContent: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
+      // TMDB's tagline over the text, in italics as TMDB sets it (Sasha, 2026-12-07).
+      if let tagline = metadata.tagline?.trimmingCharacters(in: .whitespacesAndNewlines), !tagline.isEmpty {
+        Text(verbatim: tagline)
+          .font(InfoPopupMetrics.bodyFont.italic())
+          .foregroundStyle(Color.Piratic.subtitle)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+
       InfoPopupDescription(text: plot, source: source)
 
       stripLine
@@ -7000,8 +7015,11 @@ struct MediaItemSynopsisPopupContent: View {
       let facts = self.facts
       if !facts.isEmpty {
         InfoPopupSection(Text("Information")) {
-          ForEach(facts, id: \.label) { fact in
-            InfoPopupFact(Text(LocalizedStringKey(fact.label)), value: fact.value)
+          // A third more room between the rows than inside a section (Sasha, 2026-12-07).
+          VStack(alignment: .leading, spacing: InfoPopupMetrics.factSpacing) {
+            ForEach(facts, id: \.label) { fact in
+              InfoPopupFact(Text(LocalizedStringKey(fact.label)), value: fact.value)
+            }
           }
         }
       }
@@ -7026,6 +7044,10 @@ struct MediaItemSynopsisPopupContent: View {
       runtime: TitlePlaybackFacts.runtime(mediaItem: item),
       ratings: MediaItemDisplayPreferences.ageRatingsForInfoStrip(metadata.ageRating))
     let pictograms = FeatureFlags.advisoryPictograms ? AdvisoryPictogram.from(metadata) : []
+    // Only marks left for the second line (an age, pictograms): they go at the end of the
+    // first, wrapping when they do not fit (Sasha, 2026-12-07: «18+ влезет в первую строку»).
+    let marksOnly = playback.runtime == nil && playback.quality.isEmpty && playback.languages.isEmpty
+      && playback.voicing == nil && !playback.captions
     if !blocks.isEmpty || !playback.isEmpty || !pictograms.isEmpty {
       VStack(alignment: .leading, spacing: 6) {
         if !blocks.isEmpty {
@@ -7034,9 +7056,15 @@ struct MediaItemSynopsisPopupContent: View {
               Text(verbatim: block)
                 .lineLimit(1)
             }
+            if marksOnly {
+              TitlePlaybackItems(facts: playback)
+              if !pictograms.isEmpty {
+                AdvisoryPictogramsView(pictograms: pictograms)
+              }
+            }
           }
         }
-        if !playback.isEmpty || !pictograms.isEmpty {
+        if !(marksOnly && !blocks.isEmpty) && (!playback.isEmpty || !pictograms.isEmpty) {
           AboutFlowLayout(spacing: MediaItemHeroView.metaSpacing, lineSpacing: 6) {
             TitlePlaybackItems(facts: playback)
             if !pictograms.isEmpty {

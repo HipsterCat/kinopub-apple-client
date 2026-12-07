@@ -52,6 +52,9 @@ public enum InfoPopupMetrics {
   public static let rowFont: Font = bodyFont
   /// The gap above a section's heading, on top of `contentSpacing`.
   public static let sectionTopSpacing: CGFloat = 14
+  /// Between a fact's label and its value, and between facts.
+  public static let factLabelSpacing: CGFloat = 4
+  public static let factSpacing: CGFloat = contentSpacing * 0.75
   public static let contentSpacing: CGFloat = 28
   public static let scrimOpacity: Double = 0.5
   /// A frame in a row of an episode's stills.
@@ -71,6 +74,10 @@ public enum InfoPopupMetrics {
   public static let headingFont: Font = .title.weight(.semibold)
   public static let rowFont: Font = .callout
   public static let sectionTopSpacing: CGFloat = 12
+  /// Label and value close together; a third more between facts than the section's own gap
+  /// (Sasha, 2026-12-07).
+  public static let factLabelSpacing: CGFloat = 1
+  public static let factSpacing: CGFloat = contentSpacing * 0.75 * 1.35
   public static let contentSpacing: CGFloat = 12
   public static let scrimOpacity: Double = 0.5
   public static let frameCornerRadius: CGFloat = 8
@@ -89,6 +96,10 @@ public enum InfoPopupMetrics {
   public static let headingFont: Font = .title.weight(.semibold)
   public static let rowFont: Font = .callout
   public static let sectionTopSpacing: CGFloat = 18
+  /// Label and value close together; a third more between facts than the section's own gap
+  /// (Sasha, 2026-12-07).
+  public static let factLabelSpacing: CGFloat = 1
+  public static let factSpacing: CGFloat = contentSpacing * 0.75 * 1.35
   public static let contentSpacing: CGFloat = 18
   public static let scrimOpacity: Double = 0.5
   public static let frameCornerRadius: CGFloat = 10
@@ -542,7 +553,7 @@ public struct InfoPopupFact: View {
   }
 
   public var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
+    VStack(alignment: .leading, spacing: InfoPopupMetrics.factLabelSpacing) {
 #if os(tvOS)
       label
         .font(InfoPopupMetrics.captionFont)
@@ -554,15 +565,15 @@ public struct InfoPopupFact: View {
           .fixedSize(horizontal: false, vertical: true)
       }
 #else
-      // The TV app's sheet: the row's name primary, what it says secondary («Премьера»
-      // over «2026»). A row with nothing to say is its name alone, not a name over a gap.
+      // The row's name secondary over what it says in primary, close together: «Телесеть»
+      // over «Comedy Central» (Sasha, 2026-12-07). A row with nothing to say is its name alone.
       label
         .font(InfoPopupMetrics.rowFont)
-        .foregroundStyle(Color.Piratic.text)
+        .foregroundStyle(Color.Piratic.subtitle)
       if !value.isEmpty {
         Text(verbatim: value)
           .font(InfoPopupMetrics.rowFont)
-          .foregroundStyle(Color.Piratic.subtitle)
+          .foregroundStyle(Color.Piratic.text)
           .fixedSize(horizontal: false, vertical: true)
       }
 #endif
