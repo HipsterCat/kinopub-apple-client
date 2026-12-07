@@ -7,11 +7,12 @@
 //  tracks (озвучки) and subtitles are downloaded alongside the video and remain
 //  switchable during offline playback.
 //
-//  IMPORTANT: AVAssetDownloadURLSession / AVAggregateAssetDownloadTask are
-//  iOS/tvOS only — NOT available on macOS. All AVAssetDownload* usage is gated
-//  behind `#if os(iOS)`. On macOS this type exists as a no-op so shared code
-//  (AppContext, DownloadsCatalog, MediaItemModel) compiles unchanged; the macOS
-//  download path continues to use the mp4 `DownloadManager`.
+//  iOS, iPadOS, visionOS and macOS (AVAssetDownloadURLSession is macOS 10.15+; the
+//  Mac used to download the mp4 only, on a wrong belief that it was not). On the Mac
+//  this is now the first path too: kino.pub's CDN ends every mp4 response at ~60 s and
+//  never serves a deep byte range, so a 1.8 GB episode could not finish there; HLS
+//  segments are a few MB each (Sasha 2026-12-07: «хлс поток качай»). tvOS has no
+//  downloads: there the type is a no-op so shared code compiles unchanged.
 //
 
 import Foundation
@@ -75,7 +76,25 @@ enum HLSDownloadKey {
   }
 }
 
-#if os(iOS) || os(visionOS)
+#if os(iOS) || os(visionOS) || os(macOS)
+#if os(macOS)
+/// The Mac's counterpart: an activity that keeps the app from App Nap / idle sleep while
+/// the work runs. `end()` gives it back.
+@MainActor
+final class BackgroundWork {
+  private var activity: NSObjectProtocol?
+
+  init(_ name: String) {
+    activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated], reason: name)
+  }
+
+  func end() {
+    guard let activity else { return }
+    ProcessInfo.processInfo.endActivity(activity)
+    self.activity = nil
+  }
+}
+#else
 import UIKit
 
 /// A few seconds of background execution for work that must finish before the system
@@ -96,6 +115,7 @@ final class BackgroundWork {
     identifier = .invalid
   }
 }
+#endif
 
 /// Main actor, its delegate methods too: the session is made with `delegateQueue: .main`.
 /// `AVAssetDownloadDelegate` cannot say so, hence `@preconcurrency` — the compiler checks on
@@ -746,7 +766,7 @@ public final class HLSAssetDownloadManager: ObservableObject {
 
 #endif
 
-#if os(iOS) || os(visionOS)
+#if os(iOS) || os(visionOS) || os(macOS)
 /// **What a download keeps of a stream's tracks.**
 ///
 /// - Audio: every dub in an audio language, and in a subtitle language too — whoever

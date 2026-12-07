@@ -3,7 +3,7 @@
 //  Piratic
 //
 //  One place every screen asks about downloads: what is in flight (HLS `.movpkg` on
-//  iPhone and iPad, mp4 everywhere else and as their fallback), what is on disk, and the
+//  iPhone, iPad, visionOS and the Mac, the mp4 as their fallback), what is on disk, and the
 //  controls the Apple TV app's Activity window has — pause and continue one, pause all,
 //  and Simultaneous Downloads (off: one at a time, the rest wait their turn).
 //
@@ -401,7 +401,7 @@ final class DownloadsCenter: ObservableObject {
     let waits = !simultaneous && isAnyActive
     return Task { @MainActor in
       let ready = await SubtitleSidecarStore.localize(meta)
-#if os(iOS) || os(visionOS)
+#if os(iOS) || os(visionOS) || os(macOS)
       if let hls = URL(string: file.url.hls4), !file.url.hls4.isEmpty {
         let result = await hlsManager.startDownload(meta: ready, hlsURL: hls, startPaused: waits)
         switch result {
