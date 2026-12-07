@@ -7966,7 +7966,7 @@ struct WhereToWatchPopup: ViewModifier {
   /// The episode Info's switch: a system segmented control, the popup's standard look.
   private var header: AnyView {
     AnyView(
-      Picker("MediaItem_WhereToWatch", selection: Binding(get: { country }, set: selectCountry)) {
+      Picker("MediaItem_WhereToWatch", selection: Binding(get: { country }, set: { selectCountry($0) })) {
         ForEach(tabs, id: \.self) { code in
           Text(verbatim: WhereToWatchPreferences.countryName(code)).tag(code)
         }

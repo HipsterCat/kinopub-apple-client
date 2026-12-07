@@ -295,8 +295,15 @@ final class MacLiveChrome: NSObject, ObservableObject {
   // MARK: Window
 
   /// The player view moved into a window (or out): the full-screen state follows it.
+  /// Called from `viewDidMoveToWindow`, which SwiftUI runs inside its own view update:
+  /// `@Published` announces every assignment, equal or not, so only a real change is
+  /// written (an unchanged value published there was Xcode's "Publishing changes from
+  /// within view updates"). Entering and leaving full screen later arrive through the
+  /// window's notifications, outside any update.
   func windowChanged() {
-    if let window = view?.window { isFullScreen = window.styleMask.contains(.fullScreen) }
+    guard let window = view?.window else { return }
+    let fullScreen = window.styleMask.contains(.fullScreen)
+    if isFullScreen != fullScreen { isFullScreen = fullScreen }
   }
 
   /// AVKit's own Picture in Picture, as its button in the film controls starts it: the

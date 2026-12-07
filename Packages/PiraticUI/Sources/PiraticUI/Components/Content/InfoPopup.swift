@@ -1052,7 +1052,8 @@ private struct InfoPopupHostOverlay: ViewModifier {
       .onGeometryChange(for: CGSize.self, of: { $0.size }) { _, _ in host.pinnedTop = nil }
   }
 
-  private static let space = "info-popup-host"
+  /// A plain string: `nonisolated`, so the geometry closures (`Sendable`) may read it.
+  private nonisolated static let space = "info-popup-host"
 
   /// The pinned top less the padding above it already.
   private var pinnedInset: CGFloat {
