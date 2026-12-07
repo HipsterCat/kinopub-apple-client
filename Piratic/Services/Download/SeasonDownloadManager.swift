@@ -135,8 +135,7 @@ final class SeasonDownloadManager: ObservableObject {
       let label = file.honestQualityLabel(cappedTo: StreamQuality.current.maxHeight)
       let meta = downloadMeta(mediaId: mediaId, seriesTitle: seriesTitle, season: season,
                               episode: episode, quality: label,
-                              posterUrl: title.map { CoverArtwork.resolve(url: $0.posters.small,
-                                                                           kinopoiskID: $0.kinopoisk) },
+                              posterUrl: title?.posters.small,
                               year: title?.year)
       guard !center.isDownloadedOrActive(meta) else { continue }
       ready.append((season, episode, file, meta))
