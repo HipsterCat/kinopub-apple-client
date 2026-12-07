@@ -248,13 +248,15 @@ struct PlayerChaptersButton: View {
   /// A finger is on the button (and a moment after it lifts). While the video plays,
   /// AVKit's own tap-to-hide sees the same tap and hides its controls before our action
   /// runs; without this the button would fade and stop hit-testing mid-tap.
-  @State private var isHeld = false
+  @GestureState private var isPressing = false
+  /// The moment after the finger lifts; a cancelled touch resets `isPressing` on its own.
+  @State private var isLingering = false
   @State private var releaseTask: Task<Void, Never>?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var shown: Bool {
     !manager.playerChapters.isEmpty && manager.playbackState == .ready
-      && (isPresented || isHeld || (chrome.controlsVisible && !chrome.menuActive))
+      && (isPresented || isPressing || isLingering || (chrome.controlsVisible && !chrome.menuActive))
   }
 
   /// AVKit's top row: Close and AirPlay leading, mute trailing, one 44 pt row (measured on
@@ -297,16 +299,14 @@ struct PlayerChaptersButton: View {
     .frame(width: 44, height: 44)
     .simultaneousGesture(
       DragGesture(minimumDistance: 0)
-        .onChanged { _ in
-          releaseTask?.cancel()
-          if !isHeld { isHeld = true }
-        }
+        .updating($isPressing) { _, pressing, _ in pressing = true }
         .onEnded { _ in
           releaseTask?.cancel()
+          isLingering = true
           releaseTask = Task {
             try? await Task.sleep(for: .milliseconds(600))
             guard !Task.isCancelled else { return }
-            isHeld = false
+            isLingering = false
           }
         }
     )
