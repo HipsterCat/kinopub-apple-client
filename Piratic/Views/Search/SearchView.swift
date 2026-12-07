@@ -1188,10 +1188,22 @@ enum TVSearchFilters {
 /// clear them (Settings › Storage & Data › Search).
 enum SearchHistory {
   private static let key = "search.recentQueries"
+  /// The Mac's own list until 2026-12-07; folded in once so nothing typed there is lost.
+  private static let legacyMacKey = "macSearchRecents"
   private static let limit = 8
 
   static var recent: [String] {
-    UserDefaults.standard.stringArray(forKey: key) ?? []
+    let defaults = UserDefaults.standard
+    let stored = defaults.stringArray(forKey: key) ?? []
+    guard let legacy = defaults.stringArray(forKey: legacyMacKey) else { return stored }
+    var merged = stored
+    for query in legacy where !merged.contains(where: { $0.caseInsensitiveCompare(query) == .orderedSame }) {
+      merged.append(query)
+    }
+    merged = Array(merged.prefix(limit))
+    defaults.set(merged, forKey: key)
+    defaults.removeObject(forKey: legacyMacKey)
+    return merged
   }
 
   static func record(_ query: String) {
