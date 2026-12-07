@@ -215,16 +215,27 @@ public final class HLSDownloadsStore: Sendable {
     let referencedPaths = Set(referenced.map { HLSDownloadedAsset.fileURL(forStoredPath: $0).path })
     var freed: Int64 = 0
     for container in folders {
-      guard let bundles = try? fm.contentsOfDirectory(at: container, includingPropertiesForKeys: nil) else { continue }
+      let bundles: [URL]
+      do {
+        bundles = try fm.contentsOfDirectory(at: container, includingPropertiesForKeys: nil)
+      } catch {
+        Logger.kit.info("[HLS] sweep: can't list \(container.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        continue
+      }
+      Logger.kit.info("[HLS] sweep: \(bundles.count) items in \(container.path, privacy: .public) [\(bundles.map(\.lastPathComponent).joined(separator: ", "), privacy: .public)]")
       for bundle in bundles where bundle.pathExtension == "movpkg" {
         let relative = bundle.path.hasPrefix(home + "/") ? String(bundle.path.dropFirst(home.count + 1)) : bundle.path
-        if referenced.contains(relative) { continue }
-        if referencedPaths.contains(bundle.path) { continue }
-        if referencedNames.contains(bundle.lastPathComponent) { continue }
+        if referenced.contains(relative) || referencedPaths.contains(bundle.path) || referencedNames.contains(bundle.lastPathComponent) {
+          Logger.kit.info("[HLS] sweep: keeping \(bundle.lastPathComponent, privacy: .public)")
+          continue
+        }
         let size = Self.directorySize(at: bundle)
-        if (try? fm.removeItem(at: bundle)) != nil {
+        do {
+          try fm.removeItem(at: bundle)
           freed += size
           Logger.kit.info("[HLS] swept orphan \(bundle.lastPathComponent) (freed \(size) bytes)")
+        } catch {
+          Logger.kit.info("[HLS] sweep: can't remove \(bundle.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
         }
       }
     }
