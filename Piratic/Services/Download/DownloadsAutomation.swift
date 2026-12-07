@@ -96,14 +96,29 @@ enum AutoContinueDownloads {
   }
 
   /// The offered episode and the one after it (into the next season when it ends).
+  /// Never one before where the viewer is: the card may be an older snapshot, so the
+  /// title's own answer (the episode Play opens, fetched now) is the floor, and watched
+  /// episodes are skipped (Sasha, 2026-12-07: «нафига качать серию 1, если продолжаю
+  /// с серии 2»). What this fetched earlier and is still on its way before that point
+  /// is cancelled.
   private static func download(mediaId: Int, from season: Int, episode: Int) async {
     let center = AppContext.shared.downloadsCenter
     let service = AppContext.shared.contentService
     guard var item = try? await service.fetchDetails(for: "\(mediaId)", excludeLinks: true).item else { return }
     item.stampSeasons()
     let ordered = (item.seasons ?? []).flatMap { block in block.episodes.map { (block, $0) } }
-    guard let start = ordered.firstIndex(where: { $0.0.number == season && $0.1.number == episode }) else { return }
-    let wanted = ordered[start...].prefix(episodesAhead).filter { pair in
+    guard let offered = ordered.firstIndex(where: { $0.0.number == season && $0.1.number == episode }) else { return }
+    var start = offered
+    if item.playbackAction == .playAgain {
+      // Everything watched: nothing ahead to fetch.
+      start = ordered.endIndex
+    } else if let current = item.primaryEpisode,
+              let index = ordered.firstIndex(where: { $0.0.number == current.season.number
+                                                      && $0.1.number == current.episode.number }) {
+      start = max(offered, index)
+    }
+    cancelAutomatic(mediaId: mediaId, before: ordered[..<start].map { ($0.0.number, $0.1.number) })
+    let wanted = ordered[start...].filter { !$0.1.isWatched }.prefix(episodesAhead).filter { pair in
       center.activity(itemID: mediaId, season: pair.0.number, video: pair.1.number) == nil
         && center.downloadedTitle(itemID: mediaId, season: pair.0.number, video: pair.1.number) == nil
     }
@@ -133,6 +148,22 @@ enum AutoContinueDownloads {
     case .notEnoughSpace:
       // Automatic: no alert for something nobody pressed. Tried again next time.
       Logger.app.info("[AUTO DL] \(mediaId): not enough space, skipped")
+    }
+  }
+}
+
+extension AutoContinueDownloads {
+  /// Stops what Automatic Downloads started for these episodes and has not finished
+  /// (queued or downloading). Downloads started by hand are left alone; finished ones
+  /// go with «delete once watched».
+  fileprivate static func cancelAutomatic(mediaId: Int, before episodes: [(Int, Int)]) {
+    guard !episodes.isEmpty else { return }
+    let center = AppContext.shared.downloadsCenter
+    let automatic = downloadedKeys
+    for (season, video) in episodes where automatic.contains("\(mediaId)|\(season)|\(video)") {
+      guard let activity = center.activity(itemID: mediaId, season: season, video: video) else { continue }
+      Logger.app.info("[AUTO DL] \(mediaId): cancel S\(season)E\(video), before the current episode")
+      center.cancel(activity)
     }
   }
 }
