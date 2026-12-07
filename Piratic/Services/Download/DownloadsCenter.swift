@@ -115,7 +115,8 @@ final class DownloadsCenter: ObservableObject {
   }
 
   /// The sidebar's count and the cards' glyphs — both change only when a download
-  /// starts, finishes or goes, so a progress tick republishes neither.
+  /// starts, finishes or goes, so a progress tick republishes neither (the cards' progress
+  /// rings read a separate value).
   private func publishCounts() {
     badge.update(activities.count + downloaded.count)
     badge.update(signature: activities.map { "a:\($0.id)" } + downloaded.map { "d:\($0.id)" })
@@ -124,6 +125,10 @@ final class DownloadsCenter: ObservableObject {
     }
     MediaCardDownloadMarks.shared.update(downloaded: downloaded.map { entry($0.meta) },
                                          downloading: activities.map { entry($0.meta) })
+    // The cards' rings: only the few downloading cards read this, so a tick is cheap.
+    MediaCardDownloadMarks.shared.update(progress: activities.map {
+      (entry: entry($0.meta), progress: $0.phase == .interrupted ? 0 : $0.progress)
+    })
   }
   let badge = DownloadsBadge()
 
@@ -528,8 +533,11 @@ final class DownloadsCenter: ObservableObject {
     }
     // Waiting ones in the order they wait, after whatever runs.
     let order = Dictionary(queued.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+    // Episodes by number, not by text: «S1E10» sorted before «S1E2» (Sasha 2026-12-07).
     rows.sort { lhs, rhs in
-      (order[lhs.id] ?? -1, lhs.meta.notificationTitle) < (order[rhs.id] ?? -1, rhs.meta.notificationTitle)
+      let l = (order[lhs.id] ?? -1, lhs.meta.localizedTitle, lhs.meta.metadata.season ?? 0, lhs.meta.metadata.video ?? 0)
+      let r = (order[rhs.id] ?? -1, rhs.meta.localizedTitle, rhs.meta.metadata.season ?? 0, rhs.meta.metadata.video ?? 0)
+      return l < r
     }
     let finishedSomething = rows.count < activities.count
     if rows != activities { activities = rows }

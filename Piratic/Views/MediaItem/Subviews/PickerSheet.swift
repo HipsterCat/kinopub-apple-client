@@ -101,7 +101,30 @@ extension PickerSheetRow where Trailing == EmptyView {
   }
 }
 
+/// A clickable row's light under the pointer or keyboard focus (focus = hover), the
+/// player sidebar's episode rows' plate.
+private struct PickerSheetRowHighlight: ViewModifier {
+  @Environment(\.isFocused) private var isFocused
+  @State private var isHovered = false
+
+  func body(content: Content) -> some View {
+    content
+      .padding(.horizontal, 6)
+      .background(.primary.opacity(isHovered || isFocused ? 0.08 : 0),
+                  in: .rect(cornerRadius: 10, style: .continuous))
+      .contentShape(.rect(cornerRadius: 10, style: .continuous))
+      .padding(.horizontal, -6)
+      .onHover { isHovered = $0 }
+      .animation(.easeOut(duration: 0.12), value: isHovered || isFocused)
+  }
+}
+
 extension View {
+  /// Lights a clickable picker row under the pointer or keyboard focus.
+  func pickerSheetRowHighlight() -> some View {
+    modifier(PickerSheetRowHighlight())
+  }
+
   /// A picker sheet page's chrome: its title in the bar and the sheet's close button, on
   /// the root and on every pushed page alike (the TV app keeps the cross on the episodes
   /// page beside Back).
@@ -115,9 +138,9 @@ private struct PickerSheetPageChrome: ViewModifier {
   let close: () -> Void
 
   func body(content: Content) -> some View {
+#if os(iOS) || os(visionOS)
     content
       .navigationTitle(Text(verbatim: title))
-#if os(iOS) || os(visionOS)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .topBarTrailing) {
@@ -125,23 +148,33 @@ private struct PickerSheetPageChrome: ViewModifier {
         }
       }
 #else
-      // A Mac sheet draws no `.cancellationAction` toolbar item (macOS 27.2, see
-      // `sheetCloseAndSave`): the dialog's own push button in a bar at the bottom.
-      .safeAreaInset(edge: .bottom, spacing: 0) {
-        VStack(spacing: 0) {
-          Divider()
-          HStack {
-            Spacer()
-            Button(action: close) { SheetCloseLabel() }
-              .keyboardShortcut(.cancelAction)
-          }
-          .controlSize(.large)
-          .padding(16)
-        }
-        .background(.bar)
-      }
+    // The Info sheet's shape, as every Mac sheet of ours (Sasha 2026-12-05, again
+    // 2026-12-07 on Download's season sheet): the glass xmark leading, the title centred,
+    // the list scrolling under them; no «Закрыть» row at the bottom.
+    content
+      .scrollBounceBehavior(.basedOnSize)
+      .scrollEdgeEffectStyle(.soft, for: .top)
+      .safeAreaBar(edge: .top) { macHeader }
 #endif
   }
+
+#if os(macOS)
+  private var macHeader: some View {
+    HStack {
+      SheetCloseButton(action: close)
+      Spacer(minLength: 0)
+    }
+    .overlay {
+      Text(verbatim: title)
+        .font(.headline)
+        .lineLimit(1)
+        .padding(.horizontal, 56)
+    }
+    .padding(.horizontal, SheetCloseButton.inset)
+    .padding(.top, SheetCloseButton.inset)
+    .padding(.bottom, 6)
+  }
+#endif
 }
 
 #endif

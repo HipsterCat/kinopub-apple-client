@@ -68,7 +68,7 @@ final class SeasonDownloadManager: ObservableObject {
   }
 
   /// One episode ready to go: its link, its meta and the space it will take.
-  private struct Prepared {
+  private struct Prepared: Sendable {
     let season: Season
     let episode: Episode
     let file: FileInfo
@@ -102,22 +102,42 @@ final class SeasonDownloadManager: ObservableObject {
                        title: MediaItem? = nil) async -> Outcome {
     guard let center else { return .queued(0) }
     var ready: [(season: Season, episode: Episode, file: FileInfo, meta: DownloadMeta)] = []
-    for season in seasons {
-      for listed in season.episodes {
-        let episode = await MediaLinksResolver.shared.filled(listed, using: service)
-        guard let file = pickFile(from: episode.files, quality: quality), file.hasPlayableURL else {
-          Logger.app.error("[SEASON DL] no links for S\(season.number)E\(episode.number) of \(mediaId)")
-          continue
+    // Every episode's links at once, not one request after another (the resolver joins
+    // a request already in flight for the same episode).
+    let listed = seasons.flatMap { season in
+      season.episodes
+        .filter {
+          center.activity(itemID: mediaId, season: season.number, video: $0.number) == nil
+            && center.downloadedTitle(itemID: mediaId, season: season.number, video: $0.number) == nil
         }
-        let label = file.honestQualityLabel(cappedTo: StreamQuality.current.maxHeight)
-        let meta = downloadMeta(mediaId: mediaId, seriesTitle: seriesTitle, season: season,
-                                episode: episode, quality: label,
-                                posterUrl: title.map { CoverArtwork.resolve(url: $0.posters.small,
-                                                                             kinopoiskID: $0.kinopoisk) },
-                                year: title?.year)
-        guard !center.isDownloadedOrActive(meta) else { continue }
-        ready.append((season, episode, file, meta))
+        .map { (season: season, episode: $0) }
+    }
+    let filled: [Episode] = await withTaskGroup(of: (Int, Episode).self) { group in
+      for (index, entry) in listed.enumerated() {
+        let episode = entry.episode
+        group.addTask { @MainActor in
+          (index, await MediaLinksResolver.shared.filled(episode, using: service))
+        }
       }
+      var episodes = listed.map(\.episode)
+      for await (index, episode) in group { episodes[index] = episode }
+      return episodes
+    }
+    for (index, entry) in listed.enumerated() {
+      let season = entry.season
+      let episode = filled[index]
+      guard let file = pickFile(from: episode.files, quality: quality), file.hasPlayableURL else {
+        Logger.app.error("[SEASON DL] no links for S\(season.number)E\(episode.number) of \(mediaId)")
+        continue
+      }
+      let label = file.honestQualityLabel(cappedTo: StreamQuality.current.maxHeight)
+      let meta = downloadMeta(mediaId: mediaId, seriesTitle: seriesTitle, season: season,
+                              episode: episode, quality: label,
+                              posterUrl: title.map { CoverArtwork.resolve(url: $0.posters.small,
+                                                                           kinopoiskID: $0.kinopoisk) },
+                              year: title?.year)
+      guard !center.isDownloadedOrActive(meta) else { continue }
+      ready.append((season, episode, file, meta))
     }
     guard !ready.isEmpty else { return .queued(0) }
     let sizes = await DownloadSpace.estimatedBytes(of: ready.map { ($0.file, $0.episode.duration) })
@@ -144,16 +164,29 @@ final class SeasonDownloadManager: ObservableObject {
   @discardableResult
   private func start(_ prepared: [Prepared], title: MediaItem?) async -> Int {
     guard let center, !prepared.isEmpty else { return 0 }
-    var keysBySeason: [Int: (title: String, mediaId: Int, keys: Set<String>)] = [:]
-    for item in prepared {
-      var meta = item.meta
-      if let title {
-        let (segments, resolved) = await Self.fetchSkipSegments(
-          title: title, season: item.season, episode: item.episode)
-        meta.skipSegments = segments
-        meta.skipSegmentsResolved = resolved
+    // Each episode starts the moment its own skip timings are in, all asked at once:
+    // one after another they held the whole season back for seconds (a metadata pass
+    // per episode, 2026-12-07).
+    let metas: [DownloadMeta] = await withTaskGroup(of: (Int, DownloadMeta).self) { group in
+      for (index, item) in prepared.enumerated() {
+        group.addTask { @MainActor in
+          var meta = item.meta
+          if let title {
+            let (segments, resolved) = await Self.fetchSkipSegments(
+              title: title, season: item.season, episode: item.episode)
+            meta.skipSegments = segments
+            meta.skipSegmentsResolved = resolved
+          }
+          center.start(meta: meta, file: item.file, estimatedBytes: item.bytes)
+          return (index, meta)
+        }
       }
-      center.start(meta: meta, file: item.file, estimatedBytes: item.bytes)
+      var metas = prepared.map(\.meta)
+      for await (index, meta) in group { metas[index] = meta }
+      return metas
+    }
+    var keysBySeason: [Int: (title: String, mediaId: Int, keys: Set<String>)] = [:]
+    for (item, meta) in zip(prepared, metas) {
       let number = item.season.number
       var entry = keysBySeason[number] ?? (title: meta.localizedTitle, mediaId: meta.id, keys: Set<String>())
       entry.keys.insert(HLSDownloadKey.make(for: meta))

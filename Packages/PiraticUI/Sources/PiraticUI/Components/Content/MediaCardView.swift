@@ -1366,7 +1366,7 @@ public struct MediaCardView: View {
       // On the device or on its way — bottom trailing on both shapes, clear of the
       // watched check, the bookmark and the time chip (bottom leading).
       if let downloadMark {
-        MediaCardDownloadGlyph(downloadMark)
+        MediaCardDownloadGlyph(downloadMark, entry: downloadEntry)
           .padding(6)
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
           .allowsHitTesting(false)
@@ -1435,13 +1435,18 @@ public struct MediaCardView: View {
   /// An episode card speaks for its episode; a poster (or a wide title cover) for any
   /// download of its title. Downloads do not exist on tvOS.
   private var downloadMark: MediaCardDownloadMarks.Mark? {
-    let marks = MediaCardDownloadMarks.shared
     // A collection's id is no title's.
     guard !card.opensCollection else { return nil }
+    let entry = downloadEntry
+    return MediaCardDownloadMarks.shared.mark(itemID: entry.itemID, season: entry.season, video: entry.video)
+  }
+
+  /// What the card's download glyph speaks for: its episode, or any file of its title.
+  private var downloadEntry: MediaCardDownloadMarks.Entry {
     if card.usesStillChrome, let season = card.season {
-      return marks.mark(itemID: card.itemID, season: season, video: card.video)
+      return MediaCardDownloadMarks.Entry(itemID: card.itemID, season: season, video: card.video)
     }
-    return marks.mark(itemID: card.itemID, season: nil, video: nil)
+    return MediaCardDownloadMarks.Entry(itemID: card.itemID, season: nil, video: nil)
   }
 #endif
 

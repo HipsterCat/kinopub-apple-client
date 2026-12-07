@@ -60,6 +60,38 @@ public final class MediaCardDownloadMarks {
     return nil
   }
 
+  /// How far each download on its way has got, by the same keys; only ones past 0.
+  /// Kept apart from the sets: only a card whose mark is `.downloading` reads it, so a
+  /// progress tick redraws those few rings and no other card.
+  private(set) var progress: [String: Double] = [:]
+
+  /// Progress of the downloads on their way. A poster's value is its title's episodes
+  /// together.
+  public func update(progress entries: [(entry: Entry, progress: Double)]) {
+    var values: [String: Double] = [:]
+    var titles: [String: (sum: Double, count: Int)] = [:]
+    for (entry, value) in entries {
+      let title = "\(entry.itemID)"
+      titles[title, default: (0, 0)].sum += value
+      titles[title, default: (0, 0)].count += 1
+      if let season = entry.season, value > 0 {
+        values[Self.episodeKey(entry.itemID, season, entry.video)] = value
+      }
+    }
+    for (title, total) in titles where total.sum > 0 {
+      values[title] = total.sum / Double(total.count)
+    }
+    // Whole per-mille steps: finer ticks would not move a 17 pt ring.
+    let rounded = values.mapValues { ($0 * 1000).rounded() / 1000 }
+    if rounded != progress { progress = rounded }
+  }
+
+  /// How far the download a card speaks for has got; nil while nothing has come yet.
+  public func progress(itemID: Int, season: Int?, video: Int?) -> Double? {
+    let key = season.map { Self.episodeKey(itemID, $0, video) } ?? "\(itemID)"
+    return progress[key]
+  }
+
   private static func keys(for entries: [Entry]) -> Set<String> {
     var keys = Set<String>()
     for entry in entries {
@@ -74,21 +106,53 @@ public final class MediaCardDownloadMarks {
   }
 }
 
-/// The glyph a card wears for a download: `arrow.down.circle.fill`, a white disc with
-/// the arrow dark in it, the same for finished and on its way (Sasha, 2026-12-07: no
-/// dotted circle on cards). The accessibility label still tells the two apart.
+/// The glyph a card wears for a download: on the device, `arrow.down.circle.fill`, a
+/// white disc with the arrow dark in it; on its way, the real progress as a white ring
+/// on a dark disc, and nothing at all until bytes arrive (Sasha, 2026-12-07: «здесь
+/// прогресс надо а не рисовать сразу будто загружены… если нет прогресса то ничего»).
 public struct MediaCardDownloadGlyph: View {
   let mark: MediaCardDownloadMarks.Mark
+  let entry: MediaCardDownloadMarks.Entry?
 
-  public init(_ mark: MediaCardDownloadMarks.Mark) {
+  /// - Parameter entry: what the card speaks for, to read a download's progress by; nil
+  ///   where only finished downloads are shown.
+  public init(_ mark: MediaCardDownloadMarks.Mark, entry: MediaCardDownloadMarks.Entry? = nil) {
     self.mark = mark
+    self.entry = entry
   }
 
   public var body: some View {
-    Image(systemName: "arrow.down.circle.fill")
-      .font(.body)
-      .symbolRenderingMode(.palette)
-      .foregroundStyle(.black.opacity(0.75), .white)
-      .accessibilityLabel(Text(mark == .downloaded ? "Downloaded" : "Downloading"))
+    switch mark {
+    case .downloaded:
+      Image(systemName: "arrow.down.circle.fill")
+        .font(.body)
+        .symbolRenderingMode(.palette)
+        .foregroundStyle(.black.opacity(0.75), .white)
+        .accessibilityLabel(Text("Downloaded"))
+    case .downloading:
+      if let entry {
+        MediaCardDownloadProgressRing(entry: entry)
+      }
+    }
+  }
+}
+
+/// The ring alone, so a progress tick redraws it and not the card around it.
+private struct MediaCardDownloadProgressRing: View {
+  let entry: MediaCardDownloadMarks.Entry
+  @ScaledMetric(relativeTo: .body) private var side: CGFloat = 17
+
+  var body: some View {
+    if let value = MediaCardDownloadMarks.shared.progress(itemID: entry.itemID,
+                                                          season: entry.season,
+                                                          video: entry.video) {
+      CircularProgressRing(progress: value, lineWidth: 2, color: .white, track: .white.opacity(0.3))
+        .padding(2)
+        .background(.black.opacity(0.55), in: Circle())
+        .frame(width: side, height: side)
+        .accessibilityElement()
+        .accessibilityLabel(Text("Downloading"))
+        .accessibilityValue(Text(value.formatted(.percent.precision(.fractionLength(0)))))
+    }
   }
 }

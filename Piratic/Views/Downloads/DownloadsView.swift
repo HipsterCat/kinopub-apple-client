@@ -553,7 +553,7 @@ private struct DownloadEntryRow: View {
       let marker = meta.metadata.video.map {
         // Under a season header the season is said already.
         EpisodeText(season: showsSeriesTitle ? meta.metadata.season : nil, number: $0).formatted(.long)
-      } ?? meta.episode
+      } ?? meta.episodeLabel
       return [showsSeriesTitle ? meta.localizedTitle : nil, marker].compactMap { $0 }.joined(separator: " · ")
     }
     return meta.year.map(String.init)
@@ -562,7 +562,7 @@ private struct DownloadEntryRow: View {
   private var title: String {
     if entry.isEpisode {
       if let name = meta.episodeTitle, !name.isEmpty { return name }
-      return meta.originalTitle.isEmpty ? (meta.episode ?? meta.localizedTitle) : meta.originalTitle
+      return meta.originalTitle.isEmpty ? (meta.episodeLabel ?? meta.localizedTitle) : meta.originalTitle
     }
     return meta.localizedTitle
   }
@@ -689,8 +689,7 @@ private struct DownloadActivityStatus: View {
 
 /// Row title: episode marker inside a series section, else the title itself.
 private func downloadHeadline(_ meta: DownloadMeta) -> String {
-  if let episode = meta.episode, !episode.isEmpty { return episode }
-  return meta.localizedTitle
+  meta.episodeLabel ?? meta.localizedTitle
 }
 
 private func downloadDetail(_ meta: DownloadMeta, includeSeriesTitle: Bool = false) -> String? {
@@ -831,7 +830,7 @@ struct DownloadsControlsMenu: View {
 }
 
 
-/// A download in flight in words: «S1E3 · 1080p · 42 % · 1,2 ГБ из 3 ГБ · 5 мин осталось».
+/// A download in flight in words: «Раскопки · 1080p · 42 % · 1,2 ГБ из 3 ГБ · 5 мин осталось».
 /// `includeDetail` keeps the series title, episode marker and quality in front.
 func downloadStatusText(_ activity: DownloadActivity, includeDetail: Bool) -> String {
     var parts: [String] = []

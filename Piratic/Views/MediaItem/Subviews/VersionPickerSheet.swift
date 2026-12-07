@@ -154,6 +154,11 @@ struct VersionPickerSheet: View {
   var body: some View {
 #if os(tvOS)
     tvSheet
+#elseif os(macOS)
+    // Nothing is pushed; the sheet's own header carries the title (`pickerSheetPage`).
+    list
+      .pickerSheetPage(String(localized: "Choose a Version"), close: { dismiss() })
+      .frame(minWidth: 460, idealWidth: 520)
 #else
     NavigationStack {
       list
@@ -207,6 +212,7 @@ struct VersionPickerSheet: View {
           play(row.variant)
         } label: {
           PickerSheetRow(thumbURL: thumbURL(for: row.variant), title: row.title, subtitle: row.subtitle)
+            .pickerSheetRowHighlight()
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("piratic.versionPicker.\(row.id)")
