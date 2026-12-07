@@ -67,9 +67,12 @@ public extension View {
   /// (key-press focus, the one that is shown): a header lights up while its rail is being
   /// walked, as it does under the pointer. Changes only when focus moves. Never fires off
   /// the Mac.
-  func onKeyboardCardFocusWithin(_ action: @escaping (Bool) -> Void) -> some View {
+  func onKeyboardCardFocusWithin(_ action: @escaping @MainActor @Sendable (Bool) -> Void) -> some View {
 #if os(macOS)
-    onPreferenceChange(KeyboardCardFocusWithinKey.self) { action($0) }
+    // Preference changes arrive on the main thread; the handler is not typed as such.
+    onPreferenceChange(KeyboardCardFocusWithinKey.self) { holds in
+      MainActor.assumeIsolated { action(holds) }
+    }
 #else
     self
 #endif
