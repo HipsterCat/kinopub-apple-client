@@ -238,7 +238,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
   /// Deletes the partial `.movpkg` left behind by an interrupted download, if its location was recorded.
   private func deletePartial(_ entry: PendingHLSDownload) {
     guard let relativePath = entry.partialRelativePath else { return }
-    let url = URL(fileURLWithPath: NSHomeDirectory() + "/" + relativePath)
+    let url = HLSDownloadedAsset.fileURL(forStoredPath: relativePath)
     try? FileManager.default.removeItem(at: url)
   }
 
@@ -500,7 +500,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
   private static func context(from entry: PendingHLSDownload, url: URL) -> TaskContext {
     var context = TaskContext(meta: entry.meta, hlsURL: url, retryCount: entry.retryCount)
     if let relative = entry.partialRelativePath {
-      context.downloadURL = URL(fileURLWithPath: NSHomeDirectory() + "/" + relative)
+      context.downloadURL = HLSDownloadedAsset.fileURL(forStoredPath: relative)
     }
     return context
   }
@@ -541,7 +541,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
     _ = context(for: aggregateAssetDownloadTask)
     contexts[aggregateAssetDownloadTask.taskIdentifier]?.downloadURL = location
     if let key = aggregateAssetDownloadTask.taskDescription {
-      updatePendingPartial(key: key, relativePath: location.relativePath)
+      updatePendingPartial(key: key, relativePath: HLSDownloadedAsset.storedPath(for: location))
     }
   }
 
@@ -679,7 +679,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
     }
 
     let asset = HLSDownloadedAsset(meta: ctx.meta,
-                                   relativePath: location.relativePath,
+                                   relativePath: HLSDownloadedAsset.storedPath(for: location),
                                    downloadDate: Date())
     store.save(asset)
     removePending(key: key)

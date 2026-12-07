@@ -35,7 +35,35 @@ public struct HLSDownloadedAsset: Codable, Equatable {
   /// Absolute on-disk URL of the `.movpkg` bundle, reconstructed for the current
   /// sandbox container. Apple-documented reconstruction pattern.
   public var localFileURL: URL {
-    URL(fileURLWithPath: NSHomeDirectory() + "/" + relativePath)
+    Self.fileURL(forStoredPath: relativePath)
+  }
+
+  /// The path to persist for a `.movpkg` location: relative to NSHomeDirectory() when the
+  /// bundle lives under it (iOS: `Library/com.apple.UserManagedAssets…`). On macOS the session
+  /// hands over an absolute `/.nofollow/Users/…/Library/Containers/…` URL whose `relativePath`
+  /// is the whole absolute path; prefixing the home again made every Mac download "missing".
+  public static func storedPath(for location: URL) -> String {
+    var path = location.path
+    if path.hasPrefix("/.nofollow/") { path.removeFirst("/.nofollow".count) }
+    let home = NSHomeDirectory()
+    if path.hasPrefix(home + "/") { return String(path.dropFirst(home.count + 1)) }
+    if path.hasPrefix("/") { return path }
+    return location.relativePath
+  }
+
+  /// Absolute URL for a persisted path: home-relative, or absolute (Mac, or an older record
+  /// saved with the `/.nofollow` prefix).
+  public static func fileURL(forStoredPath stored: String) -> URL {
+    guard stored.hasPrefix("/") else { return URL(fileURLWithPath: NSHomeDirectory() + "/" + stored) }
+    var path = stored
+    if path.hasPrefix("/.nofollow/") { path.removeFirst("/.nofollow".count) }
+    let home = NSHomeDirectory()
+    // A record from an older container path: keep only the home-relative tail when it exists.
+    if !path.hasPrefix(home + "/"), let range = path.range(of: "/Library/") {
+      let candidate = home + String(path[range.lowerBound...])
+      if FileManager.default.fileExists(atPath: candidate) { return URL(fileURLWithPath: candidate) }
+    }
+    return URL(fileURLWithPath: path)
   }
 
   public var fileExists: Bool {
@@ -177,12 +205,21 @@ public final class HLSDownloadsStore: Sendable {
     guard let containers = try? fm.contentsOfDirectory(at: libraryURL, includingPropertiesForKeys: nil) else {
       return 0
     }
+    var folders = containers.filter { $0.lastPathComponent.hasPrefix("com.apple.UserManagedAssets") }
+    #if os(macOS)
+    // macOS keeps AVAssetDownloadURLSession bundles in nsurlsessiond's per-app download folder.
+    if let bundleID = Bundle.main.bundleIdentifier {
+      folders.append(libraryURL.appendingPathComponent("Caches/com.apple.nsurlsessiond/Downloads/\(bundleID)"))
+    }
+    #endif
+    let referencedPaths = Set(referenced.map { HLSDownloadedAsset.fileURL(forStoredPath: $0).path })
     var freed: Int64 = 0
-    for container in containers where container.lastPathComponent.hasPrefix("com.apple.UserManagedAssets") {
+    for container in folders {
       guard let bundles = try? fm.contentsOfDirectory(at: container, includingPropertiesForKeys: nil) else { continue }
       for bundle in bundles where bundle.pathExtension == "movpkg" {
         let relative = bundle.path.hasPrefix(home + "/") ? String(bundle.path.dropFirst(home.count + 1)) : bundle.path
         if referenced.contains(relative) { continue }
+        if referencedPaths.contains(bundle.path) { continue }
         if referencedNames.contains(bundle.lastPathComponent) { continue }
         let size = Self.directorySize(at: bundle)
         if (try? fm.removeItem(at: bundle)) != nil {
