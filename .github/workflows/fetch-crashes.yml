@@ -1,0 +1,47 @@
+name: Fetch TestFlight crashes
+on:
+  push:
+    branches: [claude/project-thread-ipuabg]
+    paths: [.github/workflows/fetch-crashes.yml, .github/scripts/fetch_crashes.py]
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install pyjwt cryptography
+      - env:
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}
+        run: python3 .github/scripts/fetch_crashes.py out
+      - name: Encrypt (logs carry tester data; repo is public)
+        run: |
+          cat > pub.pem <<'KEY'
+-----BEGIN PUBLIC KEY-----
+MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEArrsnvwthGIlqdzM9fhlW
+NuehMGnw4ggyMBYa8xWNhohI6lvi03lF+rVBPi4dwko35Z+hHJvIPm2Zdv8pWD6a
+Ide/9uqJFOWdjfp1mfGHnEJNgKXGGYkjEc62HbePUgJgFRW4KuFW65XhDCraDxhJ
+V0AMCYpHYDFWSbOoCdoW7+QuxUQZaE/gBvexyQSmFFKTfDmK2JCf7JokeeUc9wDG
+dbkWges2YiFfz3QSxZnpBAfmotNDh9UkCgqcZqEJ7HHgLVvDBKjPbe4WVz+46Ftk
+qB/qOMqh9jnUU/FE1nXABQt7P3EEClOd3JR1RR2VuQ0/0mSDUIwQjQXQKSpoBeQI
+w3j89rghPWYSCpxXFDjDg8okVOQP3hB4mggdrr9qq5V4dIzqLjwOI2HeCHqFCuzG
+ROZTFDxbd/COJT0l9YaKQCp005pIhyDwDHo1SoaunJqYnF6Zump7heoKNpZpaPMk
+TST6s3dNjpZGf3s5wgR9gXGAjMcrSD+so2SbGLBteFqH6GVXDR7/0aytLHtm63gU
+sGLrZFSzfXmb8OzxOs7GK3aEsAGVDvIITU23+txYfGcPFxfQLWaS4uQnpkwReP5E
+ABaB7UnrvQtCyY3B2++vnmXOjtjl/UoaTwOZm95Jau6qsycVSA1OLujSlMQqKJCy
+Ejd4OL5rHG8aJvK3Eh50GpUCAwEAAQ==
+-----END PUBLIC KEY-----
+          KEY
+          tar czf out.tgz out
+          openssl rand -out k.bin 32
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in out.tgz -out out.tgz.enc -pass file:k.bin
+          openssl pkeyutl -encrypt -pubin -inkey pub.pem -in k.bin -out k.bin.enc
+          rm k.bin out.tgz && rm -rf out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crashes
+          path: |
+            out.tgz.enc
+            k.bin.enc
+          retention-days: 1
