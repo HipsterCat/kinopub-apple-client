@@ -5459,11 +5459,11 @@ private struct RailPreviewHost<Content: View>: View {
 #Preview("Upcoming season card · every shape") {
   HStack(alignment: .top, spacing: 16) {
     // This year, no poster (placeholder).
-    UpcomingSeasonCard(number: 4, date: RailPreviewFixtures.day(14), poster: nil, stillHeight: 120)
+    UpcomingSeasonCard(number: 4, date: RailPreviewFixtures.day(14), year: nil, poster: nil, stillHeight: 120)
     // Far enough out to carry the year.
-    UpcomingSeasonCard(number: 5, date: RailPreviewFixtures.day(500), poster: nil, stillHeight: 120)
+    UpcomingSeasonCard(number: 5, date: RailPreviewFixtures.day(500), year: nil, poster: nil, stillHeight: 120)
     // Tomorrow.
-    UpcomingSeasonCard(number: 6, date: RailPreviewFixtures.day(1), poster: nil, stillHeight: 120)
+    UpcomingSeasonCard(number: 6, date: RailPreviewFixtures.day(1), year: nil, poster: nil, stillHeight: 120)
   }
   .padding()
 }
