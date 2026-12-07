@@ -108,6 +108,12 @@ final class PlayerChromeMonitor: NSObject, ObservableObject {
 
   @Published private(set) var controlsVisible = true
   @Published private(set) var menuActive = false
+  /// Our own Chapters popover is up (iPhone, iPad). It is not one of AVKit's menus: it
+  /// must not pin AVKit's controls, nor freeze `controlsVisible` while AVKit hides them
+  /// behind it — else the button reappeared alone once the popover closed.
+  var ownPopoverOpen = false {
+    didSet { if ownPopoverOpen != oldValue { refreshMenu() } }
+  }
   /// Set while `revealChrome` writes, so the KVO it triggers cannot re-enter it.
   private var isRevealingChrome = false
 
@@ -251,9 +257,17 @@ final class PlayerChromeMonitor: NSObject, ObservableObject {
       setCanHideControls(false)
       chromePinned = true
       revealChrome()
-    } else if chromePinned {
-      setCanHideControls(true)
-      chromePinned = false
+    } else {
+      if chromePinned {
+        setCanHideControls(true)
+        chromePinned = false
+      }
+#if os(iOS) || os(visionOS)
+      // Alpha changes were ignored while the menu was up: publish where the controls are now.
+      if let controlsView {
+        publish(visible: !controlsView.isHidden && controlsView.alpha > 0.98)
+      }
+#endif
     }
     updateSuspension()
   }
@@ -450,6 +464,10 @@ final class PlayerChromeMonitor: NSObject, ObservableObject {
     if tracking { revealChrome() }
 #else
     guard let controller else { return }
+    guard !ownPopoverOpen else {
+      setMenu(false)
+      return
+    }
     let presented = controller.presentedViewController != nil
     let hierarchy = viewTreeHasMenu(controller.view)
     let window = windowsHaveMenu(besides: controller.view.window)

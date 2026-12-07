@@ -338,6 +338,8 @@ struct PlayerChaptersButton: View {
       // Dark like AVKit's own «…» menu beside it, whatever the system appearance.
       .preferredColorScheme(.dark)
     }
+    .onChange(of: isPresented) { _, open in chrome.ownPopoverOpen = open }
+    .onDisappear { chrome.ownPopoverOpen = false }
     .modifier(ChaptersHitRegion(regions: hitRegions, enabled: shown))
     .opacity(shown ? 1 : 0)
     .animation(reduceMotion ? .linear(duration: 0.01) : .easeOut(duration: 0.22), value: shown)
