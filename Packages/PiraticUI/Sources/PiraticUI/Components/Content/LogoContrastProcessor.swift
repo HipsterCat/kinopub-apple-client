@@ -22,9 +22,12 @@ import AppKit
 /// Flips the lightness of a logo whose drawn pixels are mostly dark, keeping each pixel's
 /// hue and saturation (YCbCr: Y → 1 − Y), so black lettering turns white, a dark grey
 /// brush stays a brush, and a deep red turns a light red instead of cyan. A logo with
-/// enough light in it (white lettering, a light outline round dark type) is left alone.
+/// enough light in it (white lettering, a light outline round dark type) is left alone,
+/// and so is a logo in a bright, saturated colour: pure red has the luma of a dark grey
+/// but reads on a dark backdrop (Spider-Man: Brand New Day's red letters with a white rim
+/// turned pink and its gold subtitle murky, Sasha 2026-12-07).
 struct LogoContrastProcessor: ImageProcessing, Sendable {
-  var identifier: String { "com.piratic.artwork.logo-contrast/1" }
+  var identifier: String { "com.piratic.artwork.logo-contrast/2" }
 
   func process(_ image: PlatformImage) -> PlatformImage? {
     guard let cgImage = Self.cgImage(of: image),
@@ -48,15 +51,22 @@ struct LogoContrastProcessor: ImageProcessing, Sendable {
     var coverage: Double
   }
 
-  /// Below this, a pixel reads as dark on the hero's darkened backdrop.
+  /// Below this, a pixel reads as dark on the hero's darkened backdrop
+  /// — unless one of its channels is bright (see ``darkValue``).
   static let darkLuma = 0.35
+  /// A pixel whose brightest channel reaches this is a bright colour, not a dark one,
+  /// whatever its luma: saturated red (200, 30, 40) has luma 0.24 yet glows on black.
+  /// A deep red (120, 10, 10) or navy stays below it and still counts as dark.
+  static let darkValue = 0.5
   /// Above this, a pixel already reads on it.
   static let lightLuma = 0.6
 
   /// Lift only when nearly all of the logo is dark and almost none of it is light: a logo
-  /// with a light outline or light letters already reads and keeps its colours.
+  /// with a light outline, light letters or bright colour already reads and keeps its
+  /// colours. A thin light rim is only a few percent of the pixels, so a small light share
+  /// is enough to leave the logo alone; a truly black logo has none at all.
   static func needsLift(_ tone: Tone) -> Bool {
-    tone.coverage > 0.005 && tone.darkShare >= 0.75 && tone.lightShare <= 0.08
+    tone.coverage > 0.005 && tone.darkShare >= 0.75 && tone.lightShare <= 0.02
   }
 
   // MARK: - Pixels
@@ -103,11 +113,16 @@ struct LogoContrastProcessor: ImageProcessing, Sendable {
       let alpha = Int(pixels[index + 3])
       if alpha >= 64 {
         let a = Double(alpha)
-        let luma = (0.2126 * Double(pixels[index]) + 0.7152 * Double(pixels[index + 1])
-          + 0.0722 * Double(pixels[index + 2])) / a
+        let r = Double(pixels[index]), g = Double(pixels[index + 1]), b = Double(pixels[index + 2])
+        let luma = (0.2126 * r + 0.7152 * g + 0.0722 * b) / a
+        let value = max(r, g, b) / a
         let weight = a / 255
         total += weight
-        if luma < darkLuma { dark += weight } else if luma > lightLuma { light += weight }
+        if luma > lightLuma {
+          light += weight
+        } else if luma < darkLuma && value < darkValue {
+          dark += weight
+        }
       }
       index += 4
     }

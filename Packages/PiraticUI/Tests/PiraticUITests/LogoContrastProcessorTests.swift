@@ -81,4 +81,44 @@ final class LogoContrastProcessorTests: XCTestCase {
     XCTAssertEqual(pixel[3], 128)
     XCTAssertEqual(pixel[0], 128)
   }
+
+  /// Premultiplied RGBA8 strip of opaque colours, `share` pixels out of 100 each.
+  private func strip(_ parts: [(r: UInt8, g: UInt8, b: UInt8, share: Int)]) -> CGImage {
+    var pixels: [UInt8] = []
+    for part in parts {
+      for _ in 0..<part.share { pixels += [part.r, part.g, part.b, 255] }
+    }
+    let width = pixels.count / 4
+    let provider = CGDataProvider(data: Data(pixels) as CFData)!
+    return CGImage(width: width, height: 1, bitsPerComponent: 8, bitsPerPixel: 32,
+                   bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue
+                     | CGBitmapInfo.byteOrder32Big.rawValue),
+                   provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+  }
+
+  func testBrightRedLogoIsLeftAlone() {
+    // Pure-ish red has the luma of dark grey but glows on a dark backdrop.
+    XCTAssertNil(LogoContrastProcessor.lifted(logo((210, 30, 40, 255))))
+  }
+
+  func testRedLettersWithNavyBevelAndWhiteRimAreLeftAlone() {
+    // Spider-Man: Brand New Day: red fill, navy 3D bevel, a thin white rim, gold subtitle.
+    let spiderMan = strip([(200, 25, 35, 45), (20, 30, 80, 45), (250, 250, 250, 4), (60, 45, 15, 6)])
+    XCTAssertNil(LogoContrastProcessor.lifted(spiderMan))
+  }
+
+  func testDarkLogoWithThinWhiteRimIsLeftAlone() {
+    let rimmed = strip([(10, 10, 10, 96), (255, 255, 255, 4)])
+    XCTAssertNil(LogoContrastProcessor.lifted(rimmed))
+  }
+
+  func testBlackLogoWithGreyAntialiasingStillLifts() {
+    let black = strip([(0, 0, 0, 90), (90, 90, 90, 10)])
+    XCTAssertNotNil(LogoContrastProcessor.lifted(black))
+  }
+
+  func testNavyLogoStillLifts() {
+    XCTAssertNotNil(LogoContrastProcessor.lifted(logo((20, 30, 90, 255))))
+  }
 }
