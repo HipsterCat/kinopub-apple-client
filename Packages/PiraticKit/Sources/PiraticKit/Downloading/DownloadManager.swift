@@ -63,15 +63,57 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
   }
 
   lazy public var session: URLSession = {
+#if os(macOS)
+    // The Mac downloads in the app's own session. A background session marks every task
+    // created while another app is in front as discretionary, whatever `isDiscretionary`
+    // says, and the scheduler then holds it on battery: Sasha's season sat at 0 % with
+    // the tasks never started (2026-12-07, dasd «Battery Level Policy … MNP» while Xcode
+    // was in front). A Mac app keeps running in the background anyway; on quit the
+    // running ones leave resume data (`suspendForTermination`) and continue on the
+    // next launch.
+    let config = URLSessionConfiguration.default
+    config.waitsForConnectivity = true
+#else
     let identifier = "com.piratic.backgroundDownloadSession"
     let config = URLSessionConfiguration.background(withIdentifier: identifier)
     // Without this the system treats background transfers as discretionary and may defer them
     // indefinitely (downloads appear stuck / never start, especially in the simulator).
     config.isDiscretionary = false
     config.sessionSendsLaunchEvents = true
+#endif
     config.allowsCellularAccess = true
+    // The CDN answers a ranged request (a resume) after about a second per 4 MB of offset:
+    // from 240 MB in, the first byte took 45–60 s and the default 60 s timeout killed the
+    // resume (2026-12-07). Generous, as the transfer itself is bounded by the resource
+    // timeout.
+    config.timeoutIntervalForRequest = 180
     return URLSession(configuration: config, delegate: self, delegateQueue: nil)
   }()
+
+  /// Quit: every running download stops with resume data, saved as still running, so
+  /// the next launch continues it instead of starting over (the Mac's session does not
+  /// outlive the app). Calls `done` once all have answered, or after `timeout`.
+  public func suspendForTermination(timeout: TimeInterval = 3,
+                                    _ done: @escaping @MainActor @Sendable () -> Void) {
+    let running = activeDownloads.values.filter { $0.state == .inProgress && $0.hasTask }
+    guard !running.isEmpty else { done(); return }
+    let countdown = TerminationCountdown(count: running.count, done: done)
+    for download in running {
+      download.stopForTermination { [weak self] data in
+        let info = DownloadControlInfo(originalURL: download.url,
+                                       resumeData: data,
+                                       progress: download.progress,
+                                       metadata: download.metadata,
+                                       isPaused: false)
+        self?.controlDatabase?.save(controlInfo: info)
+        countdown.tick()
+      }
+    }
+    Task { @MainActor in
+      try? await Task.sleep(for: .seconds(timeout))
+      countdown.finish()
+    }
+  }
 
   public func startDownload(url: URL, withMetadata metadata: Meta) -> Download<Meta> {
     let download = Download(url: url, metadata: metadata, manager: self)
@@ -295,5 +337,28 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
       self.backgroundCompletionHandler = nil
       handler?()
     }
+  }
+}
+
+/// Waits for every download stopping at quit, then calls `done` once.
+@MainActor
+private final class TerminationCountdown {
+  private var left: Int
+  private var done: (@MainActor @Sendable () -> Void)?
+
+  init(count: Int, done: @escaping @MainActor @Sendable () -> Void) {
+    self.left = count
+    self.done = done
+  }
+
+  func tick() {
+    left -= 1
+    if left <= 0 { finish() }
+  }
+
+  func finish() {
+    let call = done
+    done = nil
+    call?()
   }
 }

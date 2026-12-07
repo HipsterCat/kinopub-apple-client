@@ -98,6 +98,23 @@ public final class Download<Meta: Codable & Equatable & Sendable>: ObservableObj
     onStateChange?(self)
   }
 
+  /// The app is quitting: the task stops with resume data, handed to `completion` for
+  /// the manager to save as still running. Nothing is persisted from here afterwards.
+  internal func stopForTermination(_ completion: @escaping @MainActor @Sendable (Data?) -> Void) {
+    onStateChange = nil
+    let stopping = task
+    task = nil
+    guard let stopping else {
+      completion(resumeData)
+      return
+    }
+    stopping.cancel(byProducingResumeData: { @Sendable data in
+      DispatchQueue.main.async {
+        MainActor.assumeIsolated { completion(data) }
+      }
+    })
+  }
+
   /// Stops the download for good: no resume data, nothing persisted afterwards.
   public func cancel() {
     onStateChange = nil
