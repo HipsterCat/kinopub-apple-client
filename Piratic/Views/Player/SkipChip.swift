@@ -245,16 +245,23 @@ struct PlayerChaptersButton: View {
   var hitRegions: SkipHitRegions
 
   @State private var isPresented = false
+  /// A finger is on the button (and a moment after it lifts). While the video plays,
+  /// AVKit's own tap-to-hide sees the same tap and hides its controls before our action
+  /// runs; without this the button would fade and stop hit-testing mid-tap.
+  @State private var isHeld = false
+  @State private var releaseTask: Task<Void, Never>?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var shown: Bool {
-    !manager.playerChapters.isEmpty
-      && (isPresented || (chrome.controlsVisible && !chrome.menuActive))
+    !manager.playerChapters.isEmpty && manager.playbackState == .ready
+      && (isPresented || isHeld || (chrome.controlsVisible && !chrome.menuActive))
   }
 
-  /// AVKit's top row: Close and AirPlay leading, mute trailing, one 44 pt row just under
-  /// the status bar (measured on iPhone 18 Pro / iPad Air sims, 27.3: mute at 21 pt / 10 pt
-  /// from the edge, 7–8 pt under the safe area). The button sits 8 pt left of mute, in the
+  /// AVKit's top row: Close and AirPlay leading, mute trailing, one 44 pt row (measured on
+  /// iPhone 18 Pro / iPad Air sims, 27.3). Its top is the safe area's top, but at least
+  /// 24 pt on a landscape iPhone, where the safe top is 0; mute's trailing edge is the
+  /// safe area's right, but at least 21 pt (iPhone) / 10 pt (iPad) from the screen edge.
+  /// The button sits 8 pt left of mute, in the
   /// row's empty middle — the bottom row has the title, «…» and the speed/audio pill,
   /// whose widths change with the title and the stream. The host ignores the safe area,
   /// so it is read off the window.
@@ -263,9 +270,9 @@ struct PlayerChaptersButton: View {
       .compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
     let safe = window?.safeAreaInsets ?? .zero
     let phone = UIDevice.current.userInterfaceIdiom == .phone
-    let edge: CGFloat = phone ? 21 : 10
-    return EdgeInsets(top: safe.top + (phone ? 7 : 8), leading: 0, bottom: 0,
-                      trailing: safe.right + edge + 44 + 8)
+    let top = phone ? max(safe.top, 24) : safe.top
+    let edge = max(safe.right, phone ? 21 : 10)
+    return EdgeInsets(top: top, leading: 0, bottom: 0, trailing: edge + 44 + 8)
   }
 
   var body: some View {
@@ -288,6 +295,21 @@ struct PlayerChaptersButton: View {
     .buttonBorderShape(.circle)
     .controlSize(.large)
     .frame(width: 44, height: 44)
+    .simultaneousGesture(
+      DragGesture(minimumDistance: 0)
+        .onChanged { _ in
+          releaseTask?.cancel()
+          if !isHeld { isHeld = true }
+        }
+        .onEnded { _ in
+          releaseTask?.cancel()
+          releaseTask = Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            isHeld = false
+          }
+        }
+    )
     .accessibilityLabel("Player_Chapters".localized)
     .accessibilityIdentifier("player.chapters")
     .popover(isPresented: $isPresented) {
@@ -297,6 +319,8 @@ struct PlayerChaptersButton: View {
         manager.playChapter(chapter)
       }
       .presentationCompactAdaptation(.popover)
+      // Dark like AVKit's own «…» menu beside it, whatever the system appearance.
+      .preferredColorScheme(.dark)
     }
     .modifier(ChaptersHitRegion(regions: hitRegions, enabled: shown))
     .opacity(shown ? 1 : 0)
@@ -363,7 +387,7 @@ private struct PlayerChaptersList: View {
           .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .listRowBackground(chapter.start == current ? Color.white.opacity(0.12) : Color.clear)
+        .listRowBackground(chapter.start == current ? Color.white.opacity(0.2) : Color.clear)
         .id(chapter.start)
         .accessibilityAddTraits(chapter.start == current ? .isSelected : [])
       }
