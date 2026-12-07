@@ -19,6 +19,7 @@
 //
 
 import AVFoundation
+import Combine
 import AVKit
 import OSLog
 import SwiftUI
@@ -107,6 +108,16 @@ final class PlayerChromeMonitor: NSObject, ObservableObject {
 
   @Published private(set) var controlsVisible = true
   @Published private(set) var menuActive = false
+  /// Our own Chapters popover is up (iPhone, iPad). It is not one of AVKit's menus: it
+  /// must not pin AVKit's controls, nor freeze `controlsVisible` while AVKit hides them
+  /// behind it — else the button reappeared alone once the popover closed.
+  var ownPopoverOpen = false {
+    didSet {
+      guard ownPopoverOpen != oldValue else { return }
+      refreshMenu()
+      updateSuspension()
+    }
+  }
   /// Set while `revealChrome` writes, so the KVO it triggers cannot re-enter it.
   private var isRevealingChrome = false
 
@@ -235,7 +246,8 @@ final class PlayerChromeMonitor: NSObject, ObservableObject {
   private func updateSuspension() {
     manager?.skipCountdownSuspended = SkipChipVisibility.countdownSuspended(
       chromeVisible: controlsVisible,
-      menuActive: menuActive,
+      // The Chapters list holds an automatic skip too, though it does not pin AVKit's controls.
+      menuActive: menuActive || ownPopoverOpen,
       chipFollowsChrome: SkipChipVisibility.followsChrome
     )
   }
@@ -250,9 +262,17 @@ final class PlayerChromeMonitor: NSObject, ObservableObject {
       setCanHideControls(false)
       chromePinned = true
       revealChrome()
-    } else if chromePinned {
-      setCanHideControls(true)
-      chromePinned = false
+    } else {
+      if chromePinned {
+        setCanHideControls(true)
+        chromePinned = false
+      }
+#if os(iOS) || os(visionOS)
+      // Alpha changes were ignored while the menu was up: publish where the controls are now.
+      if let controlsView {
+        publish(visible: !controlsView.isHidden && controlsView.alpha > 0.98)
+      }
+#endif
     }
     updateSuspension()
   }
@@ -449,6 +469,10 @@ final class PlayerChromeMonitor: NSObject, ObservableObject {
     if tracking { revealChrome() }
 #else
     guard let controller else { return }
+    guard !ownPopoverOpen else {
+      setMenu(false)
+      return
+    }
     let presented = controller.presentedViewController != nil
     let hierarchy = viewTreeHasMenu(controller.view)
     let window = windowsHaveMenu(besides: controller.view.window)
@@ -729,8 +753,21 @@ final class SkipChipHost {
 
 #if os(iOS) || os(visionOS)
   private weak var attachedManager: PlayerManager?
+  private var chromeFront: AnyCancellable?
 
   func install(on controller: AVPlayerViewController, manager: PlayerManager) {
+    // AVKit builds its controls view lazily, after the player is up, and puts it over
+    // everything added before: our box then sat under it, and taps on the Chapters
+    // button — which shows *with* the chrome — went to AVKit (iPhone/iPad sims 27.3,
+    // 2026-12-07). Each time the chrome comes up, the box goes back on top. It passes
+    // every touch outside our buttons through, so AVKit's controls still get theirs.
+    if chromeFront == nil {
+      chromeFront = chrome.$controlsVisible
+        .removeDuplicates()
+        .filter { $0 }
+        .receive(on: DispatchQueue.main)
+        .sink { [weak self] _ in self?.bringToFront() }
+    }
     let overlay = SkipChipOverlay(manager: manager, chrome: chrome, hitRegions: hitRegions)
     if attachedManager !== manager || hosting == nil {
       chrome.attach(manager: manager, controller: controller)
@@ -776,6 +813,7 @@ final class SkipChipHost {
     box?.removeFromSuperview()
 #else
     attachedManager = nil
+    chromeFront = nil
     hosting?.willMove(toParent: nil)
     box?.removeFromSuperview()
     hosting?.removeFromParent()

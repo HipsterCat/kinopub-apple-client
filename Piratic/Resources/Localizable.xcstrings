@@ -22830,6 +22830,23 @@
         }
       }
     },
+    "Player_Chapters" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chapters"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Главы"
+          }
+        }
+      }
+    },
     "Player_SkipDismiss" : {
       "extractionState" : "manual",
       "localizations" : {
