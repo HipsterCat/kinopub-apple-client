@@ -198,7 +198,10 @@ final class MediaCardContextMenuWatchedTests: XCTestCase {
     let spec = MediaCardContextPreviewSpec.from(card: posterCard(), surface: .shelf)
     XCTAssertEqual(spec.aspect, .poster)
     XCTAssertEqual(spec.url?.absoluteString, posterCard().coverURL)
-    XCTAssertEqual(posterCard().directCoverURL, "https://m.staticpop.net/poster/item/big/7.jpg")
+    // kino.pub's file without a worker, the worker's route for title 7 with one.
+    let direct = posterCard().directCoverURL
+    XCTAssertTrue(direct == "https://m.staticpop.net/poster/item/big/7.jpg"
+                    || direct.contains("/img/poster/by/kinopub/7"), direct)
     XCTAssertEqual(spec.title, "Декстер: Воскрешение")
     // Language follows the process locale; accept either localisation of Drama.
     XCTAssertTrue(
