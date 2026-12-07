@@ -321,20 +321,16 @@ public struct InfoPopupView<Content: View>: View {
   /// a scroll view with its scroller.
   private var systemPanel: some View {
     VStack(spacing: 0) {
+      // The header above the scroll view, not a `safeAreaBar` over it: in this page-hosted
+      // panel macOS drew no scroll edge effect under the bar, soft or hard, so the body ran
+      // bare under the tabs and the xmark (2026-12-07, South Park's name over ✕). Here the
+      // text stops at the header's edge, as in a Mac sheet without a toolbar.
+      macHeader
       ScrollView(.vertical) {
         panelBody
       }
       .scrollBounceBehavior(.basedOnSize)
-      // The system's soft edge under the header, always. The title page hides its own edge
-      // while the hero is under the toolbar, and that environment reached this panel: the
-      // body slid bare under the tabs and the xmark (2026-12-07, South Park's name over ✕).
-      .scrollEdgeEffectStyle(.soft, for: .top)
-      .scrollEdgeEffectHidden(false, for: .top)
-      // The header is the scroll view's top bar, as a sheet's toolbar is: the body scrolls
-      // under it behind the system edge effect, and the body's own top padding is the gap
-      // below the close button — the same 14 pt as above it (Sasha, 2026-12-02: the gap
-      // below was 8 + 14).
-      .safeAreaBar(edge: .top) { macHeader }
+      .clipped()
       .onScrollGeometryChange(for: CGFloat.self) {
         $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom
       } action: { _, height in
