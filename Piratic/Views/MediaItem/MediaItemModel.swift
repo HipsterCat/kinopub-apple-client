@@ -2366,9 +2366,16 @@ class MediaItemModel: ObservableObject {
       current: folderIDsContainingItem,
       services: .init(content: itemsService, actions: actionsService, contentStore: contentStore),
       update: { [weak self] in self?.folderIDsContainingItem = $0 },
-      banner: { [weak self] in self?.bookmarkBanner = $0 },
+      banner: { [weak self] in self?.showBookmarkBanner($0) },
       onError: { [weak self] in self?.errorHandler.setError($0) }
     )
+  }
+
+  /// The banner with this page's title on it, for the card in «Изменить закладку».
+  private func showBookmarkBanner(_ banner: BookmarkAddedBanner) {
+    var banner = banner
+    banner.subject = BookmarkSubject(item: mediaItem)
+    bookmarkBanner = banner
   }
 
   /// A TMDB page's Bookmarks: in or out of the device's «Закладки», synced by iCloud.
@@ -2378,11 +2385,11 @@ class MediaItemModel: ObservableObject {
     let added = LocalBookmarkStore.shared.toggle(entry)
     folderIDsContainingItem = added ? [LocalBookmarkStore.folderID] : []
     if added {
-      bookmarkBanner = BookmarkAddedBanner(itemID: mediaItemId, folderID: LocalBookmarkStore.folderID,
-                                           folderTitle: BookmarkQuickAdd.defaultFolderTitle,
-                                           isLocal: true)
+      showBookmarkBanner(BookmarkAddedBanner(itemID: mediaItemId, folderID: LocalBookmarkStore.folderID,
+                                             folderTitle: BookmarkQuickAdd.defaultFolderTitle,
+                                             isLocal: true))
     } else {
-      bookmarkBanner = BookmarkQuickAdd.removedBanner(itemID: mediaItemId, from: [LocalBookmarkStore.folderID])
+      showBookmarkBanner(BookmarkQuickAdd.removedBanner(itemID: mediaItemId, from: [LocalBookmarkStore.folderID]))
     }
   }
 
