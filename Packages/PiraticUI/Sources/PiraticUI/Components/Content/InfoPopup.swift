@@ -340,19 +340,21 @@ public struct InfoPopupView<Content: View>: View {
   private var macHeader: some View {
     Group {
       if let header {
-        // A sheet's toolbar draws its segmented switch as Liquid Glass; this bar is not a
-        // window toolbar, so the switch asks for it: the extra-large capsule control on
-        // the same interactive glass as the xmark. Probed 2026-12-02 against
-        // `GlassEffectContainer` (no glass, a tinted track) and an `NSGlassEffectView`
-        // host (the same look, an AppKit detour). The selected segment keeps the app-wide
-        // `.tint(.primary)`; without it the system fills it with the accent.
+        // The switch is drawn as a window toolbar draws one — Sasha picked the sheet
+        // toolbar's look over the content-area control (2026-12-07): no track, no
+        // dividers, a quiet grey selected segment, at the toolbar's large size, on the
+        // glass capsule a toolbar item sits on. Without `ToolbarControlContext` the
+        // selected segment fills with the tint, black under the app-wide `.tint(.primary)`.
         //
-        // Not `.interactive()`: its hover/press bounce resized the AppKit segmented
+        // Not `.interactive()` glass: its hover/press bounce resized the AppKit segmented
         // control by fractions of a point every frame, and SwiftUI logged «maximum
         // length (36.x) doesn't satisfy min <= max» for each (Sasha's Mac, 2026-12-07).
         // The control shows its own press.
-        header
-          .controlSize(.extraLarge)
+        ToolbarControlContext {
+          header
+            .controlSize(.large)
+        }
+          .fixedSize()
           .glassEffect(.regular, in: .capsule)
           .frame(maxWidth: .infinity)
           .padding(.horizontal, 48)
