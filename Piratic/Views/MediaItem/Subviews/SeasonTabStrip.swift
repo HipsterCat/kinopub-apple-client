@@ -123,6 +123,15 @@ struct SeasonTab: Identifiable, Equatable {
   }
 }
 
+/// Whether a season line's block — the line and its episode rail — is under the pointer or
+/// holds the keyboard. Written by the block, read only by the line.
+@Observable @MainActor
+final class SeasonBlockEngagement {
+  var isHovered = false
+  var holdsKeyboard = false
+  var isEngaged: Bool { isHovered || holdsKeyboard }
+}
+
 #if !os(tvOS)
 /// `SeasonTabStrip`'s measures, outside it: a generic type holds no static stored properties.
 enum SeasonTabMetrics {
@@ -163,15 +172,6 @@ enum SeasonTabMetrics {
   /// The section headers' style («Рейтинги», «В ролях»): the strip is the episodes'
   /// header (Sasha, 2026-10-30).
   static let font: Font = TypeScale.rowHeader
-}
-
-/// Whether a season line's block — the line and its episode rail — is under the pointer or
-/// holds the keyboard. Written by the block, read only by the line.
-@Observable @MainActor
-final class SeasonBlockEngagement {
-  var isHovered = false
-  var holdsKeyboard = false
-  var isEngaged: Bool { isHovered || holdsKeyboard }
 }
 
 /// The line above the episode rail on iOS and macOS (tvOS draws `TVSeasonRail`): a pill per
