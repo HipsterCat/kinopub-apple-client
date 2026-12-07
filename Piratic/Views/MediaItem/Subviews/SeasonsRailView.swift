@@ -327,6 +327,8 @@ struct SeasonsRailView: View {
   /// Measured rail width, so cards land on the same `ShelfMetrics` grid as every
   /// other landscape shelf (Continue Watching, History) rather than a fixed size.
   @State private var railWidth: CGFloat = SeasonsRailView.referenceWidth
+  /// The block under the pointer / holding the keyboard: lights the season line.
+  @State private var blockEngagement = SeasonBlockEngagement()
   @State private var ownMemory = SeasonsRailMemory()
   private var rail: SeasonsRailMemory { memory ?? ownMemory }
   /// The selected `SeasonTab.id`: a `Season.id`, or the id of a trailing card.
@@ -888,12 +890,17 @@ struct SeasonsRailView: View {
                          title: stripTitle,
                          count: stripCount,
                          onSelect: { tab in pick(tab, proxy: proxy) },
-                         tabMenu: { tab in tabMenu(tab) })
+                         tabMenu: { tab in tabMenu(tab) },
+                         block: blockEngagement)
             .transition(.opacity)
         }
 
         episodeRail
       }
+      // Any episode under the pointer or holding the keyboard, or the line's whole width,
+      // lights the pills — not only the pills' own run (Sasha, 2026-12-07).
+      .onHover { [blockEngagement] hovering in blockEngagement.isHovered = hovering }
+      .onKeyboardCardFocusWithin { [blockEngagement] holds in blockEngagement.holdsKeyboard = holds }
       .animation(.easeOut(duration: 0.25), value: showsChrome)
       .onGeometryChange(for: CGFloat.self) { proxy in
         proxy.size.width

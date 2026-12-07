@@ -177,6 +177,15 @@ enum SeasonTabMetrics {
 /// focused, or a pill just pressed — the ones that can be picked turn primary and the
 /// selected fill steps up to tertiary. A season pill's long press / right click is
 /// `tabMenu`.
+/// Whether a season line's block — the line and its episode rail — is under the pointer or
+/// holds the keyboard. Written by the block, read only by the line.
+@Observable @MainActor
+final class SeasonBlockEngagement {
+  var isHovered = false
+  var holdsKeyboard = false
+  var isEngaged: Bool { isHovered || holdsKeyboard }
+}
+
 struct SeasonTabStrip<TabMenu: View>: View {
 
   let tabs: [SeasonTab]
@@ -192,11 +201,17 @@ struct SeasonTabStrip<TabMenu: View>: View {
   let onSelect: (SeasonTab) -> Void
   /// A pill's context menu.
   let tabMenu: (SeasonTab) -> TabMenu
+  /// The block the line heads (its episode rail) is under the pointer or holds the
+  /// keyboard: the line reads as engaged for it too, not only for its own pills (Sasha,
+  /// 2026-12-07). An object, so only the line redraws when it changes.
+  var block: SeasonBlockEngagement? = nil
 
   init(tabs: [SeasonTab], selectedID: Int?, inset: CGFloat,
        title: String? = nil, count: String? = nil,
        onSelect: @escaping (SeasonTab) -> Void,
-       @ViewBuilder tabMenu: @escaping (SeasonTab) -> TabMenu) {
+       @ViewBuilder tabMenu: @escaping (SeasonTab) -> TabMenu,
+       block: SeasonBlockEngagement? = nil) {
+    self.block = block
     self.tabs = tabs
     self.selectedID = selectedID
     self.inset = inset
@@ -222,7 +237,7 @@ struct SeasonTabStrip<TabMenu: View>: View {
     return String(format: "MediaItem_SeasonSingle".localized, only.first)
   }
 
-  private var isEngaged: Bool { isHovered || isRecentlyPressed }
+  private var isEngaged: Bool { isHovered || isRecentlyPressed || (block?.isEngaged ?? false) }
 
   var body: some View {
     ScrollViewReader { proxy in
@@ -256,13 +271,14 @@ struct SeasonTabStrip<TabMenu: View>: View {
         }
         // The page's margins where it bleeds (`PageMargins`), `inset` elsewhere.
         .pageMarginPadding(fallback: inset)
-        .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.15), value: isEngaged)
         // The word «сезон» and the capsule slide together from the old pill to the new one.
         .animation(.smooth(duration: 0.35), value: selectedID)
       }
       // A focused pill grows past its own bounds; the scroll view would shave it.
       .scrollClipDisabled()
+      // The whole width of the line, not just the pills' run (Sasha, 2026-12-07).
+      .onHover { isHovered = $0 }
       // The selected season is always in view: the page opening on season 25 of 29, or
       // the rail scrolled into it, brings its pill along (Sasha, 2026-10-30).
       .onChange(of: selectedID, initial: true) { old, new in
@@ -438,7 +454,9 @@ struct SeasonPill: View {
 
   @ViewBuilder
   private var selectedCapsule: some View {
-    let capsule = Capsule().fill(isEngaged || isFocused ? AnyShapeStyle(.fill.secondary) : AnyShapeStyle(.fill.tertiary))
+    // Engaged, the selected capsule steps up past a hovered pill's `.fill.secondary`
+    // (Sasha, 2026-12-07: «выделение светлее… активное»).
+    let capsule = Capsule().fill(isEngaged || isFocused ? AnyShapeStyle(.fill) : AnyShapeStyle(.fill.tertiary))
     if let selection {
       capsule.matchedGeometryEffect(id: "selected", in: selection)
     } else {

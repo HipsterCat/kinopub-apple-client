@@ -63,6 +63,18 @@ public extension View {
 #endif
   }
 
+  /// Tells `action` whether one of the `keyboardFocusCard`s inside holds the keyboard
+  /// (key-press focus, the one that is shown): a header lights up while its rail is being
+  /// walked, as it does under the pointer. Changes only when focus moves. Never fires off
+  /// the Mac.
+  func onKeyboardCardFocusWithin(_ action: @escaping (Bool) -> Void) -> some View {
+#if os(macOS)
+    onPreferenceChange(KeyboardCardFocusWithinKey.self) { action($0) }
+#else
+    self
+#endif
+  }
+
   /// The button inside a keyboard-focusable card (`keyboardFocusCard`): kept out of the
   /// focus order so Full Keyboard Access does not add a second stop per card.
   @ViewBuilder
@@ -92,6 +104,14 @@ private struct KeyboardRailOrderKey: PreferenceKey {
   static var defaultValue: [AnyHashable] { [] }
   static func reduce(value: inout [AnyHashable], nextValue: () -> [AnyHashable]) {
     value += nextValue()
+  }
+}
+
+/// A card under it holds the keyboard (`onKeyboardCardFocusWithin`).
+struct KeyboardCardFocusWithinKey: PreferenceKey {
+  static var defaultValue: Bool { false }
+  static func reduce(value: inout Bool, nextValue: () -> Bool) {
+    value = value || nextValue()
   }
 }
 
@@ -164,6 +184,7 @@ private struct KeyboardFocusCard: ViewModifier {
       .modifier(KeyboardFocusRing(look: look, shape: ringShape,
                                   shows: isFocused && isKeyboardFocus))
       .preference(key: KeyboardRailOrderKey.self, value: [id])
+      .preference(key: KeyboardCardFocusWithinKey.self, value: isFocused && isKeyboardFocus)
     if let rail {
       card.focused(rail.focus, equals: id)
     } else {
