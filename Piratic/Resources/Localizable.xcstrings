@@ -1,78 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Catalog_FilteredBy" : {
-      "comment" : "Toolbar subtitle after the count: the active filters by name",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Filtered by: %@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Отфильтровано: %@"
-          }
-        }
-      }
-    },
-    "Catalog_MoreFilters" : {
-      "comment" : "Toolbar subtitle: filters without a short name, counted",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld more"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ещё %lld"
-          }
-        }
-      }
-    },
-    "Clear All Filters" : {
-      "comment" : "Empty filtered listing: button that removes every filter (Podcasts)",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Clear All Filters"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сбросить все фильтры"
-          }
-        }
-      }
-    },
-    "MediaItem_CastAll" : {
-      "comment" : "Cast & Crew list: top row showing everyone, as Music's All Artists",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All Cast & Crew"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Весь состав"
-          }
-        }
-      }
-    },
     "" : {
       "localizations" : {
         "en" : {
@@ -98,134 +26,6 @@
     },
     " %@" : {
 
-    },
-    "Kinopub status" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kinopub status"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Статус Кинопаба"
-          }
-        }
-      }
-    },
-    "Last outage: %@, %@–%@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Last outage: %1$@, %2$@–%3$@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Последний сбой: %1$@, %2$@–%3$@"
-          }
-        }
-      }
-    },
-    "Outage: %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Outage: %@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сбой: %@"
-          }
-        }
-      }
-    },
-    "%@ since %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ since %2$@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ с %2$@"
-          }
-        }
-      }
-    },
-    "All systems operational" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All systems operational"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Всё работает"
-          }
-        }
-      }
-    },
-    "Unknown" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unknown"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Неизвестно"
-          }
-        }
-      }
-    },
-    "Kinopub isn't answering right now (%lld). Try again a little later." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kinopub isn't answering right now (%lld). Try again a little later."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Кинопаб сейчас не отвечает (%lld). Попробуй чуть позже."
-          }
-        }
-      }
-    },
-    "Kinopub isn't answering: %@ outage since %@ (kinopub.online)." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kinopub isn't answering: %1$@ outage since %2$@ (kinopub.online)."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Кинопаб сейчас не отвечает: сбой %1$@ с %2$@ (kinopub.online)."
-          }
-        }
-      }
     },
     "—" : {
       "comment" : "A placeholder text.",
@@ -411,6 +211,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ из %2$@"
+          }
+        }
+      }
+    },
+    "%@ since %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ since %2$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ с %2$@"
           }
         }
       }
@@ -1384,6 +1200,22 @@
     "All roles on this material" : {
       "comment" : "A heading for the list of all roles on a specific material.",
       "isCommentAutoGenerated" : true
+    },
+    "All systems operational" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All systems operational"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всё работает"
+          }
+        }
+      }
     },
     "Also on disk" : {
       "localizations" : {
@@ -2827,6 +2659,24 @@
         }
       }
     },
+    "Catalog_FilteredBy" : {
+      "comment" : "Toolbar subtitle after the count: the active filters by name",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtered by: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отфильтровано: %@"
+          }
+        }
+      }
+    },
     "Catalog_Found" : {
       "comment" : "Search result count",
       "extractionState" : "manual",
@@ -2859,6 +2709,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Найдено %@ — %lld фильтра"
+          }
+        }
+      }
+    },
+    "Catalog_MoreFilters" : {
+      "comment" : "Toolbar subtitle: filters without a short name, counted",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld more"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ещё %lld"
           }
         }
       }
@@ -3160,6 +3028,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Очистить"
+          }
+        }
+      }
+    },
+    "Clear All Filters" : {
+      "comment" : "Empty filtered listing: button that removes every filter (Podcasts)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear All Filters"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сбросить все фильтры"
           }
         }
       }
@@ -11651,6 +11537,38 @@
         }
       }
     },
+    "Kinopub isn't answering right now (%lld). Try again a little later." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub isn't answering right now (%lld). Try again a little later."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кинопаб сейчас не отвечает (%lld). Попробуй чуть позже."
+          }
+        }
+      }
+    },
+    "Kinopub isn't answering: %@ outage since %@ (kinopub.online)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub isn't answering: %1$@ outage since %2$@ (kinopub.online)."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кинопаб сейчас не отвечает: сбой %1$@ с %2$@ (kinopub.online)."
+          }
+        }
+      }
+    },
     "KinoPub proxy" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11664,6 +11582,22 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Прокси KinoPub"
+          }
+        }
+      }
+    },
+    "Kinopub status" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub status"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Статус Кинопаба"
           }
         }
       }
@@ -11767,6 +11701,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Под постером сначала источник с большей аудиторией."
+          }
+        }
+      }
+    },
+    "Last outage: %@, %@–%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last outage: %1$@, %2$@–%3$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последний сбой: %1$@, %2$@–%3$@"
           }
         }
       }
@@ -12065,23 +12015,6 @@
         }
       }
     },
-    "Library_Subscriptions" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Subscriptions"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подписки"
-          }
-        }
-      }
-    },
     "Library_NoBookmarksMessage" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12112,6 +12045,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "В закладках нет ничего под эти фильтры."
+          }
+        }
+      }
+    },
+    "Library_Subscriptions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subscriptions"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подписки"
           }
         }
       }
@@ -13620,6 +13570,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Актеры"
+          }
+        }
+      }
+    },
+    "MediaItem_CastAll" : {
+      "comment" : "Cast & Crew list: top row showing everyone, as Music's All Artists",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Cast & Crew"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Весь состав"
           }
         }
       }
@@ -20785,6 +20753,22 @@
         }
       }
     },
+    "Outage: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outage: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сбой: %@"
+          }
+        }
+      }
+    },
     "Outer shell stand-in — not under test." : {
       "comment" : "A description of the placeholder view.",
       "isCommentAutoGenerated" : true
@@ -20827,6 +20811,7 @@
     },
     "Pagination_Failed" : {
       "comment" : "Footer under a grid when the next page could not be loaded; a Try Again button follows",
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -30297,6 +30282,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Непонятный ответ сервера"
+          }
+        }
+      }
+    },
+    "Unknown" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неизвестно"
           }
         }
       }
