@@ -760,6 +760,12 @@ public actor MetadataService {
   /// `language` nil is each source's own. An explicit tag is asked of TMDB only —
   /// that is the English episode list beside the configured one.
   public func schedule(for identity: MediaIdentity, season: Int, language: String?) async -> [EpisodeSchedule] {
+    // IMDb's episode scores (the worker's daily copy of IMDb's datasets), asked beside the
+    // schedule, for the viewer's own list only. Cached 6 h per series, so one ask a title.
+    let live = language == nil
+      ? sources.compactMap({ $0 as? KinopoiskLiveRatingsSource }).first.flatMap { $0.isConfigured ? $0 : nil }
+      : nil
+    async let imdbScores = Self.imdbEpisodeScores(live, series: identity.imdb)
     var episodes: [EpisodeSchedule] = []
     var answeredBy: MetadataSourceID?
     for source in sources where source.isConfigured {
@@ -794,7 +800,17 @@ public actor MetadataService {
        TVmazeOverlay.numberingAgrees([season: episodes], with: show) {
       episodes = TVmazeOverlay.overlay(episodes, with: show)
     }
+    let scores = await imdbScores
+    if !episodes.isEmpty, !scores.isEmpty {
+      episodes = IMDbEpisodeScores.overlay(episodes, with: scores)
+    }
     return episodes
+  }
+
+  private static func imdbEpisodeScores(_ live: KinopoiskLiveRatingsSource?,
+                                        series imdb: String?) async -> [IMDbEpisodeScores.Key: IMDbEpisodeScores.Score] {
+    guard let live, let imdb else { return [:] }
+    return await live.imdbEpisodeScores(series: imdb)
   }
 
   /// Every season's episodes in the configured language and in English, a few at a
