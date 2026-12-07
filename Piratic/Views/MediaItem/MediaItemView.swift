@@ -1382,6 +1382,9 @@ struct MediaItemView: View {
                         episodeStills: { [itemModel] season, episode in
                           await itemModel.episodeStills(season: season, episode: episode)
                         },
+                        episodeSiteRatings: { [itemModel] season, episode in
+                          await itemModel.episodeSiteRatings(season: season, episode: episode)
+                        },
                         seasonDetails: { [itemModel] number in
                           await itemModel.seasonDetails(number)
                         },

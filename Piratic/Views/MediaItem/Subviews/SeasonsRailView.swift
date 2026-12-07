@@ -293,6 +293,8 @@ struct SeasonsRailView: View {
   var soap4meFiles: [String: [Soap4mePlayback.File]] = [:]
   /// TMDB's frames of an episode (TMDB / TVmaze numbering), for its Info.
   var episodeStills: ((_ season: Int, _ episode: Int) async -> [URL])? = nil
+  /// Rotten Tomatoes' and Metacritic's scores of one episode (worker), for its Info sheet.
+  var episodeSiteRatings: ((_ season: Int, _ episode: Int) async -> EpisodeSiteRatings?)? = nil
   /// TMDB's page of a season (its number on TMDB): description, date, networks and people,
   /// for the «Сезон» tab.
   var seasonDetails: ((_ seasonNumber: Int) async -> SeasonDetails?)? = nil
@@ -859,6 +861,7 @@ struct SeasonsRailView: View {
       infoPopupBody
     }
     .task(id: rail.episodeInfoRequest) { answerEpisodeInfoRequest() }
+    .onChange(of: officialEpisodes.count) { refreshEpisodeInfoFromGrid() }
     .task(id: seasonExtrasRequest) { await loadSeasonExtras() }
       .task {
         cardMenu.bind(errorHandler: errorHandler)
@@ -929,6 +932,7 @@ struct SeasonsRailView: View {
         infoPopupBody
       }
       .task(id: rail.episodeInfoRequest) { answerEpisodeInfoRequest() }
+      .onChange(of: officialEpisodes.count) { refreshEpisodeInfoFromGrid() }
     .task(id: seasonExtrasRequest) { await loadSeasonExtras() }
 #if DEBUG
       .task(id: entries.count) { await debugOpenEpisodeInfo() }
@@ -1400,6 +1404,24 @@ struct SeasonsRailView: View {
     }
   }
 
+  /// The sheet opened before TMDB's episode list came (Sasha 2026-12-07, Breaking Bad 1x03:
+  /// MyShows only, no name, date, runtime or TMDB/IMDb score): it is built again from the
+  /// list once it lands, keeping what already arrived after it opened.
+  private func refreshEpisodeInfoFromGrid() {
+    guard showsEpisodeInfo, let shown = episodeInfoContent,
+          shown.tmdbScore == nil, shown.imdbScore == nil, shown.dateText == nil else { return }
+    // Built again whichever tab is up; the viewer stays on it.
+    let selectedTab = infoTab
+    presentEpisodeInfo(entryID: shown.episodeID)
+    infoTab = selectedTab
+    guard episodeInfoContent?.episodeID == shown.episodeID else { return }
+    episodeInfoContent?.myShows = episodeInfoContent?.myShows ?? shown.myShows
+    episodeInfoContent?.soap4me = episodeInfoContent?.soap4me ?? shown.soap4me
+    episodeInfoContent?.siteRatings = episodeInfoContent?.siteRatings ?? shown.siteRatings
+    // Frames already shown; blurred ones come again from the load (a second blur is wrong).
+    if episodeInfoContent?.blursStills == false { episodeInfoContent?.addStills(shown.stills) }
+  }
+
   /// The same sheet for an episode kino.pub does not have: TMDB's name, date, runtime,
   /// synopsis and frames, with no sound or picture to list (Sasha, 2026-11-29: there was
   /// no menu at all on these).
@@ -1537,6 +1559,13 @@ struct SeasonsRailView: View {
         guard let info = await soap4meEpisode(tmdbSeason, tmdbEpisode),
               showsEpisodeInfo, episodeInfoContent?.episodeID == shownID else { return }
         episodeInfoContent?.soap4me = info
+      }
+    }
+    if let episodeSiteRatings {
+      Task { @MainActor in
+        guard let ratings = await episodeSiteRatings(tmdbSeason, tmdbEpisode),
+              showsEpisodeInfo, episodeInfoContent?.episodeID == shownID else { return }
+        episodeInfoContent?.siteRatings = ratings
       }
     }
     if let episodeStills {
@@ -3524,6 +3553,8 @@ struct EpisodeInfoContent: Equatable {
   var storedSoapVotes: Int? = nil
   /// soap4.me's score and comments for the episode, once they arrive.
   var soap4me: Soap4meEpisodeInfo? = nil
+  /// Rotten Tomatoes' critics and Metacritic's users for the episode, once they arrive.
+  var siteRatings: EpisodeSiteRatings? = nil
 
   /// IMDb's and soap4.me's numbers the title card carried for this episode.
   mutating func applyStoredScores(_ schedule: EpisodeSchedule?) {
@@ -3548,7 +3579,7 @@ struct EpisodeInfoContent: Equatable {
     }
   }
 
-  /// TMDB's, MyShows' and soap4.me's scores in the title line's marks.
+  /// IMDb's, TMDB's, MyShows', soap4.me's, Rotten Tomatoes' and Metacritic users' scores in the title line's marks.
   var scores: MediaScores {
     var extras: [MediaScores.Extra] = []
     if let rating = myShows?.rating, rating > 0 {
@@ -3558,6 +3589,18 @@ struct EpisodeInfoContent: Equatable {
       extras.append(.init(source: .soap4me, score: rating, votes: soap4me?.votes))
     } else if let rating = storedSoapScore {
       extras.append(.init(source: .soap4me, score: rating, votes: storedSoapVotes))
+    }
+    // The marks' colours as on the title page (MediaItemDetailSections.externalScoreItems).
+    if let rt = siteRatings?.rottenTomatoes {
+      let logo: MediaScoreLogo.Source = rt >= 90 ? .rottenTomatoesCertified
+        : rt >= 40 ? .rottenTomatoesFresh : .rottenTomatoesRotten
+      // The marks print 0…10 as a percent (×10).
+      extras.append(.init(source: logo, score: rt / 10, votes: siteRatings?.rottenTomatoesVotes))
+    }
+    if let mc = siteRatings?.metacriticUser {
+      let logo: MediaScoreLogo.Source = mc >= 7.5 ? .metacriticUserFavorable
+        : mc >= 5 ? .metacriticUser : .metacriticUserUnfavorable
+      extras.append(.init(source: logo, score: mc, votes: siteRatings?.metacriticUserVotes))
     }
     return MediaScores(imdb: imdbScore, imdbVotes: imdbVotes, tmdb: tmdbScore, tmdbVotes: tmdbVotes,
                        extras: extras)

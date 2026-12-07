@@ -1,0 +1,10 @@
+{
+  "version": "1.0",
+  "date": "2026-12-07",
+  "ru": [
+    "В информации о серии теперь есть оценка IMDb, а также Rotten Tomatoes и зрителей Metacritic, где они есть. Лист серии, открытый до загрузки списка серий, сам дополняется названием, датой и оценками."
+  ],
+  "en": [
+    "Episode Info now shows IMDb scores, plus Rotten Tomatoes and Metacritic users where they exist. An episode sheet opened before the episode list loaded fills in its name, date and scores on its own."
+  ]
+}
