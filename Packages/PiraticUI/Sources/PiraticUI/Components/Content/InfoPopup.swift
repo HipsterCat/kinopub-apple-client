@@ -346,9 +346,14 @@ public struct InfoPopupView<Content: View>: View {
         // `GlassEffectContainer` (no glass, a tinted track) and an `NSGlassEffectView`
         // host (the same look, an AppKit detour). The selected segment keeps the app-wide
         // `.tint(.primary)`; without it the system fills it with the accent.
+        //
+        // Not `.interactive()`: its hover/press bounce resized the AppKit segmented
+        // control by fractions of a point every frame, and SwiftUI logged «maximum
+        // length (36.x) doesn't satisfy min <= max» for each (Sasha's Mac, 2026-12-07).
+        // The control shows its own press.
         header
           .controlSize(.extraLarge)
-          .glassEffect(.regular.interactive(), in: .capsule)
+          .glassEffect(.regular, in: .capsule)
           .frame(maxWidth: .infinity)
           .padding(.horizontal, 48)
           // The xmark takes the switch's height and sits on its line, as a toolbar's
