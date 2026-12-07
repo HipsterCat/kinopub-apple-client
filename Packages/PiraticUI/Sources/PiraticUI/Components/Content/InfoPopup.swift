@@ -325,6 +325,11 @@ public struct InfoPopupView<Content: View>: View {
         panelBody
       }
       .scrollBounceBehavior(.basedOnSize)
+      // The system's soft edge under the header, always. The title page hides its own edge
+      // while the hero is under the toolbar, and that environment reached this panel: the
+      // body slid bare under the tabs and the xmark (2026-12-07, South Park's name over ✕).
+      .scrollEdgeEffectStyle(.soft, for: .top)
+      .scrollEdgeEffectHidden(false, for: .top)
       // The header is the scroll view's top bar, as a sheet's toolbar is: the body scrolls
       // under it behind the system edge effect, and the body's own top padding is the gap
       // below the close button — the same 14 pt as above it (Sasha, 2026-12-02: the gap
