@@ -123,6 +123,18 @@ public struct TVmazeShow: Decodable, Sendable, Hashable {
   public let next: Episode?
   public let previous: Episode?
   public let episodes: [Episode]
+  /// Every season TVmaze lists, announced ones too. Absent in copies the worker kept
+  /// from before it sent them.
+  public let seasons: [Season]?
+
+  public struct Season: Decodable, Sendable, Hashable {
+    public let number: Int
+    public let name: String?
+    public let episodeOrder: Int?
+    /// «2027-02-04», or nil while TVmaze knows no day.
+    public let premiereDate: String?
+    public let image: String?
+  }
 }
 
 /// TVmaze laid over what TMDB (through the title card or directly) already said.
@@ -259,14 +271,46 @@ public enum TVmazeOverlay {
                                  by: \.seasonNumber)
       if let next = show.next.flatMap(ref) { meta.nextEpisode = keepingName(next, meta.nextEpisode) }
       if let last = show.previous.flatMap(ref) { meta.lastEpisode = keepingName(last, meta.lastEpisode) }
+      meta.announcedSeasons = announced(show)
       return
     }
     guard numberingAgrees(meta.schedule, with: show) else { return }
+    meta.announcedSeasons = announced(show)
     for (season, rows) in meta.schedule {
       meta.schedule[season] = overlay(rows, with: show)
     }
     if let next = show.next.flatMap(ref) { meta.nextEpisode = keepingName(next, meta.nextEpisode) }
     if let last = show.previous.flatMap(ref) { meta.lastEpisode = keepingName(last, meta.lastEpisode) }
+  }
+
+  /// Seasons past every one that has aired an episode: listed by TVmaze, with no aired
+  /// episode yet. The day is TVmaze's premiere date when it knows one.
+  static func announced(_ show: TVmazeShow, now: Date = Date()) -> [SeasonSummary] {
+    let today = startOfDay(now)
+    let aired = show.episodes.filter { episode in
+      guard let air = airDate(episode) else { return false }
+      return startOfDay(air.date) <= today
+    }
+    let lastAired = aired.map(\.season).max() ?? 0
+    return (show.seasons ?? [])
+      .filter { $0.number > lastAired }
+      .sorted { $0.number < $1.number }
+      .map { season in
+        SeasonSummary(seasonNumber: season.number,
+                      name: nonEmpty(season.name),
+                      episodeCount: season.episodeOrder.flatMap { $0 > 0 ? $0 : nil },
+                      airDate: season.premiereDate.flatMap(day),
+                      poster: season.image.flatMap(URL.init(string:)))
+      }
+  }
+
+  /// «2027-02-04» as that day's start in the viewer's calendar.
+  private static func day(_ raw: String) -> Date? {
+    let parts = raw.split(separator: "-").compactMap { Int($0) }
+    guard parts.count == 3 else { return nil }
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = Calendar.current.timeZone
+    return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
   }
 
   /// TVmaze's episode and time, with the name the other source gave the same episode

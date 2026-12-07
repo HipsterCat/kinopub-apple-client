@@ -409,8 +409,9 @@ struct SeasonsRailView: View {
     /// Whole seasons between kino.pub's last and the next announced one — one dark
     /// info card instead of a row of untappable tabs.
     case missingSeasons(from: Int, to: Int, episodes: Int?, firstAir: Date?, lastAir: Date?)
-    /// The next season with a known premiere date, ahead of everything kino.pub has.
-    case upcomingSeason(number: Int, date: Date, poster: URL?)
+    /// The next season ahead of everything kino.pub has: with its premiere date, or
+    /// announced with none yet (TVmaze lists South Park 30 undated, Sasha 2026-12-07).
+    case upcomingSeason(number: Int, date: Date?, poster: URL?)
 
     var id: Int {
       switch self {
@@ -696,16 +697,15 @@ struct SeasonsRailView: View {
   /// the announced season with its premiere date — never as dead season tabs.
   private var trailingCards: [RailEntry] {
     guard let lastKino = seasons.last,
-          let next = externalMetadata.nextEpisode,
-          let date = next.airDate, date > Date(),
-          next.seasonNumber > (lastKino.titleSeasonNumber ?? lastKino.number)
+          let next = Self.announcedSeason(after: lastKino.titleSeasonNumber ?? lastKino.number,
+                                          metadata: externalMetadata)
     else { return [] }
 
     let lastKinoNumber = lastKino.titleSeasonNumber ?? lastKino.number
     var cards: [RailEntry] = []
 
     let gap = externalMetadata.seasonSummaries
-      .filter { $0.seasonNumber > lastKinoNumber && $0.seasonNumber < next.seasonNumber }
+      .filter { $0.seasonNumber > lastKinoNumber && $0.seasonNumber < next.number }
     if let first = gap.first, let last = gap.last {
       let episodes = gap.reduce(0) { $0 + ($1.episodeCount ?? 0) }
       cards.append(.missingSeasons(from: first.seasonNumber,
@@ -715,10 +715,46 @@ struct SeasonsRailView: View {
                                    lastAir: last.airDate))
     }
 
-    let poster = externalMetadata.seasonSummaries
-      .first { $0.seasonNumber == next.seasonNumber }?.poster
-    cards.append(.upcomingSeason(number: next.seasonNumber, date: date, poster: poster))
+    cards.append(.upcomingSeason(number: next.number, date: next.date, poster: next.poster))
     return cards
+  }
+
+  /// The first season past `lastNumber` that is coming: the next episode's, when it is
+  /// dated ahead; else one TMDB lists with no episodes or a premiere ahead; else one
+  /// TVmaze announces (often undated). Nil when nothing is announced.
+  static func announcedSeason(after lastNumber: Int, metadata: TitleMetadata,
+                              now: Date = Date()) -> (number: Int, date: Date?, poster: URL?)? {
+    let both = metadata.seasonSummaries + metadata.announcedSeasons
+    if let next = metadata.nextEpisode, let date = next.airDate, date > now,
+       next.seasonNumber > lastNumber {
+      return (next.seasonNumber, date,
+              both.first { $0.seasonNumber == next.seasonNumber && $0.poster != nil }?.poster)
+    }
+    // An ended or cancelled show announces nothing, whatever empty season a list keeps.
+    if let status = metadata.status?.lowercased(), ["ended", "canceled", "cancelled"].contains(status) {
+      return nil
+    }
+    // TMDB: a season with no episodes yet, or one dated ahead. TVmaze: any season past
+    // its last aired one, unless its day has already gone by.
+    let tmdb = metadata.seasonSummaries.filter { season in
+      guard season.seasonNumber > lastNumber else { return false }
+      if let air = season.airDate { return air > now }
+      return season.episodeCount == 0
+    }
+    // A season TMDB dates in the past has aired, whatever TVmaze still lacks for it. An
+    // undated TMDB count may be placeholder episodes, so it decides nothing.
+    let airedOnTMDB = Set(metadata.seasonSummaries
+      .filter { $0.airDate.map { $0 <= now } ?? false }
+      .map(\.seasonNumber))
+    let tvmaze = metadata.announcedSeasons.filter { season in
+      season.seasonNumber > lastNumber && !airedOnTMDB.contains(season.seasonNumber)
+        && (season.airDate.map { $0 > now } ?? true)
+    }
+    guard let number = (tmdb + tvmaze).map(\.seasonNumber).min() else { return nil }
+    let rows = both.filter { $0.seasonNumber == number }
+    let date = rows.compactMap(\.airDate).first { $0 > now }
+    let poster = rows.compactMap(\.poster).first
+    return (number, date, poster)
   }
 
   /// Every season kino.pub has, then what the rail's trailing cards stand for: the run of
@@ -1949,7 +1985,7 @@ struct SeasonsRailView: View {
     case .upcomingSeason(let number, let date, let poster):
       return RivuletRailItem(id: entry.id, tabID: entry.tabID, divider: divider, stillURL: poster, duration: nil,
                              eyebrow: "", title: String(format: "MediaItem_SeasonSingle".localized, number),
-                             year: String(Calendar.current.component(.year, from: date)),
+                             year: date.map { String(Calendar.current.component(.year, from: $0)) },
                              rating: nil, progress: nil)
     }
   }
@@ -2038,10 +2074,15 @@ struct SeasonsRailView: View {
                               imageURL: schedule.still ?? seriesBackdropURL,
                               // EpisodeText drops a name that is only the number («Серия 3»),
                               // the same rule as a kino.pub episode.
-                              caption: EpisodeText(season: nil, number: schedule.episodeNumber,
-                                                   name: schedule.name)
-                                .text(for: .episodeTile),
+                              caption: [EpisodeText(season: nil, number: schedule.episodeNumber,
+                                                    name: schedule.name)
+                                          .text(for: .episodeTile),
+                                        schedule.isSeasonFinale ? "MediaItem_SeasonFinale".localized : nil]
+                                .compactMap { $0 }.joined(separator: " · "),
                               status: status,
+                              timeLabel: schedule.runtime.flatMap {
+                                (1...1_000).contains($0) ? RuntimeText(seconds: $0 * 60).text(for: .timeBadge) : nil
+                              },
                               focusGlyph: waitingGlyph(for: entry))
 
     case .missingSeasons(let from, let to, let episodes, _, _):
@@ -2063,7 +2104,8 @@ struct SeasonsRailView: View {
                               tint: TVUIKitTileArtwork.tint(for: "season-\(number)"),
                               symbol: "calendar",
                               caption: String(format: "MediaItem_SeasonSingle".localized, number),
-                              status: .upcoming(Self.airDateLabel(date, context: .beginningOfSentence)))
+                              status: .upcoming(date.map { Self.airDateLabel($0, context: .beginningOfSentence) }
+                                                ?? "MediaItem_SeasonAnnounced".localized))
 
     case .placeholder(_, let episode):
       // Exact-geometry skeleton: focusable so L/R never dead-ends while the season loads.
@@ -2542,8 +2584,13 @@ struct SeasonsRailView: View {
                            episodeLabel: Self.episodeLabel(number: schedule.episodeNumber),
                            // The card says the day only; the minute is in the episode Info
                            // (Sasha, 2026-12-01).
-                           dateLabel: state.caption(withTime: false),
+                           // …and the finale, as a Kinopub episode's caption says it.
+                           dateLabel: [state.caption(withTime: false),
+                                       schedule.isSeasonFinale ? "MediaItem_SeasonFinale".localized : nil]
+                             .compactMap { $0 }.joined(separator: " · ").nilIfEmpty,
                            stillURL: (schedule.still ?? seriesBackdropURL)?.absoluteString,
+                           // TMDB's runtime: the same duration chip a Kinopub episode wears.
+                           durationSeconds: schedule.runtime.flatMap { (1...1_000).contains($0) ? $0 * 60 : nil },
                            unavailableNotice: state.isAired && !isCatalogOnly
                              ? "MediaItem_NotOnKinoPubChip".localized : nil)
       let message = state.message(withTime: schedule.hasAirTime)
@@ -3461,20 +3508,26 @@ private struct MissingSeasonsCard: View {
 /// premiere date and countdown. Inert — there is nothing to play yet.
 private struct UpcomingSeasonCard: View {
   let number: Int
-  let date: Date
+  /// Nil while the season is announced with no day yet.
+  let date: Date?
   let poster: URL?
   /// Artwork height of the neighbouring episode cards, so the poster lines up with them.
   let stillHeight: CGFloat
 
-  /// "12 марта", or "12 марта 2027" when it is not this year (Sasha, 2026-10-04).
-  private var premiereText: String {
+  /// «Премьера · 12 марта», or «… 12 марта 2027» when it is not this year (Sasha,
+  /// 2026-10-04); «Анонсирован» with no day yet.
+  private var premiereLine: String {
+    guard let date else { return "MediaItem_SeasonAnnounced".localized }
     let calendar = Calendar.current
     let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: Date())
     let style = Date.FormatStyle(locale: AppLanguage.lookupLocale).day().month(.wide)
-    return date.formattedForDisplay(sameYear ? style : style.year())
+    return String(format: "MediaItem_PremiereOn".localized,
+                  date.formattedForDisplay(sameYear ? style : style.year()))
   }
 
+  /// «через 3 месяца»; with no day, that the day is not known yet.
   private var countdown: String {
+    guard let date else { return "MediaItem_PremiereDateUnknown".localized }
     let formatter = RelativeDateTimeFormatter()
     formatter.unitsStyle = .full
     return formatter.localizedString(for: date, relativeTo: Date())
@@ -3498,7 +3551,7 @@ private struct UpcomingSeasonCard: View {
         .foregroundStyle(Color.Piratic.text)
         .lineLimit(1)
 
-      Text(String(format: "MediaItem_PremiereOn".localized, premiereText))
+      Text(premiereLine)
         .font(TypeScale.cardMeta)
         .foregroundStyle(Color.secondary)
         .lineLimit(2)
