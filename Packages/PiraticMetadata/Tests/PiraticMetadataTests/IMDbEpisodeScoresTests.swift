@@ -36,4 +36,18 @@ final class IMDbEpisodeScoresTests: XCTestCase {
     let out = IMDbEpisodeScores.overlay(rows, with: try breakingBad())
     XCTAssertTrue(out.allSatisfy { $0.imdbRating == nil })
   }
+
+  /// `/v1/ratings/episode` for The Last of Us 1x03 shape, Metacritic like Breaking Bad 1x03.
+  func testEpisodeSiteRatingsDecode() throws {
+    let json = #"{"imdb":"tt0903747","season":1,"episode":3,"rotten_tomatoes":{"url":"u","critics":{"score":98,"votes":50,"average":9.9}},"metacritic_user":{"url":"m","score":9,"votes":37}}"#
+    let dto = try JSONDecoder().decode(EpisodeSiteRatings.DTO.self, from: Data(json.utf8))
+    let ratings = EpisodeSiteRatings(dto)
+    XCTAssertEqual(ratings.rottenTomatoes, 98)
+    XCTAssertEqual(ratings.rottenTomatoesVotes, 50)
+    XCTAssertEqual(ratings.metacriticUser, 9)
+    XCTAssertEqual(ratings.metacriticUserVotes, 37)
+    let none = try JSONDecoder().decode(EpisodeSiteRatings.DTO.self,
+                                        from: Data(#"{"rotten_tomatoes":null,"metacritic_user":{"score":"x"}}"#.utf8))
+    XCTAssertTrue(EpisodeSiteRatings(none).isEmpty)
+  }
 }

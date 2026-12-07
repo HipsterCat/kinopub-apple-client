@@ -916,6 +916,13 @@ class MediaItemModel: ObservableObject {
     return info
   }
 
+  /// Rotten Tomatoes' and Metacritic's scores of one episode, numbered as TMDB numbers it.
+  func episodeSiteRatings(season: Int, episode: Int) async -> EpisodeSiteRatings? {
+    guard let imdb = identity?.imdb ?? externalMetadata.linkedIMDb else { return nil }
+    return await metadataService.episodeSiteRatings(seriesIMDb: imdb, season: season, episode: episode,
+                                                    kinopub: isExternal ? nil : mediaItemId)
+  }
+
   /// soap4.me's score for one episode, numbered as TMDB / TVmaze number it.
   func soap4meEpisode(season: Int, episode: Int) async -> Soap4meEpisodeInfo? {
     guard let sid = externalMetadata.soap4meID else { return nil }

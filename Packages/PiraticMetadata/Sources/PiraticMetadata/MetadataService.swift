@@ -697,6 +697,13 @@ public actor MetadataService {
     return await myShows.episodeInfo(showID: showID, season: season, episode: episode)
   }
 
+  /// Rotten Tomatoes' and Metacritic's scores of one episode (worker `/v1/ratings/episode`).
+  public func episodeSiteRatings(seriesIMDb imdb: String, season: Int, episode: Int,
+                                 kinopub: Int?) async -> EpisodeSiteRatings? {
+    guard let live = sources.compactMap({ $0 as? KinopoiskLiveRatingsSource }).first, live.isConfigured else { return nil }
+    return await live.episodeSiteRatings(series: imdb, season: season, episode: episode, kinopub: kinopub)
+  }
+
   /// soap4.me's score for one episode of the series `sid` (`TitleMetadata.soap4meID`).
   /// Nil when soap4.me is off or has no score for it.
   public func soap4meEpisode(sid: Int, season: Int, episode: Int) async -> Soap4meEpisodeInfo? {
