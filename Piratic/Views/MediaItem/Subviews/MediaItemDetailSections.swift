@@ -7018,7 +7018,12 @@ struct MediaItemSynopsisPopupContent: View {
           // A third more room between the rows than inside a section (Sasha, 2026-12-07).
           VStack(alignment: .leading, spacing: InfoPopupMetrics.factSpacing) {
             ForEach(facts, id: \.label) { fact in
-              InfoPopupFact(Text(LocalizedStringKey(fact.label)), value: fact.value)
+              if fact.companies.contains(where: { $0.logoURL != nil }) {
+                InfoPopupCompaniesFact(label: Text(LocalizedStringKey(fact.label)),
+                                       companies: fact.companies)
+              } else {
+                InfoPopupFact(Text(LocalizedStringKey(fact.label)), value: fact.value)
+              }
             }
           }
         }
@@ -7042,7 +7047,7 @@ struct MediaItemSynopsisPopupContent: View {
     let playback = TitlePlaybackFacts(
       mediaItem: item, metadata: metadata,
       runtime: TitlePlaybackFacts.runtime(mediaItem: item),
-      ratings: MediaItemDisplayPreferences.ageRatingsForInfoStrip(metadata.ageRating))
+      ratings: stripRatings)
     let pictograms = FeatureFlags.advisoryPictograms ? AdvisoryPictogram.from(metadata) : []
     // Only marks left for the second line (an age, pictograms): they go at the end of the
     // first, wrapping when they do not fit (Sasha, 2026-12-07: «18+ влезет в первую строку»).
@@ -7076,6 +7081,20 @@ struct MediaItemSynopsisPopupContent: View {
       .font(InfoPopupMetrics.captionFont)
       .foregroundStyle(Color.Piratic.subtitle)
     }
+  }
+
+  /// The strip's age marks plus the certificate of the title's own country when it says
+  /// something else: «18+ TV-MA» for South Park (Sasha, 2026-12-07).
+  private var stripRatings: [String] {
+    var ratings = MediaItemDisplayPreferences.ageRatingsForInfoStrip(metadata.ageRating)
+    if MediaItemDisplayPreferences.showAgeRatingBadge,
+       let original = metadata.originalAgeRating?.trimmingCharacters(in: .whitespacesAndNewlines),
+       !original.isEmpty,
+       !ratings.contains(where: { AgeRatingPresentation.same($0, original) }),
+       !AgeRatingPresentation.same(metadata.ageRating ?? "", original) {
+      ratings.append(original)
+    }
+    return ratings
   }
 
   // MARK: Sections
@@ -7125,57 +7144,96 @@ struct MediaItemSynopsisPopupContent: View {
     return item.qualityDisplay.map { [$0] } ?? []
   }
 
-  private var facts: [(label: String, value: String)] {
-    var rows: [(String, String)] = []
+  private struct Fact {
+    let label: String
+    let value: String
+    /// Drawn with their logos when TMDB has them: «Телесеть» [Comedy Central].
+    var companies: [ProductionCompany] = []
+
+    init(_ label: String, _ value: String, companies: [ProductionCompany] = []) {
+      self.label = label
+      self.value = value
+      self.companies = companies
+    }
+  }
+
+  private var facts: [Fact] {
+    var rows: [Fact] = []
     if !item.countryNames.isEmpty {
-      rows.append((item.countryNames.count == 1 ? "MediaItem_CountryOfOrigin" : "MediaItem_CountriesOfOrigin",
-                   item.countryNames.joined(separator: ", ")))
+      rows.append(Fact(item.countryNames.count == 1 ? "MediaItem_CountryOfOrigin" : "MediaItem_CountriesOfOrigin",
+                       item.countryNames.joined(separator: ", ")))
     }
     // Who it is on (a series' networks: Netflix, HBO) or who made it (a film's studios),
     // as TMDB names them (Sasha, 2026-12-06: the sheet should carry what we know).
-    let companies = metadata.productionCompanies.map(\.name)
+    let companies = metadata.productionCompanies
     if !companies.isEmpty {
       let key = item.isEpisodic
         ? (companies.count == 1 ? "SeasonInfo_Network" : "SeasonInfo_Networks")
         : (companies.count == 1 ? "InfoSheet_Studio" : "Studios")
-      rows.append((key, companies.joined(separator: ", ")))
+      rows.append(Fact(key, companies.map(\.name).joined(separator: ", "), companies: companies))
+    }
+    // A series' studios besides its network: TMDB lists five for South Park (Comedy
+    // Central, MTV Entertainment Studios, South Park Studios…; Sasha, 2026-12-07). A film's
+    // are the row above already.
+    if item.isEpisodic {
+      let networkNames = Set(companies.map(\.name))
+      let studios = metadata.studios.filter { !networkNames.contains($0.name) }
+      if !studios.isEmpty {
+        rows.append(Fact(studios.count == 1 ? "InfoSheet_Studio" : "Studios",
+                         studios.map(\.name).joined(separator: ", "), companies: studios))
+      }
+      // TMDB's kind of show: Scripted → «По сценарию».
+      if let type = SeriesKindText.text(metadata.seriesType) {
+        rows.append(Fact("InfoSheet_Type", type))
+      }
+    }
+    if let language = originalLanguageName {
+      rows.append(Fact("InfoSheet_OriginalLanguage", language))
     }
     if let release = releaseRow {
-      rows.append(release)
+      rows.append(Fact(release.label, release.value))
     }
     if item.isEpisodic, let status = SeriesFacts.statusKey(item, metadata) {
-      rows.append(("MediaItem_Status", status.localized))
+      rows.append(Fact("MediaItem_Status", status.localized))
     }
     if !item.directorNames.isEmpty {
-      rows.append((item.presentation.authorCaptionKey, item.directorNames.joined(separator: ", ")))
+      rows.append(Fact(item.presentation.authorCaptionKey, item.directorNames.joined(separator: ", ")))
     }
     if !item.castMembers.isEmpty {
-      rows.append(("Starring.short", item.castMembers.joined(separator: ", ")))
+      rows.append(Fact("Starring.short", item.castMembers.joined(separator: ", ")))
     }
     if item.isSeries {
       let total = RuntimeText(seconds: item.duration.total)
       if let episode = RuntimeText(seconds: item.duration.average).formatted(.short) {
-        rows.append(("MediaItem_EpisodeRuntime", episode))
+        rows.append(Fact("MediaItem_EpisodeRuntime", episode))
       }
       if let totalText = total.withMinutesTotal() {
-        rows.append(("MediaItem_TotalDuration", totalText))
+        rows.append(Fact("MediaItem_TotalDuration", totalText))
       }
     }
     // The budget even when no gross is known (`resolvedBoxOffice` needs a gross).
     let money = metadata.resolvedBoxOffice
     if let budget = money?.budget ?? metadata.boxOffice?.budget {
-      rows.append(("MediaItem_Budget", MediaItemBoxOffice.text(budget)))
+      rows.append(Fact("MediaItem_Budget", MediaItemBoxOffice.text(budget)))
     } else if let budget = metadata.budget, budget > 0 {
-      rows.append(("MediaItem_Budget", MediaItemBoxOffice.text(budget)))
+      rows.append(Fact("MediaItem_Budget", MediaItemBoxOffice.text(budget)))
     }
     if let money {
       if let worldwide = money.worldwide {
-        rows.append(("MediaItem_BoxOfficeWorldwide", MediaItemBoxOffice.text(worldwide)))
+        rows.append(Fact("MediaItem_BoxOfficeWorldwide", MediaItemBoxOffice.text(worldwide)))
       } else if let domestic = money.domestic {
-        rows.append(("MediaItem_BoxOffice", MediaItemBoxOffice.text(domestic)))
+        rows.append(Fact("MediaItem_BoxOffice", MediaItemBoxOffice.text(domestic)))
       }
     }
     return rows
+  }
+
+  /// «Английский», in the app's language, from TMDB's `original_language`.
+  private var originalLanguageName: String? {
+    guard let code = metadata.originalLanguage?.trimmingCharacters(in: .whitespaces).lowercased(),
+          !code.isEmpty, code != "xx", code != "und" else { return nil }
+    guard let name = Locale.current.localizedString(forLanguageCode: code), !name.isEmpty else { return nil }
+    return name.prefix(1).uppercased(with: .current) + name.dropFirst()
   }
 
   /// A film's release day; a series' run — «с 21 сентября 2020», «2019 – 2023» by dates;
@@ -7200,6 +7258,81 @@ struct MediaItemSynopsisPopupContent: View {
     }
     if finished { return MediaItemInfoColumns.longDate(first) }
     return String(format: "MediaItem_SinceDate".localized, MediaItemInfoColumns.longDate(first))
+  }
+}
+
+/// TMDB's `type` of a series in words: «По сценарию», «Реалити-шоу»…
+enum SeriesKindText {
+  static func text(_ raw: String?) -> String? {
+    guard let raw = raw?.trimmingCharacters(in: .whitespaces), !raw.isEmpty else { return nil }
+    let key: String? = switch raw.lowercased() {
+    case "scripted": "SeriesType_Scripted"
+    case "reality": "SeriesType_Reality"
+    case "documentary": "SeriesType_Documentary"
+    case "news": "SeriesType_News"
+    case "talk show": "SeriesType_TalkShow"
+    case "miniseries": "SeriesType_Miniseries"
+    case "video": "SeriesType_Video"
+    default: nil
+    }
+    return key?.localized ?? raw
+  }
+}
+
+/// An «Информация» row of companies with their logos, as TMDB draws them: each logo,
+/// tinted like the text so a black mark reads on a dark sheet, then the name (Sasha,
+/// 2026-12-07: «логотипы Comedy Central добавишь?»).
+struct InfoPopupCompaniesFact: View {
+  let label: Text
+  let companies: [ProductionCompany]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: InfoPopupMetrics.factLabelSpacing + 4) {
+      label
+#if os(tvOS)
+        .font(InfoPopupMetrics.captionFont)
+#else
+        .font(InfoPopupMetrics.rowFont)
+#endif
+        .foregroundStyle(Color.Piratic.subtitle)
+      AboutFlowLayout(spacing: 14, lineSpacing: 8) {
+        ForEach(companies) { company in
+          InfoPopupCompany(company: company)
+        }
+      }
+    }
+  }
+}
+
+private struct InfoPopupCompany: View {
+  let company: ProductionCompany
+  @ScaledMetric(relativeTo: .callout) private var logoHeight: CGFloat = 18
+
+  var body: some View {
+    HStack(spacing: 6) {
+      if let url = company.logoURL {
+        ArtworkImage(url: url) { phase in
+          if let image = phase.image {
+            image
+              .renderingMode(.template)
+              .resizable()
+              .scaledToFit()
+          } else {
+            Color.clear
+          }
+        }
+        .frame(maxWidth: logoHeight * 3.5, maxHeight: logoHeight)
+        .accessibilityHidden(true)
+      }
+      Text(verbatim: company.name)
+        .lineLimit(1)
+    }
+#if os(tvOS)
+    .font(InfoPopupMetrics.bodyFont)
+#else
+    .font(InfoPopupMetrics.rowFont)
+#endif
+    .foregroundStyle(Color.Piratic.text)
   }
 }
 

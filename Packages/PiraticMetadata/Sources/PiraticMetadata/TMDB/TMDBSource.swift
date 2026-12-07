@@ -831,6 +831,21 @@ public final class TMDBSource: MetadataSource, Sendable {
         originCountry: company.originCountry
       )
     }
+    meta.studios = (details.productionCompanies ?? []).compactMap { company in
+      guard let name = company.name, !name.isEmpty else { return nil }
+      return ProductionCompany(
+        name: name,
+        logoURL: imageURL(path: company.logoPath, size: .logoW500),
+        originCountry: company.originCountry
+      )
+    }
+    func handle(_ value: String?) -> String? {
+      guard let value = value?.trimmingCharacters(in: .whitespaces), !value.isEmpty else { return nil }
+      return value
+    }
+    meta.facebookID = handle(details.externalIds?.facebookId)
+    meta.instagramID = handle(details.externalIds?.instagramId)
+    meta.twitterID = handle(details.externalIds?.twitterId)
 
     let credits = type == .tv ? (details.aggregateCredits ?? details.credits) : details.credits
     meta.cast = (credits?.cast ?? []).compactMap(mapCast)
@@ -857,6 +872,12 @@ public final class TMDBSource: MetadataSource, Sendable {
       releaseDates: details.releaseDates,
       contentRatings: details.contentRatings
     )
+    let homeCountries = (details.originCountry ?? []) + (details.productionCountries ?? []).compactMap(\.iso31661)
+    if let original = Self.ageRating(in: homeCountries + ["US"], releaseDates: details.releaseDates,
+                                     contentRatings: details.contentRatings) {
+      meta.originalAgeRating = original.rating
+      meta.originalAgeRatingCountry = original.country
+    }
 
     if let next = details.nextEpisodeToAir,
        let season = next.seasonNumber,
@@ -930,6 +951,25 @@ public final class TMDBSource: MetadataSource, Sendable {
   private func imageURL(path: String?, size: TMDBImageSize) -> URL? {
     TMDBImageURL.url(path: path, size: size,
                      proxyBase: directKey == nil ? configuration.proxyBaseURL : nil)
+  }
+
+  /// The first of `countries` that rated the title, with its certificate as written there.
+  static func ageRating(in countries: [String], releaseDates: TMDBReleaseDates?,
+                        contentRatings: TMDBContentRatings?) -> (rating: String, country: String)? {
+    var seen = Set<String>()
+    for country in countries where seen.insert(country).inserted {
+      if let rating = contentRatings?.results?.first(where: { $0.iso31661 == country })?.rating,
+         !rating.isEmpty {
+        return (rating, country)
+      }
+      // Theatrical (3) first, then any release that carries a certificate.
+      let dates = releaseDates?.results?.first(where: { $0.iso31661 == country })?.releaseDates ?? []
+      let ordered = dates.filter { $0.type == 3 } + dates.filter { $0.type != 3 }
+      if let cert = ordered.first(where: { !($0.certification ?? "").isEmpty })?.certification {
+        return (cert, country)
+      }
+    }
+    return nil
   }
 
   private static func pickAgeRating(

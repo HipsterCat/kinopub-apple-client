@@ -4484,6 +4484,11 @@ enum TitleLinks {
     if let kinopubID, kinopubID > 0 {
       add("Collection_SourceName".localized, URL(string: "https://kino.watch/item/view/\(kinopubID)"))
     }
+    // The show's own site, as TMDB lists it (Sasha, 2026-12-07: southpark.cc.com).
+    if let homepage = metadata.homepage, let scheme = homepage.scheme?.lowercased(),
+       scheme == "http" || scheme == "https" {
+      add("InfoSheet_Homepage".localized, homepage)
+    }
     if let tmdb = metadata.tmdbId {
       add("TMDB", URL(string: "https://www.themoviedb.org/\(isSeries ? "tv" : "movie")/\(tmdb)"))
     }
@@ -4504,6 +4509,15 @@ enum TitleLinks {
     for (name, url) in catalogLinks(metadata.catalogIDs, isSeries: isSeries) {
       add(name, url)
     }
+    // Its pages on social sites last, TMDB `external_ids`.
+    func profile(_ base: String, _ handle: String?) -> URL? {
+      guard let handle = handle?.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+            !handle.isEmpty, !handle.contains("/") else { return nil }
+      return URL(string: base + handle)
+    }
+    add("Facebook", profile("https://www.facebook.com/", metadata.facebookID))
+    add("Instagram", profile("https://www.instagram.com/", metadata.instagramID))
+    add("X", profile("https://x.com/", metadata.twitterID))
     return links
   }
 

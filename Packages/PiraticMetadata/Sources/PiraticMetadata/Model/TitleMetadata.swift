@@ -1190,6 +1190,18 @@ public struct TitleMetadata: Sendable {
   /// English, as OMDb writes it.
   public var awardsSummary: String?
   public var productionCompanies: [ProductionCompany] = []
+  /// Who made it, TMDB `production_companies`, for series too: `productionCompanies` holds a
+  /// series' networks (Comedy Central), this its studios (South Park Studios, MTV…).
+  public var studios: [ProductionCompany] = []
+  /// The certificate in the title's own country (TV-MA, R, 15…), TMDB `content_ratings` /
+  /// `release_dates`, beside `ageRating` that prefers the Russian one.
+  public var originalAgeRating: String?
+  /// ISO 3166-1 of `originalAgeRating`.
+  public var originalAgeRatingCountry: String?
+  /// Profile names on social sites, TMDB `external_ids` (`southpark`, `SouthPark`).
+  public var facebookID: String?
+  public var instagramID: String?
+  public var twitterID: String?
   public var tmdbId: Int?
   /// The IMDb id (`tt…`) linked in the worker, where the kino.pub item has none.
   public var linkedIMDb: String?
@@ -1356,6 +1368,14 @@ public struct TitleMetadata: Sendable {
     if boxOfficeUSD == nil { boxOfficeUSD = other.boxOfficeUSD }
     if awardsSummary == nil { awardsSummary = other.awardsSummary }
     if productionCompanies.isEmpty { productionCompanies = other.productionCompanies }
+    if studios.isEmpty { studios = other.studios }
+    if originalAgeRating == nil {
+      originalAgeRating = other.originalAgeRating
+      originalAgeRatingCountry = other.originalAgeRatingCountry
+    }
+    if facebookID == nil { facebookID = other.facebookID }
+    if instagramID == nil { instagramID = other.instagramID }
+    if twitterID == nil { twitterID = other.twitterID }
     if tmdbId == nil { tmdbId = other.tmdbId }
     if linkedIMDb == nil { linkedIMDb = other.linkedIMDb }
     if tmdbIMDb == nil { tmdbIMDb = other.tmdbIMDb }
