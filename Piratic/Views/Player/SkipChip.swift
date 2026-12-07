@@ -62,9 +62,6 @@ struct SkipChipOverlay: View {
         HStack(spacing: 10) {
           Spacer(minLength: 0)
             .allowsHitTesting(false)
-#if os(iOS) || os(visionOS)
-          PlayerChaptersButton(manager: manager, chrome: chrome, hitRegions: hitRegions)
-#endif
           if style != .banner {
             chipRow
               .modifier(SkipShown(shown: shown, dissolve: dissolve))
@@ -74,6 +71,11 @@ struct SkipChipOverlay: View {
         .padding(.bottom, 88)
       }
     }
+#if os(iOS) || os(visionOS)
+    .overlay(alignment: .topTrailing) {
+      PlayerChaptersButton(manager: manager, chrome: chrome, hitRegions: hitRegions)
+    }
+#endif
     .coordinateSpace(.named(SkipHitRegions.space))
     .onChange(of: shown, initial: true) { _, shown in
       hitRegions.enabled = shown
@@ -236,7 +238,7 @@ private struct SkipShown: ViewModifier {
 /// chapters the master carries (the Mac's `AVPlayerView` lists those, `HLSChapters`),
 /// not even an MP4's own (iPadOS 26) — and has no menu of its own to add to
 /// (`transportBarCustomMenuItems` is tvOS only). So this glass button rides with the
-/// player chrome, as the skip chip does, and leaves with it. Re-check on the next SDK.
+/// player chrome and leaves with it, in the empty middle of AVKit's top row. Re-check on the next SDK.
 struct PlayerChaptersButton: View {
   @ObservedObject var manager: PlayerManager
   @ObservedObject var chrome: PlayerChromeMonitor
@@ -250,7 +252,32 @@ struct PlayerChaptersButton: View {
       && (isPresented || (chrome.controlsVisible && !chrome.menuActive))
   }
 
+  /// AVKit's top row: Close and AirPlay leading, mute trailing, one 44 pt row just under
+  /// the status bar (measured on iPhone 18 Pro / iPad Air sims, 27.3: mute at 21 pt / 10 pt
+  /// from the edge, 7–8 pt under the safe area). The button sits 8 pt left of mute, in the
+  /// row's empty middle — the bottom row has the title, «…» and the speed/audio pill,
+  /// whose widths change with the title and the stream. The host ignores the safe area,
+  /// so it is read off the window.
+  private var rowInsets: EdgeInsets {
+    let window = UIApplication.shared.connectedScenes
+      .compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+    let safe = window?.safeAreaInsets ?? .zero
+    let phone = UIDevice.current.userInterfaceIdiom == .phone
+    let edge: CGFloat = phone ? 21 : 10
+    return EdgeInsets(top: safe.top + (phone ? 7 : 8), leading: 0, bottom: 0,
+                      trailing: safe.right + edge + 44 + 8)
+  }
+
   var body: some View {
+    // The reader re-lays the button out on rotation, when the safe area moves.
+    GeometryReader { _ in
+      button
+        .padding(rowInsets)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+    }
+  }
+
+  private var button: some View {
     Button {
       isPresented = true
     } label: {
@@ -259,7 +286,8 @@ struct PlayerChaptersButton: View {
     }
     .buttonStyle(.glass)
     .buttonBorderShape(.circle)
-    .controlSize(.extraLarge)
+    .controlSize(.large)
+    .frame(width: 44, height: 44)
     .accessibilityLabel("Player_Chapters".localized)
     .accessibilityIdentifier("player.chapters")
     .popover(isPresented: $isPresented) {

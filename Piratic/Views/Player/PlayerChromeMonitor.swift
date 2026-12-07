@@ -19,6 +19,7 @@
 //
 
 import AVFoundation
+import Combine
 import AVKit
 import OSLog
 import SwiftUI
@@ -729,8 +730,21 @@ final class SkipChipHost {
 
 #if os(iOS) || os(visionOS)
   private weak var attachedManager: PlayerManager?
+  private var chromeFront: AnyCancellable?
 
   func install(on controller: AVPlayerViewController, manager: PlayerManager) {
+    // AVKit builds its controls view lazily, after the player is up, and puts it over
+    // everything added before: our box then sat under it, and taps on the Chapters
+    // button — which shows *with* the chrome — went to AVKit (iPhone/iPad sims 27.3,
+    // 2026-12-07). Each time the chrome comes up, the box goes back on top. It passes
+    // every touch outside our buttons through, so AVKit's controls still get theirs.
+    if chromeFront == nil {
+      chromeFront = chrome.$controlsVisible
+        .removeDuplicates()
+        .filter { $0 }
+        .receive(on: DispatchQueue.main)
+        .sink { [weak self] _ in self?.bringToFront() }
+    }
     let overlay = SkipChipOverlay(manager: manager, chrome: chrome, hitRegions: hitRegions)
     if attachedManager !== manager || hosting == nil {
       chrome.attach(manager: manager, controller: controller)
@@ -776,6 +790,7 @@ final class SkipChipHost {
     box?.removeFromSuperview()
 #else
     attachedManager = nil
+    chromeFront = nil
     hosting?.willMove(toParent: nil)
     box?.removeFromSuperview()
     hosting?.removeFromParent()
