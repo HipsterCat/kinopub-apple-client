@@ -170,6 +170,9 @@ class PlayerManager: ObservableObject {
   private var endOfPlaybackObserver: NSObjectProtocol?
   /// Set once the resume point has been asked for, so a re-entering view cannot ask twice.
   private var didFetchWatchMark = false
+  /// Bumped whenever the viewer moves the playhead themselves (a chapter, a setlist song):
+  /// a resume point that arrives after that must not drag playback back.
+  private var viewerSeekGeneration = 0
   /// «Начать сначала» from Play's long press: no resume point, local or the server's, for
   /// the first run (`PlaybackSession.startFromBeginning`).
   var startsFromBeginning = false
@@ -632,7 +635,7 @@ class PlayerManager: ObservableObject {
     let setlist = setlistStreamChapters()
     // iPhone and iPad: AVKit there draws no chapters at all, so our own button lists them
     // (`PlayerChaptersButton`) — from the setlist, whatever stream plays, MP4 too.
-    if (setlist?.chapters.map(\.start) ?? []) != playerChapters.map(\.start) {
+    if (setlist?.chapters ?? []) != playerChapters {
       playerChapters = setlist?.chapters ?? []
     }
     let chapters = bypassesMasterRewrite ? nil : setlist
@@ -1716,6 +1719,7 @@ class PlayerManager: ObservableObject {
       return
     }
 
+    let seekGeneration = viewerSeekGeneration
     var remoteContinueTime: TimeInterval = 0
     do {
       watchMark = try await actionsService.fetchWatchMark(id: playItem.metadata.id,
@@ -1729,6 +1733,8 @@ class PlayerManager: ObservableObject {
     } catch {
       Logger.app.error("Failed to fetch watch mark: \(error)")
     }
+    // The viewer picked a place while the server was answering: theirs wins.
+    guard seekGeneration == viewerSeekGeneration else { return }
 
     let localContinueTime = AppContext.shared.localProgressStore
       .entry(forId: playItem.metadata.id,
@@ -1760,6 +1766,7 @@ class PlayerManager: ObservableObject {
   /// back. (Not on a retarget: until the new stream is prepared the old one is current.)
   func start(at seconds: TimeInterval, jump: Bool) {
     if jump {
+      viewerSeekGeneration &+= 1
       if !didFetchWatchMark { startsAt = seconds }
       seek(to: seconds)
     } else {
@@ -1770,6 +1777,8 @@ class PlayerManager: ObservableObject {
   /// A chapter picked from our Chapters list: to its start, playing.
   func playChapter(_ chapter: HLSChapters.Chapter) {
     Logger.app.info("Chapter picked at \(chapter.start)s")
+    viewerSeekGeneration &+= 1
+    if !didFetchWatchMark { startsAt = chapter.start }
     seek(to: chapter.start)
     player.play()
   }
