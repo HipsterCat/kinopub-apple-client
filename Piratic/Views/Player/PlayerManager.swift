@@ -102,6 +102,9 @@ class PlayerManager: ObservableObject {
   var skipSegmentsTask: Task<Void, Never>?
   var skipObserverToken: Any?
   @Published var skipOffer: PlaybackSkip.Offer?
+  /// A concert's songs in the video playing, for our Chapters button on iPhone and iPad,
+  /// where AVKit shows none (`PlayerChaptersButton`). Empty for anything else.
+  @Published private(set) var playerChapters: [HLSChapters.Chapter] = []
   /// The skip just taken, until the clock has passed it.
   var skippedOffer: PlaybackSkip.Offer?
   /// Share of the countdown left before the skip takes itself, 1 → 0 (`PlaybackSkip.countdown`).
@@ -626,7 +629,13 @@ class PlayerManager: ObservableObject {
 #if os(tvOS)
     let chapters: HLSChapters? = nil
 #else
-    let chapters = bypassesMasterRewrite ? nil : setlistStreamChapters()
+    let setlist = setlistStreamChapters()
+    // iPhone and iPad: AVKit there draws no chapters at all, so our own button lists them
+    // (`PlayerChaptersButton`) — from the setlist, whatever stream plays, MP4 too.
+    if (setlist?.chapters.map(\.start) ?? []) != playerChapters.map(\.start) {
+      playerChapters = setlist?.chapters ?? []
+    }
+    let chapters = bypassesMasterRewrite ? nil : setlist
 #endif
     guard FeatureFlags.rewritesStreamTrackMenus || wantsSubtitles || chapters != nil,
           !bypassesMasterRewrite,
@@ -1756,6 +1765,20 @@ class PlayerManager: ObservableObject {
     } else {
       startsAt = seconds
     }
+  }
+
+  /// A chapter picked from our Chapters list: to its start, playing.
+  func playChapter(_ chapter: HLSChapters.Chapter) {
+    Logger.app.info("Chapter picked at \(chapter.start)s")
+    seek(to: chapter.start)
+    player.play()
+  }
+
+  /// The chapter the playhead is in now, by its start.
+  var currentChapterStart: TimeInterval? {
+    let now = player.currentTime().seconds
+    guard now.isFinite else { return nil }
+    return playerChapters.last(where: { $0.start <= now + 0.5 })?.start
   }
 
   /// Seek now if the item is ready; otherwise remember the time until `readyToPlay`.

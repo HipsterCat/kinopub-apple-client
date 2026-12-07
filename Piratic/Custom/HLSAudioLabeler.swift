@@ -489,7 +489,7 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
 /// adds that line and answers the JSON from memory on its own scheme; the pictures are
 /// kino.pub's frames at each song (`KinoPubFrame`), loaded by AVKit straight from the CDN.
 struct HLSChapters: Sendable {
-  struct Chapter: Sendable {
+  struct Chapter: Sendable, Hashable {
     let title: String
     let start: TimeInterval
     let image: URL?

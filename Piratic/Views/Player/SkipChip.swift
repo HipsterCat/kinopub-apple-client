@@ -48,30 +48,33 @@ struct SkipChipOverlay: View {
     ZStack {
       if style == .pictureInPicture {
         pictureInPictureCaption
+          .modifier(SkipShown(shown: shown, dissolve: dissolve))
       }
       VStack(spacing: 0) {
         if style == .banner {
           banner
             .padding(.top, 28)
             .padding(.horizontal, 24)
+            .modifier(SkipShown(shown: shown, dissolve: dissolve))
         }
         Spacer(minLength: 0)
           .allowsHitTesting(false)
-        if style != .banner {
-          HStack {
-            Spacer(minLength: 0)
-              .allowsHitTesting(false)
+        HStack(spacing: 10) {
+          Spacer(minLength: 0)
+            .allowsHitTesting(false)
+#if os(iOS) || os(visionOS)
+          PlayerChaptersButton(manager: manager, chrome: chrome, hitRegions: hitRegions)
+#endif
+          if style != .banner {
             chipRow
+              .modifier(SkipShown(shown: shown, dissolve: dissolve))
           }
-          .padding(.trailing, 24)
-          .padding(.bottom, 88)
         }
+        .padding(.trailing, 24)
+        .padding(.bottom, 88)
       }
     }
     .coordinateSpace(.named(SkipHitRegions.space))
-    .opacity(shown ? 1 : 0)
-    .animation(dissolve, value: shown)
-    .allowsHitTesting(shown)
     .onChange(of: shown, initial: true) { _, shown in
       hitRegions.enabled = shown
     }
@@ -212,6 +215,147 @@ struct SkipChipOverlay: View {
   }
 }
 
+/// The skip parts fade with the offer; the Chapters button beside them has its own rule.
+private struct SkipShown: ViewModifier {
+  let shown: Bool
+  let dissolve: Animation
+
+  func body(content: Content) -> some View {
+    content
+      .opacity(shown ? 1 : 0)
+      .animation(dissolve, value: shown)
+      .allowsHitTesting(shown)
+  }
+}
+
+#if os(iOS) || os(visionOS)
+/// A concert's songs on iPhone and iPad, as the Apple TV app's Chapters popover on the Mac:
+/// a frame, the song's name and where it starts; a tap plays from there.
+///
+/// **Apple API limitation:** AVKit on iOS draws no chapters at all — not the HLS JSON
+/// chapters the master carries (the Mac's `AVPlayerView` lists those, `HLSChapters`),
+/// not even an MP4's own (iPadOS 26) — and has no menu of its own to add to
+/// (`transportBarCustomMenuItems` is tvOS only). So this glass button rides with the
+/// player chrome, as the skip chip does, and leaves with it. Re-check on the next SDK.
+struct PlayerChaptersButton: View {
+  @ObservedObject var manager: PlayerManager
+  @ObservedObject var chrome: PlayerChromeMonitor
+  var hitRegions: SkipHitRegions
+
+  @State private var isPresented = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  private var shown: Bool {
+    !manager.playerChapters.isEmpty
+      && (isPresented || (chrome.controlsVisible && !chrome.menuActive))
+  }
+
+  var body: some View {
+    Button {
+      isPresented = true
+    } label: {
+      Image(systemName: "list.bullet")
+        .font(.headline)
+    }
+    .buttonStyle(.glass)
+    .buttonBorderShape(.circle)
+    .controlSize(.extraLarge)
+    .accessibilityLabel("Player_Chapters".localized)
+    .accessibilityIdentifier("player.chapters")
+    .popover(isPresented: $isPresented) {
+      PlayerChaptersList(chapters: manager.playerChapters,
+                         current: manager.currentChapterStart) { chapter in
+        isPresented = false
+        manager.playChapter(chapter)
+      }
+      .presentationCompactAdaptation(.popover)
+    }
+    .modifier(ChaptersHitRegion(regions: hitRegions, enabled: shown))
+    .opacity(shown ? 1 : 0)
+    .animation(reduceMotion ? .linear(duration: 0.01) : .easeOut(duration: 0.22), value: shown)
+    .allowsHitTesting(shown)
+  }
+}
+
+/// Reports the button's frame under its own switch, apart from the skip chips'.
+private struct ChaptersHitRegion: ViewModifier {
+  let regions: SkipHitRegions
+  let enabled: Bool
+
+  func body(content: Content) -> some View {
+    content
+      .onGeometryChange(for: CGRect.self) { proxy in
+        proxy.frame(in: .named(SkipHitRegions.space))
+      } action: { frame in
+        regions.set(frame, for: SkipHitRegions.chaptersID)
+      }
+      .onChange(of: enabled, initial: true) { _, enabled in
+        regions.chaptersEnabled = enabled
+      }
+      .onDisappear {
+        regions.remove(SkipHitRegions.chaptersID)
+        regions.chaptersEnabled = false
+      }
+  }
+}
+
+/// The list in the popover: Apple TV's rows — a 16:9 frame, the name, the start time.
+private struct PlayerChaptersList: View {
+  let chapters: [HLSChapters.Chapter]
+  let current: TimeInterval?
+  let onPick: (HLSChapters.Chapter) -> Void
+
+  @ScaledMetric(relativeTo: .headline) private var thumbWidth: CGFloat = 112
+
+  var body: some View {
+    ScrollViewReader { proxy in
+      List(chapters, id: \.start) { chapter in
+        Button {
+          onPick(chapter)
+        } label: {
+          HStack(spacing: 14) {
+            CachedRemoteImage(url: chapter.image, contentMode: .fill) {
+              Color.secondary.opacity(0.2)
+            } failure: {
+              Color.secondary.opacity(0.2)
+            }
+            .frame(width: thumbWidth, height: thumbWidth * 9 / 16)
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            VStack(alignment: .leading, spacing: 4) {
+              Text(chapter.title)
+                .font(.headline)
+                .lineLimit(1)
+              Text(Self.time(chapter.start))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+            }
+            Spacer(minLength: 0)
+          }
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(chapter.start == current ? Color.white.opacity(0.12) : Color.clear)
+        .id(chapter.start)
+        .accessibilityAddTraits(chapter.start == current ? .isSelected : [])
+      }
+      .listStyle(.plain)
+      .scrollContentBackground(.hidden)
+      .frame(minWidth: 340, idealWidth: 380, minHeight: 300, idealHeight: 520)
+      .onAppear {
+        if let current { proxy.scrollTo(current, anchor: .center) }
+      }
+    }
+    .environment(\.colorScheme, .dark)
+  }
+
+  static func time(_ seconds: TimeInterval) -> String {
+    let duration = Duration.seconds(Int(seconds.rounded(.down)))
+    return duration.formatted(.time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond))
+  }
+}
+#endif
+
 /// The chip's host covers the whole player and passes every touch through to AVKit
 /// except those on a button. A hosting view answers `hitTest` with itself for any
 /// point over SwiftUI content, buttons or not, so the host cannot tell a button from
@@ -221,6 +365,9 @@ final class SkipHitRegions {
   nonisolated static let space = "skip.chip"
 
   var enabled = false
+  /// The Chapters button (iPhone, iPad) shows on its own rule, not with the skip offer.
+  var chaptersEnabled = false
+  nonisolated static let chaptersID = "chapters"
   private var rects: [String: CGRect] = [:]
 
   func set(_ rect: CGRect, for id: String) {
@@ -233,7 +380,9 @@ final class SkipHitRegions {
 
   /// `point` in the hosting view's coordinates, which is the overlay's root space.
   func contains(_ point: CGPoint) -> Bool {
-    enabled && rects.values.contains { $0.insetBy(dx: -6, dy: -6).contains(point) }
+    rects.contains { id, rect in
+      (id == Self.chaptersID ? chaptersEnabled : enabled) && rect.insetBy(dx: -6, dy: -6).contains(point)
+    }
   }
 }
 
