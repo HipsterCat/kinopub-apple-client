@@ -11,8 +11,6 @@ final class CoverArtworkTests: XCTestCase {
   private let big = "https://m.staticpop.net/poster/item/big/1.jpg"
   private let small = "https://m.staticpop.net/poster/item/small/1.jpg"
   private let wide = "https://m.staticpop.net/poster/item/wide/1.jpg"
-  private let large = "https://kinopoiskapiunofficial.tech/images/posters/kp/322.jpg"
-  private let compact = "https://kinopoiskapiunofficial.tech/images/posters/kp_small/322.jpg"
 
   private var savedCover: Any?
   private var savedLanguage: Any?
@@ -28,27 +26,20 @@ final class CoverArtworkTests: XCTestCase {
     restore("selectedLanguage", savedLanguage)
   }
 
-  func testRussianMediumAndBigUseTheLargeKinopoiskPoster() {
+  /// Never the Kinopoisk file: for new titles it is the English one-sheet (Sasha,
+  /// «Раскопки», 2026-12-07). Without a worker, kino.pub's own file stays.
+  func testWithoutAWorkerKinoPubCoversStayAsTheyAre() {
     CoverArtworkPreferences.set(.russian)
-    XCTAssertEqual(CoverArtwork.resolve(url: medium, kinopoiskID: 322), large)
-    XCTAssertEqual(CoverArtwork.resolve(url: big, kinopoiskID: 322), large)
-  }
-
-  func testRussianSmallUsesTheSmallKinopoiskPoster() {
-    CoverArtworkPreferences.set(.russian)
-    XCTAssertEqual(CoverArtwork.resolve(url: small, kinopoiskID: 322), compact)
-  }
-
-  func testWideArtAndAMissingIdStayKinoPub() {
-    CoverArtworkPreferences.set(.russian)
+    XCTAssertEqual(CoverArtwork.resolve(url: medium, kinopoiskID: 322), medium)
+    XCTAssertEqual(CoverArtwork.resolve(url: small, kinopoiskID: 322), small)
     XCTAssertEqual(CoverArtwork.resolve(url: wide, kinopoiskID: 322), wide)
-    XCTAssertEqual(CoverArtwork.resolve(url: medium, kinopoiskID: nil), medium)
-    XCTAssertEqual(CoverArtwork.resolve(url: medium, kinopoiskID: 0), medium)
-  }
-
-  func testEnglishKeepsKinoPubCovers() {
     CoverArtworkPreferences.set(.english)
     XCTAssertEqual(CoverArtwork.resolve(url: big, kinopoiskID: 322), big)
+  }
+
+  func testTheTitleIdComesFromTheKinoPubPosterPath() {
+    XCTAssertEqual(CoverArtwork.kinopubID(ofPoster: "https://m.staticpop.net/poster/item/medium/129352.jpg"), 129352)
+    XCTAssertNil(CoverArtwork.kinopubID(ofPoster: "https://m.staticpop.net/poster/item/medium/x.jpg"))
   }
 
   /// Unset is Russian whatever the interface language (Sasha 2026-11-29: English only when asked).
@@ -100,7 +91,7 @@ final class CardArtworkLadderTests: XCTestCase {
     CoverArtworkPreferences.set(.russian)
     let card = MediaCard(id: 1, posterURL: medium, title: "Иностранная интрига",
                          backdropURL: wide, kinopoiskID: 16497)
-    XCTAssertEqual(card.artworkLadder.map(\.absoluteString), [kinopoisk, medium])
+    XCTAssertEqual(card.artworkLadder.map(\.absoluteString), [medium])
   }
 
   func testEnglishPosterCardTriesItsKinoPubCoverOnce() {
@@ -148,7 +139,7 @@ final class WorkerPosterRouteTests: XCTestCase {
     let ladder = card.artworkLadder.map(\.absoluteString)
     XCTAssertEqual(ladder.count, 2)
     XCTAssertEqual(Array(ladder.dropFirst()), [medium])
-    XCTAssertEqual(card.directCoverURL, kinopoisk)
+    XCTAssertEqual(card.directCoverURL, ladder[0])
     let worker = try XCTUnwrap(URLComponents(string: ladder[0]))
     XCTAssertEqual(worker.host, "worker.test")
     XCTAssertEqual(worker.path, "/img/poster/by/kinopub/1")
@@ -184,6 +175,18 @@ final class WorkerPosterRouteTests: XCTestCase {
     let card = MediaCard(id: 1, posterURL: medium, title: "T")
     let worker = try XCTUnwrap(URLComponents(string: card.coverURL))
     XCTAssertTrue(worker.queryItems?.contains(URLQueryItem(name: "lang", value: "en")) == true)
+  }
+
+  /// A download made by an older build stored the Kinopoisk one-sheet: English for
+  /// «Раскопки». It asks the worker by the title id like every other card.
+  func testAStoredKinopoiskPosterAsksTheWorker() throws {
+    CoverArtworkPreferences.set(.russian)
+    let card = MediaCard(id: 129352, posterURL: kinopoisk, title: "Раскопки")
+    let worker = try XCTUnwrap(URLComponents(string: card.coverURL))
+    XCTAssertEqual(worker.path, "/img/poster/by/kinopub/129352")
+    XCTAssertTrue(worker.queryItems?.contains(URLQueryItem(name: "lang", value: "ru")) == true)
+    XCTAssertEqual(CoverArtwork.resolve(url: "https://m.staticpop.net/poster/item/small/129352.jpg", kinopoiskID: 1),
+                   CoverArtwork.workerPosterURL(kinopubID: 129352, kinopoisk: 1))
   }
 
   func testArtThatIsNotAKinoPubPosterStaysDirect() {
