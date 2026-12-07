@@ -1564,7 +1564,7 @@ struct TabsNavigationView: View {
   @ViewBuilder
   private func shelfContent(_ shelf: SidebarShelf) -> some View {
     if let kind = shelf.kind, HomeCatalog.pageKinds.contains(kind) {
-      MainView(tab: .shelf(shelf), catalog: sectionModels.model("shelves-shelf-\(shelf.rawValue)") {
+      MainStack(tab: .shelf(shelf), catalog: sectionModels.model("shelves-shelf-\(shelf.rawValue)") {
         HomeCatalog(itemsService: appContext.contentService,
                     authState: authState,
                     errorHandler: errorHandler,
@@ -1591,7 +1591,7 @@ struct TabsNavigationView: View {
   /// `MainView` + `HomeCatalog`. Typed catalogs filter Hot / Fresh / Popular to one
   /// `MediaType`; Continue Watching shows on all three, filtered to the tab's kind.
   private func posterShelves(tab: NavigationTabs, contentType: MediaType?) -> some View {
-    MainView(tab: tab, catalog: sectionModels.model("shelves-\(tab)") {
+    MainStack(tab: tab, catalog: sectionModels.model("shelves-\(tab)") {
       HomeCatalog(itemsService: appContext.contentService,
                   authState: authState,
                   errorHandler: errorHandler,

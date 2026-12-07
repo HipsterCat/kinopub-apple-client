@@ -7,6 +7,15 @@ import PiraticUI
 
 // MARK: - Env key
 
+/// Never set at a window's root (`.environment(\.appContext, AppContext.shared)`): the
+/// default is already that. `AppContextProtocol` is not `Equatable`, so SwiftUI cannot
+/// tell a write of the same context from a new one. The window's root is evaluated
+/// again often (the App's `@AppStorage` re-runs its body on defaults writes); each time
+/// it re-set the context, and every view holding `appContext` — the root, the shell,
+/// each Home page and the tab stacks they build — ran again, several times in one launch
+/// frame: SwiftUI warned `Update NavigationAuthority bound path tried to update multiple
+/// times per frame` (Sasha's Mac, 2026-12-07). Measured on a guest launch with his
+/// settings: the shell ran eight times, three without the write.
 @MainActor private struct AppContextKey: @preconcurrency EnvironmentKey {
   @preconcurrency
   static var defaultValue: AppContextProtocol { AppContext.shared }
