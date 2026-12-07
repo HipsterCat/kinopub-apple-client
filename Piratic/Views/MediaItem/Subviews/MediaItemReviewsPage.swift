@@ -669,6 +669,8 @@ private struct MediaReviewReader: View {
   @ScaledMetric(relativeTo: .body) private var avatarDiameter: CGFloat = 44
   @State private var replies: Replies = .loading
   @State private var attempt = 0
+  /// The replies spinner waits until the sheet has settled; see `repliesContent`.
+  @State private var showsSpinner = false
 
   private var commentID: Int? {
     guard review.isFromTrakt, review.replyCount > 0, let id = review.sourceId, id > 0 else { return nil }
@@ -692,15 +694,26 @@ private struct MediaReviewReader: View {
     }
     // One task for the sheet, including when the TV popup switches to scrolling.
     .task(id: attempt) { await loadReplies() }
+    .task(id: attempt) {
+      showsSpinner = false
+      try? await Task.sleep(for: .milliseconds(500))
+      showsSpinner = true
+    }
   }
 
   @ViewBuilder
   private var repliesContent: some View {
     switch replies {
     case .loading:
-      ProgressView()
-        .controlSize(.small)
-        .accessibilityLabel(Text("Loading"))
+      // Not while the sheet opens. Sasha's Mac console logged this AppKit spinner at a
+      // fractional length every frame right after a review was clicked open (SwiftUI
+      // «maximum length doesn't satisfy min <= max», 2026-12-07; not reproduced here).
+      // Replies that come quickly also skip a spinner's flash.
+      if showsSpinner {
+        ProgressView()
+          .controlSize(.small)
+          .accessibilityLabel(Text("Loading"))
+      }
     case .loaded(let replies) where !replies.isEmpty:
       ReviewReplyList(replies: replies)
     case .loaded:

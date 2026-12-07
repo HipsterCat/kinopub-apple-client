@@ -27,19 +27,70 @@
     " %@" : {
 
     },
-    "MediaItem_PremiereDateUnknown" : {
+    "All Folders" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No date yet"
+            "value" : "All Folders"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Дата пока не объявлена"
+            "value" : "Все папки"
+          }
+        }
+      }
+    },
+    "Edit Bookmark" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Bookmark"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменить закладку"
+          }
+        }
+      }
+    },
+    "Folders" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folders"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Папки"
+          }
+        }
+      }
+    },
+    "Show All Locations…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show All Locations…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать все места…"
           }
         }
       }
@@ -16125,6 +16176,23 @@
         }
       }
     },
+    "MediaItem_PremiereDateUnknown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No date yet"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дата пока не объявлена"
+          }
+        }
+      }
+    },
     "MediaItem_PremiereOn" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16705,23 +16773,6 @@
         }
       }
     },
-    "MediaItem_SeasonAnnounced" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Announced"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Анонсирован"
-          }
-        }
-      }
-    },
     "MediaItem_SeasonFinale" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16787,6 +16838,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сезоны и серии"
+          }
+        }
+      }
+    },
+    "MediaItem_SeasonAnnounced" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Announced"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Анонсирован"
           }
         }
       }

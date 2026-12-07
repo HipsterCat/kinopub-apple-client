@@ -214,6 +214,11 @@ public extension EnvironmentValues {
   /// cards' `PlayerLink` never saw it, measured 2026-12-02). Inside such a card
   /// `pageHoldsKeyboardFocus` is true, so this is the only focus a card there reads.
   @Entry var keyboardCardFocused: Bool = false
+
+  /// Tooltip on a landscape card's date line only (the episode rail's air-time source),
+  /// never on the whole card: a card-wide `.help` popped up over the still and even the
+  /// season pills above it (Sasha, 2026-12-07).
+  @Entry var mediaCardDateHelp: String? = nil
 }
 
 /// Press feedback for every card-shaped control on the pointer platforms (`BlockCard`,
