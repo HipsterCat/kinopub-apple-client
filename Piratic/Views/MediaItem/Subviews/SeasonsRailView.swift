@@ -491,18 +491,18 @@ struct SeasonsRailView: View {
   /// Stand-in ids for the seasons between kino.pub's last and the announced one: below
   /// every other id the rail makes up (`RailEntry.id` uses −2 000 000 000 and down), and
   /// carrying the run's first number so all of them answer to the one «4–7» pill.
-  private static let gapSeasonIDBase = 1_950_000_000
+  private nonisolated static let gapSeasonIDBase = 1_950_000_000
 
-  private static func gapSeasonID(first: Int, number: Int) -> Int {
+  private nonisolated static func gapSeasonID(first: Int, number: Int) -> Int {
     -(gapSeasonIDBase + first * 1_000 + number)
   }
 
-  static func isGapSeason(_ id: Int) -> Bool {
+  nonisolated static func isGapSeason(_ id: Int) -> Bool {
     -id >= gapSeasonIDBase && -id < 2_000_000_000
   }
 
   /// The strip's pill for a season: its own, or the run's for a season kino.pub lacks.
-  static func stripTabID(_ seasonID: Int) -> Int {
+  nonisolated static func stripTabID(_ seasonID: Int) -> Int {
     guard isGapSeason(seasonID) else { return seasonID }
     let first = (-seasonID - gapSeasonIDBase) / 1_000
     return gapSeasonID(first: first, number: first)
