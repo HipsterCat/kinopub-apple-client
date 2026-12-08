@@ -23,6 +23,9 @@ struct DownloadsView: View {
 
   @Environment(NavigationState.self) var navigationState
   @Environment(\.mediaNavigation) private var mediaNavigation
+  @Environment(\.openURL) private var openURL
+  /// Hosts Change Images, as on every other card grid.
+  @StateObject private var cardMenu = MediaCardMenuCoordinator()
 #if os(macOS)
   @Environment(\.openWindow) private var openWindow
 #endif
@@ -91,6 +94,7 @@ struct DownloadsView: View {
       } message: {
         Text("Downloads_DeleteAllMessage".localized)
       }
+      .mediaCardNewFolderAlert(cardMenu)
       .onAppear {
         center.reloadDownloaded()
         DownloadsCleanup.sweep()
@@ -142,7 +146,7 @@ struct DownloadsView: View {
       },
       contextMenuProvider: { card in
         guard let group = byID[card.itemID] else { return [] }
-        return contextEntries(for: group)
+        return contextEntries(for: group, card: card)
       },
       // The tips scroll with the grid, as Podcasts' card scrolls with its Library — not
       // a bar pinned over it (Sasha, 2026-12-06).
@@ -159,6 +163,8 @@ struct DownloadsView: View {
   /// year and runtime. «6 серий» sits where a collection's counts do.
   private func card(for group: DownloadGroup) -> MediaCard {
     let first = group.entries.first?.meta
+    // The stored file is only the rung for a worker outage: `MediaCard.coverURL` asks the
+    // worker's poster route by the title id, the same request as on every other page.
     let poster = group.poster
       ?? AppContext.shared.metadataService.images.url(.poster, kinopubID: group.id, imdb: nil, width: 400)?.absoluteString
       ?? first?.imageUrl ?? ""
@@ -186,7 +192,7 @@ struct DownloadsView: View {
     return coverStyle == .wide ? card.asWideTitleCard() : card
   }
 
-  private func contextEntries(for group: DownloadGroup) -> [MediaCardContextEntry] {
+  private func contextEntries(for group: DownloadGroup, card: MediaCard) -> [MediaCardContextEntry] {
     var entries: [MediaCardContextEntry] = [
       .action(MediaCardContextAction(id: "open", title: group.isSeries ? "Downloads_OpenSeries".localized
                                                            : "Downloads_OpenTitle".localized,
@@ -205,6 +211,23 @@ struct DownloadsView: View {
                                                   systemImage: "trash", role: .destructive, handler: {
       remove(group.entries)
     })))
+    // The image actions every other card has: Change Images, and in DEBUG the picture URLs.
+    if cardMenu.canChangeImages {
+      entries.append(.divider(id: "images-divider"))
+      entries.append(.action(MediaCardContextAction(id: "change-images", title: String(localized: "Change Images"),
+                                                    systemImage: "photo.on.rectangle",
+                                                    handler: { cardMenu.changeImages(card) })))
+    }
+#if DEBUG
+    let rows = MediaCardContextMenus.artworkURLRows(for: card, surface: .shelf)
+    if !rows.isEmpty {
+      entries.append(.divider(id: "image-urls-divider"))
+      for (index, row) in rows.enumerated() {
+        entries.append(MediaCardContextMenus.imageURLEntry(index: index, role: row.role, url: row.url,
+                                                           open: { openURL($0) }))
+      }
+    }
+#endif
     return entries
   }
 
@@ -621,7 +644,7 @@ private struct DownloadEntryRow: View {
       return images.episodeStill(kinopubID: meta.id, imdb: nil, season: season, episode: number,
                                  pixelWidth: 360, kinopubThumb: meta.stillUrl ?? meta.imageUrl)
     }
-    return URL(string: meta.posterUrl ?? meta.imageUrl)
+    return downloadPosterURL(meta).flatMap(URL.init(string:))
   }
 
   private var thumb: some View {
@@ -733,6 +756,14 @@ private func downloadDetail(_ meta: DownloadMeta, includeSeriesTitle: Bool = fal
   return parts.isEmpty ? nil : parts.joined(separator: " · ")
 }
 
+/// A download's poster: the worker's route for the title in the cover language, as on every
+/// other page; the file stored with the download only without a worker. The stored one is
+/// the Kinopoisk one-sheet picked at download time, English for a title that was new then.
+func downloadPosterURL(_ meta: DownloadMeta) -> String? {
+  CoverArtwork.workerPosterURL(kinopubID: meta.id)
+    ?? [meta.posterUrl, meta.imageUrl].compactMap { $0 }.first { !$0.isEmpty }
+}
+
 /// Artwork beside a download row, at the row's own type size.
 private struct DownloadArtwork: View {
   let url: String
@@ -761,7 +792,7 @@ struct DownloadActivityRow: View {
 
   var body: some View {
     HStack(spacing: 12) {
-      if showsArtwork { DownloadArtwork(url: activity.meta.imageUrl) }
+      if showsArtwork { DownloadArtwork(url: downloadPosterURL(activity.meta) ?? "") }
       VStack(alignment: .leading, spacing: 2) {
         Text(downloadHeadline(activity.meta))
           .lineLimit(1)

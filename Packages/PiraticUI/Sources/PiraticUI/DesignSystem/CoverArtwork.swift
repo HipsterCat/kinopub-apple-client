@@ -241,31 +241,50 @@ public enum CoverArtwork {
     CoverArtworkPreferences.language == .english ? "en" : "ru"
   }
 
-  /// The worker's poster URL for a kino.pub vertical cover, in the cover language. Nil
-  /// with no worker, no title id, or art that is not a kino.pub vertical cover.
+  /// The worker's poster URL for a title's vertical cover, in the cover language. Nil
+  /// with no worker, no title id, or art that is not the title's own vertical cover.
   static func workerPosterURL(for card: MediaCard) -> String? {
-    guard let worker = worker.withLock({ $0 }), card.itemID > 0,
-          tier(ofKinopubPoster: card.posterURL) != nil else { return nil }
+    guard isTitlePoster(card.posterURL) else { return nil }
+    return workerPosterURL(kinopubID: card.itemID, imdb: card.imdbID, kinopoisk: card.kinopoiskID)
+  }
+
+  /// The worker's poster for kino.pub title `id` in the cover language, at the card width,
+  /// with the title's edit token: the one request every page uses for that title's cover.
+  /// Nil with no worker or no title id.
+  public static func workerPosterURL(kinopubID id: Int, imdb: Int? = nil, kinopoisk: Int? = nil) -> String? {
+    guard let worker = worker.withLock({ $0 }), id > 0 else { return nil }
     let route = TitleImageRoute(baseURL: worker.route.baseURL, language: coverLanguageCode)
-    let url = route.poster(kinopubID: card.itemID, imdb: card.imdbID, kinopoisk: card.kinopoiskID,
-                           width: worker.pixelWidth)
-    return refreshedURL(url, id: card.itemID)
+    let url = route.poster(kinopubID: id, imdb: imdb, kinopoisk: kinopoisk, width: worker.pixelWidth)
+    return refreshedURL(url, id: id)
   }
 
-  /// The Kinopoisk one-sheet for a kino.pub vertical cover, when Russian covers
-  /// are on and `kinopoiskID` is a real id. Anything else — wide art, a missing
-  /// id, English covers — comes back unchanged.
+  /// A title's own vertical cover: a kino.pub one, the worker's poster route, or a
+  /// Kinopoisk one-sheet older builds stored (downloads). Each goes through the worker's
+  /// poster route by the title id, never painted as it is.
+  static func isTitlePoster(_ url: String) -> Bool {
+    tier(ofKinopubPoster: url) != nil
+      || url.contains("/img/poster/by/kinopub/")
+      || url.contains("kinopoiskapiunofficial.tech/images/posters/")
+  }
+
+  /// A kino.pub vertical cover as the worker's poster route for its title (TMDB in the
+  /// cover language first, the worker's ladder after it). Anything else — wide art, no
+  /// worker, a URL without a title id — comes back unchanged.
+  ///
+  /// Never the Kinopoisk file itself: for new titles and series Kinopoisk did not make,
+  /// that is the English one-sheet with English labels (Sasha, «Раскопки», 2026-12-07).
+  /// That is why posters come from TMDB through the worker.
   public static func resolve(url: String, kinopoiskID: Int?) -> String {
-    guard CoverArtworkPreferences.language == .russian,
-          let kinopoiskID, kinopoiskID > 0,
-          let tier = tier(ofKinopubPoster: url) else { return url }
-    return kinopoiskURL(id: kinopoiskID, tier: tier)
+    guard tier(ofKinopubPoster: url) != nil, let id = kinopubID(ofPoster: url),
+          let worker = workerPosterURL(kinopubID: id, kinopoisk: kinopoiskID) else { return url }
+    return worker
   }
 
-  /// `small` is the 360×540 file. `medium` and `big` are the 667×1000 file.
-  public static func kinopoiskURL(id: Int, tier: Tier) -> String {
-    let folder = tier == .small ? "kp_small" : "kp"
-    return "https://kinopoiskapiunofficial.tech/images/posters/\(folder)/\(id).jpg"
+  /// `129352` from `…/poster/item/medium/129352.jpg`.
+  static func kinopubID(ofPoster url: String) -> Int? {
+    guard let path = URL(string: url)?.path else { return nil }
+    let name = (path as NSString).lastPathComponent
+    return Int((name as NSString).deletingPathExtension)
   }
 
   public enum Tier {
@@ -281,8 +300,8 @@ public enum CoverArtwork {
 }
 
 public extension MediaCard {
-  /// Vertical cover to decode: the worker's poster route when it is configured, else the
-  /// Russian Kinopoisk file or kino.pub's own. Landscape cards keep `landscapeImageURL`.
+  /// Vertical cover to decode: the worker's poster route when it is configured, else
+  /// kino.pub's own file. Never a Kinopoisk file (English one-sheets for new titles). Landscape cards keep `landscapeImageURL`.
   var coverURL: String {
     if let worker = CoverArtwork.workerPosterURL(for: self) { return worker }
     // A TMDB-only title (stand-in id ≤ -1e9): its worker route carries the edit token too.
@@ -296,7 +315,8 @@ public extension MediaCard {
     CoverArtwork.workerWideURL(for: self) ?? landscapeImageURL
   }
 
-  /// The cover without the worker — the ladder's rung for a worker outage.
+  /// The cover without the card's own worker route: kino.pub's file, or the worker's
+  /// route when `posterURL` names one (never a Kinopoisk file).
   var directCoverURL: String {
     CoverArtwork.resolve(url: posterURL, kinopoiskID: kinopoiskID)
   }
@@ -316,7 +336,7 @@ public extension MediaCard {
   }
 
   /// Kinopoisk is resolved inside the worker, which excludes its no-poster image.
-  /// Without a worker, `coverURL` can still use the direct Russian cover.
+  /// Without a worker, `coverURL` is kino.pub's own file.
   var coverLadder: [URL] {
     Self.ladder([coverURL, posterURL])
   }

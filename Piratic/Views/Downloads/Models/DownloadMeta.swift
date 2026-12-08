@@ -183,8 +183,9 @@ extension DownloadMeta {
     let film = episode == nil
       ? item.mediaItem.videos?.first(where: { $0.number == item.watchingMetadata.video })
       : nil
-    let poster = CoverArtwork.resolve(url: item.mediaItem.posters.small,
-                                      kinopoiskID: item.mediaItem.kinopoisk)
+    // kino.pub's own file: the Downloads page asks the worker for it by the title id, and
+    // keeps this one as the rung for a worker outage.
+    let poster = item.mediaItem.posters.small
     return DownloadMeta(
       id: item.mediaItem.id,
       files: item.files,
