@@ -172,6 +172,8 @@ enum SeasonTabMetrics {
   /// The section headers' style («Рейтинги», «В ролях»): the strip is the episodes'
   /// header (Sasha, 2026-10-30).
   static let font: Font = TypeScale.rowHeader
+  /// A soon pill's calendar and date after its number: smaller, medium (Sasha, 2026-12-08).
+  static let dateFont: Font = TypeScale.rowCount.weight(.medium)
 }
 
 /// The line above the episode rail on iOS and macOS (tvOS draws `TVSeasonRail`): a pill per
@@ -359,18 +361,19 @@ struct SeasonPill: View {
     return isSelected || isEngaged || isFocused || isHovered ? .primary : .secondary
   }
 
-  /// The glyph is a character of the text, not an `Image` view, so it sits on the text's
-  /// baseline at the text's size.
-  private var label: Text {
-    let text = isSelected ? tab.selectedLabel : tab.label
-    guard let symbol = tab.status.symbol else { return Text(verbatim: text) }
-    // Dated soon: «8 📅 29 дек 2026» — counter, calendar, short date (Sasha, 2026-11-14).
-    if tab.status == .soon, let date = tab.premiereDateLabel {
-      return Text("\(text) \(Image(systemName: symbol)) \(date)")
+  /// A dated soon pill: the number at every other pill's size and weight, then the calendar
+  /// and the date smaller and medium — «8 📅 22 янв. 2027» (Sasha, 2026-12-08: the number
+  /// was a size of its own, neither 1–3's nor «4–7»'s). One baseline, so the small date
+  /// sits on the number's line.
+  private var datedLabel: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 0) {
+      Text(verbatim: tab.label)
+      if let date = tab.premiereDateLabel, let symbol = tab.status.symbol {
+        Text(" \(Image(systemName: symbol)) \(date)")
+          .font(SeasonTabMetrics.dateFont)
+          .imageScale(.small)
+      }
     }
-    // Same font as the number: a smaller one sat on its own baseline, a second label
-    // (Sasha, 2026-10-30). `.imageScale(.small)` on the pill keeps it a mark, not a word.
-    return Text("\(text) \(Image(systemName: symbol))")
   }
 
   /// Every pill but a dated soon chip: one number view that keeps its identity whether the
@@ -413,38 +416,24 @@ struct SeasonPill: View {
     }
   }
 
-  private var labelFont: Font {
-    tab.status == .soon && tab.hasPremiereLabel ? TypeScale.rowCount : SeasonTabMetrics.font
-  }
-
   /// The pointer is over it (Mac, iPad): the system fill says it can be pressed.
   @State private var isHovered = false
 
-  /// Calendar+date soon chips wrap like section-header counters (smaller type, capsule),
-  /// not a single-digit circle stretched across «27 июля 2027» (Sasha / KP-23).
-  private var isCalendarDateChip: Bool {
+  private var isDated: Bool {
     tab.status == .soon && tab.hasPremiereLabel
   }
 
   var body: some View {
-    let chip = Group {
-      if isCalendarDateChip { label } else { morphLabel }
-    }
-      .font(labelFont)
-      .imageScale(isCalendarDateChip ? .small : .medium)
+    PillWidth {
+      Group {
+        if isDated { datedLabel } else { morphLabel }
+      }
+      .font(SeasonTabMetrics.font)
       .foregroundStyle(textStyle)
       .contentTransition(.interpolate)
-      .lineLimit(isCalendarDateChip ? 2 : 1)
-      .multilineTextAlignment(.center)
-      .padding(.vertical, isCalendarDateChip ? 3 : SeasonTabMetrics.verticalPadding)
-      .padding(.horizontal, isCalendarDateChip ? 7 : SeasonTabMetrics.horizontalPadding)
-    Group {
-      if isCalendarDateChip {
-        // Section-header count capsule: natural width, no forced circle.
-        chip
-      } else {
-        PillWidth { chip }
-      }
+      .lineLimit(1)
+      .padding(.vertical, SeasonTabMetrics.verticalPadding)
+      .padding(.horizontal, SeasonTabMetrics.horizontalPadding)
     }
     .background {
       if isSelected {

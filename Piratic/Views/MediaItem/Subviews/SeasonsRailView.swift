@@ -307,6 +307,8 @@ struct SeasonsRailView: View {
   var imdbID: Int? = nil
   /// Ask the model to fetch schedule for a season number (kino.pub season.number).
   var onSeasonVisible: ((Int) -> Void)? = nil
+  /// A season kino.pub lacks came into view: TMDB's episodes of that TMDB season number.
+  var onOfficialSeasonVisible: ((Int) -> Void)? = nil
   /// The page scroll offset, in points. Menu uses it to decide whether to go home.
   var onPageOffset: ((CGFloat) -> Void)? = nil
 
@@ -441,7 +443,7 @@ struct SeasonsRailView: View {
 
     /// The `SeasonTab` the entry sits under: its season's. The trailing cards are seasons
     /// of their own, and stand for themselves.
-    var tabID: Int { season?.id ?? id }
+    var tabID: Int { season.map { SeasonsRailView.stripTabID($0.id) } ?? id }
 
     var episodeNumber: Int {
       switch self {
@@ -471,10 +473,62 @@ struct SeasonsRailView: View {
   }
 
   private var gridAlignment: EpisodeGridMatch.Result {
+    let kino = kinoSeasons
     let schedules = officialEpisodes.isEmpty
-      ? seasons.flatMap { seasonSchedules[$0.number] ?? [] }
+      ? kino.flatMap { seasonSchedules[$0.number] ?? [] }
       : officialEpisodes
-    return KinoEpisodeGrid.alignment(seasons: seasons, official: schedules)
+    return KinoEpisodeGrid.alignment(seasons: kino, official: schedules)
+  }
+
+  // MARK: - Seasons kino.pub lacks
+
+  /// The seasons kino.pub has (or TMDB's, on a page built from TMDB): `seasons` without the
+  /// stand-ins for the run it lacks.
+  private var kinoSeasons: [Season] {
+    seasons.contains { Self.isGapSeason($0.id) } ? seasons.filter { !Self.isGapSeason($0.id) } : seasons
+  }
+
+  /// Stand-in ids for the seasons between kino.pub's last and the announced one: below
+  /// every other id the rail makes up (`RailEntry.id` uses −2 000 000 000 and down), and
+  /// carrying the run's first number so all of them answer to the one «4–7» pill.
+  private static let gapSeasonIDBase = 1_950_000_000
+
+  private static func gapSeasonID(first: Int, number: Int) -> Int {
+    -(gapSeasonIDBase + first * 1_000 + number)
+  }
+
+  static func isGapSeason(_ id: Int) -> Bool {
+    -id >= gapSeasonIDBase && -id < 2_000_000_000
+  }
+
+  /// The strip's pill for a season: its own, or the run's for a season kino.pub lacks.
+  static func stripTabID(_ seasonID: Int) -> Int {
+    guard isGapSeason(seasonID) else { return seasonID }
+    let first = (-seasonID - gapSeasonIDBase) / 1_000
+    return gapSeasonID(first: first, number: first)
+  }
+
+  /// The seasons TMDB has between kino.pub's last and the announced one, as empty seasons
+  /// whose episodes come from TMDB like a hole's: each with its own card and its episodes,
+  /// as 1–3 have, where the rail used to have one dark «4–7» card (Sasha, 2026-12-08). Same
+  /// run as that card: only when a next season is announced. Not on tvOS (its rail draws
+  /// its own trailing cards).
+  static func gapSeasons(after kino: [Season], metadata: TitleMetadata) -> [Season] {
+#if os(tvOS)
+    return []
+#else
+    guard let last = kino.last, !kino.allSatisfy({ $0.episodes.isEmpty }) else { return [] }
+    let lastNumber = last.titleSeasonNumber ?? last.number
+    guard let next = announcedSeason(after: lastNumber, metadata: metadata) else { return [] }
+    let run = metadata.seasonSummaries
+      .filter { $0.seasonNumber > lastNumber && $0.seasonNumber < next.number }
+    guard let first = run.map(\.seasonNumber).min(),
+          let standIns = MediaItemModel.seasons(run) else { return [] }
+    return standIns.map {
+      Season(id: gapSeasonID(first: first, number: $0.number), title: "", number: $0.number,
+             watching: $0.watching, episodes: [])
+    }
+#endif
   }
 
   private var entries: [RailEntry] {
@@ -676,7 +730,12 @@ struct SeasonsRailView: View {
     rail.hydratedSeasonIDs = next
     for id in (before.isEmpty ? next : newly) {
       if let season = seasons.first(where: { $0.id == id }) {
-        onSeasonVisible?(season.number)
+        // A stand-in's number is TMDB's own, not a kino.pub block's.
+        if Self.isGapSeason(season.id), let onOfficialSeasonVisible {
+          onOfficialSeasonVisible(season.number)
+        } else {
+          onSeasonVisible?(season.number)
+        }
       }
     }
   }
@@ -697,7 +756,8 @@ struct SeasonsRailView: View {
   /// What sits past kino.pub's last season: skipped seasons as one dark card, then
   /// the announced season with its premiere date — never as dead season tabs.
   private var trailingCards: [RailEntry] {
-    guard let lastKino = seasons.last,
+    let kino = kinoSeasons
+    guard let lastKino = kino.last,
           let next = Self.announcedSeason(after: lastKino.titleSeasonNumber ?? lastKino.number,
                                           metadata: externalMetadata)
     else { return [] }
@@ -707,7 +767,8 @@ struct SeasonsRailView: View {
 
     let gap = externalMetadata.seasonSummaries
       .filter { $0.seasonNumber > lastKinoNumber && $0.seasonNumber < next.number }
-    if let first = gap.first, let last = gap.last {
+    // Stand-in seasons draw the run themselves (`gapSeasons`).
+    if kino.count == seasons.count, let first = gap.first, let last = gap.last {
       let episodes = gap.reduce(0) { $0 + ($1.episodeCount ?? 0) }
       cards.append(.missingSeasons(from: first.seasonNumber,
                                    to: last.seasonNumber,
@@ -770,9 +831,14 @@ struct SeasonsRailView: View {
     // display counts win, with collision avoidance so two blocks never both say «1».
     let alignment = gridAlignment
     var claimed = Set<Int>()
-    let kino = seasons.map { season -> SeasonTab in
+    let kino = kinoSeasons.map { season -> SeasonTab in
       let number = Self.chipNumber(for: season, alignment: alignment, claimed: &claimed)
       return SeasonTab(id: season.id, first: number, last: number, status: .available)
+    }
+    // The stand-ins for the seasons kino.pub lacks: one «4–7» pill however many.
+    let gap = seasons.filter { Self.isGapSeason($0.id) }
+    let gapTab = gap.first.flatMap { first in
+      gap.last.map { SeasonTab(id: first.id, first: first.number, last: $0.number, status: .unavailable) }
     }
     let beyond = trailingCards.compactMap { entry -> SeasonTab? in
       switch entry {
@@ -787,7 +853,7 @@ struct SeasonsRailView: View {
         return nil
       }
     }
-    return kino + beyond
+    return kino + (gapTab.map { [$0] } ?? []) + beyond
   }
 
   /// Display chip for one kino.pub block. Never a calendar year; never a duplicate of
@@ -1000,8 +1066,25 @@ struct SeasonsRailView: View {
   /// A pill was pressed. The selected one too: it takes the rail back to the start of its
   /// season (Sasha, 2026-10-30).
   private func pick(_ tab: SeasonTab, proxy: ScrollViewProxy) {
+#if !os(tvOS)
+    // One season kino.pub lacks («4 🔒», or the announced «8 📅»): its Info, on «Сезон».
+    // A run («4–7») goes to its seasons' cards (Sasha, 2026-12-08).
+    if tab.status != .available, tab.first == tab.last {
+      presentSeasonInfo(standInInfo(for: tab))
+      return
+    }
+#endif
     selectTab(tab.id, proxy: proxy, animated: true)
   }
+
+#if !os(tvOS)
+  /// The «Сезон» Info of a season kino.pub lacks: a stand-in's with its TMDB episodes, or
+  /// the announced one's from TMDB's season list alone.
+  private func standInInfo(for tab: SeasonTab) -> SeasonCardInfo {
+    seasonCardInfo(seasonID: tab.id, number: tab.first,
+                   entries: entries.filter { $0.season?.id == tab.id }, posterWidth: seasonCardWidth)
+  }
+#endif
 
 #if !os(tvOS)
   /// The line's word. Several seasons: «Сезон» before the tabs. One: «1 сезон»; «Все серии»
@@ -1036,6 +1119,10 @@ struct SeasonsRailView: View {
   private func tabMenu(_ tab: SeasonTab) -> some View {
     if tab.status == .available, let season = seasons.first(where: { $0.id == tab.id }) {
       seasonMenu(season: season, number: tab.first)
+    } else if tab.first == tab.last {
+      Button { presentSeasonInfo(standInInfo(for: tab)) } label: {
+        Label("Season Details", systemImage: "info.circle")
+      }
     }
   }
 
@@ -1059,7 +1146,7 @@ struct SeasonsRailView: View {
           : Label("Collapse Episodes", systemImage: "rectangle.compress.vertical")
       }
     }
-    if let onToggleSeasonWatched {
+    if let onToggleSeasonWatched, !Self.isGapSeason(season.id) {
       let allWatched = !season.episodes.isEmpty && season.episodes.allSatisfy(\.isWatched)
       Button { onToggleSeasonWatched(season) } label: {
         allWatched
@@ -1067,7 +1154,7 @@ struct SeasonsRailView: View {
           : Label("Mark Season Watched", systemImage: "eye")
       }
     }
-    if FeatureFlags.downloadsEnabled, let onDownloadSeason {
+    if FeatureFlags.downloadsEnabled, let onDownloadSeason, !Self.isGapSeason(season.id) {
       Button { onDownloadSeason(season) } label: {
         Label("Download Season", systemImage: "arrow.down.circle")
       }
@@ -1841,7 +1928,7 @@ struct SeasonsRailView: View {
                                   : "rectangle.compress.vertical") { [self] in
       toggleCollapsed(season.id)
     }))
-    if let onToggleSeasonWatched {
+    if let onToggleSeasonWatched, !Self.isGapSeason(season.id) {
       let allWatched = !season.episodes.isEmpty && season.episodes.allSatisfy(\.isWatched)
       result.append(.action(.init(id: "season.watched",
                                   title: (allWatched ? "Mark Season Unwatched" : "Mark Season Watched").localized,
@@ -1849,7 +1936,7 @@ struct SeasonsRailView: View {
         onToggleSeasonWatched(season)
       }))
     }
-    if FeatureFlags.downloadsEnabled, let onDownloadSeason {
+    if FeatureFlags.downloadsEnabled, let onDownloadSeason, !Self.isGapSeason(season.id) {
       result.append(.action(.init(id: "season.download", title: "Download Season".localized,
                                   systemImage: "arrow.down.circle") {
         onDownloadSeason(season)
@@ -2217,7 +2304,7 @@ struct SeasonsRailView: View {
         ForEach(cells) { cell in
           switch cell {
           case .season(let info):
-            let isActive = info.seasonID == activeTabID
+            let isActive = Self.stripTabID(info.seasonID) == activeTabID
             ZStack(alignment: .topLeading) {
               // As tall as an episode card, caption and all, though the card itself has
               // no words: the lazy row takes its height from the first card it lays out,
@@ -2231,6 +2318,9 @@ struct SeasonsRailView: View {
               SeasonRailCard(info: info, posterHeight: stillHeight,
                              cornerRadius: Self.seasonCardCornerRadius(stillRadius: Metrics.cardCornerRadius),
                              isActive: isActive,
+                             // A season kino.pub lacks has no plate to tell it by: its
+                             // poster at once (Sasha, 2026-12-08).
+                             showsPoster: isActive || Self.isGapSeason(info.seasonID),
                              isCollapsed: rail.collapsedSeasonIDs.contains(info.seasonID),
                              onToggle: { toggleCollapsed(info.seasonID) })
                 .keyboardFocusCard(Self.seasonAnchor(info.seasonID),
@@ -4477,6 +4567,8 @@ private struct SeasonRailCard: View {
   let posterHeight: CGFloat
   let cornerRadius: CGFloat
   let isActive: Bool
+  /// The poster even while the season is not the selected one.
+  var showsPoster: Bool? = nil
   let isCollapsed: Bool
   let onToggle: () -> Void
 
@@ -4487,7 +4579,7 @@ private struct SeasonRailCard: View {
   var body: some View {
     Button(action: onToggle) {
       ZStack {
-        if isActive {
+        if showsPoster ?? isActive {
           poster
         } else {
           plate
