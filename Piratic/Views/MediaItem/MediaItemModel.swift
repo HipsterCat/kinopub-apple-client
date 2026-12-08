@@ -1070,11 +1070,12 @@ class MediaItemModel: ObservableObject {
     guard let id = filmixPost?.id else { return nil }
     let defaults = UserDefaults.standard
     if let translation { defaults.set(FilmixFile.voiceKey(translation), forKey: Self.filmixVoiceKey) }
+    // The limit that goes with the token the links are asked with (a sign-in may finish meanwhile).
+    let limit = FilmixAccount.shared.qualityLimit
     guard let fresh = try? await FilmixClient.post(id: id, token: FilmixAccount.storedToken,
                                                    deviceID: FilmixAccount.deviceID) else { return nil }
     filmixPost = fresh
     // Only files this account may play: above the limit Filmix serves a placeholder.
-    let limit = FilmixAccount.shared.qualityLimit
     let files = filmixFiles(season: season, episode: episode).filter { $0.best(upTo: limit) != nil }
     let wanted = translation.map(FilmixFile.voiceKey) ?? defaults.string(forKey: Self.filmixVoiceKey)
     guard let file = files.first(where: { FilmixFile.voiceKey($0.translation) == wanted }) ?? files.first,
