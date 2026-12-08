@@ -1038,7 +1038,7 @@ class MediaItemModel: ObservableObject {
   /// own sign-in. Filmix answers abroad; a miss leaves `filmixPost` nil.
   private func loadFilmix() {
     filmixPost = nil
-    guard let identity, identity.year > 0,
+    guard DetailsEnrichmentPreferences.metadataFetchingEnabled, let identity, identity.year > 0,
           let base = BundleConfiguration().tmdbProxyBaseURL.flatMap(URL.init(string:)) else { return }
     let key = identity.filmixKey
     Task { @MainActor [weak self] in
@@ -1073,10 +1073,12 @@ class MediaItemModel: ObservableObject {
     guard let fresh = try? await FilmixClient.post(id: id, token: FilmixAccount.storedToken,
                                                    deviceID: FilmixAccount.deviceID) else { return nil }
     filmixPost = fresh
-    let files = filmixFiles(season: season, episode: episode)
+    // Only files this account may play: above the limit Filmix serves a placeholder.
+    let limit = FilmixAccount.shared.qualityLimit
+    let files = filmixFiles(season: season, episode: episode).filter { $0.best(upTo: limit) != nil }
     let wanted = translation.map(FilmixFile.voiceKey) ?? defaults.string(forKey: Self.filmixVoiceKey)
     guard let file = files.first(where: { FilmixFile.voiceKey($0.translation) == wanted }) ?? files.first,
-          let quality = file.best(upTo: FilmixAccount.shared.qualityLimit) ?? file.qualities.last,
+          let quality = file.best(upTo: limit),
           let url = file.url(quality: quality) else { return nil }
     var name = "Filmix · \(file.displayName)"
     if let season, let episode { name = String(format: "S%02dE%02d", season, episode) + " · " + file.displayName }
