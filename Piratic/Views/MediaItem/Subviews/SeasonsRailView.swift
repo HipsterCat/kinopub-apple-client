@@ -523,7 +523,7 @@ struct SeasonsRailView: View {
     let run = metadata.seasonSummaries
       .filter { $0.seasonNumber > lastNumber && $0.seasonNumber < next.number }
     guard let first = run.map(\.seasonNumber).min(),
-          let standIns = MediaItemModel.seasons(run) else { return [] }
+          let standIns = ExternalTitle.seasons(run) else { return [] }
     return standIns.map {
       Season(id: gapSeasonID(first: first, number: $0.number), title: "", number: $0.number,
              watching: $0.watching, episodes: [])
