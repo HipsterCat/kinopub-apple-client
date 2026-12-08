@@ -3674,6 +3674,21 @@ struct MediaItemHeroView: View {
       .focused($focus, equals: .bookmark)
       .accessibilityLabel(Text(appearance.accessibilityLabel))
     } else if let onBookmarkTap {
+#if os(macOS)
+      // A Mac `Menu` ignores `.buttonBorderShape(.circle)`: AppKit draws its own pop-up
+      // bezel, wider than tall and lighter than the bordered circles beside it (Sasha,
+      // 2026-12-08). So here it is the same `Button` as Download, the folders on a
+      // right-click (and in «…» › «Add Bookmark to…»).
+      Button(action: onBookmarkTap) {
+        MediaActionLabel(appearance)
+      }
+      .help("Bookmarks")
+      .mediaActionStyle(appearance)
+      .focused($focus, equals: .bookmark)
+      .accessibilityLabel(Text(appearance.accessibilityLabel))
+      .contextMenu { bookmarkMenuContent }
+      .modifier(newFolderAlert)
+#else
       Menu {
         bookmarkMenuContent
       } label: {
@@ -3681,16 +3696,14 @@ struct MediaItemHeroView: View {
       } primaryAction: {
         onBookmarkTap()
       }
-#if os(macOS)
-      .menuIndicator(.hidden)
-      .help("Bookmarks")
-#elseif os(tvOS)
+#if os(tvOS)
       .menuActionDismissBehavior(.disabled)
 #endif
       .mediaActionStyle(appearance)
       .focused($focus, equals: .bookmark)
       .accessibilityLabel(Text(appearance.accessibilityLabel))
       .modifier(newFolderAlert)
+#endif
     } else {
       bookmarkFolderMenu(appearance)
     }
