@@ -209,21 +209,32 @@ enum SkipChipPreferences {
 }
 
 enum SkipChipVisibility {
-  /// iPhone / iPad: Skip takes the place of the chrome, as on tvOS. It shows while the
-  /// controls are hidden, so it never lands on the subtitles / audio buttons, and a tap
-  /// on it reaches it instead of first waking the chrome (Sasha, 2026-11-22).
-  /// Mac: the pointer wakes the chrome on its way to the chip, so there Skip stays
-  /// with the chrome; an inverse chip would vanish under the cursor.
+  /// When the chip shows besides having an offer and no menu up.
+  enum Rule {
+    /// Mac: for as long as there is something to skip, the chrome up or down, as the TV
+    /// app's Skip Intro on the Mac. A chip that left with AVKit's controls was gone in
+    /// full screen, where the controls hide after a few seconds (Sasha, 2026-12-07).
+    case withOffer
+    /// iPhone / iPad: Skip takes the place of the chrome, as on tvOS. It shows while the
+    /// controls are hidden, so it never lands on the subtitles / audio buttons, and a tap
+    /// on it reaches it instead of first waking the chrome (Sasha, 2026-11-22).
+    case insteadOfChrome
+  }
+
 #if os(macOS)
-  static let followsChrome = true
+  static let rule = Rule.withOffer
 #else
-  static let followsChrome = false
+  static let rule = Rule.insteadOfChrome
 #endif
 
   /// Never over a menu the chrome owns.
   static func shown(hasOffer: Bool, controlsVisible: Bool, menuActive: Bool,
-                    followsChrome: Bool = SkipChipVisibility.followsChrome) -> Bool {
-    hasOffer && !menuActive && (followsChrome ? controlsVisible : !controlsVisible)
+                    rule: Rule = SkipChipVisibility.rule) -> Bool {
+    guard hasOffer, !menuActive else { return false }
+    switch rule {
+    case .withOffer: return true
+    case .insteadOfChrome: return !controlsVisible
+    }
   }
 
   /// tvOS: AVKit presents `contextualActions` only when the transport bar is
@@ -233,13 +244,15 @@ enum SkipChipVisibility {
     hasOffer && !transportBarVisible && !menuActive
   }
 
-  /// Whether the auto-skip countdown must pause.
-  /// - Mac (`chipFollowsChrome`): suspend when chrome is down or a menu is up.
-  /// - tvOS, iPhone, iPad: Skip is the inverse of the transport bar — suspend when
-  ///   the bar is up or a menu is up.
-  static func countdownSuspended(chromeVisible: Bool, menuActive: Bool,
-                                 chipFollowsChrome: Bool) -> Bool {
-    chipFollowsChrome ? (!chromeVisible || menuActive) : (chromeVisible || menuActive)
+  /// Whether the auto-skip countdown must pause: whenever Skip is not on screen.
+  /// - Mac (`withOffer`): only while a menu is up.
+  /// - tvOS, iPhone, iPad (`insteadOfChrome`): Skip is the inverse of the transport bar —
+  ///   suspend when the bar is up or a menu is up.
+  static func countdownSuspended(chromeVisible: Bool, menuActive: Bool, rule: Rule) -> Bool {
+    switch rule {
+    case .withOffer: menuActive
+    case .insteadOfChrome: chromeVisible || menuActive
+    }
   }
 }
 
@@ -658,7 +671,7 @@ extension PlayerManager {
     let suspended = SkipChipVisibility.countdownSuspended(
       chromeVisible: transportBarVisible,
       menuActive: menu,
-      chipFollowsChrome: false
+      rule: .insteadOfChrome
     )
     applyTVSkipSuspension(suspended)
   }

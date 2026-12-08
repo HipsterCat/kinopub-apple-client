@@ -248,7 +248,7 @@ final class PlayerChromeMonitor: NSObject, ObservableObject {
       chromeVisible: controlsVisible,
       // The Chapters list holds an automatic skip too, though it does not pin AVKit's controls.
       menuActive: menuActive || ownPopoverOpen,
-      chipFollowsChrome: SkipChipVisibility.followsChrome
+      rule: SkipChipVisibility.rule
     )
   }
 
@@ -506,7 +506,7 @@ final class PlayerChromeMonitor: NSObject, ObservableObject {
 
   /// `controlsHidden` does not post KVO for every change: a hide through AVKit's
   /// `_hideControlsWithTrigger:` in full screen (as full screen opens) left the key at
-  /// true with no notification, and the chip stayed up over a bare picture (probed on
+  /// true with no notification, and the title bar stayed up over a bare picture (probed on
   /// macOS 27.2). The tick reads it as well; KVO stays for the quick edge.
   private func pollMacChrome() {
     guard !menuActive, let view = playerView, view.responds(to: NSSelectorFromString("controlsHidden")),
@@ -843,7 +843,13 @@ private final class PlayerHitThroughView: NSView {
     // `point` is in the superview's coordinates.
     let local = hosting.convert(point, from: superview)
     let flipped = hosting.isFlipped ? local : NSPoint(x: local.x, y: hosting.bounds.height - local.y)
-    guard regions.contains(flipped) else { return nil }
+    // The buttons report their frames in the overlay's root space, and SwiftUI lays the root
+    // out inside the hosting view's safe area: in the player window, whose content runs under
+    // the title bar, that starts below the title bar and toolbar. Without the inset the
+    // regions sat a title bar higher than the buttons (52 pt with the playlist toolbar), so a
+    // click on Skip / ✕ passed through to the video (probed on macOS 27.3, 2026-12-07).
+    let insets = hosting.safeAreaInsets
+    guard regions.contains(NSPoint(x: flipped.x - insets.left, y: flipped.y - insets.top)) else { return nil }
     return super.hitTest(point) ?? hosting
   }
 }

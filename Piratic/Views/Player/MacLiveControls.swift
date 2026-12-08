@@ -327,9 +327,13 @@ final class MacLiveChrome: NSObject, ObservableObject {
 
   // MARK: Showing and hiding
 
-  @objc func mouseMoved(with event: NSEvent) { show() }
-  @objc func mouseEntered(with event: NSEvent) { show() }
-  @objc func mouseExited(with event: NSEvent) {
+  // The tracking area's owner is an NSObject, not an NSResponder: without the explicit
+  // names Swift exports `mouseMovedWith:` etc., and AppKit's `mouseMoved:` /
+  // `mouseEntered:` / `mouseExited:` raised «unrecognized selector» on every pointer move
+  // over every player window, film or channel.
+  @objc(mouseMoved:) func mouseMoved(with event: NSEvent) { show() }
+  @objc(mouseEntered:) func mouseEntered(with event: NSEvent) { show() }
+  @objc(mouseExited:) func mouseExited(with event: NSEvent) {
     // A hover the overlay never closed ends here.
     pointerOnControls = false
     hideTimer?.invalidate()

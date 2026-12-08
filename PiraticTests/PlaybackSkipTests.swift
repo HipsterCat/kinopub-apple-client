@@ -91,18 +91,18 @@ final class PlaybackSkipTests: XCTestCase {
     XCTAssertEqual(SkipAutoStyle.allCases.count, 7)
   }
 
-  func testMacChipStaysWithTheChromeAndNeverOverAMenu() {
-    XCTAssertTrue(SkipChipVisibility.shown(hasOffer: true, controlsVisible: true, menuActive: false, followsChrome: true))
-    XCTAssertFalse(SkipChipVisibility.shown(hasOffer: true, controlsVisible: false, menuActive: false, followsChrome: true))
-    XCTAssertFalse(SkipChipVisibility.shown(hasOffer: true, controlsVisible: true, menuActive: true, followsChrome: true))
-    XCTAssertFalse(SkipChipVisibility.shown(hasOffer: false, controlsVisible: true, menuActive: false, followsChrome: true))
+  func testMacChipStaysWhileThereIsAnOfferButNeverOverAMenu() {
+    XCTAssertTrue(SkipChipVisibility.shown(hasOffer: true, controlsVisible: true, menuActive: false, rule: .withOffer))
+    XCTAssertTrue(SkipChipVisibility.shown(hasOffer: true, controlsVisible: false, menuActive: false, rule: .withOffer))
+    XCTAssertFalse(SkipChipVisibility.shown(hasOffer: true, controlsVisible: true, menuActive: true, rule: .withOffer))
+    XCTAssertFalse(SkipChipVisibility.shown(hasOffer: false, controlsVisible: true, menuActive: false, rule: .withOffer))
   }
 
   func testPhoneAndPadChipTakesThePlaceOfTheChrome() {
-    XCTAssertTrue(SkipChipVisibility.shown(hasOffer: true, controlsVisible: false, menuActive: false, followsChrome: false))
-    XCTAssertFalse(SkipChipVisibility.shown(hasOffer: true, controlsVisible: true, menuActive: false, followsChrome: false))
-    XCTAssertFalse(SkipChipVisibility.shown(hasOffer: true, controlsVisible: false, menuActive: true, followsChrome: false))
-    XCTAssertFalse(SkipChipVisibility.shown(hasOffer: false, controlsVisible: false, menuActive: false, followsChrome: false))
+    XCTAssertTrue(SkipChipVisibility.shown(hasOffer: true, controlsVisible: false, menuActive: false, rule: .insteadOfChrome))
+    XCTAssertFalse(SkipChipVisibility.shown(hasOffer: true, controlsVisible: true, menuActive: false, rule: .insteadOfChrome))
+    XCTAssertFalse(SkipChipVisibility.shown(hasOffer: true, controlsVisible: false, menuActive: true, rule: .insteadOfChrome))
+    XCTAssertFalse(SkipChipVisibility.shown(hasOffer: false, controlsVisible: false, menuActive: false, rule: .insteadOfChrome))
   }
 
   func testTVSkipIsActionableOnlyWithChromeDownAndNoMenu() {
@@ -113,20 +113,14 @@ final class PlaybackSkipTests: XCTestCase {
   }
 
   func testCountdownSuspendsWhenSkipWouldBeHidden() {
-    // iOS / macOS: chip follows chrome.
-    XCTAssertTrue(SkipChipVisibility.countdownSuspended(chromeVisible: false, menuActive: false,
-                                                        chipFollowsChrome: true))
-    XCTAssertTrue(SkipChipVisibility.countdownSuspended(chromeVisible: true, menuActive: true,
-                                                        chipFollowsChrome: true))
-    XCTAssertFalse(SkipChipVisibility.countdownSuspended(chromeVisible: true, menuActive: false,
-                                                         chipFollowsChrome: true))
-    // tvOS: Skip is the inverse of the transport bar.
-    XCTAssertTrue(SkipChipVisibility.countdownSuspended(chromeVisible: true, menuActive: false,
-                                                        chipFollowsChrome: false))
-    XCTAssertTrue(SkipChipVisibility.countdownSuspended(chromeVisible: false, menuActive: true,
-                                                        chipFollowsChrome: false))
-    XCTAssertFalse(SkipChipVisibility.countdownSuspended(chromeVisible: false, menuActive: false,
-                                                         chipFollowsChrome: false))
+    // Mac: the chip stays with the offer, so only a menu holds the countdown.
+    XCTAssertFalse(SkipChipVisibility.countdownSuspended(chromeVisible: false, menuActive: false, rule: .withOffer))
+    XCTAssertFalse(SkipChipVisibility.countdownSuspended(chromeVisible: true, menuActive: false, rule: .withOffer))
+    XCTAssertTrue(SkipChipVisibility.countdownSuspended(chromeVisible: true, menuActive: true, rule: .withOffer))
+    // tvOS, iPhone, iPad: Skip is the inverse of the transport bar.
+    XCTAssertTrue(SkipChipVisibility.countdownSuspended(chromeVisible: true, menuActive: false, rule: .insteadOfChrome))
+    XCTAssertTrue(SkipChipVisibility.countdownSuspended(chromeVisible: false, menuActive: true, rule: .insteadOfChrome))
+    XCTAssertFalse(SkipChipVisibility.countdownSuspended(chromeVisible: false, menuActive: false, rule: .insteadOfChrome))
   }
 
   func testTransportMenuHeuristicsCoverSpeedAndTrackMenus() {

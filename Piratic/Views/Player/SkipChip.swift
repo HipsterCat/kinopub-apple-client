@@ -4,7 +4,8 @@
 //
 //  The skip control on iOS and the Mac, where AVKit has no `contextualActions`.
 //  Ordinary glass, so it sits with the player chrome instead of shouting over it.
-//  It fades out on its own, a short dissolve, as the chrome starts to leave.
+//  A short dissolve in and out: on iPhone and iPad it gives way to the chrome; on the Mac
+//  it stays for as long as there is something to skip (`SkipChipVisibility.Rule`).
 //
 
 import SwiftUI
