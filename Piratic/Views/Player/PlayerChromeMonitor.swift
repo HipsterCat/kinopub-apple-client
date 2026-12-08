@@ -230,6 +230,7 @@ final class PlayerChromeMonitor: NSObject, ObservableObject {
     if controlsView == nil { observeIOSChrome() }
     #endif
     #if os(macOS)
+    clipControlsToBounds()
     pollMacChrome()
     #endif
     if pipWanted { applyPictureInPicture() }
@@ -242,6 +243,28 @@ final class PlayerChromeMonitor: NSObject, ObservableObject {
     }
     updateSuspension()
   }
+
+#if os(macOS)
+  /// **Why the controls stopped hiding once the pointer had been on them** (Sasha,
+  /// 2026-12-08, full screen after pausing with a click). AVKit remembers «pointer over
+  /// the controls» in `-[AVDesktopPlayerViewContentView mouseEntered:]` and forgets it in
+  /// `mouseExited:` only if the pointer is outside the controls view's `visibleRect`; while
+  /// it is set, nothing hides the panel — not AVKit's idle timer, not
+  /// `_hideControlsWithTrigger:`. In an app linked against a current SDK an `NSView`'s
+  /// `clipsToBounds` is false by default, and an unclipped view's `visibleRect` reaches
+  /// past its bounds to its ancestors' visible area: for the 750×36 bar it was the whole
+  /// 1728×1084 picture, so every exit was taken for the pointer still being on the bar.
+  /// Clipped, `visibleRect` is the bar again and AVKit's own exit, idle timer and hide work
+  /// again. Nothing of the bar draws outside it (probed on macOS 27.3: no subview past its
+  /// bounds; the glass and the scrubber look the same). The view is AVKit's, built lazily
+  /// and rebuilt with the controls, so the chrome tick checks it.
+  private func clipControlsToBounds() {
+    guard let view = playerView,
+          let controls = view.value(forKey: "playbackControlsViewController") as? NSViewController,
+          controls.isViewLoaded, !controls.view.clipsToBounds else { return }
+    controls.view.clipsToBounds = true
+  }
+#endif
 
   private func updateSuspension() {
     manager?.skipCountdownSuspended = SkipChipVisibility.countdownSuspended(
