@@ -1081,8 +1081,21 @@ struct SeasonsRailView: View {
   /// The «Сезон» Info of a season kino.pub lacks: a stand-in's with its TMDB episodes, or
   /// the announced one's from TMDB's season list alone.
   private func standInInfo(for tab: SeasonTab) -> SeasonCardInfo {
-    seasonCardInfo(seasonID: tab.id, number: tab.first,
-                   entries: entries.filter { $0.season?.id == tab.id }, posterWidth: seasonCardWidth)
+    let info = seasonCardInfo(seasonID: tab.id, number: tab.first,
+                              entries: entries.filter { $0.season?.id == tab.id },
+                              posterWidth: seasonCardWidth)
+    // The announced season has no episodes in the rail: TMDB's count, and the premiere
+    // day the pill shows («22 янв. 2027») in place of the year alone.
+    let count = externalMetadata.seasonSummaries.first { $0.seasonNumber == tab.first }?.episodeCount ?? 0
+    let useCount = info.episodes == nil && count > 0
+    return SeasonCardInfo(seasonID: info.seasonID, number: info.number, title: info.title,
+                          overview: info.overview,
+                          episodes: useCount ? EpisodesLeftText(count)?.formatted() : info.episodes,
+                          episodesShort: useCount
+                            ? "\(count) \("MediaItem_EpisodesShort".localized)" : info.episodesShort,
+                          years: tab.status == .soon ? (tab.premiereDateLabel ?? info.years) : info.years,
+                          posterURL: info.posterURL, fallbackPosterURL: info.fallbackPosterURL,
+                          scores: info.scores)
   }
 #endif
 
