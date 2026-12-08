@@ -745,6 +745,7 @@ struct MediaItemView: View {
         titleLinksMenu
       }
 #endif
+      filmixMenu
       if let imageAdminActions {
         TitleImageAdminMenuItems(actions: imageAdminActions)
         Divider()
@@ -841,6 +842,7 @@ struct MediaItemView: View {
           Label("Go To", systemImage: "arrow.up.forward")
         }
       }
+      filmixMenu
       // Change Images, Title IDs and the worker's actions work by the page's stand-in id: the
       // worker keeps this title's picks by it (Sasha, 2026-12-04: «куда пропали кнопки сменить
       // изображение»). Nothing without an admin token.
@@ -861,6 +863,29 @@ struct MediaItemView: View {
     .menuIndicator(.hidden)
     .help("More")
 #endif
+  }
+
+  /// «Смотреть на Filmix» for a film Filmix carries surely: one voice plays at once, more
+  /// open a submenu (Russian first). Series play from the episode menus instead.
+  @ViewBuilder
+  private var filmixMenu: some View {
+    let files = itemModel.filmixFiles()
+    if !files.isEmpty {
+      if files.count == 1 {
+        Button { playFromFilmix(translation: nil) } label: {
+          Label("MediaItem_FilmixPlay", systemImage: "play.tv")
+        }
+      } else {
+        Menu {
+          ForEach(Array(files.enumerated()), id: \.offset) { _, file in
+            Button(file.displayName) { playFromFilmix(translation: file.translation) }
+          }
+        } label: {
+          Label("MediaItem_FilmixPlay", systemImage: "play.tv")
+        }
+      }
+      Divider()
+    }
   }
 
   private var externalLinks: [SeasonLinks.Link] {
@@ -1403,6 +1428,12 @@ struct MediaItemView: View {
                           await itemModel.soap4mePlay(season: season, episode: episode, eid: eid)
                         } : nil,
                         soap4meFiles: itemModel.soap4meFiles,
+                        filmixPlay: itemModel.filmixPost?.episodes.isEmpty == false ? { [itemModel] season, episode, voice in
+                          await itemModel.filmixPlay(season: season, episode: episode, translation: voice)
+                        } : nil,
+                        filmixFiles: { [itemModel] season, episode in
+                          itemModel.filmixFiles(season: season, episode: episode)
+                        },
                         episodeStills: { [itemModel] season, episode in
                           await itemModel.episodeStills(season: season, episode: episode)
                         },
@@ -1814,6 +1845,22 @@ struct MediaItemView: View {
     Task { @MainActor in
       guard let video = await itemModel.soap4mePlayMovie() else {
         errorHandler.setMessage(String(localized: "MediaItem_Soap4mePlayFailed"))
+        return
+      }
+#if os(macOS)
+      PlaybackWindowState.shared.show(item: video, mode: .trailer, from: navigationState)
+      openWindowForSoap4me(id: PlaybackWindowState.windowID)
+#else
+      navigationState.push(.trailerPlayer(video, token: UUID()))
+#endif
+    }
+  }
+
+  /// A film from Filmix in our player (trailer mode), or a toast when Filmix gives nothing.
+  private func playFromFilmix(translation: String?) {
+    Task { @MainActor in
+      guard let video = await itemModel.filmixPlay(translation: translation) else {
+        errorHandler.setMessage(String(localized: "MediaItem_FilmixPlayFailed"))
         return
       }
 #if os(macOS)

@@ -294,6 +294,11 @@ struct SeasonsRailView: View {
   /// soap4.me's files of each episode (`Soap4meSource.episodeKey`): with more than one, the
   /// menu entry becomes a voice / quality submenu.
   var soap4meFiles: [String: [Soap4mePlayback.File]] = [:]
+  /// An episode from Filmix as a video for our player (TMDB / TVmaze numbering, a voice or
+  /// nil for the remembered one); set only when Filmix carries the series surely.
+  var filmixPlay: ((_ season: Int, _ episode: Int, _ translation: String?) async -> ExternalVideo?)? = nil
+  /// Filmix's voices of an episode, Russian first: with more than one, the entry is a submenu.
+  var filmixFiles: ((_ season: Int, _ episode: Int) -> [FilmixFile])? = nil
   /// TMDB's frames of an episode (TMDB / TVmaze numbering), for its Info.
   var episodeStills: ((_ season: Int, _ episode: Int) async -> [URL])? = nil
   /// Rotten Tomatoes' and Metacritic's scores of one episode (worker), for its Info sheet.
@@ -2616,6 +2621,10 @@ struct SeasonsRailView: View {
       items.insert(soap4me, at: 0)
     }
     if case .unavailable(_, let schedule) = entry,
+       let filmix = filmixEntry(season: schedule.seasonNumber, episode: schedule.episodeNumber) {
+      items.insert(filmix, at: 0)
+    }
+    if case .unavailable(_, let schedule) = entry,
        MissingEpisodeAirState(airDate: schedule.airDate).isAired, let onFindElsewhere {
       items.append(.action(MediaCardContextAction(id: "where-to-watch",
                                                   title: "MediaItem_WhereToWatch".localized,
@@ -3033,6 +3042,12 @@ struct SeasonsRailView: View {
        let play = entries.firstIndex(where: { $0.id == "play" }) {
       entries.insert(soap4me, at: play + 1)
     }
+    if let filmix = filmixEntry(season: row?.seasonNumber ?? KinoPubMediaMapping.seasonNumber(season),
+                                episode: row?.episodeNumber ?? episode.number),
+       let play = entries.firstIndex(where: { $0.id == "play" }) {
+      let after = entries.firstIndex(where: { $0.id == "soap4me-play" }) ?? play
+      entries.insert(filmix, at: after + 1)
+    }
 #if !os(tvOS)
     // «Открыть в» right under Play: the same episode in another player.
     let players = ExternalPlayer.installed
@@ -3078,6 +3093,42 @@ struct SeasonsRailView: View {
                       }
                     },
                     footer: [])
+  }
+
+  /// «Смотреть на Filmix»: the episode from Filmix in our player (trailer mode), a voice
+  /// submenu when Filmix has more than one (Sasha, 2026-12-08: Filmix as a source).
+  private func filmixEntry(season: Int, episode: Int) -> MediaCardContextEntry? {
+    guard filmixPlay != nil, let files = filmixFiles?(season, episode), !files.isEmpty else { return nil }
+    let title = String(localized: "MediaItem_FilmixPlay")
+    guard files.count > 1 else {
+      return .action(MediaCardContextAction(id: "filmix-play", title: title, systemImage: "play.tv") {
+        playFromFilmix(season: season, episode: episode, translation: nil)
+      })
+    }
+    return .submenu(id: "filmix-play", title: title, systemImage: "play.tv",
+                    children: files.enumerated().map { index, file in
+                      MediaCardContextAction(id: "filmix-play-\(index)", title: file.displayName,
+                                             systemImage: "person.wave.2") {
+                        playFromFilmix(season: season, episode: episode, translation: file.translation)
+                      }
+                    },
+                    footer: [])
+  }
+
+  private func playFromFilmix(season: Int, episode: Int, translation: String?) {
+    guard let filmixPlay else { return }
+    Task { @MainActor in
+      guard let video = await filmixPlay(season, episode, translation) else {
+        errorHandler.setMessage(String(localized: "MediaItem_FilmixPlayFailed"))
+        return
+      }
+#if os(macOS)
+      PlaybackWindowState.shared.show(item: video, mode: .trailer, from: navigationState)
+      openWindow(id: PlaybackWindowState.windowID)
+#else
+      mediaNavigation?(linkProvider.trailerPlayer(for: video))
+#endif
+    }
   }
 
   /// «Озвучка · 4K», «Оригинал с субтитрами · Full HD».

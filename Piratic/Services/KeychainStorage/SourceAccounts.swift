@@ -4,16 +4,17 @@
 //
 //  The viewer's own accounts at playback sources other than kino.pub, connected from
 //  «Добавить источник» (`AddSourceSheet`, Sasha 2026-12-05): soap4.me with login and
-//  password, sakh.tv with its device code. Tokens go to the Keychain on this device only:
+//  password, sakh.tv and Filmix with their device codes. Tokens go to the Keychain on this device only:
 //  a token shared through iCloud Keychain is one "device" seen from many addresses, a
 //  suspect in the kino.pub ban (onboarding-without-kinopub, 2026-12-03).
 //
-//  What the accounts are used for comes after: today the app plays soap4.me through the
-//  worker's account and sakh.tv not at all.
+//  Filmix's token is used for playback (720p signed in, more with PRO; 480p without it);
+//  soap4.me still plays through the worker's account and sakh.tv not at all.
 //
 
 import Foundation
 import Observation
+import PiraticMetadata
 
 // MARK: - soap4.me
 
@@ -285,6 +286,102 @@ final class SakhTVAccount: AccountSigningIn {
     case let number as NSNumber: number.intValue
     case let text as String: Int(text)
     default: nil
+    }
+  }
+}
+
+// MARK: - Filmix
+
+private struct FilmixStored: Codable, Sendable {
+  var token: String
+  var name: String
+  var isPro: Bool
+}
+
+private extension Key where Value == FilmixStored {
+  static var filmixToken: Key<FilmixStored> { .init(rawValue: "token") }
+}
+
+/// Filmix's device code (its Android app's flow, `FilmixClient`): `token_request` gives a
+/// code and a four-character `user_code`; the viewer enters it at filmix.my/consoles and the
+/// code becomes this device's token. `user_profile` answers `{}` until then. Without an
+/// account Filmix plays 480p only; an account 720, PRO above (measured 2026-12-08).
+@Observable
+@MainActor
+final class FilmixAccount: AccountSigningIn {
+  static let shared = FilmixAccount()
+
+  private(set) var signIn: AccountSignIn = .idle
+  private(set) var username: String? = FilmixAccount.storage.object(for: .filmixToken)?.name
+  private(set) var isPro: Bool = FilmixAccount.storage.object(for: .filmixToken)?.isPro ?? false
+  var isSignedIn: Bool { username != nil }
+
+  nonisolated private static let storage = KeychainStorageImpl(service: "com.soda.kinopub.filmix",
+                                                               syncsAcrossDevices: false)
+  nonisolated static var storedToken: String? { storage.object(for: .filmixToken)?.token }
+
+  /// This install's device id for Filmix (its API ties a token to one), kept on this device.
+  nonisolated static var deviceID: String {
+    let key = "filmixDeviceID"
+    if let kept = UserDefaults.standard.string(forKey: key), kept.count == 16 { return kept }
+    let made = FilmixClient.newDeviceID()
+    UserDefaults.standard.set(made, forKey: key)
+    return made
+  }
+
+  /// The best quality this device plays now: 480 without an account.
+  var qualityLimit: Int {
+    guard isSignedIn else { return FilmixClient.guestQuality }
+    return isPro ? FilmixClient.proQuality : FilmixClient.accountQuality
+  }
+
+  private var signInTask: Task<Void, Never>?
+
+  func startSignIn() {
+    signInTask?.cancel()
+    signInTask = Task { await runSignIn() }
+  }
+
+  func cancelSignIn() {
+    signInTask?.cancel()
+    signInTask = nil
+    signIn = .idle
+  }
+
+  func signOut() {
+    cancelSignIn()
+    Self.storage.setObject(nil as FilmixStored?, for: .filmixToken)
+    username = nil
+    isPro = false
+  }
+
+  private func runSignIn() async {
+    guard !Task.isCancelled else { return }
+    signIn = .requestingCode
+    let device = Self.deviceID
+    do {
+      let request = try await FilmixClient.tokenRequest(deviceID: device)
+      guard !Task.isCancelled else { return }
+      signIn = .awaitingUser(code: request.userCode, url: FilmixClient.consolesURL, expiresAt: request.expiresAt)
+      while Date() < request.expiresAt {
+        try await Task.sleep(for: .seconds(3))
+        guard let profile = try? await FilmixClient.profile(token: request.code, deviceID: device) else { continue }
+        // Cancelled or replaced while this poll was in flight: nothing is kept.
+        guard !Task.isCancelled else { return }
+        let name = profile.login ?? "Filmix"
+        Self.storage.setObject(FilmixStored(token: request.code, name: name, isPro: profile.isPro), for: .filmixToken)
+        username = name
+        isPro = profile.isPro
+        signIn = .idle
+        return
+      }
+      guard !Task.isCancelled else { return }
+      signIn = .failed("Trakt_Error_CodeExpired".localized)
+    } catch is CancellationError {
+      // Cancelled by the viewer; `cancelSignIn` already reset the state.
+    } catch {
+      if Task.isCancelled { return }
+      signIn = .failed(String(format: "Account_Error_Network".localized, "Filmix"))
     }
   }
 }
