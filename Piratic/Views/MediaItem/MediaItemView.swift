@@ -1337,7 +1337,9 @@ struct MediaItemView: View {
   private var contentSections: some View {
     VStack(alignment: .leading, spacing: contentSpacing) {
       if let seasons = seasonsForDisplay, !seasons.isEmpty {
-        SeasonsRailView(seasons: seasons,
+        // The seasons kino.pub lacks before the announced one, each as a season of its own.
+        SeasonsRailView(seasons: seasons + SeasonsRailView.gapSeasons(after: seasons,
+                                                                      metadata: itemModel.externalMetadata),
                         memory: itemModel.seasonsRail,
                         linkProvider: itemModel.linkProvider,
                         seriesTitle: itemModel.mediaItem.displayTitle,
@@ -1419,6 +1421,9 @@ struct MediaItemView: View {
                         imdbID: itemModel.mediaItem.imdb,
                         onSeasonVisible: { seasonNumber in
                           Task { await itemModel.ensureSeasonSchedule(seasonNumber) }
+                        },
+                        onOfficialSeasonVisible: { seasonNumber in
+                          Task { await itemModel.ensureOfficialSeasonSchedule(seasonNumber) }
                         },
                         onPageOffset: { pageScrollMinY = -$0 })
 #if !os(tvOS)

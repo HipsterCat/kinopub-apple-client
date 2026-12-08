@@ -261,6 +261,8 @@ class MediaItemModel: ObservableObject {
   /// Official episodes (configured language and English) aligned onto the kino.pub
   /// blocks by `EpisodeGridMatch`. Empty until that grid has been fetched.
   @Published public var officialEpisodes: [EpisodeSchedule] = []
+  /// TMDB seasons being fetched for the rail's stand-ins, so a season is asked for once.
+  private var requestedOfficialSeasons = Set<Int>()
   /// Season chip / play-button number per `Season.id`, once the grid has a confident
   /// season. Absent means the title's own number still stands.
   @Published public var seasonLabels: [Int: Int] = [:]
@@ -1106,6 +1108,31 @@ class MediaItemModel: ObservableObject {
     applyEpisodeGridLabels(officialEpisodes)
     // A page built from TMDB has no Kinopub load to settle the grid: its first season does.
     if external != nil, !episodeGridSettled { episodeGridSettled = true }
+  }
+
+  /// TMDB's episodes of one TMDB season kino.pub does not have (the rail's stand-ins for
+  /// «4–7»): asked by its own number, never mapped through a kino.pub block.
+  func ensureOfficialSeasonSchedule(_ seasonNumber: Int) async {
+    guard let identity, externalMetadataLoaded,
+          !loadedOfficialSeasonNumbers.contains(seasonNumber),
+          requestedOfficialSeasons.insert(seasonNumber).inserted else { return }
+    defer { requestedOfficialSeasons.remove(seasonNumber) }
+    if usesTitleCard {
+      // The title card brings every season at once.
+      await ensureEpisodeGrid()
+      return
+    }
+    if identity.imdb == nil, identity.linkedTMDB == nil { return }
+    let fresh: [EpisodeSchedule]
+    if externalMetadata.usesEpisodeGroupSeasons, !externalMetadata.episodeGroupSchedule.isEmpty {
+      fresh = externalMetadata.episodeGroupSchedule[seasonNumber] ?? []
+    } else {
+      fresh = await metadataService.episodeGrid(for: identity, seasons: [seasonNumber])
+    }
+    guard !fresh.isEmpty else { return }
+    loadedOfficialSeasonNumbers.insert(seasonNumber)
+    officialEpisodes = Self.mergingOfficialEpisodes(officialEpisodes, fresh)
+    applyEpisodeGridLabels(officialEpisodes)
   }
 
   /// TMDB season numbers still needed for this kino block. A mapped block loads one
