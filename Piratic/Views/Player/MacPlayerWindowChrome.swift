@@ -74,13 +74,12 @@ enum PlayerSharePicker {
 extension NSSharingServicePicker {
   /// Swapped with `show(relativeTo:of:preferredEdge:)` by `PlayerSharePicker.install()`: a call
   /// here runs the system's original.
-  @objc fileprivate func piratic_show(relativeTo rect: NSRect, of view: NSView, preferredEdge: NSRectEdge) {
-    MainActor.assumeIsolated {
-      if let picker = PlayerSharePicker.replacement(anchoredTo: view), picker !== self {
-        picker.piratic_show(relativeTo: rect, of: view, preferredEdge: preferredEdge)
-      } else {
-        piratic_show(relativeTo: rect, of: view, preferredEdge: preferredEdge)
-      }
+  /// Main actor: AppKit presents pickers on the main thread, and the `@objc` thunk checks it.
+  @MainActor @objc fileprivate func piratic_show(relativeTo rect: NSRect, of view: NSView, preferredEdge: NSRectEdge) {
+    if let picker = PlayerSharePicker.replacement(anchoredTo: view), picker !== self {
+      picker.piratic_show(relativeTo: rect, of: view, preferredEdge: preferredEdge)
+    } else {
+      piratic_show(relativeTo: rect, of: view, preferredEdge: preferredEdge)
     }
   }
 }
