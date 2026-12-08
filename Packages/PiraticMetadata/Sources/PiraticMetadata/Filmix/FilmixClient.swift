@@ -310,5 +310,5 @@ public extension FilmixFile {
 
 public extension MediaIdentity {
   /// What decides which Filmix entry a title is.
-  var filmixKey: String { "\(kinopubId)|\(imdb ?? "")|\(title)|\(originalTitle)|\(year)|\(isSeries)" }
+  var filmixKey: String { "\(kinopubId)|\(imdb ?? "")|\(title)|\(originalTitle)|\(year)|\(isSeries)|\(runtimeMinutes ?? 0)" }
 }
