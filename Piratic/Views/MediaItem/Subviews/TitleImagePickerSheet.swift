@@ -1229,6 +1229,7 @@ enum TitleImageSource {
     case "tvoe": "TVOE"
     case "kinopoisk": String(localized: "Kinopoisk")
     case "filmru": "Film.ru"
+    case "filmix": "Filmix"
     case "start": "START"
     case "ivi": "Иви"
     case "wikidata": "Wikidata"
