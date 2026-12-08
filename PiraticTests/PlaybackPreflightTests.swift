@@ -256,3 +256,39 @@ final class PlaybackPreflightTests: XCTestCase {
     XCTAssertEqual(requests.ids, [12, 12])
   }
 }
+
+// MARK: - Share link (Sasha 2026-12-08: share the page, never the stream)
+
+extension PlaybackPreflightTests {
+  func testShareLinkIsTheKinopubPageForAKinopubTitle() {
+    let film = StubItem(id: 128776, metadata: WatchingMetadata(id: 128776, video: 1))
+    XCTAssertEqual(PlayerManager.sharePageURL(for: film, mode: .media)?.absoluteString,
+                   "https://kino.watch/item/view/128776")
+    XCTAssertEqual(PlayerManager.sharePageURL(for: film, mode: .trailer)?.absoluteString,
+                   "https://kino.watch/item/view/128776")
+  }
+
+  func testShareLinkIsTMDBForATMDBOnlyTitle() {
+    let standIn = ExternalTitle(tmdbID: 1399, isSeries: true).itemID
+    let video = ExternalVideo(titleID: standIn, titleName: "", name: nil,
+                              streamURL: URL(string: "https://cdn.example/x.m3u8")!,
+                              userAgent: nil, sourceKey: "tvoe")
+    XCTAssertEqual(PlayerManager.sharePageURL(for: video, mode: .trailer)?.absoluteString,
+                   "https://www.themoviedb.org/tv/1399")
+  }
+
+  func testShareLinkIsTheVideosOwnPageWhenItHasOne() {
+    let youtube = URL(string: "https://www.youtube.com/watch?v=abc")!
+    let video = ExternalVideo(titleID: 128776, titleName: "", name: nil,
+                              streamURL: URL(string: "https://rr1.googlevideo.com/x.m3u8")!,
+                              userAgent: nil, sourceKey: "abc", pageURL: youtube)
+    XCTAssertEqual(PlayerManager.sharePageURL(for: video, mode: .trailer), youtube)
+  }
+
+  func testNoShareLinkForAChannelOrAnUnstampedEpisode() {
+    let channel = StubItem(id: 5, metadata: WatchingMetadata(id: 5))
+    XCTAssertNil(PlayerManager.sharePageURL(for: channel, mode: .live))
+    let orphan = StubItem(id: 9, metadata: WatchingMetadata(id: 0, video: 1, season: 1))
+    XCTAssertNil(PlayerManager.sharePageURL(for: orphan, mode: .media))
+  }
+}

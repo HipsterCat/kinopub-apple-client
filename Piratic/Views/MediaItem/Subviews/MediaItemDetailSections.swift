@@ -118,7 +118,13 @@ func formattedViewCount(_ views: Int) -> String {
 /// The title's page on the kino.pub website (its `kino.watch` mirror, as the Debug sheet's
 /// source chip has always opened).
 func kinopubWebURL(_ mediaItem: MediaItem) -> URL? {
-  URL(string: "https://kino.watch/item/view/\(mediaItem.id)")
+  kinopubWebURL(itemID: mediaItem.id)
+}
+
+/// The same page by the title's kino.pub id; nil for a stand-in id (a TMDB-only title).
+func kinopubWebURL(itemID: Int) -> URL? {
+  guard itemID > 0 else { return nil }
+  return URL(string: "https://kino.watch/item/view/\(itemID)")
 }
 
 // MARK: - Ratings

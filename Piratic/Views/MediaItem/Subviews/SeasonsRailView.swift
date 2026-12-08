@@ -4603,8 +4603,8 @@ enum TitleLinks {
       guard let url, !links.contains(where: { $0.name == name }) else { return }
       links.append(SeasonLinks.Link(name: name, url: url))
     }
-    if let kinopubID, kinopubID > 0 {
-      add("Collection_SourceName".localized, URL(string: "https://kino.watch/item/view/\(kinopubID)"))
+    if let kinopubID {
+      add("Collection_SourceName".localized, kinopubWebURL(itemID: kinopubID))
     }
     // The show's own site, as TMDB lists it (Sasha, 2026-12-07: southpark.cc.com).
     if let homepage = metadata.homepage, let scheme = homepage.scheme?.lowercased(),
@@ -5026,7 +5026,8 @@ struct TrailersRailView: View {
       resolveTask?.cancel()
       resolvingKey = nil
       return play(ExternalVideo(titleID: item.id, titleName: item.localizedTitle, name: video.name,
-                                streamURL: stream, userAgent: nil, sourceKey: video.key))
+                                streamURL: stream, userAgent: nil, sourceKey: video.key,
+                                pageURL: video.webURL))
     }
     guard FeatureFlags.youTubeInAppPlayerEnabled, video.isYouTube else { return open(video) }
     guard resolvingKey != video.key else { return }
@@ -5039,7 +5040,8 @@ struct TrailersRailView: View {
       guard let stream else { return open(video) }
       play(ExternalVideo(titleID: item.id, titleName: item.localizedTitle,
                          name: video.name, streamURL: stream.masterURL,
-                         userAgent: stream.userAgent, sourceKey: video.key))
+                         userAgent: stream.userAgent, sourceKey: video.key,
+                         pageURL: video.webURL))
     }
   }
 

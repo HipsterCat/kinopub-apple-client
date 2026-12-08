@@ -1000,7 +1000,11 @@ private struct MacVideoPlayer: NSViewRepresentable {
     // Full screen is the window's own, from the green button (as IINA and QuickTime):
     // AVKit's ↖↘ in the top bar was a second way to the same place (Sasha, 2026-11-23).
     view.showsFullScreenToggleButton = false
-    view.showsSharingServiceButton = true
+    // Shares the page of what is playing, not the stream (`PlayerSharePicker`).
+    PlayerSharePicker.install()
+    // Through the coordinator: an accepted Up Next hands the view a new manager.
+    view.sharePage = { [weak coordinator = context.coordinator] in coordinator?.manager?.sharePageURL }
+    view.showsSharingServiceButton = manager.sharePageURL != nil
     view.speeds = AVPlaybackSpeed.systemDefaultSpeeds
     view.delegate = context.coordinator
     // PiP callbacks are a protocol of their own, on a property of their own.
@@ -1055,6 +1059,10 @@ private struct MacVideoPlayer: NSViewRepresentable {
     let style: AVPlayerViewControlsStyle = ours ? .none : .default
     if view.controlsStyle != style { view.controlsStyle = style }
     if ours { liveChrome.show() }
+    // A channel, or an episode that never learnt its series: no page, so no Share — AVKit's
+    // own would hand out the stream.
+    let shares = manager.sharePageURL != nil
+    if view.showsSharingServiceButton != shares { view.showsSharingServiceButton = shares }
   }
 
   static func dismantleNSView(_ nsView: AVPlayerView, coordinator: Coordinator) {

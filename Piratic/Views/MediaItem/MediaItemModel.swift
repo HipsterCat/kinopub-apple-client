@@ -982,7 +982,8 @@ class MediaItemModel: ObservableObject {
                          isHLS: false,
                          resumeAt: playback.startFrom > 0 ? TimeInterval(playback.startFrom) : nil,
                          progressKey: Soap4meSource.progressKey(sid: sid, season: season, episode: episode,
-                                                                eid: playback.eid))
+                                                                eid: playback.eid),
+                         pageURL: soap4mePageURL)
   }
 
   /// Whether «Где смотреть»'s soap4.me card plays this film here: soap4.me carries it (its
@@ -1012,7 +1013,14 @@ class MediaItemModel: ObservableObject {
     return ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: "soap4.me",
                          streamURL: playback.streamURL, userAgent: nil, sourceKey: "soap4me-movie-\(playback.id)",
                          isHLS: false, resumeAt: playback.startFrom > 0 ? playback.startFrom : nil,
-                         progressKey: Soap4meSource.movieProgressKey(id: playback.id))
+                         progressKey: Soap4meSource.movieProgressKey(id: playback.id),
+                         pageURL: soap4mePageURL)
+  }
+
+  /// The show's page on soap4.me, as its score links it: what the player's Share hands out
+  /// for a soap4.me video. Nil (the title's own page then) when soap4.me gave none.
+  private var soap4mePageURL: URL? {
+    externalMetadata.externalRatings.first { $0.kind == .soap4me }?.url
   }
 
   /// The voice-over kind and quality last picked for soap4.me (any series).

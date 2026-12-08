@@ -911,7 +911,7 @@ class PlayerManager: ObservableObject {
       }
       self.playItem = ExternalVideo(titleID: video.titleID, titleName: video.titleName, name: video.name,
                                     streamURL: stream.masterURL, userAgent: stream.userAgent,
-                                    sourceKey: key, resumeAt: video.resumeAt)
+                                    sourceKey: key, resumeAt: video.resumeAt, pageURL: video.pageURL)
       self.bypassesMasterRewrite = false
       self.reload()
     }
@@ -3460,5 +3460,26 @@ extension PlayerManager {
     rebuildContentTabs()
 #endif
     return true
+  }
+}
+
+// MARK: - Share
+
+extension PlayerManager {
+  /// **What the player's Share hands out**: a page about what is playing, never the stream.
+  /// AVKit's own button shares the asset's URL, which for us is the CDN's
+  /// (`api.service-kp.com`, Sasha 2026-12-08: «это не та ссылка которую тут надо шерить»).
+  var sharePageURL: URL? { Self.sharePageURL(for: playItem, mode: watchMode) }
+
+  /// A video from elsewhere goes by its own page (YouTube, the show on soap4.me); everything
+  /// else by its title's page, the same one «Перейти в» opens first: Кинопаб's, or TMDB's
+  /// for a title only TMDB has (stand-in id). Nil for a TV channel and an episode that
+  /// never learnt its series — nothing worth sharing then.
+  nonisolated static func sharePageURL(for item: any PlayableItem, mode: WatchMode) -> URL? {
+    guard mode != .live else { return nil }
+    if let video = item as? ExternalVideo, let page = video.pageURL { return page }
+    let titleID = item.metadata.id
+    if let external = ExternalTitle(itemID: titleID) { return external.tmdbPageURL }
+    return kinopubWebURL(itemID: titleID)
   }
 }

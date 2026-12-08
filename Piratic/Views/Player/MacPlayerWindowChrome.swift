@@ -22,10 +22,66 @@ import OSLog
 /// view before the window exists; the window is what the chrome dresses.
 final class MacPlayerHostView: AVPlayerView {
   var onWindowChange: ((NSWindow?) -> Void)?
+  /// The page AVKit's Share button hands out instead of the stream (`PlayerManager.sharePageURL`).
+  var sharePage: (() -> URL?)?
 
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
     onWindowChange?(window)
+  }
+}
+
+/// **AVKit's Share button, with the page of what is playing.** `showsSharingServiceButton`
+/// shares the asset's URL — the CDN's stream address — and `AVPlayerView` has no public
+/// hook for what it shares. So when a sharing picker opens anchored inside our player view,
+/// the same picker opens with the page instead (its title as the preview's name): AVKit's
+/// button and the system's popover stay, only the item changes. Any other picker in the app
+/// is left alone.
+@MainActor
+enum PlayerSharePicker {
+  private static var installed = false
+  /// The picker shown in AVKit's place, held while it is on screen.
+  private static var shown: NSSharingServicePicker?
+
+  static func install() {
+    guard !installed else { return }
+    installed = true
+    let cls: AnyClass = NSSharingServicePicker.self
+    guard let original = class_getInstanceMethod(cls, #selector(NSSharingServicePicker.show(relativeTo:of:preferredEdge:))),
+          let replacement = class_getInstanceMethod(cls, #selector(NSSharingServicePicker.piratic_show(relativeTo:of:preferredEdge:)))
+    else {
+      Logger.app.error("Player share: NSSharingServicePicker.show not found, AVKit shares the stream")
+      return
+    }
+    method_exchangeImplementations(original, replacement)
+  }
+
+  /// The picker to show instead, when `view` sits in a player view that has a page to share.
+  fileprivate static func replacement(anchoredTo view: NSView) -> NSSharingServicePicker? {
+    var ancestor: NSView? = view
+    while let current = ancestor, !(current is MacPlayerHostView) { ancestor = current.superview }
+    guard let host = ancestor as? MacPlayerHostView, let page = host.sharePage?() else { return nil }
+    let title = host.window?.title ?? ""
+    let item: Any = title.isEmpty ? page : NSPreviewRepresentingActivityItem(item: page as NSURL, title: title,
+                                                                             image: nil, icon: nil)
+    Logger.app.info("Player share: \(page.absoluteString, privacy: .public)")
+    let picker = NSSharingServicePicker(items: [item])
+    shown = picker
+    return picker
+  }
+}
+
+extension NSSharingServicePicker {
+  /// Swapped with `show(relativeTo:of:preferredEdge:)` by `PlayerSharePicker.install()`: a call
+  /// here runs the system's original.
+  @objc fileprivate func piratic_show(relativeTo rect: NSRect, of view: NSView, preferredEdge: NSRectEdge) {
+    MainActor.assumeIsolated {
+      if let picker = PlayerSharePicker.replacement(anchoredTo: view), picker !== self {
+        picker.piratic_show(relativeTo: rect, of: view, preferredEdge: preferredEdge)
+      } else {
+        piratic_show(relativeTo: rect, of: view, preferredEdge: preferredEdge)
+      }
+    }
   }
 }
 

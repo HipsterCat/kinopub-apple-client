@@ -30,10 +30,13 @@ public struct ExternalVideo: PlayableItem, Sendable {
   /// Set when the provider keeps the viewer's progress (soap4.me: `soap4me/{sid}/{s}/{e}/{eid}`):
   /// the player reports its position under it every ~30 s, on close and at the end.
   public let progressKey: String?
+  /// The video's own page where it lives (its YouTube page, the show on soap4.me): what the
+  /// player's Share hands out. Nil shares the title's page instead.
+  public let pageURL: URL?
 
   public init(titleID: Int, titleName: String, name: String?, streamURL: URL,
               userAgent: String?, sourceKey: String, isHLS: Bool = true,
-              resumeAt: TimeInterval? = nil, progressKey: String? = nil) {
+              resumeAt: TimeInterval? = nil, progressKey: String? = nil, pageURL: URL? = nil) {
     self.titleID = titleID
     self.titleName = titleName
     self.name = name
@@ -43,6 +46,7 @@ public struct ExternalVideo: PlayableItem, Sendable {
     self.isHLS = isHLS
     self.resumeAt = resumeAt
     self.progressKey = progressKey
+    self.pageURL = pageURL
   }
 
   public var id: Int { titleID }
