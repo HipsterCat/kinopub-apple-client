@@ -64,7 +64,7 @@ enum PlayerSharePicker {
     let title = host.window?.title ?? ""
     let item: Any = title.isEmpty ? page : NSPreviewRepresentingActivityItem(item: page as NSURL, title: title,
                                                                              image: nil, icon: nil)
-    Logger.app.info("Player share: \(page.absoluteString, privacy: .public)")
+    Logger.app.debug("Player share: \(page.absoluteString, privacy: .public)")
     let picker = NSSharingServicePicker(items: [item])
     shown = picker
     return picker
