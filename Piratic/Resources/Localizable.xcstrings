@@ -5128,57 +5128,6 @@
         }
       }
     },
-    "Downloads_Held_Battery" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Downloads will continue once the battery has charged"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Загрузки продолжатся, когда батарея зарядится"
-          }
-        }
-      }
-    },
-    "Downloads_Held_LowPower" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Downloads will continue once Low Power Mode is turned off"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Загрузки продолжатся после отключения режима энергосбережения"
-          }
-        }
-      }
-    },
-    "Downloads_Held_Thermal" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Downloads will continue once your device cools down"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Загрузки продолжатся, когда устройство остынет"
-          }
-        }
-      }
-    },
     "Downloads_AutoTipMessage" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5483,6 +5432,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Группировать по сериалу"
+          }
+        }
+      }
+    },
+    "Downloads_Held_Battery" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads will continue once the battery has charged"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузки продолжатся, когда батарея зарядится"
+          }
+        }
+      }
+    },
+    "Downloads_Held_LowPower" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads will continue once Low Power Mode is turned off"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузки продолжатся после отключения режима энергосбережения"
+          }
+        }
+      }
+    },
+    "Downloads_Held_Thermal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads will continue once your device cools down"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузки продолжатся, когда устройство остынет"
           }
         }
       }
@@ -7680,6 +7680,7 @@
     },
     "History Tiles (experiment)" : {
       "comment" : "History list view options",
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -31405,15 +31406,6 @@
           }
         }
       }
-    },
-    "UI Lab" : {
-
-    },
-    "UI Lab — Adaptable Sidebar" : {
-
-    },
-    "UI Lab — Navigation Split" : {
-
     },
     "Under the title" : {
       "extractionState" : "stale",
