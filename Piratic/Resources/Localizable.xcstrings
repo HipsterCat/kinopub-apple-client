@@ -15472,6 +15472,40 @@
         }
       }
     },
+    "MediaItem_FilmixPlay" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play on Filmix"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Смотреть на Filmix"
+          }
+        }
+      }
+    },
+    "MediaItem_FilmixPlayFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filmix did not give this video."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filmix не отдал это видео."
+          }
+        }
+      }
+    },
     "MediaItem_Flags" : {
       "extractionState" : "manual",
       "localizations" : {

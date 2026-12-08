@@ -198,6 +198,9 @@ class MediaItemModel: ObservableObject {
   /// for «Смотреть на soap4.me» in the episode's menu. Read once soap4.me is known to carry
   /// the series and this device may play from it.
   @Published public private(set) var soap4meFiles: [String: [Soap4mePlayback.File]] = [:]
+  /// What Filmix plays of this title (its voices; links are asked again at play time), nil
+  /// while unknown or when Filmix does not carry it surely.
+  @Published public private(set) var filmixPost: FilmixPost?
 
   /// The title page's YouTube videos: `TrailerRef.forTitlePage`'s languages and order,
   /// without the removed ones (`YouTubeThumbnailProbe`). Empty until they are checked, so
@@ -283,7 +286,11 @@ class MediaItemModel: ObservableObject {
   private var contentStore: ContentStore
   private var collectionsService: CollectionsService
   private var libraryState: MediaLibraryStore
-  private var identity: MediaIdentity?
+  private var identity: MediaIdentity? {
+    didSet {
+      if identity?.filmixKey != oldValue?.filmixKey { loadFilmix() }
+    }
+  }
 
   public var isBookmarked: Bool { !folderIDsContainingItem.isEmpty }
 
@@ -1024,6 +1031,63 @@ class MediaItemModel: ObservableObject {
   private var soap4mePageURL: URL? {
     externalMetadata.externalRatings.first { $0.kind == .soap4me }?.url
   }
+
+  // MARK: Filmix
+
+  /// Finds the title on Filmix (worker, strict match) and reads its voices with this device's
+  /// own sign-in. Filmix answers abroad; a miss leaves `filmixPost` nil.
+  private func loadFilmix() {
+    filmixPost = nil
+    guard let identity, identity.year > 0,
+          let base = BundleConfiguration().tmdbProxyBaseURL.flatMap(URL.init(string:)) else { return }
+    let key = identity.filmixKey
+    Task { @MainActor [weak self] in
+      guard let entry = await FilmixClient.lookup(
+        base: base, imdb: identity.imdb, kinopoisk: identity.kinopoisk,
+        nameRu: identity.title, nameOriginal: identity.originalTitle, year: identity.year,
+        isSeries: identity.isSeries, runtime: identity.runtimeMinutes) else { return }
+      let post = try? await FilmixClient.post(id: entry.id, token: FilmixAccount.storedToken,
+                                              deviceID: FilmixAccount.deviceID)
+      guard let self, self.identity?.filmixKey == key, let post, !post.isEmpty else { return }
+      self.filmixPost = post
+    }
+  }
+
+  /// The voices Filmix offers for a film, or an episode (TMDB / TVmaze numbering), Russian
+  /// first (Filmix lists Ukrainian ones beside them).
+  func filmixFiles(season: Int? = nil, episode: Int? = nil) -> [FilmixFile] {
+    guard let post = filmixPost else { return [] }
+    let files = if let season, let episode { post.files(season: season, episode: episode) } else { post.movie }
+    return files.filter { !$0.isUkrainian } + files.filter(\.isUkrainian)
+  }
+
+  /// A film or an episode from Filmix as a video our player opens (trailer mode: nothing is
+  /// reported to kino.pub). `translation` is a voice picked in the menu, which is remembered;
+  /// without one, the remembered voice, else Filmix's first Russian one. Links are asked
+  /// again here: Filmix issues them per request. Quality: the best this account plays (480p
+  /// without an account, 720 with one, all with PRO).
+  func filmixPlay(season: Int? = nil, episode: Int? = nil, translation: String? = nil) async -> ExternalVideo? {
+    guard let id = filmixPost?.id else { return nil }
+    let defaults = UserDefaults.standard
+    if let translation { defaults.set(FilmixFile.voiceKey(translation), forKey: Self.filmixVoiceKey) }
+    guard let fresh = try? await FilmixClient.post(id: id, token: FilmixAccount.storedToken,
+                                                   deviceID: FilmixAccount.deviceID) else { return nil }
+    filmixPost = fresh
+    let files = filmixFiles(season: season, episode: episode)
+    let wanted = translation.map(FilmixFile.voiceKey) ?? defaults.string(forKey: Self.filmixVoiceKey)
+    guard let file = files.first(where: { FilmixFile.voiceKey($0.translation) == wanted }) ?? files.first,
+          let quality = file.best(upTo: FilmixAccount.shared.qualityLimit) ?? file.qualities.last,
+          let url = file.url(quality: quality) else { return nil }
+    var name = "Filmix · \(file.displayName)"
+    if let season, let episode { name = String(format: "S%02dE%02d", season, episode) + " · " + file.displayName }
+    return ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: name,
+                         streamURL: url, userAgent: nil,
+                         sourceKey: "filmix-\(id)-\(season ?? 0)-\(episode ?? 0)-\(FilmixFile.voiceKey(file.translation))",
+                         isHLS: false, pageURL: fresh.pageURL)
+  }
+
+  /// The Filmix voice last picked (any title), as `FilmixFile.voiceKey`.
+  private static let filmixVoiceKey = "filmixVoice"
 
   /// The voice-over kind and quality last picked for soap4.me (any series).
   private static let soap4meTranslateKey = "soap4meTranslate"

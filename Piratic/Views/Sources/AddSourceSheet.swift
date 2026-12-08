@@ -23,6 +23,7 @@ enum SourceProvider: String, CaseIterable, Identifiable {
   case kinopub
   case soap4me
   case sakhtv
+  case filmix
   case plex
   case jellyfin
   case playlist
@@ -31,7 +32,7 @@ enum SourceProvider: String, CaseIterable, Identifiable {
 
   /// The cells, top to bottom; the playlist is the group's last line, as Add Account's
   /// «Add Other Account…».
-  static let cells: [SourceProvider] = [.kinopub, .soap4me, .sakhtv, .plex, .jellyfin]
+  static let cells: [SourceProvider] = [.kinopub, .soap4me, .sakhtv, .filmix, .plex, .jellyfin]
 
   /// Brand names as their owners write them; kino.pub is «Кинопаб» / Kinopub in the UI.
   var name: String {
@@ -39,6 +40,7 @@ enum SourceProvider: String, CaseIterable, Identifiable {
     case .kinopub: "KinoPub".localized
     case .soap4me: "soap4.me"
     case .sakhtv: "sakh.tv"
+    case .filmix: "Filmix"
     case .plex: "Plex"
     case .jellyfin: "Jellyfin"
     case .playlist: "IPTV"
@@ -55,7 +57,7 @@ enum SourceProvider: String, CaseIterable, Identifiable {
     case .soap4me: "soap4me"
     case .sakhtv: "sakhtv"
     case .plex: "plex"
-    case .jellyfin, .playlist: nil
+    case .filmix, .jellyfin, .playlist: nil
     }
   }
 
@@ -82,6 +84,7 @@ struct AddSourceSheet: View {
   @EnvironmentObject private var authState: AuthState
   @State private var soap4me = Soap4meAccount.shared
   @State private var sakhTV = SakhTVAccount.shared
+  @State private var filmix = FilmixAccount.shared
   @State private var tvSources = TVSourceStore.shared
   /// The source whose sign-in is open over this sheet.
   @State private var flow: SourceProvider?
@@ -107,10 +110,14 @@ struct AddSourceSheet: View {
       .onChange(of: sakhTV.isSignedIn) { _, signedIn in
         if signedIn, flow == .sakhtv { dismiss() }
       }
+      .onChange(of: filmix.isSignedIn) { _, signedIn in
+        if signedIn, flow == .filmix { dismiss() }
+      }
       // The code screen's X cancels; a swipe or Esc must too, or the poll would connect
       // the account after the viewer left.
       .onChange(of: flow) { previous, current in
         if previous == .sakhtv, current != .sakhtv, !sakhTV.isSignedIn { sakhTV.cancelSignIn() }
+        if previous == .filmix, current != .filmix, !filmix.isSignedIn { filmix.cancelSignIn() }
       }
   }
 
@@ -227,6 +234,7 @@ struct AddSourceSheet: View {
     case .kinopub: authState.phase == .signedIn
     case .soap4me: soap4me.isSignedIn
     case .sakhtv: sakhTV.isSignedIn
+    case .filmix: filmix.isSignedIn
     case .plex, .jellyfin: tvSources.sources.contains { $0.kind == provider.tvKind }
     case .playlist: false
     }
@@ -234,7 +242,7 @@ struct AddSourceSheet: View {
 
   private func open(_ provider: SourceProvider) {
     switch provider {
-    case .soap4me where soap4me.isSignedIn, .sakhtv where sakhTV.isSignedIn:
+    case .soap4me where soap4me.isSignedIn, .sakhtv where sakhTV.isSignedIn, .filmix where filmix.isSignedIn:
       signingOut = provider
     default:
       flow = provider
@@ -245,6 +253,7 @@ struct AddSourceSheet: View {
     switch provider {
     case .soap4me: soap4me.signOut()
     case .sakhtv: sakhTV.signOut()
+    case .filmix: filmix.signOut()
     default: break
     }
   }
@@ -272,6 +281,10 @@ struct AddSourceSheet: View {
                         mark: provider.markName.flatMap(ProviderMark.image(named:)),
                         // sakh.tv's device codes are five characters.
                         placeholderTiles: 5)
+    case .filmix:
+      // Filmix's site is filmix.my/consoles; its codes are four characters.
+      AccountSignInView(account: filmix, name: provider.name, host: "filmix.my/consoles",
+                        mark: nil, placeholderTiles: 4)
     case .plex, .jellyfin, .playlist:
       if let kind = provider.tvKind {
         TVSourceSheet(kind: kind, onAdded: { dismiss() })
@@ -308,6 +321,10 @@ extension ConnectedSource {
     }
     if let name = SakhTVAccount.shared.username {
       rows.append(ConnectedSource(id: "sakhtv", provider: .sakhtv, title: SourceProvider.sakhtv.name, detail: name))
+    }
+    if let name = FilmixAccount.shared.username {
+      rows.append(ConnectedSource(id: "filmix", provider: .filmix, title: SourceProvider.filmix.name,
+                                  detail: FilmixAccount.shared.isPro ? "\(name) · PRO" : name))
     }
     for source in TVSourceStore.shared.sources {
       let provider: SourceProvider = switch source.kind {
@@ -406,6 +423,7 @@ struct SourceAccountsSection: View {
     case .kinopub: onKinoPubLogout()
     case .soap4me: soap4me.signOut()
     case .sakhtv: sakhTV.signOut()
+    case .filmix: FilmixAccount.shared.signOut()
     default: break
     }
   }
