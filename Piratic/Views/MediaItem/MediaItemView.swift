@@ -1526,6 +1526,9 @@ struct MediaItemView: View {
   @ViewBuilder
   private var infoSections: some View {
     VStack(alignment: .leading, spacing: MediaItemLayout.sectionSpacing) {
+      // ScrollViewReader cannot jump to an id inside an unrealized LazyVStack. Keep
+      // both hero destinations eager; defer only the tail below them.
+      VStack(alignment: .leading, spacing: MediaItemLayout.sectionSpacing) {
 #if !os(tvOS)
       // A concert's songs, first under its videos, as on tvOS (`MediaItemTVSections.make`).
       let setlist = SetlistTrack.tracks(of: itemModel.mediaItem, music: itemModel.concertMusic)
@@ -1593,62 +1596,65 @@ struct MediaItemView: View {
                                     onVote: { _ in itemModel.askToVote() })
         .detailFocusSection()
 #endif
-      if itemModel.mediaItem.presentation.showsCastPortraits {
-        MediaItemCastSection(mediaItem: itemModel.mediaItem,
-                             linkProvider: itemModel.linkProvider,
-                             cast: itemModel.castSection,
-                             destination: castAndCrewDestination)
+      }
+      MediaItemVerticalStack(spacing: MediaItemLayout.sectionSpacing) {
+        if itemModel.mediaItem.presentation.showsCastPortraits {
+          MediaItemCastSection(mediaItem: itemModel.mediaItem,
+                               linkProvider: itemModel.linkProvider,
+                               cast: itemModel.castSection,
+                               destination: castAndCrewDestination)
+            .detailFocusSection()
+        }
+#if !os(tvOS)
+        if itemModel.mediaItem.presentation.showsCharacters {
+          MediaItemCharactersSection(characters: itemModel.characters,
+                                     mediaItemID: itemModel.mediaItem.id,
+                                     linkProvider: itemModel.linkProvider)
+        }
+#endif
+        MediaItemAwardsSection(awards: itemModel.awards,
+                               destination: itemModel.awards.isEmpty ? nil
+                                 : itemModel.linkProvider.awards(TitleAwards(item: itemModel.mediaItem,
+                                                                             awards: itemModel.awards)))
+          .detailFocusSection()
+        // Where to go next comes before the reading matter: the shelves are the page's
+        // recommendations, and stills and trivia are the tail you reach only if you are
+        // still here. Everything about *this* title (ratings and reviews, vote, cast,
+        // awards) stays above them. Reviews used to be in this tail; they moved up into
+        // the ratings block on the pointer platforms.
+        MediaItemRelatedRowsSection(rows: itemModel.relatedRows,
+                                    relatedItem: { itemModel.relatedItem(forCardID: $0) },
+                                    linkProvider: itemModel.linkProvider,
+                                    cardMenu: relatedRowsMenu,
+                                    pendingShelves: itemModel.pendingRelatedShelfTitles)
+          .detailFocusSection()
+        MediaItemPhotosSection(stills: itemModel.externalMetadata.stills,
+                               title: itemModel.mediaItem.displayTitle)
+          .detailFocusSection()
+#if !os(tvOS)
+        MediaItemFactsSection(facts: itemModel.externalMetadata.facts)
+        // Both variants are on the page while the block experiment runs: the merged
+        // Ratings and Reviews block above, and the standalone Reviews section here,
+        // where it shipped. Comparing them needs both visible; one of them goes with
+        // this comment.
+        MediaItemReviewsSection(mediaItem: itemModel.mediaItem,
+                                reviews: itemModel.externalMetadata.reviews,
+                                summary: itemModel.externalMetadata.reviewsSummary,
+                                destination: ratingsAndReviewsDestination)
+        // Same rail shape as Facts/Reviews, for the two things worth a glance before
+        // the table below: what this release technically is, and whether it's OK for
+        // the room. `InfoFooter` (Uploaded / Last Update / source credit), inside
+        // `MediaItemInfoColumns`, is untouched.
+        MediaItemBadgeCardsSection(mediaItem: itemModel.mediaItem,
+                                  externalMetadata: itemModel.externalMetadata,
+                                  skipPreview: itemModel.skipPreview)
+#endif
+        MediaItemInfoColumns(mediaItem: itemModel.mediaItem,
+                             externalMetadata: itemModel.externalMetadata,
+                             metadataPath: MetadataPathSwitch(model: itemModel),
+                             musicLinks: itemModel.concertMusic?.links ?? [])
           .detailFocusSection()
       }
-#if !os(tvOS)
-      if itemModel.mediaItem.presentation.showsCharacters {
-        MediaItemCharactersSection(characters: itemModel.characters,
-                                   mediaItemID: itemModel.mediaItem.id,
-                                   linkProvider: itemModel.linkProvider)
-      }
-#endif
-      MediaItemAwardsSection(awards: itemModel.awards,
-                             destination: itemModel.awards.isEmpty ? nil
-                               : itemModel.linkProvider.awards(TitleAwards(item: itemModel.mediaItem,
-                                                                           awards: itemModel.awards)))
-        .detailFocusSection()
-      // Where to go next comes before the reading matter: the shelves are the page's
-      // recommendations, and stills and trivia are the tail you reach only if you are
-      // still here. Everything about *this* title (ratings and reviews, vote, cast,
-      // awards) stays above them. Reviews used to be in this tail; they moved up into
-      // the ratings block on the pointer platforms.
-      MediaItemRelatedRowsSection(rows: itemModel.relatedRows,
-                                  relatedItem: { itemModel.relatedItem(forCardID: $0) },
-                                  linkProvider: itemModel.linkProvider,
-                                  cardMenu: relatedRowsMenu,
-                                  pendingShelves: itemModel.pendingRelatedShelfTitles)
-        .detailFocusSection()
-      MediaItemPhotosSection(stills: itemModel.externalMetadata.stills,
-                             title: itemModel.mediaItem.displayTitle)
-        .detailFocusSection()
-#if !os(tvOS)
-      MediaItemFactsSection(facts: itemModel.externalMetadata.facts)
-      // Both variants are on the page while the block experiment runs: the merged
-      // Ratings and Reviews block above, and the standalone Reviews section here,
-      // where it shipped. Comparing them needs both visible; one of them goes with
-      // this comment.
-      MediaItemReviewsSection(mediaItem: itemModel.mediaItem,
-                              reviews: itemModel.externalMetadata.reviews,
-                              summary: itemModel.externalMetadata.reviewsSummary,
-                              destination: ratingsAndReviewsDestination)
-      // Same rail shape as Facts/Reviews, for the two things worth a glance before
-      // the table below: what this release technically is, and whether it's OK for
-      // the room. `InfoFooter` (Uploaded / Last Update / source credit), inside
-      // `MediaItemInfoColumns`, is untouched.
-      MediaItemBadgeCardsSection(mediaItem: itemModel.mediaItem,
-                                externalMetadata: itemModel.externalMetadata,
-                                skipPreview: itemModel.skipPreview)
-#endif
-      MediaItemInfoColumns(mediaItem: itemModel.mediaItem,
-                           externalMetadata: itemModel.externalMetadata,
-                           metadataPath: MetadataPathSwitch(model: itemModel),
-                           musicLinks: itemModel.concertMusic?.links ?? [])
-        .detailFocusSection()
     }
   }
 
@@ -2280,6 +2286,28 @@ private struct PhoneTitlePageBar: ViewModifier {
   }
 }
 #endif
+
+/// The title page mounts only the sections near the viewport on iOS/macOS. An eager stack
+/// built every cast member, shelf and footer before the hero could settle. tvOS keeps its
+/// established eager wrapper around the separate TVUIKit collection and its focus graph.
+private struct MediaItemVerticalStack<Content: View>: View {
+  let spacing: CGFloat
+  let content: Content
+
+  init(spacing: CGFloat, @ViewBuilder content: () -> Content) {
+    self.spacing = spacing
+    self.content = content()
+  }
+
+  @ViewBuilder
+  var body: some View {
+#if os(tvOS)
+    VStack(alignment: .leading, spacing: spacing) { content }
+#else
+    LazyVStack(alignment: .leading, spacing: spacing) { content }
+#endif
+  }
+}
 
 #if os(iOS) || os(visionOS)
 /// The bar's Download glyph: an arrow, a spinner while the links are fetched, the App

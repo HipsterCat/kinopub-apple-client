@@ -1,0 +1,6 @@
+{
+  "version": "1.0",
+  "date": "2026-12-09",
+  "ru": ["Страница фильма или сериала открывается быстрее: нижние разделы загружаются по мере прокрутки."],
+  "en": ["Title pages open faster: lower sections load as you scroll."]
+}
