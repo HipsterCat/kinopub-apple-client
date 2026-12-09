@@ -144,6 +144,7 @@ struct VersionPickerSheet: View {
   @Environment(\.mediaNavigation) private var mediaNavigation
 #if os(macOS)
   @Environment(NavigationState.self) private var navigationState
+  @State private var macListHeight: CGFloat?
 #endif
 #if os(tvOS)
   @FocusState private var focusedID: Int?
@@ -156,9 +157,18 @@ struct VersionPickerSheet: View {
     tvSheet
 #elseif os(macOS)
     // Nothing is pushed; the sheet's own header carries the title (`pickerSheetPage`).
+    // A `List` has no height of its own, so the sheet opened at the header alone with
+    // the rows cut off under it (Sasha's Mac, 2026-12-09). Its measured content — rows
+    // plus the header's inset — is the sheet's ideal height, as `InfoPopupView` does;
+    // the window still caps it and the list scrolls past that.
     list
       .pickerSheetPage(String(localized: "Choose a Version"), close: { dismiss() })
-      .frame(minWidth: 460, idealWidth: 520)
+      .onScrollGeometryChange(for: CGFloat.self) {
+        $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom
+      } action: { _, height in
+        macListHeight = height
+      }
+      .frame(minWidth: 460, idealWidth: 520, idealHeight: macListHeight)
 #else
     NavigationStack {
       list

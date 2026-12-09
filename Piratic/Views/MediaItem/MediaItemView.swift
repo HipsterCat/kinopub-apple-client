@@ -1146,6 +1146,7 @@ struct MediaItemView: View {
 
   private static let heroAnchor = "media-item-hero"
   private static let whereToWatchAnchor = "media-item-where-to-watch"
+  private static let versionsAnchor = "media-item-versions"
   private static let ratingsAnchor = "media-item-ratings"
   private static let ratingsAnchorMargin: CGFloat = 96
 
@@ -1242,11 +1243,17 @@ struct MediaItemView: View {
 
   /// «+ ещё N»: park the rail on the first version without a pill, then hand it focus —
   /// a turn later, so the rail has its entry before the engine asks for it.
+  /// Off tvOS the rail is no focus target (the binding is tvOS-only), so the press did
+  /// nothing on the Mac (Sasha, 2026-12-09): the page scrolls to the rail instead.
   private func showMoreVersions() {
     versionsEntry = firstVersionWithoutPill
+#if os(tvOS)
     Task { @MainActor in
       focus = .versionsRail
     }
+#else
+    scrollRequest = Self.versionsAnchor
+#endif
   }
 
   /// Where «+ ещё N» lands: the first version the hero had no pill for.
@@ -1488,6 +1495,10 @@ struct MediaItemView: View {
                          showsChrome: true,
                          titleKey: itemModel.mediaItem.presentation.videosRailTitleKey,
                          entryVariantID: versionsEntry)
+#if !os(tvOS)
+          // Where «+ ещё N» scrolls the page.
+          .id(Self.versionsAnchor)
+#endif
 #if os(tvOS)
           // A UIKit rail is no SwiftUI focus target cell by cell, but the rail as a whole
           // can be one: focusing it hands focus to UIKit, which lands on `entryVariantID`
