@@ -941,6 +941,7 @@ struct MainView_Previews: PreviewProvider {
 /// knows when the picture is under the bar.
 private struct HeroNavigationChrome: ViewModifier {
   @Environment(\.barTitleReplaced) private var titleReplaced
+  @Environment(\.horizontalSizeClass) private var sizeClass
   let isActive: Bool
   /// Pushed from More over a hero: the title inline, where the bar's dark scheme over
   /// the picture reaches it — a large title stayed black on the picture.
@@ -950,7 +951,12 @@ private struct HeroNavigationChrome: ViewModifier {
     // Never `.automatic`: on a tab's root that is the big large title, which Home never
     // has — with the banner off, or a failed load, the page's title is inline-large like
     // every other page's (Sasha, 2026-11-30).
-    content.toolbarTitleDisplayMode(titleReplaced || (!isActive && isPushedOverHero) ? .inline : .inlineLarge)
+    //
+    // iPad over the hero: inline. In the sidebar layout an inline-large bar drew the page's
+    // large title over the picture, `.toolbar(removing: .title)` or not (iOS 27.3 simulator,
+    // 2026-12-09); an inline title is taken off, as on the Apple TV app's iPad Home.
+    let padHero = isActive && sizeClass == .regular && UIDevice.current.userInterfaceIdiom == .pad
+    content.toolbarTitleDisplayMode(padHero || titleReplaced || (!isActive && isPushedOverHero) ? .inline : .inlineLarge)
   }
 }
 #endif
