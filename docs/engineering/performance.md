@@ -204,6 +204,35 @@ Agents: put `--output` in your session scratchpad rather than `/tmp`, and delete
 or `xctrace export` is running it also holds multi-GB `*.ktrace` and `path_manager` copies under
 `$TMPDIR` — quit it when done (see *Build, run, verify* in [AGENTS.md](../../AGENTS.md)).
 
+## 5a. Title-page stalls without Instruments (`-PIRATICPerfWalk`)
+
+Instruments recordings on the Mac fill the disk (ktrace files of several GB) and attach
+poorly on macOS 27.3 betas. For a before/after on opening title pages, the app measures
+itself: launch a **Release** build, signed in, with
+
+```bash
+open -g -n <DerivedData>/Build/Products/Release/<App>.app --args \
+  -PIRATICPerfWalk auto -NSAppSleepDisabled YES
+log show --last 3m --predicate 'eventMessage CONTAINS "perf walk"' --style compact
+```
+
+`auto` opens the five latest listed titles (Home's), then the same five again; or pass
+`<id>,<id>…`. Each step pushes `.detailsById`, waits 4 s, pops, waits 2 s, and logs
+`open:` / `back:` with the longest main-thread wait and the waits over 50 ms added up
+(`MainThreadStallMeter`, a background thread timing the main queue's answer). On the Mac
+the window goes to the screen's corner, behind other windows; App Nap is held off for
+the walk. A second copy cannot launch while Xcode is debugging the same bundle id
+(RunningBoard «prevent launch»). `auto` picks different titles per run: compare
+medians over runs, not title by title.
+
+Measured 2026-12-09 (M-series MacBook Pro, Release, 10 opens per run): stalled per open
+~930 ms median before the eb7dac6-era fixes, ~805 ms after; longest single stall 0.5–0.6 s
+either way, and a second visit costs the same as the first (not first-use type metadata).
+A 2 ms `sample` of one open: ~20 % SwiftUI transaction flushes, ~20 % AppKit window layout
+(`NSToolbarView layout` ~7 %, toolbar menu representation ~2 %), ~7 % graph updates run
+synchronously from the details landing in `MediaItemModel.fetchData`; the hero's own
+layout and body ~2 % each.
+
 ## 6. XCTest UI performance tests
 
 `PiraticUITests/PerformanceUITests.swift`.
