@@ -141,6 +141,16 @@ public final class Download<Meta: Codable & Equatable & Sendable>: ObservableObj
     onStateChange?(self)
   }
 
+  /// A gateway error ended the transfer and the manager starts it over shortly: no task,
+  /// no resume data (that request spent it), still running as far as the viewer can tell.
+  internal func awaitingRetry() {
+    task = nil
+    resumeData = nil
+    speed = 0
+    smoothedRemaining = nil
+    onStateChange?(self)
+  }
+
   /// True while this download has a live session task.
   public var hasTask: Bool { task != nil }
 

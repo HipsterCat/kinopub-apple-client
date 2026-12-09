@@ -93,6 +93,7 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
   /// Cancels the download for good. Not `pause()`: a pause's resume data arrives later and
   /// was written back to the control database, so a removed download came back on relaunch.
   public func removeDownload(for url: URL) {
+    serverErrorRetries[url] = nil
     guard let download = activeDownloads[url] else {
       return
     }
@@ -103,6 +104,7 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
   }
 
   public func completeDownload(_ url: URL) {
+    serverErrorRetries[url] = nil
     activeDownloads[url] = nil
     controlDatabase?.remove(url: url)
   }
@@ -195,9 +197,10 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
     // hands us the tiny error body. Saving it produced broken ~160-byte "videos", so reject anything
     // that isn't a 2xx response or is implausibly small for media.
     if let http = downloadTask.response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-      Logger.kit.error("[DOWNLOAD] HTTP \(http.statusCode) for \(sourceURL) — discarding error body")
+      let status = http.statusCode
+      Logger.kit.error("[DOWNLOAD] HTTP \(status) for \(sourceURL) — discarding error body")
       try? FileManager.default.removeItem(at: location)
-      DispatchQueue.main.async { self.keepAfterBadAnswer(sourceURL) }
+      DispatchQueue.main.async { self.keepAfterBadAnswer(sourceURL, status: status) }
       return
     }
     // Only reject when we can actually read a (small) size — a real video is many MB, so anything
@@ -244,8 +247,12 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
                                      totalBytesWritten: Int64,
                                      totalBytesExpectedToWrite: Int64) {
     guard totalBytesExpectedToWrite > 0, let url = downloadTask.originalRequest?.url else { return }
+    // An error page (a 504 from the CDN) is a "download" too: its few bytes read as 100 %
+    // until the finish rejects them (2026-12-09). Only the file's bytes count.
+    if let http = downloadTask.response as? HTTPURLResponse, !(200...299).contains(http.statusCode) { return }
     DispatchQueue.main.async {
       guard let download = self.activeDownloads[url] else { return }
+      self.serverErrorRetries[url] = nil
       let progress = Float(totalBytesWritten) / Float(totalBytesExpectedToWrite)
       Logger.kit.debug("[DOWNLOAD] progress for download: \(url), value: \(progress)")
       // Persist a progress checkpoint (throttled to whole-percent steps) so a partially
@@ -274,11 +281,44 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
   /// resume after the CDN cut the connection came back «200, 0 bytes», 2026-12-07). The
   /// download used to be dropped without a word, its 14 % gone: it stays, paused, from
   /// the start (the resume data was spent on that request), and the failure is reported.
-  private func keepAfterBadAnswer(_ url: URL) {
+  ///
+  /// A gateway error (`status` 5xx / 408 / 429) is the CDN having a bad moment, not a
+  /// verdict on the file: «Раскопки» 1×07–1×10 each got one 504 (2026-12-09), often on a
+  /// resume deep into the file, and were reported «Не удалось загрузить». Those start over
+  /// on their own after a pause (`serverErrorRetryDelay`); only when the retries run out
+  /// does the download stop, paused, with the failure reported.
+  func keepAfterBadAnswer(_ url: URL, status: Int? = nil) {
     guard let download = activeDownloads[url] else { return }
     download.updateProgress(0)
+    let attempt = serverErrorRetries[url, default: 0]
+    if let status, let delay = Self.serverErrorRetryDelay(status: status, attempt: attempt) {
+      serverErrorRetries[url] = attempt + 1
+      Logger.kit.info("[DOWNLOAD] HTTP \(status): retry \(attempt + 1) in \(Int(delay)) s for \(url)")
+      download.awaitingRetry()
+      DispatchQueue.main.asyncAfter(deadline: .now() + delay * retryDelayScale) { [weak self, weak download] in
+        // Paused, removed or already started again by the viewer meanwhile: leave it.
+        guard let self, let download, self.activeDownloads[url] === download,
+              download.state == .inProgress, !download.hasTask else { return }
+        download.resume()
+      }
+      return
+    }
+    serverErrorRetries[url] = nil
     download.interrupted(resumeData: nil)
     onDownloadFailed?(url, download.metadata, URLError(.badServerResponse))
+  }
+
+  /// Gateway errors retried in a row, per download; cleared by the file's first bytes.
+  private var serverErrorRetries: [URL: Int] = [:]
+  /// Tests shrink the backoff.
+  var retryDelayScale: Double = 1
+
+  /// The wait before automatic retry number `attempt + 1` after an HTTP `status`, or nil
+  /// when that answer is not worth retrying or the retries are spent.
+  nonisolated static func serverErrorRetryDelay(status: Int, attempt: Int) -> TimeInterval? {
+    guard [408, 429, 500, 502, 503, 504].contains(status) else { return nil }
+    let delays: [TimeInterval] = [5, 30, 120]
+    return attempt < delays.count ? delays[attempt] : nil
   }
 
   /// The session stopped a transfer with `error` (its code, `code`).
