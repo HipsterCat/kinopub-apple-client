@@ -749,7 +749,62 @@ struct MediaItemView: View {
   /// The page's secondary actions, in the one place a platform with a toolbar puts
   /// them. Same list the tvOS hero shows in its overflow circle.
   private var overflowMenu: some View {
-    Menu { DeferredMenuContent {
+    Menu {
+      if PerfOmit.has("menukeyoff") {
+        overflowMenuContent
+      } else {
+        // The page's body runs a dozen times while a title opens (every source landing),
+        // and each run rebuilt this menu's AppKit items — about 200 ms of the open on the
+        // Mac (`-PIRATICPerfOmit menu`, 2026-12-09). Rebuilt only when what it shows changed.
+        EquatableView(content: KeyedMenuContent(key: overflowMenuKey) { overflowMenuContent })
+      }
+    } label: {
+      Label("More", systemImage: "ellipsis")
+    }
+#if os(macOS)
+    .menuIndicator(.hidden)
+    .help("More")
+#endif
+    // Never greyed out while the details load: what it holds works from the card's copy,
+    // and what needs the details waits for them inside (Sasha, 2026-12-01).
+  }
+
+  /// Everything «…» shows: when this is unchanged its items are not built again.
+  private var overflowMenuKey: OverflowMenuKey {
+    let item = itemModel.mediaItem
+    let primary = item.primaryEpisode
+    return OverflowMenuKey(
+      itemID: item.id,
+      isSeries: item.isSeries,
+      isWatched: itemModel.isWatched,
+      isBookmarked: itemModel.isBookmarked,
+      itemLoaded: itemModel.itemLoaded,
+      isExternal: itemModel.isExternal,
+      primaryEpisode: primary.map { [$0.season.number, $0.episode.number] },
+      links: TitleLinks.links(metadata: itemModel.externalMetadata, isSeries: item.isEpisodic,
+                              imdbID: item.imdb, kinopubID: item.id).map(\.url)
+        + (itemModel.concertMusic?.links ?? []).map(\.url),
+      filmix: itemModel.filmixFiles().map(\.translation),
+      hasImageAdmin: imageAdminActions != nil,
+      folders: itemModel.folders.map { "\($0.id)\u{1F}\($0.title)" },
+      foldersContaining: itemModel.folderIDsContainingItem,
+      bar: overflowMenuBarKey
+    )
+  }
+
+  /// The phone's bar moves Download and the title's links into «…».
+  private var overflowMenuBarKey: [Bool] {
+#if os(iOS) || os(visionOS)
+    [barCarriesActions, barCarriesDownload, itemModel.downloadPhase != nil,
+     !(itemModel.mediaItem.seasons ?? []).isEmpty]
+#else
+    []
+#endif
+  }
+
+  @ViewBuilder
+  private var overflowMenuContent: some View {
+    DeferredMenuContent {
 #if os(macOS)
       watchedMenuItems
       // The Mac's row has no «…» of its own either: the title's pages elsewhere — Кинопаб,
@@ -784,15 +839,7 @@ struct MediaItemView: View {
       if !itemModel.isExternal {
         addBookmarkToMenu
       }
-    }} label: {
-      Label("More", systemImage: "ellipsis")
     }
-#if os(macOS)
-    .menuIndicator(.hidden)
-    .help("More")
-#endif
-    // Never greyed out while the details load: what it holds works from the card's copy,
-    // and what needs the details waits for them inside (Sasha, 2026-12-01).
   }
 #endif
 
@@ -2494,4 +2541,35 @@ enum PerfOmit {
   static let parts: Set<String> = Set(
     (UserDefaults.standard.string(forKey: "PIRATICPerfOmit") ?? "").split(separator: ",").map(String.init))
   static func has(_ part: String) -> Bool { parts.contains(part) }
+}
+
+#if os(iOS) || os(visionOS) || os(macOS)
+/// What the title page's «…» shows (`MediaItemView.overflowMenuKey`).
+struct OverflowMenuKey: Equatable {
+  var itemID: Int
+  var isSeries: Bool
+  var isWatched: Bool
+  var isBookmarked: Bool
+  var itemLoaded: Bool
+  var isExternal: Bool
+  var primaryEpisode: [Int]?
+  var links: [URL]
+  var filmix: [String]
+  var hasImageAdmin: Bool
+  var folders: [String]
+  var foldersContaining: Set<Int>
+  var bar: [Bool]
+}
+#endif
+
+/// Content drawn again only when `key` changes: wrapped in `EquatableView`, SwiftUI skips
+/// its body while the key is equal, however often the parent's body runs. The content's
+/// actions read the model when they run, so only what is drawn must be in the key.
+struct KeyedMenuContent<Key: Equatable, Content: View>: View, Equatable {
+  let key: Key
+  @ViewBuilder let content: () -> Content
+
+  var body: some View { content() }
+
+  static func == (lhs: Self, rhs: Self) -> Bool { lhs.key == rhs.key }
 }
