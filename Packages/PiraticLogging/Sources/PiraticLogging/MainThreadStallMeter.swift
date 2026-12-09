@@ -28,6 +28,9 @@ public final class MainThreadStallMeter: Sendable {
 
   private struct State {
     var running = false
+    /// Bumped by each `start` and `stop`: a probe thread whose number is stale exits, and
+    /// a wait that began in an earlier window is not credited to this one.
+    var generation = 0
     var report = Report()
   }
 
@@ -41,14 +44,15 @@ public final class MainThreadStallMeter: Sendable {
   }
 
   public func start() {
-    let began = state.withLock { state -> Bool in
-      guard !state.running else { return false }
+    let generation = state.withLock { state -> Int? in
+      guard !state.running else { return nil }
       state.running = true
+      state.generation += 1
       state.report = Report()
-      return true
+      return state.generation
     }
-    guard began else { return }
-    let thread = Thread { [self] in self.loop() }
+    guard let generation else { return }
+    let thread = Thread { [self] in self.loop(generation) }
     thread.qualityOfService = .userInteractive
     thread.name = "MainThreadStallMeter"
     thread.start()
@@ -58,19 +62,20 @@ public final class MainThreadStallMeter: Sendable {
   public func stop() -> Report {
     state.withLock { state in
       state.running = false
+      state.generation += 1
       return state.report
     }
   }
 
-  private func loop() {
-    while state.withLock({ $0.running }) {
+  private func loop(_ generation: Int) {
+    while state.withLock({ $0.generation == generation }) {
       let answered = DispatchSemaphore(value: 0)
       let asked = DispatchTime.now().uptimeNanoseconds
       DispatchQueue.main.async { answered.signal() }
       answered.wait()
       let waited = Double(DispatchTime.now().uptimeNanoseconds - asked) / 1_000_000
       state.withLock { state in
-        guard state.running else { return }
+        guard state.generation == generation else { return }
         state.report.longest = max(state.report.longest, waited)
         if waited > threshold {
           state.report.stalled += waited

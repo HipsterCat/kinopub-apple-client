@@ -755,6 +755,11 @@ enum PerfWalk {
       return
     }
     ids += ids
+    // Measured behind the person's windows: without this App Nap coalesced the walk's
+    // timers (a 6 s step took 35 s) and the stalls it saw were the nap's.
+    let activity = ProcessInfo.processInfo.beginActivity(
+      options: [.userInitiated, .latencyCritical], reason: "PIRATICPerfWalk")
+    defer { ProcessInfo.processInfo.endActivity(activity) }
     let meter = MainThreadStallMeter()
     var totals: [Double] = []
     for (index, id) in ids.enumerated() {
