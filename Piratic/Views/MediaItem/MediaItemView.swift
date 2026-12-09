@@ -2565,7 +2565,7 @@ struct OverflowMenuKey: Equatable {
 /// Content drawn again only when `key` changes: wrapped in `EquatableView`, SwiftUI skips
 /// its body while the key is equal, however often the parent's body runs. The content's
 /// actions read the model when they run, so only what is drawn must be in the key.
-struct KeyedMenuContent<Key: Equatable, Content: View>: View, @MainActor Equatable {
+struct KeyedMenuContent<Key: Equatable, Content: View>: View, Equatable {
   let key: Key
   @ViewBuilder let content: () -> Content
 
