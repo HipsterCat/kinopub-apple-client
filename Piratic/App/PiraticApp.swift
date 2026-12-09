@@ -761,19 +761,22 @@ enum PerfWalk {
       options: [.userInitiated, .latencyCritical], reason: "PIRATICPerfWalk")
     defer { ProcessInfo.processInfo.endActivity(activity) }
     let meter = MainThreadStallMeter()
+    PerfCounters.turnOn()
     var totals: [Double] = []
     for (index, id) in ids.enumerated() {
+      _ = PerfCounters.take()
       meter.start()
       let opened = ContinuousClock.now
       navigation.mainRoutes = [.detailsById(id)]
       try? await Task.sleep(for: .seconds(4))
       let open = meter.stop()
+      let counted = PerfCounters.take()
       meter.start()
       navigation.mainRoutes = []
       try? await Task.sleep(for: .seconds(2))
       let back = meter.stop()
       totals.append(open.stalled)
-      Logger.app.notice("perf walk \(index, privacy: .public) id \(id, privacy: .public) open: \(open.description, privacy: .public) · back: \(back.description, privacy: .public) · \((ContinuousClock.now - opened).description, privacy: .public)")
+      Logger.app.notice("perf walk \(index, privacy: .public) id \(id, privacy: .public) open: \(open.description, privacy: .public) · back: \(back.description, privacy: .public) · \((ContinuousClock.now - opened).description, privacy: .public) · counts: \(counted, privacy: .public)")
     }
     let sorted = totals.sorted()
     Logger.app.notice("perf walk done: stalled per open median \(sorted[sorted.count / 2], privacy: .public) ms, first \(totals[0], privacy: .public) ms, sum \(totals.reduce(0, +), privacy: .public) ms")
