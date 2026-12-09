@@ -202,7 +202,8 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
       let status = http.statusCode
       Logger.kit.error("[DOWNLOAD] HTTP \(status) for \(sourceURL) — discarding error body")
       try? FileManager.default.removeItem(at: location)
-      DispatchQueue.main.async { self.keepAfterBadAnswer(sourceURL, status: status) }
+      let taskID = downloadTask.taskIdentifier
+      DispatchQueue.main.async { self.keepAfterBadAnswer(sourceURL, status: status, taskID: taskID) }
       return
     }
     // Only reject when we can actually read a (small) size — a real video is many MB, so anything
@@ -289,8 +290,11 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
   /// resume deep into the file, and were reported «Не удалось загрузить». Those start over
   /// on their own after a pause (`serverErrorRetryDelay`); only when the retries run out
   /// does the download stop, paused, with the failure reported.
-  func keepAfterBadAnswer(_ url: URL, status: Int? = nil) {
+  func keepAfterBadAnswer(_ url: URL, status: Int? = nil, taskID: Int? = nil) {
     guard let download = activeDownloads[url] else { return }
+    // The viewer paused and resumed while this answer was on its way: it belongs to a task
+    // the download no longer runs, and must not detach the new one.
+    if let taskID, let current = download.task, current.taskIdentifier != taskID { return }
     download.updateProgress(0)
     let attempt = serverErrorRetries[url, default: 0]
     if let status, let delay = Self.serverErrorRetryDelay(status: status, attempt: attempt) {
