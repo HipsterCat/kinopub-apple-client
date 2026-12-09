@@ -282,6 +282,8 @@ struct SeasonsRailView: View {
   var onToggleSeasonWatched: ((Season) -> Void)? = nil
   /// Download the season; offered only with `FeatureFlags.downloadsEnabled`.
   var onDownloadSeason: ((Season) -> Void)? = nil
+  /// Downloads one episode (its best file), from the episode's menu, right under Play.
+  var onDownloadEpisode: ((Episode, Season) -> Void)? = nil
   /// Every TMDB poster of a season (its number on TMDB), for «Изменить изображение».
   var seasonPosters: ((_ seasonNumber: Int) async -> [URL])? = nil
   /// MyShows' score and comments for an episode (TMDB / TVmaze numbering), for its Info.
@@ -3037,16 +3039,31 @@ struct SeasonsRailView: View {
       let at = entries.firstIndex { $0.id.hasPrefix("debug-") } ?? entries.endIndex
       entries.insert(goTo, at: at)
     }
+#if !os(tvOS)
+    // «Скачать» right under Play; other sources' entries come after it, never in its place
+    // (Sasha, 2026-12-09).
+    if FeatureFlags.downloadsEnabled, let onDownloadEpisode,
+       let play = entries.firstIndex(where: { $0.id == "play" }) {
+      entries.insert(.action(MediaCardContextAction(id: "download", title: "Download".localized,
+                                                    systemImage: "arrow.down") {
+        onDownloadEpisode(episode, season)
+      }), at: play + 1)
+    }
+#endif
+    let afterDownload = { (entries: [MediaCardContextEntry]) -> Int? in
+      (entries.firstIndex(where: { $0.id == "download" }) ?? entries.firstIndex(where: { $0.id == "play" }))
+        .map { $0 + 1 }
+    }
     if let soap4me = soap4meEntry(season: row?.seasonNumber ?? KinoPubMediaMapping.seasonNumber(season),
                                   episode: row?.episodeNumber ?? episode.number),
-       let play = entries.firstIndex(where: { $0.id == "play" }) {
-      entries.insert(soap4me, at: play + 1)
+       let at = afterDownload(entries) {
+      entries.insert(soap4me, at: at)
     }
     if let filmix = filmixEntry(season: row?.seasonNumber ?? KinoPubMediaMapping.seasonNumber(season),
                                 episode: row?.episodeNumber ?? episode.number),
-       let play = entries.firstIndex(where: { $0.id == "play" }) {
-      let after = entries.firstIndex(where: { $0.id == "soap4me-play" }) ?? play
-      entries.insert(filmix, at: after + 1)
+       let at = afterDownload(entries) {
+      let afterSoap = entries.firstIndex(where: { $0.id == "soap4me-play" }).map { $0 + 1 }
+      entries.insert(filmix, at: afterSoap ?? at)
     }
 #if !os(tvOS)
     // «Открыть в» right under Play: the same episode in another player.

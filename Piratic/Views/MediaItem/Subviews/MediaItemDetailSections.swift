@@ -7556,6 +7556,16 @@ struct MetadataPathSwitch {
 
 // MARK: - Where to watch
 
+extension WatchOffer {
+  /// Filmix on «Где смотреть»: free (480p without an account), played in our player. Its
+  /// mark is the site's own icon as Google's favicon service serves it (filmix.my itself is
+  /// blocked in places); without it, the initial.
+  static let filmix = WatchOffer(
+    provider: WatchProvider(id: "filmix", name: "Filmix",
+                            logo: URL(string: "https://www.google.com/s2/favicons?domain=filmix.my&sz=128")),
+    kinds: [.free], countries: [])
+}
+
 /// What the kino.pub card plays: the page's own Play target.
 struct KinoPubWatchEntry {
   let route: any Hashable
@@ -7631,8 +7641,11 @@ struct MediaItemWhereToWatchSection: View {
   /// kino.pub's card of a page opened without kino.pub, when kino.pub has the title: first
   /// too, signing in to kino.pub or opening its page (Sasha, 2026-12-05).
   var kinoPubCatalogID: Int? = nil
+  /// Filmix, right after kino.pub, where it has this film surely: plays it here (Sasha,
+  /// 2026-12-09: «че тут нет филмикса»).
+  var filmix: (() -> Void)? = nil
 
-  private var hasKinoPub: Bool { kinoPub != nil || kinoPubCatalogID != nil }
+  private var hasKinoPub: Bool { kinoPub != nil || kinoPubCatalogID != nil || filmix != nil }
 
   var body: some View {
     if let offers = offers ?? (kinoPubCatalogID != nil ? [] : nil), !offers.isEmpty || keepsEmpty || hasKinoPub {
@@ -7649,6 +7662,9 @@ struct MediaItemWhereToWatchSection: View {
               KinoPubWatchCard(entry: kinoPub)
             } else if let kinoPubCatalogID {
               KinoPubConnectCard(kinopubID: kinoPubCatalogID)
+            }
+            if let filmix {
+              WatchOfferCard(offer: .filmix, country: country, play: filmix)
             }
             ForEach(offers) { offer in
               WatchOfferCard(offer: offer, country: country,
