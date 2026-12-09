@@ -178,7 +178,9 @@ struct DownloadsView: View {
       let parts = [first.year.map(String.init), first.durationSeconds.flatMap { RuntimeText(seconds: $0).formatted(.medium) }]
         .compactMap { $0 }
       if !parts.isEmpty {
-        stats.append(MediaCardCaptionStat(systemImage: "film", value: parts.joined(separator: " · ")))
+        // Plain text, like the year line under every other card: no film glyph (Sasha,
+        // 2026-12-09, «зачем, когда везде не так»).
+        stats.append(MediaCardCaptionStat(systemImage: "", value: parts.joined(separator: " · ")))
       }
     }
     let card = MediaCard(id: group.id,
