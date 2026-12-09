@@ -365,6 +365,7 @@ struct MediaItemView: View {
 #endif
 #if os(iOS) || os(visionOS) || os(macOS)
       .toolbar {
+        if !PerfOmit.has("toolbar") {
 #if os(macOS)
         // At the trailing edge, as the TV app's title page has its actions, not beside
         // Back where the split view puts a primary action.
@@ -396,6 +397,7 @@ struct MediaItemView: View {
           }
 #endif
           overflowMenu
+        }
         }
         }
       }
@@ -987,6 +989,7 @@ struct MediaItemView: View {
     ScrollViewReader { proxy in
       ScrollView(.vertical) {
         VStack(alignment: .leading, spacing: MediaItemLayout.pageSpacing) {
+          if !PerfOmit.has("hero") {
           MediaItemHeroView(mediaItem: itemModel.mediaItem,
                             focus: $focus,
                             trailer: trailer,
@@ -1077,6 +1080,7 @@ struct MediaItemView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .focusSection()
 #endif
+          }
 
           if itemModel.loadFailed {
             detailsFailure
@@ -1402,7 +1406,7 @@ struct MediaItemView: View {
   @ViewBuilder
   private var contentSections: some View {
     VStack(alignment: .leading, spacing: contentSpacing) {
-      if let seasons = seasonsForDisplay, !seasons.isEmpty {
+      if let seasons = seasonsForDisplay, !seasons.isEmpty, !PerfOmit.has("rail") {
         // The seasons kino.pub lacks before the announced one, each as a season of its own.
         SeasonsRailView(seasons: seasons + SeasonsRailView.gapSeasons(after: seasons,
                                                                       metadata: itemModel.externalMetadata),
@@ -1540,7 +1544,7 @@ struct MediaItemView: View {
       }
 
       // Trailers, teasers and the rest: kino.pub's trailer, then TMDB's videos on YouTube.
-      if !trailerEntriesEmpty {
+      if !trailerEntriesEmpty, !PerfOmit.has("trailers") {
         TrailersRailView(item: itemModel.mediaItem,
                          videos: titlePageVideos,
                          linkProvider: itemModel.linkProvider,
@@ -1597,7 +1601,7 @@ struct MediaItemView: View {
       MediaItemRecordSection(release: itemModel.concertMusic?.release)
 #endif
       // A title not out yet has nothing to rate (Sasha, 2026-11-30).
-      if !itemModel.isUnreleased {
+      if !itemModel.isUnreleased, !PerfOmit.has("ratings") {
         // The shipped ratings row, on every platform. It is the validated one; the
         // block experiment below runs beside it, not instead of it.
 #if !os(tvOS)
@@ -1629,6 +1633,7 @@ struct MediaItemView: View {
       }
 #if !os(tvOS)
       // Where else it streams, rents and sells, in the country Settings names.
+      if !PerfOmit.has("where")  {
       MediaItemWhereToWatchSection(offers: itemModel.watchOffers, country: itemModel.watchCountry,
                                    keepsEmpty: itemModel.watchCountryChanged,
                                    countryChanged: { itemModel.storedWatchCountryChanged() },
@@ -1638,6 +1643,7 @@ struct MediaItemView: View {
                                    kinoPubCatalogID: itemModel.kinoPubCatalogID,
                                    filmix: itemModel.filmixFiles().isEmpty ? nil : { playFromFilmix(translation: nil) })
         .id(Self.whereToWatchAnchor)
+      }
 #else
       // tvOS fallback SwiftUI stack: thumbs live on the TVUIKit card when that flag is on.
       MediaItemCommunityVoteSection(likeCount: itemModel.likeCount,
@@ -1648,6 +1654,7 @@ struct MediaItemView: View {
 #endif
       }
       }
+      if !PerfOmit.has("lazy") {
       MediaItemVerticalStack(spacing: MediaItemLayout.sectionSpacing) {
         if itemModel.mediaItem.presentation.showsCastPortraits {
           MediaItemCastSection(mediaItem: itemModel.mediaItem,
@@ -1705,6 +1712,7 @@ struct MediaItemView: View {
                              metadataPath: MetadataPathSwitch(model: itemModel),
                              musicLinks: itemModel.concertMusic?.links ?? [])
           .detailFocusSection()
+      }
       }
     }
     }
@@ -2479,3 +2487,11 @@ private struct VersionsScrollAnchor: ViewModifier {
   }
 }
 #endif
+
+/// `-PIRATICPerfOmit hero,rail,…`: leaves parts of the title page out, to weigh each in a
+/// `-PIRATICPerfWalk` (temporary, measuring only).
+enum PerfOmit {
+  static let parts: Set<String> = Set(
+    (UserDefaults.standard.string(forKey: "PIRATICPerfOmit") ?? "").split(separator: ",").map(String.init))
+  static func has(_ part: String) -> Bool { parts.contains(part) }
+}
