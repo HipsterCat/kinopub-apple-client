@@ -115,3 +115,12 @@ private func platformImage(named name: String, in bundle: Bundle) -> Image? {
   .background(Color.black.opacity(0.35))
   // .preferredColorScheme(.dark)
 }
+
+/// A streaming service's own mark from `Media.xcassets/watch`, by the worker's provider id
+/// («filmix», «soap4me»…), for a service we play in-app and whose logo the worker doesn't
+/// serve. No external favicon services (Sasha, 2026-12-09). Nil when the catalogue has none.
+public enum WatchServiceMark {
+  public static func image(id: String) -> Image? {
+    platformImage(named: id, in: .module)
+  }
+}
