@@ -671,8 +671,11 @@ class MediaItemModel: ObservableObject {
 #endif
     // Download chrome lives on `libraryState`; republish so the hero circle tracks
     // progress / downloaded without a second observer in the view.
-    libraryState.objectWillChange
-      .receive(on: DispatchQueue.main)
+    // Only changes that may concern this title: another title's download ticking used
+    // to redraw this page several times a second.
+    let pageItemID = mediaItemId
+    libraryState.changes
+      .filter { $0 == nil || $0 == pageItemID }
       .sink { [weak self] _ in self?.objectWillChange.send() }
       .store(in: &libraryCancellables)
     // The player closing is a return to this page even when the page never left the

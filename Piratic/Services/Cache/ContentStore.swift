@@ -56,6 +56,8 @@ final class ContentStore {
     self.viewer = viewer
     self.rows = disk.loadAll()
     migrateKinopubWideArtworkIfNeeded()
+    // Last session's listings, read and decoded before a card or a title page asks.
+    Task.detached(priority: .utility) { ListedItemCache.shared.warm() }
   }
 
   /// Records cached before `kinopubWideSpecified` / `backdropFromSpecifiedWide` existed
@@ -275,9 +277,24 @@ final class ContentStore {
     }
   }
 
+  /// A save is asked for after every row fetch, page and record refresh — ten shelves
+  /// landing together at launch were ten full passes over every row, record and listing
+  /// (and ten encodes of each file). They are folded into one, a moment after the last.
+  private var saveTask: Task<Void, Never>?
+
+  private func save() {
+    guard saveTask == nil else { return }
+    saveTask = Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .milliseconds(400))
+      guard let self else { return }
+      self.saveTask = nil
+      self.saveNow()
+    }
+  }
+
   /// Rows and the records they refer to are written together, and a record no row
   /// refers to any more goes with them.
-  private func save() {
+  private func saveNow() {
     disk.saveAll(rows)
     let refs = rows.values.flatMap(\.entries).compactMap { entry -> MediaRef? in
       if case .title(let ref) = entry { return ref }
@@ -360,7 +377,10 @@ final class ContentStore {
       rows[key] = nil
       lastErrors[key] = nil
     }
-    save()
+    // At once: an account's rows must not outlive its sign-out on disk.
+    saveTask?.cancel()
+    saveTask = nil
+    saveNow()
     NotificationCenter.default.post(name: .contentStoreDidInvalidateWatch, object: nil)
   }
 
@@ -447,21 +467,31 @@ final class ListedItemCache: Sendable {
 
   /// The rows' listings from the last session, read the first time one is asked for. A
   /// listing fetched since then wins.
+  ///
+  /// A caller that arrives while another is decoding waits for it: the restored flag used
+  /// to go up before the decode, so a title page opened meanwhile found nothing.
   private func restoreIfNeeded() {
-    let isFirst = state.withLock { state in
-      defer { state.restored = true }
-      return !state.restored
-    }
-    guard isFirst else { return }
-    guard let data = try? Data(contentsOf: fileURL),
-          let saved = try? JSONDecoder().decode([MediaItem].self, from: data) else { return }
+    guard !state.withLock({ $0.restored }) else { return }
+    restoreLock.lock()
+    defer { restoreLock.unlock() }
+    guard !state.withLock({ $0.restored }) else { return }
+    let saved = (try? Data(contentsOf: fileURL))
+      .flatMap { try? JSONDecoder().decode([MediaItem].self, from: $0) } ?? []
     state.withLock { state in
+      state.restored = true
       for item in saved where state.items[item.id] == nil {
         state.items[item.id] = item
         state.order.insert(item.id, at: 0)
       }
     }
   }
+
+  /// Reads last session's listings now, off the main thread (`ContentStore.init`).
+  func warm() {
+    restoreIfNeeded()
+  }
+
+  private let restoreLock = NSLock()
 
   func clear() {
     state.withLock {

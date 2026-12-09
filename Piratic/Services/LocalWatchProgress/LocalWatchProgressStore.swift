@@ -76,6 +76,8 @@ final class LocalWatchProgressStore: Sendable {
     /// Titles whose current payload is already on disk — the player writes every ~10s,
     /// and rewriting the same payload on each tick would be pure waste.
     var persistedSnapshotIDs: Set<Int> = []
+    /// Bumped by each `cacheItem`, so an older encode finishing late cannot win.
+    var payloadGeneration: [Int: Int] = [:]
     /// One per episode (series) or per title (film), keyed by `WatchRecord.key`.
     var records: [String: WatchRecordValue] = [:]
     /// Titles already logged as played without a payload, so the player's ~10s ticks
@@ -123,15 +125,25 @@ final class LocalWatchProgressStore: Sendable {
 
   /// Remember the artwork/title for an item the user is browsing. In memory only; the
   /// payload reaches disk with the title's first resume point.
-  @MainActor
+  ///
+  /// The snapshot is in place at once; its JSON (a whole series with seasons, episodes and
+  /// files) is encoded off the main thread — the title page caches its item on opening and
+  /// again when the details land. A payload a later call already replaced is dropped.
   func cacheItem(_ item: MediaItem) {
-    let payload = try? JSONEncoder().encode(item)
-    state.withLock { state in
+    let generation = state.withLock { state -> Int in
       state.snapshots[item.id] = item
-      guard let payload, state.payloads[item.id] != payload else { return }
-      state.payloads[item.id] = payload
-      // A newer payload than the one on disk goes out with the next write.
-      state.persistedSnapshotIDs.remove(item.id)
+      state.payloadGeneration[item.id, default: 0] += 1
+      return state.payloadGeneration[item.id, default: 0]
+    }
+    Task.detached(priority: .utility) { [self] in
+      guard let payload = try? JSONEncoder().encode(item) else { return }
+      state.withLock { state in
+        guard state.payloadGeneration[item.id] == generation,
+              state.payloads[item.id] != payload else { return }
+        state.payloads[item.id] = payload
+        // A newer payload than the one on disk goes out with the next write.
+        state.persistedSnapshotIDs.remove(item.id)
+      }
     }
   }
 

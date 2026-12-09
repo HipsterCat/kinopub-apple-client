@@ -81,12 +81,48 @@ final class MediaLibraryStore: ObservableObject {
 
     downloadManager.$activeDownloads
       .receive(on: DispatchQueue.main)
-      .sink { [weak self] _ in self?.rebuildDownloadedIndex(); self?.objectWillChange.send() }
+      .sink { [weak self] _ in
+        self?.rebuildDownloadedIndex()
+        self?.objectWillChange.send()
+        self?.changes.send(nil)
+      }
       .store(in: &cancellables)
     hlsDownloadManager.objectWillChange
       .receive(on: DispatchQueue.main)
-      .sink { [weak self] _ in self?.rebuildDownloadedIndex(); self?.objectWillChange.send() }
+      .sink { [weak self] _ in self?.hlsDownloadsChanged() }
       .store(in: &cancellables)
+    // Follow, watch marks and votes can concern any page's title (a watch mark is often an
+    // episode's), so they name none.
+    Publishers.Merge3($records.map { _ in () }, $watchedOverride.map { _ in () }, $userVotes.map { _ in () })
+      .dropFirst(3)
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] _ in self?.changes.send(nil) }
+      .store(in: &cancellables)
+  }
+
+  /// Which title a change concerns, after it landed; nil when it may concern any. A title
+  /// page listens to this rather than to `objectWillChange`: every HLS progress tick of
+  /// one download used to redraw every open title page (and the Mac keeps pages of the
+  /// whole back stack alive).
+  let changes = PassthroughSubject<Int?, Never>()
+
+  /// The download keys of the HLS downloads under way at the last tick.
+  private var activeHLSKeys: Set<String> = []
+
+  /// HLS progress ticks several times a second per download. The completed-download index
+  /// reads two files from disk and checks each package on disk, so it is rebuilt only when
+  /// a download starts, finishes or goes; a tick names the titles that are downloading.
+  private func hlsDownloadsChanged() {
+    let active = hlsDownloadManager.activeDownloads
+    let keys = Set(active.map(\.id))
+    objectWillChange.send()
+    if keys != activeHLSKeys {
+      activeHLSKeys = keys
+      rebuildDownloadedIndex()
+      changes.send(nil)
+    } else {
+      for id in Set(active.map(\.meta.id)) { changes.send(id) }
+    }
   }
 
   // MARK: - Watchlist
@@ -272,6 +308,7 @@ final class MediaLibraryStore: ObservableObject {
     }
     rebuildDownloadedIndex()
     objectWillChange.send()
+    changes.send(itemId)
   }
 
   // MARK: - Account change
