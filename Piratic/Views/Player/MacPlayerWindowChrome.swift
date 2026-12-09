@@ -392,6 +392,18 @@ final class MacPlayerWindowChrome: NSObject, NSGestureRecognizerDelegate {
 #if os(macOS)
 import SwiftUI
 
+/// A page's semantic name for Window ›, independent of the title its toolbar currently
+/// draws. Title and Home pages deliberately blank the toolbar over their hero; that must
+/// not turn their window into another anonymous «Piratic» in the menu.
+struct MacWindowMenuTitleKey: PreferenceKey {
+  static let defaultValue: String? = nil
+
+  static func reduce(value: inout String?, nextValue: () -> String?) {
+    guard let next = nextValue(), !next.isEmpty else { return }
+    value = next
+  }
+}
+
 /// Puts the hosting window in Window › and the Dock's window list, with the system's check
 /// mark on the active one. `.commandsRemoved()` on a `Window` scene takes the window out of
 /// that list along with its menu item; the player and Settings windows are windows of
@@ -401,12 +413,21 @@ import SwiftUI
 /// tab group (KP-105).
 private struct WindowMenuListing: NSViewRepresentable {
   var disallowTabbing: Bool
+  var fallbackTitle: String?
+  var title: String?
 
   final class Probe: NSView {
     var disallowTabbing = false
+    var fallbackTitle: String?
+    var title: String?
+    private var titleObservation: NSKeyValueObservation?
 
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
+      titleObservation?.invalidate()
+      titleObservation = window?.observe(\.title, options: [.new]) { [weak self] _, _ in
+        MainActor.assumeIsolated { self?.list() }
+      }
       list()
       // SwiftUI finishes setting the scene's window up after the first attach.
       DispatchQueue.main.async { [weak self] in self?.list() }
@@ -423,12 +444,13 @@ private struct WindowMenuListing: NSViewRepresentable {
       if disallowTabbing, window.tabbingMode != .disallowed {
         window.tabbingMode = .disallowed
       }
-      // The library window's title lives in its toolbar, so the window's own is empty —
-      // and a window with no title has no line in the list. The app's name stands in.
-      let title = window.title.isEmpty
-        ? Bundle.main.appDisplayName
-        : window.title
-      NSApp.changeWindowsItem(window, title: title, filename: false)
+      // The visible toolbar title may intentionally be empty over a hero. Prefer the
+      // page's semantic name, then the ordinary window title (the player sets it directly),
+      // and only then the name supplied when the window was opened or the app's name.
+      let listedTitle = [title, window.title, fallbackTitle]
+        .compactMap { $0 }
+        .first { !$0.isEmpty } ?? Bundle.main.appDisplayName
+      NSApp.changeWindowsItem(window, title: listedTitle, filename: false)
     }
   }
 
@@ -436,20 +458,38 @@ private struct WindowMenuListing: NSViewRepresentable {
     let view = Probe()
     view.isHidden = true
     view.disallowTabbing = disallowTabbing
+    view.fallbackTitle = fallbackTitle
+    view.title = title
     return view
   }
 
   func updateNSView(_ nsView: Probe, context: Context) {
     nsView.disallowTabbing = disallowTabbing
+    nsView.fallbackTitle = fallbackTitle
+    nsView.title = title
     nsView.list()
+  }
+}
+
+private struct WindowMenuListingModifier: ViewModifier {
+  let disallowTabbing: Bool
+  let fallbackTitle: String?
+  @State private var title: String?
+
+  func body(content: Content) -> some View {
+    content
+      .onPreferenceChange(MacWindowMenuTitleKey.self) { title = $0 }
+      .background(WindowMenuListing(disallowTabbing: disallowTabbing,
+                                    fallbackTitle: fallbackTitle, title: title))
   }
 }
 
 extension View {
   /// See `WindowMenuListing`. Library windows keep default tabbing; pass
-  /// `disallowTabbing: true` for player / Settings / About / Activity.
-  func listedInWindowMenu(disallowTabbing: Bool = false) -> some View {
-    background(WindowMenuListing(disallowTabbing: disallowTabbing))
+  /// `disallowTabbing: true` for player / Settings / About / Activity. `fallbackTitle`
+  /// names a newly opened content window before its page has finished loading.
+  func listedInWindowMenu(fallbackTitle: String? = nil, disallowTabbing: Bool = false) -> some View {
+    modifier(WindowMenuListingModifier(disallowTabbing: disallowTabbing, fallbackTitle: fallbackTitle))
   }
 }
 #endif

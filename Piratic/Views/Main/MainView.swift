@@ -135,6 +135,16 @@ struct MainView: View {
     }
   }
 
+  /// Window › keeps the page's name even while the hero hides the visible toolbar title.
+  private var windowTitle: String {
+    switch tab {
+    case .movies: "Movies".localized
+    case .series: "Series".localized
+    case .shelf(let shelf): shelf.title
+    default: "Home".localized
+    }
+  }
+
   var body: some View {
     @Bindable var errorHandler = errorHandler
     // No page-level material and no `backgroundExtensionEffect` on any platform.
@@ -156,7 +166,7 @@ struct MainView: View {
       // kind, so the caption names the next genre (`CatalogKind.redundantCaptionGenreID`).
       .environment(\.catalogCaptionOmittedGenreIDs,
                    catalog.kind?.redundantCaptionGenreID.map { [$0] } ?? [])
-      .modifier(PageTitle(title: title, isBlank: titleIsBlank, heroPhase: heroPhase))
+      .modifier(PageTitle(title: title, windowTitle: windowTitle, isBlank: titleIsBlank, heroPhase: heroPhase))
 #if !os(tvOS)
       // The banner's trailer (`HomeHeroTrailer`): the carousel reads it from the
       // environment, the bar's sound / expand pair reads it in its own modifier.
@@ -967,6 +977,7 @@ final class HomeHeroPhase {
 /// the dot on the bar — and " " drew its quote marks.)
 private struct PageTitle: ViewModifier {
   let title: LocalizedStringKey
+  let windowTitle: String
   let isBlank: Bool
   let heroPhase: HomeHeroPhase
 #if os(iOS) || os(visionOS)
@@ -984,7 +995,7 @@ private struct PageTitle: ViewModifier {
     // No toolbar title or backing while the hero's picture is under the toolbar, as the
     // Apple TV app's Home; «Главная» comes in once it has scrolled away (Sasha, 2026-11-29).
     content.macPageTitle(Text(title), isBlank: isBlank, overPicture: isBlank && heroPhase.isUnderBar,
-                         hardEdge: isBlank)
+                         hardEdge: isBlank, windowTitle: windowTitle)
 #else
     // The title is always set and only taken off the bar over the hero: a blank title
     // left an empty row for Home in the Back button's long-press menu (Sasha, 2026-11-30).

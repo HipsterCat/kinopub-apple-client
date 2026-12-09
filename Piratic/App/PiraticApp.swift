@@ -505,7 +505,7 @@ struct PiraticApp: App {
       .navigationTitle(request.knownItem?.title ?? "")
       .handlesExternalEvents(preferring: [], allowing: [])
       .sizeIndependentOfContent(minimum: WindowSize.macos)
-      .listedInWindowMenu()
+      .listedInWindowMenu(fallbackTitle: request.knownItem?.title)
   }
 #endif
 }

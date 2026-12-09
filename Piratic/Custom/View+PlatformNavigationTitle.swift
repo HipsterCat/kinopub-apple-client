@@ -39,7 +39,7 @@ public extension View {
     navigationTitle(title)
       .modifier(PhoneBarTitleMode())
 #else
-    macPageTitle(Text(title), isBlank: title.isEmpty)
+    macPageTitle(Text(title), isBlank: title.isEmpty, windowTitle: title)
 #endif
   }
 
@@ -57,9 +57,9 @@ public extension View {
   /// `hardEdge`: the system's hard scroll edge under the toolbar instead of the soft one —
   /// on Home the soft one let a row's big header show through under the title.
   func macPageTitle(_ title: Text, isBlank: Bool = false, overPicture: Bool = false,
-                    hardEdge: Bool = false) -> some View {
+                    hardEdge: Bool = false, windowTitle: String? = nil) -> some View {
     modifier(MacLargePageTitle(title: title, isBlank: isBlank, overPicture: overPicture,
-                               hardEdge: hardEdge))
+                               hardEdge: hardEdge, windowTitle: windowTitle))
   }
 
   /// Keeps the window toolbar the same height on every sidebar destination by
@@ -127,6 +127,7 @@ private struct MacLargePageTitle: ViewModifier {
   let isBlank: Bool
   let overPicture: Bool
   let hardEdge: Bool
+  let windowTitle: String?
   @Environment(\.macLargePageTitles) private var enabled
   @Environment(\.macLargePageTitleInToolbar) private var showsInToolbar
   @State private var travel = MacLargeTitleTravel()
@@ -168,6 +169,7 @@ private struct MacLargePageTitle: ViewModifier {
       .navigationTitle(overPicture
                        || (enabled && (isBlank || (isActive && (!isScrolledAway || !showsInToolbar))))
                        ? Text(verbatim: "") : title)
+      .preference(key: MacWindowMenuTitleKey.self, value: windowTitle)
       // On, the soft edge comes in with the toolbar's title and goes with it.
       .scrollEdgeEffectStyle(hardEdge ? .hard : .soft, for: .top)
       .scrollEdgeEffectHidden(overPicture || (enabled && isActive && !isScrolledAway), for: .top)

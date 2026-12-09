@@ -2257,6 +2257,7 @@ private struct MacTitlePageToolbar: ViewModifier {
       // drew white glyphs on light glass over a light picture, unreadable (Sasha,
       // 2026-11-29), and its flip rebuilt the toolbar's items (~25 ms).
       .navigationTitle(past ? title : "")
+      .preference(key: MacWindowMenuTitleKey.self, value: title)
       .navigationSubtitle(past ? subtitle : "")
       // The system's soft edge under the toolbar arrives with the title and leaves with
       // it: over the picture the toolbar floats bare.

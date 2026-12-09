@@ -189,7 +189,7 @@ struct PersonItemsView: View {
       content
 #if os(macOS)
         // The header spells the name out in large type already: no second large title.
-        .macPageTitle(Text(resolvedPerson.name), isBlank: true)
+        .macPageTitle(Text(resolvedPerson.name), isBlank: true, windowTitle: resolvedPerson.name)
 #else
         // Named in the bar for Back's history, drawn there only once the header's name has
         // scrolled away (as the title page does).
