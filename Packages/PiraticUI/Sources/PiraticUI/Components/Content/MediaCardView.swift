@@ -337,7 +337,8 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// "Artist / The Eras Tour" — the card's title is the artist, `subtitle` the tour.
   /// A film's subtitle is a translation, so this stays nil unless the genres are music
   /// (or the title is filed as a concert and nothing else).
-  private var concertContinuation: String? {
+  /// Not a genre, so a poster caption keeps it with Settings › Genre off.
+  var concertContinuation: String? {
     guard genres.contains(where: { $0.domain == .music || $0.id == "concert" }) else { return nil }
     guard let subtitle = subtitle?.trimmingCharacters(in: .whitespacesAndNewlines),
           !subtitle.isEmpty,
@@ -1063,6 +1064,13 @@ public struct MediaCardView: View {
     return chips
   }
 
+  /// The words after the year: the genre while Settings › Genre is on, and a concert's
+  /// show (`Дюна / НАШЕТВLIVE и Мелодия Жизни`) either way — it names the concert, as on
+  /// tvOS and in list rows, where the toggle does not reach.
+  private var captionDetail: String? {
+    showGenre ? card.catalogDetail(omittingGenreIDs: omittedGenreIDs) : card.concertContinuation
+  }
+
   private var captionMetaParts: [String] {
     var parts: [String] = []
     // Duration lives on landscape artwork (Apple-style time chip), not in the caption.
@@ -1073,7 +1081,7 @@ public struct MediaCardView: View {
       if showYear, let year = card.yearLabel {
         parts.append(year)
       }
-      if showGenre, let detail = card.catalogDetail(omittingGenreIDs: omittedGenreIDs) {
+      if let detail = captionDetail {
         parts.append(detail)
       }
     }
@@ -2014,7 +2022,7 @@ public struct MediaCardView: View {
   @ViewBuilder
   private var captionMetaLine: some View {
     let year = showYear ? card.yearLabel : nil
-    let detail = showGenre ? card.catalogDetail(omittingGenreIDs: omittedGenreIDs) : nil
+    let detail = captionDetail
     let country: String? = {
       guard showCountry, let value = card.country, !value.isEmpty else { return nil }
       return value
