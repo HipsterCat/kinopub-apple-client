@@ -143,14 +143,21 @@ struct PickerSheetRow<Trailing: View>: View {
               .transition(.opacity.combined(with: .scale(scale: 0.92)))
           }
         }
-        // At rest only the watched check, as the horizontal cards (`includeDuration`).
+        // As the horizontal cards: the duration bottom-leading on hover only, the watched
+        // mark a white circle top-leading that opens into «✓ Просмотрено» on hover
+        // (Sasha 2026-12-09: the check sat at the bottom, not round).
         if let badge = LandscapeTimeBadge(durationSeconds: playback.durationSeconds,
                                           progress: playback.progress,
-                                          isWatched: playback.isWatched,
+                                          isWatched: false,
                                           includeDuration: isHighlighted) {
           badge
-            .padding(4)
+            .padding(6)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        }
+        if playback.isWatched {
+          WatchedCornerBadge(expanded: isHighlighted)
+            .padding(6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         if isHighlighted, let progress = playback.progress {
           PickerSheetProgressBar(fraction: progress)
