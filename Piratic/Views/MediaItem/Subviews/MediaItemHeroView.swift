@@ -2320,7 +2320,16 @@ struct MediaItemHeroView: View {
     let status = FeatureFlags.heroStatusInFactsLine ? heroStatus : nil
     // An episode's hero says nothing of the series — not its kind and years, its status,
     // its genres or where it was made: only the age rating stays (Sasha, 2026-12-01).
-    let blocks = isEpisodeHero ? [] : factBlocks(place: !captionCarriesCountry)
+    let facts: (blocks: [String], genres: String?) = isEpisodeHero
+      ? (blocks: [], genres: nil)
+      : TitleInfoStripFacts.textBlocksMarkingGenres(
+          mediaItem: mediaItem,
+          metadata: externalMetadata,
+          showsPlace: !captionCarriesCountry,
+          dropsSeriesKind: centersColumn,
+          years: upcomingReleaseText
+        )
+    let blocks = facts.blocks
     // On a phone the age rating closes the playback line instead (Sasha, 2026-11-16).
     // Elsewhere the upper strip is this facts line — honor Settings › Details › Age rating.
     // Convert + show-foreign can yield both «16+» and «R» (Sasha, 2026-11-25).
@@ -2335,8 +2344,12 @@ struct MediaItemHeroView: View {
           TitleStatusBadge(status.text)
         }
         ForEach(blocks, id: \.self) { block in
+          // Many genres stay on the row and end in «…» instead of moving down as a
+          // second line (Sasha, 2026-12-09; series often name five or six).
           Text(verbatim: block)
             .lineLimit(1)
+            .truncationMode(.tail)
+            .layoutValue(key: AboutFlowTruncates.self, value: block == facts.genres)
             .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
         }
         if !ratings.isEmpty {

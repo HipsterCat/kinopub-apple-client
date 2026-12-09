@@ -621,6 +621,12 @@ enum AboutFormat {
   }
 }
 
+/// Marks an `AboutFlowLayout` piece that is cut with «…» to stay on its row rather
+/// than wrap whole.
+struct AboutFlowTruncates: LayoutValueKey {
+  static let defaultValue = false
+}
+
 /// Left-aligned wrapping row. SwiftUI has no flow container: `HStack` runs off the
 /// edge and `LazyVGrid` forces one column width that "CC" and "Dolby Digital" cannot
 /// share. Pieces wrap whole — the title page's facts line uses it so «Триллер, драма,
@@ -642,12 +648,26 @@ struct AboutFlowLayout: Layout {
   private func rows(maxWidth: CGFloat, subviews: Subviews) -> [Row] {
     var rows: [Row] = []
     var row = Row()
+    let ideals = subviews.map { $0.sizeThatFits(.unspecified) }
     for (index, subview) in subviews.enumerated() {
-      var size = subview.sizeThatFits(.unspecified)
+      var size = ideals[index]
       // A piece wider than the line gets the line, and wraps or truncates inside it.
       if size.width > maxWidth {
         size = subview.sizeThatFits(ProposedViewSize(width: maxWidth, height: nil))
         size.width = min(size.width, maxWidth)
+      }
+      // A piece that truncates (the hero's genres) keeps to its row and is cut to the
+      // room left — leaving the pieces after it theirs when they fit — instead of
+      // moving down whole. Only when under a third of it would show does it move down.
+      if subview[AboutFlowTruncates.self], !row.items.isEmpty,
+         row.width + spacing + size.width > maxWidth + 0.5 {
+        let left = maxWidth - row.width - spacing
+        let followers = ideals[(index + 1)...].reduce(0) { $0 + spacing + $1.width }
+        let room = left - followers >= size.width / 3 ? left - followers : left
+        if room >= size.width / 3 {
+          let cut = subview.sizeThatFits(ProposedViewSize(width: room, height: nil))
+          size = CGSize(width: min(cut.width, room), height: cut.height)
+        }
       }
       // A half-point of slack: placed in the width it measured, a row must break the same.
       if !row.items.isEmpty, row.width + spacing + size.width > maxWidth + 0.5 {
