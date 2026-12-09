@@ -317,6 +317,7 @@ public struct MediaRowsView: View {
             topBleed: barInsets.top,
             sideInset: ShelfMetrics.posters(width: containerWidth, typeSize: typeSize).inset,
             isCompact: heroIsCompact,
+            logoBasis: heroLogoBasis,
             connect: heroConnect,
             showsBookmarks: heroBookmarkEntries != nil
           )
@@ -327,6 +328,7 @@ public struct MediaRowsView: View {
             topBleed: barInsets.top,
             sideInset: ShelfMetrics.posters(width: containerWidth, typeSize: typeSize).inset,
             isCompact: heroIsCompact,
+            logoBasis: heroLogoBasis,
             onPlay: { onHeroPlay?($0) },
             onDetails: { onHeroDetails?($0) },
             bookmarkEntries: heroBookmarkEntries,
@@ -446,7 +448,7 @@ public struct MediaRowsView: View {
   /// strip above it included (the picture runs on under them), and the rows below peek
   /// in under it as they do under the Apple TV app's (`HomeHeroCarousel.height`). The
   /// returned height is the part below the bars. When an iPad sidebar overlays the
-  /// leading edge, height is framed to `pageMargins.contentWidth` at a tighter aspect.
+  /// leading edge, it is 16:9 of the column the sidebar leaves.
   private var heroSize: CGSize {
 #if os(tvOS)
     CGSize(width: containerWidth, height: 0)
@@ -454,10 +456,27 @@ public struct MediaRowsView: View {
     let screen = containerHeight + barInsets.top + barInsets.bottom
     // Beside the Mac's sidebar, not under it (Sasha, 2026-11-04): the page's own width.
     let width = containerWidth
+    // The column the banner is seen in: the page less what covers its sides. Not
+    // `pageMargins.contentWidth` — measured outside the page's `ignoresSafeArea`, that is
+    // the safe width less the insets a second time (650 pt beside a 280 pt sidebar on a
+    // 1210 pt iPad, not 930), and the banner came out 366 pt tall instead of 523.
+    let column = pageMargins.map { width - $0.coveredLeading - $0.coveredTrailing }
     return CGSize(width: width,
                   height: HomeHeroCarousel.height(width: width, topBleed: barInsets.top,
                                                   screen: screen, isCompact: heroIsCompact,
-                                                  contentWidth: pageMargins?.contentWidth))
+                                                  contentWidth: column))
+#endif
+  }
+
+  /// The window's shorter side, which the iPad banner sizes its logo by
+  /// (`HomeHeroCarousel.markBox`); nil elsewhere.
+  private var heroLogoBasis: CGFloat? {
+#if os(iOS) || os(visionOS)
+    guard !heroIsCompact, containerHeight > 0, containerWidth > 0 else { return nil }
+    let screen = containerHeight + barInsets.top + barInsets.bottom
+    return min(containerWidth, screen)
+#else
+    nil
 #endif
   }
 
