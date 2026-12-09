@@ -572,7 +572,7 @@ struct HeroTrailerToolbar: ViewModifier {
     let showsSound = showsSound || verticalSizeClass == .compact
 #endif
     return content.toolbar {
-      if trailer.player != nil, trailer.isReady, phase.isHeroOnScreen {
+      if trailer.player != nil, trailer.isReady, phase.isHeroOnScreen, !PerfOmit.has("trailerbar") {
         HeroTrailerButtons(trailer: trailer, showsSound: showsSound)
       }
     }
