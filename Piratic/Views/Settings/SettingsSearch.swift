@@ -44,7 +44,7 @@ struct SettingsSearchEntry: Identifiable, Hashable {
     String(localized: String.LocalizationValue(titleKey))
   }
 
-  var breadcrumb: String {
+  @MainActor var breadcrumb: String {
     var parts: [String] = [String(localized: String.LocalizationValue(categoryTitleKey))]
     if let sectionKey {
       parts.append(String(localized: String.LocalizationValue(sectionKey)))
@@ -53,7 +53,7 @@ struct SettingsSearchEntry: Identifiable, Hashable {
     return parts.joined(separator: " → ")
   }
 
-  private var categoryTitleKey: String {
+  @MainActor private var categoryTitleKey: String {
     switch category {
     case .account: return "Account"
     case .general: return "General"
@@ -99,7 +99,7 @@ struct SettingsSearchIndex {
 
   private let documents: [Document]
 
-  init(entries: [SettingsSearchEntry] = SettingsSearchCatalog.entries) {
+  @MainActor init(entries: [SettingsSearchEntry] = SettingsSearchCatalog.entries) {
     documents = entries.filter(\.isAvailable).map { entry in
       let title = entry.localizedTitle.lowercased()
       let breadcrumb = entry.breadcrumb.lowercased()

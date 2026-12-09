@@ -28,11 +28,12 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
   var id: String { rawValue }
 
   /// «Боковое меню» where there is a sidebar (Mac, iPad); «Вкладки» on iPhone.
-  static var sidebarTitleKey: LocalizedStringKey {
+  /// Main actor: `UIDevice` is main-actor isolated (enforced by the Xcode 27 SDK).
+  @MainActor static var sidebarTitleKey: LocalizedStringKey {
     hasSidebar ? "Settings_Sidebar" : "Settings_Tabs"
   }
 
-  static var hasSidebar: Bool {
+  @MainActor static var hasSidebar: Bool {
 #if os(iOS) || os(visionOS)
     // Only the iPad shell has a sidebar; iPhone and Vision Pro run the tab bar.
     UIDevice.current.userInterfaceIdiom == .pad
@@ -41,7 +42,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
 #endif
   }
 
-  var titleKey: LocalizedStringKey {
+  @MainActor var titleKey: LocalizedStringKey {
     switch self {
     case .account: return "Account"
     case .general: return "General"
