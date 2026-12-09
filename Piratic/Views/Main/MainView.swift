@@ -194,14 +194,28 @@ struct MainView: View {
       }
       .onAppear {
         catalog.repaintFromLocalProgress()
+        // Back from a pushed page (the «Продолжить» list, a detail page): `.task` does not
+        // run again, so a row older than its minute is asked for here.
+        if catalog.includesContinueWatching {
+          Task { await catalog.refreshContinueWatching(onlyIfStale: true) }
+        }
         flushWatchMarks()
       }
       .onChange(of: scenePhase) { _, phase in
         guard phase == .active else { return }
-        catalog.repaintFromLocalProgress()
-        Task { await catalog.refreshContinueWatching(onlyIfStale: true) }
-        flushWatchMarks()
+        returnedToForeground()
       }
+#if os(macOS)
+      // A Mac window stays `.active` while another app is in front, so switching back
+      // never moved `scenePhase`: a title finished on the iPhone kept its card (Sasha,
+      // 2026-12-09). The app coming forward is the Mac's foreground.
+      // Only the row's refresh: Cmd-Tab is frequent, and nothing local changed meanwhile,
+      // so no repaint of every mounted page.
+      .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+        guard catalog.includesContinueWatching else { return }
+        Task { await catalog.refreshContinueWatching(onlyIfStale: true) }
+      }
+#endif
       .onChange(of: homeBannerEnabled) { _, _ in
         catalog.applyHomeBannerVisibility()
       }
@@ -220,6 +234,14 @@ struct MainView: View {
           .environment(\.isSettingsSheet, true)
       }
 #endif
+  }
+
+  /// Foreground: local progress now, the watching lists again once the row is past its
+  /// minute (another device may have finished or started something), pending marks out.
+  private func returnedToForeground() {
+    catalog.repaintFromLocalProgress()
+    Task { await catalog.refreshContinueWatching(onlyIfStale: true) }
+    flushWatchMarks()
   }
 
   /// Watch positions the server did not take last time (offline, the app killed

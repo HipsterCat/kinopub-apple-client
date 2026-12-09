@@ -376,6 +376,9 @@ extension Notification.Name {
   static let contentStoreDidInvalidateWatch = Notification.Name("Piratic.contentStoreDidInvalidateWatch")
   /// A card left Continue Watching by hand (mark watched, hide). Local only: no fetch.
   static let continueWatchingCardRemoved = Notification.Name("Piratic.continueWatchingCardRemoved")
+  /// The «Продолжить» page fetched the list afresh and wrote its head over the row
+  /// (`HomeCatalog.expandedContinueWatching`); Home repaints from the store.
+  static let continueWatchingReplaced = Notification.Name("Piratic.continueWatchingReplaced")
 }
 
 /// The listing copy of every title the app has been handed — catalogue shelves, search,

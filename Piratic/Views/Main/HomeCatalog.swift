@@ -906,6 +906,18 @@ class HomeCatalog: ObservableObject {
         Task { await self?.refreshContinueWatching() }
       }
       .store(in: &bag)
+    NotificationCenter.default.publisher(for: .continueWatchingReplaced)
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in
+        // The «Продолжить» page loaded the list afresh and wrote its head to the store.
+        guard let self else { return }
+        guard PlaybackSession.shared.currentManager == nil else {
+          self.needsProgressRepaint = true
+          return
+        }
+        self.assembleRows()
+      }
+      .store(in: &bag)
     NotificationCenter.default.publisher(for: .continueWatchingCardRemoved)
       .receive(on: RunLoop.main)
       .sink { [weak self] note in
@@ -1172,9 +1184,11 @@ class HomeCatalog: ObservableObject {
       return
     }
     guard !onlyIfStale || store.isStale(.continueWatching) else { return }
+    // Foreground / return: past the row's minute, so the lists too (finished elsewhere).
+    let forceLists = onlyIfStale
     await store.refresh(.continueWatching) { [weak self] in
       guard let self else { throw CancellationError() }
-      return try await self.fetchContinueWatchingCards().map(RowItem.card)
+      return try await self.fetchContinueWatchingCards(forceLists: forceLists).map(RowItem.card)
     }
     assembleRows()
   }
@@ -1572,9 +1586,16 @@ class HomeCatalog: ObservableObject {
   /// The row (`ContinueWatchingOrder` says what goes on it and why). Sources: the three
   /// watching lists for unfinished titles and new episodes, local plays and bookmarks.
   /// The row stays at `rules.maxItems`. The header's page asks for a longer cut of
-  /// the same ranking and does not write it back over the shelf.
+  /// the same ranking and writes its first `rules.maxItems` back as the row.
   func expandedContinueWatching() async throws -> [MediaCard] {
-    try await fetchContinueWatchingCards(limit: Self.expandedContinueWatchingCap)
+    let cards = try await fetchContinueWatchingCards(limit: Self.expandedContinueWatchingCap)
+    // The same ranking as Home's row, only longer: the row is its head. Home kept the
+    // snapshot it had and showed «Динк» the page had just dropped (finished on the
+    // iPhone; Sasha, 2026-12-09) — hand it this fresher list, no extra request.
+    store.setItems(cards.prefix(ContinueWatchingPreferences.rules.maxItems).map(RowItem.card),
+                   for: .continueWatching)
+    NotificationCenter.default.post(name: .continueWatchingReplaced, object: nil)
+    return cards
   }
 
   /// Past the sideways row, still short of a years-long abandoned list.
@@ -1668,14 +1689,16 @@ class HomeCatalog: ObservableObject {
     return (serialCards, movieCards)
   }
 
-  private func fetchContinueWatchingCards(limit: Int? = nil) async throws -> [MediaCard] {
+  /// `forceLists`: the three watching lists from the network, not `WatchingListCache`'s
+  /// copy of up to three minutes — a foreground check is about another device's plays.
+  private func fetchContinueWatchingCards(limit: Int? = nil, forceLists: Bool = false) async throws -> [MediaCard] {
     let rules = ContinueWatchingPreferences.rules
     let cap = limit ?? rules.maxItems
     let watching = WatchingListCache.shared
     let knownAdds = rules.includesBookmarks ? BookmarkMembershipStore.shared.addedDates() : [:]
-    async let moviesTask = try? watching.movies(using: itemsService)
-    async let allSerialsTask = try? watching.serials(subscribedOnly: false, using: itemsService)
-    async let watchlistTask = try? watching.serials(subscribedOnly: true, using: itemsService)
+    async let moviesTask = try? watching.movies(using: itemsService, force: forceLists)
+    async let allSerialsTask = try? watching.serials(subscribedOnly: false, using: itemsService, force: forceLists)
+    async let watchlistTask = try? watching.serials(subscribedOnly: true, using: itemsService, force: forceLists)
     async let bookmarksTask = recentBookmarks(rules: rules, knownAdds: knownAdds)
 
     let moviesResult = await moviesTask
