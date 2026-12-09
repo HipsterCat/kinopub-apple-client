@@ -659,6 +659,8 @@ struct MediaItemHeroView: View {
   var seasonLabels: [Int: Int] = [:]
   /// Download phase for the current playable; `nil` hides the control (flag off / TV).
   var downloadPhase: MediaActionDownloadPhase? = nil
+  /// The page's bar has Download (every iPhone, landscape included): not in the row too.
+  var downloadInBar = false
   var onDownload: (() -> Void)? = nil
   var onPauseDownload: (() -> Void)? = nil
   var onDeleteDownload: (() -> Void)? = nil
@@ -3325,7 +3327,12 @@ struct MediaItemHeroView: View {
 #elseif os(iOS) || os(visionOS)
     let row = MediaActionCatalog.row(for: actionContext)
     // iPad: the Mac's row — Mark as Watched is in «…» (Sasha, 2026-11-16).
-    guard phoneHeroGrows else { return row.filter { $0.id != .markWatched }.map(Self.trailerSaysItsWord) }
+    // A phone on its side gets this row too, Download aside: it is in the bar.
+    guard phoneHeroGrows else {
+      return row
+        .filter { $0.id != .markWatched && !(downloadInBar && $0.id == .download) }
+        .map(Self.trailerSaysItsWord)
+    }
     // iPhone: what plays, and Bookmarks, as on the Home banner (Sasha, 2026-11-10,
     // 2026-11-16). The bell is in the navigation bar, top right; Download and Mark as
     // Watched in «…»; Shuffle and starting over in Play's long press. Trailer says its

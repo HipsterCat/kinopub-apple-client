@@ -208,7 +208,20 @@ struct MediaItemView: View {
   /// bell and Download are in the navigation bar and Mark as Watched in «…» (Sasha,
   /// 2026-11-10). The hero reads the same size class (`phoneHeroGrows`).
   private var barCarriesActions: Bool { horizontalSizeClass == .compact }
+  @Environment(\.verticalSizeClass) private var verticalSizeClass
+  /// Download is in the bar on every iPhone, on its side too: a Pro Max in landscape is
+  /// regular width and gets the iPad's row, where Download wrapped onto a line of its own
+  /// under Play (Sasha, 2026-12-09).
+  private var barCarriesDownload: Bool { barCarriesActions || verticalSizeClass == .compact }
 #endif
+  /// The hero leaves Download out when the bar has it (iPhone only).
+  private var heroDownloadInBar: Bool {
+#if os(iOS) || os(visionOS)
+    barCarriesDownload
+#else
+    false
+#endif
+  }
   @StateObject private var itemModel: MediaItemModel
   /// Shared with the hero (Up → fullscreen, the ambient preview behind the artwork).
   private var trailer: TrailerPreviewModel { itemModel.trailer }
@@ -376,6 +389,8 @@ struct MediaItemView: View {
           // Bookmarks are in the hero's row as on the Home banner.
           if barCarriesActions {
             followToolbarButton
+          }
+          if barCarriesDownload {
             downloadToolbarButton
           }
 #endif
@@ -734,7 +749,7 @@ struct MediaItemView: View {
       // iPad: the Mac's «…» — Mark as Watched here, Download in the hero's row (Sasha,
       // 2026-11-16: the menu differed). iPhone adds Download, its row has no room.
       watchedMenuItems
-      if barCarriesActions {
+      if barCarriesDownload {
         downloadMenuItems
       }
 #endif
@@ -986,6 +1001,7 @@ struct MediaItemView: View {
                             primaryEpisodeSchedule: itemModel.primaryEpisodeSchedule,
                             seasonLabels: itemModel.seasonLabels,
                             downloadPhase: itemModel.downloadPhase,
+                            downloadInBar: heroDownloadInBar,
                             // A series asks which episodes, as the TV app does; a film
                             // starts at once.
                             onDownload: { downloadPressed() },
