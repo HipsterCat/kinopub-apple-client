@@ -15,6 +15,10 @@ struct LocalBookmarksView: View {
   @ObservedObject private var store = LocalBookmarkStore.shared
   @Environment(NavigationState.self) private var navigationState
   @Environment(\.openURL) private var openURL
+  @EnvironmentObject private var authState: AuthState
+  /// kino.pub's card of each bookmark kino.pub has (signed in only): its card opens that
+  /// page, not the TMDB one, while `LocalBookmarkPromotion` moves it into kino.pub's folder.
+  @State private var kinoPubIDs: [Int: Int] = [:]
   /// Hosts Change Images for the cards' menus (admin only).
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
   /// «Закладки» without kino.pub; «Не на Кинопабе» beside its folders when signed in.
@@ -28,6 +32,14 @@ struct LocalBookmarksView: View {
       .catalogGridChrome()
 #endif
       .mediaCardNewFolderAlert(cardMenu)
+      .task(id: authState.phase) {
+        guard authState.phase == .signedIn else {
+          kinoPubIDs = [:]
+          return
+        }
+        kinoPubIDs = await LocalBookmarkPromotion.kinoPubIDs(for: store.bookmarks)
+        await LocalBookmarkPromotion.run(force: true)
+      }
   }
 
   @ViewBuilder
@@ -44,13 +56,20 @@ struct LocalBookmarksView: View {
         cards: bookmarks.compactMap { items[$0.itemID].map(MediaCard.init) },
         onLoadMoreContent: { _ in },
         navigationLinkProvider: { card in
-          items[card.id].map { Route.details($0) } ?? Route.detailsById(card.id)
+          if let id = kinoPubIDs[card.id] { return Route.detailsById(id) }
+          return items[card.id].map { Route.details($0) } ?? Route.detailsById(card.id)
         },
         contextMenuProvider: { card in
           MediaCardContextMenus.externalEntries(
             for: card,
             menu: cardMenu,
-            onGoToTitle: { if let item = items[card.id] { navigationState.push(.details(item)) } },
+            onGoToTitle: {
+              if let id = kinoPubIDs[card.id] {
+                navigationState.push(.detailsById(id))
+              } else if let item = items[card.id] {
+                navigationState.push(.details(item))
+              }
+            },
             openURL: { openURL($0) })
         },
         pagination: PaginationState(phase: .complete, loadedCount: bookmarks.count)

@@ -13,6 +13,7 @@
 //
 
 import Foundation
+import OSLog
 import KinoPubBackend
 import PiraticUI
 
@@ -147,6 +148,18 @@ final class LocalBookmarkStore: ObservableObject {
     if mirrorsToSources { BookmarkSourceMirror.mirror(record) }
   }
 
+  /// Out of the list because kino.pub now holds the title in a folder of its own
+  /// (`LocalBookmarkPromotion`). The title is still bookmarked, so the watchlists the add
+  /// went to (Trakt, Plex, Jellyfin) keep it: nothing is mirrored.
+  func promote(_ itemID: Int) {
+    guard var record = records[itemID], !record.removed else { return }
+    record.removed = true
+    record.changedAt = Date()
+    records[itemID] = record
+    persist()
+    announce(itemID)
+  }
+
   /// The same note a kino.pub folder change sends, so an open detail page's glyph and the
   /// card menus follow a change made elsewhere. kino.pub lists never hold these ids.
   private func announce(_ itemID: Int) {
@@ -193,4 +206,77 @@ final class LocalBookmarkStore: ObservableObject {
   private static func encode(_ records: [Int: LocalBookmark]) -> Data? {
     try? JSONEncoder().encode(records.values.sorted { $0.itemID < $1.itemID })
   }
+}
+
+/// The local bookmarks kino.pub has after all, moved into its «Закладки». A TMDB title
+/// bookmarked before kino.pub carried it (or before the worker matched it) stayed in
+/// «Не на Кинопабе» for good, and its card opened the TMDB page with «Где смотреть»
+/// instead of kino.pub's (Sasha, 2026-12-09: «Купертино», «Trust Me, I'm a Doctor»).
+/// The worker's catalogue (`/v1/title?tmdb=`) says which; a title kino.pub already keeps
+/// in any folder just leaves the local list, the rest go into the default folder first.
+@MainActor
+enum LocalBookmarkPromotion {
+  private static var running = false
+  private static var lastRun: Date?
+  /// A sidebar sync can come every two minutes; the worker's answers are kept six hours.
+  static let interval: TimeInterval = 10 * 60
+
+  /// kino.pub's card for each local bookmark the worker places there, by local id.
+  static func kinoPubIDs(for bookmarks: [LocalBookmark]) async -> [Int: Int] {
+    let titles = bookmarks.compactMap { b in ExternalTitle(itemID: b.itemID).map { (b.itemID, $0.tmdbKey) } }
+    guard !titles.isEmpty,
+          let found = await AppContext.shared.metadataService.catalogTitles?.byTMDB(titles.map(\.1))
+    else { return [:] }
+    var out: [Int: Int] = [:]
+    for (itemID, key) in titles {
+      if let id = found[key]?.kinopubIDs.first { out[itemID] = id }
+    }
+    return out
+  }
+
+  /// Signed in to kino.pub only: moves what it can, leaves the rest. Errors keep the local copy.
+  static func run(force: Bool = false, store: LocalBookmarkStore = .shared,
+                  services: BookmarkQuickAdd.Services = .app) async {
+    guard !running else { return }
+    if !force, let lastRun, Date().timeIntervalSince(lastRun) < interval { return }
+    let bookmarks = store.bookmarks
+    guard !bookmarks.isEmpty else { return }
+    running = true
+    defer { running = false; lastRun = Date() }
+    let matched = await kinoPubIDs(for: bookmarks)
+    for bookmark in bookmarks {
+      guard let kinopubID = matched[bookmark.itemID], store.contains(bookmark.itemID) else { continue }
+      do {
+        let held = try await services.content.fetchItemFolders(itemId: kinopubID).items.map(\.id)
+        if held.isEmpty {
+          let folderID = try await defaultFolderID(services: services)
+          try await services.content.toggleBookmark(itemId: kinopubID, folderId: folderID)
+          let membership = BookmarkMembershipStore.shared
+          membership.replace(itemID: kinopubID, folderIDs: [folderID])
+          membership.confirmToggle(itemID: kinopubID, folderID: folderID, addedAt: bookmark.changedAt)
+          NotificationCenter.default.post(name: .bookmarkMembershipDidChange, object: nil,
+                                          userInfo: [BookmarkFolderToggle.itemIDKey: kinopubID,
+                                                     BookmarkFolderToggle.folderIDsKey: Set([folderID])])
+          BookmarkFoldersStore.shared.invalidate()
+          services.contentStore.invalidateBookmarkMembership()
+        }
+        store.promote(bookmark.itemID)
+        log.info("local bookmark \(bookmark.itemID, privacy: .public) → kino.pub \(kinopubID, privacy: .public) held=\(held.count, privacy: .public)")
+      } catch {
+        log.error("local bookmark \(bookmark.itemID, privacy: .public) → kino.pub \(kinopubID, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+      }
+    }
+  }
+
+  /// The viewer's «Закладки», made in the system language when the account has none
+  /// (as the hero's one-press add does).
+  private static func defaultFolderID(services: BookmarkQuickAdd.Services) async throws -> Int {
+    let folders = await BookmarkFoldersStore.shared.ensureLoaded(using: services.content)
+    if let folder = BookmarkQuickAdd.defaultFolder(in: folders) { return folder.id }
+    let id = try await services.actions.createBookmarkFolder(title: BookmarkQuickAdd.defaultFolderTitle)
+    _ = await BookmarkFoldersStore.shared.reload(using: services.content)
+    return id
+  }
+
+  private static let log = Logger(subsystem: "com.soda.kinopub", category: "bookmarks")
 }

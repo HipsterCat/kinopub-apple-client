@@ -1692,6 +1692,7 @@ struct TabsNavigationView: View {
     sidebarFolders = folders
     AppIconBadgeController.apply(serials: serials)
     sidebarSyncedAt = Date()
+    await LocalBookmarkPromotion.run()
   }
 
   private func syncSidebarFolders() async {
@@ -1705,6 +1706,7 @@ struct TabsNavigationView: View {
     if folders != sidebarFolders { sidebarFolders = folders }
     AppIconBadgeController.apply(serials: serials)
     sidebarSyncedAt = Date()
+    await LocalBookmarkPromotion.run()
   }
 
   /// Every folder, empty ones too: a folder is a place the viewer made, as Mail's and
