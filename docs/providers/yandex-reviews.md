@@ -61,3 +61,15 @@ behind a captcha for servers.
 - Cloudflare worker: 200 (2026-11-29: Knives Out kp 1188529 → ruw7940699, 4.4/5, 377 873 votes, 27 418 reviews). Elsbeth by kp only: 404 (Wikidata has no P2603 for it), the app also sends imdb.
 - GitHub search (2026-11-29): no public code scrapes the film digest; `ugcpub` hits are all
   Yandex Maps business reviews (`/maps/api/business/fetchReviews`), a different API.
+
+## Outbound link (2026-12-09)
+
+Reviews have no page of their own, so the «Яндекс» score opens the search card. A bare
+`{title} отзывы` picks Yandex's most popular work of that name: «Раскопки отзывы» opened the 2021
+film for the 2026 series, while the worker had read the series' own card (`kin013796692`,
+8 votes, 2 reviews). The app now searches `{title} сериал|фильм {year} отзывы`, which opens the
+right card. Yandex's entity link (`ento=0o…`) is a protobuf with a checksum we cannot make, and
+hand-made ones trip the captcha. Each review's `rating10` is the author's own score on 10 (the
+card shows it); `rating.val` is it rounded to 5 stars (3/10 and 4/10 are both 2 stars).
+An audit of all 101 stored matches on 2026-12-09 found none of another work; Yandex's
+`object.type` (`Film/Series@on` vs `Film`) is not a safe kind check: miniseries read `Film`.
