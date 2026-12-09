@@ -38,6 +38,8 @@ struct DownloadsView: View {
   @AppStorage(DownloadsOptions.sortKey) private var sortRaw = DownloadsSort.downloadDate.rawValue
   @AppStorage(DownloadsOptions.descendingKey) private var sortDescending = true
   @AppStorage(DownloadsOptions.coverStyleKey) private var coverStyleRaw = MediaCardRailStyle.posters.rawValue
+  /// The row under the pointer (Mac): lit as a list cell, its still's Play on.
+  @State private var hoveredRow: String?
   /// Automatic Downloads, watched so the empty page's offer turns into its «on» line.
   @AppStorage(AutoContinueDownloads.enabledKey) private var autoDownloadsOn = false
 
@@ -248,8 +250,14 @@ struct DownloadsView: View {
 #if !os(tvOS)
         .listRowSeparator(.hidden)
 #endif
-      ForEach(sorted) { entry in
-        DownloadEntryRow(entry: entry, center: center, showsSeriesTitle: true, play: play)
+      ForEach(sorted.indices, id: \.self) { index in
+        let entry = sorted[index]
+        DownloadEntryRow(entry: entry, center: center, showsSeriesTitle: true,
+                         isLit: hoveredRow == entry.id, play: play)
+          .modifier(DownloadRowHoverChrome(id: entry.id,
+                                           previousID: index > 0 ? sorted[index - 1].id : nil,
+                                           nextID: index + 1 < sorted.count ? sorted[index + 1].id : nil,
+                                           hovered: $hoveredRow))
       }
     }
     .listStyle(.plain)
@@ -397,6 +405,8 @@ struct DownloadedSeriesPage: View {
   @ObservedObject private var badge: DownloadsBadge
   @AppStorage(DownloadsOptions.hideWatchedKey) private var hidesWatched = false
   @State private var watched: Set<String> = []
+  /// The row under the pointer (Mac): lit as a list cell, its still's Play on.
+  @State private var hoveredRow: String?
   @Environment(\.mediaNavigation) private var mediaNavigation
   @Environment(\.dismiss) private var dismiss
   @Environment(NavigationState.self) private var navigationState
@@ -439,8 +449,15 @@ struct DownloadedSeriesPage: View {
     List {
       ForEach(sections) { section in
         Section {
-          ForEach(section.entries) { entry in
-            DownloadEntryRow(entry: entry, center: center, showsSeriesTitle: false, play: play)
+          let rows = section.entries
+          ForEach(rows.indices, id: \.self) { index in
+            let entry = rows[index]
+            DownloadEntryRow(entry: entry, center: center, showsSeriesTitle: false,
+                             isLit: hoveredRow == entry.id, play: play)
+              .modifier(DownloadRowHoverChrome(id: entry.id,
+                                               previousID: index > 0 ? rows[index - 1].id : nil,
+                                               nextID: index + 1 < rows.count ? rows[index + 1].id : nil,
+                                               hovered: $hoveredRow))
           }
         } header: {
           if section.season > 0 {
@@ -503,6 +520,9 @@ private struct DownloadEntryRow: View {
   let entry: DownloadEntry
   @ObservedObject var center: DownloadsCenter
   let showsSeriesTitle: Bool
+  /// The pointer is on the row (Mac): the still is in its hover state — Play and the
+  /// runtime on it — wherever on the row the pointer is (Sasha, 2026-12-09).
+  var isLit: Bool = false
   let play: (DownloadMeta) -> Void
 
   @Environment(\.mediaNavigation) private var mediaNavigation
@@ -647,23 +667,56 @@ private struct DownloadEntryRow: View {
     return downloadPosterURL(meta).flatMap(URL.init(string:))
   }
 
+  /// An episode is the still card every episode list draws (`MediaCardView`): Play and
+  /// the runtime under the pointer, the download glyph in its corner. The row's hover
+  /// reaches it as the card's own (focus = hover), so the whole row lights the still.
+  /// A film keeps its poster, with the same Play on it.
+  @ViewBuilder
   private var thumb: some View {
-    let width = entry.isEpisode ? thumbHeight * 16 / 9 : thumbHeight * 2 / 3
-    return ArtworkImage(url: thumbURL) { phase in
-      if let image = phase.image {
-        image.resizable().aspectRatio(contentMode: .fill)
-      } else {
-        Color.secondary.opacity(0.15)
+    if entry.isEpisode {
+      MediaCardView(card: stillCard, caption: .none)
+        .environment(\.keyboardCardFocused, isLit)
+        .frame(width: thumbHeight * 16 / 9)
+        .accessibilityHidden(true)
+    } else {
+      ArtworkImage(url: thumbURL) { phase in
+        if let image = phase.image {
+          image.resizable().aspectRatio(contentMode: .fill)
+        } else {
+          Color.secondary.opacity(0.15)
+        }
       }
-    }
-    .frame(width: width, height: thumbHeight)
-    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-    .overlay(alignment: .bottomTrailing) {
-      if entry.downloadedTitle != nil {
-        MediaCardDownloadGlyph(.downloaded).padding(4)
+      .frame(width: thumbHeight * 2 / 3, height: thumbHeight)
+      .overlay {
+        if isLit, entry.downloadedTitle != nil {
+          LandscapePlayChromeView()
+            .transition(.opacity)
+        }
       }
+      .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+      .overlay(alignment: .bottomTrailing) {
+        if entry.downloadedTitle != nil {
+          MediaCardDownloadGlyph(.downloaded).padding(4)
+        }
+      }
+      .animation(.easeOut(duration: 0.15), value: isLit)
+      .accessibilityHidden(true)
     }
-    .accessibilityHidden(true)
+  }
+
+  private var stillCard: MediaCard {
+    let still = thumbURL?.absoluteString ?? ""
+    return MediaCard(id: meta.metadata.video ?? meta.id,
+                     posterURL: still,
+                     title: title,
+                     landscapeImageURL: still,
+                     itemID: meta.id,
+                     video: meta.metadata.video,
+                     season: meta.metadata.season,
+                     isSeries: true,
+                     durationSeconds: meta.durationSeconds,
+                     // Plays only once it is on the device: no Play on one on its way.
+                     primaryAction: entry.downloadedTitle != nil ? .play : .openDetail)
   }
 
   // Menu
@@ -928,3 +981,32 @@ func downloadStatusText(_ activity: DownloadActivity, includeDetail: Bool) -> St
     return parts.joined(separator: " · ")
   }
 
+
+/// Mac: the row under the pointer lit as a list cell — the light edge to edge in the row,
+/// the separators on both its sides gone (Sasha, 2026-12-09: a separator crossing the lit
+/// row read as unfinished). Elsewhere the list as it is.
+private struct DownloadRowHoverChrome: ViewModifier {
+  let id: String
+  let previousID: String?
+  let nextID: String?
+  @Binding var hovered: String?
+
+  func body(content: Content) -> some View {
+#if os(macOS)
+    let lit = hovered == id
+    content
+      .onHover { inside in
+        if inside { hovered = id } else if hovered == id { hovered = nil }
+      }
+      .listRowSeparator(lit || (nextID != nil && hovered == nextID) ? .hidden : .automatic, edges: .bottom)
+      .listRowSeparator(lit || (previousID != nil && hovered == previousID) ? .hidden : .automatic, edges: .top)
+      .listRowBackground(
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+          .fill(Color.primary.opacity(lit ? 0.08 : 0))
+          .padding(.horizontal, 6)
+      )
+#else
+    content
+#endif
+  }
+}

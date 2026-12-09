@@ -1020,7 +1020,9 @@ private struct RatingTile: View {
         .opacity(isLink && engaged && hoveredThumb == nil
                  ? MediaItemRatingsSection.hoverOpacity : 1)
         .animation(.easeOut(duration: 0.15), value: engaged)
-        .ratingServiceName(serviceName, shows: engaged || hoveredThumb != nil)
+        // A tile already captioned with its name doesn't float it a second time.
+        .ratingServiceName(serviceName,
+                           shows: (engaged || hoveredThumb != nil) && !captionIsName)
       }
       .keyboardFocusCard(score.id, action: openAction)
       .onHover { isHovered = $0 }
@@ -1111,11 +1113,19 @@ private struct RatingTile: View {
     .animation(.easeOut(duration: 0.2), value: isHovered)
   }
 
+  /// The caption line is the service's name (a score with no known vote count).
+  private var captionIsName: Bool {
+    !score.isPlaceholder && score.value != nil && (score.votes ?? 0) <= 0 && score.label == nil
+  }
+
   private var caption: String? {
     if score.isPlaceholder { return "MediaItem_NoRatings".localized }
     guard let votes = score.votes, votes > 0 else {
       if score.value != nil, let label = score.label { return label }
-      return score.value == nil ? "MediaItem_NotEnoughRatings".localized : nil
+      if score.value == nil { return "MediaItem_NotEnoughRatings".localized }
+      // A score whose vote count we don't know: the source's name, so the tile's
+      // caption line isn't empty beside its neighbours' counts (Sasha, 2026-12-09).
+      return serviceName
     }
     let unit: String
     switch localizedPluralForm(votes) {
@@ -5851,7 +5861,10 @@ struct MediaItemInfoColumns: View {
         dates
 #if !os(tvOS)
 // creditText(label: "MediaItem_Source", value: "Kino.watch")
-        sourceButton(title: "kino.watch", url: kinopubURL)
+        // A TMDB-only title has no kino.pub page: no chip (the force-unwrap crashed).
+        if let kinopubURL {
+          sourceButton(title: "kino.watch", url: kinopubURL)
+        }
         if attribution.contains(.tmdb) {
           sourceButton(title: "TMDB", url: tmdbURL)
         }
@@ -5911,8 +5924,8 @@ struct MediaItemInfoColumns: View {
       .buttonStyle(SourceChipButtonStyle())
     }
 
-    private var kinopubURL: URL {
-      kinopubWebURL(mediaItem)!
+    private var kinopubURL: URL? {
+      kinopubWebURL(mediaItem)
     }
 
     private var tmdbURL: URL {
@@ -7013,15 +7026,22 @@ struct MediaItemSynopsisPopupContent: View {
 
       if !videoLines.isEmpty {
         InfoPopupSection(Text("MediaItem_SpecVideo")) {
-          // Every quality there is, as the hero draws its best one: [HD] [4K].
-          if !videoBadges.isEmpty {
-            MediaBadgeImages(videoBadges)
+          // Each file's mark on its own line, at the line's size as [CC] and [DUB] sit in
+          // theirs: «[4K] 1600p · h265 · 3840×1600». Not a big pair beside the heading,
+          // which drew them larger than the hero's (Sasha, 2026-12-09).
+          VStack(alignment: .leading, spacing: 2) {
+            ForEach(videoRows, id: \.text) { row in
+              HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if let badge = row.badge {
+                  MediaBadgeImages([badge])
+                }
+                Text(verbatim: row.text)
+              }
+            }
           }
-        } content: {
-          Text(verbatim: videoLines.joined(separator: "\n"))
-            .font(InfoPopupMetrics.rowFont)
-            .foregroundStyle(Color.Piratic.text)
-            .fixedSize(horizontal: false, vertical: true)
+          .font(InfoPopupMetrics.rowFont)
+          .foregroundStyle(Color.Piratic.text)
+          .fixedSize(horizontal: false, vertical: true)
         }
       }
 
@@ -7132,24 +7152,34 @@ struct MediaItemSynopsisPopupContent: View {
     }
   }
 
-  /// The quality tiers the files come in, lowest first: «HD», or «HD» and «4K» when there
-  /// are both (Sasha, 2026-12-06). Width counts too: a 1920×800 scope file is HD.
-  private var videoBadges: [String] {
-    guard MediaItemDisplayPreferences.showQualityBadges else { return [] }
-    var tiers = Set<String>()
+  /// One line per distinct file, «1600p · h265 · 3840×1600», with its tier mark — 4K, HD
+  /// or SD by the frame (width counts: a 1920×800 scope file is HD) — when quality marks
+  /// are on. No files parsed: kino.pub's quality line, unmarked.
+  private var videoRows: [(badge: String?, text: String)] {
+    let marks = MediaItemDisplayPreferences.showQualityBadges
+    var seen = Set<String>()
+    var rows: [(badge: String?, text: String)] = []
     // Every version's files: a film's second version may be the 4K one.
     let versionFiles = (item.videos ?? []).flatMap(\.files)
     for file in versionFiles.isEmpty ? item.detailFiles : versionFiles {
-      if file.w >= 3840 || file.h >= 2160 { tiers.insert("4K") }
-      else if file.w >= 1280 || file.h >= 720 { tiers.insert("HD") }
-      else if file.w > 0 || file.h > 0 { tiers.insert("SD") }
+      var parts: [String] = []
+      let label = file.honestQualityLabel
+      if !label.isEmpty { parts.append(label) }
+      if !file.codec.isEmpty { parts.append(file.codec) }
+      if file.w > 0, file.h > 0 { parts.append("\(file.w)×\(file.h)") }
+      let text = parts.joined(separator: " · ")
+      guard !parts.isEmpty, seen.insert(text).inserted else { continue }
+      rows.append((marks ? Self.tier(width: file.w, height: file.h) : nil, text))
     }
-    if tiers.isEmpty { return TitleInfoStripFacts.qualityBadgeAssets(mediaItem: item).filter { ["SD", "HD", "4K"].contains($0) } }
-    // SD only when it is all there is: beside HD it tells nobody anything.
-    if tiers.count > 1 { tiers.remove("SD") }
-    var marks = ["SD", "HD", "4K"].filter(tiers.contains)
-    if item.is3D { marks.append("3D") }
-    return marks
+    if rows.isEmpty { return videoLines.map { (nil, $0) } }
+    return rows
+  }
+
+  private static func tier(width: Int, height: Int) -> String? {
+    if width >= 3840 || height >= 2160 { return "4K" }
+    if width >= 1280 || height >= 720 { return "HD" }
+    if width > 0 || height > 0 { return "SD" }
+    return nil
   }
 
   private var videoLines: [String] {

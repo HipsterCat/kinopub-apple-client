@@ -1025,7 +1025,10 @@ private struct PlayerSidebarRowLabel: View {
 
   var body: some View {
     HStack(alignment: .top, spacing: 12) {
-      MediaCardView(card: row.card, caption: .none, forcePlayChrome: lit)
+      // The row's hover is the still's own (focus = hover): Play and the runtime on it,
+      // not Play alone (Sasha, 2026-12-09).
+      MediaCardView(card: row.card, caption: .none)
+        .environment(\.keyboardCardFocused, lit)
         .containerRelativeFrame(.horizontal) { width, _ in width * 0.38 }
 
       VStack(alignment: .leading, spacing: 2) {

@@ -207,6 +207,13 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
       for size in ["/item/big/", "/item/medium/", "/item/small/"] where posterURL.contains(size) {
         return posterURL.replacingOccurrences(of: size, with: "/item/wide/")
       }
+      // A title poster that is no kino.pub file (the worker's poster route, a stored
+      // Kinopoisk one-sheet — Downloads): the worker's wide chain by the title id, not
+      // the poster cropped into the box (Sasha, «Раскопки», 2026-12-09).
+      if CoverArtwork.isTitlePoster(posterURL),
+         let worker = CoverArtwork.workerWideURL(kinopubID: itemID, imdb: imdbID, kinopoisk: kinopoiskID) {
+        return worker
+      }
       // No kino.pub file to derive from: the backdrop, else the poster filling the box,
       // so the rail keeps one shape.
       return [backdropURL, posterURL].compactMap { $0 }.first { !$0.isEmpty }
