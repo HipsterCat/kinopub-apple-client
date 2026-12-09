@@ -1540,9 +1540,16 @@ struct MediaItemView: View {
   /// tvOS it is the fallback behind `FeatureFlags.tvDetailSections`; elsewhere it is the page.
   @ViewBuilder
   private var infoSections: some View {
+    // Each block is built in its own body pass (`DetailStackBreak`), not inside the
+    // page's body: in a Debug build these builder closures take hundreds of KB of stack
+    // each, and nested under scrollDetails/contentSections they overflowed the main
+    // thread on a real iPad (EXC_BAD_ACCESS in the runtime, 2026-12-09). The simulator
+    // runs with the Mac's larger stack and never showed it.
+    DetailStackBreak {
     VStack(alignment: .leading, spacing: MediaItemLayout.sectionSpacing) {
       // ScrollViewReader cannot jump to an id inside an unrealized LazyVStack. Keep
       // both hero destinations eager; defer only the tail below them.
+      DetailStackBreak {
       VStack(alignment: .leading, spacing: MediaItemLayout.sectionSpacing) {
 #if !os(tvOS)
       // A concert's songs, first under its videos, as on tvOS (`MediaItemTVSections.make`).
@@ -1612,6 +1619,7 @@ struct MediaItemView: View {
         .detailFocusSection()
 #endif
       }
+      }
       MediaItemVerticalStack(spacing: MediaItemLayout.sectionSpacing) {
         if itemModel.mediaItem.presentation.showsCastPortraits {
           MediaItemCastSection(mediaItem: itemModel.mediaItem,
@@ -1670,6 +1678,7 @@ struct MediaItemView: View {
                              musicLinks: itemModel.concertMusic?.links ?? [])
           .detailFocusSection()
       }
+    }
     }
   }
 
@@ -2305,23 +2314,38 @@ private struct PhoneTitlePageBar: ViewModifier {
 /// The title page mounts only the sections near the viewport on iOS/macOS. An eager stack
 /// built every cast member, shelf and footer before the hero could settle. tvOS keeps its
 /// established eager wrapper around the separate TVUIKit collection and its focus graph.
+/// The content closure runs in this view's own body, not in its parent's (see `DetailStackBreak`).
 private struct MediaItemVerticalStack<Content: View>: View {
   let spacing: CGFloat
-  let content: Content
+  let content: () -> Content
 
-  init(spacing: CGFloat, @ViewBuilder content: () -> Content) {
+  init(spacing: CGFloat, @ViewBuilder content: @escaping () -> Content) {
     self.spacing = spacing
-    self.content = content()
+    self.content = content
   }
 
   @ViewBuilder
   var body: some View {
 #if os(tvOS)
-    VStack(alignment: .leading, spacing: spacing) { content }
+    VStack(alignment: .leading, spacing: spacing) { content() }
 #else
-    LazyVStack(alignment: .leading, spacing: spacing) { content }
+    LazyVStack(alignment: .leading, spacing: spacing) { content() }
 #endif
   }
+}
+
+/// Builds its content in its own body pass instead of inside the parent's body, so a large
+/// `@ViewBuilder` closure starts on a fresh stack from the attribute graph rather than on
+/// top of the whole page's builder frames. Layout and identity are unchanged: it draws
+/// exactly its content.
+private struct DetailStackBreak<Content: View>: View {
+  let content: () -> Content
+
+  init(@ViewBuilder content: @escaping () -> Content) {
+    self.content = content
+  }
+
+  var body: some View { content() }
 }
 
 #if os(iOS) || os(visionOS)
