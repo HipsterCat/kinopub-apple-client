@@ -1064,11 +1064,11 @@ public struct MediaCardView: View {
     return chips
   }
 
-  /// The words after the year: the genre while Settings › Genre is on, and a concert's
-  /// show (`Дюна / НАШЕТВLIVE и Мелодия Жизни`) either way — it names the concert, as on
-  /// tvOS and in list rows, where the toggle does not reach.
+  /// The words after the year while Settings › Genre is on: the genre, or a concert's
+  /// show (`Дюна / НАШЕТВLIVE и Мелодия Жизни`) standing in its place. Genre off hides
+  /// both, so a card with every caption toggle off has no meta line at all.
   private var captionDetail: String? {
-    showGenre ? card.catalogDetail(omittingGenreIDs: omittedGenreIDs) : card.concertContinuation
+    showGenre ? card.catalogDetail(omittingGenreIDs: omittedGenreIDs) : nil
   }
 
   private var captionMetaParts: [String] {
