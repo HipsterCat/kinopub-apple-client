@@ -19,6 +19,7 @@ public enum MediaCardPrimaryAction: String, Codable, Hashable, Sendable {
 
 /// Icon + value shown under a card title (collection watchers / views, etc.).
 public struct MediaCardCaptionStat: Hashable, Codable, Sendable {
+  /// Empty: the value alone, as a plain caption line.
   public let systemImage: String
   public let value: String
 
@@ -1972,7 +1973,9 @@ public struct MediaCardView: View {
         HStack(spacing: 10) {
           ForEach(Array(card.captionStats.enumerated()), id: \.offset) { _, stat in
             HStack(spacing: 4) {
-              Image(systemName: stat.systemImage)
+              if !stat.systemImage.isEmpty {
+                Image(systemName: stat.systemImage)
+              }
               Text(stat.value)
                 .monospacedDigit()
             }

@@ -54,7 +54,8 @@ public final class CriticsLiveRatingsSource: MetadataSource, Sendable {
     }
     guard let url = components?.url else { return meta }
     let start = ContinuousClock().now
-    let entry = await cache.deduped(key: "criticsLive/\(imdb)", ttl: Self.ttl, serveStale: true) { [client] in
+    let key = "criticsLive/\(imdb)"
+    let entry = await cache.deduped(key: key, ttl: Self.ttl, serveStale: true) { [client] in
       do {
         return MetadataCache.Entry(payload: try await client.getData(url: url))
       } catch MetadataError.httpStatus(404) {
@@ -72,6 +73,9 @@ public final class CriticsLiveRatingsSource: MetadataSource, Sendable {
         elapsedMilliseconds: elapsed)]
       return meta
     }
+    // The worker answered a title it had not stored within its 4 s and is still reading the
+    // late sites: drawn now, not kept, so the next visit gets the whole answer (2026-12-09).
+    if dto.pending == true { await cache.remove(key: key) }
     meta.debugLog = [SourceDebugEntry(
       source: .criticsLive, endpoint: "critics", url: url.absoluteString, proxied: true, succeeded: true,
       responseBody: String(data: entry.payload, encoding: .utf8) ?? "", elapsedMilliseconds: elapsed)]
@@ -265,6 +269,8 @@ struct CriticsLiveDTO: Decodable, Sendable {
   let filmRu: FilmRu?
   /// Metacritic before its Metascore («tbd»): the page and the reviews it lists.
   let metacriticTBD: MetacriticTBD?
+  /// The worker's quick answer for a title not stored yet: some sites are still being read.
+  let pending: Bool?
 
   struct MetacriticTBD: Decodable, Sendable {
     let url: String?
@@ -280,7 +286,7 @@ struct CriticsLiveDTO: Decodable, Sendable {
     case metacriticUser = "metacritic_user"
     case filmRu = "filmru"
     case metacriticTBD = "metacritic_tbd"
-    case metacritic, letterboxd, crunchyroll
+    case metacritic, letterboxd, crunchyroll, pending
   }
 
   init(from decoder: Decoder) throws {
@@ -293,5 +299,6 @@ struct CriticsLiveDTO: Decodable, Sendable {
     metacriticUser = try? container.decodeIfPresent(Metacritic.self, forKey: .metacriticUser)
     filmRu = try? container.decodeIfPresent(FilmRu.self, forKey: .filmRu)
     metacriticTBD = try? container.decodeIfPresent(MetacriticTBD.self, forKey: .metacriticTBD)
+    pending = try? container.decodeIfPresent(Bool.self, forKey: .pending)
   }
 }

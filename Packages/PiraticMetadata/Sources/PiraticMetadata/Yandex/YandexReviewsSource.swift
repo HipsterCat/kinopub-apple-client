@@ -75,7 +75,7 @@ public final class YandexReviewsSource: MetadataSource, Sendable {
     meta.debugLog = [SourceDebugEntry(
       source: .yandex, endpoint: "ratings/yandex", url: url.absoluteString, proxied: true, succeeded: true,
       responseBody: String(data: entry.payload, encoding: .utf8) ?? "", elapsedMilliseconds: elapsed)]
-    Self.apply(dto, title: identity.title, to: &meta)
+    Self.apply(dto, title: identity.title, year: identity.year, isSeries: identity.isSeries, to: &meta)
     return meta
   }
 
@@ -85,11 +85,15 @@ public final class YandexReviewsSource: MetadataSource, Sendable {
     SHA256.hash(data: Data((url.query ?? "").utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
   }
 
-  static func apply(_ dto: YandexReviewsDTO, title: String, to meta: inout TitleMetadata) {
+  static func apply(_ dto: YandexReviewsDTO, title: String, year: Int, isSeries: Bool, to meta: inout TitleMetadata) {
     meta.yandexObjectID = dto.objectID
-    // Yandex's reviews have no page of their own; the search card they sit on does.
+    // Yandex's reviews have no page of their own; the search card they sit on does. A bare
+    // «Раскопки отзывы» opened the 2021 film's card for the 2026 series (Sasha, 2026-12-09);
+    // «Раскопки сериал 2026 отзывы» opens the series' card, the one the worker read. Yandex's
+    // entity link (`ento=`) carries a checksum we cannot make, so the query names kind and year.
+    let words = [title, isSeries ? "сериал" : "фильм", year > 0 ? String(year) : "", "отзывы"].filter { !$0.isEmpty }
     var page = URLComponents(string: "https://yandex.ru/search/")
-    page?.queryItems = [URLQueryItem(name: "text", value: "\(title) отзывы")]
+    page?.queryItems = [URLQueryItem(name: "text", value: words.joined(separator: " "))]
     if let rating = dto.rating, let value = rating.value, value > 0 {
       meta.externalRatings = [ExternalRating(kind: .yandex, value: value, votes: rating.votes, url: page?.url)]
     }
@@ -106,8 +110,9 @@ public final class YandexReviewsSource: MetadataSource, Sendable {
         unhelpfulVotes: review.dislikes ?? 0,
         source: .yandex,
         language: review.language?.lowercased(),
-        // The card reads the author's rating on 1…10; Yandex stores 1…5 stars and shows them doubled.
-        authorRating: review.rating.map { $0 * 2 })
+        // The author's own score on 10, as Yandex's card shows it (2 stars may be 3 or 4 of 10);
+        // answers cached before the worker passed it fall back to the stars doubled.
+        authorRating: review.rating10 ?? review.rating.map { $0 * 2 })
     }
   }
 }
@@ -123,6 +128,8 @@ struct YandexReviewsDTO: Decodable {
     let level: String?
     let text: String
     let rating: Int?
+    /// The author's score on 10 (`rating` is it rounded to 1…5 stars).
+    let rating10: Int?
     let date: String?
     let likes: Int?
     let dislikes: Int?

@@ -1069,7 +1069,10 @@ struct MediaItemHeroView: View {
     CGSize(width: heroBandSize.width, height: heroBandSize.width / resolvedBandAspect)
   }
 
-  /// Full-bleed / phone-closed: 16:11. With an overlaying iPad sidebar, the band's
+  /// Full-bleed / phone-closed: 16:9, as the Apple TV app's title page on an iPad with
+  /// its sidebar hidden (1194 × 672 pt, the first row's header and cards peeking under
+  /// it). 16:11 filled the whole landscape screen there, and nothing below the hero
+  /// showed (Sasha, 2026-12-09). With an overlaying iPad sidebar, the band's
   /// height matches a 4:3 of the content column (Apple TV app shrink) so the subject
   /// stays framed beside the glass (Sasha, 2026-11-26).
   ///
@@ -1079,11 +1082,7 @@ struct MediaItemHeroView: View {
 ///
 /// visionOS takes the Mac's: its default window is itself 16:9, so the iPad's 16:11 band
 /// ran past the window's bottom and hid the actions.
-#if os(macOS) || os(visionOS)
   static let bandAspect: CGFloat = 16 / 9
-#else
-  static let bandAspect: CGFloat = 16 / 11
-#endif
   static let sidebarBandAspect: CGFloat = 4 / 3
   static let sidebarOverlayThreshold: CGFloat = 40
 

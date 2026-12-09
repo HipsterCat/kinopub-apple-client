@@ -548,7 +548,16 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
                                              audible: ctx.audibleGroup,
                                              legible: ctx.legibleGroup)] = min(1.0, loadedSeconds / expected)
     let denominator = Double(max(ctx.totalSelections, ctx.selectionFractions.count))
-    let progress = Float(min(1.0, ctx.selectionFractions.values.reduce(0, +) / denominator))
+    let averaged = Float(min(1.0, ctx.selectionFractions.values.reduce(0, +) / denominator))
+    // The task's own `progress` first: Apple's word for numeric progress, and what the
+    // system's download Live Activity shows («3,08 ГБ из 4,07 ГБ»). The average above
+    // weighs a dub track as much as the 4K video, so with a dozen audio and subtitle
+    // selections the hero ring sat near empty at 75 % (Sasha's iPad, 2026-12-09). The
+    // average stays for a task that reports no total.
+    let taskProgress = aggregateAssetDownloadTask.progress
+    let progress = taskProgress.totalUnitCount > 0
+      ? Float(min(1.0, max(0, taskProgress.fractionCompleted)))
+      : averaged
 
     let now = Date()
     // ETA from the progress rate (EMA + damp upward jumps — same idea as the mp4 path).
