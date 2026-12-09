@@ -94,6 +94,7 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
   /// was written back to the control database, so a removed download came back on relaunch.
   public func removeDownload(for url: URL) {
     serverErrorRetries[url] = nil
+    retryTokens[url] = nil
     guard let download = activeDownloads[url] else {
       return
     }
@@ -105,6 +106,7 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
 
   public func completeDownload(_ url: URL) {
     serverErrorRetries[url] = nil
+    retryTokens[url] = nil
     activeDownloads[url] = nil
     controlDatabase?.remove(url: url)
   }
@@ -295,21 +297,30 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
       serverErrorRetries[url] = attempt + 1
       Logger.kit.info("[DOWNLOAD] HTTP \(status): retry \(attempt + 1) in \(Int(delay)) s for \(url)")
       download.awaitingRetry()
+      // Only the latest timer may restart it: an older one (the viewer resumed, that
+      // request failed too and scheduled its own) would cut the new backoff short.
+      let token = UUID()
+      retryTokens[url] = token
       DispatchQueue.main.asyncAfter(deadline: .now() + delay * retryDelayScale) { [weak self, weak download] in
         // Paused, removed or already started again by the viewer meanwhile: leave it.
-        guard let self, let download, self.activeDownloads[url] === download,
+        guard let self, let download, self.retryTokens[url] == token,
+              self.activeDownloads[url] === download,
               download.state == .inProgress, !download.hasTask else { return }
+        self.retryTokens[url] = nil
         download.resume()
       }
       return
     }
     serverErrorRetries[url] = nil
+    retryTokens[url] = nil
     download.interrupted(resumeData: nil)
     onDownloadFailed?(url, download.metadata, URLError(.badServerResponse))
   }
 
   /// Gateway errors retried in a row, per download; cleared by the file's first bytes.
   private var serverErrorRetries: [URL: Int] = [:]
+  /// The pending restart timer of each download, by token.
+  private var retryTokens: [URL: UUID] = [:]
   /// Tests shrink the backoff.
   var retryDelayScale: Double = 1
 
