@@ -5861,7 +5861,10 @@ struct MediaItemInfoColumns: View {
         dates
 #if !os(tvOS)
 // creditText(label: "MediaItem_Source", value: "Kino.watch")
-        sourceButton(title: "kino.watch", url: kinopubURL)
+        // A TMDB-only title has no kino.pub page: no chip (the force-unwrap crashed).
+        if let kinopubURL {
+          sourceButton(title: "kino.watch", url: kinopubURL)
+        }
         if attribution.contains(.tmdb) {
           sourceButton(title: "TMDB", url: tmdbURL)
         }
@@ -5921,8 +5924,8 @@ struct MediaItemInfoColumns: View {
       .buttonStyle(SourceChipButtonStyle())
     }
 
-    private var kinopubURL: URL {
-      kinopubWebURL(mediaItem)!
+    private var kinopubURL: URL? {
+      kinopubWebURL(mediaItem)
     }
 
     private var tmdbURL: URL {
