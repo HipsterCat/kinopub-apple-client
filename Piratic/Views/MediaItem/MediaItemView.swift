@@ -252,6 +252,7 @@ struct MediaItemView: View {
   /// the window answers between them. A page coming back scrolled down builds them at
   /// once, so its place can be found.
   @State private var showsBelowHero = false
+  @State private var perfMenuFilled = false
 #endif
   @Environment(\.dismiss) private var dismiss
 #if os(macOS)
@@ -759,12 +760,13 @@ struct MediaItemView: View {
   /// The page's secondary actions, in the one place a platform with a toolbar puts
   /// them. Same list the tvOS hero shows in its overflow circle.
   private var overflowMenu: some View {
-    Menu { if UserDefaults.standard.bool(forKey: "PIRATICPerfMenuEmpty") { Button("Test") {} } else { DeferredMenuContent {
+    let omit = Set((UserDefaults.standard.string(forKey: "PIRATICPerfMenuOmit") ?? "").split(separator: ",").map(String.init))
+    return Menu { if UserDefaults.standard.bool(forKey: "PIRATICPerfMenuEmpty") || (UserDefaults.standard.bool(forKey: "PIRATICPerfMenuLate") && !perfMenuFilled) { Button("Test") {} } else { DeferredMenuContent {
 #if os(macOS)
-      watchedMenuItems
+      if !omit.contains("watched") { watchedMenuItems }
       // The Mac's row has no «…» of its own either: the title's pages elsewhere — Кинопаб,
       // TMDB, IMDb and the rest — are here, as on the phone and on a title Кинопаб lacks.
-      titleLinksMenu
+      if !omit.contains("links") { titleLinksMenu }
 #elseif os(iOS) || os(visionOS)
       // iPad: the Mac's «…» — Mark as Watched here, Download in the hero's row (Sasha,
       // 2026-11-16: the menu differed). iPhone adds Download, its row has no room.
@@ -780,23 +782,24 @@ struct MediaItemView: View {
         titleLinksMenu
       }
 #endif
-      filmixMenu
-      if let imageAdminActions {
+      if !omit.contains("filmix") { filmixMenu }
+      if !omit.contains("admin"), let imageAdminActions {
         TitleImageAdminMenuItems(actions: imageAdminActions)
         Divider()
       }
-      MediaItemOverflowMenu(isSeries: itemModel.mediaItem.isSeries,
+      if !omit.contains("overflow") { MediaItemOverflowMenu(isSeries: itemModel.mediaItem.isSeries,
                             isWatched: itemModel.isWatched,
                             isBookmarked: itemModel.isBookmarked,
                             onWatchedToggle: { itemModel.toggleWatched() },
                             onClearFromContinueWatching: { itemModel.clearFromContinueWatching() },
-                            onBrowseWatchlist: { Self.openWatchlist(navigationState) })
-      if !itemModel.isExternal {
+                            onBrowseWatchlist: { Self.openWatchlist(navigationState) }) }
+      if !itemModel.isExternal, !omit.contains("folders") {
         addBookmarkToMenu
       }
     }}} label: {
       Label("More", systemImage: "ellipsis")
     }
+    .task { try? await Task.sleep(for: .seconds(1.5)); perfMenuFilled = true }
 #if os(macOS)
     .menuIndicator(.hidden)
     .help("More")
