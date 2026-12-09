@@ -140,7 +140,17 @@ final class TrailerLetterboxDetector {
 
   private func sample() {
     guard let item, let output else { return }
+    // The trailer's player was torn down (yield, restart, end): the map table keeps this
+    // detector past its weak key, and polling an output whose item lost its player made
+    // Core Media log «<<<< Async >>>> signalled err=-12785» four times a second for two
+    // minutes per dead trailer (Sasha's console, 2026-12-09). Stop with the player.
+    guard let player, player.currentItem === item else {
+      finish()
+      return
+    }
     guard item.status == .readyToPlay else { return }
+    // Paused (hero scrolled away, page left): no new frames to read.
+    guard player.rate != 0 else { return }
     let readyAt = self.readyAt ?? Date()
     self.readyAt = readyAt
     let elapsed = Date().timeIntervalSince(readyAt)
@@ -207,6 +217,12 @@ final class TrailerLetterboxDetector {
     timer = nil
     if let item, let output { item.remove(output) }
     output = nil
+    // Nothing of a finished trailer is held: the entry can outlive its player.
+    item = nil
+    if player == nil {
+      itemObservation?.invalidate()
+      itemObservation = nil
+    }
     if !isDecided {
       isDecided = true
       notify()
