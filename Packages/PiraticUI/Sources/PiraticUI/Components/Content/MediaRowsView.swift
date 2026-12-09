@@ -317,6 +317,7 @@ public struct MediaRowsView: View {
             topBleed: barInsets.top,
             sideInset: ShelfMetrics.posters(width: containerWidth, typeSize: typeSize).inset,
             isCompact: heroIsCompact,
+            logoBasis: heroLogoBasis,
             connect: heroConnect,
             showsBookmarks: heroBookmarkEntries != nil
           )
@@ -327,6 +328,7 @@ public struct MediaRowsView: View {
             topBleed: barInsets.top,
             sideInset: ShelfMetrics.posters(width: containerWidth, typeSize: typeSize).inset,
             isCompact: heroIsCompact,
+            logoBasis: heroLogoBasis,
             onPlay: { onHeroPlay?($0) },
             onDetails: { onHeroDetails?($0) },
             bookmarkEntries: heroBookmarkEntries,
@@ -458,6 +460,18 @@ public struct MediaRowsView: View {
                   height: HomeHeroCarousel.height(width: width, topBleed: barInsets.top,
                                                   screen: screen, isCompact: heroIsCompact,
                                                   contentWidth: pageMargins?.contentWidth))
+#endif
+  }
+
+  /// The window's shorter side, which the iPad banner sizes its logo by
+  /// (`HomeHeroCarousel.markBox`); nil elsewhere.
+  private var heroLogoBasis: CGFloat? {
+#if os(iOS) || os(visionOS)
+    guard !heroIsCompact, containerHeight > 0, containerWidth > 0 else { return nil }
+    let screen = containerHeight + barInsets.top + barInsets.bottom
+    return min(containerWidth, screen)
+#else
+    nil
 #endif
   }
 

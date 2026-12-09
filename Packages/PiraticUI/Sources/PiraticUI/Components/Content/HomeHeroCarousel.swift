@@ -33,6 +33,8 @@ public struct HomeHeroCarousel: View {
   private let topBleed: CGFloat
   private let sideInset: CGFloat
   private let isCompact: Bool
+  /// The window's shorter side, which the iPad sizes the wide logo by (`markBox`).
+  private let logoBasis: CGFloat?
   private let onPlay: (MediaCard) -> Void
   private let onDetails: (MediaCard) -> Void
   private let bookmarkEntries: ((MediaCard) -> [MediaCardContextEntry])?
@@ -125,6 +127,7 @@ public struct HomeHeroCarousel: View {
   ///     bar or window toolbar (their safe-area inset). The words stay inside the frame.
   ///   - sideInset: the page's leading margin, so the words start where the rows do.
   ///   - isCompact: the phone's centred column instead of the leading one.
+  ///   - logoBasis: the window's shorter side; the iPad's wide logo box is a share of it.
   ///   - isActive: the page is the one on screen — its tab selected and nothing pushed
   ///     over it. A Mac keeps the page under a pushed one alive and "appeared".
   ///   - shownIndex: the title on screen, owned by the page, so back from a pushed page
@@ -134,6 +137,7 @@ public struct HomeHeroCarousel: View {
               topBleed: CGFloat = 0,
               sideInset: CGFloat,
               isCompact: Bool,
+              logoBasis: CGFloat? = nil,
               onPlay: @escaping (MediaCard) -> Void,
               onDetails: @escaping (MediaCard) -> Void,
               bookmarkEntries: ((MediaCard) -> [MediaCardContextEntry])? = nil,
@@ -145,6 +149,7 @@ public struct HomeHeroCarousel: View {
     self.topBleed = topBleed
     self.sideInset = sideInset
     self.isCompact = isCompact
+    self.logoBasis = logoBasis
     self.onPlay = onPlay
     self.onDetails = onDetails
     self.bookmarkEntries = bookmarkEntries
@@ -183,14 +188,15 @@ public struct HomeHeroCarousel: View {
       } else {
         picture = min(topBleed + stillHeight(width: width) * Metrics.compactStillsTall, screen * 0.7)
       }
-    } else if let contentWidth,
-              contentWidth > 0,
-              width - contentWidth >= Metrics.sidebarOverlayThreshold {
-      // Tighter aspect of the column beside the sidebar (4:3), not 16:9 of the full
-      // bleed width — matches the Apple TV app's shrink when the sidebar is open.
-      picture = min(contentWidth / Metrics.sidebarContentAspect, screen * 0.8)
     } else {
-      picture = min(width * 9 / 16, screen * 0.8)
+      // 16:9 of the column the banner is seen in — beside an overlaying sidebar, the
+      // part of the page it leaves — up to `wideScreenShare` of the screen, so the next
+      // row's header stays in view. Measured on the Apple TV app on an 11" iPad, sidebar
+      // open: 914 pt column, 515 pt banner; sidebar hidden: 1194 × 646 of 834 (Sasha's
+      // screenshots, 2026-12-09). The 4:3 of the column it was before ran taller than
+      // Apple's and still came out short under the inline-large bar.
+      let column = contentWidth.map { $0 > 0 ? min($0, width) : width } ?? width
+      picture = min(column * 9 / 16, screen * Metrics.wideScreenShare)
     }
 #endif
     return max(picture - topBleed, 0).rounded()
@@ -210,6 +216,14 @@ public struct HomeHeroCarousel: View {
   /// uses the same box, so a logo opened from the banner keeps its size (2026-12-01).
   public static func wideLogoBox(width: CGFloat) -> CGSize {
     CGSize(width: (width * 0.4).rounded(), height: (width * 0.085).rounded())
+  }
+
+  /// The iPad banner's logo box: 30 % × 10 % of the window's shorter side. The Apple TV
+  /// app keeps its banner logo about 255 pt wide on an 11" iPad (834 pt short side)
+  /// with the sidebar open or hidden, landscape or portrait — the same box whatever the
+  /// column; a share of the hero's width drew it 420 × 100 pt (Sasha, 2026-12-09).
+  static func padLogoBox(shortSide: CGFloat) -> CGSize {
+    CGSize(width: (shortSide * 0.3).rounded(), height: (shortSide * 0.1).rounded())
   }
 
   /// The phone's still: 16:10 of the width.
@@ -387,6 +401,10 @@ public struct HomeHeroCarousel: View {
                          onAdvance: { step(1, animated: false) },
                          onSelect: { go(to: $0) })
           .padding(.bottom, Metrics.dotsBottom)
+          // Centred in the part of the banner that is seen: the iPad's sidebar covers
+          // its leading edge, and the Apple TV app centres them beside it (Sasha, 2026-12-09).
+          .padding(.leading, pageMargins?.coveredLeading ?? 0)
+          .padding(.trailing, pageMargins?.coveredTrailing ?? 0)
       }
     }
 #if os(macOS) || os(iOS) || os(visionOS)
@@ -685,7 +703,7 @@ public struct HomeHeroCarousel: View {
   /// the name in its place after a confirmed miss. Its slot keeps its height while the
   /// logo loads, so the words under it do not jump.
   private func mark(_ feature: HomeHeroFeature) -> some View {
-    let box = Self.markBox(width: size.width, isCompact: isCompact)
+    let box = Self.markBox(width: size.width, isCompact: isCompact, logoBasis: logoBasis)
     // Lettered names get more room than a logo: two lines of the hero's type in a logo's
     // width broke short names (Sasha's TODO, 2026-11-04).
     let textMaxWidth = (size.width * (isCompact ? 0.9 : 0.5)).rounded()
@@ -696,7 +714,10 @@ public struct HomeHeroCarousel: View {
 
   /// The logo's box in a hero `width` wide; its height is the slot the mark keeps while
   /// the logo loads, and the skeleton keeps the same.
-  static func markBox(width: CGFloat, isCompact: Bool) -> CGSize {
+  static func markBox(width: CGFloat, isCompact: Bool, logoBasis: CGFloat? = nil) -> CGSize {
+#if os(iOS) || os(visionOS)
+    if !isCompact, let logoBasis, logoBasis > 0 { return padLogoBox(shortSide: logoBasis) }
+#endif
     guard isCompact else { return wideLogoBox(width: width) }
     return CGSize(width: (width * CompactHeroLogo.widthShare).rounded(),
                   height: (width * CompactHeroLogo.heightShare).rounded())
@@ -877,10 +898,8 @@ public struct HomeHeroCarousel: View {
     /// The dots' own band under the buttons.
     static let dotsBottom: CGFloat = 12
     static let dotsReserve: CGFloat = 48
-    /// Leading cover (iPad sidebar) big enough to reframe the banner — not a notch.
-    static let sidebarOverlayThreshold: CGFloat = 40
-    /// Width ÷ height for the content column when the sidebar overlays (tighter than 16:9).
-    static let sidebarContentAspect: CGFloat = 4 / 3
+    /// The iPad banner's most of the screen's height: the Apple TV app's, sidebar hidden.
+    static let wideScreenShare: CGFloat = 0.775
   }
 
 }
@@ -947,6 +966,8 @@ struct HomeHeroSkeleton: View {
   let topBleed: CGFloat
   let sideInset: CGFloat
   let isCompact: Bool
+  /// The window's shorter side (`HomeHeroCarousel.markBox`).
+  var logoBasis: CGFloat? = nil
   /// In Bookmarks' place while no source is connected: «Подключить источник».
   let connect: (label: String, action: () -> Void)?
   /// Signed in: the banner's second button is Bookmarks.
@@ -954,7 +975,7 @@ struct HomeHeroSkeleton: View {
 
   var body: some View {
     HeroWordsLayout(isCompact: isCompact, reservesDots: true, sideInset: sideInset) {
-      let box = HomeHeroCarousel.markBox(width: size.width, isCompact: isCompact)
+      let box = HomeHeroCarousel.markBox(width: size.width, isCompact: isCompact, logoBasis: logoBasis)
       // The logo's slot, its height held as the banner's is while a logo loads.
       Text(verbatim: "Placeholder title")
         .font(TypeScale.heroTitle)
