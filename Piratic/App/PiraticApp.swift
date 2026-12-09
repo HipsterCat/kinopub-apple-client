@@ -735,6 +735,16 @@ extension View {
 enum PerfWalk {
   static func run(_ raw: String, navigation: NavigationState) async {
     navigation.selectBrowseTab(.home)
+#if os(macOS)
+    // A fixed size in the screen's corner, behind whatever the person is doing: the same
+    // layout every run, and their work stays uncovered.
+    if let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }),
+       let screen = window.screen?.visibleFrame {
+      window.setFrame(NSRect(x: screen.maxX - 1200, y: screen.minY, width: 1200, height: 760),
+                      display: true)
+      window.orderBack(nil)
+    }
+#endif
     // Home's shelves land and settle first; their listings are what a card hands the page.
     try? await Task.sleep(for: .seconds(8))
     var ids = raw == "auto"
