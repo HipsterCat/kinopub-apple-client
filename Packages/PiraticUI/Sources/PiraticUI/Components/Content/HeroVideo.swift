@@ -108,12 +108,14 @@ public final class TrailerCropHostView: NSView {
     crop.update(player: player, gravity: gravity)
   }
 
+  /// Only the fade is animated. The video's frame never is: grown from the empty frame
+  /// it starts with (or moved to the crop) under an animation, it flew in from a corner,
+  /// cut, over the still (Sasha, 2026-12-09).
   private func apply(animated: Bool) {
+    layoutVideo()
     NSAnimationContext.runAnimationGroup { context in
       context.duration = animated ? 0.25 : 0
-      context.allowsImplicitAnimation = animated
       animator().alphaValue = crop.isShown ? 1 : 0
-      layoutVideo()
     }
   }
 
@@ -132,7 +134,16 @@ public final class TrailerCropHostView: NSView {
     // Away in AVKit's full screen: its frame is AVKit's.
     guard video.superview === self else { return }
     let frame = crop.videoFrame(in: bounds.size)
-    if video.frame != frame { video.frame = frame }
+    guard video.frame != frame else { return }
+    // Outside whatever animation the layout pass runs in (SwiftUI's, AppKit's implicit).
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = 0
+      context.allowsImplicitAnimation = false
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
+      video.frame = frame
+      CATransaction.commit()
+    }
   }
 }
 
@@ -305,10 +316,8 @@ public final class TrailerCropHostView: UIView {
   }
 
   private func apply(animated: Bool) {
-    let change = {
-      self.alpha = self.crop.isShown ? 1 : 0
-      self.layoutVideo()
-    }
+    layoutVideo()
+    let change = { self.alpha = self.crop.isShown ? 1 : 0 }
     if animated {
       UIView.animate(withDuration: 0.25, delay: 0, options: [.beginFromCurrentState], animations: change)
     } else {
@@ -323,7 +332,15 @@ public final class TrailerCropHostView: UIView {
 
   private func layoutVideo() {
     let frame = crop.videoFrame(in: bounds.size)
-    if video.frame != frame { video.frame = frame }
+    guard video.frame != frame else { return }
+    // Never animated: grown from its empty frame under an animation, the video flew in
+    // from a corner (Sasha, 2026-12-09).
+    UIView.performWithoutAnimation {
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
+      video.frame = frame
+      CATransaction.commit()
+    }
   }
 }
 

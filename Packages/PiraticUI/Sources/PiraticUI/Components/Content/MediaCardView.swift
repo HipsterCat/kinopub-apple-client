@@ -1064,11 +1064,11 @@ public struct MediaCardView: View {
     return chips
   }
 
-  /// The words after the year: the genre while Settings › Genre is on, and a concert's
-  /// show (`Дюна / НАШЕТВLIVE и Мелодия Жизни`) either way — it names the concert, as on
-  /// tvOS and in list rows, where the toggle does not reach.
+  /// The words after the year while Settings › Genre is on: the genre, or a concert's
+  /// show (`Дюна / НАШЕТВLIVE и Мелодия Жизни`) standing in its place. Genre off hides
+  /// both, so a card with every caption toggle off has no meta line at all.
   private var captionDetail: String? {
-    showGenre ? card.catalogDetail(omittingGenreIDs: omittedGenreIDs) : card.concertContinuation
+    showGenre ? card.catalogDetail(omittingGenreIDs: omittedGenreIDs) : nil
   }
 
   private var captionMetaParts: [String] {
@@ -2017,7 +2017,7 @@ public struct MediaCardView: View {
     .animation(.easeOut(duration: 0.12), value: cardFocused)
   }
 
-  /// Year · genre · country under a cover — one line. Year keeps its full width;
+  /// Year genre country under a cover — one line. Year keeps its full width;
   /// the genre (or concert tour) and country compress with a trailing ellipsis.
   @ViewBuilder
   private var captionMetaLine: some View {
@@ -2037,11 +2037,8 @@ public struct MediaCardView: View {
           .lineLimit(1)
           .truncationMode(.tail)
       }
+      // Spaces only between year, genre and country (no «·», as between year and genre).
       if let country {
-        if year != nil || detail != nil {
-          Text("·")
-            .fixedSize(horizontal: true, vertical: false)
-        }
         Text(country)
           .lineLimit(1)
           .truncationMode(.tail)

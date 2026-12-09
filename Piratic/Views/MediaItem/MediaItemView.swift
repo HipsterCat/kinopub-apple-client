@@ -2088,7 +2088,8 @@ struct MediaItemPosterWash: View {
           .frame(width: Self.buffer.width, height: Self.buffer.height)
           .clipped()
           .blur(radius: Self.blur, opaque: true)
-          .saturation(1.6)
+          // The poster's own colours: boosted 1.6×, a red and yellow poster stood in for
+          // the picture as an acid smear on opening (Sasha, 2026-12-09, «Бунт»).
           .scaleEffect(Self.scale)
       }
       .clipped()
