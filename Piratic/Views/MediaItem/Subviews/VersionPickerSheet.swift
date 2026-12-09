@@ -139,11 +139,16 @@ struct VersionPickerSheet: View {
   let variants: [PlaybackVariant]
   let fallbackStillURL: String?
   let linkProvider: NavigationLinkProvider
+  /// A version's playback line in the hero's format; nil keeps the typed diff subtitle.
+  var facts: (@MainActor (PlaybackVariant) -> TitlePlaybackFacts)? = nil
 
   @Environment(\.dismiss) private var dismiss
   @Environment(\.mediaNavigation) private var mediaNavigation
 #if os(macOS)
   @Environment(NavigationState.self) private var navigationState
+  /// The row under the pointer or keyboard focus: the separators beside it give way to
+  /// its light, as in a system list.
+  @State private var highlightedID: Int?
 #endif
 #if os(tvOS)
   @FocusState private var focusedID: Int?
@@ -156,9 +161,16 @@ struct VersionPickerSheet: View {
     tvSheet
 #elseif os(macOS)
     // Nothing is pushed; the sheet's own header carries the title (`pickerSheetPage`).
-    list
-      .pickerSheetPage(String(localized: "Choose a Version"), close: { dismiss() })
-      .frame(minWidth: 460, idealWidth: 520)
+    // Not a `List`: it has no height of its own, so the sheet opened at the header alone
+    // and stayed there — a measured ideal height came too late to resize it (Sasha's Mac,
+    // 2026-12-09). The rows' own stack is the sheet's height; a window too short for it
+    // gets the same rows in a scroll view.
+    ViewThatFits(in: .vertical) {
+      macRows
+      ScrollView(.vertical) { macRows }
+    }
+    .pickerSheetPage(String(localized: "Choose a Version"), close: { dismiss() })
+    .frame(minWidth: 460, idealWidth: 520)
 #else
     NavigationStack {
       list
@@ -203,7 +215,43 @@ struct VersionPickerSheet: View {
   }
 #endif
 
-#if !os(tvOS)
+#if os(macOS)
+  private var macRows: some View {
+    let rows = self.rows
+    return VStack(spacing: 0) {
+      ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+        if index > 0 {
+          // A system list's separator, from the text's edge; hidden beside the lit row.
+          Divider()
+            .padding(.leading, PickerSheetThumb.playableStill.size.width + 14)
+            .opacity(highlightedID == row.id || highlightedID == rows[index - 1].id ? 0 : 1)
+        }
+        Button {
+          play(row.variant)
+        } label: {
+          PickerSheetRow(thumbURL: thumbURL(for: row.variant), thumb: .playableStill,
+                         title: row.title, subtitle: row.subtitle, facts: facts?(row.variant),
+                         playback: PickerSheetPlayback(row.variant))
+            // The light fills the cell up to its separators.
+            .padding(.vertical, 4)
+            .pickerSheetRowHighlight { lit in
+              if lit {
+                highlightedID = row.id
+              } else if highlightedID == row.id {
+                highlightedID = nil
+              }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("piratic.versionPicker.\(row.id)")
+      }
+    }
+    .padding(.horizontal, 16)
+    .padding(.bottom, 12)
+  }
+#endif
+
+#if os(iOS) || os(visionOS)
   @ViewBuilder
   private var list: some View {
     List {
@@ -211,16 +259,14 @@ struct VersionPickerSheet: View {
         Button {
           play(row.variant)
         } label: {
-          PickerSheetRow(thumbURL: thumbURL(for: row.variant), title: row.title, subtitle: row.subtitle)
+          PickerSheetRow(thumbURL: thumbURL(for: row.variant), title: row.title,
+                         subtitle: row.subtitle, facts: facts?(row.variant))
             .pickerSheetRowHighlight()
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("piratic.versionPicker.\(row.id)")
       }
     }
-#if os(macOS)
-    .listStyle(.inset)
-#endif
   }
 #endif
 

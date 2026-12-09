@@ -1146,6 +1146,7 @@ struct MediaItemView: View {
 
   private static let heroAnchor = "media-item-hero"
   private static let whereToWatchAnchor = "media-item-where-to-watch"
+  private static let versionsAnchor = "media-item-versions"
   private static let ratingsAnchor = "media-item-ratings"
   private static let ratingsAnchorMargin: CGFloat = 96
 
@@ -1242,11 +1243,27 @@ struct MediaItemView: View {
 
   /// «+ ещё N»: park the rail on the first version without a pill, then hand it focus —
   /// a turn later, so the rail has its entry before the engine asks for it.
+  /// Off tvOS the rail is no focus target (the binding is tvOS-only), so the press did
+  /// nothing on the Mac (Sasha, 2026-12-09): the page scrolls to the rail instead.
   private func showMoreVersions() {
     versionsEntry = firstVersionWithoutPill
+#if os(tvOS)
     Task { @MainActor in
       focus = .versionsRail
     }
+#else
+    scrollRequest = Self.versionsAnchor
+#endif
+  }
+
+  /// The film's versions / the concert's videos, the first row under the hero.
+  private var versionsRail: some View {
+    VersionsRailView(variants: itemModel.mediaItem.playbackVariants,
+                     linkProvider: itemModel.linkProvider,
+                     stillURL: itemModel.mediaItem.posters.wideURL ?? verticalCover(itemModel.mediaItem.posters.medium),
+                     showsChrome: true,
+                     titleKey: itemModel.mediaItem.presentation.videosRailTitleKey,
+                     entryVariantID: versionsEntry)
   }
 
   /// Where «+ ещё N» lands: the first version the hero had no pill for.
@@ -1482,18 +1499,16 @@ struct MediaItemView: View {
       // the hero — "what can I play right now" is the cheapest thing to reach on a remote.
       // Empty for everything with one video, which is almost every film.
       if !itemModel.mediaItem.playbackVariants.isEmpty {
-        VersionsRailView(variants: itemModel.mediaItem.playbackVariants,
-                         linkProvider: itemModel.linkProvider,
-                         stillURL: itemModel.mediaItem.posters.wideURL ?? verticalCover(itemModel.mediaItem.posters.medium),
-                         showsChrome: true,
-                         titleKey: itemModel.mediaItem.presentation.videosRailTitleKey,
-                         entryVariantID: versionsEntry)
 #if os(tvOS)
+        versionsRail
           // A UIKit rail is no SwiftUI focus target cell by cell, but the rail as a whole
           // can be one: focusing it hands focus to UIKit, which lands on `entryVariantID`
           // (the shape `TVSidebarSandbox` settled). A `UIFocusSystem` request from here is
           // refused — "ineligible environment" — while a hero control holds focus.
           .focused($focus, equals: .versionsRail)
+#else
+        versionsRail
+          .modifier(VersionsScrollAnchor(phase: itemModel.heroPhase, id: Self.versionsAnchor))
 #endif
       }
 
@@ -2380,6 +2395,33 @@ private struct ToolbarDownloadLabel: View {
     return center.activities.first {
       $0.meta.id == mediaItem.id && $0.meta.metadata.video == video && $0.meta.metadata.season == season
     }
+  }
+}
+#endif
+
+#if !os(tvOS)
+/// Where «+ ещё N» scrolls the page: a box above the versions rail, so the hero ends
+/// exactly under the toolbar. The bar takes over (title, background) once the hero's
+/// bottom is under it (`barTakesOver`), and the rail's heading sits right below the bar
+/// (Sasha's Mac, 2026-12-09: a fixed margin left the hero's buttons bare under a nameless
+/// bar). In the stack, not a background: `scrollTo` did not find a box drawn in a
+/// background (`ratingsAnchor`). Reads the phase itself, so the page does not re-run.
+private struct VersionsScrollAnchor: ViewModifier {
+  let phase: MediaItemHeroPhase
+  let id: String
+
+  func body(content: Content) -> some View {
+    // The rail is the page's first row under the hero, one page gap below it. A point
+    // less, so the hero's bottom lands just past the bar's edge, not on it.
+    let height = max(phase.topChromeInset + MediaItemLayout.pageSpacing - 1, 1)
+    VStack(alignment: .leading, spacing: 0) {
+      Color.clear
+        .frame(height: height)
+        .accessibilityHidden(true)
+        .id(id)
+      content
+    }
+    .padding(.top, -height)
   }
 }
 #endif
