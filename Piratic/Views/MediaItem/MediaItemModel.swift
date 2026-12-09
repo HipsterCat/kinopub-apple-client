@@ -1034,8 +1034,8 @@ class MediaItemModel: ObservableObject {
 
   // MARK: Filmix
 
-  /// Finds the title on Filmix (worker, strict match) and reads its voices with this device's
-  /// own sign-in. Filmix answers abroad; a miss leaves `filmixPost` nil.
+  /// Finds the title on Filmix (worker, strict match) and reads its voices as a guest.
+  /// Only explicit playback uses the saved account token. A miss leaves `filmixPost` nil.
   private func loadFilmix() {
     filmixPost = nil
     guard DetailsEnrichmentPreferences.metadataFetchingEnabled, let identity, identity.year > 0,
@@ -1046,7 +1046,7 @@ class MediaItemModel: ObservableObject {
         base: base, imdb: identity.imdb, kinopoisk: identity.kinopoisk,
         nameRu: identity.title, nameOriginal: identity.originalTitle, year: identity.year,
         isSeries: identity.isSeries, runtime: identity.runtimeMinutes) else { return }
-      let post = try? await FilmixClient.post(id: entry.id, token: FilmixAccount.storedToken,
+      let post = try? await FilmixClient.post(id: entry.id, token: nil,
                                               deviceID: FilmixAccount.deviceID)
       guard let self, self.identity?.filmixKey == key, let post, !post.isEmpty else { return }
       self.filmixPost = post
