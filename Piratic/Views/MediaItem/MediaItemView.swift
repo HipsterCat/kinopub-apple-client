@@ -395,7 +395,11 @@ struct MediaItemView: View {
             downloadToolbarButton
           }
 #endif
-          overflowMenu
+          if UserDefaults.standard.bool(forKey: "PIRATICPerfMenuButton") {
+            Button { } label: { Label("More", systemImage: "ellipsis") }
+          } else {
+            overflowMenu
+          }
         }
         }
       }
@@ -747,7 +751,7 @@ struct MediaItemView: View {
   /// The page's secondary actions, in the one place a platform with a toolbar puts
   /// them. Same list the tvOS hero shows in its overflow circle.
   private var overflowMenu: some View {
-    Menu { DeferredMenuContent {
+    Menu { if UserDefaults.standard.bool(forKey: "PIRATICPerfMenuEmpty") { Button("Test") {} } else { DeferredMenuContent {
 #if os(macOS)
       watchedMenuItems
       // The Mac's row has no «…» of its own either: the title's pages elsewhere — Кинопаб,
@@ -782,7 +786,7 @@ struct MediaItemView: View {
       if !itemModel.isExternal {
         addBookmarkToMenu
       }
-    }} label: {
+    }}} label: {
       Label("More", systemImage: "ellipsis")
     }
 #if os(macOS)
