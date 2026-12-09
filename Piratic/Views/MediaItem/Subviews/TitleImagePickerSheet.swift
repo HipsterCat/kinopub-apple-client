@@ -1306,6 +1306,7 @@ enum TitleImageSource {
     case "tmdb": "TMDB"
     case "fanart": "fanart.tv"
     case "tvmaze": "TVmaze"
+    case "imdb": "IMDb"
     case "apple": "Apple TV"
     case "tvdb": "TheTVDB"
     case "tvoe": "TVOE"
