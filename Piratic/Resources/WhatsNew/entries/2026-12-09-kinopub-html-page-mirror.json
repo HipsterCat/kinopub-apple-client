@@ -1,0 +1,6 @@
+{
+  "version": "1.0",
+  "date": "2026-12-09",
+  "ru": ["Если сервер Кинопаба отвечает веб-страницей вместо данных, приложение само переключается на другое зеркало и честно пишет, что Кинопаб не отвечает, а не «ошибка декодирования»."],
+  "en": ["When a Kinopub server answers with a web page instead of data, the app now switches to another mirror and says Kinopub isn't answering instead of showing a decoding error."]
+}

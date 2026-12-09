@@ -173,6 +173,7 @@ final class APIHostPoolTests: XCTestCase {
 
   func testAToggleOnGetIsNotRepeatable() {
     XCTAssertFalse(ToggleWatchingRequest(id: 1, video: 1, season: nil).isRepeatable)
+    XCTAssertFalse(VoteRequest(id: 1, like: 1).isRepeatable)
     XCTAssertTrue(ReadRequest().isRepeatable)
   }
 
