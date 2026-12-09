@@ -163,6 +163,29 @@ private struct PageContentMargins: ViewModifier {
   }
 }
 
+/// A card grid's side margins. The Mac takes the window's own scene padding, the margin
+/// its toolbar title already sits on, instead of the 40 pt shelf inset that left the
+/// grid indented past its own title (Sasha, 2026-12-09: «чтоб была сейфареа дефолтная»;
+/// the still grids did this since 2026-12-02). Elsewhere `inset` as safe-area padding.
+private struct CardGridMargins: ViewModifier {
+  let inset: CGFloat
+
+  func body(content: Content) -> some View {
+#if os(macOS)
+    content.scenePadding(.horizontal)
+#else
+    content.safeAreaPadding(.horizontal, inset)
+#endif
+  }
+}
+
+public extension View {
+  /// Side margins of a page-wide card grid (or its list layout, or a header over it).
+  func cardGridMargins(_ inset: CGFloat) -> some View {
+    modifier(CardGridMargins(inset: inset))
+  }
+}
+
 private struct PageSafeAreaPadding: ViewModifier {
   @Environment(\.pageMargins) private var margins
   let fallback: CGFloat

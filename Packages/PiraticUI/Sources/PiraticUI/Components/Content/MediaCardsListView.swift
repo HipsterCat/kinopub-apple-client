@@ -82,12 +82,12 @@ public struct MediaCardsListView: View {
 #endif
   }
 
-  /// The Mac's still grids (History, Unwatched, Continue Watching) sit on the TV page's
-  /// side margins — the window's own scene padding — rather than the 40 pt shelf inset
-  /// (Sasha, 2026-12-02: «такие же отступы слева справа как у ТВ»).
+  /// Every Mac grid sits on the window's own scene padding rather than the 40 pt shelf
+  /// inset: the still grids since 2026-12-02 («такие же отступы слева справа как у ТВ»),
+  /// poster grids too since 2026-12-09 («сейфареа дефолтная»).
   private var usesScenePadding: Bool {
 #if os(macOS)
-    isLandscapeGrid
+    true
 #else
     false
 #endif

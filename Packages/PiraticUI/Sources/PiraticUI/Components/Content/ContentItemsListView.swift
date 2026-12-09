@@ -265,7 +265,7 @@ public struct ContentItemsListView<Header: View>: View {
           }
         }
       }
-      .safeAreaPadding(.horizontal, gridInset)
+      .cardGridMargins(gridInset)
       .padding(.vertical, Metrics.focusPadding)
 
       listFooter
@@ -302,7 +302,7 @@ public struct ContentItemsListView<Header: View>: View {
           }
         }
       }
-      .safeAreaPadding(.horizontal, gridInset)
+      .cardGridMargins(gridInset)
       .padding(.vertical, Metrics.focusPadding)
 
       listFooter
