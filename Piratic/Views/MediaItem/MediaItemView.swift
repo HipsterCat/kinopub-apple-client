@@ -745,6 +745,9 @@ struct MediaItemView: View {
     Menu { DeferredMenuContent {
 #if os(macOS)
       watchedMenuItems
+      // The Mac's row has no «…» of its own either: the title's pages elsewhere — Кинопаб,
+      // TMDB, IMDb and the rest — are here, as on the phone and on a title Кинопаб lacks.
+      titleLinksMenu
 #elseif os(iOS) || os(visionOS)
       // iPad: the Mac's «…» — Mark as Watched here, Download in the hero's row (Sasha,
       // 2026-11-16: the menu differed). iPhone adds Download, its row has no room.
@@ -819,7 +822,7 @@ struct MediaItemView: View {
   }
 #endif
 
-#if os(iOS) || os(visionOS)
+#if os(iOS) || os(visionOS) || os(macOS)
   /// «Перейти в ›»: kino.pub, TMDB, IMDb and the rest, as the hero's own «…» has it.
   @ViewBuilder
   private var titleLinksMenu: some View {
