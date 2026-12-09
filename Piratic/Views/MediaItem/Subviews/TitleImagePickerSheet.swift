@@ -458,10 +458,10 @@ struct TitleImagePickerSheet: View {
     }
   }
 
-  /// Logos, posters and covers carry lettering; a backdrop is textless by kind.
+  /// Every tab: a backdrop filed under a language moves to Cover, a cover filed as
+  /// textless to Backdrop (Sasha 2026-12-09, «Уэнтуорт»).
   private func languageMark(for kind: WorkerImageAdminKind)
     -> ((WorkerImageAdminCandidate) -> TitleImageLanguageMark)? {
-    guard kind != .backdrop else { return nil }
     return { [model] file in
       TitleImageLanguageMark(
         current: file.lang.flatMap { $0 == "und" ? nil : $0 },
@@ -484,7 +484,7 @@ private struct TitleImageGrid: View {
   let files: [WorkerImageAdminCandidate]
   let selectedURL: String?
   let onSelect: (WorkerImageAdminCandidate) -> Void
-  /// The tile's «Image Language» menu; none for backdrops, which are textless by kind.
+  /// The tile's «Image Language» menu.
   var languageMark: ((WorkerImageAdminCandidate) -> TitleImageLanguageMark)? = nil
 
   var body: some View {
@@ -1128,6 +1128,9 @@ final class TitleImagePickerModel {
       _ = try await client.setLanguage(kinopubID: target.kinopubID, url: file.url, correction: correction)
       CoverArtwork.refreshTitle(target.kinopubID)
       await load(kind, force: true)
+      // A wide picture moves between Cover and Backdrop with its language.
+      let sibling: WorkerImageAdminKind? = kind == .cover ? .backdrop : kind == .backdrop ? .cover : nil
+      if let sibling, catalogs[sibling] != nil { await load(sibling, force: true) }
     } catch {
       saveError = error.localizedDescription
     }
