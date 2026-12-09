@@ -50,6 +50,8 @@ enum MediaCardContextMenus {
     onPlay: (() -> Void)? = nil,
     onDownload: (() -> Void)? = nil,
     onGoToTitle: (() -> Void)? = nil,
+    /// macOS only at call sites: an explicit standalone title window, never URL routing.
+    onOpenInNewWindow: (() -> Void)? = nil,
     onToggleWatchlist: (() -> Void)? = nil,
     onToggleBookmarkFolder: ((Int) -> Void)? = nil,
     onCreateBookmarkFolder: (() -> Void)? = nil,
@@ -169,6 +171,16 @@ enum MediaCardContextMenus {
        }
 
     // MARK: Navigation / Info
+    if let onOpenInNewWindow {
+      appendDivider()
+      entries.append(.action(MediaCardContextAction(
+        id: "open-in-new-window",
+        title: "Open in New Window".localized,
+        systemImage: "macwindow.on.rectangle",
+        handler: onOpenInNewWindow
+      )))
+      markGroup()
+    }
     if let onGoToTitle {
       appendDivider()
       let infoTitle: String
@@ -394,6 +406,17 @@ enum MediaCardContextMenus {
 #endif
   }
 
+  /// Explicit new-window action shared by every card surface. The request carries the
+  /// listing already painted on the card, so the new scene has names and artwork at once.
+  private static func newWindowAction(itemID: Int, knownItem: MediaItem?) -> (() -> Void)? {
+#if os(macOS)
+    let request = TitleWindowRequest(itemID: itemID, knownItem: knownItem)
+    return { TitleWindow.open(request) }
+#else
+    return nil
+#endif
+  }
+
   /// A TMDB-only card (stand-in id, no kino.pub item): its page, Change Images for an admin
   /// (the worker keeps its picks by the stand-in id) and its pictures' URLs (Sasha,
   /// 2026-12-04: «а где здесь смена картинки»), and «Добавить в закладки» into the device's
@@ -408,8 +431,15 @@ enum MediaCardContextMenus {
                               isBookmarked: Bool? = nil) -> [MediaCardContextEntry] {
     // A TMDB title goes in the device's own «Закладки» unless the caller says otherwise.
     let local = onQuickToggleBookmark == nil ? LocalBookmark(card: card) : nil
+    let knownItem = ExternalTitle(itemID: card.itemID)?.item(
+      title: card.title,
+      originalTitle: nil,
+      year: card.year,
+      posterURL: card.posterURL.isEmpty ? nil : card.posterURL
+    )
     return entries(for: card, surface: surface,
             onGoToTitle: onGoToTitle,
+            onOpenInNewWindow: newWindowAction(itemID: card.itemID, knownItem: knownItem),
             onQuickToggleBookmark: onQuickToggleBookmark ?? local.map { entry in { menu.toggleLocalBookmark(entry) } },
             isBookmarked: isBookmarked ?? local.map { LocalBookmarkStore.shared.contains($0.itemID) },
             onChangeImages: menu.canChangeImages ? { menu.changeImages(card) } : nil,
@@ -471,6 +501,11 @@ enum MediaCardContextMenus {
       onPlay: includePlay ? { menu.play(card, push: pushRoute) } : nil,
       onDownload: nil,
       onGoToTitle: includeGoToTitle ? { pushRoute(.detailsById(card.itemID)) } : nil,
+      onOpenInNewWindow: newWindowAction(
+        itemID: card.itemID,
+        knownItem: AppContext.shared.localProgressStore.snapshot(for: card.itemID)
+          ?? ListedItemCache.shared.item(id: card.itemID)
+      ),
       onToggleWatchlist: card.isSeries ? { menu.toggleWatchlist(card) } : nil,
       onToggleBookmarkFolder: { folderID in
         guard let folder = menu.folders.first(where: { $0.id == folderID }) else { return }

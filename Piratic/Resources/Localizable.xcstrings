@@ -20901,6 +20901,23 @@
         }
       }
     },
+    "Open in New Window" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in New Window"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть в новом окне"
+          }
+        }
+      }
+    },
     "Open in YouTube" : {
       "extractionState" : "manual",
       "localizations" : {

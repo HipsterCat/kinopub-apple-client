@@ -3,6 +3,7 @@
 //  Piratic
 
 import SwiftUI
+import KinoPubBackend
 import PiraticKit
 import PiraticUI
 import PiraticMetadata
@@ -37,6 +38,35 @@ enum WindowSize {
   /// roughly a 1280x880 window instead of letting the system pick its own default.
   static let macosDefault = CGSize(width: macos.width * 4 / 3, height: macos.height * 4 / 3)
 }
+
+#if os(macOS)
+/// The value a standalone title window carries. The known listing paints immediately;
+/// only the item id participates in identity, so choosing the same title again activates
+/// its existing window instead of opening another one.
+struct TitleWindowRequest: Codable, Hashable {
+  let itemID: Int
+  let knownItem: MediaItem?
+
+  static func == (lhs: Self, rhs: Self) -> Bool { lhs.itemID == rhs.itemID }
+  func hash(into hasher: inout Hasher) { hasher.combine(itemID) }
+
+  var route: Route { knownItem.map(Route.details) ?? .detailsById(itemID) }
+}
+
+@MainActor
+enum TitleWindow {
+  static let id = "title"
+  static var opener: OpenWindowAction?
+
+  static func open(_ request: TitleWindowRequest) {
+    guard let opener else {
+      Logger.app.error("Title window: no window opener yet")
+      return
+    }
+    opener(id: id, value: request)
+  }
+}
+#endif
 
 @main
 struct PiraticApp: App {
@@ -171,6 +201,31 @@ struct PiraticApp: App {
 #endif
 
 #if os(macOS)
+    // Explicit «Open in New Window» on a title, as in Notes and Music. It is a detail
+    // window, not another library shell: no sidebar, and external links stay with the
+    // library window instead of opening one of these scenes.
+    WindowGroup(id: TitleWindow.id, for: TitleWindowRequest.self) { $request in
+      if let request {
+        MacLibraryNavigationHost { navigation in
+          titleRoot(request: request, navigation: navigation)
+        }
+      }
+    }
+    .handlesExternalEvents(matching: [])
+    // A value-driven WindowGroup otherwise presents an empty scene at launch. This scene
+    // exists only when a card explicitly asks for its title in a separate window.
+    .defaultLaunchBehavior(.suppressed)
+    // Explicit means explicit: do not resurrect title windows on the next launch.
+    .restorationBehavior(.disabled)
+    .commandsRemoved()
+    .windowResizability(.contentSize)
+    .defaultSize(width: WindowSize.macosDefault.width, height: WindowSize.macosDefault.height)
+    .windowToolbarStyle(.unified(showsTitle: true))
+    .windowToolbarLabelStyle(Binding(
+      get: { toolbarLabelStyle },
+      set: { if $0 != toolbarLabelStyle { toolbarLabelStyle = $0 } }
+    ))
+
     // The player is its own window rather than a page inside the library window, the way
     // the stock TV app lifts a film out of the page it was on. That window's title bar is
     // where the film's name and the close button come from — a pushed player screen had
@@ -273,11 +328,11 @@ struct PiraticApp: App {
 #endif
   }
 
-  /// Shared chrome around `RootView` for every library window. `navigation` is
-  /// per-window on macOS and the single app-owned instance elsewhere.
+  /// Environment and appearance shared by the library and standalone title windows.
   @ViewBuilder
-  private func libraryRoot(navigation: NavigationState) -> some View {
-    RootView()
+  private func configuredRoot<Content: View>(_ content: Content,
+                                             navigation: NavigationState) -> some View {
+    content
       .capturesPageColorScheme()
 #if !os(tvOS) && !os(visionOS)
       // Monochrome accent for now (Sasha, 2026-10-30): black in light, white in dark —
@@ -299,6 +354,18 @@ struct PiraticApp: App {
       .piraticLaunchColorScheme()
       .piraticAppearancePreference()
       .piraticAppLanguage(appLanguage)
+  }
+
+  /// Shared chrome around `RootView` for every library window. `navigation` is
+  /// per-window on macOS and the single app-owned instance elsewhere.
+  @ViewBuilder
+  private func libraryRoot(navigation: NavigationState) -> some View {
+    configuredRoot(RootView(), navigation: navigation)
+#if os(macOS)
+      // Prefer an already-open library window for URLs and user activities. Without this
+      // SwiftUI's macOS default is a fresh WindowGroup scene for every external link.
+      .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
+#endif
       .onAppear { ShellRemount.shared.navigation = navigation }
       // A tapped new-episode notification: its title, from Watch Now.
       .onChange(of: NotificationRoute.shared.pendingTitleID, initial: true) { _, id in
@@ -431,6 +498,16 @@ struct PiraticApp: App {
       .listedInWindowMenu()
 #endif
   }
+
+#if os(macOS)
+  private func titleRoot(request: TitleWindowRequest, navigation: NavigationState) -> some View {
+    configuredRoot(RootView(titleRequest: request), navigation: navigation)
+      .navigationTitle(request.knownItem?.title ?? "")
+      .handlesExternalEvents(preferring: [], allowing: [])
+      .sizeIndependentOfContent(minimum: WindowSize.macos)
+      .listedInWindowMenu()
+  }
+#endif
 }
 
 #if os(macOS)

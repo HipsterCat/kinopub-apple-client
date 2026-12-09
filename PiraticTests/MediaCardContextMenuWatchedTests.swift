@@ -123,6 +123,42 @@ final class MediaCardContextMenuWatchedTests: XCTestCase {
     XCTAssertFalse(ids.contains(MediaCardContextMenus.watchedMenuID))
   }
 
+  func testExplicitNewWindowActionIsWired() {
+    var opened = false
+    let entries = MediaCardContextMenus.entries(
+      for: seriesCard(),
+      onOpenInNewWindow: { opened = true }
+    )
+    guard case .action(let action) = entries.first(where: { $0.id == "open-in-new-window" }) else {
+      return XCTFail("expected Open in New Window")
+    }
+    XCTAssertEqual(action.title, "Open in New Window".localized)
+    action.handler()
+    XCTAssertTrue(opened)
+  }
+
+#if os(macOS)
+  func testMacCardMenuOffersExplicitNewWindow() {
+    let entries = MediaCardContextMenus.entries(
+      for: MediaItem.mock(),
+      menu: MediaCardMenuCoordinator(),
+      pushRoute: { _ in },
+      openURL: { _ in }
+    )
+    XCTAssertTrue(entries.map(\.id).contains("open-in-new-window"))
+  }
+
+  func testTitleWindowIdentityDoesNotDependOnListingPayload() {
+    let item = MediaItem.mock()
+    let seeded = TitleWindowRequest(itemID: item.id, knownItem: item)
+    let plain = TitleWindowRequest(itemID: item.id, knownItem: nil)
+    XCTAssertEqual(seeded, plain)
+    XCTAssertEqual(seeded.hashValue, plain.hashValue)
+    XCTAssertEqual(seeded.route, .details(item))
+    XCTAssertEqual(plain.route, .detailsById(item.id))
+  }
+#endif
+
   func testSeriesPreviewKeepsEpisodeCaptionAndDuration() {
     let spec = MediaCardContextPreviewSpec.from(card: seriesCard(), surface: .shelf)
     XCTAssertEqual(spec.aspect, .landscape)

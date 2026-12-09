@@ -1,0 +1,6 @@
+{
+  "version": "1.0",
+  "date": "2026-12-09",
+  "ru": ["На Mac ссылки на тайтлы открываются в текущем окне, а отдельная карточка без сайдбара доступна через «Открыть в новом окне» в меню карточки."],
+  "en": ["On Mac, title links open in the current window; “Open in New Window” in a card’s menu opens a separate title window without the sidebar."]
+}

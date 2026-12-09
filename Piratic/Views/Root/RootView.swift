@@ -17,6 +17,8 @@ struct RootView: View {
 #endif
 #if os(macOS)
   @Environment(\.openWindow) private var openWindow
+  /// Set only by the explicit standalone title scene; nil is the normal library shell.
+  var titleRequest: TitleWindowRequest? = nil
 #endif
 
   var body: some View {
@@ -78,7 +80,10 @@ struct RootView: View {
       }
 #endif
 #if os(macOS)
-      .onAppear { PlaybackWindowState.shared.opener = openWindow }
+      .onAppear {
+        PlaybackWindowState.shared.opener = openWindow
+        TitleWindow.opener = openWindow
+      }
       .onChange(of: navigationState.playerWindowRequestID) { _, requestID in
         guard requestID != nil else { return }
         openWindow(id: PlaybackWindowState.windowID)
@@ -105,13 +110,32 @@ struct RootView: View {
       phaseContent
     }
 #elseif DEBUG
+#if os(macOS)
+    // A standalone title keeps its requested route even when the library uses a detail
+    // fixture; otherwise every new window would show the fixture's unrelated title.
+    if titleRequest != nil { phaseContent } else if DetailFixture.isActive { DetailFixtureRoot() } else { phaseContent }
+#else
     if DetailFixture.isActive { DetailFixtureRoot() } else { phaseContent }
+#endif
 #else
     phaseContent
 #endif
   }
 
+  @ViewBuilder
   private var phaseContent: some View {
+#if os(macOS)
+    if let titleRequest {
+      MacTitleWindowContent(request: titleRequest)
+    } else {
+      libraryContent
+    }
+#else
+    libraryContent
+#endif
+  }
+
+  private var libraryContent: some View {
     TabsNavigationView()
 #if os(macOS)
       // Not `allowsHitTesting` here: on the split view it dropped the sidebar's top inset
@@ -156,6 +180,29 @@ struct RootView: View {
   }
 
 }
+
+#if os(macOS)
+/// A standalone title window: the requested page is the navigation root, so it has no
+/// artificial empty page underneath and no Back button on arrival. Related titles, people
+/// and reviews push onto this window's own stack; Play still uses the dedicated player.
+private struct MacTitleWindowContent: View {
+  let request: TitleWindowRequest
+  @Environment(NavigationState.self) private var navigationState
+
+  var body: some View {
+    NavigationStack(path: navigationState.path(for: .home)) {
+      RouteDestination(route: request.route,
+                       linkProvider: AppRoutesLinkProvider(),
+                       transitionNamespace: nil)
+        .appRouteDestinations(inSharedStack: false)
+    }
+    .hostsInfoPopups()
+    .environment(\.mediaNavigation) { value in
+      if let route = value as? Route { navigationState.push(route) }
+    }
+  }
+}
+#endif
 
 /// What outstanding network work is waiting for, in words.
 ///
