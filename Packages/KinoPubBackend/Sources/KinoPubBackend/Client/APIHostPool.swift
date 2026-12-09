@@ -261,6 +261,26 @@ extension APIHostPool {
     [502, 503, 504].contains(status)
   }
 
+  /// The host answered with a web page, not the API: nginx's or Cloudflare's own HTML (a
+  /// 404 or even a 200 «site unavailable»), or any other body that is not JSON. kino.pub's
+  /// API only ever speaks JSON, so this is the host's front talking, like a 502 —
+  /// another mirror may well answer (kino-pub-modern 9a950d4, after 2026-12-06).
+  /// An empty body is not counted: it carries no page and some calls answer with nothing.
+  static func isHostPage(_ response: URLResponse, data: Data) -> Bool {
+    // 401 keeps its own path: token recovery, whatever the body looks like. The body,
+    // not Content-Type, decides: a JSON answer mislabelled text/html is still an answer.
+    guard (response as? HTTPURLResponse)?.statusCode != 401 else { return false }
+    return isHostPageBody(data)
+  }
+
+  /// A non-empty body whose first non-blank byte does not open a JSON object or array.
+  static func isHostPageBody(_ data: Data?) -> Bool {
+    guard let first = data?.first(where: { ![0x20, 0x09, 0x0A, 0x0D, 0xEF, 0xBB, 0xBF].contains($0) }) else {
+      return false
+    }
+    return first != UInt8(ascii: "{") && first != UInt8(ascii: "[")
+  }
+
   /// A short, unlocalized reason for Diagnostics.
   static func reason(for error: Error) -> String {
     guard let urlError = error as? URLError else { return String(describing: type(of: error)) }
