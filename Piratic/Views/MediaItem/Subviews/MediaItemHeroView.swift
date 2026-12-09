@@ -2196,6 +2196,10 @@ struct MediaItemHeroView: View {
     false
 #else
     guard isChromeOverArt, !usesAdaptivePosterHero else { return false }
+    // The trailer, not the still, is under it while it plays: a light still left
+    // «En nasjon i sjakk · Норвегия» black over the trailer's dark frames (Sasha,
+    // 2026-12-09: «при воспроизведении ролика черные эти приколы белыми делать»).
+    if trailer.player != nil, trailer.isReady { return false }
     // The picture itself under the caption, when the band has it…
     if showsPicture, let measured = captionArtLuminance {
       return measured > Self.lightArtLuminance
