@@ -1507,17 +1507,8 @@ struct MediaItemView: View {
           // refused — "ineligible environment" — while a hero control holds focus.
           .focused($focus, equals: .versionsRail)
 #else
-        // Where «+ ещё N» scrolls the page: a box the toolbar's height above the rail,
-        // so its heading lands under the bar, not behind it. In the stack, not a
-        // background: `scrollTo` did not find a box drawn in a background (`ratingsAnchor`).
-        VStack(alignment: .leading, spacing: 0) {
-          Color.clear
-            .frame(height: Self.ratingsAnchorMargin)
-            .accessibilityHidden(true)
-            .id(Self.versionsAnchor)
-          versionsRail
-        }
-        .padding(.top, -Self.ratingsAnchorMargin)
+        versionsRail
+          .modifier(VersionsScrollAnchor(phase: itemModel.heroPhase, id: Self.versionsAnchor))
 #endif
       }
 
@@ -2404,6 +2395,33 @@ private struct ToolbarDownloadLabel: View {
     return center.activities.first {
       $0.meta.id == mediaItem.id && $0.meta.metadata.video == video && $0.meta.metadata.season == season
     }
+  }
+}
+#endif
+
+#if !os(tvOS)
+/// Where «+ ещё N» scrolls the page: a box above the versions rail, so the hero ends
+/// exactly under the toolbar. The bar takes over (title, background) once the hero's
+/// bottom is under it (`barTakesOver`), and the rail's heading sits right below the bar
+/// (Sasha's Mac, 2026-12-09: a fixed margin left the hero's buttons bare under a nameless
+/// bar). In the stack, not a background: `scrollTo` did not find a box drawn in a
+/// background (`ratingsAnchor`). Reads the phase itself, so the page does not re-run.
+private struct VersionsScrollAnchor: ViewModifier {
+  let phase: MediaItemHeroPhase
+  let id: String
+
+  func body(content: Content) -> some View {
+    // The rail is the page's first row under the hero, one page gap below it. A point
+    // less, so the hero's bottom lands just past the bar's edge, not on it.
+    let height = max(phase.topChromeInset + MediaItemLayout.pageSpacing - 1, 1)
+    VStack(alignment: .leading, spacing: 0) {
+      Color.clear
+        .frame(height: height)
+        .accessibilityHidden(true)
+        .id(id)
+      content
+    }
+    .padding(.top, -height)
   }
 }
 #endif

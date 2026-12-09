@@ -22,20 +22,25 @@ import KinoPubBackend
 enum PickerSheetThumb {
   case still
   case poster
+  /// A still that answers hover with the play circle and the time chip: tall enough for
+  /// both one above the other (at 54 pt the chip ran into the circle, 2026-12-09).
+  case playableStill
 
   /// The height both shapes share, so poster rows and still rows line up.
   static let height: CGFloat = 54
+  static let playableHeight: CGFloat = 80
 
   var size: CGSize {
     switch self {
     case .still: CGSize(width: Self.height * 16 / 9, height: Self.height)
     case .poster: CGSize(width: Self.height * 2 / 3, height: Self.height)
+    case .playableStill: CGSize(width: Self.playableHeight * 16 / 9, height: Self.playableHeight)
     }
   }
 
   var cornerRadius: CGFloat {
     switch self {
-    case .still: 10
+    case .still, .playableStill: 10
     case .poster: 6
     }
   }

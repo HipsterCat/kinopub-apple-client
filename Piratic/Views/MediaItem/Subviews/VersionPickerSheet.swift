@@ -223,14 +223,14 @@ struct VersionPickerSheet: View {
         if index > 0 {
           // A system list's separator, from the text's edge; hidden beside the lit row.
           Divider()
-            .padding(.leading, PickerSheetThumb.still.size.width + 14)
+            .padding(.leading, PickerSheetThumb.playableStill.size.width + 14)
             .opacity(highlightedID == row.id || highlightedID == rows[index - 1].id ? 0 : 1)
         }
         Button {
           play(row.variant)
         } label: {
-          PickerSheetRow(thumbURL: thumbURL(for: row.variant), title: row.title,
-                         subtitle: row.subtitle, facts: facts?(row.variant),
+          PickerSheetRow(thumbURL: thumbURL(for: row.variant), thumb: .playableStill,
+                         title: row.title, subtitle: row.subtitle, facts: facts?(row.variant),
                          playback: PickerSheetPlayback(row.variant))
             // The light fills the cell up to its separators.
             .padding(.vertical, 4)
