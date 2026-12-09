@@ -237,6 +237,16 @@ public enum CoverArtwork {
     return refreshedURL(url, id: card.itemID)
   }
 
+  /// The same wide chain by the title id alone, for a card whose poster is no kino.pub
+  /// file to derive `/item/wide/` from (the worker's poster route, a stored Kinopoisk
+  /// one-sheet — downloads). Nil with no worker or no title id.
+  static func workerWideURL(kinopubID id: Int, imdb: Int? = nil, kinopoisk: Int? = nil) -> String? {
+    guard let worker = worker.withLock({ $0 }), id > 0 else { return nil }
+    let route = TitleImageRoute(baseURL: worker.route.baseURL, language: coverLanguageCode)
+    let url = route.wideCard(kinopubID: id, imdb: imdb, kinopoisk: kinopoisk, width: worker.widePixelWidth)
+    return refreshedURL(url, id: id)
+  }
+
   private static var coverLanguageCode: String {
     CoverArtworkPreferences.language == .english ? "en" : "ru"
   }
