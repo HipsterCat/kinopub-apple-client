@@ -68,8 +68,11 @@ struct PickerSheetRow<Trailing: View>: View {
 
   @Environment(\.pickerSheetRowHighlighted) private var isHighlighted
 
+  /// Between the picture and the text.
+  static var thumbSpacing: CGFloat { 14 }
+
   var body: some View {
-    HStack(alignment: .center, spacing: 14) {
+    HStack(alignment: .center, spacing: Self.thumbSpacing) {
       CachedRemoteImage(
         url: thumbURL,
         size: thumb.size,
@@ -135,8 +138,10 @@ struct PickerSheetRow<Trailing: View>: View {
       ZStack {
         if isHighlighted {
           Color.black.opacity(0.1)
-          LandscapePlayChromeView(glyph: .play)
-            .transition(.opacity.combined(with: .scale(scale: 0.92)))
+          if playback.showsPlay {
+            LandscapePlayChromeView(glyph: .play)
+              .transition(.opacity.combined(with: .scale(scale: 0.92)))
+          }
         }
         // At rest only the watched check, as the horizontal cards (`includeDuration`).
         if let badge = LandscapeTimeBadge(durationSeconds: playback.durationSeconds,
@@ -163,11 +168,22 @@ struct PickerSheetPlayback: Hashable {
   /// `resumeFraction`: nil unless part-watched.
   let progress: Double?
   let isWatched: Bool
+  /// The play circle in the middle: only where a click on the row plays. Download's
+  /// episode rows download, so theirs answer hover with the time chip alone.
+  var showsPlay = true
 
   init(_ variant: PlaybackVariant) {
     durationSeconds = variant.duration
     isWatched = variant.isWatched
     progress = variant.isWatched ? nil : variant.watchProgress.resumeFraction
+  }
+
+  /// An episode's still that does not play: the time chip and progress, no circle.
+  init(episode: Episode) {
+    durationSeconds = episode.duration
+    isWatched = episode.isWatched
+    progress = episode.isWatched ? nil : episode.watchProgress.resumeFraction
+    showsPlay = false
   }
 }
 
@@ -237,6 +253,60 @@ extension View {
   /// page beside Back).
   func pickerSheetPage(_ title: String, close: @escaping () -> Void) -> some View {
     modifier(PickerSheetPageChrome(title: title, close: close))
+  }
+}
+
+#if os(macOS)
+/// A Mac picker sheet's rows, Choose a Version's shape, shared so every sheet built on
+/// `PickerSheetRow` has the same insets, hover plate and separators (Sasha 2026-12-09:
+/// Download's season sheet sat in a system list with its own, tighter insets). Not a
+/// `List`: rows stack at their own height, the separators start at the text's edge and
+/// give way beside the lit row, as in a system list.
+struct PickerSheetRowStack<Item: Identifiable, Row: View>: View {
+  let items: [Item]
+  /// The rows' picture, for the separators' leading edge.
+  var thumb: PickerSheetThumb = .playableStill
+  /// One row, already a button; its label ends with `pickerSheetStackRow(onHighlight:)`.
+  @ViewBuilder let row: (Item, _ onHighlight: @escaping (Bool) -> Void) -> Row
+
+  @State private var highlightedID: Item.ID?
+
+  var body: some View {
+    VStack(spacing: 0) {
+      ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+        let id = item.id
+        if index > 0 {
+          Divider()
+            .padding(.leading, thumb.size.width + PickerSheetRow<EmptyView>.thumbSpacing)
+            .opacity(highlightedID == id || highlightedID == items[index - 1].id ? 0 : 1)
+        }
+        row(item) { lit in
+          if lit {
+            highlightedID = id
+          } else if highlightedID == id {
+            highlightedID = nil
+          }
+        }
+      }
+    }
+    .padding(.horizontal, PickerSheetLayout.sideInset)
+  }
+}
+#endif
+
+/// A picker sheet's insets, one set for every sheet built on `PickerSheetRow`.
+enum PickerSheetLayout {
+  /// The Mac sheet's side inset; anything above the rows (a header row) uses it too.
+  static let sideInset: CGFloat = 16
+  /// A stack row's cell around its content: the light fills it up to the separators.
+  static let cellPadding: CGFloat = 4
+}
+
+extension View {
+  /// A `PickerSheetRowStack` row's label: the light fills the cell up to its separators.
+  func pickerSheetStackRow(onHighlight: @escaping (Bool) -> Void) -> some View {
+    padding(.vertical, PickerSheetLayout.cellPadding)
+      .pickerSheetRowHighlight(onChange: onHighlight)
   }
 }
 

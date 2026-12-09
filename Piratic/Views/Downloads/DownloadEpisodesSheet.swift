@@ -99,29 +99,41 @@ private struct SeasonEpisodesDownloadPage: View {
   private var item: MediaItem { model.mediaItem }
 
   var body: some View {
-    List {
-      Section {
-        PickerSheetRow(thumbURL: seasonPosterURL(item: item, season: season.number),
-                       thumb: .poster,
-                       title: SeasonText(season.number).formatted(.long),
-                       subtitle: episodeCount(season.episodes.count)) {
-          SeasonDownloadAllButton(itemID: item.id, season: season,
-                                  isPreparing: model.preparingSeasonDownloads.contains(season.number)) {
-            model.downloadSeason(season)
-          }
-        }
-        // The header row is no list entry: no separator stubs around it (simulator;
-        // on the Mac the short line under «Все», Sasha 2026-12-07).
-        .listRowSeparator(.hidden)
 #if os(macOS)
+    // Choose a Version's rows (`PickerSheetRowStack`): its insets, hover plate and
+    // separators, the episode's still with the time chip on hover (Sasha 2026-12-09).
+    ScrollView(.vertical) {
+      VStack(alignment: .leading, spacing: 0) {
+        seasonHeader
+          .padding(.vertical, PickerSheetLayout.cellPadding)
+          .padding(.horizontal, PickerSheetLayout.sideInset)
         if seasons.count > 1 {
           Picker("Season", selection: $selectedSeason) {
             ForEach(seasons, id: \.number) { season in
               Text(verbatim: SeasonText(season.number).formatted(.long)).tag(season.number)
             }
           }
+          .padding(.horizontal, PickerSheetLayout.sideInset)
+          .padding(.vertical, PickerSheetLayout.cellPadding)
         }
-#endif
+        DownloadsHeldBackNote(center: AppContext.shared.downloadsCenter)
+          .padding(.horizontal, PickerSheetLayout.sideInset)
+        PickerSheetRowStack(items: season.episodes) { episode, onHighlight in
+          EpisodeDownloadRow(model: model, item: item, season: season, episode: episode,
+                             onHighlight: onHighlight)
+            .accessibilityIdentifier("piratic.downloadSheet.episode.\(season.number).\(episode.number)")
+        }
+        .padding(.top, 12)
+      }
+      .padding(.bottom, 12)
+    }
+#else
+    List {
+      Section {
+        seasonHeader
+          // The header row is no list entry: no separator stubs around it (simulator;
+          // on the Mac the short line under «Все», Sasha 2026-12-07).
+          .listRowSeparator(.hidden)
       } footer: {
         DownloadsHeldBackNote(center: AppContext.shared.downloadsCenter)
       }
@@ -133,10 +145,7 @@ private struct SeasonEpisodesDownloadPage: View {
         }
       }
     }
-#if os(iOS) || os(visionOS)
     .listStyle(.plain)
-#else
-    .listStyle(.inset)
 #endif
     .pickerSheetPage(String(format: "%@, %@", item.localizedTitle,
                             SeasonText(season.number).formatted(.long)),
@@ -160,6 +169,21 @@ private struct SeasonEpisodesDownloadPage: View {
   }
 }
 
+private extension SeasonEpisodesDownloadPage {
+  /// The season's poster, its count and «Все».
+  var seasonHeader: some View {
+    PickerSheetRow(thumbURL: seasonPosterURL(item: item, season: season.number),
+                   thumb: .poster,
+                   title: SeasonText(season.number).formatted(.long),
+                   subtitle: episodeCount(season.episodes.count)) {
+      SeasonDownloadAllButton(itemID: item.id, season: season,
+                              isPreparing: model.preparingSeasonDownloads.contains(season.number)) {
+        model.downloadSeason(season)
+      }
+    }
+  }
+}
+
 // MARK: - Controls
 
 /// One episode's row: the row itself is the button (one click does what the circle
@@ -170,6 +194,8 @@ private struct EpisodeDownloadRow: View {
   let item: MediaItem
   let season: Season
   let episode: Episode
+  /// The Mac's row stack, told when the row lights (its separators give way).
+  var onHighlight: ((Bool) -> Void)? = nil
 
   @ObservedObject private var center = AppContext.shared.downloadsCenter
 
@@ -180,18 +206,41 @@ private struct EpisodeDownloadRow: View {
   var body: some View {
     Button(action: primary) {
       PickerSheetRow(thumbURL: episodeStillURL(item: item, season: season.number, episode: episode),
+                     thumb: Self.thumb,
                      eyebrow: EpisodeText(season: nil, number: episode.number).listItem(),
                      title: episode.fixedTitle,
-                     subtitle: RuntimeText(seconds: episode.duration).formatted(.medium)) {
+                     subtitle: RuntimeText(seconds: episode.duration).formatted(.medium),
+                     playback: Self.showsTimeChip ? PickerSheetPlayback(episode: episode) : nil) {
         EpisodeDownloadControl(
           itemID: item.id, season: season.number, episode: episode.number,
           isPreparing: model.preparingEpisodeDownloads.contains(key),
           onDownload: { model.downloadEpisode(episode, in: season) },
           onDelete: { model.deleteEpisodeDownload(episode, in: season) })
       }
-      .pickerSheetRowHighlight()
+      .modifier(RowLight(onHighlight: onHighlight))
     }
     .buttonStyle(.plain)
+  }
+
+#if os(macOS)
+  /// Choose a Version's still: tall enough for the time chip under the pointer.
+  static let thumb = PickerSheetThumb.playableStill
+  static let showsTimeChip = true
+#else
+  static let thumb = PickerSheetThumb.still
+  static let showsTimeChip = false
+#endif
+
+  /// In the Mac's row stack, its cell and separators; elsewhere the list's row.
+  private struct RowLight: ViewModifier {
+    let onHighlight: ((Bool) -> Void)?
+    func body(content: Content) -> some View {
+      if let onHighlight {
+        content.pickerSheetStackRow(onHighlight: onHighlight)
+      } else {
+        content.pickerSheetRowHighlight()
+      }
+    }
   }
 
   private func primary() {

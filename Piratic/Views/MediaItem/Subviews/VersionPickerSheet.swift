@@ -146,9 +146,6 @@ struct VersionPickerSheet: View {
   @Environment(\.mediaNavigation) private var mediaNavigation
 #if os(macOS)
   @Environment(NavigationState.self) private var navigationState
-  /// The row under the pointer or keyboard focus: the separators beside it give way to
-  /// its light, as in a system list.
-  @State private var highlightedID: Int?
 #endif
 #if os(tvOS)
   @FocusState private var focusedID: Int?
@@ -217,36 +214,18 @@ struct VersionPickerSheet: View {
 
 #if os(macOS)
   private var macRows: some View {
-    let rows = self.rows
-    return VStack(spacing: 0) {
-      ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-        if index > 0 {
-          // A system list's separator, from the text's edge; hidden beside the lit row.
-          Divider()
-            .padding(.leading, PickerSheetThumb.playableStill.size.width + 14)
-            .opacity(highlightedID == row.id || highlightedID == rows[index - 1].id ? 0 : 1)
-        }
-        Button {
-          play(row.variant)
-        } label: {
-          PickerSheetRow(thumbURL: thumbURL(for: row.variant), thumb: .playableStill,
-                         title: row.title, subtitle: row.subtitle, facts: facts?(row.variant),
-                         playback: PickerSheetPlayback(row.variant))
-            // The light fills the cell up to its separators.
-            .padding(.vertical, 4)
-            .pickerSheetRowHighlight { lit in
-              if lit {
-                highlightedID = row.id
-              } else if highlightedID == row.id {
-                highlightedID = nil
-              }
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("piratic.versionPicker.\(row.id)")
+    PickerSheetRowStack(items: rows) { row, onHighlight in
+      Button {
+        play(row.variant)
+      } label: {
+        PickerSheetRow(thumbURL: thumbURL(for: row.variant), thumb: .playableStill,
+                       title: row.title, subtitle: row.subtitle, facts: facts?(row.variant),
+                       playback: PickerSheetPlayback(row.variant))
+          .pickerSheetStackRow(onHighlight: onHighlight)
       }
-    }
-    .padding(.horizontal, 16)
+      .buttonStyle(.plain)
+      .accessibilityIdentifier("piratic.versionPicker.\(row.id)")
+  }
     .padding(.bottom, 12)
   }
 #endif
