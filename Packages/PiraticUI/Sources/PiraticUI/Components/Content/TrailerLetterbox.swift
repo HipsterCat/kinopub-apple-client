@@ -92,7 +92,6 @@ final class TrailerLetterboxDetector {
   private init(player: AVPlayer) {
     self.player = player
     itemObservation = player.observe(\.currentItem, options: [.initial, .new]) { [weak self] player, _ in
-      nonisolated(unsafe) let player = player
       DispatchQueue.main.async { self?.attach(player.currentItem) }
     }
   }
