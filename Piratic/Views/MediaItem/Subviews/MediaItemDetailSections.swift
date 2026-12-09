@@ -1020,7 +1020,9 @@ private struct RatingTile: View {
         .opacity(isLink && engaged && hoveredThumb == nil
                  ? MediaItemRatingsSection.hoverOpacity : 1)
         .animation(.easeOut(duration: 0.15), value: engaged)
-        .ratingServiceName(serviceName, shows: engaged || hoveredThumb != nil)
+        // A tile already captioned with its name doesn't float it a second time.
+        .ratingServiceName(serviceName,
+                           shows: (engaged || hoveredThumb != nil) && !captionIsName)
       }
       .keyboardFocusCard(score.id, action: openAction)
       .onHover { isHovered = $0 }
@@ -1111,11 +1113,19 @@ private struct RatingTile: View {
     .animation(.easeOut(duration: 0.2), value: isHovered)
   }
 
+  /// The caption line is the service's name (a score with no known vote count).
+  private var captionIsName: Bool {
+    !score.isPlaceholder && score.value != nil && (score.votes ?? 0) <= 0 && score.label == nil
+  }
+
   private var caption: String? {
     if score.isPlaceholder { return "MediaItem_NoRatings".localized }
     guard let votes = score.votes, votes > 0 else {
       if score.value != nil, let label = score.label { return label }
-      return score.value == nil ? "MediaItem_NotEnoughRatings".localized : nil
+      if score.value == nil { return "MediaItem_NotEnoughRatings".localized }
+      // A score whose vote count we don't know: the source's name, so the tile's
+      // caption line isn't empty beside its neighbours' counts (Sasha, 2026-12-09).
+      return serviceName
     }
     let unit: String
     switch localizedPluralForm(votes) {
