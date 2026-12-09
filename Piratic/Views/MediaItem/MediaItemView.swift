@@ -435,7 +435,10 @@ struct MediaItemView: View {
       // the Change Images sheet with the live worker catalog, or of the Title IDs form.
       .onChange(of: itemModel.itemLoaded, initial: true) { _, loaded in
         guard loaded, imagePickerTarget == nil, idsTarget == nil else { return }
-        if UserDefaults.standard.string(forKey: "PIRATICOpenImagePicker") == "ids" {
+        // `-PIRATICOpenDownloadSheet YES`: a series' Download sheet, for its screenshots.
+        if UserDefaults.standard.bool(forKey: "PIRATICOpenDownloadSheet") {
+          downloadPressed()
+        } else if UserDefaults.standard.string(forKey: "PIRATICOpenImagePicker") == "ids" {
           imageAdminActions?.onEditIDs()
         } else if TitleImagePickerSheet.launchKind != nil {
           imageAdminActions?.onChangeImages()

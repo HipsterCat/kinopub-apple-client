@@ -98,7 +98,10 @@ private struct SeasonEpisodesDownloadPage: View {
 
   private var item: MediaItem { model.mediaItem }
 
-  var body: some View {
+  /// The page under its chrome: a modifier after `#endif` cannot follow a whole
+  /// expression inside `#if`.
+  @ViewBuilder
+  private var rows: some View {
 #if os(macOS)
     // Choose a Version's rows (`PickerSheetRowStack`): its insets, hover plate and
     // separators, the episode's still with the time chip on hover (Sasha 2026-12-09).
@@ -147,6 +150,10 @@ private struct SeasonEpisodesDownloadPage: View {
     }
     .listStyle(.plain)
 #endif
+  }
+
+  var body: some View {
+    rows
     .pickerSheetPage(String(format: "%@, %@", item.localizedTitle,
                             SeasonText(season.number).formatted(.long)),
                      close: close)
