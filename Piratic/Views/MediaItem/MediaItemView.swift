@@ -252,7 +252,18 @@ struct MediaItemView: View {
   /// the window answers between them. A page coming back scrolled down builds them at
   /// once, so its place can be found.
   @State private var showsBelowHero = false
-  @State private var perfMenuFilled = false
+#endif
+#if os(macOS)
+  /// The toolbar's «…» gets its links, Filmix, image and folder items once the page has
+  /// settled. AppKit builds a toolbar menu's items together with the window's toolbar
+  /// (`updateMenuFormRepresentation`), so a full menu was ~half of the longest stall of
+  /// every open (sum of longest stalls over 5 opens 1.9 s → 1.0 s without them; filled
+  /// 1.5 s later it is one 50–110 ms stall instead; `-PIRATICPerfWalk`, 2026-12-09).
+  /// The watched marks and Remove from Recently Watched are there from the start.
+  @State private var overflowMenuFilled = false
+  private var fillsOverflowMenu: Bool { overflowMenuFilled }
+#else
+  private var fillsOverflowMenu: Bool { true }
 #endif
   @Environment(\.dismiss) private var dismiss
 #if os(macOS)
@@ -404,11 +415,7 @@ struct MediaItemView: View {
             downloadToolbarButton
           }
 #endif
-          if UserDefaults.standard.bool(forKey: "PIRATICPerfMenuButton") {
-            Button { } label: { Label("More", systemImage: "ellipsis") }
-          } else {
-            overflowMenu
-          }
+          overflowMenu
         }
         }
       }
@@ -760,13 +767,14 @@ struct MediaItemView: View {
   /// The page's secondary actions, in the one place a platform with a toolbar puts
   /// them. Same list the tvOS hero shows in its overflow circle.
   private var overflowMenu: some View {
-    let omit = Set((UserDefaults.standard.string(forKey: "PIRATICPerfMenuOmit") ?? "").split(separator: ",").map(String.init))
-    return Menu { if UserDefaults.standard.bool(forKey: "PIRATICPerfMenuEmpty") || (UserDefaults.standard.bool(forKey: "PIRATICPerfMenuLate") && !perfMenuFilled) { Button("Test") {} } else { DeferredMenuContent {
+    Menu { DeferredMenuContent {
 #if os(macOS)
-      if !omit.contains("watched") { watchedMenuItems }
+      watchedMenuItems
       // The Mac's row has no «…» of its own either: the title's pages elsewhere — Кинопаб,
       // TMDB, IMDb and the rest — are here, as on the phone and on a title Кинопаб lacks.
-      if !omit.contains("links") { titleLinksMenu }
+      if fillsOverflowMenu {
+        titleLinksMenu
+      }
 #elseif os(iOS) || os(visionOS)
       // iPad: the Mac's «…» — Mark as Watched here, Download in the hero's row (Sasha,
       // 2026-11-16: the menu differed). iPhone adds Download, its row has no room.
@@ -782,27 +790,33 @@ struct MediaItemView: View {
         titleLinksMenu
       }
 #endif
-      if !omit.contains("filmix") { filmixMenu }
-      if !omit.contains("admin"), let imageAdminActions {
-        TitleImageAdminMenuItems(actions: imageAdminActions)
-        Divider()
+      if fillsOverflowMenu {
+        filmixMenu
+        if let imageAdminActions {
+          TitleImageAdminMenuItems(actions: imageAdminActions)
+          Divider()
+        }
       }
-      if !omit.contains("overflow") { MediaItemOverflowMenu(isSeries: itemModel.mediaItem.isSeries,
+      MediaItemOverflowMenu(isSeries: itemModel.mediaItem.isSeries,
                             isWatched: itemModel.isWatched,
                             isBookmarked: itemModel.isBookmarked,
                             onWatchedToggle: { itemModel.toggleWatched() },
                             onClearFromContinueWatching: { itemModel.clearFromContinueWatching() },
-                            onBrowseWatchlist: { Self.openWatchlist(navigationState) }) }
-      if !itemModel.isExternal, !omit.contains("folders") {
+                            onBrowseWatchlist: { Self.openWatchlist(navigationState) })
+      if !itemModel.isExternal, fillsOverflowMenu {
         addBookmarkToMenu
       }
-    }}} label: {
+    }} label: {
       Label("More", systemImage: "ellipsis")
     }
-    .task { try? await Task.sleep(for: .seconds(1.5)); perfMenuFilled = true }
 #if os(macOS)
     .menuIndicator(.hidden)
     .help("More")
+    .task {
+      guard !overflowMenuFilled else { return }
+      try? await Task.sleep(for: .seconds(1.5))
+      overflowMenuFilled = true
+    }
 #endif
     // Never greyed out while the details load: what it holds works from the card's copy,
     // and what needs the details waits for them inside (Sasha, 2026-12-01).
@@ -1100,8 +1114,7 @@ struct MediaItemView: View {
 #if os(tvOS)
           contentSections
 #else
-          if showsBelowHero || itemModel.scrollMemory.y > 1
-              || UserDefaults.standard.bool(forKey: "PIRATICPerfNoDefer") {
+          if showsBelowHero || itemModel.scrollMemory.y > 1 {
             contentSections
           }
 #endif
