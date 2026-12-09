@@ -112,6 +112,14 @@ final class LiveRatingsTests: XCTestCase {
     XCTAssertEqual(ebert.score10, 8.75)
   }
 
+  func testCriticsLivePendingFlag() throws {
+    let quick = try JSONDecoder().decode(CriticsLiveDTO.self, from: Data(#"{"imdb":"tt1","metacritic":{"score":82},"pending":true,"late":["filmru"]}"#.utf8))
+    XCTAssertEqual(quick.pending, true)
+    XCTAssertEqual(CriticsLiveRatingsSource.ratings(quick).map(\.kind), [.metacritic])
+    let whole = try JSONDecoder().decode(CriticsLiveDTO.self, from: Data(#"{"imdb":"tt1"}"#.utf8))
+    XCTAssertNil(whole.pending)
+  }
+
   func testCriticsLiveMapsCrunchyrollStars() throws {
     let json = #"{"imdb":"tt12343534","rotten_tomatoes":null,"metacritic":null,"letterboxd":null,"crunchyroll":{"url":"https://www.crunchyroll.com/series/GRDV0019R","stars":4.9,"votes":419451,"distribution":null},"sources":["crunchyroll"]}"#
     let dto = try JSONDecoder().decode(CriticsLiveDTO.self, from: Data(json.utf8))
