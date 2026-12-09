@@ -7557,12 +7557,10 @@ struct MetadataPathSwitch {
 // MARK: - Where to watch
 
 extension WatchOffer {
-  /// Filmix on «Где смотреть»: free (480p without an account), played in our player. Its
-  /// mark is the site's own icon as Google's favicon service serves it (filmix.my itself is
-  /// blocked in places); without it, the initial.
+  /// Filmix on «Где смотреть»: free (480p without an account), played in our player. No
+  /// logo URL: its mark is the bundled `watch/filmix` asset (`WatchServiceMark`).
   static let filmix = WatchOffer(
-    provider: WatchProvider(id: "filmix", name: "Filmix",
-                            logo: URL(string: "https://www.google.com/s2/favicons?domain=filmix.my&sz=128")),
+    provider: WatchProvider(id: "filmix", name: "Filmix"),
     kinds: [.free], countries: [])
 }
 
@@ -8345,13 +8343,22 @@ struct WatchProviderLogo: View {
   let size: CGFloat
 
   var body: some View {
-    CachedRemoteImage(url: provider.logo, size: CGSize(width: size, height: size), contentMode: .fit,
-                      placeholder: { initial }, failure: { initial })
+    mark
       .frame(width: size, height: size)
       // No tile behind the logo: every service has its own app-icon mark now (Sasha, 2026-11-29:
       // «фон убери под иконками»), and a dark plate showed round their edges.
       .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
       .accessibilityHidden(true)
+  }
+
+  /// The worker's logo; a service without one (Filmix) draws its bundled mark.
+  @ViewBuilder private var mark: some View {
+    if provider.logo == nil, let bundled = WatchServiceMark.image(id: provider.id) {
+      bundled.resizable().aspectRatio(contentMode: .fit)
+    } else {
+      CachedRemoteImage(url: provider.logo, size: CGSize(width: size, height: size), contentMode: .fit,
+                        placeholder: { initial }, failure: { initial })
+    }
   }
 
   private var initial: some View {
