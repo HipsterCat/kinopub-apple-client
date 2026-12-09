@@ -110,6 +110,34 @@ final class DownloadManagerTests: XCTestCase {
     XCTAssertEqual(downloadManager.activeDownloads[url]?.state, .paused)
   }
 
+  /// A CDN 504 is retried on its own, without a failure; once the retries are spent the
+  /// download stops, paused, and the failure is reported (2026-12-09).
+  func testAGatewayErrorRetriesBeforeFailing() {
+    let download = registerDownload()
+    download.state = .inProgress
+    downloadManager.retryDelayScale = 1_000_000  // the scheduled restarts never fire here
+    var failures = 0
+    downloadManager.onDownloadFailed = { _, _, _ in failures += 1 }
+
+    for _ in 0..<3 {
+      downloadManager.keepAfterBadAnswer(url, status: 504)
+      XCTAssertEqual(download.state, .inProgress)
+      XCTAssertEqual(failures, 0)
+    }
+    downloadManager.keepAfterBadAnswer(url, status: 504)
+
+    XCTAssertEqual(download.state, .paused)
+    XCTAssertEqual(failures, 1)
+  }
+
+  func testOnlyGatewayErrorsAreRetried() {
+    XCTAssertEqual(DownloadManager<TestMeta>.serverErrorRetryDelay(status: 504, attempt: 0), 5)
+    XCTAssertNotNil(DownloadManager<TestMeta>.serverErrorRetryDelay(status: 503, attempt: 2))
+    XCTAssertNil(DownloadManager<TestMeta>.serverErrorRetryDelay(status: 504, attempt: 3))
+    XCTAssertNil(DownloadManager<TestMeta>.serverErrorRetryDelay(status: 403, attempt: 0))
+    XCTAssertNil(DownloadManager<TestMeta>.serverErrorRetryDelay(status: 404, attempt: 0))
+  }
+
   func testFinishingADownloadRecordsNothingWhenSavingFails() async {
     registerDownload()
     fileSaverMock.shouldThrowError = true
