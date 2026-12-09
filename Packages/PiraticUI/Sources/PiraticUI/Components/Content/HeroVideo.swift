@@ -65,13 +65,74 @@ public struct TrailerVideoLayer {
 
 #if os(macOS)
 extension TrailerVideoLayer: NSViewRepresentable {
-  public func makeNSView(context: Context) -> TrailerLayerHostView {
-    TrailerLayerHostView(player: player, gravity: gravity)
+  public func makeNSView(context: Context) -> TrailerCropHostView {
+    TrailerCropHostView(video: TrailerLayerHostView(player: player, gravity: gravity),
+                        player: player, gravity: gravity)
   }
 
-  public func updateNSView(_ view: TrailerLayerHostView, context: Context) {
-    if view.player !== player { view.player = player }
-    if view.videoGravity != gravity { view.videoGravity = gravity }
+  public func updateNSView(_ view: TrailerCropHostView, context: Context) {
+    if view.video.player !== player { view.video.player = player }
+    if view.video.videoGravity != gravity { view.video.videoGravity = gravity }
+    view.update(player: player, gravity: gravity)
+  }
+}
+
+/// The hero's box around the video: clips it, and frames it so the picture without its
+/// burned-in bars fills the box (`TrailerLetterboxDetector`). Hidden until the bars are
+/// known, so the video never comes in letterboxed and then jumps.
+public final class TrailerCropHostView: NSView {
+  let video: TrailerLayerHostView
+  private let crop = TrailerCropState()
+
+  init(video: TrailerLayerHostView, player: AVPlayer, gravity: AVLayerVideoGravity) {
+    self.video = video
+    super.init(frame: .zero)
+    wantsLayer = true
+    clipsToBounds = true
+    layer?.masksToBounds = true
+    addSubview(video)
+    crop.onChange = { [weak self] animated in self?.apply(animated: animated) }
+    crop.update(player: player, gravity: gravity)
+  }
+
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  public override var isFlipped: Bool { true }
+
+  // Clicks go to whatever is under the video in the hero.
+  public override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+  func update(player: AVPlayer, gravity: AVLayerVideoGravity) {
+    crop.update(player: player, gravity: gravity)
+  }
+
+  private func apply(animated: Bool) {
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = animated ? 0.25 : 0
+      context.allowsImplicitAnimation = animated
+      animator().alphaValue = crop.isShown ? 1 : 0
+      layoutVideo()
+    }
+  }
+
+  public override func layout() {
+    super.layout()
+    layoutVideo()
+  }
+
+  /// AVKit puts the view back here after its full screen.
+  public override func didAddSubview(_ subview: NSView) {
+    super.didAddSubview(subview)
+    needsLayout = true
+  }
+
+  private func layoutVideo() {
+    // Away in AVKit's full screen: its frame is AVKit's.
+    guard video.superview === self else { return }
+    let frame = crop.videoFrame(in: bounds.size)
+    if video.frame != frame { video.frame = frame }
   }
 }
 
@@ -205,13 +266,64 @@ public enum HeroVideoFullScreen {
 }
 #else
 extension TrailerVideoLayer: UIViewRepresentable {
-  public func makeUIView(context: Context) -> TrailerLayerHostView {
-    TrailerLayerHostView(player: player, gravity: gravity)
+  public func makeUIView(context: Context) -> TrailerCropHostView {
+    TrailerCropHostView(video: TrailerLayerHostView(player: player, gravity: gravity),
+                        player: player, gravity: gravity)
   }
 
-  public func updateUIView(_ view: TrailerLayerHostView, context: Context) {
-    if view.playerLayer.player !== player { view.playerLayer.player = player }
-    if view.playerLayer.videoGravity != gravity { view.playerLayer.videoGravity = gravity }
+  public func updateUIView(_ view: TrailerCropHostView, context: Context) {
+    let video = view.video
+    if video.playerLayer.player !== player { video.playerLayer.player = player }
+    if video.playerLayer.videoGravity != gravity { video.playerLayer.videoGravity = gravity }
+    view.update(player: player, gravity: gravity)
+  }
+}
+
+/// The hero's box around the video: clips it, and frames it so the picture without its
+/// burned-in bars fills the box (`TrailerLetterboxDetector`). Hidden until the bars are
+/// known, so the video never comes in letterboxed and then jumps.
+public final class TrailerCropHostView: UIView {
+  let video: TrailerLayerHostView
+  private let crop = TrailerCropState()
+
+  init(video: TrailerLayerHostView, player: AVPlayer, gravity: AVLayerVideoGravity) {
+    self.video = video
+    super.init(frame: .zero)
+    clipsToBounds = true
+    isUserInteractionEnabled = false
+    addSubview(video)
+    crop.onChange = { [weak self] animated in self?.apply(animated: animated) }
+    crop.update(player: player, gravity: gravity)
+  }
+
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  func update(player: AVPlayer, gravity: AVLayerVideoGravity) {
+    crop.update(player: player, gravity: gravity)
+  }
+
+  private func apply(animated: Bool) {
+    let change = {
+      self.alpha = self.crop.isShown ? 1 : 0
+      self.layoutVideo()
+    }
+    if animated {
+      UIView.animate(withDuration: 0.25, delay: 0, options: [.beginFromCurrentState], animations: change)
+    } else {
+      change()
+    }
+  }
+
+  public override func layoutSubviews() {
+    super.layoutSubviews()
+    layoutVideo()
+  }
+
+  private func layoutVideo() {
+    let frame = crop.videoFrame(in: bounds.size)
+    if video.frame != frame { video.frame = frame }
   }
 }
 
@@ -272,5 +384,45 @@ final class TrailerLayerReadiness: NSObject {
   deinit {
     observation?.invalidate()
     playerObservation?.invalidate()
+  }
+}
+
+/// What the crop host shows: the player's letterbox answer, applied only to a video that
+/// fills its box (`.resizeAspectFill`); a fitted one (tvOS full screen) keeps its bars.
+@MainActor
+final class TrailerCropState {
+  var onChange: ((_ animated: Bool) -> Void)?
+  private weak var player: AVPlayer?
+  private var gravity: AVLayerVideoGravity = .resizeAspectFill
+  private var detector: TrailerLetterboxDetector?
+  private var token: UUID?
+
+  /// False while the detector has not answered for a filling video.
+  var isShown: Bool { gravity != .resizeAspectFill || (detector?.isDecided ?? true) }
+
+  func update(player: AVPlayer, gravity: AVLayerVideoGravity) {
+    let gravityChanged = gravity != self.gravity
+    self.gravity = gravity
+    if player !== self.player {
+      if let token { detector?.stopObserving(token) }
+      self.player = player
+      let detector = TrailerLetterboxDetector.shared(for: player)
+      self.detector = detector
+      token = detector.observe { [weak self] in self?.onChange?(true) }
+      onChange?(false)
+    } else if gravityChanged {
+      onChange?(false)
+    }
+  }
+
+  func videoFrame(in size: CGSize) -> CGRect {
+    guard gravity == .resizeAspectFill, let crop = detector?.crop else {
+      return CGRect(origin: .zero, size: size)
+    }
+    return crop.videoFrame(in: size)
+  }
+
+  isolated deinit {
+    if let token { detector?.stopObserving(token) }
   }
 }
