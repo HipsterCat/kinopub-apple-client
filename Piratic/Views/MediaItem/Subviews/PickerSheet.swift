@@ -13,6 +13,9 @@
 //
 
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 import PiraticUI
 import KinoPubBackend
 
@@ -259,6 +262,8 @@ private struct PickerSheetPageChrome: ViewModifier {
       .scrollBounceBehavior(.basedOnSize)
       .scrollEdgeEffectStyle(.soft, for: .top)
       .safeAreaBar(edge: .top) { macHeader }
+      // A click beside the sheet closes it, as beside the Info panel (Sasha, 2026-12-09).
+      .modifier(SheetClosesOnOutsideClick(close: close))
 #endif
   }
 
@@ -280,5 +285,33 @@ private struct PickerSheetPageChrome: ViewModifier {
   }
 #endif
 }
+
+#if os(macOS)
+/// Closes a window sheet on a click in the window it hangs from. A system sheet blocks
+/// that window, so the click would only beep; it is taken here and goes nowhere, as the
+/// Info panel's Escape does. Watches only while the sheet is up.
+private struct SheetClosesOnOutsideClick: ViewModifier {
+  let close: () -> Void
+  @State private var monitor: Any?
+
+  func body(content: Content) -> some View {
+    content
+      .onAppear {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { event in
+          // Only the window under the sheet: a click in the sheet itself, or in another
+          // window, goes where it was aimed.
+          guard let window = event.window, window.attachedSheet != nil else { return event }
+          close()
+          return nil
+        }
+      }
+      .onDisappear {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+      }
+  }
+}
+#endif
 
 #endif
