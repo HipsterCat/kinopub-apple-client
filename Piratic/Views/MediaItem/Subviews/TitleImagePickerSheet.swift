@@ -421,7 +421,8 @@ struct TitleImagePickerSheet: View {
       ) {
         ForEach(images) { image in
           TitleImageTile(kind: image.kind, previewURL: image.previewURL, isSelected: false,
-                         badge: image.source.map(TitleImageSource.badge)) {
+                         badge: image.source.map(TitleImageSource.badge),
+                         originalURL: URL(string: image.url)) {
             HStack(spacing: 6) {
               Text(verbatim: image.title)
               Text(verbatim: "·")
@@ -484,7 +485,8 @@ private struct TitleImageGrid: View {
         } label: {
           TitleImageTile(kind: kind, previewURL: file.previewURL(kind: kind),
                          isSelected: file.url == selectedURL,
-                         badge: TitleImageSource.badge(file.source ?? "tmdb")) {
+                         badge: TitleImageSource.badge(file.source ?? "tmdb"),
+                         originalURL: URL(string: file.url)) {
             HStack(spacing: 8) {
               if let vote = file.vote {
                 Label {
@@ -527,7 +529,10 @@ private struct TitleImageTile<Caption: View>: View {
   var boxAspectRatio: CGFloat? = nil
   /// Where the file comes from, on the picture's corner (TMDB, FANART, TVDB, …).
   var badge: String? = nil
+  /// The full-size file at its source; the badge (Mac) and the context menu open it.
+  var originalURL: URL? = nil
   @ViewBuilder let caption: () -> Caption
+  @Environment(\.openURL) private var openURL
 
   private var shape: RoundedRectangle {
     RoundedRectangle(cornerRadius: TitleImagePickerMetrics.cornerRadius, style: .continuous)
@@ -544,33 +549,17 @@ private struct TitleImageTile<Caption: View>: View {
             // on dark here as well.
             Color(white: 0.16)
               .overlay {
-                CachedRemoteImage(url: previewURL, contentMode: .fit) {
-                  ProgressView()
-                } failure: {
-                  Image(systemName: "photo").foregroundStyle(.secondary)
-                }
-                .padding(TitleImagePickerMetrics.logoInset)
+                picture(contentMode: .fit)
+                  .padding(TitleImagePickerMetrics.logoInset)
               }
           } else {
-            CachedRemoteImage(url: previewURL, contentMode: .fill) {
-              Color.secondary.opacity(0.15)
-            } failure: {
-              Color.secondary.opacity(0.15)
-                .overlay { Image(systemName: "photo").foregroundStyle(.secondary) }
-            }
+            picture(contentMode: .fill)
           }
         }
         .overlay { shape.stroke(.white.opacity(0.18), lineWidth: 1) }
         .overlay(alignment: .bottomTrailing) {
           if let badge {
-            Text(verbatim: badge)
-              .font(.caption2.weight(.semibold))
-              .foregroundStyle(.white)
-              .padding(.horizontal, 6)
-              .padding(.vertical, 2)
-              .background(.black.opacity(0.55), in: Capsule())
-              .padding(TitleImagePickerMetrics.sourceBadgeInset)
-              .accessibilityLabel(Text(verbatim: badge))
+            sourceBadge(badge)
           }
         }
         .clipShape(shape)
@@ -613,6 +602,99 @@ private struct TitleImageTile<Caption: View>: View {
     }
     .contentShape(Rectangle())
     .accessibilityElement(children: .combine)
+#if !os(tvOS)
+    .contextMenu {
+      if let originalURL {
+        Button("Open Original", systemImage: "arrow.up.forward.square") { openURL(originalURL) }
+      }
+    }
+#endif
+  }
+
+  /// Three states a person can tell apart (Sasha 2026-12-09: «непонятно он грузит и там есть
+  /// урл или нет ничего»): a spinner while the file loads, «Couldn't Load» when it failed,
+  /// «No Link» when the source gave no address at all.
+  @ViewBuilder
+  private func picture(contentMode: ContentMode) -> some View {
+    if let previewURL {
+      CachedRemoteImage(url: previewURL, contentMode: contentMode) {
+        TitleImageTileState(kind: kind) { ProgressView().controlSize(.small) }
+      } failure: {
+        TitleImageTileState(kind: kind) {
+          Label("Couldn't Load", systemImage: "exclamationmark.triangle")
+        }
+      }
+    } else {
+      TitleImageTileState(kind: kind) {
+        Label("No Link", systemImage: "link")
+      }
+    }
+  }
+
+  /// The source's name on the picture's corner. On the Mac a click on it opens the
+  /// original file in the browser (Sasha 2026-12-09); the rest of the tile still selects.
+  @ViewBuilder
+  private func sourceBadge(_ badge: String) -> some View {
+    let capsule = Text(verbatim: badge)
+      .font(.caption2.weight(.semibold))
+      .foregroundStyle(.white)
+      .padding(.horizontal, 6)
+      .padding(.vertical, 2)
+      .background(.black.opacity(0.55), in: Capsule())
+#if os(macOS)
+    if let originalURL {
+      capsule
+        .contentShape(Capsule())
+        .highPriorityGesture(TapGesture().onEnded { openURL(originalURL) })
+        .pointerStyle(.link)
+        .help(Text("Open Original"))
+        .padding(TitleImagePickerMetrics.sourceBadgeInset)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: badge))
+        .accessibilityAddTraits(.isLink)
+        .accessibilityAction { openURL(originalURL) }
+    } else {
+      capsule
+        .padding(TitleImagePickerMetrics.sourceBadgeInset)
+        .accessibilityLabel(Text(verbatim: badge))
+    }
+#else
+    capsule
+      .padding(TitleImagePickerMetrics.sourceBadgeInset)
+      .accessibilityLabel(Text(verbatim: badge))
+#endif
+  }
+}
+
+/// The plate behind a tile that has no picture yet (loading) or will not get one.
+private struct TitleImageTileState<Content: View>: View {
+  let kind: WorkerImageAdminKind
+  @ViewBuilder let content: () -> Content
+
+  var body: some View {
+    ZStack {
+      if kind != .logo {
+        Color.secondary.opacity(0.15)
+      }
+      content()
+        .labelStyle(TitleImageStateLabelStyle())
+        .foregroundStyle(.secondary)
+        .padding(8)
+    }
+  }
+}
+
+/// Symbol over a short caption, centred, for the tile states.
+private struct TitleImageStateLabelStyle: LabelStyle {
+  func makeBody(configuration: LabelStyleConfiguration) -> some View {
+    VStack(spacing: 6) {
+      configuration.icon
+        .font(.title3)
+      configuration.title
+        .font(.caption)
+        .multilineTextAlignment(.center)
+        .lineLimit(2)
+    }
   }
 }
 
@@ -742,7 +824,7 @@ struct SeasonImageBrowserSheet: View {
               selected = url
             } label: {
               TitleImageTile(kind: .backdrop, previewURL: url, isSelected: url == selected,
-                             boxAspectRatio: CardAspect.poster.ratio) {
+                             boxAspectRatio: CardAspect.poster.ratio, originalURL: url) {
                 EmptyView()
               }
             }

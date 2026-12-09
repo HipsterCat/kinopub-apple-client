@@ -4169,6 +4169,23 @@
         }
       }
     },
+    "Open Original" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Original"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть оригинал"
+          }
+        }
+      }
+    },
     "Couldn't Load" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20119,6 +20136,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "История пуста"
+          }
+        }
+      }
+    },
+    "No Link" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Link"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет ссылки"
           }
         }
       }
