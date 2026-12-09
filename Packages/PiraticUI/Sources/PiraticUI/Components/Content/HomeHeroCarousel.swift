@@ -818,17 +818,11 @@ public struct HomeHeroCarousel: View {
       isBookmarked: feature.isBookmarked
     ))
     if let quick = MediaCardContextEntry.quickBookmark(in: bookmarkEntries?(feature.card) ?? []) {
-      Menu {
+      // The detail page's own circle (`MediaBookmarkControl`), so the two match in
+      // shape, size and glyph weight (Sasha, 2026-12-09).
+      MediaBookmarkControl(appearance, action: quick.handler) {
         bookmarkMenuItems(feature)
-      } label: {
-        MediaActionLabel(appearance)
-      } primaryAction: {
-        quick.handler()
       }
-#if os(macOS)
-      .menuIndicator(.hidden)
-#endif
-      .mediaActionStyle(appearance)
       .accessibilityLabel(Text(hero.labels.bookmark))
       .accessibilityIdentifier("piratic.hero.bookmark")
     } else {
