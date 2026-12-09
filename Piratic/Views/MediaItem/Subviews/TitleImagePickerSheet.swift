@@ -965,7 +965,8 @@ struct TitleImagePickerSection: Identifiable {
 
   /// The language's name in the app's language; TMDB's `cn` is Cantonese.
   static func languageName(_ code: String) -> String {
-    let lookup = code == "cn" ? "yue" : code
+    // The worker files Indonesian under `ind`: `id` is the answer's own field.
+    let lookup = code == "cn" ? "yue" : code == "ind" ? "id" : code
     guard let name = Locale.current.localizedString(forLanguageCode: lookup) else { return code.uppercased() }
     return name.prefix(1).uppercased() + name.dropFirst()
   }
