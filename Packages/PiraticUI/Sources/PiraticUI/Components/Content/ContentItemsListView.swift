@@ -332,12 +332,21 @@ public struct ContentItemsListView<Header: View>: View {
         .frame(maxWidth: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: Metrics.cardCornerRadius, style: .continuous))
 
-      Text(" ")
-        .font(TypeScale.cardTitle)
-        .opacity(0)
-        .frame(maxWidth: .infinity, alignment: .leading)
+      // A caption line only while the cards will have one: with title, year, genre and
+      // country off the grid's rows sit a gutter apart, so must the skeleton's.
+      if Self.placeholderReservesCaption {
+        Text(" ")
+          .font(TypeScale.cardTitle)
+          .opacity(0)
+          .frame(maxWidth: .infinity, alignment: .leading)
+      }
     }
     .accessibilityHidden(true)
+  }
+
+  private static var placeholderReservesCaption: Bool {
+    let settings = MediaCardDisplaySettings.shared.snapshot
+    return settings.showTitle || settings.showYear || settings.showGenre || settings.showCountry
   }
 
   private var placeholderListRow: some View {
