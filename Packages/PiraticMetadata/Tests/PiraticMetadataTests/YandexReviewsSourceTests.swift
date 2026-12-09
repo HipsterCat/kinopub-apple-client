@@ -28,7 +28,8 @@ final class YandexReviewsSourceTests: XCTestCase {
     XCTAssertEqual(score.kind, .yandex)
     XCTAssertEqual(score.score10, 8.8, accuracy: 0.001)
     XCTAssertEqual(score.votes, 377_873)
-    let query = URLComponents(url: try XCTUnwrap(score.url), resolvingAgainstBaseURL: false)?
+    let link = try XCTUnwrap(score.url)
+    let query = URLComponents(url: link, resolvingAgainstBaseURL: false)?
       .queryItems?.first { $0.name == "text" }?.value
     XCTAssertEqual(query, "Достать ножи фильм 2019 отзывы")
     XCTAssertEqual(meta.reviews.count, 1)
@@ -57,7 +58,8 @@ final class YandexReviewsSourceTests: XCTestCase {
     YandexReviewsSource.apply(dto, title: "Раскопки", year: 2026, isSeries: true, to: &meta)
     let score = try XCTUnwrap(meta.externalRatings.first)
     XCTAssertEqual(score.score10, 5.6, accuracy: 0.001)
-    let query = URLComponents(url: try XCTUnwrap(score.url), resolvingAgainstBaseURL: false)?
+    let link = try XCTUnwrap(score.url)
+    let query = URLComponents(url: link, resolvingAgainstBaseURL: false)?
       .queryItems?.first { $0.name == "text" }?.value
     XCTAssertEqual(query, "Раскопки сериал 2026 отзывы")
     XCTAssertEqual(meta.reviews.map(\.authorRating), [3, 4])
