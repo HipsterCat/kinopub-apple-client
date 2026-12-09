@@ -80,8 +80,10 @@ final class TrailerLetterboxDetector {
   private static let interval: TimeInterval = 0.25
   private static let readFor: TimeInterval = 20
   static let decideBy: TimeInterval = 1.5
-  /// Buffer the output scales each frame to.
-  private static let sampleSize = 160
+  /// Buffer the output scales each frame to: rows finer than columns, since a scope
+  /// trailer's bars are top and bottom (one row ≈ 3 source rows of 1080).
+  private static let sampleWidth = 192
+  private static let sampleHeight = 360
   /// Never more than this taken from a side: wider than 2.76:1 in 16:9 is not a film.
   nonisolated private static let maxInset: CGFloat = 0.2
   /// Less than this is noise or an encoder's edge line, not a bar.
@@ -124,8 +126,8 @@ final class TrailerLetterboxDetector {
     guard let newItem else { return }
     let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
       kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-      kCVPixelBufferWidthKey as String: Self.sampleSize,
-      kCVPixelBufferHeightKey as String: Self.sampleSize,
+      kCVPixelBufferWidthKey as String: Self.sampleWidth,
+      kCVPixelBufferHeightKey as String: Self.sampleHeight,
     ])
     output.suppressesPlayerRendering = false
     newItem.add(output)
@@ -254,9 +256,11 @@ final class TrailerLetterboxDetector {
     let bottom = rowBlack.reversed().firstIndex(of: false) ?? height
     let left = columnBlack.firstIndex(of: false) ?? width
     let right = columnBlack.reversed().firstIndex(of: false) ?? width
-    // One more row (column): the one the scaling blended the bar's edge into.
-    let vertical = CGFloat(min(top, bottom) + (min(top, bottom) > 0 ? 1 : 0)) / CGFloat(height)
-    let horizontal = CGFloat(min(left, right) + (min(left, right) > 0 ? 1 : 0)) / CGFloat(width)
+    // Two more rows (columns): the bar's edge is soft in the encode and blended by the
+    // scaling, and a row that reads as picture can still be mostly black — one row left
+    // a 1–2 pt black line along the banner's edges (Sasha, 2026-12-09).
+    let vertical = CGFloat(min(top, bottom) + (min(top, bottom) > 0 ? 2 : 0)) / CGFloat(height)
+    let horizontal = CGFloat(min(left, right) + (min(left, right) > 0 ? 2 : 0)) / CGFloat(width)
     // The picture must still cover most of the frame on both axes.
     let pictureHeight = 1 - CGFloat(top + bottom) / CGFloat(height)
     let pictureWidth = 1 - CGFloat(left + right) / CGFloat(width)

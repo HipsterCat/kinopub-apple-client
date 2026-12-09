@@ -419,7 +419,13 @@ final class TrailerCropState {
     guard gravity == .resizeAspectFill, let crop = detector?.crop else {
       return CGRect(origin: .zero, size: size)
     }
-    return crop.videoFrame(in: size)
+    // A point past the box on every side, whole points outward: the frame's fractional
+    // edges were rounded inward and left a hairline of the bar.
+    let bled = CGSize(width: size.width + 2, height: size.height + 2)
+    let frame = crop.videoFrame(in: bled).offsetBy(dx: -1, dy: -1)
+    return CGRect(x: frame.minX.rounded(.down), y: frame.minY.rounded(.down),
+                  width: (frame.maxX.rounded(.up) - frame.minX.rounded(.down)),
+                  height: (frame.maxY.rounded(.up) - frame.minY.rounded(.down)))
   }
 
   isolated deinit {
