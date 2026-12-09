@@ -245,6 +245,14 @@ struct MediaItemView: View {
   @State private var heroEpisodeExtras: [MediaScores.Extra] = []
   /// The page's visible height (non-tvOS).
   @State private var pageHeight: CGFloat = 0
+#if !os(tvOS)
+  /// The rows under the hero join one frame after it. Built in the same pass as the
+  /// hero they made one stall of 0.5–1 s on the Mac (the season rail ~190 ms, the ratings
+  /// ~150, the trailers ~100; `-PIRATICPerfWalk`, 2026-12-09); in two the hero shows and
+  /// the window answers between them. A page coming back scrolled down builds them at
+  /// once, so its place can be found.
+  @State private var showsBelowHero = false
+#endif
   @Environment(\.dismiss) private var dismiss
 #if os(macOS)
   /// `.key` when this page's window is the key window again — back from the player
@@ -1086,8 +1094,24 @@ struct MediaItemView: View {
             detailsFailure
           }
 
+#if os(tvOS)
           contentSections
+#else
+          if showsBelowHero || itemModel.scrollMemory.y > 1
+              || UserDefaults.standard.bool(forKey: "PIRATICPerfNoDefer") {
+            contentSections
+          }
+#endif
         }
+#if !os(tvOS)
+        .task {
+          guard !showsBelowHero else { return }
+          // After the hero's first frame is on screen, not in the same transaction.
+          await Task.yield()
+          try? await Task.sleep(for: .milliseconds(16))
+          showsBelowHero = true
+        }
+#endif
         .onChange(of: scrollRequest) { _, anchor in
           guard let anchor else { return }
           withAnimation(.easeInOut(duration: 0.4)) { proxy.scrollTo(anchor, anchor: .top) }
