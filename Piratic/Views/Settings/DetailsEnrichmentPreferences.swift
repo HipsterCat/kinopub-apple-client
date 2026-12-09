@@ -278,7 +278,7 @@ enum WhereToWatchPreferences {
 
   /// Services our own player plays (soap4.me, through the worker): first on the block, their
   /// card leads to signing in here, not to their site (Sasha, 2026-11-29/30).
-  static let inAppProviders: Set<String> = ["soap4me"]
+  static let inAppProviders: Set<String> = ["soap4me", "filmix"]
 
   /// The block's order (Sasha, 2026-11-30: «в начало такое надо … как и бесплатные»): what plays
   /// in Piratic, then free and with ads, then the rest as the worker ranked them, searches last.

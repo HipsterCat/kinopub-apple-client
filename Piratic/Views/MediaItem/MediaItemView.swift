@@ -1451,6 +1451,9 @@ struct MediaItemView: View {
                         onDownloadSeason: itemModel.isExternal ? nil : { season in
                           itemModel.downloadSeason(season)
                         },
+                        onDownloadEpisode: itemModel.isExternal ? nil : { episode, season in
+                          itemModel.downloadEpisode(episode, in: season)
+                        },
                         seasonPosters: { [itemModel] number in
                           await itemModel.seasonPosters(number)
                         },
@@ -1627,7 +1630,8 @@ struct MediaItemView: View {
                                    playsInApp: { itemModel.playsSoap4meInApp($0) },
                                    playInApp: { _ in playSoap4meMovie() },
                                    kinoPub: itemModel.kinoPubWatchEntry,
-                                   kinoPubCatalogID: itemModel.kinoPubCatalogID)
+                                   kinoPubCatalogID: itemModel.kinoPubCatalogID,
+                                   filmix: itemModel.filmixFiles().isEmpty ? nil : { playFromFilmix(translation: nil) })
         .id(Self.whereToWatchAnchor)
 #else
       // tvOS fallback SwiftUI stack: thumbs live on the TVUIKit card when that flag is on.
