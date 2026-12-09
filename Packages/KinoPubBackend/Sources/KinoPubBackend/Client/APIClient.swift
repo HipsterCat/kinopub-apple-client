@@ -37,6 +37,13 @@ public final class APIClient: Sendable {
 
     let (data, response) = try await execute(requestData, allowUnauthorizedRetry: true)
 
+    // A web page instead of the API's JSON, even under 200: the host's front, not an
+    // answer. Surfaced as a gateway failure (`isGatewayFailure`), so the page retries
+    // softly and says Кинопаб isn't answering instead of «Decoding issue».
+    if let http = response as? HTTPURLResponse, APIHostPool.isHostPage(response, data: data) {
+      throw APIClientError.httpStatus(http.statusCode, data: data)
+    }
+
     if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
       // Keep structured kino.pub / OAuth envelopes as BackendError so auth
       // call sites (invalid_grant → logout) keep working.
@@ -81,7 +88,7 @@ public final class APIClient: Sendable {
 
   /// One round-trip, walking the API hosts: the current one first, the next on a
   /// failure `APIHostPool` says another host may not have (no DNS, no connection, a
-  /// gateway 502/503/504 on a repeatable request). The host that answers becomes the
+  /// gateway 502/503/504 or an HTML page in place of JSON on a repeatable request). The host that answers becomes the
   /// current one. Endpoints with their own base URL, and clients without a pool, send
   /// once.
   private func send(_ requestData: Endpoint) async throws -> (Data, URLResponse) {
@@ -97,10 +104,12 @@ public final class APIClient: Sendable {
           timeout: !isLast && requestData.isRepeatable ? APIHostPool.fallbackAttemptTimeout : nil
         )
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        if APIHostPool.isGatewayFailure(status) {
+        let hostPage = APIHostPool.isHostPage(response, data: data)
+        if APIHostPool.isGatewayFailure(status) || hostPage {
           // Not "answered": a host whose front cannot reach its backend never becomes
-          // the sticky one, even when every host says so.
-          hosts.recordFailure(of: host, reason: "HTTP \(status)")
+          // the sticky one, even when every host says so. An HTML page in place of JSON
+          // (nginx 404/200, Cloudflare) is that same front talking.
+          hosts.recordFailure(of: host, reason: hostPage ? "HTML page, HTTP \(status)" : "HTTP \(status)")
           if !isLast, requestData.isRepeatable { continue }
           // Every host's front says the backend is gone: ask Кинопаб's status page
           // (through our worker, at most once a minute) so the error can say why.

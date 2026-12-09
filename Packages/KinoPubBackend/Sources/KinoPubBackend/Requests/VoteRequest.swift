@@ -27,4 +27,7 @@ public struct VoteRequest: Endpoint {
   public var headers: [String: String]? { nil }
   public var forceSendAsGetParams: Bool { true }
   public var isReadOnly: Bool { false }
+  /// One-shot: a second send on another host answers `voted: false` even when the first
+  /// one counted, so a vote never moves to another API host.
+  public var isRepeatable: Bool { false }
 }
