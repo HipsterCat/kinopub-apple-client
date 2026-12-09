@@ -114,7 +114,7 @@ extension APIClientError: @retroactive CustomStringConvertible {
       if code == 401 {
         return "Your session has expired. Sign in again.".localized
       }
-      if APIClientError.httpStatus(code, data: nil).isGatewayFailure {
+      if isGatewayFailure {
         return KinopubOutageText.gatewayMessage(code: code)
       }
       return "Request failed (\(code))"
@@ -171,6 +171,12 @@ private extension APIClientError {
 
   var failureText: LoadFailureText {
     switch self {
+    case .httpStatus(let code, _) where isHostPage:
+      // A host's web page in place of the API (nginx 404, a 200 «unavailable» page):
+      // the same front-without-backend as a 502, said the same way.
+      let gateway = LoadFailureText.http(502)
+      return LoadFailureText(title: gateway.title, systemImage: gateway.systemImage,
+                             message: gateway.message, detail: "HTTP \(code) · HTML page")
     case .httpStatus(let code, _):
       return LoadFailureText.http(code)
     case .networkError(let error):

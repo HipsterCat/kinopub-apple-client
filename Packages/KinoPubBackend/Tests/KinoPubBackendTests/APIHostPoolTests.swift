@@ -8,7 +8,7 @@ import XCTest
 
 /// Answers per host: a status, or a transport error. Records which URLs were asked.
 private final class HostRoutingSession: URLSessionProtocol, @unchecked Sendable {
-  enum Reply { case status(Int), error(URLError.Code) }
+  enum Reply { case status(Int), page(Int), error(URLError.Code) }
   var replies: [String: Reply] = [:]
   private(set) var asked: [URL] = []
 
@@ -23,6 +23,11 @@ private final class HostRoutingSession: URLSessionProtocol, @unchecked Sendable 
     case .status(let code):
       let response = HTTPURLResponse(url: url, statusCode: code, httpVersion: nil, headerFields: nil)!
       return (Data(#"{"user":{"username":"u"}}"#.utf8), response)
+    case .page(let code):
+      // nginx's own page, as kino.pub's fronts served it on 2026-12-06.
+      let response = HTTPURLResponse(url: url, statusCode: code, httpVersion: nil,
+                                     headerFields: ["Content-Type": "text/html"])!
+      return (Data("\r\n<html>\r\n<head><title>404 Not Found</title></head>\r\n<body></body></html>".utf8), response)
     }
   }
 }
@@ -118,8 +123,57 @@ final class APIHostPoolTests: XCTestCase {
     XCTAssertEqual(pool.current.label, "api.service-kp.com")
   }
 
+  func testHTMLPageMovesAReadOnLikeAGatewayFailure() async throws {
+    for code in [200, 404] {
+      UserDefaults().removePersistentDomain(forName: suite)
+      let session = HostRoutingSession()
+      session.replies["api.service-kp.com"] = .page(code)
+      let (client, pool) = makeClient(session)
+
+      _ = try await client.performRequest(with: ReadRequest(), decodingType: Probe.self)
+      XCTAssertEqual(session.asked.map { $0.host! }, ["api.service-kp.com", "api.srvkp.com"])
+      XCTAssertEqual(pool.current.label, "api.srvkp.com")
+      XCTAssertEqual(pool.snapshot().outcomes["https://api.service-kp.com"]?.kind,
+                     .failed(reason: "HTML page, HTTP \(code)"))
+    }
+  }
+
+  func testAWriteIsNeverSentTwiceAfterAnHTMLPage() async {
+    let session = HostRoutingSession()
+    session.replies["api.service-kp.com"] = .page(200)
+    let (client, pool) = makeClient(session)
+
+    do {
+      _ = try await client.performRequest(with: WriteRequest(), decodingType: Probe.self)
+      XCTFail("a page in place of JSON is an error")
+    } catch {
+      XCTAssertTrue((error as? APIClientError)?.isGatewayFailure == true, "\(error)")
+    }
+    XCTAssertEqual(session.asked.count, 1)
+    XCTAssertEqual(pool.current.label, "api.service-kp.com")
+  }
+
+  func testHTMLPageEverywhereIsAGatewayErrorAndKeepsTheCurrentHost() async {
+    let session = HostRoutingSession()
+    let (client, pool) = makeClient(session)
+    for host in pool.hosts { session.replies[host.label] = .page(200) }
+
+    do {
+      _ = try await client.performRequest(with: ReadRequest(), decodingType: Probe.self)
+      XCTFail("pages everywhere are an error")
+    } catch {
+      guard case .httpStatus(200, _)? = error as? APIClientError else {
+        return XCTFail("expected httpStatus(200), got \(error)")
+      }
+      XCTAssertTrue((error as? APIClientError)?.isGatewayFailure == true)
+    }
+    XCTAssertEqual(session.asked.count, pool.hosts.count)
+    XCTAssertEqual(pool.current.label, "api.service-kp.com")
+  }
+
   func testAToggleOnGetIsNotRepeatable() {
     XCTAssertFalse(ToggleWatchingRequest(id: 1, video: 1, season: nil).isRepeatable)
+    XCTAssertFalse(VoteRequest(id: 1, like: 1).isRepeatable)
     XCTAssertTrue(ReadRequest().isRepeatable)
   }
 

@@ -76,7 +76,18 @@ public extension APIClientError {
   /// down or overloaded (2026-12-06: history, watching, bookmarks all 502 everywhere,
   /// some calls slipping through). Worth one gentle retry later, not a hammering.
   var isGatewayFailure: Bool {
-    if case .httpStatus(let code, _) = self { return APIHostPool.isGatewayFailure(code) }
+    if case .httpStatus(let code, _) = self {
+      return APIHostPool.isGatewayFailure(code) || isHostPage
+    }
+    return false
+  }
+
+  /// The host answered with an HTML page (or other non-JSON) where the API's JSON was
+  /// expected — whatever its status, even 200. Counted as a gateway failure.
+  var isHostPage: Bool {
+    if case .httpStatus(let code, let data) = self {
+      return code != 401 && APIHostPool.isHostPageBody(data)
+    }
     return false
   }
 }

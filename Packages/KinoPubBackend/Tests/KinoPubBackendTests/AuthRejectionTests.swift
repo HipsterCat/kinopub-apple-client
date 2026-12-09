@@ -148,11 +148,22 @@ class AuthRejectionTests: XCTestCase {
   }
 
   func testDecodingFailure_IsNotRejection() async {
-    stub(status: 200, body: "not json at all")
+    stub(status: 200, body: #"{"unexpected": true}"#)
     let error = await performRefresh()
     guard case .decodingError = error else {
       return XCTFail("Expected decodingError, got \(String(describing: error))")
     }
+    XCTAssertTrue(error?.isAuthRejection == false)
+  }
+
+  /// A host's own web page under 200 is its front talking, not a refusal: no logout.
+  func testHostPageUnder200_IsGatewayFailureNotRejection() async {
+    stub(status: 200, body: "<html><body>Site unavailable</body></html>")
+    let error = await performRefresh()
+    guard case .httpStatus(200, _) = error else {
+      return XCTFail("Expected httpStatus(200), got \(String(describing: error))")
+    }
+    XCTAssertTrue(error?.isGatewayFailure == true)
     XCTAssertTrue(error?.isAuthRejection == false)
   }
 }
