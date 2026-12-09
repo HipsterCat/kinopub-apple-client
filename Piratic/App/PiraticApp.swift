@@ -395,6 +395,15 @@ struct PiraticApp: App {
                                                      year: parts.count > 1 ? Int(parts[1]) : nil,
                                                      posterURL: nil))]
       }
+      // `-PIRATICPerfWalk auto|<id>,<id>…`: opens title pages one after another and logs
+      // how long the main thread stalled on each (`perf walk` lines, category app). Release
+      // builds too: that is where the number means something. Each title twice, the first
+      // open of the run is the one that pays for first-use costs.
+      .task(id: authState.userState) {
+        guard authState.userState == .authorized,
+              let raw = UserDefaults.standard.string(forKey: "PIRATICPerfWalk") else { return }
+        await PerfWalk.run(raw, navigation: navigation)
+      }
       // A Spotlight result or a Siri request (`OpenTitleIntent`, `ResumeTitleIntent`).
       .onChange(of: SystemRoute.shared.pending, initial: true) { _, link in
         guard let link else { return }
@@ -718,3 +727,55 @@ extension View {
   }
 }
 #endif
+
+/// `-PIRATICPerfWalk`: a fixed walk through title pages with the main thread's stalls
+/// measured from inside the app (`MainThreadStallMeter`), so a change to the title page
+/// gets a before/after number without Instruments.
+@MainActor
+enum PerfWalk {
+  static func run(_ raw: String, navigation: NavigationState) async {
+    navigation.selectBrowseTab(.home)
+#if os(macOS)
+    // A fixed size in the screen's corner, behind whatever the person is doing: the same
+    // layout every run, and their work stays uncovered.
+    if let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }),
+       let screen = window.screen?.visibleFrame {
+      window.setFrame(NSRect(x: screen.maxX - 1200, y: screen.minY, width: 1200, height: 760),
+                      display: true)
+      window.orderBack(nil)
+    }
+#endif
+    // Home's shelves land and settle first; their listings are what a card hands the page.
+    try? await Task.sleep(for: .seconds(8))
+    var ids = raw == "auto"
+      ? ListedItemCache.shared.recentIDs(limit: 5)
+      : raw.split(separator: ",").compactMap { Int($0) }
+    guard !ids.isEmpty else {
+      Logger.app.error("perf walk: no titles")
+      return
+    }
+    ids += ids
+    // Measured behind the person's windows: without this App Nap coalesced the walk's
+    // timers (a 6 s step took 35 s) and the stalls it saw were the nap's.
+    let activity = ProcessInfo.processInfo.beginActivity(
+      options: [.userInitiated, .latencyCritical], reason: "PIRATICPerfWalk")
+    defer { ProcessInfo.processInfo.endActivity(activity) }
+    let meter = MainThreadStallMeter()
+    var totals: [Double] = []
+    for (index, id) in ids.enumerated() {
+      meter.start()
+      let opened = ContinuousClock.now
+      navigation.mainRoutes = [.detailsById(id)]
+      try? await Task.sleep(for: .seconds(4))
+      let open = meter.stop()
+      meter.start()
+      navigation.mainRoutes = []
+      try? await Task.sleep(for: .seconds(2))
+      let back = meter.stop()
+      totals.append(open.stalled)
+      Logger.app.notice("perf walk \(index, privacy: .public) id \(id, privacy: .public) open: \(open.description, privacy: .public) · back: \(back.description, privacy: .public) · \((ContinuousClock.now - opened).description, privacy: .public)")
+    }
+    let sorted = totals.sorted()
+    Logger.app.notice("perf walk done: stalled per open median \(sorted[sorted.count / 2], privacy: .public) ms, first \(totals[0], privacy: .public) ms, sum \(totals.reduce(0, +), privacy: .public) ms")
+  }
+}

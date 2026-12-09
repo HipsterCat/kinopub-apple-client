@@ -78,6 +78,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     // switch. Player, Settings, About and Activity still set `tabbingMode = .disallowed`.
     NSWindow.allowsAutomaticWindowTabbing = false
     NewEpisodesBackgroundRefresh.register()
+    // The muted trailer's speaker route, before the first title page plays one.
+    MutedPreviewAudioRoute.warm()
     // A sheet stops ⌘Q, the Dock's Quit and logout by default
     // (`preventsApplicationTerminationWhenModal`): with kino.pub's activation sheet up
     // Quit came back cancelled and the app stayed (Sasha, 2026-12-06). Nothing in a
