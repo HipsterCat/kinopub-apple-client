@@ -421,6 +421,11 @@ final class ListedItemCache: Sendable {
     }
   }
 
+  /// The latest titles handed over, newest first (`-PIRATICPerfWalk auto`).
+  func recentIDs(limit: Int) -> [Int] {
+    state.withLock { Array($0.order.suffix(limit).reversed()) }
+  }
+
   func item(id: Int) -> MediaItem? {
     restoreIfNeeded()
     return state.withLock { $0.items[id] }
