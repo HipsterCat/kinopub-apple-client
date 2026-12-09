@@ -237,7 +237,7 @@ enum RatingSources {
       if value == nil { return true }
       switch logo {
       case .tmdb, .kinopub, .trakt, .letterboxd, .myAnimeList, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .aniList, .shikimori, .aniDB,
-           .crunchyroll, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .aniLibria:
+           .crunchyroll, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .aniLibria, .simkl:
         return (votes ?? 0) <= MediaScoreItem.faintVoteCeiling
       default:
         return false
@@ -320,7 +320,7 @@ enum RatingSources {
     let hasTomatometer = all.contains { $0.kind == .rottenTomatoes }
     let ratings = hasTomatometer ? all.filter { $0.kind != .kinopoiskCritics } : all
     let order: [ExternalRating.Kind] = [.trakt, .douban, .metacritic, .rottenTomatoes, .rottenTomatoesAudience,
-                                        .letterboxd, .metacriticUser, .myAnimeList, .aniList, .shikimori, .aniDB, .crunchyroll, .aniLibria, .filmRu, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kinopoiskCritics, .kinopoiskCriticsRussia,
+                                        .letterboxd, .metacriticUser, .myAnimeList, .aniList, .shikimori, .aniDB, .crunchyroll, .aniLibria, .filmRu, .simkl, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kinopoiskCritics, .kinopoiskCriticsRussia,
                                         .rogerEbert]
     let sorted = ratings.sorted {
       (order.firstIndex(of: $0.kind) ?? order.count) < (order.firstIndex(of: $1.kind) ?? order.count)
@@ -373,6 +373,8 @@ enum RatingSources {
         logo = .filmRu; name = "Film.ru"
       case .aniLibria:
         logo = .aniLibria; name = "AniLibria"
+      case .simkl:
+        logo = .simkl; name = "Simkl"
       case .douban:
         logo = .douban; name = "Douban"
       case .myShows:
@@ -520,7 +522,7 @@ extension RatingSources {
   static func scale(of logo: MediaScoreLogo.Source) -> String? {
     switch logo {
     case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kinopoiskCritics, .shikimori, .aniDB,
-         .yandex, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .aniLibria: return "/ 10"
+         .yandex, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .aniLibria, .simkl: return "/ 10"
     case .letterboxd, .myShows, .crunchyroll: return "/ 5"
     case .rogerEbert: return "/ 4"
     case .metacritic, .metacriticFavorable, .metacriticUnfavorable: return "/ 100"

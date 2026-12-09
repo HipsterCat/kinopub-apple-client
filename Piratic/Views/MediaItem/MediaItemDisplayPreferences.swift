@@ -92,7 +92,7 @@ enum TitleScoreFamily: String, CaseIterable, Identifiable {
   case imdb, kinopoisk, tmdb, letterboxd, trakt, rottenTomatoes, popcornmeter, metacritic
   case kinopoiskCritics, rogerEbert, yandex, douban, myShows, must, ivi, okko, soap4me
   case myAnimeList, aniList, shikimori, aniDB, crunchyroll
-  case metacriticUser, filmRu, aniLibria
+  case metacriticUser, filmRu, aniLibria, simkl
 
   var id: String { rawValue }
 
@@ -124,6 +124,7 @@ enum TitleScoreFamily: String, CaseIterable, Identifiable {
     case .metacriticUser: return [.metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable]
     case .filmRu: return [.filmRu]
     case .aniLibria: return [.aniLibria]
+    case .simkl: return [.simkl]
     }
   }
 
@@ -158,6 +159,7 @@ enum TitleScoreFamily: String, CaseIterable, Identifiable {
     case .metacriticUser: return "ScoreFamily.metacriticUser".localized
     case .filmRu: return "Film.ru"
     case .aniLibria: return "AniLibria"
+    case .simkl: return "Simkl"
     }
   }
 
