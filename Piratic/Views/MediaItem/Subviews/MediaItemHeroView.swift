@@ -51,6 +51,10 @@ final class TrailerPreviewModel: ObservableObject {
   private var endedWhileFullScreen = false
 
   private var statusObservation: NSKeyValueObservation?
+#if os(macOS)
+  /// Keeps the muted trailer's output off the AirPods — `start`.
+  private var muteObservation: NSKeyValueObservation?
+#endif
   private var endObserver: Any?
   private var startedURL: URL?
   /// False while the hero is scrolled off screen. Playback is gated on it rather than
@@ -219,6 +223,19 @@ final class TrailerPreviewModel: ObservableObject {
     let player = AVPlayer(playerItem: item)
     player.isMuted = true
     isMuted = true
+#if os(macOS)
+    // Muted, it still starts audio output: on the Mac's own speakers, not the AirPods
+    // (`MutedPreviewAudioRoute`). Heard (`setMuted`, full screen, AVKit's own volume
+    // control in the player window): the system's output. Muted again: off them again.
+    player.audioOutputDeviceUniqueID = MutedPreviewAudioRoute.builtInOutputUID()
+    let playerID = ObjectIdentifier(player)
+    muteObservation = player.observe(\.isMuted, options: [.new]) { [weak self] _, _ in
+      Task { @MainActor in
+        guard let self, let player = self.player, ObjectIdentifier(player) == playerID else { return }
+        player.audioOutputDeviceUniqueID = player.isMuted ? MutedPreviewAudioRoute.builtInOutputUID() : nil
+      }
+    }
+#endif
     // Nothing here is worth keeping the screen awake for — the real player is.
 #if !os(visionOS)
     player.preventsDisplaySleepDuringVideoPlayback = false
@@ -383,6 +400,10 @@ final class TrailerPreviewModel: ObservableObject {
     endedWhileFullScreen = false
     statusObservation?.invalidate()
     statusObservation = nil
+#if os(macOS)
+    muteObservation?.invalidate()
+    muteObservation = nil
+#endif
     if let endObserver {
       NotificationCenter.default.removeObserver(endObserver)
       self.endObserver = nil
@@ -395,6 +416,9 @@ final class TrailerPreviewModel: ObservableObject {
       NotificationCenter.default.removeObserver(endObserver)
     }
     statusObservation?.invalidate()
+#if os(macOS)
+    muteObservation?.invalidate()
+#endif
   }
 }
 

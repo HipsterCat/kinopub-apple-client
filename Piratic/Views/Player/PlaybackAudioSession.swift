@@ -129,3 +129,74 @@ enum PlaybackAudioSession {
   }
 }
 #endif
+
+#if os(macOS)
+import CoreAudio
+import PiraticLogging
+import OSLog
+
+/// **Why a silent trailer took the AirPods.** macOS has no audio session to ask for an
+/// ambient preview: an `AVPlayer` that is merely muted (`isMuted`, `volume = 0`, its audio
+/// track disabled, no audible selection) still starts audio output on the default device
+/// as soon as it plays, and keeps it running while paused. When that device is AirPods
+/// in use by the iPhone, starting output is what makes them switch over to the Mac
+/// (Sasha, 2026-12-09). The TVOE trailers carry their sound muxed into every variant
+/// (no `EXT-X-MEDIA`), so there is no audio-less rendition to pick either — measured on
+/// Sasha's Mac through CoreAudio's per-process `kAudioProcessPropertyIsRunningOutput`.
+///
+/// What the muted preview does instead is render its (silent) output to the Mac's own
+/// speakers through `AVPlayer.audioOutputDeviceUniqueID`, the documented macOS property for
+/// which Core Audio device a player plays to. Nothing is heard either way, and nobody's
+/// headphones are touched. Sound turned on (the bar's speaker, full screen): back to
+/// `nil`, the system's output, AirPods included.
+enum MutedPreviewAudioRoute {
+
+  /// The UID of the built-in output device (MacBook speakers, the speaker of an iMac or a
+  /// Mac mini), or `nil` on a Mac without one — the player then stays on the default.
+  /// Looked up each time: devices come and go, and the lookup is a few property reads.
+  static func builtInOutputUID() -> String? {
+    let system = AudioObjectID(kAudioObjectSystemObject)
+    var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices,
+                                             mScope: kAudioObjectPropertyScopeGlobal,
+                                             mElement: kAudioObjectPropertyElementMain)
+    var size: UInt32 = 0
+    guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr, size > 0 else { return nil }
+    var devices = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+    guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &devices) == noErr else { return nil }
+    for device in devices where isBuiltIn(device) && hasOutput(device) {
+      if let uid = uid(of: device) { return uid }
+    }
+    Logger.app.debug("No built-in audio output; the muted trailer plays to the default device")
+    return nil
+  }
+
+  private static func isBuiltIn(_ device: AudioObjectID) -> Bool {
+    var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyTransportType,
+                                             mScope: kAudioObjectPropertyScopeGlobal,
+                                             mElement: kAudioObjectPropertyElementMain)
+    var transport: UInt32 = 0
+    var size = UInt32(MemoryLayout<UInt32>.size)
+    guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &transport) == noErr else { return false }
+    return transport == kAudioDeviceTransportTypeBuiltIn
+  }
+
+  private static func hasOutput(_ device: AudioObjectID) -> Bool {
+    var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams,
+                                             mScope: kAudioObjectPropertyScopeOutput,
+                                             mElement: kAudioObjectPropertyElementMain)
+    var size: UInt32 = 0
+    return AudioObjectGetPropertyDataSize(device, &address, 0, nil, &size) == noErr && size > 0
+  }
+
+  private static func uid(of device: AudioObjectID) -> String? {
+    var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceUID,
+                                             mScope: kAudioObjectPropertyScopeGlobal,
+                                             mElement: kAudioObjectPropertyElementMain)
+    var uid: Unmanaged<CFString>?
+    var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+    guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &uid) == noErr,
+          let value = uid?.takeRetainedValue() else { return nil }
+    return value as String
+  }
+}
+#endif
