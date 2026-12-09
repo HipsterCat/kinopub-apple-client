@@ -245,6 +245,26 @@ struct MediaItemView: View {
   @State private var heroEpisodeExtras: [MediaScores.Extra] = []
   /// The page's visible height (non-tvOS).
   @State private var pageHeight: CGFloat = 0
+#if !os(tvOS)
+  /// The rows under the hero join one frame after it. Built in the same pass as the
+  /// hero they made one stall of 0.5–1 s on the Mac (the season rail ~190 ms, the ratings
+  /// ~150, the trailers ~100; `-PIRATICPerfWalk`, 2026-12-09); in two the hero shows and
+  /// the window answers between them. A page coming back scrolled down builds them at
+  /// once, so its place can be found.
+  @State private var showsBelowHero = false
+#endif
+#if os(macOS)
+  /// The toolbar's «…» gets its links, Filmix, image and folder items once the page has
+  /// settled. AppKit builds a toolbar menu's items together with the window's toolbar
+  /// (`updateMenuFormRepresentation`), so a full menu was ~half of the longest stall of
+  /// every open (sum of longest stalls over 5 opens 1.9 s → 1.0 s without them; filled
+  /// 1.5 s later it is one 50–110 ms stall instead; `-PIRATICPerfWalk`, 2026-12-09).
+  /// The watched marks and Remove from Recently Watched are there from the start.
+  @State private var overflowMenuFilled = false
+  private var fillsOverflowMenu: Bool { overflowMenuFilled }
+#else
+  private var fillsOverflowMenu: Bool { true }
+#endif
   @Environment(\.dismiss) private var dismiss
 #if os(macOS)
   /// `.key` when this page's window is the key window again — back from the player
@@ -752,7 +772,9 @@ struct MediaItemView: View {
       watchedMenuItems
       // The Mac's row has no «…» of its own either: the title's pages elsewhere — Кинопаб,
       // TMDB, IMDb and the rest — are here, as on the phone and on a title Кинопаб lacks.
-      titleLinksMenu
+      if fillsOverflowMenu {
+        titleLinksMenu
+      }
 #elseif os(iOS) || os(visionOS)
       // iPad: the Mac's «…» — Mark as Watched here, Download in the hero's row (Sasha,
       // 2026-11-16: the menu differed). iPhone adds Download, its row has no room.
@@ -768,10 +790,12 @@ struct MediaItemView: View {
         titleLinksMenu
       }
 #endif
-      filmixMenu
-      if let imageAdminActions {
-        TitleImageAdminMenuItems(actions: imageAdminActions)
-        Divider()
+      if fillsOverflowMenu {
+        filmixMenu
+        if let imageAdminActions {
+          TitleImageAdminMenuItems(actions: imageAdminActions)
+          Divider()
+        }
       }
       MediaItemOverflowMenu(isSeries: itemModel.mediaItem.isSeries,
                             isWatched: itemModel.isWatched,
@@ -779,7 +803,7 @@ struct MediaItemView: View {
                             onWatchedToggle: { itemModel.toggleWatched() },
                             onClearFromContinueWatching: { itemModel.clearFromContinueWatching() },
                             onBrowseWatchlist: { Self.openWatchlist(navigationState) })
-      if !itemModel.isExternal {
+      if !itemModel.isExternal, fillsOverflowMenu {
         addBookmarkToMenu
       }
     }} label: {
@@ -788,6 +812,11 @@ struct MediaItemView: View {
 #if os(macOS)
     .menuIndicator(.hidden)
     .help("More")
+    .task {
+      guard !overflowMenuFilled else { return }
+      try? await Task.sleep(for: .seconds(1.5))
+      overflowMenuFilled = true
+    }
 #endif
     // Never greyed out while the details load: what it holds works from the card's copy,
     // and what needs the details waits for them inside (Sasha, 2026-12-01).
@@ -1082,8 +1111,23 @@ struct MediaItemView: View {
             detailsFailure
           }
 
+#if os(tvOS)
           contentSections
+#else
+          if showsBelowHero || itemModel.scrollMemory.y > 1 {
+            contentSections
+          }
+#endif
         }
+#if !os(tvOS)
+        .task {
+          guard !showsBelowHero else { return }
+          // After the hero's first frame is on screen, not in the same transaction.
+          await Task.yield()
+          try? await Task.sleep(for: .milliseconds(16))
+          showsBelowHero = true
+        }
+#endif
         .onChange(of: scrollRequest) { _, anchor in
           guard let anchor else { return }
           withAnimation(.easeInOut(duration: 0.4)) { proxy.scrollTo(anchor, anchor: .top) }

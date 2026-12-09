@@ -245,6 +245,16 @@ only on change made no difference: the cost is the item itself), without the sea
 revisit has 2 model changes and still the same stall: it is the page's first build, not
 the ~50 model changes of a first visit (those add separate, shorter stalls).
 
+Acted on 2026-12-09 (five fixed titles, each opened cold then warm; sums of the longest
+stall per open): the toolbar «…» is no single item's fault — AppKit builds every item of a
+toolbar menu with the window's toolbar (`updateMenuFormRepresentation`), so the count is
+the cost; an empty «…» halved the sums. Now on the Mac «…» opens with the watched marks and
+Remove from Recently Watched, and links, Filmix, image and folder items join 1.5 s later
+(one 50–70 ms stall then, traced). The rows under the hero are built one frame after it;
+building them in the same pass was worse every run (warm sum +0.8–1.3 s). Result: cold
+≈1840 → ≈1160 ms, warm ≈2170 → ≈1640 ms, worst single stall 450–550 → ~400 ms. Total
+stalled time is about the same: it is split into shorter stalls, not removed.
+
 ## 6. XCTest UI performance tests
 
 `PiraticUITests/PerformanceUITests.swift`.
