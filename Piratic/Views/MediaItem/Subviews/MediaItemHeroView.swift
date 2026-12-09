@@ -659,10 +659,8 @@ struct MediaItemHeroView: View {
   var seasonLabels: [Int: Int] = [:]
   /// Download phase for the current playable; `nil` hides the control (flag off / TV).
   var downloadPhase: MediaActionDownloadPhase? = nil
-#if os(iOS) || os(visionOS)
   /// The page's bar has Download (every iPhone, landscape included): not in the row too.
   var downloadInBar = false
-#endif
   var onDownload: (() -> Void)? = nil
   var onPauseDownload: (() -> Void)? = nil
   var onDeleteDownload: (() -> Void)? = nil

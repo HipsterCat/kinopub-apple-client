@@ -214,6 +214,14 @@ struct MediaItemView: View {
   /// under Play (Sasha, 2026-12-09).
   private var barCarriesDownload: Bool { barCarriesActions || verticalSizeClass == .compact }
 #endif
+  /// The hero leaves Download out when the bar has it (iPhone only).
+  private var heroDownloadInBar: Bool {
+#if os(iOS) || os(visionOS)
+    barCarriesDownload
+#else
+    false
+#endif
+  }
   @StateObject private var itemModel: MediaItemModel
   /// Shared with the hero (Up → fullscreen, the ambient preview behind the artwork).
   private var trailer: TrailerPreviewModel { itemModel.trailer }
@@ -993,9 +1001,7 @@ struct MediaItemView: View {
                             primaryEpisodeSchedule: itemModel.primaryEpisodeSchedule,
                             seasonLabels: itemModel.seasonLabels,
                             downloadPhase: itemModel.downloadPhase,
-#if os(iOS) || os(visionOS)
-                            downloadInBar: barCarriesDownload,
-#endif
+                            downloadInBar: heroDownloadInBar,
                             // A series asks which episodes, as the TV app does; a film
                             // starts at once.
                             onDownload: { downloadPressed() },
