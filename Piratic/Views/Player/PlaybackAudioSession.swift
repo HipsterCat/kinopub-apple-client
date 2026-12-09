@@ -153,8 +153,19 @@ enum MutedPreviewAudioRoute {
 
   /// The UID of the built-in output device (MacBook speakers, the speaker of an iMac or a
   /// Mac mini), or `nil` on a Mac without one — the player then stays on the default.
-  /// Looked up each time: devices come and go, and the lookup is a few property reads.
-  static func builtInOutputUID() -> String? {
+  /// Looked up once: a built-in device does not come and go, and the first Core Audio call
+  /// of the process is a round trip to the audio server — 61 ms on the main thread as a
+  /// title page opened (Release sample, 2026-12-09). `warm()` makes it at launch, off main.
+  static func builtInOutputUID() -> String? { builtInUID }
+
+  /// Resolves the UID off the main thread, before the first trailer asks for it.
+  static func warm() {
+    Task.detached(priority: .utility) { _ = builtInUID }
+  }
+
+  private static let builtInUID: String? = lookUpBuiltInOutputUID()
+
+  private static func lookUpBuiltInOutputUID() -> String? {
     let system = AudioObjectID(kAudioObjectSystemObject)
     var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices,
                                              mScope: kAudioObjectPropertyScopeGlobal,
