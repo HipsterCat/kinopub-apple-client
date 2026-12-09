@@ -383,7 +383,7 @@ struct MediaItemView: View {
           // One glass group, the way Notes pairs Share with its «…»: the bell and More,
           // as the iPhone's bar has them; Bookmarks are in the hero's row on both
           // (Sasha, 2026-11-23: the Mac had them the other way round).
-          if !PerfOmit.has("bell") { followToolbarButton }
+          followToolbarButton
 #endif
 #if os(iOS) || os(visionOS)
           // iPhone: the bell and Download beside «…», in its glass group the way Podcasts
@@ -396,7 +396,7 @@ struct MediaItemView: View {
             downloadToolbarButton
           }
 #endif
-          if !PerfOmit.has("menu") { overflowMenu }
+          overflowMenu
         }
         }
         }
@@ -754,7 +754,7 @@ struct MediaItemView: View {
       watchedMenuItems
       // The Mac's row has no «…» of its own either: the title's pages elsewhere — Кинопаб,
       // TMDB, IMDb and the rest — are here, as on the phone and on a title Кинопаб lacks.
-      if !PerfOmit.has("links") { titleLinksMenu }
+      titleLinksMenu
 #elseif os(iOS) || os(visionOS)
       // iPad: the Mac's «…» — Mark as Watched here, Download in the hero's row (Sasha,
       // 2026-11-16: the menu differed). iPhone adds Download, its row has no room.
