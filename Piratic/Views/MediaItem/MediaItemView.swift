@@ -275,6 +275,7 @@ struct MediaItemView: View {
   }
 
   var body: some View {
+    let _ = PerfCounters.bump("page.body")
     @Bindable var errorHandler = errorHandler
     details
 #if !os(tvOS)
@@ -670,6 +671,7 @@ struct MediaItemView: View {
   /// hero's row (nothing left to play), where it would be said twice.
   @ViewBuilder
   private var followToolbarButton: some View {
+    let _ = PerfCounters.bump("page.toolbar")
     let item = itemModel.mediaItem
     // From the first frame: the listing names the type, and the library knows whether it
     // is followed (Sasha, 2026-12-01: the bell came with the details and pushed «…» over).

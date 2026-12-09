@@ -755,25 +755,34 @@ enum PerfWalk {
       return
     }
     ids += ids
+    // Pages that are not a title page first, as a yardstick: what any push into this
+    // window costs (the shell, the toolbar, the transition) against what the title page adds.
+    let steps: [(label: String, route: Route)] =
+      [("control history", .history), ("control history", .history),
+       ("control collections", .collections), ("control collections", .collections)]
+      + ids.map { ("id \($0)", Route.detailsById($0)) }
     // Measured behind the person's windows: without this App Nap coalesced the walk's
     // timers (a 6 s step took 35 s) and the stalls it saw were the nap's.
     let activity = ProcessInfo.processInfo.beginActivity(
       options: [.userInitiated, .latencyCritical], reason: "PIRATICPerfWalk")
     defer { ProcessInfo.processInfo.endActivity(activity) }
     let meter = MainThreadStallMeter()
+    PerfCounters.turnOn()
     var totals: [Double] = []
-    for (index, id) in ids.enumerated() {
+    for (index, step) in steps.enumerated() {
+      _ = PerfCounters.take()
       meter.start()
       let opened = ContinuousClock.now
-      navigation.mainRoutes = [.detailsById(id)]
+      navigation.mainRoutes = [step.route]
       try? await Task.sleep(for: .seconds(4))
       let open = meter.stop()
+      let counted = PerfCounters.take()
       meter.start()
       navigation.mainRoutes = []
       try? await Task.sleep(for: .seconds(2))
       let back = meter.stop()
-      totals.append(open.stalled)
-      Logger.app.notice("perf walk \(index, privacy: .public) id \(id, privacy: .public) open: \(open.description, privacy: .public) · back: \(back.description, privacy: .public) · \((ContinuousClock.now - opened).description, privacy: .public)")
+      if step.route.detailsItemID != nil { totals.append(open.stalled) }
+      Logger.app.notice("perf walk \(index, privacy: .public) \(step.label, privacy: .public) open: \(open.description, privacy: .public) · back: \(back.description, privacy: .public) · \((ContinuousClock.now - opened).description, privacy: .public) · counts: \(counted, privacy: .public)")
     }
     let sorted = totals.sorted()
     Logger.app.notice("perf walk done: stalled per open median \(sorted[sorted.count / 2], privacy: .public) ms, first \(totals[0], privacy: .public) ms, sum \(totals.reduce(0, +), privacy: .public) ms")

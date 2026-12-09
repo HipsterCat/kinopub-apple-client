@@ -673,6 +673,9 @@ class MediaItemModel: ObservableObject {
     // progress / downloaded without a second observer in the view.
     // Only changes that may concern this title: another title's download ticking used
     // to redraw this page several times a second.
+    if PerfCounters.isOn {
+      objectWillChange.sink { _ in PerfCounters.bump("model.change") }.store(in: &libraryCancellables)
+    }
     let pageItemID = mediaItemId
     libraryState.changes
       .filter { $0 == nil || $0 == pageItemID }

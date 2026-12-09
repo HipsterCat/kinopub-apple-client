@@ -233,6 +233,18 @@ A 2 ms `sample` of one open: ~20 % SwiftUI transaction flushes, ~20 % AppKit win
 synchronously from the details landing in `MediaItemModel.fetchData`; the hero's own
 layout and body ~2 % each.
 
+Each line also carries `counts:` (`PerfCounters`): title-page body, hero body, toolbar
+and model-change counts for that open. The walk starts with four control pushes
+(History, Collections) as a yardstick for what any push into the window costs.
+
+Weighed 2026-12-09 by leaving parts out (temporary `-PIRATICPerfOmit`, since removed),
+revisits of five fixed titles, longest stall: control pages 150–280 ms; whole title page
+~750 ms; without hero −~200, without the toolbar's «…» Menu −~200 (its content rebuilt
+only on change made no difference: the cost is the item itself), without the season rail
+−~190, ratings −~150, trailers −~100, «Где смотреть» −~30; everything out ~130 ms. A
+revisit has 2 model changes and still the same stall: it is the page's first build, not
+the ~50 model changes of a first visit (those add separate, shorter stalls).
+
 ## 6. XCTest UI performance tests
 
 `PiraticUITests/PerformanceUITests.swift`.

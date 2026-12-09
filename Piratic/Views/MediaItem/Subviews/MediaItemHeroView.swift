@@ -14,6 +14,7 @@ import PiraticUI
 import KinoPubBackend
 import PiraticMedia
 import PiraticMetadata
+import PiraticLogging
 
 /// Loads the trailer alongside the artwork and reports when it is actually ready to
 /// show, so the hero only swaps once there is something to swap to.
@@ -866,6 +867,7 @@ struct MediaItemHeroView: View {
   }
 
   var body: some View {
+    let _ = PerfCounters.bump("hero.body")
     platformBody
 #if !os(tvOS)
       // The window toolbar goes dark over a picture too — the page reads it from here.
