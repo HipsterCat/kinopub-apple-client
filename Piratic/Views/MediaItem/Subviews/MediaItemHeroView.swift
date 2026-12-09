@@ -866,7 +866,10 @@ struct MediaItemHeroView: View {
           variants: mediaItem.playbackVariants,
           fallbackStillURL: mediaItem.posters.wideURL
             ?? (mediaItem.posters.big.isEmpty ? nil : mediaItem.posters.big),
-          linkProvider: linkProvider
+          linkProvider: linkProvider,
+          facts: { [mediaItem, externalMetadata] version in
+            TitlePlaybackFacts(mediaItem: mediaItem, version: version, metadata: externalMetadata)
+          }
         )
       }
 #endif

@@ -164,6 +164,29 @@ struct TitlePlaybackFacts: Equatable {
     self.ratings = ratings
   }
 
+  /// One version's line in «Выберите версию», in the hero's format (Sasha, 2026-12-09):
+  /// its own runtime, quality, sound and subtitles, read as if the film had that video
+  /// alone. No age marks — they are the film's, already in the hero.
+  @MainActor
+  init(mediaItem: MediaItem, version: PlaybackVariant, metadata: TitleMetadata) {
+    var single = mediaItem
+    single.videos = [version.video]
+    self.init(mediaItem: single, metadata: metadata,
+              runtime: version.duration > 0
+                ? RuntimeText(seconds: version.duration).formatted(MediaItemHeroView.runtimeLength)
+                : nil,
+              ratings: [])
+    // The film's own quality is its best version's; a version reads its files. A wide
+    // 4K picture is 3840×1600, so the width counts as well as the height.
+    let files = version.files
+    if MediaItemDisplayPreferences.showQualityBadges, !files.isEmpty {
+      let is4K = files.contains { $0.h >= 2160 || $0.w >= 3840 }
+      let isHD = files.contains { $0.h >= 720 || $0.w >= 1280 }
+      let mark = is4K ? "4K" : isHD ? "HD" : "SD"
+      quality = [mark] + quality.filter { $0 != "4K" && $0 != "HD" && $0 != "SD" }
+    }
+  }
+
   /// How long what Play offers runs: the episode it opens; for a film `version`, else
   /// the first version not yet watched; the film's own runtime otherwise.
   @MainActor

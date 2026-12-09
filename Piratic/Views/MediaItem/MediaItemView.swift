@@ -1256,6 +1256,16 @@ struct MediaItemView: View {
 #endif
   }
 
+  /// The film's versions / the concert's videos, the first row under the hero.
+  private var versionsRail: some View {
+    VersionsRailView(variants: itemModel.mediaItem.playbackVariants,
+                     linkProvider: itemModel.linkProvider,
+                     stillURL: itemModel.mediaItem.posters.wideURL ?? verticalCover(itemModel.mediaItem.posters.medium),
+                     showsChrome: true,
+                     titleKey: itemModel.mediaItem.presentation.videosRailTitleKey,
+                     entryVariantID: versionsEntry)
+  }
+
   /// Where «+ ещё N» lands: the first version the hero had no pill for.
   private var firstVersionWithoutPill: Int? {
     let variants = itemModel.mediaItem.playChoices
@@ -1489,22 +1499,25 @@ struct MediaItemView: View {
       // the hero — "what can I play right now" is the cheapest thing to reach on a remote.
       // Empty for everything with one video, which is almost every film.
       if !itemModel.mediaItem.playbackVariants.isEmpty {
-        VersionsRailView(variants: itemModel.mediaItem.playbackVariants,
-                         linkProvider: itemModel.linkProvider,
-                         stillURL: itemModel.mediaItem.posters.wideURL ?? verticalCover(itemModel.mediaItem.posters.medium),
-                         showsChrome: true,
-                         titleKey: itemModel.mediaItem.presentation.videosRailTitleKey,
-                         entryVariantID: versionsEntry)
-#if !os(tvOS)
-          // Where «+ ещё N» scrolls the page.
-          .id(Self.versionsAnchor)
-#endif
 #if os(tvOS)
+        versionsRail
           // A UIKit rail is no SwiftUI focus target cell by cell, but the rail as a whole
           // can be one: focusing it hands focus to UIKit, which lands on `entryVariantID`
           // (the shape `TVSidebarSandbox` settled). A `UIFocusSystem` request from here is
           // refused — "ineligible environment" — while a hero control holds focus.
           .focused($focus, equals: .versionsRail)
+#else
+        // Where «+ ещё N» scrolls the page: a box the toolbar's height above the rail,
+        // so its heading lands under the bar, not behind it. In the stack, not a
+        // background: `scrollTo` did not find a box drawn in a background (`ratingsAnchor`).
+        VStack(alignment: .leading, spacing: 0) {
+          Color.clear
+            .frame(height: Self.ratingsAnchorMargin)
+            .accessibilityHidden(true)
+            .id(Self.versionsAnchor)
+          versionsRail
+        }
+        .padding(.top, -Self.ratingsAnchorMargin)
 #endif
       }
 

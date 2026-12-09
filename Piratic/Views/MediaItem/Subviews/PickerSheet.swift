@@ -14,6 +14,7 @@
 
 import SwiftUI
 import PiraticUI
+import KinoPubBackend
 
 #if !os(tvOS)
 
@@ -49,7 +50,15 @@ struct PickerSheetRow<Trailing: View>: View {
   var eyebrow: String? = nil
   let title: String
   var subtitle: String? = nil
+  /// The hero's playback line under the title (a version: runtime, quality, sound,
+  /// voicing, CC), in place of a typed subtitle.
+  var facts: TitlePlaybackFacts? = nil
+  /// A row that plays: its still answers the row's hover / focus as a horizontal card's
+  /// does — play in the middle, the time chip and progress at the bottom.
+  var playback: PickerSheetPlayback? = nil
   @ViewBuilder var trailing: () -> Trailing
+
+  @Environment(\.pickerSheetRowHighlighted) private var isHighlighted
 
   var body: some View {
     HStack(alignment: .center, spacing: 14) {
@@ -61,7 +70,9 @@ struct PickerSheetRow<Trailing: View>: View {
         failure: { Color.secondary.opacity(0.2) }
       )
       .frame(width: thumb.size.width, height: thumb.size.height)
+      .overlay { playChrome }
       .clipShape(RoundedRectangle(cornerRadius: thumb.cornerRadius, style: .continuous))
+      .animation(.easeOut(duration: 0.15), value: isHighlighted)
       .accessibilityHidden(true)
 
       VStack(alignment: .leading, spacing: 2) {
@@ -77,7 +88,17 @@ struct PickerSheetRow<Trailing: View>: View {
           .foregroundStyle(.primary)
           .multilineTextAlignment(.leading)
           .lineLimit(2)
-        if let subtitle {
+        if let facts, !facts.isEmpty {
+          // What does not fit gives way as in the hero: the voicing, then all but the
+          // first language.
+          ViewThatFits(in: .horizontal) {
+            factsRow(facts)
+            factsRow(facts.trimmed(voicing: true))
+            factsRow(facts.trimmed(voicing: true, languagesAfterFirst: true))
+          }
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+        } else if let subtitle {
           Text(subtitle)
             .font(.subheadline)
             .foregroundStyle(.secondary)
@@ -91,24 +112,101 @@ struct PickerSheetRow<Trailing: View>: View {
     .padding(.vertical, 4)
     .contentShape(Rectangle())
   }
+
+  private func factsRow(_ facts: TitlePlaybackFacts) -> some View {
+    HStack(spacing: MediaItemHeroView.metaSpacing) {
+      TitlePlaybackItems(facts: facts)
+    }
+    .lineLimit(1)
+    .fixedSize()
+  }
+
+  @ViewBuilder
+  private var playChrome: some View {
+    if let playback {
+      ZStack {
+        if isHighlighted {
+          Color.black.opacity(0.1)
+          LandscapePlayChromeView(glyph: .play)
+            .transition(.opacity.combined(with: .scale(scale: 0.92)))
+        }
+        // At rest only the watched check, as the horizontal cards (`includeDuration`).
+        if let badge = LandscapeTimeBadge(durationSeconds: playback.durationSeconds,
+                                          progress: playback.progress,
+                                          isWatched: playback.isWatched,
+                                          includeDuration: isHighlighted) {
+          badge
+            .padding(4)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        }
+        if isHighlighted, let progress = playback.progress {
+          PickerSheetProgressBar(fraction: progress)
+            .frame(maxHeight: .infinity, alignment: .bottom)
+        }
+      }
+      .allowsHitTesting(false)
+    }
+  }
+}
+
+/// What a playable row's still shows on hover / focus.
+struct PickerSheetPlayback: Hashable {
+  let durationSeconds: Int
+  /// `resumeFraction`: nil unless part-watched.
+  let progress: Double?
+  let isWatched: Bool
+
+  init(_ variant: PlaybackVariant) {
+    durationSeconds = variant.duration
+    isWatched = variant.isWatched
+    progress = variant.isWatched ? nil : variant.watchProgress.resumeFraction
+  }
+}
+
+/// The resume line along a still's bottom, as the horizontal cards draw it.
+private struct PickerSheetProgressBar: View {
+  let fraction: Double
+
+  var body: some View {
+    GeometryReader { geometry in
+      ZStack(alignment: .leading) {
+        Capsule().fill(Color.white.opacity(0.35))
+        Capsule()
+          .fill(Color.white)
+          .frame(width: geometry.size.width * min(max(fraction, 0), 1))
+      }
+    }
+    .frame(height: 3)
+    .padding(.horizontal, 1)
+  }
+}
+
+extension EnvironmentValues {
+  /// The picker row under the pointer or keyboard focus (`pickerSheetRowHighlight`).
+  @Entry var pickerSheetRowHighlighted = false
 }
 
 extension PickerSheetRow where Trailing == EmptyView {
   init(thumbURL: URL?, thumb: PickerSheetThumb = .still, eyebrow: String? = nil,
-       title: String, subtitle: String? = nil) {
+       title: String, subtitle: String? = nil, facts: TitlePlaybackFacts? = nil,
+       playback: PickerSheetPlayback? = nil) {
     self.init(thumbURL: thumbURL, thumb: thumb, eyebrow: eyebrow, title: title,
-              subtitle: subtitle, trailing: { EmptyView() })
+              subtitle: subtitle, facts: facts, playback: playback, trailing: { EmptyView() })
   }
 }
 
 /// A clickable row's light under the pointer or keyboard focus (focus = hover), the
 /// player sidebar's episode rows' plate.
 private struct PickerSheetRowHighlight: ViewModifier {
+  /// Told when the light comes and goes, for a list that hides the separators beside it.
+  var onChange: ((Bool) -> Void)? = nil
   @Environment(\.isFocused) private var isFocused
   @State private var isHovered = false
 
   func body(content: Content) -> some View {
     content
+      // The still answers the row: hover anywhere on it = hover on the picture.
+      .environment(\.pickerSheetRowHighlighted, isHovered || isFocused)
       .padding(.horizontal, 6)
       .background(.primary.opacity(isHovered || isFocused ? 0.08 : 0),
                   in: .rect(cornerRadius: 10, style: .continuous))
@@ -116,13 +214,14 @@ private struct PickerSheetRowHighlight: ViewModifier {
       .padding(.horizontal, -6)
       .onHover { isHovered = $0 }
       .animation(.easeOut(duration: 0.12), value: isHovered || isFocused)
+      .onChange(of: isHovered || isFocused) { _, lit in onChange?(lit) }
   }
 }
 
 extension View {
   /// Lights a clickable picker row under the pointer or keyboard focus.
-  func pickerSheetRowHighlight() -> some View {
-    modifier(PickerSheetRowHighlight())
+  func pickerSheetRowHighlight(onChange: ((Bool) -> Void)? = nil) -> some View {
+    modifier(PickerSheetRowHighlight(onChange: onChange))
   }
 
   /// A picker sheet page's chrome: its title in the bar and the sheet's close button, on
