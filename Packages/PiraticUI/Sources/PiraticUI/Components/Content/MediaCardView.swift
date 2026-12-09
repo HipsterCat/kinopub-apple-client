@@ -2017,7 +2017,7 @@ public struct MediaCardView: View {
     .animation(.easeOut(duration: 0.12), value: cardFocused)
   }
 
-  /// Year · genre · country under a cover — one line. Year keeps its full width;
+  /// Year genre country under a cover — one line. Year keeps its full width;
   /// the genre (or concert tour) and country compress with a trailing ellipsis.
   @ViewBuilder
   private var captionMetaLine: some View {
@@ -2037,11 +2037,8 @@ public struct MediaCardView: View {
           .lineLimit(1)
           .truncationMode(.tail)
       }
+      // Spaces only between year, genre and country (no «·», as between year and genre).
       if let country {
-        if year != nil || detail != nil {
-          Text("·")
-            .fixedSize(horizontal: true, vertical: false)
-        }
         Text(country)
           .lineLimit(1)
           .truncationMode(.tail)
