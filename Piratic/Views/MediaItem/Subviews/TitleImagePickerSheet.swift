@@ -686,7 +686,7 @@ private struct TitleImageTileState<Content: View>: View {
 
 /// Symbol over a short caption, centred, for the tile states.
 private struct TitleImageStateLabelStyle: LabelStyle {
-  func makeBody(configuration: Configuration) -> some View {
+  func makeBody(configuration: LabelStyleConfiguration) -> some View {
     VStack(spacing: 6) {
       configuration.icon
         .font(.title3)
