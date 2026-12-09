@@ -145,7 +145,7 @@ public struct TVmazeShow: Decodable, Sendable, Hashable {
 /// split seasons). So TVmaze only speaks for an episode when its numbering is shown to
 /// agree: the same season and episode number with a day no more than two apart. Then
 /// its time replaces TMDB's midnight, and it fills a name, description or still TMDB
-/// left empty. Where TMDB has no episodes at all, TVmaze's are used as they are.
+/// left empty (never the runtime: TVmaze's is a broadcast slot). Where TMDB has no episodes at all, TVmaze's are used as they are.
 public enum TVmazeOverlay {
   /// The day apart a matching episode may be: TMDB's date is the channel's calendar day,
   /// TVmaze's the instant, which for a US evening show is the next day in UTC.
@@ -235,7 +235,10 @@ public enum TVmazeOverlay {
         if merged.overview != nil { merged.overviewSource = "TVmaze" }
       }
       if merged.still == nil { merged.still = episode.image.flatMap(URL.init(string:)) }
-      if merged.runtime == nil { merged.runtime = episode.runtime }
+      // Never TVmaze's runtime: for a broadcast show it is the slot with ads (CBS's 60 for
+      // a 43-minute episode). Filling TMDB's gap with it made the episode's runtime
+      // disagree with kino.pub's file, so the grid match left the episode kino.pub has as
+      // a «Недоступно» card beside the playable one (Cupertino 1x08, Sasha 2026-12-09).
       return merged
     }
   }

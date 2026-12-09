@@ -75,6 +75,18 @@ final class TVmazeOverlayTests: XCTestCase {
     XCTAssertEqual(merged[0].overview, "Plot.", "a gap is filled")
   }
 
+  /// Cupertino 1x08 (Sasha 2026-12-09): TMDB had no runtime yet, TVmaze says 60 — CBS's
+  /// slot for a 43-minute episode. Taken as the runtime, it kept the episode from pairing
+  /// with kino.pub's and the rail showed it twice, once as «Недоступно».
+  func testTVmazeSlotRuntimeDoesNotFillTMDBGap() throws {
+    let tvmaze = try show(episode(1, 8, day: "2026-11-19", stamp: "2026-11-20T03:00:00+00:00"))
+    let tmdb = [EpisodeSchedule(episodeNumber: 8, seasonNumber: 1, name: "Judith & Michael",
+                                airDate: midnight("2026-11-19"))]
+    let merged = TVmazeOverlay.overlay(tmdb, with: tvmaze)
+    XCTAssertNil(merged[0].runtime)
+    XCTAssertTrue(merged[0].hasAirTime, "the time is still TVmaze's")
+  }
+
   /// A streaming drop: no airtime, the airstamp a stand-in noon UTC. The day only — and
   /// the earlier day wins, with both sources kept for the episode Info (Dexter:
   /// Resurrection 2x06, Sasha 2026-12-02: Paramount+ Friday, TMDB's Showtime Sunday).
