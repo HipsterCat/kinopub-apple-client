@@ -295,7 +295,7 @@ public struct MediaScoreItem: Identifiable, Hashable, Sendable {
     if score == nil { return true }
     switch source {
     case .tmdb, .kinopub, .trakt, .letterboxd, .myAnimeList, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .aniList, .shikimori, .aniDB,
-         .crunchyroll, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .aniLibria:
+         .crunchyroll, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .aniLibria, .simkl:
       return (votes ?? 0) <= Self.faintVoteCeiling
     default:
       return false
@@ -602,7 +602,7 @@ extension MediaScoreLogo.Source {
       let stars = String(format: "%.1f", score / 2)
       return stars.hasSuffix(".0") ? String(stars.dropLast(2)) : stars
     case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kinopoiskCritics, .shikimori, .aniDB,
-         .yandex, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .aniLibria:
+         .yandex, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .aniLibria, .simkl:
       // Yandex stores five stars but its film card shows them doubled, «7,8 / 10» (Sasha, 2026-12-01).
       return String(format: "%.1f", score)
     case .rogerEbert:

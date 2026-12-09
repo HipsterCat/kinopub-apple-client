@@ -67,6 +67,8 @@ public struct MediaScoreLogo: View {
     case filmRu
     /// AniLibria's viewers, out of 10. Anime only.
     case aniLibria
+    /// Simkl's viewers, out of 10, through our worker.
+    case simkl
 
     /// Sasha's full-colour marks for the sources that have no small set.
     fileprivate var extraAssetName: String? {
@@ -101,6 +103,7 @@ public struct MediaScoreLogo: View {
       case .metacriticUserUnfavorable: return "metascore_red"
       case .filmRu: return "filmru"
       case .aniLibria: return "anilibria"
+      case .simkl: return "simkl"
       }
     }
 
