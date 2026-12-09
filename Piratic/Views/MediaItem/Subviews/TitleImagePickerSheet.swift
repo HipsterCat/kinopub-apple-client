@@ -452,7 +452,23 @@ struct TitleImagePickerSheet: View {
         kind: section.kind,
         files: section.files,
         selectedURL: model.selectedURL(kind: section.kind, language: section.language),
-        onSelect: { model.select($0, language: section.language, kind: section.kind) }
+        onSelect: { model.select($0, language: section.language, kind: section.kind) },
+        languageMark: languageMark(for: section.kind)
+      )
+    }
+  }
+
+  /// Logos, posters and covers carry lettering; a backdrop is textless by kind.
+  private func languageMark(for kind: WorkerImageAdminKind)
+    -> ((WorkerImageAdminCandidate) -> TitleImageLanguageMark)? {
+    guard kind != .backdrop else { return nil }
+    return { [model] file in
+      TitleImageLanguageMark(
+        current: file.lang.flatMap { $0 == "und" ? nil : $0 },
+        isCorrected: model.isLanguageCorrected(file, kind: kind),
+        set: { correction in
+          Task { await model.setLanguage(file, correction: correction, kind: kind) }
+        }
       )
     }
   }
@@ -468,6 +484,8 @@ private struct TitleImageGrid: View {
   let files: [WorkerImageAdminCandidate]
   let selectedURL: String?
   let onSelect: (WorkerImageAdminCandidate) -> Void
+  /// The tile's «Image Language» menu; none for backdrops, which are textless by kind.
+  var languageMark: ((WorkerImageAdminCandidate) -> TitleImageLanguageMark)? = nil
 
   var body: some View {
     LazyVGrid(
@@ -486,7 +504,8 @@ private struct TitleImageGrid: View {
           TitleImageTile(kind: kind, previewURL: file.previewURL(kind: kind),
                          isSelected: file.url == selectedURL,
                          badge: TitleImageSource.badge(file.source ?? "tmdb"),
-                         originalURL: URL(string: file.url)) {
+                         originalURL: URL(string: file.url),
+                         languageMark: languageMark?(file)) {
             HStack(spacing: 8) {
               if let vote = file.vote {
                 Label {
@@ -531,6 +550,8 @@ private struct TitleImageTile<Caption: View>: View {
   var badge: String? = nil
   /// The full-size file at its source; the badge (Mac) and the context menu open it.
   var originalURL: URL? = nil
+  /// «Image Language» in the context menu: what the picture's lettering really is.
+  var languageMark: TitleImageLanguageMark? = nil
   @ViewBuilder let caption: () -> Caption
   @Environment(\.openURL) private var openURL
 
@@ -607,8 +628,35 @@ private struct TitleImageTile<Caption: View>: View {
       if let originalURL {
         Button("Open Original", systemImage: "arrow.up.forward.square") { openURL(originalURL) }
       }
+      if let languageMark {
+        languageMenu(languageMark)
+      }
     }
 #endif
+  }
+
+  /// Files the picture under the language its lettering is really in (Sasha 2026-12-09:
+  /// Kinopoisk's English one-sheet listed under Russian kept the Russian slot from TMDB's
+  /// English poster). The worker's ladders read the correction; the grid moves the tile.
+  private func languageMenu(_ mark: TitleImageLanguageMark) -> some View {
+    Menu("Image Language", systemImage: "character.bubble") {
+      Picker("Image Language", selection: Binding(
+        get: { mark.current ?? TitleImageLanguageMark.textless },
+        set: { code in
+          mark.set(code == TitleImageLanguageMark.textless ? .textless : .language(code))
+        }
+      )) {
+        ForEach(mark.choices, id: \.self) { code in
+          Text(verbatim: TitleImageLanguageMark.name(code)).tag(code)
+        }
+      }
+      .pickerStyle(.inline)
+      .labelsHidden()
+      if mark.isCorrected {
+        Divider()
+        Button("Use Source's Language", systemImage: "arrow.uturn.backward") { mark.set(.source) }
+      }
+    }
   }
 
   /// Three states a person can tell apart (Sasha 2026-12-09: «непонятно он грузит и там есть
@@ -663,6 +711,30 @@ private struct TitleImageTile<Caption: View>: View {
       .padding(TitleImagePickerMetrics.sourceBadgeInset)
       .accessibilityLabel(Text(verbatim: badge))
 #endif
+  }
+}
+
+/// What a tile's «Image Language» menu shows and does.
+struct TitleImageLanguageMark {
+  /// The language the picker lists the file under; nil = no lettering.
+  let current: String?
+  /// An admin already filed it there (the menu then offers the source's own tag back).
+  let isCorrected: Bool
+  let set: (WorkerImageAdminClient.LanguageCorrection) -> Void
+
+  /// The picker's tag for «no text».
+  static let textless = "none"
+
+  /// Russian, English, no text, and the file's own other language when it has one.
+  var choices: [String] {
+    var codes = ["ru", "en", Self.textless]
+    if let current, !codes.contains(current) { codes.insert(current, at: 2) }
+    return codes
+  }
+
+  static func name(_ code: String) -> String {
+    if code == textless { return String(localized: "No Text") }
+    return TitleImagePickerSection.languageName(code)
   }
 }
 
@@ -1035,6 +1107,28 @@ final class TitleImagePickerModel {
     } catch {
       saveError = error.localizedDescription
       return false
+    }
+  }
+
+  func isLanguageCorrected(_ file: WorkerImageAdminCandidate, kind: WorkerImageAdminKind) -> Bool {
+    catalogs[kind]?.overridden.contains(file.url) == true
+  }
+
+  /// Files `file` under another language in the worker and lists the kind again, so the
+  /// tile moves to its section and the title's pictures follow on every device.
+  func setLanguage(_ file: WorkerImageAdminCandidate,
+                   correction: WorkerImageAdminClient.LanguageCorrection,
+                   kind: WorkerImageAdminKind) async {
+    guard let client else { return }
+    isSaving = true
+    saveError = nil
+    defer { isSaving = false }
+    do {
+      _ = try await client.setLanguage(kinopubID: target.kinopubID, url: file.url, correction: correction)
+      CoverArtwork.refreshTitle(target.kinopubID)
+      await load(kind, force: true)
+    } catch {
+      saveError = error.localizedDescription
     }
   }
 

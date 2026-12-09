@@ -90,6 +90,9 @@ public struct WorkerImageAdminCatalog: Sendable, Codable {
   public let extra: [String: [WorkerImageAdminCandidate]]
   /// Every source asked, in the worker's order; empty from a worker without sources.
   public let sources: [WorkerImageSourceStatus]
+  /// Files an admin filed under another language (`POST …/language`): their bucket is the
+  /// correction, not what the source said.
+  public let overridden: Set<String>
 
   public init(
     ok: Bool,
@@ -101,7 +104,8 @@ public struct WorkerImageAdminCatalog: Sendable, Codable {
     und: [WorkerImageAdminCandidate],
     stored: [WorkerImageAdminStoredAsset]?,
     extra: [String: [WorkerImageAdminCandidate]] = [:],
-    sources: [WorkerImageSourceStatus] = []
+    sources: [WorkerImageSourceStatus] = [],
+    overridden: Set<String> = []
   ) {
     self.ok = ok
     self.id = id
@@ -113,6 +117,7 @@ public struct WorkerImageAdminCatalog: Sendable, Codable {
     self.stored = stored
     self.extra = extra
     self.sources = sources
+    self.overridden = overridden
   }
 
   public init(from decoder: Decoder) throws {
@@ -131,7 +136,9 @@ public struct WorkerImageAdminCatalog: Sendable, Codable {
     stored = try container.decodeIfPresent([WorkerImageAdminStoredAsset].self, forKey: WorkerImageAdminJSONKey("stored"))
     sources = (try? container.decodeIfPresent([WorkerImageSourceStatus].self,
                                                forKey: WorkerImageAdminJSONKey("sources"))) ?? []
-    let known = Set(["ok", "id", "kind", "tmdb", "ru", "en", "und", "stored", "sources"])
+    overridden = Set((try? container.decodeIfPresent([String].self,
+                                                     forKey: WorkerImageAdminJSONKey("overridden"))) ?? [])
+    let known = Set(["ok", "id", "kind", "tmdb", "ru", "en", "und", "stored", "sources", "overridden"])
     var extras: [String: [WorkerImageAdminCandidate]] = [:]
     for key in container.allKeys where !known.contains(key.stringValue) {
       if let files = try? container.decodeIfPresent([WorkerImageAdminCandidate].self, forKey: key) {
@@ -285,6 +292,32 @@ public struct WorkerImageAdminClient: Sendable {
     if let height, height > 0 { body["\(kind.rawValue)_height"] = height }
     let data = try JSONSerialization.data(withJSONObject: body)
     return try await post(path: "admin/kinopub/\(kinopubID)/pick", body: data)
+  }
+
+  /// What language a picture really is in, whatever its source said (Kinopoisk's English
+  /// one-sheet filed as Russian). The worker's ladders and the picker then read it so.
+  public enum LanguageCorrection: Sendable, Equatable {
+    case language(String)
+    /// No lettering at all.
+    case textless
+    /// Forget the correction: the source's own tag counts again.
+    case source
+
+    var wireValue: String {
+      switch self {
+      case .language(let code): code
+      case .textless: "none"
+      case .source: "auto"
+      }
+    }
+  }
+
+  /// `POST /admin/kinopub/{id}/language`: files `url` under `correction` for this title.
+  /// A pin of that file for another language is dropped.
+  public func setLanguage(kinopubID: Int, url: String, correction: LanguageCorrection) async throws
+    -> WorkerImageAdminActionResponse {
+    let data = try JSONSerialization.data(withJSONObject: ["url": url, "lang": correction.wireValue])
+    return try await post(path: "admin/kinopub/\(kinopubID)/language", body: data)
   }
 
   /// `POST /admin/kinopub/{id}/upload`: stores the bytes in the worker (KV) and pins
