@@ -160,6 +160,19 @@ final class MediaCardModelTests: XCTestCase {
                    "2011", "nothing else to say")
   }
 
+  /// Poster and wide-cover captions reserve only lines their settings can draw: everything
+  /// off leaves no blank lines under the artwork (Home's wide rails, 2026-12-09).
+  func testPosterCaptionReserveFollowsSettings() {
+    XCTAssertEqual(MediaCardView.posterReservedCaptionLines(
+      showTitle: false, showsMetaLine: false, reservesScoresLine: false), 0)
+    XCTAssertEqual(MediaCardView.posterReservedCaptionLines(
+      showTitle: true, showsMetaLine: false, reservesScoresLine: false), 1)
+    XCTAssertEqual(MediaCardView.posterReservedCaptionLines(
+      showTitle: false, showsMetaLine: true, reservesScoresLine: true), 2)
+    XCTAssertEqual(MediaCardView.posterReservedCaptionLines(
+      showTitle: true, showsMetaLine: true, reservesScoresLine: true), 3)
+  }
+
   /// Landscape cards (Continue Watching / History / episodes) stay at most two lines:
   /// title + one subtitle/date line, never appending year/genre as a third line even when
   /// those facts are populated for the long-press sneak peek.

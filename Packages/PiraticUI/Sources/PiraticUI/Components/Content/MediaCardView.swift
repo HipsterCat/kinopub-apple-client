@@ -1279,7 +1279,7 @@ public struct MediaCardView: View {
         artwork
       }
 
-      if caption != .none {
+      if caption != .none, hasCaptionContent {
         captionBlock
       }
     }
@@ -2115,16 +2115,43 @@ public struct MediaCardView: View {
   /// (title + episode/reason/version/watched date) so rail height never jumps and never
   /// adds a third line. Posters: title + meta, plus a scores line when «Under title»
   /// ratings are on — so a card without a score does not shrink beside one that has it.
+  ///
+  /// Only lines the settings can actually draw are reserved: with «Название», year, genre,
+  /// country and the IMDb / Kinopoisk scores all off, the card is its artwork and nothing
+  /// under it — not two blank lines that read as a gap before the next rail (Sasha,
+  /// 2026-12-09, wide covers on Home).
   private var reservedCaptionLines: Int {
     if card.usesStillChrome { return Self.landscapeReservedCaptionLines }
-    // Title + meta; one fewer when titles are off, so the row loses that blank line too.
-    var lines = showTitle ? 2 : 1
-    if RatingFeature.combinedEnabled, ratingPlacement == .inCaption, showsRatingChrome {
-      lines += 1
-    } else if !RatingFeature.combinedEnabled, showsRatingChrome {
-      lines += 1
+    return Self.posterReservedCaptionLines(
+      showTitle: showTitle,
+      showsMetaLine: showYear || showGenre || showCountry,
+      reservesScoresLine: reservesScoresLine
+    )
+  }
+
+  /// Title line + year/genre/country line + scores line, each only while its setting is on.
+  static func posterReservedCaptionLines(
+    showTitle: Bool,
+    showsMetaLine: Bool,
+    reservesScoresLine: Bool
+  ) -> Int {
+    (showTitle ? 1 : 0) + (showsMetaLine ? 1 : 0) + (reservesScoresLine ? 1 : 0)
+  }
+
+  /// A scores line is kept for every card of the row while the main poster sources
+  /// (IMDb, Kinopoisk) are on. With both off a stray TMDB score still draws, but only
+  /// on its own card, rather than every card keeping an empty line for it.
+  private var reservesScoresLine: Bool {
+    guard showIMDbRating || showKinopoiskRating else { return false }
+    if RatingFeature.combinedEnabled {
+      return ratingPlacement == .inCaption && showsRatingChrome
     }
-    return lines
+    return showsRatingChrome
+  }
+
+  /// Nothing to draw and nothing to reserve: no caption, and no artwork→caption gap.
+  private var hasCaptionContent: Bool {
+    reservedCaptionLines > 0 || captionLineCount > 0
   }
 
   /// A history still names the show on its cover, so the caption is only which

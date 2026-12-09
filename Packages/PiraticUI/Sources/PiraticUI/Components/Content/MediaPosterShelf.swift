@@ -567,18 +567,27 @@ struct ShelfPlaceholderCard: View {
   let isLandscape: Bool
   let showsCaption: Bool
 
+  private var settings: MediaCardDisplaySettings.Snapshot { MediaCardDisplaySettings.shared.snapshot }
+  private var showsTitleLine: Bool { settings.showTitle }
+  private var showsMetaLine: Bool { settings.showYear || settings.showGenre || settings.showCountry }
+
   var body: some View {
     VStack(alignment: .center, spacing: Metrics.cardCaptionSpacing) {
       Color.Piratic.placeholder
         .aspectRatio(isLandscape ? CardAspect.landscape.ratio : CardAspect.poster.ratio, contentMode: .fit)
         .frame(maxWidth: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: Metrics.cardCornerRadius, style: .continuous))
-      if showsCaption {
+      // The same lines the cards will reserve, so the rail does not shrink as they land.
+      if showsCaption, showsTitleLine || showsMetaLine {
         VStack(spacing: 2) {
-          Text(verbatim: "Placeholder title")
-            .font(TypeScale.cardTitle)
-          Text(verbatim: "2026 · genre")
-            .font(TypeScale.cardMeta)
+          if showsTitleLine {
+            Text(verbatim: "Placeholder title")
+              .font(TypeScale.cardTitle)
+          }
+          if showsMetaLine {
+            Text(verbatim: "2026 · genre")
+              .font(TypeScale.cardMeta)
+          }
         }
         .lineLimit(1)
         .redacted(reason: .placeholder)
