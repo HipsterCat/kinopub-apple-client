@@ -24,6 +24,8 @@ struct GatewayPageRetryTests {
     #expect(APIClientError.httpStatus(403, data: Data("error code: 1020".utf8)).isGatewayFailure)
     #expect(!APIClientError.httpStatus(404, data: Data()).isGatewayFailure)
     #expect(!APIClientError.httpStatus(404, data: Data(#" {"status":404}"#.utf8)).isGatewayFailure)
+    #expect(!APIHostPool.isHostPageBody(Data("null".utf8)))
+    #expect(!APIHostPool.isHostPageBody(Data("true".utf8)))
     // 401 keeps its own meaning (session), whatever the body.
     #expect(!APIClientError.httpStatus(401, data: page).isGatewayFailure)
   }

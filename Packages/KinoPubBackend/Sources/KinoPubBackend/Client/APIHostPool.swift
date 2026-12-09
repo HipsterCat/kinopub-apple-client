@@ -273,13 +273,16 @@ extension APIHostPool {
     return isHostPageBody(data)
   }
 
-  /// A non-empty body whose first non-blank byte does not open a JSON object or array.
+  /// A non-empty body whose first non-blank byte cannot start any JSON value. Bare JSON
+  /// scalars stay answers: clear-history acknowledges with a literal `null`.
   static func isHostPageBody(_ data: Data?) -> Bool {
     guard let first = data?.first(where: { ![0x20, 0x09, 0x0A, 0x0D, 0xEF, 0xBB, 0xBF].contains($0) }) else {
       return false
     }
-    return first != UInt8(ascii: "{") && first != UInt8(ascii: "[")
+    return !jsonStartBytes.contains(first)
   }
+
+  private static let jsonStartBytes = Set("{[\"-0123456789tfn".utf8)
 
   /// A short, unlocalized reason for Diagnostics.
   static func reason(for error: Error) -> String {
