@@ -130,7 +130,7 @@ public final class KinopoiskProxySource: MetadataSource, Sendable {
       guard !author.isEmpty, !body.isEmpty else { return nil }
       return Review(
         author: author,
-        title: (item.title ?? "").trimmingCharacters(in: .whitespaces),
+        title: KinopoiskSource.stripHTML(item.title ?? ""),
         body: body,
         sentiment: item.type,
         date: item.date,

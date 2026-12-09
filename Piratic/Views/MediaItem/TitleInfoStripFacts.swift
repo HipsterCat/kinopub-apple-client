@@ -31,6 +31,21 @@ enum TitleInfoStripFacts {
       .blocks(genreLimit: genreLimit)
   }
 
+  /// The same blocks, and which of them is the genre list — the hero's wide facts line
+  /// keeps that one on its row and cuts it with «…» rather than moving it down
+  /// (Sasha, 2026-12-09).
+  static func textBlocksMarkingGenres(
+    mediaItem: MediaItem,
+    metadata: TitleMetadata,
+    showsPlace: Bool = true,
+    dropsSeriesKind: Bool = false,
+    years yearsOverride: String? = nil
+  ) -> (blocks: [String], genres: String?) {
+    let parts = parts(mediaItem: mediaItem, metadata: metadata, showsPlace: showsPlace,
+                      dropsSeriesKind: dropsSeriesKind, years: yearsOverride)
+    return (parts.blocks(genreLimit: nil), parts.genreBlock(genreLimit: nil))
+  }
+
   /// The same blocks with every genre count from all of them down to none, fullest
   /// first — what the phone's one-line facts try in turn. Worked out once: the card
   /// behind them runs the media merge, and the phone built it again for every count
@@ -56,14 +71,20 @@ enum TitleInfoStripFacts {
 
     func blocks(genreLimit: Int?) -> [String] {
       var blocks = head
-      let genres = genreLimit.map { Array(self.genres.prefix($0)) } ?? self.genres
       if placeLeads, let place { blocks.append(place) }
-      if let first = genres.first {
-        let rest = genres.dropFirst().map { $0.lowercased() }
-        blocks.append(([first] + rest).joined(separator: ", "))
+      if let genres = genreBlock(genreLimit: genreLimit) {
+        blocks.append(genres)
       }
       if !placeLeads, let place { blocks.append(place) }
       return blocks
+    }
+
+    /// «Фантастика, триллер, драма» — the first capitalised, the rest lowercased.
+    func genreBlock(genreLimit: Int?) -> String? {
+      let genres = genreLimit.map { Array(self.genres.prefix($0)) } ?? self.genres
+      guard let first = genres.first else { return nil }
+      let rest = genres.dropFirst().map { $0.lowercased() }
+      return ([first] + rest).joined(separator: ", ")
     }
   }
 
