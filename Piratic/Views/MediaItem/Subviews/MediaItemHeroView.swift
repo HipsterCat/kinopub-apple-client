@@ -344,6 +344,11 @@ final class TrailerPreviewModel: ObservableObject {
   /// music); muted again, back to `.ambient`.
   func setMuted(_ muted: Bool) {
     guard let player else { return }
+#if os(macOS)
+    // The system's output before the sound comes on, so none of it reaches the built-in
+    // speakers; the `isMuted` observation in `start` covers AVKit's own volume control.
+    if !muted { player.audioOutputDeviceUniqueID = nil }
+#endif
     player.isMuted = muted
     if isMuted != muted { isMuted = muted }
 #if os(iOS) || os(visionOS)
