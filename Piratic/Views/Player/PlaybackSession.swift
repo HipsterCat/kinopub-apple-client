@@ -362,6 +362,10 @@ final class PlaybackLauncher: ObservableObject {
     let id = UUID()
     let title: String
     let position: TimeInterval
+    /// The place is past the point the video counts as watched (the credits, the last
+    /// minutes): «Смотреть сначала» is the default there, «Продолжить» the other choice
+    /// (Sasha, 2026-12-10). A place mid-way keeps «Продолжить» first.
+    let prefersStart: Bool
     /// The window that asked, so another library window does not show it too.
     let navigation: ObjectIdentifier?
     let answer: @MainActor (_ fromStart: Bool) -> Void
@@ -407,7 +411,9 @@ final class PlaybackLauncher: ObservableObject {
       // The stream starts loading now, at the saved place, behind the card's spinner;
       // the question only picks the second while it loads, and the player comes up
       // ready once answered — not a second wait after it (Sasha, 2026-12-10).
-      PlaybackSession.shared.start(itemID: item.id, at: watched.place)
+      let prefersStart = WatchProgress(position: watched.place, duration: watched.runtime).isFinished
+      // Loads from where the default answer opens, so the default costs no second wait.
+      PlaybackSession.shared.start(itemID: item.id, at: prefersStart ? 0 : watched.place)
       nextSource = source
       launch(item: item, mode: mode, token: token, navigation: navigation, present: present)
       guard let pending = self.pending, pending.itemID == item.id else { return }
@@ -421,18 +427,21 @@ final class PlaybackLauncher: ObservableObject {
         guard let self, self.awaitingAnswer == pending.id else { return }
         if inClosingCredits {
           Logger.app.notice("play launch: item \(item.id) left in the closing credits at \(Int(watched.place))s; starting over")
-          manager.start(at: 0, jump: true)
+          if !prefersStart { manager.start(at: 0, jump: true) }
           self.awaitingAnswer = nil
           return
         }
         self.resumeQuestion = ResumeQuestion(
           title: item.resumeQuestionTitle,
           position: watched.place,
+          prefersStart: prefersStart,
           navigation: navigation.map(ObjectIdentifier.init),
           answer: { [weak self] fromStart in
             guard let self, self.awaitingAnswer == pending.id else { return }
             self.resumeQuestion = nil
-            if fromStart { manager.start(at: 0, jump: true) }
+            if fromStart != prefersStart {
+              manager.start(at: fromStart ? 0 : watched.place, jump: true)
+            }
             self.awaitingAnswer = nil
           })
       }
@@ -632,8 +641,15 @@ struct ResumeQuestionDialog: ViewModifier {
       titleVisibility: .visible,
       presenting: question
     ) { question in
-      Button("MediaAction_ResumeAt \(Self.clock(question.position))") { question.answer(false) }
-      Button("MediaAction_PlayFromBeginning") { question.answer(true) }
+      if question.prefersStart {
+        Button("MediaAction_PlayFromBeginning") { question.answer(true) }
+          .keyboardShortcut(.defaultAction)
+        Button("MediaAction_ResumeAt \(Self.clock(question.position))") { question.answer(false) }
+      } else {
+        Button("MediaAction_ResumeAt \(Self.clock(question.position))") { question.answer(false) }
+          .keyboardShortcut(.defaultAction)
+        Button("MediaAction_PlayFromBeginning") { question.answer(true) }
+      }
       Button("Cancel", role: .cancel) { launcher.cancel() }
     }
   }
