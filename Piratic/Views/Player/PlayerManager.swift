@@ -92,6 +92,8 @@ class PlayerManager: ObservableObject {
   private var leavingObserver: NSObjectProtocol?
   /// A YouTube stream that failed is resolved afresh once (`reResolveYouTubeOnce`).
   private var didReResolveYouTube = false
+  /// Set once this item's links were fetched afresh after the CDN refused them.
+  private var didRefreshLinks = false
   private var actionsService: UserActionsService
   /// Only for resolving missing stream links — see `resolveStreamLinksIfNeeded`.
   let contentService: VideoContentService
@@ -841,6 +843,11 @@ class PlayerManager: ObservableObject {
       "stream failed item=\(self.playItem.id) state=\(state, privacy: .public) error=\(cause, privacy: .public) log=\(logged, privacy: .public) host=\(host, privacy: .public) \(comment, privacy: .public)"
     )
     if reResolveYouTubeOnce(message: message) { return }
+    // The CDN refused the link («У Вас нет разрешения…»): kino.pub signs every link for
+    // the IP that asked for it (`id=…;<IPv4 as a number>;<device>;…`, valid a day), so a
+    // phone that moved between Wi-Fi and cellular, or a VPN switched on, holds links the
+    // CDN now answers 403. Fresh links, once, from where it stood (Sasha, 2026-12-10).
+    if Self.isAccessDenied(ns, event: event), refreshLinksOnce() { return }
     // A stream that played for a while did not die of the rewrite: reload it as it was
     // first, and keep the dub names. The rewrite fallback is for what never got going.
     if recoverAfterMidStreamFailure() { return }
@@ -1144,6 +1151,7 @@ class PlayerManager: ObservableObject {
     bypassesMasterRewrite = false
     skipsDownloads = false
     failedDownloadURL = nil
+    didRefreshLinks = false
     sourceChain = nil
     sourceIndex = 0
     lastSilentRecovery = nil
@@ -1269,9 +1277,57 @@ class PlayerManager: ObservableObject {
   /// built afresh and walked from the best link again — the network may be back.
   @MainActor
   func retryAfterFailure() {
+    // «Попробовать снова» with the same signed links only repeats a refused answer: an
+    // episode asks kino.pub for fresh ones first.
+    didRefreshLinks = false
+    if refreshLinksOnce() { return }
     sourceChain = nil
     sourceIndex = 0
     reload()
+  }
+
+  /// HTTP 403/410 from the CDN, however AVFoundation wraps it.
+  private static func isAccessDenied(_ error: NSError?, event: AVPlayerItemErrorLogEvent?) -> Bool {
+    if let status = event?.errorStatusCode, status == 403 || status == 410 || status == -12660 { return true }
+    var current = error
+    while let ns = current {
+      if ns.domain == NSURLErrorDomain, ns.code == NSURLErrorNoPermissionsToReadFile { return true }
+      if ns.code == -12660 || ns.code == 403 { return true }
+      current = ns.userInfo[NSUnderlyingErrorKey] as? NSError
+    }
+    return false
+  }
+
+  /// Asks kino.pub for this episode's links again and replays from where it stood.
+  /// Once per item; false when it does not apply (not an episode, a download, done already).
+  @MainActor
+  private func refreshLinksOnce() -> Bool {
+    guard !didRefreshLinks, watchMode == .media,
+          var episode = playItem as? Episode, !(fileURL?.isFileURL ?? false) else { return false }
+    didRefreshLinks = true
+    let position = player.currentTime().seconds
+    if position.isFinite, position > 5 { recoveryResumeTime = position }
+    Logger.app.notice("stream refused (403) item=\(episode.id) host=\(self.fileURL?.host ?? "-", privacy: .public); fetching fresh links")
+    playbackState = .preparing
+    Task { @MainActor [weak self] in
+      let resolver = MediaLinksResolver.shared
+      resolver.invalidate(episode.id)
+      episode.files = []
+      guard let self else { return }
+      let fresh = await resolver.filled(episode, using: self.contentService)
+      // Retargeted meanwhile: not ours any more.
+      guard (self.playItem as? Episode)?.id == fresh.id else { return }
+      guard fresh.files.hasPlayableURLs else {
+        self.fail("Couldn't Load".localized)
+        return
+      }
+      self.playItem = fresh
+      self.configureSubtitles()
+      self.sourceChain = nil
+      self.sourceIndex = 0
+      self.reload()
+    }
+    return true
   }
 
   /// Tear the stalled attempt down and prepare once more, on the same link of

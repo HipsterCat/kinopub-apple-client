@@ -58,6 +58,12 @@ final class MediaLinksResolver {
     return filled
   }
 
+  /// The answer for one media id is stale — the CDN refused its links (they are signed for
+  /// the IP that asked, and the IP changed): the next ask goes to kino.pub again.
+  func invalidate(_ id: Int) {
+    resolved[id] = nil
+  }
+
   /// Another account's links are not this one's.
   func clear() {
     resolved = [:]
