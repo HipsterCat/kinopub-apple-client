@@ -1019,6 +1019,11 @@ private struct InfoPopupHostOverlay: ViewModifier {
         }
       }
       .animation(.easeOut(duration: 0.2), value: host.panel != nil)
+      // A finger's tap outside the panel closes it too: touches never reach the monitor
+      // below. The dimmed scrim already closes on its own tap gesture.
+      .onWindowTouchTap(isActive: host.panel != nil && !host.dimsBackground) { [host] point in
+        if !host.panelFrame.contains(point) { host.dismiss() }
+      }
       .onChange(of: host.panel != nil) { _, shown in
         shown ? startMonitoring() : stopMonitoring()
       }

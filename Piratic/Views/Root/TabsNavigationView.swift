@@ -830,6 +830,10 @@ struct TabsNavigationView: View {
         hoveredSidebarHeader = nil
       }
     }
+    // A touch has no hover: a finger's tap on the header shows its accessory without
+    // pressing it, and it stays until another header is tapped or the pointer comes back
+    // (HIG Pointing devices › Touch support for hidden controls: Finder's sidebar).
+    .onDirectTouchTap { hoveredSidebarHeader = title }
   }
 
   private func sidebarPlaceBinding(_ place: SidebarPlace) -> Binding<Bool> {

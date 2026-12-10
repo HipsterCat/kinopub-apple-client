@@ -373,6 +373,8 @@ private struct SheetClosesOnOutsideClick: ViewModifier {
 
   func body(content: Content) -> some View {
     content
+      // A finger's tap there: touches never reach the monitor below.
+      .onWindowTouchTap(isActive: true, inSheetParent: true) { _ in close() }
       .onAppear {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { event in

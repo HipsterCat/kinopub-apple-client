@@ -49,6 +49,15 @@ final class MacLiveChrome: NSObject, ObservableObject {
   var isPaused = false {
     didSet { isPaused ? show() : scheduleHide() }
   }
+  /// A control is being worked (the volume slider dragged): a finger has no hover to
+  /// hold the controls with, so the control holds them itself until it lets go.
+  var controlInUse = false {
+    didSet { controlInUse ? show() : scheduleHide() }
+  }
+  /// The controls came up for a finger's tap on the picture (macOS 27, a touch display or
+  /// a Sidecar iPad): what opens only under the pointer (the volume slider) opens with
+  /// them, as HIG asks for hidden controls on a touch Mac. The pointer's next move ends it.
+  @Published private(set) var shownByTouch = false
   /// A panel or popover is open (Info, the guide): the controls stay until it closes
   /// (Esc, or its button again).
   @Published var panelOpen = false {
@@ -65,7 +74,7 @@ final class MacLiveChrome: NSObject, ObservableObject {
   /// up for good), so the pointer is read where it is, not from that flag.
   /// An open panel or Customize Controls… holds them anywhere.
   private var held: Bool {
-    panelOpen || Self.tuningOpen || (pointerInView && (pointerOnControls || isPaused))
+    panelOpen || Self.tuningOpen || controlInUse || (pointerInView && (pointerOnControls || isPaused))
   }
 
   private var pointerInView: Bool {
@@ -96,6 +105,7 @@ final class MacLiveChrome: NSObject, ObservableObject {
 
   private weak var view: AVPlayerView?
   private var trackingArea: NSTrackingArea?
+  private var touchTap: NSClickGestureRecognizer?
   private var hideTimer: Timer?
   private var keyMonitor: Any?
   private var fullScreenObservers: [NSObjectProtocol] = []
@@ -109,6 +119,19 @@ final class MacLiveChrome: NSObject, ObservableObject {
                               owner: self, userInfo: nil)
     view.addTrackingArea(area)
     trackingArea = area
+    if #available(macOS 27.0, *) {
+      // A finger has no hover to bring the controls up: its tap on the picture does.
+      // Touch only (`buttonMask = 0`), so a click still reaches AVKit and the window's
+      // double-click as before; never hides on a tap, as a tap on a control under the
+      // finger would otherwise take the controls away with it.
+      let tap = NSClickGestureRecognizer(target: self, action: #selector(touchTapped(_:)))
+      tap.buttonMask = 0
+      tap.allowedTouchTypes = .direct
+      tap.delaysPrimaryMouseButtonEvents = false
+      tap.delegate = self
+      view.addGestureRecognizer(tap)
+      touchTap = tap
+    }
     keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
       let windowNumber = event.windowNumber
       let handled = MainActor.assumeIsolated { () -> Bool in
@@ -220,6 +243,8 @@ final class MacLiveChrome: NSObject, ObservableObject {
   func detach() {
     if let trackingArea { view?.removeTrackingArea(trackingArea) }
     trackingArea = nil
+    if let touchTap { touchTap.view?.removeGestureRecognizer(touchTap) }
+    touchTap = nil
     if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
     keyMonitor = nil
     fullScreenObservers.forEach(NotificationCenter.default.removeObserver)
@@ -331,8 +356,17 @@ final class MacLiveChrome: NSObject, ObservableObject {
   // names Swift exports `mouseMovedWith:` etc., and AppKit's `mouseMoved:` /
   // `mouseEntered:` / `mouseExited:` raised «unrecognized selector» on every pointer move
   // over every player window, film or channel.
-  @objc(mouseMoved:) func mouseMoved(with event: NSEvent) { show() }
+  @objc(mouseMoved:) func mouseMoved(with event: NSEvent) {
+    if shownByTouch { shownByTouch = false }
+    show()
+  }
   @objc(mouseEntered:) func mouseEntered(with event: NSEvent) { show() }
+
+  @objc private func touchTapped(_ recognizer: NSClickGestureRecognizer) {
+    guard active, recognizer.state == .ended else { return }
+    if !shownByTouch { shownByTouch = true }
+    show()
+  }
   @objc(mouseExited:) func mouseExited(with event: NSEvent) {
     // A hover the overlay never closed ends here.
     pointerOnControls = false
@@ -366,6 +400,7 @@ final class MacLiveChrome: NSObject, ObservableObject {
     if UserDefaults.standard.bool(forKey: "PIRATICLiveControlsPinned") { return }
 #endif
     visible = false
+    if shownByTouch { shownByTouch = false }
     // As AVKit does over a playing film: the pointer leaves with the controls — only
     // when it is over the picture, never over another window.
     if pointerInView { NSCursor.setHiddenUntilMouseMoves(true) }
@@ -618,7 +653,7 @@ struct MacLiveControls: View {
       }
       .modifier(LiveButtonCapsule())
       Spacer(minLength: 16)
-      MacLiveVolume(player: manager.player)
+      MacLiveVolume(player: manager.player, chrome: chrome)
     }
     .padding(.horizontal, 20)
     // Under the title bar's traffic lights in a window; at the top edge in full screen.
@@ -1536,6 +1571,7 @@ private struct MacLiveEdgeButton: View {
 /// the system's.
 private struct MacLiveVolume: View {
   let player: AVPlayer
+  @ObservedObject var chrome: MacLiveChrome
   @LiveTuned(.iconSide) private var iconSide
   @State private var volume: Float = 1
   @State private var muted = false
@@ -1550,7 +1586,7 @@ private struct MacLiveVolume: View {
     // `-PIRATICLiveVolumeOpen YES`: the slider out, for screenshots with no pointer.
     if UserDefaults.standard.bool(forKey: "PIRATICLiveVolumeOpen") { return true }
 #endif
-    return hovering || dragging || nudged
+    return hovering || dragging || nudged || chrome.shownByTouch
   }
 
   var body: some View {
@@ -1571,7 +1607,10 @@ private struct MacLiveVolume: View {
           volume = value
           player.volume = value
           if value > 0, player.isMuted { player.isMuted = false }
-        }), in: 0...1, onEditingChanged: { dragging = $0 })
+        }), in: 0...1, onEditingChanged: { editing in
+          dragging = editing
+          chrome.controlInUse = editing
+        })
           .frame(width: 96)
           .controlSize(.small)
           .tint(.white)
@@ -1786,6 +1825,14 @@ private struct MacLiveChannelLogo: View {
     .frame(width: size.width, height: size.height)
     .clipShape(.rect(cornerRadius: height / 5))
     .accessibilityHidden(true)
+  }
+}
+
+extension MacLiveChrome: NSGestureRecognizerDelegate {
+  /// The touch tap goes with the window's double-tap (full screen) and AVKit's own.
+  func gestureRecognizer(_ gestureRecognizer: NSGestureRecognizer,
+                         shouldRecognizeSimultaneouslyWith other: NSGestureRecognizer) -> Bool {
+    gestureRecognizer === touchTap
   }
 }
 #endif
