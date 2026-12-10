@@ -643,11 +643,11 @@ struct ResumeQuestionDialog: ViewModifier {
     ) { question in
       if question.prefersStart {
         Button("MediaAction_PlayFromBeginning") { question.answer(true) }
-          .keyboardShortcut(.defaultAction)
+          .resumeDefaultAction()
         Button("MediaAction_ResumeAt \(Self.clock(question.position))") { question.answer(false) }
       } else {
         Button("MediaAction_ResumeAt \(Self.clock(question.position))") { question.answer(false) }
-          .keyboardShortcut(.defaultAction)
+          .resumeDefaultAction()
         Button("MediaAction_PlayFromBeginning") { question.answer(true) }
       }
       Button("Cancel", role: .cancel) { launcher.cancel() }
@@ -686,5 +686,17 @@ private final class ResumeOnce<Value> {
     self.continuation = nil
     continuation.resume(returning: value)
     return true
+  }
+}
+
+private extension View {
+  /// Return picks it (Mac, iPad keyboard); tvOS has no keyboard shortcuts, the first
+  /// button takes focus there.
+  @ViewBuilder func resumeDefaultAction() -> some View {
+#if os(tvOS)
+    self
+#else
+    keyboardShortcut(.defaultAction)
+#endif
   }
 }
