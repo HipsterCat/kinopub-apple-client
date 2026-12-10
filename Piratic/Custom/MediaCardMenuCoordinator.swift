@@ -152,12 +152,18 @@ final class MediaCardMenuCoordinator: ObservableObject {
   }
 
   func play(_ card: MediaCard, push: @escaping (Route) -> Void) {
+    // The spinner is on the card from the press: finding the episode is part of the wait.
+    let launcher = PlaybackLauncher.shared
+    let ticket = launcher.beginResolving(cardID: card.id)
     Task {
       do {
         let (item, playable) = try await Self.resolve(card, using: contentService)
         membership.seed(from: item)
+        // Another press, or the page left, while the episode was looked up: nothing plays.
+        guard launcher.isCurrent(ticket) else { return }
         push(.player(playable, token: UUID()))
       } catch {
+        launcher.endResolving(ticket)
         errorHandler?.setError(error)
       }
     }

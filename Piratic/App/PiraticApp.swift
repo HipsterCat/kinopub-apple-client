@@ -109,6 +109,8 @@ struct PiraticApp: App {
       DiagnosticReports.start()
       DiagnosticReports.beginLaunchToContent()
       Artwork.startRememberingDisplayScale()
+      // Cards draw a spinner where Play sits while their press loads a stream.
+      MediaCardLaunchSpinner.install()
       // Align AppleLanguages with selectedLanguage before any string lookup.
       _ = AppLanguage.shared
       // Before the first screen reads a setting another device changed meanwhile.

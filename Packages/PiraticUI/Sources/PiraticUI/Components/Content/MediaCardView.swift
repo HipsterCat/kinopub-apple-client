@@ -886,6 +886,13 @@ public extension EnvironmentValues {
   }
 }
 
+/// The app's spinner for a card whose press is loading a stream, drawn in the card's
+/// artwork where Play sits. Set once at launch; the view it returns watches the loading
+/// state itself, so a press redraws that spinner only, not the card around it.
+public enum MediaCardLaunchMark {
+  @MainActor public static var view: ((_ cardID: Int, _ style: LandscapePlayChromeStyle) -> AnyView)?
+}
+
 /// Poster or landscape card. Width comes from the parent (`containerRelativeFrame` /
 /// grid column); height from `CardAspect`. Landscape cards follow the episode-rail
 /// layout: play glyph + progress on the still, title / meta in the caption below —
@@ -1402,6 +1409,12 @@ public struct MediaCardView: View {
       if showsPlayChrome {
         LandscapePlayChromeView(style: playChromeStyle, glyph: playGlyph)
           .transition(.opacity.combined(with: .scale(scale: 0.92)))
+          .allowsHitTesting(false)
+      }
+      // The press is loading its stream: the spinner where Play sits (the app's
+      // `PlaybackLauncher`, through `MediaCardLaunchMark`).
+      if let launchMark = MediaCardLaunchMark.view {
+        launchMark(card.id, playChromeStyle)
           .allowsHitTesting(false)
       }
     }

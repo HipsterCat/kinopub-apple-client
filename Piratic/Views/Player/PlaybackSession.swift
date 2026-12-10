@@ -11,6 +11,7 @@ import Combine
 import AVFoundation
 import KinoPubBackend
 import PiraticKit
+import PiraticUI
 import PiraticLogging
 import OSLog
 #if canImport(UIKit)
@@ -325,6 +326,13 @@ final class PlaybackLauncher: ObservableObject {
 
   /// What the spinner is on: the item being prepared, by id.
   @Published private(set) var pendingItemID: Int?
+  /// A catalogue card whose press is loading — the card's own id, which is not the episode
+  /// it resolves to (`MediaCardMenuCoordinator.play`). Its spinner sits where the card's
+  /// Play is (`MediaCardLaunchMark`).
+  @Published private(set) var pendingCardID: Int?
+  /// The press still finding out what it plays (a card's details call), by ticket: a newer
+  /// press or a cancel makes it stale, and its push never happens.
+  private var resolvingTicket: UUID?
 
   private struct Pending {
     let id = UUID()
@@ -347,8 +355,11 @@ final class PlaybackLauncher: ObservableObject {
               navigation: NavigationState?, present: @escaping @MainActor () -> Void) {
     // A second press on what is already loading: the same wait, not a second one.
     if let pending, pending.itemID == item.id { return }
+    let card = resolvingTicket != nil ? pendingCardID : nil
     cancel()
+    pendingCardID = card
     guard mode == .media, PlaybackSession.shared.currentManager == nil else {
+      finish()
       present()
       return
     }
@@ -385,8 +396,29 @@ final class PlaybackLauncher: ObservableObject {
     pendingItemID = item.id
   }
 
+  /// A card's press that must first learn what it plays: its spinner shows from now. Pass
+  /// the ticket back to `isCurrent` before pushing — a newer press or a cancel ends it.
+  func beginResolving(cardID: Int) -> UUID {
+    cancel()
+    let ticket = UUID()
+    resolvingTicket = ticket
+    pendingCardID = cardID
+    return ticket
+  }
+
+  func isCurrent(_ ticket: UUID) -> Bool { resolvingTicket == ticket }
+
+  /// The card's lookup failed: its spinner goes.
+  func endResolving(_ ticket: UUID) {
+    guard resolvingTicket == ticket else { return }
+    resolvingTicket = nil
+    if pending == nil { pendingCardID = nil }
+  }
+
   /// Drops the stream waiting behind a card, if any: its loading stops, nothing appears.
   func cancel() {
+    resolvingTicket = nil
+    pendingCardID = nil
     guard let pending else { return }
     self.pending = nil
     pendingItemID = nil
@@ -398,6 +430,8 @@ final class PlaybackLauncher: ObservableObject {
   private func finish() {
     pending = nil
     pendingItemID = nil
+    pendingCardID = nil
+    resolvingTicket = nil
   }
 
   /// Where the viewer is: the section and how deep its stack goes. A press is for this
@@ -412,4 +446,24 @@ final class PlaybackLauncher: ObservableObject {
 #else
   private static var appIsActive: Bool { true }
 #endif
+}
+
+/// The card spinner `MediaCardView` draws where Play sits while its press loads.
+struct MediaCardLaunchSpinner: View {
+  @ObservedObject private var launcher = PlaybackLauncher.shared
+  let cardID: Int
+  let style: LandscapePlayChromeStyle
+
+  var body: some View {
+    if launcher.pendingCardID == cardID {
+      LandscapePlayChromeView(style: style, glyph: .loading)
+        .transition(.opacity)
+    }
+  }
+
+  @MainActor static func install() {
+    MediaCardLaunchMark.view = { cardID, style in
+      AnyView(MediaCardLaunchSpinner(cardID: cardID, style: style))
+    }
+  }
 }
