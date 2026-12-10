@@ -128,11 +128,11 @@ public final class TrailerCropHostView: NSView {
     needsLayout = true
     swapTimer?.invalidate()
     let started = Date()
-    let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] timer in
+    let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated {
-        guard let self else { return timer.invalidate() }
-        guard self.video.isReadyForDisplay || Date().timeIntervalSince(started) > 2 else { return }
-        timer.invalidate()
+        guard let self,
+              self.video.isReadyForDisplay || Date().timeIntervalSince(started) > 2 else { return }
+        self.swapTimer?.invalidate()
         self.swapTimer = nil
         self.dropReturned()
       }

@@ -27,12 +27,18 @@ public enum HLSLadderCap {
     text.split(whereSeparator: \.isNewline).compactMap { line -> Variant? in
       guard line.hasPrefix("#EXT-X-STREAM-INF:") else { return nil }
       let attributes = line.dropFirst("#EXT-X-STREAM-INF:".count)
+      // `BANDWIDTH=` must not match inside `AVERAGE-BANDWIDTH=`: only at the start or
+      // after a comma. (Quoted values such as CODECS hold commas, never `KEY=`.)
       func value(_ key: String) -> Substring? {
-        guard let range = attributes.range(of: "\(key)=") else { return nil }
-        // `BANDWIDTH=` must not match inside `AVERAGE-BANDWIDTH=`.
-        if range.lowerBound > attributes.startIndex,
-           attributes[attributes.index(before: range.lowerBound)] != "," { return nil }
-        return attributes[range.upperBound...].prefix { $0 != "," }
+        var from = attributes.startIndex
+        while let range = attributes.range(of: "\(key)=", range: from..<attributes.endIndex) {
+          if range.lowerBound == attributes.startIndex
+              || attributes[attributes.index(before: range.lowerBound)] == "," {
+            return attributes[range.upperBound...].prefix { $0 != "," }
+          }
+          from = range.upperBound
+        }
+        return nil
       }
       guard let bandwidth = value("BANDWIDTH").flatMap({ Double($0) }),
             let resolution = value("RESOLUTION")?.split(separator: "x"), resolution.count == 2,
