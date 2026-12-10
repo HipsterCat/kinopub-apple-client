@@ -60,6 +60,21 @@ public struct WorkerImageAdminStoredAsset: Sendable, Codable, Identifiable, Hash
   public var id: String { url }
 }
 
+/// What the worker sends a card now (`served` of the images answer).
+public struct WorkerImageAdminServedAsset: Sendable, Codable, Hashable {
+  public let url: String
+  public let source: String?
+  public let lang: String?
+  public let pinned: Bool?
+
+  public init(url: String, source: String?, lang: String?, pinned: Bool?) {
+    self.url = url
+    self.source = source
+    self.lang = lang
+    self.pinned = pinned
+  }
+}
+
 /// One image source of a catalog asked with sources: how many files it gave and why
 /// it gave none (`no_key`, `bad_key`, `no_id`, `failed`).
 public struct WorkerImageSourceStatus: Sendable, Codable, Hashable, Identifiable {
@@ -93,6 +108,9 @@ public struct WorkerImageAdminCatalog: Sendable, Codable {
   /// Files an admin filed under another language (`POST …/language`): their bucket is the
   /// correction, not what the source said.
   public let overridden: Set<String>
+  /// The poster / cover a card in the asked language is sent now, by the image route's
+  /// own chain (kino.pub's file included); nil from an older worker.
+  public let served: WorkerImageAdminServedAsset?
 
   public init(
     ok: Bool,
@@ -105,7 +123,8 @@ public struct WorkerImageAdminCatalog: Sendable, Codable {
     stored: [WorkerImageAdminStoredAsset]?,
     extra: [String: [WorkerImageAdminCandidate]] = [:],
     sources: [WorkerImageSourceStatus] = [],
-    overridden: Set<String> = []
+    overridden: Set<String> = [],
+    served: WorkerImageAdminServedAsset? = nil
   ) {
     self.ok = ok
     self.id = id
@@ -118,6 +137,7 @@ public struct WorkerImageAdminCatalog: Sendable, Codable {
     self.extra = extra
     self.sources = sources
     self.overridden = overridden
+    self.served = served
   }
 
   public init(from decoder: Decoder) throws {
@@ -138,7 +158,9 @@ public struct WorkerImageAdminCatalog: Sendable, Codable {
                                                forKey: WorkerImageAdminJSONKey("sources"))) ?? []
     overridden = Set((try? container.decodeIfPresent([String].self,
                                                      forKey: WorkerImageAdminJSONKey("overridden"))) ?? [])
-    let known = Set(["ok", "id", "kind", "tmdb", "ru", "en", "und", "stored", "sources", "overridden"])
+    served = try? container.decodeIfPresent(WorkerImageAdminServedAsset.self,
+                                            forKey: WorkerImageAdminJSONKey("served"))
+    let known = Set(["ok", "id", "kind", "tmdb", "ru", "en", "und", "stored", "sources", "overridden", "served"])
     var extras: [String: [WorkerImageAdminCandidate]] = [:]
     for key in container.allKeys where !known.contains(key.stringValue) {
       if let files = try? container.decodeIfPresent([WorkerImageAdminCandidate].self, forKey: key) {
@@ -252,11 +274,14 @@ public struct WorkerImageAdminClient: Sendable {
     kinopubID: Int,
     kind: WorkerImageAdminKind,
     imdb: String?,
-    sources: Bool = false
+    sources: Bool = false,
+    language: WorkerArtworkLanguageTag? = nil
   ) async throws -> WorkerImageAdminCatalog {
     var query = [URLQueryItem(name: "kind", value: kind.rawValue)]
     if let imdb, !imdb.isEmpty { query.append(URLQueryItem(name: "imdb", value: imdb)) }
     if sources { query.append(URLQueryItem(name: "sources", value: "1")) }
+    // The language a card asks in: the worker answers `served` for it.
+    if let language, language != .und { query.append(URLQueryItem(name: "lang", value: language.rawValue)) }
     let data = try await postData(path: "admin/kinopub/\(kinopubID)/images", query: query)
     return try JSONDecoder().decode(WorkerImageAdminCatalog.self, from: data)
   }
