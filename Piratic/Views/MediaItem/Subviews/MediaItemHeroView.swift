@@ -193,7 +193,8 @@ final class TrailerPreviewModel: ObservableObject {
   func start(url: URL, hasSound: Bool? = nil, resumeAt: CMTime? = nil) {
     if let hasSound, self.hasSound != hasSound { self.hasSound = hasSound }
     // TVOE's trailers open on its logo: a preview starts past it.
-    let resumeAt = resumeAt ?? HeroTrailerSource.introSkip(for: url)
+    // …and past what an earlier preview of this stream measured as its logo.
+    let resumeAt = HeroTrailerSource.start(for: url, from: resumeAt ?? HeroTrailerSource.introSkip(for: url))
 #if !os(tvOS)
     if isHeld {
       deferredURL = url

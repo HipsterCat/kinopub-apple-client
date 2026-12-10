@@ -33,6 +33,14 @@ public struct TrailerPictureCrop: Equatable, Sendable {
   }
 }
 
+/// Where a trailer's own picture began past its opening logo, in seconds of the item, as
+/// the hero's frame reader saw it: the app keeps it so the next preview of that stream
+/// starts there.
+@MainActor
+public enum TrailerIntroReport {
+  public static var onMeasured: (@MainActor (_ url: URL, _ seconds: Double) -> Void)?
+}
+
 /// Reads a player's frames for burned-in letterbox (and pillarbox) bars, once per item.
 ///
 /// A few frames a second for the first stretch of the trailer, scaled down to a small
@@ -58,6 +66,11 @@ final class TrailerLetterboxDetector {
   private(set) var crop: TrailerPictureCrop?
   /// True once the first answer is in (bars or none), or the detector gave up.
   private(set) var isDecided = false
+  /// True once the picture is the film's: a studio or service logo on black or on a flat
+  /// card, a fade, at the start of the trailer is read past with the video kept hidden
+  /// (Sasha, 2026-12-10: «раз мы смотрим трейлеры… понимать какую часть скипать»).
+  private(set) var isPastIntro = false
+
 
   private weak var player: AVPlayer?
   private var item: AVPlayerItem?
@@ -70,6 +83,10 @@ final class TrailerLetterboxDetector {
   private var vertical: CGFloat?
   private var horizontal: CGFloat?
   private var lastFrame: (vertical: CGFloat, horizontal: CGFloat)?
+  /// The first film-like frame of a run of them, and whether an intro frame came first.
+  private var contentFrom: Double?
+  private var contentFrames = 0
+  private var sawIntro = false
   /// When the item was first seen ready.
   private var readyAt: Date?
   /// Where in the trailer reading began (a trailer taken back resumes mid-way).
@@ -88,6 +105,12 @@ final class TrailerLetterboxDetector {
   nonisolated private static let maxInset: CGFloat = 0.2
   /// Less than this is noise or an encoder's edge line, not a bar.
   private static let minInset: CGFloat = 0.02
+  /// Film-like frames in a row that end the intro (half a second).
+  private static let contentRun = 2
+  /// Longest intro read past: a trailer still dark by then opens on a dark shot.
+  private static let maxIntro: Double = 15
+  /// An intro is looked for only when reading starts this near the top (not a resume).
+  private static let introZone: Double = 20
 
   private init(player: AVPlayer) {
     self.player = player
@@ -116,6 +139,10 @@ final class TrailerLetterboxDetector {
     output = nil
     crop = nil
     isDecided = false
+    isPastIntro = false
+    contentFrom = nil
+    contentFrames = 0
+    sawIntro = false
     vertical = nil
     horizontal = nil
     lastFrame = nil
@@ -162,6 +189,11 @@ final class TrailerLetterboxDetector {
     let position = item.currentTime().seconds
     let readFrom = self.readFrom ?? position
     self.readFrom = readFrom
+    if !isPastIntro, readFrom > Self.introZone || position - readFrom > Self.maxIntro
+        || elapsed > Self.maxIntro * 2 {
+      // A resume mid-way, or too long: nothing more is held back.
+      endIntro(item: item, at: nil)
+    }
     if position - readFrom > Self.readFor || elapsed > Self.readFor * 6 {
       finish()
       return
@@ -169,6 +201,18 @@ final class TrailerLetterboxDetector {
     let time = output.itemTime(forHostTime: CACurrentMediaTime())
     guard output.hasNewPixelBuffer(forItemTime: time),
           let buffer = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) else { return }
+    if !isPastIntro {
+      if Self.isIntro(buffer) {
+        sawIntro = true
+        contentFrom = nil
+        contentFrames = 0
+      } else {
+        let from = contentFrom ?? time.seconds
+        contentFrom = from
+        contentFrames += 1
+        if contentFrames >= Self.contentRun { endIntro(item: item, at: sawIntro ? from : nil) }
+      }
+    }
     guard let bars = Self.bars(in: buffer) else {
       lastFrame = nil
       return
@@ -212,6 +256,16 @@ final class TrailerLetterboxDetector {
     notify()
   }
 
+  /// The film's picture from here on; `at`: where it began after an intro, reported once.
+  private func endIntro(item: AVPlayerItem, at seconds: Double?) {
+    guard !isPastIntro else { return }
+    isPastIntro = true
+    notify()
+    if let seconds, seconds.isFinite, seconds > 0.5, let url = (item.asset as? AVURLAsset)?.url {
+      TrailerIntroReport.onMeasured?(url, seconds)
+    }
+  }
+
   private func finish() {
     timer?.invalidate()
     timer = nil
@@ -223,8 +277,9 @@ final class TrailerLetterboxDetector {
       itemObservation?.invalidate()
       itemObservation = nil
     }
-    if !isDecided {
+    if !isDecided || !isPastIntro {
       isDecided = true
+      isPastIntro = true
       notify()
     }
   }
@@ -237,6 +292,36 @@ final class TrailerLetterboxDetector {
 
   private func notify() {
     for listener in listeners.values { listener() }
+  }
+
+  /// A logo or a card, not the film: in the middle half of the frame (clear of any
+  /// letterbox bars), mostly black (a logo on black, a fade), or one flat tone with little
+  /// in it (a coloured service card). Exported for tests.
+  nonisolated static func isIntro(_ buffer: CVPixelBuffer) -> Bool {
+    CVPixelBufferLockBaseAddress(buffer, .readOnly)
+    defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+    guard CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_32BGRA,
+          let base = CVPixelBufferGetBaseAddress(buffer) else { return false }
+    let width = CVPixelBufferGetWidth(buffer)
+    let height = CVPixelBufferGetHeight(buffer)
+    let stride = CVPixelBufferGetBytesPerRow(buffer)
+    guard width > 8, height > 8 else { return false }
+    let pixels = base.assumingMemoryBound(to: UInt8.self)
+    var count = 0, dark = 0, sum = 0, squares = 0
+    for y in Swift.stride(from: height / 4, to: height * 3 / 4, by: 2) {
+      for x in Swift.stride(from: 0, to: width, by: 2) {
+        let p = pixels + y * stride + x * 4
+        let luma = (Int(p[2]) * 77 + Int(p[1]) * 150 + Int(p[0]) * 29) >> 8
+        if luma < 28 { dark += 1 }
+        sum += luma
+        squares += luma * luma
+        count += 1
+      }
+    }
+    guard count > 0 else { return false }
+    let mean = Double(sum) / Double(count)
+    let deviation = (Double(squares) / Double(count) - mean * mean).squareRoot()
+    return Double(dark) / Double(count) >= 0.72 || deviation < 14
   }
 
   /// Bars on each axis as a fraction of the frame (the smaller of the two sides), nil
