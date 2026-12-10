@@ -427,8 +427,11 @@ enum TrailerIntroMemory {
 
   private static func remember(url: URL, seconds: Double) {
     var all = UserDefaults.standard.dictionary(forKey: defaultsKey) ?? [:]
+    // The earlier of two answers, as the worker keeps: a preview that started at the kept
+    // second and met a dark shot must not push the start further into the film.
+    let kept = (all[key(for: url)] as? [Double])?.first.map { min($0, seconds) } ?? seconds
     // [seconds, when]: the oldest go first past the limit.
-    all[key(for: url)] = [seconds, Date().timeIntervalSince1970]
+    all[key(for: url)] = [kept, Date().timeIntervalSince1970]
     if all.count > limit {
       let oldest = all.sorted { (($0.value as? [Double])?.last ?? 0) < (($1.value as? [Double])?.last ?? 0) }
       for (key, _) in oldest.prefix(all.count - limit) { all[key] = nil }
