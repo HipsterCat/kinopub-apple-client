@@ -158,11 +158,17 @@ struct WhatsNewPresentation: ViewModifier {
   }
 
   private func considerPresenting() {
-    guard pending == nil, isSignedIn else { return }
+#if DEBUG
+    // `-PIRATICWhatsNew YES` shows every bullet, seen or not — to look at the popup, also
+    // signed out (a simulator must not take one of the kino.pub account's device slots).
+    let forced = UserDefaults.standard.bool(forKey: "PIRATICWhatsNew")
+#else
+    let forced = false
+#endif
+    guard pending == nil, isSignedIn || forced else { return }
     let catalog = AppChangelog.load()
 #if DEBUG
-    // `-PIRATICWhatsNew YES` shows every bullet, seen or not — to look at the popup.
-    if UserDefaults.standard.bool(forKey: "PIRATICWhatsNew") {
+    if forced {
       showingAllForDebug = true
       pending = WhatsNew(version: Bundle.main.appVersionLong,
                          bullets: catalog.newestFirst.flatMap { $0.bullets(languageCode: selectedLanguage) })

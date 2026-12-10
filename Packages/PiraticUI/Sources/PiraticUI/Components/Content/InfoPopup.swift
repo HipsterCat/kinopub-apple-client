@@ -308,6 +308,10 @@ public struct InfoPopupView<Content: View>: View {
             .padding(.vertical, 12)
         }
       }
+      // Stated outright: built with the iOS 27 SDK, `.automatic` under a bottom
+      // `safeAreaBar` turned into the hard edge (frosted plate, sharp line). The soft one
+      // is the progressive blur under Continue (Sasha, 2026-12-10).
+      .scrollEdgeEffectStyle(.soft, for: .bottom)
     }
   }
 #endif
@@ -339,6 +343,10 @@ public struct InfoPopupView<Content: View>: View {
       // Ideal height too: a plain `.sheet` (no page host, e.g. Settings › About) sizes
       // itself from it.
       .frame(idealHeight: macContentHeight, maxHeight: macContentHeight)
+      // Continue stays under the scroll view here. A bottom `safeAreaBar` with the soft
+      // edge style was tried (2026-12-10): in this page-hosted panel macOS draws no scroll
+      // edge effect at all, and in a real Mac sheet it draws only the hard one (even plate
+      // + hairline) whatever the style says. The progressive blur is iPhone / iPad only.
       if let confirmTitle {
         continueButton(confirmTitle)
           .padding(.horizontal, InfoPopupMetrics.padding)
