@@ -256,6 +256,14 @@ public struct HomeHeroCarousel: View {
     return held == features[currentIndex].card.id
   }
 
+  /// The settled title's trailer while it plays: the dots' running capsule follows it,
+  /// as the Apple TV app's does, instead of standing still until it ends.
+  private var currentVideoPlayer: AVPlayer? {
+    guard let playing = heroVideo?.playing, features.indices.contains(currentIndex),
+          playing.cardID == features[currentIndex].card.id else { return nil }
+    return playing.player
+  }
+
   /// The title whose trailer may play: the same conditions as turning on its own, and
   /// its words standing over its own picture. Nil whenever nothing may play.
   private var videoCandidate: Int? {
@@ -398,6 +406,7 @@ public struct HomeHeroCarousel: View {
                          advances: advances,
                          dwellReset: dwellReset,
                          dwell: Self.dwell,
+                         video: currentVideoPlayer,
                          onAdvance: { step(1, animated: false) },
                          onSelect: { go(to: $0) })
           .padding(.bottom, Metrics.dotsBottom)
@@ -1638,6 +1647,8 @@ struct HomeHeroPageDots: View {
   let advances: Bool
   let dwellReset: Int
   let dwell: TimeInterval
+  /// The current title's trailer while it plays; its time fills the capsule meanwhile.
+  let video: AVPlayer?
   let onAdvance: () -> Void
   let onSelect: (Int) -> Void
 
@@ -1651,7 +1662,7 @@ struct HomeHeroPageDots: View {
   var body: some View {
 #if os(iOS) || os(visionOS)
     SystemPageDots(count: count, current: current, shown: shown, advances: advances,
-                   dwellReset: dwellReset, dwell: dwell, onAdvance: onAdvance, onSelect: onSelect)
+                   dwellReset: dwellReset, dwell: dwell, video: video, onAdvance: onAdvance, onSelect: onSelect)
       .fixedSize()
 #else
     DrawnPageDots(count: count, current: current, shown: shown, advances: advances,
@@ -1668,10 +1679,15 @@ private struct SystemPageDots: UIViewRepresentable {
   let advances: Bool
   let dwellReset: Int
   let dwell: TimeInterval
+  let video: AVPlayer?
   let onAdvance: () -> Void
   let onSelect: (Int) -> Void
 
   func makeCoordinator() -> Coordinator { Coordinator() }
+
+  static func dismantleUIView(_ control: UIPageControl, coordinator: Coordinator) {
+    coordinator.follow(nil, timer: nil)
+  }
 
   func makeUIView(context: Context) -> UIPageControl {
     let control = UIPageControl()
@@ -1699,7 +1715,12 @@ private struct SystemPageDots: UIViewRepresentable {
       context.coordinator.dwellReset = dwellReset
       // A new title gets its whole dwell, whoever turned the page.
       timer.currentProgress = 0
+      context.coordinator.follow(nil, timer: timer)
     }
+    // While the trailer plays the banner holds (`advances` is false) and the capsule
+    // follows the trailer's time from where the dwell stood, so it reaches its end with
+    // the trailer and the title turns then (Sasha, 2026-12-10: it stood still before).
+    context.coordinator.follow(video, timer: timer)
     // By the timer's own state, not by a change of `advances`: a timer whose delegate
     // refused its page (`shouldAdvanceToPage` → false, the carousel turns instead) stops
     // at the end of that dwell, while `advances` stays true the whole time. Gated on a
@@ -1718,6 +1739,38 @@ private struct SystemPageDots: UIViewRepresentable {
     var onSelect: (Int) -> Void = { _ in }
     var current = -1
     var dwellReset = 0
+    private weak var followed: AVPlayer?
+    private var timeObserver: Any?
+    /// Where the dwell stood when the trailer began: the trailer fills the rest.
+    private var startProgress: Float = 0
+
+    /// Fills the capsule with `player`'s time, or stops doing so (nil). The timer's own
+    /// fill stays where the trailer left it, so it resumes from there once it ends.
+    func follow(_ player: AVPlayer?, timer: UIPageControlTimerProgress?) {
+      guard player !== followed || (player == nil && timeObserver != nil) else { return }
+      if let timeObserver { followed?.removeTimeObserver(timeObserver) }
+      timeObserver = nil
+      followed = player
+      guard let player, let timer else { return }
+      startProgress = min(max(timer.currentProgress, 0), 1)
+      // Coarse on purpose: the capsule is a few points wide, and a 30 Hz observer would
+      // wake the main thread for nothing.
+      let interval = CMTime(value: 1, timescale: 4)
+      timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) {
+        [weak self, weak timer, weak player] time in
+        MainActor.assumeIsolated {
+          guard let self, let timer, let item = player?.currentItem else { return }
+          let duration = item.duration.seconds
+          guard duration.isFinite, duration > 0 else { return }
+          let fraction = Float(min(max(time.seconds / duration, 0), 1))
+          // Just short of the end: the timer's own last instant turns the title once the
+          // trailer has ended and the hold lets go, not the trailer's final frames.
+          let value = min(self.startProgress + (1 - self.startProgress) * fraction, 0.98)
+          // Never backwards: a seek on reclaim or a late duration must not shrink it.
+          if value > timer.currentProgress { timer.currentProgress = value }
+        }
+      }
+    }
 
     /// The control would turn its own page; the carousel turns it instead, and the dots
     /// follow the carousel.
