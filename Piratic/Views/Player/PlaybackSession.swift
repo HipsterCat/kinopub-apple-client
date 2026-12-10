@@ -507,11 +507,7 @@ final class PlaybackLauncher: ObservableObject {
     let duration = Double((item as? Episode)?.duration
       ?? (item as? MediaItem)?.primaryVideo?.duration ?? 0)
     let runtime = duration > 0 ? duration : (local?.duration ?? 0)
-    // Nor is a place inside the Up Next lead: resumed there, the player offers the next
-    // episode at once and moves on to it — press 1×01, get 1×02 still loading (Sasha's
-    // screen, 2026-12-10, 41:40 of 42:43).
-    let tail = max(Self.endSlack, WatchProgress.upNextLeadTime(forDuration: runtime))
-    let atEnd = runtime > 0 && place >= runtime - tail
+    let atEnd = runtime > 0 && place >= runtime - Self.endSlack
     return (place, runtime, atEnd)
   }
 
