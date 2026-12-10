@@ -202,6 +202,8 @@ final class TrailerPreviewModel: ObservableObject {
   /// `isResume`: `resumeAt` is where it was left, kept as is and read for no logo.
   func start(url: URL, hasSound: Bool? = nil, resumeAt: CMTime? = nil, isResume: Bool = false) {
     if let hasSound, self.hasSound != hasSound { self.hasSound = hasSound }
+    // A position in the first second is not restored (`pendingSeek`): that is a fresh start.
+    let isResume = isResume && (resumeAt.map { $0.isValid && $0.seconds > 1 } ?? false)
     // A fresh preview: past TVOE's logo, the source's card, and what an earlier preview of
     // this stream measured as its logo.
     let resumeAt = isResume ? resumeAt
