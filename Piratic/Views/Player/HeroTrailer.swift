@@ -68,23 +68,25 @@ struct HeroTrailerStream: Hashable, Sendable {
   let url: URL
   var hasSound = true
   /// Where the preview starts, when the source knows better than `introSkip`.
-  var startAt: CMTime?
+  var startSeconds: Double?
   /// Its link stops working within hours (ivi's): not kept for the whole launch.
   var expires = false
 
-  init(url: URL, hasSound: Bool = true, startAt: CMTime? = nil, expires: Bool = false) {
+  init(url: URL, hasSound: Bool = true, startSeconds: Double? = nil, expires: Bool = false) {
     self.url = url
     self.hasSound = hasSound
-    self.startAt = startAt
+    self.startSeconds = startSeconds
     self.expires = expires
   }
+
+  var startAt: CMTime? { startSeconds.map { CMTime(seconds: $0, preferredTimescale: 600) } }
 
   /// ivi: its background cut starts on the picture; the full trailer may open on a
   /// «ПРЕМЬЕРА» or studio card (~2–3 s). Its CDN host differs by who asks, so this is
   /// decided here, not by host.
   init(_ ivi: IviTrailerStream) {
     self.init(url: ivi.url, hasSound: ivi.hasSound,
-              startAt: ivi.hasSound ? CMTime(seconds: HeroTrailerSource.iviIntro, preferredTimescale: 600) : nil,
+              startSeconds: ivi.hasSound ? HeroTrailerSource.iviIntro : nil,
               expires: true)
   }
 }
