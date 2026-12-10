@@ -25,28 +25,70 @@ import SwiftUI
 /// none. Sasha, 2026-12-02: «тут как раз подошел бы хлс поток твое».
 enum HeroTrailerSource {
 
-  static func url(kinopubID: Int, kinopubTrailer: URL?, metadata: MetadataService) async -> URL? {
+  /// The worker's best (`/v1/trailers`: TVOE → ivi → START → Kinopoisk HD → Apple TV), else
+  /// kino.pub's own trailer (Sasha, 2026-12-10: Apple ≈ kino.pub, both often not Russian).
+  static func stream(kinopubID: Int, kinopubTrailer: URL?, metadata: MetadataService) async -> HeroTrailerStream? {
     if kinopubID > 0, let client = metadata.tvoeTrailers,
-       let stream = await client.trailers(kinopub: kinopubID).lazy.compactMap(\.streamURL).first {
-      return stream
+       let best = await client.heroTrailers(kinopub: kinopubID).first {
+      return HeroTrailerStream(best)
     }
-    return kinopubTrailer
+    return kinopubTrailer.map { HeroTrailerStream(url: $0) }
   }
 
   /// Where a muted preview of `url` starts: TVOE's trailers all open on the TVOE logo, so
   /// past it and a couple of seconds more (Sasha, 2026-12-10). Nil = from the top.
   static func introSkip(for url: URL) -> CMTime? {
-    guard url.host() == "hls.cdn.tvoe.live" else { return nil }
-    return CMTime(seconds: tvoeIntro, preferredTimescale: 600)
+    switch url.host() {
+    case "hls.cdn.tvoe.live": return CMTime(seconds: tvoeIntro, preferredTimescale: 600)
+    default: return nil
+    }
   }
 
-  /// TVOE's logo sting plus two seconds.
+  /// TVOE's logo sting (0–5 s on every trailer measured) plus two seconds.
   static let tvoeIntro: Double = 7
+  /// ivi's «ПРЕМЬЕРА» card (~3 s) plus one.
+  static let iviIntro: Double = 4
 
   /// A guest's TMDB title: TVOE's trailer through the worker, no account needed.
-  static func url(tmdbKey: String, metadata: MetadataService) async -> URL? {
+  static func stream(tmdbKey: String, metadata: MetadataService) async -> HeroTrailerStream? {
     guard let client = metadata.tvoeTrailers else { return nil }
-    return await client.trailers(tmdb: tmdbKey).lazy.compactMap(\.streamURL).first
+    return await client.heroTrailers(tmdb: tmdbKey).first.map(HeroTrailerStream.init)
+  }
+}
+
+/// What a hero plays, and whether it has sound: a source says so with its URL (ivi's
+/// background cut has no sound track), and a silent one gets no speaker and no full
+/// screen (Sasha, 2026-12-10).
+struct HeroTrailerStream: Hashable, Sendable {
+  let url: URL
+  var hasSound = true
+  /// Where the preview starts, when the source knows better than `introSkip`.
+  var startSeconds: Double?
+  /// Its link stops working within hours (ivi's): not kept for the whole launch.
+  var expires = false
+
+  init(url: URL, hasSound: Bool = true, startSeconds: Double? = nil, expires: Bool = false) {
+    self.url = url
+    self.hasSound = hasSound
+    self.startSeconds = startSeconds
+    self.expires = expires
+  }
+
+  var startAt: CMTime? { startSeconds.map { CMTime(seconds: $0, preferredTimescale: 600) } }
+
+  /// The worker's entry: it says the sound, the start and whether the link expires.
+  init(_ ref: HeroTrailerRef) {
+    self.init(url: ref.url, hasSound: ref.hasSound,
+              startSeconds: ref.startSeconds > 1 ? ref.startSeconds : nil, expires: ref.expires != nil)
+  }
+
+  /// ivi: its background cut starts on the picture; the full trailer may open on a
+  /// «ПРЕМЬЕРА» or studio card (~2–3 s). Its CDN host differs by who asks, so this is
+  /// decided here, not by host.
+  init(_ ivi: IviTrailerStream) {
+    self.init(url: ivi.url, hasSound: ivi.hasSound,
+              startSeconds: ivi.hasSound ? HeroTrailerSource.iviIntro : nil,
+              expires: true)
   }
 }
 
@@ -66,7 +108,7 @@ final class HomeHeroTrailer: HeroVideoSource {
   private(set) var holdingID: Int?
 
   /// The stream for a banner title, nil when it has none (set by the page).
-  @ObservationIgnored var resolve: @MainActor (Int) async -> URL? = { _ in nil }
+  @ObservationIgnored var resolve: @MainActor (Int) async -> HeroTrailerStream? = { _ in nil }
   /// The banner title's name, for the Mac player window.
   @ObservationIgnored var titleFor: @MainActor (Int) -> String = { _ in "" }
 
@@ -177,7 +219,7 @@ final class HomeHeroTrailer: HeroVideoSource {
       self.loadedID = cardID
       self.model.displayTitle = self.titleFor(cardID)
       self.model.setActive(true)
-      self.model.start(url: url)
+      self.model.start(url: url.url, hasSound: url.hasSound, resumeAt: url.startAt)
       self.refresh()
     }
   }

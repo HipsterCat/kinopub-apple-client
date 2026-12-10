@@ -25,6 +25,9 @@ final class TrailerPreviewModel: ObservableObject {
   @Published private(set) var isReady: Bool = false
   /// Off once someone asks for the sound — the bar's speaker (iPad) or full screen.
   @Published private(set) var isMuted: Bool = true
+  /// False for a cut without a sound track (ivi's background loop): no speaker, no full
+  /// screen for it (Sasha, 2026-12-10).
+  @Published private(set) var hasSound: Bool = true
   /// Shown full screen (iOS) or in the player window (Mac) — `setFullScreen`.
   @Published private(set) var isExpanded: Bool = false
   /// The title's name, for the Mac player window the trailer continues in.
@@ -186,7 +189,9 @@ final class TrailerPreviewModel: ObservableObject {
   /// Plays the trailer muted behind the artwork. A repeat call for the URL already
   /// running is ignored, so a re-rendered hero doesn't restart it from the top.
   /// `resumeAt`: the frame it shows first (a trailer taken back from another model).
-  func start(url: URL, resumeAt: CMTime? = nil) {
+  /// `hasSound`: nil keeps what the trailer had (a held or reclaimed one coming back).
+  func start(url: URL, hasSound: Bool? = nil, resumeAt: CMTime? = nil) {
+    if let hasSound, self.hasSound != hasSound { self.hasSound = hasSound }
     // TVOE's trailers open on its logo: a preview starts past it.
     let resumeAt = resumeAt ?? HeroTrailerSource.introSkip(for: url)
 #if !os(tvOS)
@@ -223,9 +228,20 @@ final class TrailerPreviewModel: ObservableObject {
     // (the kinopub-tvos teardown's ceiling, scout #100).
     item.preferredMaximumResolution = CGSize(width: 1920, height: 1080)
     item.preferredPeakBitRate = 8_000_000
-    let player = AVPlayer(playerItem: item)
+    // No subtitles in a preview: muted, the system's «Show when muted» captions (27's
+    // generated ones among them) assume English speech and run over the artwork (Sasha,
+    // 2026-12-10). Criteria off before the item is handed over, as the film player does;
+    // the legible group left empty once it loads. Full screen still offers them in AVKit.
+    let player = AVPlayer()
+    player.appliesMediaSelectionCriteriaAutomatically = false
     player.isMuted = true
+    player.replaceCurrentItem(with: item)
     isMuted = true
+    Task { [weak item] in
+      guard let asset = item?.asset,
+            let legible = try? await asset.loadMediaSelectionGroup(for: .legible) else { return }
+      item?.select(nil, in: legible)
+    }
 #if os(macOS)
     // Muted, it still starts audio output: on the Mac's own speakers, not the AirPods
     // (`MutedPreviewAudioRoute`). Heard (`setMuted`, full screen, AVKit's own volume
@@ -590,6 +606,8 @@ struct HeroTrailerButtons: ToolbarContent {
   var placement: ToolbarItemPlacement = .primaryAction
 
   var body: some ToolbarContent {
+    // A cut with no sound track has nothing to turn on or to watch full screen.
+    if trailer.hasSound {
     ToolbarItemGroup(placement: placement) {
       if showsSound {
         Button {
@@ -610,6 +628,7 @@ struct HeroTrailerButtons: ToolbarContent {
 #if !os(visionOS)
     ToolbarSpacer(.fixed, placement: placement)
 #endif
+    }
   }
 }
 #endif
@@ -3944,6 +3963,7 @@ struct MediaItemHeroView: View {
         Button(role: .destructive, action: onDeleteDownload) {
           Label("Delete Download", systemImage: "trash")
         }
+        .systemDestructiveTint()
       }
 #if !os(tvOS)
       externalMenus

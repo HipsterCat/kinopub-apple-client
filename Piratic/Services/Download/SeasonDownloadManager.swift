@@ -179,7 +179,8 @@ final class SeasonDownloadManager: ObservableObject {
             meta.skipSegmentsResolved = resolved
           }
           let ready = meta
-          await center.start(meta: ready, file: item.file, estimatedBytes: item.bytes)
+          // Until the engine holds it: callers (Automatic Downloads) look for it right after.
+          await center.start(meta: ready, file: item.file, estimatedBytes: item.bytes).value
           return (index, ready)
         }
       }

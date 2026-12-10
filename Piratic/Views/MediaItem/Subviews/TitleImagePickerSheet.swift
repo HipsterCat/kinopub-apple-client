@@ -1577,15 +1577,19 @@ struct TitleImageAdminMenuItems: View {
       Button(role: .destructive) { actions.forget(.logo) } label: {
         Label("Forget Logo", systemImage: "trash")
       }
+      .systemDestructiveTint()
       Button(role: .destructive) { actions.forget(.poster) } label: {
         Label("Forget Poster", systemImage: "trash")
       }
+      .systemDestructiveTint()
       Button(role: .destructive) { actions.forget(.cover) } label: {
         Label("Forget Cover", systemImage: "trash")
       }
+      .systemDestructiveTint()
       Button(role: .destructive) { actions.forget(.backdrop) } label: {
         Label("Forget Backdrop", systemImage: "trash")
       }
+      .systemDestructiveTint()
       Divider()
       Button { actions.resetLocalCache() } label: {
         Label("Reset Local Cache", systemImage: "externaldrive.badge.xmark")

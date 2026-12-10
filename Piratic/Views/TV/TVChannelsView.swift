@@ -391,6 +391,7 @@ struct TVChannelsView: View {
         } label: {
           Label("TVSource_Remove".localized, systemImage: "trash")
         }
+        .systemDestructiveTint()
       } label: {
         Label("TVSource_SourceMenu".localized, systemImage: "ellipsis.circle")
           .labelStyle(.iconOnly)

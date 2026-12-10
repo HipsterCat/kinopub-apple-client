@@ -528,12 +528,18 @@ struct MediaItemView: View {
           guard !Task.isCancelled else { return }
         }
 #endif
-        let resolved = await HeroTrailerSource.url(kinopubID: item.id, kinopubTrailer: item.trailerURL,
-                                                   metadata: appContext.metadataService)
+        // A guest's TMDB-only page (stand-in id < 0) asks by its TMDB id.
+        let resolved: HeroTrailerStream?
+        if let external = ExternalTitle(itemID: item.id) {
+          resolved = await HeroTrailerSource.stream(tmdbKey: external.tmdbKey, metadata: appContext.metadataService)
+        } else {
+          resolved = await HeroTrailerSource.stream(kinopubID: item.id, kinopubTrailer: item.trailerURL,
+                                                    metadata: appContext.metadataService)
+        }
         try? await Task.sleep(until: start + .seconds(MediaItemHeroView.trailerLeadIn))
-        guard let url = resolved, !Task.isCancelled else { return }
+        guard let resolved, !Task.isCancelled else { return }
         trailer.displayTitle = item.title
-        trailer.start(url: url)
+        trailer.start(url: resolved.url, hasSound: resolved.hasSound, resumeAt: resolved.startAt)
       }
 #endif
       // `trailer.setActive` lives on `MediaItemHeroView`'s own `onChange` — see
@@ -742,6 +748,7 @@ struct MediaItemView: View {
           } label: {
             Label("Delete Download", systemImage: "trash")
           }
+          .systemDestructiveTint()
         } label: {
           ToolbarDownloadLabel(phase: phase, mediaItem: itemModel.mediaItem)
         }

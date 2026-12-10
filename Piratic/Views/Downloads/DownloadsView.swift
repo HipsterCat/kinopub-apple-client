@@ -333,6 +333,7 @@ private struct DownloadsOptionsMenu: View {
         Button(role: .destructive, action: onDeleteAll) {
           Label("Downloads_DeleteAll", systemImage: "trash")
         }
+        .systemDestructiveTint()
         .disabled(!hasDownloads)
       }
       // «Сортировка ›» with the order inside: inline, its four rows ran the menu off
@@ -497,6 +498,7 @@ struct DownloadedSeriesPage: View {
           } label: {
             Label("Downloads_DeleteSeries", systemImage: "trash")
           }
+          .systemDestructiveTint()
         } label: {
           Label("Download Options", systemImage: "ellipsis")
         }
@@ -758,6 +760,7 @@ private struct DownloadEntryRow: View {
       Button(role: .destructive) { center.delete(title) } label: {
         Label("Delete Download", systemImage: "trash")
       }
+      .systemDestructiveTint()
     }
   }
 }
@@ -924,6 +927,7 @@ struct DownloadActivityMenuItems: View {
     Button(role: .destructive) { center.cancel(activity) } label: {
       Label("Cancel Download", systemImage: "xmark")
     }
+    .systemDestructiveTint()
   }
 }
 
