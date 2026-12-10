@@ -203,14 +203,40 @@ rescue JSON::ParserError => e
   []
 end
 
+# WhatsNew/versions.json: the first day of each marketing version, oldest first.
+def whats_new_version_starts
+  path = File.expand_path("../Piratic/Resources/WhatsNew/versions.json", __dir__)
+  return [] unless File.exist?(path)
+
+  Array(JSON.parse(File.read(path))["versions"])
+    .map { |item| { "version" => item["version"].to_s, "since" => item["since"].to_s } }
+    .sort_by { |item| item["since"] }
+rescue JSON::ParserError => e
+  UI.important("WhatsNew/versions.json did not parse (#{e.message})")
+  []
+end
+
+# Same rule as AppChangelog.version(forDate:versions:): an entry's own "version" wins,
+# otherwise the latest version that began on or before its date.
+def whats_new_entry_version(payload, starts)
+  explicit = payload["version"].to_s.strip
+  return explicit unless explicit.empty?
+
+  date = payload["date"].to_s
+  return starts.last&.dig("version").to_s if date.empty?
+
+  (starts.reverse.find { |item| item["since"] <= date } || starts.first)&.dig("version").to_s
+end
+
 def whats_new_fragment_bullets(version)
   dir = File.expand_path("../Piratic/Resources/WhatsNew/entries", __dir__)
   return [] unless Dir.exist?(dir)
 
+  starts = whats_new_version_starts
   fragments = Dir.glob(File.join(dir, "*.json")).filter_map do |path|
     begin
       payload = JSON.parse(File.read(path))
-      next unless payload["version"].to_s == version
+      next unless whats_new_entry_version(payload, starts) == version
 
       {
         "id" => payload["id"].to_s.empty? ? File.basename(path, ".json") : payload["id"].to_s,
@@ -596,6 +622,9 @@ platform :ios do
     version = marketing_version
     UI.user_error!("Could not read MARKETING_VERSION from project.pbxproj") if version.to_s.strip.empty?
     UI.message("MARKETING_VERSION=#{version}")
+    unless whats_new_version_starts.any? { |item| item["version"] == version }
+      UI.user_error!("WhatsNew/versions.json has no start day for #{version}: add {\"version\": \"#{version}\", \"since\": \"YYYY-MM-DD\"}")
+    end
 
     notes = changelog_text
     UI.user_error!("What to Test text is empty") if notes.to_s.strip.empty?
