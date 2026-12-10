@@ -228,9 +228,20 @@ final class TrailerPreviewModel: ObservableObject {
     // (the kinopub-tvos teardown's ceiling, scout #100).
     item.preferredMaximumResolution = CGSize(width: 1920, height: 1080)
     item.preferredPeakBitRate = 8_000_000
-    let player = AVPlayer(playerItem: item)
+    // No subtitles in a preview: muted, the system's «Show when muted» captions (27's
+    // generated ones among them) assume English speech and run over the artwork (Sasha,
+    // 2026-12-10). Criteria off before the item is handed over, as the film player does;
+    // the legible group left empty once it loads. Full screen still offers them in AVKit.
+    let player = AVPlayer()
+    player.appliesMediaSelectionCriteriaAutomatically = false
     player.isMuted = true
+    player.replaceCurrentItem(with: item)
     isMuted = true
+    Task { [weak item] in
+      guard let asset = item?.asset,
+            let legible = try? await asset.loadMediaSelectionGroup(for: .legible) else { return }
+      item?.select(nil, in: legible)
+    }
 #if os(macOS)
     // Muted, it still starts audio output: on the Mac's own speakers, not the AirPods
     // (`MutedPreviewAudioRoute`). Heard (`setMuted`, full screen, AVKit's own volume
