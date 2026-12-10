@@ -1526,6 +1526,7 @@ struct MediaItemView: View {
                         filmixPlay: itemModel.filmixPost?.episodes.isEmpty == false ? { [itemModel] season, episode, voice in
                           await itemModel.filmixPlay(season: season, episode: episode, translation: voice)
                         } : nil,
+                        filmixFailure: { [itemModel] in itemModel.filmixFailure },
                         filmixFiles: { [itemModel] season, episode in
                           itemModel.filmixFiles(season: season, episode: episode)
                         },
@@ -1969,7 +1970,7 @@ struct MediaItemView: View {
   private func playFromFilmix(translation: String?) {
     Task { @MainActor in
       guard let video = await itemModel.filmixPlay(translation: translation) else {
-        errorHandler.setMessage(String(localized: "MediaItem_FilmixPlayFailed"))
+        errorHandler.setMessage(itemModel.filmixFailure ?? String(localized: "MediaItem_FilmixPlayFailed"))
         return
       }
 #if os(macOS)

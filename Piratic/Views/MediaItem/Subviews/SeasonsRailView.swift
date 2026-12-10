@@ -299,6 +299,8 @@ struct SeasonsRailView: View {
   /// An episode from Filmix as a video for our player (TMDB / TVmaze numbering, a voice or
   /// nil for the remembered one); set only when Filmix carries the series surely.
   var filmixPlay: ((_ season: Int, _ episode: Int, _ translation: String?) async -> ExternalVideo?)? = nil
+  /// Why the last `filmixPlay` gave nothing (e.g. the CDN limits this address), if known.
+  var filmixFailure: () -> String? = { nil }
   /// Filmix's voices of an episode, Russian first: with more than one, the entry is a submenu.
   var filmixFiles: ((_ season: Int, _ episode: Int) -> [FilmixFile])? = nil
   /// TMDB's frames of an episode (TMDB / TVmaze numbering), for its Info.
@@ -3136,7 +3138,7 @@ struct SeasonsRailView: View {
     guard let filmixPlay else { return }
     Task { @MainActor in
       guard let video = await filmixPlay(season, episode, translation) else {
-        errorHandler.setMessage(String(localized: "MediaItem_FilmixPlayFailed"))
+        errorHandler.setMessage(filmixFailure() ?? String(localized: "MediaItem_FilmixPlayFailed"))
         return
       }
 #if os(macOS)

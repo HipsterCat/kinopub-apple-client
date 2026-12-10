@@ -99,6 +99,14 @@ public struct FilmixPost: Sendable, Equatable {
   }
 }
 
+/// What a Filmix CDN file answered to `FilmixClient.check`.
+public enum FilmixStreamCheck: Sendable, Equatable {
+  case ok
+  /// 429: the CDN limits this address; `retryAfter` seconds from its header.
+  case rateLimited(retryAfter: TimeInterval?)
+  case failed
+}
+
 public enum FilmixError: Error, Equatable {
   case unreachable
   case badAnswer
@@ -112,6 +120,29 @@ public enum FilmixClient {
   public static let guestQuality = 480
   public static let accountQuality = 720
   public static let proQuality = 2160
+
+  // MARK: Stream check
+
+  /// Whether a Filmix CDN file answers before the player gets it. The CDN answers a
+  /// rate-limited address with 429 and an empty HTML body; AVPlayer then waits until our
+  /// watchdog fires «Стрим слишком долго не отвечает» (Sasha, 2026-12-10: every node, every
+  /// quality and even the trailer answered his Mac 429, Retry-After 1–10 h). One request
+  /// for two bytes; the body is never read.
+  public static func check(_ url: URL, session: URLSession = .shared) async -> FilmixStreamCheck {
+    var request = URLRequest(url: url, timeoutInterval: 8)
+    request.setValue("bytes=0-1", forHTTPHeaderField: "Range")
+    do {
+      let (bytes, response) = try await session.bytes(for: request)
+      bytes.task.cancel()
+      guard let http = response as? HTTPURLResponse else { return .failed }
+      if http.statusCode == 429 {
+        return .rateLimited(retryAfter: http.value(forHTTPHeaderField: "Retry-After").flatMap(TimeInterval.init))
+      }
+      return (200..<300).contains(http.statusCode) ? .ok : .failed
+    } catch {
+      return .failed
+    }
+  }
 
   // MARK: Worker
 

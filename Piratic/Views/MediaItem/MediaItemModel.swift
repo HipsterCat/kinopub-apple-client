@@ -1072,7 +1072,13 @@ class MediaItemModel: ObservableObject {
   /// without one, the remembered voice, else Filmix's first Russian one. Links are asked
   /// again here: Filmix issues them per request. Quality: the best this account plays (480p
   /// without an account, 720 with one, all with PRO).
+  ///
+  /// The file is checked before the player gets it: Filmix's CDN answers a rate-limited
+  /// address 429, which AVPlayer only shows as a timeout. Without a picked voice another
+  /// voice on another CDN host is tried (at most three checks). Nil on failure, with the
+  /// reason in `filmixFailure`.
   func filmixPlay(season: Int? = nil, episode: Int? = nil, translation: String? = nil) async -> ExternalVideo? {
+    filmixFailure = nil
     guard let id = filmixPost?.id else { return nil }
     let defaults = UserDefaults.standard
     if let translation { defaults.set(FilmixFile.voiceKey(translation), forKey: Self.filmixVoiceKey) }
@@ -1084,15 +1090,45 @@ class MediaItemModel: ObservableObject {
     // Only files this account may play: above the limit Filmix serves a placeholder.
     let files = filmixFiles(season: season, episode: episode).filter { $0.best(upTo: limit) != nil }
     let wanted = translation.map(FilmixFile.voiceKey) ?? defaults.string(forKey: Self.filmixVoiceKey)
-    guard let file = files.first(where: { FilmixFile.voiceKey($0.translation) == wanted }) ?? files.first,
-          let quality = file.best(upTo: limit),
-          let url = file.url(quality: quality) else { return nil }
-    var name = "Filmix · \(file.displayName)"
-    if let season, let episode { name = String(format: "S%02dE%02d", season, episode) + " · " + file.displayName }
-    return ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: name,
-                         streamURL: url, userAgent: nil,
-                         sourceKey: "filmix-\(id)-\(season ?? 0)-\(episode ?? 0)-\(FilmixFile.voiceKey(file.translation))",
-                         isHLS: false, pageURL: fresh.pageURL)
+    let first = files.first(where: { FilmixFile.voiceKey($0.translation) == wanted }) ?? files.first
+    guard let first else { return nil }
+    // A picked voice is played or reported, never swapped for another.
+    let candidates = translation != nil ? [first] : [first] + files.filter { $0 != first }
+    var limitedHosts: Set<String> = []
+    var retryAfter: TimeInterval?
+    var checks = 0
+    for file in candidates where checks < 3 {
+      guard let quality = file.best(upTo: limit), let url = file.url(quality: quality) else { continue }
+      let host = url.host() ?? ""
+      if limitedHosts.contains(host) { continue }
+      checks += 1
+      switch await FilmixClient.check(url) {
+      case .ok:
+        var name = "Filmix · \(file.displayName)"
+        if let season, let episode { name = String(format: "S%02dE%02d", season, episode) + " · " + file.displayName }
+        return ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: name,
+                             streamURL: url, userAgent: nil,
+                             sourceKey: "filmix-\(id)-\(season ?? 0)-\(episode ?? 0)-\(FilmixFile.voiceKey(file.translation))",
+                             isHLS: false, pageURL: fresh.pageURL)
+      case let .rateLimited(seconds):
+        limitedHosts.insert(host)
+        if let seconds { retryAfter = min(retryAfter ?? seconds, seconds) }
+      case .failed:
+        continue
+      }
+    }
+    if !limitedHosts.isEmpty { filmixFailure = Self.filmixRateLimitedText(retryAfter: retryAfter) }
+    return nil
+  }
+
+  /// Why the last `filmixPlay` gave nothing, when it knows more than «не отдал».
+  private(set) var filmixFailure: String?
+
+  private static func filmixRateLimitedText(retryAfter: TimeInterval?) -> String {
+    guard let retryAfter, retryAfter > 0 else { return String(localized: "MediaItem_FilmixRateLimited") }
+    let wait = Duration.seconds(max(60, retryAfter))
+      .formatted(.units(allowed: [.hours, .minutes], width: .abbreviated, maximumUnitCount: 1, fractionalPart: .hide(rounded: .up)))
+    return String(format: String(localized: "MediaItem_FilmixRateLimitedFor"), wait)
   }
 
   /// The Filmix voice last picked (any title), as `FilmixFile.voiceKey`.
