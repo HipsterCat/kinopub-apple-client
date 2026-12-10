@@ -270,9 +270,16 @@ struct PiraticApp: App {
     // 16:9; a different aspect just letterboxes inside a correctly-sized window instead of
     // opening wrong.
     .defaultWindowPlacement { _, context in
-      let visible = context.defaultDisplay.visibleRect
+      // On the display of the window Play was pressed in: the system's default display
+      // is the built-in one even when that window sits on another (a Sidecar iPad,
+      // 2026-12-10), and the placement context offers no other display on the Mac.
+      let source = MainActor.assumeIsolated { PlayerWindowScreen.sourceVisibleRect(default: context.defaultDisplay) }
+      let visible = source ?? context.defaultDisplay.visibleRect
       let width = min(visible.width * 0.8, visible.height * 0.8 * (16.0 / 9.0))
-      return WindowPlacement(.center, size: CGSize(width: width, height: width * 9.0 / 16.0))
+      let size = CGSize(width: width, height: width * 9.0 / 16.0)
+      guard source != nil else { return WindowPlacement(.center, size: size) }
+      return WindowPlacement(CGPoint(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2),
+                             size: size)
     }
 
     // Custom Settings window (not SwiftUI `Settings` scene) so we own the chrome —

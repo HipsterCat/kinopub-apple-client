@@ -18,6 +18,30 @@ import Combine
 import PiraticLogging
 import OSLog
 
+/// Where a new player window opens: on the screen of the window Play was pressed in.
+/// `defaultWindowPlacement` gets only the system's default display on the Mac, which stays
+/// the built-in one when the library window is on another (a Sidecar iPad, 2026-12-10).
+@MainActor
+enum PlayerWindowScreen {
+  /// That screen's visible rect in the placement's coordinates, or `nil` to keep the
+  /// system's choice: the source is already on the default display, there is no source,
+  /// or the placement's coordinates cannot be matched to the screens. The placement
+  /// speaks global top-left points (`DisplayProxy.bounds`); AppKit's screens are
+  /// bottom-left from the primary screen, so the frames are flipped against it, and used
+  /// only when the default display's bounds are one of them flipped that way.
+  static func sourceVisibleRect(default display: DisplayProxy) -> CGRect? {
+    let window = NSApp.keyWindow ?? NSApp.mainWindow
+      ?? NSApp.orderedWindows.first { $0.isVisible && $0.canBecomeMain }
+    guard let source = window?.screen, let primary = NSScreen.screens.first else { return nil }
+    func flipped(_ rect: CGRect) -> CGRect {
+      CGRect(x: rect.minX, y: primary.frame.maxY - rect.maxY, width: rect.width, height: rect.height)
+    }
+    guard NSScreen.screens.contains(where: { flipped($0.frame) == display.bounds }),
+          flipped(source.frame) != display.bounds else { return nil }
+    return flipped(source.visibleFrame)
+  }
+}
+
 /// `AVPlayerView` that says when it lands in a window. SwiftUI hands the representable its
 /// view before the window exists; the window is what the chrome dresses.
 final class MacPlayerHostView: AVPlayerView {
