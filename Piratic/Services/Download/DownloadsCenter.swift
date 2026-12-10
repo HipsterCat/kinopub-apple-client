@@ -207,6 +207,17 @@ final class DownloadsCenter: ObservableObject {
   static let simultaneousKey = "downloads.simultaneous"
   private static let queuedKey = "downloads.queued"
   private static let reservationsKey = "downloads.reservedBytes"
+  private static let startedWatchedKey = "downloads.startedWatched"
+
+  /// Downloads in flight (`DownloadsLibrary.key`) asked for when already watched: kept
+  /// when unfinished downloads of watched episodes are cancelled
+  /// (`DownloadsCleanup.cancelWatchedUnfinished`).
+  private(set) var startedWatched: Set<String> {
+    didSet {
+      guard startedWatched != oldValue else { return }
+      UserDefaults.standard.set(Array(startedWatched), forKey: Self.startedWatchedKey)
+    }
+  }
 
   /// Bytes each started download is expected to take (`HLSDownloadKey` → estimate), so a
   /// second season asked for while the first is still downloading is measured against
@@ -251,6 +262,7 @@ final class DownloadsCenter: ObservableObject {
     self.library = library
     simultaneous = UserDefaults.standard.object(forKey: Self.simultaneousKey) as? Bool ?? true
     queued = UserDefaults.standard.stringArray(forKey: Self.queuedKey) ?? []
+    startedWatched = Set(UserDefaults.standard.stringArray(forKey: Self.startedWatchedKey) ?? [])
     reservations = UserDefaults.standard.data(forKey: Self.reservationsKey)
       .flatMap { try? JSONDecoder().decode([String: Reservation].self, from: $0) } ?? [:]
 
@@ -368,9 +380,27 @@ final class DownloadsCenter: ObservableObject {
   /// True when `meta` is downloaded or already on its way, so it needs no new space.
   func isDownloadedOrActive(_ meta: DownloadMeta) -> Bool {
     let key = HLSDownloadKey.make(for: meta)
-    return activities.contains { HLSDownloadKey.make(for: $0.meta) == key }
+    return isLiveOrStarting(key)
+      || activities.contains { HLSDownloadKey.make(for: $0.meta) == key }
       || downloaded.contains { HLSDownloadKey.make(for: $0.meta) == key }
   }
+
+  /// True when one playable is on its way: being handed to an engine, or held by one.
+  /// Asks the engines, not `activities`, which is rebuilt a quarter of a second later —
+  /// a second start in that gap made a second copy («Раскопки» 1×06 twice, 2026-12-10).
+  func isLiveOrStarting(itemID: Int, season: Int?, video: Int?) -> Bool {
+    isLiveOrStarting("\(itemID)|\(video.map(String.init) ?? "-")|\(season.map(String.init) ?? "-")")
+  }
+
+  /// By `HLSDownloadKey`.
+  private func isLiveOrStarting(_ key: String) -> Bool {
+    starting.contains(key)
+      || hlsManager.activeDownloads.contains { HLSDownloadKey.make(for: $0.meta) == key }
+      || downloadManager.activeDownloads.values.contains { HLSDownloadKey.make(for: $0.metadata) == key }
+  }
+
+  /// Playables handed to `start` whose engine has not taken them yet (links, sidecars).
+  private var starting: Set<String> = []
 
   /// Reservations whose download is gone — finished, cancelled, failed. One not running
   /// yet keeps its place for a minute, while its links and playlist load.
@@ -395,11 +425,22 @@ final class DownloadsCenter: ObservableObject {
   @discardableResult
   func start(meta: DownloadMeta, file: FileInfo, estimatedBytes: Int64 = 0) -> Task<Void, Never> {
     guard FeatureFlags.downloadsEnabled else { return Task {} }
+    let key = HLSDownloadKey.make(for: meta)
+    // Already on its way (another button, Automatic Downloads, a notification's action):
+    // one copy per playable.
+    guard !isLiveOrStarting(key) else { return Task {} }
+    starting.insert(key)
+    // Asked for after it was watched — a rewatch offline: «watched» must not cancel it.
+    let libraryKey = DownloadsLibrary.key(meta)
+    if DownloadWatched.keys(of: [meta]).contains(libraryKey) {
+      startedWatched.insert(libraryKey)
+    }
     if estimatedBytes > 0 {
       reservations[HLSDownloadKey.make(for: meta)] = Reservation(bytes: estimatedBytes, since: Date())
     }
     let waits = !simultaneous && isAnyActive
     return Task { @MainActor in
+      defer { starting.remove(key) }
       let ready = await SubtitleSidecarStore.localize(meta)
 #if os(iOS) || os(visionOS)
       if let hls = URL(string: file.url.hls4), !file.url.hls4.isEmpty {
@@ -426,6 +467,10 @@ final class DownloadsCenter: ObservableObject {
       return
     }
     guard downloadManager.activeDownloads[url] == nil else { return }
+    let key = HLSDownloadKey.make(for: meta)
+    guard !downloadManager.activeDownloads.values.contains(where: { HLSDownloadKey.make(for: $0.metadata) == key }) else {
+      return
+    }
     let download = downloadManager.startDownload(url: url, withMetadata: meta)
     if waits {
       download.pause()
@@ -607,6 +652,7 @@ final class DownloadsCenter: ObservableObject {
 #if DEBUG
     if DownloadsFixture.isOn { return }
 #endif
+    removeDuplicateFiles()
     var rows: [DownloadActivity] = []
     for hls in hlsManager.activeDownloads {
       let phase: DownloadActivity.Phase =
@@ -646,10 +692,32 @@ final class DownloadsCenter: ObservableObject {
     // Forget waiting ids whose download is gone (finished, cancelled elsewhere).
     let live = Set(rows.map(\.id))
     if queued.contains(where: { !live.contains($0) }) { queued.removeAll { !live.contains($0) } }
+    // Gone (finished, cancelled): no longer kept from the watched sweep. Not while one is
+    // still being handed over, which is in no list yet.
+    if starting.isEmpty {
+      let inFlight = Set(rows.map { DownloadsLibrary.key($0.meta) })
+      if !startedWatched.isSubset(of: inFlight) { startedWatched.formIntersection(inFlight) }
+    }
     if finishedSomething { reloadDownloaded() }
     pruneReservations()
     rebalance()
     updateHeldBack()
+  }
+
+  /// Two mp4 downloads of one playable — each start fetched fresh signed links, so the
+  /// URL, the manager's key, differed (2026-12-10). The furthest along stays.
+  private func removeDuplicateFiles() {
+    let byKey = Dictionary(grouping: downloadManager.activeDownloads.values) { HLSDownloadKey.make(for: $0.metadata) }
+    for (key, copies) in byKey where copies.count > 1 {
+      let keep = copies.max { lhs, rhs in
+        (lhs.progress, lhs.state == .inProgress ? 1 : 0) < (rhs.progress, rhs.state == .inProgress ? 1 : 0)
+      }
+      for copy in copies where copy !== keep {
+        Logger.app.info("[DOWNLOADS] duplicate of \(key) dropped: \(copy.url.absoluteString)")
+        queued.removeAll { $0 == copy.url.absoluteString }
+        downloadManager.removeDownload(for: copy.url)
+      }
+    }
   }
 
   /// Simultaneous Downloads off: one runs, the rest wait; when it ends the next starts —

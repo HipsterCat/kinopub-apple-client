@@ -188,8 +188,8 @@ struct PickerSheetPlayback: Hashable {
   /// An episode's still that does not play: the time chip and progress, no circle.
   init(episode: Episode) {
     durationSeconds = episode.duration
-    isWatched = episode.isWatched
-    progress = episode.isWatched ? nil : episode.watchProgress.resumeFraction
+    isWatched = episode.showsWatched
+    progress = episode.watchProgress.resumeFraction
     showsPlay = false
   }
 }

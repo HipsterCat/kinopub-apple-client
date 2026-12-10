@@ -1516,7 +1516,7 @@ struct SeasonsRailView: View {
         return SeasonEpisodeLine(id: entry.id, number: episode.number,
                                  name: Self.displayTitle(episode: episode, schedule: schedule).nilIfEmpty,
                                  date: schedule?.airDate.map { Self.absoluteAirDate($0) },
-                                 isWatched: episode.isWatched, isAvailable: true)
+                                 isWatched: episode.showsWatched, isAvailable: true)
       case .unavailable(let season, let schedule) where season.id == seasonID:
         return SeasonEpisodeLine(id: entry.id, number: schedule.episodeNumber,
                                  name: EpisodeTitle.meaningful(schedule.name),
@@ -1666,15 +1666,15 @@ struct SeasonsRailView: View {
       airDates: schedule.map(Self.airDateSources) ?? [],
       fullRuntime: durationSeconds.flatMap { seconds in
         let runtime = RuntimeText(seconds: seconds)
-        guard !episode.isWatched, let fraction = episode.watchProgress.resumeFraction else {
+        guard let fraction = episode.watchProgress.resumeFraction else {
           return runtime.formatted(.medium)
         }
         return RemainingText(progress: fraction, durationSeconds: seconds).formatted(.medium)
       },
       timeChip: LandscapeTimeBadge(durationSeconds: durationSeconds,
-                                   progress: episode.isWatched ? nil : episode.watchProgress.resumeFraction,
-                                   isWatched: episode.isWatched)?.kind
-        ?? (episode.isWatched ? .watched(total: "") : nil),
+                                   progress: episode.watchProgress.resumeFraction,
+                                   isWatched: episode.showsWatched)?.kind
+        ?? (episode.showsWatched ? .watched(total: "") : nil),
       stills: still.map { [blursStill ? EpisodeSpoilers.blurred($0) : $0] } ?? [],
       stillNames: Set([still, schedule?.still].compactMap { $0?.lastPathComponent }),
       kinopubStill: episode.thumbnail.isEmpty ? nil

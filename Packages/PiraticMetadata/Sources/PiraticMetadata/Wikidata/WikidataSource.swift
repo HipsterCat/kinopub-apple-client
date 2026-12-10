@@ -20,7 +20,7 @@ public final class WikidataSource: MetadataSource, Sendable {
 
   public static let apiURL = URL(string: "https://www.wikidata.org/w/api.php")!
   static let headers = [
-    "User-Agent": "Piratic/1.0 (https://github.com/HipsterCat/kinopub-apple-client)",
+    "User-Agent": "Piratic/1.0 (https://github.com/HipsterCat/piratic-player-app)",
     "Accept": "application/json",
   ]
 

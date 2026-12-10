@@ -80,6 +80,10 @@ public extension Episode {
   var isWatchedToEnd: Bool { watchProgress.isFinished }
   /// Single "watched" verdict: the explicit server flag OR watched-to-the-credits.
   var isWatched: Bool { watched > 0 || isWatchedToEnd }
+  /// What a card or a sheet shows: a place mid-way wins over the watched flag — a watched
+  /// episode played again up to 20:00 shows its bar and the time left, since Play resumes
+  /// there (Sasha, 2026-12-10). Queues and «next episode» still go by `isWatched`.
+  var showsWatched: Bool { isWatched && watchProgress.resumeFraction == nil }
 
   /// Something to play on kino.pub: a files ladder (even `nolinks`, URLs still empty) or a
   /// runtime. Empty ladder + no duration is a placeholder for an episode that is not out

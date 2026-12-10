@@ -78,8 +78,8 @@ crashes come from TestFlight / Xcode Organizer; product analytics is a late-stag
 Read [AGENTS.md](AGENTS.md) before changing code. Prefer small slices; put detail work in feature
 docs; change this README only when positioning, the current macro stage, or a broad capability changes.
 
-- [Feature request](https://github.com/HipsterCat/kinopub-apple-client/issues/new?template=feature_request.md)
-- [Bug report](https://github.com/HipsterCat/kinopub-apple-client/issues/new?template=bug_report.md)
+- [Feature request](https://github.com/HipsterCat/piratic-player-app/issues/new?template=feature_request.md)
+- [Bug report](https://github.com/HipsterCat/piratic-player-app/issues/new?template=bug_report.md)
 
 ## Credits
 

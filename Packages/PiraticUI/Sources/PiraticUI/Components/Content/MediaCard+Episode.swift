@@ -31,10 +31,12 @@ public extension MediaCard {
     // Settings › Spoilers: an episode not started yet keeps its name and still to itself.
     let rawStill = stillURL ?? episode.thumbnail
     let still = EpisodeSpoilers.blursStill(of: episode) ? EpisodeSpoilers.blurred(rawStill) : rawStill
-    let isWatched = episode.isWatched
-    // Resume bar only while unfinished — a watched episode says so with the time chip.
-    // `resumeFraction` already applied the start floor and the watched threshold.
-    let progress = isWatched ? nil : episode.watchProgress.resumeFraction
+    // A place mid-way wins over kino.pub's watched flag: a watched episode played again
+    // up to 20:00 shows its bar and the time left, like any unfinished one — not a tick
+    // over a place Play then resumes (Sasha, 2026-12-10). `resumeFraction` already applied
+    // the start floor and the watched threshold, so credits still read watched.
+    let progress = episode.watchProgress.resumeFraction
+    let isWatched = episode.showsWatched
     let shownName = EpisodeSpoilers.hidesTitle(of: episode) ? "" : (title ?? episode.displayName ?? "")
     let caption = Self.episodeCaption(name: shownName,
                                       number: episode.number,

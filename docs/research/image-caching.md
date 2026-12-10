@@ -1,7 +1,7 @@
 # Image caching / artwork pipeline
 
 ## How we do it now
-Nuke behind `Artwork` ([ArtworkPipeline.swift](https://github.com/HipsterCat/kinopub-apple-client/blob/b89d194c6a2f4f08fd2b34e52c75cbc18faf4a06/Packages/KinoPubUI/Sources/KinoPubUI/Components/Content/ArtworkPipeline.swift)): a size-keyed decoded memory cache (64/256 MB), 128/512 MB disk `DataCache`, coalescing, prefetch, 24 in flight / 15 s timeout (after the cast-host stall, CHANGELOG 2026-10-04). At or above every watched repo.
+Nuke behind `Artwork` ([ArtworkPipeline.swift](https://github.com/HipsterCat/piratic-player-app/blob/b89d194c6a2f4f08fd2b34e52c75cbc18faf4a06/Packages/KinoPubUI/Sources/KinoPubUI/Components/Content/ArtworkPipeline.swift)): a size-keyed decoded memory cache (64/256 MB), 128/512 MB disk `DataCache`, coalescing, prefetch, 24 in flight / 15 s timeout (after the cast-host stall, CHANGELOG 2026-10-04). At or above every watched repo.
 
 ## What others do
 | Repo | What | Link |

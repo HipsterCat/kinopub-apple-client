@@ -406,7 +406,7 @@ public final class MyShowsSource: MetadataSource, Sendable {
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     // Russian titles and descriptions where MyShows has them.
     request.setValue("ru", forHTTPHeaderField: "Accept-Language")
-    request.setValue("Piratic/1.0 (https://github.com/HipsterCat/kinopub-apple-client)",
+    request.setValue("Piratic/1.0 (https://github.com/HipsterCat/piratic-player-app)",
                      forHTTPHeaderField: "User-Agent")
     let body: [String: Any] = ["jsonrpc": "2.0", "method": method, "params": params, "id": 1]
     request.httpBody = try? JSONSerialization.data(withJSONObject: body)

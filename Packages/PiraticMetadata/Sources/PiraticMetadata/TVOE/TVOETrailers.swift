@@ -37,6 +37,41 @@ public final class TVOETrailersClient: Sendable {
     return await trailers(query: URLQueryItem(name: "tmdb", value: key), cacheKey: "tvoe-trailers/tmdb/\(key)")
   }
 
+  /// Every trailer the worker can give for a title, best first (`/v1/trailers`: TVOE → ivi →
+  /// START → Kinopoisk HD → Apple TV), none of them needing an account. Kept half an hour:
+  /// ivi's and Kinopoisk's links expire within hours.
+  public func heroTrailers(kinopub: Int) async -> [HeroTrailerRef] {
+    guard kinopub > 0 else { return [] }
+    return await heroTrailers(query: URLQueryItem(name: "kinopub", value: String(kinopub)),
+                              cacheKey: "hero-trailers/\(kinopub)")
+  }
+
+  /// The same for a guest's TMDB title (`movie/603`).
+  public func heroTrailers(tmdb key: String) async -> [HeroTrailerRef] {
+    guard !key.isEmpty else { return [] }
+    return await heroTrailers(query: URLQueryItem(name: "tmdb", value: key), cacheKey: "hero-trailers/tmdb/\(key)")
+  }
+
+  private func heroTrailers(query: URLQueryItem, cacheKey: String) async -> [HeroTrailerRef] {
+    guard let base = configuration.proxyBaseURL,
+          var components = URLComponents(url: base.appending(path: "v1/trailers"),
+                                         resolvingAgainstBaseURL: false) else { return [] }
+    components.queryItems = [query]
+    guard let url = components.url else { return [] }
+    let entry = await cache.deduped(key: cacheKey, ttl: Self.iviTTL) { [client] in
+      (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
+    }
+    guard let entry, let body = try? client.decode(HeroTrailersDTO.self, from: entry.payload) else { return [] }
+    let now = Date()
+    return body.trailers.compactMap { trailer in
+      guard let link = trailer.url.flatMap(URL.init(string:)), link.scheme == "https" else { return nil }
+      let expires = trailer.expires.map { Date(timeIntervalSince1970: $0) }
+      if let expires, expires <= now { return nil }
+      return HeroTrailerRef(source: trailer.source ?? "", url: link, hasSound: trailer.sound ?? true,
+                            startSeconds: trailer.start ?? 0, expires: expires, language: trailer.language)
+    }
+  }
+
   /// ivi's free trailers (`/v1/trailers/ivi`): plain MP4s that play without an account, best
   /// first; ivi's own muted background cut where it has one (Sasha, 2026-12-10: «фоновый
   /// ролик то что надо»), else the full trailer. Their links expire (~14 h), so they are kept here half an hour.
@@ -84,6 +119,43 @@ public final class TVOETrailersClient: Sendable {
     guard let entry, let body = try? client.decode(TVOETrailersDTO.self, from: entry.payload) else { return [] }
     return body.trailerRefs
   }
+}
+
+/// One trailer a hero can play (`/v1/trailers`): where its link goes, whether the file has a
+/// sound track at all, the second a preview starts at (past a channel's card), and when
+/// the link stops working (nil = it does not).
+public struct HeroTrailerRef: Sendable, Hashable {
+  public let source: String
+  public let url: URL
+  public let hasSound: Bool
+  public let startSeconds: Double
+  public let expires: Date?
+  public let language: String?
+}
+
+/// `{ trailers: [{ source, url, sound, start, expires, language, name }] }`, each field lenient.
+struct HeroTrailersDTO: Decodable {
+  struct Trailer: Decodable {
+    let source: String?
+    let url: String?
+    let sound: Bool?
+    let start: Double?
+    let expires: Double?
+    let language: String?
+
+    private enum CodingKeys: String, CodingKey { case source, url, sound, start, expires, language }
+
+    init(from decoder: Decoder) throws {
+      let c = try decoder.container(keyedBy: CodingKeys.self)
+      source = try? c.decodeIfPresent(String.self, forKey: .source)
+      url = try? c.decodeIfPresent(String.self, forKey: .url)
+      sound = try? c.decodeIfPresent(Bool.self, forKey: .sound)
+      start = try? c.decodeIfPresent(Double.self, forKey: .start)
+      expires = try? c.decodeIfPresent(Double.self, forKey: .expires)
+      language = try? c.decodeIfPresent(String.self, forKey: .language)
+    }
+  }
+  let trailers: [Trailer]
 }
 
 /// One ivi trailer for a hero: ivi's background cut has no sound track at all, so the hero

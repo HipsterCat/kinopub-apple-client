@@ -60,6 +60,8 @@ final class TitleIDInputTests: XCTestCase {
       ("wikidata", "https://www.wikidata.org/wiki/Q42", "Q42"),
       ("trakt_slug", "https://trakt.tv/movies/trust-me-i-m-a-doctor-2025", "trust-me-i-m-a-doctor-2025"),
       ("tvoe_alias", "https://tvoe.live/p/fonari", "fonari"),
+      ("apple", "https://tv.apple.com/ru/movie/trust-me-im-a-doctor/umc.cmc.ABC123?l=ru", "umc.cmc.abc123"),
+      ("apple", "umc.cmc.1srk2goyh2q2zdxcx605w8vtx", "umc.cmc.1srk2goyh2q2zdxcx605w8vtx"),
       ("sakhtv", "https://sakh.tv/show/slug/", "show/slug"),
       ("kinopoisk", "13889733", "13889733"),
       ("yandex", " kin013889733 ", "kin013889733"),

@@ -1,9 +1,9 @@
 # Watch Now banner / home hero
 
 ## How we do it now
-- tvOS banner on the system full-screen layout: up to 6 cards **sampled at random** from catalog shelves on each cold launch. It keeps picks only within a session ([HomeCatalog.swift L433-L469](https://github.com/HipsterCat/kinopub-apple-client/blob/b89d194c6a2f4f08fd2b34e52c75cbc18faf4a06/KinoPubAppleClient/Views/Main/HomeCatalog.swift#L433-L469)). It shows logos and loops, behind `homeBannerEnabled`.
+- tvOS banner on the system full-screen layout: up to 6 cards **sampled at random** from catalog shelves on each cold launch. It keeps picks only within a session ([HomeCatalog.swift L433-L469](https://github.com/HipsterCat/piratic-player-app/blob/b89d194c6a2f4f08fd2b34e52c75cbc18faf4a06/KinoPubAppleClient/Views/Main/HomeCatalog.swift#L433-L469)). It shows logos and loops, behind `homeBannerEnabled`.
 - Detail + logo tasks are cancelled when the banner set changes (since #39).
-- CURRENT parks heroes/banner as non-MVP, and the Netflix focus-preview (`showsFeaturedPreview`) is dead ([AGENTS.md L402](https://github.com/HipsterCat/kinopub-apple-client/blob/b89d194c6a2f4f08fd2b34e52c75cbc18faf4a06/AGENTS.md#L402)).
+- CURRENT parks heroes/banner as non-MVP, and the Netflix focus-preview (`showsFeaturedPreview`) is dead ([AGENTS.md L402](https://github.com/HipsterCat/piratic-player-app/blob/b89d194c6a2f4f08fd2b34e52c75cbc18faf4a06/AGENTS.md#L402)).
 
 ## What others do
 | Repo | What | Link |

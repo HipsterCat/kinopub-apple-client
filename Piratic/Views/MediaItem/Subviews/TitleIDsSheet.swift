@@ -78,6 +78,8 @@ struct TitleIDsSheet: View {
       .init(key: "kinopoisk_hd", title: String(localized: "Kinopoisk") + " HD", prompt: ""),
       .init(key: "sakhtv", title: "SakhTV", prompt: "show/slug · movie/slug"),
       .init(key: "tvoe_alias", title: "TVOE", prompt: "slug"),
+      // Apple TV's own id: its pictures and trailers when Wikidata has none (Sasha, 2026-12-10).
+      .init(key: "apple", title: "Apple TV", prompt: "umc.cmc.… · tv.apple.com/…"),
     ]),
   ]
 
@@ -319,6 +321,9 @@ enum TitleIDInput {
       return firstMatch(#"tt\d{5,10}"#, in: value) ?? value
     case "wikidata":
       return firstMatch(#"Q\d+"#, in: value) ?? value
+    case "apple":
+      // tv.apple.com/ru/show/trust-me-im-a-doctor/umc.cmc.… → umc.cmc.…
+      return firstMatch(#"(?i)umc\.cmc\.[a-z0-9]+"#, in: value)?.lowercased() ?? value
     case "tmdb":
       // themoviedb.org/movie/1249202-trust-me-im-a-doctor → movie/1249202
       if let kind = segments.first(where: { $0 == "movie" || $0 == "tv" }),

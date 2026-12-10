@@ -220,7 +220,12 @@ final class MediaActionCatalogTests: XCTestCase {
       showsMore: true,
       promoteFollow: true
     ))
+#if os(tvOS)
     XCTAssertEqual(row.map(\.id), [.follow, .trailer, .play, .bookmark, .more])
+#else
+    // No Replay beside Follow: the episodes under the hero replay (Sasha, 2026-12-10).
+    XCTAssertEqual(row.map(\.id), [.follow, .trailer, .bookmark, .more])
+#endif
     XCTAssertEqual(row[0].chrome, .playPill)
     XCTAssertEqual(row[0].title, MediaActionCopy.followTitle(isFollowing: false))
   }
