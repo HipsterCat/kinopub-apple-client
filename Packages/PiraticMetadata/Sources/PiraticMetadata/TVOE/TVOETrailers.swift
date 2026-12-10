@@ -74,6 +74,9 @@ public final class TVOETrailersClient: Sendable {
 
   /// Where a trailer's own picture begins past its opening logo, as the hero measured it
   /// (`POST /v1/trailers/intro`): the worker gives it as that stream's `start` to everyone.
+  private static let introHosts = ["tvoe.live", "servicecdn.ru", "cdnvideo.ru", "start.ru", "start.film",
+                                    "yandex.ru", "yandex.net", "apple.com"]
+
   public func reportIntro(url trailer: URL, seconds: Double) async {
     guard seconds > 0, seconds <= 30, let base = configuration.proxyBaseURL else { return }
     var request = URLRequest(url: base.appending(path: "v1/trailers/intro"))
@@ -83,8 +86,13 @@ public final class TVOETrailersClient: Sendable {
     // worker keys by host and path anyway.
     guard var components = URLComponents(url: trailer, resolvingAgainstBaseURL: false),
           components.scheme == "https" else { return }
+    // Only the open sources the worker hands out (never kino.pub's own, signed in its path).
+    let host = components.host?.lowercased() ?? ""
+    guard Self.introHosts.contains(where: { host == $0 || host.hasSuffix("." + $0) }) else { return }
     components.query = nil
     components.fragment = nil
+    components.user = nil
+    components.password = nil
     guard let stream = components.url else { return }
     let body: [String: Any] = ["url": stream.absoluteString, "start": (seconds * 10).rounded() / 10]
     request.httpBody = try? JSONSerialization.data(withJSONObject: body)
