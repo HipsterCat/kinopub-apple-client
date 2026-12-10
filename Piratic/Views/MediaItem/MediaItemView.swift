@@ -1524,9 +1524,9 @@ struct MediaItemView: View {
                         } : nil,
                         soap4meFiles: itemModel.soap4meFiles,
                         filmixPlay: itemModel.filmixPost?.episodes.isEmpty == false ? { [itemModel] season, episode, voice in
-                          await itemModel.filmixPlay(season: season, episode: episode, translation: voice)
+                          let outcome = await itemModel.filmixPlay(season: season, episode: episode, translation: voice)
+                          return (outcome.video, outcome.failure)
                         } : nil,
-                        filmixFailure: { [itemModel] in itemModel.filmixFailure },
                         filmixFiles: { [itemModel] season, episode in
                           itemModel.filmixFiles(season: season, episode: episode)
                         },
@@ -1969,8 +1969,9 @@ struct MediaItemView: View {
   /// A film from Filmix in our player (trailer mode), or a toast when Filmix gives nothing.
   private func playFromFilmix(translation: String?) {
     Task { @MainActor in
-      guard let video = await itemModel.filmixPlay(translation: translation) else {
-        errorHandler.setMessage(itemModel.filmixFailure ?? String(localized: "MediaItem_FilmixPlayFailed"))
+      let outcome = await itemModel.filmixPlay(translation: translation)
+      guard let video = outcome.video else {
+        errorHandler.setMessage(outcome.failure ?? String(localized: "MediaItem_FilmixPlayFailed"))
         return
       }
 #if os(macOS)
