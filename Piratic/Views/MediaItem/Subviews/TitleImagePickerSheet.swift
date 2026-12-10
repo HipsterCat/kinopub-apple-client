@@ -942,7 +942,7 @@ struct TitleImagePickerCurrent: Identifiable {
   /// when the title has no Russian or English one.
   var otherLanguage: String? = nil
 
-  var id: String { "\(kind.rawValue)-\(otherLanguage ?? language.rawValue)" }
+  var id: String { "\(kind.rawValue)-\(otherLanguage ?? language.rawValue)-\(url)" }
 
   var title: String { otherLanguage.map(TitleImagePickerSection.languageName) ?? language.pickerTitle }
 
@@ -1201,6 +1201,8 @@ final class TitleImagePickerModel {
     isSaving = true
     saveError = nil
     var changed = false
+    // What Save writes is fixed when it starts: a reload meanwhile resets `touched`.
+    let touchedAtStart = touched
     defer {
       isSaving = false
       if changed { CoverArtwork.refreshTitle(target.kinopubID) }
@@ -1211,7 +1213,7 @@ final class TitleImagePickerModel {
         guard !selected.isEmpty, selected != (pinned[kind] ?? [:]) else { continue }
         for language in languageOrder(for: kind) {
           guard let url = selected[language], url != pinned[kind]?[language] else { continue }
-          if kind.picksPerLanguage, !(touched[kind] ?? []).contains(language) { continue }
+          if kind.picksPerLanguage, !(touchedAtStart[kind] ?? []).contains(language) { continue }
           let file = catalogs[kind].flatMap { catalog in
             languageOrder(for: kind).lazy.flatMap { catalog.bucket($0) }.first { $0.url == url }
               ?? catalog.extra.values.lazy.flatMap { $0 }.first { $0.url == url }
@@ -1223,7 +1225,7 @@ final class TitleImagePickerModel {
           changed = true
         }
         if kind.picksPerLanguage {
-          for language in touched[kind] ?? [] { pinned[kind, default: [:]][language] = selected[language] }
+          for language in touchedAtStart[kind] ?? [] { pinned[kind, default: [:]][language] = selected[language] }
         } else {
           pinned[kind] = selected
         }
