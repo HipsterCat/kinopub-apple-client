@@ -814,19 +814,19 @@ class HomeCatalog: ObservableObject {
     }
     return trailer
   }()
-  private var bannerTrailers: [Int: URL?] = [:]
+  private var bannerTrailers: [Int: HeroTrailerStream?] = [:]
 
-  private func bannerTrailerURL(itemID: Int) async -> URL? {
+  private func bannerTrailerURL(itemID: Int) async -> HeroTrailerStream? {
     // ivi's links expire within hours: those are asked again (the client keeps them 30 min).
-    if let known = bannerTrailers[itemID], known?.host() != "ivi-region.cdnvideo.ru" { return known }
+    if let known = bannerTrailers[itemID], known?.url.host() != "ivi-region.cdnvideo.ru" { return known }
     // A TMDB title on the guest hero: TVOE's open stream by its TMDB id (Sasha, 2026-12-10);
     // kino.pub's own trailer needs an account.
     if let external = ExternalTitle(itemID: itemID) {
-      let url = await HeroTrailerSource.url(tmdbKey: external.tmdbKey, metadata: metadataService)
+      let url = await HeroTrailerSource.stream(tmdbKey: external.tmdbKey, metadata: metadataService)
       if url != nil { bannerTrailers[itemID] = url }
       return url
     }
-    if let tvoe = await HeroTrailerSource.url(kinopubID: itemID, kinopubTrailer: nil, metadata: metadataService) {
+    if let tvoe = await HeroTrailerSource.stream(kinopubID: itemID, kinopubTrailer: nil, metadata: metadataService) {
       bannerTrailers[itemID] = tvoe
       return tvoe
     }
@@ -834,7 +834,7 @@ class HomeCatalog: ObservableObject {
     guard let details = try? await itemsService.fetchDetails(for: String(itemID), excludeLinks: true) else {
       return nil
     }
-    let url = details.item.trailerURL
+    let url = details.item.trailerURL.map { HeroTrailerStream(url: $0) }
     bannerTrailers[itemID] = url
     return url
   }

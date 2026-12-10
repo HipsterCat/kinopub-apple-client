@@ -40,21 +40,21 @@ public final class TVOETrailersClient: Sendable {
   /// ivi's free trailers (`/v1/trailers/ivi`): plain MP4s that play without an account, best
   /// first; ivi's own muted background cut where it has one (Sasha, 2026-12-10: «фоновый
   /// ролик то что надо»), else the full trailer. Their links expire (~14 h), so they are kept here half an hour.
-  public func iviStreams(kinopub: Int) async -> [URL] {
+  public func iviStreams(kinopub: Int) async -> [IviTrailerStream] {
     guard kinopub > 0 else { return [] }
     return await iviStreams(query: URLQueryItem(name: "kinopub", value: String(kinopub)),
                             cacheKey: "ivi-trailers/\(kinopub)")
   }
 
   /// The same for a guest's TMDB title (`movie/603`).
-  public func iviStreams(tmdb key: String) async -> [URL] {
+  public func iviStreams(tmdb key: String) async -> [IviTrailerStream] {
     guard !key.isEmpty else { return [] }
     return await iviStreams(query: URLQueryItem(name: "tmdb", value: key), cacheKey: "ivi-trailers/tmdb/\(key)")
   }
 
   private static let iviTTL: TimeInterval = 30 * 60
 
-  private func iviStreams(query: URLQueryItem, cacheKey: String) async -> [URL] {
+  private func iviStreams(query: URLQueryItem, cacheKey: String) async -> [IviTrailerStream] {
     guard let base = configuration.proxyBaseURL,
           var components = URLComponents(url: base.appending(path: "v1/trailers/ivi"),
                                          resolvingAgainstBaseURL: false) else { return [] }
@@ -64,8 +64,12 @@ public final class TVOETrailersClient: Sendable {
       (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
     }
     guard let entry, let body = try? client.decode(IviTrailersDTO.self, from: entry.payload) else { return [] }
-    return body.trailers.compactMap { ($0.background ?? $0.mp4).flatMap(URL.init(string:)) }
-      .filter { $0.scheme == "https" }
+    return body.trailers.compactMap { trailer in
+      let full = trailer.mp4.flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil }
+      let background = trailer.background.flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil }
+      if let background { return IviTrailerStream(url: background, hasSound: false, fullTrailer: full) }
+      return full.map { IviTrailerStream(url: $0, hasSound: true, fullTrailer: nil) }
+    }
   }
 
   private func trailers(query: URLQueryItem, cacheKey: String) async -> [TrailerRef] {
@@ -80,6 +84,14 @@ public final class TVOETrailersClient: Sendable {
     guard let entry, let body = try? client.decode(TVOETrailersDTO.self, from: entry.payload) else { return [] }
     return body.trailerRefs
   }
+}
+
+/// One ivi trailer for a hero: ivi's background cut has no sound track at all, so the hero
+/// offers neither the speaker nor full screen for it; `fullTrailer` is the one with sound.
+public struct IviTrailerStream: Sendable, Hashable {
+  public let url: URL
+  public let hasSound: Bool
+  public let fullTrailer: URL?
 }
 
 /// `{ ivi, trailers: [{ id, name, duration, mp4, background, thumbnail, expires, language }] }`.

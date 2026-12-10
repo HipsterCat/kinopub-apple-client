@@ -25,15 +25,16 @@ import SwiftUI
 /// none. Sasha, 2026-12-02: «тут как раз подошел бы хлс поток твое».
 enum HeroTrailerSource {
 
-  static func url(kinopubID: Int, kinopubTrailer: URL?, metadata: MetadataService) async -> URL? {
+  static func stream(kinopubID: Int, kinopubTrailer: URL?, metadata: MetadataService) async -> HeroTrailerStream? {
     if kinopubID > 0, let client = metadata.tvoeTrailers {
       if let stream = await client.trailers(kinopub: kinopubID).lazy.compactMap(\.streamURL).first {
-        return stream
+        return HeroTrailerStream(url: stream)
       }
-      // ivi's free trailer next: Russian, with sound, no account (Sasha, 2026-12-10).
-      if let ivi = await client.iviStreams(kinopub: kinopubID).first { return ivi }
+      // ivi's free trailer next, no account (Sasha, 2026-12-10): its muted background cut
+      // when it has one.
+      if let ivi = await client.iviStreams(kinopub: kinopubID).first { return HeroTrailerStream(ivi) }
     }
-    return kinopubTrailer
+    return kinopubTrailer.map { HeroTrailerStream(url: $0) }
   }
 
   /// Where a muted preview of `url` starts: TVOE's trailers all open on the TVOE logo, so
@@ -55,10 +56,29 @@ enum HeroTrailerSource {
   static let iviIntro: Double = 4
 
   /// A guest's TMDB title: TVOE's trailer through the worker, no account needed.
-  static func url(tmdbKey: String, metadata: MetadataService) async -> URL? {
+  static func stream(tmdbKey: String, metadata: MetadataService) async -> HeroTrailerStream? {
     guard let client = metadata.tvoeTrailers else { return nil }
-    if let stream = await client.trailers(tmdb: tmdbKey).lazy.compactMap(\.streamURL).first { return stream }
-    return await client.iviStreams(tmdb: tmdbKey).first
+    if let stream = await client.trailers(tmdb: tmdbKey).lazy.compactMap(\.streamURL).first {
+      return HeroTrailerStream(url: stream)
+    }
+    return await client.iviStreams(tmdb: tmdbKey).first.map(HeroTrailerStream.init)
+  }
+}
+
+/// What a hero plays, and whether it has sound: a source says so with its URL (ivi's
+/// background cut has no sound track), and a silent one gets no speaker and no full
+/// screen (Sasha, 2026-12-10).
+struct HeroTrailerStream: Hashable, Sendable {
+  let url: URL
+  var hasSound = true
+
+  init(url: URL, hasSound: Bool = true) {
+    self.url = url
+    self.hasSound = hasSound
+  }
+
+  init(_ ivi: IviTrailerStream) {
+    self.init(url: ivi.url, hasSound: ivi.hasSound)
   }
 }
 
@@ -78,7 +98,7 @@ final class HomeHeroTrailer: HeroVideoSource {
   private(set) var holdingID: Int?
 
   /// The stream for a banner title, nil when it has none (set by the page).
-  @ObservationIgnored var resolve: @MainActor (Int) async -> URL? = { _ in nil }
+  @ObservationIgnored var resolve: @MainActor (Int) async -> HeroTrailerStream? = { _ in nil }
   /// The banner title's name, for the Mac player window.
   @ObservationIgnored var titleFor: @MainActor (Int) -> String = { _ in "" }
 
@@ -189,7 +209,7 @@ final class HomeHeroTrailer: HeroVideoSource {
       self.loadedID = cardID
       self.model.displayTitle = self.titleFor(cardID)
       self.model.setActive(true)
-      self.model.start(url: url)
+      self.model.start(url: url.url, hasSound: url.hasSound)
       self.refresh()
     }
   }

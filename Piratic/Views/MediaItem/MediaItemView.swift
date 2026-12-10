@@ -528,12 +528,12 @@ struct MediaItemView: View {
           guard !Task.isCancelled else { return }
         }
 #endif
-        let resolved = await HeroTrailerSource.url(kinopubID: item.id, kinopubTrailer: item.trailerURL,
-                                                   metadata: appContext.metadataService)
+        let resolved = await HeroTrailerSource.stream(kinopubID: item.id, kinopubTrailer: item.trailerURL,
+                                                      metadata: appContext.metadataService)
         try? await Task.sleep(until: start + .seconds(MediaItemHeroView.trailerLeadIn))
-        guard let url = resolved, !Task.isCancelled else { return }
+        guard let resolved, !Task.isCancelled else { return }
         trailer.displayTitle = item.title
-        trailer.start(url: url)
+        trailer.start(url: resolved.url, hasSound: resolved.hasSound)
       }
 #endif
       // `trailer.setActive` lives on `MediaItemHeroView`'s own `onChange` — see
