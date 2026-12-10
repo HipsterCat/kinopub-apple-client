@@ -204,6 +204,9 @@ class PlayerManager: ObservableObject {
   /// took, link by link, written at notice level so a device's log keeps it.
   private var prepareStartedAt: Date?
   private var firstPlayObservation: NSKeyValueObservation?
+  /// The resume point handed to the item before it loaded, so the ready-time seek can see
+  /// it is already there.
+  private var preSeekedResumeTime: TimeInterval?
   private var prepareElapsed: String {
     prepareStartedAt.map { String(format: "%.2f", Date().timeIntervalSince($0)) } ?? "-"
   }
@@ -595,6 +598,17 @@ class PlayerManager: ObservableObject {
       pendingResumeTime = recovery
     }
     recoveryResumeTime = nil
+    // The resume point goes to the item before it loads: AVFoundation then fetches the
+    // segments at that point first, instead of buffering 0:00, getting ready there and
+    // only then seeking — which cost another ~2.5 s of segment fetches from Dubai
+    // (probe on Sasha's Mac 2026-12-10: 8.5 s → 6.5 s to the first frame at 30:00).
+    // Not exact: it lands on the segment's start, a few seconds before the mark.
+    if let resume = pendingResumeTime, resume > 0 {
+      Self.queueSeekBeforeReady(item, to: resume)
+      preSeekedResumeTime = resume
+    } else {
+      preSeekedResumeTime = nil
+    }
     observePlaybackState(of: item)
     observeEndOfPlayback(of: item)
     observeMediaSelection(of: item)
@@ -1853,8 +1867,23 @@ class PlayerManager: ObservableObject {
     applyPendingSeekIfPossible()
   }
 
+  /// `AVPlayerItem.seek(to:)` without a completion is the one seek an item takes before it
+  /// is ready (the completion variant throws then); it is deprecated, nothing replaces it.
+  private static func queueSeekBeforeReady(_ item: AVPlayerItem, to seconds: TimeInterval) {
+    item.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
+  }
+
   private func applyPendingSeekIfPossible() {
     guard let time = pendingResumeTime else { return }
+    // Already where it opened (`queueSeekBeforeReady`): a second, exact seek would refetch
+    // the segment for a few seconds' difference.
+    if let queued = preSeekedResumeTime, queued == time,
+       let current = player.currentItem?.currentTime().seconds, current.isFinite,
+       abs(current - time) < 15 {
+      pendingResumeTime = nil
+      preSeekedResumeTime = nil
+      return
+    }
     let seekTime = CMTime(seconds: time, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
     if player.currentItem?.status == .readyToPlay {
       player.seek(to: seekTime, toleranceBefore: .zero, toleranceAfter: .zero)
