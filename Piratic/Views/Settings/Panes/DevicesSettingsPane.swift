@@ -5,9 +5,91 @@
 
 import SwiftUI
 import KinoPubBackend
+import OSLog
+import PiraticLogging
 #if canImport(UIKit)
 import UIKit
 #endif
+
+/// kino.pub's «Расположение сервера», picked for the viewer: the nearest of its CDNs to
+/// the country of their IP address (`IPCountryStore`, the one «Где смотреть» uses).
+/// Russia and its neighbours get the Russian server; everyone else Amsterdam — from Dubai
+/// too, where Russia measured 1–4 s slower to start (Sasha's Mac, 2026-12-10). On by
+/// default; picking a server by hand turns it off (Sasha, 2026-12-10: «в сети показывать
+/// и определять автоматически»).
+@MainActor
+enum ServerLocationAuto {
+  static let key = "settings.network.serverLocationAuto"
+  private static let appliedKey = "settings.network.serverLocationAutoApplied"
+
+  static var isOn: Bool {
+    get { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+    set { UserDefaults.standard.set(newValue, forKey: key) }
+  }
+
+  /// Countries whose nearest kino.pub CDN is the Russian one.
+  private static let russianRegion: Set<String> = ["RU", "BY", "KZ", "KG", "UZ", "TJ", "AM", "AZ", "GE", "MD", "TM"]
+
+  static func isRussia(_ option: DeviceSettingOption) -> Bool {
+    let label = option.label.lowercased()
+    return label.contains("росс") || label.contains("russia")
+  }
+
+  /// The server for `country`, among the account's options.
+  static func preferred(for country: String, in options: [DeviceSettingOption]) -> DeviceSettingOption? {
+    if russianRegion.contains(country.uppercased()) {
+      return options.first(where: isRussia)
+    }
+    let netherlands = options.first { option in
+      let label = option.label.lowercased()
+      return label.contains("нидерл") || label.contains("netherl") || label.contains("голланд")
+    }
+    return netherlands ?? options.first { !isRussia($0) }
+  }
+
+  /// Sets the device's server to the preferred one when it is not — once per country, so a
+  /// server the viewer picked by hand on another device or the site is not fought on every
+  /// launch. Returns the settings as saved, or nil when nothing changed.
+  @discardableResult
+  static func applyIfNeeded(country: String?, devices: DeviceService) async -> DeviceSettings? {
+    guard isOn, let country else { return nil }
+    guard UserDefaults.standard.string(forKey: appliedKey) != country else { return nil }
+    do {
+      let device = try await devices.fetchCurrentDevice()
+      var settings = try await devices.fetchSettings(deviceId: device.id)
+      guard let target = preferred(for: country, in: settings.serverLocationOptions) else { return nil }
+      UserDefaults.standard.set(country, forKey: appliedKey)
+      guard target.id != settings.serverLocation else { return nil }
+      settings.serverLocation = target.id
+      try await devices.updateSettings(deviceId: device.id, settings: settings)
+      MediaLinksResolver.shared.clear()
+      Logger.app.notice("Server location: \(target.label, privacy: .public) for IP country \(country, privacy: .public)")
+      return settings
+    } catch {
+      Logger.app.error("Server location auto failed: \(error.localizedDescription, privacy: .public)")
+      return nil
+    }
+  }
+
+  /// Switched back on in Settings: apply now, whatever was applied before.
+  static func reapply(country: String?, devices: DeviceService) async -> DeviceSettings? {
+    UserDefaults.standard.removeObject(forKey: appliedKey)
+    return await applyIfNeeded(country: country, devices: devices)
+  }
+
+  /// On launch once signed in, after the IP country is known.
+  static func applyOnLaunch() {
+    guard isOn else { return }
+    let store = IPCountryStore.shared
+    store.ensure()
+    Task {
+      for _ in 0..<20 where !store.isResolved || store.lookup.phase == .loading {
+        try? await Task.sleep(for: .milliseconds(500))
+      }
+      await applyIfNeeded(country: store.lookup.country, devices: AppContext.shared.deviceService)
+    }
+  }
+}
 
 /// Shared by the iOS / macOS pane below and tvOS Settings › Server & connection / Device.
 @MainActor
@@ -96,6 +178,7 @@ final class DeviceSettingsPaneModel: ObservableObject {
     Binding(
       get: { self.settings[keyPath: keyPath] },
       set: { value in
+        if keyPath == \DeviceSettings.serverLocation { ServerLocationAuto.isOn = false }
         self.settings[keyPath: keyPath] = value
         Task { await self.save(deviceService: deviceService, errorHandler: errorHandler) }
       }
@@ -103,6 +186,13 @@ final class DeviceSettingsPaneModel: ObservableObject {
   }
 
   var isReady: Bool { !settings.streamingTypeOptions.isEmpty || !settings.serverLocationOptions.isEmpty }
+
+  /// What `ServerLocationAuto` just saved to the account.
+  func adopt(_ saved: DeviceSettings) {
+    settings = saved
+    confirmed = saved
+    confirmSaved()
+  }
 
   private func confirmSaved() {
 #if os(iOS)

@@ -682,6 +682,7 @@ struct NetworkSettingsPane: View {
   @State private var hosts = AppContext.apiHosts.snapshot()
   @State private var probe = APIHostProbe()
   @State private var serviceStatus = KinopubStatusMonitor.shared.current
+  @State private var serverAuto = ServerLocationAuto.isOn
 
   var body: some View {
     Form {
@@ -696,6 +697,7 @@ struct NetworkSettingsPane: View {
     .formStyle(.grouped)
     .task(id: authState.phase == .signedIn) {
       guard authState.phase == .signedIn else { return }
+      IPCountryStore.shared.ensure()
       await device.load(deviceService: appContext.deviceService, errorHandler: errorHandler)
     }
     .onReceive(NotificationCenter.default.publisher(for: APIHostPool.didChangeNotification)) { _ in
@@ -727,9 +729,11 @@ struct NetworkSettingsPane: View {
           }
         }
       } else {
-        Picker("Server location", selection: device.binding(\.serverLocation,
-                                                            deviceService: appContext.deviceService,
-                                                            errorHandler: errorHandler)) {
+        LabeledContent("Settings_Network_IPCountry") {
+          ipCountryValue
+        }
+        Picker("Server location", selection: serverChoice) {
+          Text(autoServerLabel).tag(Self.autoServerTag)
           ForEach(device.settings.serverLocationOptions) { option in
             Text(verbatim: option.label).tag(option.id)
           }
@@ -749,6 +753,53 @@ struct NetworkSettingsPane: View {
         .contentTransition(.opacity)
         .animation(.default, value: device.didSave)
     }
+  }
+
+  /// «Автоматически» in the server picker (`ServerLocationAuto`).
+  private static let autoServerTag = -1
+
+  private var ipCountry: String? { IPCountryStore.shared.lookup.country }
+
+  @ViewBuilder
+  private var ipCountryValue: some View {
+    let lookup = IPCountryStore.shared.lookup
+    if let code = lookup.country {
+      Text(verbatim: Locale.current.localizedString(forRegionCode: code) ?? code)
+    } else if lookup.phase == .failed {
+      Text("Settings_Network_IPCountryUnknown").foregroundStyle(.secondary)
+    } else {
+      ProgressView().controlSize(.small)
+    }
+  }
+
+  /// «Автоматически (Нидерланды)»: what the IP country picks, once it is known.
+  private var autoServerLabel: String {
+    let picked = ipCountry.flatMap {
+      ServerLocationAuto.preferred(for: $0, in: device.settings.serverLocationOptions)?.label
+    }
+    let auto = String(localized: "Settings_Network_ServerAuto")
+    return picked.map { "\(auto) (\($0))" } ?? auto
+  }
+
+  private var serverChoice: Binding<Int> {
+    let manual = device.binding(\.serverLocation, deviceService: appContext.deviceService,
+                                errorHandler: errorHandler)
+    return Binding(
+      get: { serverAuto ? Self.autoServerTag : manual.wrappedValue },
+      set: { value in
+        if value == Self.autoServerTag {
+          serverAuto = true
+          ServerLocationAuto.isOn = true
+          Task {
+            if let saved = await ServerLocationAuto.reapply(country: ipCountry, devices: appContext.deviceService) {
+              device.adopt(saved)
+            }
+          }
+        } else {
+          serverAuto = false
+          manual.wrappedValue = value   // turns `ServerLocationAuto` off
+        }
+      })
   }
 
   /// Кинопаб's own status page (kinopub.online): when every server below says 502, this
