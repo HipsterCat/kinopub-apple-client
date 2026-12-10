@@ -853,7 +853,7 @@ class PlayerManager: ObservableObject {
     // the IP that asked for it (`id=…;<IPv4 as a number>;<device>;…`, valid a day), so a
     // phone that moved between Wi-Fi and cellular, or a VPN switched on, holds links the
     // CDN now answers 403. Fresh links, once, from where it stood (Sasha, 2026-12-10).
-    if Self.isAccessDenied(ns, event: event), refreshLinksOnce() { return }
+    if Self.isAccessDenied(ns, event: event), refreshLinksOnce(reason: "refused \(logged) \(cause)") { return }
     // A stream that played for a while did not die of the rewrite: reload it as it was
     // first, and keep the dub names. The rewrite fallback is for what never got going.
     if recoverAfterMidStreamFailure() { return }
@@ -865,6 +865,10 @@ class PlayerManager: ObservableObject {
     if unreachable, tryNextSource(reason: cause) { return }
     if fallBackWithoutMasterRewrite(reason: ns?.localizedDescription ?? "item failed") { return }
     if tryNextSource(reason: cause) { return }
+    // Every link is spent: ask for the whole set again rather than give up on a bad
+    // minute of one CDN host (Sasha, 2026-12-10: «перезапросить ссылку надо полностью
+    // тогда а не дропаться»).
+    if refreshLinksOnce(reason: "all links failed \(cause)") { return }
     fail(message)
   }
 
@@ -988,7 +992,9 @@ class PlayerManager: ObservableObject {
   @MainActor
   private func armPrepareWatchdog(hasBackup: Bool, progressive: Bool = false) {
     prepareWatchdog?.cancel()
-    let timeout = !hasBackup ? Self.prepareTimeout
+    // On the fresh set of links every link gets the full time: the quick hand-over already
+    // ran the whole chain dry once, so a slow link now is better than another round of it.
+    let timeout = !hasBackup || didRefreshLinks ? Self.prepareTimeout
       : progressive ? Self.progressiveStartTimeout : Self.backupStartTimeout
     prepareWatchdog = Task { @MainActor [weak self] in
       try? await Task.sleep(for: .seconds(timeout))
@@ -1017,6 +1023,7 @@ class PlayerManager: ObservableObject {
       Logger.app.error("Prepare watchdog fired: item \(self.playItem.id) not ready in \(Int(timeout))s")
       if self.tryNextSource(reason: "not ready in \(Int(timeout))s") { return }
       if self.fallBackWithoutMasterRewrite(reason: "prepare timed out") { return }
+      if self.refreshLinksOnce(reason: "all links timed out") { return }
       self.fail("The stream took too long to respond".localized)
     }
   }
@@ -1286,7 +1293,7 @@ class PlayerManager: ObservableObject {
     // «Попробовать снова» with the same signed links only repeats a refused answer: an
     // episode asks kino.pub for fresh ones first.
     didRefreshLinks = false
-    if refreshLinksOnce() { return }
+    if refreshLinksOnce(reason: "try again") { return }
     sourceChain = nil
     sourceIndex = 0
     reload()
@@ -1307,13 +1314,13 @@ class PlayerManager: ObservableObject {
   /// Asks kino.pub for this episode's links again and replays from where it stood.
   /// Once per item; false when it does not apply (not an episode, a download, done already).
   @MainActor
-  private func refreshLinksOnce() -> Bool {
+  private func refreshLinksOnce(reason: String) -> Bool {
     guard !didRefreshLinks, watchMode == .media,
           var episode = playItem as? Episode, !(fileURL?.isFileURL ?? false) else { return false }
     didRefreshLinks = true
     let position = player.currentTime().seconds
     if position.isFinite, position > 5 { recoveryResumeTime = position }
-    Logger.app.notice("stream refused (403) item=\(episode.id) host=\(self.fileURL?.host ?? "-", privacy: .public); fetching fresh links")
+    Logger.app.notice("stream links refetch item=\(episode.id) (\(reason, privacy: .public)) host=\(self.fileURL?.host ?? "-", privacy: .public); fetching fresh links")
     playbackState = .preparing
     Task { @MainActor [weak self] in
       let resolver = MediaLinksResolver.shared
