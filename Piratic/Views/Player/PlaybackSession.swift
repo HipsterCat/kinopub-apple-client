@@ -677,7 +677,7 @@ private extension PlayableItem {
 
 /// Resumes a continuation once, whoever gets there first (`isInClosingCredits`' race).
 @MainActor
-private final class ResumeOnce<Value> {
+private final class ResumeOnce<Value: Sendable> {
   private var continuation: CheckedContinuation<Value, Never>?
   init(_ continuation: CheckedContinuation<Value, Never>) { self.continuation = continuation }
   @discardableResult
