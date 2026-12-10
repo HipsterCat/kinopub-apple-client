@@ -1524,8 +1524,7 @@ struct MediaItemView: View {
                         } : nil,
                         soap4meFiles: itemModel.soap4meFiles,
                         filmixPlay: itemModel.filmixPost?.episodes.isEmpty == false ? { [itemModel] season, episode, voice in
-                          let outcome = await itemModel.filmixPlay(season: season, episode: episode, translation: voice)
-                          return (outcome.video, outcome.failure)
+                          await itemModel.filmixPlay(season: season, episode: episode, translation: voice).pair
                         } : nil,
                         filmixFiles: { [itemModel] season, episode in
                           itemModel.filmixFiles(season: season, episode: episode)

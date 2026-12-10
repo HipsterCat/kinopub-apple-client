@@ -1071,6 +1071,8 @@ class MediaItemModel: ObservableObject {
   struct FilmixPlayOutcome {
     var video: ExternalVideo?
     var failure: String?
+    /// As the episode rail's `filmixPlay` closure gives it.
+    var pair: (video: ExternalVideo?, failure: String?) { (video, failure) }
   }
 
   /// A film or an episode from Filmix as a video our player opens (trailer mode: nothing is
