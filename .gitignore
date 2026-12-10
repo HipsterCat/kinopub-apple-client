@@ -44,6 +44,8 @@ timeline.xctimeline
 playground.xcworkspace
 
 tools/tvoe/proxies.local
+tools/kinopoisk-metadata/data/
+tools/metadata-ingest/data/
 docs/archive/research-2026-07/*.ru.md
 
 ## Fastlane / TestFlight artifacts (the Gemfile.lock is tracked)
@@ -65,3 +67,4 @@ Config/Secrets.xcconfig
 
 ## Agent / Cursor worktrees
 .worktrees/
+worktrees/
