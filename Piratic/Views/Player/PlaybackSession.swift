@@ -120,7 +120,11 @@ final class PlaybackSession: ObservableObject {
     // this window already played found its tombstone and handed back the manager that was
     // playing the other one, so nothing started (7 → 2 → 7 stayed on 2).
     let switchesInPlace = token == nil && activeManager != nil
-    if !switchesInPlace, tombstonedRequests.contains(next), let stoppedManager {
+    // Only a route has a token, and only a route can be dying and re-rendering. A tokenless
+    // play is the Mac window's `show` — an action, never a body — so a tombstone must not
+    // answer it: closing 1x01 and then pressing an episode played and closed before handed
+    // the window 1x01's dead manager, black with «1 серия» on top (Sasha, 2026-12-10).
+    if token != nil, tombstonedRequests.contains(next), let stoppedManager {
       return stoppedManager
     }
     // The stream a card's spinner already prepared (`PlaybackLauncher`): the screen takes
