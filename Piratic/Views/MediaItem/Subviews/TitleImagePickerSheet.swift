@@ -1125,7 +1125,7 @@ final class TitleImagePickerModel {
   func setLanguage(_ file: WorkerImageAdminCandidate,
                    correction: WorkerImageAdminClient.LanguageCorrection,
                    kind: WorkerImageAdminKind) async {
-    guard let client else { return }
+    guard let client, !isSaving else { return }
     isSaving = true
     saveError = nil
     defer { isSaving = false }
