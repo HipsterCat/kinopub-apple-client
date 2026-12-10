@@ -814,7 +814,16 @@ struct MediaItemView: View {
         addBookmarkToMenu
       }
     }} label: {
+#if os(macOS)
+      // A film has no bell beside it, so this «…» stands alone in its glass as the
+      // external one does, and stayed black over the dark page beside white Back /
+      // Forward (Sasha, 2026-12-10). Beside the bell the label is white either way.
+      LoneMenuLabel(phase: itemModel.heroPhase, overDarkPage: usesBlurredBackdrop) {
+        Label("More", systemImage: "ellipsis")
+      }
+#else
       Label("More", systemImage: "ellipsis")
+#endif
     }
 #if os(macOS)
     .menuIndicator(.hidden)
@@ -2284,7 +2293,7 @@ extension MediaItemView {
   }
 }
 
-/// A lone toolbar Menu's label on the title page. A Menu's glyph does not follow the glass
+/// A toolbar Menu's label on the title page (both «…»: Кинопаб's and a title it lacks). A Menu's glyph does not follow the glass
 /// under it as a plain button's (or a Menu grouped with one) does: «…» stayed black on the
 /// dark glass over the dark page's rows beside the gear's white (Sasha, 2026-12-05). Dark
 /// on the label only then; on the whole Menu it went faint grey, always dark drew white on
