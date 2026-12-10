@@ -218,7 +218,7 @@ final class TrailerPreviewModel: ObservableObject {
       startedURL = nil
       yieldedURL = url
       yieldedTime = resumeAt
-      yieldedIsResume = false
+      yieldedIsResume = isResume
       return
     }
     teardown()
