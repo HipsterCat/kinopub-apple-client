@@ -1084,9 +1084,9 @@ class MediaItemModel: ObservableObject {
   /// The file is checked before the player gets it: Filmix's CDN answers 429 for a file it
   /// limits for this address (per file, not per host: on one host some voices answer 206,
   /// others 429 for up to 10 h), which AVPlayer only shows as a timeout. Without a picked
-  /// voice the next voice is tried (at most four checks). A check that merely failed (no
-  /// answer, another status) doesn't veto the file: with no 429 seen, the first file goes
-  /// to the player as before.
+  /// voice the next voice is tried (at most four checks), only on 429: a check that merely
+  /// failed (no answer, another status) doesn't veto the file, which goes to the player as
+  /// before.
   func filmixPlay(season: Int? = nil, episode: Int? = nil, translation: String? = nil) async -> FilmixPlayOutcome {
     guard let id = filmixPost?.id else { return FilmixPlayOutcome() }
     let defaults = UserDefaults.standard
@@ -1123,14 +1123,13 @@ class MediaItemModel: ObservableObject {
         return FilmixPlayOutcome(video: video(file, url))
       case let .rateLimited(seconds):
         limited = true
-        if let seconds, seconds > 0 { retryAfter = min(retryAfter ?? seconds, seconds) }
+        if let seconds, seconds > 0, seconds <= 7 * 86_400 { retryAfter = min(retryAfter ?? seconds, seconds) }
       case .failed:
-        continue
+        // No verdict: the player gets the file, as before the check.
+        return FilmixPlayOutcome(video: video(file, url))
       }
     }
-    if limited { return FilmixPlayOutcome(failure: Self.filmixRateLimitedText(retryAfter: retryAfter)) }
-    guard let quality = first.best(upTo: limit), let url = first.url(quality: quality) else { return FilmixPlayOutcome() }
-    return FilmixPlayOutcome(video: video(first, url))
+    return FilmixPlayOutcome(failure: limited ? Self.filmixRateLimitedText(retryAfter: retryAfter) : nil)
   }
 
   private static func filmixRateLimitedText(retryAfter: TimeInterval?) -> String {
