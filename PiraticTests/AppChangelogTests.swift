@@ -30,6 +30,39 @@ final class AppChangelogTests: XCTestCase {
     }
   }
 
+  /// An entry's version comes from its date, so a bump must add the new version's first
+  /// day to `WhatsNew/versions.json` — otherwise its notes land under the old version.
+  func testRunningVersionHasAStartDayAndNoEntryIsAhead() throws {
+    let running = Bundle.main.appVersionLong
+    let versions = AppChangelog.loadVersionStarts()
+    XCTAssertTrue(versions.contains { $0.version == running },
+                  "add {\"version\": \"\(running)\", \"since\": <first day>} to WhatsNew/versions.json")
+    for fragment in AppChangelog.loadFragments() {
+      XCTAssertNotEqual(AppChangelog.compareVersions(fragment.version, running), .orderedDescending,
+                        "\(fragment.id): version \(fragment.version) is newer than the app (\(running))")
+    }
+  }
+
+  func testVersionFollowsTheEntryDate() throws {
+    let versions = try AppChangelog.decodeVersionStarts(Data("""
+    {"versions":[{"version":"1.0.1","since":"2026-11-27"},{"version":"1.0","since":"2026-08-01"}]}
+    """.utf8))
+    XCTAssertEqual(AppChangelog.version(forDate: "2026-11-26", versions: versions), "1.0")
+    XCTAssertEqual(AppChangelog.version(forDate: "2026-11-27", versions: versions), "1.0.1")
+    XCTAssertEqual(AppChangelog.version(forDate: "2026-12-10", versions: versions), "1.0.1")
+    XCTAssertEqual(AppChangelog.version(forDate: "2026-01-01", versions: versions), "1.0")
+    XCTAssertEqual(AppChangelog.version(forDate: nil, versions: versions), "1.0.1")
+
+    let dated = try AppChangelog.decodeFragment(Data("""
+    {"date":"2026-12-10","ru":["Раз"],"en":["One"]}
+    """.utf8), fallbackID: "2026-12-10-one", versions: versions)
+    XCTAssertEqual(dated.version, "1.0.1")
+    let pinned = try AppChangelog.decodeFragment(Data("""
+    {"version":"1.0.1","date":"2026-11-26","ru":["Два"],"en":["Two"]}
+    """.utf8), fallbackID: "2026-11-26-two", versions: versions)
+    XCTAssertEqual(pinned.version, "1.0.1")
+  }
+
   func testFreshInstallMarksEverythingSeenAndDoesNotPrompt() throws {
     let defaults = try makeDefaults()
     let catalog = try AppChangelog.decode(Self.sampleJSON)

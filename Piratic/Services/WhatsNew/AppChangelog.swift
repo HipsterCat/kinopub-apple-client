@@ -9,6 +9,8 @@
 //  - `Resources/WhatsNew/entries/<id>.json` — one new contribution per file; PRs only
 //    add a file under entries/. The directory listing is the index.
 //  Loader merges both; fragments sort by date (then id) and prepend onto their version.
+//  An entry's marketing version comes from its date and `WhatsNew/versions.json` (the day
+//  each version began), not from the entry: hand-written versions went stale after a bump.
 //  There is no CHANGELOG.md — this catalog is the only release-notes surface.
 //  TestFlight "What to Test" reads the same sources (Fastlane).
 //
@@ -63,6 +65,15 @@ struct AppChangelog: Equatable, Sendable {
   static let legacyResourceName = "whats-new"
   /// Folder-reference subdirectory inside the app bundle (blue folder in Xcode).
   static let entriesSubdirectory = "WhatsNew/entries"
+  /// `WhatsNew/versions.json`: the first day of each marketing version.
+  static let versionsSubdirectory = "WhatsNew"
+  static let versionsResourceName = "versions"
+
+  /// The day a marketing version began: entries dated on or after it belong to it.
+  struct VersionStart: Equatable, Sendable, Decodable {
+    var version: String
+    var since: String
+  }
 
   static let empty = AppChangelog(entries: [])
 
@@ -80,7 +91,7 @@ struct AppChangelog: Equatable, Sendable {
 
   /// What the viewer has not been shown yet, in their language, newest first.
   ///
-  /// The marketing version stays "1.0" across TestFlight builds, and a build's number is
+  /// The marketing version can stay the same across TestFlight builds, and a build's number is
   /// not known when its notes are written, so "new" is per bullet: any bullet this
   /// device has not shown is new. A reworded bullet counts as new. A fresh install
   /// records everything as seen and stays quiet; an install from before this rule — it
@@ -171,19 +182,43 @@ struct AppChangelog: Equatable, Sendable {
     try decodeLegacy(Data(contentsOf: url))
   }
 
+  /// `WhatsNew/versions.json`, oldest first. Empty when missing or unreadable.
+  static func loadVersionStarts(from bundle: Bundle = .main) -> [VersionStart] {
+    guard let url = bundle.url(forResource: versionsResourceName, withExtension: "json",
+                               subdirectory: versionsSubdirectory),
+          let data = try? Data(contentsOf: url) else { return [] }
+    return (try? decodeVersionStarts(data)) ?? []
+  }
+
+  static func decodeVersionStarts(_ data: Data) throws -> [VersionStart] {
+    struct Payload: Decodable { var versions: [VersionStart] }
+    return try JSONDecoder().decode(Payload.self, from: data).versions
+      .sorted { $0.since < $1.since }
+  }
+
+  /// The marketing version an entry dated `date` shipped in: the latest version that
+  /// began on or before that day. Before the first start → the first version; no date →
+  /// the newest.
+  static func version(forDate date: String?, versions: [VersionStart]) -> String? {
+    let ordered = versions.sorted { $0.since < $1.since }
+    guard let date, !date.isEmpty else { return ordered.last?.version }
+    return ordered.last { $0.since <= date }?.version ?? ordered.first?.version
+  }
+
   /// Discovers `*.json` under `WhatsNew/entries` in the bundle (folder reference).
   static func loadFragments(from bundle: Bundle = .main) -> [Fragment] {
     let urls = bundle.urls(
       forResourcesWithExtension: "json",
       subdirectory: entriesSubdirectory
     ) ?? []
-    return loadFragments(from: urls)
+    return loadFragments(from: urls, versions: loadVersionStarts(from: bundle))
   }
 
-  static func loadFragments(from urls: [URL]) -> [Fragment] {
+  static func loadFragments(from urls: [URL], versions: [VersionStart] = []) -> [Fragment] {
     let fragments = urls.compactMap { url -> Fragment? in
       guard let data = try? Data(contentsOf: url) else { return nil }
-      return try? decodeFragment(data, fallbackID: url.deletingPathExtension().lastPathComponent)
+      return try? decodeFragment(data, fallbackID: url.deletingPathExtension().lastPathComponent,
+                                 versions: versions)
     }
     return sortedFragments(fragments)
   }
@@ -201,11 +236,17 @@ struct AppChangelog: Equatable, Sendable {
     try decodeLegacy(data)
   }
 
-  static func decodeFragment(_ data: Data, fallbackID: String) throws -> Fragment {
+  /// `version` in the file wins (kept only for an entry whose date falls on the wrong
+  /// side of a bump); otherwise the version comes from `date` and `versions`.
+  static func decodeFragment(_ data: Data, fallbackID: String,
+                             versions: [VersionStart] = []) throws -> Fragment {
     let payload = try JSONDecoder().decode(FragmentPayload.self, from: data)
     let id = payload.id?.trimmingCharacters(in: .whitespacesAndNewlines)
     let resolvedID = (id?.isEmpty == false ? id! : fallbackID)
-    let version = payload.version.trimmingCharacters(in: .whitespacesAndNewlines)
+    let explicit = payload.version?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let version = explicit.isEmpty
+      ? (Self.version(forDate: payload.date, versions: versions) ?? "")
+      : explicit
     guard !version.isEmpty, !resolvedID.isEmpty else {
       throw DecodeError.invalidFragment
     }
@@ -313,7 +354,7 @@ private extension AppChangelog {
 
   struct FragmentPayload: Decodable {
     var id: String?
-    var version: String
+    var version: String?
     var date: String?
     var ru: [String]?
     var en: [String]?

@@ -83,6 +83,8 @@ reviews:
       instructions: |
         Viewer-facing release notes, one JSON per change, with ru + en bullets. Check both
         languages are present, say the same thing, and are written for a viewer (no code names).
+        A new entry has no "version" field (the version comes from its date and
+        WhatsNew/versions.json); flag one that adds it.
     - path: "**/*.md"
       instructions: |
         Docs are English (vendor docs stay verbatim). Flag only factual errors or checklists of

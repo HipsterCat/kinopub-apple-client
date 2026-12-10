@@ -9,8 +9,8 @@ info and Choose a Version (Sasha, 2026-11-21).
 **prd** — The first launch of a build with notes this device has not shown yet presents
 What's New once, signed in, over the app: title, «Версия 1.0 • Сборка 10», the new
 bullets, older marketing versions under «Предыдущие версии» when the catalog has
-them, and a primary dismiss control. The marketing version stays 1.0 across TestFlight
-builds, so the gate is per bullet, not per version: any bullet in the catalog that
+them, and a primary dismiss control. The marketing version can stay the same across
+TestFlight builds, so the gate is per bullet, not per version: any bullet in the catalog that
 this device has not shown is new; a reworded one counts as new. A fresh install records
 everything as seen and stays quiet.
 
@@ -69,7 +69,11 @@ Hybrid catalog (Sasha, 2026-11-26):
 | `Piratic/Resources/whats-new.json` | **Frozen legacy archive.** Do not add new bullets here. |
 
 `AppChangelog.load` merges both: entry files sort by date (then id), newest first, and
-prepend onto their marketing-version group. `WhatsNew` is an Xcode **folder reference**,
+prepend onto their marketing-version group. An entry's version is not written in the
+file: it is the latest version in `WhatsNew/versions.json` whose start day is on or before
+the entry's date (Fastlane uses the same rule). A MARKETING_VERSION bump adds one line
+there; `AppChangelogTests` and `fastlane ios lint` fail until it does (Sasha, 2026-12-10:
+threads kept writing 1.0 into 1.0.1 notes). `WhatsNew` is an Xcode **folder reference**,
 so new files under `entries/` need no `project.pbxproj` edit. Schema and an example live
 in `entries/README.md`. Agents: see AGENTS.md › Working agreement. Licences:
 `OpenSourceLicenses.swift` — a package added to `Package.resolved` gets a line there.
