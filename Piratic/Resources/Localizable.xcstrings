@@ -13319,6 +13319,23 @@
         }
       }
     },
+    "MediaAction_ResumeAt %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume from %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продолжить с %@"
+          }
+        }
+      }
+    },
     "MediaAction_SecondVersion" : {
       "comment" : "Play button for a film's second version when kino.pub gives it no name.",
       "extractionState" : "manual",

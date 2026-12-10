@@ -152,9 +152,9 @@ extension PlaybackEpisodes {
     let name = EpisodeTitle.meaningful(episode.title) ?? ""
     let card = MediaCard(episode: episode, in: season, title: name)
     let base = TVUIKitMediaItem(card: card)
-    let status: TVUIKitMediaItemStatus = state.isWatched
-      ? .watched
-      : state.resumeFraction.map { .inProgress($0) } ?? .ready
+    // A place mid-way shows over the watched flag, as on the episode cards (`showsWatched`).
+    let status: TVUIKitMediaItemStatus = state.progress?.resumeFraction.map { .inProgress($0) }
+      ?? (state.isWatched ? .watched : .ready)
     return TVUIKitMediaItem(id: episode.id,
                             imageURL: base.imageURL,
                             caption: EpisodeText(season: nil, number: episode.number, name: name)

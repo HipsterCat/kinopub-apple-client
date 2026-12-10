@@ -886,6 +886,22 @@ public extension EnvironmentValues {
   }
 }
 
+/// The app's spinner for a card whose press is loading a stream, drawn in the card's
+/// artwork where Play sits. Set once at launch; the view it returns watches the loading
+/// state itself, so a press redraws that spinner only, not the card around it.
+public enum MediaCardLaunchMark {
+  /// Wraps the card's Play slot in the app's watcher of its launcher: `chrome(true)` while
+  /// this card's press is loading, so the Play circle itself turns into the spinner, as
+  /// on a YouTube card — not a second circle over it.
+  @MainActor public static var watch: ((_ cardID: Int, _ chrome: @escaping (Bool) -> AnyView) -> AnyView)?
+}
+
+public extension EnvironmentValues {
+  /// The `PlayerLink` around this card was pressed and its stream is loading: the card's
+  /// Play circle shows the spinner (`LandscapePlayGlyph.loading`).
+  @Entry var playLaunching: Bool = false
+}
+
 /// Poster or landscape card. Width comes from the parent (`containerRelativeFrame` /
 /// grid column); height from `CardAspect`. Landscape cards follow the episode-rail
 /// layout: play glyph + progress on the still, title / meta in the caption below —
@@ -906,6 +922,7 @@ public struct MediaCardView: View {
   /// What the play chrome is: our glass Play, or YouTube's own button for a card that
   /// opens YouTube (the title page's videos).
   private let playGlyph: LandscapePlayGlyph
+  @Environment(\.playLaunching) private var playLaunching
 
   public init(card: MediaCard,
               caption: MediaCardCaption = .always,
@@ -1150,7 +1167,18 @@ public struct MediaCardView: View {
     return activeRating == nil
   }
 
-  private var showsPlayChrome: Bool {
+  @ViewBuilder
+  private func playChrome(launching: Bool) -> some View {
+    let glyph: LandscapePlayGlyph = launching || playLaunching ? .loading : playGlyph
+    if showsPlayChrome(glyph) {
+      LandscapePlayChromeView(style: playChromeStyle, glyph: glyph)
+        .transition(.opacity.combined(with: .scale(scale: 0.92)))
+    }
+  }
+
+  private var showsPlayChrome: Bool { showsPlayChrome(playLaunching ? .loading : playGlyph) }
+
+  private func showsPlayChrome(_ playGlyph: LandscapePlayGlyph) -> Bool {
     // The spinner answers a press whatever the card does (an episode's «Где смотреть»
     // waiting for the IP country, Sasha 2026-12-07), so it shows on a card that does not play.
     guard playsOnSelect || playGlyph.actsWithoutPlaying || playGlyph == .loading else { return false }
@@ -1307,7 +1335,7 @@ public struct MediaCardView: View {
       parts.append("Rating \(rating.formatted)")
     }
     if let progress = card.progress {
-      parts.append("\(Int((progress * 1).rounded())) percent watched")
+      parts.append("\(Int((progress * 100).rounded())) percent watched")
     }
     for stat in card.captionStats {
       parts.append(stat.value)
@@ -1399,11 +1427,16 @@ public struct MediaCardView: View {
         .allowsHitTesting(false)
 #endif
 
-      if showsPlayChrome {
-        LandscapePlayChromeView(style: playChromeStyle, glyph: playGlyph)
-          .transition(.opacity.combined(with: .scale(scale: 0.92)))
-          .allowsHitTesting(false)
+      // The press is loading its stream: Play's own circle spins (the app's
+      // `PlaybackLauncher`, through `MediaCardLaunchMark` or `\.playLaunching`).
+      Group {
+        if let watch = MediaCardLaunchMark.watch {
+          watch(card.id) { launching in AnyView(playChrome(launching: launching)) }
+        } else {
+          playChrome(launching: false)
+        }
       }
+      .allowsHitTesting(false)
     }
     // Height measured from the card's own width, never negotiated with the caption.
     //

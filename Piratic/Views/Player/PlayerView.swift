@@ -1378,49 +1378,123 @@ struct PlayerLink<Label: View>: View {
   /// A rail card (Mac): the link is that card's keyboard stop (`keyboardFocusCard`), by this
   /// id, and Return plays.
   private let keyboardID: AnyHashable?
+  /// How the press shows the stream loading behind it (`PlaybackLauncher`).
+  private let launchIndicator: PlaybackLaunchIndicator
+  /// Which control spins for a press: this link's own, or its card's (`PlayerSplitCard`,
+  /// whose keyboard Return plays without going through the link).
+  private let launchSource: UUID?
+  @State private var ownSource = UUID()
+  private var source: UUID { launchSource ?? ownSource }
 
+  @Environment(NavigationState.self) private var navigationState
 #if os(macOS)
   @Environment(\.openWindow) private var openWindow
-  @Environment(NavigationState.self) private var navigationState
 #endif
 
   init(route: any Hashable,
        item: any PlayableItem,
        mode: WatchMode,
        keyboardID: AnyHashable? = nil,
+       launchIndicator: PlaybackLaunchIndicator = .card,
+       launchSource: UUID? = nil,
        @ViewBuilder label: () -> Label) {
     self.route = route
     self.item = item
     self.mode = mode
     self.keyboardID = keyboardID
+    self.launchIndicator = launchIndicator
+    self.launchSource = launchSource
     self.label = label()
   }
 
   var body: some View {
 #if os(macOS)
     if let keyboardID {
-      Button(action: play) { label }
+      Button(action: play) { marked }
         .railCardInnerControl()
         .keyboardFocusCard(keyboardID, action: play)
     } else {
-      Button(action: play) { label }
+      Button(action: play) { marked }
     }
 #else
-    NavigationLink(value: route) {
-      label
+    if let playerRoute = route as? Route, case .player = playerRoute {
+      // Not a `NavigationLink`: the push waits until the stream is ready
+      // (`NavigationState.push` → `PlaybackLauncher`), with the spinner on this card.
+      Button {
+        PlaybackLauncher.shared.nextSource = source
+        navigationState.push(playerRoute)
+      } label: { marked }
+    } else {
+      NavigationLink(value: route) {
+        label
+      }
     }
 #endif
+  }
+
+  private var marked: some View {
+    PlaybackLaunchMark(itemID: item.id, source: source, style: launchIndicator) { label }
   }
 }
 
 #if os(macOS)
 extension PlayerLink {
   private func play() {
-    PlaybackWindowState.shared.show(item: item, mode: mode, from: navigationState)
-    openWindow(id: PlaybackWindowState.windowID)
+    PlaybackLauncher.shared.nextSource = source
+    PlaybackLauncher.shared.launch(item: item, mode: mode, token: nil, navigation: navigationState) {
+      [item, mode, navigationState, openWindow] in
+      PlaybackWindowState.shared.show(item: item, mode: mode, from: navigationState)
+      openWindow(id: PlaybackWindowState.windowID)
+    }
   }
 }
 #endif
+
+/// How a press shows its stream loading: on a card, its own Play circle spins (as a
+/// YouTube card's does, `\.playLaunching`); on a button, the spinner takes the place of
+/// the button's words, the button keeping its size.
+enum PlaybackLaunchIndicator {
+  case card
+  case button
+}
+
+/// The spinner on what was pressed while its stream loads (`PlaybackLauncher`). Only this
+/// small view watches the launcher, so a press does not redraw the cards around it.
+struct PlaybackLaunchMark<Content: View>: View {
+  @ObservedObject private var launcher = PlaybackLauncher.shared
+  private let itemID: Int
+  private let source: UUID
+  private let style: PlaybackLaunchIndicator
+  private let content: Content
+
+  init(itemID: Int, source: UUID, style: PlaybackLaunchIndicator, @ViewBuilder content: () -> Content) {
+    self.itemID = itemID
+    self.source = source
+    self.style = style
+    self.content = content()
+  }
+
+  var body: some View {
+    let loading = launcher.pendingItemID == itemID && launcher.pendingSource == source
+    Group {
+      switch style {
+      case .card:
+        content.environment(\.playLaunching, loading)
+      case .button:
+        content
+          .opacity(loading ? 0 : 1)
+          .overlay {
+            if loading {
+              ProgressView()
+                .transition(.opacity)
+            }
+          }
+      }
+    }
+    .animation(.easeInOut(duration: 0.2), value: loading)
+    .accessibilityValue(loading ? Text("Loading") : Text(""))
+  }
+}
 
 /// A landscape card split the way Continue Watching's are (`MediaCardPlaySplitLink`): the
 /// still is the `PlayerLink`, the caption under it runs `onCaption` and fades under the
@@ -1455,9 +1529,12 @@ struct PlayerSplitCard: View {
     self.onCaption = onCaption
   }
 
+  /// The still's link spins for a Return press too.
+  @State private var launchSource = UUID()
+
   var body: some View {
     VStack(alignment: .center, spacing: Metrics.cardCaptionSpacing) {
-      PlayerLink(route: route, item: item, mode: mode) {
+      PlayerLink(route: route, item: item, mode: mode, launchSource: launchSource) {
         MediaCardView(card: card, caption: .none)
       }
       .railCardInnerControl()
@@ -1465,8 +1542,12 @@ struct PlayerSplitCard: View {
     }
 #if os(macOS)
     .keyboardFocusCard(keyboardID) {
-      PlaybackWindowState.shared.show(item: item, mode: mode, from: navigationState)
-      openWindow(id: PlaybackWindowState.windowID)
+      PlaybackLauncher.shared.nextSource = launchSource
+      PlaybackLauncher.shared.launch(item: item, mode: mode, token: nil, navigation: navigationState) {
+        [item, mode, navigationState, openWindow] in
+        PlaybackWindowState.shared.show(item: item, mode: mode, from: navigationState)
+        openWindow(id: PlaybackWindowState.windowID)
+      }
     }
 #endif
   }
