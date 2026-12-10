@@ -81,8 +81,12 @@ extension TrailerVideoLayer: NSViewRepresentable {
 /// burned-in bars fills the box (`TrailerLetterboxDetector`). Hidden until the bars are
 /// known, so the video never comes in letterboxed and then jumps.
 public final class TrailerCropHostView: NSView {
-  let video: TrailerLayerHostView
+  private(set) var video: TrailerLayerHostView
   private let crop = TrailerCropState()
+  /// The view AVKit gave back after its full screen, kept on top until its fresh
+  /// replacement draws a frame.
+  private var returned: TrailerLayerHostView?
+  private var swapTimer: Timer?
 
   init(video: TrailerLayerHostView, player: AVPlayer, gravity: AVLayerVideoGravity) {
     self.video = video
@@ -91,8 +95,58 @@ public final class TrailerCropHostView: NSView {
     clipsToBounds = true
     layer?.masksToBounds = true
     addSubview(video)
+    watchFullScreen(of: video)
     crop.onChange = { [weak self] animated in self?.apply(animated: animated) }
     crop.update(player: player, gravity: gravity)
+  }
+
+  isolated deinit {
+    swapTimer?.invalidate()
+  }
+
+  private func watchFullScreen(of view: TrailerLayerHostView) {
+    view.onReturnFromFullScreen = { [weak self, weak view] in
+      guard let self, let view else { return }
+      self.replace(view)
+    }
+  }
+
+  /// A fresh `AVPlayerView` for the one AVKit hands back from its full screen. Switched
+  /// from `.floating` to `.none` on the way out, the old one kept an empty, shrunken
+  /// glass platter of its floating controls over the banner (Sasha, 2026-12-10, «будто
+  /// контрол уменьшенный и его блюрнутый фон»). One that never had controls has none
+  /// left; the old one stays on top until the new one shows a frame, so nothing blinks.
+  private func replace(_ old: TrailerLayerHostView) {
+    guard old === video, let player = old.player else { return }
+    let fresh = TrailerLayerHostView(player: player, gravity: old.videoGravity)
+    fresh.frame = old.frame
+    dropReturned()
+    returned = old
+    video = fresh
+    addSubview(fresh, positioned: .below, relativeTo: old.superview === self ? old : nil)
+    watchFullScreen(of: fresh)
+    needsLayout = true
+    swapTimer?.invalidate()
+    let started = Date()
+    let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated {
+        guard let self,
+              self.video.isReadyForDisplay || Date().timeIntervalSince(started) > 2 else { return }
+        self.swapTimer?.invalidate()
+        self.swapTimer = nil
+        self.dropReturned()
+      }
+    }
+    RunLoop.main.add(timer, forMode: .common)
+    swapTimer = timer
+  }
+
+  private func dropReturned() {
+    guard let returned else { return }
+    self.returned = nil
+    returned.onReturnFromFullScreen = nil
+    returned.removeFromSuperview()
+    returned.player = nil
   }
 
   required init?(coder: NSCoder) {
@@ -127,22 +181,30 @@ public final class TrailerCropHostView: NSView {
   /// AVKit puts the view back here after its full screen.
   public override func didAddSubview(_ subview: NSView) {
     super.didAddSubview(subview)
+    // One already replaced, handed back late: never shown again.
+    if let stale = subview as? TrailerLayerHostView, stale !== video, stale !== returned {
+      DispatchQueue.main.async { [weak stale] in
+        stale?.removeFromSuperview()
+        stale?.player = nil
+      }
+    }
     needsLayout = true
   }
 
   private func layoutVideo() {
-    // Away in AVKit's full screen: its frame is AVKit's.
-    guard video.superview === self else { return }
     let frame = crop.videoFrame(in: bounds.size)
-    guard video.frame != frame else { return }
-    // Outside whatever animation the layout pass runs in (SwiftUI's, AppKit's implicit).
-    NSAnimationContext.runAnimationGroup { context in
-      context.duration = 0
-      context.allowsImplicitAnimation = false
-      CATransaction.begin()
-      CATransaction.setDisableActions(true)
-      video.frame = frame
-      CATransaction.commit()
+    // Away in AVKit's full screen: its frame is AVKit's.
+    for view in [video, returned].compactMap({ $0 })
+    where view.superview === self && view.frame != frame {
+      // Outside whatever animation the layout pass runs in (SwiftUI's, AppKit's implicit).
+      NSAnimationContext.runAnimationGroup { context in
+        context.duration = 0
+        context.allowsImplicitAnimation = false
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        view.frame = frame
+        CATransaction.commit()
+      }
     }
   }
 }
@@ -167,6 +229,8 @@ public final class TrailerLayerHostView: AVPlayerView, @preconcurrency AVPlayerV
 
   /// Called as AVKit's full screen begins and after it has ended.
   var onFullScreen: ((Bool) -> Void)?
+  /// The hero's box, once AVKit has put this view back after its full screen.
+  var onReturnFromFullScreen: (() -> Void)?
   /// Reads `isReadyForDisplay` while the view is in a window: quickly until the first
   /// frame, then slowly to notice it going back (another trailer on the player).
   /// Invalidated in `deinit`, which is nonisolated.
@@ -241,6 +305,9 @@ public final class TrailerLayerHostView: AVPlayerView, @preconcurrency AVPlayerV
     let onFullScreen = self.onFullScreen
     self.onFullScreen = nil
     onFullScreen?(false)
+    // AVKit puts the view back into the hero around this call: replaced a turn later,
+    // once it is there.
+    DispatchQueue.main.async { [weak self] in self?.onReturnFromFullScreen?() }
   }
 
   deinit {
