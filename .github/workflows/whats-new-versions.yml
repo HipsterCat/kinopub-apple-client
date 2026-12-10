@@ -1,0 +1,48 @@
+# After a MARKETING_VERSION bump lands on main, add the new version's first day to
+# Piratic/Resources/WhatsNew/versions.json, so What's New entries (which carry no
+# version) file under it. Nothing to do on any other push.
+
+name: What's New versions
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Piratic.xcodeproj/project.pbxproj'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: whats-new-versions
+  cancel-in-progress: false
+
+jobs:
+  versions:
+    name: Add the new version's start day
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Update versions.json
+        id: update
+        run: echo "added=$(python3 .github/scripts/whats-new-versions.py)" >> "$GITHUB_OUTPUT"
+
+      - name: Commit to main
+        if: steps.update.outputs.added != ''
+        env:
+          ADDED: ${{ steps.update.outputs.added }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Piratic/Resources/WhatsNew/versions.json
+          git commit -m "What's New: version $ADDED starts $(git log -1 --format=%cs -G MARKETING_VERSION -- Piratic.xcodeproj/project.pbxproj)"
+          for attempt in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 5
+          done
+          exit 1

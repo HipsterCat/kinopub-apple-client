@@ -30,13 +30,11 @@ final class AppChangelogTests: XCTestCase {
     }
   }
 
-  /// An entry's version comes from its date, so a bump must add the new version's first
-  /// day to `WhatsNew/versions.json` — otherwise its notes land under the old version.
-  func testRunningVersionHasAStartDayAndNoEntryIsAhead() throws {
+  /// An entry's version comes from its date and `WhatsNew/versions.json` (a bump adds its
+  /// line there by itself: .github/workflows/whats-new-versions.yml), never ahead of the app.
+  func testNoEntryIsAheadOfTheApp() throws {
     let running = Bundle.main.appVersionLong
-    let versions = AppChangelog.loadVersionStarts()
-    XCTAssertTrue(versions.contains { $0.version == running },
-                  "add {\"version\": \"\(running)\", \"since\": <first day>} to WhatsNew/versions.json")
+    XCTAssertFalse(AppChangelog.loadVersionStarts().isEmpty, "WhatsNew/versions.json must ship")
     for fragment in AppChangelog.loadFragments() {
       XCTAssertNotEqual(AppChangelog.compareVersions(fragment.version, running), .orderedDescending,
                         "\(fragment.id): version \(fragment.version) is newer than the app (\(running))")

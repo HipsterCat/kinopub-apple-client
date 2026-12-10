@@ -71,9 +71,10 @@ Hybrid catalog (Sasha, 2026-11-26):
 `AppChangelog.load` merges both: entry files sort by date (then id), newest first, and
 prepend onto their marketing-version group. An entry's version is not written in the
 file: it is the latest version in `WhatsNew/versions.json` whose start day is on or before
-the entry's date (Fastlane uses the same rule). A MARKETING_VERSION bump adds one line
-there; `AppChangelogTests` and `fastlane ios lint` fail until it does (Sasha, 2026-12-10:
-threads kept writing 1.0 into 1.0.1 notes). `WhatsNew` is an Xcode **folder reference**,
+the entry's date (Fastlane uses the same rule). After a MARKETING_VERSION bump reaches
+`main`, the `What's New versions` workflow adds the new version with the bump commit's
+day by itself (Sasha, 2026-12-10: threads kept writing 1.0 into 1.0.1 notes, and the
+start day must not be a manual step). `WhatsNew` is an Xcode **folder reference**,
 so new files under `entries/` need no `project.pbxproj` edit. Schema and an example live
 in `entries/README.md`. Agents: see AGENTS.md › Working agreement. Licences:
 `OpenSourceLicenses.swift` — a package added to `Package.resolved` gets a line there.

@@ -34,9 +34,9 @@ collide.
 
 **What to Test** is the Russian What's New catalog for the current marketing version:
 isolated files under `Piratic/Resources/WhatsNew/entries/` (newest first) whose date falls
-in that version per `WhatsNew/versions.json`, then the frozen legacy `whats-new.json`. A
-MARKETING_VERSION bump adds the new version's first day to `versions.json`; `fastlane ios lint`
-fails until it does. A manual run can override it in the workflow
+in that version per `WhatsNew/versions.json`, then the frozen legacy `whats-new.json`. The
+`What's New versions` workflow adds a bumped MARKETING_VERSION's first day to `versions.json`
+on main by itself. A manual run can override it in the workflow
 input. Local Fastlane falls back to `git log` when What's New is empty (no CHANGELOG.md).
 
 If required secrets are missing the workflow **skips with a notice** and stays green.

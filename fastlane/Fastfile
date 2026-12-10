@@ -623,7 +623,8 @@ platform :ios do
     UI.user_error!("Could not read MARKETING_VERSION from project.pbxproj") if version.to_s.strip.empty?
     UI.message("MARKETING_VERSION=#{version}")
     unless whats_new_version_starts.any? { |item| item["version"] == version }
-      UI.user_error!("WhatsNew/versions.json has no start day for #{version}: add {\"version\": \"#{version}\", \"since\": \"YYYY-MM-DD\"}")
+      # .github/workflows/whats-new-versions.yml adds it right after the bump reaches main.
+      UI.important("WhatsNew/versions.json has no start day for #{version} yet (added automatically on main)")
     end
 
     notes = changelog_text

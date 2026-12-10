@@ -28,9 +28,10 @@ collide. Example: `2026-11-26-actor-search.json`.
 
 ## Bumping MARKETING_VERSION
 
-Add the new version and its first day to `../versions.json`, e.g.
-`{"version": "1.0.2", "since": "2026-12-15"}`. `AppChangelogTests` and
-`fastlane ios lint` fail until the running version is listed there.
+Nothing to do by hand. When the bump reaches `main`,
+`.github/workflows/whats-new-versions.yml` runs `.github/scripts/whats-new-versions.py`,
+which adds `{"version": "<new>", "since": "<day of the bump commit>"}` to
+`../versions.json` and commits it. The script can also be run locally.
 
 The `WhatsNew` folder is an Xcode **folder reference**: new files under `entries/`
 are bundled automatically — no `project.pbxproj` edit.
