@@ -447,6 +447,7 @@ final class PlaybackLauncher: ObservableObject {
     pending = Pending(itemID: item.id, manager: manager, watch: watch)
     pendingItemID = item.id
     pendingSource = source
+    Logger.app.notice("play launch: item \(item.id) preparing source=\(source?.uuidString.prefix(8) ?? "none", privacy: .public) card=\(self.pendingCardID ?? 0)")
   }
 
   /// Where a watched video was left, when it was left anywhere: the furthest of this
@@ -467,8 +468,18 @@ final class PlaybackLauncher: ObservableObject {
     let watched = (server?.watched ?? false) || (local?.isFinished ?? false)
     guard watched else { return nil }
     let place = max(Double(server?.time ?? 0), local?.position ?? 0)
-    return place >= WatchProgress.startedSeconds ? place : nil
+    guard place >= WatchProgress.startedSeconds else { return nil }
+    // kino.pub keeps a watched one's time at its very end (42:38 of 42:43): that is no
+    // place to go back to. The credits still are (Sasha, 2026-12-10).
+    let duration = Double((item as? Episode)?.duration
+      ?? (item as? MediaItem)?.primaryVideo?.duration ?? 0)
+    let runtime = duration > 0 ? duration : (local?.duration ?? 0)
+    if runtime > 0, place >= runtime - Self.endSlack { return nil }
+    return place
   }
+
+  /// How close to the end a saved place counts as the end itself.
+  private static let endSlack: TimeInterval = 10
 
   /// A card's press that must first learn what it plays: its spinner shows from now. Pass
   /// the ticket back to `isCurrent` before pushing — a newer press or a cancel ends it.

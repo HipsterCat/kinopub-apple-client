@@ -1335,7 +1335,7 @@ public struct MediaCardView: View {
       parts.append("Rating \(rating.formatted)")
     }
     if let progress = card.progress {
-      parts.append("\(Int((progress * 1).rounded())) percent watched")
+      parts.append("\(Int((progress * 100).rounded())) percent watched")
     }
     for stat in card.captionStats {
       parts.append(stat.value)
