@@ -80,7 +80,7 @@ public struct MediaActionLabel: View {
               .padding(-MediaActionMetrics.downloadRingOutset)
               .animation(.linear(duration: 0.25), value: circular)
             Image(systemName: appearance.systemImage)
-              .scaleEffect(0.5)
+              .scaleEffect(MediaActionMetrics.downloadRingGlyphScale)
           }
         }
       } else {

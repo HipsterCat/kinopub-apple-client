@@ -270,7 +270,10 @@ public enum MediaActionCatalog {
     return row
   }
 
-  /// `[Отслеживать] · Trailer · Replay · bookmark · …`
+  /// `[Отслеживать] · Trailer · bookmark · …` — and Replay after Trailer on tvOS only.
+  /// Elsewhere the episodes under the hero replay any of them, and the quiet pill
+  /// beside Follow wrapped the Mac's row onto a second line (Sasha, 2026-12-10); tvOS
+  /// keeps it while its page shows no episodes under the hero.
   private static func awaitingNextEpisodeRow(
     for context: MediaActionContext
   ) -> [MediaActionAppearance] {
@@ -280,7 +283,9 @@ public enum MediaActionCatalog {
     if context.showsTrailer {
       row.append(trailer(for: context))
     }
+#if os(tvOS)
     row.append(play(for: context, primary: false)) // Replay — the quiet pill beside Follow
+#endif
     row.append(bookmark(for: context))
     if let download = download(for: context) {
       row.append(download)

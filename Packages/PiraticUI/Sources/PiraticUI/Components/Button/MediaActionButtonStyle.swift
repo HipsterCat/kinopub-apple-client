@@ -73,7 +73,16 @@ public enum MediaActionMetrics {
   public static let downloadRingOutset: CGFloat = 6
 #else
   public static let downloadRingWidth: CGFloat = 2
-  public static let downloadRingOutset: CGFloat = 4
+  /// 6 pt wider than it was (4): the ring read as a small circle in the middle of the
+  /// button (Sasha, 2026-12-10).
+  public static let downloadRingOutset: CGFloat = 7
+#endif
+  /// The glyph inside the ring, against the circle's own glyph: half was a speck in the
+  /// Mac's ring (Sasha, 2026-12-10: «иконка внутри крохотная»).
+#if os(tvOS)
+  public static let downloadRingGlyphScale: CGFloat = 0.5
+#else
+  public static let downloadRingGlyphScale: CGFloat = 0.75
 #endif
 }
 
