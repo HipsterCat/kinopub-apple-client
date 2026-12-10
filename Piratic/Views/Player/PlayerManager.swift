@@ -94,6 +94,8 @@ class PlayerManager: ObservableObject {
   private var didReResolveYouTube = false
   /// Set once this item's links were fetched afresh after the CDN refused them.
   private var didRefreshLinks = false
+  /// Links from kino.pub's other server were tried for this item (`tryOtherServerOnce`).
+  private var didTryOtherServer = false
   private var actionsService: UserActionsService
   /// Only for resolving missing stream links — see `resolveStreamLinksIfNeeded`.
   let contentService: VideoContentService
@@ -869,6 +871,7 @@ class PlayerManager: ObservableObject {
     // minute of one CDN host (Sasha, 2026-12-10: «перезапросить ссылку надо полностью
     // тогда а не дропаться»).
     if refreshLinksOnce(reason: "all links failed \(cause)") { return }
+    if tryOtherServerOnce(reason: "fresh links failed \(cause)") { return }
     fail(message)
   }
 
@@ -1024,6 +1027,7 @@ class PlayerManager: ObservableObject {
       if self.tryNextSource(reason: "not ready in \(Int(timeout))s") { return }
       if self.fallBackWithoutMasterRewrite(reason: "prepare timed out") { return }
       if self.refreshLinksOnce(reason: "all links timed out") { return }
+      if self.tryOtherServerOnce(reason: "fresh links timed out") { return }
       self.fail("The stream took too long to respond".localized)
     }
   }
@@ -1165,6 +1169,7 @@ class PlayerManager: ObservableObject {
     skipsDownloads = false
     failedDownloadURL = nil
     didRefreshLinks = false
+    didTryOtherServer = false
     sourceChain = nil
     sourceIndex = 0
     lastSilentRecovery = nil
@@ -1293,6 +1298,7 @@ class PlayerManager: ObservableObject {
     // «Попробовать снова» with the same signed links only repeats a refused answer: an
     // episode asks kino.pub for fresh ones first.
     didRefreshLinks = false
+    didTryOtherServer = false
     if refreshLinksOnce(reason: "try again") { return }
     sourceChain = nil
     sourceIndex = 0
@@ -1335,6 +1341,36 @@ class PlayerManager: ObservableObject {
         return
       }
       self.playItem = fresh
+      self.configureSubtitles()
+      self.sourceChain = nil
+      self.sourceIndex = 0
+      self.reload()
+    }
+    return true
+  }
+
+  /// Fresh links from the usual server failed too: the same episode from kino.pub's other
+  /// server (`MediaLinksResolver.filledFromOtherServer`), once, from where it stood —
+  /// another CDN host altogether, rather than the error.
+  @MainActor
+  private func tryOtherServerOnce(reason: String) -> Bool {
+    guard !didTryOtherServer, watchMode == .media,
+          let episode = playItem as? Episode, !(fileURL?.isFileURL ?? false) else { return false }
+    didTryOtherServer = true
+    let position = player.currentTime().seconds
+    if position.isFinite, position > 5 { recoveryResumeTime = position }
+    Logger.app.notice("stream links from the other server item=\(episode.id) (\(reason, privacy: .public)) host=\(self.fileURL?.host ?? "-", privacy: .public)")
+    playbackState = .preparing
+    Task { @MainActor [weak self] in
+      guard let self else { return }
+      let other = await MediaLinksResolver.shared.filledFromOtherServer(
+        episode, using: self.contentService, devices: AppContext.shared.deviceService)
+      guard (self.playItem as? Episode)?.id == episode.id else { return }
+      guard let other else {
+        self.fail("Couldn't Load".localized)
+        return
+      }
+      self.playItem = other
       self.configureSubtitles()
       self.sourceChain = nil
       self.sourceIndex = 0
