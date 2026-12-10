@@ -1099,6 +1099,11 @@ final class TitleImagePickerModel {
               kind: WorkerImageAdminKind,
               language: WorkerArtworkLanguageTag) async -> Bool {
     guard let client else { return false }
+    // One worker write at a time: a reload in the middle of Save would drop its plan.
+    guard !isSaving else {
+      saveError = String(localized: "Wait for the save to finish, then try again.")
+      return false
+    }
     isSaving = true
     saveError = nil
     defer { isSaving = false }
@@ -1233,6 +1238,10 @@ final class TitleImagePickerModel {
   /// image.tmdb.org address is stored at its original size whatever size it names.
   func pinLink(_ raw: String, kind: WorkerImageAdminKind, language: WorkerArtworkLanguageTag) async -> Bool {
     guard let client else { return false }
+    guard !isSaving else {
+      saveError = String(localized: "Wait for the save to finish, then try again.")
+      return false
+    }
     guard let url = Self.normalizedLink(raw) else {
       saveError = String(localized: "Paste an https link to an image.")
       return false
