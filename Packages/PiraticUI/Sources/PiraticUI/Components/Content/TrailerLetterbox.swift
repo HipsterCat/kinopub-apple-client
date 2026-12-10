@@ -120,10 +120,10 @@ final class TrailerLetterboxDetector {
   private static let interval: TimeInterval = 0.25
   private static let readFor: TimeInterval = 20
   static let decideBy: TimeInterval = 1.5
-  /// Buffer the output scales each frame to: rows finer than columns, since a scope
-  /// trailer's bars are top and bottom (one row ≈ 3 source rows of 1080).
-  private static let sampleWidth = 192
-  private static let sampleHeight = 360
+  /// The grid read off each frame: rows finer than columns, since a scope trailer's bars
+  /// are top and bottom (one row ≈ 3 source rows of 1080).
+  nonisolated static let sampleWidth = 192
+  nonisolated static let sampleHeight = 360
   /// Never more than this taken from a side: wider than 2.76:1 in 16:9 is not a film.
   nonisolated private static let maxInset: CGFloat = 0.2
   /// Less than this is noise or an encoder's edge line, not a bar.
@@ -173,10 +173,16 @@ final class TrailerLetterboxDetector {
     readFrom = nil
     notify()
     guard let newItem else { return }
+    // The decoder's own frames, full size, in its own 4:2:0 format: only the luma plane
+    // is read, on a coarse grid. Never a small size here: asked for 192×360, the output
+    // sometimes became what the player decoded for everyone, and the banner showed the
+    // trailer at ~100 rows («шакалистое», «размера леттербокс скринов», Sasha 2026-12-10)
+    // until AVKit's full screen set the pipeline up again.
     let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
-      kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-      kCVPixelBufferWidthKey as String: Self.sampleWidth,
-      kCVPixelBufferHeightKey as String: Self.sampleHeight,
+      kCVPixelBufferPixelFormatTypeKey as String: [
+        kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+        kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+      ],
     ])
     output.suppressesPlayerRendering = false
     newItem.add(output)
@@ -329,20 +335,13 @@ final class TrailerLetterboxDetector {
   /// letterbox bars), mostly black (a logo on black, a fade), or one flat tone with little
   /// in it (a coloured service card). Exported for tests.
   nonisolated static func isIntro(_ buffer: CVPixelBuffer) -> Bool {
-    CVPixelBufferLockBaseAddress(buffer, .readOnly)
-    defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
-    guard CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_32BGRA,
-          let base = CVPixelBufferGetBaseAddress(buffer) else { return false }
-    let width = CVPixelBufferGetWidth(buffer)
-    let height = CVPixelBufferGetHeight(buffer)
-    let stride = CVPixelBufferGetBytesPerRow(buffer)
-    guard width > 8, height > 8 else { return false }
-    let pixels = base.assumingMemoryBound(to: UInt8.self)
+    guard let frame = LumaGrid(buffer, width: sampleWidth, height: sampleHeight) else { return false }
+    defer { frame.close() }
+    let width = frame.width, height = frame.height
     var count = 0, dark = 0, sum = 0, squares = 0
     for y in Swift.stride(from: height / 4, to: height * 3 / 4, by: 2) {
       for x in Swift.stride(from: 0, to: width, by: 2) {
-        let p = pixels + y * stride + x * 4
-        let luma = (Int(p[2]) * 77 + Int(p[1]) * 150 + Int(p[0]) * 29) >> 8
+        let luma = frame.luma(x, y)
         if luma < 28 { dark += 1 }
         sum += luma
         squares += luma * luma
@@ -358,19 +357,10 @@ final class TrailerLetterboxDetector {
   /// Bars on each axis as a fraction of the frame (the smaller of the two sides), nil
   /// for a frame that is mostly black (fade, logo, dark shot).
   nonisolated static func bars(in buffer: CVPixelBuffer) -> (vertical: CGFloat, horizontal: CGFloat)? {
-    CVPixelBufferLockBaseAddress(buffer, .readOnly)
-    defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
-    guard CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_32BGRA,
-          let base = CVPixelBufferGetBaseAddress(buffer) else { return nil }
-    let width = CVPixelBufferGetWidth(buffer)
-    let height = CVPixelBufferGetHeight(buffer)
-    let stride = CVPixelBufferGetBytesPerRow(buffer)
-    guard width > 8, height > 8 else { return nil }
-    let pixels = base.assumingMemoryBound(to: UInt8.self)
-    func luma(_ x: Int, _ y: Int) -> Int {
-      let p = pixels + y * stride + x * 4
-      return (Int(p[2]) * 77 + Int(p[1]) * 150 + Int(p[0]) * 29) >> 8
-    }
+    guard let frame = LumaGrid(buffer, width: sampleWidth, height: sampleHeight) else { return nil }
+    defer { frame.close() }
+    let width = frame.width, height = frame.height
+    let luma = frame.luma
     // Black end to end: nothing brighter than a dark grey, and dark on average.
     func isBlack(_ values: some Sequence<Int>) -> Bool {
       var sum = 0, count = 0
@@ -397,5 +387,60 @@ final class TrailerLetterboxDetector {
     let pictureWidth = 1 - CGFloat(left + right) / CGFloat(width)
     guard pictureHeight >= 0.55, pictureWidth >= 0.55 else { return nil }
     return (min(vertical, maxInset), min(horizontal, maxInset))
+  }
+}
+
+/// A frame's brightness (0–255, full range) on a grid of at most `width`×`height` points
+/// spread over the whole picture: BGRA (tests, older outputs) or the decoder's bi-planar
+/// 4:2:0, whose luma plane is read as it is. Locked until `close()`.
+struct LumaGrid {
+  let width: Int
+  let height: Int
+  private let buffer: CVPixelBuffer
+  private let pixels: UnsafePointer<UInt8>
+  private let stride: Int
+  private let sourceWidth: Int
+  private let sourceHeight: Int
+  private let bgra: Bool
+  private let videoRange: Bool
+
+  init?(_ buffer: CVPixelBuffer, width: Int, height: Int) {
+    let format = CVPixelBufferGetPixelFormatType(buffer)
+    let bgra = format == kCVPixelFormatType_32BGRA
+    let videoRange = format == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+    guard bgra || videoRange || format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange else { return nil }
+    CVPixelBufferLockBaseAddress(buffer, .readOnly)
+    let base = bgra ? CVPixelBufferGetBaseAddress(buffer) : CVPixelBufferGetBaseAddressOfPlane(buffer, 0)
+    let sourceWidth = bgra ? CVPixelBufferGetWidth(buffer) : CVPixelBufferGetWidthOfPlane(buffer, 0)
+    let sourceHeight = bgra ? CVPixelBufferGetHeight(buffer) : CVPixelBufferGetHeightOfPlane(buffer, 0)
+    guard let base, sourceWidth > 8, sourceHeight > 8 else {
+      CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
+      return nil
+    }
+    self.buffer = buffer
+    self.pixels = UnsafePointer(base.assumingMemoryBound(to: UInt8.self))
+    self.stride = bgra ? CVPixelBufferGetBytesPerRow(buffer) : CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+    self.sourceWidth = sourceWidth
+    self.sourceHeight = sourceHeight
+    self.bgra = bgra
+    self.videoRange = videoRange
+    self.width = min(width, sourceWidth)
+    self.height = min(height, sourceHeight)
+  }
+
+  func close() {
+    CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
+  }
+
+  /// The source pixel nearest the centre of grid cell (x, y).
+  func luma(_ x: Int, _ y: Int) -> Int {
+    let sx = min(sourceWidth - 1, (2 * x + 1) * sourceWidth / (2 * width))
+    let sy = min(sourceHeight - 1, (2 * y + 1) * sourceHeight / (2 * height))
+    if bgra {
+      let p = pixels + sy * stride + sx * 4
+      return (Int(p[2]) * 77 + Int(p[1]) * 150 + Int(p[0]) * 29) >> 8
+    }
+    let value = Int(pixels[sy * stride + sx])
+    return videoRange ? max(0, min(255, (value - 16) * 255 / 219)) : value
   }
 }
