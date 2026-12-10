@@ -591,7 +591,9 @@ struct TabsNavigationView: View {
       .toolbar {
         if FeatureFlags.downloadsEnabled {
           ToolbarItem(placement: .automatic) {
-            MacSidebarDownloadsItem(center: appContext.downloadsCenter)
+            MacSidebarDownloadsItem(center: appContext.downloadsCenter) {
+              navigationState.selectedTab = .downloads
+            }
           }
         }
       }

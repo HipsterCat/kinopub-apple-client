@@ -5315,6 +5315,74 @@
         }
       }
     },
+    "Downloads_CancelAll" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel All"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменить все"
+          }
+        }
+      }
+    },
+    "Downloads_CancelAllMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unfinished downloads will be discarded. Downloaded episodes and movies stay."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Недокачанное удалится. Загруженные серии и фильмы останутся."
+          }
+        }
+      }
+    },
+    "Downloads_CancelAllTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel all downloads?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменить все загрузки?"
+          }
+        }
+      }
+    },
+    "Downloads_CancelSelected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel Selected Downloads"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отменить выбранные загрузки"
+          }
+        }
+      }
+    },
     "Downloads_Covers" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5640,6 +5708,23 @@
         }
       }
     },
+    "Downloads_OpenPage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Downloaded"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть «Загружено»"
+          }
+        }
+      }
+    },
     "Downloads_OpenSeries" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5670,6 +5755,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Перейти к фильму"
+          }
+        }
+      }
+    },
+    "Downloads_Simultaneous" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Simultaneously"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Одновременно"
           }
         }
       }
