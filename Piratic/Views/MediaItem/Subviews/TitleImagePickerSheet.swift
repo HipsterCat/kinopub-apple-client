@@ -1203,16 +1203,18 @@ final class TitleImagePickerModel {
     var changed = false
     // What Save writes is fixed when it starts: a reload meanwhile resets `touched`.
     let touchedAtStart = touched
+    let selectionAtStart = selection
+    let pinnedAtStart = pinned
     defer {
       isSaving = false
       if changed { CoverArtwork.refreshTitle(target.kinopubID) }
     }
     do {
       for kind in [WorkerImageAdminKind.logo, .poster, .cover, .backdrop] {
-        let selected = selection[kind] ?? [:]
-        guard !selected.isEmpty, selected != (pinned[kind] ?? [:]) else { continue }
+        let selected = selectionAtStart[kind] ?? [:]
+        guard !selected.isEmpty, selected != (pinnedAtStart[kind] ?? [:]) else { continue }
         for language in languageOrder(for: kind) {
-          guard let url = selected[language], url != pinned[kind]?[language] else { continue }
+          guard let url = selected[language], url != pinnedAtStart[kind]?[language] else { continue }
           if kind.picksPerLanguage, !(touchedAtStart[kind] ?? []).contains(language) { continue }
           let file = catalogs[kind].flatMap { catalog in
             languageOrder(for: kind).lazy.flatMap { catalog.bucket($0) }.first { $0.url == url }
