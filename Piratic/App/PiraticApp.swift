@@ -505,6 +505,8 @@ struct PiraticApp: App {
       .task(id: authState.userState) {
         guard authState.userState == .authorized else { return }
         await AppContext.shared.deviceService.syncDeviceProfile()
+        // The nearest kino.pub server for the IP's country (Settings › Network «Автоматически»).
+        ServerLocationAuto.applyOnLaunch()
       }
 #if os(macOS)
       .sizeIndependentOfContent(minimum: WindowSize.macos)

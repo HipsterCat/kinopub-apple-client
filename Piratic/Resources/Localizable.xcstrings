@@ -25455,6 +25455,40 @@
         }
       }
     },
+    "Settings_Network_IPCountry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IP Address Country"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Страна по IP"
+          }
+        }
+      }
+    },
+    "Settings_Network_IPCountryUnknown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не определена"
+          }
+        }
+      }
+    },
     "Settings_Network_Milliseconds %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25523,19 +25557,36 @@
         }
       }
     },
+    "Settings_Network_ServerAuto" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматически"
+          }
+        }
+      }
+    },
     "Settings_Network_VideoFooter" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Where Kinopub sends video from and how. Saved to the account at once; the next video comes from the chosen server."
+            "value" : "Where Kinopub sends video from and how. Automatic picks the server nearest to your IP address country. Saved to the account at once; the next video comes from the chosen server."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Откуда и как Кинопаб присылает видео. Сохраняется в аккаунте сразу, следующее видео пойдёт уже с выбранного сервера."
+            "value" : "Откуда и как Кинопаб присылает видео. «Автоматически» выбирает сервер, ближайший к стране вашего IP. Сохраняется в аккаунте сразу, следующее видео пойдёт уже с выбранного сервера."
           }
         }
       }
