@@ -817,7 +817,8 @@ class HomeCatalog: ObservableObject {
   private var bannerTrailers: [Int: URL?] = [:]
 
   private func bannerTrailerURL(itemID: Int) async -> URL? {
-    if let known = bannerTrailers[itemID] { return known }
+    // ivi's links expire within hours: those are asked again (the client keeps them 30 min).
+    if let known = bannerTrailers[itemID], known?.host() != "ivi-region.cdnvideo.ru" { return known }
     // A TMDB title on the guest hero: TVOE's open stream by its TMDB id (Sasha, 2026-12-10);
     // kino.pub's own trailer needs an account.
     if let external = ExternalTitle(itemID: itemID) {

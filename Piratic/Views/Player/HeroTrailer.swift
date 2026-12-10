@@ -26,9 +26,12 @@ import SwiftUI
 enum HeroTrailerSource {
 
   static func url(kinopubID: Int, kinopubTrailer: URL?, metadata: MetadataService) async -> URL? {
-    if kinopubID > 0, let client = metadata.tvoeTrailers,
-       let stream = await client.trailers(kinopub: kinopubID).lazy.compactMap(\.streamURL).first {
-      return stream
+    if kinopubID > 0, let client = metadata.tvoeTrailers {
+      if let stream = await client.trailers(kinopub: kinopubID).lazy.compactMap(\.streamURL).first {
+        return stream
+      }
+      // ivi's free trailer next: Russian, with sound, no account (Sasha, 2026-12-10).
+      if let ivi = await client.iviStreams(kinopub: kinopubID).first { return ivi }
     }
     return kinopubTrailer
   }
@@ -36,17 +39,23 @@ enum HeroTrailerSource {
   /// Where a muted preview of `url` starts: TVOE's trailers all open on the TVOE logo, so
   /// past it and a couple of seconds more (Sasha, 2026-12-10). Nil = from the top.
   static func introSkip(for url: URL) -> CMTime? {
-    guard url.host() == "hls.cdn.tvoe.live" else { return nil }
-    return CMTime(seconds: tvoeIntro, preferredTimescale: 600)
+    switch url.host() {
+    case "hls.cdn.tvoe.live": return CMTime(seconds: tvoeIntro, preferredTimescale: 600)
+    case "ivi-region.cdnvideo.ru": return CMTime(seconds: iviIntro, preferredTimescale: 600)
+    default: return nil
+    }
   }
 
-  /// TVOE's logo sting plus two seconds.
+  /// TVOE's logo sting (0–5 s on every trailer measured) plus two seconds.
   static let tvoeIntro: Double = 7
+  /// ivi's «ПРЕМЬЕРА» card (~3 s) plus one.
+  static let iviIntro: Double = 4
 
   /// A guest's TMDB title: TVOE's trailer through the worker, no account needed.
   static func url(tmdbKey: String, metadata: MetadataService) async -> URL? {
     guard let client = metadata.tvoeTrailers else { return nil }
-    return await client.trailers(tmdb: tmdbKey).lazy.compactMap(\.streamURL).first
+    if let stream = await client.trailers(tmdb: tmdbKey).lazy.compactMap(\.streamURL).first { return stream }
+    return await client.iviStreams(tmdb: tmdbKey).first
   }
 }
 

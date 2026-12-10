@@ -37,6 +37,35 @@ public final class TVOETrailersClient: Sendable {
     return await trailers(query: URLQueryItem(name: "tmdb", value: key), cacheKey: "tvoe-trailers/tmdb/\(key)")
   }
 
+  /// ivi's free trailers (`/v1/trailers/ivi`): plain MP4s with sound that play without an
+  /// account, best first. Their links expire (~14 h), so they are kept here half an hour.
+  public func iviStreams(kinopub: Int) async -> [URL] {
+    guard kinopub > 0 else { return [] }
+    return await iviStreams(query: URLQueryItem(name: "kinopub", value: String(kinopub)),
+                            cacheKey: "ivi-trailers/\(kinopub)")
+  }
+
+  /// The same for a guest's TMDB title (`movie/603`).
+  public func iviStreams(tmdb key: String) async -> [URL] {
+    guard !key.isEmpty else { return [] }
+    return await iviStreams(query: URLQueryItem(name: "tmdb", value: key), cacheKey: "ivi-trailers/tmdb/\(key)")
+  }
+
+  private static let iviTTL: TimeInterval = 30 * 60
+
+  private func iviStreams(query: URLQueryItem, cacheKey: String) async -> [URL] {
+    guard let base = configuration.proxyBaseURL,
+          var components = URLComponents(url: base.appending(path: "v1/trailers/ivi"),
+                                         resolvingAgainstBaseURL: false) else { return [] }
+    components.queryItems = [query]
+    guard let url = components.url else { return [] }
+    let entry = await cache.deduped(key: cacheKey, ttl: Self.iviTTL) { [client] in
+      (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
+    }
+    guard let entry, let body = try? client.decode(IviTrailersDTO.self, from: entry.payload) else { return [] }
+    return body.trailers.compactMap { $0.mp4.flatMap(URL.init(string:)) }.filter { $0.scheme == "https" }
+  }
+
   private func trailers(query: URLQueryItem, cacheKey: String) async -> [TrailerRef] {
     guard let base = configuration.proxyBaseURL,
           var components = URLComponents(url: base.appending(path: "v1/trailers/tvoe"),
@@ -49,6 +78,20 @@ public final class TVOETrailersClient: Sendable {
     guard let entry, let body = try? client.decode(TVOETrailersDTO.self, from: entry.payload) else { return [] }
     return body.trailerRefs
   }
+}
+
+/// `{ ivi, trailers: [{ id, name, duration, mp4, background, thumbnail, expires, language }] }`.
+struct IviTrailersDTO: Decodable {
+  struct Trailer: Decodable {
+    let mp4: String?
+
+    private enum CodingKeys: String, CodingKey { case mp4 }
+
+    init(from decoder: Decoder) throws {
+      mp4 = try? decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(String.self, forKey: .mp4)
+    }
+  }
+  let trailers: [Trailer]
 }
 
 /// `{ tvoe, trailers: [{ id, name, duration, hls, thumbnail, published, language }] }`.
