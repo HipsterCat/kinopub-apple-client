@@ -1951,6 +1951,12 @@ class PlayerManager: ObservableObject {
     if jump {
       viewerSeekGeneration &+= 1
       if !didFetchWatchMark { startsAt = seconds }
+      // Still loading (the resume question answered while the stream prepares): the item
+      // fetches the new place first instead of getting ready at the old one.
+      if let item = player.currentItem, item.status != .readyToPlay {
+        Self.queueSeekBeforeReady(item, to: seconds)
+        preSeekedResumeTime = seconds
+      }
       seek(to: seconds)
     } else {
       startsAt = seconds

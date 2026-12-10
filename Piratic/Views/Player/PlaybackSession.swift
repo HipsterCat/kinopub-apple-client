@@ -367,8 +367,8 @@ final class PlaybackLauncher: ObservableObject {
     let answer: @MainActor (_ fromStart: Bool) -> Void
   }
   @Published var resumeQuestion: ResumeQuestion?
-  /// The credits lookup before the question; a newer press or a cancel makes it stale.
-  private var placeCheck: UUID?
+  /// The loading press whose player waits for the resume question's answer, by its id.
+  private var awaitingAnswer: UUID?
 
   private struct Pending {
     let id = UUID()
@@ -404,32 +404,36 @@ final class PlaybackLauncher: ObservableObject {
         launch(item: item, mode: mode, token: token, navigation: navigation, present: present)
         return
       }
-      cancel()
-      let ticket = UUID()
-      placeCheck = ticket
+      // The stream starts loading now, at the saved place, behind the card's spinner;
+      // the question only picks the second while it loads, and the player comes up
+      // ready once answered — not a second wait after it (Sasha, 2026-12-10).
+      PlaybackSession.shared.start(itemID: item.id, at: watched.place)
+      nextSource = source
+      launch(item: item, mode: mode, token: token, navigation: navigation, present: present)
+      guard let pending = self.pending, pending.itemID == item.id else { return }
+      awaitingAnswer = pending.id
+      let manager = pending.manager
       Task { @MainActor [weak self, weak navigation] in
         // Left in the closing credits (the skip times know them, nothing after them):
         // watched to the end, nothing to ask (Sasha, 2026-12-10).
         let inClosingCredits = await Self.isInClosingCredits(watched.place, of: item,
                                                              runtime: watched.runtime)
-        guard let self, self.placeCheck == ticket else { return }
-        self.placeCheck = nil
+        guard let self, self.awaitingAnswer == pending.id else { return }
         if inClosingCredits {
           Logger.app.notice("play launch: item \(item.id) left in the closing credits at \(Int(watched.place))s; starting over")
-          PlaybackSession.shared.start(itemID: item.id, at: 0)
-          self.nextSource = source
-          self.launch(item: item, mode: mode, token: token, navigation: navigation, present: present)
+          manager.start(at: 0, jump: true)
+          self.awaitingAnswer = nil
           return
         }
         self.resumeQuestion = ResumeQuestion(
           title: item.resumeQuestionTitle,
           position: watched.place,
           navigation: navigation.map(ObjectIdentifier.init),
-          answer: { [weak self, weak navigation] fromStart in
-            self?.resumeQuestion = nil
-            PlaybackSession.shared.start(itemID: item.id, at: fromStart ? 0 : watched.place)
-            self?.nextSource = source
-            self?.launch(item: item, mode: mode, token: token, navigation: navigation, present: present)
+          answer: { [weak self] fromStart in
+            guard let self, self.awaitingAnswer == pending.id else { return }
+            self.resumeQuestion = nil
+            if fromStart { manager.start(at: 0, jump: true) }
+            self.awaitingAnswer = nil
           })
       }
       return
@@ -462,7 +466,8 @@ final class PlaybackLauncher: ObservableObject {
           return
         }
         let waited = Date().timeIntervalSince(started)
-        if manager.playbackState != .preparing || waited > Self.longestWait {
+        let answered = self?.awaitingAnswer == nil || self?.awaitingAnswer != self?.pending?.id
+        if answered, manager.playbackState != .preparing || waited > Self.longestWait {
           Logger.app.info("play launch: item \(item.id) \(String(describing: manager.playbackState), privacy: .public) after \(String(format: "%.1f", waited))s")
           self?.finish()
           present()
@@ -502,7 +507,11 @@ final class PlaybackLauncher: ObservableObject {
     let duration = Double((item as? Episode)?.duration
       ?? (item as? MediaItem)?.primaryVideo?.duration ?? 0)
     let runtime = duration > 0 ? duration : (local?.duration ?? 0)
-    let atEnd = runtime > 0 && place >= runtime - Self.endSlack
+    // Nor is a place inside the Up Next lead: resumed there, the player offers the next
+    // episode at once and moves on to it — press 1×01, get 1×02 still loading (Sasha's
+    // screen, 2026-12-10, 41:40 of 42:43).
+    let tail = max(Self.endSlack, WatchProgress.upNextLeadTime(forDuration: runtime))
+    let atEnd = runtime > 0 && place >= runtime - tail
     return (place, runtime, atEnd)
   }
 
@@ -553,7 +562,7 @@ final class PlaybackLauncher: ObservableObject {
   /// Drops the stream waiting behind a card, if any: its loading stops, nothing appears.
   func cancel() {
     resumeQuestion = nil
-    placeCheck = nil
+    awaitingAnswer = nil
     resolvingTicket = nil
     pendingCardID = nil
     guard let pending else { return }
@@ -607,7 +616,7 @@ struct MediaCardLaunchSpinner: View {
 }
 
 /// The «Продолжить с … / Смотреть сначала» question of `PlaybackLauncher`, on the window
-/// whose press asked it. Dismissing it plays nothing.
+/// whose press asked it. Dismissing it drops the stream that was loading behind it.
 struct ResumeQuestionDialog: ViewModifier {
   @ObservedObject private var launcher = PlaybackLauncher.shared
   @Environment(NavigationState.self) private var navigation
@@ -623,13 +632,13 @@ struct ResumeQuestionDialog: ViewModifier {
       question?.title ?? "",
       isPresented: Binding(
         get: { question != nil },
-        set: { shown in if !shown, question != nil { launcher.resumeQuestion = nil } }),
+        set: { shown in if !shown, question != nil { launcher.cancel() } }),
       titleVisibility: .visible,
       presenting: question
     ) { question in
       Button("MediaAction_ResumeAt \(Self.clock(question.position))") { question.answer(false) }
       Button("MediaAction_PlayFromBeginning") { question.answer(true) }
-      Button("Cancel", role: .cancel) { launcher.resumeQuestion = nil }
+      Button("Cancel", role: .cancel) { launcher.cancel() }
     }
   }
 
