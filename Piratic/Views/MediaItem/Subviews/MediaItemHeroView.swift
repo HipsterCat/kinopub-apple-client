@@ -243,6 +243,9 @@ final class TrailerPreviewModel: ObservableObject {
     // (the kinopub-tvos teardown's ceiling, scout #100).
     item.preferredMaximumResolution = CGSize(width: 1920, height: 1080)
     item.preferredPeakBitRate = 8_000_000
+    // A ladder whose 1080p rung declares less than its 720p one (TVOE) settles on 720p
+    // for good: the cap leaves the sharpest rung on top.
+    HLSLadderCap.apply(to: item, url: url)
     // No subtitles in a preview: muted, the system's «Show when muted» captions (27's
     // generated ones among them) assume English speech and run over the artwork (Sasha,
     // 2026-12-10). Criteria off before the item is handed over, as the film player does;
