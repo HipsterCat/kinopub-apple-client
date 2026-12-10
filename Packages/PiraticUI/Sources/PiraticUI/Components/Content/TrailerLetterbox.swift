@@ -39,6 +39,27 @@ public struct TrailerPictureCrop: Equatable, Sendable {
 @MainActor
 public enum TrailerIntroReport {
   public static var onMeasured: (@MainActor (_ url: URL, _ seconds: Double) -> Void)?
+
+  /// Calls `body` once the player's picture is the film's (at once if it already is).
+  public static func whenPastIntro(of player: AVPlayer, _ body: @escaping @MainActor () -> Void) {
+    let detector = TrailerLetterboxDetector.shared(for: player)
+    if detector.isPastIntro { return body() }
+    let token = Token()
+    token.id = detector.observe { [weak detector] in
+      guard let detector, detector.isPastIntro, let id = token.id else { return }
+      token.id = nil
+      detector.stopObserving(id)
+      body()
+    }
+  }
+
+  @MainActor private final class Token { var id: UUID? }
+
+  /// A trailer taken back where it was left: its picture is the film's already, and a
+  /// dark shot there is no logo to measure.
+  public static func skipIntro(of player: AVPlayer) {
+    TrailerLetterboxDetector.shared(for: player).skipIntro()
+  }
 }
 
 /// Reads a player's frames for burned-in letterbox (and pillarbox) bars, once per item.
@@ -87,6 +108,8 @@ final class TrailerLetterboxDetector {
   private var contentFrom: Double?
   private var contentFrames = 0
   private var sawIntro = false
+  /// Set before the item comes: a resumed trailer.
+  private var introSkipped = false
   /// When the item was first seen ready.
   private var readyAt: Date?
   /// Where in the trailer reading began (a trailer taken back resumes mid-way).
@@ -139,7 +162,7 @@ final class TrailerLetterboxDetector {
     output = nil
     crop = nil
     isDecided = false
-    isPastIntro = false
+    isPastIntro = introSkipped
     contentFrom = nil
     contentFrames = 0
     sawIntro = false
@@ -253,6 +276,14 @@ final class TrailerLetterboxDetector {
     guard changed || !isDecided else { return }
     if changed { crop = new }
     isDecided = true
+    notify()
+  }
+
+  /// Never reads this player's item for a logo.
+  func skipIntro() {
+    introSkipped = true
+    guard !isPastIntro else { return }
+    isPastIntro = true
     notify()
   }
 

@@ -79,7 +79,14 @@ public final class TVOETrailersClient: Sendable {
     var request = URLRequest(url: base.appending(path: "v1/trailers/intro"))
     request.httpMethod = "POST"
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    let body: [String: Any] = ["url": trailer.absoluteString, "start": (seconds * 10).rounded() / 10]
+    // The stream's host and path only: a signed link's query is a credential, and the
+    // worker keys by host and path anyway.
+    guard var components = URLComponents(url: trailer, resolvingAgainstBaseURL: false),
+          components.scheme == "https" else { return }
+    components.query = nil
+    components.fragment = nil
+    guard let stream = components.url else { return }
+    let body: [String: Any] = ["url": stream.absoluteString, "start": (seconds * 10).rounded() / 10]
     request.httpBody = try? JSONSerialization.data(withJSONObject: body)
     request.timeoutInterval = 10
     _ = try? await URLSession.shared.data(for: request)
