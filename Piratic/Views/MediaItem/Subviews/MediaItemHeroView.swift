@@ -187,6 +187,8 @@ final class TrailerPreviewModel: ObservableObject {
   /// running is ignored, so a re-rendered hero doesn't restart it from the top.
   /// `resumeAt`: the frame it shows first (a trailer taken back from another model).
   func start(url: URL, resumeAt: CMTime? = nil) {
+    // TVOE's trailers open on its logo: a preview starts past it.
+    let resumeAt = resumeAt ?? HeroTrailerSource.introSkip(for: url)
 #if !os(tvOS)
     if isHeld {
       deferredURL = url

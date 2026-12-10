@@ -33,6 +33,16 @@ enum HeroTrailerSource {
     return kinopubTrailer
   }
 
+  /// Where a muted preview of `url` starts: TVOE's trailers all open on the TVOE logo, so
+  /// past it and a couple of seconds more (Sasha, 2026-12-10). Nil = from the top.
+  static func introSkip(for url: URL) -> CMTime? {
+    guard url.host() == "hls.cdn.tvoe.live" else { return nil }
+    return CMTime(seconds: tvoeIntro, preferredTimescale: 600)
+  }
+
+  /// TVOE's logo sting plus two seconds.
+  static let tvoeIntro: Double = 7
+
   /// A guest's TMDB title: TVOE's trailer through the worker, no account needed.
   static func url(tmdbKey: String, metadata: MetadataService) async -> URL? {
     guard let client = metadata.tvoeTrailers else { return nil }

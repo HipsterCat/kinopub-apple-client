@@ -1745,6 +1745,9 @@ private struct SystemPageDots: UIViewRepresentable {
     private var timeObserver: Any?
     /// Where the dwell stood when the trailer began: the trailer fills the rest.
     private var startProgress: Float = 0
+    /// The trailer's time when the capsule began following it: a preview that starts past
+    /// an intro fills from there, not with a jump.
+    private var startSeconds: Double?
 
     /// Fills the capsule with `player`'s time, or stops doing so (nil). The timer's own
     /// fill stays where the trailer left it, so it resumes from there once it ends.
@@ -1756,6 +1759,7 @@ private struct SystemPageDots: UIViewRepresentable {
       followedTimer = timer
       guard let player, let timer else { return }
       startProgress = min(max(timer.currentProgress, 0), 1)
+      startSeconds = nil
       // Coarse on purpose: the capsule is a few points wide, and a 30 Hz observer would
       // wake the main thread for nothing.
       let interval = CMTime(value: 1, timescale: 4)
@@ -1765,7 +1769,10 @@ private struct SystemPageDots: UIViewRepresentable {
           guard let self, let timer = self.followedTimer, let item = player?.currentItem else { return }
           let duration = item.duration.seconds
           guard duration.isFinite, duration > 0 else { return }
-          let fraction = Float(min(max(time.seconds / duration, 0), 1))
+          let from = self.startSeconds ?? time.seconds
+          if self.startSeconds == nil { self.startSeconds = from }
+          guard duration > from else { return }
+          let fraction = Float(min(max((time.seconds - from) / (duration - from), 0), 1))
           // Just short of the end: the timer's own last instant turns the title once the
           // trailer has ended and the hold lets go, not the trailer's final frames.
           let value = min(self.startProgress + (1 - self.startProgress) * fraction, 0.98)
