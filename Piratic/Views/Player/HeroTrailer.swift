@@ -41,7 +41,10 @@ enum HeroTrailerSource {
   static func introSkip(for url: URL) -> CMTime? {
     switch url.host() {
     case "hls.cdn.tvoe.live": return CMTime(seconds: tvoeIntro, preferredTimescale: 600)
-    case "ivi-region.cdnvideo.ru": return CMTime(seconds: iviIntro, preferredTimescale: 600)
+    case "ivi-region.cdnvideo.ru":
+      // ivi's background cut is made for this and starts on the picture.
+      guard !url.path().lowercased().contains("mp4-background") else { return nil }
+      return CMTime(seconds: iviIntro, preferredTimescale: 600)
     default: return nil
     }
   }

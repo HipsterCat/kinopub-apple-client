@@ -37,8 +37,9 @@ public final class TVOETrailersClient: Sendable {
     return await trailers(query: URLQueryItem(name: "tmdb", value: key), cacheKey: "tvoe-trailers/tmdb/\(key)")
   }
 
-  /// ivi's free trailers (`/v1/trailers/ivi`): plain MP4s with sound that play without an
-  /// account, best first. Their links expire (~14 h), so they are kept here half an hour.
+  /// ivi's free trailers (`/v1/trailers/ivi`): plain MP4s that play without an account, best
+  /// first; ivi's own muted background cut where it has one (Sasha, 2026-12-10: «фоновый
+  /// ролик то что надо»), else the full trailer. Their links expire (~14 h), so they are kept here half an hour.
   public func iviStreams(kinopub: Int) async -> [URL] {
     guard kinopub > 0 else { return [] }
     return await iviStreams(query: URLQueryItem(name: "kinopub", value: String(kinopub)),
@@ -63,7 +64,8 @@ public final class TVOETrailersClient: Sendable {
       (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
     }
     guard let entry, let body = try? client.decode(IviTrailersDTO.self, from: entry.payload) else { return [] }
-    return body.trailers.compactMap { $0.mp4.flatMap(URL.init(string:)) }.filter { $0.scheme == "https" }
+    return body.trailers.compactMap { ($0.background ?? $0.mp4).flatMap(URL.init(string:)) }
+      .filter { $0.scheme == "https" }
   }
 
   private func trailers(query: URLQueryItem, cacheKey: String) async -> [TrailerRef] {
@@ -84,11 +86,14 @@ public final class TVOETrailersClient: Sendable {
 struct IviTrailersDTO: Decodable {
   struct Trailer: Decodable {
     let mp4: String?
+    let background: String?
 
-    private enum CodingKeys: String, CodingKey { case mp4 }
+    private enum CodingKeys: String, CodingKey { case mp4, background }
 
     init(from decoder: Decoder) throws {
-      mp4 = try? decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(String.self, forKey: .mp4)
+      let c = try decoder.container(keyedBy: CodingKeys.self)
+      mp4 = try? c.decodeIfPresent(String.self, forKey: .mp4)
+      background = try? c.decodeIfPresent(String.self, forKey: .background)
     }
   }
   let trailers: [Trailer]
