@@ -209,6 +209,10 @@ class PlayerManager: ObservableObject {
   /// The resume point handed to the item before it loaded, so the ready-time seek can see
   /// it is already there.
   private var preSeekedResumeTime: TimeInterval?
+  /// The `AVPlayerItem` made for `playItem`, and that item's id: a watch mark is written
+  /// only while the two still belong together (`saveWatchMark`).
+  private weak var preparedItem: AVPlayerItem?
+  private var preparedItemPlayID: Int?
   private var prepareElapsed: String {
     prepareStartedAt.map { String(format: "%.2f", Date().timeIntervalSince($0)) } ?? "-"
   }
@@ -617,6 +621,8 @@ class PlayerManager: ObservableObject {
     // Set before the item is handed over: automatic criteria are applied as it loads.
     player.appliesMediaSelectionCriteriaAutomatically = false
     player.replaceCurrentItem(with: item)
+    preparedItem = item
+    preparedItemPlayID = playItem.id
 #if os(tvOS)
     // In sidecar mode the legible group stays unselected — the overlay draws instead.
     if !FeatureFlags.tvOSSidecarSubtitles {
@@ -1699,6 +1705,14 @@ class PlayerManager: ObservableObject {
 
   /// Local resume on every observer tick (~10s); server `marktime` every ~30s of progress.
   func saveWatchMark(time: TimeInterval) {
+    // Only the item playing now speaks for `playItem`. Between `retarget` and the next
+    // item's `replaceCurrentItem` (a links request away) the old episode's stream is still
+    // the player's, and the pause in `finalizeCurrentPlayback` reports its time a turn
+    // later — which used to land under the NEW episode, locally and on kino.pub, so the
+    // next episode opened at the previous one's position (Mac run 2026-12-10: 1x01 at
+    // 163 s → 1x06 «resume=163»).
+    guard let current = player.currentItem, current === preparedItem,
+          preparedItemPlayID == playItem.id else { return }
     if let video = playItem as? ExternalVideo, video.progressKey != nil {
       reportExternalProgress(video, time: time, finished: false)
       return
