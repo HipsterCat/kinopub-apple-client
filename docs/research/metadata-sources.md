@@ -1,7 +1,7 @@
 # Metadata sources
 
 ## How we do it now
-kino.pub API + TMDB (resolved **only** by `/find/{imdb}`, via the Cloudflare worker, [TMDBSource.swift L84-L138](https://github.com/HipsterCat/kinopub-apple-client/blob/b89d194c6a2f4f08fd2b34e52c75cbc18faf4a06/Packages/KinoPubMetadata/Sources/KinoPubMetadata/TMDB/TMDBSource.swift#L84-L138)) + Kinopoisk (per-user key / keyless proxy), merged into `MediaRecordStore`. The worker also has `/v1/title` and `/img`, which the app doesn't call yet.
+kino.pub API + TMDB (resolved **only** by `/find/{imdb}`, via the Cloudflare worker, [TMDBSource.swift L84-L138](https://github.com/HipsterCat/piratic-player-app/blob/b89d194c6a2f4f08fd2b34e52c75cbc18faf4a06/Packages/KinoPubMetadata/Sources/KinoPubMetadata/TMDB/TMDBSource.swift#L84-L138)) + Kinopoisk (per-user key / keyless proxy), merged into `MediaRecordStore`. The worker also has `/v1/title` and `/img`, which the app doesn't call yet.
 
 ## What others do
 | Repo | What | Link |

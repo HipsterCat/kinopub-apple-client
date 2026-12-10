@@ -1,7 +1,7 @@
 # tvOS Top Shelf
 
 ## How we do it now
-No Top Shelf target ([ROADMAP.md L377](https://github.com/HipsterCat/kinopub-apple-client/blob/b89d194c6a2f4f08fd2b34e52c75cbc18faf4a06/ROADMAP.md#L377)); CURRENT lists Top Shelf as non-MVP.
+No Top Shelf target ([ROADMAP.md L377](https://github.com/HipsterCat/piratic-player-app/blob/b89d194c6a2f4f08fd2b34e52c75cbc18faf4a06/ROADMAP.md#L377)); CURRENT lists Top Shelf as non-MVP.
 
 ## What others do
 | Repo | What | Link |
