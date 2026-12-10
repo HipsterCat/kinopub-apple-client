@@ -398,8 +398,11 @@ final class NavigationState {
 #if os(macOS)
     switch route {
     case .player(let item, _):
-      PlaybackWindowState.shared.show(item: item, mode: .media, from: self)
-      playerWindowRequestID = UUID()
+      // The window comes up once the stream is ready, the spinner on the card meanwhile.
+      PlaybackLauncher.shared.launch(item: item, mode: .media, token: nil, navigation: self) { [weak self] in
+        PlaybackWindowState.shared.show(item: item, mode: .media, from: self)
+        self?.playerWindowRequestID = UUID()
+      }
       return
     case .trailerPlayer(let item, _):
       PlaybackWindowState.shared.show(item: item, mode: .trailer, from: self)
@@ -412,7 +415,22 @@ final class NavigationState {
     default:
       break
     }
+#else
+    // A film's player is pushed once its stream is ready (`PlaybackLauncher`): the card
+    // shows a spinner meanwhile, and leaving the page drops the wait — no player turns up
+    // late over another page, none stacks on another.
+    if case .player(let item, let token) = route {
+      PlaybackLauncher.shared.launch(item: item, mode: .media, token: token, navigation: self) { [weak self] in
+        self?.append(route)
+      }
+      return
+    }
 #endif
+    append(route)
+  }
+
+  @MainActor
+  private func append(_ route: Route) {
     guard let keyPath = Self.routes(for: selectedTab) else { return }
     self[keyPath: keyPath].append(route)
     if PerfSignpost.page.isEnabled, let id = route.detailsItemID {

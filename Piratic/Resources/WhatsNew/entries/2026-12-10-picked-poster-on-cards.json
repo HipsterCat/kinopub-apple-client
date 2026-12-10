@@ -1,0 +1,12 @@
+{
+  "version": "1.0",
+  "date": "2026-12-10",
+  "ru": [
+    "Постер или обложка, выбранные в «Сменить изображения», теперь появляются на карточках, даже если выбраны на другом языке.",
+    "«Сейчас на странице» показывает ровно то, что видно на карточках, а картинки Кинопаба тоже можно выбрать."
+  ],
+  "en": [
+    "A poster or cover picked in Change Images now shows on cards, even when picked in another language.",
+    "«On the Title Now» shows exactly what cards get, and Kinopub's own pictures can be picked too."
+  ]
+}

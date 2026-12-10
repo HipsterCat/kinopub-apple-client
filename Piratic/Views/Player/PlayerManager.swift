@@ -92,6 +92,10 @@ class PlayerManager: ObservableObject {
   private var leavingObserver: NSObjectProtocol?
   /// A YouTube stream that failed is resolved afresh once (`reResolveYouTubeOnce`).
   private var didReResolveYouTube = false
+  /// Set once this item's links were fetched afresh after the CDN refused them.
+  private var didRefreshLinks = false
+  /// Links from kino.pub's other server were tried for this item (`tryOtherServerOnce`).
+  private var didTryOtherServer = false
   private var actionsService: UserActionsService
   /// Only for resolving missing stream links — see `resolveStreamLinksIfNeeded`.
   let contentService: VideoContentService
@@ -196,6 +200,35 @@ class PlayerManager: ObservableObject {
   /// on Sasha's Mac, 2026-11-29: 11–13 s to `readyToPlay` for 480p–1080p, every dub inside.
   /// With 8 s it never won and the viewer landed on `hls`, which has one dub.
   private static let progressiveStartTimeout: TimeInterval = 20
+  /// Set while the stream is prepared before any player screen shows it — the card's
+  /// spinner (`PlaybackLauncher`). Ready then means ready and positioned, not playing:
+  /// `releaseHold` starts it once the screen is up.
+  private(set) var holdsAtReady = false
+  /// When this item's prepare began, for the `play timing` log lines: how long the start
+  /// took, link by link, written at notice level so a device's log keeps it.
+  private var prepareStartedAt: Date?
+  private var firstPlayObservation: NSKeyValueObservation?
+  /// The resume point handed to the item before it loaded, so the ready-time seek can see
+  /// it is already there.
+  private var preSeekedResumeTime: TimeInterval?
+  /// The `AVPlayerItem` made for `playItem`, and that item's id: a watch mark is written
+  /// only while the two still belong together (`saveWatchMark`).
+  private weak var preparedItem: AVPlayerItem?
+  private var preparedItemPlayID: Int?
+  private var prepareElapsed: String {
+    prepareStartedAt.map { String(format: "%.2f", Date().timeIntervalSince($0)) } ?? "-"
+  }
+
+  /// Prepared ahead of its screen: ready stops short of playing until `releaseHold`.
+  func holdAtReady() { holdsAtReady = true }
+
+  /// The player screen has taken this stream: play if it is ready, or as soon as it is.
+  func releaseHold() {
+    guard holdsAtReady else { return }
+    holdsAtReady = false
+    if playbackState == .ready { player.play() }
+  }
+
   /// Every link this item can be played from, in order (`BestVideoQualityFinder.deliveryChain`):
   /// built once per item on prepare and kept across reloads, so a reload replays the link
   /// that was playing. `nil` until the first prepare, and again after `retarget` / Try Again.
@@ -489,6 +522,7 @@ class PlayerManager: ObservableObject {
   func preparePlayback() async {
     guard !didPreparePlayback else { return }
     didPreparePlayback = true
+    prepareStartedAt = Date()
 
     // Armed before the links are asked for: a hung `media-links` call is a spinner too.
     // Re-armed for the link itself once it is known.
@@ -515,8 +549,8 @@ class PlayerManager: ObservableObject {
     // The stream we are about to open, by host and kind — a TLS / reset failure from the
     // CDN and "we picked the wrong link" look identical on screen otherwise.
     let chainCount = sourceChain?.count ?? 1
-    Logger.app.info(
-      "play mode=\(String(describing: self.watchMode)) item=\(self.playItem.id) files=\(self.playItem.files.count) host=\(source.host ?? "local") kind=\(source.pathExtension) link=\(self.sourceIndex + 1)/\(chainCount)"
+    Logger.app.notice(
+      "play mode=\(String(describing: self.watchMode), privacy: .public) item=\(self.playItem.id) files=\(self.playItem.files.count) host=\(source.host ?? "local", privacy: .public) kind=\(source.pathExtension, privacy: .public) link=\(self.sourceIndex + 1)/\(chainCount) after=\(self.prepareElapsed, privacy: .public)s"
     )
     // A copy on disk opens in well under a second. One that is still loading after the
     // short timeout is reaching for the network — a package that is not complete, or
@@ -572,12 +606,25 @@ class PlayerManager: ObservableObject {
       pendingResumeTime = recovery
     }
     recoveryResumeTime = nil
+    // The resume point goes to the item before it loads: AVFoundation then fetches the
+    // segments at that point first, instead of buffering 0:00, getting ready there and
+    // only then seeking — which cost another ~2.5 s of segment fetches from Dubai
+    // (probe on Sasha's Mac 2026-12-10: 8.5 s → 6.5 s to the first frame at 30:00).
+    // Not exact: it lands on the segment's start, a few seconds before the mark.
+    if let resume = pendingResumeTime, resume > 0 {
+      Self.queueSeekBeforeReady(item, to: resume)
+      preSeekedResumeTime = resume
+    } else {
+      preSeekedResumeTime = nil
+    }
     observePlaybackState(of: item)
     observeEndOfPlayback(of: item)
     observeMediaSelection(of: item)
     // Set before the item is handed over: automatic criteria are applied as it loads.
     player.appliesMediaSelectionCriteriaAutomatically = false
     player.replaceCurrentItem(with: item)
+    preparedItem = item
+    preparedItemPlayID = playItem.id
 #if os(tvOS)
     // In sidecar mode the legible group stays unselected — the overlay draws instead.
     if !FeatureFlags.tvOSSidecarSubtitles {
@@ -724,6 +771,15 @@ class PlayerManager: ObservableObject {
   /// when it dies, either before the first frame or mid-stream.
   private func observePlaybackState(of item: AVPlayerItem) {
     playbackState = .preparing
+    // The moment the picture moves, once per item: what the viewer waited, all in.
+    firstPlayObservation = player.observe(\.timeControlStatus, options: [.new]) { @Sendable [weak self] player, _ in
+      guard player.timeControlStatus == .playing else { return }
+      DispatchQueue.main.async {
+        guard let self, self.firstPlayObservation != nil else { return }
+        self.firstPlayObservation = nil
+        Logger.app.notice("play timing: item \(self.playItem.id) playing after \(self.prepareElapsed, privacy: .public)s at \(Int(self.player.currentTime().seconds))s")
+      }
+    }
     statusObservation = item.observe(\.status, options: [.new, .initial]) { @Sendable [weak self] item, _ in
       DispatchQueue.main.async {
         // A change queued by an item that has since been torn down (a reload already
@@ -732,13 +788,16 @@ class PlayerManager: ObservableObject {
         switch item.status {
         case .readyToPlay:
           self.prepareWatchdog?.cancel()
+          Logger.app.notice("play timing: item \(self.playItem.id) ready after \(self.prepareElapsed, privacy: .public)s link=\(self.sourceIndex + 1) host=\(self.fileURL?.host ?? "-", privacy: .public) kind=\(self.fileURL?.pathExtension ?? "-", privacy: .public) resume=\(Int(self.pendingResumeTime ?? 0)) held=\(self.holdsAtReady)")
           StreamHostHealth.noteSuccess(self.fileURL)
           self.playbackState = .ready
           // The resume seek is issued before the play call so the stream opens at the
           // remembered position — AVFoundation applies a queued seek before the first
           // frame it renders.
           self.applyPendingSeekIfPossible()
-          self.player.play()
+          // Prepared behind a card's spinner (`PlaybackLauncher`): it starts when the
+          // player screen takes it (`releaseHold`), not while nothing shows it.
+          if !self.holdsAtReady { self.player.play() }
           // Runtime known now: the skip-times sources fit their times to it.
           self.loadSkipSegments(on: item)
 #if os(tvOS)
@@ -792,6 +851,11 @@ class PlayerManager: ObservableObject {
       "stream failed item=\(self.playItem.id) state=\(state, privacy: .public) error=\(cause, privacy: .public) log=\(logged, privacy: .public) host=\(host, privacy: .public) \(comment, privacy: .public)"
     )
     if reResolveYouTubeOnce(message: message) { return }
+    // The CDN refused the link («У Вас нет разрешения…»): kino.pub signs every link for
+    // the IP that asked for it (`id=…;<IPv4 as a number>;<device>;…`, valid a day), so a
+    // phone that moved between Wi-Fi and cellular, or a VPN switched on, holds links the
+    // CDN now answers 403. Fresh links, once, from where it stood (Sasha, 2026-12-10).
+    if Self.isAccessDenied(ns, event: event), refreshLinksOnce(reason: "refused \(logged) \(cause)") { return }
     // A stream that played for a while did not die of the rewrite: reload it as it was
     // first, and keep the dub names. The rewrite fallback is for what never got going.
     if recoverAfterMidStreamFailure() { return }
@@ -803,6 +867,11 @@ class PlayerManager: ObservableObject {
     if unreachable, tryNextSource(reason: cause) { return }
     if fallBackWithoutMasterRewrite(reason: ns?.localizedDescription ?? "item failed") { return }
     if tryNextSource(reason: cause) { return }
+    // Every link is spent: ask for the whole set again rather than give up on a bad
+    // minute of one CDN host (Sasha, 2026-12-10: «перезапросить ссылку надо полностью
+    // тогда а не дропаться»).
+    if refreshLinksOnce(reason: "all links failed \(cause)") { return }
+    if tryOtherServerOnce(reason: "fresh links failed \(cause)") { return }
     fail(message)
   }
 
@@ -926,7 +995,9 @@ class PlayerManager: ObservableObject {
   @MainActor
   private func armPrepareWatchdog(hasBackup: Bool, progressive: Bool = false) {
     prepareWatchdog?.cancel()
-    let timeout = !hasBackup ? Self.prepareTimeout
+    // On the fresh set of links every link gets the full time: the quick hand-over already
+    // ran the whole chain dry once, so a slow link now is better than another round of it.
+    let timeout = !hasBackup || didRefreshLinks ? Self.prepareTimeout
       : progressive ? Self.progressiveStartTimeout : Self.backupStartTimeout
     prepareWatchdog = Task { @MainActor [weak self] in
       try? await Task.sleep(for: .seconds(timeout))
@@ -940,11 +1011,34 @@ class PlayerManager: ObservableObject {
         try? await Task.sleep(for: .seconds(timeout))
       }
       guard !Task.isCancelled, let self, self.playbackState == .preparing else { return }
+      // A link that answered is slow, not blocked: its master and playlists came back
+      // (the item knows its duration), so the next link would only start the wait over —
+      // and the next one is the MP4, which opens slower still. From Dubai a working hls4
+      // is ready in ~6 s with every CDN host a fresh TLS handshake to Amsterdam, and the
+      // resume seek adds a segment more; past 8 s it used to be dropped for the MP4, and
+      // the host was demoted for 15 min, so every episode after it opened on the MP4 too
+      // (Sasha, 2026-12-10: «по 20 сек жду»). It gets the full time instead.
+      if timeout < Self.prepareTimeout, self.currentItemAnswered {
+        Logger.app.notice("Prepare watchdog: item \(self.playItem.id) slow but answering after \(Int(timeout))s; waiting on")
+        try? await Task.sleep(for: .seconds(Self.prepareTimeout - timeout))
+        guard !Task.isCancelled, self.playbackState == .preparing else { return }
+      }
       Logger.app.error("Prepare watchdog fired: item \(self.playItem.id) not ready in \(Int(timeout))s")
       if self.tryNextSource(reason: "not ready in \(Int(timeout))s") { return }
       if self.fallBackWithoutMasterRewrite(reason: "prepare timed out") { return }
+      if self.refreshLinksOnce(reason: "all links timed out") { return }
+      if self.tryOtherServerOnce(reason: "fresh links timed out") { return }
       self.fail("The stream took too long to respond".localized)
     }
+  }
+
+  /// The link being prepared has answered: its playlists (or the MP4's header) were read
+  /// far enough for AVFoundation to know the length. A blocked host never gets here.
+  @MainActor
+  private var currentItemAnswered: Bool {
+    guard let item = player.currentItem else { return false }
+    let duration = item.duration
+    return duration.isNumeric && duration.seconds > 0
   }
 
 #if canImport(UIKit)
@@ -1074,6 +1168,8 @@ class PlayerManager: ObservableObject {
     bypassesMasterRewrite = false
     skipsDownloads = false
     failedDownloadURL = nil
+    didRefreshLinks = false
+    didTryOtherServer = false
     sourceChain = nil
     sourceIndex = 0
     lastSilentRecovery = nil
@@ -1199,9 +1295,88 @@ class PlayerManager: ObservableObject {
   /// built afresh and walked from the best link again — the network may be back.
   @MainActor
   func retryAfterFailure() {
+    // «Попробовать снова» with the same signed links only repeats a refused answer: an
+    // episode asks kino.pub for fresh ones first.
+    didRefreshLinks = false
+    didTryOtherServer = false
+    if refreshLinksOnce(reason: "try again") { return }
     sourceChain = nil
     sourceIndex = 0
     reload()
+  }
+
+  /// HTTP 403/410 from the CDN, however AVFoundation wraps it.
+  private static func isAccessDenied(_ error: NSError?, event: AVPlayerItemErrorLogEvent?) -> Bool {
+    if let status = event?.errorStatusCode, status == 403 || status == 410 || status == -12660 { return true }
+    var current = error
+    while let ns = current {
+      if ns.domain == NSURLErrorDomain, ns.code == NSURLErrorNoPermissionsToReadFile { return true }
+      if ns.code == -12660 || ns.code == 403 { return true }
+      current = ns.userInfo[NSUnderlyingErrorKey] as? NSError
+    }
+    return false
+  }
+
+  /// Asks kino.pub for this episode's links again and replays from where it stood.
+  /// Once per item; false when it does not apply (not an episode, a download, done already).
+  @MainActor
+  private func refreshLinksOnce(reason: String) -> Bool {
+    guard !didRefreshLinks, watchMode == .media,
+          var episode = playItem as? Episode, !(fileURL?.isFileURL ?? false) else { return false }
+    didRefreshLinks = true
+    let position = player.currentTime().seconds
+    if position.isFinite, position > 5 { recoveryResumeTime = position }
+    Logger.app.notice("stream links refetch item=\(episode.id) (\(reason, privacy: .public)) host=\(self.fileURL?.host ?? "-", privacy: .public); fetching fresh links")
+    playbackState = .preparing
+    Task { @MainActor [weak self] in
+      let resolver = MediaLinksResolver.shared
+      resolver.invalidate(episode.id)
+      episode.files = []
+      guard let self else { return }
+      let fresh = await resolver.filled(episode, using: self.contentService)
+      // Retargeted meanwhile: not ours any more.
+      guard (self.playItem as? Episode)?.id == fresh.id else { return }
+      guard fresh.files.hasPlayableURLs else {
+        self.fail("Couldn't Load".localized)
+        return
+      }
+      self.playItem = fresh
+      self.configureSubtitles()
+      self.sourceChain = nil
+      self.sourceIndex = 0
+      self.reload()
+    }
+    return true
+  }
+
+  /// Fresh links from the usual server failed too: the same episode from kino.pub's other
+  /// server (`MediaLinksResolver.filledFromOtherServer`), once, from where it stood —
+  /// another CDN host altogether, rather than the error.
+  @MainActor
+  private func tryOtherServerOnce(reason: String) -> Bool {
+    guard !didTryOtherServer, watchMode == .media,
+          let episode = playItem as? Episode, !(fileURL?.isFileURL ?? false) else { return false }
+    didTryOtherServer = true
+    let position = player.currentTime().seconds
+    if position.isFinite, position > 5 { recoveryResumeTime = position }
+    Logger.app.notice("stream links from the other server item=\(episode.id) (\(reason, privacy: .public)) host=\(self.fileURL?.host ?? "-", privacy: .public)")
+    playbackState = .preparing
+    Task { @MainActor [weak self] in
+      guard let self else { return }
+      let other = await MediaLinksResolver.shared.filledFromOtherServer(
+        episode, using: self.contentService, devices: AppContext.shared.deviceService)
+      guard (self.playItem as? Episode)?.id == episode.id else { return }
+      guard let other else {
+        self.fail("Couldn't Load".localized)
+        return
+      }
+      self.playItem = other
+      self.configureSubtitles()
+      self.sourceChain = nil
+      self.sourceIndex = 0
+      self.reload()
+    }
+    return true
   }
 
   /// Tear the stalled attempt down and prepare once more, on the same link of
@@ -1573,6 +1748,14 @@ class PlayerManager: ObservableObject {
 
   /// Local resume on every observer tick (~10s); server `marktime` every ~30s of progress.
   func saveWatchMark(time: TimeInterval) {
+    // Only the item playing now speaks for `playItem`. Between `retarget` and the next
+    // item's `replaceCurrentItem` (a links request away) the old episode's stream is still
+    // the player's, and the pause in `finalizeCurrentPlayback` reports its time a turn
+    // later — which used to land under the NEW episode, locally and on kino.pub, so the
+    // next episode opened at the previous one's position (Mac run 2026-12-10: 1x01 at
+    // 163 s → 1x06 «resume=163»).
+    guard let current = player.currentItem, current === preparedItem,
+          preparedItemPlayID == playItem.id else { return }
     if let video = playItem as? ExternalVideo, video.progressKey != nil {
       reportExternalProgress(video, time: time, finished: false)
       return
@@ -1768,6 +1951,12 @@ class PlayerManager: ObservableObject {
     if jump {
       viewerSeekGeneration &+= 1
       if !didFetchWatchMark { startsAt = seconds }
+      // Still loading (the resume question answered while the stream prepares): the item
+      // fetches the new place first instead of getting ready at the old one.
+      if let item = player.currentItem, item.status != .readyToPlay {
+        Self.queueSeekBeforeReady(item, to: seconds)
+        preSeekedResumeTime = seconds
+      }
       seek(to: seconds)
     } else {
       startsAt = seconds
@@ -1797,8 +1986,23 @@ class PlayerManager: ObservableObject {
     applyPendingSeekIfPossible()
   }
 
+  /// `AVPlayerItem.seek(to:)` without a completion is the one seek an item takes before it
+  /// is ready (the completion variant throws then); it is deprecated, nothing replaces it.
+  private static func queueSeekBeforeReady(_ item: AVPlayerItem, to seconds: TimeInterval) {
+    item.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
+  }
+
   private func applyPendingSeekIfPossible() {
     guard let time = pendingResumeTime else { return }
+    // Already where it opened (`queueSeekBeforeReady`): a second, exact seek would refetch
+    // the segment for a few seconds' difference.
+    if let queued = preSeekedResumeTime, queued == time,
+       let current = player.currentItem?.currentTime().seconds, current.isFinite,
+       abs(current - time) < 15 {
+      pendingResumeTime = nil
+      preSeekedResumeTime = nil
+      return
+    }
     let seekTime = CMTime(seconds: time, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
     if player.currentItem?.status == .readyToPlay {
       player.seek(to: seekTime, toleranceBefore: .zero, toleranceAfter: .zero)

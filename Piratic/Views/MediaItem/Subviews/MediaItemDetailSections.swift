@@ -8241,7 +8241,7 @@ private struct KinoPubWatchCard: View {
   @State private var isHovered = false
 
   var body: some View {
-    PlayerLink(route: entry.route, item: entry.item, mode: .media) {
+    PlayerLink(route: entry.route, item: entry.item, mode: .media, launchIndicator: .button) {
       KinoPubWatchLabel(line: WatchOfferText.kind(.flatrate), glyph: "play.fill", isHovered: isHovered)
     }
     .buttonStyle(.plain)

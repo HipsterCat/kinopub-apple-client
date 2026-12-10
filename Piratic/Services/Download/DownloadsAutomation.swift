@@ -60,15 +60,29 @@ enum AutoContinueDownloads {
   private static var lastRun: Date = .distantPast
   private static var running = false
   private static var observer: NSObjectProtocol?
+  private static var watchObservers: [NSObjectProtocol] = []
 
-  /// Listens for Continue Watching to arrive; called once at launch.
+  /// Listens for Continue Watching to arrive, and for anything being watched (unfinished
+  /// downloads of watched episodes are cancelled); called once at launch.
   static func install() {
     guard observer == nil else { return }
     observer = NotificationCenter.default.addObserver(
       forName: .continueWatchingFetched, object: nil, queue: .main
     ) { _ in
-      MainActor.assumeIsolated { run() }
+      MainActor.assumeIsolated {
+        run()
+        DownloadsCleanup.scheduleWatchedCancel()
+      }
     }
+    // The player writes progress every few seconds and marks the end; a mark from the
+    // title page or another device arrives as a refetch of Continue Watching.
+    for name in [Notification.Name.localWatchProgressDidChange, .contentStoreDidInvalidateWatch] {
+      watchObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+        MainActor.assumeIsolated { DownloadsCleanup.scheduleWatchedCancel() }
+      })
+    }
+    // What was left from before this launch, once the restored downloads are listed.
+    DownloadsCleanup.scheduleWatchedCancel(after: 10)
   }
 
   /// Looks at Continue Watching and downloads what is missing. At most every ten
@@ -119,7 +133,8 @@ enum AutoContinueDownloads {
     }
     cancelAutomatic(mediaId: mediaId, before: ordered[..<start].map { ($0.0.number, $0.1.number) })
     let wanted = ordered[start...].filter { !$0.1.isWatched }.prefix(episodesAhead).filter { pair in
-      center.activity(itemID: mediaId, season: pair.0.number, video: pair.1.number) == nil
+      !center.isLiveOrStarting(itemID: mediaId, season: pair.0.number, video: pair.1.number)
+        && center.activity(itemID: mediaId, season: pair.0.number, video: pair.1.number) == nil
         && center.downloadedTitle(itemID: mediaId, season: pair.0.number, video: pair.1.number) == nil
     }
     guard !wanted.isEmpty, isOn else { return }
@@ -140,9 +155,12 @@ enum AutoContinueDownloads {
       Logger.app.info("[AUTO DL] \(mediaId): \(count) episodes queued from S\(season)E\(episode)")
       // Only what this request handed over: none of `wanted` was on the device or on
       // its way before, so what is on its way now is this request's (a manager may skip
-      // an episode, and a skipped one the viewer starts by hand stays theirs).
+      // an episode, and a skipped one the viewer starts by hand stays theirs). Asked of
+      // the engines: `activities` lags a quarter of a second, and read here it was
+      // always empty, so nothing was ever remembered as automatic and nothing it fetched
+      // was cancelled or deleted once watched (2026-12-10).
       let accepted = wanted.filter { pair in
-        center.activity(itemID: mediaId, season: pair.0.number, video: pair.1.number) != nil
+        center.isLiveOrStarting(itemID: mediaId, season: pair.0.number, video: pair.1.number)
       }
       downloadedKeys.formUnion(accepted.map { "\(mediaId)|\($0.0.number)|\($0.1.number)" })
     case .notEnoughSpace:
@@ -192,6 +210,38 @@ enum DownloadsCleanup {
       guard watched.contains(key), title.meta.id != playing else { return false }
       return isOn || automatic.contains(key)
     }
+  }
+
+  private static var watchedCancel: Task<Void, Never>?
+
+  /// `cancelWatchedUnfinished` once things settle: progress arrives every few seconds.
+  static func scheduleWatchedCancel(after seconds: Double = 3) {
+    watchedCancel?.cancel()
+    watchedCancel = Task { @MainActor in
+      try? await Task.sleep(for: .seconds(seconds))
+      guard !Task.isCancelled else { return }
+      cancelWatchedUnfinished()
+    }
+  }
+
+  /// Unfinished downloads (queued, paused, running) whose episode or film has been
+  /// watched since they were asked for: nobody needs them any more (Sasha 2026-12-10,
+  /// «че он не отменяет их после просмотра?»). Whoever started them — Automatic
+  /// Downloads or a button — and whatever Remove Watched says, which is about finished
+  /// files. Kept: one asked for when already watched (a rewatch offline), and the title
+  /// playing.
+  static func cancelWatchedUnfinished(center: DownloadsCenter = AppContext.shared.downloadsCenter) {
+    guard FeatureFlags.downloadsEnabled, !center.activities.isEmpty else { return }
+    let watched = DownloadWatched.keys(of: center.activities.map(\.meta))
+    guard !watched.isEmpty else { return }
+    let playing = PlaybackSession.shared.currentManager != nil ? PlaybackSession.shared.request?.itemID : nil
+    let stale = center.activities.filter { activity in
+      let key = DownloadsLibrary.key(activity.meta)
+      return watched.contains(key) && !center.startedWatched.contains(key) && activity.meta.id != playing
+    }
+    guard !stale.isEmpty else { return }
+    Logger.app.info("[DL CLEANUP] cancelling \(stale.count) unfinished downloads of watched episodes")
+    for activity in stale { center.cancel(activity) }
   }
 
   /// Deletes what `removable` lists.

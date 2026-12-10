@@ -372,10 +372,17 @@ struct TitleImagePickerSheet: View {
         Text(verbatim: message)
       } actions: {
         Button("Try Again") { Task { await model.load(kind, force: true) } }
+          // A reload mid-Save would replace the selections Save is still writing.
+          .disabled(model.isSaving)
       }
     case .loaded:
       let sections = model.sections(for: kind)
       if sections.isEmpty {
+        // What cards get stays visible even when a source filter empties the grid.
+        let current = model.currentImages(for: kind)
+        if !current.isEmpty {
+          currentSection(current)
+        }
         ContentUnavailableView(
           "No Images",
           systemImage: "photo.on.rectangle",
@@ -940,7 +947,7 @@ struct TitleImagePickerCurrent: Identifiable {
   /// when the title has no Russian or English one.
   var otherLanguage: String? = nil
 
-  var id: String { "\(kind.rawValue)-\(otherLanguage ?? language.rawValue)" }
+  var id: String { "\(kind.rawValue)-\(otherLanguage ?? language.rawValue)-\(url)" }
 
   var title: String { otherLanguage.map(TitleImagePickerSection.languageName) ?? language.pickerTitle }
 
@@ -991,6 +998,11 @@ final class TitleImagePickerModel {
   private var selection: [WorkerImageAdminKind: [WorkerArtworkLanguageTag: String]] = [:]
   /// What the worker has pinned, as the catalog reported it.
   private var pinned: [WorkerImageAdminKind: [WorkerArtworkLanguageTag: String]] = [:]
+  /// Languages the admin picked a file in since the list loaded. Only those are pinned
+  /// on Save: the sheet opens each language on its most-voted file, and pinning that
+  /// untouched default (kino.pub's poster on the Russian slot) beat the English file
+  /// actually picked (Sasha 2026-12-10, «Тёмная машина»).
+  private var touched: [WorkerImageAdminKind: Set<WorkerArtworkLanguageTag>] = [:]
   /// What the worker serves now, per language: a pin, else its stored automatic file.
   private var current: [WorkerImageAdminKind: [TitleImagePickerCurrent]] = [:]
 
@@ -1094,6 +1106,11 @@ final class TitleImagePickerModel {
               kind: WorkerImageAdminKind,
               language: WorkerArtworkLanguageTag) async -> Bool {
     guard let client else { return false }
+    // One worker write at a time: a reload in the middle of Save would drop its plan.
+    guard !isSaving else {
+      saveError = String(localized: "Wait for the save to finish, then try again.")
+      return false
+    }
     isSaving = true
     saveError = nil
     defer { isSaving = false }
@@ -1120,7 +1137,7 @@ final class TitleImagePickerModel {
   func setLanguage(_ file: WorkerImageAdminCandidate,
                    correction: WorkerImageAdminClient.LanguageCorrection,
                    kind: WorkerImageAdminKind) async {
-    guard let client else { return }
+    guard let client, !isSaving else { return }
     isSaving = true
     saveError = nil
     defer { isSaving = false }
@@ -1143,16 +1160,20 @@ final class TitleImagePickerModel {
   var hasChanges: Bool {
     catalogs.keys.contains { kind in
       let selected = selection[kind] ?? [:]
-      return !selected.isEmpty && selected != (pinned[kind] ?? [:])
+      guard kind.picksPerLanguage else { return !selected.isEmpty && selected != (pinned[kind] ?? [:]) }
+      return (touched[kind] ?? []).contains { selected[$0] != nil && selected[$0] != pinned[kind]?[$0] }
     }
   }
 
   func select(_ file: WorkerImageAdminCandidate,
               language: WorkerArtworkLanguageTag,
               kind: WorkerImageAdminKind) {
+    // A pick made while Save runs would be acknowledged by that save without being sent.
+    guard !isSaving else { return }
     saveError = nil
     if kind.picksPerLanguage {
       selection[kind, default: [:]][language] = file.url
+      touched[kind, default: []].insert(language)
     } else {
       // One backdrop per title in the worker: a pick anywhere replaces the last one.
       selection[kind] = [language: file.url]
@@ -1169,7 +1190,7 @@ final class TitleImagePickerModel {
     do {
       let imdb = target.imdb.map { TMDBIDFormatter.imdbString(from: $0) }
       let catalog = try await client.catalog(kinopubID: target.kinopubID, kind: kind, imdb: imdb,
-                                             sources: true)
+                                             sources: true, language: languageOrder(for: kind).first)
       apply(catalog, kind: kind)
     } catch is CancellationError {
       return
@@ -1185,16 +1206,21 @@ final class TitleImagePickerModel {
     isSaving = true
     saveError = nil
     var changed = false
+    // What Save writes is fixed when it starts: a reload meanwhile resets `touched`.
+    let touchedAtStart = touched
+    let selectionAtStart = selection
+    let pinnedAtStart = pinned
     defer {
       isSaving = false
       if changed { CoverArtwork.refreshTitle(target.kinopubID) }
     }
     do {
       for kind in [WorkerImageAdminKind.logo, .poster, .cover, .backdrop] {
-        let selected = selection[kind] ?? [:]
-        guard !selected.isEmpty, selected != (pinned[kind] ?? [:]) else { continue }
+        let selected = selectionAtStart[kind] ?? [:]
+        guard !selected.isEmpty, selected != (pinnedAtStart[kind] ?? [:]) else { continue }
         for language in languageOrder(for: kind) {
-          guard let url = selected[language], url != pinned[kind]?[language] else { continue }
+          guard let url = selected[language], url != pinnedAtStart[kind]?[language] else { continue }
+          if kind.picksPerLanguage, !(touchedAtStart[kind] ?? []).contains(language) { continue }
           let file = catalogs[kind].flatMap { catalog in
             languageOrder(for: kind).lazy.flatMap { catalog.bucket($0) }.first { $0.url == url }
               ?? catalog.extra.values.lazy.flatMap { $0 }.first { $0.url == url }
@@ -1205,7 +1231,12 @@ final class TitleImagePickerModel {
                                     width: file?.width, height: file?.height)
           changed = true
         }
-        pinned[kind] = selected
+        if kind.picksPerLanguage {
+          for language in touchedAtStart[kind] ?? [] { pinned[kind, default: [:]][language] = selected[language] }
+        } else {
+          pinned[kind] = selected
+        }
+        touched[kind] = []
       }
       return true
     } catch {
@@ -1218,6 +1249,10 @@ final class TitleImagePickerModel {
   /// image.tmdb.org address is stored at its original size whatever size it names.
   func pinLink(_ raw: String, kind: WorkerImageAdminKind, language: WorkerArtworkLanguageTag) async -> Bool {
     guard let client else { return false }
+    guard !isSaving else {
+      saveError = String(localized: "Wait for the save to finish, then try again.")
+      return false
+    }
     guard let url = Self.normalizedLink(raw) else {
       saveError = String(localized: "Paste an https link to an image.")
       return false
@@ -1272,7 +1307,8 @@ final class TitleImagePickerModel {
         }
       }
     }
-    let stored = (catalog.stored ?? []).filter { !Self.isKinopubArt($0.url) }
+    // kino.pub's own file is listed only when an admin pinned it.
+    let stored = (catalog.stored ?? []).filter { $0.pinned == true || !Self.isKinopubArt($0.url) }
     func tag(_ lang: String?) -> WorkerArtworkLanguageTag? {
       guard let lang else { return .und }
       return WorkerArtworkLanguageTag(rawValue: lang)
@@ -1302,9 +1338,20 @@ final class TitleImagePickerModel {
       now.append(TitleImagePickerCurrent(kind: kind, language: tag(asset.lang) ?? .und,
                                          url: asset.url, isPinned: asset.pinned == true))
     }
+    // The worker says what a card in the app's language is sent (Sasha 2026-12-10, «Тёмная
+    // машина»: the sheet showed the English pin as current while cards got kino.pub's
+    // poster). That file leads; other languages' pins follow, for cards in those languages.
+    if let served = catalog.served, kind.picksPerLanguage, let slot = order.first {
+      let language = served.lang.map { tag($0) ?? slot } ?? .und
+      let lead = TitleImagePickerCurrent(kind: kind, language: language, url: served.url,
+                                         isPinned: served.pinned == true, source: served.source,
+                                         otherLanguage: tag(served.lang) == nil ? served.lang : nil)
+      let otherPins = now.filter { $0.isPinned && Self.fileKey($0.url) != Self.fileKey(served.url) }
+      now = [lead] + otherPins
+    }
     now = now.map { item in
       var item = item
-      item.source = fileFor[Self.fileKey(item.url)]?.source
+      item.source = fileFor[Self.fileKey(item.url)]?.source ?? item.source
       return item
     }
     current[kind] = now
@@ -1332,6 +1379,7 @@ final class TitleImagePickerModel {
       chosen[language] = Self.ranked(catalog.bucket(language)).first?.url
     }
     selection[kind] = chosen
+    touched[kind] = []
     phases[kind] = .loaded
   }
 
@@ -1407,6 +1455,7 @@ enum TitleImageSource {
     case "imdb": "IMDb"
     case "apple": "Apple TV"
     case "tvdb": "TheTVDB"
+    case "kinopub": "Collection_SourceName".localized
     case "tvoe": "TVOE"
     case "kinopoisk": String(localized: "Kinopoisk")
     case "filmru": "Film.ru"

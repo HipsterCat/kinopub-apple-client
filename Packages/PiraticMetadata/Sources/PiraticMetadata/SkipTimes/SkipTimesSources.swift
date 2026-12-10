@@ -237,7 +237,7 @@ enum SkipTimes {
   static func send(_ request: URLRequest, session: URLSession) async -> MetadataCache.Entry? {
     var request = request
     request.setValue("application/json", forHTTPHeaderField: "Accept")
-    request.setValue("Piratic/1.0 (https://github.com/HipsterCat/kinopub-apple-client)",
+    request.setValue("Piratic/1.0 (https://github.com/HipsterCat/piratic-player-app)",
                      forHTTPHeaderField: "User-Agent")
     guard let (data, response) = try? await session.data(for: request),
           let status = (response as? HTTPURLResponse)?.statusCode else { return nil }

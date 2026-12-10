@@ -109,6 +109,8 @@ struct PiraticApp: App {
       DiagnosticReports.start()
       DiagnosticReports.beginLaunchToContent()
       Artwork.startRememberingDisplayScale()
+      // Cards draw a spinner where Play sits while their press loads a stream.
+      MediaCardLaunchSpinner.install()
       // Align AppleLanguages with selectedLanguage before any string lookup.
       _ = AppLanguage.shared
       // Before the first screen reads a setting another device changed meanwhile.
@@ -335,6 +337,8 @@ struct PiraticApp: App {
   private func configuredRoot<Content: View>(_ content: Content,
                                              navigation: NavigationState) -> some View {
     content
+      // «Продолжить с … / Смотреть сначала» for a watched video pressed in this window.
+      .resumeQuestionDialog()
       .capturesPageColorScheme()
 #if !os(tvOS) && !os(visionOS)
       // Monochrome accent for now (Sasha, 2026-10-30): black in light, white in dark —
@@ -503,6 +507,8 @@ struct PiraticApp: App {
       .task(id: authState.userState) {
         guard authState.userState == .authorized else { return }
         await AppContext.shared.deviceService.syncDeviceProfile()
+        // The nearest kino.pub server for the IP's country (Settings › Network «Автоматически»).
+        ServerLocationAuto.applyOnLaunch()
       }
 #if os(macOS)
       .sizeIndependentOfContent(minimum: WindowSize.macos)

@@ -2669,6 +2669,8 @@ final class TVSettingsCatalog {
     host.store.bind(key, get: { [unowned self] in NSNumber(value: self.device.settings[keyPath: keyPath]) },
                     set: { [unowned self] value in
                       guard let id = (value as? NSNumber)?.intValue else { return }
+                      // A server picked by hand is the viewer's, not `ServerLocationAuto`'s.
+                      if keyPath == \DeviceSettings.serverLocation { ServerLocationAuto.isOn = false }
                       self.device.settings[keyPath: keyPath] = id
                       self.saveDevice()
                     })

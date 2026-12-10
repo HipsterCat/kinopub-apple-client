@@ -58,6 +58,58 @@ final class MediaLinksResolver {
     return filled
   }
 
+  /// The answer for one media id is stale — the CDN refused its links (they are signed for
+  /// the IP that asked, and the IP changed): the next ask goes to kino.pub again.
+  func invalidate(_ id: Int) {
+    resolved[id] = nil
+  }
+
+  /// `episode`'s links from kino.pub's *other* server, for when every link of the usual
+  /// one failed twice over — the CDN host refused or never answered (Sasha, 2026-12-10:
+  /// «амстердам дерьмовый сервер бывает»). kino.pub picks the server per device
+  /// («Расположение сервера», `serverLocation`) and signs the links for it, so the device
+  /// is switched for the one `media-links` call and set back straight after. Russia is
+  /// the other one when the usual is not; from Dubai it starts 1–4 s slower than
+  /// Amsterdam, so it is the backup, never the default. Nil when there is no other server
+  /// or it had nothing playable.
+  func filledFromOtherServer(_ episode: Episode, using service: VideoContentService,
+                             devices: DeviceService) async -> Episode? {
+    var switched: (deviceID: Int, settings: DeviceSettings, original: Int)?
+    defer {
+      if let switched {
+        var restored = switched.settings
+        restored.serverLocation = switched.original
+        Task { try? await devices.updateSettings(deviceId: switched.deviceID, settings: restored) }
+      }
+    }
+    do {
+      let device = try await devices.fetchCurrentDevice()
+      var settings = try await devices.fetchSettings(deviceId: device.id)
+      let original = settings.serverLocation
+      let others = settings.serverLocationOptions.filter { $0.id != original }
+      guard let other = others.first(where: Self.isRussia) ?? others.first else { return nil }
+      settings.serverLocation = other.id
+      try await devices.updateSettings(deviceId: device.id, settings: settings)
+      switched = (device.id, settings, original)
+      Logger.app.notice("media-links mid=\(episode.id): asking server \(other.label, privacy: .public) instead of \(original)")
+      // Straight to kino.pub: not the cache, not a fetch already running for the usual server.
+      let links = try await service.fetchMediaLinks(mediaId: episode.id)
+      guard links.files.hasPlayableURLs else { return nil }
+      var filled = episode
+      filled.files = links.files
+      if filled.subtitles.isEmpty { filled.subtitles = links.subtitles }
+      return filled
+    } catch {
+      Logger.app.error("media-links mid=\(episode.id) from the other server failed: \(error.localizedDescription, privacy: .public)")
+      return nil
+    }
+  }
+
+  private static func isRussia(_ option: DeviceSettingOption) -> Bool {
+    let label = option.label.lowercased()
+    return label.contains("росс") || label.contains("russia")
+  }
+
   /// Another account's links are not this one's.
   func clear() {
     resolved = [:]
