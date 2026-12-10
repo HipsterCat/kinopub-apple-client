@@ -1073,10 +1073,11 @@ class MediaItemModel: ObservableObject {
   /// again here: Filmix issues them per request. Quality: the best this account plays (480p
   /// without an account, 720 with one, all with PRO).
   ///
-  /// The file is checked before the player gets it: Filmix's CDN answers a rate-limited
-  /// address 429, which AVPlayer only shows as a timeout. Without a picked voice another
-  /// voice on another CDN host is tried (at most three checks). Nil on failure, with the
-  /// reason in `filmixFailure`.
+  /// The file is checked before the player gets it: Filmix's CDN answers 429 for a file it
+  /// limits for this address (per file, not per host: on one host some voices answer 206,
+  /// others 429 for up to 10 h), which AVPlayer only shows as a timeout. Without a picked
+  /// voice the next voice is tried (at most four checks). Nil on failure, with the reason
+  /// in `filmixFailure`.
   func filmixPlay(season: Int? = nil, episode: Int? = nil, translation: String? = nil) async -> ExternalVideo? {
     filmixFailure = nil
     guard let id = filmixPost?.id else { return nil }
@@ -1094,13 +1095,11 @@ class MediaItemModel: ObservableObject {
     guard let first else { return nil }
     // A picked voice is played or reported, never swapped for another.
     let candidates = translation != nil ? [first] : [first] + files.filter { $0 != first }
-    var limitedHosts: Set<String> = []
+    var limited = false
     var retryAfter: TimeInterval?
     var checks = 0
-    for file in candidates where checks < 3 {
+    for file in candidates where checks < 4 {
       guard let quality = file.best(upTo: limit), let url = file.url(quality: quality) else { continue }
-      let host = url.host() ?? ""
-      if limitedHosts.contains(host) { continue }
       checks += 1
       switch await FilmixClient.check(url) {
       case .ok:
@@ -1111,13 +1110,13 @@ class MediaItemModel: ObservableObject {
                              sourceKey: "filmix-\(id)-\(season ?? 0)-\(episode ?? 0)-\(FilmixFile.voiceKey(file.translation))",
                              isHLS: false, pageURL: fresh.pageURL)
       case let .rateLimited(seconds):
-        limitedHosts.insert(host)
+        limited = true
         if let seconds { retryAfter = min(retryAfter ?? seconds, seconds) }
       case .failed:
         continue
       }
     }
-    if !limitedHosts.isEmpty { filmixFailure = Self.filmixRateLimitedText(retryAfter: retryAfter) }
+    if limited { filmixFailure = Self.filmixRateLimitedText(retryAfter: retryAfter) }
     return nil
   }
 

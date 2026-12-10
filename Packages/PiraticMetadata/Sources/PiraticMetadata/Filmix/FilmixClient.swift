@@ -124,10 +124,10 @@ public enum FilmixClient {
   // MARK: Stream check
 
   /// Whether a Filmix CDN file answers before the player gets it. The CDN answers a
-  /// rate-limited address with 429 and an empty HTML body; AVPlayer then waits until our
-  /// watchdog fires «Стрим слишком долго не отвечает» (Sasha, 2026-12-10: every node, every
-  /// quality and even the trailer answered his Mac 429, Retry-After 1–10 h). One request
-  /// for two bytes; the body is never read.
+  /// file it limits for this address with 429 and an empty HTML body; AVPlayer then waits
+  /// until our watchdog fires «Стрим слишком долго не отвечает» (Sasha, 2026-12-10: some
+  /// voices of Spider-Man 429 with Retry-After 1–10 h, others 206 on the same host). One
+  /// request for two bytes; the body is never read.
   public static func check(_ url: URL, session: URLSession = .shared) async -> FilmixStreamCheck {
     var request = URLRequest(url: url, timeoutInterval: 8)
     request.setValue("bytes=0-1", forHTTPHeaderField: "Range")
