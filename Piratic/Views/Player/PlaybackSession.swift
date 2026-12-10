@@ -349,6 +349,12 @@ final class PlaybackLauncher: ObservableObject {
   /// press or a cancel makes it stale, and its push never happens.
   private var resolvingTicket: UUID?
 
+  /// The control a `PlayerLink` press came from: set just before the press reaches
+  /// `launch`, so only that control spins — not every other link to the same episode on
+  /// the page (the hero's Play and the episode's card both showed it, Sasha 2026-12-10).
+  var nextSource: UUID?
+  @Published private(set) var pendingSource: UUID?
+
   /// «Продолжить с 44:44 / Смотреть сначала» for a watched video that still has a place
   /// saved (Sasha, 2026-12-10): opening one at a leftover 2:00 looked wrong, and quietly
   /// starting over lost a real place. Asked in the window the press came from.
@@ -381,6 +387,8 @@ final class PlaybackLauncher: ObservableObject {
   /// from — the wait ends quietly when it is left.
   func launch(item: any PlayableItem, mode: WatchMode, token: UUID?,
               navigation: NavigationState?, present: @escaping @MainActor () -> Void) {
+    let source = nextSource
+    nextSource = nil
     // A second press on what is already loading: the same wait, not a second one.
     if let pending, pending.itemID == item.id { return }
     if mode == .media, PlaybackSession.shared.currentManager == nil,
@@ -394,6 +402,7 @@ final class PlaybackLauncher: ObservableObject {
         answer: { [weak self, weak navigation] fromStart in
           self?.resumeQuestion = nil
           PlaybackSession.shared.start(itemID: item.id, at: fromStart ? 0 : position)
+          self?.nextSource = source
           self?.launch(item: item, mode: mode, token: token, navigation: navigation, present: present)
         })
       return
@@ -437,6 +446,7 @@ final class PlaybackLauncher: ObservableObject {
     }
     pending = Pending(itemID: item.id, manager: manager, watch: watch)
     pendingItemID = item.id
+    pendingSource = source
   }
 
   /// Where a watched video was left, when it was left anywhere: the furthest of this
@@ -487,6 +497,7 @@ final class PlaybackLauncher: ObservableObject {
     guard let pending else { return }
     self.pending = nil
     pendingItemID = nil
+    pendingSource = nil
     pending.watch.cancel()
     PlaybackSession.shared.discardPrewarm(pending.manager)
   }
@@ -495,6 +506,7 @@ final class PlaybackLauncher: ObservableObject {
   private func finish() {
     pending = nil
     pendingItemID = nil
+    pendingSource = nil
     pendingCardID = nil
     resolvingTicket = nil
   }
@@ -513,22 +525,21 @@ final class PlaybackLauncher: ObservableObject {
 #endif
 }
 
-/// The card spinner `MediaCardView` draws where Play sits while its press loads.
+/// Watches the launcher for one catalogue card's Play slot (`MediaCardLaunchMark`): only
+/// this small view redraws on a press, and the card's Play circle turns into the spinner.
 struct MediaCardLaunchSpinner: View {
   @ObservedObject private var launcher = PlaybackLauncher.shared
   let cardID: Int
-  let style: LandscapePlayChromeStyle
+  let chrome: (Bool) -> AnyView
 
   var body: some View {
-    if launcher.pendingCardID == cardID {
-      LandscapePlayChromeView(style: style, glyph: .loading)
-        .transition(.opacity)
-    }
+    chrome(launcher.pendingCardID == cardID)
+      .animation(.easeInOut(duration: 0.2), value: launcher.pendingCardID == cardID)
   }
 
   @MainActor static func install() {
-    MediaCardLaunchMark.view = { cardID, style in
-      AnyView(MediaCardLaunchSpinner(cardID: cardID, style: style))
+    MediaCardLaunchMark.watch = { cardID, chrome in
+      AnyView(MediaCardLaunchSpinner(cardID: cardID, chrome: chrome))
     }
   }
 }
