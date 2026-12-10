@@ -45,6 +45,8 @@ final class TrailerPreviewModel: ObservableObject {
   /// What this model was playing when another took the player.
   private var yieldedURL: URL?
   private var yieldedTime: CMTime?
+  /// `yieldedURL` was playing when another model took the player (not a start that waited).
+  private var yieldedIsResume = false
   /// Where a reclaimed trailer goes once its item is ready, before it shows.
   private var pendingSeek: CMTime?
 
@@ -172,6 +174,7 @@ final class TrailerPreviewModel: ObservableObject {
     guard let player, let startedURL else { return }
     yieldedURL = startedURL
     yieldedTime = player.currentTime()
+    yieldedIsResume = true
     teardown()
     self.startedURL = nil
   }
@@ -186,7 +189,9 @@ final class TrailerPreviewModel: ObservableObject {
     let time = yieldedTime
     yieldedURL = nil
     yieldedTime = nil
-    start(url: url, resumeAt: time, isResume: true)
+    let wasPlaying = yieldedIsResume
+    yieldedIsResume = false
+    start(url: url, resumeAt: time, isResume: wasPlaying)
   }
 
   /// Plays the trailer muted behind the artwork. A repeat call for the URL already
@@ -213,6 +218,7 @@ final class TrailerPreviewModel: ObservableObject {
       startedURL = nil
       yieldedURL = url
       yieldedTime = resumeAt
+      yieldedIsResume = false
       return
     }
     teardown()
