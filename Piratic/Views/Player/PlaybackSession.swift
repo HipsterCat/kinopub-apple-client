@@ -114,7 +114,12 @@ final class PlaybackSession: ObservableObject {
       applyPendingStart(itemID: item.id, to: activeManager, jump: true)
       return activeManager
     }
-    if tombstonedRequests.contains(next), let stoppedManager {
+    // A tokenless play while a manager is live is the Mac window switching episodes in
+    // place (`retarget` below), never a dying route re-rendering: going back to an episode
+    // this window already played found its tombstone and handed back the manager that was
+    // playing the other one, so nothing started (7 → 2 → 7 stayed on 2).
+    let switchesInPlace = token == nil && activeManager != nil
+    if !switchesInPlace, tombstonedRequests.contains(next), let stoppedManager {
       return stoppedManager
     }
     // The stream a card's spinner already prepared (`PlaybackLauncher`): the screen takes
@@ -140,10 +145,11 @@ final class PlaybackSession: ObservableObject {
       TitleIntentDonation.donatePlay(of: item)
     }
 
-    if let activeRequest {
+    if let activeRequest, !switchesInPlace {
       rememberTombstone(activeRequest)
       stoppedManager = activeManager
     }
+    tombstonedRequests.remove(next)
     let profile = Self.trackProfile(for: item)
     let plan = PlaybackPreflight.shared.plan(for: item, profile: profile)
     // macOS window (and other tokenless) swaps: retarget the live manager so the picture
