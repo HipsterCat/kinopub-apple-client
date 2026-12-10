@@ -529,11 +529,12 @@ struct MediaItemView: View {
         }
 #endif
         // A guest's TMDB-only page (stand-in id < 0) asks by its TMDB id.
-        let resolved = if let external = ExternalTitle(itemID: item.id) {
-          await HeroTrailerSource.stream(tmdbKey: external.tmdbKey, metadata: appContext.metadataService)
+        let resolved: HeroTrailerStream?
+        if let external = ExternalTitle(itemID: item.id) {
+          resolved = await HeroTrailerSource.stream(tmdbKey: external.tmdbKey, metadata: appContext.metadataService)
         } else {
-          await HeroTrailerSource.stream(kinopubID: item.id, kinopubTrailer: item.trailerURL,
-                                         metadata: appContext.metadataService)
+          resolved = await HeroTrailerSource.stream(kinopubID: item.id, kinopubTrailer: item.trailerURL,
+                                                    metadata: appContext.metadataService)
         }
         try? await Task.sleep(until: start + .seconds(MediaItemHeroView.trailerLeadIn))
         guard let resolved, !Task.isCancelled else { return }
