@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Wait for the save to finish, then try again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дождитесь окончания сохранения и попробуйте снова."
+          }
+        }
+      }
+    },
     "" : {
       "localizations" : {
         "en" : {
