@@ -111,6 +111,27 @@ enum PlaybackSkip {
     return start > 0 && start < durationSeconds ? start : nil
   }
 
+  /// The closing credits' start for a video not playing yet — the same sources and title
+  /// lookup the player makes (`PlayerManager.loadSkipSegments`), so a second ask is cached.
+  /// Nil when no source knows its credits, or something follows them.
+  @MainActor
+  static func closingCreditsStart(of playing: any PlayableItem, durationSeconds: Double) async -> Double? {
+    let id = playing.metadata.id
+    var title = (playing as? MediaItem) ?? AppContext.shared.localProgressStore.snapshot(for: id)
+    if (title?.imdb ?? 0) <= 0 {
+      title = try? await AppContext.shared.contentService
+        .fetchDetails(for: String(id), excludeLinks: true).item
+    }
+    guard !Task.isCancelled,
+          let enrichment = PlaybackMediaContext.enrichment(playing: playing, title: title, isTrailer: false),
+          let segments = await PlaybackMediaContext.skipSegments(
+            for: enrichment, durationSeconds: durationSeconds,
+            service: AppContext.shared.metadataService),
+          !Task.isCancelled
+    else { return nil }
+    return closingCreditsStart(in: segments, durationSeconds: durationSeconds)
+  }
+
   /// Share of the countdown left at `seconds` for an offer shown at `shownAt`, 1 → 0.
   static func countdownLeft(at seconds: Double, shownAt: Double) -> Double {
     countdownLeft(elapsed: seconds - shownAt, delay: countdown)

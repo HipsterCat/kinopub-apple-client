@@ -367,6 +367,8 @@ final class PlaybackLauncher: ObservableObject {
     let answer: @MainActor (_ fromStart: Bool) -> Void
   }
   @Published var resumeQuestion: ResumeQuestion?
+  /// The credits lookup before the question; a newer press or a cancel makes it stale.
+  private var placeCheck: UUID?
 
   private struct Pending {
     let id = UUID()
@@ -393,18 +395,43 @@ final class PlaybackLauncher: ObservableObject {
     if let pending, pending.itemID == item.id { return }
     if mode == .media, PlaybackSession.shared.currentManager == nil,
        !PlaybackSession.shared.hasExplicitStart(itemID: item.id, token: token),
-       let position = Self.watchedPlace(of: item) {
+       let watched = Self.watchedPlace(of: item) {
+      // At its very end (kino.pub keeps a watched one's time there, 42:38 of 42:43): no
+      // place to go back to — over from the start, whatever this device last saw.
+      if watched.atEnd {
+        PlaybackSession.shared.start(itemID: item.id, at: 0)
+        nextSource = source
+        launch(item: item, mode: mode, token: token, navigation: navigation, present: present)
+        return
+      }
       cancel()
-      resumeQuestion = ResumeQuestion(
-        title: item.resumeQuestionTitle,
-        position: position,
-        navigation: navigation.map(ObjectIdentifier.init),
-        answer: { [weak self, weak navigation] fromStart in
-          self?.resumeQuestion = nil
-          PlaybackSession.shared.start(itemID: item.id, at: fromStart ? 0 : position)
-          self?.nextSource = source
-          self?.launch(item: item, mode: mode, token: token, navigation: navigation, present: present)
-        })
+      let ticket = UUID()
+      placeCheck = ticket
+      Task { @MainActor [weak self, weak navigation] in
+        // Left in the closing credits (the skip times know them, nothing after them):
+        // watched to the end, nothing to ask (Sasha, 2026-12-10).
+        let inClosingCredits = await Self.isInClosingCredits(watched.place, of: item,
+                                                             runtime: watched.runtime)
+        guard let self, self.placeCheck == ticket else { return }
+        self.placeCheck = nil
+        if inClosingCredits {
+          Logger.app.notice("play launch: item \(item.id) left in the closing credits at \(Int(watched.place))s; starting over")
+          PlaybackSession.shared.start(itemID: item.id, at: 0)
+          self.nextSource = source
+          self.launch(item: item, mode: mode, token: token, navigation: navigation, present: present)
+          return
+        }
+        self.resumeQuestion = ResumeQuestion(
+          title: item.resumeQuestionTitle,
+          position: watched.place,
+          navigation: navigation.map(ObjectIdentifier.init),
+          answer: { [weak self, weak navigation] fromStart in
+            self?.resumeQuestion = nil
+            PlaybackSession.shared.start(itemID: item.id, at: fromStart ? 0 : watched.place)
+            self?.nextSource = source
+            self?.launch(item: item, mode: mode, token: token, navigation: navigation, present: present)
+          })
+      }
       return
     }
     let card = resolvingTicket != nil ? pendingCardID : nil
@@ -447,13 +474,14 @@ final class PlaybackLauncher: ObservableObject {
     pending = Pending(itemID: item.id, manager: manager, watch: watch)
     pendingItemID = item.id
     pendingSource = source
-    Logger.app.notice("play launch: item \(item.id) preparing source=\(source?.uuidString.prefix(8) ?? "none", privacy: .public) card=\(self.pendingCardID ?? 0)")
+    Logger.app.notice("play launch: item \(item.id) preparing source=\(String(source?.uuidString.prefix(8) ?? "none"), privacy: .public) card=\(self.pendingCardID ?? 0)")
   }
 
   /// Where a watched video was left, when it was left anywhere: the furthest of this
   /// device's play head and kino.pub's. Nil — nothing to ask — when it is not watched, or
   /// watched with no place at all (marked by hand): that one simply starts over.
-  static func watchedPlace(of item: any PlayableItem) -> TimeInterval? {
+  static func watchedPlace(of item: any PlayableItem)
+    -> (place: TimeInterval, runtime: TimeInterval, atEnd: Bool)? {
     let meta = item.metadata
     let local = AppContext.shared.localProgressStore
       .savedWatch(forId: meta.id, season: meta.season, episode: meta.video)
@@ -474,8 +502,30 @@ final class PlaybackLauncher: ObservableObject {
     let duration = Double((item as? Episode)?.duration
       ?? (item as? MediaItem)?.primaryVideo?.duration ?? 0)
     let runtime = duration > 0 ? duration : (local?.duration ?? 0)
-    if runtime > 0, place >= runtime - Self.endSlack { return nil }
-    return place
+    let atEnd = runtime > 0 && place >= runtime - Self.endSlack
+    return (place, runtime, atEnd)
+  }
+
+  /// Whether `place` is in closing credits that run to the end — the skip times' credits
+  /// (±10 s), with no scene after them. Asked only for a place in the last third; the
+  /// sources are the player's own, cached once the episode has played, and a slow answer
+  /// (over 1.5 s) asks the question rather than hold the press.
+  static func isInClosingCredits(_ place: TimeInterval, of item: any PlayableItem,
+                                 runtime: TimeInterval) async -> Bool {
+    guard runtime > 0, place >= runtime * 0.66 else { return false }
+    // Whichever comes first: the answer, or 1.5 s.
+    let start: Double? = await withCheckedContinuation { continuation in
+      let once = ResumeOnce(continuation)
+      let lookup = Task { @MainActor in
+        once.resume(await PlaybackSkip.closingCreditsStart(of: item, durationSeconds: runtime))
+      }
+      Task { @MainActor in
+        try? await Task.sleep(for: .milliseconds(1500))
+        if once.resume(nil) { lookup.cancel() }
+      }
+    }
+    guard let start else { return false }
+    return place >= start - Self.endSlack
   }
 
   /// How close to the end a saved place counts as the end itself.
@@ -503,6 +553,7 @@ final class PlaybackLauncher: ObservableObject {
   /// Drops the stream waiting behind a card, if any: its loading stops, nothing appears.
   func cancel() {
     resumeQuestion = nil
+    placeCheck = nil
     resolvingTicket = nil
     pendingCardID = nil
     guard let pending else { return }
@@ -600,5 +651,19 @@ private extension PlayableItem {
                          name: episode.displayName).titled(.long)
     }
     return (self as? MediaItem)?.localizedTitle ?? ""
+  }
+}
+
+/// Resumes a continuation once, whoever gets there first (`isInClosingCredits`' race).
+@MainActor
+private final class ResumeOnce<Value> {
+  private var continuation: CheckedContinuation<Value, Never>?
+  init(_ continuation: CheckedContinuation<Value, Never>) { self.continuation = continuation }
+  @discardableResult
+  func resume(_ value: Value) -> Bool {
+    guard let continuation else { return false }
+    self.continuation = nil
+    continuation.resume(returning: value)
+    return true
   }
 }
