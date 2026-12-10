@@ -372,6 +372,8 @@ struct TitleImagePickerSheet: View {
         Text(verbatim: message)
       } actions: {
         Button("Try Again") { Task { await model.load(kind, force: true) } }
+          // A reload mid-Save would replace the selections Save is still writing.
+          .disabled(model.isSaving)
       }
     case .loaded:
       let sections = model.sections(for: kind)
