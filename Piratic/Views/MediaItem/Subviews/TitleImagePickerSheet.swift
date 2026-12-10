@@ -1156,6 +1156,8 @@ final class TitleImagePickerModel {
   func select(_ file: WorkerImageAdminCandidate,
               language: WorkerArtworkLanguageTag,
               kind: WorkerImageAdminKind) {
+    // A pick made while Save runs would be acknowledged by that save without being sent.
+    guard !isSaving else { return }
     saveError = nil
     if kind.picksPerLanguage {
       selection[kind, default: [:]][language] = file.url
