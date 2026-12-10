@@ -748,6 +748,7 @@ struct MediaItemView: View {
           } label: {
             Label("Delete Download", systemImage: "trash")
           }
+          .systemDestructiveTint()
         } label: {
           ToolbarDownloadLabel(phase: phase, mediaItem: itemModel.mediaItem)
         }
