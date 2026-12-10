@@ -520,6 +520,8 @@ struct TVProfileSettingsView: View {
       get: { String(device.settings[keyPath: keyPath]) },
       set: { newValue in
         guard let id = Int(newValue), id != device.settings[keyPath: keyPath] else { return }
+        // A server picked by hand is the viewer's, not `ServerLocationAuto`'s.
+        if keyPath == \DeviceSettings.serverLocation { ServerLocationAuto.isOn = false }
         device.settings[keyPath: keyPath] = id
         saveDeviceSettings()
       }
