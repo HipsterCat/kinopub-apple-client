@@ -12,6 +12,7 @@ import AVFoundation
 import KinoPubBackend
 import PiraticKit
 import PiraticUI
+import PiraticMedia
 import PiraticLogging
 import OSLog
 #if canImport(UIKit)
@@ -238,6 +239,14 @@ final class PlaybackSession: ObservableObject {
     warm.manager.tearDownForReplacement()
   }
 
+  /// Something already said where the next play of `itemID` opens: «Начать сначала» for
+  /// this route, or a song's / an answered question's start.
+  func hasExplicitStart(itemID: Int, token: UUID?) -> Bool {
+    if pendingStarts[itemID] != nil { return true }
+    if let token, fromBeginningTokens.contains(token) { return true }
+    return false
+  }
+
   /// The player route pushed with this token opens at zero, not at the resume point —
   /// Play's «Начать сначала». Called just before the push that mints the token.
   func startFromBeginning(token: UUID) {
@@ -340,6 +349,19 @@ final class PlaybackLauncher: ObservableObject {
   /// press or a cancel makes it stale, and its push never happens.
   private var resolvingTicket: UUID?
 
+  /// «Продолжить с 44:44 / Смотреть сначала» for a watched video that still has a place
+  /// saved (Sasha, 2026-12-10): opening one at a leftover 2:00 looked wrong, and quietly
+  /// starting over lost a real place. Asked in the window the press came from.
+  struct ResumeQuestion: Identifiable {
+    let id = UUID()
+    let title: String
+    let position: TimeInterval
+    /// The window that asked, so another library window does not show it too.
+    let navigation: ObjectIdentifier?
+    let answer: @MainActor (_ fromStart: Bool) -> Void
+  }
+  @Published var resumeQuestion: ResumeQuestion?
+
   private struct Pending {
     let id = UUID()
     let itemID: Int
@@ -361,6 +383,21 @@ final class PlaybackLauncher: ObservableObject {
               navigation: NavigationState?, present: @escaping @MainActor () -> Void) {
     // A second press on what is already loading: the same wait, not a second one.
     if let pending, pending.itemID == item.id { return }
+    if mode == .media, PlaybackSession.shared.currentManager == nil,
+       !PlaybackSession.shared.hasExplicitStart(itemID: item.id, token: token),
+       let position = Self.watchedPlace(of: item) {
+      cancel()
+      resumeQuestion = ResumeQuestion(
+        title: item.resumeQuestionTitle,
+        position: position,
+        navigation: navigation.map(ObjectIdentifier.init),
+        answer: { [weak self, weak navigation] fromStart in
+          self?.resumeQuestion = nil
+          PlaybackSession.shared.start(itemID: item.id, at: fromStart ? 0 : position)
+          self?.launch(item: item, mode: mode, token: token, navigation: navigation, present: present)
+        })
+      return
+    }
     let card = resolvingTicket != nil ? pendingCardID : nil
     cancel()
     pendingCardID = card
@@ -402,6 +439,27 @@ final class PlaybackLauncher: ObservableObject {
     pendingItemID = item.id
   }
 
+  /// Where a watched video was left, when it was left anywhere: the furthest of this
+  /// device's play head and kino.pub's. Nil — nothing to ask — when it is not watched, or
+  /// watched with no place at all (marked by hand): that one simply starts over.
+  static func watchedPlace(of item: any PlayableItem) -> TimeInterval? {
+    let meta = item.metadata
+    let local = AppContext.shared.localProgressStore
+      .savedWatch(forId: meta.id, season: meta.season, episode: meta.video)
+    let server: (watched: Bool, time: Int)?
+    if let episode = item as? Episode {
+      server = (episode.isWatched, episode.watching.time)
+    } else if let video = (item as? MediaItem)?.primaryVideo {
+      server = (video.isWatched, video.watching.time)
+    } else {
+      return nil
+    }
+    let watched = (server?.watched ?? false) || (local?.isFinished ?? false)
+    guard watched else { return nil }
+    let place = max(Double(server?.time ?? 0), local?.position ?? 0)
+    return place >= WatchProgress.startedSeconds ? place : nil
+  }
+
   /// A card's press that must first learn what it plays: its spinner shows from now. Pass
   /// the ticket back to `isCurrent` before pushing — a newer press or a cancel ends it.
   func beginResolving(cardID: Int) -> UUID {
@@ -423,6 +481,7 @@ final class PlaybackLauncher: ObservableObject {
 
   /// Drops the stream waiting behind a card, if any: its loading stops, nothing appears.
   func cancel() {
+    resumeQuestion = nil
     resolvingTicket = nil
     pendingCardID = nil
     guard let pending else { return }
@@ -471,5 +530,53 @@ struct MediaCardLaunchSpinner: View {
     MediaCardLaunchMark.view = { cardID, style in
       AnyView(MediaCardLaunchSpinner(cardID: cardID, style: style))
     }
+  }
+}
+
+/// The «Продолжить с … / Смотреть сначала» question of `PlaybackLauncher`, on the window
+/// whose press asked it. Dismissing it plays nothing.
+struct ResumeQuestionDialog: ViewModifier {
+  @ObservedObject private var launcher = PlaybackLauncher.shared
+  @Environment(NavigationState.self) private var navigation
+
+  private var question: PlaybackLauncher.ResumeQuestion? {
+    guard let question = launcher.resumeQuestion,
+          question.navigation == nil || question.navigation == ObjectIdentifier(navigation) else { return nil }
+    return question
+  }
+
+  func body(content: Content) -> some View {
+    content.confirmationDialog(
+      question?.title ?? "",
+      isPresented: Binding(
+        get: { question != nil },
+        set: { shown in if !shown, question != nil { launcher.resumeQuestion = nil } }),
+      titleVisibility: .visible,
+      presenting: question
+    ) { question in
+      Button("MediaAction_ResumeAt \(Self.clock(question.position))") { question.answer(false) }
+      Button("MediaAction_PlayFromBeginning") { question.answer(true) }
+      Button("Cancel", role: .cancel) { launcher.resumeQuestion = nil }
+    }
+  }
+
+  static func clock(_ seconds: TimeInterval) -> String {
+    Swift.Duration.seconds(Int(seconds))
+      .formatted(.time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond))
+  }
+}
+
+extension View {
+  func resumeQuestionDialog() -> some View { modifier(ResumeQuestionDialog()) }
+}
+
+private extension PlayableItem {
+  /// The question's heading: the episode as the player names it, or the film.
+  var resumeQuestionTitle: String {
+    if let episode = self as? Episode {
+      return EpisodeText(season: episode.seasonNumber, number: episode.number,
+                         name: episode.displayName).titled(.long)
+    }
+    return (self as? MediaItem)?.localizedTitle ?? ""
   }
 }

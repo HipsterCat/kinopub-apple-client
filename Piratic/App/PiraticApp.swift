@@ -335,6 +335,8 @@ struct PiraticApp: App {
   private func configuredRoot<Content: View>(_ content: Content,
                                              navigation: NavigationState) -> some View {
     content
+      // «Продолжить с … / Смотреть сначала» for a watched video pressed in this window.
+      .resumeQuestionDialog()
       .capturesPageColorScheme()
 #if !os(tvOS) && !os(visionOS)
       // Monochrome accent for now (Sasha, 2026-10-30): black in light, white in dark —

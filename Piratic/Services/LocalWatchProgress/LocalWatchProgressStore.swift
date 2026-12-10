@@ -212,6 +212,15 @@ final class LocalWatchProgressStore: Sendable {
     }
   }
 
+  /// The last play head this device saved for one video, finished or not — `entry` keeps
+  /// only what is still resumable. The «Продолжить с … / Смотреть сначала» question needs
+  /// the place a watched one was left at, credits included.
+  func savedWatch(forId id: Int, season: Int?, episode: Int?) -> WatchProgress? {
+    state.withLock { state in
+      state.records[WatchRecord.key(itemID: id, season: season, episode: episode)]?.watch
+    }
+  }
+
   /// The newest resume point per title, most-recently-watched first. Includes finished
   /// tombstones — Home's overlay needs them to hide a film / advance a series before the
   /// server row refreshes.
