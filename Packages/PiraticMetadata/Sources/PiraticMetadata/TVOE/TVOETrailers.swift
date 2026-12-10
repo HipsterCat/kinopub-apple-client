@@ -61,6 +61,21 @@ struct TVOETrailersDTO: Decodable {
     let thumbnail: String?
     let published: String?
     let language: String?
+
+    private enum CodingKeys: String, CodingKey { case id, name, duration, hls, thumbnail, published, language }
+
+    /// Lenient past `id` and `hls`: a field of another type (TVOE's `published` came as
+    /// `true`, 2026-12-10) is left out rather than failing every trailer of the answer.
+    init(from decoder: Decoder) throws {
+      let c = try decoder.container(keyedBy: CodingKeys.self)
+      id = try c.decode(String.self, forKey: .id)
+      hls = try c.decode(String.self, forKey: .hls)
+      name = try? c.decodeIfPresent(String.self, forKey: .name)
+      duration = try? c.decodeIfPresent(Double.self, forKey: .duration)
+      thumbnail = try? c.decodeIfPresent(String.self, forKey: .thumbnail)
+      published = try? c.decodeIfPresent(String.self, forKey: .published)
+      language = try? c.decodeIfPresent(String.self, forKey: .language)
+    }
   }
   let trailers: [Trailer]
 
