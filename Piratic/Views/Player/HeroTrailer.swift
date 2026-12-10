@@ -25,14 +25,12 @@ import SwiftUI
 /// none. Sasha, 2026-12-02: «тут как раз подошел бы хлс поток твое».
 enum HeroTrailerSource {
 
+  /// The worker's best (`/v1/trailers`: TVOE → ivi → START → Kinopoisk HD → Apple TV), else
+  /// kino.pub's own trailer (Sasha, 2026-12-10: Apple ≈ kino.pub, both often not Russian).
   static func stream(kinopubID: Int, kinopubTrailer: URL?, metadata: MetadataService) async -> HeroTrailerStream? {
-    if kinopubID > 0, let client = metadata.tvoeTrailers {
-      if let stream = await client.trailers(kinopub: kinopubID).lazy.compactMap(\.streamURL).first {
-        return HeroTrailerStream(url: stream)
-      }
-      // ivi's free trailer next, no account (Sasha, 2026-12-10): its muted background cut
-      // when it has one.
-      if let ivi = await client.iviStreams(kinopub: kinopubID).first { return HeroTrailerStream(ivi) }
+    if kinopubID > 0, let client = metadata.tvoeTrailers,
+       let best = await client.heroTrailers(kinopub: kinopubID).first {
+      return HeroTrailerStream(best)
     }
     return kinopubTrailer.map { HeroTrailerStream(url: $0) }
   }
@@ -54,10 +52,7 @@ enum HeroTrailerSource {
   /// A guest's TMDB title: TVOE's trailer through the worker, no account needed.
   static func stream(tmdbKey: String, metadata: MetadataService) async -> HeroTrailerStream? {
     guard let client = metadata.tvoeTrailers else { return nil }
-    if let stream = await client.trailers(tmdb: tmdbKey).lazy.compactMap(\.streamURL).first {
-      return HeroTrailerStream(url: stream)
-    }
-    return await client.iviStreams(tmdb: tmdbKey).first.map(HeroTrailerStream.init)
+    return await client.heroTrailers(tmdb: tmdbKey).first.map(HeroTrailerStream.init)
   }
 }
 
@@ -80,6 +75,12 @@ struct HeroTrailerStream: Hashable, Sendable {
   }
 
   var startAt: CMTime? { startSeconds.map { CMTime(seconds: $0, preferredTimescale: 600) } }
+
+  /// The worker's entry: it says the sound, the start and whether the link expires.
+  init(_ ref: HeroTrailerRef) {
+    self.init(url: ref.url, hasSound: ref.hasSound,
+              startSeconds: ref.startSeconds > 1 ? ref.startSeconds : nil, expires: ref.expires != nil)
+  }
 
   /// ivi: its background cut starts on the picture; the full trailer may open on a
   /// «ПРЕМЬЕРА» or studio card (~2–3 s). Its CDN host differs by who asks, so this is
