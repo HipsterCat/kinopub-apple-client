@@ -818,8 +818,13 @@ class HomeCatalog: ObservableObject {
 
   private func bannerTrailerURL(itemID: Int) async -> URL? {
     if let known = bannerTrailers[itemID] { return known }
-    // A TMDB title on the guest hero has no kino.pub id to ask TVOE or kino.pub with.
-    guard ExternalTitle(itemID: itemID) == nil else { return nil }
+    // A TMDB title on the guest hero: TVOE's open stream by its TMDB id (Sasha, 2026-12-10);
+    // kino.pub's own trailer needs an account.
+    if let external = ExternalTitle(itemID: itemID) {
+      let url = await HeroTrailerSource.url(tmdbKey: external.tmdbKey, metadata: metadataService)
+      if url != nil { bannerTrailers[itemID] = url }
+      return url
+    }
     if let tvoe = await HeroTrailerSource.url(kinopubID: itemID, kinopubTrailer: nil, metadata: metadataService) {
       bannerTrailers[itemID] = tvoe
       return tvoe

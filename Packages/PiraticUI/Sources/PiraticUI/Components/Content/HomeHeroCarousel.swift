@@ -270,7 +270,8 @@ public struct HomeHeroCarousel: View {
     guard isActive, isPresented, isVisibleInPage, scenePhase == .active, !isPaging,
           !isMenuOpen, isWindowKey, wordsVisible, features.indices.contains(currentIndex) else { return nil }
     let card = features[currentIndex].card
-    return card.id > 0 ? card.id : nil
+    // A guest's TMDB titles have negative stand-in ids; they have trailers too.
+    return card.id != 0 ? card.id : nil
   }
 
   /// The words stand only over their own title's picture and only while nothing turns.

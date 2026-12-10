@@ -24,12 +24,26 @@ public final class TVOETrailersClient: Sendable {
 
   /// The title's TVOE trailers, best first; empty when TVOE has none or the worker is away.
   public func trailers(kinopub: Int) async -> [TrailerRef] {
-    guard kinopub > 0, let base = configuration.proxyBaseURL,
+    guard kinopub > 0 else { return [] }
+    return await trailers(query: URLQueryItem(name: "kinopub", value: String(kinopub)),
+                          cacheKey: "tvoe-trailers/\(kinopub)")
+  }
+
+  /// The same for a TMDB title (`movie/603`, `tv/1399`), a guest's: the worker goes through
+  /// its kino.pub card, so a title we have no card for has none. No account is involved —
+  /// TVOE's streams are open.
+  public func trailers(tmdb key: String) async -> [TrailerRef] {
+    guard !key.isEmpty else { return [] }
+    return await trailers(query: URLQueryItem(name: "tmdb", value: key), cacheKey: "tvoe-trailers/tmdb/\(key)")
+  }
+
+  private func trailers(query: URLQueryItem, cacheKey: String) async -> [TrailerRef] {
+    guard let base = configuration.proxyBaseURL,
           var components = URLComponents(url: base.appending(path: "v1/trailers/tvoe"),
                                          resolvingAgainstBaseURL: false) else { return [] }
-    components.queryItems = [URLQueryItem(name: "kinopub", value: String(kinopub))]
+    components.queryItems = [query]
     guard let url = components.url else { return [] }
-    let entry = await cache.deduped(key: "tvoe-trailers/\(kinopub)", ttl: Self.ttl) { [client] in
+    let entry = await cache.deduped(key: cacheKey, ttl: Self.ttl) { [client] in
       (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
     }
     guard let entry, let body = try? client.decode(TVOETrailersDTO.self, from: entry.payload) else { return [] }

@@ -32,6 +32,12 @@ enum HeroTrailerSource {
     }
     return kinopubTrailer
   }
+
+  /// A guest's TMDB title: TVOE's trailer through the worker, no account needed.
+  static func url(tmdbKey: String, metadata: MetadataService) async -> URL? {
+    guard let client = metadata.tvoeTrailers else { return nil }
+    return await client.trailers(tmdb: tmdbKey).lazy.compactMap(\.streamURL).first
+  }
 }
 
 /// The Home banner's trailer: the settled title's, muted over its picture, after a short
