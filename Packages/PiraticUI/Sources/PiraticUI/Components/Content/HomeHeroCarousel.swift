@@ -1740,6 +1740,7 @@ private struct SystemPageDots: UIViewRepresentable {
     var current = -1
     var dwellReset = 0
     private weak var followed: AVPlayer?
+    private weak var followedTimer: UIPageControlTimerProgress?
     private var timeObserver: Any?
     /// Where the dwell stood when the trailer began: the trailer fills the rest.
     private var startProgress: Float = 0
@@ -1751,15 +1752,16 @@ private struct SystemPageDots: UIViewRepresentable {
       if let timeObserver { followed?.removeTimeObserver(timeObserver) }
       timeObserver = nil
       followed = player
+      followedTimer = timer
       guard let player, let timer else { return }
       startProgress = min(max(timer.currentProgress, 0), 1)
       // Coarse on purpose: the capsule is a few points wide, and a 30 Hz observer would
       // wake the main thread for nothing.
       let interval = CMTime(value: 1, timescale: 4)
       timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) {
-        [weak self, weak timer, weak player] time in
+        [weak self, weak player] time in
         MainActor.assumeIsolated {
-          guard let self, let timer, let item = player?.currentItem else { return }
+          guard let self, let timer = self.followedTimer, let item = player?.currentItem else { return }
           let duration = item.duration.seconds
           guard duration.isFinite, duration > 0 else { return }
           let fraction = Float(min(max(time.seconds / duration, 0), 1))
