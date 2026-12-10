@@ -196,6 +196,28 @@ class PlayerManager: ObservableObject {
   /// on Sasha's Mac, 2026-11-29: 11–13 s to `readyToPlay` for 480p–1080p, every dub inside.
   /// With 8 s it never won and the viewer landed on `hls`, which has one dub.
   private static let progressiveStartTimeout: TimeInterval = 20
+  /// Set while the stream is prepared before any player screen shows it — the card's
+  /// spinner (`PlaybackLauncher`). Ready then means ready and positioned, not playing:
+  /// `releaseHold` starts it once the screen is up.
+  private(set) var holdsAtReady = false
+  /// When this item's prepare began, for the `play timing` log lines: how long the start
+  /// took, link by link, written at notice level so a device's log keeps it.
+  private var prepareStartedAt: Date?
+  private var firstPlayObservation: NSKeyValueObservation?
+  private var prepareElapsed: String {
+    prepareStartedAt.map { String(format: "%.2f", Date().timeIntervalSince($0)) } ?? "-"
+  }
+
+  /// Prepared ahead of its screen: ready stops short of playing until `releaseHold`.
+  func holdAtReady() { holdsAtReady = true }
+
+  /// The player screen has taken this stream: play if it is ready, or as soon as it is.
+  func releaseHold() {
+    guard holdsAtReady else { return }
+    holdsAtReady = false
+    if playbackState == .ready { player.play() }
+  }
+
   /// Every link this item can be played from, in order (`BestVideoQualityFinder.deliveryChain`):
   /// built once per item on prepare and kept across reloads, so a reload replays the link
   /// that was playing. `nil` until the first prepare, and again after `retarget` / Try Again.
@@ -489,6 +511,7 @@ class PlayerManager: ObservableObject {
   func preparePlayback() async {
     guard !didPreparePlayback else { return }
     didPreparePlayback = true
+    prepareStartedAt = Date()
 
     // Armed before the links are asked for: a hung `media-links` call is a spinner too.
     // Re-armed for the link itself once it is known.
@@ -515,8 +538,8 @@ class PlayerManager: ObservableObject {
     // The stream we are about to open, by host and kind — a TLS / reset failure from the
     // CDN and "we picked the wrong link" look identical on screen otherwise.
     let chainCount = sourceChain?.count ?? 1
-    Logger.app.info(
-      "play mode=\(String(describing: self.watchMode)) item=\(self.playItem.id) files=\(self.playItem.files.count) host=\(source.host ?? "local") kind=\(source.pathExtension) link=\(self.sourceIndex + 1)/\(chainCount)"
+    Logger.app.notice(
+      "play mode=\(String(describing: self.watchMode), privacy: .public) item=\(self.playItem.id) files=\(self.playItem.files.count) host=\(source.host ?? "local", privacy: .public) kind=\(source.pathExtension, privacy: .public) link=\(self.sourceIndex + 1)/\(chainCount) after=\(self.prepareElapsed, privacy: .public)s"
     )
     // A copy on disk opens in well under a second. One that is still loading after the
     // short timeout is reaching for the network — a package that is not complete, or
@@ -724,6 +747,15 @@ class PlayerManager: ObservableObject {
   /// when it dies, either before the first frame or mid-stream.
   private func observePlaybackState(of item: AVPlayerItem) {
     playbackState = .preparing
+    // The moment the picture moves, once per item: what the viewer waited, all in.
+    firstPlayObservation = player.observe(\.timeControlStatus, options: [.new]) { @Sendable [weak self] player, _ in
+      guard player.timeControlStatus == .playing else { return }
+      DispatchQueue.main.async {
+        guard let self, self.firstPlayObservation != nil else { return }
+        self.firstPlayObservation = nil
+        Logger.app.notice("play timing: item \(self.playItem.id) playing after \(self.prepareElapsed, privacy: .public)s at \(Int(self.player.currentTime().seconds))s")
+      }
+    }
     statusObservation = item.observe(\.status, options: [.new, .initial]) { @Sendable [weak self] item, _ in
       DispatchQueue.main.async {
         // A change queued by an item that has since been torn down (a reload already
@@ -732,13 +764,16 @@ class PlayerManager: ObservableObject {
         switch item.status {
         case .readyToPlay:
           self.prepareWatchdog?.cancel()
+          Logger.app.notice("play timing: item \(self.playItem.id) ready after \(self.prepareElapsed, privacy: .public)s link=\(self.sourceIndex + 1) host=\(self.fileURL?.host ?? "-", privacy: .public) kind=\(self.fileURL?.pathExtension ?? "-", privacy: .public) resume=\(Int(self.pendingResumeTime ?? 0)) held=\(self.holdsAtReady)")
           StreamHostHealth.noteSuccess(self.fileURL)
           self.playbackState = .ready
           // The resume seek is issued before the play call so the stream opens at the
           // remembered position — AVFoundation applies a queued seek before the first
           // frame it renders.
           self.applyPendingSeekIfPossible()
-          self.player.play()
+          // Prepared behind a card's spinner (`PlaybackLauncher`): it starts when the
+          // player screen takes it (`releaseHold`), not while nothing shows it.
+          if !self.holdsAtReady { self.player.play() }
           // Runtime known now: the skip-times sources fit their times to it.
           self.loadSkipSegments(on: item)
 #if os(tvOS)
@@ -940,11 +975,32 @@ class PlayerManager: ObservableObject {
         try? await Task.sleep(for: .seconds(timeout))
       }
       guard !Task.isCancelled, let self, self.playbackState == .preparing else { return }
+      // A link that answered is slow, not blocked: its master and playlists came back
+      // (the item knows its duration), so the next link would only start the wait over —
+      // and the next one is the MP4, which opens slower still. From Dubai a working hls4
+      // is ready in ~6 s with every CDN host a fresh TLS handshake to Amsterdam, and the
+      // resume seek adds a segment more; past 8 s it used to be dropped for the MP4, and
+      // the host was demoted for 15 min, so every episode after it opened on the MP4 too
+      // (Sasha, 2026-12-10: «по 20 сек жду»). It gets the full time instead.
+      if timeout < Self.prepareTimeout, self.currentItemAnswered {
+        Logger.app.notice("Prepare watchdog: item \(self.playItem.id) slow but answering after \(Int(timeout))s; waiting on")
+        try? await Task.sleep(for: .seconds(Self.prepareTimeout - timeout))
+        guard !Task.isCancelled, self.playbackState == .preparing else { return }
+      }
       Logger.app.error("Prepare watchdog fired: item \(self.playItem.id) not ready in \(Int(timeout))s")
       if self.tryNextSource(reason: "not ready in \(Int(timeout))s") { return }
       if self.fallBackWithoutMasterRewrite(reason: "prepare timed out") { return }
       self.fail("The stream took too long to respond".localized)
     }
+  }
+
+  /// The link being prepared has answered: its playlists (or the MP4's header) were read
+  /// far enough for AVFoundation to know the length. A blocked host never gets here.
+  @MainActor
+  private var currentItemAnswered: Bool {
+    guard let item = player.currentItem else { return false }
+    let duration = item.duration
+    return duration.isNumeric && duration.seconds > 0
   }
 
 #if canImport(UIKit)

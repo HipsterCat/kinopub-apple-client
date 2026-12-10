@@ -11,6 +11,11 @@ import Combine
 import AVFoundation
 import KinoPubBackend
 import PiraticKit
+import PiraticLogging
+import OSLog
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// Owns the single active `PlayerManager`. Navigation destinations and the macOS
 /// player window host this session instead of constructing independent managers.
@@ -111,6 +116,24 @@ final class PlaybackSession: ObservableObject {
     if tombstonedRequests.contains(next), let stoppedManager {
       return stoppedManager
     }
+    // The stream a card's spinner already prepared (`PlaybackLauncher`): the screen takes
+    // that one, ready and at its position, instead of starting the load over.
+    if let warm = prewarmed, warm.request == next {
+      prewarmed = nil
+      if let activeRequest {
+        rememberTombstone(activeRequest)
+        stoppedManager = activeManager
+      }
+      if let outgoing = activeManager {
+        Task { @MainActor in outgoing.tearDownForReplacement() }
+      }
+      if mode == .media, token != nil {
+        TitleIntentDonation.donatePlay(of: item)
+      }
+      setActive(manager: warm.manager, request: next)
+      warm.manager.releaseHold()
+      return warm.manager
+    }
     // A play the viewer started: Siri Suggestions learn to offer «Продолжить …» from it.
     if mode == .media, token != nil {
       TitleIntentDonation.donatePlay(of: item)
@@ -161,6 +184,51 @@ final class PlaybackSession: ObservableObject {
     applyPendingStart(itemID: item.id, to: created, jump: false)
     setActive(manager: created, request: next)
     return created
+  }
+
+  /// A stream prepared ahead of its player screen, for the card's spinner
+  /// (`PlaybackLauncher`). Not the session's yet: nothing plays it until `play` is asked
+  /// for the same request, which hands it over.
+  private var prewarmed: (request: Request, manager: PlayerManager)?
+
+  /// Makes and starts preparing the manager `play` will hand out for this request, held
+  /// at ready. One at a time: a newer one throws the older away.
+  func prewarm(
+    item: any PlayableItem,
+    mode: WatchMode,
+    token: UUID?,
+    downloadedFilesDatabase: DownloadedFilesDatabase<DownloadMeta>,
+    actionsService: UserActionsService
+  ) -> PlayerManager {
+    discardPrewarm()
+    let request = Request(itemID: item.id, mode: mode, token: token)
+    if let media = item as? MediaItem {
+      AppContext.shared.localProgressStore.cacheItem(media)
+    }
+    let profile = Self.trackProfile(for: item)
+    let manager = PlayerManager(
+      playItem: item,
+      watchMode: mode,
+      downloadedFilesDatabase: downloadedFilesDatabase,
+      actionsService: actionsService,
+      trackProfile: profile,
+      plan: PlaybackPreflight.shared.plan(for: item, profile: profile)
+    )
+    if let token, fromBeginningTokens.remove(token) != nil {
+      manager.startsFromBeginning = true
+    }
+    applyPendingStart(itemID: item.id, to: manager, jump: false)
+    manager.holdAtReady()
+    prewarmed = (request, manager)
+    Task { await manager.preparePlayback() }
+    return manager
+  }
+
+  /// The prepared stream nobody came for (the viewer went elsewhere): its loading stops.
+  func discardPrewarm(_ manager: PlayerManager? = nil) {
+    guard let warm = prewarmed, manager == nil || warm.manager === manager else { return }
+    prewarmed = nil
+    warm.manager.tearDownForReplacement()
   }
 
   /// The player route pushed with this token opens at zero, not at the resume point —
@@ -237,4 +305,111 @@ final class PlaybackSession: ObservableObject {
     setActive(manager: nil, request: nil)
     return true
   }
+}
+
+/// **Play from a card waits on the card, not in an empty player.** A kino.pub stream takes
+/// seconds to open — from Dubai ~6 s for hls4, each CDN host a fresh TLS handshake to
+/// Amsterdam — and the player used to come up at once, paused at 0:00 with no length,
+/// and sit there. Now the press shows a spinner on what was pressed (`pendingItemID`,
+/// YouTube-style), the stream is prepared behind it (`PlaybackSession.prewarm`), and the
+/// player screen appears only once there is something to show: ready, or failed with its
+/// reason (Sasha, 2026-12-10).
+///
+/// **Cancellable, never late.** Leaving the page, switching section, or pressing another
+/// card drops the waiting stream; nothing pops up afterwards and no second player stacks
+/// on the first. With a player already up (the Mac window, Picture in Picture) the press
+/// goes straight to it, as before.
+@MainActor
+final class PlaybackLauncher: ObservableObject {
+  static let shared = PlaybackLauncher()
+
+  /// What the spinner is on: the item being prepared, by id.
+  @Published private(set) var pendingItemID: Int?
+
+  private struct Pending {
+    let id = UUID()
+    let itemID: Int
+    let manager: PlayerManager
+    let watch: Task<Void, Never>
+  }
+  private var pending: Pending?
+
+  /// Longest the card holds the press: past this the player comes up and shows its own
+  /// progress — the link chain's fallbacks can take that long on a bad network.
+  private static let longestWait: TimeInterval = 30
+
+  private init() {}
+
+  /// Shows `present` once `item` is ready to play, or right away when it can't be held
+  /// (a player is already up, not a kino.pub film). `navigation`: the page the press came
+  /// from — the wait ends quietly when it is left.
+  func launch(item: any PlayableItem, mode: WatchMode, token: UUID?,
+              navigation: NavigationState?, present: @escaping @MainActor () -> Void) {
+    // A second press on what is already loading: the same wait, not a second one.
+    if let pending, pending.itemID == item.id { return }
+    cancel()
+    guard mode == .media, PlaybackSession.shared.currentManager == nil else {
+      present()
+      return
+    }
+    let context = AppContext.shared
+    let manager = PlaybackSession.shared.prewarm(
+      item: item, mode: mode, token: token,
+      downloadedFilesDatabase: context.downloadedFilesDatabase,
+      actionsService: context.actionsService)
+    let origin = navigation.map(Self.place(of:))
+    let started = Date()
+    let watch = Task { @MainActor [weak self, weak navigation] in
+      while !Task.isCancelled {
+        if let origin, let navigation, Self.place(of: navigation) != origin {
+          Logger.app.info("play launch: page left while item \(item.id) was loading; dropped")
+          self?.cancel()
+          return
+        }
+        if !Self.appIsActive {
+          Logger.app.info("play launch: app left while item \(item.id) was loading; dropped")
+          self?.cancel()
+          return
+        }
+        let waited = Date().timeIntervalSince(started)
+        if manager.playbackState != .preparing || waited > Self.longestWait {
+          Logger.app.info("play launch: item \(item.id) \(String(describing: manager.playbackState), privacy: .public) after \(String(format: "%.1f", waited))s")
+          self?.finish()
+          present()
+          return
+        }
+        try? await Task.sleep(for: .milliseconds(150))
+      }
+    }
+    pending = Pending(itemID: item.id, manager: manager, watch: watch)
+    pendingItemID = item.id
+  }
+
+  /// Drops the stream waiting behind a card, if any: its loading stops, nothing appears.
+  func cancel() {
+    guard let pending else { return }
+    self.pending = nil
+    pendingItemID = nil
+    pending.watch.cancel()
+    PlaybackSession.shared.discardPrewarm(pending.manager)
+  }
+
+  /// The wait is over and the screen is about to take the stream: only the spinner goes.
+  private func finish() {
+    pending = nil
+    pendingItemID = nil
+  }
+
+  /// Where the viewer is: the section and how deep its stack goes. A press is for this
+  /// place; any move away from it — Back, another page, another section — ends the wait.
+  private static func place(of navigation: NavigationState) -> [AnyHashable] {
+    let tab = navigation.selectedTab
+    return [AnyHashable(tab), AnyHashable(navigation.path(for: tab).wrappedValue.count)]
+  }
+
+#if canImport(UIKit)
+  private static var appIsActive: Bool { UIApplication.shared.applicationState != .background }
+#else
+  private static var appIsActive: Bool { true }
+#endif
 }
