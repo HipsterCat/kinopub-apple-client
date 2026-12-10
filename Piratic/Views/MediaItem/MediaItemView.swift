@@ -533,7 +533,7 @@ struct MediaItemView: View {
         try? await Task.sleep(until: start + .seconds(MediaItemHeroView.trailerLeadIn))
         guard let resolved, !Task.isCancelled else { return }
         trailer.displayTitle = item.title
-        trailer.start(url: resolved.url, hasSound: resolved.hasSound)
+        trailer.start(url: resolved.url, hasSound: resolved.hasSound, resumeAt: resolved.startAt)
       }
 #endif
       // `trailer.setActive` lives on `MediaItemHeroView`'s own `onChange` — see

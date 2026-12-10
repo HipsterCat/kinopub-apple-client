@@ -42,10 +42,6 @@ enum HeroTrailerSource {
   static func introSkip(for url: URL) -> CMTime? {
     switch url.host() {
     case "hls.cdn.tvoe.live": return CMTime(seconds: tvoeIntro, preferredTimescale: 600)
-    case "ivi-region.cdnvideo.ru":
-      // ivi's background cut is made for this and starts on the picture.
-      guard !url.path().lowercased().contains("mp4-background") else { return nil }
-      return CMTime(seconds: iviIntro, preferredTimescale: 600)
     default: return nil
     }
   }
@@ -71,14 +67,25 @@ enum HeroTrailerSource {
 struct HeroTrailerStream: Hashable, Sendable {
   let url: URL
   var hasSound = true
+  /// Where the preview starts, when the source knows better than `introSkip`.
+  var startAt: CMTime?
+  /// Its link stops working within hours (ivi's): not kept for the whole launch.
+  var expires = false
 
-  init(url: URL, hasSound: Bool = true) {
+  init(url: URL, hasSound: Bool = true, startAt: CMTime? = nil, expires: Bool = false) {
     self.url = url
     self.hasSound = hasSound
+    self.startAt = startAt
+    self.expires = expires
   }
 
+  /// ivi: its background cut starts on the picture; the full trailer may open on a
+  /// «ПРЕМЬЕРА» or studio card (~2–3 s). Its CDN host differs by who asks, so this is
+  /// decided here, not by host.
   init(_ ivi: IviTrailerStream) {
-    self.init(url: ivi.url, hasSound: ivi.hasSound)
+    self.init(url: ivi.url, hasSound: ivi.hasSound,
+              startAt: ivi.hasSound ? CMTime(seconds: HeroTrailerSource.iviIntro, preferredTimescale: 600) : nil,
+              expires: true)
   }
 }
 
@@ -209,7 +216,7 @@ final class HomeHeroTrailer: HeroVideoSource {
       self.loadedID = cardID
       self.model.displayTitle = self.titleFor(cardID)
       self.model.setActive(true)
-      self.model.start(url: url.url, hasSound: url.hasSound)
+      self.model.start(url: url.url, hasSound: url.hasSound, resumeAt: url.startAt)
       self.refresh()
     }
   }
