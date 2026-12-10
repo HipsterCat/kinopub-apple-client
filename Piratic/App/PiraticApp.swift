@@ -115,6 +115,8 @@ struct PiraticApp: App {
       _ = AppLanguage.shared
       // Before the first screen reads a setting another device changed meanwhile.
       SettingsCloudSync.shared.start()
+      // Trailer previews report where their picture starts past a logo; kept and shared.
+      TrailerIntroMemory.start { AppContext.shared.metadataService.tvoeTrailers }
     }
     // First thing: the proxy only records requests made after it is installed, and the
     // launch traffic is the whole reason it exists.

@@ -414,8 +414,12 @@ final class TrailerCropState {
   private var detector: TrailerLetterboxDetector?
   private var token: UUID?
 
-  /// False while the detector has not answered for a filling video.
-  var isShown: Bool { gravity != .resizeAspectFill || (detector?.isDecided ?? true) }
+  /// False while the detector has not answered for a filling video, or while it still
+  /// reads the trailer's opening logo.
+  var isShown: Bool {
+    guard gravity == .resizeAspectFill, let detector else { return true }
+    return detector.isDecided && detector.isPastIntro
+  }
 
   func update(player: AVPlayer, gravity: AVLayerVideoGravity) {
     let gravityChanged = gravity != self.gravity

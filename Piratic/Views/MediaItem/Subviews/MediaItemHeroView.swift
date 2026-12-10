@@ -22,7 +22,10 @@ import PiraticLogging
 final class TrailerPreviewModel: ObservableObject {
 
   @Published private(set) var player: AVPlayer?
+  /// Loaded and past any opening logo: the video is shown (`TrailerIntroReport`).
   @Published private(set) var isReady: Bool = false
+  /// Loaded and playing hidden while the frame reader looks past an opening logo.
+  private var isLoaded = false
   /// Off once someone asks for the sound — the bar's speaker (iPad) or full screen.
   @Published private(set) var isMuted: Bool = true
   /// False for a cut without a sound track (ivi's background loop): no speaker, no full
@@ -42,6 +45,8 @@ final class TrailerPreviewModel: ObservableObject {
   /// What this model was playing when another took the player.
   private var yieldedURL: URL?
   private var yieldedTime: CMTime?
+  /// `yieldedURL` was playing when another model took the player (not a start that waited).
+  private var yieldedIsResume = false
   /// Where a reclaimed trailer goes once its item is ready, before it shows.
   private var pendingSeek: CMTime?
 
@@ -83,7 +88,7 @@ final class TrailerPreviewModel: ObservableObject {
       reclaimIfYielded()
       return
     }
-    if isReady, canPlay {
+    if isReady || isLoaded, canPlay {
       player.play()
     } else {
       player.pause()
@@ -168,7 +173,9 @@ final class TrailerPreviewModel: ObservableObject {
   private func yieldPlayer() {
     guard let player, let startedURL else { return }
     yieldedURL = startedURL
-    yieldedTime = player.currentTime()
+    // Still behind its opening logo (hidden): taken back as a fresh start, read again.
+    yieldedTime = isReady ? player.currentTime() : nil
+    yieldedIsResume = isReady
     teardown()
     self.startedURL = nil
   }
@@ -183,17 +190,24 @@ final class TrailerPreviewModel: ObservableObject {
     let time = yieldedTime
     yieldedURL = nil
     yieldedTime = nil
-    start(url: url, resumeAt: time)
+    let wasPlaying = yieldedIsResume
+    yieldedIsResume = false
+    start(url: url, resumeAt: time, isResume: wasPlaying)
   }
 
   /// Plays the trailer muted behind the artwork. A repeat call for the URL already
   /// running is ignored, so a re-rendered hero doesn't restart it from the top.
   /// `resumeAt`: the frame it shows first (a trailer taken back from another model).
   /// `hasSound`: nil keeps what the trailer had (a held or reclaimed one coming back).
-  func start(url: URL, hasSound: Bool? = nil, resumeAt: CMTime? = nil) {
+  /// `isResume`: `resumeAt` is where it was left, kept as is and read for no logo.
+  func start(url: URL, hasSound: Bool? = nil, resumeAt: CMTime? = nil, isResume: Bool = false) {
     if let hasSound, self.hasSound != hasSound { self.hasSound = hasSound }
-    // TVOE's trailers open on its logo: a preview starts past it.
-    let resumeAt = resumeAt ?? HeroTrailerSource.introSkip(for: url)
+    // A position in the first second is not restored (`pendingSeek`): that is a fresh start.
+    let isResume = isResume && (resumeAt.map { $0.isValid && $0.seconds > 1 } ?? false)
+    // A fresh preview: past TVOE's logo, the source's card, and what an earlier preview of
+    // this stream measured as its logo.
+    let resumeAt = isResume ? resumeAt
+      : HeroTrailerSource.start(for: url, from: resumeAt ?? HeroTrailerSource.introSkip(for: url))
 #if !os(tvOS)
     if isHeld {
       deferredURL = url
@@ -207,6 +221,7 @@ final class TrailerPreviewModel: ObservableObject {
       startedURL = nil
       yieldedURL = url
       yieldedTime = resumeAt
+      yieldedIsResume = isResume
       return
     }
     teardown()
@@ -236,6 +251,7 @@ final class TrailerPreviewModel: ObservableObject {
     player.appliesMediaSelectionCriteriaAutomatically = false
     player.isMuted = true
     player.replaceCurrentItem(with: item)
+    if isResume { TrailerIntroReport.skipIntro(of: player) }
     isMuted = true
     Task { [weak item] in
       guard let asset = item?.asset,
@@ -314,15 +330,13 @@ final class TrailerPreviewModel: ObservableObject {
         player.seek(to: time, toleranceBefore: .zero, toleranceAfter: CMTime(value: 1, timescale: 2)) { [weak self] _ in
           Task { @MainActor in
             guard let self, let player = self.player, ObjectIdentifier(player) == seeking else { return }
-            self.isReady = true
-            self.applyPlayback()
+            self.revealPastIntro(player)
           }
         }
         return
       }
-      guard !isReady else { return }
-      isReady = true
-      applyPlayback()
+      guard !isReady, !isLoaded, let player else { return }
+      revealPastIntro(player)
     case .failed:
       // A trailer that won't load just leaves the artwork in place.
       teardown()
@@ -411,6 +425,20 @@ final class TrailerPreviewModel: ObservableObject {
   /// The URL running (or waiting on a hold), for a caller that swaps trailers.
   var currentURL: URL? { startedURL }
 
+  /// Plays it hidden while the frame reader looks past an opening logo (Sasha, 2026-12-10),
+  /// then shows it: everything that follows `isReady` (the still giving way, the shades,
+  /// the banner's dots) waits for the film's own picture.
+  private func revealPastIntro(_ player: AVPlayer) {
+    isLoaded = true
+    applyPlayback()
+    let playerID = ObjectIdentifier(player)
+    TrailerIntroReport.whenPastIntro(of: player) { [weak self] in
+      guard let self, let current = self.player, ObjectIdentifier(current) == playerID, !self.isReady else { return }
+      self.isReady = true
+      self.applyPlayback()
+    }
+  }
+
   private func isCurrent(_ itemID: ObjectIdentifier) -> Bool {
     player?.currentItem.map(ObjectIdentifier.init) == itemID
   }
@@ -420,6 +448,7 @@ final class TrailerPreviewModel: ObservableObject {
     pendingSeek = nil
     player?.pause()
     isReady = false
+    isLoaded = false
     isMuted = true
     endedWhileFullScreen = false
     statusObservation?.invalidate()

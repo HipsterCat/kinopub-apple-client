@@ -44,6 +44,15 @@ enum HeroTrailerSource {
     }
   }
 
+  /// The preview's first second for `url`: where an earlier preview found the trailer's
+  /// own picture past its logo (`TrailerIntroMemory`), when later than `start` and this
+  /// is a start, not a resume mid-way.
+  @MainActor static func start(for url: URL, from start: CMTime?) -> CMTime? {
+    let from = start?.seconds ?? 0
+    guard from <= 12, let measured = TrailerIntroMemory.seconds(for: url), measured > from + 0.25 else { return start }
+    return CMTime(seconds: measured, preferredTimescale: 600)
+  }
+
   /// TVOE's logo sting (0–5 s on every trailer measured) plus two seconds.
   static let tvoeIntro: Double = 7
   /// ivi's «ПРЕМЬЕРА» card (~3 s) plus one.
@@ -389,3 +398,44 @@ private final class MacTrailerHostView: AVPlayerView {
   }
 }
 #endif
+
+
+/// Where trailers' own pictures begin past their opening logos, as the heroes measured
+/// them (`TrailerLetterboxDetector.isIntro`; Sasha, 2026-12-10). Kept on the device by the
+/// stream's host and path (signed links change their query, not their file), the newest
+/// 300, and sent to the worker so every device starts there.
+@MainActor
+enum TrailerIntroMemory {
+  private static let defaultsKey = "TrailerIntroStarts"
+  private static let limit = 300
+
+  static func key(for url: URL) -> String { (url.host() ?? "") + url.path() }
+
+  static func seconds(for url: URL) -> Double? {
+    (UserDefaults.standard.dictionary(forKey: defaultsKey)?[key(for: url)] as? [Double])?.first
+  }
+
+  /// Hooks the detector up: at launch, once.
+  static func start(metadata: @escaping @MainActor () -> TVOETrailersClient?) {
+    TrailerIntroReport.onMeasured = { url, seconds in
+      guard TVOETrailersClient.sharesIntro(of: url) else { return }
+      remember(url: url, seconds: seconds)
+      guard let client = metadata() else { return }
+      Task.detached(priority: .utility) { await client.reportIntro(url: url, seconds: seconds) }
+    }
+  }
+
+  private static func remember(url: URL, seconds: Double) {
+    var all = UserDefaults.standard.dictionary(forKey: defaultsKey) ?? [:]
+    // The earlier of two answers, as the worker keeps: a preview that started at the kept
+    // second and met a dark shot must not push the start further into the film.
+    let kept = (all[key(for: url)] as? [Double])?.first.map { min($0, seconds) } ?? seconds
+    // [seconds, when]: the oldest go first past the limit.
+    all[key(for: url)] = [kept, Date().timeIntervalSince1970]
+    if all.count > limit {
+      let oldest = all.sorted { (($0.value as? [Double])?.last ?? 0) < (($1.value as? [Double])?.last ?? 0) }
+      for (key, _) in oldest.prefix(all.count - limit) { all[key] = nil }
+    }
+    UserDefaults.standard.set(all, forKey: defaultsKey)
+  }
+}
