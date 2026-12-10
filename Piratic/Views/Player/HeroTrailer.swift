@@ -418,6 +418,7 @@ enum TrailerIntroMemory {
   /// Hooks the detector up: at launch, once.
   static func start(metadata: @escaping @MainActor () -> TVOETrailersClient?) {
     TrailerIntroReport.onMeasured = { url, seconds in
+      guard TVOETrailersClient.sharesIntro(of: url) else { return }
       remember(url: url, seconds: seconds)
       guard let client = metadata() else { return }
       Task.detached(priority: .utility) { await client.reportIntro(url: url, seconds: seconds) }

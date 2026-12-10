@@ -173,8 +173,9 @@ final class TrailerPreviewModel: ObservableObject {
   private func yieldPlayer() {
     guard let player, let startedURL else { return }
     yieldedURL = startedURL
-    yieldedTime = player.currentTime()
-    yieldedIsResume = true
+    // Still behind its opening logo (hidden): taken back as a fresh start, read again.
+    yieldedTime = isReady ? player.currentTime() : nil
+    yieldedIsResume = isReady
     teardown()
     self.startedURL = nil
   }

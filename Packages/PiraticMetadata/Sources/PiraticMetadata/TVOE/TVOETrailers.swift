@@ -74,6 +74,13 @@ public final class TVOETrailersClient: Sendable {
 
   /// Where a trailer's own picture begins past its opening logo, as the hero measured it
   /// (`POST /v1/trailers/intro`): the worker gives it as that stream's `start` to everyone.
+  /// The open trailer hosts whose measured intros are kept and shared (never kino.pub's
+  /// own, signed in its path).
+  public static func sharesIntro(of url: URL) -> Bool {
+    let host = url.host()?.lowercased() ?? ""
+    return url.scheme == "https" && introHosts.contains(where: { host == $0 || host.hasSuffix("." + $0) })
+  }
+
   private static let introHosts = ["tvoe.live", "servicecdn.ru", "cdnvideo.ru", "start.ru", "start.film",
                                     "yandex.ru", "yandex.net", "apple.com"]
 
@@ -87,8 +94,7 @@ public final class TVOETrailersClient: Sendable {
     guard var components = URLComponents(url: trailer, resolvingAgainstBaseURL: false),
           components.scheme == "https" else { return }
     // Only the open sources the worker hands out (never kino.pub's own, signed in its path).
-    let host = components.host?.lowercased() ?? ""
-    guard Self.introHosts.contains(where: { host == $0 || host.hasSuffix("." + $0) }) else { return }
+    guard Self.sharesIntro(of: trailer) else { return }
     components.query = nil
     components.fragment = nil
     components.user = nil
