@@ -218,6 +218,15 @@ public struct HomeHeroCarousel: View {
     CGSize(width: (width * 0.4).rounded(), height: (width * 0.085).rounded())
   }
 
+#if os(macOS)
+  /// The width a Mac hero was last laid out at: the banner's, then each title page's band.
+  /// A title page measures its band only after its first frame, and on that frame it
+  /// sized the logo by a fixed 440 × 120 box — a logo opened from a 980 pt banner came
+  /// in 440 pt wide and shrank to the banner's 392 the next frame (Sasha, 2026-12-10).
+  /// The page starts from this width instead; its own measure still corrects it.
+  @MainActor public static var lastWidth: CGFloat = 0
+#endif
+
   /// The iPad banner's logo box: 30 % × 10 % of the window's shorter side. The Apple TV
   /// app keeps its banner logo about 255 pt wide on an 11" iPad (834 pt short side)
   /// with the sidebar open or hidden, landscape or portrait — the same box whatever the
@@ -321,6 +330,11 @@ public struct HomeHeroCarousel: View {
       .scrollTargetLayout()
     }
     .id(generation)
+#if os(macOS)
+    .onChange(of: size.width, initial: true) { _, width in
+      if width > 0 { Self.lastWidth = width }
+    }
+#endif
     .scrollIndicators(.hidden)
     .scrollTargetBehavior(HeroOnePagePaging(isLimited: isHandDriven))
     .scrollPosition($scroll)
