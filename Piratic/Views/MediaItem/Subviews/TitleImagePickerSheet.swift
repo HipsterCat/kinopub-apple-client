@@ -378,6 +378,11 @@ struct TitleImagePickerSheet: View {
     case .loaded:
       let sections = model.sections(for: kind)
       if sections.isEmpty {
+        // What cards get stays visible even when a source filter empties the grid.
+        let current = model.currentImages(for: kind)
+        if !current.isEmpty {
+          currentSection(current)
+        }
         ContentUnavailableView(
           "No Images",
           systemImage: "photo.on.rectangle",
