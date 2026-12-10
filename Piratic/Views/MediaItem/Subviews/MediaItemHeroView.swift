@@ -3961,6 +3961,7 @@ struct MediaItemHeroView: View {
         Button(role: .destructive, action: onDeleteDownload) {
           Label("Delete Download", systemImage: "trash")
         }
+        .systemDestructiveTint()
       }
 #if !os(tvOS)
       externalMenus

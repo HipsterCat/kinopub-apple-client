@@ -288,6 +288,7 @@ struct EpisodeDownloadControl: View {
           Button(role: .destructive, action: onDelete) {
             Label("Delete Download", systemImage: "trash")
           }
+          .systemDestructiveTint()
         } label: {
           Image(systemName: "arrow.down.circle.fill")
             .resizable()

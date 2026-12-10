@@ -797,6 +797,7 @@ public struct MediaCardContextMenuModifier: ViewModifier {
         Label(action.title, systemImage: action.systemImage)
       }
       .labelStyle(.titleAndIcon)
+      .systemDestructiveTint(action.role)
     }
   }
 }
