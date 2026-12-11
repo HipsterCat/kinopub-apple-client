@@ -83,6 +83,10 @@ struct RootView: View {
       .onAppear {
         PlaybackWindowState.shared.opener = openWindow
         TitleWindow.opener = openWindow
+#if DEBUG
+        // `-PIRATICAddSource YES`: the «Добавить источник» sheet at launch, for its checks.
+        if UserDefaults.standard.bool(forKey: "PIRATICAddSource") { sourceConnection.showsSourcePicker = true }
+#endif
       }
       .onChange(of: navigationState.playerWindowRequestID) { _, requestID in
         guard requestID != nil else { return }
