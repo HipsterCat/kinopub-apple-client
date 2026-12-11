@@ -49,6 +49,17 @@ public struct LampacServer: Sendable, Equatable, Codable {
     return parts.url ?? url
   }
 
+  /// A stream URL to hand the player: the server's own proxy (`/proxy/…`, `/lite/…/video.m3u8`)
+  /// wants the viewer's `uid` like any page; other hosts get the URL unchanged.
+  public func playable(_ url: URL) -> URL {
+    guard let uid, isOwn(url), var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+    var items = parts.queryItems ?? []
+    guard !items.contains(where: { $0.name == "uid" }) else { return url }
+    items.append(URLQueryItem(name: "uid", value: uid))
+    parts.queryItems = items
+    return parts.url ?? url
+  }
+
   /// Whether `url` is on this server (same scheme, host and port).
   func isOwn(_ url: URL) -> Bool {
     url.scheme?.lowercased() == baseURL.scheme?.lowercased()
@@ -140,6 +151,8 @@ public struct LampacFile: Sendable, Equatable, Hashable {
 
   public let method: Method
   public let url: URL
+  /// For a `call` file, the stream Lampac would answer (`…/video.m3u8?…`), when it gives one.
+  public var stream: URL? = nil
   /// Label → URL, Lampac's order (best first, as its templates write them).
   public let qualities: [(label: String, url: URL)]
   public let subtitles: [LampacSubtitle]
@@ -302,7 +315,9 @@ public enum LampacClient {
     }
     let headers = (row["headers"] as? [String: Any] ?? [:]).compactMapValues { $0 as? String }
     let voice = (row["voice_name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-    return LampacFile(method: method, url: url, qualities: qualities, subtitles: subtitles, headers: headers,
+    return LampacFile(method: method, url: url,
+                      stream: (row["stream"] as? String).flatMap { server.absolute($0) },
+                      qualities: qualities, subtitles: subtitles, headers: headers,
                       label: (row["translate"] as? String) ?? (row["name"] as? String),
                       voiceName: voice, maxQuality: row["maxquality"] as? String,
                       season: int(row["s"]), episode: int(row["e"]))

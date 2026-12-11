@@ -84,6 +84,27 @@ final class LampacClientTests: XCTestCase {
     XCTAssertEqual(files[1].headers["Referer"], "https://kodik.example/")
   }
 
+  /// As Sasha's server answered 2026-12-11 (Лучше звоните Солу via phantom), tokens shortened.
+  func testRealEpisodeAnswer() throws {
+    let json = #"""
+    {"type":"episode","voice":[{"method":"link","url":"http://lampac.example:9118/lite/phantom?rjson=True&s=1&t=34","active":true,"name":"LostFilm"},{"method":"link","url":"http://lampac.example:9118/lite/phantom?rjson=True&s=1&t=69","active":false,"name":"Кубик в Кубе"}],
+     "data":[{"method":"call","url":"http://lampac.example:9118/lite/phantom/video?id_file=172270&token_movie=T","stream":"http://lampac.example:9118/lite/phantom/video.m3u8?id_file=172270&token_movie=T","s":1,"e":1,"details":"LostFilm","name":"1 серия","title":"Лучше звоните Солу (1 серия)"}]}
+    """#
+    let server = LampacServer(baseURL: URL(string: "http://lampac.example:9118")!, uid: "sasha")
+    guard case let .episodes(voices, files) = LampacClient.parsePage(try object(json), server: server) else {
+      return XCTFail("not episodes")
+    }
+    XCTAssertEqual(voices.first?.name, "LostFilm")
+    let file = try XCTUnwrap(files.first)
+    XCTAssertEqual(file.method, .call)
+    XCTAssertEqual(file.stream?.path, "/lite/phantom/video.m3u8")
+    let play = server.playable(try XCTUnwrap(file.stream))
+    XCTAssertTrue(play.absoluteString.hasSuffix("&uid=sasha"))
+    XCTAssertEqual(server.playable(URL(string: "https://cdn.example/a.m3u8")!).absoluteString, "https://cdn.example/a.m3u8")
+    let page = server.page(voices[1].url)
+    XCTAssertEqual(URLComponents(url: page, resolvingAgainstBaseURL: false)?.queryItems?.filter { $0.name == "rjson" }.count, 1)
+  }
+
   func testSimilarAndEmpty() throws {
     let similar = #"{"type":"similar","data":[{"method":"link","url":"/lite/rezka?href=x","similar":true,"year":1997,"details":"Россия","title":"Брат"}]}"#
     guard case let .similar(rows) = LampacClient.parsePage(try object(similar), server: server) else {
