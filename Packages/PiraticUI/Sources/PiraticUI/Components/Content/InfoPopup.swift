@@ -325,11 +325,6 @@ public struct InfoPopupView<Content: View>: View {
   /// a scroll view with its scroller.
   private var systemPanel: some View {
     VStack(spacing: 0) {
-      // The header above the scroll view, not a `safeAreaBar` over it: in this page-hosted
-      // panel macOS drew no scroll edge effect under the bar, soft or hard, so the body ran
-      // bare under the tabs and the xmark (2026-12-07, South Park's name over ✕). Here the
-      // text stops at the header's edge, as in a Mac sheet without a toolbar.
-      macHeader
       ScrollView(.vertical) {
         panelBody
       }
@@ -346,14 +341,22 @@ public struct InfoPopupView<Content: View>: View {
       // (13 variants tried on the Mac, 2026-12-10). The bar's height is in the content
       // insets above, so the last line still ends clear of the button. The system's edge
       // is hidden so a real sheet does not lay its hard plate over the fade.
-      .scrollEdgeEffectHidden(true, for: .bottom)
+      .scrollEdgeEffectHidden(true, for: [.top, .bottom])
+      // The header rides over the text's top the same way, fading it out under the title
+      // and the xmark (Sasha, 2026-12-11) rather than cutting lines in half at its edge.
+      // Without the fade the body ran bare under the tabs and the xmark (2026-12-07,
+      // South Park's name over ✕): macOS draws no scroll edge effect here.
+      .safeAreaBar(edge: .top) {
+        macHeader
+          .background { edgeFade(towards: .top) }
+      }
       .safeAreaBar(edge: .bottom) {
         if let confirmTitle {
           continueButton(confirmTitle)
             .padding(.horizontal, InfoPopupMetrics.padding)
             .padding(.top, 8)
             .padding(.bottom, InfoPopupMetrics.padding * 0.75)
-            .background { continueFade }
+            .background { edgeFade(towards: .bottom) }
         }
       }
       // After the bar, so the clip takes the bar's height in too: clipped on the scroll view
@@ -366,15 +369,17 @@ public struct InfoPopupView<Content: View>: View {
     .frame(maxWidth: InfoPopupMetrics.maxWidth)
   }
 
-  /// The panel's colour (`InfoPopupHostOverlay.hostedCard`, a Mac sheet's too), clear a
-  /// little above the button and solid from its middle down.
-  private var continueFade: some View {
+  /// The panel's colour (`InfoPopupHostOverlay.hostedCard`, a Mac sheet's too), solid at
+  /// the panel's edge and clear a little past the bar, towards the text.
+  private func edgeFade(towards edge: VerticalEdge) -> some View {
     let background = Color(nsColor: .windowBackgroundColor)
-    return LinearGradient(stops: [.init(color: background.opacity(0), location: 0),
+    let stops: [Gradient.Stop] = [.init(color: background.opacity(0), location: 0),
                                   .init(color: background.opacity(0.85), location: 0.45),
-                                  .init(color: background, location: 0.7)],
-                          startPoint: .top, endPoint: .bottom)
-      .padding(.top, -InfoPopupMetrics.padding)
+                                  .init(color: background, location: 0.7)]
+    return LinearGradient(stops: stops,
+                          startPoint: edge == .bottom ? .top : .bottom,
+                          endPoint: edge == .bottom ? .bottom : .top)
+      .padding(edge == .bottom ? .top : .bottom, -InfoPopupMetrics.padding)
       .allowsHitTesting(false)
   }
 
