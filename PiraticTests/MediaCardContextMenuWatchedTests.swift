@@ -304,7 +304,7 @@ final class MediaCardContextMenuWatchedTests: XCTestCase {
   func testImageURLRowsFollowAdminTokenOutsideDebug() {
 #if DEBUG
     XCTAssertTrue(MediaCardContextMenus.imageURLRowsEnabled)
-#else
+#elseif !os(tvOS)
     XCTAssertEqual(MediaCardContextMenus.imageURLRowsEnabled, WorkerImageAdminTokenStore.isConfigured)
 #endif
     let off = MediaCardContextMenus.entries(for: seriesCard(), onOpenImageURL: { _ in }, showsImageURLs: false)
