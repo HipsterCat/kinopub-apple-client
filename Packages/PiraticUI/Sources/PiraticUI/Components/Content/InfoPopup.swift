@@ -393,7 +393,8 @@ public struct InfoPopupView<Content: View>: View {
   /// behind the bar itself, so the title and the button sit on a clean ground, then a
   /// short fade past the bar to clear, towards the text.
   /// Two lines' worth, so a line under the bar dims away rather than losing its tops flat.
-  private static var fadeHeight: CGFloat { InfoPopupMetrics.padding * 2 }
+  /// `nonisolated`: the scroll-geometry transform (`Sendable`) reads it.
+  private nonisolated static var fadeHeight: CGFloat { InfoPopupMetrics.padding * 2 }
 
   /// `fadeOpacity` is the fade's own strength past the bar: it grows in as the text
   /// scrolls away from that end; the solid ground behind the bar stays.
