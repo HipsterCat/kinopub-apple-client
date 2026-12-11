@@ -28,6 +28,20 @@ final class LampacClientTests: XCTestCase {
     XCTAssertEqual(rows[1].url.absoluteString, "https://lampac.example:9118/lite/collaps?kinopoisk_id=1")
   }
 
+  /// Lampac lists bare pages (seen on Sasha's server, «Раскопки»): the title's items go on.
+  func testBareBalancerGetsTheTitleQuery() throws {
+    let json = #"[{"name":"Phantom","url":"http://lampac.example:9118/lite/phantom","balanser":"phantom"},{"name":"Filmix","url":"http://lampac.example:9118/lite/filmix?kinopoisk_id=7","balanser":"filmix"}]"#
+    let query = LampacQuery(kinopoiskID: 13796692, imdbID: "tt36843594", title: "Раскопки", originalTitle: "Dig",
+                            year: 2026, isSeries: true)
+    let rows = LampacClient.parseBalancers(try object(json), server: server, query: query.queryItems)
+    let items = URLComponents(url: rows[0].url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+    XCTAssertEqual(items.first { $0.name == "kinopoisk_id" }?.value, "13796692")
+    XCTAssertEqual(items.first { $0.name == "serial" }?.value, "1")
+    XCTAssertEqual(items.first { $0.name == "title" }?.value, "Раскопки")
+    let kept = URLComponents(url: rows[1].url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+    XCTAssertEqual(kept.filter { $0.name == "kinopoisk_id" }.map(\.value), ["7"])
+  }
+
   func testPageURLCarriesRJSONAndUID() {
     let url = server.page(URL(string: "https://lampac.example:9118/lite/kodik?kinopoisk_id=5&rjson=False")!)
     let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []

@@ -1174,7 +1174,7 @@ class MediaItemModel: ObservableObject {
   private static let lampacSkipped: Set<String> = ["pidtor"]
   /// The ones that gave streams on Sasha's server (2026-12-11) first, in that order; the rest
   /// as Lampac lists them.
-  private static let lampacPreferred = ["phantom", "collaps", "aniliberty", "anidub", "veoveo", "hdvb",
+  private static let lampacPreferred = ["phantom", "collaps", "filmix", "aniliberty", "anidub", "veoveo", "hdvb",
                                         "vibix", "cdnvideohub", "lift", "kodik", "rutubemovie", "vkmovie"]
   static func lampacOrdered(_ balancers: [LampacBalancer]) -> [LampacBalancer] {
     func rank(_ balancer: LampacBalancer) -> Int { lampacPreferred.firstIndex(of: balancer.id) ?? lampacPreferred.count }

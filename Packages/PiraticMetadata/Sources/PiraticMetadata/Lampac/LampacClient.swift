@@ -209,7 +209,7 @@ public enum LampacClient {
     parts.queryItems = items
     guard let url = parts.url else { return [] }
     let data = try await get(url, session: session)
-    return parseBalancers(try JSONSerialization.jsonObject(with: data), server: server)
+    return parseBalancers(try JSONSerialization.jsonObject(with: data), server: server, query: query.queryItems)
   }
 
   /// A source's page (a balancer's `url`, a voice, a season).
@@ -244,7 +244,10 @@ public enum LampacClient {
 
   // MARK: Parsing
 
-  static func parseBalancers(_ object: Any, server: LampacServer) -> [LampacBalancer] {
+  /// `query`: the title's items asked with. Lampac lists each source's page bare
+  /// (`…/lite/phantom`); without the title's ids and names the source answers 503, so they
+  /// are added to every page that doesn't carry them (seen 2026-12-11, «Раскопки»).
+  static func parseBalancers(_ object: Any, server: LampacServer, query: [URLQueryItem] = []) -> [LampacBalancer] {
     guard let rows = object as? [[String: Any]] else { return [] }
     var seen = Set<URL>()
     return rows.compactMap { row in
@@ -254,7 +257,7 @@ public enum LampacClient {
             (row["show"] as? Bool) != false, seen.insert(url).inserted
       else { return nil }
       let id = (row["balanser"] as? String) ?? url.lastPathComponent
-      return LampacBalancer(name: name, id: id.lowercased(), url: url)
+      return LampacBalancer(name: name, id: id.lowercased(), url: withItems(url, query))
     }
   }
 
@@ -288,6 +291,15 @@ public enum LampacClient {
     default:
       return .empty
     }
+  }
+
+  static func withItems(_ url: URL, _ extra: [URLQueryItem]) -> URL {
+    guard !extra.isEmpty, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+    var items = parts.queryItems ?? []
+    let names = Set(items.map(\.name))
+    items += extra.filter { !names.contains($0.name) }
+    parts.queryItems = items
+    return parts.url ?? url
   }
 
   static func links(_ rows: [[String: Any]], server: LampacServer) -> [LampacLink] {
