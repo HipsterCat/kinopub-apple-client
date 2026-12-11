@@ -92,6 +92,10 @@ struct AddSourceSheet: View {
   /// The source whose sign-in is open over this sheet.
   @State private var flow: SourceProvider?
   @State private var signingOut: SourceProvider?
+#if os(macOS)
+  /// The cell under the pointer, pressed or focused: the separators beside it hide.
+  @State private var highlighted: SourceProvider?
+#endif
 
   var body: some View {
     content
@@ -139,12 +143,16 @@ struct AddSourceSheet: View {
         VStack(spacing: 0) {
           ForEach(SourceProvider.cells) { provider in
             cell(provider)
-            Divider().padding(.horizontal, 16)
+            // A list's separator steps aside for the highlighted row on either side of it,
+            // as System Settings' lists do.
+            Divider()
+              .padding(.horizontal, 16)
+              .opacity(separatorHidden(after: provider) ? 0 : 1)
           }
           cell(.playlist)
         }
-        .background(.fill.quinary, in: .rect(cornerRadius: 12))
-        .clipShape(.rect(cornerRadius: 12))
+        .background(.fill.quinary, in: .rect(cornerRadius: SourceCellButtonStyle.groupRadius))
+        .clipShape(.rect(cornerRadius: SourceCellButtonStyle.groupRadius))
         Text("Source_Add_Footer")
           .font(.footnote)
           .foregroundStyle(.secondary)
@@ -186,6 +194,14 @@ struct AddSourceSheet: View {
   }
 
 #if os(macOS)
+  /// The separator under `provider` hides while it or the cell below is highlighted.
+  private func separatorHidden(after provider: SourceProvider) -> Bool {
+    guard let highlighted else { return false }
+    let order = SourceProvider.cells + [.playlist]
+    guard let index = order.firstIndex(of: provider) else { return false }
+    return highlighted == provider || (index + 1 < order.count && order[index + 1] == highlighted)
+  }
+
   /// The Info sheet's header: the glass xmark, the title centred.
   private var macHeader: some View {
     HStack {
@@ -222,7 +238,9 @@ struct AddSourceSheet: View {
       .contentShape(.rect)
     }
 #if os(macOS)
-    .buttonStyle(SourceCellButtonStyle(isCompact: provider == .playlist))
+    .buttonStyle(SourceCellButtonStyle(isCompact: provider == .playlist) { lit in
+      if lit { highlighted = provider } else if highlighted == provider { highlighted = nil }
+    })
 #else
     .foregroundStyle(.primary)
 #endif
@@ -500,21 +518,32 @@ struct SourceMark: View {
 }
 
 #if os(macOS)
-/// Add Account's cell: the whole row darkens under the pointer and more on press;
-/// keyboard focus gets exactly the pointer's look (focus = hover).
+/// Add Account's cell: under the pointer the row gets a rounded highlight inset from the
+/// group's edges (concentric with its corners), darker on press, and the separators beside
+/// it hide, as System Settings' lists; keyboard focus gets exactly the pointer's look
+/// (focus = hover).
 private struct SourceCellButtonStyle: ButtonStyle {
   var isCompact = false
+  /// Tells the list whether this cell is highlighted, so it can hide the separators beside it.
+  var onHighlight: (Bool) -> Void = { _ in }
+
+  /// The group's corner radius, and how far the highlight stands in from its edges.
+  static let groupRadius: CGFloat = 12
+  static let inset: CGFloat = 4
 
   func makeBody(configuration: ButtonStyleConfiguration) -> some View {
-    SourceCell(configuration: configuration, isCompact: isCompact)
+    SourceCell(configuration: configuration, isCompact: isCompact, onHighlight: onHighlight)
   }
 
   private struct SourceCell: View {
     let configuration: ButtonStyleConfiguration
     let isCompact: Bool
+    let onHighlight: (Bool) -> Void
     @State private var isHovering = false
     @Environment(\.isFocused) private var isFocused
     @Environment(\.isEnabled) private var isEnabled
+
+    private var isLit: Bool { isEnabled && (configuration.isPressed || isHovering || isFocused) }
 
     var body: some View {
       configuration.label
@@ -522,14 +551,16 @@ private struct SourceCellButtonStyle: ButtonStyle {
         .padding(.vertical, isCompact ? 12 : 13)
         .frame(maxWidth: .infinity, minHeight: isCompact ? 44 : 60, alignment: .leading)
         .background {
-          if isEnabled, configuration.isPressed {
-            Rectangle().fill(.fill.secondary)
-          } else if isEnabled, isHovering || isFocused {
-            Rectangle().fill(.fill.tertiary)
+          if isLit {
+            RoundedRectangle(cornerRadius: SourceCellButtonStyle.groupRadius - SourceCellButtonStyle.inset,
+                             style: .continuous)
+              .fill(configuration.isPressed ? AnyShapeStyle(.fill.secondary) : AnyShapeStyle(.fill.tertiary))
+              .padding(SourceCellButtonStyle.inset)
           }
         }
         .contentShape(.rect)
         .onHover { isHovering = $0 }
+        .onChange(of: isLit) { _, lit in onHighlight(lit) }
         .focusEffectDisabled()
     }
   }
