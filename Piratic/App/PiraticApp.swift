@@ -846,6 +846,7 @@ enum PerfScroll {
     // The page and its first covers land first.
     try? await Task.sleep(for: .seconds(10))
     PerfCounters.turnOn()
+    logCPUDrawnLayers(in: window)
     let meter = MainThreadStallMeter()
     for round in 1...3 {
       guard let scroll = pageScrollView(in: window) else {
@@ -862,6 +863,25 @@ enum PerfScroll {
       }
     }
     Logger.app.notice("perf scroll done")
+  }
+
+  /// Layers the CPU paints (CoreGraphics drawing into a backing store) rather than the GPU:
+  /// each one redraws on the main thread when it changes. Logged by class and size, the
+  /// most common first.
+  private static func logCPUDrawnLayers(in window: NSWindow) {
+    var counts: [String: Int] = [:]
+    func walk(_ layer: CALayer, depth: Int) {
+      let name = String(describing: type(of: layer))
+      if name.contains("Drawing") || name.contains("Paint") || name.contains("Backing") {
+        let size = layer.bounds.size
+        counts["\(name) \(Int(size.width))x\(Int(size.height))", default: 0] += 1
+      }
+      layer.sublayers?.forEach { walk($0, depth: depth + 1) }
+    }
+    if let layer = window.contentView?.layer { walk(layer, depth: 0) }
+    let top = counts.sorted { $0.value > $1.value }.prefix(25)
+      .map { "\($0.key) ×\($0.value)" }.joined(separator: "; ")
+    Logger.app.notice("perf scroll layers: \(top, privacy: .public)")
   }
 
   enum Phase {
@@ -947,11 +967,18 @@ enum PerfScroll {
         let along = progress * 3 - Double(pass)
         let point = NSPoint(x: visible.minX + 20 + (visible.width - 40) * along,
                             y: visible.maxY - visible.height * (Double(pass) + 0.5) / 3)
+        // Straight to the hosting view under the point: a synthetic event through
+        // `NSWindow.sendEvent` never reached SwiftUI's hover (measured 2026-12-11).
         if let event = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [],
                                           timestamp: ProcessInfo.processInfo.systemUptime,
                                           windowNumber: window.windowNumber, context: nil,
-                                          eventNumber: 0, clickCount: 0, pressure: 0) {
-          window.sendEvent(event)
+                                          eventNumber: 0, clickCount: 0, pressure: 0),
+           let contentView = window.contentView,
+           var view = contentView.hitTest(contentView.convert(point, from: nil)) {
+          while !String(describing: type(of: view)).contains("HostingView"), let up = view.superview {
+            view = up
+          }
+          view.mouseMoved(with: event)
         }
       }
       guard progress >= 1 else { return }
