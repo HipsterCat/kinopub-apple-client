@@ -369,18 +369,22 @@ public struct InfoPopupView<Content: View>: View {
     .frame(maxWidth: InfoPopupMetrics.maxWidth)
   }
 
-  /// The panel's colour (`InfoPopupHostOverlay.hostedCard`, a Mac sheet's too), solid at
-  /// the panel's edge and clear a little past the bar, towards the text.
+  /// The panel's colour (`InfoPopupHostOverlay.hostedCard`, a Mac sheet's too): solid
+  /// behind the bar itself, so the title and the button sit on a clean ground, then a
+  /// short fade past the bar to clear, towards the text.
   private func edgeFade(towards edge: VerticalEdge) -> some View {
     let background = Color(nsColor: .windowBackgroundColor)
-    let stops: [Gradient.Stop] = [.init(color: background.opacity(0), location: 0),
-                                  .init(color: background.opacity(0.85), location: 0.45),
-                                  .init(color: background, location: 0.7)]
-    return LinearGradient(stops: stops,
-                          startPoint: edge == .bottom ? .top : .bottom,
-                          endPoint: edge == .bottom ? .bottom : .top)
-      .padding(edge == .bottom ? .top : .bottom, -InfoPopupMetrics.padding)
-      .allowsHitTesting(false)
+    let fade = LinearGradient(colors: [background, background.opacity(0)],
+                              startPoint: edge == .top ? .top : .bottom,
+                              endPoint: edge == .top ? .bottom : .top)
+      .frame(height: InfoPopupMetrics.padding)
+    return VStack(spacing: 0) {
+      if edge == .bottom { fade }
+      background
+      if edge == .top { fade }
+    }
+    .padding(edge == .top ? .bottom : .top, -InfoPopupMetrics.padding)
+    .allowsHitTesting(false)
   }
 
   private var macHeader: some View {
