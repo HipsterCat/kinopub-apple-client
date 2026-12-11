@@ -891,6 +891,38 @@ class PlayerManager: ObservableObject {
     }
   }
 
+  /// The failure alert's other sources for what failed (`PlaybackAlternatives`): «Смотреть
+  /// на Filmix», «Смотреть на Кинопабе»… A download, a channel or a trailer offers none.
+  var failureAlternatives: [PlaybackAlternatives.Alternative] {
+    guard failedDownloadURL == nil, watchMode != .live else { return [] }
+    return PlaybackAlternatives.shared.alternatives(for: playItem)
+  }
+
+  /// The viewer picked another source in the failure alert: the same film or episode from
+  /// there, in this player, from where this one was (or meant to start). Nothing switches
+  /// on its own (Sasha, 2026-12-11).
+  @MainActor
+  func playAlternative(_ alternative: PlaybackAlternatives.Alternative) {
+    let current = player.currentTime().seconds
+    let position = current.isFinite && current > 5 ? current : (preSeekedResumeTime ?? 0)
+    let failedID = playItem.metadata.id
+    playbackState = .preparing
+    Logger.app.info("failure alert: \(alternative.id, privacy: .public) instead of item \(self.playItem.id)")
+    Task { @MainActor [weak self] in
+      let outcome = await alternative.resolve()
+      // The viewer closed the player or started something else meanwhile.
+      guard let self, self.playItem.metadata.id == failedID, self.playbackState == .preparing else { return }
+      switch outcome {
+      case let .play(item, mode):
+        self.retarget(playItem: item, watchMode: mode, trackProfile: self.trackProfile, plan: self.plan)
+        // After `retarget`, which clears it; its preparation runs on a later turn.
+        if position > 5 { self.startsAt = position }
+      case let .failed(message):
+        self.playbackState = .failed(message)
+      }
+    }
+  }
+
   /// The failure alert's «Смотреть онлайн»: the same item from the stream links, past the
   /// copy on disk. An episode that came without links asks for them first
   /// (`resolveStreamLinksIfNeeded`), the way a stream with no download does. Opened from

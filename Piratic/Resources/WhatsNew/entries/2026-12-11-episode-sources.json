@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-11",
+  "ru": [
+    "Лупа у серии, которой нет на Кинопабе, открывает «Где смотреть» для этой серии: Кинопаб, Filmix и soap4.me проверяются прямо при открытии, и у каждого видно, есть ли эта серия. Найденную можно сразу смотреть.",
+    "Если видео не загрузилось, в сообщении об ошибке есть кнопки других источников этого фильма или серии."
+  ],
+  "en": [
+    "The magnifying glass on an episode Kinopub lacks opens Where to Watch for that episode: Kinopub, Filmix and soap4.me are checked as it opens, each showing whether it has the episode, and one that has it plays right away.",
+    "When a video fails to load, the error offers other sources of the same film or episode."
+  ]
+}
