@@ -15703,6 +15703,40 @@
         }
       }
     },
+    "MediaItem_FilmixRateLimited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filmix is limiting this video for your network right now. Try another voice or try again later."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filmix сейчас ограничил это видео для вашей сети. Выберите другую озвучку или попробуйте позже."
+          }
+        }
+      }
+    },
+    "MediaItem_FilmixRateLimitedFor" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filmix is limiting this video for your network right now. Try another voice or try again in %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filmix сейчас ограничил это видео для вашей сети. Выберите другую озвучку или попробуйте через %@."
+          }
+        }
+      }
+    },
     "MediaItem_Flags" : {
       "extractionState" : "manual",
       "localizations" : {
