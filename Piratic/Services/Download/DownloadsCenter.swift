@@ -469,7 +469,7 @@ final class DownloadsCenter: ObservableObject {
   /// CDN cuts every response at ~60 s and answers deep resumes with 504 or an empty
   /// body), so each starts over as HLS from a fresh copy of its file's links (`resolve`).
   /// One whose file kino.pub no longer gives is left as it is.
-  func moveFileDownloadsToStreams(resolve: (URL, DownloadMeta) async -> FileInfo?) async {
+  func moveFileDownloadsToStreams(resolve: @MainActor (URL, DownloadMeta) async -> FileInfo?) async {
     let files = downloadManager.activeDownloads.values.sorted { $0.metadata.notificationTitle < $1.metadata.notificationTitle }
     for download in files {
       let url = download.url
