@@ -1986,10 +1986,10 @@ class PlayerManager: ObservableObject {
     applyPendingSeekIfPossible()
   }
 
-  /// `AVPlayerItem.seek(to:)` without a completion is the one seek an item takes before it
-  /// is ready (the completion variant throws then); it is deprecated, nothing replaces it.
+  /// The one seek an item takes before it is ready: a `nil` completion (a non-nil one throws
+  /// until `readyToPlay`). Apple's replacement for the deprecated `seek(to:)`, same behaviour.
   private static func queueSeekBeforeReady(_ item: AVPlayerItem, to seconds: TimeInterval) {
-    item.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
+    item.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), completionHandler: nil)
   }
 
   private func applyPendingSeekIfPossible() {
