@@ -35,7 +35,7 @@ public struct HLSDownloadedAsset: Codable, Equatable {
   /// Absolute on-disk URL of the `.movpkg` bundle, reconstructed for the current
   /// sandbox container. Apple-documented reconstruction pattern.
   public var localFileURL: URL {
-    URL(fileURLWithPath: NSHomeDirectory() + "/" + relativePath)
+    HLSDownloadsStore.homeURL(relativePath)
   }
 
   public var fileExists: Bool {
@@ -49,6 +49,23 @@ public struct HLSDownloadedAsset: Codable, Equatable {
 /// holds `file`, a change across its read and its write — a sweep that read the list
 /// half-written would see no downloads and delete them all.
 public final class HLSDownloadsStore: Sendable {
+
+  /// `url` (where AVFoundation put a `.movpkg`) as a path relative to NSHomeDirectory().
+  /// iOS hands over a URL relative to the home folder; one that comes absolute (the Mac
+  /// may) is cut to the part under home, or kept whole when it lies elsewhere.
+  public static func homeRelativePath(of url: URL) -> String {
+    if url.baseURL != nil { return url.relativePath }
+    let home = NSHomeDirectory()
+    let path = url.path
+    return path.hasPrefix(home + "/") ? String(path.dropFirst(home.count + 1)) : path
+  }
+
+  /// The URL of a path `homeRelativePath` made; an absolute one is taken as it is.
+  public static func homeURL(_ relativePath: String) -> URL {
+    relativePath.hasPrefix("/")
+      ? URL(fileURLWithPath: relativePath)
+      : URL(fileURLWithPath: NSHomeDirectory() + "/" + relativePath)
+  }
 
   private let dataFileURL: URL
   private let file = Mutex(())
