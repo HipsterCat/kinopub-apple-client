@@ -308,10 +308,12 @@ public struct InfoPopupView<Content: View>: View {
             .padding(.vertical, 12)
         }
       }
+#if os(iOS)
       // Stated outright: built with the iOS 27 SDK, `.automatic` under a bottom
       // `safeAreaBar` turned into the hard edge (frosted plate, sharp line). The soft one
       // is the progressive blur under Continue (Sasha, 2026-12-10).
       .scrollEdgeEffectStyle(.soft, for: .bottom)
+#endif
     }
   }
 #endif
