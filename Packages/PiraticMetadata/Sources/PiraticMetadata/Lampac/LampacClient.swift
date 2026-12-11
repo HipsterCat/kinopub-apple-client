@@ -1,0 +1,306 @@
+//
+//  LampacClient.swift
+//  PiraticMetadata
+//
+//  The viewer's own Lampac server (lampac-nextgen/lampac) as a playback source (Sasha
+//  2026-12-11: Rezka, Kodik, Collaps «все это полезно»). Lampac does the per-site work
+//  (tokens, proxies, decoding) in its own config on the viewer's server; the app only speaks
+//  its JSON contract, read from Lampac's sources (Online/OnlineApi.cs, Shared/Models/Templates):
+//
+//  - `GET /lite/events?kinopoisk_id=&imdb_id=&title=&original_title=&year=&serial=0|1&original_language=`
+//    → `[{name, url, balanser}]`: which sources ("balancers") answer this title, each with the
+//    URL of its page.
+//  - A page with `rjson=true` → `{type, voice?, data}`:
+//    `movie`   data = files `{method, url, stream?, quality{label: url}, subtitles[{label, url}],
+//              translate, maxquality, voice_name, details, title, headers?}`;
+//    `season`  data = `{id, name, url}` (url = that season's page);
+//    `episode` data = files plus `s`, `e`, `name`;
+//    `similar` data = `{url, title, year, details, img}` (the source wasn't sure which entry);
+//    `voice`   = `[{name, url, active}]`, each url the same page in that voice.
+//  - A file's `method`: `play` = `url` is the stream; `call` = GET `url` answers a file
+//    (`{method: "play", url, quality, subtitles, headers}`); `link` = another page.
+//  - With `accsdb` on (a private server), requests carry the viewer's `uid`.
+//
+
+import Foundation
+
+/// A Lampac server the viewer connected: its address and, for a private server, the id it
+/// knows the viewer by (`accsdb` → `uid`).
+public struct LampacServer: Sendable, Equatable, Codable {
+  public let baseURL: URL
+  public let uid: String?
+
+  public init(baseURL: URL, uid: String? = nil) {
+    self.baseURL = baseURL
+    let trimmed = uid?.trimmingCharacters(in: .whitespacesAndNewlines)
+    self.uid = (trimmed?.isEmpty ?? true) ? nil : trimmed
+  }
+
+  /// `url` with `rjson=true` (and `uid` when set) in its query, so any Lampac page answers JSON.
+  func page(_ url: URL) -> URL {
+    guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+    var items = (parts.queryItems ?? []).filter { $0.name != "rjson" }
+    items.append(URLQueryItem(name: "rjson", value: "true"))
+    if let uid, !items.contains(where: { $0.name == "uid" }) {
+      items.append(URLQueryItem(name: "uid", value: uid))
+    }
+    parts.queryItems = items
+    return parts.url ?? url
+  }
+
+  /// A Lampac URL that may name the server relatively (`/lite/…`), made absolute.
+  func absolute(_ string: String) -> URL? {
+    if let url = URL(string: string), url.scheme != nil { return url }
+    return URL(string: string, relativeTo: baseURL)?.absoluteURL
+  }
+}
+
+/// What the app knows of a title to ask Lampac about it.
+public struct LampacQuery: Sendable, Equatable {
+  public var kinopoiskID: Int?
+  public var imdbID: String?
+  public var tmdbID: Int?
+  public var title: String?
+  public var originalTitle: String?
+  public var year: Int?
+  public var isSeries: Bool
+  public var originalLanguage: String?
+
+  public init(kinopoiskID: Int? = nil, imdbID: String? = nil, tmdbID: Int? = nil, title: String? = nil,
+              originalTitle: String? = nil, year: Int? = nil, isSeries: Bool, originalLanguage: String? = nil) {
+    self.kinopoiskID = kinopoiskID
+    self.imdbID = imdbID
+    self.tmdbID = tmdbID
+    self.title = title
+    self.originalTitle = originalTitle
+    self.year = year
+    self.isSeries = isSeries
+    self.originalLanguage = originalLanguage
+  }
+
+  var queryItems: [URLQueryItem] {
+    var items: [URLQueryItem] = []
+    if let kinopoiskID, kinopoiskID > 0 { items.append(.init(name: "kinopoisk_id", value: String(kinopoiskID))) }
+    if let imdbID, !imdbID.isEmpty { items.append(.init(name: "imdb_id", value: imdbID)) }
+    if let tmdbID, tmdbID > 0 {
+      items.append(.init(name: "id", value: String(tmdbID)))
+      items.append(.init(name: "source", value: "tmdb"))
+    }
+    if let title, !title.isEmpty { items.append(.init(name: "title", value: title)) }
+    if let originalTitle, !originalTitle.isEmpty { items.append(.init(name: "original_title", value: originalTitle)) }
+    if let year, year > 0 { items.append(.init(name: "year", value: String(year))) }
+    items.append(.init(name: "serial", value: isSeries ? "1" : "0"))
+    if let originalLanguage, !originalLanguage.isEmpty {
+      items.append(.init(name: "original_language", value: originalLanguage))
+    }
+    return items
+  }
+}
+
+/// One source Lampac offers for a title (`/lite/events`).
+public struct LampacBalancer: Sendable, Equatable, Hashable {
+  /// Lampac's display name, e.g. «Rezka» or «Kodik (Аниме)».
+  public let name: String
+  /// Its module id, e.g. `rezka`, `kodik`, `collaps`.
+  public let id: String
+  public let url: URL
+}
+
+/// A choice Lampac lists that opens another page: a voice, a season, or a possible match.
+public struct LampacLink: Sendable, Equatable, Hashable {
+  public let name: String
+  public let url: URL
+  /// The voice this page is in (`voice[].active`).
+  public var active: Bool = false
+  /// Season number (`season` pages), or the match's year (`similar`).
+  public var number: Int?
+  public var details: String?
+}
+
+/// A subtitle file Lampac hands with a video.
+public struct LampacSubtitle: Sendable, Equatable, Hashable {
+  public let label: String
+  public let url: URL
+}
+
+/// One playable file: a film in one voice, or an episode.
+public struct LampacFile: Sendable, Equatable, Hashable {
+  public enum Method: String, Sendable { case play, call, link }
+
+  public let method: Method
+  public let url: URL
+  /// Label → URL, Lampac's order (best first, as its templates write them).
+  public let qualities: [(label: String, url: URL)]
+  public let subtitles: [LampacSubtitle]
+  /// Headers the stream wants (Referer/Origin of the source), as Lampac gives them.
+  public let headers: [String: String]
+  /// Voice or quality label of the row (`translate` / `name`).
+  public let label: String?
+  public let voiceName: String?
+  public let maxQuality: String?
+  public let season: Int?
+  public let episode: Int?
+
+  public static func == (lhs: LampacFile, rhs: LampacFile) -> Bool {
+    lhs.method == rhs.method && lhs.url == rhs.url && lhs.season == rhs.season && lhs.episode == rhs.episode
+      && lhs.label == rhs.label && lhs.qualities.map(\.label) == rhs.qualities.map(\.label)
+  }
+
+  public func hash(into hasher: inout Hasher) {
+    hasher.combine(method.rawValue)
+    hasher.combine(url)
+    hasher.combine(season)
+    hasher.combine(episode)
+  }
+
+  /// The best stream: Lampac's first quality, else `url`.
+  public var bestURL: URL { qualities.first?.url ?? url }
+}
+
+/// A Lampac page as `rjson=true` answers it.
+public enum LampacPage: Sendable, Equatable {
+  case movie(voices: [LampacLink], files: [LampacFile])
+  case seasons(voices: [LampacLink], seasons: [LampacLink])
+  case episodes(voices: [LampacLink], files: [LampacFile])
+  case similar([LampacLink])
+  /// `{}`: the source has nothing for this title.
+  case empty
+}
+
+public enum LampacClient {
+  static let timeout: TimeInterval = 15
+
+  // MARK: Requests
+
+  /// Which sources the server has for a title. An unreachable server throws; no source is `[]`.
+  public static func balancers(for query: LampacQuery, server: LampacServer,
+                               session: URLSession = .shared) async throws -> [LampacBalancer] {
+    guard var parts = URLComponents(url: server.baseURL.appendingPathComponent("lite/events"),
+                                    resolvingAgainstBaseURL: false) else { return [] }
+    var items = query.queryItems
+    if let uid = server.uid { items.append(.init(name: "uid", value: uid)) }
+    parts.queryItems = items
+    guard let url = parts.url else { return [] }
+    let data = try await get(url, session: session)
+    return parseBalancers(try JSONSerialization.jsonObject(with: data), server: server)
+  }
+
+  /// A source's page (a balancer's `url`, a voice, a season).
+  public static func page(_ url: URL, server: LampacServer, session: URLSession = .shared) async throws -> LampacPage {
+    let data = try await get(server.page(url), session: session)
+    return parsePage(try JSONSerialization.jsonObject(with: data), server: server)
+  }
+
+  /// A `call` file resolved to the file it stands for (`method: play`).
+  public static func resolve(_ file: LampacFile, server: LampacServer,
+                             session: URLSession = .shared) async throws -> LampacFile? {
+    guard file.method == .call else { return file.method == .play ? file : nil }
+    let data = try await get(server.page(file.url), session: session)
+    guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let resolved = parseFile(object, server: server) else { return nil }
+    return LampacFile(method: resolved.method, url: resolved.url, qualities: resolved.qualities,
+                      subtitles: resolved.subtitles.isEmpty ? file.subtitles : resolved.subtitles,
+                      headers: resolved.headers.isEmpty ? file.headers : resolved.headers,
+                      label: file.label, voiceName: file.voiceName, maxQuality: resolved.maxQuality ?? file.maxQuality,
+                      season: file.season, episode: file.episode)
+  }
+
+  static func get(_ url: URL, session: URLSession) async throws -> Data {
+    var request = URLRequest(url: url, timeoutInterval: timeout)
+    request.setValue("application/json", forHTTPHeaderField: "Accept")
+    let (data, response) = try await session.data(for: request)
+    if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+      throw URLError(http.statusCode == 401 || http.statusCode == 403 ? .userAuthenticationRequired : .badServerResponse)
+    }
+    return data
+  }
+
+  // MARK: Parsing
+
+  static func parseBalancers(_ object: Any, server: LampacServer) -> [LampacBalancer] {
+    guard let rows = object as? [[String: Any]] else { return [] }
+    var seen = Set<URL>()
+    return rows.compactMap { row in
+      guard let name = (row["name"] as? String)?.trimmingCharacters(in: .whitespaces), !name.isEmpty,
+            let link = row["url"] as? String, let url = server.absolute(link), seen.insert(url).inserted
+      else { return nil }
+      let id = (row["balanser"] as? String) ?? url.lastPathComponent
+      return LampacBalancer(name: name, id: id.lowercased(), url: url)
+    }
+  }
+
+  static func parsePage(_ object: Any, server: LampacServer) -> LampacPage {
+    guard let object = object as? [String: Any], let type = object["type"] as? String else { return .empty }
+    let rows = object["data"] as? [[String: Any]] ?? []
+    let voices = links(object["voice"] as? [[String: Any]] ?? [], server: server)
+    switch type {
+    case "movie":
+      let files = rows.compactMap { parseFile($0, server: server) }
+      return files.isEmpty && voices.isEmpty ? .empty : .movie(voices: voices, files: files)
+    case "episode":
+      let files = rows.compactMap { parseFile($0, server: server) }
+      return files.isEmpty && voices.isEmpty ? .empty : .episodes(voices: voices, files: files)
+    case "season":
+      let seasons = rows.compactMap { row -> LampacLink? in
+        guard let link = row["url"] as? String, let url = server.absolute(link) else { return nil }
+        let id = int(row["id"])
+        let name = (row["name"] as? String) ?? id.map { "\($0)" } ?? ""
+        return LampacLink(name: name, url: url, number: id ?? firstNumber(in: name))
+      }
+      return seasons.isEmpty ? .empty : .seasons(voices: voices, seasons: seasons)
+    case "similar":
+      let matches = rows.compactMap { row -> LampacLink? in
+        guard let link = row["url"] as? String, let url = server.absolute(link),
+              let title = row["title"] as? String else { return nil }
+        let year = int(row["year"])
+        return LampacLink(name: title, url: url, number: (year ?? 0) > 0 ? year : nil, details: row["details"] as? String)
+      }
+      return matches.isEmpty ? .empty : .similar(matches)
+    default:
+      return .empty
+    }
+  }
+
+  static func links(_ rows: [[String: Any]], server: LampacServer) -> [LampacLink] {
+    rows.compactMap { row in
+      guard let name = row["name"] as? String, let link = row["url"] as? String,
+            let url = server.absolute(link) else { return nil }
+      return LampacLink(name: name, url: url, active: row["active"] as? Bool ?? false)
+    }
+  }
+
+  static func parseFile(_ row: [String: Any], server: LampacServer) -> LampacFile? {
+    guard let link = row["url"] as? String, let url = server.absolute(link) else { return nil }
+    let method = (row["method"] as? String).flatMap(LampacFile.Method.init(rawValue:)) ?? .play
+    var qualities: [(label: String, url: URL)] = []
+    if let map = row["quality"] as? [String: Any] {
+      // JSONSerialization drops key order: sort by the number in the label, best first.
+      qualities = map.compactMap { label, value in
+        (value as? String).flatMap { server.absolute($0) }.map { (label: label, url: $0) }
+      }
+      .sorted { (firstNumber(in: $0.label) ?? 0) > (firstNumber(in: $1.label) ?? 0) }
+    }
+    let subtitles = (row["subtitles"] as? [[String: Any]] ?? []).compactMap { sub -> LampacSubtitle? in
+      guard let link = sub["url"] as? String, let url = server.absolute(link) else { return nil }
+      return LampacSubtitle(label: (sub["label"] as? String) ?? "", url: url)
+    }
+    let headers = (row["headers"] as? [String: Any] ?? [:]).compactMapValues { $0 as? String }
+    let voice = (row["voice_name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+    return LampacFile(method: method, url: url, qualities: qualities, subtitles: subtitles, headers: headers,
+                      label: (row["translate"] as? String) ?? (row["name"] as? String),
+                      voiceName: voice, maxQuality: row["maxquality"] as? String,
+                      season: int(row["s"]), episode: int(row["e"]))
+  }
+
+  static func int(_ value: Any?) -> Int? {
+    if let value = value as? Int { return value }
+    if let value = value as? NSNumber { return value.intValue }
+    if let value = value as? String { return Int(value) }
+    return nil
+  }
+
+  static func firstNumber(in text: String) -> Int? {
+    guard let range = text.range(of: #"\d+"#, options: .regularExpression) else { return nil }
+    return Int(text[range])
+  }
+}
