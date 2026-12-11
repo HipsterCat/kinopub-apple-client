@@ -7,11 +7,13 @@
 //  tracks (озвучки) and subtitles are downloaded alongside the video and remain
 //  switchable during offline playback.
 //
-//  IMPORTANT: AVAssetDownloadURLSession / AVAggregateAssetDownloadTask are
-//  iOS/tvOS only — NOT available on macOS. All AVAssetDownload* usage is gated
-//  behind `#if os(iOS)`. On macOS this type exists as a no-op so shared code
-//  (AppContext, DownloadsCatalog, MediaItemModel) compiles unchanged; the macOS
-//  download path continues to use the mp4 `DownloadManager`.
+//  AVAssetDownloadURLSession / AVAggregateAssetDownloadTask exist on iOS, iPadOS,
+//  visionOS and macOS (10.15+), not on tvOS: there this type is a no-op so shared
+//  code compiles unchanged. (An older note here said «not on macOS»; Apple's docs
+//  list macOS 10.15+, and the Mac now downloads this way too — its mp4 links could
+//  not finish: kino.pub's CDN cuts every response at ~60 s and answers resumes deep
+//  into a file with 504 or nothing, 2026-12-07…12-11. An HLS download is hundreds of
+//  short segment requests, each one done long before the cut.)
 //
 
 import Foundation
@@ -75,13 +77,16 @@ enum HLSDownloadKey {
   }
 }
 
-#if os(iOS) || os(visionOS)
+#if os(iOS) || os(visionOS) || os(macOS)
+#if canImport(UIKit)
 import UIKit
+#endif
 
 /// A few seconds of background execution for work that must finish before the system
 /// suspends the app again (`beginBackgroundTask`). `end()` gives them back.
 @MainActor
 final class BackgroundWork {
+#if canImport(UIKit)
   private var identifier = UIBackgroundTaskIdentifier.invalid
 
   init(_ name: String) {
@@ -95,6 +100,11 @@ final class BackgroundWork {
     UIApplication.shared.endBackgroundTask(identifier)
     identifier = .invalid
   }
+#else
+  // A Mac app is not suspended behind the viewer's back: nothing to ask for.
+  init(_ name: String) {}
+  func end() {}
+#endif
 }
 
 /// Main actor, its delegate methods too: the session is made with `delegateQueue: .main`.
@@ -218,7 +228,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
   /// Deletes the partial `.movpkg` left behind by an interrupted download, if its location was recorded.
   private func deletePartial(_ entry: PendingHLSDownload) {
     guard let relativePath = entry.partialRelativePath else { return }
-    let url = URL(fileURLWithPath: NSHomeDirectory() + "/" + relativePath)
+    let url = HLSDownloadsStore.homeURL(relativePath)
     store.removeBundle(at: url)
   }
 
@@ -480,7 +490,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
   private static func context(from entry: PendingHLSDownload, url: URL) -> TaskContext {
     var context = TaskContext(meta: entry.meta, hlsURL: url, retryCount: entry.retryCount)
     if let relative = entry.partialRelativePath {
-      context.downloadURL = URL(fileURLWithPath: NSHomeDirectory() + "/" + relative)
+      context.downloadURL = HLSDownloadsStore.homeURL(relative)
     }
     return context
   }
@@ -521,7 +531,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
     _ = context(for: aggregateAssetDownloadTask)
     contexts[aggregateAssetDownloadTask.taskIdentifier]?.downloadURL = location
     if let key = aggregateAssetDownloadTask.taskDescription {
-      updatePendingPartial(key: key, relativePath: location.relativePath)
+      updatePendingPartial(key: key, relativePath: HLSDownloadsStore.homeRelativePath(of: location))
     }
   }
 
@@ -668,7 +678,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
     }
 
     let asset = HLSDownloadedAsset(meta: ctx.meta,
-                                   relativePath: location.relativePath,
+                                   relativePath: HLSDownloadsStore.homeRelativePath(of: location),
                                    downloadDate: Date())
     store.save(asset)
     removePending(key: key)
@@ -712,8 +722,8 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
 
 #else
 
-// macOS (and any non-iOS platform): no-op shim with the same public surface so
-// shared code compiles. The mp4 DownloadManager handles downloads on macOS.
+// tvOS (no AVAssetDownloadURLSession): no-op shim with the same public surface so
+// shared code compiles.
 @MainActor
 public final class HLSAssetDownloadManager: ObservableObject {
 
@@ -755,7 +765,7 @@ public final class HLSAssetDownloadManager: ObservableObject {
 
 #endif
 
-#if os(iOS) || os(visionOS)
+#if os(iOS) || os(visionOS) || os(macOS)
 /// **What a download keeps of a stream's tracks.**
 ///
 /// - Audio: every dub in an audio language, and in a subtitle language too — whoever

@@ -442,7 +442,10 @@ final class DownloadsCenter: ObservableObject {
     return Task { @MainActor in
       defer { starting.remove(key) }
       let ready = await SubtitleSidecarStore.localize(meta)
-#if os(iOS) || os(visionOS)
+      // The Mac too: its mp4 downloads never finished (kino.pub's CDN cuts each response
+      // at ~60 s and answers deep resumes with 504 or nothing, «Раскопки» 2026-12-11),
+      // while HLS segments are short requests that all finish.
+#if os(iOS) || os(visionOS) || os(macOS)
       if let hls = URL(string: file.url.hls4), !file.url.hls4.isEmpty {
         let result = await hlsManager.startDownload(meta: ready, hlsURL: hls, startPaused: waits)
         switch result {
@@ -460,6 +463,25 @@ final class DownloadsCenter: ObservableObject {
       startFile(meta: ready, file: file, waits: waits)
     }
   }
+
+#if os(macOS)
+  /// mp4 downloads the Mac started before it downloaded HLS: they never finished (the
+  /// CDN cuts every response at ~60 s and answers deep resumes with 504 or an empty
+  /// body), so each starts over as HLS from a fresh copy of its file's links (`resolve`).
+  /// One whose file kino.pub no longer gives is left as it is.
+  func moveFileDownloadsToStreams(resolve: (URL, DownloadMeta) async -> FileInfo?) async {
+    let files = downloadManager.activeDownloads.values.sorted { $0.metadata.notificationTitle < $1.metadata.notificationTitle }
+    for download in files {
+      let url = download.url
+      guard let file = await resolve(url, download.metadata), !file.url.hls4.isEmpty,
+            downloadManager.activeDownloads[url] === download else { continue }
+      Logger.app.info("[DOWNLOADS] \(download.metadata.notificationTitle): mp4 → HLS")
+      queued.removeAll { $0 == url.absoluteString }
+      downloadManager.removeDownload(for: url)
+      await start(meta: download.metadata, file: file).value
+    }
+  }
+#endif
 
   private func startFile(meta: DownloadMeta, file: FileInfo, waits: Bool) {
     guard let url = URL(string: file.url.http), !file.url.http.isEmpty else {

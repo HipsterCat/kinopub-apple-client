@@ -340,6 +340,21 @@ struct AppContext: AppContextProtocol {
     downloadManager.refreshLink = { [contentService = context.contentService] old, meta in
       await MediaLinksResolver.shared.freshFileURL(for: meta, replacing: old, using: contentService)
     }
+#if os(macOS)
+    // mp4 downloads left from before the Mac downloaded HLS could never finish (the CDN
+    // cuts each response at ~60 s): each starts over as HLS, a few seconds after launch,
+    // once the background session has reported what it still runs.
+    if !isFixtureRun, !isUnitTestRun {
+      let center = downloadsCenter
+      let contentService = context.contentService
+      Task { @MainActor in
+        try? await Task.sleep(for: .seconds(5))
+        await center.moveFileDownloadsToStreams { old, meta in
+          await MediaLinksResolver.shared.freshFile(for: meta, replacing: old, using: contentService)
+        }
+      }
+    }
+#endif
 #if DEBUG
     // `-PIRATICDetailFixture`: the detail page against local stand-ins (UI tests).
     if DetailFixture.isActive {
