@@ -9,6 +9,7 @@
 import SwiftUI
 import KinoPubBackend
 import PiraticMetadata
+import PiraticLogging
 
 /// Horizontal poster (or landscape) shelf. Home Hot Movies and detail "More from
 /// director" are the same component; only title / destination / data differ.
@@ -354,6 +355,17 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
       // Width from `ShelfMetrics`; `scrollClipDisabled` keeps focus lift visible.
       LazyHStack(alignment: .top, spacing: metrics.gutter) {
         ForEach(cards) { card in
+          if PerfFlags.on("plaincard") {
+            VStack(spacing: 6) {
+              RoundedRectangle(cornerRadius: 10).fill(.fill.tertiary)
+                .aspectRatio(isLandscape ? 16 / 9 : 2 / 3, contentMode: .fit)
+              Text(card.title).lineLimit(1)
+            }
+            .frame(width: metrics.cardWidth(in: layoutWidth))
+          } else if PerfFlags.on("nocardmods") {
+            cardLink(card)
+              .frame(width: metrics.cardWidth(in: layoutWidth))
+          } else {
           cardLink(card)
             .keyboardFocusCard(card.id) { open(card) }
             .mediaZoomSource(id: "media-\(card.id)")
@@ -378,6 +390,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
               guard CatalogLoadMore.isThresholdID(card.id, lastID: sourceCards.last?.id) else { return }
               onNearEnd?(card)
             }
+          }
         }
 
         if isPlaceholder {
