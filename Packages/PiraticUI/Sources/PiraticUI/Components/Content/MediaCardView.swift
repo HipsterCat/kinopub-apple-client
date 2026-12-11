@@ -1699,15 +1699,17 @@ public struct MediaCardView: View {
     let decodeSize = artworkDecodeSize
 #if os(macOS)
     // The poster route already has a fixed source width. Keep one bounded
-    // decode per poster while the live grid scales the bitmap to its frame.
-    let coverSize = !card.isLandscape && decodeSize.width > 1
+    // decode per poster while the live grid scales the bitmap to its frame. That size
+    // does not wait for the width probe: a poster coming into view paints its cover on
+    // its first pass instead of building the plate first (PerfScroll, 2026-12-11).
+    let coverSize = !card.isLandscape
       ? CGSize(width: 256, height: 256 / aspect.ratio) : decodeSize
 #else
     let coverSize = decodeSize
 #endif
     return Color.clear
       .overlay {
-        if decodeSize.width > 1 {
+        if coverSize.width > 1 {
           cardArtwork(size: coverSize)
         } else {
           artworkPlate
@@ -1763,16 +1765,23 @@ public struct MediaCardView: View {
   private func cardArtwork(size: CGSize) -> some View {
     let _ = (coverLanguage, coverRevision)
     let ladder = card.artworkLadder
+    // A cover already decoded in memory paints on this very pass (`paintsFromMemory`), so
+    // no plate is built under it at all. Building it for every card scrolling into view
+    // — a colour mesh the Mac rasterises on the CPU, a glyph, the name — only to drop it
+    // a frame later was most of a shelf's 60–90 ms hitch on Mac Home (PerfScroll,
+    // 2026-12-11).
+    let painted = coverShown || FallbackRemoteImage.hasCachedImage(urls: ladder, size: size)
     ZStack {
       // Only until the cover is in. Left under it, every poster on the page kept its
       // colour mesh — which the Mac rasterises on the CPU, one layer per card — plus a
       // hidden glyph and name, all drawn and re-laid on every frame of Home's scroll
       // (Instruments, 2026-12-06). The cover is opaque and does not fade in here
       // (`keepsImageWhileReloading`), so dropping the plate under it shows nothing.
-      if !coverShown {
+      if !painted {
         artworkPlate
       }
       FallbackRemoteImage(urls: ladder, size: size, keepsImageWhileReloading: true,
+                          paintsFromMemory: true,
                           onLoaded: {
                             if !coverShown { coverShown = true }
                             Self.noteColors(of: ladder)

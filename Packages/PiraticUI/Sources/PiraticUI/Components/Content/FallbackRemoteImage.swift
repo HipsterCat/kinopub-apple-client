@@ -126,6 +126,18 @@ public struct FallbackRemoteImage: View {
 
   private var listKey: String { urls.map(\.absoluteString).joined(separator: "|") }
 
+  /// Whether a view for these candidates at this size would paint from memory on its first
+  /// pass (`paintsFromMemory`): the candidate that painted last time, else the first one,
+  /// is decoded at this size. Lets a caller skip building a stand-in that would be dropped
+  /// a frame later.
+  @MainActor
+  public static func hasCachedImage(urls: [URL], size: CGSize, resizeMode: Artwork.ResizeMode = .fill) -> Bool {
+    guard size.width > 1, size.height > 1 else { return false }
+    let key = urls.map(\.absoluteString).joined(separator: "|") as NSString
+    guard let url = (winners.object(forKey: key) as URL?) ?? urls.first else { return false }
+    return Artwork.cachedImage(for: url, size: size, mode: resizeMode) != nil
+  }
+
   @MainActor
   private var cachedURL: URL? {
     (Self.winners.object(forKey: listKey as NSString) as URL?) ?? urls.first
