@@ -36,7 +36,7 @@ final class PlaybackAlternatives {
 
   /// The page of `titleID` offers these; a later page of the same title replaces them.
   func register(titleID: Int, provider: @escaping @MainActor (any PlayableItem) -> [Alternative]) {
-    guard titleID > 0 else { return }
+    guard titleID != 0 else { return }
     providers[titleID] = provider
   }
 

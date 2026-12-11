@@ -895,8 +895,15 @@ class PlayerManager: ObservableObject {
   /// на Filmix», «Смотреть на Кинопабе»… A download, a channel or a trailer offers none.
   var failureAlternatives: [PlaybackAlternatives.Alternative] {
     guard failedDownloadURL == nil, watchMode != .live else { return [] }
+    // A kino.pub trailer is not the film; Filmix / soap4.me videos play in trailer mode too.
+    if watchMode == .trailer, !(playItem is ExternalVideo) { return [] }
     return PlaybackAlternatives.shared.alternatives(for: playItem)
   }
+
+  /// Bumped by every `retarget` and teardown: an alternative that resolves after the
+  /// viewer picked something else (another episode in the Mac sidebar has the same title id)
+  /// is dropped.
+  private var playbackRequestGeneration = 0
 
   /// The viewer picked another source in the failure alert: the same film or episode from
   /// there, in this player, from where this one was (or meant to start). Nothing switches
@@ -905,13 +912,14 @@ class PlayerManager: ObservableObject {
   func playAlternative(_ alternative: PlaybackAlternatives.Alternative) {
     let current = player.currentTime().seconds
     let position = current.isFinite && current > 5 ? current : (preSeekedResumeTime ?? 0)
-    let failedID = playItem.metadata.id
+    playbackRequestGeneration += 1
+    let generation = playbackRequestGeneration
     playbackState = .preparing
     Logger.app.info("failure alert: \(alternative.id, privacy: .public) instead of item \(self.playItem.id)")
     Task { @MainActor [weak self] in
       let outcome = await alternative.resolve()
       // The viewer closed the player or started something else meanwhile.
-      guard let self, self.playItem.metadata.id == failedID, self.playbackState == .preparing else { return }
+      guard let self, self.playbackRequestGeneration == generation, self.playbackState == .preparing else { return }
       switch outcome {
       case let .play(item, mode):
         self.retarget(playItem: item, watchMode: mode, trackProfile: self.trackProfile, plan: self.plan)
@@ -1183,6 +1191,7 @@ class PlayerManager: ObservableObject {
                 watchMode: WatchMode,
                 trackProfile: TitleTrackProfile,
                 plan: PlaybackPlan) {
+    playbackRequestGeneration += 1
     finalizeCurrentPlayback(clearItem: false)
     // The guide followed the previous channel; the next item starts from nothing.
     liveGuideTask?.cancel()
@@ -1301,6 +1310,7 @@ class PlayerManager: ObservableObject {
   /// `replaceCurrentItem(with: nil)` is the part that matters: pausing alone leaves a
   /// loaded item, a live resource loader and an active audio session behind.
   func tearDownForReplacement(keepsLiveSession: Bool = false) {
+    playbackRequestGeneration += 1
     // The last tick can be ten seconds behind and the server's mark thirty, and this
     // stream is about to stop existing — so where the viewer actually left off is
     // written down first. Clearing the cadence is what lets that final mark reach the

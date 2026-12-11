@@ -1227,7 +1227,9 @@ class MediaItemModel: ObservableObject {
             guard let self else { return }
             let post = await self.fetchFilmixPost()
             guard !Task.isCancelled else { return }
-            if let post { self.filmixPost = post }
+            // The answer just received decides, not a post kept from the page's open.
+            guard let post else { return self.setEpisodeSource("filmix", .missing) }
+            self.filmixPost = post
             let has = !self.filmixFiles(season: season, episode: episode).isEmpty
             self.setEpisodeSource("filmix", has ? .available : .missing)
           }
@@ -1275,7 +1277,10 @@ class MediaItemModel: ObservableObject {
     } ?? "kinopub"
     // A trailer or a YouTube clip is not the film: nothing to offer instead.
     guard failedSource != "other" else { return [] }
-    let numbers = Self.episodeNumbers(of: failed)
+    // An episode whose official numbers are unknown offers nothing rather than another episode.
+    let isEpisode = external.map { Self.episodeNumbers(of: $0) != nil } ?? (failed.metadata.season != nil)
+    let numbers = officialNumbers(of: failed)
+    guard !isEpisode || numbers != nil else { return [] }
     var list: [PlaybackAlternatives.Alternative] = []
     for provider in inAppSources(season: numbers?.season, episode: numbers?.episode)
     where provider.id != failedSource {
@@ -1295,16 +1300,35 @@ class MediaItemModel: ObservableObject {
     return list
   }
 
-  /// kino.pub's own film or episode, when this page has it to play.
+  /// kino.pub's own film or episode, when this page has it to play. `season` / `episode` are
+  /// official (TMDB / TVmaze) numbers: kino.pub's block that is that episode is found through
+  /// the episode grid's alignment (a block numbered 1 can be season 14).
   private func kinoPubPlayable(season: Int?, episode: Int?) -> (any PlayableItem)? {
     guard !isExternal else { return nil }
     if let season, let episode {
-      guard let found = mediaItem.seasons?.first(where: { $0.number == season }),
-            let item = found.episodes.first(where: { $0.number == episode }) else { return nil }
-      return item.stamped(season: found.number, mediaId: found.mediaId, seriesTitle: mediaItem.displayTitle)
+      for block in mediaItem.seasons ?? [] {
+        for item in block.episodes {
+          guard let schedule = self.schedule(for: item, in: block),
+                schedule.seasonNumber == season, schedule.episodeNumber == episode else { continue }
+          return item.stamped(season: block.number, mediaId: block.mediaId, seriesTitle: mediaItem.displayTitle)
+        }
+      }
+      return nil
     }
     guard !mediaItem.isSeries, !(mediaItem.videos ?? []).isEmpty else { return nil }
     return mediaItem
+  }
+
+  /// The official (TMDB / TVmaze) season and episode a played item is: a Filmix or soap4.me
+  /// video carries them, a kino.pub episode is mapped through the episode grid's alignment.
+  /// Nil for a film, and for a kino.pub episode the grid has not placed.
+  private func officialNumbers(of item: any PlayableItem) -> (season: Int, episode: Int)? {
+    if item is ExternalVideo { return Self.episodeNumbers(of: item) }
+    guard let season = item.metadata.season, let number = item.metadata.video,
+          let block = mediaItem.seasons?.first(where: { $0.number == season }),
+          let episode = block.episodes.first(where: { $0.number == number }),
+          let schedule = schedule(for: episode, in: block) else { return nil }
+    return (schedule.seasonNumber, schedule.episodeNumber)
   }
 
   /// The season and episode a failed item is: kino.pub's own numbers, or the ones a Filmix
