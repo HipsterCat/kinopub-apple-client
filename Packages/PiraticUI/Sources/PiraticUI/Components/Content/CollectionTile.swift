@@ -8,7 +8,6 @@
 //
 
 import SwiftUI
-import PiraticLogging
 
 /// A collection's own picture, when one was made for it (a franchise logo…), in place of
 /// the fan of its titles' covers.
@@ -79,7 +78,7 @@ public struct CollectionStatsLine: View {
           Text(stat.value)
         }
 #if os(macOS)
-        .perfUnless("nohelp") { $0.help(stat.help) }
+        .help(stat.help)
 #endif
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "\(stat.help) \(stat.value)"))
@@ -125,58 +124,64 @@ public struct CollectionTile: View {
 #if os(tvOS)
     isFocused
 #else
-    PerfFlags.on("nohoveranim") ? false : (isHovered || keyboardCardFocused)
+    isHovered || keyboardCardFocused
 #endif
   }
 
   public var body: some View {
-    let _ = PerfCounters.bump("tile.body")
     VStack(spacing: Self.captionSpacing) {
       CollectionTileArt(posters: posters, cover: cover, isEngaged: isEngaged, style: style)
-        .perfIf("dgart") { $0.drawingGroup() }
 #if os(tvOS)
         // The system lift and sheen on the picture only; the caption stays put, as a
         // poster's caption does under `.borderless`.
         .hoverEffect(.highlight)
 #endif
-      if !PerfFlags.on("nocap") {
-      caption
-        .perfIf("dgcap") { $0.drawingGroup() }
-      }
+      // Its own equatable view: hover and focus re-run this body (the fan hops), and the
+      // caption — CPU-drawn text, a ViewThatFits measuring up to three lines, tooltips —
+      // must not be rebuilt with it. On a scrolling Mac grid every card that passes under
+      // the pointer flips hover; rebuilding the caption each time cost about a third of
+      // the frames (PerfScroll, 2026-12-11).
+      CollectionTileCaption(title: title, total: total, stats: stats)
+        .equatable()
     }
 #if !os(tvOS)
-    .perfUnless("nohover") {
-      $0.contentShape(Rectangle())
-      // The whole card is one hover target: the caption opens it too (ChannelTile).
-      .onHover { isHovered = $0; PerfCounters.bump("tile.hover") }
-    }
+    .contentShape(Rectangle())
+    // The whole card is one hover target: the caption opens it too (ChannelTile).
+    .onHover { isHovered = $0 }
 #endif
-    .perfUnless("noax") { $0.accessibilityElement(children: .combine) }
+    .accessibilityElement(children: .combine)
   }
 
-  /// Always two lines, so a card whose counts arrive later does not change height.
-  private var caption: some View {
+#if os(tvOS)
+  private static let captionSpacing: CGFloat = 20
+#else
+  private static let captionSpacing: CGFloat = 6
+#endif
+}
+
+/// The name and the counts under a collection card. Always two lines, so a card whose
+/// counts arrive later does not change height.
+private struct CollectionTileCaption: View, Equatable {
+  let title: String
+  let total: String?
+  let stats: [CollectionTileStat]
+
+  var body: some View {
     VStack(spacing: 2) {
       Text(title)
         .font(TypeScale.episodeCardTitle)
         .foregroundStyle(Color.Piratic.text)
         .lineLimit(1)
 #if os(macOS)
-        .perfUnless("nohelp") { $0.help(title) }
+        .help(title)
 #endif
       // The hero's scores line: plain counts, glyphs before them (`MediaItemHeroView`).
       // A narrow card (two columns on iPhone) drops counts from the end rather than
       // cutting the line mid-number («👀 12…»): whole counts or none.
-      Group {
-        if PerfFlags.on("novtf") {
-          metaLine(stats: stats)
-        } else {
-          ViewThatFits(in: .horizontal) {
-            metaLine(stats: stats)
-            if stats.count > 1 { metaLine(stats: Array(stats.prefix(1))) }
-            if !stats.isEmpty { metaLine(stats: []) }
-          }
-        }
+      ViewThatFits(in: .horizontal) {
+        metaLine(stats: stats)
+        if stats.count > 1 { metaLine(stats: Array(stats.prefix(1))) }
+        if !stats.isEmpty { metaLine(stats: []) }
       }
       .font(TypeScale.cardMeta)
       .foregroundStyle(Color.Piratic.subtitle)
@@ -206,12 +211,6 @@ public struct CollectionTile: View {
     }
     .fixedSize(horizontal: true, vertical: false)
   }
-
-#if os(tvOS)
-  private static let captionSpacing: CGFloat = 20
-#else
-  private static let captionSpacing: CGFloat = 6
-#endif
 }
 
 /// The plate and what is on it. Separate from the caption so a rail or a sheet can show
@@ -241,17 +240,13 @@ public struct CollectionTileArt: View {
         if let cover {
           coverView(cover)
         } else {
-          if PerfFlags.on("simplefan") {
-            Self.shape.fill(.fill.tertiary).padding(20)
-          } else {
-            GeometryReader { proxy in
-              CollectionFan(posters: posters, plate: proxy.size, isEngaged: isEngaged, style: style)
-            }
+          GeometryReader { proxy in
+            CollectionFan(posters: posters, plate: proxy.size, isEngaged: isEngaged, style: style)
           }
         }
       }
-      .perfUnless("noclip") { $0.clipShape(Self.shape) }
-      .perfUnless("norim") { $0.piraticGlassRim(in: Self.shape) }
+      .clipShape(Self.shape)
+      .piraticGlassRim(in: Self.shape)
   }
 
   @ViewBuilder
@@ -384,15 +379,15 @@ private struct CollectionFanCover: View {
 
   @State private var failed = false
 
-  /// Invalidate when Appearance › Covers changes, as `MediaCardView` does.
-  @AppStorage(CoverArtworkPreferences.languageKey) private var coverLanguage = ""
+  /// Invalidate when Appearance › Covers changes, as `MediaCardView` does: through the
+  /// shared settings snapshot, not an `@AppStorage` (a defaults observer) per cover.
+  private var coverLanguage: String { MediaCardDisplaySettings.shared.snapshot.coverLanguage }
 
   private static func shape(for size: CGSize) -> RoundedRectangle {
     RoundedRectangle(cornerRadius: max(4, size.width * 0.06), style: .continuous)
   }
 
   var body: some View {
-    let _ = PerfCounters.bump("fan.cover.body")
     let _ = coverLanguage
     let shape = Self.shape(for: size)
     shape
@@ -419,10 +414,8 @@ private struct CollectionFanCover: View {
       .frame(width: size.width, height: size.height)
       .clipShape(shape)
       .overlay { shape.strokeBorder(.separator, lineWidth: 0.5) }
-      .perfUnless("noshadow") {
-        $0.shadow(color: .black.opacity(isFront ? (card == nil ? 0.06 : 0.16) : 0),
-                  radius: size.height * 0.08, y: size.height * 0.03)
-      }
+      .shadow(color: .black.opacity(isFront ? (card == nil ? 0.06 : 0.16) : 0),
+              radius: size.height * 0.08, y: size.height * 0.03)
       .animation(.easeOut(duration: 0.25), value: card == nil)
   }
 }
@@ -444,17 +437,3 @@ private struct CollectionFanCover: View {
   .padding()
 }
 #endif
-
-public extension View {
-  /// Temporary perf A/B (`-PIRATICPerfFlags`): applies `transform` unless `flag` is on.
-  @ViewBuilder
-  func perfUnless<V: View>(_ flag: String, _ transform: (Self) -> V) -> some View {
-    if PerfFlags.on(flag) { self } else { transform(self) }
-  }
-
-  /// Temporary perf A/B (`-PIRATICPerfFlags`): applies `transform` only when `flag` is on.
-  @ViewBuilder
-  func perfIf<V: View>(_ flag: String, _ transform: (Self) -> V) -> some View {
-    if PerfFlags.on(flag) { transform(self) } else { self }
-  }
-}

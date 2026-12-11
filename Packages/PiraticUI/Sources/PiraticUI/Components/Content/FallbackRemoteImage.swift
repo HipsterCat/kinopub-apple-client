@@ -89,14 +89,16 @@ public struct FallbackRemoteImage: View {
       }
     }
     .background {
-      Color.clear
-        .onGeometryChange(for: CGSize.self) { proxy in
-          size == .zero ? proxy.size : .zero
-        } action: { newSize in
-          if measured != newSize && newSize.width > 1 && newSize.height > 1 {
-            measured = newSize
+      // Measured only when the caller gave no size: a geometry observer per picture is a
+      // layout callback per cover on every scroll step (fanned collection cards hold three).
+      if size == .zero {
+        Color.clear
+          .onGeometryChange(for: CGSize.self) { $0.size } action: { newSize in
+            if measured != newSize && newSize.width > 1 && newSize.height > 1 {
+              measured = newSize
+            }
           }
-        }
+      }
     }
     .task(id: taskKey) {
       await load()

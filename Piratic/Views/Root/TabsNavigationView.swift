@@ -5,7 +5,6 @@ import KinoPubBackend
 import PiraticKit
 import PiraticMedia
 import PiraticMetadata
-import PiraticLogging
 
 /// Primary chrome — classic system `TabView` tab bar on every platform.
 ///
@@ -2719,11 +2718,7 @@ private struct GuestListGrid: View {
     groupsByCategory ? (categorized ?? ungrouped) : ungrouped
   }
 
-  @AppStorage("guestCollections.layout") private var storedLayout = CollectionsLayout.cards
-  /// Temporary perf A/B: `-PIRATICPerfFlags aslist` measures the plain rows.
-  private var layout: CollectionsLayout {
-    PerfFlags.on("aslist") ? .list : PerfFlags.on("asshelves") ? .shelves : storedLayout
-  }
+  @AppStorage("guestCollections.layout") private var layout = CollectionsLayout.cards
   @AppStorage(GuestListsSort.storageKey) private var sort = GuestListsSort.popularity
   @AppStorage(GuestListsSort.descendingKey) private var descending = true
 
@@ -2763,24 +2758,24 @@ private struct GuestListGrid: View {
 
   var body: some View {
     ScrollView {
-      if PerfFlags.on("flatgrid"), groups.count == 1, groups[0].title == nil {
-        section(sorted(groups[0].lists))
-          .padding(.horizontal, layout == .shelves ? 0 : inset)
+      if layout == .cards {
+        cardsGrid
+          .padding(.horizontal, inset)
           .padding(.vertical, 12)
       } else {
-      LazyVStack(alignment: .leading, spacing: layout == .list ? 20 : 28) {
-        ForEach(groups) { group in
-          VStack(alignment: .leading, spacing: 12) {
-            if let title = group.title {
-              SectionHeader(title: title, count: group.lists.count.formatted())
-                .padding(.horizontal, layout == .shelves ? inset : 0)
+        LazyVStack(alignment: .leading, spacing: layout == .list ? 20 : 28) {
+          ForEach(groups) { group in
+            VStack(alignment: .leading, spacing: 12) {
+              if let title = group.title {
+                SectionHeader(title: title, count: group.lists.count.formatted())
+                  .padding(.horizontal, layout == .shelves ? inset : 0)
+              }
+              section(sorted(group.lists))
             }
-            section(sorted(group.lists))
           }
         }
-      }
-      .padding(.horizontal, layout == .shelves ? 0 : inset)
-      .padding(.vertical, 12)
+        .padding(.horizontal, layout == .shelves ? 0 : inset)
+        .padding(.vertical, 12)
       }
     }
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -2789,24 +2784,34 @@ private struct GuestListGrid: View {
     }
   }
 
+  /// The cards as one grid, a section per group under its heading. The grid is the page's
+  /// only lazy container: a LazyVGrid per group inside a LazyVStack measured its rows
+  /// backwards on every scroll step and dropped about half the frames on a Mac
+  /// (PerfScroll, 2026-12-11). Header gaps as the stacked look had them: 12 pt under a
+  /// heading, 28 pt between groups.
+  private var cardsGrid: some View {
+    LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.minimum), spacing: Self.spacing, alignment: .top)],
+              alignment: .leading, spacing: Self.rowSpacing) {
+      ForEach(groups) { group in
+        Section {
+          ForEach(sorted(group.lists)) { list in GuestListCard(list: list) }
+        } header: {
+          if let title = group.title {
+            SectionHeader(title: title, count: group.lists.count.formatted())
+              .padding(.top, group.id == groups.first?.id ? 0 : 28 - Self.rowSpacing)
+              .padding(.bottom, 12 - Self.rowSpacing)
+          }
+        }
+      }
+    }
+  }
+
   @ViewBuilder
   private func section(_ lists: [CatalogTitlesClient.ListEntry]) -> some View {
     switch layout {
     case .cards:
-      LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.minimum), spacing: Self.spacing, alignment: .top)],
-                alignment: .leading, spacing: Self.rowSpacing) {
-        ForEach(lists) { list in
-          if PerfFlags.on("gridonly") {
-            VStack(spacing: 6) {
-              RoundedRectangle(cornerRadius: 12).fill(.fill.tertiary).aspectRatio(16 / 9, contentMode: .fit)
-              Text(list.title).lineLimit(1)
-              Text(verbatim: "Всего 1").font(.caption)
-            }
-          } else {
-            GuestListCard(list: list)
-          }
-        }
-      }
+      // Never reached: the cards are one grid for every group (`cardsGrid`).
+      EmptyView()
     case .shelves:
       // Lazy: a shelf asks for its titles only as it nears the viewport.
       LazyVStack(alignment: .leading, spacing: 28) {
@@ -2822,7 +2827,7 @@ private struct GuestListGrid: View {
   /// The kino.pub «Подборки» View menu (`CollectionsView.viewOptions`): look, then Sort.
   private var viewOptions: some View {
     Menu {
-      Picker(selection: $storedLayout) {
+      Picker(selection: $layout) {
         ForEach(CollectionsLayout.allCases) { layout in
           Label(layout.titleKey, systemImage: layout.systemImage).tag(layout)
         }
@@ -2858,13 +2863,10 @@ private struct GuestListGrid: View {
 /// A list's right-click menu: open it, its page on TMDB / Trakt, its link.
 private struct GuestListMenu: ViewModifier {
   let list: CatalogTitlesClient.ListEntry
-  var enabled = true
   @Environment(NavigationState.self) private var navigationState
   @Environment(\.openURL) private var openURL
 
-  @ViewBuilder
   func body(content: Content) -> some View {
-    if !enabled { content } else {
     content.contextMenu {
       Button {
         navigationState.push(list.route)
@@ -2890,7 +2892,6 @@ private struct GuestListMenu: ViewModifier {
           Label("Copy Link", systemImage: "link")
         }
       }
-    }
     }
   }
 }
@@ -2923,7 +2924,7 @@ private struct GuestListCard: View {
   @State private var posters: [MediaCard] = []
   @State private var loaded: GuestListFirstPage.Loaded?
 
-  private var linked: some View {
+  var body: some View {
     NavigationLink(value: list.route) {
       // The same words as the signed-in kino.pub card: «Всего 48», subscribers, views.
       CollectionTile(title: list.title,
@@ -2934,19 +2935,11 @@ private struct GuestListCard: View {
     }
     .railCardInnerControl()
     .buttonStyle(MediaCardButtonStyle())
-    .modifier(GuestListMenu(list: list, enabled: !PerfFlags.on("nomenu")))
-    .perfUnless("notask") { $0.task(id: list.id) {
+    .modifier(GuestListMenu(list: list))
+    .task(id: list.id) {
       guard posters.isEmpty, let page = await GuestListFirstPage.load(list) else { return }
       posters = Array(page.cards.prefix(4))
       loaded = page
-    }}
-  }
-
-  var body: some View {
-    if PerfFlags.on("nolink") {
-      CollectionTile(title: list.title, total: nil, stats: [], posters: [])
-    } else {
-      linked
     }
   }
 }

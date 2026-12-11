@@ -8,7 +8,6 @@ import SwiftUI
 import KinoPubBackend
 import PiraticMedia
 import PiraticMetadata
-import PiraticLogging
 
 /// What a single-click / Select on the card does.
 public enum MediaCardPrimaryAction: String, Codable, Hashable, Sendable {
@@ -1206,7 +1205,7 @@ public struct MediaCardView: View {
 #if os(tvOS)
     cardFocused
 #else
-    PerfFlags.on("nohoveranim") ? false : (isHovered || cardFocused)
+    isHovered || cardFocused
 #endif
   }
 
@@ -1303,7 +1302,6 @@ public struct MediaCardView: View {
   }
 
   public var body: some View {
-    let _ = PerfCounters.bump("card.body")
       VStack(alignment: .center, spacing: Metrics.cardCaptionSpacing) {
       if showsArtwork {
         artwork
@@ -1475,7 +1473,7 @@ public struct MediaCardView: View {
     .clipShape(Self.artworkShape)
     .piraticGlassRim(in: Self.artworkShape)
 //#if os(macOS)
-    .onHover { isHovered = $0; PerfCounters.bump("card.hover") }
+    .onHover { isHovered = $0 }
     .animation(.easeOut(duration: 0.15), value: isEngaged)
 //    .pointingHandCursorOnHover()
 //#endif
@@ -1987,7 +1985,7 @@ public struct MediaCardView: View {
           .secondaryLabelStyle()
           .lineLimit(1)
           .multilineTextAlignment(.center)
-          .perfUnless("nohelp") { $0.help(dateHelp ?? "") }
+          .help(dateHelp ?? "")
           .frame(maxWidth: .infinity, alignment: .center)
       }
 
@@ -2214,7 +2212,7 @@ public struct MediaCardView: View {
         .frame(minWidth: 0)
 #if !os(tvOS)
         // Truncation ellipsis: the full title on hover (macOS / pointer iPad).
-        .perfUnless("nohelp") { $0.help(card.title) }
+        .help(card.title)
 #endif
       }
       Spacer(minLength: 0)

@@ -33,12 +33,3 @@ public enum PerfCounters {
     return taken.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
   }
 }
-
-/// Temporary A/B switches for a perf investigation: `-PIRATICPerfFlags a,b`. Read once.
-public enum PerfFlags {
-  private static let flags: Set<String> = Set(
-    (UserDefaults.standard.string(forKey: "PIRATICPerfFlags") ?? "")
-      .split(separator: ",").map(String.init))
-
-  public static func on(_ name: String) -> Bool { flags.contains(name) }
-}
