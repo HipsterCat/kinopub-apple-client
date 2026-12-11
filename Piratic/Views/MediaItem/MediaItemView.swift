@@ -1714,11 +1714,17 @@ struct MediaItemView: View {
       }
 #if !os(tvOS)
       // Where else it streams, rents and sells, in the country Settings names.
-      MediaItemWhereToWatchSection(offers: itemModel.watchOffers, country: itemModel.watchCountry,
+      MediaItemWhereToWatchSection(offers: itemModel.watchOffersWithLampac, country: itemModel.watchCountry,
                                    keepsEmpty: itemModel.watchCountryChanged,
                                    countryChanged: { itemModel.storedWatchCountryChanged() },
-                                   playsInApp: { itemModel.playsSoap4meInApp($0) },
-                                   playInApp: { _ in playSoap4meMovie() },
+                                   playsInApp: { itemModel.playsSoap4meInApp($0) || itemModel.lampacOffers[$0.provider.id] != nil },
+                                   playInApp: { offer in
+                                     if let balancer = itemModel.lampacOffers[offer.provider.id] {
+                                       playFromLampac(balancer)
+                                     } else {
+                                       playSoap4meMovie()
+                                     }
+                                   },
                                    kinoPub: itemModel.kinoPubWatchEntry,
                                    kinoPubCatalogID: itemModel.kinoPubCatalogID,
                                    filmix: itemModel.filmixFiles().isEmpty ? nil : { playFromFilmix(translation: nil) },
