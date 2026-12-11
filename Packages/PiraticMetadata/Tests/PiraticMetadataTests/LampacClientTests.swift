@@ -35,6 +35,12 @@ final class LampacClientTests: XCTestCase {
     XCTAssertEqual(items.first { $0.name == "uid" }?.value, "sasha")
   }
 
+  func testUIDStaysOnOwnServer() {
+    let url = server.page(URL(string: "https://elsewhere.example/lite/x?a=1")!)
+    let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+    XCTAssertNil(items.first { $0.name == "uid" })
+  }
+
   func testMovieWithVoicesAndQualities() throws {
     let json = #"""
     {"type":"movie",

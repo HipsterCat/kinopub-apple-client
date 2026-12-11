@@ -41,11 +41,18 @@ public struct LampacServer: Sendable, Equatable, Codable {
     guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
     var items = (parts.queryItems ?? []).filter { $0.name != "rjson" }
     items.append(URLQueryItem(name: "rjson", value: "true"))
-    if let uid, !items.contains(where: { $0.name == "uid" }) {
+    // The viewer's id goes only to their own server, never to a host a page links to.
+    if let uid, isOwn(url), !items.contains(where: { $0.name == "uid" }) {
       items.append(URLQueryItem(name: "uid", value: uid))
     }
     parts.queryItems = items
     return parts.url ?? url
+  }
+
+  /// Whether `url` is on this server (same scheme, host and port).
+  func isOwn(_ url: URL) -> Bool {
+    url.scheme?.lowercased() == baseURL.scheme?.lowercased()
+      && url.host?.lowercased() == baseURL.host?.lowercased() && url.port == baseURL.port
   }
 
   /// A Lampac URL that may name the server relatively (`/lite/…`), made absolute.
