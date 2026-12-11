@@ -814,7 +814,16 @@ struct MediaItemView: View {
         addBookmarkToMenu
       }
     }} label: {
+#if os(macOS)
+      // A film has no bell beside it, so this «…» stands alone in its glass as the
+      // external one does, and stayed black over the dark page beside white Back /
+      // Forward (Sasha, 2026-12-10). Beside the bell the label is white either way.
+      LoneMenuLabel(phase: itemModel.heroPhase, overDarkPage: usesBlurredBackdrop) {
+        Label("More", systemImage: "ellipsis")
+      }
+#else
       Label("More", systemImage: "ellipsis")
+#endif
     }
 #if os(macOS)
     .menuIndicator(.hidden)
@@ -1524,7 +1533,7 @@ struct MediaItemView: View {
                         } : nil,
                         soap4meFiles: itemModel.soap4meFiles,
                         filmixPlay: itemModel.filmixPost?.episodes.isEmpty == false ? { [itemModel] season, episode, voice in
-                          await itemModel.filmixPlay(season: season, episode: episode, translation: voice)
+                          await itemModel.filmixPlay(season: season, episode: episode, translation: voice).pair
                         } : nil,
                         filmixFiles: { [itemModel] season, episode in
                           itemModel.filmixFiles(season: season, episode: episode)
@@ -1968,8 +1977,9 @@ struct MediaItemView: View {
   /// A film from Filmix in our player (trailer mode), or a toast when Filmix gives nothing.
   private func playFromFilmix(translation: String?) {
     Task { @MainActor in
-      guard let video = await itemModel.filmixPlay(translation: translation) else {
-        errorHandler.setMessage(String(localized: "MediaItem_FilmixPlayFailed"))
+      let outcome = await itemModel.filmixPlay(translation: translation)
+      guard let video = outcome.video else {
+        errorHandler.setMessage(outcome.failure ?? String(localized: "MediaItem_FilmixPlayFailed"))
         return
       }
 #if os(macOS)
@@ -2284,7 +2294,7 @@ extension MediaItemView {
   }
 }
 
-/// A lone toolbar Menu's label on the title page. A Menu's glyph does not follow the glass
+/// A toolbar Menu's label on the title page (both «…»: Кинопаб's and a title it lacks). A Menu's glyph does not follow the glass
 /// under it as a plain button's (or a Menu grouped with one) does: «…» stayed black on the
 /// dark glass over the dark page's rows beside the gear's white (Sasha, 2026-12-05). Dark
 /// on the label only then; on the whole Menu it went faint grey, always dark drew white on

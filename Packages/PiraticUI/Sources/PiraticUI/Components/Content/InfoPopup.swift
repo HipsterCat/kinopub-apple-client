@@ -308,6 +308,10 @@ public struct InfoPopupView<Content: View>: View {
             .padding(.vertical, 12)
         }
       }
+      // Stated outright: built with the iOS 27 SDK, `.automatic` under a bottom
+      // `safeAreaBar` turned into the hard edge (frosted plate, sharp line). The soft one
+      // is the progressive blur under Continue (Sasha, 2026-12-10).
+      .scrollEdgeEffectStyle(.soft, for: .bottom)
     }
   }
 #endif
@@ -330,23 +334,48 @@ public struct InfoPopupView<Content: View>: View {
         panelBody
       }
       .scrollBounceBehavior(.basedOnSize)
-      .clipped()
       .onScrollGeometryChange(for: CGFloat.self) {
         $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom
       } action: { _, height in
         macContentHeight = height
       }
+      // Continue rides over the text's end, and the text fades out under it into the
+      // panel's own colour — no strip of padding it stops dead at (Sasha, 2026-12-10/11).
+      // Not the system's soft scroll edge effect: macOS draws none in this page-hosted
+      // panel and only the hard one (plate + hairline) for a bottom bar in a real sheet
+      // (13 variants tried on the Mac, 2026-12-10). The bar's height is in the content
+      // insets above, so the last line still ends clear of the button. The system's edge
+      // is hidden so a real sheet does not lay its hard plate over the fade.
+      .scrollEdgeEffectHidden(true, for: .bottom)
+      .safeAreaBar(edge: .bottom) {
+        if let confirmTitle {
+          continueButton(confirmTitle)
+            .padding(.horizontal, InfoPopupMetrics.padding)
+            .padding(.top, 8)
+            .padding(.bottom, InfoPopupMetrics.padding * 0.75)
+            .background { continueFade }
+        }
+      }
+      // After the bar, so the clip takes the bar's height in too: clipped on the scroll view
+      // alone, the text stopped at the bar's top edge.
+      .clipped()
       // Ideal height too: a plain `.sheet` (no page host, e.g. Settings › About) sizes
       // itself from it.
       .frame(idealHeight: macContentHeight, maxHeight: macContentHeight)
-      if let confirmTitle {
-        continueButton(confirmTitle)
-          .padding(.horizontal, InfoPopupMetrics.padding)
-          .padding(.top, 8)
-          .padding(.bottom, InfoPopupMetrics.padding * 0.75)
-      }
     }
     .frame(maxWidth: InfoPopupMetrics.maxWidth)
+  }
+
+  /// The panel's colour (`InfoPopupHostOverlay.hostedCard`, a Mac sheet's too), clear a
+  /// little above the button and solid from its middle down.
+  private var continueFade: some View {
+    let background = Color(nsColor: .windowBackgroundColor)
+    return LinearGradient(stops: [.init(color: background.opacity(0), location: 0),
+                                  .init(color: background.opacity(0.85), location: 0.45),
+                                  .init(color: background, location: 0.7)],
+                          startPoint: .top, endPoint: .bottom)
+      .padding(.top, -InfoPopupMetrics.padding)
+      .allowsHitTesting(false)
   }
 
   private var macHeader: some View {

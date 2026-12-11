@@ -846,7 +846,7 @@ struct MediaItemHeroView: View {
   @State private var whereToWatchRequest = false
 #if !os(tvOS)
   /// The band's size, for the corner poster and the column the title leaves it.
-  @State private var heroBandSize: CGSize = .zero
+  @State private var heroBandSize: CGSize = Self.initialBandSize
   /// Trailer pressed before the details call brought its stream (iOS).
   @State private var awaitsTrailer = false
 #endif
@@ -1204,7 +1204,12 @@ struct MediaItemHeroView: View {
         }
         .frame(maxWidth: .infinity)
         .coordinateSpace(.named(HeroArtPlace.space))
-        .onGeometryChange(for: CGSize.self, of: \.size) { heroBandSize = $0 }
+        .onGeometryChange(for: CGSize.self, of: \.size) { size in
+          heroBandSize = size
+#if os(macOS)
+          if size.width > 0 { HomeHeroCarousel.lastWidth = size.width }
+#endif
+        }
         .background(alignment: .topTrailing) {
           // Top-trailing, below the toolbar, in the band's upper half: it was centred
           // and filled the band, over the synopsis (Sasha, 2026-10-30).
@@ -2164,6 +2169,19 @@ struct MediaItemHeroView: View {
   }
 
 #if !os(tvOS)
+  /// The band's width before the page measures it. On the Mac, the width a hero was
+  /// last laid out at (`HomeHeroCarousel.lastWidth`): the logo box, the title's cap and
+  /// the picture's decode are right from the first frame, and a logo opened from the
+  /// banner keeps the banner's size instead of coming in at the fixed box and shrinking
+  /// (Sasha, 2026-12-10). The height is left unknown, as before.
+  @MainActor private static var initialBandSize: CGSize {
+#if os(macOS)
+    CGSize(width: HomeHeroCarousel.lastWidth, height: 0)
+#else
+    .zero
+#endif
+  }
+
   /// The wide hero's logo box as shares of the band's width.
   static let logoWidthShare: CGFloat = 0.3
   static let logoHeightShare: CGFloat = 0.09
