@@ -2719,7 +2719,11 @@ private struct GuestListGrid: View {
     groupsByCategory ? (categorized ?? ungrouped) : ungrouped
   }
 
-  @AppStorage("guestCollections.layout") private var layout = CollectionsLayout.cards
+  @AppStorage("guestCollections.layout") private var storedLayout = CollectionsLayout.cards
+  /// Temporary perf A/B: `-PIRATICPerfFlags aslist` measures the plain rows.
+  private var layout: CollectionsLayout {
+    PerfFlags.on("aslist") ? .list : PerfFlags.on("asshelves") ? .shelves : storedLayout
+  }
   @AppStorage(GuestListsSort.storageKey) private var sort = GuestListsSort.popularity
   @AppStorage(GuestListsSort.descendingKey) private var descending = true
 
@@ -2802,7 +2806,7 @@ private struct GuestListGrid: View {
   /// The kino.pub «Подборки» View menu (`CollectionsView.viewOptions`): look, then Sort.
   private var viewOptions: some View {
     Menu {
-      Picker(selection: $layout) {
+      Picker(selection: $storedLayout) {
         ForEach(CollectionsLayout.allCases) { layout in
           Label(layout.titleKey, systemImage: layout.systemImage).tag(layout)
         }
