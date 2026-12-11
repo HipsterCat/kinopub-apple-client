@@ -799,6 +799,7 @@ struct MediaItemView: View {
 #endif
       if fillsOverflowMenu {
         filmixMenu
+        lampacMenu
         if let imageAdminActions {
           TitleImageAdminMenuItems(actions: imageAdminActions)
           Divider()
@@ -911,6 +912,7 @@ struct MediaItemView: View {
         }
       }
       filmixMenu
+      lampacMenu
       // Change Images, Title IDs and the worker's actions work by the page's stand-in id: the
       // worker keeps this title's picks by it (Sasha, 2026-12-04: «куда пропали кнопки сменить
       // изображение»). Nothing without an admin token.
@@ -951,6 +953,25 @@ struct MediaItemView: View {
         } label: {
           Label("MediaItem_FilmixPlay", systemImage: "play.tv")
         }
+      }
+      Divider()
+    }
+  }
+
+  /// «Смотреть через Lampac» for a film the viewer's Lampac server has sources for: «Любой
+  /// источник» tries them in order, below it each source by Lampac's name.
+  @ViewBuilder
+  private var lampacMenu: some View {
+    let balancers = itemModel.lampacFilmBalancers
+    if !balancers.isEmpty {
+      Menu {
+        Button("MediaItem_LampacAny") { playFromLampac(nil) }
+        Divider()
+        ForEach(balancers, id: \.self) { balancer in
+          Button(balancer.name) { playFromLampac(balancer) }
+        }
+      } label: {
+        Label("MediaItem_LampacPlay", systemImage: "play.tv")
       }
       Divider()
     }
@@ -1538,6 +1559,10 @@ struct MediaItemView: View {
                         filmixFiles: { [itemModel] season, episode in
                           itemModel.filmixFiles(season: season, episode: episode)
                         },
+                        lampacBalancers: itemModel.lampacSeriesBalancers,
+                        lampacPlay: { [itemModel] season, episode, balancer in
+                          await itemModel.lampacPlay(balancer: balancer, season: season, episode: episode)
+                        },
                         episodeStills: { [itemModel] season, episode in
                           await itemModel.episodeStills(season: season, episode: episode)
                         },
@@ -1696,7 +1721,8 @@ struct MediaItemView: View {
                                    playInApp: { _ in playSoap4meMovie() },
                                    kinoPub: itemModel.kinoPubWatchEntry,
                                    kinoPubCatalogID: itemModel.kinoPubCatalogID,
-                                   filmix: itemModel.filmixFiles().isEmpty ? nil : { playFromFilmix(translation: nil) })
+                                   filmix: itemModel.filmixFiles().isEmpty ? nil : { playFromFilmix(translation: nil) },
+                                   lampac: itemModel.lampacFilmBalancers.isEmpty ? nil : { playFromLampac(nil) })
         .id(Self.whereToWatchAnchor)
 #else
       // tvOS fallback SwiftUI stack: thumbs live on the TVUIKit card when that flag is on.
@@ -1963,6 +1989,22 @@ struct MediaItemView: View {
     Task { @MainActor in
       guard let video = await itemModel.soap4mePlayMovie() else {
         errorHandler.setMessage(String(localized: "MediaItem_Soap4mePlayFailed"))
+        return
+      }
+#if os(macOS)
+      PlaybackWindowState.shared.show(item: video, mode: .trailer, from: navigationState)
+      openWindowForSoap4me(id: PlaybackWindowState.windowID)
+#else
+      navigationState.push(.trailerPlayer(video, token: UUID()))
+#endif
+    }
+  }
+
+  /// A film from the viewer's Lampac server in our player (trailer mode), or a toast.
+  private func playFromLampac(_ balancer: LampacBalancer?) {
+    Task { @MainActor in
+      guard let video = await itemModel.lampacPlay(balancer: balancer) else {
+        errorHandler.setMessage(String(localized: "MediaItem_LampacPlayFailed"))
         return
       }
 #if os(macOS)

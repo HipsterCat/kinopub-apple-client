@@ -24,6 +24,7 @@ enum SourceProvider: String, CaseIterable, Identifiable {
   case soap4me
   case sakhtv
   case filmix
+  case lampac
   case plex
   case jellyfin
   case playlist
@@ -32,7 +33,7 @@ enum SourceProvider: String, CaseIterable, Identifiable {
 
   /// The cells, top to bottom; the playlist is the group's last line, as Add Account's
   /// «Add Other Account…».
-  static let cells: [SourceProvider] = [.kinopub, .soap4me, .sakhtv, .filmix, .plex, .jellyfin]
+  static let cells: [SourceProvider] = [.kinopub, .soap4me, .sakhtv, .filmix, .lampac, .plex, .jellyfin]
 
   /// Brand names as their owners write them; kino.pub is «Кинопаб» / Kinopub in the UI.
   var name: String {
@@ -41,6 +42,7 @@ enum SourceProvider: String, CaseIterable, Identifiable {
     case .soap4me: "soap4.me"
     case .sakhtv: "sakh.tv"
     case .filmix: "Filmix"
+    case .lampac: "Lampac"
     case .plex: "Plex"
     case .jellyfin: "Jellyfin"
     case .playlist: "IPTV"
@@ -57,7 +59,7 @@ enum SourceProvider: String, CaseIterable, Identifiable {
     case .soap4me: "soap4me"
     case .sakhtv: "sakhtv"
     case .plex: "plex"
-    case .filmix, .jellyfin, .playlist: nil
+    case .filmix, .lampac, .jellyfin, .playlist: nil
     }
   }
 
@@ -85,6 +87,7 @@ struct AddSourceSheet: View {
   @State private var soap4me = Soap4meAccount.shared
   @State private var sakhTV = SakhTVAccount.shared
   @State private var filmix = FilmixAccount.shared
+  @State private var lampac = LampacAccount.shared
   @State private var tvSources = TVSourceStore.shared
   /// The source whose sign-in is open over this sheet.
   @State private var flow: SourceProvider?
@@ -235,6 +238,7 @@ struct AddSourceSheet: View {
     case .soap4me: soap4me.isSignedIn
     case .sakhtv: sakhTV.isSignedIn
     case .filmix: filmix.isSignedIn
+    case .lampac: lampac.isSignedIn
     case .plex, .jellyfin: tvSources.sources.contains { $0.kind == provider.tvKind }
     case .playlist: false
     }
@@ -242,7 +246,8 @@ struct AddSourceSheet: View {
 
   private func open(_ provider: SourceProvider) {
     switch provider {
-    case .soap4me where soap4me.isSignedIn, .sakhtv where sakhTV.isSignedIn, .filmix where filmix.isSignedIn:
+    case .soap4me where soap4me.isSignedIn, .sakhtv where sakhTV.isSignedIn, .filmix where filmix.isSignedIn,
+         .lampac where lampac.isSignedIn:
       signingOut = provider
     default:
       flow = provider
@@ -254,6 +259,7 @@ struct AddSourceSheet: View {
     case .soap4me: soap4me.signOut()
     case .sakhtv: sakhTV.signOut()
     case .filmix: filmix.signOut()
+    case .lampac: lampac.signOut()
     default: break
     }
   }
@@ -285,6 +291,10 @@ struct AddSourceSheet: View {
       // Filmix's site is filmix.my/consoles; its codes are four characters.
       AccountSignInView(account: filmix, name: provider.name, host: "filmix.my/consoles",
                         mark: nil, placeholderTiles: 4)
+    case .lampac:
+      SourceFormSheet(title: String(format: "Account_SignIn_Title".localized, provider.name)) {
+        LampacConnectForm(done: { dismiss() })
+      }
     case .plex, .jellyfin, .playlist:
       if let kind = provider.tvKind {
         TVSourceSheet(kind: kind, onAdded: { dismiss() })
@@ -325,6 +335,10 @@ extension ConnectedSource {
     if let name = FilmixAccount.shared.username {
       rows.append(ConnectedSource(id: "filmix", provider: .filmix, title: SourceProvider.filmix.name,
                                   detail: FilmixAccount.shared.isPro ? "\(name) · PRO" : name))
+    }
+    if let server = LampacAccount.shared.server {
+      rows.append(ConnectedSource(id: "lampac", provider: .lampac, title: SourceProvider.lampac.name,
+                                  detail: server.baseURL.host()))
     }
     for source in TVSourceStore.shared.sources {
       let provider: SourceProvider = switch source.kind {
@@ -424,6 +438,7 @@ struct SourceAccountsSection: View {
     case .soap4me: soap4me.signOut()
     case .sakhtv: sakhTV.signOut()
     case .filmix: FilmixAccount.shared.signOut()
+    case .lampac: LampacAccount.shared.signOut()
     default: break
     }
   }
@@ -520,6 +535,74 @@ private struct SourceCellButtonStyle: ButtonStyle {
   }
 }
 #endif
+
+// MARK: - Lampac
+
+/// The viewer's Lampac server: its address and the key (`uid`) its `accsdb` knows them by,
+/// checked by asking it for a title's sources before the sheet closes.
+private struct LampacConnectForm: View {
+  let done: () -> Void
+  @State private var address = ""
+  @State private var key = ""
+  @State private var isWorking = false
+  @State private var error: String?
+  @State private var task: Task<Void, Never>?
+
+  private var canConnect: Bool { LampacAccount.serverURL(from: address) != nil }
+
+  var body: some View {
+    Form {
+      Section {
+        SourceLogo(provider: .lampac)
+          .frame(maxWidth: .infinity)
+          .listRowBackground(Color.clear)
+      }
+      Section {
+        TextField("Source_Lampac_Address".localized, text: $address, prompt: Text(verbatim: "89.110.70.54:9118"))
+          .textContentType(.URL)
+#if !os(macOS)
+          .textInputAutocapitalization(.never)
+          .keyboardType(.URL)
+#endif
+          .autocorrectionDisabled()
+        SecureField("Source_Lampac_Key".localized, text: $key)
+          .onSubmit { connect() }
+      } footer: {
+        if let error {
+          Text(error).foregroundStyle(.red)
+        } else {
+          Text("Source_Lampac_Footer")
+        }
+      }
+    }
+    .disabled(isWorking)
+    .onChange(of: address) { error = nil }
+    .onChange(of: key) { error = nil }
+    .onDisappear { task?.cancel() }
+    .tvSourceConfirm("Source_Lampac_Connect".localized, isEnabled: canConnect, isBusy: isWorking) {
+      connect()
+    }
+  }
+
+  private func connect() {
+    guard canConnect, !isWorking else { return }
+    isWorking = true
+    let address = address
+    let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
+    task = Task {
+      defer { isWorking = false }
+      do {
+        try await LampacAccount.shared.connect(address: address, key: key)
+        guard !Task.isCancelled else { return }
+        done()
+      } catch is CancellationError {
+      } catch {
+        guard !Task.isCancelled else { return }
+        self.error = error.localizedDescription
+      }
+    }
+  }
+}
 
 // MARK: - soap4.me
 

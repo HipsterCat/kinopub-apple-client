@@ -7562,6 +7562,12 @@ extension WatchOffer {
   static let filmix = WatchOffer(
     provider: WatchProvider(id: "filmix", name: "Filmix"),
     kinds: [.free], countries: [])
+
+  /// The viewer's own Lampac server on «Где смотреть» (Sasha 2026-12-11): its sources play
+  /// here; the bundled `watch/lampac` mark when there is one.
+  static let lampac = WatchOffer(
+    provider: WatchProvider(id: "lampac", name: "Lampac"),
+    kinds: [.free], countries: [])
 }
 
 /// What the kino.pub card plays: the page's own Play target.
@@ -7642,8 +7648,10 @@ struct MediaItemWhereToWatchSection: View {
   /// Filmix, right after kino.pub, where it has this film surely: plays it here (Sasha,
   /// 2026-12-09: «че тут нет филмикса»).
   var filmix: (() -> Void)? = nil
+  /// The viewer's Lampac server, after Filmix, where it lists sources for this film.
+  var lampac: (() -> Void)? = nil
 
-  private var hasKinoPub: Bool { kinoPub != nil || kinoPubCatalogID != nil || filmix != nil }
+  private var hasKinoPub: Bool { kinoPub != nil || kinoPubCatalogID != nil || filmix != nil || lampac != nil }
 
   var body: some View {
     if let offers = offers ?? (kinoPubCatalogID != nil ? [] : nil), !offers.isEmpty || keepsEmpty || hasKinoPub {
@@ -7663,6 +7671,9 @@ struct MediaItemWhereToWatchSection: View {
             }
             if let filmix {
               WatchOfferCard(offer: .filmix, country: country, play: filmix)
+            }
+            if let lampac {
+              WatchOfferCard(offer: .lampac, country: country, play: lampac)
             }
             ForEach(offers) { offer in
               WatchOfferCard(offer: offer, country: country,
