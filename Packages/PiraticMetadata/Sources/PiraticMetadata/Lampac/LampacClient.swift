@@ -52,7 +52,11 @@ public struct LampacServer: Sendable, Equatable, Codable {
   /// Whether `url` is on this server (same scheme, host and port).
   func isOwn(_ url: URL) -> Bool {
     url.scheme?.lowercased() == baseURL.scheme?.lowercased()
-      && url.host?.lowercased() == baseURL.host?.lowercased() && url.port == baseURL.port
+      && url.host?.lowercased() == baseURL.host?.lowercased() && Self.port(url) == Self.port(baseURL)
+  }
+
+  private static func port(_ url: URL) -> Int? {
+    url.port ?? (url.scheme?.lowercased() == "https" ? 443 : url.scheme?.lowercased() == "http" ? 80 : nil)
   }
 
   /// A Lampac URL that may name the server relatively (`/lite/…`), made absolute.
