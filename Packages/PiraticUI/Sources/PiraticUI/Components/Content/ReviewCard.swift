@@ -476,33 +476,24 @@ private struct ReviewHeading: View {
       ReviewStars(score: score, text: text, scale: review.scale,
                   font: review.scale > 5 ? InfoPopupMetrics.captionFont : TypeScale.detailBody)
     } else if review.title != nil || review.tone != nil {
-      HStack(alignment: .firstTextBaseline, spacing: 5) {
-        if let tone = review.tone {
-          Image(tone.asset, bundle: .module)
-            .renderingMode(.template)
-            .resizable()
-            .scaledToFit()
-            .frame(width: iconHeight, height: iconHeight)
-            .foregroundStyle(tone.color)
-            .accessibilityLabel(Text(verbatim: review.toneTitle ?? ""))
-            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.bottom] - 1 }
-        }
-        if let title = review.title {
-          Text(verbatim: title)
-            .font(TypeScale.detailBody)
-            .foregroundStyle(Color.Piratic.text)
-        }
-      }
+      heading
+        .font(TypeScale.detailBody)
+        .foregroundStyle(Color.Piratic.text)
     }
   }
 
-  @ScaledMetric(relativeTo: .body) private var iconHeight: CGFloat = {
-#if os(tvOS)
-    24
-#else
-    14
-#endif
-  }()
+  /// The face is the first glyph of the headline, not a column beside it: a custom symbol
+  /// (`review_*.symbolset`, made from `face.smiling`'s template) takes the text's size,
+  /// weight and baseline, and a second line starts under it at the card's edge (Sasha,
+  /// 2026-12-08). The no-break space keeps it on the first word's line.
+  private var heading: Text {
+    let title = review.title.map { Text(verbatim: $0) }
+    guard let tone = review.tone else { return title ?? Text(verbatim: "") }
+    let face = Text(Image(tone.asset, bundle: .module, label: Text(verbatim: review.toneTitle ?? "")))
+      .foregroundStyle(tone.color)
+    guard let title else { return face }
+    return Text("\(face)\u{00A0}\(title)")
+  }
 }
 
 private struct ReviewFooter: View {

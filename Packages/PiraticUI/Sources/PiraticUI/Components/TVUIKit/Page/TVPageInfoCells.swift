@@ -509,9 +509,9 @@ final class TVPageReviewsCell: TVPageInfoCardCell {
 }
 
 /// How the three tones of a review are drawn: the faces in `Media.xcassets` (`review_positive`,
-/// `review_negative`, `review_neutral`, Sasha, 2026-10-11) — template vectors, tinted by the view
-/// in the tone's colour. SF Symbols has `face.smiling` and nothing for the other two (probed on
-/// tvOS 26.5), which is why they are ours.
+/// `review_negative`, `review_neutral`, Sasha, 2026-10-11) — custom symbols made from
+/// `face.smiling`'s SF Symbols template (2026-12-08), tinted by the view in the tone's colour.
+/// SF Symbols has `face.smiling` and nothing for the other two, which is why they are ours.
 enum TVPageMoodGlyph {
   enum Mood { case positive, negative, neutral }
 
@@ -681,7 +681,12 @@ final class TVPageReviewsContent: TVPageCardContent {
     format.scale = UITraitCollection.current.displayScale
     let renderer = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format)
     return renderer.image { _ in
-      TVPageMoodGlyph.image(glyph)?.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
+      // A symbol is not square (its margins): fitted, not stretched, into the square.
+      guard let image = TVPageMoodGlyph.image(glyph), image.size.width > 0, image.size.height > 0 else { return }
+      let fit = min(side / image.size.width, side / image.size.height)
+      let size = CGSize(width: image.size.width * fit, height: image.size.height * fit)
+      image.draw(in: CGRect(x: (side - size.width) / 2, y: (side - size.height) / 2,
+                            width: size.width, height: size.height))
     }.withRenderingMode(.alwaysTemplate)
   }
 

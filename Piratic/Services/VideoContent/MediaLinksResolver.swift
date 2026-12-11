@@ -154,6 +154,12 @@ final class MediaLinksResolver {
   /// else the best one. Nil when kino.pub gives nothing playable.
   func freshFileURL(for meta: DownloadMeta, replacing old: URL,
                     using service: VideoContentService) async -> URL? {
+    await freshFile(for: meta, replacing: old, using: service).flatMap { URL(string: $0.url.http) }
+  }
+
+  /// The file behind `freshFileURL`, with all its links (mp4 and HLS).
+  func freshFile(for meta: DownloadMeta, replacing old: URL,
+                 using service: VideoContentService) async -> FileInfo? {
     guard let item = try? await service.fetchDetails(for: String(meta.id), excludeLinks: true).item else {
       return nil
     }
@@ -174,6 +180,6 @@ final class MediaLinksResolver {
         candidates.first(where: { $0.honestQualityLabel == quality || $0.quality == quality })
       }
       ?? candidates.max(by: { $0.downloadRank < $1.downloadRank })
-    return file.flatMap { URL(string: $0.url.http) }
+    return file
   }
 }
