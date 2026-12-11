@@ -2763,6 +2763,11 @@ private struct GuestListGrid: View {
 
   var body: some View {
     ScrollView {
+      if PerfFlags.on("flatgrid"), groups.count == 1, groups[0].title == nil {
+        section(sorted(groups[0].lists))
+          .padding(.horizontal, layout == .shelves ? 0 : inset)
+          .padding(.vertical, 12)
+      } else {
       LazyVStack(alignment: .leading, spacing: layout == .list ? 20 : 28) {
         ForEach(groups) { group in
           VStack(alignment: .leading, spacing: 12) {
@@ -2776,6 +2781,7 @@ private struct GuestListGrid: View {
       }
       .padding(.horizontal, layout == .shelves ? 0 : inset)
       .padding(.vertical, 12)
+      }
     }
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     .toolbar {
@@ -2789,7 +2795,17 @@ private struct GuestListGrid: View {
     case .cards:
       LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.minimum), spacing: Self.spacing, alignment: .top)],
                 alignment: .leading, spacing: Self.rowSpacing) {
-        ForEach(lists) { list in GuestListCard(list: list) }
+        ForEach(lists) { list in
+          if PerfFlags.on("gridonly") {
+            VStack(spacing: 6) {
+              RoundedRectangle(cornerRadius: 12).fill(.fill.tertiary).aspectRatio(16 / 9, contentMode: .fit)
+              Text(list.title).lineLimit(1)
+              Text(verbatim: "Всего 1").font(.caption)
+            }
+          } else {
+            GuestListCard(list: list)
+          }
+        }
       }
     case .shelves:
       // Lazy: a shelf asks for its titles only as it nears the viewport.
