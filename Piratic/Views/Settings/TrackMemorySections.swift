@@ -65,11 +65,11 @@ struct TrackMemorySections: View {
         } footer: {
 #if os(macOS)
           // A Mac button stands under the group, trailing, never inside a row's box (Sasha 2026-12-05).
-          HStack(alignment: .firstTextBaseline, spacing: 12) {
+          SettingsGroupFooter {
             if sections.count > Self.maxSections {
               Text("\(sections.count - Self.maxSections) more titles are remembered and not listed.")
             }
-            Spacer(minLength: 0)
+          } buttons: {
             Button("Forget remembered tracks", role: .destructive) {
               showsResetAlert = true
             }

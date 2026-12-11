@@ -400,23 +400,21 @@ struct SourceAccountsSection: View {
     let rows = ConnectedSource.all(kinoPubUser: kinoPubUser)
     Section {
       ForEach(rows) { row in
+#if os(macOS)
+        LabeledContent {
+          Button(row.tvSourceID == nil ? "Source_SignOut" : "TVSource_Remove") { removing = row }
+            .buttonStyle(.bordered)
+        } label: {
+          sourceLabel(row)
+        }
+#else
         Button { removing = row } label: {
-          HStack(spacing: 10) {
-            SourceMark(provider: row.provider, side: 28)
-            VStack(alignment: .leading, spacing: 1) {
-              Text(verbatim: row.title)
-                .foregroundStyle(.primary)
-              if let detail = row.detail, !detail.isEmpty {
-                Text(verbatim: detail)
-                  .font(.caption)
-                  .foregroundStyle(.secondary)
-              }
-            }
-            Spacer(minLength: 0)
-          }
-          .contentShape(.rect)
+          sourceLabel(row)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
+#endif
       }
 #if !os(macOS)
       // iOS Settings' Accounts: «Add Account» is the list's last row.
@@ -428,9 +426,9 @@ struct SourceAccountsSection: View {
 #if os(macOS)
       // A Mac button stands on its own under the group, trailing, never inside a
       // row's box (System Settings › Internet Accounts' «Add Account…»; Sasha 2026-12-05).
-      HStack(alignment: .firstTextBaseline, spacing: 12) {
+      SettingsGroupFooter {
         if rows.isEmpty { Text("Source_ConnectMessage") }
-        Spacer(minLength: 0)
+      } buttons: {
         Button("Source_AddEllipsis", action: onAdd)
       }
 #else
@@ -445,6 +443,21 @@ struct SourceAccountsSection: View {
     ) { row in
       Button(row.tvSourceID == nil ? "Source_SignOut" : "TVSource_Remove", role: .destructive) {
         disconnect(row)
+      }
+    }
+  }
+
+  private func sourceLabel(_ row: ConnectedSource) -> some View {
+    HStack(spacing: 10) {
+      SourceMark(provider: row.provider, side: 28)
+      VStack(alignment: .leading, spacing: 1) {
+        Text(verbatim: row.title)
+          .foregroundStyle(.primary)
+        if let detail = row.detail, !detail.isEmpty {
+          Text(verbatim: detail)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
       }
     }
   }

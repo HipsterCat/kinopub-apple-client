@@ -203,8 +203,9 @@ struct SectionsSettingsSections: View {
       } footer: {
 #if os(macOS)
         // System Settings: the pane's button under its last group, not a row of its own.
-        HStack {
-          Spacer()
+        SettingsGroupFooter {
+          EmptyView()
+        } buttons: {
           Button("Settings_Sections_Reset", role: .destructive) {
             store.resetToDefaults()
           }

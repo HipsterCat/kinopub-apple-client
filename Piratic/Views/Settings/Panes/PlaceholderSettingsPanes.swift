@@ -471,9 +471,9 @@ struct NotificationsSettingsPane: View {
       } footer: {
 #if os(macOS)
         // A Mac button stands under the group, trailing, never inside a row's box (Sasha 2026-12-05).
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        SettingsGroupFooter {
           permissionFooterText(status)
-          Spacer(minLength: 0)
+        } buttons: {
           permissionButton(status)
         }
 #else
@@ -873,12 +873,10 @@ struct NetworkSettingsPane: View {
     } footer: {
 #if os(macOS)
       // System Settings: a pane's buttons stand under its group, trailing, not in a row.
-      VStack(alignment: .leading, spacing: 10) {
+      SettingsGroupFooter {
         Text(APIHostStatusText.footer(hosts))
-        HStack {
-          Spacer()
-          checkButton
-        }
+      } buttons: {
+        checkButton
       }
 #else
       Text(APIHostStatusText.footer(hosts))

@@ -39,14 +39,17 @@ struct AboutView: View {
             .textSelection(.enabled)
 #endif
         }
-        Button("What's new") { showsHistory = true }
-          .infoPopup(Text("What's new"), isPresented: $showsHistory) {
-            ChangelogHistory(languageCode: selectedLanguage)
-          }
-        Button("Licenses") { showsLicenses = true }
-          .infoPopup(Text("Licenses"), isPresented: $showsLicenses) {
-            OpenSourceLicensesView()
-          }
+#if !os(macOS)
+        aboutActions
+#endif
+      } footer: {
+#if os(macOS)
+        SettingsGroupFooter {
+          EmptyView()
+        } buttons: {
+          aboutActions
+        }
+#endif
       }
 
       Section {
@@ -54,6 +57,18 @@ struct AboutView: View {
       }
     }
     .platformNavigationTitle("About")
+  }
+
+  @ViewBuilder
+  private var aboutActions: some View {
+    Button("What's new") { showsHistory = true }
+      .infoPopup(Text("What's new"), isPresented: $showsHistory) {
+        ChangelogHistory(languageCode: selectedLanguage)
+      }
+    Button("Licenses") { showsLicenses = true }
+      .infoPopup(Text("Licenses"), isPresented: $showsLicenses) {
+        OpenSourceLicensesView()
+      }
   }
 }
 

@@ -483,7 +483,9 @@ struct StorageSettingsView: View {
                        value: model.log.created.formattedForDisplay(.init(date: .abbreviated, time: .standard,
                                                                           locale: AppLanguage.lookupLocale.systemClock)))
       }
-#if !os(macOS)
+#if os(macOS)
+      if onOpenNetworkLog == nil { openLogControl }
+#else
       openLogControl
 #endif
 #if !os(macOS)
@@ -497,7 +499,7 @@ struct StorageSettingsView: View {
       SettingsGroupFooter {
         Text("Requests with headers, body and timing. Pictures and video are not recorded. Bodies are capped, and the store drops the oldest entries past 32 MB.")
       } buttons: {
-        openLogControl
+        if onOpenNetworkLog != nil { openLogControl }
         Button("Clear network log", role: .destructive) { pendingClear = .networkLog }
           .disabled(model.log.totalBytes == 0)
       }
@@ -904,11 +906,11 @@ struct SettingsGroupFooter<Note: View, Buttons: View>: View {
   @ViewBuilder var buttons: Buttons
 
   var body: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 12) {
+    VStack(alignment: .leading, spacing: 10) {
       note
-        .frame(maxWidth: .infinity, alignment: .leading)
       HStack(spacing: 8) { buttons }
-        .fixedSize()
+        .buttonStyle(.bordered)
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
   }
 }

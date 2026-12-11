@@ -46,11 +46,10 @@ struct FeatureFlagsView: View {
 #endif
       } footer: {
 #if os(macOS)
-        // A Mac button stands under the group, trailing, never inside a row's box (Sasha 2026-12-05).
-        VStack(alignment: .trailing, spacing: 10) {
-          HStack { Spacer(minLength: 0); flagButtons }
+        SettingsGroupFooter {
           Text("Stored on this device only. A build ships with the defaults. Shell switches need Apply — the interface rebuilds without quitting.")
-            .frame(maxWidth: .infinity, alignment: .leading)
+        } buttons: {
+          flagButtons
         }
 #else
         Text("Stored on this device only. A build ships with the defaults. Shell switches need Apply — the interface rebuilds without quitting.")

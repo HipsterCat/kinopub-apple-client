@@ -133,14 +133,13 @@ struct AccountSettingsPane: View {
       .formStyle(.grouped)
 
 #if os(macOS)
-      // macOS Control Center–style pill — not a Form row.
       if isSignedIn {
-        HStack {
-          Button("Logout…") {
+        SettingsGroupFooter {
+          EmptyView()
+        } buttons: {
+          Button("Logout…", role: .destructive) {
             showLogoutAlert = true
           }
-          .buttonStyle(.bordered)
-          Spacer(minLength: 0)
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 16)

@@ -115,9 +115,9 @@ struct WhereToWatchSettingsSections: View {
     } footer: {
 #if os(macOS)
       // A Mac button stands under the group, trailing, never inside a row's box (Sasha 2026-12-05).
-      HStack(alignment: .firstTextBaseline, spacing: 12) {
+      SettingsGroupFooter {
         Text("Settings_WhereToWatch_ServicesFooter")
-        Spacer(minLength: 0)
+      } buttons: {
         if let providers {
           Button(LocalizedStringKey(allTicked(providers) ? "Settings_WhereToWatch_DeselectAll" : "Settings_WhereToWatch_SelectAll")) {
             setHidden(allTicked(providers) ? Set(providers.map(\.id)) : [])
@@ -206,9 +206,9 @@ struct SensitiveTopicsSettingsSections: View {
     } footer: {
 #if os(macOS)
       // A Mac button stands under the group, trailing, never inside a row's box (Sasha 2026-12-05).
-      HStack(alignment: .firstTextBaseline, spacing: 12) {
+      SettingsGroupFooter {
         Text("Settings_SensitiveTopics_Explain")
-        Spacer(minLength: 0)
+      } buttons: {
         if !watched.isEmpty {
           Button("Settings_SensitiveTopics_Clear", role: .destructive) { set([]) }
         }

@@ -62,14 +62,7 @@ struct AdvancedSettingsPane: View {
 
 #if DEBUG
       Section {
-#if os(macOS)
-        Button("UI Lab — Adaptable Sidebar") {
-          openWindow(id: UILabWindow.id, value: UILabChrome.adaptableSidebar)
-        }
-        Button("UI Lab — Navigation Split") {
-          openWindow(id: UILabWindow.id, value: UILabChrome.navigationSplit)
-        }
-#else
+#if !os(macOS)
         NavigationLink("UI Lab — Adaptable Sidebar", value: SettingsDetailRoute.uiLab(.adaptableSidebar))
         NavigationLink("UI Lab — Navigation Split", value: SettingsDetailRoute.uiLab(.navigationSplit))
 #endif
@@ -78,7 +71,20 @@ struct AdvancedSettingsPane: View {
       } header: {
         Text("UI Lab")
       } footer: {
+#if os(macOS)
+        SettingsGroupFooter {
+          EmptyView()
+        } buttons: {
+          Button("UI Lab — Adaptable Sidebar") {
+            openWindow(id: UILabWindow.id, value: UILabChrome.adaptableSidebar)
+          }
+          Button("UI Lab — Navigation Split") {
+            openWindow(id: UILabWindow.id, value: UILabChrome.navigationSplit)
+          }
+        }
+#else
         Text("DEBUG only. Navigation Split is the current candidate. On Search, switch Filter axis: Accessory Chips (Photos-style glass row under the field) vs Toolbar Menus (Settings-style scope + icon menus).")
+#endif
       }
 #endif
     }
@@ -111,8 +117,40 @@ struct DiagnosticReportsPane: View {
         if files.isEmpty {
           ContentUnavailableView("No diagnostic reports", systemImage: "doc.text.magnifyingglass")
         } else {
+#if os(macOS)
+          if isSelecting {
+            VStack(spacing: 0) {
+              reportList
+              SettingsGroupFooter {
+                EmptyView()
+              } buttons: {
+                Button("Select All") { selection.formUnion(visibleFiles) }
+                  .disabled(visibleFiles.allSatisfy(selection.contains))
+                  .keyboardShortcut("a", modifiers: .command)
+                shareSelection
+                selectButton
+              }
+              .padding(20)
+            }
+          } else {
+            Form {
+              Section {
+                ForEach(visibleFiles, id: \.self) { file in
+                  reportLink(file)
+                }
+              } footer: {
+                SettingsGroupFooter {
+                  EmptyView()
+                } buttons: {
+                  clearButton
+                  selectButton
+                }
+              }
+            }
+            .formStyle(.grouped)
+          }
+#else
           reportList
-#if !os(macOS)
             .searchable(text: $query, prompt: "Search reports")
 #endif
         }
@@ -120,25 +158,16 @@ struct DiagnosticReportsPane: View {
         ProgressView()
       }
     }
+#if !os(macOS)
     .toolbar {
       ToolbarItemGroup(placement: .primaryAction) {
         if files?.isEmpty == false {
           if !isSelecting {
-            Button("Clear reports", systemImage: "trash", role: .destructive) {
-              confirmsClear = true
-            }
+            clearButton
           }
-          Button(isSelecting ? LocalizedStringKey("Done") : "Select") {
-            withAnimation { isSelecting.toggle() }
-            if !isSelecting { selection.removeAll() }
-          }
+          selectButton
         }
       }
-#if os(macOS)
-      ToolbarItemGroup(placement: .automatic) {
-        if isSelecting { selectionActions }
-      }
-#else
       ToolbarItemGroup(placement: .bottomBar) {
         if isSelecting {
           Button("Select All") { selection.formUnion(visibleFiles) }
@@ -147,8 +176,8 @@ struct DiagnosticReportsPane: View {
           shareSelection
         }
       }
-#endif
     }
+#endif
     .task { files = DiagnosticReports.reportFiles() }
     .confirmationDialog("Clear all diagnostic reports?", isPresented: $confirmsClear, titleVisibility: .visible) {
       Button("Clear reports", role: .destructive) {
@@ -168,9 +197,7 @@ struct DiagnosticReportsPane: View {
           reportLabel(file)
             .tag(file)
         } else {
-          NavigationLink(value: SettingsDetailRoute.diagnosticReport(file)) {
-            reportLabel(file)
-          }
+          reportLink(file)
         }
       }
     }
@@ -180,6 +207,12 @@ struct DiagnosticReportsPane: View {
     .listStyle(.insetGrouped)
     .environment(\.editMode, .constant(isSelecting ? .active : .inactive))
 #endif
+  }
+
+  private func reportLink(_ file: URL) -> some View {
+    NavigationLink(value: SettingsDetailRoute.diagnosticReport(file)) {
+      reportLabel(file)
+    }
   }
 
   private func reportLabel(_ file: URL) -> some View {
@@ -197,16 +230,24 @@ struct DiagnosticReportsPane: View {
     .padding(.vertical, 4)
   }
 
+  private var clearButton: some View {
 #if os(macOS)
-  private var selectionActions: some View {
-    ControlGroup {
-      Button("Select All") { selection.formUnion(visibleFiles) }
-        .disabled(visibleFiles.allSatisfy(selection.contains))
-        .keyboardShortcut("a", modifiers: .command)
-      shareSelection
+    Button("Clear reports", role: .destructive) {
+      confirmsClear = true
+    }
+#else
+    Button("Clear reports", systemImage: "trash", role: .destructive) {
+      confirmsClear = true
+    }
+#endif
+  }
+
+  private var selectButton: some View {
+    Button(isSelecting ? LocalizedStringKey("Done") : "Select") {
+      withAnimation { isSelecting.toggle() }
+      if !isSelecting { selection.removeAll() }
     }
   }
-#endif
 
   private var shareSelection: some View {
     ShareLink(items: selectedFiles)
@@ -221,6 +262,30 @@ struct DiagnosticReportPane: View {
   @State private var loadFailed = false
 
   var body: some View {
+#if os(macOS)
+    VStack(spacing: 0) {
+      reportContent
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+      SettingsGroupFooter {
+        EmptyView()
+      } buttons: {
+        ShareLink(item: file)
+          .disabled(loadFailed)
+      }
+      .padding(20)
+    }
+#else
+    reportContent
+      .toolbar {
+        ToolbarItem(placement: .primaryAction) {
+          ShareLink(item: file)
+            .disabled(loadFailed)
+        }
+      }
+#endif
+  }
+
+  private var reportContent: some View {
     Group {
       if let preview {
         ScrollView {
@@ -243,12 +308,6 @@ struct DiagnosticReportPane: View {
         ContentUnavailableView("Report unavailable", systemImage: "doc.questionmark")
       } else {
         ProgressView()
-      }
-    }
-    .toolbar {
-      ToolbarItem(placement: .primaryAction) {
-        ShareLink(item: file)
-          .disabled(loadFailed)
       }
     }
     .task(id: file) {
