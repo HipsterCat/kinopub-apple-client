@@ -21,6 +21,7 @@
 
 import Foundation
 import OSLog
+import Synchronization
 #if canImport(MetricKit) && !os(tvOS)
 import MetricKit
 #endif
@@ -38,6 +39,7 @@ public enum DiagnosticReports {
 
   private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "piratic",
                                   category: "diagnostics")
+  private static let fileChanges = Mutex(())
 
   /// Newest first.
   public static func reportFiles() -> [URL] {
@@ -53,15 +55,38 @@ public enum DiagnosticReports {
     (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
   }
 
-  static func write(_ data: Data, name: String) {
-    do {
-      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-      try data.write(to: directory.appending(path: name), options: .atomic)
-    } catch {
-      log.error("Diagnostic report not saved: \(error.localizedDescription)")
+  public static func reportDate(_ url: URL) -> Date? {
+    let stamp = url.deletingPathExtension().lastPathComponent.split(separator: "-", maxSplits: 1).last
+    guard let stamp else { return nil }
+    return try? Date(String(stamp), strategy: .iso8601.timeSeparator(.omitted))
+  }
+
+  public static func clear() -> Bool {
+    fileChanges.withLock { _ in
+      var success = true
+      for url in reportFiles() {
+        do {
+          try FileManager.default.removeItem(at: url)
+        } catch {
+          success = false
+          log.error("Diagnostic report not removed: \(error.localizedDescription)")
+        }
+      }
+      return success
     }
-    for stale in reportFiles().dropFirst(keptFiles) {
-      try? FileManager.default.removeItem(at: stale)
+  }
+
+  static func write(_ data: Data, name: String) {
+    fileChanges.withLock { _ in
+      do {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try data.write(to: directory.appending(path: name), options: .atomic)
+      } catch {
+        log.error("Diagnostic report not saved: \(error.localizedDescription)")
+      }
+      for stale in reportFiles().dropFirst(keptFiles) {
+        try? FileManager.default.removeItem(at: stale)
+      }
     }
   }
 

@@ -15,6 +15,7 @@ struct AdvancedSettingsPane: View {
   @AppStorage(DiagnosticsSettings.activityOverlayKey) private var showsActivityOverlay = false
   @AppStorage(DiagnosticsSettings.remoteLoggingKey) private var streamsToPulse = false
   @State private var workerAdminToken = WorkerImageAdminTokenStore.token ?? ""
+  @State private var reportCount = 0
 #if DEBUG && os(macOS)
   @Environment(\.openWindow) private var openWindow
 #endif
@@ -27,7 +28,9 @@ struct AdvancedSettingsPane: View {
 
       Section {
         NavigationLink("Network log", value: SettingsDetailRoute.networkLog)
-        DiagnosticReportsRow()
+        NavigationLink(value: SettingsDetailRoute.diagnosticReports) {
+          LabeledContent("Hang & crash reports", value: reportCount, format: .number)
+        }
         NavigationLink("Feature flags", value: SettingsDetailRoute.featureFlags)
         Toggle("Show in-flight requests", isOn: $showsActivityOverlay)
         Toggle("Stream to Pulse on Mac", isOn: $streamsToPulse)
@@ -80,21 +83,195 @@ struct AdvancedSettingsPane: View {
 #endif
     }
     .formStyle(.grouped)
+    .onAppear { reportCount = DiagnosticReports.reportFiles().count }
   }
 }
 
-/// The system's own hang, crash and launch-time reports (MetricKit), as JSON files for
-/// AirDrop or Mail. A hang comes with the main thread's stack; `xcrun atos` against the
-/// build's dSYM turns its addresses into names.
-private struct DiagnosticReportsRow: View {
-  @State private var files: [URL] = []
+struct DiagnosticReportsPane: View {
+  @State private var files: [URL]?
+  @State private var selection: Set<URL> = []
+  @State private var isSelecting = false
+  @State private var query = ""
+  @State private var confirmsClear = false
+  @State private var clearFailed = false
+
+  private var visibleFiles: [URL] {
+    (files ?? []).filter {
+      query.isEmpty || $0.lastPathComponent.localizedStandardContains(query)
+    }
+  }
+
+  private var selectedFiles: [URL] {
+    (files ?? []).filter { selection.contains($0) }
+  }
 
   var body: some View {
-    ShareLink(items: files) {
-      LabeledContent("Hang & crash reports", value: files.count, format: .number)
+    Group {
+      if let files {
+        if files.isEmpty {
+          ContentUnavailableView("No diagnostic reports", systemImage: "doc.text.magnifyingglass")
+        } else {
+          reportList
+#if !os(macOS)
+            .searchable(text: $query, prompt: "Search reports")
+#endif
+        }
+      } else {
+        ProgressView()
+      }
     }
-    .disabled(files.isEmpty)
+    .toolbar {
+      ToolbarItemGroup(placement: .primaryAction) {
+        if files?.isEmpty == false {
+          if !isSelecting {
+            Button("Clear reports", systemImage: "trash", role: .destructive) {
+              confirmsClear = true
+            }
+          }
+          Button(isSelecting ? LocalizedStringKey("Done") : "Select") {
+            withAnimation { isSelecting.toggle() }
+            if !isSelecting { selection.removeAll() }
+          }
+        }
+      }
+#if os(macOS)
+      ToolbarItemGroup(placement: .automatic) {
+        if isSelecting { selectionActions }
+      }
+#else
+      ToolbarItemGroup(placement: .bottomBar) {
+        if isSelecting {
+          Button("Select All") { selection.formUnion(visibleFiles) }
+            .disabled(visibleFiles.allSatisfy(selection.contains))
+          Spacer()
+          shareSelection
+        }
+      }
+#endif
+    }
     .task { files = DiagnosticReports.reportFiles() }
+    .confirmationDialog("Clear all diagnostic reports?", isPresented: $confirmsClear, titleVisibility: .visible) {
+      Button("Clear reports", role: .destructive) {
+        clearFailed = !DiagnosticReports.clear()
+        files = DiagnosticReports.reportFiles()
+      }
+    }
+    .alert("Some diagnostic reports could not be cleared", isPresented: $clearFailed) {
+      Button("OK", role: .cancel) {}
+    }
+  }
+
+  private var reportList: some View {
+    List(selection: isSelecting ? $selection : nil) {
+      ForEach(visibleFiles, id: \.self) { file in
+        if isSelecting {
+          reportLabel(file)
+            .tag(file)
+        } else {
+          NavigationLink(value: SettingsDetailRoute.diagnosticReport(file)) {
+            reportLabel(file)
+          }
+        }
+      }
+    }
+#if os(macOS)
+    .listStyle(.inset)
+#else
+    .listStyle(.insetGrouped)
+    .environment(\.editMode, .constant(isSelecting ? .active : .inactive))
+#endif
+  }
+
+  private func reportLabel(_ file: URL) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(file.lastPathComponent)
+        .lineLimit(2)
+        .truncationMode(.middle)
+      if let date = DiagnosticReports.reportDate(file) {
+        Text(date.formattedForDisplay(.init(date: .abbreviated, time: .standard,
+                                            locale: AppLanguage.lookupLocale.systemClock)))
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+      }
+    }
+    .padding(.vertical, 4)
+  }
+
+#if os(macOS)
+  private var selectionActions: some View {
+    ControlGroup {
+      Button("Select All") { selection.formUnion(visibleFiles) }
+        .disabled(visibleFiles.allSatisfy(selection.contains))
+        .keyboardShortcut("a", modifiers: .command)
+      shareSelection
+    }
+  }
+#endif
+
+  private var shareSelection: some View {
+    ShareLink(items: selectedFiles)
+      .disabled(selection.isEmpty)
+  }
+}
+
+struct DiagnosticReportPane: View {
+  let file: URL
+  @State private var preview: String?
+  @State private var isTruncated = false
+  @State private var loadFailed = false
+
+  var body: some View {
+    Group {
+      if let preview {
+        ScrollView {
+          VStack(alignment: .leading, spacing: 12) {
+            Text(file.lastPathComponent)
+              .font(.headline)
+              .textSelection(.enabled)
+            if isTruncated {
+              Text("Share the report to see the full file.")
+                .foregroundStyle(.secondary)
+            }
+            Text(preview)
+              .font(.system(.caption, design: .monospaced))
+              .textSelection(.enabled)
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding()
+        }
+      } else if loadFailed {
+        ContentUnavailableView("Report unavailable", systemImage: "doc.questionmark")
+      } else {
+        ProgressView()
+      }
+    }
+    .toolbar {
+      ToolbarItem(placement: .primaryAction) {
+        ShareLink(item: file)
+          .disabled(loadFailed)
+      }
+    }
+    .task(id: file) {
+      // Cap the amount SwiftUI lays out. Exports always use the full file.
+      let previewLimit = 32 * 1024
+      do {
+        let bytes = try await Task.detached(priority: .utility) {
+          let handle = try FileHandle(forReadingFrom: file)
+          defer { try? handle.close() }
+          return try handle.read(upToCount: previewLimit + 1) ?? Data()
+        }.value
+        isTruncated = bytes.count > previewLimit
+        preview = String(decoding: bytes.prefix(previewLimit), as: UTF8.self)
+      } catch {
+        loadFailed = true
+      }
+    }
+  }
+}
+
+#Preview {
+  NavigationStack {
+    DiagnosticReportsPane()
   }
 }
 

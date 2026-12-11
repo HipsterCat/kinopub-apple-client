@@ -424,6 +424,16 @@ struct SettingsRootView: View {
     case .networkLog:
       NetworkConsoleView()
         .navigationTitle("Network log")
+    case .diagnosticReports:
+      DiagnosticReportsPane()
+#if !os(macOS)
+        .navigationTitle("Hang & crash reports")
+#endif
+    case .diagnosticReport(let file):
+      DiagnosticReportPane(file: file)
+#if !os(macOS)
+        .navigationTitle("Diagnostic report")
+#endif
     case .featureFlags:
       FeatureFlagsView()
 #if os(iOS) || os(visionOS)
@@ -478,6 +488,8 @@ struct SettingsRootView: View {
     case .storage: return "Storage & Data"
     case .sections: return SettingsCategory.sidebarTitleKey
     case .networkLog: return "Network log"
+    case .diagnosticReports: return "Hang & crash reports"
+    case .diagnosticReport: return "Diagnostic report"
     case .featureFlags: return "Feature flags"
     case .integration(let integration): return LocalizedStringKey(integration.name)
     case .detailsItem(let item): return LocalizedStringKey(item.titleKey)

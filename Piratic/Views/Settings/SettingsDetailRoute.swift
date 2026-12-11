@@ -14,6 +14,8 @@ enum SettingsDetailRoute: Hashable {
   /// Not DEBUG-only on purpose: the launches worth reading a log for happen on a real
   /// Apple TV running a TestFlight build, with no Xcode attached.
   case networkLog
+  case diagnosticReports
+  case diagnosticReport(URL)
   /// Every `FeatureFlag`, switchable — in TestFlight builds too, which is where a flag
   /// gets judged on a real screen.
   case featureFlags
