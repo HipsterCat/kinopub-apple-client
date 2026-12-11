@@ -339,14 +339,17 @@ public struct InfoPopupView<Content: View>: View {
       }
       .scrollBounceBehavior(.basedOnSize)
       .onScrollGeometryChange(for: CGFloat.self) {
-        $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom
+        // The bars' insets are already in `contentSize` here (see the fades below):
+        // adding them again made a short popup a header and a button too tall.
+        $0.contentSize.height
       } action: { _, height in
         macContentHeight = height
       }
       .onScrollGeometryChange(for: EdgeFades.self) { geometry in
         let fromTop = geometry.contentOffset.y + geometry.contentInsets.top
-        let toBottom = geometry.contentSize.height + geometry.contentInsets.bottom
-          - geometry.contentOffset.y - geometry.containerSize.height
+        // On the Mac `contentSize` already holds the bars' insets (offset runs from
+        // −top to contentSize − container − top; logged on Sasha's Mac, 2026-12-11).
+        let toBottom = geometry.contentSize.height - geometry.containerSize.height - fromTop
         func strength(_ distance: CGFloat) -> CGFloat {
           (min(1, max(0, distance / Self.fadeHeight)) * 20).rounded() / 20
         }
