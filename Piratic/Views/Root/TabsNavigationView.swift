@@ -2923,7 +2923,7 @@ private struct GuestListCard: View {
   @State private var posters: [MediaCard] = []
   @State private var loaded: GuestListFirstPage.Loaded?
 
-  var body: some View {
+  private var linked: some View {
     NavigationLink(value: list.route) {
       // The same words as the signed-in kino.pub card: «Всего 48», subscribers, views.
       CollectionTile(title: list.title,
@@ -2935,10 +2935,18 @@ private struct GuestListCard: View {
     .railCardInnerControl()
     .buttonStyle(MediaCardButtonStyle())
     .modifier(GuestListMenu(list: list, enabled: !PerfFlags.on("nomenu")))
-    .task(id: list.id) {
+    .perfUnless("notask") { $0.task(id: list.id) {
       guard posters.isEmpty, let page = await GuestListFirstPage.load(list) else { return }
       posters = Array(page.cards.prefix(4))
       loaded = page
+    }}
+  }
+
+  var body: some View {
+    if PerfFlags.on("nolink") {
+      CollectionTile(title: list.title, total: nil, stats: [], posters: [])
+    } else {
+      linked
     }
   }
 }

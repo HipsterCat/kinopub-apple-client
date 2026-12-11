@@ -139,15 +139,19 @@ public struct CollectionTile: View {
         // poster's caption does under `.borderless`.
         .hoverEffect(.highlight)
 #endif
+      if !PerfFlags.on("nocap") {
       caption
         .perfIf("dgcap") { $0.drawingGroup() }
+      }
     }
 #if !os(tvOS)
-    .contentShape(Rectangle())
-    // The whole card is one hover target: the caption opens it too (ChannelTile).
-    .onHover { isHovered = $0; PerfCounters.bump("tile.hover") }
+    .perfUnless("nohover") {
+      $0.contentShape(Rectangle())
+      // The whole card is one hover target: the caption opens it too (ChannelTile).
+      .onHover { isHovered = $0; PerfCounters.bump("tile.hover") }
+    }
 #endif
-    .accessibilityElement(children: .combine)
+    .perfUnless("noax") { $0.accessibilityElement(children: .combine) }
   }
 
   /// Always two lines, so a card whose counts arrive later does not change height.
@@ -246,8 +250,8 @@ public struct CollectionTileArt: View {
           }
         }
       }
-      .clipShape(Self.shape)
-      .piraticGlassRim(in: Self.shape)
+      .perfUnless("noclip") { $0.clipShape(Self.shape) }
+      .perfUnless("norim") { $0.piraticGlassRim(in: Self.shape) }
   }
 
   @ViewBuilder
@@ -441,7 +445,7 @@ private struct CollectionFanCover: View {
 }
 #endif
 
-extension View {
+public extension View {
   /// Temporary perf A/B (`-PIRATICPerfFlags`): applies `transform` unless `flag` is on.
   @ViewBuilder
   func perfUnless<V: View>(_ flag: String, _ transform: (Self) -> V) -> some View {
