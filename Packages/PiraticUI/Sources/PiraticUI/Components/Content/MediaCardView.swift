@@ -1987,7 +1987,7 @@ public struct MediaCardView: View {
           .secondaryLabelStyle()
           .lineLimit(1)
           .multilineTextAlignment(.center)
-          .help(dateHelp ?? "")
+          .perfUnless("nohelp") { $0.help(dateHelp ?? "") }
           .frame(maxWidth: .infinity, alignment: .center)
       }
 
@@ -2214,7 +2214,7 @@ public struct MediaCardView: View {
         .frame(minWidth: 0)
 #if !os(tvOS)
         // Truncation ellipsis: the full title on hover (macOS / pointer iPad).
-        .help(card.title)
+        .perfUnless("nohelp") { $0.help(card.title) }
 #endif
       }
       Spacer(minLength: 0)

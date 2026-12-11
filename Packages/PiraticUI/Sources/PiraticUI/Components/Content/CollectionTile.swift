@@ -79,7 +79,7 @@ public struct CollectionStatsLine: View {
           Text(stat.value)
         }
 #if os(macOS)
-        .help(stat.help)
+        .perfUnless("nohelp") { $0.help(stat.help) }
 #endif
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "\(stat.help) \(stat.value)"))
@@ -133,12 +133,14 @@ public struct CollectionTile: View {
     let _ = PerfCounters.bump("tile.body")
     VStack(spacing: Self.captionSpacing) {
       CollectionTileArt(posters: posters, cover: cover, isEngaged: isEngaged, style: style)
+        .perfIf("dgart") { $0.drawingGroup() }
 #if os(tvOS)
         // The system lift and sheen on the picture only; the caption stays put, as a
         // poster's caption does under `.borderless`.
         .hoverEffect(.highlight)
 #endif
       caption
+        .perfIf("dgcap") { $0.drawingGroup() }
     }
 #if !os(tvOS)
     .contentShape(Rectangle())
@@ -156,15 +158,21 @@ public struct CollectionTile: View {
         .foregroundStyle(Color.Piratic.text)
         .lineLimit(1)
 #if os(macOS)
-        .help(title)
+        .perfUnless("nohelp") { $0.help(title) }
 #endif
       // The hero's scores line: plain counts, glyphs before them (`MediaItemHeroView`).
       // A narrow card (two columns on iPhone) drops counts from the end rather than
       // cutting the line mid-number («👀 12…»): whole counts or none.
-      ViewThatFits(in: .horizontal) {
-        metaLine(stats: stats)
-        if stats.count > 1 { metaLine(stats: Array(stats.prefix(1))) }
-        if !stats.isEmpty { metaLine(stats: []) }
+      Group {
+        if PerfFlags.on("novtf") {
+          metaLine(stats: stats)
+        } else {
+          ViewThatFits(in: .horizontal) {
+            metaLine(stats: stats)
+            if stats.count > 1 { metaLine(stats: Array(stats.prefix(1))) }
+            if !stats.isEmpty { metaLine(stats: []) }
+          }
+        }
       }
       .font(TypeScale.cardMeta)
       .foregroundStyle(Color.Piratic.subtitle)
@@ -403,8 +411,10 @@ private struct CollectionFanCover: View {
       .frame(width: size.width, height: size.height)
       .clipShape(shape)
       .overlay { shape.strokeBorder(.separator, lineWidth: 0.5) }
-      .shadow(color: .black.opacity(isFront ? (card == nil ? 0.06 : 0.16) : 0),
-              radius: size.height * 0.08, y: size.height * 0.03)
+      .perfUnless("noshadow") {
+        $0.shadow(color: .black.opacity(isFront ? (card == nil ? 0.06 : 0.16) : 0),
+                  radius: size.height * 0.08, y: size.height * 0.03)
+      }
       .animation(.easeOut(duration: 0.25), value: card == nil)
   }
 }
@@ -426,3 +436,17 @@ private struct CollectionFanCover: View {
   .padding()
 }
 #endif
+
+extension View {
+  /// Temporary perf A/B (`-PIRATICPerfFlags`): applies `transform` unless `flag` is on.
+  @ViewBuilder
+  func perfUnless<V: View>(_ flag: String, _ transform: (Self) -> V) -> some View {
+    if PerfFlags.on(flag) { self } else { transform(self) }
+  }
+
+  /// Temporary perf A/B (`-PIRATICPerfFlags`): applies `transform` only when `flag` is on.
+  @ViewBuilder
+  func perfIf<V: View>(_ flag: String, _ transform: (Self) -> V) -> some View {
+    if PerfFlags.on(flag) { transform(self) } else { self }
+  }
+}

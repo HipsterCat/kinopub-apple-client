@@ -5,6 +5,7 @@ import KinoPubBackend
 import PiraticKit
 import PiraticMedia
 import PiraticMetadata
+import PiraticLogging
 
 /// Primary chrome — classic system `TabView` tab bar on every platform.
 ///
@@ -2837,10 +2838,13 @@ private struct GuestListGrid: View {
 /// A list's right-click menu: open it, its page on TMDB / Trakt, its link.
 private struct GuestListMenu: ViewModifier {
   let list: CatalogTitlesClient.ListEntry
+  var enabled = true
   @Environment(NavigationState.self) private var navigationState
   @Environment(\.openURL) private var openURL
 
+  @ViewBuilder
   func body(content: Content) -> some View {
+    if !enabled { content } else {
     content.contextMenu {
       Button {
         navigationState.push(list.route)
@@ -2866,6 +2870,7 @@ private struct GuestListMenu: ViewModifier {
           Label("Copy Link", systemImage: "link")
         }
       }
+    }
     }
   }
 }
@@ -2909,7 +2914,7 @@ private struct GuestListCard: View {
     }
     .railCardInnerControl()
     .buttonStyle(MediaCardButtonStyle())
-    .modifier(GuestListMenu(list: list))
+    .modifier(GuestListMenu(list: list, enabled: !PerfFlags.on("nomenu")))
     .task(id: list.id) {
       guard posters.isEmpty, let page = await GuestListFirstPage.load(list) else { return }
       posters = Array(page.cards.prefix(4))
