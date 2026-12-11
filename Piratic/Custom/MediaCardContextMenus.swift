@@ -72,7 +72,9 @@ enum MediaCardContextMenus {
     onChangeImages: (() -> Void)? = nil,
     onOpenImageURL: ((URL) -> Void)? = nil,
     /// DEBUG menu rows — when empty, falls back to the card's painted artwork URL.
-    debugImageURLs: [URL] = []
+    debugImageURLs: [URL] = [],
+    /// Whether the picture URL rows show (`imageURLRowsEnabled` by default).
+    showsImageURLs: Bool = MediaCardContextMenus.imageURLRowsEnabled
   ) -> [MediaCardContextEntry] {
     // TODO(downloads): when `FeatureFlags.downloadsEnabled` ships, add Download here.
     var entries: [MediaCardContextEntry] = []
@@ -288,7 +290,7 @@ enum MediaCardContextMenus {
       appendDivider()
       entries.append(.action(MediaCardContextAction(
         id: "hide",
-        title: "Hide",
+        title: String(localized: "Remove from Continue Watching"),
         systemImage: "trash",
         handler: onHide
       )))
@@ -307,9 +309,11 @@ enum MediaCardContextMenus {
       markGroup()
     }
 
-    // MARK: Debug
-#if DEBUG
-    if let onOpenImageURL {
+    // MARK: Image URLs
+    // Where the card's pictures come from: DEBUG builds and any build with the admin
+    // token (Sasha uses the Release/TestFlight app daily; the rows sat behind DEBUG and
+    // «пропало опять» there, 2026-12-11). `MediaCardContextMenusTests` guards this.
+    if showsImageURLs, let onOpenImageURL {
       let rows = debugImageURLs.isEmpty
         ? artworkURLRows(for: card, surface: surface)
         : debugImageURLs.map { (role: String?.none, url: $0) }
@@ -320,13 +324,20 @@ enum MediaCardContextMenus {
         }
       }
     }
-#else
-    _ = debugImageURLs
-    _ = onOpenImageURL
-    _ = surface
-#endif
 
     return entries
+  }
+
+  /// Picture URL rows in card menus: always in DEBUG, in other builds for the admin (the
+  /// one who can Change Images, so the one who needs to see where a picture came from).
+  static var imageURLRowsEnabled: Bool {
+#if DEBUG
+    return true
+#elseif os(tvOS)
+    return false
+#else
+    return WorkerImageAdminTokenStore.isConfigured
+#endif
   }
 
   /// Every picture the card can draw: the cover at rest first, then the hover / peek
@@ -545,17 +556,13 @@ enum MediaCardContextMenus {
             listedInFolder: listedInFolder)
   }
 
-  /// DEBUG-only image URL rows (cast photos, etc.).
+  /// Image URL rows (cast photos, etc.), on the same terms as the card menu's.
   static func debugImageEntries(urls: [URL],
                                 openURL: @escaping (URL) -> Void) -> [MediaCardContextEntry] {
-#if DEBUG
+    guard imageURLRowsEnabled else { return [] }
     return urls.enumerated().map { index, url in
       imageURLEntry(index: index, role: nil, url: url, open: openURL)
     }
-#else
-    _ = (urls, openURL)
-    return []
-#endif
   }
 }
 
