@@ -52,6 +52,14 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
   /// Invoked when a download fails with an error.
   public var onDownloadFailed: (@MainActor (_ url: URL, _ metadata: Meta, _ error: Error) -> Void)?
 
+  /// Asked when the server refuses a file's link for good (4xx: kino.pub's signed links
+  /// expire after about a day): a fresh link to the same file, or nil when there is none.
+  /// The download then starts over from it, on its own.
+  public var refreshLink: (@MainActor (_ url: URL, _ metadata: Meta) async -> URL?)?
+
+  /// Links `refreshLink` gave: refused again, they are not refreshed a second time.
+  private var refreshedLinks: Set<URL> = []
+
   public init(fileSaver: FileSaving,
               database: DownloadedFilesDatabase<Meta>,
               controlDatabase: DownloadsControlDatabase<Meta>? = nil) {
@@ -94,6 +102,7 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
   /// was written back to the control database, so a removed download came back on relaunch.
   public func removeDownload(for url: URL) {
     serverErrorRetries[url] = nil
+    refreshedLinks.remove(url)
     retryTokens[url] = nil
     guard let download = activeDownloads[url] else {
       return
@@ -106,6 +115,7 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
 
   public func completeDownload(_ url: URL) {
     serverErrorRetries[url] = nil
+    refreshedLinks.remove(url)
     retryTokens[url] = nil
     activeDownloads[url] = nil
     controlDatabase?.remove(url: url)
@@ -318,17 +328,43 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
     serverErrorRetries[url] = nil
     retryTokens[url] = nil
     // The link itself is dead: kino.pub signs each file link for about a day (`e=` in
-    // its token), and a download left paused past that is refused for good. A paused row
-    // could only fail again on every tap («Раскопки» 1×08–1×10, 2026-12-11), so it goes,
-    // reported; downloading the episode again asks the API for a fresh link.
+    // its token), and a download left paused past that is refused on every tap
+    // («Раскопки» 1×08–1×10 at «Пауза · 0 %», 2026-12-11). The download knows its title,
+    // season and episode, so it asks for a fresh link and starts over from it. Only when
+    // there is none (or that one is refused too) does it go, reported.
     if let status, (400..<500).contains(status) {
-      onDownloadFailed?(url, download.metadata, URLError(.badServerResponse))
-      download.cancel()
-      completeDownload(url)
+      if let refreshLink, !refreshedLinks.contains(url) {
+        Logger.kit.info("[DOWNLOAD] HTTP \(status): asking a fresh link for \(url)")
+        download.awaitingRetry()
+        let metadata = download.metadata
+        Task { @MainActor [weak self, weak download] in
+          let fresh = await refreshLink(url, metadata)
+          // Paused, removed or restarted by the viewer meanwhile: leave it.
+          guard let self, let download, self.activeDownloads[url] === download,
+                download.state == .inProgress, !download.hasTask else { return }
+          if let fresh, fresh != url, self.activeDownloads[fresh] == nil {
+            Logger.kit.info("[DOWNLOAD] fresh link for \(download.metadata): \(fresh)")
+            self.refreshedLinks.insert(fresh)
+            self.completeDownload(url)
+            _ = self.startDownload(url: fresh, withMetadata: download.metadata)
+          } else {
+            self.dropRefused(url, download)
+          }
+        }
+        return
+      }
+      dropRefused(url, download)
       return
     }
     download.interrupted(resumeData: nil)
     onDownloadFailed?(url, download.metadata, URLError(.badServerResponse))
+  }
+
+  /// A link refused for good with no fresh one to take its place: the row goes, reported.
+  private func dropRefused(_ url: URL, _ download: Download<Meta>) {
+    onDownloadFailed?(url, download.metadata, URLError(.badServerResponse))
+    download.cancel()
+    completeDownload(url)
   }
 
   /// Gateway errors retried in a row, per download; cleared by the file's first bytes.

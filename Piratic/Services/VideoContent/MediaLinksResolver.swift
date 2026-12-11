@@ -136,4 +136,34 @@ final class MediaLinksResolver {
     if let result, result.files.hasPlayableURLs { resolved[id] = (result, Date()) }
     return result
   }
+
+  /// A fresh link to the file a download was fetching (`meta`: its title, season and
+  /// episode, quality), for when the CDN refused the old one — kino.pub signs file links
+  /// for about a day, so a download left paused past that cannot go on from its own.
+  /// The same file by its path where the ladder still has it, else the same quality,
+  /// else the best one. Nil when kino.pub gives nothing playable.
+  func freshFileURL(for meta: DownloadMeta, replacing old: URL,
+                    using service: VideoContentService) async -> URL? {
+    guard let item = try? await service.fetchDetails(for: String(meta.id), excludeLinks: true).item else {
+      return nil
+    }
+    let mediaID: Int?
+    if let season = meta.metadata.season {
+      mediaID = item.seasons?.first(where: { $0.number == season })?
+        .episodes.first(where: { $0.number == meta.metadata.video })?.id
+    } else {
+      let videos = item.videos ?? []
+      mediaID = (videos.first(where: { $0.number == meta.metadata.video }) ?? videos.first)?.id
+    }
+    guard let mediaID else { return nil }
+    invalidate(mediaID)
+    guard let files = await links(forMediaId: mediaID, using: service)?.files else { return nil }
+    let candidates = files.filter { !$0.url.http.isEmpty }
+    let file = candidates.first(where: { URL(string: $0.url.http)?.path == old.path })
+      ?? meta.quality.flatMap { quality in
+        candidates.first(where: { $0.honestQualityLabel == quality || $0.quality == quality })
+      }
+      ?? candidates.max(by: { $0.downloadRank < $1.downloadRank })
+    return file.flatMap { URL(string: $0.url.http) }
+  }
 }
