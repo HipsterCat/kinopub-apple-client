@@ -333,9 +333,8 @@ enum MediaCardContextMenus {
   static var imageURLRowsEnabled: Bool {
 #if DEBUG
     return true
-#elseif os(tvOS)
-    return false
 #else
+    // tvOS too: its rows offer Open only, Copy stays off there (`imageURLEntry`).
     return WorkerImageAdminTokenStore.isConfigured
 #endif
   }
