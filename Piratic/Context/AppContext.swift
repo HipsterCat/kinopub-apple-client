@@ -335,6 +335,11 @@ struct AppContext: AppContextProtocol {
       localProgressStore: localProgressStore,
       libraryState: libraryState
     )
+    // A file link refused after a long pause (kino.pub's expire in about a day): the
+    // download asks kino.pub for the same file again instead of failing.
+    downloadManager.refreshLink = { [contentService = context.contentService] old, meta in
+      await MediaLinksResolver.shared.freshFileURL(for: meta, replacing: old, using: contentService)
+    }
 #if DEBUG
     // `-PIRATICDetailFixture`: the detail page against local stand-ins (UI tests).
     if DetailFixture.isActive {

@@ -130,6 +130,55 @@ final class DownloadManagerTests: XCTestCase {
     XCTAssertEqual(failures, 1)
   }
 
+  /// An expired link (403) never works again: the row is dropped, with the failure reported.
+  func testARefusedLinkDropsTheDownload() {
+    let download = registerDownload()
+    download.state = .inProgress
+    var failures = 0
+    downloadManager.onDownloadFailed = { _, _, _ in failures += 1 }
+
+    downloadManager.keepAfterBadAnswer(url, status: 403)
+
+    XCTAssertNil(downloadManager.activeDownloads[url])
+    XCTAssertEqual(failures, 1)
+  }
+
+  /// An expired link with a fresh one to be had: the download starts over from it, no failure.
+  func testARefusedLinkStartsOverFromAFreshOne() async {
+    let download = registerDownload()
+    download.state = .inProgress
+    let fresh = URL(string: "http://example.com/fresh/testfile.txt")!
+    var failures = 0
+    downloadManager.onDownloadFailed = { _, _, _ in failures += 1 }
+    downloadManager.refreshLink = { _, _ in fresh }
+
+    downloadManager.keepAfterBadAnswer(url, status: 403)
+    for _ in 0..<20 where downloadManager.activeDownloads[fresh] == nil {
+      await Task.yield()
+    }
+
+    XCTAssertNil(downloadManager.activeDownloads[url])
+    XCTAssertEqual(downloadManager.activeDownloads[fresh]?.metadata, metadata)
+    XCTAssertEqual(failures, 0)
+    downloadManager.activeDownloads[fresh]?.pause()
+    downloadManager.completeDownload(fresh)
+  }
+
+  /// No fresh link: the row goes, reported.
+  func testARefusedLinkWithNoFreshOneIsDropped() async {
+    let download = registerDownload()
+    download.state = .inProgress
+    var failures = 0
+    downloadManager.onDownloadFailed = { _, _, _ in failures += 1 }
+    downloadManager.refreshLink = { _, _ in nil }
+
+    downloadManager.keepAfterBadAnswer(url, status: 403)
+    for _ in 0..<20 where failures == 0 { await Task.yield() }
+
+    XCTAssertNil(downloadManager.activeDownloads[url])
+    XCTAssertEqual(failures, 1)
+  }
+
   func testOnlyGatewayErrorsAreRetried() {
     XCTAssertEqual(DownloadManager<TestMeta>.serverErrorRetryDelay(status: 504, attempt: 0), 5)
     XCTAssertNotNil(DownloadManager<TestMeta>.serverErrorRetryDelay(status: 503, attempt: 2))
