@@ -164,6 +164,8 @@ public struct LampacFile: Sendable, Equatable, Hashable {
   public let maxQuality: String?
   public let season: Int?
   public let episode: Int?
+  /// The row's own title (Rutube / VK Видео name the video they found here).
+  public var title: String? = nil
 
   public static func == (lhs: LampacFile, rhs: LampacFile) -> Bool {
     lhs.method == rhs.method && lhs.url == rhs.url && lhs.season == rhs.season && lhs.episode == rhs.episode
@@ -229,7 +231,7 @@ public enum LampacClient {
                       subtitles: resolved.subtitles.isEmpty ? file.subtitles : resolved.subtitles,
                       headers: resolved.headers.isEmpty ? file.headers : resolved.headers,
                       label: file.label, voiceName: file.voiceName, maxQuality: resolved.maxQuality ?? file.maxQuality,
-                      season: file.season, episode: file.episode)
+                      season: file.season, episode: file.episode, title: file.title)
   }
 
   static func get(_ url: URL, session: URLSession) async throws -> Data {
@@ -332,7 +334,8 @@ public enum LampacClient {
                       qualities: qualities, subtitles: subtitles, headers: headers,
                       label: (row["translate"] as? String) ?? (row["name"] as? String),
                       voiceName: voice, maxQuality: row["maxquality"] as? String,
-                      season: int(row["s"]), episode: int(row["e"]))
+                      season: int(row["s"]), episode: int(row["e"]),
+                      title: (row["title"] as? String).flatMap { $0.isEmpty ? nil : $0 })
   }
 
   static func int(_ value: Any?) -> Int? {
@@ -345,5 +348,36 @@ public enum LampacClient {
   static func firstNumber(in text: String) -> Int? {
     guard let range = text.range(of: #"\d+"#, options: .regularExpression) else { return nil }
     return Int(text[range])
+  }
+}
+
+/// Whether a video Rutube / VK Видео found by «название год» is the film itself: its name,
+/// without the year, qualities and words like «фильм» / «часть 1», is the film's Russian or
+/// original title and nothing more (Lampac's own filter lets «Золотая дюна» and a two-hour
+/// «[КиноПозор] Дюна — анализ сюжета» through for «Дюна 2021»).
+public enum LampacTitleMatch {
+  static let filler: Set<String> = ["фильм", "film", "movie", "часть", "part", "1", "4k", "uhd", "hd", "fhd",
+                                    "fullhd", "hdr", "mp4", "mkv", "full", "полный", "полная", "версия"]
+
+  static func words(_ text: String, year: Int) -> [String] {
+    let years = Set([year - 1, year, year + 1].map(String.init))
+    return text.lowercased().replacingOccurrences(of: "ё", with: "е")
+      // «часть1» → «часть 1»; «2160p», «4k» and «mp4» stay whole.
+      .replacingOccurrences(of: "(\\p{L}{3})(\\d)", with: "$1 $2", options: .regularExpression)
+      .components(separatedBy: CharacterSet.alphanumerics.inverted)
+      .filter { word in
+        guard !word.isEmpty, !filler.contains(word), !years.contains(word) else { return false }
+        // 2160p, 1080p…
+        if word.hasSuffix("p"), word.dropLast().allSatisfy(\.isNumber), word.count > 3 { return false }
+        return true
+      }
+  }
+
+  public static func matches(_ name: String, titles: [String], year: Int) -> Bool {
+    let found = Set(words(name, year: year))
+    guard !found.isEmpty else { return false }
+    let wanted = titles.map { Set(words($0, year: year)) }.filter { !$0.isEmpty }
+    let allowed = wanted.reduce(into: Set<String>()) { $0.formUnion($1) }
+    return found.isSubset(of: allowed) && wanted.contains { $0.isSubset(of: found) }
   }
 }

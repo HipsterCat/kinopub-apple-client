@@ -134,4 +134,18 @@ final class LampacClientTests: XCTestCase {
     let names = query.queryItems.map(\.name)
     XCTAssertEqual(names, ["kinopoisk_id", "imdb_id", "title", "original_title", "year", "serial"])
   }
+
+  /// Real answers for «Дюна» 2021: VK's four videos are the film, Rutube's three are not.
+  func testTitleMatchKeepsTheFilmOnly() {
+    let titles = ["Дюна", "Dune"]
+    for name in ["2160p_Дюна_фильм_2021_4K_UHD.mp4", "Дюна 1 часть (2021)", "Дюна/Dune (2021)", "Дюна(часть1)2021"] {
+      XCTAssertTrue(LampacTitleMatch.matches(name, titles: titles, year: 2021), name)
+    }
+    for name in ["Золотая дюна (фильм, 2021)",
+                 "[КиноПозор] ДЮНА 2021 — Анализ сюжета. Часть 1",
+                 "Дюна 2021. Визуал. Звук. Персонажи. Часть 2",
+                 "Дюна: Часть вторая (2024)"] {
+      XCTAssertFalse(LampacTitleMatch.matches(name, titles: titles, year: 2021), name)
+    }
+  }
 }

@@ -205,8 +205,8 @@ class MediaItemModel: ObservableObject {
   /// phantom, Collaps, Kodik…), best first; empty without a server or while unknown.
   @Published public private(set) var lampacBalancers: [LampacBalancer] = []
   /// «Где смотреть» services Lampac found this film on, by offer id (`rutube`, `vkvideo`,
-  /// `anilibria`): their cards play it here instead of searching the site.
-  @Published public private(set) var lampacOffers: [String: LampacBalancer] = [:]
+  /// `anilibria`): their cards play that video here instead of searching the site.
+  @Published public private(set) var lampacOffers: [String: LampacOffer] = [:]
 
   /// The title page's YouTube videos: `TrailerRef.forTitlePage`'s languages and order,
   /// without the removed ones (`YouTubeThumbnailProbe`). Empty until they are checked, so
@@ -1170,25 +1170,41 @@ class MediaItemModel: ObservableObject {
     }
   }
 
-  /// Lampac lists Rutube, VK Видео and AniLiberty for every film; only a page with files means
-  /// the service has it (Rutube and VK search the title and year; films only).
+  /// Lampac lists Rutube, VK Видео and AniLiberty for every film; a service has it only when a
+  /// video it found is named as the film (Rutube and VK search the title and year; films only).
   private static let lampacOfferIDs = ["rutubemovie": "rutube", "vkmovie": "vkvideo", "aniliberty": "anilibria"]
   private func checkLampacOffers(server: LampacServer, key: String) async {
-    guard identity?.isSeries == false else { return }
-    await withTaskGroup(of: (String, LampacBalancer)?.self) { group in
+    guard let identity, !identity.isSeries else { return }
+    let titles = [identity.title, identity.originalTitle].filter { !$0.isEmpty }
+    let year = identity.year
+    await withTaskGroup(of: (String, LampacOffer)?.self) { group in
       for balancer in lampacBalancers {
         guard let offer = Self.lampacOfferIDs[balancer.id] else { continue }
         group.addTask {
           guard case let .movie(_, files) = try? await LampacClient.page(balancer.url, server: server),
-                !files.isEmpty else { return nil }
-          return (offer, balancer)
+                let file = files.first(where: { file in
+                  [file.title, file.label].compactMap { $0 }
+                    .contains { LampacTitleMatch.matches($0, titles: titles, year: year) }
+                }) else { return nil }
+          return (offer, LampacOffer(balancer: balancer, file: file))
         }
       }
       for await found in group {
-        guard let found, identity?.filmixKey == key else { continue }
+        guard let found, self.identity?.filmixKey == key else { continue }
         lampacOffers[found.0] = found.1
       }
     }
+  }
+
+  /// The film a «Где смотреть» card found through Lampac, in our player.
+  func lampacPlay(offer: LampacOffer) async -> ExternalVideo? {
+    guard let server = LampacAccount.storedServer,
+          let url = await lampacPlayable(offer.file, server: server) else { return nil }
+    let path = url.path.lowercased()
+    return ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: offer.balancer.name,
+                         streamURL: url, userAgent: nil,
+                         sourceKey: "lampac-\(offer.balancer.id)-\(mediaItem.id)-0-0",
+                         isHLS: !path.hasSuffix(".mp4") && !path.hasSuffix(".mkv"), pageURL: nil)
   }
 
   /// «Где смотреть» with the services Lampac found turned from a search into a free card.
@@ -3449,4 +3465,10 @@ struct ExternalTitle: Hashable, Sendable {
       createdAt: 0, updatedAt: 0, inWatchlist: nil, subscribed: nil, ac3: nil,
       bookmarks: nil, seasons: nil, videos: nil)
   }
+}
+
+/// A video Lampac found for a «Где смотреть» service, and the source that found it.
+struct LampacOffer {
+  let balancer: LampacBalancer
+  let file: LampacFile
 }

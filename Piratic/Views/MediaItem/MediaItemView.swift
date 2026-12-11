@@ -1719,8 +1719,8 @@ struct MediaItemView: View {
                                    countryChanged: { itemModel.storedWatchCountryChanged() },
                                    playsInApp: { itemModel.playsSoap4meInApp($0) || itemModel.lampacOffers[$0.provider.id] != nil },
                                    playInApp: { offer in
-                                     if let balancer = itemModel.lampacOffers[offer.provider.id] {
-                                       playFromLampac(balancer)
+                                     if let found = itemModel.lampacOffers[offer.provider.id] {
+                                       playLampacOffer(found)
                                      } else {
                                        playSoap4meMovie()
                                      }
@@ -2010,6 +2010,22 @@ struct MediaItemView: View {
   private func playFromLampac(_ balancer: LampacBalancer?) {
     Task { @MainActor in
       guard let video = await itemModel.lampacPlay(balancer: balancer) else {
+        errorHandler.setMessage(String(localized: "MediaItem_LampacPlayFailed"))
+        return
+      }
+#if os(macOS)
+      PlaybackWindowState.shared.show(item: video, mode: .trailer, from: navigationState)
+      openWindowForSoap4me(id: PlaybackWindowState.windowID)
+#else
+      navigationState.push(.trailerPlayer(video, token: UUID()))
+#endif
+    }
+  }
+
+  /// The video a «Где смотреть» card found through Lampac (Rutube, VK Видео), or a toast.
+  private func playLampacOffer(_ offer: LampacOffer) {
+    Task { @MainActor in
+      guard let video = await itemModel.lampacPlay(offer: offer) else {
         errorHandler.setMessage(String(localized: "MediaItem_LampacPlayFailed"))
         return
       }
