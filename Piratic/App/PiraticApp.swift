@@ -827,8 +827,13 @@ enum PerfScroll {
       ? .home
       : .collectionsGroup(raw.hasPrefix("collections:") ? String(raw.dropFirst(12)) : "kinopub-popular")
     navigation.selectBrowseTab(tab)
-    guard let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }),
-          let screen = window.screen?.visibleFrame else {
+    // Launched with `open -g` the window comes a moment after the first task runs.
+    var mainWindow: NSWindow?
+    for _ in 0..<60 where mainWindow == nil {
+      mainWindow = NSApp.windows.first { $0.canBecomeMain && $0.contentView != nil }
+      if mainWindow == nil { try? await Task.sleep(for: .milliseconds(250)) }
+    }
+    guard let window = mainWindow, let screen = (window.screen ?? NSScreen.main)?.visibleFrame else {
       Logger.app.error("perf scroll: no window")
       return
     }
