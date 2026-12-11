@@ -1182,9 +1182,9 @@ class MediaItemModel: ObservableObject {
         guard let offer = Self.lampacOfferIDs[balancer.id] else { continue }
         group.addTask {
           guard case let .movie(_, files) = try? await LampacClient.page(balancer.url, server: server),
+                // `translate` is the video's own name; `title` is ours with it in brackets.
                 let file = files.first(where: { file in
-                  [file.title, file.label].compactMap { $0 }
-                    .contains { LampacTitleMatch.matches($0, titles: titles, year: year) }
+                  file.label.map { LampacTitleMatch.matches($0, titles: titles, year: year) } ?? false
                 }) else { return nil }
           return (offer, LampacOffer(balancer: balancer, file: file))
         }
