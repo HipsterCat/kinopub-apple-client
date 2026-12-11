@@ -1199,7 +1199,7 @@ class MediaItemModel: ObservableObject {
   /// The episode the magnifying glass asked about, and its sources' rows.
   @Published private(set) var episodeSources: [EpisodeSourceRow] = []
   @Published private(set) var episodeSourcesNumbers: (season: Int, episode: Int)?
-  private var episodeSourcesTask: Task<Void, Never>?
+  private var episodeSourcesTasks: [Task<Void, Never>] = []
 
   static let kinoPubProvider = WatchProvider(id: "kinopub", name: "Кинопаб")
 
@@ -1207,7 +1207,7 @@ class MediaItemModel: ObservableObject {
   /// each row turning from a spinner into its answer as that source replies. Kinopub from the
   /// page itself; Filmix and soap4.me afresh, and what they answer also feeds their menus.
   func checkEpisodeSources(season: Int, episode: Int) {
-    episodeSourcesTask?.cancel()
+    episodeSourcesTasks.forEach { $0.cancel() }
     episodeSourcesNumbers = (season, episode)
     var rows: [EpisodeSourceRow] = []
     if !isExternal {
@@ -1220,30 +1220,27 @@ class MediaItemModel: ObservableObject {
     if soapSID != nil { rows.append(EpisodeSourceRow(provider: Self.soap4meProvider, status: .checking)) }
     episodeSources = rows
     let episodeKey = Soap4meSource.episodeKey(season: season, episode: episode)
-    episodeSourcesTask = Task { @MainActor [weak self, metadataService] in
-      await withTaskGroup(of: Void.self) { group in
-        if asksFilmix {
-          group.addTask { @MainActor [weak self] in
-            guard let self else { return }
-            let post = await self.fetchFilmixPost()
-            guard !Task.isCancelled else { return }
-            // The answer just received decides, not a post kept from the page's open.
-            guard let post else { return self.setEpisodeSource("filmix", .missing) }
-            self.filmixPost = post
-            let has = !self.filmixFiles(season: season, episode: episode).isEmpty
-            self.setEpisodeSource("filmix", has ? .available : .missing)
-          }
-        }
-        if let soapSID {
-          group.addTask { @MainActor [weak self] in
-            let files = await metadataService.soap4meFiles(sid: soapSID)
-            guard let self, !Task.isCancelled else { return }
-            if !files.isEmpty, self.externalMetadata.soap4meID == soapSID { self.soap4meFiles = files }
-            self.setEpisodeSource("soap4me", (files[episodeKey] ?? []).isEmpty ? .missing : .available)
-          }
-        }
+    // Separate tasks, not a task group: each row comes in on its own, and region-based
+    // isolation rejected main-actor child tasks capturing the model (Xcode 26).
+    let filmixTask: Task<Void, Never>? = asksFilmix ? Task { @MainActor [weak self] in
+      guard let self else { return }
+      let post = await self.fetchFilmixPost()
+      guard !Task.isCancelled else { return }
+      // The answer just received decides, not a post kept from the page's open.
+      guard let post else { return self.setEpisodeSource("filmix", .missing) }
+      self.filmixPost = post
+      let has = !self.filmixFiles(season: season, episode: episode).isEmpty
+      self.setEpisodeSource("filmix", has ? .available : .missing)
+    } : nil
+    let soapTask: Task<Void, Never>? = soapSID.map { sid in
+      Task { @MainActor [weak self, metadataService] in
+        let files = await metadataService.soap4meFiles(sid: sid)
+        guard let self, !Task.isCancelled else { return }
+        if !files.isEmpty, self.externalMetadata.soap4meID == sid { self.soap4meFiles = files }
+        self.setEpisodeSource("soap4me", (files[episodeKey] ?? []).isEmpty ? .missing : .available)
       }
     }
+    episodeSourcesTasks = [filmixTask, soapTask].compactMap { $0 }
   }
 
   private func setEpisodeSource(_ id: String, _ status: EpisodeSourceRow.Status) {
