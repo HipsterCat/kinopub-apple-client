@@ -1206,7 +1206,7 @@ public struct MediaCardView: View {
 #if os(tvOS)
     cardFocused
 #else
-    isHovered || cardFocused
+    PerfFlags.on("nohoveranim") ? false : (isHovered || cardFocused)
 #endif
   }
 

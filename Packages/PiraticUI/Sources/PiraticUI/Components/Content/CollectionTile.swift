@@ -125,7 +125,7 @@ public struct CollectionTile: View {
 #if os(tvOS)
     isFocused
 #else
-    isHovered || keyboardCardFocused
+    PerfFlags.on("nohoveranim") ? false : (isHovered || keyboardCardFocused)
 #endif
   }
 
@@ -237,8 +237,12 @@ public struct CollectionTileArt: View {
         if let cover {
           coverView(cover)
         } else {
-          GeometryReader { proxy in
-            CollectionFan(posters: posters, plate: proxy.size, isEngaged: isEngaged, style: style)
+          if PerfFlags.on("simplefan") {
+            Self.shape.fill(.fill.tertiary).padding(20)
+          } else {
+            GeometryReader { proxy in
+              CollectionFan(posters: posters, plate: proxy.size, isEngaged: isEngaged, style: style)
+            }
           }
         }
       }
