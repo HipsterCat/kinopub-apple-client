@@ -495,7 +495,7 @@ struct TVProfileSettingsView: View {
   }
 
   private func loadDeviceSettingsIfNeeded() async {
-    guard device.settings.streamingTypeOptions.isEmpty, !device.isLoading else { return }
+    guard !device.hasFetched, !device.isLoading else { return }
     await device.load(deviceService: appContext.deviceService, errorHandler: errorHandler)
   }
 

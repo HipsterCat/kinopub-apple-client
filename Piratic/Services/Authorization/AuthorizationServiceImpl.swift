@@ -145,6 +145,7 @@ final class AuthorizationServiceImpl: AuthorizationService, Sendable {
     AppContext.shared.contentStore.clearPersonalAccountData()
     UserProfileStore.shared.clear()
     MediaLinksResolver.shared.clear()
+    DeviceSettingsCache.clear()
     // Spotlight and Siri Suggestions held this account's titles.
     TitleSpotlightIndex.shared.clear()
     TitleIntentDonation.forgetAll()

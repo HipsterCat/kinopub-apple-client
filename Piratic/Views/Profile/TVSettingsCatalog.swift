@@ -121,7 +121,7 @@ final class TVSettingsCatalog {
   func open(_ category: Category) {
     if category.usesDeviceSettings, isSignedIn() {
       Task { [weak self] in
-        guard let self, self.device.settings.streamingTypeOptions.isEmpty, !self.device.isLoading else { return }
+        guard let self, !self.device.hasFetched, !self.device.isLoading else { return }
         await self.device.load(deviceService: self.deviceService, errorHandler: self.errorHandler)
         self.host.reloadPages()
       }

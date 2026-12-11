@@ -63,6 +63,7 @@ enum ServerLocationAuto {
       settings.serverLocation = target.id
       try await devices.updateSettings(deviceId: device.id, settings: settings)
       MediaLinksResolver.shared.clear()
+      DeviceSettingsCache.store(deviceId: device.id, title: device.title ?? "", settings: settings)
       Logger.app.notice("Server location: \(target.label, privacy: .public) for IP country \(country, privacy: .public)")
       return settings
     } catch {
@@ -91,6 +92,65 @@ enum ServerLocationAuto {
   }
 }
 
+/// The device profile as Kinopub last returned it, kept in memory and on disk, so the
+/// Network and Devices panes open on the known values at once and refresh quietly
+/// (Sasha, 2026-12-11: a spinner on every visit to «Сеть и подключение»). Cleared on sign-out.
+@MainActor
+enum DeviceSettingsCache {
+  private static let key = "settings.network.deviceSettingsCache"
+
+  /// `DeviceSettings` encodes only what a save sends; the cache keeps the options too.
+  struct Snapshot: Codable {
+    var deviceId: Int
+    var title: String
+    var supportSsl, supportHevc, supportHdr, support4k, mixedPlaylist: Bool
+    var streamingType, serverLocation: Int
+    var streamingTypeOptions, serverLocationOptions: [DeviceSettingOption]
+
+    var settings: DeviceSettings {
+      DeviceSettings(supportSsl: supportSsl, supportHevc: supportHevc, supportHdr: supportHdr,
+                     support4k: support4k, mixedPlaylist: mixedPlaylist,
+                     streamingType: streamingType, serverLocation: serverLocation,
+                     streamingTypeOptions: streamingTypeOptions,
+                     serverLocationOptions: serverLocationOptions)
+    }
+  }
+
+  private static var memory: Snapshot?
+  private static var readDisk = false
+
+  static var current: Snapshot? {
+    if !readDisk {
+      readDisk = true
+      if let data = UserDefaults.standard.data(forKey: key) {
+        memory = try? JSONDecoder().decode(Snapshot.self, from: data)
+      }
+    }
+    return memory
+  }
+
+  static func store(deviceId: Int, title: String, settings: DeviceSettings) {
+    let snapshot = Snapshot(deviceId: deviceId, title: title,
+                            supportSsl: settings.supportSsl, supportHevc: settings.supportHevc,
+                            supportHdr: settings.supportHdr, support4k: settings.support4k,
+                            mixedPlaylist: settings.mixedPlaylist,
+                            streamingType: settings.streamingType, serverLocation: settings.serverLocation,
+                            streamingTypeOptions: settings.streamingTypeOptions,
+                            serverLocationOptions: settings.serverLocationOptions)
+    readDisk = true
+    memory = snapshot
+    if let data = try? JSONEncoder().encode(snapshot) {
+      UserDefaults.standard.set(data, forKey: key)
+    }
+  }
+
+  static func clear() {
+    readDisk = true
+    memory = nil
+    UserDefaults.standard.removeObject(forKey: key)
+  }
+}
+
 /// Shared by the iOS / macOS pane below and tvOS Settings › Server & connection / Device.
 @MainActor
 final class DeviceSettingsPaneModel: ObservableObject {
@@ -111,21 +171,46 @@ final class DeviceSettingsPaneModel: ObservableObject {
   private var needsAnotherSave = false
 
   private var deviceId: Int?
+  /// Bumped by every change sent to the account: a refresh that started before it does not
+  /// put the older values back over the viewer's newer ones.
+  private var changeCount = 0
+  /// This instance has Kinopub's live answer, not only the cached one.
+  @Published private(set) var hasFetched = false
+
+  /// Opens on the last known profile (`DeviceSettingsCache`): no spinner when one exists.
+  init() {
+    if let cached = DeviceSettingsCache.current {
+      deviceId = cached.deviceId
+      deviceTitle = cached.title
+      settings = cached.settings
+      confirmed = cached.settings
+    }
+  }
 
   func load(deviceService: DeviceService, errorHandler: ErrorHandler) async {
+    let hadValues = isReady
+    let changesBefore = changeCount
     isLoading = true
     loadFailed = false
     defer { isLoading = false }
     do {
       let device = try await deviceService.fetchCurrentDevice()
       let fetched = try await deviceService.fetchSettings(deviceId: device.id)
+      DeviceSettingsCache.store(deviceId: device.id, title: device.title ?? "", settings: fetched)
+      hasFetched = true
+      guard changeCount == changesBefore, !isSaving else { return }
       // Id and values together, so a failed second step never pairs a new device's id
-      // with the values of the one before.
-      deviceId = device.id
-      deviceTitle = device.title ?? ""
-      settings = fetched
+      // with the values of the one before. Animated: a value that differs from the cached
+      // one cross-fades in place.
+      withAnimation {
+        deviceId = device.id
+        deviceTitle = device.title ?? ""
+        settings = fetched
+      }
       confirmed = fetched
     } catch {
+      // A quiet refresh behind values already on screen stays quiet.
+      if hadValues { return }
       loadFailed = true
       errorHandler.setError(error)
     }
@@ -146,6 +231,7 @@ final class DeviceSettingsPaneModel: ObservableObject {
       do {
         try await deviceService.updateSettings(deviceId: deviceId, settings: sent)
         confirmed = sent
+        DeviceSettingsCache.store(deviceId: deviceId, title: deviceTitle, settings: sent)
         // Links already fetched point at the old server or stream type: the next play
         // asks again. Cleared after every accepted write, so a later failed one in the
         // same batch cannot leave links for the route the account no longer uses.
@@ -157,7 +243,10 @@ final class DeviceSettingsPaneModel: ObservableObject {
         // the controls show what Kinopub really holds, and fall back to the last
         // acknowledged values only when that read fails too.
         let actual = try? await deviceService.fetchSettings(deviceId: deviceId)
-        if let actual { confirmed = actual }
+        if let actual {
+          confirmed = actual
+          DeviceSettingsCache.store(deviceId: deviceId, title: deviceTitle, settings: actual)
+        }
         // A control changed during the failed write or that read is the viewer's newest word: keep it on
         // screen and send it, rather than overwrite it with the read-back.
         if needsAnotherSave { continue }
@@ -179,6 +268,7 @@ final class DeviceSettingsPaneModel: ObservableObject {
       get: { self.settings[keyPath: keyPath] },
       set: { value in
         if keyPath == \DeviceSettings.serverLocation { ServerLocationAuto.isOn = false }
+        self.changeCount += 1
         self.settings[keyPath: keyPath] = value
         Task { await self.save(deviceService: deviceService, errorHandler: errorHandler) }
       }
@@ -189,6 +279,7 @@ final class DeviceSettingsPaneModel: ObservableObject {
 
   /// What `ServerLocationAuto` just saved to the account.
   func adopt(_ saved: DeviceSettings) {
+    changeCount += 1
     settings = saved
     confirmed = saved
     confirmSaved()
