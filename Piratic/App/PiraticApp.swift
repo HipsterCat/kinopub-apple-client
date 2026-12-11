@@ -870,17 +870,27 @@ enum PerfScroll {
   /// most common first.
   private static func logCPUDrawnLayers(in window: NSWindow) {
     var counts: [String: Int] = [:]
+    var places: [String: [String]] = [:]
+    let root = window.contentView?.layer
     func walk(_ layer: CALayer, depth: Int) {
+      // Hidden pages (other tabs kept alive) are not what this page costs.
+      guard !layer.isHidden, layer.opacity > 0 else { return }
       let name = String(describing: type(of: layer))
-      if name.contains("Drawing") || name.contains("Paint") || name.contains("Backing") {
+      if name.contains("Drawing") || name.contains("Paint") {
         let size = layer.bounds.size
-        counts["\(name) \(Int(size.width))x\(Int(size.height))", default: 0] += 1
+        let key = "\(name) \(Int(size.width))x\(Int(size.height))"
+        counts[key, default: 0] += 1
+        if places[key, default: []].count < 3, let root {
+          let origin = layer.convert(CGPoint.zero, to: root)
+          places[key, default: []].append("\(Int(origin.x)),\(Int(origin.y))")
+        }
       }
       layer.sublayers?.forEach { walk($0, depth: depth + 1) }
     }
     if let layer = window.contentView?.layer { walk(layer, depth: 0) }
     let top = counts.sorted { $0.value > $1.value }.prefix(25)
-      .map { "\($0.key) ×\($0.value)" }.joined(separator: "; ")
+      .map { "\($0.key) ×\($0.value) at \(places[$0.key, default: []].joined(separator: " "))" }
+      .joined(separator: "; ")
     Logger.app.notice("perf scroll layers: \(top, privacy: .public)")
   }
 
@@ -967,19 +977,15 @@ enum PerfScroll {
         let along = progress * 3 - Double(pass)
         let point = NSPoint(x: visible.minX + 20 + (visible.width - 40) * along,
                             y: visible.maxY - visible.height * (Double(pass) + 0.5) / 3)
-        // Straight to the hosting view under the point: a synthetic event through
-        // `NSWindow.sendEvent` never reached SwiftUI's hover (measured 2026-12-11).
-        if let event = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [],
-                                          timestamp: ProcessInfo.processInfo.systemUptime,
-                                          windowNumber: window.windowNumber, context: nil,
-                                          eventNumber: 0, clickCount: 0, pressure: 0),
-           let contentView = window.contentView,
-           var view = contentView.hitTest(contentView.convert(point, from: nil)) {
-          while !String(describing: type(of: view)).contains("HostingView"), let up = view.superview {
-            view = up
-          }
-          view.mouseMoved(with: event)
-        }
+        // Through the window server to this process, as a real pointer move arrives:
+        // events handed to the window or the hosting view directly never reached
+        // SwiftUI's hover (measured 2026-12-11). The person's own pointer does not move.
+        let flipped = window.convertPoint(toScreen: point)
+        let screenHeight = NSScreen.screens.first?.frame.height ?? 0
+        CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
+                mouseCursorPosition: CGPoint(x: flipped.x, y: screenHeight - flipped.y),
+                mouseButton: .left)?
+          .postToPid(ProcessInfo.processInfo.processIdentifier)
       }
       guard progress >= 1 else { return }
       link.invalidate()
