@@ -429,7 +429,6 @@ public struct MediaRowsView: View {
 #if os(tvOS)
     false
 #else
-    if PerfFlags.on("nohero") { return false }
     // A hero with no features is its skeleton (`HomeHeroSkeleton`): shown too.
     guard hero != nil, containerHeight > 0 else { return false }
 #if os(macOS)

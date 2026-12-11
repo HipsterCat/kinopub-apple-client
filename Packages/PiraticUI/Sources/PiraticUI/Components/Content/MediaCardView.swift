@@ -8,7 +8,6 @@ import SwiftUI
 import KinoPubBackend
 import PiraticMedia
 import PiraticMetadata
-import PiraticLogging
 
 /// What a single-click / Select on the card does.
 public enum MediaCardPrimaryAction: String, Codable, Hashable, Sendable {
@@ -1143,7 +1142,6 @@ public struct MediaCardView: View {
   }
 
   private var showsCaptionScores: Bool {
-    if PerfFlags.on("noscores") { return false }
     guard !card.usesStillChrome else { return false }
     guard captionScores.hasDisplayableScore else { return false }
     // Labelled scores are the only rating a card has while the aggregate is off —
