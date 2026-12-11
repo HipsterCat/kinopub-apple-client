@@ -318,6 +318,15 @@ public struct InfoPopupView<Content: View>: View {
 
 #if os(macOS)
   @State private var macContentHeight: CGFloat = 0
+  /// The fades' strength past the header and past Continue, 0…1: none with the text at
+  /// that end, so the first and the last line are never greyed (2026-12-11). Clamped in
+  /// the geometry transform, so scrolling through the middle redraws nothing.
+  @State private var macEdgeFades = EdgeFades()
+
+  private struct EdgeFades: Equatable {
+    var top: CGFloat = 0
+    var bottom: CGFloat = 0
+  }
 
   /// No navigation stack here: inside the page-hosted panel its toolbar would land in the
   /// window's toolbar. The same parts instead — a centred title over its subtitle, the
@@ -325,11 +334,6 @@ public struct InfoPopupView<Content: View>: View {
   /// a scroll view with its scroller.
   private var systemPanel: some View {
     VStack(spacing: 0) {
-      // The header above the scroll view, not a `safeAreaBar` over it: in this page-hosted
-      // panel macOS drew no scroll edge effect under the bar, soft or hard, so the body ran
-      // bare under the tabs and the xmark (2026-12-07, South Park's name over ✕). Here the
-      // text stops at the header's edge, as in a Mac sheet without a toolbar.
-      macHeader
       ScrollView(.vertical) {
         panelBody
       }
@@ -339,6 +343,18 @@ public struct InfoPopupView<Content: View>: View {
       } action: { _, height in
         macContentHeight = height
       }
+      .onScrollGeometryChange(for: EdgeFades.self) { geometry in
+        let fromTop = geometry.contentOffset.y + geometry.contentInsets.top
+        // `containerSize` is the viewport less the bars' insets: the offset runs from
+        // −top to contentSize − container − top (logged on Sasha's Mac, 2026-12-11).
+        let toBottom = geometry.contentSize.height - geometry.containerSize.height - fromTop
+        func strength(_ distance: CGFloat) -> CGFloat {
+          (min(1, max(0, distance / Self.fadeHeight)) * 20).rounded() / 20
+        }
+        return EdgeFades(top: strength(fromTop), bottom: strength(toBottom))
+      } action: { _, fades in
+        macEdgeFades = fades
+      }
       // Continue rides over the text's end, and the text fades out under it into the
       // panel's own colour — no strip of padding it stops dead at (Sasha, 2026-12-10/11).
       // Not the system's soft scroll edge effect: macOS draws none in this page-hosted
@@ -346,14 +362,22 @@ public struct InfoPopupView<Content: View>: View {
       // (13 variants tried on the Mac, 2026-12-10). The bar's height is in the content
       // insets above, so the last line still ends clear of the button. The system's edge
       // is hidden so a real sheet does not lay its hard plate over the fade.
-      .scrollEdgeEffectHidden(true, for: .bottom)
+      .scrollEdgeEffectHidden(true, for: [.top, .bottom])
+      // The header rides over the text's top the same way, fading it out under the title
+      // and the xmark (Sasha, 2026-12-11) rather than cutting lines in half at its edge.
+      // Without the fade the body ran bare under the tabs and the xmark (2026-12-07,
+      // South Park's name over ✕): macOS draws no scroll edge effect here.
+      .safeAreaBar(edge: .top) {
+        macHeader
+          .background { edgeFade(towards: .top, fadeOpacity: macEdgeFades.top) }
+      }
       .safeAreaBar(edge: .bottom) {
         if let confirmTitle {
           continueButton(confirmTitle)
             .padding(.horizontal, InfoPopupMetrics.padding)
             .padding(.top, 8)
             .padding(.bottom, InfoPopupMetrics.padding * 0.75)
-            .background { continueFade }
+            .background { edgeFade(towards: .bottom, fadeOpacity: macEdgeFades.bottom) }
         }
       }
       // After the bar, so the clip takes the bar's height in too: clipped on the scroll view
@@ -366,16 +390,31 @@ public struct InfoPopupView<Content: View>: View {
     .frame(maxWidth: InfoPopupMetrics.maxWidth)
   }
 
-  /// The panel's colour (`InfoPopupHostOverlay.hostedCard`, a Mac sheet's too), clear a
-  /// little above the button and solid from its middle down.
-  private var continueFade: some View {
+  /// The panel's colour (`InfoPopupHostOverlay.hostedCard`, a Mac sheet's too): solid
+  /// behind the bar itself, so the title and the button sit on a clean ground, then a
+  /// short fade past the bar to clear, towards the text.
+  /// Two lines' worth, so a line under the bar dims away rather than losing its tops flat.
+  /// `nonisolated`: the scroll-geometry transform (`Sendable`) reads it.
+  private nonisolated static var fadeHeight: CGFloat { InfoPopupMetrics.padding * 2 }
+
+  /// `fadeOpacity` is the fade's own strength past the bar: it grows in as the text
+  /// scrolls away from that end; the solid ground behind the bar stays.
+  private func edgeFade(towards edge: VerticalEdge, fadeOpacity: CGFloat = 1) -> some View {
     let background = Color(nsColor: .windowBackgroundColor)
-    return LinearGradient(stops: [.init(color: background.opacity(0), location: 0),
-                                  .init(color: background.opacity(0.85), location: 0.45),
-                                  .init(color: background, location: 0.7)],
-                          startPoint: .top, endPoint: .bottom)
-      .padding(.top, -InfoPopupMetrics.padding)
-      .allowsHitTesting(false)
+    let fade = LinearGradient(stops: [.init(color: background, location: 0),
+                                      .init(color: background.opacity(0.6), location: 0.4),
+                                      .init(color: background.opacity(0), location: 1)],
+                              startPoint: edge == .top ? .top : .bottom,
+                              endPoint: edge == .top ? .bottom : .top)
+      .frame(height: Self.fadeHeight)
+      .opacity(fadeOpacity)
+    return VStack(spacing: 0) {
+      if edge == .bottom { fade }
+      background
+      if edge == .top { fade }
+    }
+    .padding(edge == .top ? .bottom : .top, -Self.fadeHeight)
+    .allowsHitTesting(false)
   }
 
   private var macHeader: some View {
