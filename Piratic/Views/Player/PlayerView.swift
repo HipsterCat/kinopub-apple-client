@@ -83,6 +83,10 @@ struct PlayerView: View {
           closeAfterFailure()
         }
       } else {
+        // Other sources of the same film or episode, the viewer's pick (Sasha, 2026-12-11).
+        ForEach(playerManager.failureAlternatives) { alternative in
+          Button(alternative.title) { playerManager.playAlternative(alternative) }
+        }
         Button("Try Again") { playerManager.retryAfterFailure() }
       }
       Button("Close", role: .cancel) { closeAfterFailure() }
@@ -695,6 +699,12 @@ private struct SystemVideoPlayer: UIViewControllerRepresentable {
           self?.closeUnderAlert()
         })
       } else {
+        // Other sources of the same film or episode, the viewer's pick (Sasha, 2026-12-11).
+        for alternative in manager.failureAlternatives {
+          alert.addAction(UIAlertAction(title: alternative.title, style: .default) { [weak manager] _ in
+            manager?.playAlternative(alternative)
+          })
+        }
         alert.addAction(UIAlertAction(title: "Try Again".localized, style: .default) { [weak manager] _ in
           manager?.retryAfterFailure()
         })

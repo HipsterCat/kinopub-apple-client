@@ -7689,6 +7689,7 @@ struct WhereToWatchSheetKey: Equatable {
   let offers: [WatchOffer]?
   let kinoPubCatalogID: Int?
   let kinoPubConnected: Bool
+  var episodeSources: [MediaItemModel.EpisodeSourceRow] = []
 }
 
 struct WhereToWatchSheet: View {
@@ -7702,6 +7703,10 @@ struct WhereToWatchSheet: View {
   /// The services of the country just picked in the switch are still being asked: a spinner
   /// under the rows there are (the search ones), rather than «nothing» too early.
   var loading = false
+  /// An episode's sheet (its magnifying glass): the sources this app plays, each asked live,
+  /// on top; the series' services under them.
+  var episodeSources: [MediaItemModel.EpisodeSourceRow] = []
+  var playEpisodeSource: (String) -> Void = { _ in }
   @Environment(\.openURL) private var openURL
 
   /// «Кит во тьме глубин · Россия», under the sheet's title.
@@ -7710,7 +7715,17 @@ struct WhereToWatchSheet: View {
   }
 
   var body: some View {
-    if let offers = offers ?? (kinoPubCatalogID != nil ? [] : nil) {
+    if !episodeSources.isEmpty {
+      VStack(spacing: 0) {
+        rows(offers ?? [])
+        if loading {
+          ProgressView()
+            .controlSize(.small)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 12)
+        }
+      }
+    } else if let offers = offers ?? (kinoPubCatalogID != nil ? [] : nil) {
       if offers.isEmpty && kinoPubCatalogID == nil && loading {
         ProgressView()
           .frame(maxWidth: .infinity, minHeight: Self.logoSize * 2)
@@ -7750,6 +7765,7 @@ struct WhereToWatchSheet: View {
   // or the search field, which closed the panel), Return or Space opens the row.
 
   private enum RowID: Hashable {
+    case source(String)
     case kinoPub
     case offer(WatchOffer.ID)
   }
@@ -7764,7 +7780,8 @@ struct WhereToWatchSheet: View {
 
   /// The rows that do something, in order: where focus goes.
   private func focusOrder(_ offers: [WatchOffer]) -> [RowID] {
-    (kinoPubCatalogID != nil ? [.kinoPub] : [])
+    episodeSources.filter { $0.status == .available }.map { .source($0.id) }
+      + (kinoPubCatalogID != nil ? [.kinoPub] : [])
       + offers.filter { $0.url != nil }.map { .offer($0.id) }
   }
 
@@ -7773,18 +7790,30 @@ struct WhereToWatchSheet: View {
   }
 
   private func rows(_ offers: [WatchOffer]) -> some View {
-    var ids: [RowID] = kinoPubCatalogID != nil ? [.kinoPub] : []
+    var ids: [RowID] = episodeSources.map { .source($0.id) }
+    let firstSeriesIndex = ids.count
+    ids += kinoPubCatalogID != nil ? [.kinoPub] : []
     ids += offers.map { .offer($0.id) }
     let order = focusOrder(offers)
     return VStack(alignment: .leading, spacing: 0) {
       ForEach(Array(ids.enumerated()), id: \.element) { index, id in
-        if index > 0 {
+        if index > 0 && index == firstSeriesIndex && !episodeSources.isEmpty {
+          // The episode's sources above, the whole series' services below.
+          Text("MediaItem_EpisodeSourcesSeries")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 16)
+            .padding(.bottom, 4)
+        } else if index > 0 {
           // From the name, as a list's separator starts at the text; gone beside a lit row.
           Divider()
             .padding(.leading, Self.logoSize + Self.logoSpacing)
             .opacity(isLit(ids[index - 1]) || isLit(id) ? 0 : 1)
         }
         switch id {
+        case .source(let sourceID):
+          if let source = episodeSources.first(where: { $0.id == sourceID }) { sourceRow(source) }
         case .kinoPub:
           if let kinoPubCatalogID { kinoPubRow(kinoPubCatalogID) }
         case .offer(let offerID):
@@ -7891,6 +7920,55 @@ struct WhereToWatchSheet: View {
     }
   }
 
+  /// A source of the episode: a spinner while it is asked, then whether it has the episode;
+  /// one that has it plays it here.
+  private func sourceRow(_ source: MediaItemModel.EpisodeSourceRow) -> some View {
+    let available = source.status == .available
+    return rowShell(.source(source.id), enabled: available) {
+      playEpisodeSource(source.id)
+    } label: {
+      HStack(spacing: Self.logoSpacing) {
+        Group {
+          if source.id == MediaItemModel.kinoPubProvider.id {
+            KinoPubAppIcon(size: Self.logoSize)
+          } else {
+            WatchProviderLogo(provider: source.provider, size: Self.logoSize)
+          }
+        }
+        .opacity(source.status == .missing ? 0.5 : 1)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(verbatim: source.provider.name)
+            .foregroundStyle(source.status == .missing ? .secondary : .primary)
+          Group {
+            switch source.status {
+            case .checking:
+              Text("MediaItem_EpisodeSourceChecking")
+            case .available:
+              Text("\(Image(systemName: "bolt.fill")) \(Text("WatchOffer_InApp")) · \(Text("MediaItem_EpisodeSourceAvailable"))")
+            case .missing:
+              Text("MediaItem_EpisodeSourceMissing")
+            }
+          }
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+          .contentTransition(.opacity)
+        }
+        Spacer(minLength: 0)
+        switch source.status {
+        case .checking:
+          ProgressView().controlSize(.small)
+        case .available:
+          Image(systemName: "play.fill")
+            .font(TypeScale.rowChevron)
+            .foregroundStyle(.tertiary)
+        case .missing:
+          EmptyView()
+        }
+      }
+      .animation(.default, value: source.status)
+    }
+  }
+
   private func kinoPubRow(_ id: Int) -> some View {
     rowShell(.kinoPub, enabled: true) {
       openKinoPub(id)
@@ -7950,6 +8028,10 @@ struct WhereToWatchPopup: ViewModifier {
   var kinoPubCatalogID: Int? = nil
   var kinoPubConnected = false
   var openKinoPub: (Int) -> Void = { _ in }
+  /// An episode's popup (its magnifying glass): its sources, asked as it opens, and what
+  /// plays one. The subtitle then names the episode.
+  var episodeSources: [MediaItemModel.EpisodeSourceRow] = []
+  var playEpisodeSource: (String) -> Void = { _ in }
   /// Right before it appears, with the IP address's country (nil: unknown).
   let willOpen: (String?) -> Void
   let selectCountry: (String) -> Void
@@ -7984,7 +8066,8 @@ struct WhereToWatchPopup: ViewModifier {
                  header: header,
                  refreshKey: WhereToWatchPopupKey(
                    sheet: WhereToWatchSheetKey(offers: offers, kinoPubCatalogID: kinoPubCatalogID,
-                                               kinoPubConnected: kinoPubConnected),
+                                               kinoPubConnected: kinoPubConnected,
+                                               episodeSources: episodeSources),
                    country: country, tabs: tabs, loading: loading)) {
         WhereToWatchSheet(offers: offers, country: offersCountry, kinoPubCatalogID: kinoPubCatalogID,
                           kinoPubConnected: kinoPubConnected,
@@ -7992,7 +8075,12 @@ struct WhereToWatchPopup: ViewModifier {
                             isPresented = false
                             openKinoPub(id)
                           },
-                          loading: loading || offersCountry != country)
+                          loading: loading || offersCountry != country,
+                          episodeSources: episodeSources,
+                          playEpisodeSource: { id in
+                            isPresented = false
+                            playEpisodeSource(id)
+                          })
           // Left / right switch the country from the keyboard: Tab stays in the rows (it
           // left the sheet otherwise), so the switch is reached this way too.
           .onKeyPress(.leftArrow) { stepCountry(-1) }

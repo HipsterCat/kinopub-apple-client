@@ -1044,19 +1044,25 @@ class MediaItemModel: ObservableObject {
   /// Only explicit playback uses the saved account token. A miss leaves `filmixPost` nil.
   private func loadFilmix() {
     filmixPost = nil
-    guard DetailsEnrichmentPreferences.metadataFetchingEnabled, let identity, identity.year > 0,
-          let base = BundleConfiguration().tmdbProxyBaseURL.flatMap(URL.init(string:)) else { return }
-    let key = identity.filmixKey
     Task { @MainActor [weak self] in
-      guard let entry = await FilmixClient.lookup(
-        base: base, imdb: identity.imdb, kinopoisk: identity.kinopoisk,
-        nameRu: identity.title, nameOriginal: identity.originalTitle, year: identity.year,
-        isSeries: identity.isSeries, runtime: identity.runtimeMinutes) else { return }
-      let post = try? await FilmixClient.post(id: entry.id, token: nil,
-                                              deviceID: FilmixAccount.deviceID)
-      guard let self, self.identity?.filmixKey == key, let post, !post.isEmpty else { return }
+      guard let self, let post = await self.fetchFilmixPost() else { return }
       self.filmixPost = post
     }
+  }
+
+  /// Asks the worker for this title's Filmix id and Filmix for its voices, as a guest. Nil
+  /// when Filmix does not carry the title surely, or the page moved to another meanwhile.
+  private func fetchFilmixPost() async -> FilmixPost? {
+    guard DetailsEnrichmentPreferences.metadataFetchingEnabled, let identity, identity.year > 0,
+          let base = BundleConfiguration().tmdbProxyBaseURL.flatMap(URL.init(string:)) else { return nil }
+    let key = identity.filmixKey
+    guard let entry = await FilmixClient.lookup(
+      base: base, imdb: identity.imdb, kinopoisk: identity.kinopoisk,
+      nameRu: identity.title, nameOriginal: identity.originalTitle, year: identity.year,
+      isSeries: identity.isSeries, runtime: identity.runtimeMinutes) else { return nil }
+    let post = try? await FilmixClient.post(id: entry.id, token: nil, deviceID: FilmixAccount.deviceID)
+    guard self.identity?.filmixKey == key, let post, !post.isEmpty else { return nil }
+    return post
   }
 
   /// The voices Filmix offers for a film, or an episode (TMDB / TVmaze numbering), Russian
@@ -1137,6 +1143,211 @@ class MediaItemModel: ObservableObject {
     let wait = Swift.Duration.seconds(max(60, retryAfter))
       .formatted(.units(allowed: [.hours, .minutes], width: .abbreviated, maximumUnitCount: 1, fractionalPart: .hide(rounded: .up)))
     return String(format: String(localized: "MediaItem_FilmixRateLimitedFor"), wait)
+  }
+
+  // MARK: Other sources of one film or episode
+
+  /// The sources besides kino.pub this app plays a film (nil numbers) or an episode (TMDB /
+  /// TVmaze numbering) from, in the order they are offered: Filmix, soap4.me. Only where the
+  /// source really lists that episode — the episode's magnifying glass and the player's
+  /// failure alert offer it (Sasha, 2026-12-11: «по конкретной серии … при нажатии на лупу»).
+  func inAppSources(season: Int?, episode: Int?) -> [WatchProvider] {
+    var sources: [WatchProvider] = []
+    if !filmixFiles(season: season, episode: episode).isEmpty { sources.append(Self.filmixProvider) }
+    if let season, let episode {
+      if canPlayFromSoap4me,
+         !(soap4meFiles[Soap4meSource.episodeKey(season: season, episode: episode)] ?? []).isEmpty {
+        sources.append(Self.soap4meProvider)
+      }
+    } else if !mediaItem.isSeries, WorkerImageAdminTokenStore.isConfigured,
+              watchOffers?.contains(where: { $0.provider.id == "soap4me" }) == true {
+      sources.append(Self.soap4meProvider)
+    }
+    return sources
+  }
+
+  /// One of `inAppSources` as a video for our player (trailer mode), or why not (nil: the
+  /// source's generic «не отдал»).
+  func inAppVideo(source: String, season: Int?, episode: Int?) async -> (video: ExternalVideo?, failure: String?) {
+    switch source {
+    case "filmix":
+      let outcome = await filmixPlay(season: season, episode: episode)
+      return (outcome.video, outcome.failure ?? (outcome.video == nil ? String(localized: "MediaItem_FilmixPlayFailed") : nil))
+    case "soap4me":
+      let video: ExternalVideo?
+      if let season, let episode {
+        video = await soap4mePlay(season: season, episode: episode)
+      } else {
+        video = await soap4mePlayMovie()
+      }
+      return (video, video == nil ? String(localized: "MediaItem_Soap4mePlayFailed") : nil)
+    default:
+      return (nil, nil)
+    }
+  }
+
+  /// One source's row in an episode's «Где смотреть» (the magnifying glass): asked live as
+  /// the sheet opens, its status coming in on its own (Sasha, 2026-12-11: «искал бы
+  /// постепенно опрашивая источники … статусы один за другим … не нужно заранее хранить»).
+  struct EpisodeSourceRow: Identifiable, Equatable {
+    enum Status: Equatable { case checking, available, missing }
+    let provider: WatchProvider
+    var status: Status
+    var id: String { provider.id }
+  }
+
+  /// The episode the magnifying glass asked about, and its sources' rows.
+  @Published private(set) var episodeSources: [EpisodeSourceRow] = []
+  @Published private(set) var episodeSourcesNumbers: (season: Int, episode: Int)?
+  private var episodeSourcesTasks: [Task<Void, Never>] = []
+
+  static let kinoPubProvider = WatchProvider(id: "kinopub", name: "Кинопаб")
+
+  /// Asks each source whether it has this episode (TMDB / TVmaze numbering), all at once,
+  /// each row turning from a spinner into its answer as that source replies. Kinopub from the
+  /// page itself; Filmix and soap4.me afresh, and what they answer also feeds their menus.
+  func checkEpisodeSources(season: Int, episode: Int) {
+    episodeSourcesTasks.forEach { $0.cancel() }
+    episodeSourcesNumbers = (season, episode)
+    var rows: [EpisodeSourceRow] = []
+    if !isExternal {
+      rows.append(EpisodeSourceRow(provider: Self.kinoPubProvider,
+                                   status: kinoPubPlayable(season: season, episode: episode) == nil ? .missing : .available))
+    }
+    let asksFilmix = DetailsEnrichmentPreferences.metadataFetchingEnabled && identity != nil
+    if asksFilmix { rows.append(EpisodeSourceRow(provider: Self.filmixProvider, status: .checking)) }
+    let soapSID = canPlayFromSoap4me ? externalMetadata.soap4meID : nil
+    if soapSID != nil { rows.append(EpisodeSourceRow(provider: Self.soap4meProvider, status: .checking)) }
+    episodeSources = rows
+    let episodeKey = Soap4meSource.episodeKey(season: season, episode: episode)
+    // Separate tasks, not a task group: each row comes in on its own, and region-based
+    // isolation rejected main-actor child tasks capturing the model (Xcode 26).
+    let filmixTask: Task<Void, Never>? = asksFilmix ? Task { @MainActor [weak self] in
+      guard let self else { return }
+      let post = await self.fetchFilmixPost()
+      guard !Task.isCancelled else { return }
+      // The answer just received decides, not a post kept from the page's open.
+      guard let post else { return self.setEpisodeSource("filmix", .missing) }
+      self.filmixPost = post
+      let has = !self.filmixFiles(season: season, episode: episode).isEmpty
+      self.setEpisodeSource("filmix", has ? .available : .missing)
+    } : nil
+    let soapTask: Task<Void, Never>? = soapSID.map { sid in
+      Task { @MainActor [weak self, metadataService] in
+        let files = await metadataService.soap4meFiles(sid: sid)
+        guard let self, !Task.isCancelled else { return }
+        if !files.isEmpty, self.externalMetadata.soap4meID == sid { self.soap4meFiles = files }
+        self.setEpisodeSource("soap4me", (files[episodeKey] ?? []).isEmpty ? .missing : .available)
+      }
+    }
+    episodeSourcesTasks = [filmixTask, soapTask].compactMap { $0 }
+  }
+
+  private func setEpisodeSource(_ id: String, _ status: EpisodeSourceRow.Status) {
+    guard let index = episodeSources.firstIndex(where: { $0.id == id }) else { return }
+    episodeSources[index].status = status
+  }
+
+  /// An available row of the episode's sheet as something to play: kino.pub's episode in
+  /// media mode, another source's video in trailer mode.
+  func episodeSourcePlayable(_ id: String, season: Int, episode: Int) async
+    -> (item: (any PlayableItem)?, mode: WatchMode, failure: String?) {
+    if id == Self.kinoPubProvider.id {
+      return (kinoPubPlayable(season: season, episode: episode), .media, nil)
+    }
+    let result = await inAppVideo(source: id, season: season, episode: episode)
+    return (result.video, .trailer, result.failure)
+  }
+
+  static let filmixProvider = WatchProvider(id: "filmix", name: "Filmix")
+  static let soap4meProvider = WatchProvider(id: "soap4me", name: "soap4.me")
+
+  /// The player's failure alert for this title (`PlaybackAlternatives`): the other sources
+  /// that have the film or episode that failed. kino.pub's episode is offered when another
+  /// source failed and kino.pub has it.
+  func playbackAlternatives(for failed: any PlayableItem) -> [PlaybackAlternatives.Alternative] {
+    let external = failed as? ExternalVideo
+    let failedSource = external.map { video -> String in
+      if video.sourceKey.hasPrefix("filmix-") { return "filmix" }
+      if video.sourceKey.hasPrefix("soap4me") { return "soap4me" }
+      return "other"
+    } ?? "kinopub"
+    // A trailer or a YouTube clip is not the film: nothing to offer instead.
+    guard failedSource != "other" else { return [] }
+    // An episode whose official numbers are unknown offers nothing rather than another episode.
+    let isEpisode = external.map { Self.episodeNumbers(of: $0) != nil } ?? (failed.metadata.season != nil)
+    let numbers = officialNumbers(of: failed)
+    guard !isEpisode || numbers != nil else { return [] }
+    var list: [PlaybackAlternatives.Alternative] = []
+    for provider in inAppSources(season: numbers?.season, episode: numbers?.episode)
+    where provider.id != failedSource {
+      let title = provider.id == "filmix" ? "MediaItem_FilmixPlay" : "MediaItem_Soap4mePlay"
+      list.append(PlaybackAlternatives.Alternative(id: provider.id, title: title.localized) { [weak self] in
+        guard let self else { return .failed(String(localized: "MediaItem_FilmixPlayFailed")) }
+        let outcome = await self.inAppVideo(source: provider.id, season: numbers?.season, episode: numbers?.episode)
+        if let video = outcome.video { return .play(video, .trailer) }
+        return .failed(outcome.failure ?? "")
+      })
+    }
+    if failedSource != "kinopub", let kinoPub = kinoPubPlayable(season: numbers?.season, episode: numbers?.episode) {
+      list.append(PlaybackAlternatives.Alternative(id: "kinopub", title: String(localized: "MediaItem_KinoPubPlay")) {
+        .play(kinoPub, .media)
+      })
+    }
+    return list
+  }
+
+  /// kino.pub's own film or episode, when this page has it to play. `season` / `episode` are
+  /// official (TMDB / TVmaze) numbers: kino.pub's block that is that episode is found through
+  /// the episode grid's alignment (a block numbered 1 can be season 14).
+  private func kinoPubPlayable(season: Int?, episode: Int?) -> (any PlayableItem)? {
+    guard !isExternal else { return nil }
+    if let season, let episode {
+      for block in mediaItem.seasons ?? [] {
+        for item in block.episodes {
+          guard let schedule = self.schedule(for: item, in: block),
+                schedule.seasonNumber == season, schedule.episodeNumber == episode else { continue }
+          return item.stamped(season: block.number, mediaId: block.mediaId, seriesTitle: mediaItem.displayTitle)
+        }
+      }
+      return nil
+    }
+    guard !mediaItem.isSeries, !(mediaItem.videos ?? []).isEmpty else { return nil }
+    return mediaItem
+  }
+
+  /// The official (TMDB / TVmaze) season and episode a played item is: a Filmix or soap4.me
+  /// video carries them, a kino.pub episode is mapped through the episode grid's alignment.
+  /// Nil for a film, and for a kino.pub episode the grid has not placed.
+  private func officialNumbers(of item: any PlayableItem) -> (season: Int, episode: Int)? {
+    if item is ExternalVideo { return Self.episodeNumbers(of: item) }
+    guard let season = item.metadata.season, let number = item.metadata.video,
+          let block = mediaItem.seasons?.first(where: { $0.number == season }),
+          let episode = block.episodes.first(where: { $0.number == number }),
+          let schedule = schedule(for: episode, in: block) else { return nil }
+    return (schedule.seasonNumber, schedule.episodeNumber)
+  }
+
+  /// The season and episode a failed item is: kino.pub's own numbers, or the ones a Filmix
+  /// (`filmix-{id}-{s}-{e}-…`) or soap4.me (`soap4me/{sid}/{s}/{e}/{eid}`) video carries.
+  /// Nil for a film.
+  static func episodeNumbers(of item: any PlayableItem) -> (season: Int, episode: Int)? {
+    if let video = item as? ExternalVideo {
+      if video.sourceKey.hasPrefix("filmix-") {
+        let parts = video.sourceKey.split(separator: "-", maxSplits: 4)
+        guard parts.count >= 4, let season = Int(parts[2]), let episode = Int(parts[3]),
+              season > 0, episode > 0 else { return nil }
+        return (season, episode)
+      }
+      if let key = video.progressKey, key.hasPrefix("soap4me/") {
+        let parts = key.split(separator: "/")
+        guard parts.count >= 4, let season = Int(parts[2]), let episode = Int(parts[3]) else { return nil }
+        return (season, episode)
+      }
+      return nil
+    }
+    guard let season = item.metadata.season, let episode = item.metadata.video else { return nil }
+    return (season, episode)
   }
 
   /// The Filmix voice last picked (any title), as `FilmixFile.voiceKey`.

@@ -241,6 +241,8 @@ struct MediaItemView: View {
   /// An aired episode's magnifying glass pressed: «Где смотреть» opens once the IP address's
   /// country is known (`WhereToWatchPopup`).
   @State private var episodeWhereToWatchRequest = false
+  /// The episode whose magnifying glass opened «Где смотреть» (TMDB / TVmaze numbering).
+  @State private var whereToWatchEpisode: EpisodeNumbers?
   /// `loadHeroEpisodeExtras`.
   @State private var heroEpisodeExtras: [MediaScores.Extra] = []
   /// The page's visible height (non-tvOS).
@@ -503,6 +505,12 @@ struct MediaItemView: View {
       .task {
         relatedRowsMenu.bind(errorHandler: errorHandler)
         await relatedRowsMenu.refreshFolders()
+      }
+      // The player's failure alert offers this page's other sources (`PlaybackAlternatives`).
+      .task(id: itemModel.mediaItem.id) {
+        PlaybackAlternatives.shared.register(titleID: itemModel.mediaItem.id) { [weak itemModel] failed in
+          itemModel?.playbackAlternatives(for: failed) ?? []
+        }
       }
       .mediaCardNewFolderAlert(relatedRowsMenu)
       // Ambient muted trailer behind the hero, behind `FeatureFlags.heroAmbientTrailerEnabled`
@@ -1429,14 +1437,50 @@ struct MediaItemView: View {
 
   /// The magnifying glass on an aired episode kino.pub does not have opens the hero's
   /// «Где смотреть» popup with its countries' switch (Sasha, 2026-12-07: it scrolled down to
-  /// the section) — only while there is something to list. On tvOS the card keeps its toast.
-  private var findElsewhereAction: (() -> Void)? {
+  /// the section). On top, the sources this app plays, asked live for that episode, each
+  /// row's status coming in as its source answers (Sasha, 2026-12-11: «наличие каждой
+  /// серии»). On tvOS the card keeps its toast.
+  private var findElsewhereAction: ((Int, Int) -> Void)? {
 #if os(tvOS)
     nil
 #else
-    guard itemModel.watchOffers?.isEmpty == false else { return nil }
-    return { episodeWhereToWatchRequest = true }
+    return { [itemModel] season, episode in
+      whereToWatchEpisode = EpisodeNumbers(season: season, episode: episode)
+      itemModel.checkEpisodeSources(season: season, episode: episode)
+      episodeWhereToWatchRequest = true
+    }
 #endif
+  }
+
+  /// «Кит во тьме глубин · 2 сезон, 5 серия» under an episode's «Где смотреть».
+  private var whereToWatchSubtitle: String {
+    let title = itemModel.mediaItem.displayTitle
+    guard let episode = whereToWatchEpisode else { return title }
+    let numbers = String(format: "MediaItem_EpisodeLeadSeasonNumber".localized, episode.season, episode.episode)
+    return "\(title) · \(numbers)"
+  }
+
+  /// A source of the episode's «Где смотреть» picked: Kinopub's episode in our player, another
+  /// source's video in trailer mode, or a toast when the source gives nothing.
+  private func playEpisodeSource(_ id: String) {
+    guard let episode = whereToWatchEpisode else { return }
+    Task { @MainActor in
+      let result = await itemModel.episodeSourcePlayable(id, season: episode.season, episode: episode.episode)
+      guard let item = result.item else {
+        errorHandler.setMessage(result.failure ?? String(localized: "MediaItem_FilmixPlayFailed"))
+        return
+      }
+      if result.mode == .media {
+        navigationState.push(.player(item, token: UUID()))
+      } else if let video = item as? ExternalVideo {
+#if os(macOS)
+        PlaybackWindowState.shared.show(item: video, mode: .trailer, from: navigationState)
+        openWindowForSoap4me(id: PlaybackWindowState.windowID)
+#else
+        navigationState.push(.trailerPlayer(video, token: UUID()))
+#endif
+      }
+    }
   }
 
   /// The press waits for the IP lookup: the glyph is a spinner meanwhile.
@@ -1563,13 +1607,15 @@ struct MediaItemView: View {
                         onPageOffset: { pageScrollMinY = -$0 })
 #if !os(tvOS)
         .modifier(WhereToWatchPopup(request: $episodeWhereToWatchRequest,
-                                    title: itemModel.mediaItem.displayTitle,
+                                    title: whereToWatchSubtitle,
                                     offers: itemModel.watchOffers, offersCountry: itemModel.watchCountry,
                                     country: itemModel.requestedWatchCountry,
                                     loading: itemModel.watchOffersLoading,
                                     kinoPubCatalogID: itemModel.kinoPubCatalogID,
                                     kinoPubConnected: authState.userState == .authorized,
                                     openKinoPub: openKinoPub,
+                                    episodeSources: itemModel.episodeSources,
+                                    playEpisodeSource: playEpisodeSource,
                                     willOpen: { [itemModel] ip in itemModel.openWhereToWatch(ipCountry: ip) },
                                     selectCountry: { [itemModel] code in itemModel.selectWatchCountry(code) }))
 #endif
@@ -2540,3 +2586,9 @@ private struct VersionsScrollAnchor: ViewModifier {
   }
 }
 #endif
+
+/// A season and an episode, TMDB / TVmaze numbering.
+private struct EpisodeNumbers: Equatable {
+  let season: Int
+  let episode: Int
+}

@@ -241,9 +241,10 @@ struct SeasonsRailView: View {
   /// Follow or stop following the series. The bell on an episode not out yet offers it
   /// on hover / focus, and its menu toggles it (Sasha, 2026-11-29). Nil: no bell.
   var onToggleFollow: (() -> Void)? = nil
-  /// Lead to «Где смотреть»: the magnifying glass on an aired episode kino.pub does not
-  /// have. Nil while nothing is found elsewhere — that card keeps its lock and its toast.
-  var onFindElsewhere: (() -> Void)? = nil
+  /// Lead to «Где смотреть» for that episode (TMDB / TVmaze numbering): the magnifying glass
+  /// on an aired episode kino.pub does not have. Nil while nothing is found elsewhere — that
+  /// card keeps its lock and its toast.
+  var onFindElsewhere: ((_ season: Int, _ episode: Int) -> Void)? = nil
   /// That press is waiting for the IP address's country before «Где смотреть» opens: the
   /// glyph is a spinner meanwhile (Sasha, 2026-12-07).
   var findElsewhereWaits = false
@@ -2601,7 +2602,10 @@ struct SeasonsRailView: View {
         playFromSoap4me(season: schedule.seasonNumber, episode: schedule.episodeNumber, eid: nil)
       }
     case .follow: onToggleFollow?()
-    case .findElsewhere: onFindElsewhere?()
+    case .findElsewhere:
+      if case .unavailable(_, let schedule) = entry {
+        onFindElsewhere?(schedule.seasonNumber, schedule.episodeNumber)
+      }
     case .loading: break
     default: onUnavailableSelected?(message, systemImage)
     }
@@ -2632,7 +2636,9 @@ struct SeasonsRailView: View {
       items.append(.action(MediaCardContextAction(id: "where-to-watch",
                                                   title: "MediaItem_WhereToWatch".localized,
                                                   systemImage: "magnifyingglass",
-                                                  handler: onFindElsewhere)))
+                                                  handler: {
+        onFindElsewhere(schedule.seasonNumber, schedule.episodeNumber)
+      })))
     }
     let numbers: (season: Int, episode: Int)? = {
       switch entry {

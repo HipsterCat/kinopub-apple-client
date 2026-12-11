@@ -221,6 +221,7 @@
 		CC56116BA80003D77D725026 /* UserService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E096A9854A23E7112419816E /* UserService.swift */; };
 		CC5BCB9B70D6A6149B1532C3 /* MediaItemReviewsTVPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC580DFC7B4D2BD424316874 /* MediaItemReviewsTVPage.swift */; };
 		CC6EE5CC6B781942AC1BB9B6 /* ContinueWatchingVersionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF4584DC59ACEC618FE2F213 /* ContinueWatchingVersionsTests.swift */; };
+		0315383D133953F8010B975A /* PlaybackAlternatives.swift in Sources */ = {isa = PBXBuildFile; fileRef = 858E789ACB3297923B11F728 /* PlaybackAlternatives.swift */; };
 		CC70A3ACDD95F632A4F7AF05 /* PlaybackPreflight.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0789425A6308B745A21246A /* PlaybackPreflight.swift */; };
 		CC7198A0C7559FA67D48AE54 /* SubtitlePreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA3D49DABA7230D605EB1D1A /* SubtitlePreferences.swift */; };
 		CC71E7042A6DD119004AFB3F /* KinoPubBackend in Frameworks */ = {isa = PBXBuildFile; productRef = CC71E7032A6DD119004AFB3F /* KinoPubBackend */; };
@@ -454,6 +455,7 @@
 		C0584FF65D44F62C85D30B49 /* ProfileModel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ProfileModel.swift; sourceTree = "<group>"; };
 		C06F8153250BDCBCFBF187EE /* WatchlistView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchlistView.swift; sourceTree = "<group>"; };
 		C075DE853C4BCA97F40E647C /* FeatureFlagsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeatureFlagsView.swift; sourceTree = "<group>"; };
+		858E789ACB3297923B11F728 /* PlaybackAlternatives.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlaybackAlternatives.swift; sourceTree = "<group>"; };
 		C0789425A6308B745A21246A /* PlaybackPreflight.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlaybackPreflight.swift; sourceTree = "<group>"; };
 		C093FA26A7C0B12B9C01030A /* ViewerStateReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerStateReader.swift; sourceTree = "<group>"; };
 		C094DFFEB923ABB1B117DFA4 /* CastRanking.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastRanking.swift; sourceTree = "<group>"; };
@@ -1077,6 +1079,7 @@
 			isa = PBXGroup;
 			children = (
 				B059A1520B403103C62F2029 /* TrackPreferenceStore.swift */,
+				858E789ACB3297923B11F728 /* PlaybackAlternatives.swift */,
 				C0789425A6308B745A21246A /* PlaybackPreflight.swift */,
 				CE58EAE7FF364CC53E6F161E /* PlaybackMediaContext.swift */,
 			);
@@ -1961,6 +1964,7 @@
 				CAD2DCCC8C6A69CA55CDA23E /* MediaLibraryStore.swift in Sources */,
 				F536037737A47476667A0673 /* ViewerStateReader.swift in Sources */,
 				CD7D8FFFD27325B648800226 /* TrackPreferenceStore.swift in Sources */,
+				0315383D133953F8010B975A /* PlaybackAlternatives.swift in Sources */,
 				CC70A3ACDD95F632A4F7AF05 /* PlaybackPreflight.swift in Sources */,
 				FA07CD3C39305E30DF773013 /* PlaybackMediaContext.swift in Sources */,
 				CC56116BA80003D77D725026 /* UserService.swift in Sources */,

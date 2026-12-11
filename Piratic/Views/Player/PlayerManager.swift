@@ -891,6 +891,46 @@ class PlayerManager: ObservableObject {
     }
   }
 
+  /// The failure alert's other sources for what failed (`PlaybackAlternatives`): «Смотреть
+  /// на Filmix», «Смотреть на Кинопабе»… A download, a channel or a trailer offers none.
+  var failureAlternatives: [PlaybackAlternatives.Alternative] {
+    guard failedDownloadURL == nil, watchMode != .live else { return [] }
+    // A kino.pub trailer is not the film; Filmix / soap4.me videos play in trailer mode too.
+    if watchMode == .trailer, !(playItem is ExternalVideo) { return [] }
+    return PlaybackAlternatives.shared.alternatives(for: playItem)
+  }
+
+  /// Bumped by every `retarget` and teardown: an alternative that resolves after the
+  /// viewer picked something else (another episode in the Mac sidebar has the same title id)
+  /// is dropped.
+  private var playbackRequestGeneration = 0
+
+  /// The viewer picked another source in the failure alert: the same film or episode from
+  /// there, in this player, from where this one was (or meant to start). Nothing switches
+  /// on its own (Sasha, 2026-12-11).
+  @MainActor
+  func playAlternative(_ alternative: PlaybackAlternatives.Alternative) {
+    let current = player.currentTime().seconds
+    let position = current.isFinite && current > 5 ? current : (preSeekedResumeTime ?? 0)
+    playbackRequestGeneration += 1
+    let generation = playbackRequestGeneration
+    playbackState = .preparing
+    Logger.app.info("failure alert: \(alternative.id, privacy: .public) instead of item \(self.playItem.id)")
+    Task { @MainActor [weak self] in
+      let outcome = await alternative.resolve()
+      // The viewer closed the player or started something else meanwhile.
+      guard let self, self.playbackRequestGeneration == generation, self.playbackState == .preparing else { return }
+      switch outcome {
+      case let .play(item, mode):
+        self.retarget(playItem: item, watchMode: mode, trackProfile: self.trackProfile, plan: self.plan)
+        // After `retarget`, which clears it; its preparation runs on a later turn.
+        if position > 5 { self.startsAt = position }
+      case let .failed(message):
+        self.playbackState = .failed(message)
+      }
+    }
+  }
+
   /// The failure alert's «Смотреть онлайн»: the same item from the stream links, past the
   /// copy on disk. An episode that came without links asks for them first
   /// (`resolveStreamLinksIfNeeded`), the way a stream with no download does. Opened from
@@ -1151,6 +1191,7 @@ class PlayerManager: ObservableObject {
                 watchMode: WatchMode,
                 trackProfile: TitleTrackProfile,
                 plan: PlaybackPlan) {
+    playbackRequestGeneration += 1
     finalizeCurrentPlayback(clearItem: false)
     // The guide followed the previous channel; the next item starts from nothing.
     liveGuideTask?.cancel()
@@ -1269,6 +1310,7 @@ class PlayerManager: ObservableObject {
   /// `replaceCurrentItem(with: nil)` is the part that matters: pausing alone leaves a
   /// loaded item, a live resource loader and an active audio session behind.
   func tearDownForReplacement(keepsLiveSession: Bool = false) {
+    playbackRequestGeneration += 1
     // The last tick can be ten seconds behind and the server's mark thirty, and this
     // stream is about to stop existing — so where the viewer actually left off is
     // written down first. Clearing the cadence is what lets that final mark reach the

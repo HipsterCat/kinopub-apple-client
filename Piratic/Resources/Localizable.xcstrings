@@ -15532,6 +15532,74 @@
         }
       }
     },
+    "MediaItem_EpisodeSourceAvailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "has this episode"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "эта серия есть"
+          }
+        }
+      }
+    },
+    "MediaItem_EpisodeSourceChecking" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking for this episode…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ищу эту серию…"
+          }
+        }
+      }
+    },
+    "MediaItem_EpisodeSourceMissing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No such episode"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этой серии нет"
+          }
+        }
+      }
+    },
+    "MediaItem_EpisodeSourcesSeries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Whole series"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Весь сериал"
+          }
+        }
+      }
+    },
     "MediaItem_EpisodesShort" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15954,6 +16022,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сериал"
+          }
+        }
+      }
+    },
+    "MediaItem_KinoPubPlay" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watch on Kinopub"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Смотреть на Кинопабе"
           }
         }
       }
