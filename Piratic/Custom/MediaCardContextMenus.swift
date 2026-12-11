@@ -455,7 +455,7 @@ enum MediaCardContextMenus {
     pushRoute: @escaping (Route) -> Void,
     openURL: @escaping (URL) -> Void,
     isContinueWatchingStyle: Bool = false,
-    includePlay: Bool = false,
+    onPlay: (() -> Void)? = nil,
     includeGoToTitle: Bool = true,
     /// The folder this card was listed from: kino.pub's own word that the title is in it,
     /// for a listing payload that carries no `bookmarks`.
@@ -498,7 +498,7 @@ enum MediaCardContextMenus {
       for: card,
       surface: surface,
       bookmarkFolders: folderOptions,
-      onPlay: includePlay ? { menu.play(card, push: pushRoute) } : nil,
+      onPlay: onPlay,
       onDownload: nil,
       onGoToTitle: includeGoToTitle ? { pushRoute(.detailsById(card.itemID)) } : nil,
       onOpenInNewWindow: newWindowAction(

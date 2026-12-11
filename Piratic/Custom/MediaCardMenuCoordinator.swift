@@ -151,18 +151,50 @@ final class MediaCardMenuCoordinator: ObservableObject {
                                                initialKind: card.isLandscape ? .cover : .poster)
   }
 
-  func play(_ card: MediaCard, push: @escaping (Route) -> Void) {
+  func play(_ card: MediaCard, inHero: Bool = false, navigation: NavigationState) {
     // The spinner is on the card from the press: finding the episode is part of the wait.
     let launcher = PlaybackLauncher.shared
-    let ticket = launcher.beginResolving(cardID: card.id)
+    let lookup = Task {
+      try Task.checkCancellation()
+      let (item, playable) = try await Self.resolve(card, using: contentService, preferCachedTitle: inHero)
+      try Task.checkCancellation()
+      membership.seed(from: item)
+      return playable
+    }
+    guard let (ticket, deadline) = launcher.beginResolving(cardID: card.id, inHero: inHero,
+                                                           cancelLookup: { lookup.cancel() }) else {
+      lookup.cancel()
+      return
+    }
+    let origin = PlaybackLauncher.place(of: navigation)
+    func canPresent() -> Bool {
+      guard launcher.isCurrent(ticket) else { return false }
+      guard PlaybackLauncher.appIsActive, PlaybackLauncher.place(of: navigation) == origin else {
+        launcher.endResolving(ticket)
+        return false
+      }
+      return true
+    }
+    let handoff = Task {
+      let clock = ContinuousClock()
+      while !Task.isCancelled, canPresent() {
+        let now = clock.now
+        if now >= deadline {
+          launcher.endResolving(ticket, keepsLookup: true)
+          navigation.push(.player(DeferredCardPlayback(card: card, lookup: lookup), token: UUID()))
+          return
+        }
+        try? await clock.sleep(until: min(now.advanced(by: .milliseconds(150)), deadline))
+      }
+    }
     Task {
+      defer { handoff.cancel() }
       do {
-        let (item, playable) = try await Self.resolve(card, using: contentService)
-        membership.seed(from: item)
-        // Another press, or the page left, while the episode was looked up: nothing plays.
-        guard launcher.isCurrent(ticket) else { return }
-        push(.player(playable, token: UUID()))
+        let playable = try await lookup.value
+        guard canPresent() else { return }
+        navigation.push(.player(playable, token: ticket))
       } catch {
+        guard canPresent() else { return }
         launcher.endResolving(ticket)
         errorHandler?.setError(error)
       }
@@ -172,14 +204,67 @@ final class MediaCardMenuCoordinator: ObservableObject {
   /// **What Play on a card plays** — the title's details, its seasons stamped, cached for
   /// the player, and the episode the card points at (or the title's next one). One answer
   /// for every surface that plays a card: Home, and the player's own Up Next tab.
-  static func resolve(_ card: MediaCard, using contentService: VideoContentService)
-    async throws -> (item: MediaItem, playable: any PlayableItem) {
-    var item = try await contentService.fetchDetails(for: "\(card.itemID)").item
+  static func resolve(_ card: MediaCard, using contentService: VideoContentService,
+                      preferCachedTitle: Bool = false)
+    async throws -> (item: MediaItem, playable: any PlayableItem & Sendable) {
+    if preferCachedTitle, let (item, season, episode) = cachedBannerEpisode(card) {
+      var playable = episode.stamped(season: season.number, mediaId: item.id,
+                                     seriesTitle: item.localizedTitle)
+      playable.files = []  // Cached episode facts do not vouch for its signed URLs.
+      AppContext.shared.localProgressStore.cacheItem(item)
+      return (item, playable)
+    }
+    // The banner's ordinary movie already tells us the video id via its cached title.
+    // Only signed links need refreshing. An incomplete listing or an ambiguous version
+    // still goes through the same details lookup as a catalogue card.
+    if preferCachedTitle, let cached = cachedBannerVideo(card),
+       let links = await MediaLinksResolver.shared.links(forMediaId: cached.videoID, using: contentService),
+       links.files.hasPlayableURLs {
+      try Task.checkCancellation()
+      var item = cached.item
+      item.videos?[cached.index].applyPlaybackLinks(links)
+      AppContext.shared.localProgressStore.cacheItem(item)
+      return (item, item)
+    }
+    try Task.checkCancellation()
+    var item = try await contentService.fetchDetails(
+      for: "\(card.itemID)", excludeLinks: preferCachedTitle && card.isSeries
+    ).item
+    try Task.checkCancellation()
     // Stamp the seasons before an episode leaves this scope: `/v1/watching*` keys
     // on the item id and an episode carries it only from here.
     item.stampSeasons()
     AppContext.shared.localProgressStore.cacheItem(item)
     return (item, playable(from: item, preferring: card))
+  }
+
+  /// Only an unambiguous video we already know. Warming never asks for title details.
+  func warmBannerLinks(_ card: MediaCard) {
+    guard let videoID = Self.cachedBannerVideo(card)?.videoID
+      ?? Self.cachedBannerEpisode(card)?.episode.id else { return }
+    Task {
+      await MediaLinksResolver.shared.warm(forMediaId: videoID, using: contentService)
+    }
+  }
+
+  private static func cachedBannerEpisode(_ card: MediaCard) -> (item: MediaItem, season: Season, episode: Episode)? {
+    guard card.isSeries, let seasonNumber = card.season, let episodeNumber = card.video,
+          let cached = ListedItemCache.shared.item(id: card.itemID) else { return nil }
+    let item = WatchingListCache.shared.reconciled(cached)
+    guard let season = item.seasons?.first(where: { $0.number == seasonNumber }),
+          let episode = season.episodes.first(where: { $0.number == episodeNumber }),
+          episode.id > 0 else { return nil }
+    return (item, season, episode)
+  }
+
+  private static func cachedBannerVideo(_ card: MediaCard) -> (item: MediaItem, videoID: Int, index: Int)? {
+    guard card.itemID > 0, !card.isSeries,
+          let cached = ListedItemCache.shared.item(id: card.itemID),
+          !cached.isEpisodicType, cached.playbackVariants.isEmpty else { return nil }
+    let item = WatchingListCache.shared.reconciled(cached)
+    guard let video = item.primaryVideo, video.id > 0,
+          let index = item.videos?.firstIndex(where: { $0.id == video.id }) else { return nil }
+    return (item, video.id, index)
   }
 
   func toggleWatchlist(_ card: MediaCard) {
@@ -377,7 +462,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
 
   // MARK: - Play target
 
-  private static func playable(from item: MediaItem, preferring card: MediaCard) -> any PlayableItem {
+  private static func playable(from item: MediaItem, preferring card: MediaCard) -> any PlayableItem & Sendable {
     if let seasonNum = card.season, let video = card.video,
        let season = item.seasons?.first(where: { $0.number == seasonNum }),
        let episode = season.episodes.first(where: { $0.number == video }) {
@@ -403,4 +488,36 @@ final class MediaCardMenuCoordinator: ObservableObject {
     }
     return item
   }
+}
+
+/// A card whose original details request is still in flight when its player opens.
+/// Keep the route identity stable while the player adopts the actual film or episode.
+final class DeferredCardPlayback: PlayableItem {
+  let card: MediaCard
+  private let identity = UUID()
+  @MainActor private var lookup: Task<any PlayableItem & Sendable, Error>?
+
+  var id: Int { card.itemID }
+  var metadata: WatchingMetadata { .init(id: id, video: card.video, season: card.season) }
+  var files: [FileInfo] { [] }
+  var trailer: Trailer? { nil }
+  var subtitles: [Subtitle] { [] }
+
+  @MainActor
+  init(card: MediaCard, lookup: Task<any PlayableItem & Sendable, Error>) {
+    self.card = card
+    self.lookup = lookup
+  }
+
+  @MainActor
+  func takeLookup(using service: VideoContentService) -> Task<any PlayableItem & Sendable, Error> {
+    if let lookup {
+      self.lookup = nil
+      return lookup
+    }
+    return Task { try await MediaCardMenuCoordinator.resolve(card, using: service).playable }
+  }
+
+  static func == (lhs: DeferredCardPlayback, rhs: DeferredCardPlayback) -> Bool { lhs.identity == rhs.identity }
+  func hash(into hasher: inout Hasher) { hasher.combine(identity) }
 }

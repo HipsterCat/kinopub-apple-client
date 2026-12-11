@@ -397,9 +397,10 @@ final class NavigationState {
   func push(_ route: Route) {
 #if os(macOS)
     switch route {
-    case .player(let item, _):
+    case .player(let item, let token):
       // The window comes up once the stream is ready, the spinner on the card meanwhile.
-      PlaybackLauncher.shared.launch(item: item, mode: .media, token: nil, navigation: self) { [weak self] in
+      PlaybackLauncher.shared.launch(item: item, mode: .media, token: nil, cardTicket: token,
+                                     navigation: self) { [weak self] in
         PlaybackWindowState.shared.show(item: item, mode: .media, from: self)
         self?.playerWindowRequestID = UUID()
       }
@@ -420,7 +421,8 @@ final class NavigationState {
     // shows a spinner meanwhile, and leaving the page drops the wait — no player turns up
     // late over another page, none stacks on another.
     if case .player(let item, let token) = route {
-      PlaybackLauncher.shared.launch(item: item, mode: .media, token: token, navigation: self) { [weak self] in
+      PlaybackLauncher.shared.launch(item: item, mode: .media, token: token, cardTicket: token,
+                                     navigation: self) { [weak self] in
         self?.append(route)
       }
       return

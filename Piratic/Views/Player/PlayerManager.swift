@@ -99,6 +99,7 @@ class PlayerManager: ObservableObject {
   private var actionsService: UserActionsService
   /// Only for resolving missing stream links — see `resolveStreamLinksIfNeeded`.
   let contentService: VideoContentService
+  private var cardLookup: Task<any PlayableItem & Sendable, Error>?
   /// Skip times of the stream playing (`PlaybackSkip.swift`), the clock that watches
   /// them, and the skip on offer now: AVKit's button on tvOS, ours on iOS and the Mac.
   var skipSegments: SkipSegments?
@@ -534,7 +535,39 @@ class PlayerManager: ObservableObject {
     PlaybackAudioSession.activate()
 #endif
 
+    let generation = selectionGeneration
+    if let deferred = playItem as? DeferredCardPlayback {
+      let lookup = deferred.takeLookup(using: contentService)
+      cardLookup = lookup
+      do {
+        let resolved = try await lookup.value
+        guard generation == selectionGeneration, playbackState == .preparing else { return }
+        cardLookup = nil
+        playItem = resolved
+        trackProfile = PlaybackSession.trackProfile(for: resolved)
+        plan = PlaybackPreflight.shared.plan(for: resolved, profile: trackProfile)
+        configureSubtitles()
+        if !startsFromBeginning, startsAt == nil,
+           let watched = PlaybackLauncher.watchedPlace(of: resolved) {
+          if watched.atEnd || WatchProgress(position: watched.place, duration: watched.runtime).isFinished {
+            startsFromBeginning = true
+          } else {
+            startsAt = watched.place
+          }
+        }
+#if os(macOS)
+        RecentPlaybacks.shared.record(resolved, mode: watchMode)
+#endif
+      } catch {
+        guard generation == selectionGeneration, playbackState == .preparing else { return }
+        cardLookup = nil
+        prepareWatchdog?.cancel()
+        playbackState = .failed(error.userFacingMessage)
+        return
+      }
+    }
     await resolveStreamLinksIfNeeded()
+    guard generation == selectionGeneration, playbackState == .preparing else { return }
     if sourceChain == nil {
       sourceChain = playbackSources
       sourceIndex = 0
@@ -659,9 +692,11 @@ class PlayerManager: ObservableObject {
           sourceChain == nil,
           playbackSources.isEmpty,
           let episode = playItem as? Episode else { return }
+    let generation = selectionGeneration
     let filled = await MediaLinksResolver.shared.filled(episode, using: contentService)
     // Retargeted while the links were on their way: these are not what it plays now.
-    if (playItem as? Episode)?.id == episode.id { playItem = filled }
+    guard generation == selectionGeneration else { return }
+    playItem = filled
     configureSubtitles()
   }
 
@@ -1189,6 +1224,8 @@ class PlayerManager: ObservableObject {
   /// Saves the watch mark and tears observers down. Pass `clearItem: true` when leaving
   /// the player for good; `false` when the next item will replace the current one in place.
   private func finalizeCurrentPlayback(clearItem: Bool, keepsLiveSession: Bool = false) {
+    cardLookup?.cancel()
+    cardLookup = nil
     // A Plex / Jellyfin channel holds a tuner on the viewer's server until it is closed.
     // A reload of the same stream still needs it (Plex's URL carries that transcode).
     if !keepsLiveSession, watchMode == .live, let channel = playItem as? TVChannel, TVSourceStore.isOwn(channel) {
@@ -1317,30 +1354,38 @@ class PlayerManager: ObservableObject {
     return false
   }
 
-  /// Asks kino.pub for this episode's links again and replays from where it stood.
-  /// Once per item; false when it does not apply (not an episode, a download, done already).
+  /// Asks kino.pub for fresh links to the current video and replays from where it stood.
+  /// Once per item. Downloads and sources without a kino.pub video ID keep their own recovery.
   @MainActor
   private func refreshLinksOnce(reason: String) -> Bool {
-    guard !didRefreshLinks, watchMode == .media,
-          var episode = playItem as? Episode, !(fileURL?.isFileURL ?? false) else { return false }
+    guard !didRefreshLinks, watchMode == .media, !(fileURL?.isFileURL ?? false) else { return false }
+    let episode = playItem as? Episode
+    let film = playItem as? MediaItem
+    guard let videoID = episode?.id ?? film?.primaryVideo?.id, videoID > 0 else { return false }
     didRefreshLinks = true
     let position = player.currentTime().seconds
     if position.isFinite, position > 5 { recoveryResumeTime = position }
-    Logger.app.notice("stream links refetch item=\(episode.id) (\(reason, privacy: .public)) host=\(self.fileURL?.host ?? "-", privacy: .public); fetching fresh links")
+    let generation = selectionGeneration
+    Logger.app.notice("stream links refetch video=\(videoID) (\(reason, privacy: .public)) host=\(self.fileURL?.host ?? "-", privacy: .public); fetching fresh links")
     playbackState = .preparing
     Task { @MainActor [weak self] in
       let resolver = MediaLinksResolver.shared
-      resolver.invalidate(episode.id)
-      episode.files = []
+      resolver.invalidate(videoID)
       guard let self else { return }
-      let fresh = await resolver.filled(episode, using: self.contentService)
-      // Retargeted meanwhile: not ours any more.
-      guard (self.playItem as? Episode)?.id == fresh.id else { return }
-      guard fresh.files.hasPlayableURLs else {
+      let links = await resolver.links(forMediaId: videoID, using: self.contentService)
+      guard generation == self.selectionGeneration else { return }
+      guard let links, links.files.hasPlayableURLs else {
         self.fail("Couldn't Load".localized)
         return
       }
-      self.playItem = fresh
+      if var episode {
+        episode.files = links.files
+        if episode.subtitles.isEmpty { episode.subtitles = links.subtitles }
+        self.playItem = episode
+      } else if var film, let index = film.videos?.firstIndex(where: { $0.id == videoID }) {
+        film.videos?[index].applyPlaybackLinks(links)
+        self.playItem = film
+      }
       self.configureSubtitles()
       self.sourceChain = nil
       self.sourceIndex = 0
@@ -2026,6 +2071,7 @@ class PlayerManager: ObservableObject {
   /// protocol doesn't carry a display name, so we recover it from the concrete type —
   /// the only place the name actually lives.
   var displayTitle: String? {
+    if let deferred = playItem as? DeferredCardPlayback { return deferred.card.title }
     if let video = playItem as? ExternalVideo {
       return video.displayTitle.isEmpty ? nil : video.displayTitle
     }

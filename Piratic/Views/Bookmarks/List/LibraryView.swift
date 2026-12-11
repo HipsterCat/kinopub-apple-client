@@ -95,7 +95,7 @@ struct LibraryView: View {
             cards: continueRow.cards,
             destination: Route.unfinished,
             navigationLinkProvider: { card in BookmarksRoutes.detailsById(card.itemID) },
-            onPlay: { card in cardMenu.play(card) { navigationState.push($0) } },
+            onPlay: { card in cardMenu.play(card, navigation: navigationState) },
             contextMenuProvider: { card in contextEntries(card) },
             caption: .always
           )

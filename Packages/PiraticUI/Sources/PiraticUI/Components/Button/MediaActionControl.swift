@@ -16,6 +16,7 @@ import SwiftUI
 /// and type come from `MediaActionMetrics` — do not pad around this.
 public struct MediaActionLabel: View {
   public var appearance: MediaActionAppearance
+  @Environment(\.playLaunching) private var playLaunching
 
   public init(_ appearance: MediaActionAppearance) {
     self.appearance = appearance
@@ -52,6 +53,7 @@ public struct MediaActionLabel: View {
     .imageScale(.medium)
 #endif
     .accessibilityLabel(Text(appearance.accessibilityLabel))
+    .accessibilityValue(playLaunching ? Text("Loading") : Text(""))
     .animation(.easeOut(duration: 0.2), value: appearance.isLoading)
   }
 
@@ -85,19 +87,14 @@ public struct MediaActionLabel: View {
         }
       } else {
         MediaActionGlyphSlot {
-          Image(systemName: appearance.systemImage)
-            .contentTransition(.symbolEffect(.replace))
-            .symbolEffect(.bounce, value: appearance.systemImage)
-            .animation(.easeOut(duration: 0.25), value: appearance.systemImage)
+          actionGlyph
         }
       }
     case .playPill, .pill:
       HStack(spacing: MediaActionMetrics.contentSpacing) {
         // A text-only pill («+ ещё 2») names no symbol.
         if !appearance.systemImage.isEmpty {
-          Image(systemName: appearance.systemImage)
-            .contentTransition(.symbolEffect(.replace))
-            .symbolEffect(.bounce, value: appearance.systemImage)
+          actionGlyph
         }
         if let progress = appearance.progress {
           MediaActionProgressTrack(progress: progress)
@@ -111,6 +108,23 @@ public struct MediaActionLabel: View {
       .animation(.easeOut(duration: 0.25), value: appearance.systemImage)
       .animation(.easeOut(duration: 0.25), value: appearance.title)
     }
+  }
+
+  private var actionGlyph: some View {
+    Image(systemName: appearance.systemImage)
+      .contentTransition(.symbolEffect(.replace))
+      .symbolEffect(.bounce, value: appearance.systemImage)
+      .opacity(playLaunching ? 0 : 1)
+      .overlay {
+        if playLaunching {
+          ProgressView()
+            .controlSize(.mini)
+#if os(tvOS)
+            .scaleEffect(0.5)
+#endif
+            .accessibilityHidden(true)
+        }
+      }
   }
 }
 
@@ -151,6 +165,7 @@ private struct PlayPillLabelColor: ViewModifier {
 #endif
         content
           .foregroundStyle(label)
+          .tint(label)
           .environment(\.mediaActionLabelColor, label)
       } else {
         // An inactive window greys the white fill like any button's, and the label

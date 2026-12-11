@@ -1395,7 +1395,7 @@ struct PlayerLink<Label: View>: View {
        item: any PlayableItem,
        mode: WatchMode,
        keyboardID: AnyHashable? = nil,
-       launchIndicator: PlaybackLaunchIndicator = .card,
+       launchIndicator: PlaybackLaunchIndicator = .glyph,
        launchSource: UUID? = nil,
        @ViewBuilder label: () -> Label) {
     self.route = route
@@ -1450,11 +1450,10 @@ extension PlayerLink {
 }
 #endif
 
-/// How a press shows its stream loading: on a card, its own Play circle spins (as a
-/// YouTube card's does, `\.playLaunching`); on a button, the spinner takes the place of
-/// the button's words, the button keeping its size.
+/// How a press shows its stream loading: swap the Play glyph where the label supports
+/// it, or overlay the spinner on another button's label without resizing the button.
 enum PlaybackLaunchIndicator {
-  case card
+  case glyph
   case button
 }
 
@@ -1478,7 +1477,7 @@ struct PlaybackLaunchMark<Content: View>: View {
     let loading = launcher.pendingItemID == itemID && launcher.pendingSource == source
     Group {
       switch style {
-      case .card:
+      case .glyph:
         content.environment(\.playLaunching, loading)
       case .button:
         content
@@ -1486,6 +1485,7 @@ struct PlaybackLaunchMark<Content: View>: View {
           .overlay {
             if loading {
               ProgressView()
+                .controlSize(.small)
                 .transition(.opacity)
             }
           }
@@ -1640,9 +1640,10 @@ final class PlaybackWindowState: ObservableObject {
     } else if sourceNavigation == nil {
       sourceNavigation = ShellRemount.shared.navigation
     }
-    RecentPlaybacks.shared.record(item, mode: mode)
+    if !(item is DeferredCardPlayback) { RecentPlaybacks.shared.record(item, mode: mode) }
     if let trailer { closeTrailer(trailer) }
-    if let manager, let request, request.item.id == item.id, request.mode == mode {
+    if let manager, let request, request.item.id == item.id, request.mode == mode,
+       !(item is DeferredCardPlayback) {
       // A setlist song of what the window already plays: the same stream, at the song.
       PlaybackSession.shared.applyPendingStart(itemID: item.id, to: manager, jump: true)
       return

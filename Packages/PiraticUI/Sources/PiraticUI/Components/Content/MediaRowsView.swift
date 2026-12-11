@@ -59,6 +59,7 @@ public struct MediaRowsView: View {
   /// place. iOS / iPadOS / macOS; tvOS draws its hero in the page collection.
   private let hero: HomeHero?
   private let onHeroPlay: ((MediaCard) -> Void)?
+  private let onHeroWarmPlay: ((MediaCard) -> Void)?
   private let onHeroDetails: ((MediaCard) -> Void)?
   private let heroBookmarkEntries: ((MediaCard) -> [MediaCardContextEntry])?
   /// The hero's second button in Bookmarks' place while no source is connected: its
@@ -142,6 +143,7 @@ public struct MediaRowsView: View {
               bannerCards: [MediaCard] = [],
               hero: HomeHero? = nil,
               onHeroPlay: ((MediaCard) -> Void)? = nil,
+              onHeroWarmPlay: ((MediaCard) -> Void)? = nil,
               onHeroDetails: ((MediaCard) -> Void)? = nil,
               heroBookmarkEntries: ((MediaCard) -> [MediaCardContextEntry])? = nil,
               heroConnect: (label: String, action: () -> Void)? = nil,
@@ -163,6 +165,7 @@ public struct MediaRowsView: View {
     self.bannerCards = bannerCards
     self.hero = hero
     self.onHeroPlay = onHeroPlay
+    self.onHeroWarmPlay = onHeroWarmPlay
     self.onHeroDetails = onHeroDetails
     self.heroBookmarkEntries = heroBookmarkEntries
     self.heroConnect = heroConnect
@@ -330,6 +333,7 @@ public struct MediaRowsView: View {
             isCompact: heroIsCompact,
             logoBasis: heroLogoBasis,
             onPlay: { onHeroPlay?($0) },
+            onWarmPlay: onHeroWarmPlay,
             onDetails: { onHeroDetails?($0) },
             bookmarkEntries: heroBookmarkEntries,
             connect: heroConnect,

@@ -27,11 +27,21 @@ final class MediaLinksResolver {
 
   /// One request per media id, however many callers ask at once.
   private var inFlight: [Int: Task<MediaLinks?, Never>] = [:]
+  private var isWarmingBanner = false
 
   /// What came back, by media id. The links are signed and expire, so an answer is not
   /// kept for a session that stays open for days.
   private var resolved: [Int: (links: MediaLinks, at: Date)] = [:]
   private static let lifetime: TimeInterval = 30 * 60
+
+  /// At most one speculative banner request globally. Play joins it or uses its cached
+  /// answer through `links`, just as it would for any other link lookup.
+  func warm(forMediaId id: Int, using service: VideoContentService) async {
+    guard !isWarmingBanner, !Task.isCancelled else { return }
+    isWarmingBanner = true
+    defer { isWarmingBanner = false }
+    _ = await links(forMediaId: id, using: service)
+  }
 
   /// Bumped by `clear()`: a fetch started before it (another account, the old server or
   /// stream type) is neither stored nor joined by a later play.

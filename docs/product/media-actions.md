@@ -90,7 +90,13 @@ included) and comes back to it from the player, even when the row changed meanwh
 Same shape as movie, with the kind-specific Play title. No follow. No shuffle.
 
 ### Loading
-Same chrome; glyph/title swapped for a fixed-size spinner (row must not reflow).
+On the Home banner and the title page, a compact spinner replaces the Play glyph.
+The label and button size stay in place. Home keeps the current banner while Play is
+preparing. Automatic loading stays on the button for up to five seconds from the press,
+including any playback lookup. The player then opens and continues the same work.
+
+Home may warm links for the visible, settled banner when it already knows the video ID.
+It requests at most one warm-up per visit and fetches only that video's links.
 
 ## Download (prd)
 

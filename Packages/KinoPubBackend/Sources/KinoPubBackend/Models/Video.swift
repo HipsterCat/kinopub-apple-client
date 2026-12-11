@@ -12,8 +12,13 @@ public struct Video: Codable, Hashable, Sendable {
   public var watched: Int
   /// Overwritten from the local watch store, same as `Episode.watching`.
   public var watching: EpisodeWatching
-  public let subtitles: [Subtitle]
-  public let files: [FileInfo]
+  public private(set) var subtitles: [Subtitle]
+  public private(set) var files: [FileInfo]
+
+  public mutating func applyPlaybackLinks(_ links: MediaLinks) {
+    files = links.files
+    if subtitles.isEmpty { subtitles = links.subtitles }
+  }
 }
 
 public extension Video {

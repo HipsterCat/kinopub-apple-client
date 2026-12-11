@@ -23,6 +23,11 @@ import PiraticLogging
 import PiraticMetadata
 import AVFoundation
 import SwiftUI
+
+public extension EnvironmentValues {
+  /// Banner Play is preparing this card. The carousel holds its page meanwhile.
+  @Entry var heroPendingPlayID: Int? = nil
+}
 #if os(macOS)
 import AppKit
 #endif
@@ -36,6 +41,7 @@ public struct HomeHeroCarousel: View {
   /// The window's shorter side, which the iPad sizes the wide logo by (`markBox`).
   private let logoBasis: CGFloat?
   private let onPlay: (MediaCard) -> Void
+  private let onWarmPlay: ((MediaCard) -> Void)?
   private let onDetails: (MediaCard) -> Void
   private let bookmarkEntries: ((MediaCard) -> [MediaCardContextEntry])?
   /// In Bookmarks' place while no source is connected: «Подключить источник».
@@ -43,6 +49,8 @@ public struct HomeHeroCarousel: View {
   private let isActive: Bool
   @Binding private var shownIndex: Int
   @Environment(\.heroStepRequest) private var heroStepRequest
+  @Environment(\.heroPendingPlayID) private var pendingPlayID
+  @State private var didWarmPlay = false
   /// The trailer that plays over the settled title's picture (`HeroVideoSource`).
   @Environment(\.heroVideo) private var heroVideo
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -139,6 +147,7 @@ public struct HomeHeroCarousel: View {
               isCompact: Bool,
               logoBasis: CGFloat? = nil,
               onPlay: @escaping (MediaCard) -> Void,
+              onWarmPlay: ((MediaCard) -> Void)? = nil,
               onDetails: @escaping (MediaCard) -> Void,
               bookmarkEntries: ((MediaCard) -> [MediaCardContextEntry])? = nil,
               connect: (label: String, action: () -> Void)? = nil,
@@ -151,6 +160,7 @@ public struct HomeHeroCarousel: View {
     self.isCompact = isCompact
     self.logoBasis = logoBasis
     self.onPlay = onPlay
+    self.onWarmPlay = onWarmPlay
     self.onDetails = onDetails
     self.bookmarkEntries = bookmarkEntries
     self.connect = connect
@@ -255,7 +265,7 @@ public struct HomeHeroCarousel: View {
   /// on a Mac the hero is most of the window, and the pointer is nearly always on it.
   private var advances: Bool {
     features.count > 1 && isActive && isPresented && isVisibleInPage && scenePhase == .active
-      && !isPaging && !isMenuOpen && isWindowKey && !isHeldByVideo
+      && !isPaging && !isMenuOpen && isWindowKey && !isHeldByVideo && pendingPlayID == nil
   }
 
   /// The settled title's trailer is coming or playing: the banner waits for it, and
@@ -282,6 +292,8 @@ public struct HomeHeroCarousel: View {
     // A guest's TMDB titles have negative stand-in ids; they have trailers too.
     return card.id != 0 ? card.id : nil
   }
+
+  private var warmingCandidate: Int? { pendingPlayID == nil ? videoCandidate : nil }
 
   /// The words stand only over their own title's picture and only while nothing turns.
   /// Under a hand they stay, and `HeroWordsHandFade` fades them with the scroll.
@@ -422,7 +434,9 @@ public struct HomeHeroCarousel: View {
                          dwellReset: dwellReset,
                          dwell: Self.dwell,
                          video: currentVideoPlayer,
-                         onAdvance: { step(1, animated: false) },
+                         onAdvance: {
+                           if pendingPlayID == nil { step(1, animated: false) }
+                         },
                          onSelect: { go(to: $0) })
           .padding(.bottom, Metrics.dotsBottom)
           // Centred in the part of the banner that is seen: the iPad's sidebar covers
@@ -497,8 +511,21 @@ public struct HomeHeroCarousel: View {
     // multiple times per frame`, Sasha's device log 2026-11-22: `move to 0:0` on each).
     // A turn cut off by the push still is put back, whatever phase it last reported.
     .onChange(of: isActive) {
+      if !isActive { didWarmPlay = false }
       guard !isOnCurrentPage else { return }
       move(to: current, animated: false)
+    }
+    .task(id: warmingCandidate) {
+      guard let candidate = warmingCandidate, let onWarmPlay, !didWarmPlay,
+            let card = features.first(where: { $0.card.id == candidate })?.card else { return }
+      do {
+        try await Task.sleep(for: .seconds(3))
+      } catch {
+        return
+      }
+      guard !Task.isCancelled else { return }
+      didWarmPlay = true
+      onWarmPlay(card)
     }
     .onChange(of: advances) { _, now in
       heroLog("advances=\(now) active=\(isActive) presented=\(isPresented) visible=\(isVisibleInPage) scene=\(scenePhase == .active) dragging=\(isDragging) turning=\(isTurning) menu=\(isMenuOpen) key=\(isWindowKey)")
@@ -791,12 +818,18 @@ public struct HomeHeroCarousel: View {
   /// dark label — same as the title page and the Apple TV app (Sasha, 2026-11-26).
   private func playButton(_ feature: HomeHeroFeature) -> some View {
     let appearance = Self.playAppearance(feature.play, hero: hero, isCompact: isCompact)
-    return MediaActionButton(appearance) { onPlay(feature.card) }
+    let isLaunching = pendingPlayID == feature.card.id
+    return MediaActionButton(appearance) {
+      if !isLaunching { onPlay(feature.card) }
+    }
+      .environment(\.playLaunching, isLaunching)
       // A keyboard stop on the Mac, as the rails' cards are (Sasha, 2026-12-01): Tab
       // reaches the banner, Return plays, Left / Right still turn it (no rail around it).
       // The pill has no hover look, so the system ring shows the keyboard's focus.
       .railCardInnerControl()
-      .keyboardFocusCard("hero-play", look: .ring, shape: Capsule()) { onPlay(feature.card) }
+      .keyboardFocusCard("hero-play", look: .ring, shape: Capsule()) {
+        if !isLaunching { onPlay(feature.card) }
+      }
       .accessibilityIdentifier("piratic.hero.play")
   }
 

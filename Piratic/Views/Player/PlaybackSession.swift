@@ -111,7 +111,8 @@ final class PlaybackSession: ObservableObject {
     actionsService: UserActionsService
   ) -> PlayerManager {
     let next = Request(itemID: item.id, mode: mode, token: token)
-    if let activeManager, let activeRequest, activeRequest.matches(next) {
+    if let activeManager, let activeRequest, activeRequest.matches(next),
+       token != nil || !(item is DeferredCardPlayback) {
       applyPendingStart(itemID: item.id, to: activeManager, jump: true)
       return activeManager
     }
@@ -278,7 +279,7 @@ final class PlaybackSession: ObservableObject {
   /// Both come off the **item** payload, which an `Episode` is not: it carries no genres
   /// and no countries. The series snapshot the user browsed to get here does, so that is
   /// what is read — and when there is none, the resolver simply falls back to the ladder.
-  private static func trackProfile(for item: any PlayableItem) -> TitleTrackProfile {
+  static func trackProfile(for item: any PlayableItem) -> TitleTrackProfile {
     let snapshot = (item as? MediaItem)
       ?? AppContext.shared.localProgressStore.snapshot(for: item.metadata.id)
     guard let snapshot else { return TitleTrackProfile() }
@@ -332,8 +333,8 @@ final class PlaybackSession: ObservableObject {
 /// Amsterdam — and the player used to come up at once, paused at 0:00 with no length,
 /// and sit there. Now the press shows a spinner on what was pressed (`pendingItemID`,
 /// YouTube-style), the stream is prepared behind it (`PlaybackSession.prewarm`), and the
-/// player screen appears only once there is something to show: ready, or failed with its
-/// reason (Sasha, 2026-12-10).
+/// player screen opens when the stream is ready, on failure, or when the press has
+/// used its five-second loading budget.
 ///
 /// **Cancellable, never late.** Leaving the page, switching section, or pressing another
 /// card drops the waiting stream; nothing pops up afterwards and no second player stacks
@@ -349,9 +350,12 @@ final class PlaybackLauncher: ObservableObject {
   /// it resolves to (`MediaCardMenuCoordinator.play`). Its spinner sits where the card's
   /// Play is (`MediaCardLaunchMark`).
   @Published private(set) var pendingCardID: Int?
+  @Published private(set) var pendingHeroID: Int?
   /// The press still finding out what it plays (a card's details call), by ticket: a newer
   /// press or a cancel makes it stale, and its push never happens.
   private var resolvingTicket: UUID?
+  private var resolvingDeadline: ContinuousClock.Instant?
+  private var cancelCardLookup: (() -> Void)?
 
   /// The control a `PlayerLink` press came from: set just before the press reaches
   /// `launch`, so only that control spins — not every other link to the same episode on
@@ -388,7 +392,7 @@ final class PlaybackLauncher: ObservableObject {
 
   /// Longest the card holds the press: past this the player comes up and shows its own
   /// progress — the link chain's fallbacks can take that long on a bad network.
-  private static let longestWait: TimeInterval = 30
+  static let longestWait: Swift.Duration = .seconds(5)
 
   private init() {}
 
@@ -396,9 +400,15 @@ final class PlaybackLauncher: ObservableObject {
   /// (a player is already up, not a kino.pub film). `navigation`: the page the press came
   /// from — the wait ends quietly when it is left.
   func launch(item: any PlayableItem, mode: WatchMode, token: UUID?,
+              cardTicket: UUID? = nil,
               navigation: NavigationState?, present: @escaping @MainActor () -> Void) {
     let source = nextSource
     nextSource = nil
+    if item is DeferredCardPlayback {
+      cancel()
+      present()
+      return
+    }
     // A second press on what is already loading: the same wait, not a second one.
     if let pending, pending.itemID == item.id { return }
     if mode == .media, PlaybackSession.shared.currentManager == nil,
@@ -409,7 +419,8 @@ final class PlaybackLauncher: ObservableObject {
       if watched.atEnd {
         PlaybackSession.shared.start(itemID: item.id, at: 0)
         nextSource = source
-        launch(item: item, mode: mode, token: token, navigation: navigation, present: present)
+        launch(item: item, mode: mode, token: token, cardTicket: cardTicket,
+               navigation: navigation, present: present)
         return
       }
       // The stream starts loading now, at the saved place, behind the card's spinner;
@@ -419,7 +430,8 @@ final class PlaybackLauncher: ObservableObject {
       // Loads from where the default answer opens, so the default costs no second wait.
       PlaybackSession.shared.start(itemID: item.id, at: prefersStart ? 0 : watched.place)
       nextSource = source
-      launch(item: item, mode: mode, token: token, navigation: navigation, present: present)
+      launch(item: item, mode: mode, token: token, cardTicket: cardTicket,
+             navigation: navigation, present: present)
       guard let pending = self.pending, pending.itemID == item.id else { return }
       awaitingAnswer = pending.id
       let manager = pending.manager
@@ -451,9 +463,16 @@ final class PlaybackLauncher: ObservableObject {
       }
       return
     }
-    let card = resolvingTicket != nil ? pendingCardID : nil
-    cancel()
-    pendingCardID = card
+    let clock = ContinuousClock()
+    let followsLookup = cardTicket != nil && resolvingTicket == cardTicket
+    let deadline = (followsLookup ? resolvingDeadline : nil) ?? clock.now.advanced(by: Self.longestWait)
+    if followsLookup {
+      resolvingTicket = nil
+      resolvingDeadline = nil
+      cancelCardLookup = nil
+    } else {
+      cancel()
+    }
     guard mode == .media, PlaybackSession.shared.currentManager == nil else {
       finish()
       present()
@@ -465,7 +484,7 @@ final class PlaybackLauncher: ObservableObject {
       downloadedFilesDatabase: context.downloadedFilesDatabase,
       actionsService: context.actionsService)
     let origin = navigation.map(Self.place(of:))
-    let started = Date()
+    let started = clock.now
     let watch = Task { @MainActor [weak self, weak navigation] in
       while !Task.isCancelled {
         if let origin, let navigation, Self.place(of: navigation) != origin {
@@ -478,15 +497,19 @@ final class PlaybackLauncher: ObservableObject {
           self?.cancel()
           return
         }
-        let waited = Date().timeIntervalSince(started)
+        let now = clock.now
+        // The credits lookup is optional. Only a question already visible to the
+        // viewer can keep the handoff waiting after the loading budget.
+        if now >= deadline, self?.resumeQuestion == nil { self?.awaitingAnswer = nil }
         let answered = self?.awaitingAnswer == nil || self?.awaitingAnswer != self?.pending?.id
-        if answered, manager.playbackState != .preparing || waited > Self.longestWait {
-          Logger.app.info("play launch: item \(item.id) \(String(describing: manager.playbackState), privacy: .public) after \(String(format: "%.1f", waited))s")
+        if answered, manager.playbackState != .preparing || now >= deadline {
+          Logger.app.info("play launch: item \(item.id) \(String(describing: manager.playbackState), privacy: .public) after \(String(describing: started.duration(to: now)))")
           self?.finish()
           present()
           return
         }
-        try? await Task.sleep(for: .milliseconds(150))
+        let nextCheck = now.advanced(by: .milliseconds(150))
+        try? await clock.sleep(until: now < deadline ? min(nextCheck, deadline) : nextCheck)
       }
     }
     pending = Pending(itemID: item.id, manager: manager, watch: watch)
@@ -551,21 +574,26 @@ final class PlaybackLauncher: ObservableObject {
 
   /// A card's press that must first learn what it plays: its spinner shows from now. Pass
   /// the ticket back to `isCurrent` before pushing — a newer press or a cancel ends it.
-  func beginResolving(cardID: Int) -> UUID {
+  func beginResolving(cardID: Int, inHero: Bool,
+                      cancelLookup: @escaping () -> Void) -> (UUID, ContinuousClock.Instant)? {
+    guard (inHero ? pendingHeroID : pendingCardID) != cardID else { return nil }
     cancel()
     let ticket = UUID()
+    let deadline = ContinuousClock.now.advanced(by: Self.longestWait)
     resolvingTicket = ticket
-    pendingCardID = cardID
-    return ticket
+    resolvingDeadline = deadline
+    cancelCardLookup = cancelLookup
+    if inHero { pendingHeroID = cardID } else { pendingCardID = cardID }
+    return (ticket, deadline)
   }
 
   func isCurrent(_ ticket: UUID) -> Bool { resolvingTicket == ticket }
 
   /// The card's lookup failed: its spinner goes.
-  func endResolving(_ ticket: UUID) {
-    guard resolvingTicket == ticket else { return }
-    resolvingTicket = nil
-    if pending == nil { pendingCardID = nil }
+  func endResolving(_ ticket: UUID, keepsLookup: Bool = false) {
+    guard isCurrent(ticket) else { return }
+    if keepsLookup { cancelCardLookup = nil }
+    cancel()
   }
 
   /// Drops the stream waiting behind a card, if any: its loading stops, nothing appears.
@@ -573,7 +601,11 @@ final class PlaybackLauncher: ObservableObject {
     resumeQuestion = nil
     awaitingAnswer = nil
     resolvingTicket = nil
+    resolvingDeadline = nil
+    cancelCardLookup?()
+    cancelCardLookup = nil
     pendingCardID = nil
+    pendingHeroID = nil
     guard let pending else { return }
     self.pending = nil
     pendingItemID = nil
@@ -588,20 +620,21 @@ final class PlaybackLauncher: ObservableObject {
     pendingItemID = nil
     pendingSource = nil
     pendingCardID = nil
+    pendingHeroID = nil
     resolvingTicket = nil
   }
 
   /// Where the viewer is: the section and how deep its stack goes. A press is for this
   /// place; any move away from it — Back, another page, another section — ends the wait.
-  private static func place(of navigation: NavigationState) -> [AnyHashable] {
+  static func place(of navigation: NavigationState) -> [AnyHashable] {
     let tab = navigation.selectedTab
     return [AnyHashable(tab), AnyHashable(navigation.path(for: tab).wrappedValue.count)]
   }
 
 #if canImport(UIKit)
-  private static var appIsActive: Bool { UIApplication.shared.applicationState != .background }
+  static var appIsActive: Bool { UIApplication.shared.applicationState != .background }
 #else
-  private static var appIsActive: Bool { true }
+  static var appIsActive: Bool { true }
 #endif
 }
 

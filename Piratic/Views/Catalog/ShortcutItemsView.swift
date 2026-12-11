@@ -408,7 +408,7 @@ struct UnfinishedListView: View {
           Route.detailsById(card.itemID)
         },
         onPlay: { card in
-          cardMenu.play(card) { navigationState.push($0) }
+          cardMenu.play(card, navigation: navigationState)
         },
         contextMenuProvider: { card in
           MediaCardContextMenus.entries(
@@ -418,7 +418,7 @@ struct UnfinishedListView: View {
             pushRoute: { navigationState.push($0) },
             openURL: { openURL($0) },
             isContinueWatchingStyle: true,
-            includePlay: true
+            onPlay: { cardMenu.play(card, navigation: navigationState) }
           )
         }
       )
@@ -513,7 +513,7 @@ struct ContinueWatchingListView: View {
           Route.detailsById(card.itemID)
         },
         onPlay: { card in
-          cardMenu.play(card) { navigationState.push($0) }
+          cardMenu.play(card, navigation: navigationState)
         },
         contextMenuProvider: { card in
           MediaCardContextMenus.entries(
@@ -523,7 +523,7 @@ struct ContinueWatchingListView: View {
             pushRoute: { navigationState.push($0) },
             openURL: { openURL($0) },
             isContinueWatchingStyle: true,
-            includePlay: true
+            onPlay: { cardMenu.play(card, navigation: navigationState) }
           )
         }
       )

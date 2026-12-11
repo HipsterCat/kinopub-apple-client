@@ -102,6 +102,8 @@ struct MainView: View {
   }
   /// The hero's title on screen, kept here so back from a pushed page it is the same one.
   @State private var heroIndex = 0
+  @State private var heroPendingPlayID: Int?
+  @State private var heldHero: HomeHero?
   /// Whether the hero's picture is under the bar, for the Mac's toolbar title.
   @State private var heroPhase = HomeHeroPhase()
   /// Pushed, not a tab's root: iPhone's More list pushes Movies and the rest
@@ -228,6 +230,10 @@ struct MainView: View {
         await cardMenu.refreshFolders()
       }
       .mediaCardNewFolderAlert(cardMenu)
+      .onReceive(PlaybackLauncher.shared.$pendingHeroID.removeDuplicates()) { id in
+        heroPendingPlayID = heldHero == nil ? nil : id
+        if id == nil { heldHero = nil }
+      }
 #if os(iOS) || os(visionOS)
       .sheet(isPresented: $showsSettings) {
         settings
@@ -307,7 +313,7 @@ struct MainView: View {
         // Only a horizontal tile plays — the shape the row draws, which its first card
         // decides; a poster opens the title page (Sasha, 2026-12-06).
         if card.primaryAction == .play, section.kind == .still {
-          cardMenu.play(card) { navigationState.push($0) }
+          cardMenu.play(card, navigation: navigationState)
         } else if card.opensCollection {
           navigationState.push(Route.collection(CollectionMediaCard.routeCollection(from: card)))
         } else if let item = catalog.guestItem(for: card.id) {
@@ -333,7 +339,7 @@ struct MainView: View {
       },
       onPlay: { card in
         if openGuestTitle(card) { return }
-        cardMenu.play(card) { navigationState.push($0) }
+        cardMenu.play(card, navigation: navigationState)
       },
       heroBookmarkEntries: heroBookmarks,
       onRetry: {
@@ -672,7 +678,7 @@ struct MainView: View {
 
   @ViewBuilder
   private var rows: some View {
-    let hero = rowsHero
+    let hero = heldHero ?? rowsHero
     MediaRowsView(
       rows: drawnRows,
       // Gated by `homeBannerEnabled`. When off, HomeCatalog also
@@ -681,7 +687,11 @@ struct MainView: View {
       hero: hero,
       onHeroPlay: { card in
         if openGuestTitle(card) { return }
-        cardMenu.play(card) { navigationState.push($0) }
+        heldHero = hero
+        cardMenu.play(card, inHero: true, navigation: navigationState)
+      },
+      onHeroWarmPlay: { card in
+        if !catalog.isGuest { cardMenu.warmBannerLinks(card) }
       },
       onHeroDetails: { card in
         if openGuestTitle(card) { return }
@@ -725,7 +735,7 @@ struct MainView: View {
         }
       },
       onPlay: { card in
-        cardMenu.play(card) { navigationState.push($0) }
+        cardMenu.play(card, navigation: navigationState)
       },
       // Horizontal paging: the shelf reports its last card, the catalog decides whether
       // a next page exists. Continue Watching declines inside `loadMore`.
@@ -768,6 +778,9 @@ struct MainView: View {
     // of them by the page margins (`PageMargins`).
     .ignoresSafeArea(.container, edges: .horizontal)
     .providesPageMargins()
+#endif
+#if !os(tvOS)
+    .environment(\.heroPendingPlayID, heroPendingPlayID)
 #endif
     // Every shelf again, past its TTL or not (`HomeCatalog.refresh`). On the rows, not the
     // page: the Settings sheet is attached above and must keep its swipe-down dismiss.
@@ -930,7 +943,7 @@ struct MainView: View {
       for: card,
       surface: surface,
       bookmarkFolders: folders,
-      onPlay: { cardMenu.play(card) { navigationState.push($0) } },
+      onPlay: { cardMenu.play(card, navigation: navigationState) },
       onGoToTitle: { navigationState.push(.detailsById(card.itemID)) },
       onToggleWatchlist: card.isSeries ? { cardMenu.toggleWatchlist(card) } : nil,
       onToggleBookmarkFolder: { folderID in
