@@ -130,6 +130,19 @@ final class DownloadManagerTests: XCTestCase {
     XCTAssertEqual(failures, 1)
   }
 
+  /// An expired link (403) never works again: the row is dropped, with the failure reported.
+  func testARefusedLinkDropsTheDownload() {
+    let download = registerDownload()
+    download.state = .inProgress
+    var failures = 0
+    downloadManager.onDownloadFailed = { _, _, _ in failures += 1 }
+
+    downloadManager.keepAfterBadAnswer(url, status: 403)
+
+    XCTAssertNil(downloadManager.activeDownloads[url])
+    XCTAssertEqual(failures, 1)
+  }
+
   func testOnlyGatewayErrorsAreRetried() {
     XCTAssertEqual(DownloadManager<TestMeta>.serverErrorRetryDelay(status: 504, attempt: 0), 5)
     XCTAssertNotNil(DownloadManager<TestMeta>.serverErrorRetryDelay(status: 503, attempt: 2))

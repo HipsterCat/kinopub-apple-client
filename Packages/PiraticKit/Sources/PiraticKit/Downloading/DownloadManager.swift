@@ -317,6 +317,16 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
     }
     serverErrorRetries[url] = nil
     retryTokens[url] = nil
+    // The link itself is dead: kino.pub signs each file link for about a day (`e=` in
+    // its token), and a download left paused past that is refused for good. A paused row
+    // could only fail again on every tap («Раскопки» 1×08–1×10, 2026-12-11), so it goes,
+    // reported; downloading the episode again asks the API for a fresh link.
+    if let status, (400..<500).contains(status) {
+      onDownloadFailed?(url, download.metadata, URLError(.badServerResponse))
+      download.cancel()
+      completeDownload(url)
+      return
+    }
     download.interrupted(resumeData: nil)
     onDownloadFailed?(url, download.metadata, URLError(.badServerResponse))
   }
