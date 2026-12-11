@@ -9,6 +9,7 @@ import PiraticUI
 import PiraticMetadata
 import PiraticLogging
 import OSLog
+import QuartzCore
 
 #if os(macOS)
 /// Drops window autosave keys named after a SwiftUI type (`NSWindow Frame
@@ -417,6 +418,14 @@ struct PiraticApp: App {
               let raw = UserDefaults.standard.string(forKey: "PIRATICPerfWalk") else { return }
         await PerfWalk.run(raw, navigation: navigation)
       }
+#if os(macOS)
+      // `-PIRATICPerfScroll home|collections[:<group>]`: scrolls a page and sweeps the
+      // pointer over its cards, logging dropped frames (`perf scroll` lines). Signed out too.
+      .task {
+        guard let raw = UserDefaults.standard.string(forKey: "PIRATICPerfScroll") else { return }
+        await PerfScroll.run(raw, navigation: navigation)
+      }
+#endif
       // A Spotlight result or a Siri request (`OpenTitleIntent`, `ResumeTitleIntent`).
       .onChange(of: SystemRoute.shared.pending, initial: true) { _, link in
         guard let link else { return }
@@ -803,3 +812,150 @@ enum PerfWalk {
     Logger.app.notice("perf walk done: stalled per open median \(sorted[sorted.count / 2], privacy: .public) ms, first \(totals[0], privacy: .public) ms, sum \(totals.reduce(0, +), privacy: .public) ms")
   }
 }
+
+#if os(macOS)
+/// `-PIRATICPerfScroll home|collections[:<group>]`: the page's own scroll view glides down
+/// and back up at a steady speed (as a trackpad flick does), then the pointer sweeps over
+/// the cards on screen, and each phase logs the frames the display link saw dropped and
+/// the main thread's stalls. Driven from inside the app, behind the person's windows: no
+/// focus taken, their pointer untouched, no Instruments recording (whose ktrace files fill
+/// the disk). `group` is a «Подборки» sidebar row (`kinopub-popular` by default).
+@MainActor
+enum PerfScroll {
+  static func run(_ raw: String, navigation: NavigationState) async {
+    let tab: NavigationTabs = raw == "home"
+      ? .home
+      : .collectionsGroup(raw.hasPrefix("collections:") ? String(raw.dropFirst(12)) : "kinopub-popular")
+    navigation.selectBrowseTab(tab)
+    guard let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }),
+          let screen = window.screen?.visibleFrame else {
+      Logger.app.error("perf scroll: no window")
+      return
+    }
+    window.setFrame(NSRect(x: screen.maxX - 1200, y: screen.minY, width: 1200, height: 760),
+                    display: true)
+    window.orderBack(nil)
+    let activity = ProcessInfo.processInfo.beginActivity(
+      options: [.userInitiated, .latencyCritical], reason: "PIRATICPerfScroll")
+    defer { ProcessInfo.processInfo.endActivity(activity) }
+    // The page and its first covers land first.
+    try? await Task.sleep(for: .seconds(10))
+    PerfCounters.turnOn()
+    let meter = MainThreadStallMeter()
+    for round in 1...3 {
+      guard let scroll = pageScrollView(in: window) else {
+        Logger.app.error("perf scroll: no page scroll view")
+        return
+      }
+      for (label, phase) in [("down", Phase.glide(2400)), ("up", .glide(-2400)), ("hover", .sweep)] {
+        _ = PerfCounters.take()
+        meter.start()
+        let frames = await FrameDriver(window: window, scrollView: scroll, phase: phase).run()
+        let stalls = meter.stop()
+        Logger.app.notice("perf scroll \(round, privacy: .public) \(label, privacy: .public): \(frames, privacy: .public) · \(stalls.description, privacy: .public) · counts: \(PerfCounters.take(), privacy: .public)")
+        try? await Task.sleep(for: .seconds(1))
+      }
+    }
+    Logger.app.notice("perf scroll done")
+  }
+
+  enum Phase {
+    /// Scroll by this many points over `FrameDriver.duration`.
+    case glide(CGFloat)
+    /// Move the pointer over the visible cards, row by row.
+    case sweep
+  }
+
+  /// The page's vertical scroll view: the widest one whose content is taller than it.
+  private static func pageScrollView(in window: NSWindow) -> NSScrollView? {
+    var found: [NSScrollView] = []
+    func walk(_ view: NSView) {
+      if let scroll = view as? NSScrollView, !scroll.isHiddenOrHasHiddenAncestor,
+         let document = scroll.documentView,
+         document.frame.height > scroll.contentView.bounds.height + 200 {
+        found.append(scroll)
+      }
+      view.subviews.forEach(walk)
+    }
+    if let root = window.contentView { walk(root) }
+    return found.max { $0.frame.width < $1.frame.width }
+  }
+
+  /// One phase, a frame at a time on the window's display link: moves the scroll view or
+  /// the pointer, and counts frames that came late.
+  @MainActor
+  final class FrameDriver: NSObject {
+    static let duration: Double = 2.5
+    private let window: NSWindow
+    private let scrollView: NSScrollView
+    private let phase: Phase
+    private var link: CADisplayLink?
+    private var started: CFTimeInterval?
+    private var last: CFTimeInterval?
+    private var startY: CGFloat = 0
+    private var frames = 0
+    private var dropped = 0
+    private var worst: Double = 0
+    private var done: CheckedContinuation<String, Never>?
+
+    init(window: NSWindow, scrollView: NSScrollView, phase: Phase) {
+      self.window = window
+      self.scrollView = scrollView
+      self.phase = phase
+    }
+
+    func run() async -> String {
+      startY = scrollView.contentView.bounds.origin.y
+      return await withCheckedContinuation { continuation in
+        done = continuation
+        let link = window.contentView?.displayLink(target: self, selector: #selector(tick(_:)))
+        self.link = link
+        link?.add(to: .main, forMode: .common)
+      }
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+      let now = link.timestamp
+      let interval = link.targetTimestamp - link.timestamp
+      if let last, interval > 0 {
+        let gap = now - last
+        frames += 1
+        let late = Int((gap / interval).rounded()) - 1
+        if late > 0 { dropped += late }
+        worst = max(worst, gap * 1000)
+      }
+      last = now
+      let start = started ?? now
+      started = start
+      let progress = min(1, (now - start) / Self.duration)
+      switch phase {
+      case .glide(let distance):
+        let clip = scrollView.contentView
+        let maxY = max(0, (scrollView.documentView?.frame.height ?? 0) - clip.bounds.height)
+        let y = min(maxY, max(0, startY + distance * progress))
+        clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: y))
+        scrollView.reflectScrolledClipView(clip)
+      case .sweep:
+        // Three passes left to right across the visible part of the page, top to bottom.
+        let visible = scrollView.convert(scrollView.contentView.frame, to: nil)
+        let pass = min(2, Int(progress * 3))
+        let along = progress * 3 - Double(pass)
+        let point = NSPoint(x: visible.minX + 20 + (visible.width - 40) * along,
+                            y: visible.maxY - visible.height * (Double(pass) + 0.5) / 3)
+        if let event = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [],
+                                          timestamp: ProcessInfo.processInfo.systemUptime,
+                                          windowNumber: window.windowNumber, context: nil,
+                                          eventNumber: 0, clickCount: 0, pressure: 0) {
+          window.sendEvent(event)
+        }
+      }
+      guard progress >= 1 else { return }
+      link.invalidate()
+      self.link = nil
+      done?.resume(returning: String(format: "frames %d, dropped %d, worst %.0f ms",
+                                     frames, dropped, worst))
+      done = nil
+    }
+  }
+}
+#endif

@@ -8,6 +8,7 @@
 //
 
 import SwiftUI
+import PiraticLogging
 
 /// A collection's own picture, when one was made for it (a franchise logo…), in place of
 /// the fan of its titles' covers.
@@ -129,6 +130,7 @@ public struct CollectionTile: View {
   }
 
   public var body: some View {
+    let _ = PerfCounters.bump("tile.body")
     VStack(spacing: Self.captionSpacing) {
       CollectionTileArt(posters: posters, cover: cover, isEngaged: isEngaged, style: style)
 #if os(tvOS)
@@ -141,7 +143,7 @@ public struct CollectionTile: View {
 #if !os(tvOS)
     .contentShape(Rectangle())
     // The whole card is one hover target: the caption opens it too (ChannelTile).
-    .onHover { isHovered = $0 }
+    .onHover { isHovered = $0; PerfCounters.bump("tile.hover") }
 #endif
     .accessibilityElement(children: .combine)
   }
@@ -374,6 +376,7 @@ private struct CollectionFanCover: View {
   }
 
   var body: some View {
+    let _ = PerfCounters.bump("fan.cover.body")
     let _ = coverLanguage
     let shape = Self.shape(for: size)
     shape

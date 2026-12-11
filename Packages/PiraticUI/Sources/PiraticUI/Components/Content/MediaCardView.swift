@@ -8,6 +8,7 @@ import SwiftUI
 import KinoPubBackend
 import PiraticMedia
 import PiraticMetadata
+import PiraticLogging
 
 /// What a single-click / Select on the card does.
 public enum MediaCardPrimaryAction: String, Codable, Hashable, Sendable {
@@ -1302,6 +1303,7 @@ public struct MediaCardView: View {
   }
 
   public var body: some View {
+    let _ = PerfCounters.bump("card.body")
       VStack(alignment: .center, spacing: Metrics.cardCaptionSpacing) {
       if showsArtwork {
         artwork
@@ -1473,7 +1475,7 @@ public struct MediaCardView: View {
     .clipShape(Self.artworkShape)
     .piraticGlassRim(in: Self.artworkShape)
 //#if os(macOS)
-    .onHover { isHovered = $0 }
+    .onHover { isHovered = $0; PerfCounters.bump("card.hover") }
     .animation(.easeOut(duration: 0.15), value: isEngaged)
 //    .pointingHandCursorOnHover()
 //#endif
