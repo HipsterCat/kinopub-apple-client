@@ -103,6 +103,8 @@ public struct MediaActionLabel: View {
           Text(title)
             .fixedSize(horizontal: true, vertical: false)
             .contentTransition(.opacity)
+            .opacity(playLaunching ? 0.6 : 1)
+            .animation(.easeOut(duration: 0.2), value: playLaunching)
         }
       }
       .animation(.easeOut(duration: 0.25), value: appearance.systemImage)

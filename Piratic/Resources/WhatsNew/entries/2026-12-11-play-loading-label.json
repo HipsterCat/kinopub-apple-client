@@ -1,0 +1,5 @@
+{
+  "date": "2026-12-11",
+  "ru": ["При запуске видео текст кнопки «Смотреть» приглушается, пока виден индикатор загрузки."],
+  "en": ["The Play label dims while the loading spinner is visible."]
+}
