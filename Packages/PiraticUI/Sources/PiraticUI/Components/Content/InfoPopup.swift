@@ -318,6 +318,15 @@ public struct InfoPopupView<Content: View>: View {
 
 #if os(macOS)
   @State private var macContentHeight: CGFloat = 0
+  /// The fades' strength past the header and past Continue, 0…1: none with the text at
+  /// that end, so the first and the last line are never greyed (2026-12-11). Clamped in
+  /// the geometry transform, so scrolling through the middle redraws nothing.
+  @State private var macEdgeFades = EdgeFades()
+
+  private struct EdgeFades: Equatable {
+    var top: CGFloat = 0
+    var bottom: CGFloat = 0
+  }
 
   /// No navigation stack here: inside the page-hosted panel its toolbar would land in the
   /// window's toolbar. The same parts instead — a centred title over its subtitle, the
@@ -334,6 +343,17 @@ public struct InfoPopupView<Content: View>: View {
       } action: { _, height in
         macContentHeight = height
       }
+      .onScrollGeometryChange(for: EdgeFades.self) { geometry in
+        let fromTop = geometry.contentOffset.y + geometry.contentInsets.top
+        let toBottom = geometry.contentSize.height + geometry.contentInsets.bottom
+          - geometry.contentOffset.y - geometry.containerSize.height
+        func strength(_ distance: CGFloat) -> CGFloat {
+          (min(1, max(0, distance / Self.fadeHeight)) * 20).rounded() / 20
+        }
+        return EdgeFades(top: strength(fromTop), bottom: strength(toBottom))
+      } action: { _, fades in
+        macEdgeFades = fades
+      }
       // Continue rides over the text's end, and the text fades out under it into the
       // panel's own colour — no strip of padding it stops dead at (Sasha, 2026-12-10/11).
       // Not the system's soft scroll edge effect: macOS draws none in this page-hosted
@@ -348,7 +368,7 @@ public struct InfoPopupView<Content: View>: View {
       // South Park's name over ✕): macOS draws no scroll edge effect here.
       .safeAreaBar(edge: .top) {
         macHeader
-          .background { edgeFade(towards: .top) }
+          .background { edgeFade(towards: .top, fadeOpacity: macEdgeFades.top) }
       }
       .safeAreaBar(edge: .bottom) {
         if let confirmTitle {
@@ -356,7 +376,7 @@ public struct InfoPopupView<Content: View>: View {
             .padding(.horizontal, InfoPopupMetrics.padding)
             .padding(.top, 8)
             .padding(.bottom, InfoPopupMetrics.padding * 0.75)
-            .background { edgeFade(towards: .bottom) }
+            .background { edgeFade(towards: .bottom, fadeOpacity: macEdgeFades.bottom) }
         }
       }
       // After the bar, so the clip takes the bar's height in too: clipped on the scroll view
@@ -372,18 +392,26 @@ public struct InfoPopupView<Content: View>: View {
   /// The panel's colour (`InfoPopupHostOverlay.hostedCard`, a Mac sheet's too): solid
   /// behind the bar itself, so the title and the button sit on a clean ground, then a
   /// short fade past the bar to clear, towards the text.
-  private func edgeFade(towards edge: VerticalEdge) -> some View {
+  /// Two lines' worth, so a line under the bar dims away rather than losing its tops flat.
+  private static var fadeHeight: CGFloat { InfoPopupMetrics.padding * 2 }
+
+  /// `fadeOpacity` is the fade's own strength past the bar: it grows in as the text
+  /// scrolls away from that end; the solid ground behind the bar stays.
+  private func edgeFade(towards edge: VerticalEdge, fadeOpacity: CGFloat = 1) -> some View {
     let background = Color(nsColor: .windowBackgroundColor)
-    let fade = LinearGradient(colors: [background, background.opacity(0)],
+    let fade = LinearGradient(stops: [.init(color: background, location: 0),
+                                      .init(color: background.opacity(0.6), location: 0.4),
+                                      .init(color: background.opacity(0), location: 1)],
                               startPoint: edge == .top ? .top : .bottom,
                               endPoint: edge == .top ? .bottom : .top)
-      .frame(height: InfoPopupMetrics.padding)
+      .frame(height: Self.fadeHeight)
+      .opacity(fadeOpacity)
     return VStack(spacing: 0) {
       if edge == .bottom { fade }
       background
       if edge == .top { fade }
     }
-    .padding(edge == .top ? .bottom : .top, -InfoPopupMetrics.padding)
+    .padding(edge == .top ? .bottom : .top, -Self.fadeHeight)
     .allowsHitTesting(false)
   }
 
