@@ -14,7 +14,8 @@ public enum LogRedaction {
   /// Query items whose value never reaches a log. Lower-case; matched case-insensitively.
   public static let sensitiveQueryItems: Set<String> = [
     "client_secret", "code", "device_code", "access_token", "refresh_token",
-    "api_key", "apikey", "token", "password"
+    "api_key", "apikey", "token", "password",
+    "uid", "account_email"  // a private Lampac server's viewer id
   ]
 
   /// `url` with every sensitive query value replaced by `***`; the rest unchanged.

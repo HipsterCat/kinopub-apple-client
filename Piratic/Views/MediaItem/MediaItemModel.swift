@@ -201,6 +201,9 @@ class MediaItemModel: ObservableObject {
   /// What Filmix plays of this title (its voices; links are asked again at play time), nil
   /// while unknown or when Filmix does not carry it surely.
   @Published public private(set) var filmixPost: FilmixPost?
+  /// The sources the viewer's own Lampac server lists for this title (Rezka's voices through
+  /// phantom, Collaps, Kodik…), best first; empty without a server or while unknown.
+  @Published public private(set) var lampacBalancers: [LampacBalancer] = []
 
   /// The title page's YouTube videos: `TrailerRef.forTitlePage`'s languages and order,
   /// without the removed ones (`YouTubeThumbnailProbe`). Empty until they are checked, so
@@ -288,7 +291,10 @@ class MediaItemModel: ObservableObject {
   private var libraryState: MediaLibraryStore
   private var identity: MediaIdentity? {
     didSet {
-      if identity?.filmixKey != oldValue?.filmixKey { loadFilmix() }
+      if identity?.filmixKey != oldValue?.filmixKey {
+        loadFilmix()
+        loadLampac()
+      }
     }
   }
 
@@ -1138,6 +1144,128 @@ class MediaItemModel: ObservableObject {
       .formatted(.units(allowed: [.hours, .minutes], width: .abbreviated, maximumUnitCount: 1, fractionalPart: .hide(rounded: .up)))
     return String(format: String(localized: "MediaItem_FilmixRateLimitedFor"), wait)
   }
+
+  // MARK: Lampac
+
+  /// Asks the viewer's Lampac server which sources carry the title. Ones it lists but the app
+  /// can't play are left out: `pidtor` (torrents) and the ones Lampac answers only through
+  /// Lampa's own websocket client (RCH: kinogo, animevost…), found at play time.
+  func loadLampac() {
+    lampacBalancers = []
+    guard let server = LampacAccount.storedServer, let identity, identity.year > 0 else { return }
+    let key = identity.filmixKey
+    let query = LampacQuery(kinopoiskID: identity.kinopoisk, imdbID: identity.imdb,
+                            title: identity.title, originalTitle: identity.originalTitle,
+                            year: identity.year, isSeries: identity.isSeries,
+                            originalLanguage: identity.isAnime ? "ja" : nil)
+    Task { @MainActor [weak self] in
+      guard let found = try? await LampacClient.balancers(for: query, server: server) else { return }
+      guard let self, self.identity?.filmixKey == key else { return }
+      self.lampacBalancers = Self.lampacOrdered(found.filter { !Self.lampacSkipped.contains($0.id) })
+    }
+  }
+
+  /// The sources for a film's menu and «Где смотреть»; a series plays from its episode menus.
+  var lampacFilmBalancers: [LampacBalancer] { identity?.isSeries == false ? lampacBalancers : [] }
+  /// The sources for the episode menus.
+  var lampacSeriesBalancers: [LampacBalancer] { identity?.isSeries == true ? lampacBalancers : [] }
+
+  /// Played elsewhere or not by AVPlayer: torrents.
+  private static let lampacSkipped: Set<String> = ["pidtor"]
+  /// The ones that gave streams on Sasha's server (2026-12-11) first, in that order; the rest
+  /// as Lampac lists them.
+  private static let lampacPreferred = ["phantom", "collaps", "aniliberty", "anidub", "veoveo", "hdvb",
+                                        "vibix", "cdnvideohub", "lift", "kodik", "rutubemovie", "vkmovie"]
+  static func lampacOrdered(_ balancers: [LampacBalancer]) -> [LampacBalancer] {
+    func rank(_ balancer: LampacBalancer) -> Int { lampacPreferred.firstIndex(of: balancer.id) ?? lampacPreferred.count }
+    return balancers.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+  }
+
+  /// A film or an episode (TMDB numbering) from Lampac as a video for our player (trailer
+  /// mode). `balancer` is the one picked in the menu; nil tries the listed ones in order, at
+  /// most four, until one gives a stream. The voice last played through Lampac is kept when
+  /// the source has it.
+  func lampacPlay(balancer: LampacBalancer? = nil, season: Int? = nil, episode: Int? = nil) async -> ExternalVideo? {
+    guard let server = LampacAccount.storedServer else { return nil }
+    let candidates = balancer.map { [$0] } ?? Array(lampacBalancers.prefix(4))
+    for candidate in candidates {
+      guard let found = await lampacStream(candidate, server: server, season: season, episode: episode) else { continue }
+      if let voice = found.voice { UserDefaults.standard.set(voice, forKey: Self.lampacVoiceKey) }
+      var name = "\(candidate.name)"
+      if let voice = found.voice { name += " · \(voice)" }
+      if let season, let episode { name = String(format: "S%02dE%02d", season, episode) + " · " + name }
+      let path = found.url.path.lowercased()
+      return ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: name,
+                           streamURL: found.url, userAgent: nil,
+                           sourceKey: "lampac-\(candidate.id)-\(mediaItem.id)-\(season ?? 0)-\(episode ?? 0)",
+                           isHLS: !path.hasSuffix(".mp4") && !path.hasSuffix(".mkv"), pageURL: nil)
+    }
+    return nil
+  }
+
+  /// Walks one source's pages to a stream: the closest match when it isn't sure, the season,
+  /// the remembered voice when offered, then the film's or the episode's file.
+  private func lampacStream(_ balancer: LampacBalancer, server: LampacServer,
+                            season: Int?, episode: Int?) async -> (url: URL, voice: String?)? {
+    let wantedVoice = UserDefaults.standard.string(forKey: Self.lampacVoiceKey)
+    var url = balancer.url
+    var switchedVoice = false
+    for _ in 0..<5 {
+      guard let page = try? await LampacClient.page(url, server: server) else { return nil }
+      switch page {
+      case .empty:
+        return nil
+      case let .similar(matches):
+        let year = identity?.year ?? 0
+        guard let match = matches.first(where: { $0.number == year }) ?? (matches.count == 1 ? matches.first : nil)
+        else { return nil }
+        url = match.url
+      case let .seasons(_, seasons):
+        guard let season, let next = seasons.first(where: { $0.number == season }) else { return nil }
+        url = next.url
+      case let .movie(voices, files), let .episodes(voices, files):
+        if !switchedVoice, let wantedVoice, let other = voices.first(where: { !$0.active && $0.name == wantedVoice }) {
+          switchedVoice = true
+          url = other.url
+          continue
+        }
+        let activeVoice = voices.first(where: \.active)?.name
+        var pool = files
+        if let episode { pool = pool.filter { $0.episode == episode && ($0.season == nil || season == nil || $0.season == season) } }
+        // A voice row on a film's page names its voice in `label`.
+        let ordered = pool.filter { wantedVoice != nil && ($0.label == wantedVoice || $0.voiceName == wantedVoice) }
+          + pool.filter { !(wantedVoice != nil && ($0.label == wantedVoice || $0.voiceName == wantedVoice)) }
+        for file in ordered.prefix(3) {
+          if let stream = await lampacPlayable(file, server: server) {
+            let voice = episode == nil ? (file.label ?? activeVoice) : (activeVoice ?? file.voiceName)
+            return (stream, voice)
+          }
+        }
+        return nil
+      }
+    }
+    return nil
+  }
+
+  /// A file's stream URL: its own (`play`), the one a `call` row names, or what the call
+  /// answers. DASH manifests are left out: AVPlayer plays HLS and files only.
+  private func lampacPlayable(_ file: LampacFile, server: LampacServer) async -> URL? {
+    func usable(_ url: URL) -> Bool { !url.path.lowercased().hasSuffix(".mpd") }
+    switch file.method {
+    case .link:
+      return nil
+    case .play:
+      return usable(file.bestURL) ? server.playable(file.bestURL) : nil
+    case .call:
+      if let resolved = try? await LampacClient.resolve(file, server: server), usable(resolved.bestURL) {
+        return server.playable(resolved.bestURL)
+      }
+      if let stream = file.stream, usable(stream) { return server.playable(stream) }
+      return nil
+    }
+  }
+
+  private static let lampacVoiceKey = "lampacVoice"
 
   /// The Filmix voice last picked (any title), as `FilmixFile.voiceKey`.
   private static let filmixVoiceKey = "filmixVoice"

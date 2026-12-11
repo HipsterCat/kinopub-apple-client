@@ -385,3 +385,85 @@ final class FilmixAccount: AccountSigningIn {
     }
   }
 }
+
+// MARK: - Lampac
+
+private extension Key where Value == LampacServer {
+  static var lampacServer: Key<LampacServer> { .init(rawValue: "server") }
+}
+
+/// The viewer's own Lampac server (lampac-nextgen/lampac): its address and the key its
+/// `accsdb` knows them by (Sasha 2026-12-11: Rezka, Kodik, Collaps through his Lampac).
+/// Lampac does each site's work; the app asks it which sources carry a title and plays what
+/// they give (`LampacClient`). Kept on this device only, like the other sources.
+@Observable
+@MainActor
+final class LampacAccount {
+  static let shared = LampacAccount()
+
+  enum ConnectError: LocalizedError {
+    case badAddress
+    case refused
+    case unreachable
+
+    var errorDescription: String? {
+      switch self {
+      case .badAddress: "Source_Lampac_Error_Address".localized
+      case .refused: "Source_Lampac_Error_Key".localized
+      case .unreachable: String(format: "Account_Error_Network".localized, "Lampac")
+      }
+    }
+  }
+
+  private(set) var server: LampacServer? = LampacAccount.storage.object(for: .lampacServer)
+  var isSignedIn: Bool { server != nil }
+
+  nonisolated private static let storage = KeychainStorageImpl(service: "com.soda.kinopub.lampac",
+                                                               syncsAcrossDevices: false)
+  nonisolated static var storedServer: LampacServer? { storage.object(for: .lampacServer) }
+
+  /// «89.110.70.54:9118», «lampac.example.com», a full URL: http when no scheme is typed
+  /// (Lampac listens on plain http unless put behind a proxy).
+  nonisolated static func serverURL(from text: String) -> URL? {
+    var text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    while text.hasSuffix("/") { text.removeLast() }
+    guard !text.isEmpty else { return nil }
+    if !text.contains("://") { text = "http://" + text }
+    guard let url = URL(string: text), let scheme = url.scheme?.lowercased(),
+          scheme == "http" || scheme == "https", url.host?.isEmpty == false else { return nil }
+    return url
+  }
+
+  /// Checks the server with a title every Lampac has sources for (Дюна, 2021) and keeps it
+  /// once it lists some. A private server without the right key answers an object, not a list.
+  func connect(address: String, key: String) async throws {
+    guard let url = Self.serverURL(from: address) else { throw ConnectError.badAddress }
+    let server = LampacServer(baseURL: url, uid: key)
+    let probe = LampacQuery(kinopoiskID: 409424, imdbID: "tt1160419", title: "Дюна", originalTitle: "Dune",
+                            year: 2021, isSeries: false)
+    let balancers: [LampacBalancer]
+    do {
+      balancers = try await LampacClient.balancers(for: probe, server: server)
+    } catch is CancellationError {
+      throw CancellationError()
+    } catch let error as URLError where error.code == .userAuthenticationRequired {
+      throw ConnectError.refused
+    } catch is DecodingError {
+      throw ConnectError.refused
+    } catch let error as NSError where error.domain == NSCocoaErrorDomain {
+      // Not JSON at all: something else answers at this address.
+      throw ConnectError.badAddress
+    } catch {
+      throw ConnectError.unreachable
+    }
+    guard !balancers.isEmpty else { throw ConnectError.refused }
+    try Task.checkCancellation()
+    Self.storage.setObject(server, for: .lampacServer)
+    self.server = server
+  }
+
+  func signOut() {
+    Self.storage.setObject(nil as LampacServer?, for: .lampacServer)
+    server = nil
+  }
+}
