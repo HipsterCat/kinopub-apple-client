@@ -143,7 +143,10 @@ public struct LampacFile: Sendable, Equatable, Hashable {
 
   public static func == (lhs: LampacFile, rhs: LampacFile) -> Bool {
     lhs.method == rhs.method && lhs.url == rhs.url && lhs.season == rhs.season && lhs.episode == rhs.episode
-      && lhs.label == rhs.label && lhs.qualities.map(\.label) == rhs.qualities.map(\.label)
+      && lhs.label == rhs.label && lhs.voiceName == rhs.voiceName && lhs.maxQuality == rhs.maxQuality
+      && lhs.qualities.map(\.label) == rhs.qualities.map(\.label)
+      && lhs.qualities.map(\.url) == rhs.qualities.map(\.url)
+      && lhs.subtitles == rhs.subtitles && lhs.headers == rhs.headers
   }
 
   public func hash(into hasher: inout Hasher) {
@@ -222,7 +225,9 @@ public enum LampacClient {
     var seen = Set<URL>()
     return rows.compactMap { row in
       guard let name = (row["name"] as? String)?.trimmingCharacters(in: .whitespaces), !name.isEmpty,
-            let link = row["url"] as? String, let url = server.absolute(link), seen.insert(url).inserted
+            let link = row["url"] as? String, let url = server.absolute(link),
+            // With Lampac's online check on, a source it found empty comes as `show: false`.
+            (row["show"] as? Bool) != false, seen.insert(url).inserted
       else { return nil }
       let id = (row["balanser"] as? String) ?? url.lastPathComponent
       return LampacBalancer(name: name, id: id.lowercased(), url: url)

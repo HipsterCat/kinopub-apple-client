@@ -20,6 +20,7 @@ final class LampacClientTests: XCTestCase {
     let json = #"""
     [{"name":"Rezka","url":"https://lampac.example:9118/lite/rezka?kinopoisk_id=1&serial=0","balanser":"rezka"},
      {"name":"Collaps","url":"/lite/collaps?kinopoisk_id=1","balanser":"collaps"},
+     {"name":"Kodik","url":"/lite/kodik?kinopoisk_id=1","balanser":"kodik","show":false},
      {"name":"Rezka","url":"https://lampac.example:9118/lite/rezka?kinopoisk_id=1&serial=0","balanser":"rezka"}]
     """#
     let rows = LampacClient.parseBalancers(try object(json), server: server)
