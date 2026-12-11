@@ -13,6 +13,7 @@
 //
 
 import Foundation
+import os
 
 public enum CompactCountFormat {
 
@@ -61,13 +62,29 @@ public enum CompactCountFormat {
 
   private static func format(_ value: Double, fractionDigits: Int, locale: Locale) -> String {
     let rounded = round(value, fractionDigits: fractionDigits)
-    let formatter = NumberFormatter()
-    formatter.locale = locale
-    formatter.numberStyle = .decimal
-    // «15.56M», never «15 560» style grouping inside a compact count.
-    formatter.usesGroupingSeparator = false
-    formatter.minimumFractionDigits = 0
-    formatter.maximumFractionDigits = fractionDigits
-    return formatter.string(from: NSNumber(value: rounded)) ?? "\(rounded)"
+    return formatter(fractionDigits: fractionDigits, locale: locale)
+      .string(from: NSNumber(value: rounded)) ?? "\(rounded)"
   }
+
+  /// One formatter per locale and precision. A `NumberFormatter` is costly to make (ICU
+  /// setup), and every card's vote counts came through here on every body run: a scrolling
+  /// Mac Home sampled it on the main thread (2026-12-11). Formatting with a configured
+  /// formatter is thread-safe; the cache itself is behind a lock.
+  private static func formatter(fractionDigits: Int, locale: Locale) -> NumberFormatter {
+    let key = "\(locale.identifier)#\(fractionDigits)"
+    return formatters.withLockUnchecked { cache in
+      if let made = cache[key] { return made }
+      let formatter = NumberFormatter()
+      formatter.locale = locale
+      formatter.numberStyle = .decimal
+      // «15.56M», never «15 560» style grouping inside a compact count.
+      formatter.usesGroupingSeparator = false
+      formatter.minimumFractionDigits = 0
+      formatter.maximumFractionDigits = fractionDigits
+      cache[key] = formatter
+      return formatter
+    }
+  }
+
+  private static let formatters = OSAllocatedUnfairLock<[String: NumberFormatter]>(initialState: [:])
 }
