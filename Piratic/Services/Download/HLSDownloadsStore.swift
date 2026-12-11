@@ -52,6 +52,7 @@ public final class HLSDownloadsStore: Sendable {
 
   private let dataFileURL: URL
   private let file = Mutex(())
+  private let removalQueue = DispatchQueue(label: "com.soda.kinopub.hls-removal", qos: .utility)
 
   public init() {
     let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
@@ -131,13 +132,25 @@ public final class HLSDownloadsStore: Sendable {
 
   // MARK: - Removal
 
-  /// Deletes the `.movpkg` bundle from disk and removes the persisted record.
+  /// Removes the record synchronously so lookups stop offering the asset immediately.
   public func remove(_ asset: HLSDownloadedAsset) {
-    if asset.fileExists {
-      try? FileManager.default.removeItem(at: asset.localFileURL)
-    }
     update { $0.removeAll(where: { $0.relativePath == asset.relativePath }) }
-    Logger.kit.debug("[HLS] removed asset at \(asset.relativePath)")
+    removeBundle(at: asset.localFileURL)
+  }
+
+  /// Recursive deletion of AVFoundation's per-download bundle can take seconds.
+  /// The launch sweep picks up any untracked bundle left behind if the app exits.
+  func removeBundle(at url: URL) {
+    removalQueue.async {
+      do {
+        try FileManager.default.removeItem(at: url)
+        Logger.kit.debug("[HLS] removed bundle \(url.lastPathComponent)")
+      } catch let error as CocoaError where error.code == .fileNoSuchFile {
+        // The system or the orphan sweep may already have removed it.
+      } catch {
+        Logger.kit.error("[HLS] bundle removal failed: \(error.localizedDescription)")
+      }
+    }
   }
 
   // MARK: - Reconciliation

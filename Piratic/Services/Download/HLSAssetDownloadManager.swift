@@ -219,7 +219,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
   private func deletePartial(_ entry: PendingHLSDownload) {
     guard let relativePath = entry.partialRelativePath else { return }
     let url = URL(fileURLWithPath: NSHomeDirectory() + "/" + relativePath)
-    try? FileManager.default.removeItem(at: url)
+    store.removeBundle(at: url)
   }
 
   public init(store: HLSDownloadsStore,
@@ -635,7 +635,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
         // The failed attempt's partial .movpkg won't be reused by the fresh task — delete it so
         // retries don't pile up abandoned bundles (the main cause of runaway disk usage).
         if let partial = ctx.downloadURL {
-          try? FileManager.default.removeItem(at: partial)
+          store.removeBundle(at: partial)
         }
         Logger.kit.error("[HLS] rate-limited (429) for key \(key); retry \(next + 1) in \(seconds)s")
         // The next task is created now and told when to begin, so the session waits — not

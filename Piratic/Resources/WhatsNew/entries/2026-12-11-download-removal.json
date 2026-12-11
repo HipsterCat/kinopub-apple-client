@@ -1,0 +1,5 @@
+{
+  "date": "2026-12-11",
+  "ru": ["Интерфейс остаётся отзывчивым при удалении больших потоковых загрузок."],
+  "en": ["The app stays responsive while large streaming downloads are deleted."]
+}
