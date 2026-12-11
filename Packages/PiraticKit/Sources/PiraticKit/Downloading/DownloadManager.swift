@@ -343,7 +343,7 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
           guard let self, let download, self.activeDownloads[url] === download,
                 download.state == .inProgress, !download.hasTask else { return }
           if let fresh, fresh != url, self.activeDownloads[fresh] == nil {
-            Logger.kit.info("[DOWNLOAD] fresh link for \(download.metadata): \(fresh)")
+            Logger.kit.info("[DOWNLOAD] fresh link for \(url): \(fresh)")
             self.refreshedLinks.insert(fresh)
             self.completeDownload(url)
             _ = self.startDownload(url: fresh, withMetadata: download.metadata)
